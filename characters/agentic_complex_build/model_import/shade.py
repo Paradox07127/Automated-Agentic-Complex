@@ -22,15 +22,14 @@ STEPS = np.array([1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 3
 
 
 def grids(corners, step):
-    """((n,) places in STEPS of the points along the longest side of (n, 3, d) triangles, across it), the points about `step` apart."""
+    """(place of the longest side, places in STEPS of the points along it and across it) of (n, 3, d) triangles."""
     edges = corners[:, [2, 0, 1]]-corners[:, [1, 2, 0]]; squares = (edges**2).sum(-1); apex = squares.argmax(1); rows = np.arange(len(corners)); long = squares[rows, apex]
     beside = edges[rows, (apex+1) % 3]; high = np.sqrt(np.maximum((beside**2).sum(-1)-(edges[rows, apex]*beside).sum(-1)**2/np.maximum(long, 1e-20), 0))
     return apex, *(np.minimum(np.searchsorted(STEPS, v/step), len(STEPS)-1) for v in (np.sqrt(long), high))
 
 
 def coarse(corners, step):
-    """`step`, or the wider one at which spread() covers the triangles with no more than POINTS; None for triangles whose sides
-    cannot be measured, which no step covers."""
+    """`step`, or the wider one at which spread() needs no more than POINTS; None for triangles whose sides cannot be measured."""
     with np.errstate(over='ignore', invalid='ignore'):
         if not np.isfinite(((corners[:, [2, 0, 1]]-corners[:, [1, 2, 0]])**2).sum(-1)).all():return None
     while True:
@@ -40,7 +39,7 @@ def coarse(corners, step):
 
 
 def spread(corners, step):
-    """Cover (n, 3, d) triangles with points about `step` apart: yields (triangle indices, (m, 3) weights of the corners, (m,) shares of the area)."""
+    """Cover (n, 3, d) triangles with points about `step` apart: yields (triangles, (m, 3) weights of the corners, shares of the area)."""
     apex, along, across = grids(corners, step); n = len(STEPS)
     group = (apex*n+along)*n+across; order = np.argsort(group, kind='stable'); keys, first = np.unique(group[order], return_index=True)
     for key, mine in zip(keys, np.split(order, first[1:])):
@@ -48,10 +47,9 @@ def spread(corners, step):
         weights = np.empty((len(r), 3), np.float32); weights[:, top], weights[:, (top+1) % 3], weights[:, (top+2) % 3] = 1-r, r*(1-t), r*t; yield mine, weights, (r/r.sum()).astype(np.float32)
 
 
-def sky(points, normals, walls, step, stands=lambda at, weights: np.ones((len(at), len(weights)), bool)):
-    """How much of the sky over each point the (n, 3, 3) triangles leave open, 0 to 1, what is straight ahead counting most. Every ray of one
-    direction meets one picture of how far the walls reach that way. stands: (triangles, (m, 3) weights of their corners) -> which of these
-    points of each are no hole."""
+def sky(points, normals, walls, step, stands):
+    """How much of the sky over each point the (n, 3, 3) triangles leave open, 0 to 1. stands: (triangles, weights of their corners) ->
+    which of these points are no hole."""
     if (step := coarse(walls, step)) is None:return np.ones(len(points), np.float32)
     cover =np.concatenate([np.einsum('mc,ncd->nmd', w, walls[at])[stands(at, w)] for at, w, _ in spread(walls, step)]).astype(np.float32)
     if not len(cover):return np.ones(len(points), np.float32)
@@ -68,8 +66,8 @@ def sky(points, normals, walls, step, stands=lambda at, weights: np.ones((len(at
 
 
 def texels(uvs, area, side):
-    """Points covering the (n, 3, 2) triangles on a (side, side) picture: (the texel, the triangle, the (m, 3) weights of its corners, the surface) of each;
-    None for triangles too large to cover."""
+    """(the texel, the triangle, the weights of its corners, the surface) of points covering the (n, 3, 2) triangles; None for
+    triangles too large to cover."""
     if (step := coarse(uvs*side, 1.)) is None:return None
     rows = [(np.repeat(at, len(w)), np.tile(w, (len(at), 1)), (area[at, None]*share).ravel()) for at, w, share in spread(uvs*side, step)]
     triangle, weights, surface = (np.concatenate(c) for c in zip(*rows)); at = np.floor(np.einsum('mc,mcd->md', weights, uvs[triangle])*side).astype(int) % side
@@ -77,15 +75,13 @@ def texels(uvs, area, side):
 
 
 def picture(texel, values, surface, side):
-    """The (side, side) mean of the points' values on each texel, by their surface; those without a point take the ones' around them."""
+    """The mean of the points' values on each texel, by their surface; those without a point take the ones' around them."""
     total = np.bincount(texel, surface, side*side); kept = total > 0
     out = np.bincount(texel, surface*values, side*side)/np.maximum(total, 1e-20)
     return cutout.filled(out.reshape(side, side, 1).astype(np.float32), kept.reshape(side, side))[..., 0]
 
 
 class Shade:
-    """The shade of a model's surface, by the part it lies on."""
-
     def __init__(self, model, fit, decisions):
         self.model, self.unit = model, float(fit.scale); self.places, self.uvs = np.concatenate([fit.placed(m) for m in model.meshes]), np.concatenate([m.uvs for m in model.meshes])
         self.first = np.cumsum([0]+[len(m.positions) for m in model.meshes]); normals = np.concatenate([m.normals@skeleton.RIG for m in model.meshes]); carriers = fit.carriers()
@@ -109,8 +105,8 @@ class Shade:
         if len(used):self.open[used] = sky(stood[used], turned[used], stood[walls], COVER*self.unit, stands)
 
     def __call__(self, part):
-        """The (height, width) picture, 0 to 255, of a part's occlusion, None for a kind that has none. A part of one colour gets a ramp and,
-        as its texture coordinates, its place on it."""
+        """The picture, 0 to 255, of a part's occlusion, None for a kind that has none. A part of one colour gets a ramp and, as its
+        texture coordinates, its place on it."""
         if part.kind not in PAINTED:return None
         t = np.concatenate([self.model.meshes[i].triangles[mask]+self.first[i] for i, mask, _ in part.pieces]); value = np.interp(self.open, *PAINTED[part.kind])
         if all(getattr(self.model.materials[part.material], a) is None for a in ('color', 'metal_map', 'normal', 'emission')):

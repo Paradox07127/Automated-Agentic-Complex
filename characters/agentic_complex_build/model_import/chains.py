@@ -1,7 +1,4 @@
-"""Bones and springs for hair and cloth that the file gives none.
-
-Bones the file has for hair, cloth, a tail or ears only get springs. Hair that is stiff on the head gets a chain a lock, and a skirt or a long
-coat a ring of chains round the hips. What springs already move stays as it is, and so does what cannot be told from the body."""
+"""Bones and springs for hair and cloth that the file gives none; what springs already move stays as it is."""
 from collections import Counter
 import heapq
 import re
@@ -13,26 +10,13 @@ from .model import Bone, Spring
 
 # What a chain is -> (how much of its angle the solver gives back at its root and tip, the radius of its bones there in metres, the share of its speed it loses in a frame).
 SWINGS = dict(Hair=((.35, .2), (.008, .012), .12), Tail=((.4, .3), (.03, .02), .12), Ear=((.8, .7), (.01, .01), .2), Ribbon=((.3, .2), (.01, .01), .12), Skirt=((.3, .15), (.03, .05), .12), Coat=((.3, .15), (.03, .05), .12))
-# The most chains of hair.
 LOCKS = 40
-# Directions a level round her is looked at in.
 WAYS = 72
 # How far apart the levels are, in thighs, and how many of them are the hips'.
 STEP, HIPS = .075, 6
 
 
-def joined(count, edges):
-    """Each of `count` things' group, by the pairs of them that belong together."""
-    root = np.arange(count)
-    while True:
-        low = np.minimum(root[edges[:, 0]], root[edges[:, 1]]); new = root.copy()
-        np.minimum.at(new, edges[:, 0], low); np.minimum.at(new, edges[:, 1], low); new = new[new]
-        if (new == root).all():return np.unique(root, return_inverse=True)[1].reshape(-1)
-        root = new
-
-
 def far(places, edges, start):
-    """How far each place is from the nearest of `start` (a mask) along the edges."""
     length = np.tile(np.linalg.norm(places[edges[:, 0]]-places[edges[:, 1]], axis=1), 2); both = np.concatenate([edges, edges[:, ::-1]]); order = np.argsort(both[:, 0], kind='stable')
     begin = np.searchsorted(both[order, 0], np.arange(len(places)+1)).tolist(); to, length = both[order, 1].tolist(), length[order].tolist(); out = np.where(start, 0, np.inf).tolist(); queue = [(0., int(i)) for i in np.flatnonzero(start)]
     while queue:
@@ -44,26 +28,24 @@ def far(places, edges, start):
 
 
 def alike(groups):
-    """[(a group, the places in `groups` that hold it)]."""
     order = np.argsort(groups, kind='stable'); names, first = np.unique(groups[order], return_index=True); return list(zip(names.tolist(), np.split(order, first[1:])))
 
 
 def hang(model, name, kind, parent, places, swings, ring=None):
-    """Add bones at `places`, each the child of the one before, below the bone `parent`, and their spring; returns them."""
     first = len(model.bones); model.bones += [Bone('%s_%d' % (name, k), parent if not k else first+k-1, np.array(p, float)) for k, p in enumerate(places)]
     bones = list(range(first, len(model.bones))); spring(model, name, kind, bones, swings, ring); return bones
 
 
 def spring(model, name, kind, bones, swings, ring=None):
-    """Add the spring of a chain whose numbers come out of cloth.numbers() as `swings`."""
     restore, radius, drag = swings; at = np.array([model.bones[b].head for b in bones]); length = np.maximum(np.linalg.norm(np.diff(at, axis=0), axis=1), 1e-4); depth = np.append(0, np.cumsum(length))/length.sum()
     kept = (1-.2*(restore[0]+(restore[1]-restore[0])*depth[1:]))**4.5; pull = 60*length*(1-kept)/kept
     model.springs.append(Spring(kind+':'+name, bones, np.append(pull, pull[-1]), np.zeros((len(bones), 3)), np.full(len(bones), drag), radius[0]+(radius[1]-radius[0])*depth, [], ring))
 
 
 class Shape:
-    """The model's triangles in one list. piece: each vertex's connected piece.  kind: each triangle's, an index into parts.KINDS.  under: each bone's humanoid slot, its
-    own or the nearest above it.  region: that slot's part of the body, as cloth.region().  own: the bones that are no body bones.  swings: those a spring moves."""
+    """The model's triangles in one list. piece: each vertex's connected piece.  kind: each triangle's, an index into parts.KINDS.
+    under: each bone's humanoid slot, its own or the nearest above it.  region: cloth.region() of it.  own: the bones that are no
+    body bones.  swings: those a spring moves."""
 
     def __init__(self, model):
         self.model = model; self.start = np.cumsum([0]+[len(m.positions) for m in model.meshes]); self.points = np.concatenate([m.positions for m in model.meshes]); self.triangles, self.kind = [np.empty((0, 3), int)], [np.empty(0, int)]
@@ -73,7 +55,6 @@ class Shape:
         self.triangles, self.kind = np.concatenate(self.triangles), np.concatenate(self.kind); self.tell()
 
     def tell(self):
-        """Read the bones again, which a new chain adds to."""
         model = self.model; slot = {b: s for s, b in model.humanoid.items()}; self.under = []
         for b, bone in enumerate(model.bones):self.under.append(slot.get(b) or (self.under[bone.parent] if bone.parent >= 0 else 'hips'))
         self.region = np.array([cloth.region(s) for s in self.under]); self.own = np.array([b not in slot for b in range(len(model.bones))]); self.swings = np.zeros(len(model.bones), bool)
@@ -83,30 +64,24 @@ class Shape:
     def at(self, slot):return self.model.bones[self.model.humanoid[slot]].head
 
     def carried(self, bones):
-        """Each vertex's weight on the bones a mask picks."""
         return np.concatenate([(m.weights*bones[m.joints]).sum(1) for m in self.model.meshes])
 
     def of(self, *kinds):return np.isin(self.kind, [parts.KINDS.index(k) for k in kinds])
 
     def share(self, mask):
-        """Per piece the share of its vertices a mask picks."""
         on = self.piece >= 0; return np.bincount(self.piece[on], mask[on], self.pieces)/np.maximum(np.bincount(self.piece[on], minlength=self.pieces), 1)
 
     def bind(self, at, bones, weights):
-        """Give the vertices `at` the four bones and weights a row."""
         weights = weights/weights.sum(1, keepdims=True)
         for i, m in enumerate(self.model.meshes):
             mine = (at >= self.start[i]) & (at < self.start[i+1])
             if mine.any():m.joints, m.weights = m.joints.astype(int), m.weights.copy(); k = at[mine]-self.start[i]; m.joints[k], m.weights[k] = bones[mine], weights[mine]
 
     def bound(self, at):
-        """(bones, weights) of the vertices `at`, the heaviest first."""
         joints, weights = (np.concatenate([getattr(m, a) for m in self.model.meshes])[at] for a in ('joints', 'weights')); order = np.argsort(-weights, 1, kind='stable'); return np.take_along_axis(joints, order, 1).astype(int), np.take_along_axis(weights, order, 1)
 
 
 def hung(shape, at, grid, column, level, closed=False, stays=None):
-    """Bind the vertices `at` to the chains of `grid` (chain, bone from the held one down): each by its place between two chains (column) and two bones (level). Above the first
-    bone's place it stays with what carries it, or with what `stays` names for that bone."""
     n, count = grid.shape; row = np.clip(np.floor(level), 0, count-2).astype(int); f = np.clip(level-row, 0, 1)
     left = np.floor(column).astype(int); g = column-left; right = (left+1) % n if closed else np.minimum(left+1, n-1); left = left % n if closed else np.clip(left, 0, n-1)
     joints, weights = shape.bound(at); joints = joints if stays is None else stays[joints]; top = (row == 0)[:, None]; none = np.zeros(len(at)); upper, lower = (np.stack([grid[left, r], grid[right, r]], 1) for r in (row, row+1))
@@ -146,16 +121,13 @@ def named(shape):
             for b in line:parts_at.setdefault(b, set()).add(kind)
         for line, kind in zip(mine, kinds):
             if kind not in SWINGS:continue
-            # What branches of several kinds share is still.
             line = [b for b in line if len(parts_at[b]) == 1]; p = np.concatenate([m.positions[on] for m, on in held[line[-1]]]); at = model.bones[line[-1]].head; way = p.mean(0)-at; size = np.linalg.norm(way)
-            # What lies all round its bone does not hang from it.
             if size < .4*np.linalg.norm(p-p.mean(0), axis=1).mean() or size < 1e-4:continue
             model.bones.append(Bone(model.bones[line[-1]].name+'_tip', line[-1], at+way/size*float(np.percentile((p-at)@way/size, 95))))
             spring(model, model.bones[line[0]].name, kind, [*line, len(model.bones)-1], SWINGS[kind], rings.setdefault(kind, len(rings)) if kind in cloth.ROUND else None)
 
 
 def skull(shape, hair):
-    """(the middle of her head, how far from it the hair on it reaches), from the skin of her face and the vertices `hair`; None without a face."""
     points = shape.points[np.unique(shape.triangles[shape.of('face', 'skin')])]; low = shape.at('head')[1]; near = points[points[:, 1] > low]; eyes = [s for s in ('leftEye', 'rightEye') if s in shape.model.humanoid]
     if not len(near):return None
     height = np.mean([shape.at(s)[1] for s in eyes]) if eyes else (low+near[:, 1].max())/2; band = near[abs(near[:, 1]-height) < .25*(height-low)]; x = shape.at('head')[0]
@@ -173,31 +145,26 @@ def line_place(lines, points):
 def hair(shape):
     """A chain a lock for the hair that the head carries: what hangs free of the hair that lies on the head."""
     model = shape.model; triangles = shape.triangles[shape.of('hair')]; head = shape.region == 'head'
-    # Locks that bones of their own move, or that hang from the body, are as the file means them.
     stiff = shape.share(shape.carried(head & ~shape.own) > .9) > .98; mine = triangles[stiff[shape.piece[triangles[:, 0]]]]
     if not len(triangles):return
     def left():
-        """Report hair that nothing swings."""
         if shape.carried(shape.swings)[np.unique(triangles)].max() < .5:model.left_out.append('stiff_hair')
     if not len(mine):return left()
     used, t = np.unique(mine, return_inverse=True); points, at = np.unique(np.round(shape.points[used], 4), axis=0, return_inverse=True); at = at.reshape(-1); t = at[t.reshape(-1, 3)]
     if (found := skull(shape, points)) is None:return left()
     middle, cap = found; edges = np.unique(np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1), axis=0); edges = edges[edges[:, 0] != edges[:, 1]]
-    away = np.linalg.norm(points-middle, axis=1); free = away > 1.15*cap; piece = joined(len(points), edges); held = np.bincount(piece, ~free) > 0; loose = ~held[piece]
-    # A lock that begins off the head hangs from its nearest end.
+    away = np.linalg.norm(points-middle, axis=1); free = away > 1.15*cap; piece = parts.joined(len(points), edges); held = np.bincount(piece, ~free) > 0; loose = ~held[piece]
     first = np.full(piece.max()+1, np.inf); np.minimum.at(first, piece, away); start = ~free | loose & (away < first[piece]+.05*cap)
-    down = far(points, edges, start); lock = joined(len(points), edges[(~start[edges]).all(1)]); lock[start] = -1; lines, floats = [], []; swung = np.bincount(at, shape.carried(shape.swings)[used]) > 0
+    down = far(points, edges, start); lock = parts.joined(len(points), edges[(~start[edges]).all(1)]); lock[start] = -1; lines, floats = [], []; swung = np.bincount(at, shape.carried(shape.swings)[used]) > 0
     for k, mine in alike(lock):
         if k < 0 or swung[mine].any():continue
         d = down[mine]; length = float(d.max())
-        # Shorter ones, and the rim of a cap of hair, are stiff in themselves.
         if length < .75*cap or away[mine].max() < 1.4*cap:
             if loose[mine[0]]:floats.append(mine)
             continue
         lines.append((length, mine))
     if not lines:return left()
     def laid(mine, level, across, n, rows):
-        """A lock with n chains side by side: (its points, their levels, how far across it each lies, how many bones long, the chains' places)."""
         p = points[mine]; column = across*(n-1); grid = np.empty((n, rows+1, 3))
         for c in range(n):
             for r in range(rows+1):
@@ -220,15 +187,12 @@ def hair(shape):
             chain += [(len(hosts), c) for c in range(len(grid))]; hosts.append(one); lines = np.concatenate([lines, ends(grid)])
             if len(lines) > LOCKS:break
         else:break
-        # Rather than one lock take a far one's chain, the widest have fewer.
         if room > cap and (most := max(len(one[4]) for one in made)) > 1:made = [laid(*one[:3], most-1, one[3]) if len(one[4]) == most else one for one in made]; room = .25*cap
         else:room *= 1.25
     guests += [(mine, k) for mine in floats for away, k in [nearest(points[mine], lines)] if away < .5*cap]; expand = np.argsort(at, kind='stable'); begin = np.searchsorted(at[expand], np.arange(len(points)+1)); bones = []
     def vertices(mine):
-        """(the vertices at the places `mine`, which of `mine` each is at)."""
         rows = [expand[begin[i]:begin[i+1]] for i in mine]; return used[np.concatenate(rows)], np.repeat(np.arange(len(mine)), [len(r) for r in rows])
     for h, (mine, level, across, _, grid) in enumerate(hosts):
-        # A tuft that stands up is stiff enough to.
         size = float(np.linalg.norm(np.diff(grid[0], axis=0), axis=1).sum()); restore, radius, drag = SWINGS['Hair']; swings = (.8, .5) if grid[0, -1, 1] > grid[0, 0, 1]-.2*size else restore, tuple(r*cap/.14 for r in radius), drag
         bones.append(np.array([hang(model, 'hair_%d_%d' % (h, c), 'Hair', model.humanoid['head'], line, swings) for c, line in enumerate(grid)])); v, i = vertices(mine); hung(shape, v, bones[h], across[i]*(len(grid)-1), level[i])
     taken = {}
@@ -247,18 +211,15 @@ def cut(points, triangles, height):
 
 
 def around(points, middle):
-    """Which of WAYS directions from the middle a level's points (n, 2) lie in, and how far out."""
     d = points-middle; return ((np.arctan2(d[:, 0], d[:, 1])/(2*np.pi) % 1)*WAYS).astype(int) % WAYS, np.linalg.norm(d, axis=1)
 
 
 def gaps(filled):
-    """[(the first, how many)] of each run of empty places round a circle."""
     if not filled.any():return [(0, len(filled))]
     turn = int(filled.argmax()); edge = np.flatnonzero(np.diff(np.concatenate([[1], np.roll(filled, -turn).astype(int), [1]]))); return [((a+turn) % len(filled), b-a) for a, b in zip(edge[::2].tolist(), edge[1::2].tolist())]
 
 
 class Legs:
-    """Where her legs are at a height."""
     def __init__(self, shape):
         self.lines = [np.array([shape.at(s+b) for b in ('UpperLeg', 'LowerLeg', 'Foot')]) for s in ('left', 'right')]; self.top = np.mean([l[0] for l in self.lines], 0); self.thigh = float(np.mean([np.linalg.norm(l[1]-l[0]) for l in self.lines])); self.floor = float(shape.points[:, 1].min())
     def at(self, height):return np.array([[np.interp(height, l[::-1, 1], l[::-1, k]) for k in (0, 2)] for l in self.lines])
@@ -273,10 +234,8 @@ def skirt(shape, sprung):
     for r, y in enumerate(heights):
         p, k = sampled(shape.points, triangles, y); k = piece[k]; at = legs.at(y); way, out = around(p, middles[r]); rows.append((k, way, out)); seen[r, k] = True; whole[r] = np.bincount(np.unique(k*WAYS+way)//WAYS, minlength=shape.pieces) >= .6*WAYS
         for leg, other in (at, at[::-1]):
-            # Cloth between a leg and the middle goes round that leg alone.
             to = (other-leg)/2; size = max(to@to, 1e-9); along = (p-leg)@to/size; side = abs((p-leg)@np.array([-to[1], to[0]]))/size; worn[r, k[(along > 0) & (along < 1.05) & (side < .5*along)]] = True
     low = shape.points[:, 1] < heights[0]; other = shape.carried(np.isin(shape.region, ('arm', 'head')) | shape.swings) > .5; hangs = np.isin(np.arange(shape.pieces), piece) & (shape.share(low & other) < .1*np.maximum(shape.share(low), 1e-9)); seen, worn = seen[HIPS:], worn[HIPS:]; count = seen.sum(0)
-    # The pieces that go round both legs, from the hips to a good way down the thighs.
     whole = whole[HIPS:] & ~worn; last = np.where(whole.any(0), len(whole)-1-whole[::-1].argmax(0), 0); tube = hangs & whole[:2].any(0) & (worn.sum(0) <= .25*count) & (last > 1)
     if not tube.any():
         if not sprung and fused(shape, triangles[hangs[piece]], piece[hangs[piece]], heights[HIPS:], legs):model.left_out.append('stiff_cloth')
@@ -285,12 +244,9 @@ def skirt(shape, sprung):
     for r, (k, way, out) in enumerate(rows):
         on = tube[k]
         if r <= last:np.maximum.at(reach[r], way[on], out[on]); known = np.flatnonzero(reach[r]); reach[r] = np.interp(np.arange(WAYS), known, reach[r, known], period=WAYS) if len(known) else reach[r-1]
-        # A frill hangs below the hem it is sewn to.
         elif r <= last+4:reach[r] = reach[r-1]
-    # What is sewn to them, lies on them or hangs under them goes with them.
     drawn = shape.piece >= 0; below, close = np.zeros((2, len(shape.points)), bool); at = np.flatnonzero(drawn & (shape.points[:, 1] < heights[0])); p = shape.points[at]; r = np.clip(np.rint((heights[0]-p[:, 1])/(STEP*thigh)), 0, len(heights)-1).astype(int)
     way, out = around(p[:, [0, 2]], middles[r]); size = reach[r, way]; below[at], close[at] = True, (out > np.where(r < HIPS, .85, .55)*size) & (out < 1.35*size+.03*thigh); mine = tube | hangs & (worn.sum(0) <= .5*count) & (shape.share(below) > 0) & (shape.share(close) > .7*shape.share(below))
-    # Slits up both sides part it into flaps.
     def flaps(k, way):filled = np.zeros(WAYS, bool); filled[way[mine[k]]] = True; return sum(n > WAYS/36 for _, n in gaps(filled))
     if np.mean([flaps(k, way) > 1 for k, way, _ in rows[HIPS:last+1]]) >= .5:model.left_out.append('stiff_cloth'); return
     top = min(float(np.percentile(shape.points[drawn & tube[shape.piece], 1], 99)), heights[0]); at = np.flatnonzero(drawn & mine[shape.piece]); swung = shape.carried(shape.swings)[at]
@@ -299,7 +255,7 @@ def skirt(shape, sprung):
 
 
 def fused(shape, triangles, piece, heights, legs):
-    """Whether the largest piece holds the legs and a skirt or robe over them: far below the hips it lies as far before and behind the gap between the legs as before and behind each."""
+    """Whether the largest piece holds the legs and a skirt or robe over them."""
     t = triangles[piece == np.bincount(piece).argmax()] if len(triangles) else triangles
     for y in heights[:6]:
         p, _ = sampled(shape.points, t, y); at = legs.at(y); middle = at.mean(0); half = abs(at[0, 0]-at[1, 0])/2; x, z = abs(p[:, 0]-middle[0]), p[:, 1]-middle[1]; between, over = z[x < .15*half], z[abs(x-half) < .15*half]
@@ -308,12 +264,11 @@ def fused(shape, triangles, piece, heights, legs):
 
 
 def sampled(points, triangles, height):
-    """(places (x, z) along the cuts of the level plane at height, the triangle each is on)."""
     i, ends = cut(points, triangles, height); t = np.linspace(0, 1, 5); return (ends[:, None, 0]+t[None, :, None]*(ends[:, 1]-ends[:, 0])[:, None]).reshape(-1, 2), np.repeat(i, len(t))
 
 
 def ring(shape, triangles, at, top, legs):
-    """Hang the cloth `triangles`, whose vertices are `at`, below the height top on chains round the hips; returns whether there is enough of it to."""
+    """Hang the cloth below the height top on chains round the hips; returns whether there is enough of it to."""
     model = shape.model; points = shape.points; thigh = legs.thigh; p, _ = sampled(points, triangles, min(top-.05*thigh, legs.top[1]))
     if not len(p):return False
     middle = (p.min(0)+p.max(0))/2; v = points[at]; low = float(np.percentile(v[:, 1], .5))
@@ -336,7 +291,6 @@ def ring(shape, triangles, at, top, legs):
     for r in radius:
         if (ok := np.isfinite(r)).any():r[:] = np.interp(-levels, -levels[ok], r[ok])
     if min(np.isfinite(hem).sum(), np.isfinite(radius[:, 0]).sum()) < n/2:return False
-    # A gap in the cloth hangs as what lies beside it.
     def whole(v):known = np.flatnonzero(np.isfinite(v)); return np.interp(np.arange(n), known, v[known], **(dict(period=n) if closed else {}))
     hem = whole(hem); radius = np.stack([whole(r) for r in radius.T], 1); grid = np.empty((n, count, 3))
     for k in range(n):
@@ -346,12 +300,10 @@ def ring(shape, triangles, at, top, legs):
     # What hangs from the hips does not follow a thigh.
     stays = np.arange(len(shape.own)); stays[np.isin(shape.region, ('leg', 'foot')) & ~shape.swings] = model.humanoid['hips']; on = v[:, 1] < top; bottom = np.interp(mine, np.arange(n+1), np.append(hem, hem[0])) if closed else np.interp(mine, np.arange(n), hem)
     joints, weights = shape.bound(at[~on]); shape.bind(at[~on], stays[joints], weights); level = np.clip((top-v[on, 1])/(top-bottom[on])*(count-1), 0, count-1)
-    # A skirt's underside, far inside the ring, belongs to no side of it.
     size = np.linalg.norm(grid[..., [0, 2]]-middle, axis=2)[np.rint(mine[on]).astype(int) % n, np.rint(level).astype(int)]; hung(shape, at[on], bones, mine[on], level*np.clip(np.linalg.norm(v[on][:, [0, 2]]-middle, axis=1)/(.55*size), 0, 1), closed, stays); return True
 
 
 def grow(model):
-    """Add chains of bones, their vertex weights and their springs to a Model whose hair or cloth has none."""
     if getattr(model, 'grown', False):return
     model.grown = True; shape = Shape(model); sprung = bool(model.springs)
     if not sprung:named(shape); shape.tell()

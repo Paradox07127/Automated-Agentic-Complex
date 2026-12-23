@@ -1,6 +1,4 @@
 """A glTF document's geometry, materials and bones as a Model's."""
-import weakref
-
 import numpy as np
 
 from ..motion_import import gltf
@@ -19,7 +17,6 @@ REPEAT = 10497
 
 
 def title(row, fallback):
-    """The name of a row of a document, `fallback` where the file gives none that is text."""
     name = row.get('name'); return name if isinstance(name, str) else fallback
 
 
@@ -56,7 +53,7 @@ def linked(source):
 
 
 def staged(doc):
-    """Take the meshes out of the nodes that are not in a document's default scene, and the maps out of the materials only those draw; one without scenes keeps them all."""
+    """Drop what is not in the document's default scene; one without scenes keeps all."""
     gltf.parents(doc)
     if not doc.get('scenes'):return
     shown = list(row(doc['scenes'], doc.get('scene', 0)).get('nodes', []))
@@ -67,12 +64,11 @@ def staged(doc):
 
 
 def stored(source, i):
-    """The bytes of buffer view i."""
     view = source['json']['bufferViews'][i]; start = view.get('byteOffset', 0); return memoryview(source['buffers'][view['buffer']])[start:start+view['byteLength']]
 
 
 class Accessors:
-    """A glTF document's geometry: sparse accessors and unnormalized integers, which gltf.accessor (motion data) refuses."""
+    """Sparse accessors and unnormalized integers, which gltf.accessor (motion data) refuses."""
 
     def __init__(self, source):self.source, self.doc, self.left, self.counted = source, source['json'], MAX_DECODED, set()
 
@@ -83,7 +79,7 @@ class Accessors:
         return np.ndarray((count, width), dtype, data, offset, (stride, item)).copy()
 
     def read(self, i, width, count=None, whole=False):
-        """(count, width) of accessor i, normalized integers as fractions. ValueError when it has another shape or, with `whole`, holds no indices."""
+        """(count, width) of accessor i, normalized integers as fractions; with `whole` it must hold indices."""
         a = self.doc['accessors'][i]; kind, n = a['componentType'], a['count']; dtype = COMPONENTS[kind]; sizes(n)
         # Primitives may share an accessor; the budget holds it once.
         if i not in self.counted:self.counted.add(i); self.left -= n*width*8
@@ -116,14 +112,12 @@ def coordinates(material):
 
 
 def left_out(source):
-    """What of a document a Model leaves out, as Model.left_out has it."""
     return source.setdefault('left_out', [])
 
 
 def materials(source):
     doc = source['json']; decoded, scaled = {}, {}; lost = left_out(source)
     def pixels(reference):
-        """The pixels of a glTF texture reference, None without one."""
         if not reference:return None
         image = doc['textures'][reference['index']].get('source')
         # Only an extension of glTF names its image, as for WebP.
@@ -144,11 +138,9 @@ def materials(source):
         if normal is not None and m['normalTexture'].get('scale', 1) != 1:
             image = doc['textures'][m['normalTexture']['index']]['source']; key = image, m['normalTexture']['scale']
             if key not in scaled:
-                # The copy counts against the pictures a model may hold, as images.decode counts its own.
-                images.HELD[:] = [r for r in images.HELD if r() is not None]
-                if normal.size//4+sum(a.size//4 for r in images.HELD if (a := r()) is not None) > images.MAX_PIXELS:raise bad_model('images_too_large', doc['images'][image].get('name', image))
+                scaled[key] = images.blank(*normal.shape[:2], doc['images'][image].get('name', image)); scaled[key][:] = normal
                 way = normal[..., :3]/127.5-1; way[..., :2] *= key[1]; way /= np.maximum(np.linalg.norm(way, axis=-1, keepdims=True), 1e-12)
-                scaled[key] = normal.copy(); scaled[key][..., :3] = np.rint((way+1)*127.5); images.HELD.append(weakref.ref(scaled[key]))
+                scaled[key][..., :3] = np.rint((way+1)*127.5)
             normal = scaled[key]
         # Light past what a texture holds keeps its hue.
         shine = np.maximum(np.multiply(m.get('emissiveFactor', (0, 0, 0)), m.get('extensions', {}).get('KHR_materials_emissive_strength', {}).get('emissiveStrength', 1)), 0)
@@ -168,7 +160,8 @@ def blended(matrices, local, weights):
 
 
 def primitive(read, doc, node, q, world, order, turn, lost):
-    """The Mesh of primitive q of the mesh at node, in its rest pose; its shape keys are named by their index and move from what the file shows of them at rest. lost: left_out()."""
+    """The Mesh of primitive q of the mesh at node, in its rest pose; its shape keys are named by their index and move from what the
+    file shows of them at rest."""
     a = q['attributes']; mesh = doc['meshes'][doc['nodes'][node]['mesh']]; name = title(mesh, f'mesh{node}')
     if q.get('mode', 4) != 4 or 'POSITION' not in a:raise bad_model('primitive', name)
     p = read(a['POSITION'], 3).astype(float); n = len(p); material = q.get('material', len(doc.get('materials', []))); number, place, offset = coordinates(doc['materials'][material] if 'material' in q else {})
@@ -251,8 +244,8 @@ class Scene:
         bone = self.bone(node); m = self.world[node]; a, b = (self.turn@(m@[*p, 1])[:3] for p in (start, end)); return Collider(bone, a, b, radius*float(np.linalg.norm(m[:3, 0])))
 
     def spring(self, name, nodes, values, colliders):
-        """The Spring of the bones `nodes` (Model.bones indices), each below the one before it; values: (stiffness, gravity direction, its
-        strength, drag, radius) a bone."""
+        """The Spring of the bones `nodes`, each below the one before it; values: (stiffness, gravity direction, its strength, drag,
+        radius) a bone."""
         chain, rows = nodes[:1], values[:1]
         for b, row in zip(nodes[1:], values[1:]):
             # A file may leave out bones between two joints.
@@ -263,6 +256,6 @@ class Scene:
         stiffness, way, power, drag, radius = (np.array(v, float) for v in zip(*rows)); return Spring(name, chain, stiffness, way@self.turn.T*power[:, None], drag, radius, colliders)
 
     def image(self, source, index):
-        """The bytes of image `index`, None when it is no PNG or JPEG of the file's own."""
+        """None when it is no PNG or JPEG of the file's own."""
         found = self.doc['images'][index] if type(index) is int and 0 <= index < len(self.doc.get('images', [])) else {}
         return bytes(stored(source, found['bufferView'])) if 'bufferView' in found and found.get('mimeType') in ('image/png', 'image/jpeg') else None

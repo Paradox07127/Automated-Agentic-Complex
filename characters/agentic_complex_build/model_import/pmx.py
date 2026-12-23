@@ -12,6 +12,7 @@ import numpy as np
 from ..motion_import.gltf import _quat_matrix
 from . import images
 from .model import REQUIRED, Bone, Collider, Constraint, Expression, Info, Material, Mesh, Model, Spring, bad_model, check
+from .parts import linear
 
 # Metres in the file's unit, and the height in metres of a model that comes out no person's size with it.
 UNIT, HEIGHT = .08, 1.6
@@ -29,11 +30,9 @@ FALL = 98*UNIT/60
 CUTOFF = .5
 # The least share of a surface half clear that makes it a layer over another.
 SOFT = .25
-# Where a triangle's texture is looked at for holes: barycentric points inside it.
 INSIDE = np.array([(a, b, 7-a-b) for a in range(1, 6) for b in range(1, 7-a)])/7
-# A blink moves the lids at least this share of the way in an expression that closes the eyes; an expression that moves the vowels'
-# vertices by this share of their own way shapes the mouth.
-CLOSES, SHAPES = .4, .3
+# A blink moves the lids at least this share of the way in an expression that closes the eyes.
+CLOSES = .4
 
 
 class Data:
@@ -49,7 +48,6 @@ class Data:
         values = struct.unpack('<'+form, self.take(struct.calcsize('<'+form))); return values if len(values) > 1 else values[0]
 
     def count(self, least):
-        """A count of items of at least `least` bytes each."""
         n = self.one('i')
         if not 0 <= n*least <= len(self.data)-self.at:raise bad_model('truncated', self.at)
         return n
@@ -127,7 +125,6 @@ class File:
             self.weights[mine, :bones] = 1 if not stored else np.c_[r['weights'], 1-r['weights']] if stored == 1 else r['weights']
 
     def rest(self):
-        """The records after the textures."""
         d = self.d
         self.materials = [self.read_material() for _ in range(d.count(80))]; self.bones = [self.read_bone() for _ in range(d.count(26))]
         self.morphs = [self.read_morph() for _ in range(d.count(14))]
@@ -192,12 +189,10 @@ class File:
 
 
 def textures(data):
-    """The names a PMX file calls its textures by."""
     return File(data).textures
 
 
 def beside(member, texture):
-    """A texture's name in the source of the PMX file `member`."""
     texture = texture.replace('\\', '/'); return posixpath.join(posixpath.dirname(member.replace('\\', '/')), texture)
 
 
@@ -208,7 +203,6 @@ def names():return json.loads(resources.files(__package__).joinpath('pmx_names.j
 
 
 def sided(name):
-    """('left', 'right' or '', the name without it)."""
     name = key(name)
     for side, marks in dict(left='左L', right='右R').items():
         if name[:1] == marks[0]:return side, name[1:]
@@ -227,7 +221,6 @@ def humanoid(bones, weight):
     slots = {slot: ('', wanted) for slot, wanted in table['bones'].items()} | {side+slot: (side, wanted) for slot, wanted in table['sided_bones'].items() for side in ('left', 'right')}
     out = {slot: next(found[side, n] for n in wanted if (side, n) in found) for slot, (side, wanted) in slots.items() if any((side, n) in found for n in wanted)}
     if general.required(out) < len(REQUIRED):
-        # The names of another program, else the places.
         parent = [b.parent for b in bones]; usable = np.zeros(len(bones), bool)
         for i in np.flatnonzero(weight > 0):usable[[i, *ancestors(parent, i)]] = True
         usable &= [not b.flags & IK for b in bones]
@@ -251,7 +244,7 @@ def ancestors(parent, b):
 
 
 class Skeleton:
-    """The bones a Model keeps of a file's. bones, humanoid: the Model's.  to: file bone -> the Model's bone that carries what it moves."""
+    """bones, humanoid: the Model's. to: file bone -> the Model's bone that carries what it moves."""
 
     def __init__(self, file, place, left_out):
         raw = file.bones; n = len(raw); parent = [b.parent for b in raw]; weight = np.zeros(n); held = file.weights > 0; np.add.at(weight, file.joints[held], file.weights[held])
@@ -291,13 +284,11 @@ class Skeleton:
         order = list(index); self.to = np.array([index.get(kept(b), -1) for b in range(n)]); self.order = order
         self.bones = [Bone(raw[b].name, index.get(up[b], -1), place(raw[b].head)) for b in order]; self.humanoid = {s: index[b] for s, b in self.slots.items()}
         self.weight = weight[order]; self.body = set(self.humanoid.values()); parents = [b.parent for b in self.bones]; self.above = {a for b in self.body for a in ancestors(parents, b)}
-        # Whether a bone or one below it moves a vertex.
         self.carries = self.weight > 0
         for i in range(len(order)-1, -1, -1):
             if self.carries[i] and parents[i] >= 0:self.carries[parents[i]] = True
         self.constraints = []
         for i, b in enumerate(order):
-            # A clip poses the body's own bones.
             if not raw[b].flags & APPEND_TURN or raw[b].append[0] < 0 or i in self.body or i in self.above or not self.carries[i]:continue
             source = int(self.to[raw[b].append[0]])
             if source not in (i, -1) and raw[b].append[1]:self.constraints.append(Constraint(i, source, float(raw[b].append[1])))
@@ -331,7 +322,6 @@ def posed(file, moves):
     out = [None]*len(bones); parent = [b.parent for b in bones]; level = np.eye(3)
     def at(i):
         b = bones[i]; move, turn = whole[i]; turn = level if turn is still[1] else _quat_matrix(turn)
-        # The turn about the file's origin and the move that take a rest place to its posed one.
         local = turn, b.head+move-turn@b.head
         if b.parent < 0:return local
         above = out[b.parent]; return above[0]@local[0], above[0]@local[1]+above[1]
@@ -345,7 +335,7 @@ def posed(file, moves):
 
 
 def spread(morphs, i):
-    """{morph: its whole share in the morph i}, i and groups among them, each after the groups it is in; what leads back to a group it is in counts nothing."""
+    """{morph: its whole share in the morph i}; what leads back to a group it is in counts nothing."""
     waiting, opened, left = [i], set(), {}
     while waiting:
         j = waiting[-1]
@@ -360,7 +350,7 @@ def spread(morphs, i):
 
 
 def displacements(file, left_out):
-    """Name -> (vertices, moves) of each morph that moves some, in the file's axes: groups spread out, bone morphs as what they do to the skin."""
+    """Name -> (vertices, moves) of each morph that moves some, in the file's axes."""
     out, rows_left = {}, MAX_SPREAD
     for i, (name, kind, rows) in enumerate(file.morphs):
         if kind > 2:left_out.append(('material_morph:' if kind == 8 else 'uv_morph:' if kind < 8 else 'physics_morph:' if kind == 10 else 'flip_morph:')+name); continue
@@ -381,7 +371,6 @@ def displacements(file, left_out):
 
 
 def expressions(moves):
-    """Morph name -> its standard name, else its own."""
     out, by = {n: n for n in moves}, {}
     for n in moves:by.setdefault(key(n), n)
     for standard, wanted in names()['expressions'].items():
@@ -392,12 +381,9 @@ def expressions(moves):
 
 
 def blocks(moves, name, count):
-    """(whether the morph closes the eyes, whether it shapes the mouth); moves: standard name -> (vertices, moves)."""
-    def dense(n):
-        out = np.zeros((count, 3)); at, way = moves.get(n, (np.empty(0, int), np.empty((0, 3)))); out[at] = way; return out
-    mine, lids = dense(name), dense('blink'); far = [np.linalg.norm(dense(v), axis=1) for v in ('aa', 'ih', 'ou', 'ee', 'oh')]; mouth = max(far, key=np.sum); size = np.linalg.norm(mine, axis=1)
-    return not name.startswith('blink') and bool((mine*lids).sum() > CLOSES*max((lids*lids).sum(), 1e-12)), \
-        name not in ('aa', 'ih', 'ou', 'ee', 'oh') and bool(size[mouth > 1e-4].sum() > SHAPES*max(mouth.sum(), 1e-9))
+    """Whether the expression closes the eyes; moves: standard name -> (vertices, moves)."""
+    lids = np.zeros((count, 3)); np.add.at(lids, *moves.get('blink', (np.empty(0, int), np.empty((0, 3))))); at, way = moves[name]
+    return not name.startswith('blink') and bool((way*lids[at]).sum() > CLOSES*max((lids*lids).sum(), 1e-12))
 
 
 def rotation(turn):
@@ -407,8 +393,7 @@ def rotation(turn):
 
 
 def stiffness(spring, length):
-    """The Spring stiffness of a bone `length` metres long whose joint has the spring constant `spring`. The constant's unit depends on
-    the author's masses, so only its order of size counts."""
+    """The unit of the joint's constant depends on the author's masses, so only its order of size counts."""
     restores = .15 if spring <= 0 else .3+.1*np.clip(np.log10(spring), 0, 3)
     # The cloth solver's share of a turn it takes back in a step, as the share in 1/60 s and then as a speed.
     kept = (1-.2*restores)**4.5; return 60*length*(1-kept)/kept
@@ -429,7 +414,6 @@ def physics(file, skeleton, place, unit):
         way = rotation(b.turn)@way; colliders.append(Collider(bone, place(b.place-way), place(b.place+way), float(radius*unit))); seen.append(b)
     above = {}
     for b in body_of:
-        # Bones without a body between two that swing swing along.
         path = [b]
         while (p := parent[path[-1]]) >= 0 and p not in body_of and p not in held and p not in skeleton.body and p not in skeleton.above:path.append(p)
         above[b] = path[:0:-1] if p in body_of else None
@@ -458,7 +442,6 @@ def physics(file, skeleton, place, unit):
         if isinstance(tail, tuple):end = place(raw.head+tail)
         elif tail >= 0:end = place(file.bones[tail].head)
         if end is None or np.linalg.norm(end-bones[leaf].head) < 1e-3:
-            # Its body reaches as far past its middle as it starts before it.
             tip, end = -1, 2*place(body_of[leaf].place)-bones[leaf].head
             if np.linalg.norm(end-bones[leaf].head) < 1e-3:end = bones[leaf].head-(0, .07, 0)
         if tip < 0 or parent[tip] != leaf:tip = len(bones); bones.append(Bone(bones[leaf].name+'_tip', leaf, end))
@@ -473,7 +456,6 @@ def physics(file, skeleton, place, unit):
 
 
 def material(file, i, source, member, decoded, left_out):
-    """The Material of the file's material i, without a picture when nothing of it shows; whether it has holes shows on its triangles."""
     name, diffuse, ambient, both, texture, corners = file.materials[i]; pixels = None
     if texture >= 0 and corners and diffuse[3] > 0:
         if texture not in decoded:
@@ -486,19 +468,18 @@ def material(file, i, source, member, decoded, left_out):
                     if 'images_too_large' in str(e):raise
                     left_out.append('image_format:'+file.textures[texture])
         pixels = decoded[texture]
-    shown = np.clip(diffuse[:3]*LIGHT+ambient, 0, 1); linear = np.where(shown <= .04045, shown/12.92, ((shown+.055)/1.055)**2.4); alpha = float(np.clip(diffuse[3], 0, 1))
-    return Material(name, pixels, np.append(linear, alpha), True, 0., 1., None, None, None, np.zeros(3), 'blend' if alpha < 1 else 'opaque', CUTOFF, i, both)
+    shown = np.clip(diffuse[:3]*LIGHT+ambient, 0, 1); alpha = float(np.clip(diffuse[3], 0, 1))
+    return Material(name, pixels, np.append(linear(shown), alpha), True, 0., 1., None, None, None, np.zeros(3), 'blend' if alpha < 1 else 'opaque', CUTOFF, i, both)
 
 
 def seen_through(material, uvs, triangles):
-    """How the texture is see-through on the triangles: MikuMikuDance blends every one, so a soft edge counts as a hole's."""
+    """MikuMikuDance blends every triangle, so a soft edge counts as a hole's."""
     h, w = material.color.shape[:2]; at = np.einsum('ki,nij->nkj', INSIDE, uvs[triangles]).reshape(-1, 2) % 1
     alpha = material.color[(at[:, 1]*h).astype(int).clip(0, h-1), (at[:, 0]*w).astype(int).clip(0, w-1), 3]
     return 'blend' if ((alpha > 12) & (alpha < 243)).mean() > SOFT else 'mask' if (alpha < 255*CUTOFF).any() else 'opaque'
 
 
 def model(source, member):
-    """The Model of the PMX file `member` of a Source."""
     file = File(source.file(member)); file.rest(); left_out = ['soft_body:'+n for n in file.soft]; weights = np.maximum(np.where(file.joints >= 0, file.weights, 0), 0)
     # A vertex no bone holds follows its first.
     weights[weights.sum(1) <= 0, 0] = 1; file.weights = weights/weights.sum(1, keepdims=True); file.joints[:, 0] = np.maximum(file.joints[:, 0], 0)
@@ -529,9 +510,8 @@ def model(source, member):
             if (here := new[at] >= 0).any():mesh.morphs[n] = new[at][here], way[here]
     shown = {n: [(i, n, 1.) for i, m in enumerate(meshes) if n in m.morphs] for n in moves}
     return Model(Info(name=file.name.strip() or None, comment=file.comment.strip() or None), skeleton.bones, skeleton.humanoid, materials, meshes,
-                 {n: Expression(binds, *blocks(moves, n, len(positions))) for n, binds in shown.items() if binds}, None, springs, colliders, skeleton.constraints, left_out)
+                 {n: Expression(binds, blocks(moves, n, len(positions))) for n, binds in shown.items() if binds}, None, springs, colliders, skeleton.constraints, left_out)
 
 
 def read(source, member):
-    """The checked Model of the PMX file `member` of a Source."""
     return check(model(source, member))

@@ -1,8 +1,4 @@
-"""The model's expressions, blinking and gaze on the base's face bones and controls.
-
-The renderer adds each control's bone moves, times its weight, to the face's rest (private/renderer/core/src/face.cpp). So the base's face
-bones are laid out anew over the vertices the model's shape keys move, each is fitted a move per expression, and the base's controls, whose
-names its clips and moods use, get the moves of the expression that stands for them (face_map.json)."""
+"""The model's expressions, blinking and gaze on the base's face bones and controls, as private/renderer/core/src/face.cpp adds them."""
 from itertools import combinations
 import json
 from pathlib import Path
@@ -51,7 +47,6 @@ def turns(angles):
 
 
 def angles(r):
-    """turns() back."""
     return np.degrees(np.stack([np.arctan2(r[..., 2, 1], r[..., 2, 2]), np.arcsin(np.clip(r[..., 2, 0], -1, 1)), -np.arctan2(r[..., 1, 0], r[..., 0, 0])], -1))
 
 
@@ -73,7 +68,7 @@ def solve(y, z, w):
 
 
 def shares(g, b, most):
-    """(m, k) weights x, none under 0 and their sum at most `most`, that make x·g·x-2·b·x least, and that least value; g: (m, k, k), b: (m, k)."""
+    """(m, k) weights x, none under 0 and their sum at most `most`, that make x·g·x-2·b·x least, and that least value."""
     m, k = b.shape; best, least = np.zeros((m, k)), np.zeros(m)
     # Two bones may move alike.
     g = g+np.eye(k)*(np.einsum('mkk->mk', g)*1e-8+1e-18)[:, None]
@@ -92,9 +87,8 @@ def shares(g, b, most):
 
 
 class Pool:
-    """The distinct vertices the expressions move, in the face bones' axes. p: places; d: (2 names, n, 3) moves, first of each expression whole,
-    then of each half shown, where a bone that turns is off the straight way; most: the weight of each that the head holds; count: how many face
-    bones it has room for."""
+    """The distinct vertices the expressions move, in the face bones' axes. p: places; d: (2 names, n, 3) moves, first of each expression
+    whole, then of each half shown; most: the weight of each that the head holds; count: how many face bones it has room for."""
 
     def __init__(self, p, d, most, count, blinks):
         self.p, self.most, self.count, self.blinks, self.names = p, most, count, blinks, len(d); self.d = np.concatenate([d, d/2]); far = np.linalg.norm(d, axis=2)
@@ -204,7 +198,8 @@ class Pool:
 
 
 class Face:
-    """The model's vertices as one list and what moves them. frame: the axes of the face bones, in the rig's; every place and move here is in them."""
+    """The model's vertices as one list and what moves them. frame: the axes of the face bones, in the rig's; every place and move here
+    is in them."""
 
     def __init__(self, model, body, frame):
         self.model, self.body, self.frame = model, body, frame; self.first = np.cumsum([0, *(len(m.positions) for m in model.meshes)])
@@ -264,8 +259,8 @@ class Face:
         return out
 
     def follow(self, k, d, nodes, places):
-        """The expressions' moves of iris k on `nodes`, which hang from the bone the gaze moves: one for each part that moves apart, as the
-        highlights do. Returns (node -> its moves, each vertex's node, d without what they do)."""
+        """The expressions' moves of iris k on `nodes`, one for each part that moves apart, as the highlights do: (node -> its moves,
+        each vertex's node, d without what they do)."""
         core, share = self.irises[k]; at = np.full(len(self.p), nodes[0]); left = d.copy(); own = {}
         group = Pool(self.p[core], d[:, core], share[core], share[core], ()).clusters(len(nodes))[2] if len(d) else np.zeros(len(core), int); at[core] = np.array(nodes)[group]
         for i in np.unique(at[core]).tolist():
@@ -279,7 +274,7 @@ def swing(axis, angle):
 
 
 def regions(face, at, names, moves, weights):
-    """Per bone the part of the face its vertices `at` lie in, as the renderer divides the controls: 'brow_L', 'brow_R', 'eye_L', 'eye_R' or 'mouth'."""
+    """Per bone the part of the face its vertices `at` lie in, as the renderer divides the controls."""
     far = np.linalg.norm(moves, axis=2); most = far.max(0); none = np.zeros(len(at)); blink, speech = (np.max([none, *(far[names.index(n)] for n in group if n in names)], 0) for group in (BLINKS, VOWELS))
     # A thing shown by one mood alone counts where it is shown.
     prop = (np.maximum(blink, speech) < .02*most)&(most > .03); shown = face.p[at]+np.where(prop, moves[far.argmax(0), np.arange(len(at))].T, 0).T; rig = shown@face.frame.T
@@ -296,7 +291,6 @@ def lay_out(work, body, nodes, places, frame):
             place = frame@places[i] if i in places else body.bind[i][:3, 3]
             body.rest[i] = dict(body.rest[i], position=np.linalg.solve(body.bind[n['parent']], np.append(place, 1))[:3].tolist(), rotation=[0., 0, 0, 1], scale=[1., 1, 1])
         elif n['parent'] not in faces:continue
-        # What hangs from a face node goes with it.
         faces.add(i); r = body.rest[i]; body.bind[i] = body.bind[n['parent']]@matrix(_quat_matrix(np.array(r['rotation'], float))*np.array(r['scale'], float), r['position'])
     for b in work.palette['face_base']:
         b.update(position=dict(zip('xyz', body.rest[nodes[b['source_transform_id']]]['position'])), rotation=dict(x=0., y=0., z=0.), scale=dict(x=1., y=1., z=1.))
@@ -308,8 +302,8 @@ def rows(moves, gain=1):
 
 
 def control(name, bones, looks, still):
-    """The bones of the base's control `name`. bones: [(source id, region, name of an expression -> its move)]; looks: per side (source id,
-    direction -> move)."""
+    """The bones of the base's control `name`. bones: [(source id, region, name of an expression -> its move)]; looks: per side (source
+    id, direction -> move)."""
     found = CONTROL.fullmatch(name); part, family, side = found.groups() if found else ('', '', None); k = int(side != 'L')
     speech = MAP['vowels'][v[1]] if part == 'mouth' and (v := VOWEL.fullmatch(family)) else None
     if part == 'eye' and family.startswith('offset_'):
@@ -322,7 +316,7 @@ def control(name, bones, looks, still):
 
 
 def paired(curves, names=LIDS):
-    """Give the lids of `names` that curves leave out the other's: a base with one eye covered blinks with the other alone. Returns the lids it adds."""
+    """Give the lids of `names` that curves leave out the other's: a base with one eye covered blinks with the other alone."""
     lid = next((c for c in curves if c['control'] in LIDS), None); added = [n for n in LIDS if lid and n in names and n not in {c['control'] for c in curves}]; curves += [dict(lid, control=n) for n in added]; return added
 
 
@@ -357,8 +351,8 @@ def document(work, bones, looks, still, closed):
 
 
 def fit(work, model, body):
-    """Fit the expressions to the face bones of the package copy `work` and rewrite its face documents; body: the skeleton.Fit. Returns mesh
-    index -> (rig nodes, weights), four a vertex, of the meshes the face bones move."""
+    """Fit the expressions to the face bones of the package copy `work` and rewrite its face documents; body: the skeleton.Fit. Returns
+    mesh index -> (rig nodes, weights), four a vertex, of the meshes the face bones move."""
     ids = {n['source_id']: n['index'] for n in body.nodes if n.get('source_id')}; nodes = {b['source_transform_id']: ids[b['source_transform_id']] for b in work.palette['face_base']}
     source = {i: s for s, i in nodes.items()}; parent = [n['parent'] for n in body.nodes]
     def above(i):

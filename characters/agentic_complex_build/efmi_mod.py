@@ -1,7 +1,4 @@
-"""Read an EFMI mod folder (its .ini files, .buf buffers, .dds textures) as data; nothing in the mod is ever executed.
-
-Standard library only: this module ships in the app's content.
-"""
+"""Read an EFMI mod folder as data; nothing in the mod is ever executed. Standard library only: this ships in the app's content."""
 from dataclasses import dataclass, field
 import functools
 import json
@@ -16,7 +13,6 @@ from .outfit_compose import DXGI_FORMATS, TextureBlob
 MAX_FILE_BYTES = 256 * 2**20
 MAX_TOTAL_BYTES = 2**30
 # Legacy FourCCs of a DDS without a DX10 header; mods write BC5 and BC3 this way.
-FOURCC_FORMATS = {b'BC5U': 'BC5_UNORM_BLOCK', b'ATI2': 'BC5_UNORM_BLOCK', b'DXT5': 'BC3_UNORM_BLOCK'}
 FOURCC_DXGI = {b'BC5U': 83, b'ATI2': 83, b'DXT5': 77}
 DXGI_CODES = {name: code for code, name in DXGI_FORMATS.items()}
 # An uncompressed DDS without a DX10 header: DDPF_RGB (flag 0x40) with 32 bits in R, G, B, A byte order.
@@ -77,7 +73,6 @@ MAX_STEPS = 400000
 # The section kinds another ini names as `<kind>\<namespace>\<rest of the name>`; each ini's [Constants] and [Present] run on their own.
 NAMESPACED = ('textureoverride', 'shaderoverride', 'shaderregex', 'customshader', 'commandlist', 'resource', 'preset', 'filter', 'pool', 'key')
 PER_FILE = ('constants', 'present')
-# A word of a line that may name a section.
 WORD = re.compile(r'[\w.\\]+')
 VARIABLE = re.compile(r'\$[\\\w.]+')
 
@@ -97,7 +92,6 @@ class Entry:
 class Section:
     name: str
     entries: list[Entry] = field(default_factory=list)
-    # The comment line right above the header, else the first one before its first line: a key's display name.
     comment: str | None = None
 
     def get(self, key):
@@ -106,7 +100,6 @@ class Section:
 
 @dataclass
 class Buffer:
-    type: str
     format: str
     stride: int
     filename: str
@@ -123,7 +116,6 @@ class Draw:
 
 @dataclass
 class Override:
-    """A [TextureOverride*] section with a hash, with every line of the command lists it reaches after its own."""
     section: str
     hash: str
     component: int | None
@@ -135,22 +127,11 @@ class Override:
 
 
 @dataclass
-class SlotTexture:
-    component: int | None
-    slot: str
-    filename: str
-    entry: Entry
-
-
-@dataclass
 class Stream:
-    """A vertex buffer bound at a component's draw, as the slot sees it."""
     slot: str
-    # The bound resource or pool section as the ini names it.
     resource: str
     file: str | None
     stride: int
-    format: str
     # (semantic with its index, format, byte offset) per element; empty when no source tells the layout.
     layout: list
     # A buffer a shader writes (RW type or unordered access); base_file is the file buffer copied into it.
@@ -160,7 +141,6 @@ class Stream:
 
 @dataclass
 class Segment:
-    """A draw call of a component at the evaluated values; count and first are None for the original geometry passed through."""
     first: int | None
     count: int | None
     # (earlier tests, test) of the blocks around the call, its callers' included, that test a key's variable or a slot format.
@@ -168,14 +148,10 @@ class Segment:
     # Slot -> its candidate (file or None for unbound, the untaken tests it depends on) bindings; untouched slots keep the game's.
     # `hash:<h>` is the file a texture override puts in place of the original texture of hash h wherever the game binds it.
     textures: dict
-    # The custom shader replacing a shader stage the call is drawn with, an effect redraw rather than geometry.
     custom_shader: str | None = None
-    # The (slot, setting id, value) of each switch value binding another file at this call than at others of its textures: a
-    # key that draws it in a group of its own (mod_settings.Plan.split).
+    # (slot, setting id, value) of the keys that draw the call in a group of its own (mod_settings.Plan.split).
     split: tuple = ()
-    # The innermost custom shader of EfmiMod.shader_states the call is drawn under.
     state: str | None = None
-    # The base vertex added to each index the call draws.
     base: int = 0
 
 
@@ -185,13 +161,10 @@ class Component:
     section: str
     hash: str
     index_count: int | None
-    # Streams bound at the first geometry draw (at the end when nothing draws).
     streams: list[Stream]
     ib: dict | None
     segments: list[Segment]
-    # Shape key id -> its value at the evaluated values.
     shape_keys: dict
-    # (section, kind, run at the evaluated values) of each custom shader the component's lines name.
     custom_shaders: list
     # The RW buffers a reached line binds as a vertex stream, the custom shaders writing them, and whether one is bound at the draw.
     deform: dict | None
@@ -202,47 +175,41 @@ class Component:
 @dataclass
 class EfmiMod:
     root: Path
-    ini: Path
     sections: list[Section]
     name: str | None
     buffers: dict[str, Buffer]
-    # (texture hash, filename) of each `this = <resource>` override.
     textures: list[tuple[str, str]]
-    # Every filename the inis name, with '/' separators -> its checked path.
     files: dict[str, Path]
     merged_skeleton: bool
     overrides: list[Override] = field(default_factory=list)
-    slot_textures: list[SlotTexture] = field(default_factory=list)
-    # (`Resource\<namespace>\<name>`, filename): a texture handed to another mod.
+    slot_textures: list[tuple[str, str]] = field(default_factory=list)
     external_textures: list[tuple[str, str]] = field(default_factory=list)
     constants: dict[str, str] = field(default_factory=dict)
-    keys: list[dict] = field(default_factory=list)
     # Merged-skeleton component id -> (vertex group offset, count).
     skeleton: dict[int, tuple[int, int]] = field(default_factory=dict)
     bones_count: int | None = None
-    # Meshes/Components.buf: buffer name -> its semantics.
     # None when Meshes/Components.buf does not read as a JSON object.
     layouts: dict | None = field(default_factory=dict)
-    # Each variable after [Constants], the EFMI registration and one [Present] ran, as numbers.
     defaults: dict = field(default_factory=dict)
-    components: dict[int, Component] = field(default_factory=dict)
-    # CustomShader section -> geometry, pixel_effect, 2d_panel, compute or state.
     custom_shaders: dict = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     # Filename -> 'srgb' or 'linear' of a Resource's color_space, which the runtime loads the DDS by in place of its own format.
     color_spaces: dict = field(default_factory=dict)
-    # Ini file name -> the ps-t registers its ShaderRegex sections name, for each ini that patches the game's shaders.
     shader_patches: dict = field(default_factory=dict)
     # Ini file name -> (register, channel, threshold) of each patch `cutout` reads as a mask that drops pixels.
     cutouts: dict = field(default_factory=dict)
-    # CustomShader section -> its shader_state, of those that have one.
     shader_states: dict = field(default_factory=dict)
     # CustomShader section of a `clip` state -> (register, channel, threshold) of the mask hlsl_cutout reads in its pixel shader.
     clip_masks: dict = field(default_factory=dict)
 
+    @functools.cached_property
+    def scene(self):return Scene(self)
+
+    @functools.cached_property
+    def components(self):return components(self)
+
 
 def parse_ini(text):
-    """Sections in file order; keys are lower-cased and each line keeps the if/elif/else blocks around it."""
     sections, current, stack, part, blocks, note = [], None, [], None, [], None
     for raw in text.splitlines():
         # 3DMigoto reads a `;` as a comment only at the start of a line; elsewhere it is part of the value.
@@ -263,7 +230,6 @@ def parse_ini(text):
             test = line[len(word):].strip()
             # 3DMigoto reads `else if` as `elif`.
             if word == 'else' and re.match(r'if\b', test, re.IGNORECASE):word, test = 'elif', test[2:].strip()
-            # The entry index an if starts at and its depth tell its chain within the section.
             if word == 'if':stack.append(((), test)); blocks.append((len(current.entries) if current else 0, len(stack), 0))
             elif stack and word == 'endif':stack.pop(); blocks.pop()
             elif stack:stack[-1] = (stack[-1][0]+(stack[-1][1],), test if word == 'elif' else None); blocks[-1] = blocks[-1][:2]+(len(stack[-1][0]),)
@@ -277,7 +243,6 @@ def parse_ini(text):
 
 
 def namespace(text):
-    """The `namespace = ` an ini declares above its first section, or None."""
     for line in text.splitlines():
         if line.strip().startswith('['):return None
         if match := re.fullmatch(r'\s*namespace\s*=\s*(.*?)\s*', line, re.IGNORECASE):return match.group(1)
@@ -285,25 +250,21 @@ def namespace(text):
 
 
 def qualified(name, ns):
-    """`name` of a section of namespace `ns` as another ini names it."""
     kind = next((len(k) for k in NAMESPACED if name.lower().startswith(k)), 0)
     return f'{name[:kind]}\\{ns}\\{name[kind:]}'
 
 
 def evaluate(test, values):
-    """True or False for a test as Run reads it with every variable at `values` (variable -> number); None for one that needs
-    what only the game knows, which is kept unevaluated."""
+    """None for a test that needs what only the game knows."""
     return truth(calculate(test, values.get)[0])
 
 
 def active(entry, values):
-    """Whether `entry` runs with every variable at `values`; an unknown test counts as true, so its later branches do not run."""
     return all(all(evaluate(t, values) is False for t in earlier) and (test is None or evaluate(test, values) is not False)
                for earlier, test in entry.conditions)
 
 
 def checked_path(root, filename):
-    """`filename` under `root`, found case-insensitively, refused unless it stays inside `root` with no symlink on the way."""
     step = root
     for part in Path(filename).parts:
         # By listing, not exists(): a case-insensitive volume would accept the ini's spelling and keep it.
@@ -318,21 +279,16 @@ def checked_path(root, filename):
 
 
 def target(value):
-    """The section a `ref <name>` or bare `<name>` value names, lower-cased."""
     value = value.strip()
     return (value[4:] if value.lower().startswith('ref ') else value).strip().lower()
 
 
 def reach(entries, by_name, seen):
-    """`entries` with the lines of each command list they run or ref spliced in after the line, under that line's blocks; `seen`
-    holds the sections on the way here, which are not entered again, and a list whose lines stopped at such a loop is spliced once
-    under the same tests. Lists past MAX_DEPTH are not entered; past MAX_STEPS lines the mod is refused."""
     return spliced(entries, by_name, seen, set(), (), [0])[0]
 
 
 def spliced(entries, by_name, seen, looped, outer, count):
-    """(reach's lines, whether a loop stopped them); `looped` collects (list, tests around its call) whose lines a loop stopped,
-    `outer` holds the tests around this call, `count` the lines so far."""
+    """(reach's lines, whether a loop stopped them); `looped` collects (list, tests around its call) a loop stopped."""
     out, stopped = [], False
     for e in entries:
         out.append(e); count[0] += 1
@@ -349,7 +305,7 @@ def spliced(entries, by_name, seen, looped, outer, count):
 
 
 def is_draw(key, value):
-    """Whether a line is a draw call: an indexed one, or `draw = from_caller`, which redraws the caller's draw as it came."""
+    """`draw = from_caller` redraws the caller's draw as it came."""
     return key in ('drawindexed', 'drawindexedinstanced') or (key == 'draw' and value.strip().lower() == 'from_caller')
 
 
@@ -363,7 +319,7 @@ def draw_call(entry):
 
 
 def excluded(name):
-    """Whether EFMI's include_recursive skips a file or folder of this name: DISABLED* and desktop.ini."""
+    """EFMI's include_recursive skips DISABLED* and desktop.ini."""
     return name.casefold().startswith('disabled') or name.casefold() == 'desktop.ini'
 
 
@@ -373,7 +329,6 @@ def loaded_ini(name):
 
 
 def ini_files(root, folder=''):
-    """The inis 3DMigoto loads under `folder` of `root`: its files, then each subfolder's, both in case-insensitive name order."""
     entries = sorted((p for p in (checked_path(root, folder) if folder else root).iterdir() if not excluded(p.name)),
                      key=lambda p: p.name.casefold())
     files = [checked_path(root, f'{folder}/{p.name}' if folder else p.name) for p in entries if loaded_ini(p.name) and p.is_file()]
@@ -381,13 +336,13 @@ def ini_files(root, folder=''):
 
 
 def hex_value(text):
-    """The number 3DMigoto reads from a whole hash value (`%16llx`: up to 16 characters, 0x prefix allowed), or None."""
+    """The number 3DMigoto reads from a whole hash value (`%16llx`), or None."""
     text = (text or '').strip()
     return int(text, 16) if len(text) <= 16 and HEX.fullmatch(text) else None
 
 
 def filter_keys(sections):
-    """[Filter*] section with a match_dhash -> the slot key `filter:<dhash>:<match_format>:<max Hamming distance>` it binds under."""
+    """[Filter*] section with a match_dhash -> its slot key `filter:<dhash>:<match_format>:<max Hamming distance>`."""
     out = {}
     for s in sections:
         if not s.name.lower().startswith('filter') or (dhash := hex_value(s.get('match_dhash'))) is None:continue
@@ -398,20 +353,17 @@ def filter_keys(sections):
 
 
 def slot_key(key, filters):
-    """The slot a `ps-tN` or `ps-t[<filter>]` key binds, or None for any other key."""
     if SLOT.fullmatch(key):return key
     match = FILTER_SLOT.fullmatch(key)
     return filters.get(match.group(1)) if match else None
 
 
 def priority(text):
-    """A section's match_priority, 0 when it has none."""
     text = (text or '').strip()
     return int(text) if re.fullmatch(r'[-+]?\d+', text) else 0
 
 
 def bem_package(root):
-    """Whether a file under `root` starts with the BEM package magic."""
     for d, _, names in os.walk(root):
         for n in names:
             path = Path(d)/n
@@ -422,13 +374,11 @@ def bem_package(root):
 
 
 def phase_key(key):
-    """`key` without its `pre `/`post ` prefix."""
     word, _, rest = key.partition(' ')
     return rest.strip() if word in ('pre', 'post') and rest.strip() else key
 
 
 def resource_name(value):
-    """The resource, pool slot or shader slot a binding value names, lower-cased, without ref, reference or copy."""
     words = value.strip().split(None, 1)
     if len(words) == 2 and words[0].lower() in ('ref', 'reference', 'copy'):value = words[1]
     return value.strip().lower()
@@ -440,8 +390,6 @@ def plain_format(name):
 
 
 def variant(fmt, space):
-    """The rd_format_name a Resource's color_space ('srgb' or 'linear') loads a file of format `fmt` as: the sRGB or UNORM
-    variant of its format, where the format has one."""
     if space == 'srgb' and fmt != 'BC5_UNORM_BLOCK':return fmt.replace('_UNORM', '_SRGB')
     if space == 'linear':return fmt.replace('_SRGB', '_UNORM')
     return fmt
@@ -472,8 +420,7 @@ def apply(op, a, b):
 
 
 def calculate(text, lookup):
-    """(value, unsure) of an ini expression; value is None where it needs what only the game knows (its draw, shaders, time),
-    and unsure tells that a slot's format was among those unknowns."""
+    """(value, None where it needs what only the game knows; whether a slot's format was among those unknowns)."""
     found = tokens(text)
     if not found:return None, False
     state = dict(pos=0, unsure=False)
@@ -493,7 +440,6 @@ def calculate(text, lookup):
             value = lookup(word.lower()+'->format')
             if value is None:state['unsure'] = True
             return value
-        # A pool element or another of the game's values (vb0, DRAW_TYPE, time) is unknown; a cb_size is what lookup knows of the pass.
         return lookup(word.lower()) if (group == 3 and '[' not in word) or (group == 5 and CB_SIZE.fullmatch(word)) else None
     def level(n):
         if n == len(BINARY):return atom()
@@ -513,25 +459,21 @@ class Overrun(Exception):
     pass
 
 
-# A slot or saved resource that holds the game's own texture.
 ORIGINAL = object()
 MISSING = object()
 
 
 class Scene:
-    """What the evaluation reads of a loaded mod: sections by name, custom shader kinds, the RW buffers' writers, DDS formats."""
-
     def __init__(self, mod):
         self.mod = mod
         self.by_name = {s.name.lower(): s for s in mod.sections}
-        self.key_vars = {v for k in mod.keys for v in k['values']}
+        self.key_vars = {e.key for s in mod.sections if s.name.lower().startswith('key') for e in s.entries if e.key.startswith('$')}
         geometry = {resource_name(e.value).split('[')[0] for s in mod.sections for e in s.entries if STREAM.fullmatch(phase_key(e.key))}
         self.kinds = {s.name.lower(): shader_kind(s, geometry) for s in mod.sections if s.name.lower().startswith('customshader')}
         self.states = {n.lower() for n in mod.shader_states}
         # Variables a ShaderOverride sets: the game's shader at the draw decides them, so they stay unknown.
         self.routed = {words[-1] for s in mod.sections if s.name.lower().startswith('shaderoverride')
                        for e in reach(s.entries, self.by_name, {s.name.lower()}) if (words := phase_key(e.key).split()) and words[-1].startswith('$')}
-        # RW resource -> the custom shaders writing it; custom shader -> what it reads as cs-t0, the positions it starts from.
         self.writers, self.inputs = {}, {}
         for s in mod.sections:
             if s.name.lower() in self.kinds:
@@ -547,7 +489,7 @@ class Scene:
 
     def file(self, name):
         section = self.by_name.get(name.split('[')[0]) if name else None
-        filename = (section.get('filename') or '').replace('\\', '/') if section else ''
+        filename = section.get('filename') if section else None
         # A file the mod does not ship (load_mod's file_missing) binds nothing, as the game binds a resource it could not load.
         return filename if filename in self.mod.files else None
 
@@ -556,7 +498,6 @@ class Scene:
         return bool(section) and ('rw' in (section.get('type') or '').lower() or 'unordered_access' in (section.get('bind_flags') or '').lower())
 
     def dxgi(self, filename):
-        """The DXGI format code of a mod DDS, or None."""
         if filename not in self.formats:
             self.formats[filename] = None
             path = self.mod.files.get(filename)
@@ -566,7 +507,6 @@ class Scene:
         return self.formats[filename]
 
     def marks(self, condition):
-        """Whether a (earlier tests, test) block tests a key's variable or a slot format."""
         texts = [t.lower() for t in (*condition[0], condition[1]) if t]
         return any('->format' in t or self.key_vars & set(re.findall(r'\$[\\\w.]+', t)) for t in texts)
 
@@ -586,8 +526,7 @@ class Scene:
         return list(STRIDE_LAYOUTS.get(('vb0' if slot == 'vb3' else slot, stride), []))
 
     def origin(self, name, cid, copies, depth=0):
-        """The file buffer section an RW buffer starts from: the one copied into its pool slot (`copies`, Run's), or what its
-        writer reads as cs-t0."""
+        """The file buffer section an RW buffer starts from: the one copied into its pool slot, or what its writer reads as cs-t0."""
         source = copies.get((name, cid)) or next((self.inputs[w] for w in self.writers.get(name, ()) if w in self.inputs), None)
         if source is None or depth > 8:return None
         return source if self.file(source) and not self.rw(source) else self.origin(source, cid, copies, depth+1)
@@ -601,8 +540,7 @@ class Scene:
         stride = next((int(s.get('stride')) for s in (section, self.by_name.get(source or '')) if s and (s.get('stride') or '').isdigit()), 0)
         layout = self.layout(slot, self.by_name.get(source) if source else section, base_file or self.file(base), stride)
         layout = [(semantic, formats.get((slot, semantic), fmt), offset) for semantic, fmt, offset in layout]
-        return Stream(slot, section.name if section else name, self.file(base), stride, plain_format(section.get('format') or '') if section else '',
-                      layout, rw, base_file)
+        return Stream(slot, section.name if section else name, self.file(base), stride, layout, rw, base_file)
 
     def index_buffer(self, name):
         if not name:return None
@@ -612,7 +550,6 @@ class Scene:
         return dict(file=self.file(name), format=fmt or {2: 'R16_UINT', 4: 'R32_UINT'}.get(stride, ''))
 
     def component(self, override, run, shape_keys):
-        """The Component `run` evaluated of `override`, with `shape_keys` (shape key id -> value) set for it."""
         bound, formats = run.drawn or (run.bound, run.element_formats)
         cid = override.component
         streams = [self.stream(slot, name, formats, cid, run.copies) for slot, name in sorted(bound.items()) if slot != 'ib' and name and name != 'null']
@@ -620,7 +557,7 @@ class Scene:
         shaders = list(dict.fromkeys(named+run.ran))
         rw = list(dict.fromkeys(n for e in override.lines if STREAM.fullmatch(phase_key(e.key)) and phase_key(e.key) != 'ib'
                                 and self.rw(n := resource_name(e.value).split('[')[0])))
-        deform = dict(resources=[self.by_name[n].name for n in rw], writers=sorted({self.by_name[w].name for n in rw for w in self.writers.get(n, ())}),
+        deform = dict(writers=sorted({self.by_name[w].name for n in rw for w in self.writers.get(n, ())}),
                       active=any(s.rw for s in streams)) if rw else None
         return Component(cid, override.section, override.hash, override.index_count, streams, self.index_buffer(bound.get('ib')),
                          run.segments, shape_keys, [(self.by_name[n].name, self.kinds[n], n in run.ran) for n in shaders], deform, run.mixed)
@@ -638,8 +575,7 @@ def json_layout(entry):
 
 
 def shader_kind(section, geometry):
-    """geometry when a compute shader writes a buffer drawn as a stream, or a vertex/geometry stage is replaced; 2d_panel for a
-    non-indexed draw; pixel_effect for a pixel shader alone; compute for another compute shader; state for render state only."""
+    """geometry, pixel_effect (a pixel shader alone), 2d_panel (a non-indexed draw), compute or state (render state only)."""
     def stage(key):return (section.get(key) or '').strip().lower() not in ('', 'null')
     if stage('cs'):
         writes = {resource_name(e.value) for e in section.entries if re.fullmatch(r'cs-u\d+', e.key)}
@@ -650,8 +586,7 @@ def shader_kind(section, geometry):
 
 
 def shader_state(section, ps_text):
-    """'blend' for a custom shader that blends into its first render target and writes no depth; 'clip' for one whose pixel
-    shader, `ps_text` its hlsl (None when it has none the mod ships), writes no color and drops pixels; else None."""
+    """'blend': blends into its first target without depth writes; 'clip': writes no color and drops pixels; else None."""
     blend = (section.get('blend[0]') or section.get('blend') or '').split()
     # 3DMigoto's `blend = <op> <source> <destination>`: a destination factor of ZERO overwrites.
     if blend and blend[-1].upper() not in ('ZERO', 'DISABLE') and (section.get('depth_write_mask') or '').strip().upper() == 'ZERO':return 'blend'
@@ -669,23 +604,19 @@ def chain_tests(entries):
 
 
 class Run:
-    """One pass over the mod's command lists as data: variables, bindings and draw calls; no shader or file of the mod runs."""
 
     def __init__(self, scene, values, slot_formats=None, override=None, cb_sizes=None):
-        """`override` is the component override whose pass this is: a texture check tests the match_* keys against its draw.
-        `cb_sizes` ({'ps' or 'vs': {register: vec4 count}}) are the pass's programs' constant buffers; with them a slot the
-        mod binds after a custom shader of UNRUN ran, since the last draw, keeps the file the mod bound it to before."""
+        """`override`: whose pass this is. `cb_sizes` ({'ps' or 'vs': {register: vec4 count}}): with them a slot the mod binds after a
+        custom shader of UNRUN ran, since the last draw, keeps the file the mod bound it to before."""
         self.scene, self.values, self.slot_formats, self.override, self.cb_sizes = scene, dict(values), slot_formats, override, cb_sizes
         self.lists, self.bound, self.slots, self.saved, self.element_formats = {}, {}, {}, {}, {}
         # (RW buffer, $component_id) -> the section this pass copied into its pool slot.
         self.copies = {}
         self.segments, self.ran, self.shader, self.drawn, self.steps, self.shaded, self.mixed = [], [], [], None, 0, False, False
         self.states = []
-        # Component id -> shape key id -> value of each call of EFMI's shape key setter this pass ran.
         self.shape_keys = {}
         # Variable -> its value before the innermost called list declared it local (MISSING for none), one dict a call.
         self.frames = []
-        # `hash:<h>` -> candidates of the `this` of texture hash h a texture check decided; `this` is the hash being checked.
         self.hashes, self.this = {}, None
 
     def lookup(self, name):
@@ -698,7 +629,6 @@ class Run:
             return -2.0 if bound[0][0] is None else self.scene.dxgi(bound[0][0])
         if self.slot_formats is None:return None
         if name[:-len('->format')] not in self.slot_formats:return -2.0
-        # None: a slot the pass binds to a texture of no known format.
         found = self.slot_formats[name[:-len('->format')]]
         return None if found is None else float(found)
 
@@ -719,8 +649,7 @@ class Run:
         return fork+((test,) if value is None and unsure else ())
 
     def section(self, entries, outer, fork, depth):
-        """The lines of one section: `pre` and unprefixed ones, then `post` ones; an if/elif/else chain's tests are all taken at
-        the first of its lines, so a line that changes a variable a test reads does not reopen the chain."""
+        """An if chain's tests are all taken at the first of its lines: a line changing a variable a test reads does not reopen it."""
         chains, taken = None, {}
         for phase in ('pre', 'post'):
             for e in entries:
@@ -746,7 +675,6 @@ class Run:
         elif STREAM.fullmatch(key):self.bound[key] = self.buffer(value)
         elif slot := slot_key(key, self.scene.filters):self.bind(slot, value, fork, self.slots)
         elif key == 'this':
-            # Outside a texture check `this` sets nothing.
             if self.this is not None:self.bind('hash:'+self.this, value, fork, self.hashes)
         elif key == 'checktextureoverride' and SLOT.fullmatch(resource_name(value)):self.check(conditions, fork, depth)
         elif match := ELEMENT_FORMAT.fullmatch(key):self.element_formats[match.group(1), match.group(2).upper()+match.group(3)] = plain_format(value)
@@ -803,7 +731,7 @@ class Run:
         return name
 
     def check(self, conditions, fork, depth):
-        """A texture check: each texture override that accepts the draw runs, its `this` replacing the texture of its hash."""
+        """Each texture override that accepts the draw runs, its `this` replacing the texture of its hash."""
         if depth >= MAX_DEPTH:return
         outer = self.this
         try:
@@ -814,7 +742,6 @@ class Run:
         finally:self.this = outer
 
     def matches(self, o):
-        """Whether `o`'s match_index_count and match_first_index accept the draw of this pass; a value not known on either side does."""
         for key in ('match_index_count', 'match_first_index'):
             own, drawn = o.keys.get(key, '').strip(), (self.override.keys.get(key, '') if self.override else '').strip()
             if own.isdigit() and drawn.isdigit() and int(own) != int(drawn):return False
@@ -853,9 +780,9 @@ class Run:
             elif self.drawn != (self.bound, self.element_formats):self.mixed = True
 
 
-def startup(scene, values=None):
-    """The Run holding the variables and pool copies of a frame in which the mod draws: [Constants], then `values` over them, the EFMI registration command lists
-    and [Present], then [Present] again with $object_detected = 1, which derives the toggles' $draw_* from their swap vars."""
+@functools.lru_cache(8)
+def startup(scene, values=()):
+    """The Run after a frame in which the mod draws: [Constants], `values` (items), registration, [Present], and it again detected."""
     run = Run(scene, {})
     sections = scene.mod.sections
     present = [s for s in sections if s.name.lower() == 'present']
@@ -864,7 +791,7 @@ def startup(scene, values=None):
             for s in found:run.section(s.entries, (), (), 0)
         except Overrun:pass
     each([s for s in sections if s.name.lower() == 'constants'])
-    run.values = with_values(run.values, values or {})
+    run.values = with_values(run.values, dict(values))
     each([s for s in sections if any(phase_key(e.key) == 'run' and target(e.value) == REGISTER for e in s.entries)]+present)
     run.values = with_values(run.values, {'$object_detected': 1.0})
     each(present)
@@ -872,8 +799,7 @@ def startup(scene, values=None):
 
 
 def with_values(base, values):
-    """`base` (variable -> number) with `values` over it; a plain name also sets the variable of that name each ini declares as
-    its own (load_mod's `$\\<namespace>\\x`)."""
+    """A plain name also sets the variable of that name each ini declares as its own (`$\\<namespace>\\x`)."""
     out = dict(base)
     for k, v in values.items():
         name = k.lower()
@@ -882,12 +808,10 @@ def with_values(base, values):
 
 
 def components(mod, values=None, slot_formats=None, cb_sizes=None, cids=None):
-    """Component id -> Component of each component's override with the largest match_index_count, evaluated at the defaults with
-    `values` (variable -> number) over them; `slot_formats` (ps-tN -> DXGI code or None for one not known, others unbound)
-    decides the game's slot formats and `cb_sizes` (Run's) its programs' constant buffer sizes. `cids`: only these components."""
-    scene = Scene(mod)
-    first = startup(scene, values)
-    start = first.values
+    """Component id -> Component of its override with the largest match_index_count, at the defaults with `values` over them;
+    `slot_formats` (ps-tN -> DXGI code or None for one not known, others unbound), `cb_sizes` (Run's), `cids`: only these."""
+    scene = mod.scene
+    first = startup(scene, tuple((values or {}).items()))
     chosen = {}
     for o in mod.overrides:
         if o.component is not None and (o.component not in chosen or (o.index_count or -1) > (chosen[o.component].index_count or -1)):
@@ -895,7 +819,7 @@ def components(mod, values=None, slot_formats=None, cb_sizes=None, cids=None):
     out = {}
     for cid, o in sorted(chosen.items()):
         if cids is not None and cid not in cids:continue
-        run = Run(scene, start, slot_formats, o, cb_sizes)
+        run = Run(scene, first.values, slot_formats, o, cb_sizes)
         # A pool slot [Constants] copied a component's buffer into, such as EFMI's shape keyed positions, starts from that buffer.
         run.copies = dict(first.copies)
         try:run.section(scene.by_name[o.section.lower()].entries, (), (), 0)
@@ -907,7 +831,6 @@ def components(mod, values=None, slot_formats=None, cb_sizes=None, cids=None):
 def load_mod(root):
     root = Path(root).resolve()
     if not any(loaded_ini(p.name) and p.is_file() for p in root.iterdir()):
-        # A folder above the mod opens the shallowest folder holding an ini, when there is exactly one.
         found = []
         for d, folders, names in os.walk(root):
             folders[:] = [n for n in folders if not excluded(n)]
@@ -918,9 +841,8 @@ def load_mod(root):
         if found:return load_mod(found[0][1])
         if bem_package(root):raise ValueError('unsupported_mod:BEM 包（BEM\\0PKG\\0）不是 EFMI mod，这里只读 EFMI 的 .ini')
         raise ValueError('unsupported_mod:目录里没有 .ini，不是 EFMI mod')
-    inis = ini_files(root)
     sections, owner, total, parsed = [], {}, 0, []
-    for ini in inis:
+    for ini in ini_files(root):
         size = ini.stat().st_size; total += size
         if size > MAX_FILE_BYTES or total > MAX_TOTAL_BYTES:raise ValueError('mod_too_large')
         # 3DMigoto reads an ini's bytes undecoded; a comment in another encoding than UTF-8 is no error.
@@ -942,8 +864,7 @@ def load_mod(root):
             name = qualified(s.name, ns)
             if s.name.lower() in shared:mine.setdefault(ini, {})[s.name.lower()] = s.name = name
             aliases[name.lower()] = s.name
-    # 3DMigoto's IniHandler keeps an ini's [Constants] `global $x` as `$\<namespace>\x`, which `$x` in that ini reads first; a name
-    # one ini declares keeps its plain name, one several declare is renamed per ini.
+    # 3DMigoto's IniHandler keeps an ini's [Constants] `global $x` as `$\<namespace>\x`, which `$x` in that ini reads first.
     declared = {}
     for ini, ns, own in parsed:
         for e in (e for s in own if s.name.lower() == 'constants' for e in s.entries):
@@ -967,15 +888,15 @@ def load_mod(root):
         for e in (e for s in own for e in s.entries):
             e.conditions = tuple((tuple(map(rename, earlier)), test and rename(test)) for earlier, test in e.conditions)
             e.key, e.value = WORD.sub(resolve, rename(e.key)).lower(), WORD.sub(resolve, rename(e.value))
+            if e.key == 'filename':e.value = e.value.replace('\\', '/')
         for s in own:owner.setdefault(s.name.lower(), ini)
         sections += own
-    # An EFF mod (import_outfit.is_eff) below the chosen folder.
     if any(s.name.lower() == 'mod' and s.get('format') is not None for s in sections):raise ValueError(EFF_INSIDE)
     files, missing = {}, []
     for s in sections:
         for e in s.entries:
-            if e.key != 'filename' or e.value.replace('\\', '/') in files or e.value.replace('\\', '/') in missing:continue
-            name = e.value.replace('\\', '/')
+            name = e.value
+            if e.key != 'filename' or name in files or name in missing:continue
             path = checked_path(root, name)
             # 3DMigoto leaves a resource whose file is not there unloaded.
             if not path.is_file():missing.append(name); continue
@@ -983,12 +904,11 @@ def load_mod(root):
             size = path.stat().st_size; total += size
             if size > MAX_FILE_BYTES or total > MAX_TOTAL_BYTES:raise ValueError('mod_too_large')
     by_name = {s.name.lower(): s for s in sections}
-    resources = {s.name.lower(): s.get('filename').replace('\\', '/') for s in sections if s.get('filename') and s.get('filename').replace('\\', '/') not in missing}
+    resources = {s.name.lower(): s.get('filename') for s in sections if s.get('filename') and s.get('filename') not in missing}
     filters = filter_keys(sections)
     bound = {resource_name(e.value) for s in sections for e in s.entries}
     buffers, textures, name = {}, [], None
-    constants, keys, skeleton, overrides, slots, external = {}, [], {}, [], [], []
-    # Skeleton pool name -> offsets or counts, by the template's names and by what the mod binds to EFMI's inputs.
+    constants, skeleton, overrides, slots, external = {}, {}, [], [], []
     pools = {TEMPLATE_POOL+'offsets': 'offsets', TEMPLATE_POOL+'counts': 'counts'}
     pools.update({target(e.value): e.key[len(POOL_INPUT):] for s in sections for e in s.entries if e.key in (POOL_INPUT+'offsets', POOL_INPUT+'counts')})
     for s in sections:
@@ -996,18 +916,15 @@ def load_mod(root):
         if lower == 'resourcemodname':name = (s.get('data') or '').strip('"')
         elif lower.startswith('resource') and ((s.get('type') or '').lower() == 'buffer' or
                                                (s.get('filename') or '').lower().endswith(('.buf', '.ib', '.vb'))):
-            if (s.get('filename') or '').replace('\\', '/') not in missing:
+            if s.get('filename') not in missing:
                 buffers[s.name[len('resource_' if lower.startswith('resource_') else 'resource'):]] = Buffer(
-                    s.get('type') or '', s.get('format') or '', int(s.get('stride') or 0), (s.get('filename') or '').replace('\\', '/'))
+                    s.get('format') or '', int(s.get('stride') or 0), s.get('filename') or '')
             # One no line binds stays unloaded, as a texture does.
-            elif lower in bound:raise ValueError('unsupported_mod:missing_file:'+s.get('filename').replace('\\', '/'))
+            elif lower in bound:raise ValueError('unsupported_mod:missing_file:'+s.get('filename'))
         if lower == 'constants':
             for e in s.entries:
                 words = e.key.split()
                 if words and words[-1].startswith('$'):constants[words[-1]] = e.value
-        if lower.startswith('key'):
-            keys.append(dict(section=s.name, key=s.get('key'), type=s.get('type'), condition=s.get('condition'),
-                             values={e.key: [v.strip() for v in e.value.split(',')] for e in s.entries if e.key.startswith('$')}))
         variables = {}
         for e in s.entries:
             if e.key.startswith('$') and e.value.isdigit():variables[e.key] = int(e.value)
@@ -1030,7 +947,7 @@ def load_mod(root):
                             [draw_call(e) for e in lines if is_draw(e.key, e.value)])
         overrides.append(override)
         if own.get('this') and target(own['this']) in resources:textures.append((override.hash, resources[target(own['this'])]))
-        slots += [SlotTexture(cid, slot, resources[target(e.value)], e) for e in lines
+        slots += [(slot, resources[target(e.value)]) for e in lines
                   if (slot := slot_key(e.key, filters)) and target(e.value) in resources]
     layouts = {}
     if (root/'Meshes').is_dir() and (path := checked_path(root, 'Meshes/Components.buf')).is_file() and path.stat().st_size <= MAX_FILE_BYTES:
@@ -1056,37 +973,32 @@ def load_mod(root):
     for s in (s for s in sections if s.name.lower().startswith('customshader')):
         ps, text = (s.get('ps') or '').strip().replace('\\', '/'), None
         folder = owner[s.name.lower()].parent.relative_to(root).as_posix()
-        # A shader file outside the mod folder is not read.
         try:path = checked_path(root, ps if folder == '.' else folder+'/'+ps) if ps.lower().endswith('.hlsl') else None
         except ValueError:path = None
         if path and path.is_file() and path.stat().st_size <= MAX_FILE_BYTES:text = path.read_text(encoding='utf-8-sig', errors='replace')
         if state := shader_state(s, text):states[s.name] = state
         if state == 'clip' and (mask := hlsl_cutout(text)):masks[s.name] = mask
     def drawn(name):
-        """Whether a binding of a resource of file `name` is one a character draw can read: not only a mod shader's own register."""
-        owners = {s.name.lower() for s in sections if (s.get('filename') or '').replace('\\', '/') == name}
+        owners = {s.name.lower() for s in sections if s.get('filename') == name}
         return any(not ((r := re.fullmatch(r'ps-t(\d+)', e.key)) and int(r.group(1)) >= TEMPLATE_REGISTERS)
                    for s in sections for e in s.entries if target(e.value) in owners)
     warnings = ['shader_patch_ignored:'+name for name in patches] + ['file_missing:'+name for name in missing if drawn(name)]
     if not isinstance(layouts, dict):layouts = None; warnings.append('layout_invalid:Components.buf')
-    mod = EfmiMod(root=root, ini=inis[0], sections=sections, name=name, buffers=buffers,
+    mod = EfmiMod(root=root, sections=sections, name=name, buffers=buffers,
                   textures=textures, files=files, merged_skeleton=merged, overrides=overrides, slot_textures=slots,
-                  external_textures=external, constants=constants, keys=keys, skeleton=skeleton,
+                  external_textures=external, constants=constants, skeleton=skeleton,
                   bones_count=int(bones) if bones and bones.isdigit() else None, layouts=layouts,
                   warnings=warnings, color_spaces=color_spaces, shader_patches=patches, cutouts=cutouts, shader_states=states, clip_masks=masks)
-    scene = Scene(mod)
-    mod.custom_shaders = {by_name[n].name: kind for n, kind in scene.kinds.items()}
-    mod.defaults = startup(scene).values
-    mod.components = components(mod)
+    mod.custom_shaders = {by_name[n].name: kind for n, kind in mod.scene.kinds.items()}
+    mod.defaults = startup(mod.scene).values
     return mod
 
 
 def read_buffer(mod, name):
-    """(bytes, stride, format, element count) of buffer `name` (its section name without `Resource_`)."""
     buffer = mod.buffers[name]
     raw = mod.files[buffer.filename].read_bytes()
     if buffer.stride <= 0 or len(raw) % buffer.stride:raise ValueError('buffer_size')
-    return raw, buffer.stride, buffer.format, len(raw)//buffer.stride
+    return raw, buffer.stride
 
 
 def mip_size(rd_format_name, width, height):
@@ -1095,8 +1007,8 @@ def mip_size(rd_format_name, width, height):
 
 
 def cutout(text):
-    """(register, channel, threshold) of a shader patch that drops a pixel where one channel of a texture it declares, read at the
-    texel frac(v1.xy) falls in, is below a constant; None for any other patch. `text` is the patch's lines, lower case."""
+    """(register, channel, threshold) of a shader patch (lower case) that drops a pixel where one channel of a texture, read at the
+    texel frac(v1.xy) falls in, is below a constant; None for any other patch."""
     declared = re.search(r'dcl_resource_texture2d\s*\([^)]*\)\s*t(\d+)', text)
     if not declared or not re.search(r'\bfrc\s+\S+,\s*v1\.xy', text):return None
     load = re.search(r'ld_indexable\(texture2d\)\([^)]*\)\s*(\S+)\.([xyzw]),\s*\S+,\s*t'+declared.group(1)+r'\.xyzw', text)
@@ -1106,8 +1018,6 @@ def cutout(text):
 
 
 def hlsl_cutout(text):
-    """(register, channel, threshold) of an hlsl pixel shader that clips where one channel of a texture it declares, read at the
-    texel frac(uv) falls in, is below a constant, as `cutout` reads a patch; None for any other shader."""
     for name, register in re.findall(r'\bTexture2D\s*(?:<[^>]*>)?\s+(\w+)\s*:\s*register\s*\(\s*t(\d+)\s*\)', text):
         test = re.search(r'\bclip\s*\(\s*'+name+r'\.Load\s*\([^;]*?\)\s*\.([xyzwrgba])\s*-\s*(\d*\.?\d+)\s*\)\s*;', text)
         if test and re.search(r'\bfrac\s*\(', text):return int(register), 'xyzwrgba'.index(test.group(1)) % 4, float(test.group(2))
@@ -1115,32 +1025,25 @@ def hlsl_cutout(text):
 
 
 def dds_header(path):
-    """(rd_format_name, or None for a DXGI format the import does not read, DXGI code, offset of the pixel data) of the DDS at
-    `path` by its headers; None for one whose headers name no format."""
+    """(rd_format_name, None for one the import does not read; DXGI code; offset of the pixel data), or None for no known header."""
     with Path(path).open('rb') as f:head = f.read(148)
     # File offsets: 'DDS ' magic, 124-byte header (pixel format flags at 80, fourCC at 84), then a 20-byte DX10 header from 128.
     if len(head) < 128 or head[:4] != b'DDS ':return None
     fourcc = head[84:88]
-    if fourcc == b'DX10':
-        if len(head) < 148:return None
-        [dxgi] = struct.unpack_from('<I', head, 128)
-        return DXGI_FORMATS.get(dxgi), dxgi, 148
-    if fourcc in FOURCC_FORMATS:return FOURCC_FORMATS[fourcc], FOURCC_DXGI[fourcc], 128
-    if fourcc == b'\0\0\0\0' and struct.unpack_from('<I', head, 80)[0] & 0x40 and struct.unpack_from('<5I', head, 88) == RGBA_MASKS:
-        return 'R8G8B8A8_UNORM', 28, 128
-    return None
+    if fourcc == b'DX10' and len(head) == 148:dxgi, offset = *struct.unpack_from('<I', head, 128), 148
+    elif fourcc in FOURCC_DXGI:dxgi, offset = FOURCC_DXGI[fourcc], 128
+    elif fourcc == b'\0\0\0\0' and struct.unpack_from('<I', head, 80)[0] & 0x40 and struct.unpack_from('<5I', head, 88) == RGBA_MASKS:dxgi, offset = 28, 128
+    else:return None
+    return DXGI_FORMATS.get(dxgi), dxgi, offset
 
 
 def read_dds(path, color_space=None):
-    """A DDS as a TextureBlob whose mips index into the pixel data after the headers; `color_space` 'srgb' or 'linear' (a
-    Resource's color_space) reads it as the sRGB or the UNORM variant of its format, where the format has one."""
     raw = Path(path).read_bytes()
     found = dds_header(path)
     if not found or found[0] is None:raise ValueError('unsupported_texture_format')
     height, width = struct.unpack_from('<2I', raw, 12)
     [mip_count] = struct.unpack_from('<I', raw, 28)
     fmt, data = variant(found[0], color_space), raw[found[2]:]
-    # A mip chain ends at its 1x1 level.
     if not width or not height or mip_count > max(width, height).bit_length():raise ValueError('texture_size')
     mips, offset = [], 0
     for level in range(max(1, mip_count)):

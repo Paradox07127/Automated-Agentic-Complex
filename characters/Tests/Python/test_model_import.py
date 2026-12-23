@@ -12,7 +12,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT/'characters'), str(ROOT/'characters/packaging'), str(ROOT/'agent/agentd')]
 from agentic_complex_build import keys_v2
-from agentic_complex_build.model_import import clips, kit, parts, skeleton, vrm
+from agentic_complex_build.model_import import clips, formats, kit, parts, skeleton
 
 SKIN, CLOTH = (250, 215, 195), (40, 60, 160)
 # Slot -> (parent slot, place) of a small T-posed body in VRM 1.0 axes, her left at +X.
@@ -89,7 +89,7 @@ def base_rig():
 
 class ModelImport(unittest.TestCase):
     def model(self, legacy=False, **options):
-        with tempfile.TemporaryDirectory() as folder:return vrm.read(write_vrm(Path(folder)/'box.vrm', legacy, **options))
+        with tempfile.TemporaryDirectory() as folder:return formats.read(write_vrm(Path(folder)/'box.vrm', legacy, **options))
 
     def test_both_vrm_versions_read_as_one_model(self):
         new, old = self.model(), self.model(legacy=True)

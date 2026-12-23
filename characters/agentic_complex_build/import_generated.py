@@ -1,8 +1,4 @@
-"""Retarget generated SOMA-30 motions onto an existing character's native rig.
-
-Body joints follow the SOMA global rotations, arm twist nodes take shares of the segment roll, contact intervals lock
-the ankles, and fingers and face keep their rest pose.
-"""
+"""Retarget generated SOMA-30 motions onto an existing character's native rig; fingers and face keep their rest pose."""
 import numpy as np
 from character_library import need
 from . import style_retarget
@@ -77,9 +73,8 @@ def lock_schedule(intervals, frames):
 
 
 def lock_ankles(rig, Q, T, worlds, legs, intervals):
-    """Solve each leg of Q, T (F,N,4/3) in place so its ankle holds its worlds position at the first frame of each of its
-    contact intervals, blended per lock_schedule, keeping the foot's world rotation; returns the largest overshoot.
-    legs: side -> (thigh, calf, foot, toe) nodes; intervals: side -> contact_intervals."""
+    """Solve each leg in place so its ankle holds its `worlds` position at the first frame of each contact interval, keeping the
+    foot's world rotation; returns the largest overshoot. legs: side -> (thigh, calf, foot, toe) nodes."""
     overshoot = 0.0
     for side, (th, ca, fo, to) in legs.items():
         schedule = lock_schedule(intervals[side], len(Q)); free = worlds[:, fo, :3, 3]
@@ -94,9 +89,8 @@ def lock_ankles(rig, Q, T, worlds, legs, intervals):
 
 
 def hover(xyz, feet, stand):
-    """How far a motion stands above its ground per frame (F,), metres, 0 where she is up for less than HOVER_S, as in a
-    jump. xyz (F, J, 3): the source's joints; feet: its foot joints, stand: their heights as she stands. Whatever else of
-    her lies within BODY_M of the ground, as she sits, keeps her there."""
+    """How far a motion stands above its ground per frame, metres, 0 where she is up for less than HOVER_S, as in a jump.
+    feet: the foot joints, stand: their heights as she stands."""
     height = xyz[..., 1]-BODY_M; height[:, feet] = xyz[:, feet, 1]-stand
     up = np.maximum(height.min(1), 0); n = round(HOVER_S*FPS)
     # Outside the clip she stands: a run at either end is as long as it is within the clip.
@@ -108,10 +102,7 @@ def hover(xyz, feet, stand):
 
 
 def ground_toes(rig, Q, T, legs, heights):
-    """Solve each leg of Q, T (F,N,4/3) in place, in the frames where its toe node stands below heights[side] (F,), so the
-    toe stands at that height, moving the ankle straight up and keeping the foot's world rotation; returns the largest
-    overshoot. A toe above it is left: her limbs, not the floor, put it there. The knee takes the point of its circle
-    nearest where it stood, so a lift near 0 leaves the leg near its pose."""
+    """Lift each toe that stands below heights[side] (F,) to it, the ankle moving straight up; returns the largest overshoot."""
     overshoot = 0.0
     worlds = rig.fk(Q, T, sum(legs.values(), ()))
     for side, leg in legs.items():
@@ -123,10 +114,9 @@ def ground_toes(rig, Q, T, legs, heights):
 
 
 def hinge(rig, chain, forward, back):
-    """(axis, rest bend, (c0, c1)) of the middle joint of chain (upper, lower, end nodes): the axis in the lower node's rest
-    frame about which a positive turn swings the lower bone toward forward (back: away from it), at right angles to the rest
-    upper bone and to forward or the local axis within HINGE_SNAP_DEG of that; the signed angle between the rest bones about
-    it, seen along it; the cos of the angle between the bones after a turn by x is c0 + c1 cos(rest bend + x)."""
+    """(axis, rest bend, (c0, c1)) of the middle joint of chain (upper, lower, end nodes): the axis in the lower node's rest frame
+    about which a positive turn swings the lower bone toward forward (back: away from it); the cos of the angle between the bones
+    after a turn by x is c0 + c1 cos(rest bend + x)."""
     a, b, c = chain; u = unit(rig.rest[b, :3, 3]-rig.rest[a, :3, 3]); w = unit(rig.rest[c, :3, 3]-rig.rest[b, :3, 3])
     local = rig.restR[b].T@unit(np.cross(forward, u) if back else np.cross(u, forward)); k = int(np.argmax(abs(local)))
     if abs(local[k]) >= np.cos(np.radians(HINGE_SNAP_DEG)): local = np.sign(local[k])*np.eye(3)[k]
@@ -135,11 +125,7 @@ def hinge(rig, chain, forward, back):
 
 
 def swivel_back(bend, swivel):
-    """The swivel back (F,) radians of a limb bent by bend (F,) degrees, its joint off its place before by swivel (F,)
-    radians: the HINGE_BEND_DEG share times the HINGE_BACK_DEG share, the latter changed by at most
-    HINGE_SWIVEL_SPEED_DEG_S of swivel per frame, the lesser of that limit run forward and backward, so it rises late and
-    falls early and stays off where the joint is nearly opposite; the swivel unwrapped over each run of frames whose share
-    is above 0."""
+    """The swivel back (F,) radians of a limb bent by bend (F,) degrees, its joint off its place before by swivel (F,) radians."""
     target = style_retarget.smoothstep((HINGE_BACK_DEG[1]-np.degrees(abs(swivel)))/(HINGE_BACK_DEG[1]-HINGE_BACK_DEG[0]))
     step = np.radians(HINGE_SWIVEL_SPEED_DEG_S/FPS)/np.maximum(np.maximum(abs(swivel[1:]), abs(swivel[:-1])), 1e-9)
     forward, backward = target.copy(), target.copy()
@@ -153,8 +139,6 @@ def swivel_back(bend, swivel):
 
 
 def steady_turns(turn, step):
-    """turn (F,3,3) with each frame's change from the frame before at most step radians: halfway between that limit run
-    forward and run backward."""
     runs = []
     for seq in (rotation.from_matrix(turn), rotation.from_matrix(turn[::-1])):
         for f in range(1, len(seq)):
@@ -165,11 +149,9 @@ def steady_turns(turn, step):
 
 
 def hinge_limbs(rig, Q, T, hinges, steady=False):
-    """Q (F,N,4) in place, per hinges entry (chain, hinge(...)): the lower node turns from rest only about its axis, forward,
-    by the angle that keeps the joint's bend; the upper node turns about the limb's start so the end node keeps its world
-    position, swivelling the joint toward its place before by swivel_back; the end node keeps its world rotation. steady:
-    that turn of the upper node changes by at most HINGE_SWIVEL_SPEED_DEG_S, the end node leaving its place where it
-    would change faster; near a full fold, where a small move of the end swings the start-end axis far, it moves little."""
+    """Per (chain, hinge(...)), Q in place: the lower node turns from rest only about its axis by the angle that keeps the bend; the
+    upper node turns so the end node keeps its world position; the end node keeps its world rotation. steady caps the upper turn's
+    change, the end node leaving its place where it would change faster."""
     for (a, b, c), (axis, rest_bend, (c0, c1)) in hinges:
         w = rig.fk(Q, T, [c]); S, E, W = (w[:, j, :3, 3] for j in (a, b, c)); upper, end = rig.rotations(w[:, [a, c]]).swapaxes(0, 1)
         l1, l2 = np.linalg.norm(E-S, axis=-1), np.linalg.norm(W-E, axis=-1)
@@ -186,14 +168,12 @@ def hinge_limbs(rig, Q, T, hinges, steady=False):
 
 
 def ankle_speeds(positions, intervals):
-    """Horizontal ankle speeds (cm/s) between consecutive frames inside the intervals."""
     steps = [positions[f]-positions[f-1] for first, last in intervals for f in range(first+1, last+1)]
     return np.array([np.hypot(d[0], d[2])*FPS*100 for d in steps])
 
 
 def despike(rot, parents):
-    """Global rotations (F, J, 3, 3) with each cluster of flip steps in a joint's local rotation replaced by a slerp
-    between the frame before its first step and the second frame after its last, and the number of frames changed."""
+    """(global rotations with each cluster of flip steps replaced by a slerp across it, the number of frames changed)."""
     F = len(rot); local = rot.copy()
     for j, p in enumerate(parents):
         if p >= 0: local[:, j] = np.swapaxes(rot[:, p], -1, -2)@rot[:, j]
@@ -236,15 +216,13 @@ class SomaToRig:
         self.twist_nodes = sum(len(nodes) for _, _, nodes, _ in self.twist)
         self.leg = {side: tuple(ids[bone(side, x)] for x in ['UpperLeg', 'LowerLeg', 'Foot', 'Toes']) for side in 'LR'}
         self.ankle_column = {side: sk['foot_indices'].index(si[word+'Foot']) for side, _, word in SIDES}
-        # Elbows bend the forearm forward and knees the shin back, the forward of the rest toes.
         forward = sum(r.rest[to, :3, 3]-r.rest[fo, :3, 3] for _, _, fo, to in self.leg.values()); forward[1] = 0
         self.hinges = [(chain, hinge(r, chain, forward, back)) for side in 'LR' for chain, back in
                        ((tuple(ids[bone(side, x)] for x in ['UpperArm', 'LowerArm', 'Hand']), False), (self.leg[side][:3], True))]
         self.hips = si['Hips']; self.parents = sk['parents']
         self.stand_hips_y = ret.neutral[self.hips, 1]-ret.neutral[sk['foot_indices'], 1].min()
         self.feet = sk['foot_indices']; self.feet_y = ret.neutral[self.feet, 1]-ret.neutral[self.feet, 1].min()
-        # Per side (source toe joint, its neutral height over that ground): on the ground the rig's rest toe height stands
-        # for it, as the rest hips height stands for stand_hips_y, so each foot keeps its own height from ankle to sole.
+        # Per side (source toe joint, its neutral height over that ground), for which the rig's rest toe height stands.
         self.toe = {side: (si[word+'ToeBase'], ret.neutral[si[word+'ToeBase'], 1]-ret.neutral[sk['foot_indices'], 1].min())
                     for side, _, word in SIDES}
         self.calibration, self.reference_clip = 'bone-direction', None
@@ -254,8 +232,8 @@ class SomaToRig:
             ret.hips_from_rotation = True
 
     def bake(self, xyz, rot, contacts, foot_lock=True, strip_hips_drift=False, ground=False):
-        """Returns Q (F,N,4), T (F,N,3) in the rig's RH frame and the per-clip report fields. ground: the rig's rest
-        hips height stands for the source's standing hips height over its ground y=0, not for its frame-0 hips height."""
+        """Q (F,N,4), T (F,N,3) in the rig's RH frame and the per-clip report fields. ground: the rig's rest hips height stands for
+        the source's standing hips height over its ground y=0, not for its frame-0 hips height."""
         r, ret = self.rig, self.ret
         rot, despiked = despike(rot, self.parents)
         if ground:
@@ -271,21 +249,19 @@ class SomaToRig:
         intervals = {side: contact_intervals(contacts[:, self.ankle_column[side]]) for side in 'LR'}
         free = {side: worlds[:, self.leg[side][2], :3, 3] for side in 'LR'}
         overshoot = lock_ankles(r, Q, T, worlds, self.leg, intervals) if foot_lock else 0.0
-        # The ankles hold their contacts and the floor; a wrist may leave the source's path where its arm swings too fast.
-        legs = (self.leg['L'][:3], self.leg['R'][:3])
-        hinge_limbs(r, Q, T, [h for h in self.hinges if h[0] in legs])
-        hinge_limbs(r, Q, T, [h for h in self.hinges if h[0] not in legs], steady=True)
+        elbows, knees = self.hinges[::2], self.hinges[1::2]
+        hinge_limbs(r, Q, T, knees)
+        hinge_limbs(r, Q, T, elbows, steady=True)
         if ground:
             # After the hinge pass: its swivel share follows the knee bend, which a lift changes. The second pass turns the
             # lifted knees back onto their hinges and leaves the hinged ones as they are.
             heights = {side: r.rest[self.leg[side][3], 1, 3]+ret.scale*(xyz[:, k, 1]-stand) for side, (k, stand) in self.toe.items()}
             overshoot = max(overshoot, ground_toes(r, Q, T, self.leg, heights))
-            hinge_limbs(r, Q, T, [h for h in self.hinges if h[0] in (self.leg['L'][:3], self.leg['R'][:3])])
+            hinge_limbs(r, Q, T, knees)
         spread_twists(r, self.twist, Q)
         feet = [self.leg[side][2] for side in 'LR']; ankles = r.fk(Q, T, feet)[:, feet][..., :3, 3]
-        locked = dict(L=ankles[:, 0], R=ankles[:, 1])
         before = np.concatenate([ankle_speeds(free[side], intervals[side]) for side in 'LR'])
-        after = np.concatenate([ankle_speeds(locked[side], intervals[side]) for side in 'LR'])
+        after = np.concatenate([ankle_speeds(ankles[:, k], intervals[side]) for k, side in enumerate('LR')])
         return Q, T, dict(frames=F, contact_intervals={side: len(intervals[side]) for side in 'LR'},
             contact_ankle_speed_cm_s=dict(before_lock=summary(before), after_lock=summary(after)),
             solve_limb_overshoot_max_m=float(overshoot), twist_nodes=self.twist_nodes, despiked_frames=despiked,

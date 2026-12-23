@@ -1,7 +1,4 @@
-"""The model's springs as the cloth document the solver reads (the renderer's actor cloth).
-
-Springs that share bones become one tree; trees that hang from one part of the body and move alike become one team. The first bone of a
-tree is held (`Fixed`) and the others swing (`Move`). The solver turns what it holds, so no body bone is in a team."""
+"""The model's springs as the actor cloth document. The solver turns what it holds (`Fixed`), so no body bone is in a team."""
 import re
 
 import numpy as np
@@ -25,7 +22,6 @@ KINDS = [(kind, re.compile(words, re.I)) for kind, words in (
 ROUND = ('Skirt', 'Coat')
 # The least gravity in m/s2, for a file whose bones hang as they were made often gives none; and the share of it a chain in that place is spared.
 GRAVITY, FALLOFF = {'Bust': 0., 'Skirt': 5., 'Coat': 5.}, {'Skirt': .7, 'Coat': .7}
-# Of a file's colliders the ones that cover the most of the body stay.
 COLLIDERS = 32
 # The solver's settleFrames: cloth that starts on a body already sitting goes there from the pose it was made in, for its bones have no curves.
 SETTLE = 15
@@ -33,7 +29,6 @@ SETTLE = 15
 SEAT = .13
 # How much of a thigh's turn the chains of a skirt take before it, and by how far ahead of the hips one lies (the cosine of its direction).
 LIFT, AHEAD = .7, ((-.3, .6), (0, 1))
-# Part of the body -> (its nodes' slots, the ends of its capsule).
 LIMBS = {'pelvis': (('hips',), 'hips', 'spine'), 'chest': (('spine', 'chest', 'upperChest'), 'spine', 'neck')}
 for _s in SIDES:
     LIMBS.update({_s+a+b: ((_s+a+b,), _s+a+b, _s+c) for a, b, c in (('Upper', 'Arm', 'LowerArm'), ('Lower', 'Arm', 'Hand'), ('Upper', 'Leg', 'LowerLeg'), ('Lower', 'Leg', 'Foot'))})
@@ -43,7 +38,6 @@ def steady(value):return dict(value=round(float(value), 5), useCurve=False, keys
 
 
 def curve(ends):
-    """The solver's curve from a held bone (depth 0) to the longest chain's tip (1)."""
     a, b = (round(float(v), 5) for v in ends)
     return steady(a) if a == b else dict(value=1., useCurve=True, keys=[dict(time=t, value=v, inSlope=b-a, outSlope=b-a, weightedMode=0) for t, v in ((0., a), (1., b))])
 
@@ -56,19 +50,17 @@ def region(slot):return next((r for r, words in (('head', ('head', 'neck', 'jaw'
 
 
 class Tree:
-    """Bones that swing from one held node. top: that node.  first: the model bone at its place.  bones: the swinging model bones, parents first.
-    slot: the body bone it hangs from."""
+    """Bones that swing from one held node. top: that node. first: the model bone at its place. bones: the swinging model bones, parents
+    first. slot: the body bone it hangs from."""
 
     def __init__(self, top, first, slot):self.top, self.first, self.slot, self.bones = top, first, slot, []
 
 
 def trees(model, fit):
-    """The Trees of the springs, and swinging bone -> (its spring, the joint above it): the first spring that names a bone has it."""
     moves = {}
     for s in model.springs:
         for k, (a, b) in enumerate(zip(s.bones, s.bones[1:])):
             if b in fit.own and (a in fit.own or b in fit.hold):moves.setdefault(b, (s, k))
-    # A bone without a spring between two that swing goes with them.
     below = dict(moves)
     for b in sorted(fit.own, reverse=True):
         if b in below and model.bones[b].parent in fit.own:below.setdefault(model.bones[b].parent, below[b])
@@ -98,7 +90,6 @@ def kind_of(tree, model, fit, moves):
 
 
 def spread(tree, model, fit):
-    """The tree, or one for each bone under its held bone where that bone alone carries a whole skirt: they are held in its place."""
     under = [b for b in tree.bones if model.bones[b].parent == tree.first]
     if len(under) < 3 or not all(any(model.bones[c].parent == b for c in tree.bones) for b in under):return [tree]
     out = {b: Tree(fit.own[b], b, tree.slot) for b in under}; root = {b: b for b in under}
@@ -108,22 +99,19 @@ def spread(tree, model, fit):
 
 
 def around(group, fit, given):
-    """(the trees in their order round the body, the way the solver joins them): a closed cloth, an open one, or None for chains that hang alone.
-    given: the file says they are one cloth."""
+    """(the trees in their order round the body, the way the solver joins them: a closed cloth, an open one, or None)."""
     if len(group) < 3:return group, None
     p = np.array([fit.bind[t.top][:3, 3] for t in group])-fit.at['hips']; angle = np.degrees(np.arctan2(p[:, 0], p[:, 2])); order = np.argsort(angle, kind='stable'); gaps = np.diff(angle[order], append=angle[order[0]]+360)
     widest = int(np.argmax(gaps)); usual = float(np.median(gaps))
     closed = gaps[widest] <= min(130, 2*usual)
     if not closed:order = np.roll(order, -widest-1); gaps = np.roll(gaps, -widest-1)[:-1]
-    # Two layers of cloth, or bunches far apart.
     if not given and (gaps.min() < .2*usual or gaps.max() > 3*usual):return group, None
     return [group[i] for i in order], 'SequentialLoopMesh' if closed else 'SequentialNonLoopMesh'
 
 
 def numbers(group, kind, model, fit, moves):
-    """The team's numbers from its springs'. A spring moves a bone's tip by so many metres a second, whatever its length; the solver turns a bone
-    back by a share of its angle in each of three passes of a step of 1/90 s, and gravity is an acceleration. One that nothing pulls back falls as
-    one whose gravity is weak beside its pull."""
+    """The team's numbers from its springs'. A spring moves a bone's tip by so many metres a second; the solver turns a bone back by a
+    share of its angle in each of three passes of a step of 1/90 s, and gravity is an acceleration."""
     rows, depth = [], {}
     for t in group:
         for b in t.bones:
@@ -144,24 +132,23 @@ class Shape:
     def __init__(self, node, start, end, radii, limb=None):self.node, self.start, self.end, self.radii, self.limb = node, np.array(start, float), np.array(end, float), tuple(float(r) for r in radii), limb
 
     def depth(self, points):
-        """How deep each point lies inside."""
         way = self.end-self.start; size = way@way; t = np.clip((points-self.start)@way/size, 0, 1) if size > 1e-9 else np.zeros(len(points))
         return self.radii[0]+(self.radii[1]-self.radii[0])*t-np.linalg.norm(points-self.start-t[:, None]*way, axis=1)
 
     def clear_of(self, points, sizes):
-        """The shape, thinner at the ends and begun further along where it would hold spheres of radii sizes about the points; None where little of it would stay."""
+        """The shape, thinner at the ends and begun further along where it would hold spheres of radii sizes about the points; None
+        where little of it would stay."""
         best, kept = None, .4
         for begin in (0, .1, .2, .3) if np.linalg.norm(self.end-self.start) > 1e-6 else (0,):
             s = Shape(self.node, self.start+begin*(self.end-self.start), self.end, (self.radii[0]+begin*(self.radii[1]-self.radii[0]), self.radii[1]), self.limb)
             way = s.end-s.start; size = way@way; t = np.clip((points-s.start)@way/size, 0, 1) if size > 1e-9 else np.zeros(len(points)); over = s.depth(points)+sizes
             cut = [float(np.maximum(over[on]/share[on], 0).max(initial=0)) for on, share in ((t < .5, 1-t), (t >= .5, t))] if size > 1e-9 else [max(over.max(), 0)]*2
-            # In steps of 5 mm, for teams to share the shape.
             thin = [r-np.ceil(c*200-1e-6)/200 for r, c in zip(s.radii, cut)]; part = np.mean([a/b for a, b in zip(thin, s.radii)])-begin/2
             if min(thin) > .005 and part > kept:best, kept = Shape(s.node, s.start, s.end, thin, s.limb), part
         return best
 
     def document(self, fit):
-        """Its record; a capsule runs along -X of its own frame."""
+        """A capsule runs along -X of its own frame."""
         into = np.linalg.inv(fit.bind[self.node]); size = np.linalg.norm(fit.bind[self.node][:3, 0]); a, b = ((into@np.append(p, 1))[:3] for p in (self.start, self.end)); length = float(np.linalg.norm(b-a))
         turn = quaternions(swing(np.array([-1., 0, 0]), b-a)[None])[0] if length > 1e-6 else (0, 0, 0, 1); ra, rb = (r/size for r in self.radii)
         out = dict(type='BeyondBoneCapsuleCollider' if length > 1e-6 else 'BeyondBoneSphereCollider', enabled=True, bone=node_name(fit, self.node),
@@ -198,7 +185,7 @@ def hems(model, fit):
 
 
 def limbs(fit, points, nodes):
-    """The Shapes of her own head, torso and limbs, as thick as the middle of what lies about each bone, skin or clothes."""
+    """The Shapes of her own head, torso and limbs, as thick as the middle of what lies about each bone."""
     out = []; mine = points[nodes == fit.slots['head']]
     if len(mine):
         low, high = np.percentile(mine, (5, 95), axis=0); radius = min(high[0]-low[0], high[2]-low[2])/2; middle = (low+high)/2; middle[1] = high[1]-radius; out.append(Shape(fit.slots['head'], middle, middle, (radius, radius), 'head'))
@@ -216,7 +203,8 @@ def limbs(fit, points, nodes):
 
 
 def the_files(model, fit, points):
-    """Per collider of the file its Shape, or None: of more than COLLIDERS those stay that each cover the most of the body the ones before left bare."""
+    """Per collider of the file its Shape, or None: of more than COLLIDERS those stay that each cover the most of the body the ones
+    before left bare."""
     carrier = fit.carriers(); shapes = [Shape(int(carrier[c.bone]), c.start@RIG-fit.origin, c.end@RIG-fit.origin, (c.radius,)*2) if c.radius > 0 else None for c in model.colliders]
     if len(shapes) <= COLLIDERS:return shapes
     points = points[::max(len(points)//4000, 1)]; covers = np.array([s.depth(points) > -.005 if s else np.zeros(len(points), bool) for s in shapes]); bare = np.ones(len(points), bool); keep = set()
@@ -225,8 +213,8 @@ def the_files(model, fit, points):
 
 
 def reaches(shape, fit, tops, high, length, at, named=False):
-    """Whether chains that hang `length` from the places tops can touch the shape however she bends. high: their highest place.  at: the region they hang from.
-    named: a shape the model gives them, which only the reach of the limb it is on rules out."""
+    """Whether chains that hang `length` from the places tops can touch the shape however she bends. high: their highest place. at: the
+    region they hang from. named: a shape the model gives them, which only the reach of the limb it is on rules out."""
     ends = np.array([shape.start, shape.end]); slots = {fit.slots[s]: s for s in fit.at}; node = shape.node; r = max(shape.radii)
     while node not in slots:node = fit.rest[node]['parent']
     slot = slots[node]; limb = region(slot)
@@ -244,7 +232,7 @@ def reaches(shape, fit, tops, high, length, at, named=False):
 
 
 def surface(group, joined, radius, model, fit):
-    """(points of the cloth as the model was made, the radius the solver gives each, the longest chain): its swinging bones, and with edge collision what lies between."""
+    """(points of the cloth as the model was made, the radius the solver gives each, the longest chain)."""
     far, rows = {}, []
     for t in group:
         rows.append([[t.first]])
@@ -264,7 +252,7 @@ def surface(group, joined, radius, model, fit):
 
 
 def touched(group, kind, joined, team, model, fit, moves, files, own, hem):
-    """(the Shapes a team keeps out of, how high its bones stay off the ground, None where it is out of reach): the ones its springs name, and her own body where those leave it bare."""
+    """(the Shapes a team keeps out of, how high its bones stay off the ground, None where it is out of reach)."""
     if kind == 'Bust':return [], None
     at = region(group[0].slot); tops = np.array([fit.bind[t.top][:3, 3] for t in group]); points, sizes, length = surface(group, joined, team['radius'], model, fit); high = max(tops[:, 1].max(), points[:, 1].max())
     named = [files[c] for c in sorted({c for t in group for b in t.bones for c in moves[b][0].colliders}) if files[c]]; mine = [s for s in named if reaches(s, fit, tops, high, length, at, True)]
@@ -283,7 +271,7 @@ def touched(group, kind, joined, team, model, fit, moves, files, own, hem):
 
 
 def seats(work, fit):
-    """[(the Shape of a bar, the clips it is there in)]: bars from side to side of each seat, side by side under the surface she sits on."""
+    """[(the Shape of a bar, the clips it is there in)]: bars from side to side of each seat, side by side under the surface."""
     out = []; node = {n['source_id']: n['index'] for n in fit.nodes if n.get('source_id')}
     for m in work.palette['meshes']:
         if not m['mesh'].startswith('S_prop_') or not m.get('visible_with_clips') or len(m['bones']) != 1:continue
@@ -301,8 +289,7 @@ def seats(work, fit):
 
 
 def lifted(fit, group):
-    """[(top, its rows for driven())] of a skirt's chains: each turns with the thighs, those before them the most, so that a leg that rises takes
-    the cloth along and does not come through it."""
+    """[(top, its rows for driven())] of a skirt's chains: a leg that rises takes those before it along."""
     out = []; half = (fit.at['leftUpperLeg'][0]-fit.at['rightUpperLeg'][0])/2
     for top in {t.top for t in group}-set(fit.slots.values()):
         x, _, z = fit.bind[top][:3, 3]-fit.at['hips']; share = LIFT*np.interp(z/max(np.hypot(x, z), 1e-6), *AHEAD); left = np.clip(.5+.5*x/half, 0, 1) if abs(half) > 1e-6 else .5
@@ -311,9 +298,8 @@ def lifted(fit, group):
 
 
 def drivers(model, fit, moves, skirts):
-    """(ribbonDrivers, attachmentRebinds) that turn the constrained bones: a driver places a bone by its parent and the source as well as turning
-    it, so a rebind to the parent then puts it back in its place. A body bone's constraint and one about one axis, for a driver takes the
-    source's whole turn, go to model.left_out. skirts: the tops of lifted()."""
+    """(ribbonDrivers, attachmentRebinds) that turn the constrained bones: a driver places a bone as well as turning it, so a rebind to
+    the parent puts it back. What a driver cannot turn goes to model.left_out. skirts: the tops of lifted()."""
     carrier = fit.carriers(); body_bones = set(model.humanoid.values()); setups, back, turned, left = [], [], list(skirts), []
     for c in sorted(model.constraints, key=lambda c: c.bone):
         if c.bone in body_bones:model.left_out.append('constraint:'+model.bones[c.bone].name); continue
@@ -339,7 +325,6 @@ def drivers(model, fit, moves, skirts):
 
 
 def record(name, group, kind, joined, team, colliders, fit):
-    """The team's record."""
     bones = [dict(bone=node_name(fit, t.top), attribute='Fixed', parent=None) for t in group]; mode = 2 if joined else 1
     for t in group:bones += [dict(bone=node_name(fit, fit.own[b]), attribute='Move', parent=node_name(fit, fit.rest[fit.own[b]]['parent'])) for b in t.bones]
     out = dict(name=name, enabled=True, clothType=1, connectionMode=0, rootBones=[node_name(fit, t.top) for t in group], bones=bones, clothSimulateWeight=1., blendWeight=1., animationPoseRatio=0., rotationalInterpolation=.5, rootRotation=.5,

@@ -15,7 +15,6 @@ from . import pmx
 from .model import bad_model
 
 MODELS = ('.vrm', '.glb', '.gltf', '.fbx', '.pmx')
-# For one file, and for all that is taken from one source.
 MAX_BYTES = 1024**3
 MAX_FILES = 4096
 CHUNK = 1024**2
@@ -81,13 +80,11 @@ class Source:
         return (at.relative_to(self.beside).as_posix(), lambda: at.open('rb')) if at.is_file() else None
 
     def holds(self, name):
-        """Whether file(name) finds one; a name that leads outside names none."""
         try:folded(posixpath.normpath(name.replace('\\', '/')))
         except ValueError:return False
         return self.find(name) is not None
 
     def file(self, name):
-        """The bytes of the file `name`, whatever its case, separators and Unicode form."""
         if (found := self.find(name)) is None:raise bad_model('missing_file', name)
         own, opened = found
         if own not in self.used and len(self.used) >= MAX_FILES:raise bad_model('too_many_files', len(self.used)+1)
@@ -149,7 +146,6 @@ def archive(path):
         owns = [m.get(item) for m in models]
         try:data = found[0].read(next(filter(None, owns)), functools.partial(z.open, item))
         except ValueError:continue
-        # The import has taken none of them yet.
         found[0].sizes.clear()
         for k, s in enumerate(found):counts[k] += owns[k] is not None and matched(s, owns[k], data)
         del data
@@ -168,7 +164,6 @@ def matched(source, name, data):
 
 
 def open(path):
-    """The Source of a model file, a folder or a ZIP."""
     path = Path(path)
     if path.is_dir():return folder(path)
     try:

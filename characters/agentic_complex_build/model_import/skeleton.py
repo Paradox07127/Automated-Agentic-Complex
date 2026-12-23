@@ -1,8 +1,5 @@
-"""The base character's rig in the model's proportions.
-
-The rig keeps its nodes and their rest rotations, so every clip's rotations, light, sphere and table that names a node still
-hold; only the places of its bones move to the model's. A clip poses it as it poses the base character, and the model's mesh is bound
-to where its own limbs point (`bind`). What a clip moves (the hips, a few helpers) moves by the ratio of the legs."""
+"""The base's rig in the model's proportions; nodes and rest rotations stay, so every clip and table that names a node still holds."""
+import functools
 import re
 
 import numpy as np
@@ -63,11 +60,9 @@ def world(nodes):
 
 
 class Fit:
-    """`nodes`: the rig's node records (rig.json); `slots`: humanoid slot -> node index; `model`: the Model.
-
-    scale: the model's legs over the base's.  origin: the place in the model, in rig axes, that comes to the rig's.  heads: each model bone's place in rig axes.  rest: the new node records.
-    bind: each node's matrix as the model's mesh is bound to it, in rig axes.  own: model bone -> its own node, after the base's in rest and
-    bind, for the hair, cloth and props the model moves with bones of its own.  hold: the first own bone of a spring that starts at a
+    """slots: humanoid slot -> node index. scale: the model's legs over the base's. origin: the place in the model, in rig axes, that comes to
+    the rig's. heads: each model bone's place in rig axes. rest: the new node records. bind: each node's matrix as the model's mesh is bound to
+    it, in rig axes. own: model bone -> its own node, after the base's in rest and bind. hold: the first own bone of a spring that starts at a
     body bone -> the node at the body bone's place it hangs from, for the solver turns the node that holds a chain."""
 
     def __init__(self, nodes, slots, model):
@@ -86,8 +81,13 @@ class Fit:
             if a in self.at and b in self.at and np.linalg.norm(self.at[b]-self.at[a]) < 1e-3:raise bad_model('proportions', a)
         self.eyes(); self.place(); self.append()
 
+    @functools.cached_property
+    def stood(self):
+        """world() of `rest` once every node is appended."""
+        return world(self.rest)
+
     def floor(self):
-        """The height the model stands at: its feet's lowest point, for a train or a tail may hang lower; its own lowest without feet."""
+        """The height the model stands at: its feet's lowest point, for a train or a tail may hang lower."""
         feet = {self.model.humanoid[s+f] for s in SIDES for f in ('Foot', 'Toes') if s+f in self.model.humanoid}
         for b, bone in enumerate(self.model.bones):
             if bone.parent in feet:feet.add(b)
@@ -99,8 +99,8 @@ class Fit:
         return mesh.positions@RIG-self.origin
 
     def eyes(self):
-        """The eyes' places, from which the player tells where the face looks: the middle of the model's irises, for some rigs turn the eyes
-        about the middle of the skull; else its eye bones, else the base's own scaled with the head."""
+        """The eyes' places, from which the player tells where the face looks: the middle of the model's irises, for some rigs turn the eyes about
+        the middle of the skull."""
         seen = [self.placed(m)[m.gaze > 5e-4] for m in self.model.meshes if (m.gaze > 5e-4).any()]; points = np.concatenate([np.empty((0, 3)), *seen])
         for side, slot in zip((-1, 1), ('leftEye', 'rightEye')):
             if slot not in self.slots:continue
@@ -166,15 +166,14 @@ class Fit:
         self.bind = np.concatenate([self.bind, at[None]]); return i
 
     def carriers(self, own=None):
-        """Each model bone's rig node: a body bone's slot, another's own node or its nearest ancestor's; the hips' for a bone above them.
-        The eyes stay with the head."""
+        """Each model bone's rig node: a body bone's slot, another's own node or its nearest ancestor's. The eyes stay with the head."""
         node = {**{b: self.slots[s] for s, b in self.model.humanoid.items() if s in self.slots and not s.endswith('Eye')},
                 **{b: self.slots['head'] for s, b in self.model.humanoid.items() if s.endswith('Eye')}, **(self.own if own is None else own)}; out = []
         for i, bone in enumerate(self.model.bones):out.append(node.get(i, out[bone.parent] if bone.parent >= 0 else self.slots['hips']))
         return np.array(out)
 
     def kept(self):
-        """The nodes whose curves a clip keeps: the body's and their ancestors, not the base's own hair, cloth, face and props."""
+        """The nodes whose curves a clip keeps: the body's and their ancestors."""
         keep = np.zeros(len(self.nodes), bool); body = set(self.slots.values())
         for i, n in enumerate(self.nodes):
             if i in body or HELPERS.fullmatch(n['path'].rsplit('/', 1)[-1]):

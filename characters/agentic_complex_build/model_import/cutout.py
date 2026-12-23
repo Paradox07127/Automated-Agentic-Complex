@@ -26,16 +26,14 @@ def moved(alpha, old, new):
 
 
 def alpha(material):
-    """The (height, width) uint8 alpha that cuts a material out, HALF its least kept value; None for one that has no holes. A kind that
-    cannot be see-through is cut where a 'blend' material is half clear."""
+    """The uint8 alpha that cuts a material out, HALF its least kept value; None for one that has no holes."""
     if material.alpha == 'opaque':return None
     a = (np.full((8, 8), 255) if material.color is None else material.color[..., 3])*float(material.factor[3]); least = 255*(material.cutoff if material.alpha == 'mask' else .5)
     return moved(a, least, HALF) if (a < least).any() else None
 
 
 def covered(level, channel, share):
-    """A mip whose `channel` is scaled so that, rounded, as near to `share` of it as can be is HALF or more, or a thin strand would vanish
-    from afar."""
+    """A mip whose `channel` is scaled so that about `share` of it is HALF or more, or a thin strand would vanish from afar."""
     if share in (0, 1):return level
     # Scaled to HALF, the k-th value keeps those that round up to it as well.
     out = level.copy(); want = share*out[..., channel].size; a = np.sort(out[..., channel], axis=None); a = a[a > 0]; kept = len(a)-np.searchsorted(a, a*((HALF-.5)/HALF)); k = abs(kept-want).argmin()
@@ -44,7 +42,7 @@ def covered(level, channel, share):
 
 
 def filled(color, kept):
-    """(height, width, 3) color with the texels that are not kept in the colour of the kept ones around them, for filtering mixes them in."""
+    """color with the texels that are not kept in the colour of the kept ones around them, for filtering mixes them in."""
     weight = kept[..., None].astype(np.float32); chain = [(color*weight, weight)]
     while max(chain[-1][1].shape[:2]) > 1:chain.append(tuple(halved(v) for v in chain[-1]))
     out = chain[-1][0]
@@ -55,15 +53,14 @@ def filled(color, kept):
 
 
 def thickened(kept):
-    """kept with every line under three texels a texel wider on both sides: the renderers read a mask's nearest texel and it has no mips.
-    A gap as thin stays open."""
+    """kept with every line under three texels a texel wider: the renderers read a mask's nearest texel and it has no mips."""
     def near(a, join):return join.reduce([np.roll(a, (y, x), (0, 1)) for y in (-1, 0, 1) for x in (-1, 0, 1)])
     def thin(a):return a & ~near(near(a, np.logical_and), np.logical_or)
     return kept | near(thin(kept), np.logical_or) & ~thin(~kept)
 
 
 def lift(model, layers):
-    """Move each of the see-through parts, the lowest first, off the surface it lies on and off the part before it."""
+    """Move each see-through part, the lowest first, off the surface it lies on and off the part before it."""
     for k, part in enumerate(layers):
         for i, mask, _ in part.pieces:
             mesh = model.meshes[i]; at = np.unique(mesh.triangles[mask]); mesh.positions = mesh.positions.copy(); mesh.positions[at] += mesh.normals[at]*LIFT*(k+1)
@@ -76,8 +73,7 @@ def threshold(work, draw):
 
 
 def testable(state):
-    """The native state of a draw with a mask: one that is drawn where a stencil bit is not its own tests for the other value instead. The
-    mask takes a bit of the stencil, beside which the renderers can only test for equal, greater or always."""
+    """The state of a draw with a mask, which takes a stencil bit: beside it the renderers can only test for equal, greater or always."""
     sides = {'common': ('stencilOp',), 'separate': ('stencilOpFront', 'stencilOpBack')}.get(state.get('stencilMode', 'common'))
     if sides is None:raise bad_model('stencil')
     fields = state['fields']; bits = int(fields['stencilReadMask']); unequal = [k for k in sides if state['stencil'][k]['comp'] == NOT_EQUAL]
@@ -89,7 +85,7 @@ def testable(state):
 
 
 def strays(work, kind, mesh):
-    """The materials of the pieces of the base's mesh `mesh` other than the one a kind borrows, the one named for it: a clone has the draws of all."""
+    """The materials of the pieces of the base's mesh other than the one a kind borrows: a clone has the draws of all."""
     rows = [(d['indices']['file'], d['material']) for d in work.source['draws'] if d['mesh'] == mesh and d['pass_name'] == 'ForwardLit']
     mine = next((piece for piece, material in rows if kind in material), None); return {m for piece, m in rows if mine is not None and piece != mine}
 

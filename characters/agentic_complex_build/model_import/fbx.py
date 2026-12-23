@@ -26,7 +26,6 @@ def tool():return os.environ.get('AAC_FBX_MODEL_TOOL') or str(native_library.dev
 
 
 def document(data):
-    """The tool's glTF document of an FBX file's bytes."""
     with tempfile.TemporaryDirectory(prefix='fbx-model-') as folder:
         given, out, blob = (Path(folder)/n for n in ('model.fbx', 'model.json', 'model.bin')); given.write_bytes(data)
         # The tool ends when its stdin does: with this process, however that ends.
@@ -42,21 +41,17 @@ def document(data):
 
 
 def pixels(source, image):
-    """The pixels of a document's image that pictures() took into it."""
     doc = source['json']; row = doc['images'][image]; at = doc['bufferViews'][row['bufferView']]; start = at.get('byteOffset', 0)
     return images.decode(source['buffers'][at['buffer']][start:start+at['byteLength']], row['name'])
 
 
-def fitted(a, h, w):return a[np.ix_(np.arange(h)*a.shape[0]//h, np.arange(w)*a.shape[1]//w)]
-
-
 def held(a):
-    """The array a, counted against the pictures a model may have."""
+    """Counts the array against the pictures a model may have."""
     images.HELD.append(weakref.ref(a)); return a
 
 
 def surfaces(source):
-    """glTF's metal map (green roughness, blue metal) of each material's maps of their own, None without one; equal ones are one array."""
+    """glTF's metal map (green roughness, blue metal) of each material's maps of their own, None without one."""
     # One channel of each: whole pictures held together would count against the pictures a model may have.
     channel = functools.cache(lambda image: held(pixels(source, image)[..., 0].copy()))
     @functools.cache
@@ -64,7 +59,7 @@ def surfaces(source):
         given = [(k, channel(i)) for k, i in ((1, rough), (2, metal)) if i is not None]
         if not given:return None
         h, w = np.max([a.shape for _, a in given], 0); out = held(np.full((h, w, 4), 255, np.uint8))
-        for k, a in given:out[..., k] = fitted(a, h, w)
+        for k, a in given:out[..., k] = images.resized(a, h, w)
         if glossy and rough is not None:out[..., 1] = 255-out[..., 1]
         return out
     return [joined(m.get('roughness'), m.get('metalness'), m.get('glossy', False)) for m in source['json']['materials']]
@@ -83,14 +78,13 @@ def cut(source, files, member, model):
     @functools.cache
     def joined(color, image, inverse):
         a, alpha = colors.get(color), opacity(image, inverse); h, w = alpha.shape if a is None else np.maximum(a.shape[:2], alpha.shape)
-        out = held(np.full((h, w, 4), 255, np.uint8) if a is None else fitted(a, h, w)); out[..., 3] = fitted(alpha, h, w); return out
+        out = held(np.full((h, w, 4), 255, np.uint8) if a is None else images.resized(a, h, w)); out[..., 3] = images.resized(alpha, h, w); return out
     colors = {id(m.color): m.color for m in model.materials if m.color is not None}
     for m, row, at in zip(model.materials, rows, maps):
         if 'roughness' in at:m.color, m.alpha = joined(id(m.color), at['roughness'], row['inverse']), 'mask'
 
 
 def read(files, member):
-    """The checked Model of the FBX file `member` of a Source."""
     source = document(files.file(member))
     with glb.guarded('fbx'):
         model = glb.model(source, files, member)

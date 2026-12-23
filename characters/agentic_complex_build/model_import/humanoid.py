@@ -9,7 +9,7 @@ import unicodedata
 import numpy as np
 
 from .model import REQUIRED, Expression
-from .pmx import CLOSES, HEIGHT, HEIGHTS, SHAPES as SHOWS, ancestors
+from .pmx import HEIGHT, HEIGHTS, ancestors, blocks
 
 SIDES = ('left', 'right')
 CENTRE = ('hips', 'spine', 'chest', 'upperChest', 'neck', 'head')
@@ -30,7 +30,7 @@ def words(name):return [w.lower() for w in WORDS.findall(unicodedata.normalize('
 
 
 def known(name):
-    """('left', 'right' or '', the name without its side, its system's prefix, case and separators)."""
+    """(side or '', the name without its side, its system's prefix, case and separators)."""
     parts = PREFIX.sub('', ' '.join(words(name.rsplit(':', 1)[-1]))).split()
     at = next((i for i, w in enumerate(parts) if w in MARKS), None); side = '' if at is None else MARKS[parts.pop(at)]; base = ''.join(parts)
     if not side and (m := re.match('(left|right)(?=.)', base)):side, base = m[0], base[m.end():]
@@ -38,8 +38,8 @@ def known(name):
 
 
 def table(mark, centre, sided, *fingers):
-    """(what shows in a bone name of its files, slot without its side -> the names its bone may have). fingers: (five names, the ends of
-    a finger's three joints)."""
+    """(what shows in a bone name of its files, slot without its side -> its bone's names). fingers: (five names, the ends of a
+    finger's three joints)."""
     names = ['|'.join(column) for column in zip(*([f+j for f in five.split() for j in joints] for five, joints in fingers))]
     return mark, {s: [known(n)[1] for n in several.split('|')] for s, several in zip((*CENTRE, *SIDED, *FINGERS), (*centre.split(), *sided.split(), *names)) if several != '-'}
 
@@ -73,11 +73,10 @@ PAIRS = dict(blink=('blinkLeft', 'blinkRight'), lookUp=('eyelookupleft', 'eyeloo
 
 
 def matched(names, found, parent):
-    """Slot -> bone by one table's names; found: known() of a bone -> the bones. Each hangs from the bone of the slot above it."""
+    """Slot -> bone by one table's names; found: known() of a bone -> the bones."""
     out = {}
-    for slot, above in ABOVE.items():
-        side = next((s for s in SIDES if slot.startswith(s)), ''); used = set(out.values())
-        while above is not None and above not in out:above = ABOVE[above]
+    for slot in ABOVE:
+        side = next((s for s in SIDES if slot.startswith(s)), ''); used = set(out.values()); above = nearest(slot, out)
         fits = [b for n in names.get(slot[len(side):], ()) for b in found.get((side, n), ()) if b not in used and (above is None or out[above] in ancestors(parent, b))]
         if fits:out[slot] = fits[0]
     return out
@@ -90,8 +89,8 @@ def swapped(slots):return {(SIDES[s.startswith('left')]+s[len(SIDES[s.startswith
 
 
 def body(bones, usable, weight):
-    """(the name of the table its bones follow or 'structure', slot -> bone, the required slots without one). usable: the bones that may be the body's; weight: how much
-    skin each bone holds."""
+    """(the name of the table its bones follow or 'structure', slot -> bone, the required slots without one). weight: how much skin
+    each bone holds."""
     parent = [b.parent for b in bones]; found = {}
     for i in np.flatnonzero(usable):found.setdefault(known(bones[i].name), []).append(int(i))
     def score(row):name, (mark, _), slots = row; return required(slots), len(slots), any(re.search(mark, bones[i].name) for i in np.flatnonzero(usable))
@@ -107,8 +106,7 @@ def body(bones, usable, weight):
         if 'leftUpperLeg' in guess and known(bones[guess['leftUpperLeg']].name)[0] == 'right':guess = swapped(guess)
         if required(guess) > required(slots):
             for slot, b in slots.items():
-                above = ABOVE[slot]
-                while above is not None and above not in guess:above = ABOVE[above]
+                above = nearest(slot, guess)
                 if slot not in guess and b not in guess.values() and above is not None and guess[above] in ancestors(parent, b):guess[slot] = b
             system, slots = 'structure', guess
         elif required(filled := joined(slots, guess, parent)) > required(slots):system, slots = 'structure', filled
@@ -116,14 +114,13 @@ def body(bones, usable, weight):
 
 
 def nearest(slot, slots):
-    """The nearest slot above `slot` that slots has, None without one."""
     above = ABOVE[slot]
     while above is not None and above not in slots:above = ABOVE[above]
     return above
 
 
 def joined(slots, more, parent):
-    """slots with the slots of `more` they lack, each bone of one slot only, below the bone of the slot above it and above those of the slots below it."""
+    """slots with the slots of `more` they lack, each below the bone of the slot above it and above those of the slots below it."""
     out = dict(slots)
     for slot in ABOVE:
         if slot in out or (b := more.get(slot)) is None or b in out.values():continue
@@ -146,7 +143,7 @@ def guessed(bones, parent, usable, weight):
 
 
 def limbs(side, at, use, lines, children, weight, tall):
-    """guessed() with her left along the axis `side`. at: the bones' places; use: the bones that may be the body's; lines: each with those above it; children: those next below it."""
+    """guessed() with her left along the axis `side`. lines: each bone with those above it; children: those next below it."""
     x, y = at[:, side]-np.median(at[use, side]), at[:, 1]; low = y[use].min()
     def meet(tips):
         common = set.intersection(*(set(lines[t]) for t in tips)); return next((b for b in lines[tips[0]] if b in common and b in lines), None)
@@ -163,7 +160,7 @@ def limbs(side, at, use, lines, children, weight, tall):
     out = {'hips': hips}; torso = path(hips, chest); out.update(zip(('spine', 'chest', 'upperChest') if len(torso) < 4 else ('spine',), torso))
     if len(torso) > 3:out.update(chest=torso[len(torso)//2], upperChest=torso[-1])
     def limb(top, tip, s, hand):
-        """(the three joints of a limb, the bones before them, those after): its longest two parts in a row, of an arm the last about as long."""
+        """(the three joints of a limb, the bones before them, those after): its longest two parts in a row."""
         line = []
         for b in path(top, tip):
             if s*x[b] > .02*tall and (not line or np.linalg.norm(at[b]-at[line[-1]]) > .01*tall):line.append(b)
@@ -188,7 +185,6 @@ def limbs(side, at, use, lines, children, weight, tall):
 
 
 def flat(v):
-    """The direction of v along the ground, zero without one."""
     v = np.array([v[0], v[2]]); size = np.linalg.norm(v); return v/size if size > 1e-6 else np.zeros(2)
 
 
@@ -223,12 +219,11 @@ def stand(bones, meshes, slots, left_out):
 
 
 def key(name):
-    """A shape key's name as SHAPES writes it: Maya puts the deformer's name before it, VRoid the mesh's."""
+    """Maya puts the deformer's name before a shape key's, VRoid the mesh's."""
     return re.sub('^blendshape[0-9]*(?=.)|^.*(?=fcl(all|eye|mth|brw))', '', ''.join(MARKS.get(w, w) for w in words(name)))
 
 
 def expressions(meshes):
-    """Name -> Expression of each shape key, under its standard name where it has one."""
     # A shape key that moves nothing stands in no other's way.
     names = list(dict.fromkeys(n for m in meshes for n, (at, _) in m.morphs.items() if len(at))); by = {}
     for n in names:by.setdefault(key(n), n)
@@ -245,10 +240,4 @@ def expressions(meshes):
                 if n in m.morphs:moves[standard][0].append(m.morphs[n][0]+start); moves[standard][1].append(m.morphs[n][1])
         start += len(m.positions)
     moves = {n: tuple(np.concatenate(v) for v in rows) for n, rows in moves.items()}
-    def dense(n):
-        out = np.zeros((start, 3)); at, way = moves.get(n, (np.empty(0, int), np.empty((0, 3)))); np.add.at(out, at, way); return out
-    lids, vowels = dense('blink'), ('aa', 'ih', 'ou', 'ee', 'oh'); mouth = max((np.linalg.norm(dense(v), axis=1) for v in vowels), key=np.sum); closed, spoken = max((lids*lids).sum(), 1e-12), max(mouth.sum(), 1e-9)
-    def blocks(name):
-        """pmx.blocks() of a shape key."""
-        at, way = moves[name]; return not name.startswith('blink') and bool((way*lids[at]).sum() > CLOSES*closed), name not in vowels and bool(np.linalg.norm(way[mouth[at] > 1e-4], axis=1).sum() > SHOWS*spoken)
-    return {standard: Expression([(i, n, 1.) for n in own for i, m in enumerate(meshes) if n in m.morphs], *blocks(standard)) for standard, own in made.items() if len(moves[standard][0])}
+    return {standard: Expression([(i, n, 1.) for n in own for i, m in enumerate(meshes) if n in m.morphs], blocks(moves, standard, start)) for standard, own in made.items() if len(moves[standard][0])}

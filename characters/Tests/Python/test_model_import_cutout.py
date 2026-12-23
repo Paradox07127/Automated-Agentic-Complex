@@ -37,17 +37,6 @@ class ModelCutout(unittest.TestCase):
         for kind, share in (('glass', 1), ('overlay', .9)):
             raw = np.frombuffer(kit.textures(m, kind, None, 1., 255.)['_BaseMap'].data, np.uint8)[:64].reshape(4, 4, 4)[::-1]; np.testing.assert_allclose(raw[1, 1], (*np.multiply((40, 60, 160), share), 76), atol=1)
 
-    def write(self, kind, draws, masks, shadows=(), block=None):
-        """cutout.write over parts of one kind that share a mesh, part k drawn from index file str(k)."""
-        model = self.model(); base = model.materials[1]; work = package(draws, shadows); model.materials = []
-        for k, mask in enumerate(masks):model.materials.append(parts.replace(base, alpha='opaque' if mask is None else 'mask', color=picture(np.zeros((4, 4)) if mask is None else mask)))
-        if kind == 'cut':
-            for d in draws:
-                for r in d['resources']:
-                    if r['names'] != ['_BaseMap']:continue
-                    raw, lies = images.stored([picture(np.zeros((4, 4)) if (m := masks[int(d['indices']['file'])]) is None else m)[::-1]], True, True); work.stored[r['file']] = raw; r['texture'] = dict(r['texture'], **lies)
-        cutout.write(work, model, [(kit.Part(kind+str(k), kind, k), 'outfit:model/m', block or str(k)) for k in range(len(masks))]); return work
-
     def test_only_lamps_glow(self):
         def kinds(light, glow, small=False, skin=False):
             model = self.model(); m = model.materials[1]; m.emission, m.emission_factor = light, np.array(glow, float); body = model.meshes[1]

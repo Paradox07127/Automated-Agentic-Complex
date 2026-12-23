@@ -31,7 +31,6 @@ def guarded(code):
 
 
 def inline(uri):
-    """The bytes of a data: URI."""
     head, _, data = uri.partition(',')
     if not head.endswith(';base64'):raise bad_model('data_uri')
     return base64.b64decode(data, validate=True)
@@ -42,15 +41,14 @@ def supported(doc):
 
 
 def once(files, held, name):
-    """file(name) of a Source, one copy of its bytes for all the names a document has for it; held: a file's own name -> its bytes."""
+    """One copy of a file's bytes for all the names a document has for it."""
     own = (files.find(name) or (name,))[0]
     if own not in held:held[own] = files.file(name)
     return held[own]
 
 
 def document(files, member, data=None):
-    """gltf.read()'s document of the file `member` of a Source, its buffers taken from the Source, with the meshes of its default scene only; data: the file's bytes, when they are
-    read already."""
+    """gltf.read()'s document of the file `member` of a Source, with the meshes of its default scene only."""
     data = files.file(member) if data is None else data; held = {}
     with guarded('glb'):
         text, blob = gltf._glb(data) if data[:4] == b'glTF' else (data, None); doc = json.loads(text, parse_constant=gltf._reject_constant); buffers = []
@@ -69,8 +67,7 @@ def view(source, data):
 
 
 def picture(files, held, member, uri):
-    """The bytes of an image file: where the document says, else the one file of its name, in the model's folder before others, for documents name the
-    places of the author's disk; None without one."""
+    """The bytes of an image file: where the document says, else the one file of its name, in the model's folder before others."""
     name = posixpath.basename(uri.replace('\\', '/')); near = [beside(member, n) for n in (uri, unquote(uri), name, 'textures/'+name, unquote(name))]
     if (found := next((n for n in near if files.holds(n)), None)) is None:
         named = [(k, own) for k, (own, _) in files.files.items() if k.rsplit('/', 1)[-1] in (plain(name), plain(unquote(name)))]; folder = plain(posixpath.dirname(member))
@@ -106,7 +103,7 @@ def pictures(source, files, member, left_out):
 
 
 def upright(m):
-    """The matrix m with its rotation brought to the nearest one of quarter turns."""
+    """The matrix with its rotation brought to the nearest one of quarter turns."""
     out = m.copy(); size = np.linalg.norm(m[:3, :3], axis=0); turn = m[:3, :3]/np.maximum(size, 1e-12); best = np.zeros((3, 3)); left = abs(turn)
     for _ in range(3):r, c = np.unravel_index(left.argmax(), (3, 3)); best[r, c] = np.sign(turn[r, c]); left[r], left[:, c] = -1, -1
     out[:3, :3] = best*size; return out
@@ -150,13 +147,13 @@ def text(value):return value.strip() or None if isinstance(value, str) else None
 
 
 def information(doc):
-    """What the file says of itself; model sites write the extras."""
+    """Model sites write the extras."""
     asset = doc.get('asset', {}); own = asset.get('extras'); own = own if isinstance(own, dict) else {}; license = {k: v for k, v in (('copyright', text(asset.get('copyright'))), ('license', text(own.get('license')))) if v}
     return Info(name=text(own.get('title')), author=text(own.get('author')), license=license)
 
 
 def model(source, files, member):
-    """The Model of a glTF document without VRM's fields; changes the document."""
+    """Changes the document."""
     doc, left_out = source['json'], []; drawn = [n for n in doc.get('nodes', []) if 'mesh' in n]
     if not drawn:raise bad_model('motion' if doc.get('animations') else 'no_mesh')
     if not (skins := [doc['skins'][k] for k in sorted({n['skin'] for n in drawn if 'skin' in n})]):raise bad_model('no_skeleton')
@@ -192,5 +189,4 @@ def model(source, files, member):
 
 
 def taken(source, files, member):
-    """The checked Model of the document() of the glTF file `member` of a Source."""
     with guarded('glb'):return check(model(source, files, member))

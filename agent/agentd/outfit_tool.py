@@ -103,10 +103,10 @@ def unimport(package, appearances):
     settings = d.settings
     for appearance in appearances:
         geometry = {p["id"]: [g["mesh"] for g in p.get("geometry") or []] for p in d.graph["passes"]}
-        result = compose.remove_appearance(d.source, d.graph, d.palette, d.pack, appearance, mod_settings=settings)
-        d.dropped.append((appearance, result["draws"], geometry)); state = result["mod_settings"]
+        draws, emptied = compose.remove_appearance(d.source, d.graph, d.palette, d.pack, appearance, settings)
+        d.dropped.append((appearance, draws, geometry))
         inside(stage, "provenance/outfit-" + appearance + ".json").unlink(missing_ok=True)
-        if state == "removed": inside(stage, d.settings_name).unlink(missing_ok=True); settings = None
+        if emptied: inside(stage, d.settings_name).unlink(missing_ok=True); settings = None
     if settings is not None: write_json(inside(stage, d.settings_name), settings)
     for name in before - named_files([d.source, d.graph]): inside(stage, name).unlink(missing_ok=True)
     finish(d, package)
@@ -129,7 +129,7 @@ def graft(package, donor, overlay, appearances):
     settings = d.settings
     for appearance in appearances:
         settings = compose.graft_appearance(d.source, d.graph, d.palette, d.pack, (old.source, old.graph, old.palette, old.pack), appearance,
-                                            mod_settings=settings, old_settings=old.settings)["mod_settings"]
+                                            settings, old.settings)
         report = "provenance/outfit-" + appearance + ".json"
         inside(overlay, report).parent.mkdir(parents=True, exist_ok=True)
         inside(overlay, report).write_bytes((donor.root / relative(report)).read_bytes())

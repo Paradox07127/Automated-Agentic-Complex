@@ -1,32 +1,27 @@
 """Read a VRM 1.0 or 0.x file into a Model."""
 import numpy as np
 
-from . import glb, source as sources
+from . import glb
+from .glb import text
 from .gltf_scene import Scene, materials, row
 from .model import GAZE, Bone, Constraint, Expression, Info, Look, Model, check
 
 # VRM 0.x thumb bones by their VRM 1.0 slot; every other slot has one name in both.
 THUMBS = {'ThumbProximal': 'ThumbMetacarpal', 'ThumbIntermediate': 'ThumbProximal'}
-# VRM 0.x expression presets by their VRM 1.0 name.
 PRESETS = dict(a='aa', i='ih', u='ou', e='ee', o='oh', blink='blink', blink_l='blinkLeft', blink_r='blinkRight', joy='happy', angry='angry', sorrow='sad', fun='relaxed',
                neutral='neutral', **{n.lower(): n for n in GAZE})
-# What of a file's licence is kept, by both versions' names.
 LICENSE = ('licenseName', 'licenseUrl', 'otherLicenseUrl', 'otherPermissionUrl', 'thirdPartyLicenses', 'copyrightInformation', 'avatarPermission', 'allowedUserName', 'commercialUsage', 'commercialUssageName',
            'modification', 'creditNotation')
-
-
-def text(value):return value.strip() or None if isinstance(value, str) else None
 
 
 def license(meta):return {k: said for k in LICENSE if (said := text(meta.get(k)))}
 
 
 def modern(source, vrm):
-    """The Model of a VRM 1.0 document whose VRMC_vrm extension is vrm."""
     s = Scene(source, np.eye(3)); doc, meta = s.doc, vrm.get('meta', {}); found = vrm.get('expressions', {}); expressions = {}
     for name, e in {**found.get('custom', {}), **found.get('preset', {})}.items():
         expressions[name] = Expression([b for m in e.get('morphTargetBinds') or [] for b in s.binds(m['node'], m['index'], m.get('weight', 1))],
-                                       e.get('overrideBlink', 'none') != 'none', e.get('overrideMouth', 'none') != 'none')
+                                       e.get('overrideBlink', 'none') != 'none')
     look = vrm.get('lookAt'); limits = {k: tuple(float((look or {}).get('rangeMap'+n, {}).get(v, 0)) for v in ('inputMaxValue', 'outputScale'))
                                         for k, n in dict(inner='HorizontalInner', outer='HorizontalOuter', down='VerticalDown', up='VerticalUp').items()}
     physics = doc['extensions'].get('VRMC_springBone', {}); colliders, at = [], {}
@@ -53,7 +48,6 @@ def modern(source, vrm):
 
 
 def legacy(source, vrm):
-    """The Model of a VRM 0.x document whose VRM extension is vrm."""
     s = Scene(source, np.diag([-1., 1, -1])); doc, meta, slots = s.doc, vrm.get('meta', {}), {}
     for b in vrm['humanoid']['humanBones']:
         side, name = next(((x, b['bone'][len(x):]) for x in ('left', 'right') if b['bone'].startswith(x)), ('', b['bone'])); slots[side+THUMBS.get(name, name)] = s.bone(b['node'])
@@ -96,8 +90,3 @@ def taken(source):
     """The checked Model of a glb.document() with VRM's fields."""
     extensions = source['json']['extensions']; glb.supported(source['json'])
     with glb.guarded('vrm'):return check(modern(source, extensions['VRMC_vrm']) if 'VRMC_vrm' in extensions else legacy(source, extensions['VRM']))
-
-
-def read(path):
-    """The checked Model of a VRM file."""
-    files = sources.open(path); return taken(glb.document(files, files.models[0]))

@@ -1,6 +1,4 @@
-"""The model every reader fills and the rest of the import works on.
-
-Axes: metres, Y up, she faces +Z and her left is +X (glTF and VRM 1.0). Texture coordinates are glTF's, v down from the top."""
+"""Axes of the model every reader fills: metres, Y up, she faces +Z and her left is +X; texture coordinates are glTF's, v down."""
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -26,7 +24,6 @@ class Material:
     color: np.ndarray | None
     # Linear RGBA that multiplies the colour.
     factor: np.ndarray
-    # A toon material carries no metal or roughness of its own.
     toon: bool
     metallic: float
     roughness: float
@@ -65,9 +62,8 @@ class Mesh:
 class Expression:
     # [(mesh index, shape key name, weight at full strength)].
     binds: list[tuple[int, str, float]]
-    # It closes the eyes or shapes the mouth itself: blinking or speech stops while it shows.
+    # It closes the eyes itself: blinking stops while it shows.
     blocks_blink: bool = False
-    blocks_mouth: bool = False
 
 
 @dataclass
@@ -93,12 +89,10 @@ class Collider:
 
 @dataclass
 class Spring:
-    """A chain of bones that swings (VRM spring bones), each the parent of the next. The first bone's place is held and the last is only the
-    chain's tip. Chains that part share the bones above the fork: each bone they share has one motion."""
+    """A chain of bones that swings, each the parent of the next; the first bone's place is held, the last is only the chain's tip."""
     name: str
     bones: list[int]
-    # One a bone, in VRM's units: metres a second that pull it back to its rest direction, that pull it along `gravity`, the share of its
-    # speed it loses in a frame of 1/60 s, and metres.
+    # One a bone, in VRM's units: m/s back to its rest direction, along `gravity`, share of speed lost in 1/60 s, metres.
     stiffness: np.ndarray
     # (n, 3), the direction times the strength.
     gravity: np.ndarray
@@ -127,11 +121,8 @@ class Info:
     author: str | None = None
     version: str | None = None
     comment: str | None = None
-    # The licence fields as the file names them.
     license: dict = field(default_factory=dict)
-    # Whether its author lets others change it.
     may_change: bool | None = None
-    # The bytes of a PNG or JPEG.
     thumbnail: bytes | None = None
 
 
@@ -143,8 +134,7 @@ class Model:
     humanoid: dict[str, int]
     materials: list[Material]
     meshes: list[Mesh] = field(default_factory=list)
-    # VRM 1.0's preset names (aa ih ou ee oh, blink blinkLeft blinkRight, happy angry sad relaxed surprised, lookLeft ...), and the
-    # file's own names for the rest.
+    # VRM 1.0's preset names, and the file's own names for the rest.
     expressions: dict[str, Expression] = field(default_factory=dict)
     look: Look | None = None
     springs: list[Spring] = field(default_factory=list)
@@ -162,8 +152,7 @@ GAZE = ('lookLeft', 'lookRight', 'lookUp', 'lookDown')
 
 
 def gazes(model):
-    """Per mesh how far the eye bones or the look expressions move each vertex, in metres: whichever Look names, the other when that moves
-    nothing (face.Face chooses alike)."""
+    """Per mesh how far the eye bones or the look expressions move each vertex, in metres."""
     eyes = [model.humanoid[s] for s in ('leftEye', 'rightEye') if s in model.humanoid]
     turned = [(m.weights*np.isin(m.joints, eyes)).sum(1)*.01 for m in model.meshes]; shown = [np.zeros(len(m.positions)) for m in model.meshes]
     for name in GAZE:
@@ -177,12 +166,11 @@ def gazes(model):
 
 
 def finite(values, *shape):
-    """Whether values has this shape and no infinity or NaN."""
     return np.shape(values) == shape and bool(np.isfinite(values).all())
 
 
 def check(model):
-    """model, whose numbers the rest of the import relies on: ValueError names the first that breaks it."""
+    """model, or ValueError with the first thing in it the rest of the import cannot rely on."""
     missing = [slot for slot in REQUIRED if slot not in model.humanoid]
     if missing:raise bad_model('missing_bone', ','.join(missing))
     # An optional slot on a bone another slot names would drive that bone twice: the model goes without it.
@@ -194,9 +182,8 @@ def check(model):
     for i, bone in enumerate(model.bones):
         if not -1 <= bone.parent < i or not finite(bone.head, 3):raise bad_model('skeleton', bone.name)
     for m in model.materials:
-        pictures = [a for a in (m.color, m.metal_map, m.normal, m.emission) if a is not None]
-        if any(a.dtype != np.uint8 or a.ndim != 3 or a.shape[2] != 4 or not a.size for a in pictures) or not finite(m.factor, 4) or not finite(m.emission_factor, 3) or \
-                not finite([m.metallic, m.roughness, m.cutoff, m.order], 4) or m.alpha not in ('opaque', 'mask', 'blend'):
+        if not finite(m.factor, 4) or not finite(m.emission_factor, 3) or not finite([m.metallic, m.roughness, m.cutoff, m.order], 4) or \
+                m.alpha not in ('opaque', 'mask', 'blend'):
             raise bad_model('material', m.name)
     for m in model.meshes:
         n = len(m.positions); shapes = (m.positions, (n, 3)), (m.normals, (n, 3)), (m.uvs, (n, 2)), (m.triangles, (len(m.triangles), 3))

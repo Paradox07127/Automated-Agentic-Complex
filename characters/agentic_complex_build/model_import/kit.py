@@ -1,8 +1,7 @@
-"""The style kit: how each kind of piece is drawn with the shaders of the game character the kit is taken from.
+"""The style kit: how each kind of piece is drawn with the shaders of the game character it is taken from.
 
-A kind borrows the draws of one of that character's meshes; the model's textures are converted to what those shaders read:
-_BaseMap in the game's brightness, _MetallicGlossMap (red metal, green reflectance, blue occlusion, alpha smoothness; on hair
-green masks the highlight and alpha the second one) and flat stand-ins for the maps only the game's artists paint."""
+_MetallicGlossMap: red metal, green reflectance, blue occlusion, alpha smoothness; on hair green masks the highlight and alpha the
+second one."""
 from dataclasses import dataclass, field
 import hashlib
 import re
@@ -12,10 +11,9 @@ import numpy as np
 
 from ..outfit_compose import TextureBlob
 from . import cutout
-from .images import halved, stored
+from .images import halved, resized, stored
 from .parts import KINDS, areas, base_color, linear, paleness, sampled, settled, share, shone, skin_likeness, srgb
 
-# The name part of the borrowed mesh of each kind.
 BORROWED = {'face': '_face_', 'skin': '_body_', 'eyes': '_iris_', 'brow': 'brow_', 'hair': '_hair_', 'cloth': '_cloth_', 'emit': '_cloth_',
             'glass': '_cloth_', 'overlay': '_cloth_'}
 SEE_THROUGH = 3000
@@ -29,7 +27,6 @@ BLACK, WHITE = 22., 214.
 DARK, PALE, METAL, ROUGHEST = 76, 94, 138, 60
 SECOND_HIGHLIGHT = 59
 FLAT_NORMAL = (128, 128, 255, 255)
-# What the shaders read of the maps a model does not have.
 NEUTRAL = {'face': {'_SDFLightmap': ((128, 128, 128, 128), False), '_SDFMask': ((0, 0, 0, 0), False), '_HighlightMap': ((0, 0, 0, 255), False),
                     '_EmotionMap': ((0, 0, 0, 0), True)},
            'hair': {'_SplitNormalMap': ((127, 127, 129, 105), False)}}
@@ -37,7 +34,6 @@ NEUTRAL = {'face': {'_SDFLightmap': ((128, 128, 128, 128), False), '_SDFMask': (
 PAINTED = {**{name: ((255, 255, 255, 255), False) for name in ('_OutlineMask', '_HairBrowMask', '_ClearCoatMask')}, '_EmissionMap': ((0, 0, 0, 255), True)}
 # How far a hair's texture coordinates may stray from its strands before the strand lines would run across them.
 ALONG_STRANDS = .8
-# The textures in use, by what they were made of.
 MADE = weakref.WeakValueDictionary()
 
 
@@ -58,8 +54,7 @@ def borrowed(source):
     def samples(d, name):return any(name in r['names'] for r in d['resources'])
     def both(d):return d['native_state']['fields']['culling'] == 0
     def rank(kind, d):
-        """Lower is better: glass that glows is still glass; then a kind's own glow, then cloth that shows both sides, then the piece of a mesh
-        that cutout.strays keeps."""
+        """Lower is better."""
         return (samples(d, '_EmissionMap') != (kind == 'emit'), kind == 'cloth' and not both(d), kind == 'brow' and 'brow' not in d['material'])
     out = {}
     for kind, name in BORROWED.items():
@@ -74,8 +69,8 @@ def borrowed(source):
 
 
 def texture(pixels, color, holes=None):
-    """The TextureBlob of (height, width, 3 or 4) pixels from 0 to 255, stored bottom row first as Unity does, with its mips, a colour's averaged
-    in linear light. holes: the channel that cuts it out; every mip leaves as much of it standing as the first. The same pixels give the same blob while it is in use."""
+    """The TextureBlob of pixels from 0 to 255, stored bottom row first as Unity does, a colour's mips averaged in linear light.
+    holes: the channel that cuts it out."""
     pixels = np.ascontiguousarray(pixels, np.float32); key = hashlib.sha256(pixels).digest(), pixels.shape, color, holes
     if (made := MADE.get(key)) is not None:return made
     if pixels.shape[2] == 3:pixels = np.concatenate([pixels, np.full((*pixels.shape[:2], 1), 255, np.float32)], -1)
@@ -100,17 +95,17 @@ def gold(a):
 
 
 def muted(a):
-    """a a little less saturated, as the game's textures are."""
+    """A little less saturated, as the game's textures are."""
     grey = a.mean(-1, keepdims=True); return grey+(a-grey)*.9
 
 
 def surface(material, a):
-    """The (metal, reflectance, occlusion, smoothness) pixels of a cloth material whose colour is a; nothing shades it."""
+    """The (metal, reflectance, occlusion, smoothness) pixels of a cloth material whose colour is a."""
     out = np.zeros((*a.shape[:2], 4), np.float32); out[..., 1:3] = 255; name = material.name.lower(); top = a.max(-1)
     if not material.toon:
         metal, rough = material.metallic, material.roughness
         if material.metal_map is not None:
-            h, w = material.metal_map.shape[:2]; out = np.tile(out[:1, :1], (*np.maximum(a.shape[:2], (h, w)), 1)); near = material.metal_map[np.ix_(np.arange(len(out))*h//len(out), np.arange(out.shape[1])*w//out.shape[1])]/255
+            h, w = material.metal_map.shape[:2]; out = np.tile(out[:1, :1], (*np.maximum(a.shape[:2], (h, w)), 1)); near = resized(material.metal_map, *out.shape[:2])/255
             metal, rough = metal*near[..., 2], rough*near[..., 1]
         out[..., 0], out[..., 3] = 215*metal, np.maximum(ROUGHEST, 255*(1-rough))
     elif 'metal' in name:out[..., 0], out[..., 3] = 215, METAL
@@ -120,8 +115,7 @@ def surface(material, a):
 
 
 def about_eyes(model, decisions):
-    """Per decision its skin about her eyes that is seen from the front: ears and a tail may be painted as skin is, and so is the inside of the
-    mouth. All of the face's without eyes."""
+    """Per decision its skin about her eyes that is seen from the front; all of the face's without eyes."""
     face, bare = ([np.isin(d.kinds, [KINDS.index(k) for k in kinds]) for d in decisions] for kinds in (('face',), ('face', 'skin'))); middles = [model.meshes[d.mesh].positions[model.meshes[d.mesh].triangles].mean(1) for d in decisions]
     eyes = np.concatenate([m[d.kinds == KINDS.index('eyes')] for d, m in zip(decisions, middles)])
     if not len(eyes):return face
@@ -136,7 +130,7 @@ def about_eyes(model, decisions):
 
 def levels(model, materials, decisions):
     """(her skin's median colour, None without skin; skin_likeness's `pale` for it; the brightness of her white cloth)."""
-    rows = [(sampled(base_color(materials[model.meshes[d.mesh].material]), model.meshes[d.mesh]), areas(model.meshes[d.mesh])) for d in decisions]
+    rows = [(sampled(materials[model.meshes[d.mesh].material], model.meshes[d.mesh]), areas(model.meshes[d.mesh])) for d in decisions]
     def of(masks):return tuple(np.concatenate(v) for v in zip(*((c[m], a[m]) for (c, a), m in zip(rows, masks))))
     # One colour for the whole body keeps the parts matching: the face's when it has one.
     for masks in (about_eyes(model, decisions), [np.isin(d.kinds, (KINDS.index('face'), KINDS.index('skin'))) for d in decisions]):
@@ -148,9 +142,8 @@ def levels(model, materials, decisions):
 
 
 def joined(*pictures):
-    """The channels of pictures of any size as one picture of the largest."""
     h, w = np.max([a.shape[:2] for a in pictures], 0)
-    return np.concatenate([np.atleast_3d(a[np.ix_(np.arange(h)*len(a)//h, np.arange(w)*a.shape[1]//w)]) for a in pictures], -1)
+    return np.concatenate([np.atleast_3d(resized(a, h, w)) for a in pictures], -1)
 
 
 def textures(material, kind, skin, pale, white, shade=None):
@@ -186,14 +179,12 @@ def textures(material, kind, skin, pale, white, shade=None):
 
 
 def painted_hair():
-    """The textures of hair whose texture coordinates do not follow its strands: no strand lines, and a weak highlight over the
-    one its own texture paints."""
+    """Hair whose texture coordinates do not follow its strands: no strand lines, and a weak highlight."""
     return {'_LineMap': solid((36, 36, 36, 255)), '_MetallicGlossMap': solid((0, 53, 248, SECOND_HIGHLIGHT))}
 
 
 def parts(model, decisions, shade=lambda part: None):
-    """The model's Parts, their textures converted, in the order they are drawn; lifts the see-through layers off the face. shade: a Part's
-    occlusion, as textures() takes it."""
+    """The model's Parts in the order they are drawn; lifts the see-through layers off the face."""
     materials = settled(model); measured = levels(model, materials, decisions); out = {}
     for d in decisions:
         material = model.meshes[d.mesh].material

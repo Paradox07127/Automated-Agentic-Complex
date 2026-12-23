@@ -1,5 +1,6 @@
 """Stage what a user import writes into a character's overlay, name what it adds, and publish a library generation. An import never
 rewrites the package file: Library.publish_overlay makes its stage the package's overlay."""
+import functools
 from pathlib import Path
 import re
 import shutil
@@ -52,10 +53,10 @@ class Entries:
 
     def __init__(self, package):
         self.root, self.stage, self.added = package.root, package.overlay, {}
+        # put never rewrites an entry, and an import reads each one many times.
+        self.read = functools.lru_cache(64)(lambda file: (self.root / file).read_bytes())
 
-    def holds(self, file, raw):
-        entry = self.root / file
-        return entry.is_file() and entry.read_bytes() == raw
+    def holds(self, file, raw): return (self.root / file).is_file() and self.read(file) == raw
 
     def put(self, raw, name, like=None):
         """The reference {file} of an entry holding raw: like's (a reference) when its entry holds raw, else one an earlier put
