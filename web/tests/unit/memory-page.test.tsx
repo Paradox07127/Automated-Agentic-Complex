@@ -417,6 +417,28 @@ describe('memory › reads that fail or do not apply', () => {
     await waitFor(() => expect(sent('DELETE', '/memory')).toHaveLength(1));
   });
 
+  it('with AI 对话 off Enter edits the selected memory and Delete deletes it, as the detail’s 修改 and 删除 do', async () => {
+    setPlugins({ [pluginKey('light_ai')]: false });
+    mount(`?still=1&sel=${v31Id('p5')}`);
+    const detail = await screen.findByRole('complementary', { name: '记忆详情' });
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(within(detail).getByRole('textbox', { name: '编辑此条记忆' })).toBeTruthy();
+    fireEvent.click(within(detail).getByRole('button', { name: '取消' }));
+    fireEvent.keyDown(window, { key: 'Delete' });
+    const ask = await screen.findByRole('alertdialog', { name: '删除该条记忆？' });
+    fireEvent.click(within(ask).getByRole('button', { name: '删除' }));
+    await waitFor(() => expect(sent('DELETE', '/memory/facts/')).toEqual([['DELETE', `/memory/facts/${v31Id('p5')}?expected_version=1&cascade=`, undefined]]));
+  });
+
+  it('with AI 对话 off 待确认 still confirms a candidate: agentd takes it whatever the switch', async () => {
+    setPlugins({ [pluginKey('light_ai')]: false });
+    mount();
+    await openAsks();
+    fireEvent.click(askRow('c2'));
+    fireEvent.click(within(voteBar()).getByRole('button', { name: '确认并记住' }));
+    await waitFor(() => expect(sent('POST', '/memory/facts/')).toEqual([['POST', `/memory/facts/${v31Id('c2')}/confirm`, { expected_version: 1 }]]));
+  });
+
   it('with AI 对话 off a memory learnt in a chat names that chat as its source and says why its line is not shown, without reading the run agentd refuses', async () => {
     setPlugins({ [pluginKey('light_ai')]: false });
     answer((p) => p.startsWith('/memory/runs/'), () => ({ status: 409, body: { error: 'plugin_off' }, error: { code: 'plugin_off' } }));

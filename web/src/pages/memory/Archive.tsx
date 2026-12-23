@@ -78,7 +78,7 @@ interface ArchiveProps {
   onRetry: () => void;
   now: number;
   still: boolean;
-  /** False while memory is off or agentd is gone: 待确认's foot bar, 新增 and the keys write nothing. */
+  /** False while agentd is gone: 待确认's foot bar, 新增 and the keys write nothing. 新增 also waits for AI 对话. */
   interactive: boolean;
   fresh: ReadonlySet<string>;
   /** `?sel=` on arrival. */
@@ -191,7 +191,7 @@ export function Archive({ facts, fetched, error, onRetry, now, still, interactiv
     setDrawer(narrowRef.current);
   }, []);
 
-  // ↑ ↓ move the selection, Enter edits it, Delete asks to delete it (those two only while interactive); not while typing or over a dialog.
+  // ↑ ↓ move the selection, Enter edits it, Delete asks to delete it (those two only while agentd is there); not while typing or over a dialog.
   const keys = useRef({ order, open, listing, interactive, narrow, askDelete });
   keys.current = { order, open, listing, interactive, narrow, askDelete };
   useEffect(() => {
@@ -326,7 +326,7 @@ export function Archive({ facts, fetched, error, onRetry, now, still, interactiv
           <div className={styles.crow}>
             <span className={styles.sp} />
             {!blank && <Select label={t('archive.sort')} prefix={t('archive.sort')} value={sort} options={sortOptions} width={124} onChange={(v) => setSort(v as Sort)} />}
-            <Btn disabled={!interactive} disabledReason={ai ? t('votes.off') : offReason('light_ai')} onClick={() => ((addSeq.current += 1), setAdding(true))}>
+            <Btn disabled={!interactive || !ai} disabledReason={ai ? t('votes.off') : offReason('light_ai')} onClick={() => ((addSeq.current += 1), setAdding(true))}>
               {t('archive.add')}
             </Btn>
           </div>
