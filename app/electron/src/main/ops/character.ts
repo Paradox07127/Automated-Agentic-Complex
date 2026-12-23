@@ -1121,8 +1121,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     'character.importMotion': () => importMotion(ctx, async () => {
       const source = await picker.file({ title: i18n.t('appMain:character.importMotion'), message: i18n.t('appMain:character.motionFiles'), extensions: MOTION_EXTENSIONS });
       if (source === null) return null;
-      // motion_tool refuses another file; it needs no music first. Cancelling the BGM panel imports without BGM.
-      return { source, bgm: !MOTION_EXTENSIONS.includes(extensionOf(source)) ? null : await picker.file({ title: i18n.t('appMain:character.chooseBgm'),
+      // A name typed into the panel may be any file; motion_tool would take a dance too.
+      if (!MOTION_EXTENSIONS.includes(extensionOf(source))) throw fail('unsupported_format');
+      // Cancelling the BGM panel imports without BGM.
+      return { source, bgm: await picker.file({ title: i18n.t('appMain:character.chooseBgm'),
         message: i18n.t('appMain:character.chooseBgmMessage'), extensions: BGM_EXTENSIONS }) };
     }),
     'character.addHerMotion': ([of, id, title]) => {

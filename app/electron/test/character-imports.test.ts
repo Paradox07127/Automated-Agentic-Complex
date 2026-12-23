@@ -426,6 +426,15 @@ over('removing the last character empties the switch and restarts agentd and the
   assert.deepEqual([f.switcher.current, f.restarts], [null, ['agentd held=true', 'avatar held=true']]);
 });
 
+over('removing her when the character switched to meanwhile left the library too leaves none in use', async (f) => {
+  catalog(f, ['birch', 'si'], 'birch');
+  f.switcher.switchOutcome = async (id) => (f.switcher.current = id, { kind: 'switched' });
+  f.switcher.emptied = () => { f.switcher.current = null; };
+  f.tool = () => removed(['cedar']);
+  assert.deepEqual(await f.call('character.removePackage', 'si'), { ok: true });
+  assert.deepEqual([f.switcher.current, f.restarts], [null, ['agentd held=true', 'avatar held=true']]);
+});
+
 /** agentd that answers each cleanup with `stage`, or loses the reply; `calls` are its deletions. */
 function cleaning(stage: string, calls: string[] = []): OpsContext['agentd'] {
   return { runtimePath: join(tmpdir(), 'ui-runtime.json'), json: async (method: string, path: string) => {
@@ -626,6 +635,12 @@ over('a rebuilt model installs once no switch is under way, cannot be cancelled 
   assert.deepEqual([rebuild![2], install![2], arg(install!, '--model'), install!.includes('--replace')],
     ['si', arg(rebuild!, '--out'), join(arg(rebuild!, '--scratch'), 'model'), true]);
   assert.deepEqual([meanwhile, f.restarts, f.rosters, f.switcher.held, readdirSync(MODELS(f))], [[true, false], ['avatar held=true'], 1, false, []]);
+});
+
+over('a dance typed into the motion panel is refused, not imported as a motion', async (f) => {
+  f.picks = ['/dance.vmd'];
+  assert.equal((await f.call('character.importMotion') as Installed).reason, 'unsupported_format');
+  assert.deepEqual(f.tools, []);
 });
 
 // Last: the quit's abort is the process's.

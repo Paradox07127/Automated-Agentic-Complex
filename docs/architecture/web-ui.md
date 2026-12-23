@@ -49,7 +49,7 @@
 ## 检查
 
 - `npm run check` 核对三语资源的键、占位符和生成类型，再运行 TypeScript 检查，最后运行 `scripts/check-shared-parts.mjs --strict`：页面样式自己画了共享件（按键、行、对话框、页签、标题、标签、卡片）时以 1 退出，例外写在 `scripts/check-shared-parts.exceptions.json`。
-- `npm run e2e:smoke` 逐个打开含 `route.ts` 的页面，检查主内容可见、非空且无页面错误。设置 `EF_SHOTS=1` 可保存截图。
+- `npm run e2e:smoke` 逐个打开含 `route.ts` 的页面，检查主内容可见、非空且无页面错误。
 - 单测使用 `tests/unit/dom.ts` 的 `isDisabled` 判断控件是否禁用，覆盖原生 `disabled` 与 `aria-disabled`。
 
 ## 目录

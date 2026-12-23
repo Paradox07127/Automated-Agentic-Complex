@@ -133,7 +133,7 @@ npm --prefix web test                  # vitest 单测
 npm --prefix web run check:boundary    # 演示边界检查（门禁里由 web-unit 的 tests/unit/check-boundary.test.ts 跑）
 npm --prefix web run check:routes      # 路由契约检查
 npm --prefix web run check:parts       # 列出自己画共享件的页面样式（不加 --strict，总以 0 退出）
-npm --prefix web run e2e:smoke         # Playwright（Chromium）；设 EF_SHOTS=1 才截图到 .shots/
+npm --prefix web run e2e:smoke         # Playwright（Chromium）
 npm --prefix web run e2e               # 全部 e2e
 ```
 

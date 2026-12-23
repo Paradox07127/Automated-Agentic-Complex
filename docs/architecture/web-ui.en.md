@@ -49,7 +49,7 @@ The main window uses hash routes: `main.html#/<page id>?state=loading|empty|erro
 ## Checks
 
 - `npm run check` checks keys, placeholders and generated types across all three languages, then runs TypeScript, then runs `scripts/check-shared-parts.mjs --strict`: it exits 1 when a page stylesheet draws a shared part itself (a key, a row, a dialog, tabs, a title, a tag, a card). Its exceptions are in `scripts/check-shared-parts.exceptions.json`.
-- `npm run e2e:smoke` opens each page with a `route.ts` file, checks for visible, nonempty main content and reports page errors. Set `EF_SHOTS=1` to save screenshots.
+- `npm run e2e:smoke` opens each page with a `route.ts` file, checks for visible, nonempty main content and reports page errors.
 - Unit tests use `isDisabled` from `tests/unit/dom.ts` to check both native `disabled` and `aria-disabled`.
 
 ## Layout
