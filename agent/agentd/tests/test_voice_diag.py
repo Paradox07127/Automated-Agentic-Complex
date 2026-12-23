@@ -117,7 +117,7 @@ class VoiceStartupTest(unittest.TestCase):
         self.process = subprocess.Popen(
             [sys.executable, "-I", "-c", MAIN, "--port", "0", "--state-dir", str(self.state),
              *saved_config(home, proactive_speech=False, mute=True), "--plugin-off", "screen_awareness",
-             "--ledger-root", str(home / "no-ledger"), "--tts-url", "http://127.0.0.1:9"],
+             "--tts-url", "http://127.0.0.1:9"],
             env={**os.environ, "HOME": str(home), "TEST_AGENTD": str(AGENTD),
                  "AAC_TTS_TOKEN_FILE": str(home / "no-tts.token")},
             # Windows agentd stops at its stdin's EOF: the shell gives it a pipe it closes to stop it.

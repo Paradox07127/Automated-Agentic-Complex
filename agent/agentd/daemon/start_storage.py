@@ -51,7 +51,6 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     if plugins.on("personal_agent"):
         server.tasks = TaskLedger(store_db, lock=store_lock)
         server.tasks.on_change = lambda t: server.feed.publish("task", {"task_id": t["task_id"], "state": t["state"]})
-    server.ledger_root = args.ledger_root
     server.memory = memory
     if server.character is not None:
         server.character_since = memory.character_came(server.character)

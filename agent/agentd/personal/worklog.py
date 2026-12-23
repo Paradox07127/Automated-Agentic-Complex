@@ -23,7 +23,6 @@ DAY_COLUMNS = ("id", "character_id", "period", "date", "timezone", "headline", "
 JSON_COLUMNS = frozenset(("body", "requires", "sources", "blockers"))
 TASK_FIELDS = ("project", "title", "goal", "goal_authority", "status", "status_authority", "progress", "next_step",
                "blockers", "first_at", "last_at", "requires")
-KEPT_WHEN_EDITED = ("title", "goal", "goal_authority", "status", "status_authority")
 SELECT_TASK = (f"SELECT {', '.join('t.' + c for c in TASK_COLUMNS)},"
                " (SELECT COUNT(*) FROM session_summaries s WHERE s.task_id = t.id) FROM task_cards t")
 INJECT_TASKS = 10
@@ -235,7 +234,10 @@ class WorkLog:
             else:
                 ident = old["id"]
                 if old["edited"]:
-                    row.update({field: old[field] for field in KEPT_WHEN_EDITED})
+                    row["title"] = old["title"]
+                for field in ("goal", "status"):
+                    if old[f"{field}_authority"] == "user_corrected":
+                        row.update({field: old[field], f"{field}_authority": "user_corrected"})
                 row.update(first_at=min(old["first_at"], row["first_at"]), last_at=max(old["last_at"], row["last_at"]),
                            blockers=_dump(row["blockers"]), requires=_dump(sorted(set(old["requires"] + row["requires"]))),
                            run_id=run_id, updated_at=now)
@@ -275,7 +277,7 @@ class WorkLog:
     def finish_landed(self, landed):
         with self.lock:
             rows = self.db.execute("SELECT t.id, s.body, s.start FROM task_cards t JOIN session_summaries s ON s.task_id = t.id"
-                                   " WHERE t.character_id = ? AND t.status = 'active' AND t.edited = 0"
+                                   " WHERE t.character_id = ? AND t.status = 'active' AND t.status_authority != 'user_corrected'"
                                    " AND json_extract(s.body, '$.git') IS NOT NULL ORDER BY s.start, s.id",
                                    (self.character(),)).fetchall()
         latest = {ident: (json.loads(body)["git"], start) for ident, body, start in rows}
@@ -285,7 +287,7 @@ class WorkLog:
         with self.lock:
             self.db.executemany("UPDATE task_cards SET status = 'done', status_authority = 'tool_verified',"
                                 " revision = revision + 1, updated_at = ? WHERE id = ? AND status = 'active'"
-                                " AND edited = 0", [(self.clock(), ident) for ident in done])
+                                " AND status_authority != 'user_corrected'", [(self.clock(), ident) for ident in done])
             self.db.commit()
         return done
 

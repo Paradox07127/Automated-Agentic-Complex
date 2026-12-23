@@ -74,7 +74,7 @@ class MainStartupTest(unittest.TestCase):
         self.process = subprocess.Popen(
             [sys.executable, "-I", "-c", MAIN, "--port", str(self.port), "--state-dir", str(self.state),
              *saved_config(home, proactive_speech=False, mute=True), "--plugin-on", "screen_awareness",
-             "--plugin-on", "personal_agent", "--plugin-on", "coding_sessions", "--ledger-root", str(home / "no-ledger"), *args],
+             "--plugin-on", "personal_agent", "--plugin-on", "coding_sessions", *args],
             env={**os.environ, "HOME": str(home), "TEST_AGENTD": str(AGENTD), **env},
             # Windows agentd stops at its stdin's EOF: the shell gives it a pipe it closes to stop it.
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)

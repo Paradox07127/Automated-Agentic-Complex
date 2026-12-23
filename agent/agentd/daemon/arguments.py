@@ -90,8 +90,6 @@ def parse_args(argv=None):
     parser.add_argument("--plugin-off", action="append", choices=plugins.DEFAULTS, default=[], metavar="ID")
     parser.add_argument("--ui-language", choices=("zh-Hans", "en", "ja"), default="zh-Hans",
                         help="the app's display language, which her replies follow while reply_language is auto")
-    parser.add_argument("--ledger-root", default=paths.LEDGER_ROOT,
-                        help="harness event ledger the day summaries read (read only)")
     parser.add_argument("--exit-with-parent", action=argparse.BooleanOptionalAction, default=True,
                         help="shut down cleanly when the process that started agentd exits; on by default")
     parser.add_argument("--component-index", help="URL of components-index.json; no component catalog "

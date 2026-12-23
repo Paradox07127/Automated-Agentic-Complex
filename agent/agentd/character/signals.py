@@ -40,12 +40,8 @@ ERRORS = {'zh-Hans': {'rate_limit': '请求被限流', 'rate_limit_error': '请�
                  'api_error': 'API でエラーが出た', 'api': 'API でエラーが出た', 'server_error': 'サービスでエラーが出た',
                  'billing_error': '利用枠が足りない', 'overloaded_error': 'サービスが混んでいる',
                  'network_error': 'ネットワークでエラーが出た', 'timeout': 'リクエストがタイムアウトした'}}
-LINES = {'zh-Hans': {'check_exit': '{agent} 的 {label} 未通过（退出码 {exit}）',
-                     'check_one': '{agent} 的 {label} 失败 {n} 项，均为 {suite}',
-                     'check_some': '{agent} 的 {label} 失败 {n} 项：{suites} 等', 'check_n': '{agent} 的 {label} 失败 {n} 项',
-                     'list': '、', 'check_offer': '打开会话查看',
-                     'check_reply_n': '打开会话查看 {project} 的 {label} 失败原因（{n} 项）',
-                     'check_reply_exit': '打开会话查看 {project} 的 {label} 未通过原因',
+LINES = {'zh-Hans': {'check': '{agent} 的 {label} 测试没通过', 'check_offer': '打开会话查看',
+                     'check_reply': '打开会话查看 {project} 的 {label} 没通过的原因',
                      'error_default': '会话执行出错',
                      'error': '{agent} 在 {project} 中止：{detail}', 'error_offer': '查看错误详情',
                      'error_reply': '检查 {project} 中止会话的错误原因', 'done': '{agent} 在 {project} 已完成：{sentence}',
@@ -54,12 +50,8 @@ LINES = {'zh-Hans': {'check_exit': '{agent} 的 {label} 未通过（退出码 {e
                      'quiet': '{agent} 的 {target} 已无活动 {minutes} 分钟', 'quiet_offer': '检查会话状态',
                      'quiet_reply': '检查 {project} 会话是否已阻塞',
                      'stalled': '「{title}」已停滞一天，上次步骤：{step}', 'stalled_bare': '「{title}」已停滞一天'},
-         'en': {'check_exit': "{agent}'s {label} did not pass (exit code {exit})",
-                'check_one': "{agent}'s {label} has {n} failing, all in {suite}",
-                'check_some': "{agent}'s {label} has {n} failing: {suites} and more",
-                'check_n': "{agent}'s {label} has {n} failing", 'list': ', ', 'check_offer': 'Open a session to look?',
-                'check_reply_n': "Open a session to look at why {project}'s {label} has {n} failing",
-                'check_reply_exit': "Open a session to look at why {project}'s {label} did not pass",
+         'en': {'check': "{agent}'s tests ({label}) did not pass", 'check_offer': 'Open a session to look?',
+                'check_reply': "Open a session to look at why {project}'s {label} did not pass",
                 'error_default': 'the session hit an error',
                 'error': '{agent} stopped in {project}: {detail}', 'error_offer': 'Want me to look at the error?',
                 'error_reply': 'Look at why that session in {project} stopped',
@@ -71,12 +63,8 @@ LINES = {'zh-Hans': {'check_exit': '{agent} 的 {label} 未通过（退出码 {e
                 'quiet_reply': 'Check whether that session in {project} is stuck',
                 'stalled': '"{title}" has not moved for a day; it last stopped at: {step}',
                 'stalled_bare': '"{title}" has not moved for a day'},
-         'ja': {'check_exit': '{agent} の {label} が通らなかった（終了コード {exit}）',
-                'check_one': '{agent} の {label} で {n} 件失敗、すべて {suite}',
-                'check_some': '{agent} の {label} で {n} 件失敗：{suites} など', 'check_n': '{agent} の {label} で {n} 件失敗',
-                'list': '、', 'check_offer': 'セッションを開いて見てみる？',
-                'check_reply_n': 'セッションを開いて、{project} の {label} がなぜ {n} 件失敗したか見て',
-                'check_reply_exit': 'セッションを開いて、{project} の {label} がなぜ通らなかったか見て',
+         'ja': {'check': '{agent} のテスト（{label}）が通らなかった', 'check_offer': 'セッションを開いて見てみる？',
+                'check_reply': 'セッションを開いて、{project} の {label} がなぜ通らなかったか見て',
                 'error_default': 'セッションでエラーが出た',
                 'error': '{agent} が {project} で止まった：{detail}', 'error_offer': 'エラーを見てみようか？',
                 'error_reply': '{project} のあのセッションがなぜ止まったか見て',
@@ -156,7 +144,9 @@ class Signals:
             if event.kind in ('tool_end', 'tool_failure'):
                 result = parse(event.tool_name, body.get('tool_input'), body)
                 if result is not None:
-                    turn['check'] = result
+                    turn['check'] = label, failed = result
+                    if not failed:
+                        self._seen.pop(('check_failed', (f'{event.source}:{event.session_id}', label)), None)
             if event.kind == 'stop':
                 message = body.get('last_assistant_message')
                 turn['message'] = self.egress.user_text(message) if isinstance(message, str) else ''
@@ -180,22 +170,12 @@ class Signals:
                 turn['work'] = None
             agent = APPS.get(row['source'], row['source'])
             handled = False
-            check = turn['check']
+            label, failed = turn['check'] or (None, False)
             lines = self._lines()
-            if event.kind in ('stop', 'stop_failure') and check and (check['failed'] or check['exit'] not in (0, None)):
-                n, label, suites = check['failed'] or None, check['label'], check['suites']
-                if n is None:
-                    text = lines['check_exit'].format(agent=agent, label=label, exit=check['exit'])
-                elif len(suites) == 1:
-                    text = lines['check_one'].format(agent=agent, label=label, n=n, suite=suites[0])
-                elif suites:
-                    text = lines['check_some'].format(agent=agent, label=label, n=n, suites=lines['list'].join(suites[:2]))
-                else:
-                    text = lines['check_n'].format(agent=agent, label=label, n=n)
-                handled = self._emit('check_failed', row, text, lines['check_offer'],
-                                     lines['check_reply_n' if n is not None else 'check_reply_exit'].format(
-                                         project=self._session_name(row, event.ts), label=label, n=n),
-                                     subject=(row['display_session'], label, tuple(sorted(check['names']))))
+            if event.kind in ('stop', 'stop_failure') and failed:
+                handled = self._emit('check_failed', row, lines['check'].format(agent=agent, label=label), lines['check_offer'],
+                                     lines['check_reply'].format(project=self._session_name(row, event.ts), label=label),
+                                     subject=(row['display_session'], label))
             if not handled and event.kind == 'stop_failure':
                 detail = localized(ERRORS, self.semantic.reply()).get(turn['error'], lines['error_default'])
                 project = self._session_name(row, event.ts)

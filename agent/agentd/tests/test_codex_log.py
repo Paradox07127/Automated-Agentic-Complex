@@ -82,7 +82,7 @@ class CodexLogTest(unittest.TestCase):
                 if command is None:
                     self.assertIsNone(check)
                 else:
-                    self.assertEqual((body["tool_input"], check["failed"]), ({"cmd": command}, 1))
+                    self.assertEqual((body["tool_input"], check), ({"cmd": command}, ("pytest", True)))
 
     def test_a_command_whose_quote_never_closes_is_read_at_once(self):
         code = 'await tools.exec_command({cmd: "' + r'\n' * 40

@@ -20,7 +20,6 @@ WORKSPACE_DB = "character-workspace.sqlite"
 
 TTS_TOKEN_FILE = user_app_dir(COMPANION_SUPPORT_DIR, COMPANION_BUNDLE) / TTS_TOKEN
 
-LEDGER_ROOT = os.path.expanduser("~/.claude/harness/events")
 CLAUDE_SETTINGS = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude", "settings.json")
 
 

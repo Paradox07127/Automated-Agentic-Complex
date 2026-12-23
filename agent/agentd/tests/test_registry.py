@@ -61,6 +61,21 @@ class MultiSessionTest(unittest.TestCase):
         self.assertEqual(kinds, [("claude:A", "done"), ("claude:C", "error"), ("codex:B", "done")])
         self.assertEqual(reg.snapshot(5.1)["focus"]["state"], "error")
 
+    def test_tool_calls_of_one_running_session_ask_her_body_once_until_a_quiet_ends(self):
+        reg, asked = Registry(), []
+        reg.on_intent = lambda intent, withheld: asked.append((intent["intent"], intent["state"], intent["display_session"]))
+        reg.ingest(claude("UserPromptSubmit", 0.0))
+        for n in range(3):
+            reg.ingest(claude("PreToolUse", 1.0 + n, tool_name=("Bash", "Read", "Edit")[n]))
+        self.assertEqual([state for _, state, _ in asked], ["idle", "thinking"])
+        self.assertEqual([i["tool_category"] for i in reg.intents if i.get("state") == "running_tool"],
+                         ["command", "read", "write"])
+        reg.set_quiet(True)
+        asked.clear()
+        reg.set_quiet(False)  # the quiet cleared her body's session
+        reg.feed_again()
+        self.assertEqual([state for _, state, _ in asked], ["thinking"] * 2)
+
     def test_failed_commands_in_a_running_turn_are_no_stop(self):
         reg = Registry()
         reg.ingest(claude("UserPromptSubmit", 0.0))

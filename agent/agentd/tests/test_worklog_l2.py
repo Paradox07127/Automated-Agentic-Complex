@@ -139,6 +139,27 @@ class WorkLogL2Test(WorkLogCase):
         self.assertEqual((task["progress"], task["next_step"], task["sessions"]), ("加了重连", None, 1))
         self.assertIsNotNone(self.log.task(other))
 
+    def test_a_renamed_card_still_takes_the_status_and_goal_the_model_reads(self):
+        ident = self.log.upsert_task(card("修 HostLink 断线", last_at=T0 - 100 * HOUR))
+        self.log.edit_task(ident, 1, title="断线重连")
+        self.assertEqual(self.log.park_stale(self.now), [ident])
+        old = self.log.task(ident)
+        self.log.upsert_task({**old, "title": "模型起的名字", "goal": "新目标", "status": "active",
+                              "status_authority": "inferred", "last_at": self.now})
+        task = self.log.task(ident)
+        self.assertEqual((task["title"], task["goal"], task["status"]), ("断线重连", "新目标", "active"))
+        self.assertIn("断线重连", str(self.log.inject(self.now)))
+
+    def test_a_renamed_card_is_done_once_its_work_landed_and_one_the_user_marked_is_not(self):
+        for title, changes, status in (("改名", {"title": "新名"}, "done"), ("标记", {"status": "active"}, "active")):
+            with self.subTest(title):
+                ident = self.log.upsert_task(card(title))
+                self.log.assign(self.l1(title, T0, title, git={"dirty": 0, "linked": True, "committed_at": T0 + MIN,
+                                                               "root": "/w", "head": "h"}), ident)
+                self.log.edit_task(ident, self.log.task(ident)["revision"], **changes)
+                self.log.finish_landed(lambda root, head: True)
+                self.assertEqual(self.log.task(ident)["status"], status)
+
 
 if __name__ == "__main__":
     unittest.main()

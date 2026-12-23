@@ -533,6 +533,19 @@ class HandoverTest(SpatialCase):
     def after(self, message):
         return self.performs()[self.performs().index(message) + 1:]
 
+    def test_her_session_s_loop_comes_back_after_the_user_s_own_play_without_a_new_intent(self):
+        start = self.think()
+        self.state(start["behavior_id"], "think1_loop", "started")
+        self.spatial.user_play(True)
+        self.receipt(start["behavior_id"], "cancelled", "user_play")
+        play = {"behavior_id": None, "origin": "user", "clip": "wave"}
+        self.spatial.motion_state({**play, "phase": "started", "resting": False, "busy": True})
+        self.run_clock(1)
+        self.assertEqual(self.after(start), [])
+        self.spatial.motion_state({**play, "phase": "ended", "resting": True, "busy": False})
+        self.run_clock(1)
+        self.assertEqual([m["clip"]["id"] for m in self.after(start)], ["think1_start"])
+
     def test_a_held_think_chain_is_renewed_released_with_request_end_and_its_completed_ends_the_request(self):
         start = self.think()
         self.assertEqual((start["clip"], start["exit"], start["ttl_s"]),

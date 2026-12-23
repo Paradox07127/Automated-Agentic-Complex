@@ -42,7 +42,6 @@ from observation.user_state import UserState
 from traces.motion_lane import MotionLane
 from traces.stage_times import StageTimes
 from infra import plugins
-from infra.paths import LEDGER_ROOT
 from infra.localtime import wall
 from voice.voice_provider import NoVoice
 
@@ -314,7 +313,6 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.history = None
         self.tasks = None
         self.commitments = None
-        self.ledger_root = LEDGER_ROOT
         self.memory = None
         self._turn_facts = None
         self._heard = OrderedDict()
