@@ -421,6 +421,53 @@ class TextEncoderTest(unittest.TestCase):
         self.assertFalse(lazy.loaded)
 
 
+class AdapterEncoderTest(unittest.TestCase):
+    def test_loading_on_mps_hands_the_adapter_file_back_to_the_allocator(self):
+        import weakref
+
+        class Tensor:
+            def float(self):
+                return Tensor()
+
+            def cpu(self):
+                return self
+
+        class Module:
+            def __getattr__(self, name):
+                return lambda *args, **kwargs: self
+
+            def named_parameters(self):
+                return iter(())
+
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (tmp / 'config.json').write_text(json.dumps({'max_length': 8, 'lora': {'lora_alpha': 2, 'r': 1},
+                                                     'projector': {'in_dim': 1, 'hidden_dim': 1, 'out_dim': 1}}), encoding='utf-8')
+        loaded, freed_first = [], []
+
+        def load_file(path, device):
+            weight = Tensor()
+            loaded.append(weakref.ref(weight))
+            return {'projector.net.0.weight': weight}
+
+        def empty_cache():
+            freed_first.append(loaded[-1]() is None)
+        layer = lambda *args: Module()  # noqa: E731
+        torch = types.SimpleNamespace(bfloat16=None, inference_mode=lambda: (lambda f: f), nn=types.SimpleNamespace(
+            Sequential=layer, Linear=layer, LayerNorm=layer, GELU=layer, Identity=layer),
+            mps=types.SimpleNamespace(empty_cache=empty_cache))
+        model = types.SimpleNamespace(from_pretrained=lambda *args, **kwargs: Module())
+        self.enterContext(mock.patch.dict(sys.modules, {
+            'torch': torch, 'safetensors': types.ModuleType('safetensors'), 'safetensors.torch': types.SimpleNamespace(load_file=load_file),
+            'transformers': types.SimpleNamespace(AutoModel=model, AutoTokenizer=model)}))
+        sys.modules.pop('text_encoder_adapter', None)
+        self.addCleanup(sys.modules.pop, 'text_encoder_adapter', None)
+        import text_encoder_adapter
+        text_encoder_adapter.AdapterEncoder(tmp, tmp / 'adapter.safetensors', None, 'cpu')
+        self.assertEqual(freed_first, [])
+        text_encoder_adapter.AdapterEncoder(tmp, tmp / 'adapter.safetensors', None, 'mps')
+        self.assertEqual(freed_first, [True])
+
+
 class BenchTest(unittest.TestCase):
     def test_a_redirect_to_another_origin_drops_the_token(self):
         import bench
@@ -570,6 +617,7 @@ class BothBackendTest(unittest.TestCase):
 
             def generate(self, segments, seed, steps, *rest):
                 made.append(('ardy', steps))
+                return None, 1.0, 2.0
 
         class Kimodo:
             model_name, min_steps, max_steps = 'K', 10, 100
@@ -579,6 +627,7 @@ class BothBackendTest(unittest.TestCase):
 
             def generate(self, segments, seed, steps, *rest):
                 made.append(('kimodo', steps))
+                return None, 1.0, 2.0
 
         with mock.patch.dict(sys.modules, {'backend_ardy': types.SimpleNamespace(ArdyBackend=Ardy),
                                            'backend_kimodo': types.SimpleNamespace(KimodoBackend=Kimodo)}):
@@ -611,6 +660,14 @@ class BothBackendTest(unittest.TestCase):
             with self.subTest(prompts=prompts, root=root):
                 both.generate([(p, 60) for p in prompts], 1, steps, (2., 2.), root, [], keyframes)
                 self.assertEqual(made.pop(), want)
+        # A prompt not yet cached loads the text encoder, translates and embeds while the route is picked.
+        Ardy.english = lambda self, prompt: time.sleep(0.05) or prompt
+        for prompt, model in (('A person waves.', 'kimodo'), ('A person walks to the left.', 'ardy')):
+            with self.subTest(prompt=prompt):
+                _, encode_ms, generate_ms = both.generate([(prompt, 60)], 1, 8, (2., 2.), [], [], ())
+                self.assertEqual(made.pop()[0], model)
+                self.assertGreaterEqual(encode_ms, 51.0)
+                self.assertEqual(generate_ms, 2.0)
 
 
 class ReadLoraTest(unittest.TestCase):
@@ -653,7 +710,13 @@ class ActsTest(unittest.TestCase):
                                     ('A person turns around in place.', False, True),
                                     ('A person turns left.', False, True),
                                     ('A person turns to the left.', False, True),
-                                    ('A person waves.', False, False)):
+                                    ('A person waves.', False, False),
+                                    ('A person jogs in place.', False, False),
+                                    ('A person marches on the spot.', False, False),
+                                    ('A person walks forward then stretches in place.', True, True),
+                                    ('A person is running with hands on hips.', True, True),
+                                    ('A person runs fingers through their hair.', False, False),
+                                    ('A person runs her hands through their hair.', False, False)):
             with self.subTest(text=text):
                 self.assertEqual((acts.travels(text), acts.goes(text)), (travels, goes))
 

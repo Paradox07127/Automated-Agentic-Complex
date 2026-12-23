@@ -19,6 +19,7 @@ import math
 import os
 import queue
 import secrets
+import shutil
 import signal
 import socket
 import struct
@@ -34,6 +35,11 @@ from urllib.parse import parse_qs, urlsplit
 from websockets.exceptions import ConnectionClosed, InvalidHandshake
 from websockets.server import ServerProtocol
 from websockets.sync.server import ServerConnection
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the repository root, for `python3 -I mocap/server.py`
 from mocap.backend_gemx_fah import GemxFahBackend  # noqa: E402
@@ -52,14 +58,35 @@ ANALYZE_TIMEOUT_S = 110.0
 ENGINES = ('auto', 'instant', 'gemx_fah', 'mock')
 ALLOWED_EXTS = {'.mp4', '.mov', '.webm', '.mkv', '.avi'}
 MAX_PIXELS = 3840 * 2160
-UPLOAD_PREFIX = 'mocap-upload-'
-_uploads = set()  # names of the upload copies in the temporary directory, until analyzed
+UPLOAD_PREFIX = 'mocap-upload-'  # of each run's folder for its upload copies in the temporary directory
+UPLOAD_LOCK = 'lock'  # in a run's folder, held by the run while it serves
+UNOWNED_S = 24 * 3600  # age past which a start removes a folder or file with the prefix that has no lock
 
 
-def _drop_uploads(paths):
-    for path in paths:
-        with contextlib.suppress(OSError):  # Windows refuses to delete a file the backend still has open
-            Path(path).unlink(missing_ok=True)
+def _abandoned(path):
+    """Whether no running service keeps path, named with UPLOAD_PREFIX; raises OSError when that cannot be told."""
+    lock = path / UPLOAD_LOCK
+    if not lock.exists():  # a folder a run is making, or an upload an earlier version left loose
+        return time.time() - path.lstat().st_mtime > UNOWNED_S
+    if fcntl is None:  # Windows refuses to delete a file a running service holds open
+        lock.unlink()
+        return True
+    with open(lock, 'rb') as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+    return True
+
+
+def _drop_own_uploads(folder, lock):
+    """On Windows, which refuses to delete an open file, a copy the backend still has open stays, with the lock, for the
+    next start to remove."""
+    shutil.rmtree(folder, ignore_errors=True)
+    lock.close()
+    with contextlib.suppress(OSError):  # gone already, except on Windows
+        if os.listdir(folder) == [UPLOAD_LOCK]:
+            shutil.rmtree(folder)
 
 
 def _loopback(host):
@@ -328,7 +355,8 @@ def _answer_frames(ws, worker, backend, stream):
             return
 
 
-def make_handler(worker, token):
+def make_handler(worker, token, uploads=None):
+    """uploads: the folder for upload copies, else the temporary directory."""
     expected = f'Bearer {token}'.encode('utf-8') if token else None
 
     class Handler(BaseHTTPRequestHandler):
@@ -410,13 +438,16 @@ def make_handler(worker, token):
                 return
             self.close_connection = True
             stream = secrets.token_hex(8)
+            opened = False
             try:
                 with _websocket(self) as ws:
+                    opened = True
                     _answer_frames(ws, worker, backend, stream)
             except (InvalidHandshake, ConnectionClosed):
                 pass  # not a WebSocket request, which has its answer, or the client is gone
             finally:  # the backends' stream dicts are only touched on the worker
-                worker.submit(lambda: backend.reset_stream(stream_id=stream), reserved=False)
+                if opened:
+                    worker.submit(lambda: backend.reset_stream(stream_id=stream), reserved=False)
 
         def do_POST(self):
             if not self._authorized():
@@ -443,8 +474,7 @@ def make_handler(worker, token):
 
             def run():
                 # Closed before the backend opens it by name: Windows refuses a second open of an open temporary file.
-                tmp = tempfile.NamedTemporaryFile(prefix=UPLOAD_PREFIX, suffix=ext, delete=False)
-                _uploads.add(tmp.name)
+                tmp = tempfile.NamedTemporaryFile(prefix=UPLOAD_PREFIX, suffix=ext, delete=False, dir=uploads)
                 try:
                     with tmp:
                         tmp.write(raw)
@@ -457,7 +487,6 @@ def make_handler(worker, token):
                     )
                 finally:
                     Path(tmp.name).unlink(missing_ok=True)
-                    _uploads.discard(tmp.name)
 
             status, res = run_job(worker, run, ANALYZE_TIMEOUT_S)
             if status != 200:
@@ -492,10 +521,10 @@ def _stop(signum, frame):
     raise KeyboardInterrupt
 
 
-def exit_with(parent):
+def exit_with(parent, uploads):
     while os.getppid() == parent:
         time.sleep(1)
-    _drop_uploads(list(_uploads))
+    _drop_own_uploads(*uploads)
     os._exit(0)
 
 
@@ -514,8 +543,6 @@ def main(argv=None):
     p.add_argument('--face-task', type=Path, default=os.environ.get('AAC_FACE_TASK'))
     p.add_argument('--parent-pid', type=int, help='exit once this process, which started the service, has')
     args = p.parse_args(argv)
-    if args.parent_pid is not None:
-        threading.Thread(target=exit_with, args=(args.parent_pid,), daemon=True).start()
 
     token = None
     if args.token_file is not None:
@@ -534,10 +561,23 @@ def main(argv=None):
         face_task=args.face_task,
         device=args.device,
     )
-    # Left by a run that was killed or lost power mid-analysis.
-    _drop_uploads(Path(tempfile.gettempdir()).glob(f'{UPLOAD_PREFIX}*'))
     worker = Worker(router)
-    srv = Server((args.host, args.port), make_handler(worker, token))
+    # Left by a run that was killed or lost power mid-analysis; another service may share the temporary directory.
+    for path in Path(tempfile.gettempdir()).glob(f'{UPLOAD_PREFIX}*'):
+        with contextlib.suppress(OSError):
+            if _abandoned(path):
+                shutil.rmtree(path) if path.is_dir() else path.unlink()
+    folder = tempfile.mkdtemp(prefix=UPLOAD_PREFIX)
+    if fcntl is None:
+        lock = open(os.path.join(folder, UPLOAD_LOCK), 'xb')
+    else:  # locked before it takes its name, so no start finds it unlocked
+        fd, name = tempfile.mkstemp(dir=folder)
+        lock = os.fdopen(fd, 'wb')
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        os.replace(name, os.path.join(folder, UPLOAD_LOCK))
+    if args.parent_pid is not None:
+        threading.Thread(target=exit_with, args=(args.parent_pid, (folder, lock)), daemon=True).start()
+    srv = Server((args.host, args.port), make_handler(worker, token, folder))
     print(f'mocap service listening on http://{args.host}:{srv.server_address[1]} backend={router.default_backend}', flush=True)
     previous = signal.signal(signal.SIGTERM, _stop)  # a stop request, so the finally below removes the uploads
     try:
@@ -546,7 +586,7 @@ def main(argv=None):
         pass
     finally:
         srv.server_close()
-        _drop_uploads(list(_uploads))
+        _drop_own_uploads(folder, lock)
         signal.signal(signal.SIGTERM, previous)
     return 0
 

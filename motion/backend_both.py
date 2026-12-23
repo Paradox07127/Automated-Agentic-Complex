@@ -1,5 +1,7 @@
 """ARDY and Kimodo in one service, sharing ARDY's text encoder: an act done on the spot and several acts in a row come from
 Kimodo, which follows the text better there, and a single act that goes somewhere or a route from ARDY, which keeps to it."""
+import time
+
 from acts import goes
 from backend_ardy import ArdyBackend
 from backend_kimodo import KimodoBackend
@@ -19,8 +21,14 @@ class BothBackend(ArdyBackend):
 
     def generate(self, segments, seed, steps, weights, root, effectors, keyframes=(), style=None):
         texts = [text.strip() for text, _ in segments]
-        if all(texts) and (len(texts) > 1 or not goes(self.english(texts[0]))) \
-                and not effectors and not keyframes and not any(k['frame'] for k in root):
+        t0 = time.perf_counter()
+        # english loads the text encoder, translates and embeds a prompt not yet cached: encode time, as in the models.
+        spot = all(texts) and not effectors and not keyframes and not any(k['frame'] for k in root) \
+            and (len(texts) > 1 or not goes(self.english(texts[0])))
+        english_ms = (time.perf_counter() - t0) * 1000
+        if spot:
             steps = min(max(round(steps * KIMODO_STEPS), self.kimodo.min_steps), self.kimodo.max_steps)
-            return self.kimodo.generate(segments, seed, steps, weights, root, effectors, keyframes, style)
-        return super().generate(segments, seed, steps, weights, root, effectors, keyframes, style)
+            motion, encode_ms, generate_ms = self.kimodo.generate(segments, seed, steps, weights, root, effectors, keyframes, style)
+        else:
+            motion, encode_ms, generate_ms = super().generate(segments, seed, steps, weights, root, effectors, keyframes, style)
+        return motion, english_ms + encode_ms, generate_ms

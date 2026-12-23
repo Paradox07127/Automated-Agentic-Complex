@@ -44,6 +44,10 @@ class AdapterEncoder:
         self.proj.load_state_dict({k[len(PROJECTOR):]: v.float().cpu() for k, v in sd.items() if k.startswith(PROJECTOR)})
         # The MLP stays on the CPU (well under 1 ms there): moving its 56 MB to MPS grows the allocator's heaps by ~1 GB.
         self.proj.eval()
+        del sd, a  # the adapter file's tensors on the device, which the MPS allocator otherwise keeps cached
+        gc.collect()
+        if device == 'mps':
+            torch.mps.empty_cache()
         self.translate_model = translate_model
         self.translator = None
 

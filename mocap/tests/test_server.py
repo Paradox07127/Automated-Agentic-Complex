@@ -74,37 +74,40 @@ class MocapServerTests(unittest.TestCase):
         self.assertEqual(doc['backend'], 'mock')
         self.assertEqual(doc['schema'], 'endfield-mocap-sequence/v1')
 
-    def _serve_main(self, *argv):
-        handlers = []
+    def _serve_main(self, *argv, then=lambda: None):
+        """Runs main, calling then while it serves on self.port."""
+        def serve(srv):
+            threading.Thread(target=ThreadingHTTPServer.serve_forever, args=(srv, 0.02), daemon=True).start()
+            port, self.port = self.port, srv.server_address[1]
+            try:
+                then()
+            finally:
+                self.port = port
+                srv.shutdown()
 
         class Started(server.Server):
             def __init__(srv, address, handler):
-                handlers.append(handler)
                 super().__init__(('127.0.0.1', 0), handler)
 
-            def serve_forever(srv, poll_interval=0.5):
-                raise KeyboardInterrupt
+            serve_forever = serve
         with mock.patch.object(server, 'Server', Started), mock.patch('builtins.print'):
             self.assertEqual(server.main(['--backend', 'mock', '--port', '0', *argv]), 0)
-        srv = ThreadingHTTPServer(('127.0.0.1', 0), handlers[0])
-        threading.Thread(target=srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True).start()
-        self.addCleanup(srv.server_close)
-        self.addCleanup(srv.shutdown)
-        self.port = srv.server_address[1]
 
     def test_service_started_without_a_token_file_takes_requests_without_authorization(self):
-        self._serve_main()
-        self.assertEqual(self._req('GET', '/v1/health', token='')[0], 200)
-        self.assertEqual(self._req('POST', '/v1/analyze', body=b'video', token='')[0], 200)
+        def requests():
+            self.assertEqual(self._req('GET', '/v1/health', token='')[0], 200)
+            self.assertEqual(self._req('POST', '/v1/analyze', body=b'video', token='')[0], 200)
+        self._serve_main(then=requests)
 
     def test_service_started_with_a_token_file_checks_authorization(self):
+        def requests():
+            self.assertEqual(self._req('GET', '/v1/health', token='')[0], 401)
+            self.assertEqual(self._req('GET', '/v1/health', token='wrong')[0], 401)
+            self.assertEqual(self._req('GET', '/v1/health')[0], 200)
         with tempfile.TemporaryDirectory() as tmp:
             token_file = Path(tmp) / 'token'
             token_file.write_text(self.token + '\n', encoding='utf-8')
-            self._serve_main('--token-file', str(token_file))
-        self.assertEqual(self._req('GET', '/v1/health', token='')[0], 401)
-        self.assertEqual(self._req('GET', '/v1/health', token='wrong')[0], 401)
-        self.assertEqual(self._req('GET', '/v1/health')[0], 200)
+            self._serve_main('--token-file', str(token_file), then=requests)
 
     def test_analyze_honours_the_query_flags(self):
         code, hdrs, raw = self._req(
@@ -143,12 +146,41 @@ class MocapServerTests(unittest.TestCase):
             self.assertEqual(code, 500, raw)
             self.assertEqual(os.listdir(tmp), [])
 
-    def test_a_start_removes_the_uploads_an_earlier_run_left_and_no_other_file(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(tempfile, 'tempdir', tmp):
-            for name in (f'{server.UPLOAD_PREFIX}abc.mp4', 'abc.mp4', 'upload.mov'):
-                Path(tmp, name).write_bytes(b'video')
+    def test_a_start_removes_the_uploads_no_running_service_keeps_and_no_other_file(self):
+        seen, release, real = [], threading.Event(), MockMocapBackend.analyze
+        self.addCleanup(release.set)
+
+        def analyze(backend, video_path, **kwargs):
+            seen.append(Path(video_path))
+            release.wait(10)
+            return real(backend, video_path, **kwargs)
+
+        def upload_while_another_service_starts():
+            client = threading.Thread(target=self._req, args=('POST', '/v1/analyze?ext=.mp4'),
+                                      kwargs={'body': b'fake-mp4-payload', 'token': ''}, daemon=True)
+            client.start()
+            for _ in range(250):
+                if seen:
+                    break
+                time.sleep(0.02)
+            self.assertEqual(len(seen), 1)
             self._serve_main()
-            self.assertEqual(sorted(os.listdir(tmp)), ['abc.mp4', 'upload.mov'])
+            self.assertTrue(seen[0].exists())
+            release.set()
+            client.join(10)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(tempfile, 'tempdir', tmp), \
+                mock.patch.object(MockMocapBackend, 'analyze', analyze):
+            killed = Path(tmp, f'{server.UPLOAD_PREFIX}killed')  # a run that was killed mid-analysis: no one holds its lock
+            killed.mkdir()
+            (killed / server.UPLOAD_LOCK).touch()
+            (killed / f'{server.UPLOAD_PREFIX}a.mp4').write_bytes(b'video')
+            day_ago = time.time() - server.UNOWNED_S - 60
+            for name, when in ((f'{server.UPLOAD_PREFIX}old.mp4', day_ago), (f'{server.UPLOAD_PREFIX}new.mp4', time.time()),
+                               ('abc.mp4', day_ago), ('upload.mov', time.time())):
+                Path(tmp, name).write_bytes(b'video')
+                os.utime(Path(tmp, name), (when, when))
+            self._serve_main(then=upload_while_another_service_starts)
+            self.assertEqual(sorted(os.listdir(tmp)), ['abc.mp4', f'{server.UPLOAD_PREFIX}new.mp4', 'upload.mov'])
 
     def test_a_stop_signal_removes_the_upload_being_analyzed(self):
         servers, seen, done = [], [], threading.Event()
@@ -245,14 +277,27 @@ class MocapServerTests(unittest.TestCase):
         self.worker.release()
         self.worker.release()
 
-    def test_a_handshake_the_websocket_library_cannot_read_is_answered_at_once(self):
-        upgrade = (f'Host: 127.0.0.1:{self.port}\r\nAuthorization: Bearer {self.token}\r\nUpgrade: websocket\r\n'
+    def test_a_handshake_the_websocket_library_cannot_read_is_answered_at_once_and_queues_no_reset(self):
+        resets, backend = [], self.router.backends['mock']
+        real_reset = backend.reset_stream
+        backend.reset_stream = lambda stream_id: resets.append(stream_id) or real_reset(stream_id=stream_id)
+        upgrade =(f'Host: 127.0.0.1:{self.port}\r\nAuthorization: Bearer {self.token}\r\nUpgrade: websocket\r\n'
                    'Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n')
         for request in (f'GET /v1/stream HTTP/1.0\r\n{upgrade}\r\n', f'GET /v1/stream HTTP/1.1\r\n{upgrade}Content-Length: 0\r\n\r\n'):
             with self.subTest(request=request.split('\r\n')[0]), socket.create_connection(('127.0.0.1', self.port)) as sock:
                 sock.settimeout(2)
                 sock.sendall(request.encode('latin-1'))
                 self.assertEqual(sock.recv(4096).split(b'\r\n')[0].split(b' ')[1], b'400')
+        self.assertEqual(self._req('GET', '/v1/stream')[0], 426)
+        with self._stream() as ws:  # jobs run in turn: a reset the bad handshakes queued would run before this frame
+            ws.send(FRAME)
+            self.assertTrue(json.loads(ws.recv(timeout=5))['ok'])
+        for _ in range(250):
+            if not backend._streams:
+                break
+            time.sleep(0.02)
+        self.assertEqual(backend._streams, {})
+        self.assertEqual(len(resets), 1)
         self._idle()
 
     def _stream(self, query='', token=None, **kwargs):
