@@ -16,6 +16,9 @@ type LooksLink = Pick<HostLink, 'on' | 'currentCharacter' | 'currentAppearance' 
   | 'appearanceSwitching' | 'layersSwitching' | 'sendSetAppearance' | 'sendSetLayers' | 'saveSwitches' | 'setModSettings'>;
 
 const failed = (text: string) => new ActionFailure('failed', text);
+/** What the user reads for the code `reason` of a look or a split that failed. */
+const said = (reason: string) => i18n.t(reason === 'connection_lost' ? 'appMain:shared.disconnected'
+  : reason === 'timeout' ? 'appMain:shared.timeout' : 'appMain:looks.loadFailed');
 
 export function lastAppearance(supportDir: string, character: string): string | null {
   return savedAppearance(readState(supportDir), character);
@@ -140,7 +143,7 @@ export class AvatarLooks {
     if (link.appearanceSwitching || !link.sendSetAppearance(id)) throw failed(i18n.t('appMain:looks.appearanceBusy'));
     const reason = await this.reply('appearance', (e) => (e.kind === 'appearance' && e.event.kind !== 'list' && e.event.id === id
       ? (e.event.kind === 'changed' ? 'ok' : e.event.reason) : null));
-    if (link.currentCharacter !== character || link.currentAppearance !== id) throw failed(i18n.t('appMain:looks.appearanceFailed', { reason: reason === 'ok' ? i18n.t('appMain:looks.loadFailed') : reason }));
+    if (link.currentCharacter !== character || link.currentAppearance !== id) throw failed(i18n.t('appMain:looks.appearanceFailed', { reason: said(reason) }));
   }
 
   /** Hides `hide` and shows `show` in the whole hidden set (every appearance's layers), returns once she
@@ -155,7 +158,7 @@ export class AvatarLooks {
     if (link.layersSwitching || !link.sendSetLayers(hidden)) throw failed(i18n.t('appMain:looks.layersBusy'));
     const reason = await this.reply('layers', (e) => (e.kind === 'layers' && e.event.kind !== 'list'
       ? (e.event.kind === 'changed' ? 'ok' : e.event.reason) : null));
-    if (link.currentCharacter !== character || !same(link.hiddenLayers)) throw failed(i18n.t('appMain:looks.layersFailed', { reason: reason === 'ok' ? i18n.t('appMain:looks.loadFailed') : reason }));
+    if (link.currentCharacter !== character || !same(link.hiddenLayers)) throw failed(i18n.t('appMain:looks.layersFailed', { reason: said(reason) }));
   }
 
   /** Stores the user's table, then sends it; the store stays when this throws. */
