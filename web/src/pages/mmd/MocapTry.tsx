@@ -323,7 +323,7 @@ export function MocapTry(p: MocapTryProps) {
       return (
         <div className={styles.connect} data-mocap="off">
           <p className={styles.why}>{t(unpublished ? 'mocap.noServiceUnpublished' : 'mocap.noService')}</p>
-          <Btn variant="primary" size="lg" go onClick={() => navigate({ page: 'settings', group: 'perm', item: 'svc_mocap' })}>
+          <Btn variant="primary" size="lg" go onClick={() => navigate({ page: 'features', item: 'svc_mocap' })}>
             {t('mocap.connect')}
           </Btn>
         </div>
@@ -354,7 +354,7 @@ export function MocapTry(p: MocapTryProps) {
       {cut && (
         <div className={styles.turnOn} data-mocap="unreachable" role="status">
           <span>{t('mocap.unreachableNow', { reason: cut })}</span>
-          <Btn variant="primary" size="lg" go onClick={() => navigate({ page: 'settings', group: 'perm', item: 'svc_mocap' })}>
+          <Btn variant="primary" size="lg" go onClick={() => navigate({ page: 'features', item: 'svc_mocap' })}>
             {t('mocap.connect')}
           </Btn>
         </div>

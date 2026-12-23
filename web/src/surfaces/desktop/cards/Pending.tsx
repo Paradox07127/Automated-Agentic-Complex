@@ -1,12 +1,14 @@
 // The choice agentd waits for, laid out as the game's choice panels. Each answers with one `pick`.
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CardFaces } from '../../../bridge';
 import { useOverlayFocus } from '../../../ui/Dialog';
-import type { ChangeOption, Choice, Suit, WireCard, WirePending } from './api';
-import { entryOf, ItemIcon, rankText, SuitFigure, TableCard } from './art';
-import { hud } from './gameUi';
+import type { CardFaces, CardSuit } from '../../../bridge';
+import type { ChangeOption, Choice, WireCard, WirePending } from './api';
+import { entryOf, GameKey, ItemIcon, rankText, SuitFigure, TableCard } from './art';
+import { hud, SUITS } from './gameUi';
+import panel from './panel.module.css';
 import styles from './Pending.module.css';
+import shop from './ShopPanel.module.css';
 
 interface PendingProps {
   pending: WirePending;
@@ -17,9 +19,6 @@ interface PendingProps {
   busy: boolean;
   onPick: (choice: Choice) => void;
 }
-
-/** The suits in the game's order for a choice and a deck's count: ♠ ♥ ♣ ♦. */
-const GAME_SUITS: readonly Suit[] = ['spades', 'hearts', 'clubs', 'diamonds'];
 
 export function Pending(p: PendingProps) {
   switch (p.pending.kind) {
@@ -46,14 +45,13 @@ interface KeySpec {
 
 function Key({ k, busy }: { k: KeySpec; busy: boolean }) {
   const { t } = useTranslation('play');
-  const off = busy ? t('reason.busy') : k.need;
+  const off = busy ? t('reason.busy') : (k.need ?? null);
   return (
-    <span className={styles.key} data-tone={k.tone} data-ready={!off || undefined}>
-      <button type="button" aria-disabled={!!off || undefined} aria-busy={busy || undefined} title={off ?? undefined} onClick={() => !off && k.onPress()}>
+    <span className={`${styles.key} ${k.tone === 'skip' ? '' : shop.buy}`} data-tone={k.tone} data-ready={(k.tone === 'go' && !off) || undefined}>
+      <GameKey label={k.label} busy={busy} off={off} onPress={k.onPress}>
         {k.tone === 'skip' && <i className={styles.arrow} aria-hidden="true" />}
         {k.tone === 'go' && <img src={hud('icon_shopmain_8_1')} alt="" draggable={false} />}
-        <span>{k.label}</span>
-      </button>
+      </GameKey>
     </span>
   );
 }
@@ -72,7 +70,7 @@ function Frame({ kind, title, line, left, busy, children, keys }: {
           <p>{line}</p>
         </header>
         {left != null && (
-          <span className={styles.clock} role="timer" aria-label={t('countdown', { n: left })} data-warn={left < 6 || undefined}>
+          <span className={panel.clock} role="timer" aria-label={t('countdown', { n: left })} data-warn={left < 6 || undefined}>
             <img src={hud('deco_card_game_hud_33_1')} alt="" draggable={false} />
             <b aria-hidden="true">{left}</b>
           </span>
@@ -104,7 +102,7 @@ function PickCard({ offer, kind, faces, left, busy, onPick }: PendingProps & { o
   const skip: KeySpec = { tone: 'skip', label: t('pick.skip'), onPress: () => onPick(null) };
   return (
     <Frame kind={kind} title={t(`pick.${kind}.title`)} line={t(`pick.${kind}.line`, { n: 1 })} left={left} busy={busy} keys={kind === 'pack' ? [skip, confirm] : [confirm]}>
-      <ol className={styles.cards} data-count={offer.length}>
+      <ol className={styles.cards}>
         {offer.map((c, i) => (
           <li key={i} data-picked={at === i || undefined}>
             <button type="button" aria-pressed={at === i} onClick={() => setAt(i)}>
@@ -158,7 +156,7 @@ function Change({ pending, deck, faces, left, busy, onPick }: PendingProps & { p
           {desc && <p>{desc}</p>}
         </div>
       )}
-      <ol className={styles.cards} data-count={pending.cards.length} aria-label={t('pick.change.cards')}>
+      <ol className={styles.cards} aria-label={t('pick.change.cards')}>
         {pending.cards.map((index) => {
           const c = deck[index]!;
           return (
@@ -179,7 +177,7 @@ function Change({ pending, deck, faces, left, busy, onPick }: PendingProps & { p
       </ol>
       <p className={styles.counts}>
         <span>{t('pick.deckNow')}</span>
-        {GAME_SUITS.map((s) => (
+        {SUITS.map((s) => (
           <span key={s} className={styles.count}>
             <SuitFigure suit={s} label={t(`suit.${s}`)} />
             {deck.filter((c) => c.suit === s).length}
@@ -221,7 +219,7 @@ function OptionMark({ o, art }: { o: ChangeOption; art: CardFaces['shop'] | null
 /** A relic's suit: the four suits with the deck's count of each, and the last pick. */
 function PickSuit({ pending, faces, left, busy, onPick }: PendingProps & { pending: Extract<WirePending, { kind: 'suit' }> }) {
   const { t } = useTranslation('play');
-  const [suit, setSuit] = useState<Suit | null>(null);
+  const [suit, setSuit] = useState<CardSuit | null>(null);
   const relic = entryOf(faces?.shop, 'relic', pending.relic);
   const keys: KeySpec[] = [{ tone: 'go', label: t('pick.confirm'), need: suit ? null : t('pick.suit.need'), onPress: () => onPick(suit) }];
   return (
@@ -233,7 +231,7 @@ function PickSuit({ pending, faces, left, busy, onPick }: PendingProps & { pendi
         {relic?.desc && <p>{relic.desc}</p>}
       </div>
       <div className={styles.suits} role="radiogroup" aria-label={t('pick.suit.title')}>
-        {GAME_SUITS.map((s) => (
+        {SUITS.map((s) => (
           <button key={s} type="button" role="radio" aria-checked={suit === s} data-last={pending.last === s || undefined} onClick={() => setSuit(s)}>
             <SuitFigure suit={s} />
             <span>{t(`suit.${s}`)}</span>
@@ -255,7 +253,7 @@ function Rewind({ card, faces, left, busy, onPick }: PendingProps & { card: Wire
   ];
   return (
     <Frame kind="rewind" title={t('pick.rewind.title')} line={t('pick.rewind.line')} left={left} busy={busy} keys={keys}>
-      <ol className={styles.cards} data-count={1}>
+      <ol className={styles.cards}>
         <li>
           <span className={styles.still}>
             <TableCard card={card} faces={faces} />

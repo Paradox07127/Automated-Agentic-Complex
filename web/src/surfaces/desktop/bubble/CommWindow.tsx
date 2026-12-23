@@ -2,14 +2,14 @@ import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../../design/gameClips.generated';
 import type { NavTarget } from '../../../shell/nav';
-import { actionHint, usePluginTableOnce } from '../../../shell/pluginTable';
+import { actionHint, usePluginTableRead } from '../../../shell/pluginTable';
 import { useGameClip } from '../../../ui/fx/useGameClip';
 import { CloseKey, CommFloat } from '../../../ui/game';
 import { useHover } from '../../stack/useHover';
 import { isLive, type Bar } from '../comm/commReducer';
 import { StopAct } from './Acts';
 import { LineEnd, LineText } from './Speech';
-import { firstOf, TalkLine, useHead, usePinned } from './TalkFloat';
+import { firstOf, TalkLine, usePinned } from './TalkFloat';
 import type { CommEntry } from './useQuickInput';
 import bubble from './Bubble.module.css';
 import talk from './TalkFloat.module.css';
@@ -20,6 +20,7 @@ const IDLE_MS = 30_000;
 
 interface CommWindowProps {
   name: string;
+  head: string | null;
   log: CommEntry[];
   error: string | null;
   /** A line from outside the talk (a decision that did not go out); unlike `error`, it does not open the window. */
@@ -44,13 +45,9 @@ function Her({ bar, go, retry }: { bar: Bar; go: (to: NavTarget) => void; retry:
   );
 }
 
-/**
- * 通讯窗, a comm float over the scene: her lines and the user's, the input row under the white line; ✕ on the top right corner. Before anything is said it is the input capsule alone. The log keeps to its newest words unless scrolled up,
- * and its top fades once scrolled. It takes the talk float's place when the talk turns into a dialog.
- */
-export function CommWindow({ name, log, error, note, go, retryOf, onStop, onClose, children }: CommWindowProps) {
+/** 通讯窗: the talk as a dialog, and the input capsule alone before anything is said. */
+export function CommWindow({ name, head, log, error, note, go, retryOf, onStop, onClose, children }: CommWindowProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
-  const head = useHead();
   const msgs = usePinned<HTMLDivElement>(log);
 
   const { ref, hovered, handlers } = useHover<HTMLElement>();
@@ -61,7 +58,7 @@ export function CommWindow({ name, log, error, note, go, retryOf, onStop, onClos
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const talking = log.some((e) => e.kind === 'her' && isLive(e.bar));
-  const plugins = usePluginTableOnce(log.some((e) => e.kind === 'her' && e.bar.plugin));
+  const { table: plugins } = usePluginTableRead(log.some((e) => e.kind === 'her' && e.bar.plugin));
   useEffect(() => {
     if (talking || hovered) return;
     const start = () => {
@@ -112,7 +109,7 @@ export function CommWindow({ name, log, error, note, go, retryOf, onStop, onClos
             <Fragment key={`her:${e.bar.id}`}>
               {/* Her answer to a plug-in action: which plug-in and what it read, above her words. */}
               {e.bar.plugin && actionHint(plugins, e.bar.plugin) && (
-                <p className={styles.plugin} data-plugin={e.bar.plugin}>
+                <p className={styles.plugin}>
                   {actionHint(plugins, e.bar.plugin)}
                 </p>
               )}

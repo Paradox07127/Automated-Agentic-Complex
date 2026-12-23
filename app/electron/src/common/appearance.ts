@@ -1,4 +1,4 @@
-// 设置 › 显示 › 外观 on the main window: the native theme, the window's glass ground, what its page shows of them, and zoom.
+// 设置 › 显示 › 外观: the native theme, the main window's glass ground and zoom, and what each page shows of them.
 import { APPEARANCE_CHANNEL } from './channels.ts';
 import type { SettingValue } from './settings.ts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
@@ -16,7 +16,7 @@ export interface Appearance {
   zoom: number;
 }
 
-/** What the main window's page takes over `APPEARANCE_CHANNEL`. */
+/** What a page takes over `APPEARANCE_CHANNEL`. */
 export type PageAppearance = Pick<Appearance, 'glass' | 'glassAlpha' | 'reduceMotion'>;
 
 /** Windows 11 22H2 (build 22621) is the first Windows that takes a background material. */
@@ -46,19 +46,24 @@ export function mainWindowGround(platform: ShellPlatform, glass: boolean) {
     : { backgroundColor: '#00000000' };
 }
 
+interface PageContents { send(channel: string, page: PageAppearance): void }
+
 interface AppearanceTargets {
   theme: { themeSource: ThemeSource };
   window: {
     setVibrancy(type: 'under-window' | null): void;
     setBackgroundMaterial(material: 'acrylic' | 'none'): void;
-    webContents: { setZoomMode(mode: 'isolated'): void; setZoomFactor(factor: number): void; send(channel: string, page: PageAppearance): void };
+    webContents: PageContents & { setZoomMode(mode: 'isolated'): void; setZoomFactor(factor: number): void };
   } | null;
+  /** The pages without a glass ground: 减少动效 alone reaches them. */
+  panels: readonly PageContents[];
 }
 
 /** Sets the theme only when it differs: setting it fires nativeTheme's `updated`, which applies again. The zoom is the main
  *  window's own; the default per-origin zoom would reach the desktop panels, which load from the same origin. */
 export function applyAppearance(a: Appearance, platform: ShellPlatform, t: AppearanceTargets): void {
   if (t.theme.themeSource !== a.theme) t.theme.themeSource = a.theme;
+  for (const p of t.panels) p.send(APPEARANCE_CHANNEL, { glass: false, glassAlpha: a.glassAlpha, reduceMotion: a.reduceMotion });
   if (!t.window) return;
   if (platform === 'windows') t.window.setBackgroundMaterial(a.glass ? 'acrylic' : 'none');
   else t.window.setVibrancy(a.glass ? 'under-window' : null);

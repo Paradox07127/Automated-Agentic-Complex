@@ -136,7 +136,7 @@ export function LookPanel({ code, detail, actions, onNav }: LookPanelProps) {
 
   const goPlugin = () => {
     onNav?.();
-    navigate({ page: 'settings', group: 'perm', item: 'plugins.light_ai' });
+    navigate({ page: 'features', item: 'plugins.light_ai' });
   };
 
   const label = (id: string) => ((ITEM_IDS as readonly string[]).includes(id) ? t(`fix.look.items.${id as (typeof ITEM_IDS)[number]}`) : id);

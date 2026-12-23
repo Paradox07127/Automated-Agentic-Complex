@@ -8,9 +8,9 @@ import { createQueryClient } from '../../src/data/queryClient';
 import i18n from '../../src/i18n';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { sendsOf } from '../../src/pages/settings/Band';
-import { getPlugins, pluginKey, setPlugins } from '../../src/shell/plugins';
+import { getPlugins, pluginKey } from '../../src/shell/plugins';
 import { ToastHost } from '../../src/shell/toast';
-import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
+import { pluginsOn, pluginsReset, pluginsSaved, setPlugins } from './plugins';
 
 async function mount(search: string) {
   await pluginsSaved();

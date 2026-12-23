@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { fxCalm } from '../../ui/fx/motion';
 import { CloseAct } from './bubble/Acts';
+import foot from './bubble/TimerLine.module.css';
 import panel from './DeskPanel.module.css';
+import { useBrief } from './hooks/useBrief';
 import { useOwnSize } from './hooks/useOwnSize';
 import { useRegions } from './hooks/useRegions';
 import { placeUnder } from './resizeLayout';
@@ -35,16 +37,14 @@ function flight(card: Box, from: NonNullable<GrantGuideState['from']>): Keyframe
   ];
 }
 
-/** `stack.html#/grant`: 拖进系统设置. One card under System Settings' window: the app's icon to drag into the privacy list above,
- *  or, where the list takes no drop, the app to choose under its +, then the success mark once the grant reads granted. Native covers the window's screen with the page; only the card takes
- *  the pointer. */
+/** `stack.html#/grant`: 拖进系统设置, one card under System Settings' window. The page covers that window's screen; only the card takes the pointer. */
 export function GrantRoot() {
   const { t } = useTranslation(['surfaces', 'settings', 'common']);
   const root = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLElement>(null);
   const [state, setState] = useState<GrantGuideState | null>(null);
   const size = useOwnSize(card);
-  const [lifted, setLifted] = useState(false);
+  const [lifted, setLifted] = useBrief<true>(LIFTED_MS);
   const [dragError, setDragError] = useState(false);
   // `leave` comes after a grant and after ✕ alike; only `granted` tells them apart.
   const [granted, setGranted] = useState(false);
@@ -77,12 +77,6 @@ export function GrantRoot() {
     }
   }, [state, place, size]);
 
-  useEffect(() => {
-    if (!lifted) return;
-    const back = setTimeout(() => setLifted(false), LIFTED_MS);
-    return () => clearTimeout(back);
-  }, [lifted]);
-
   if (!state) return <div ref={root} className={styles.root} />;
   const waiting = state.phase === 'wait', drop = state.drop;
   const name = t(`settings:perms.${state.kind}.label`);
@@ -91,6 +85,7 @@ export function GrantRoot() {
       <section
         ref={card}
         className={`${panel.panel} ${styles.card}`}
+        data-peek=""
         data-region={state.shown && state.phase === 'wait' ? '' : undefined}
         data-hidden={state.shown ? undefined : ''}
         data-granted={granted ? '' : undefined}
@@ -101,7 +96,7 @@ export function GrantRoot() {
         <div
           className={styles.slot}
           data-lifted={lifted ? '' : undefined}
-          onPointerEnter={() => setLifted(false)}
+          onPointerEnter={() => setLifted(null)}
         >
           {drop && (
             <i className={styles.hint} aria-hidden>
@@ -119,7 +114,7 @@ export function GrantRoot() {
               setDragError(false);
               setLifted(true);
               void getBridge().grant.drag().catch(() => {
-                setLifted(false);
+                setLifted(null);
                 setDragError(true);
               });
             }}
@@ -135,7 +130,7 @@ export function GrantRoot() {
           {!granted && dragError && <span className={panel.err} role="alert">{t('grant.dragFailed')}</span>}
         </div>
         {waiting && (
-          <div className={styles.close}>
+          <div className={foot.corner}>
             <CloseAct onClose={() => void getBridge().grant.close().catch((e: unknown) => console.error('grant: close failed', e))} />
           </div>
         )}

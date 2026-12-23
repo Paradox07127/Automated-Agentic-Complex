@@ -9,7 +9,7 @@ import type { WireVoiceTuning } from '../../src/domain/wire';
 import type { MockRoute } from '../../src/mock/types';
 import { VoicePane } from '../../src/pages/character/VoicePane';
 import type { Toast } from '../../src/shell/feedback';
-import { setPlugins } from '../../src/shell/plugins';
+import { setPlugins } from './plugins';
 import { FakeAudio, UNSET_TUNING, played, type AudioNode } from './fakeAudio';
 
 const noop = () => {};

@@ -187,7 +187,6 @@ function UserCard({ user, on }: { user: UserPlugin; on: (id: string) => boolean 
   return (
     <FeatureCard
       id={`plugin-${user.id}`}
-      data-plugin={user.id}
       title={name}
       titleId={`plugin-${user.id}-title`}
       info={info}

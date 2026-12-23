@@ -64,7 +64,7 @@ const ROW_ITEMS = new Set(['agentd', 'avatar', 'voice']);
 const LIST_KINDS = new Set(['input.received', 'model.finished', 'playback.ended', 'playback.interrupted', 'cancel.acked', 'turn.settled']);
 /** The turn list is read again at most once in this long; events inside it share one read at its end. */
 const TURNS_READ_MS = 1000;
-const VOICE_SETTINGS = { page: 'settings', group: 'perm', item: 'tts' } as const;
+const VOICE_SETTINGS = { page: 'features', item: 'tts' } as const;
 const USER = new Set(['text', 'voice']);
 /** Failed turns whose events are read, newest first: the rows a node's failure table shows on one screen; older ones stay on 模型. */
 const FAIL_READS = 12;

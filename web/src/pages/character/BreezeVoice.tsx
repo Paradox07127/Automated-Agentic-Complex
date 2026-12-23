@@ -59,7 +59,7 @@ export function BreezeVoice({ characterId, language, toast }: BreezeVoiceProps) 
           size="compact"
           title={voiceUnsupported(language == null ? 'unsupported:no_voice' : 'unsupported:language_unsupported') ?? ''}
           action={
-            <Btn go onClick={() => navigate({ page: 'settings', group: 'perm', item: 'svc_tts' })}>
+            <Btn go onClick={() => navigate({ page: 'features', item: 'svc_tts' })}>
               {t('breeze.toServices')}
             </Btn>
           }

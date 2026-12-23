@@ -110,7 +110,10 @@ it('重启后台服务 asks once, and clears the failure once agentd went away a
   vi.spyOn(bridge.desktop, 'onPresence').mockImplementation((cb) => ((push = cb), () => {}));
   const presence = (p: unknown) => flush(async () => push(p));
   const restart = vi.spyOn(bridge.supervisor, 'restart').mockResolvedValue();
-  render(box(1, { initial: { text: '你好', error: { ok: false, reason: 'agentd' } } }));
+  vi.spyOn(bridge.desktop, 'say').mockResolvedValue({ ok: false, reason: 'agentd' });
+  render(box(1));
+  type('你好');
+  await enter();
   for (let i = 0; i < 2; i++) await flush(async () => fireEvent.click(screen.getByRole('button', { name: '重启后台服务' })));
   expect(restart).toHaveBeenCalledExactlyOnceWith('agentd');
   expect(screen.getByText('正在重启后台服务…')).toBeTruthy();

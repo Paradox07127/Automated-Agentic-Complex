@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useBrief } from './useBrief';
 
 const OK_MS = 2500;
 
@@ -8,12 +8,4 @@ export interface Note {
 }
 
 /** An overlay's one-line note; an `ok` one clears itself. */
-export function useNote() {
-  const [note, setNote] = useState<Note | null>(null);
-  useEffect(() => {
-    if (note?.kind !== 'ok') return;
-    const timer = setTimeout(() => setNote(null), OK_MS);
-    return () => clearTimeout(timer);
-  }, [note]);
-  return [note, setNote] as const;
-}
+export const useNote = () => useBrief<Note>(OK_MS, (n) => n.kind === 'err');

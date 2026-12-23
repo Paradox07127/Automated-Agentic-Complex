@@ -10,12 +10,7 @@ import styles from './QuickInputBox.module.css';
 
 export type SayFailure = Extract<SayResult, { ok: false }>;
 
-/**
- * 快速输入: before anything is said one white capsule (420 wide) with 语音输入, 附上当前窗口 and ↩; in the 通讯窗 the small
- * input with 结束 beside it. 1–4 rows; ⏎ sends, ⇧⏎ breaks the line, esc closes, ⌘J opens 对话. ⏎ while an input method is
- * composing only picks the candidate. A failed send keeps the text and marks the capsule's left end red; the error bar
- * stays dark in both themes.
- */
+/** 快速输入's field: ⏎ sends, ⇧⏎ breaks the line, esc closes, ⌘J opens 对话. ⏎ while an input method is composing only picks the candidate. */
 interface QuickInputBoxProps {
   /** Character name, in the placeholder and the field's name. */
   role: string;
@@ -54,9 +49,6 @@ interface QuickInputBoxProps {
   onOpenChat: () => void;
 }
 
-/** A keydown this soon after `compositionend` is the one that committed the candidate (WebKit fires it after the end). */
-const COMMIT_SLOP_MS = 50;
-
 /** A refusal's sentence: the page's own, else the one for agentd's code and status. plugin_off stays out of codeText,
  *  whose callers tell it apart by the code failureText keeps for an unmapped one. */
 const refusalText = (f: SayFailure): string =>
@@ -74,8 +66,6 @@ export function QuickInputBox(p: QuickInputBoxProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins', 'shell']);
   const onAttach = p.onAttach;
   const ta = useRef<HTMLTextAreaElement>(null);
-  const composing = useRef(false);
-  const endedAt = useRef(-Infinity);
   const rows = Math.min(4, p.text.split('\n').length);
   const said = sayText(p.text, p.prefix, p.blank);
   const tooLong = [...p.text.trim()].length > MAX_SAY;
@@ -95,7 +85,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
   }, [p.autoFocus, p.prefix]);
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.nativeEvent.isComposing || e.keyCode === 229 || composing.current || e.timeStamp - endedAt.current < COMMIT_SLOP_MS) return;
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (p.menu && !e.shiftKey && p.menu.onKey(e.key)) {
       e.preventDefault();
       return;
@@ -125,13 +115,6 @@ export function QuickInputBox(p: QuickInputBoxProps) {
       label={t('quickInput.fieldLabel', { name: p.role })}
       failed={err != null}
       onChange={p.onText}
-      onCompositionStart={() => {
-        composing.current = true;
-      }}
-      onCompositionEnd={(e) => {
-        composing.current = false;
-        endedAt.current = e.timeStamp;
-      }}
       onKeyDown={onKey}
       keys={
         comm ? null : (

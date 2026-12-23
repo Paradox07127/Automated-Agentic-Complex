@@ -42,7 +42,7 @@ export function CloseAct({ onClose }: { onClose: () => void }) {
 export function Acts({ onReply, vote, onStop }: ActsProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   return (
-    <div className={styles.acts} data-bubble-acts="">
+    <div className={styles.acts}>
       <Btn variant="ghost" size="sm" onClick={onReply}>
         {t('bubble.reply')}
       </Btn>

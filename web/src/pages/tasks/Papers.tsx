@@ -80,7 +80,7 @@ export function RejectPaper({ review, kernelName, kernelSwitch, busy, onSubmit, 
 }
 
 /** 设置 › 权限's row of the folders a task may read. */
-export const openScopes = () => navigate({ page: 'settings', group: 'perm', item: 'scope' });
+export const openScopes = () => navigate({ page: 'features', item: 'scope' });
 
 /** Why the last accept or reject did not go through, and the step that fixes it. */
 export function DecideFail({ code, onLatest }: { code: DecideFailCode; onLatest: () => void }) {

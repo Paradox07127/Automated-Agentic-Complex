@@ -18,6 +18,7 @@ import { shellFailure, sizeText } from './labels';
 import { appNow } from '../../bridge/clock';
 import { useFeedback, usePageParams, type Toast } from '../../shell/feedback';
 import { navigate } from '../../shell/nav';
+import { useAgentdRestart } from '../../shell/useAgentdRestart';
 import { MmdPage } from '../mmd/Page';
 import { MotionGraph } from './graph/MotionGraph';
 import { usePackageImport } from './PackageImport';
@@ -39,7 +40,6 @@ import { CATALOG_CHANGED } from '../../../../protocol/ui-bridge/shell.mts';
 type Roster = CharacterEntry[];
 
 const NO_ROSTER: Roster = [];
-const AGENTD_RESTART_WAIT_MS = 30_000;
 const opFailure = (e: unknown) => {
   const { code, detail } = bridgeFailure(e);
   return failureLine({ code: code ?? '', detail: detail ?? undefined });
@@ -220,34 +220,12 @@ export function CharacterPage() {
         () => fb.toast(t('page.restarting')),
         (e: unknown) => fb.toast(t('page.restartFailed', { reason: shellFailure(e) }), { severity: 'danger' }),
       );
-  // The shell's restart call returns at once; agentd's restart is done when the page finds it connected again.
-  const [agentdRestart, setAgentdRestart] = useState(false);
-  const restartAgentd = () => {
-    if (agentdRestart) return;
-    setAgentdRestart(true);
-    void getBridge()
-      .supervisor.restart('agentd')
-      .then(
-        () => fb.toast(t('page.reconnecting')),
-        (e: unknown) => {
-          setAgentdRestart(false);
-          fb.toast(t('scene.failed', { what: t('common:actions.restartBackgroundService'), reason: opFailure(e) }), { severity: 'danger' });
-        },
-      );
-  };
-  useEffect(() => {
-    if (!agentdRestart) return;
-    if (!disconnected) {
-      setAgentdRestart(false);
-      toast(t('page.agentdBack'));
-      return;
-    }
-    const id = setTimeout(() => {
-      setAgentdRestart(false);
-      toast(t('page.agentdNotBack'), { severity: 'danger' });
-    }, AGENTD_RESTART_WAIT_MS);
-    return () => clearTimeout(id);
-  }, [agentdRestart, disconnected, toast, t]);
+  const [agentdRestart, restartAgentd] = useAgentdRestart(disconnected, {
+    asked: t('page.reconnecting'),
+    back: t('page.agentdBack'),
+    late: t('page.agentdNotBack'),
+    failed: (e) => t('scene.failed', { what: t('common:actions.restartBackgroundService'), reason: opFailure(e) }),
+  });
   // A package installed over hers keeps her id: what the page read of her is read again, and the operator starts anew.
   const [replaced, setReplaced] = useState(0);
   const [imported, setImported] = useState(0);

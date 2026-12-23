@@ -72,6 +72,8 @@ const media = process.argv.includes(MEDIA_ROLE);
 if (media) installCapture();
 const panel = process.argv.includes(PANEL_ROLE);
 if (panel) installCollaboration();
+// The title page has no boot but moves too.
+if (!media && !panel) ipcRenderer.on(APPEARANCE_CHANNEL, (_e, page: PageAppearance) => applyPage(document.documentElement, page));
 const boot = media || panel ? null : ipcRenderer.sendSync(BRIDGE_BOOT) as Boot | null;
 if (boot) {
   contextBridge.executeInMainWorld({
@@ -92,10 +94,6 @@ if (boot) {
     ],
   });
   if (boot.surface === 'main') installPreview();
-  // 外观: the main and guide windows' root attributes (common/appearance.ts applyPage), sent at each dom-ready and save.
-  if (boot.surface === 'main' || boot.surface === 'onboarding') {
-    ipcRenderer.on(APPEARANCE_CHANNEL, (_e, page: PageAppearance) => applyPage(document.documentElement, page));
-  }
   // The page's i18n watches `<html lang>` (web/src/i18n.ts) and switches to it.
   ipcRenderer.on(LANGUAGE_CHANNEL, (_e, language: UiLanguage) => { document.documentElement.lang = HTML_LANG[language]; });
 }

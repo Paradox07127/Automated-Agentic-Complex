@@ -10,11 +10,10 @@ import { T1, T3 } from '../../src/mock/fixtures/ids';
 import { pluginsBody, STAGED_PLUGIN } from '../../src/mock/plugins';
 import { CmdPalette, stopTask } from '../../src/shell/CmdPalette';
 import { loadPaletteIndex } from '../../src/shell/CmdPalette.data';
-import { setPlugins } from '../../src/shell/plugins';
 import { visibleRoutes } from '../../src/shell/registry';
 import { toast as pushToast } from '../../src/shell/toast';
 import { state } from './desktopHarness';
-import { pluginsOn, pluginsReset } from './plugins';
+import { pluginsOn, pluginsReset, setPlugins } from './plugins';
 import { WithQuery } from './withQuery';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));

@@ -1,7 +1,4 @@
-/* The game's pickup toast: a 44 px tile in the kind's colour with its icon at the left, the text beside it on a dark plate
-   rounded at the left and fading out past the words (kept at 80 % under them, so they read over a white window), and the
-   kind's word and time on an underline below the plate, on the same plate; no shadow. 320 wide, the text 14/21 over three lines at most.
-   The root sets data-theme="dark". */
+/* The game's pickup toast; the root sets data-theme="dark". */
 .strip {
   --c: var(--ef-text-2);
   position: relative;
@@ -177,54 +174,11 @@
   margin-right: var(--ef-sp-6);
 }
 
-/* ✕ centred on the top right corner, over the time line, on hover or focus only; hidden, it is no region. */
-.close {
-  position: absolute;
-  top: 0;
-  right: 0;
-  translate: 50% -50%;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition: opacity 150ms var(--ef-ease-g-fade), visibility 0s linear 150ms;
-}
-
-/* A due reminder has no time of its own: its ✕ always shows, the only way it goes. */
-.strip[data-tone='remind'] .close,
-.strip:hover .close,
-.strip:focus-within .close {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transition-delay: 0s;
-}
-
-@keyframes ns-timer {
-  from {
-    transform: scaleX(var(--timer-from, 1));
-  }
-  to {
-    transform: scaleX(0);
-  }
-}
-
 .timer {
-  position: absolute;
+  composes: timer from './TimerLine.module.css';
   right: 0;
   bottom: 0;
   left: 0;
-  height: 2px;
   background: var(--c);
   opacity: 0.5;
-  transform-origin: left;
-  animation: ns-timer var(--timer-ms) linear forwards;
-}
-
-.timer[data-paused],
-.strip:hover .timer {
-  animation-play-state: paused;
-}
-
-:global(.still) .timer {
-  animation: none;
 }

@@ -284,9 +284,7 @@
   display: none;
 }
 
-/* English and Japanese run longer than the Chinese the top is sized for. Their plate keeps 13 px at its ends, shows no
-   half cells, and scrolls a cell's neighbours into view with it (CommandBar reads --bar-reveal-neighbours). In a narrow
-   window the columns also sit closer, and a cut readout folds the page menu (--bar-cut-folds-menu). */
+/* English and Japanese run longer: CommandBar reads --bar-reveal-neighbours and, in a narrow window, --bar-cut-folds-menu. */
 :global(html:not(:lang(zh))) .top {
   --bar-reveal-neighbours: 1;
 }
@@ -345,4 +343,44 @@
 /* A page without tabs gives the centre column's room to its readouts. */
 .top:not([data-look='path']):has(.plate:empty) {
   grid-template-columns: auto 0 minmax(0, 1fr);
+}
+
+/* Cells hidden past an end of the top's tab plate: an arrow over that end's padding, laid on the plate
+   (a negative margin of its width plus the bar's gap) so the plate keeps its place. */
+.more {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--ef-sp-24);
+  height: 100%;
+  margin-right: calc(-1 * var(--ef-sp-24) - var(--ef-sp-8));
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: var(--ef-base);
+  color: var(--ef-base-fg);
+  cursor: pointer;
+}
+
+.more[data-dir='next'] {
+  margin-right: 0;
+  margin-left: calc(-1 * var(--ef-sp-24) - var(--ef-sp-8));
+}
+
+.more[hidden] {
+  display: none;
+}
+
+/* As on a tab cell: the glyph turns dark on the lit cell. */
+.more:hover {
+  background-color: var(--ef-tabpc-cell);
+  color: var(--ef-tabpc-sel-icon);
+}
+
+.more:active {
+  background-color: var(--tab-press);
+  color: var(--ef-tabpc-sel-icon);
 }

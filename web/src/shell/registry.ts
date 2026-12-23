@@ -7,7 +7,7 @@ const pages = import.meta.glob<{ route: PageRoute }>('../pages/*/route.ts', { ea
 export const pageRoutes: PageRoute[] = Object.values(pages).map((m) => m.route).sort((a, b) => a.order - b.order);
 
 export function findRoute(pathname: string): PageRoute | undefined {
-  return pageRoutes.find((r) => r.path === pathname);
+  return pageRoutes.find((r) => `/${r.id}` === pathname);
 }
 
 /** The pages the menus, ⌘K and the hotkeys offer: every page, devOnly pages only in 开发者模式; a page whose plug-in is off is listed and opens 已关闭. */

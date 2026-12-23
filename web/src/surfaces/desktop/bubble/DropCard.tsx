@@ -7,6 +7,7 @@ import { Paper } from '../../../ui/Paper';
 import { selectionSay } from '../cmd/input/selection';
 import type { DropAct, DropKind } from './drop';
 import { MAX_SAY } from '../../../../../protocol/ui-bridge/desktop.mts';
+import { Tail, type TailSide } from './ConfirmCard';
 import paper from './ConfirmCard.module.css';
 import styles from './DropCard.module.css';
 
@@ -17,7 +18,7 @@ interface DropCardProps {
   truncated: boolean;
   /** The choices after 问角色…, the primary last. */
   acts: DropAct[];
-  tail: 'left' | 'right' | 'bottom' | null;
+  tail: TailSide;
   /** The choice on its way out; the others wait. */
   busy: DropAct | 'ask' | null;
   /** agentd is still scoping the drop: every choice waits, the primary one spinning. */
@@ -68,10 +69,7 @@ function Item({ item, kind }: { item: DropItem; kind: DropKind }) {
   );
 }
 
-/**
- * 拖给角色: what a drop on her offers, on the approval card's paper and tape: what was dropped (each name whole, a link as its
- * host over its path, the full path or address on hover), 问角色… and the choices for that kind, ✕ to put it away.
- */
+/** 拖给角色: what was dropped, 问角色… and the choices for that kind. */
 export function DropCard({ kind, items, truncated, acts, tail, busy, waiting = false, note, onAct, onClose }: DropCardProps) {
   const { t } = useTranslation(['surfaces', 'common']);
   const label = (a: DropAct) => t(kind === 'folder' && (a === 'read' || a === 'analyze') ? FOLDER_LABEL[a] : LABEL[a]);
@@ -79,7 +77,7 @@ export function DropCard({ kind, items, truncated, acts, tail, busy, waiting = f
   // The overflow line speaks of a cut text; a drop that left files out says nothing of it.
   const cut = text != null && (truncated || acts.some((a) => (a === 'explain' || a === 'translate') && [...selectionSay(a, text).text].length > MAX_SAY));
   return (
-    <div className={paper.card} data-theme="light" data-region="" data-drop="" data-tail={tail ?? undefined} role="dialog" aria-label={t('bubble.drop.tag')}>
+    <div className={paper.card} data-theme="light" data-region="" data-drop="" role="dialog" aria-label={t('bubble.drop.tag')}>
       <Paper>
       <p className={styles.tag}>
         <span aria-hidden="true">◆</span> {t('bubble.drop.tag')}
@@ -112,11 +110,7 @@ export function DropCard({ kind, items, truncated, acts, tail, busy, waiting = f
         ))}
       </div>
       </Paper>
-      {tail && (
-        <svg className={styles.tail} viewBox="0 0 12 10" aria-hidden="true">
-          <path d="M0 0h12L2 10z" />
-        </svg>
-      )}
+      <Tail to={tail} />
     </div>
   );
 }

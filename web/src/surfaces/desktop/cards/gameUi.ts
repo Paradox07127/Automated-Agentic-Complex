@@ -11,7 +11,8 @@ const gameUi = (path: string) => new URL(path, new URL(ROOT, window.location.hre
 /** A HUD piece by its game sprite name. */
 export const hud = (name: string) => gameUi(`hud/${name}.png`);
 
-const SUITS: readonly CardSuit[] = ['spades', 'hearts', 'diamonds', 'clubs'];
+/** In the game's order for a choice and a deck's count: ♠ ♥ ♣ ♦. */
+export const SUITS: readonly CardSuit[] = ['spades', 'hearts', 'clubs', 'diamonds'];
 const RANKS = Array.from({ length: 13 }, (_, i) => String(i + 1));
 const ENHS: readonly CardEnh[] = ['colorful', 'gold', 'rewind', 'kingdom'];
 
@@ -93,10 +94,7 @@ function readCatalogue(doc: unknown): ShopArt | null {
       }),
     );
   return {
-    relics: byId(doc.relics, (v) => {
-      const e = entry(v);
-      return e && { ...e, extra: v.extra === true };
-    }),
+    relics: byId(doc.relics, entry),
     goods: byId(doc.goods, entry),
     enhances: byId(doc.enhances, entry, ENHS),
     effects: Object.fromEntries(

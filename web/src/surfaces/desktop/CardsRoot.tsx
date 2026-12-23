@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type CardFaces, type CardsSeat } from '../../bridge';
-import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { bridgeFailure } from '../../domain/errorText';
-import { Btn } from '../../ui/Btn';
-import { Dialog } from '../../ui/Dialog';
+import { Confirm } from '../../shell/feedback';
 import { Icon } from '../../ui/Icon';
 import { useCountdown } from '../../ui/useCountdown';
 import { actOn, leaveGame, readTable, shopOn, startGame, TABLE_EVENT, type ShopAction, type WireGame, type WireTable, type Who } from './cards/api';
@@ -20,14 +18,13 @@ import { FinalSettle } from './cards/FinalSettle';
 import { ShopPanel } from './cards/ShopPanel';
 import { cardLabel } from './cards/art';
 import { GameCardBack, GameCardFace } from './GameCard';
+import { useActiveCharacter } from './hooks/useActiveCharacter';
 import { useOut } from './hooks/useOut';
 import { useRegions } from './hooks/useRegions';
 import { reasonText } from './reason';
 import styles from './CardsRoot.module.css';
 
-/** The table read on open and again at each step agentd announces on /feed, its own (a choice timed out, her lone turn) as well;
- *  each step's reply replaces it, a failed step says why and reads it again. An answer to a request older than the latest one is
- *  dropped. */
+/** The table, read on open and at each step agentd announces on /feed; an answer to a request older than the latest one is dropped. */
 function useTable() {
   const { t } = useTranslation('play');
   const [game, setGame] = useState<WireGame | null>(null);
@@ -93,28 +90,6 @@ function useTable() {
   return { game, read, failure, stale, busy, press, shop, retry, leave: () => void run('leave', leaveGame) };
 }
 
-/** Her seat's name, head and portrait from the character list, read again when the current character changes; this overlay gets no
- *  desktop state. */
-function useHer(): Seat | null {
-  const [runtime] = useRuntimeSnapshot();
-  const current = runtime?.character.current;
-  const [her, setHer] = useState<Seat | null>(null);
-  useEffect(() => {
-    let alive = true;
-    getBridge().character.list().then(
-      (list) => {
-        const c = list.find((e) => e.active);
-        if (alive) setHer(c ? { name: c.name, head: c.head, theme: c.portrait } : null);
-      },
-      (e: unknown) => console.error('cards: character list failed', e),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [current]);
-  return her;
-}
-
 /** The HUD pieces the stylesheet lays as backgrounds, masks and frames, each as `--<game name>`. */
 const BACKDROPS = [
   'deco_card_game_hud_232', 'deco_card_game_hud_229', 'deco_card_game_hud_230', 'deco_card_game_hud_235', 'deco_card_game_hud_234',
@@ -142,10 +117,7 @@ function usePage() {
   return page;
 }
 
-/** `stack.html#/cards`: 和角色打牌 over her table, which the renderer draws under her in the lower middle of the screen with
- *  the desktop on both sides, laid out as the game's table HUD sized to the table. A settled round shows its summary until agentd
- *  moves on; between rounds the shop covers the table until the user is done, and a choice agentd waits for opens over
- *  everything. Only the keys and plates take the pointer. */
+/** `stack.html#/cards`: 和角色打牌 over her table, which the renderer draws. Only the keys and plates take the pointer. */
 export function CardsRoot() {
   const { t } = useTranslation(['play', 'common']);
   const ref = useRef<HTMLDivElement>(null);
@@ -154,7 +126,8 @@ export function CardsRoot() {
   useEffect(() => getBridge().cards.onSeat(setSeat), []);
   const page = usePage();
   const { faces, missing } = useCardArt();
-  const her = useHer() ?? { name: t('side.character') };
+  const active = useActiveCharacter();
+  const her: Seat = active ? { name: active.name, head: active.head, theme: active.portrait } : { name: t('side.character') };
   const name = her.name;
   const seats: Record<Who, Seat> = { user: { name: t('side.user') }, character: her };
   // agentd gives the user the whole choice time again at each step, often the same seconds as the table before.
@@ -187,7 +160,7 @@ export function CardsRoot() {
     <TableKey
       key={k.key}
       tone={k.key === 'stand' ? 'stand' : 'go'}
-      name={k.key}
+      draw={k.key === 'hit'}
       state={out ? 'out' : busy === k.key ? 'choice' : busy != null ? 'notSelect' : !read || !k.enabled ? 'empty' : 'normal'}
       reason={busy != null || !read ? t('reason.busy') : t('reason.notNow')}
       onPress={() => press(k.key)}
@@ -207,13 +180,13 @@ export function CardsRoot() {
               {stand.shown && keyOf(stand.shown, stand.out)}
             </>
           ) : (
-            <TableKey tone="go" name="retry" state={busy === 'retry' ? 'choice' : 'normal'} reason={t('reason.busy')} onPress={retry}>
+            <TableKey tone="go" state={busy === 'retry' ? 'choice' : 'normal'} reason={t('reason.busy')} onPress={retry}>
               {t('common:actions.retry')}
             </TableKey>
           )}
           <div className={styles.title}>
             {v.leave && (
-              <TableKey tone="leave" name="leave" state={busy === 'leave' ? 'choice' : busy != null ? 'notSelect' : 'normal'} reason={t('reason.busy')} onPress={() => setAsking(true)}>
+              <TableKey tone="leave" state={busy === 'leave' ? 'choice' : busy != null ? 'notSelect' : 'normal'} reason={t('reason.busy')} onPress={() => setAsking(true)}>
                 {t('key.leave')}
               </TableKey>
             )}
@@ -285,31 +258,19 @@ export function CardsRoot() {
       )}
       {leaving && (
         <div className={styles.leaving} data-region>
-          <Dialog
-            open
+          <Confirm
             danger
             title={t('leaving.title')}
-            onClose={() => setAsking(false)}
-            footer={
-              <>
-                <Btn variant="secondary" tail="close" kbd="esc" onClick={() => setAsking(false)}>
-                  {t('leaving.stay')}
-                </Btn>
-                <Btn
-                  variant="danger"
-                  tail="warn"
-                  onClick={() => {
-                    setAsking(false);
-                    leave();
-                  }}
-                >
-                  {t('key.leave')}
-                </Btn>
-              </>
-            }
-          >
-            <p>{t('leaving.body')}</p>
-          </Dialog>
+            note={t('leaving.body')}
+            cancelLabel={t('leaving.stay')}
+            confirmLabel={t('key.leave')}
+            kbd="esc"
+            onCancel={() => setAsking(false)}
+            onConfirm={() => {
+              setAsking(false);
+              leave();
+            }}
+          />
         </div>
       )}
       {failure && (shelf || final || v.pending) && (
@@ -321,16 +282,15 @@ export function CardsRoot() {
   );
 }
 
-/** A table key's game state: `normal`; `choice` the pressed key while the table answers; `notSelect` the other keys then;
- *  `empty` a key that cannot be pressed now; `out` a key that just went, playing its way out. The game's `Select` (its white
- *  frame and hand) shows under the pointer, on keyboard focus and with `choice`. */
+/** `choice`: the pressed key while the table answers, `notSelect` the others then; `empty`: cannot be pressed now; `out`: playing its way out. */
 type KeyState = 'normal' | 'choice' | 'notSelect' | 'empty' | 'out';
 
 /** One of the table's keys, built as the game's bar: 停牌 the blue one at the table's lower left, `go` the yellow one at its lower
  *  right, leave the white plate over its top left. A key that cannot be pressed says why. */
-function TableKey({ tone, name, state, reason, onPress, children, tip }: {
+function TableKey({ tone, draw, state, reason, onPress, children, tip }: {
   tone: 'stand' | 'go' | 'leave';
-  name: string;
+  /** 抽牌: the drawing loop. */
+  draw?: boolean;
   state: KeyState;
   reason: string;
   onPress: () => void;
@@ -346,7 +306,6 @@ function TableKey({ tone, name, state, reason, onPress, children, tip }: {
       {!out && tip}
       <button
         type="button"
-        data-key={out ? undefined : name}
         data-region={out ? undefined : ''}
         aria-disabled={disabled || undefined}
         aria-busy={state === 'choice' || undefined}
@@ -367,7 +326,7 @@ function TableKey({ tone, name, state, reason, onPress, children, tip }: {
             </span>
           </>
         )}
-        {name === 'hit' && <DrawLoop />}
+        {draw && <DrawLoop />}
         {icon && (
           <span className={styles.keyIcon} aria-hidden="true">
             <img src={hud(icon)} alt="" draggable={false} />

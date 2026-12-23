@@ -74,7 +74,7 @@ export function NowPanel({ d }: NowPanelProps) {
                   value: (
                     <>
                       {speechFailed(mv.speech_failed)}{' '}
-                      <Btn size="sm" variant="text" go onClick={() => navigate({ page: 'settings', group: 'perm', item: 'tts' })}>
+                      <Btn size="sm" variant="text" go onClick={() => navigate({ page: 'features', item: 'tts' })}>
                         {t('common:actions.goToSettings')}
                       </Btn>
                     </>

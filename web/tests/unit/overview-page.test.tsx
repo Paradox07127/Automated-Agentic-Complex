@@ -16,9 +16,9 @@ import { OverviewGate } from '../../src/pages/overview/Gate';
 import { readConvs, type DayConv } from '../../src/pages/overview/loadBrief';
 import { dayStart, shift } from '../../src/pages/overview/stats';
 import { setDevMode } from '../../src/shell/devMode';
-import { pluginKey, setPlugins } from '../../src/shell/plugins';
+import { pluginKey } from '../../src/shell/plugins';
 import { ToastHost } from '../../src/shell/toast';
-import { pluginsOn, pluginsReset } from './plugins';
+import { pluginsOn, pluginsReset, setPlugins } from './plugins';
 
 const T = { timeout: 3000 };
 const today = () => dayKey(appNow());

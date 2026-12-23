@@ -4,8 +4,7 @@ import type { DesktopState, PickedHandle } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { MockRoute } from '../../src/mock';
 import { Composer, dropDraft, type ComposerProps, type SendOptions, type SendResult } from '../../src/pages/chat/Composer';
-import { setPlugins } from '../../src/shell/plugins';
-import { pluginsOn, pluginsReset } from './plugins';
+import { pluginsOn, pluginsReset, setPlugins } from './plugins';
 
 beforeEach(() => pluginsOn());
 afterEach(() => {

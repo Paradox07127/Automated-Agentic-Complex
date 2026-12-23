@@ -90,7 +90,8 @@ export interface PresenceView {
   observing: boolean;
 }
 
-function count(pending: Record<string, unknown> | null, key: string): number {
+/** The rows under `key`, with those past the first 3. */
+export function count(pending: Record<string, unknown> | null, key: string): number {
   const rows = pending?.[key];
   return (Array.isArray(rows) ? rows.length : 0) + Math.max(0, finiteNumber(pending?.[`${key}_more`]) ?? 0);
 }
@@ -211,10 +212,7 @@ const RUNNING: ReadonlySet<string> = new Set(['thinking', 'running_tool', 'subag
 /** A done session or run shows its tick this long. */
 const CHIP_DONE_MS = 8000;
 
-/**
- * The status column beside her: her face, what waits on the user (`primary`) and what she is doing (`ambient`). `bar` is her
- * main line, `now` agentd's clock in epoch ms.
- */
+/** What waits on the user (`primary`) and what she is doing (`ambient`). `bar` is her main line, `now` agentd's clock in epoch ms. */
 export function columnOf(p: PresenceView, bar: Bar | null, now: number, { collaboration, seen, unread, asking, listening, looked, ritual, gpuLoad, quiet }: ColumnInput): StatusColumn {
   const mark = (kind: PrimaryKind, rest: Partial<PrimaryMark> = {}): PrimaryMark => ({ kind, count: 0, errors: [], ritual: null, ...rest });
   if (p.offline) return { mood: null, primary: [mark('offline')], ambient: [], until: null };

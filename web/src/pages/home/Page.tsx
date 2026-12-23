@@ -174,7 +174,7 @@ export function HomePage() {
       const r = listed(id);
       const closed = r && routeBlock(r, plugins);
       if (!r?.icon) return [];
-      const base = { id, icon: r.icon, title: pageTitle(r), hotkey: r.hotkey };
+      const base = { id, icon: r.icon, title: pageTitle(r.id), hotkey: r.hotkey };
       if (!closed) return [{ ...base, dormant: undefined, onClick: () => go({ page: id as PageId }) }];
       // 任务 with 派发任务与定时任务 off and 每日简报 on: today's runs are on 每日简报.
       if (id === 'tasks' && todayOn) return [{ ...base, dormant: undefined, onClick: () => go(resolveWorkRoute(plugins, { kind: 'jobs' })) }];
@@ -255,7 +255,7 @@ export function HomePage() {
     ];
     if (news.length === 0) {
       if (notice) news.push({ kind: t('common:nav.notice'), title: noticeText(notice).title, at: dayText(new Date(`${notice.date}T00:00`).getTime()), go: () => openHelp({ tab: 'notice', noticeId: notice.id }) });
-      if (inbox && mail) news.push({ kind: pageTitle(inbox), title: mailTitle, at: dayText(isoToMs(mail.published_at)), go: () => go({ page: 'inbox', sel: mail.tag }) });
+      if (inbox && mail) news.push({ kind: pageTitle(inbox.id), title: mailTitle, at: dayText(isoToMs(mail.published_at)), go: () => go({ page: 'inbox', sel: mail.tag }) });
     }
     return <NewsBanner box={BANNER} items={news} still={still} />;
   }, [next, nextAt, delivered, notice, mail, mailTitle, inbox, plugins, t, still]);
@@ -279,7 +279,7 @@ export function HomePage() {
       character && (
         <CharCard
           box={CARD}
-          name={snap.character.name ?? pageTitle(character)}
+          name={snap.character.name ?? pageTitle(character.id)}
           en={false}
           head={snap.character.head ?? null}
           doing={doing}
@@ -294,7 +294,7 @@ export function HomePage() {
     const chat = routeOf('chat');
     const chatOff = chat && routeBlock(chat, plugins);
     const talk = { icon: 'send', title: t('page.openChat'), dormant: chatOff?.reason, onClick: () => go(chatOff ? chatOff.to : { page: 'chat' }) } as const;
-    return <BottomBar left={talk} right={today && { icon: 'grid', title: pageTitle(today), dormant: todayOff?.reason, onClick: () => go(todayOff ? todayOff.to : { page: 'overview' }) }} />;
+    return <BottomBar left={talk} right={today && { icon: 'grid', title: pageTitle(today.id), dormant: todayOff?.reason, onClick: () => go(todayOff ? todayOff.to : { page: 'overview' }) }} />;
     // `routeOf` reads `routes`; `todayOff` follows `plugins`.
   }, [routes, plugins, today, t]);
 
@@ -312,11 +312,11 @@ export function HomePage() {
             <Rings />
             <Logo />
             <div className={styles.layer} style={z(57)}>
-            {settings && <TopIcon box={TOP_ICONS[0]} icon="settings" label={pageTitle(settings)} g="topBtn1" onClick={() => go({ page: 'settings' })} />}
+            {settings && <TopIcon box={TOP_ICONS[0]} icon="settings" label={pageTitle(settings.id)} g="topBtn1" onClick={() => go({ page: 'settings' })} />}
             <span className={styles.guideFit} data-guide="home-notice" data-guide-fit="">
               <TopIcon box={TOP_ICONS[1]} icon="bell" label={notices > 0 ? t('page.noticeDot', { name: t('common:nav.notice'), count: notices }) : t('common:nav.notice')} dot={notices > 0} g="topBtn3" onClick={() => openHelp({ tab: 'notice' })} />
             </span>
-            {inbox && <TopIcon box={TOP_ICONS[2]} icon="mail" label={mails > 0 ? t('page.mailDot', { name: pageTitle(inbox), count: mails }) : pageTitle(inbox)} dot={mails > 0} g="topBtn4" onClick={() => go({ page: 'inbox' })} />}
+            {inbox && <TopIcon box={TOP_ICONS[2]} icon="mail" label={mails > 0 ? t('page.mailDot', { name: pageTitle(inbox.id), count: mails }) : pageTitle(inbox.id)} dot={mails > 0} g="topBtn4" onClick={() => go({ page: 'inbox' })} />}
             </div>
             <div className={styles.layer} style={z(12)}>
             <Disc

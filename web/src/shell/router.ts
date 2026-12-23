@@ -8,18 +8,17 @@ import { pageRoutes } from './registry';
 
 export function createAppRouter() {
   const root = createRootRoute({ component: Layout, notFoundComponent: NotFound });
-  const home = pageRoutes[0]!.path;
   const index = createRoute({
     getParentRoute: () => root,
     path: '/',
     beforeLoad: () => {
-      throw redirect({ to: home });
+      throw redirect({ to: `/${pageRoutes[0]!.id}` });
     },
   });
   const pages = pageRoutes.map((r) =>
     createRoute({
       getParentRoute: () => root,
-      path: r.path,
+      path: `/${r.id}`,
       component: r.component,
     }),
   );

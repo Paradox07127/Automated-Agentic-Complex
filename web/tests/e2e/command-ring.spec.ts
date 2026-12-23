@@ -24,15 +24,15 @@ test('快速输入: ⏎ while composing does not send; a sent line goes into the
   const box = page.getByRole('textbox');
   await box.click();
   await box.fill('你好');
-  await box.dispatchEvent('compositionstart', { data: '' });
-  await box.press('Enter');
+  // A real composition, as an input method starts one; the ⏎ that picks its candidate carries keyCode 229.
+  const ime = await page.context().newCDPSession(page);
+  await ime.send('Input.imeSetComposition', { text: 'hao', selectionStart: 3, selectionEnd: 3 });
+  await ime.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Process', code: 'Enter', windowsVirtualKeyCode: 229 });
   await expect(page.getByRole('status')).toHaveCount(0);
-  // A real input method takes this ⏎; the synthetic one only adds a line break.
-  await expect(box).toHaveValue(/^你好\s*$/);
-  await box.dispatchEvent('compositionend', { data: '' });
-  await page.waitForTimeout(100);
+  await ime.send('Input.insertText', { text: '呀' });
+  await expect(box).toHaveValue('你好呀');
   await box.press('Enter');
-  await expect(page.locator('[data-comm-log]')).toContainText('你好');
+  await expect(page.locator('[data-comm-log]')).toContainText('你好呀');
   await expect(page.getByRole('textbox')).toHaveValue('');
   expect(errors).toEqual([]);
 });

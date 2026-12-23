@@ -51,9 +51,6 @@
   from {
     stroke-dashoffset: 1;
   }
-  to {
-    stroke-dashoffset: 0;
-  }
 }
 
 /* The pointer flies in from `from` (--dx, --dy off its stop) and stays. */
@@ -64,9 +61,6 @@
 @keyframes fly {
   from {
     transform: translate(var(--dx), var(--dy));
-  }
-  to {
-    transform: none;
   }
 }
 
@@ -110,9 +104,6 @@
 @keyframes fade {
   from {
     opacity: 0;
-  }
-  to {
-    opacity: 1;
   }
 }
 
@@ -163,9 +154,6 @@
   60% {
     opacity: 1;
     transform: scale(1.12);
-  }
-  to {
-    transform: none;
   }
 }
 
@@ -229,7 +217,6 @@
 
 @keyframes trackIn {
   from { transform: translateX(-40px); }
-  to { transform: none; }
 }
 
 .note .close {
@@ -245,6 +232,5 @@
 }
 
 @keyframes evaporate {
-  from { opacity: 1; }
   to { opacity: 0; }
 }

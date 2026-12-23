@@ -176,7 +176,7 @@ const CAP_FIX: Readonly<Record<string, NavTarget>> = {
   generation: { page: 'settings', group: 'kernel', item: 'kernel' },
   personal_agent: { page: 'settings', group: 'kernel', item: 'kernel' },
   mouth: { page: 'settings', group: 'kernel', item: 'kernel' },
-  voice: { page: 'settings', group: 'perm', item: 'tts' },
+  voice: { page: 'features', item: 'tts' },
 };
 /** Reasons fixed on another row than their capability's. */
 const REASON_FIX: Readonly<Record<string, NavTarget>> = {

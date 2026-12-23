@@ -1,10 +1,6 @@
-/* The page covers her screen's visible frame; only the panel takes the pointer (data-region). */
 .root {
+  composes: cover from './DeskPanel.module.css';
   --label-w: 4em;
-
-  position: fixed;
-  inset: 0;
-  overflow: hidden;
 }
 
 /* Corner brackets: 7 pt arms of the bracket line width in paper, meeting at the outer corner. */

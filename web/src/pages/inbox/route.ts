@@ -3,8 +3,6 @@ import type { PageRoute } from '../../shell/types';
 
 export const route: PageRoute = {
   id: 'inbox',
-  path: '/inbox',
-  title: '信箱',
   icon: 'mail',
   en: 'Mailbox',
   order: 78,

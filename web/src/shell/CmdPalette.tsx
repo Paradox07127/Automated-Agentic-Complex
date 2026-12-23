@@ -88,9 +88,7 @@ async function pluginChanges(qc: QueryClient, id: PluginId, on: boolean, withIds
   return Object.assign(pluginSaveChanges(id, on, pi), ...withIds.map((p) => pluginSaveChanges(p, true, pi)));
 }
 
-/** 开启 / 关闭 a plug-in: saved to config.json as its card on 功能 saves it; agentd runs it after its restart, offered in the notice
- *  unless the host restarts it on its own. 屏幕感知 off, 语音 where agentd says it would be slow, and 和角色打牌 without its card
- *  table go to their card instead, which asks first. */
+/** 开启 / 关闭 a plug-in, saved as its card on 功能 saves it; the ones whose card asks first go to their card instead. */
 async function flipPlugin(qc: QueryClient, id: PluginId, on: boolean, withIds: readonly PluginId[], savedKernel: SettingValue | undefined) {
   if (id === 'screen_awareness' && !on) return navigate(switchRoute(id));
   const bridge = getBridge();
@@ -314,9 +312,6 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
       // ⌘↩ asks her whatever row is picked.
       const hit = e.metaKey || e.ctrlKey ? hits.find((h) => h.key === 'ask') : hits[sel];
       if (hit) run(hit);
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      onClose();
     } else if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'n') {
       // ⌘N, shown on 派发任务's row: the palette is an open dialog, where the shell's own ⌘N does nothing.
       e.preventDefault();

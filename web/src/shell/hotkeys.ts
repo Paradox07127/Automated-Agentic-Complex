@@ -27,8 +27,3 @@ export function useSavedSettingsRead() {
   useEffect(() => getBridge().settings.onChange(() => void qc.invalidateQueries({ queryKey: SAVED_KEY })), [qc]);
   return q;
 }
-
-/** Every saved value, for text that names a key by its setting id; `{}` while unread. */
-export function useSavedSettings(): Readonly<Record<string, unknown>> {
-  return useSavedSettingsRead().data ?? {};
-}

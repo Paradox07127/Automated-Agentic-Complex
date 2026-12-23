@@ -110,7 +110,7 @@ export function GenerateTry(p: GenerateTryProps) {
     return (
       <div className={styles.connect} data-generate="off">
         <p className={styles.why}>{t('generate.noService')}</p>
-        <Btn variant="primary" go onClick={() => navigate({ page: 'settings', group: 'perm', item: 'svc_motion' })}>
+        <Btn variant="primary" go onClick={() => navigate({ page: 'features', item: 'svc_motion' })}>
           {t('generate.connect')}
         </Btn>
       </div>

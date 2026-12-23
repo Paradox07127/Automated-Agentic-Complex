@@ -8,7 +8,7 @@ import i18next from '../../i18n';
 
 const LOG_IDS: LogSourceId[] = ['agentd', 'companion', 'avatar', 'helper', 'services', 'voice', 'voiceText', 'ui', 'motion'];
 /** The sources this system has: the Windows renderer writes no motion journal. */
-export const logIds = (platform = shellPlatform()) => LOG_IDS.filter((id) => id !== 'motion' || platform !== 'windows');
+export const logIds = () => LOG_IDS.filter((id) => id !== 'motion' || shellPlatform() !== 'windows');
 export const logName = (id: LogSourceId) => i18next.t(`trace:logs.source.${id}`);
 export const levelName = (l: LogLevel) => i18next.t(`trace:logs.level.${l}`);
 

@@ -7,8 +7,8 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { NOW } from '../../src/mock/fixtures';
 import { digestOf } from '../../src/pages/pipeline/data';
 import { PipelineView } from '../../src/pages/pipeline/Page';
-import { pluginKey, setPlugins } from '../../src/shell/plugins';
-import { pluginsOn, pluginsReset } from './plugins';
+import { pluginKey } from '../../src/shell/plugins';
+import { pluginsOn, pluginsReset, setPlugins } from './plugins';
 
 beforeEach(() => {
   localStorage.clear();

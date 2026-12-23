@@ -1,8 +1,5 @@
-/* The page covers the screen of System Settings' window; only the card takes the pointer (data-region). */
 .root {
-  position: fixed;
-  inset: 0;
-  overflow: hidden;
+  composes: cover from './DeskPanel.module.css';
 }
 
 /* The shared card as one row: the icon's slot, then the words; it follows System Settings' window as the window moves. */
@@ -188,9 +185,6 @@
 }
 
 @keyframes grant-pop {
-  from {
-    transform: scale(0);
-  }
   to {
     transform: scale(1);
   }
@@ -224,26 +218,6 @@
     opacity: 0;
     transform: translateY(4px);
   }
-}
-
-/* ✕ on the top right corner, on hover or focus only; hidden, it is no region. */
-.close {
-  position: absolute;
-  top: 0;
-  right: 0;
-  translate: 50% -50%;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition: opacity 150ms var(--ef-ease-g-fade), visibility 0s linear 150ms;
-}
-
-.card:hover .close,
-.card:focus-within .close {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transition-delay: 0s;
 }
 
 :where([data-reduce-motion]) {

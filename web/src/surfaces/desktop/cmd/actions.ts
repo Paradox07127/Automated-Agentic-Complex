@@ -3,10 +3,12 @@ import { giftAction } from '../../../../../protocol/ui-bridge/desktop.mts';
 import type { AvatarAction, DesktopState } from '../../../bridge';
 import { formatElapsed, nextMorning } from '../../../domain';
 import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
+import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 import i18next from '../../../i18n';
 import type { NavTarget } from '../../../shell/nav';
 import { offReason, switchRoute } from '../../../shell/switches';
 import type { GameWheelItem } from '../../../ui/game/GameWheel';
+import { count } from '../tags/presence';
 
 export type CmdActionId =
   | 'goChat' | 'resize' | 'quiet' | 'quietEnd' | 'hide' | 'photo' | 'home' | 'view' | 'place' | 'roam' | 'actions' | 'stop'
@@ -211,13 +213,6 @@ export function poseItems(s: DesktopState | null): CmdItem[] {
 
 /** 待处理 in the console: questions, approvals and results in agentd's `/desktop/presence`, counting the rows past the first 3. */
 export function pendingCount(presence: unknown, live?: DesktopState['live']): number {
-  let n = live?.on && live.pending ? 1 : 0;
-  const pending = (presence as { pending?: Record<string, unknown> } | null)?.pending;
-  if (!pending || typeof pending !== 'object') return n;
-  for (const key of ['questions', 'approvals', 'results']) {
-    const rows = pending[key];
-    const more = pending[`${key}_more`];
-    n += (Array.isArray(rows) ? rows.length : 0) + (typeof more === 'number' ? more : 0);
-  }
-  return n;
+  const pending = asObject(asObject(presence)?.pending);
+  return (live?.on && live.pending ? 1 : 0) + count(pending, 'questions') + count(pending, 'approvals') + count(pending, 'results');
 }

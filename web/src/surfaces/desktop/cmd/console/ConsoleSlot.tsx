@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState } from '../../../../bridge';
 import { post } from '../../../../bridge/agentd';
@@ -16,6 +16,7 @@ import { isStill } from '../../../../ui/still';
 import { CharCard, CloseKey, DarkRow, NewsBanner, PowerMark, StatusLamp, StatusRow, YellowKey } from '../../../../ui/game';
 import { consoleDemo } from './demos';
 import { doingOf } from '../../bubble/doing';
+import { useActiveCharacter } from '../../hooks/useActiveCharacter';
 import { reasonText } from '../../reason';
 import { statusCells, useRecent, waitingOf } from './model';
 import { pathOf, QuitAsk, ROUND, rounded } from './Parts';
@@ -53,13 +54,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const [runtime] = useRuntimeSnapshot();
   const plugins = usePlugins();
   const recent = useRecent();
-  const [roster, setRoster] = useState<Awaited<ReturnType<typeof bridge.character.list>>>();
-  useEffect(() => {
-    if (!bridge.capabilities.avatar) return;
-    let alive = true;
-    void bridge.character.list().then((list) => { if (alive) setRoster(list); }).catch((e) => console.error('character list failed', e));
-    return () => { alive = false; };
-  }, [bridge]);
+  const head = useActiveCharacter()?.head ?? null;
   const process = state?.pips.agentd.state;
   const backoff = state?.pips.agentd.backoff ?? null;
   const starting = process === 'starting' || process?.startsWith('backoff');
@@ -69,7 +64,6 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const waiting = offline ? null : waitingOf(presence, state?.live);
   const unread = recent.filter((r) => r.unread);
   const character = state?.character ?? null;
-  const head = roster?.find((c) => c.active)?.head ?? null;
   const newsHeight = tight ? 62 : 70;
   // The shared card and banner slabs, reshaped by the stylesheet; the banner keeps its sprite's margins.
   const shapes = {

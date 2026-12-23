@@ -18,7 +18,7 @@ interface GatePanelProps {
 
 const STATS_REFRESH_MS = 60_000;
 /** The row that turns proactive speech back on. */
-export const SPEAK_WHEN: NavTarget = { page: 'settings', group: 'perm', item: 'speakWhen' };
+export const SPEAK_WHEN: NavTarget = { page: 'features', item: 'speakWhen' };
 
 /** What currently holds proactive speech back (gate switches); empty when nothing does. */
 export function gateHolds(g: WireDiagGate): string[] {

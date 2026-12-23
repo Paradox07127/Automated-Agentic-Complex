@@ -1,0 +1,92 @@
+/* What the bubble, the notice strip, the subtitle and the grant card share: the time line, her voice's wave in its place, and
+   the parts that show on hover. Each composes them and sets only its own place and colour: load order is not fixed. */
+.timer {
+  position: absolute;
+  height: 2px;
+  transform-origin: left;
+  animation: run-out var(--timer-ms) linear forwards;
+}
+
+@keyframes run-out {
+  from {
+    transform: scaleX(var(--timer-from, 1));
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.timer[data-paused],
+[data-region]:hover .timer {
+  animation-play-state: paused;
+}
+
+:global(.still) .timer {
+  animation: none;
+}
+
+/* Four 2 px bars, out of step. */
+.wave {
+  position: absolute;
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.wave > i {
+  width: 2px;
+  height: 100%;
+  background: currentcolor;
+  opacity: 0.6;
+  transform: scaleY(0.5);
+  animation: wave 900ms var(--ef-ease-g-fade) infinite alternate;
+}
+
+.wave > i:nth-child(2) {
+  animation-delay: -300ms;
+}
+
+.wave > i:nth-child(3) {
+  animation-delay: -600ms;
+}
+
+.wave > i:nth-child(4) {
+  animation-delay: -150ms;
+}
+
+@keyframes wave {
+  from {
+    transform: scaleY(0.25);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+:is(:global(.still), [data-reduce-motion]) .wave > i {
+  animation: none;
+}
+
+/* Hidden, a part is no region (useRegions skips what is not visible): it goes once faded, and comes at once. */
+.reveal {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 150ms var(--ef-ease-g-fade), visibility 0s linear 150ms;
+}
+
+:is([data-open], [data-peek]:is(:hover, :focus-within)) .reveal {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+
+/* ✕ centred on the top right corner. */
+.corner {
+  composes: reveal;
+  position: absolute;
+  top: 0;
+  right: 0;
+  translate: 50% -50%;
+}

@@ -9,9 +9,9 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { v31Id } from '../../src/mock/fixtures/ids';
 import { MemoryPage } from '../../src/pages/memory/Page';
 import { UNDO_MS } from '../../src/pages/memory/Votes';
-import { pluginKey, setPlugins } from '../../src/shell/plugins';
+import { pluginKey } from '../../src/shell/plugins';
 import { ToastHost } from '../../src/shell/toast';
-import { pluginsOn, pluginsReset } from './plugins';
+import { pluginsOn, pluginsReset, setPlugins } from './plugins';
 
 type Reply = { status: number; body: unknown; error?: { code: string } };
 type Request = (method: string, path: string, body?: unknown) => Promise<Reply>;

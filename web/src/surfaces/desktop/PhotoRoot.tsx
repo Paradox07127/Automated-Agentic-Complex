@@ -58,7 +58,7 @@ export function PhotoRoot() {
   });
   useRegions(ref);
 
-  if (!state) return <div ref={ref} className={styles.root} />;
+  if (!state) return <div ref={ref} className={panel.cover} />;
   const off = !state.capture;
   const busy = shot !== null && 'busy' in shot;
   const shoot = () => {
@@ -87,7 +87,7 @@ export function PhotoRoot() {
   };
   const place = placeUnder(state.anchor, size.w, size.h, { gap: BAR_GAP, edge: 0, flipTop: state.anchor.y - BAR_GAP - size.h });
   return (
-    <div ref={ref} className={styles.root} data-theme="dark">
+    <div ref={ref} className={panel.cover} data-theme="dark">
       <section ref={bar} className={`${panel.panel} ${styles.bar}`} data-region aria-label={t('photo.title')} style={place}>
         <button type="button" className={panel.shut} aria-label={t('photo.title')} aria-disabled={off || undefined} aria-busy={busy || undefined}
           title={off ? t('shared.noCapture') : undefined} onClick={shoot}>

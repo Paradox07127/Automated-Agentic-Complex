@@ -3,13 +3,8 @@ import type { AnyRouter } from '@tanstack/react-router';
 import i18next from '../i18n';
 import type { BriefTab } from '../domain/pageTabs';
 import { hashQuery } from '../ui/pageQuery';
-import type { PageRoute } from './types';
 
-/**
- * Where a jump lands: page, then the page's own selection / tab, then `focus`, the landing's `data-nav-target`
- * that the shell scrolls to and highlights. Without `focus` the landing is derived (selected task, settings row);
- * a plain page jump has none.
- */
+/** Where a jump lands; `focus` is the landing's `data-nav-target`, derived from the selection without one. */
 export type NavTarget =
   | {
       page: 'overview';
@@ -61,7 +56,6 @@ export type NavTarget =
       src?: string;
       focus?: string;
     }
-  /** `group: 'perm'` (the plug-in rows) lands on 功能 instead. */
   | { page: 'settings'; group?: string; item?: string; focus?: string }
   /** `item`: a plug-in switch (`plugins.<id>`) or a row its card holds; that card opens to it. */
   | { page: 'features'; item?: string; focus?: string }
@@ -92,11 +86,10 @@ const PAGE_NAME = {
   onboarding: 'firstTimeSetup',
 } as const;
 
-/** A page's name in the display language; a route without one in `common:nav` keeps its own title. */
-export function pageTitle(r: Pick<PageRoute, 'id' | 'title'>): string {
-  const name = PAGE_NAME[r.id as keyof typeof PAGE_NAME] as (typeof PAGE_NAME)[keyof typeof PAGE_NAME] | undefined;
-  return name ? i18next.t(`common:nav.${name}`) : r.title;
-}
+export type RouteId = keyof typeof PAGE_NAME;
+
+/** A page's name in the display language. */
+export const pageTitle = (id: RouteId): string => i18next.t(`common:nav.${PAGE_NAME[id]}`);
 
 /** View flags a jump keeps, so a light-theme or still screenshot session stays in that mode. */
 const CARRY = ['theme', 'still'];
@@ -108,7 +101,7 @@ export function setNavRouter(r: AnyRouter): void {
   router = r;
 }
 
-/** The plug-in rows left 设置 for 功能: a link to them lands there. */
+/** agentd still names the plug-in rows by their old place in 设置 (protocol/errors/errors.json `open_voice_settings`). */
 function moved(t: NavTarget): NavTarget {
   if (t.page !== 'settings' || t.group !== 'perm') return t;
   return { page: 'features', ...(t.item ? { item: t.item } : {}), ...(t.focus ? { focus: t.focus } : {}) };
@@ -116,9 +109,8 @@ function moved(t: NavTarget): NavTarget {
 
 function landing(t: NavTarget): string | null {
   if (t.focus) return t.focus;
-  if (t.page === 'features' && t.item) return `set-${t.item}`;
   if ((t.page === 'overview' || t.page === 'tasks') && t.sel) return `task-${t.sel}`;
-  if (t.page === 'settings' && t.item) return `set-${t.item}`;
+  if ((t.page === 'settings' || t.page === 'features') && t.item) return `set-${t.item}`;
   if (t.page === 'diag' && t.item === 'usage') return 'diag-usage';
   if (t.page === 'diag' && t.item && t.item !== 'state') return `proc-${t.item}`;
   return null;
@@ -149,10 +141,7 @@ export const navigate: Go = (target) => {
 /** How long the landing frame stays before it fades; `still` keeps it for screenshots. */
 const HIGHLIGHT_MS = 1200;
 
-/**
- * Landing highlight: after a jump, scroll the `[data-nav-target]` element into view and mark it with
- * `data-nav-hl` (yellow frame fading out). Targets that render later (async data) are awaited.
- */
+/** Scrolls a jump's `[data-nav-target]` into view and marks it with `data-nav-hl`; one that renders later is awaited. */
 export function useLandingFocus(focus: string | null, search: string, still: boolean): void {
   useEffect(() => {
     if (!focus) return;

@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { getBridge, type StreamEvent } from '../../../bridge';
-import { playDemo, type CommDemo } from './commDemo';
 import { type CommAction, commReducer, INITIAL } from './commReducer';
 
-/** The bars from `/feed` `turn_accepted`, `agent_run` waiting_user, `line` and `conversation` deleted events (or a demo script), with exact-deadline phase transitions. */
-export function useComm(demo: CommDemo | null, still: boolean) {
+/** The bars from `/feed` `turn_accepted`, `agent_run` waiting_user, `line` and `conversation` deleted events, with exact-deadline phase transitions. */
+export function useComm(still: boolean) {
   const [state, apply] = useReducer(commReducer, INITIAL);
   // Every action first moves the bars' clocks to now, so a word that starts a clock over counts from when it came.
   const at = useRef(Date.now());
@@ -44,9 +43,8 @@ export function useComm(demo: CommDemo | null, still: boolean) {
         }
       }
     };
-    if (demo) return playDemo(demo, still, onEvent);
     return getBridge().feed.subscribe(onEvent, lost);
-  }, [demo, still, dispatch]);
+  }, [dispatch]);
 
   const timed = state.bars.filter((b) => b.phase === 'fading' || !b.held);
   const nextMs = timed.reduce((min, b) => Math.min(min, Math.max(1, b.left)), Number.POSITIVE_INFINITY);

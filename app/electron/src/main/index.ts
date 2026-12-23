@@ -1135,11 +1135,15 @@ const glassOnSystem = glassSupported(shellPlatform(), release());
 const appearanceNow = () => appearanceOf(settingsNow(),
   glassOnSystem && !nativeTheme.prefersReducedTransparency);
 const applyGuideAppearance = () => applyAppearance({ ...appearanceNow(), zoom: 1 }, shellPlatform(),
-  { theme: nativeTheme, window: guide.window });
+  { theme: nativeTheme, window: guide.window, panels: [] });
+const isPanel = (contents: WebContents) => contents !== mainWindow?.webContents && contents !== guide.window?.webContents;
 const applyAppearanceNow = () => {
-  applyAppearance(appearanceNow(), shellPlatform(), { theme: nativeTheme, window: mainWindow });
+  applyAppearance(appearanceNow(), shellPlatform(), { theme: nativeTheme, window: mainWindow, panels: webContents.getAllWebContents().filter(isPanel) });
   applyGuideAppearance();
 };
+app.on('web-contents-created', (_e, contents) => contents.on('dom-ready', () => {
+  if (isPanel(contents)) applyAppearance(appearanceNow(), shellPlatform(), { theme: nativeTheme, window: null, panels: [contents] });
+}));
 const applyLanguageNow = () => {
   const language = uiLanguageNow();
   if (language === i18n.language) return;

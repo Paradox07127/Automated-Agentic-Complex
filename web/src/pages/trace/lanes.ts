@@ -1,18 +1,9 @@
+import type { TraceEvent } from '../../bridge/traceEvents';
 import { isoToMs } from '../../domain';
 import i18next from '../../i18n';
 import { isOne } from '../observe/data';
 
-export interface LaneEvent {
-  event_id: string;
-  trace_id: string;
-  causation_id: string | null;
-  kind: string;
-  status: string;
-  producer: string;
-  t_wall: string;
-  duration_ms?: number;
-  attrs: Record<string, unknown>;
-}
+export type LaneEvent = Pick<TraceEvent, 'event_id' | 'trace_id' | 'causation_id' | 'kind' | 'status' | 'producer' | 't_wall' | 'duration_ms' | 'attrs'>;
 
 /** `signal.changed` sources, in lane order. */
 export const SOURCES = ['coarse', 'content', 'pointer', 'attention', 'present', 'touch', 'override', 'pause', 'turn'] as const;

@@ -11,22 +11,26 @@ import { useCountdown } from '../../../ui/useCountdown';
 import styles from './ConfirmCard.module.css';
 import { unmasked } from '../../../i18n/unmask';
 
+/** The edge toward her the card's tail leaves from. */
+export type TailSide = 'left' | 'right' | 'bottom' | null;
+
+export const Tail = ({ to }: { to: TailSide }) => to && (
+  <svg className={styles.tail} data-tail={to} viewBox="0 0 12 10" aria-hidden="true">
+    <path d="M0 0h12L2 10z" />
+  </svg>
+);
+
 interface ConfirmCardProps {
   card: ApprovalStackItem;
   /** The other approvals waiting behind this one. */
   more: number;
-  tail: 'left' | 'right' | 'bottom' | null;
+  tail: TailSide;
   act: (a: CardAction) => void;
   /** Why the last decision did not go out; the buttons stay. */
   note: string | null;
 }
 
-/**
- * 要你批准 in the small yellow-band window (PopWin): the title and the seconds left on the band; who asks and where, the
- * command and, for a dangerous call, the rule it hit in red under it. 拒绝 and 批准 ride the bottom edge; a dangerous 批准
- * takes a second click and only the mouse. It does not go by itself; the close key on the top right corner folds it into the
- * status mark's 待批准 n.
- */
+/** 要你批准: a dangerous 批准 takes a second click and only the mouse; ✕ folds it into the status mark's 待批准 n. */
 export function ConfirmCard({ card, more, tail, act, note }: ConfirmCardProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const v = approvalView(card);
@@ -47,16 +51,11 @@ export function ConfirmCard({ card, more, tail, act, note }: ConfirmCardProps) {
       data-region=""
       data-confirm=""
       data-danger={v.dangerous || undefined}
-      data-tail={tail ?? undefined}
       role="alertdialog"
       aria-label={t('confirm.label', { title: v.title })}
     >
       {/* Before the window, so the keys at its ends cover the tail. */}
-      {tail && (
-        <svg className={styles.tail} viewBox="0 0 12 10" aria-hidden="true">
-          <path d="M0 0h12L2 10z" />
-        </svg>
-      )}
+      <Tail to={tail} />
       <PopWin
         title={more > 0 ? `${unmasked(v.title)} │ ${t('confirm.more', { count: more })}` : unmasked(v.title)}
         aside={secondsLeft != null && <span role="timer" data-urgent={isUrgent(secondsLeft) || undefined}>{t('confirm.secondsLeft', { s: Math.ceil(secondsLeft) })}</span>}

@@ -1,7 +1,10 @@
 // Plug-in switches for tests that need a plug-in's pages, keys or settings rows.
 import { getBridge } from '../../src/bridge';
 import { PLUGINS, type PluginId } from '../../../protocol/plugins/plugins.generated.mts';
-import { getPlugins, pluginKey, setPlugins } from '../../src/shell/plugins';
+import { getPlugins, pluginKey, pluginState, setRunningPlugins } from '../../src/shell/plugins';
+
+/** Runs the plug-ins these saved settings turn on. */
+export const setPlugins = (saved: Parameters<typeof pluginState>[0]) => setRunningPlugins(pluginState(saved));
 
 /** Turns these plug-ins on (all when none are named); the rest keep their manifest defaults. */
 export function pluginsOn(...ids: PluginId[]): void {

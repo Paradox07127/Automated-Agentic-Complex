@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { getBridge, type DropItem, type StackPayload } from '../../../bridge';
+import { getBridge, type DropItem } from '../../../bridge';
 import { watchStack } from '../../../bridge/stackCards';
 import { AgentdCallError, call, get } from '../../../bridge/agentd';
 import type { AgentScopeResponse, CharacterRuntimeResponse } from '../../../bridge/agentd-routes.generated';
 import i18next from '../../../i18n';
-import type { ApprovalStackItem } from '../../../features/approval';
-import { isStackApproval, type StackCard } from '../../stack/model';
+import { isApprovalCard, type ApprovalStackItem } from '../../../features/approval';
+import type { StackCard } from '../../stack/model';
 import { stageDrop } from '../cmd/input/selection';
 import { dropChoices, dropSayOf, type DropAct, type DropKind, type DropScope } from './drop';
 import { sayOrWhy, why } from './why';
@@ -63,13 +63,8 @@ function waitingOffer(card: DropCard, agent: boolean): DropOffer | null {
   return likely && { card, scope: null, ...likely, busy: null, note: null, waiting: true };
 }
 
-/**
- * What the bubble takes from the stack (`watchStack`): the approvals waiting on the user (oldest first; `folded` the ones ✕ put
- * away), the newest due reminder (`rem-*`), result, failed task, brief notice and 80% usage notice, the newest open voice hint, avatar loading card and
- * 屏幕识读 receipt, and the newest drop card, which offers its choices on 拖给角色 (or, with none for it, opens 快速输入) until
- * one is taken or ✕ puts it away, and then leaves native's stack. `agent`: the personal agent runs.
- */
-export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
+/** What the bubble takes from the stack: the approvals (oldest first; `folded`: put away by ✕) and the newest of each notice. `agent`: the personal agent runs. */
+export function useBubbleCards(demo: StackCard[] | null, agent: boolean) {
   const [cards, setCards] = useState<StackCard[]>([]);
   const [offer, setOffer] = useState<DropOffer | null>(null);
   const asked = useRef(new Set<string>());
@@ -78,7 +73,7 @@ export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
   agentOn.current = agent;
 
   useEffect(() => {
-    if (demo) return setCards(demo.cards);
+    if (demo) return setCards(demo);
     return watchStack((p) => setCards(p.cards));
   }, [demo]);
 
@@ -130,7 +125,7 @@ export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
     else noteDrop(id, failed);
   };
 
-  const approvals = cards.filter((c): c is ApprovalStackItem => isStackApproval(c) && !c.outcome).sort((a, b) => a.at - b.at);
+  const approvals = cards.filter((c): c is ApprovalStackItem => isApprovalCard(c) && !c.outcome).sort((a, b) => a.at - b.at);
 
   return {
     reminder: newestNotice(cards, 'reminder'),

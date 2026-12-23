@@ -143,7 +143,7 @@ export function Layout() {
   useEffect(() => {
     if (loaded && (!document.activeElement || document.activeElement === document.body)) heading.current?.focus({ preventScroll: true });
   }, [route?.id, loaded]);
-  const name = route ? pageTitle(route) : null;
+  const name = route ? pageTitle(route.id) : null;
   useEffect(() => {
     if (name) document.title = `${name} — Agentic Complex`;
   }, [name]);
@@ -186,7 +186,7 @@ export function Layout() {
     if (!home || !box) return;
     const onOver = (e: PointerEvent) => {
       const label = (e.target as Element).closest('button')?.getAttribute('aria-label');
-      const r = label ? shown.current.find((x) => pageTitle(x) === label) : undefined;
+      const r = label ? shown.current.find((x) => pageTitle(x.id) === label) : undefined;
       if (r) prefetchPage(r).catch(() => {});
     };
     box.addEventListener('pointerover', onOver);
@@ -240,7 +240,7 @@ export function Layout() {
           <main className={styles.main} data-route-id={route?.id ?? 'not-found'} data-under-top={underTop || undefined}>
             {route && !guide && (
               <h1 ref={heading} className={styles.pageTitle} tabIndex={-1} data-page-title="">
-                {pageTitle(route)}
+                {pageTitle(route.id)}
               </h1>
             )}
             {slot.deco && <DecoLayer {...slot.deco} />}
@@ -254,7 +254,7 @@ export function Layout() {
           </main>
           {palette && <CmdPalette routes={routes} onClose={() => setPalette(false)} />}
         </div>
-        {!bare && <CommandBar routes={routes} activeId={route?.id} title={route ? pageTitle(route) : ''} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} onSearch={() => setPalette(true)} />}
+        {!bare && <CommandBar routes={routes} activeId={route?.id} title={route ? pageTitle(route.id) : ''} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} onSearch={() => setPalette(true)} />}
       </div>
       {!guide && <GuideLayer page={route?.id} still={still} demo={demo} />}
       {help && (

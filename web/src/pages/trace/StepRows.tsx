@@ -100,7 +100,7 @@ export function StepRows({ turn, related, onCopy }: StepRowsProps) {
       <div className={s.axis} aria-hidden="true">
         <span className={s.ax}>
           {[0, 0.25, 0.5, 0.75, 1].map((f) => (
-            <span key={f} style={{ left: `${f * 100}%` }} data-mid={(f > 0 && f < 1) || undefined}>
+            <span key={f} style={{ left: `${f * 100}%` }}>
               {f === 0 ? '0' : formatMs(total * f)}
             </span>
           ))}

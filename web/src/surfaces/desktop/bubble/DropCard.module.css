@@ -99,26 +99,3 @@
 .tag > [data-stub='CloseKey'] {
   margin-left: auto;
 }
-
-/* Under the paper's bottom edge, in the paper's own white. */
-.tail {
-  position: absolute;
-  bottom: -9px;
-  width: 12px;
-  height: 10px;
-  overflow: visible;
-  fill: var(--ef-raised);
-}
-
-[data-drop][data-tail='right'] .tail {
-  right: 14px;
-  transform: scaleX(-1);
-}
-
-[data-drop][data-tail='left'] .tail {
-  left: 14px;
-}
-
-[data-drop][data-tail='bottom'] .tail {
-  left: calc(50% - 6px);
-}

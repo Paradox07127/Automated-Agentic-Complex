@@ -10,7 +10,7 @@ import { unvoiced, useDesktopState } from './hooks/useDesktopState';
 import { useMountedLog } from './hooks/useMountedLog';
 import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
-import styles from './ConsoleRoot.module.css';
+import styles from './CmdRoot.module.css';
 
 /** The console's larger gap from the menu bar or taskbar, and as much at the far edge. */
 const CLEAR = 2 * CONSOLE_LIFT;

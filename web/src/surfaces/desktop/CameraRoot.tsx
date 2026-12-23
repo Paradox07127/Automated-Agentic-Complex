@@ -80,7 +80,7 @@ export function CameraRoot() {
     else void camera.scroll(-e.deltaY * (e.deltaMode === 1 ? POINTS_PER_LINE : 1)).catch(fail);
   };
 
-  if (!state) return <div ref={ref} className={styles.root} />;
+  if (!state) return <div ref={ref} className={panel.cover} />;
   const { area, editing, closeup, value, framing } = state;
   const range = RANGE[framing];
   const at = panelBeside(area, { width: window.innerWidth, height: window.innerHeight }, { width: size.w, height: size.h });
@@ -102,7 +102,7 @@ export function CameraRoot() {
   };
   const coverLabel = coverBarText();
   return (
-    <div ref={ref} className={styles.root} data-theme="dark">
+    <div ref={ref} className={panel.cover} data-theme="dark">
       <div
         role="application"
         aria-label={t('camera.area')}

@@ -66,8 +66,8 @@ export interface ShopEntry {
 }
 
 export interface ShopArt {
-  /** By relic id; `extra` takes no relic slot. */
-  relics: Record<string, ShopEntry & { extra: boolean }>;
+  /** By relic id. */
+  relics: Record<string, ShopEntry>;
   /** Card packs and card changes by their shop id. */
   goods: Record<string, ShopEntry>;
   enhances: Partial<Record<CardEnh, ShopEntry>>;

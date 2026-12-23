@@ -1,6 +1,4 @@
-/* The game's dialogue subtitle, with no card: the grey line before, then her name and her line on
-   one left edge over a feathered dark shade, the rule with its two dots down their left. The root sets
-   data-theme="dark": white words with the HUD's shadow on any desktop. The time line runs under the words. */
+/* The game's dialogue subtitle, with no card; the root sets data-theme="dark". */
 .sub {
   --sub-shade: color-mix(in srgb, var(--ef-hud-band) 85%, transparent);
   --sub-in: 30px;
@@ -92,6 +90,7 @@
 
 /* ✕ at the band's right end, and the hover row under it: they show on hover or keyboard focus. */
 .close {
+  composes: reveal from '../bubble/TimerLine.module.css';
   position: absolute;
   z-index: 2;
   top: 0;
@@ -100,6 +99,7 @@
 }
 
 .acts {
+  composes: reveal from '../bubble/TimerLine.module.css';
   position: absolute;
   z-index: 2;
   top: 100%;
@@ -108,95 +108,20 @@
   white-space: nowrap;
 }
 
-.acts,
-.close {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition: opacity 150ms var(--ef-ease-g-fade), visibility 0s linear 150ms;
-}
-
-.sub[data-open] :is(.acts, .close) {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transition-delay: 0s;
-}
-
-@keyframes sub-timer {
-  from {
-    transform: scaleX(var(--timer-from, 1));
-  }
-  to {
-    transform: scaleX(0);
-  }
-}
-
 /* Along the words' foot, under them. */
 .timer {
-  position: absolute;
+  composes: timer from '../bubble/TimerLine.module.css';
   right: var(--ef-sp-32);
   bottom: var(--ef-sp-4);
   left: var(--sub-in);
-  height: 2px;
   background: currentcolor;
   opacity: 0.3;
-  transform-origin: left;
-  animation: sub-timer var(--timer-ms) linear forwards;
-}
-
-.timer[data-paused],
-.sub:hover .timer {
-  animation-play-state: paused;
 }
 
 /* Her voice in the time line's place: four 2 px bars, out of step. */
 .wave {
-  position: absolute;
+  composes: wave from '../bubble/TimerLine.module.css';
   bottom: 0;
   left: var(--sub-in);
-  display: flex;
-  gap: var(--ef-sp-2);
-  align-items: center;
   height: 10px;
-}
-
-.wave > i {
-  width: 2px;
-  height: 10px;
-  background: currentcolor;
-  opacity: 0.6;
-  transform: scaleY(0.5);
-  animation: sub-wave 900ms var(--ef-ease-g-fade) infinite alternate;
-}
-
-.wave > i:nth-child(2) {
-  animation-delay: -300ms;
-}
-
-.wave > i:nth-child(3) {
-  animation-delay: -600ms;
-}
-
-.wave > i:nth-child(4) {
-  animation-delay: -150ms;
-}
-
-@keyframes sub-wave {
-  from {
-    transform: scaleY(0.25);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-
-:is(:global(.still), [data-reduce-motion]) {
-  .wave > i {
-    animation: none;
-  }
-}
-
-:global(.still) .timer {
-  animation: none;
 }

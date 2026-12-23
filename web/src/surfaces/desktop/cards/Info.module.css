@@ -1,24 +1,12 @@
-/* 玩家信息，照游戏牌桌的玩家信息面板（按 1280×720 量，--u 随窗口等比缩放）：整屏压暗；左上「// 玩家信息」，
-   右上圆形关闭；左边白色玩家卡（头像、身份图标、名字，底下铺她的立绘）压在青色信息块上，块里四格深色格子——萝卜点（数字和
-   萝卜条）、巫术金块、当前点数（环形进度和「/上限 点数上限」）、额外点数（黑色标签形底上的 +N），下面是结算规则和「SELF」；右边
-   三个页签（巫术祝福 / 手牌 / 牌库，选中的白底青条），页里右上角是计数胶囊；祝福一行一条（紫色左条、图标、名字和说明），牌库
-   按黑桃、方片、梅花、红桃一行，左边大花色和张数，本轮已抽出的牌压灰带手形，已弃置的带垃圾桶，右下是图例。 */
+/* 玩家信息，照游戏的玩家信息面板，按 1280×720 量。 */
 .scrim {
-  --u: min(calc(100vh / 720), calc(100vw / 1280));
-  --cyan: var(--ef-g-card-cyan);
-  --purple: color-mix(in oklch shorter hue, var(--ef-g-prts-blue), var(--ef-danger-vivid));
+  composes: panel fade from './panel.module.css';
   position: absolute;
   inset: 0;
   z-index: 6;
   background: color-mix(in srgb, var(--ef-hud-shade) 72%, transparent);
   backdrop-filter: blur(6px);
-  animation: fade var(--ef-dur-g-panel-in) var(--ef-ease-g-fade) both;
-}
-
-@keyframes fade {
-  from {
-    opacity: 0;
-  }
+  --fade-ease: var(--ef-ease-g-fade);
 }
 
 .info {
@@ -93,7 +81,7 @@
   margin-left: calc(var(--u) * 87);
   padding: 0 calc(var(--u) * 10) 0 calc(var(--u) * 6);
   overflow: hidden;
-  border-top: calc(var(--u) * 4) solid var(--cyan);
+  border-top: calc(var(--u) * 4) solid var(--ef-g-card-cyan);
   border-radius: 0 0 calc(var(--u) * 6) 0;
   background: var(--ef-g-btn-face);
   color: var(--ef-paper-text);
@@ -133,7 +121,7 @@
   padding: calc(var(--u) * 24) calc(var(--u) * 20) calc(var(--u) * 16) calc(var(--u) * 87);
   background:
     repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ef-hud-ink) 6%, transparent) 0 calc(var(--u) * 2), transparent calc(var(--u) * 2) calc(var(--u) * 14)),
-    var(--cyan);
+    var(--ef-g-card-cyan);
 }
 
 .block dl {
@@ -161,7 +149,7 @@
   right: calc(var(--u) * 3);
   width: calc(var(--u) * 8);
   height: calc(var(--u) * 8);
-  background: var(--cyan);
+  background: var(--ef-g-card-cyan);
   clip-path: polygon(0 0, 100% 0, 100% 100%);
 }
 
@@ -190,19 +178,8 @@
 }
 
 .carrots {
+  composes: carrots from './panel.module.css';
   gap: calc(var(--u) * 1);
-}
-
-.carrots i {
-  width: calc(var(--u) * 13);
-  height: calc(var(--u) * 15);
-  background: var(--icon_info_04_1) center / contain no-repeat;
-  opacity: 0.6;
-}
-
-.carrots i[data-on] {
-  background-image: var(--icon_info_04);
-  opacity: 1;
 }
 
 /* 当前点数 in the game's ring, filled as far as the cap. */
@@ -306,7 +283,7 @@
 }
 
 .tabs > button[aria-selected='true'] {
-  border-bottom-color: var(--cyan);
+  border-bottom-color: var(--ef-g-card-cyan);
   background: var(--ef-g-btn-hover);
   color: var(--ef-paper-text);
 }
@@ -489,10 +466,4 @@
 
 .legend img {
   height: calc(var(--u) * 16);
-}
-
-:where([data-reduce-motion]) {
-  .scrim {
-    animation: none;
-  }
 }

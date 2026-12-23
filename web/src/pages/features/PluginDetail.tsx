@@ -147,7 +147,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
   const entries = entriesOf(entry);
 
   return (
-    <div className={styles.detail} data-plugin={p.id}>
+    <div className={styles.detail}>
       <div className={styles.scroll}>
         <header className={styles.dh}>
           <FeatureIcon name={icon} src={p.icon} size={Math.round((size * 4) / 3)} tile="big" state={state} />

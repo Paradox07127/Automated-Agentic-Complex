@@ -261,7 +261,7 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
     sub: [tts ? (voiceSource(tts.provider) ?? 'TTS') : 'TTS', p.d?.mouth_voice.muted ? t('diag:shared.muted') : null].filter(Boolean).join(' │ '),
     child: services.length > 0 ? 'mid' : 'last',
     micro: 'TTS',
-    go: { label: t('diag:overview.voice.go'), external: true, onClick: () => p.go({ page: 'settings', group: 'perm', item: 'tts' }) },
+    go: { label: t('diag:overview.voice.go'), external: true, onClick: () => p.go({ page: 'features', item: 'tts' }) },
     ...(gone
       ? { state: 'idle' as const, stateLabel: unknown, why: t('diag:overview.voice.gone'), dim: true }
       : v === 'unreachable'

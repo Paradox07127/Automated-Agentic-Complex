@@ -7,8 +7,7 @@ import { ChatGate } from '../../src/pages/chat/Gate';
 import { MemoryPage } from '../../src/pages/memory/Page';
 import { OverviewGate } from '../../src/pages/overview/Gate';
 import { TasksGate } from '../../src/pages/tasks/Gate';
-import { setPlugins } from '../../src/shell/plugins';
-import { pluginsReset } from './plugins';
+import { pluginsReset, setPlugins } from './plugins';
 import { WithQuery } from './withQuery';
 
 beforeEach(() => {

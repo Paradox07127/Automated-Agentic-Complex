@@ -9,9 +9,9 @@ import { A2, A3, Q1 } from '../../src/mock/fixtures/ids';
 import { Disc } from '../../src/pages/home/Disc';
 import { HomePage } from '../../src/pages/home/Page';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
-import { pluginKey, setPlugins } from '../../src/shell/plugins';
+import { pluginKey } from '../../src/shell/plugins';
 import { formatClock } from '../../../protocol/ui-bridge/time.mts';
-import { pluginsOn, pluginsReset } from './plugins';
+import { pluginsOn, pluginsReset, setPlugins } from './plugins';
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());

@@ -5,9 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { FeaturesPage } from '../../src/pages/features/Page';
-import { pluginKey, setPlugins } from '../../src/shell/plugins';
+import { pluginKey } from '../../src/shell/plugins';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
-import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
+import { pluginsOn, pluginsReset, pluginsSaved, setPlugins } from './plugins';
 
 async function mount(search: string) {
   await pluginsSaved();

@@ -11,7 +11,6 @@ import { offReason, routeOff } from './switches';
 import type { PageRoute } from './types';
 import { hashQuery } from '../ui/pageQuery';
 import styles from './CommandBar.module.css';
-import more from './CommandBar.more.module.css';
 
 /** Narrower than this, a cut status slot shows none of its readouts. */
 const FOLD_BELOW = 64;
@@ -88,7 +87,7 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
     const off = routeOff(r, plugins);
     return {
       kind: 'item',
-      label: pageTitle(r),
+      label: pageTitle(r.id),
       ...(r.icon ? { icon: r.icon } : {}),
       desc: t(`commandBar.use.${r.id as UseId}`),
       ...(off ? { off } : {}),
@@ -320,11 +319,11 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
         )}
       </div>
       <div ref={bar} className={styles.tabs} data-g="tabs">
-        <button type="button" className={more.more} data-dir="prev" hidden={!hidden.prev} tabIndex={-1} aria-label={t('commandBar.scrollPrev')} title={t('commandBar.scrollPrev')} onClick={() => page(-1)}>
+        <button type="button" className={styles.more} data-dir="prev" hidden={!hidden.prev} tabIndex={-1} aria-label={t('commandBar.scrollPrev')} title={t('commandBar.scrollPrev')} onClick={() => page(-1)}>
           <Icon name="chevl" size={16} />
         </button>
         <div className={styles.plate} ref={tabsRef} data-slot="tabs" data-guide="page-tabs" />
-        <button type="button" className={more.more} data-dir="next" hidden={!hidden.next} tabIndex={-1} aria-label={t('commandBar.scrollNext')} title={t('commandBar.scrollNext')} onClick={() => page(1)}>
+        <button type="button" className={styles.more} data-dir="next" hidden={!hidden.next} tabIndex={-1} aria-label={t('commandBar.scrollNext')} title={t('commandBar.scrollNext')} onClick={() => page(1)}>
           <Icon name="chev" size={16} />
         </button>
       </div>

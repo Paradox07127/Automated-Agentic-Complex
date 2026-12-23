@@ -155,8 +155,6 @@ export function usePluginTableRead(want: boolean): { table: PluginTable | undefi
   };
 }
 
-export const usePluginTableOnce = (want: boolean): PluginTable | undefined => usePluginTableRead(want).table;
-
 /** The hint of the action a line ran, by its `<id>.<action>` (agentd's `turn_accepted` `plugin`). */
 export const actionHint = (table: PluginTable | undefined, ran: string): string | null =>
   pluginActions(table).find((a) => `${a.plugin}.${a.action}` === ran)?.hint ?? null;

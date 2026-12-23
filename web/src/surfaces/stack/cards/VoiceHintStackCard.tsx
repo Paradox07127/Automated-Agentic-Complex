@@ -52,7 +52,7 @@ export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
       cardId={card.id}
       title={card.title}
       label={t('stack.voice.label', { title: card.title })}
-      meta={card.phase === 'downloading' && card.total_mb ? <span className={styles.meta}>{Math.round(card.received_mb ?? 0)} / {Math.round(card.total_mb)} MB</span> : undefined}
+      meta={card.phase === 'downloading' && card.total_mb ? `${Math.round(card.received_mb ?? 0)} / ${Math.round(card.total_mb)} MB` : undefined}
       onClose={denied || failed ? () => act({ type: 'archive', id: card.id }) : undefined}
       footer={
         denied ? (

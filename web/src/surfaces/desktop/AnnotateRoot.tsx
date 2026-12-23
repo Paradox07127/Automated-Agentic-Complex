@@ -166,9 +166,7 @@ function brush(line: Point[], w: number[], dry: number, rand: Rand, at = 0, span
   return [{ ...body!, tex: { line, w, dry, at, span } }, tail];
 }
 
-/** One hand-drawn loop round `r`, from its upper left, clockwise and a little past its start, which it passes outside, never
- *  nearer than `clear` to `r`. A box's is a superellipse just round `r`, a slightly tilted one on a squarish `r`; a ring's an
- *  oval whose axes enclose the control's padded corners. */
+/** One hand-drawn loop round `r`, a little past its start and never nearer than `clear`: a superellipse for a box, an oval for a ring. */
 function loop(r: Rect, rand: Rand, ring: boolean, w: number, past: number): Stroke[] {
   const c = center(r);
   // A broad ellipse over a short line can sweep through the previous row.
@@ -373,7 +371,7 @@ function InkCanvas({ lines, drops, color, drawMs, calm, pen }: {
   }, [shape, color, drawMs, calm, pen]);
   if (points.length === 0) return null;
   return (
-    <foreignObject x={box.x} y={box.y} width={box.width} height={box.height} data-brush="textured">
+    <foreignObject x={box.x} y={box.y} width={box.width} height={box.height}>
       <canvas ref={ref} style={{ display: 'block', width: box.width, height: box.height }} />
     </foreignObject>
   );

@@ -1,4 +1,11 @@
-/* The rows, the shutter and the panel the desktop's 拍照, 调整大小 and 调整镜头 overlays share. */
+/* What the desktop's 拍照, 调整大小, 调整镜头 and grant overlays share. */
+
+/* An overlay's page over the whole screen; only its parts with data-region take the pointer. */
+.cover {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
 
 /* A row: the lead with its diamond, then the label, the control taking the rest and the reading at the right on one line;
    a whole-width control on a second line. */

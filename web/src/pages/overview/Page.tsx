@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { getBridge } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import type { MemorySessionsResponse } from '../../bridge/agentd-routes.generated';
@@ -18,6 +17,7 @@ import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
 import { chatRuns } from '../../shell/switches';
 import { toast } from '../../shell/toast';
+import { useAgentdRestart } from '../../shell/useAgentdRestart';
 import { shellFailure } from '../character/labels';
 import { readBriefDay, readBriefRange } from './briefDay';
 import { EpisodeSheet, SummarySheet } from './DayTimeline';
@@ -36,7 +36,6 @@ import { useOverview } from './useOverview';
 import s from './Stats.module.css';
 import { useKeptError } from '../../data/keptError';
 
-const RESTART_WAIT_MS = 30_000;
 
 /** Links name the side tab by its old brief name: `char` opens her column, `tm` the apps. */
 const SIDE_OF: Record<string, SideTab> = { char: 'her', tm: 'apps' };
@@ -110,7 +109,6 @@ export function OverviewPage({ path, search }: { path: string; search: string })
   const sumRow = sumQ.data?.find((r) => r.id === sum) ?? null;
   const [errs, setErrs] = useState(false);
   const [rereading, setRereading] = useState(false);
-  const [restarting, setRestarting] = useState(false);
 
   const views = VIEWS.map((v) => ({ value: v, label: t(`stats.range.${v}`) }));
   const content =
@@ -154,31 +152,12 @@ export function OverviewPage({ path, search }: { path: string; search: string })
       if ((await Promise.all(parts)).every(Boolean)) toast(t('page.refreshed'));
     })().finally(() => setRereading(false));
   };
-  const restart = () => {
-    if (restarting) return;
-    setRestarting(true);
-    getBridge().supervisor.restart('agentd').then(
-      () => toast(t('page.restarting')),
-      (e: unknown) => {
-        setRestarting(false);
-        toast(t('page.restartFailed', { reason: shellFailure(e) }), { severity: 'danger' });
-      },
-    );
-  };
-  // The page comes back on its own reads; the restart is done when they find agentd connected.
-  useEffect(() => {
-    if (!restarting) return;
-    if (!offline) {
-      setRestarting(false);
-      toast(t('page.restarted'));
-      return;
-    }
-    const id = setTimeout(() => {
-      setRestarting(false);
-      toast(t('page.restartTimeout'), { severity: 'danger' });
-    }, RESTART_WAIT_MS);
-    return () => clearTimeout(id);
-  }, [restarting, offline, t]);
+  const [, restart] = useAgentdRestart(offline, {
+    asked: t('page.restarting'),
+    back: t('page.restarted'),
+    late: t('page.restartTimeout'),
+    failed: (e) => t('page.restartFailed', { reason: shellFailure(e) }),
+  });
 
   return (
     <div className={s.page} data-page="overview">

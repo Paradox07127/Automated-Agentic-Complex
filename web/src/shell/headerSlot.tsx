@@ -98,7 +98,7 @@ export function PageHeaderSlot({ tabs, right, action, up, title }: PageHeaderSlo
 export function BottomBarSlot({ lead, actions }: { lead?: ReactNode; actions?: ReactNode }) {
   return (
     <Slot name="bottom">
-      <div className={styles.bar} data-bottom-zones="">
+      <div className={styles.bar}>
         {lead != null && <div className={styles.lead}>{lead}</div>}
         {actions != null && <div className={styles.actions}>{actions}</div>}
       </div>

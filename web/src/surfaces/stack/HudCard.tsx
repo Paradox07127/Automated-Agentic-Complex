@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconBtn } from '../../ui';
-import frame from './CardFrame.module.css';
 import styles from './HudCard.module.css';
 
 interface HudCardProps {
@@ -22,7 +21,7 @@ interface HudCardProps {
 export function HudCard({ cardId, title, label, meta, onClose, footer, children }: HudCardProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   return (
-    <div className={frame.frame} data-card-id={cardId}>
+    <div className={styles.frame} data-card-id={cardId}>
       <section className={styles.card} role="status" aria-label={label} tabIndex={0}>
         <header className={styles.hd}>
           <h3 className={styles.tt} title={title}>

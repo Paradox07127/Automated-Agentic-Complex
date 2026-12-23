@@ -1,7 +1,7 @@
 // The game's own playing cards from the app's game art (cards/gameUi.ts), layered as the game's card material stacks them.
 import { useRef, type CSSProperties } from 'react';
-import type { CardFaces, CardStyle } from '../../bridge';
-import type { Enh, WireCard } from './cards/api';
+import type { CardEnh, CardFaces, CardStyle } from '../../bridge';
+import type { WireCard } from './cards/api';
 import { useCardRainbow } from './cards/cardRainbow';
 import styles from './GameCard.module.css';
 
@@ -31,7 +31,7 @@ export function GameCardFace({ card, faces, label }: { card: WireCard; faces: Ca
 }
 
 /** The back of a card in the game's proportion; an enhanced card's back when the package has its look. */
-export function GameCardBack({ faces, enh }: { faces: CardFaces; enh?: Enh | null }) {
+export function GameCardBack({ faces, enh }: { faces: CardFaces; enh?: CardEnh | null }) {
   const look = enh ? faces.enh?.[enh] : undefined;
   return (
     <span className={styles.card} aria-hidden="true" data-enh={look ? enh : undefined} style={frame(faces)}>

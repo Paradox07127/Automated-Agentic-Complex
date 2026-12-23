@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopState } from '../../../bridge';
-import { inputPreset } from '../cmd/input/demo';
 import { QuickInput } from '../cmd/input/QuickInput';
 import type { Attachment } from '../cmd/input/selection';
 import type { OpenInput, SentLine } from './useQuickInput';
@@ -32,8 +31,7 @@ export function BubbleInput({ open, inComm, state, attachment, onDrop, onClose, 
   const { t } = useTranslation(['surfaces', 'common', 'plugins', 'chat']);
   // Files come in only with 任务与定时 on; off, a drop says so as the chat's does.
   const refuses = state != null && !state.plugins.includes('personal_agent');
-  const [q] = useState(pageQuery);
-  const preset = window.agenticComplex ? undefined : inputPreset(q.get('demo'));
+  const [still] = useState(() => pageQuery().get('still') === '1');
   const [sent, setSent] = useState({ n: 0, count: 0 });
   const rounds = sent.n === open.n ? sent.count : 0;
   const first = rounds === 0;
@@ -55,9 +53,8 @@ export function BubbleInput({ open, inComm, state, attachment, onDrop, onClose, 
         prefill={first ? open.prefill : undefined}
         voice={state?.pips.voice === 'on'}
         recording={state?.dock.talking === true}
-        autoFocus={q.get('still') !== '1'}
+        autoFocus={!still}
         look={state?.plugins.includes('screen_reading') ?? false}
-        initial={open.n === 1 && first ? preset : undefined}
         attachment={attachment}
         surface={first && open.quote ? 'bubble_reply' : 'quick_input'}
         replyTo={first ? open.replyTo : undefined}

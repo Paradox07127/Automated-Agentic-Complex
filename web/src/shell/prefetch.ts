@@ -5,7 +5,7 @@ import { getPlugins } from './plugins';
 import { routeOff } from './switches';
 import type { PageRoute } from './types';
 
-const idle = (): Promise<void> => new Promise((done) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(() => done()) : setTimeout(done, 0)));
+const idle = () => new Promise<void>((done) => requestIdleCallback(() => done()));
 
 /** Loads a page's chunk; a page out of the menus or whose plug-in is off is passed over. */
 export const prefetchPage = async (r: PageRoute): Promise<void> => {
@@ -14,10 +14,7 @@ export const prefetchPage = async (r: PageRoute): Promise<void> => {
 
 /** Runs the loads one per idle moment, in order, after the clips playing now have ended. */
 export async function prefetchIdle(loads: ReadonlyArray<() => Promise<unknown>>): Promise<void> {
-  // jsdom has no Web Animations.
-  const playing =
-    document.getAnimations?.().filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity) ?? [];
-  await runsEnd(playing);
+  await runsEnd(document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity));
   for (const load of loads) {
     await idle();
     await load().catch(() => undefined);

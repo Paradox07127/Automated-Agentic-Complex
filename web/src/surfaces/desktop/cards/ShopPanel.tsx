@@ -1,6 +1,6 @@
 // The shop between rounds, laid out as the game's. A good is picked first and bought with the key; its lock keeps it through a
 // refresh.
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import type { ShopAction, WireShop, WireSlot, Who } from './api';
@@ -8,7 +8,7 @@ import type { Tab } from './InfoPanel';
 import type { SideView } from './model';
 import type { Seat } from './Settle';
 import { Avatar } from './Avatar';
-import { Coin, entryOf, isExtra, ItemIcon } from './art';
+import { Coin, entryOf, GameKey, isExtra, ItemIcon } from './art';
 import { hud } from './gameUi';
 import styles from './ShopPanel.module.css';
 
@@ -209,18 +209,6 @@ export function ShopPanel({ shop, round, maxHp, sides: { user: me, character: sh
         </span>
       </footer>
     </div>
-  );
-}
-
-/** `name`: its name for a reader when the label is not all of it; `off`: why it cannot be pressed now. */
-function GameKey({ label, name, busy, off, onPress, children }: {
-  label: string; name?: string; busy: boolean; off: string | null; onPress: () => void; children?: ReactNode;
-}) {
-  return (
-    <button type="button" aria-label={name} aria-disabled={off != null || undefined} aria-busy={busy || undefined} title={off ?? undefined} onClick={() => off == null && onPress()}>
-      {children}
-      <span>{label}</span>
-    </button>
   );
 }
 

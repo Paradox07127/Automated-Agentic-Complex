@@ -22,19 +22,10 @@ const useRunning = create<PluginState>(() => DEFAULT_PLUGINS);
 export const getPlugins = useRunning.getState;
 export const usePlugins = (): PluginState => useRunning();
 
-/** Listeners hear only a real change. */
-function apply(next: PluginState): void {
-  if (PLUGINS.some((p) => next[p.id] !== getPlugins()[p.id])) useRunning.setState(next, true);
-}
-
-/** Takes the switches from saved settings. */
-export function setPlugins(saved: Readonly<Record<string, SettingValue | undefined>>): void {
-  apply(pluginState(saved));
-}
-
-/** Takes running plug-ins reported by agentd `/capabilities` or native `desktop.onState`. */
+/** Takes running plug-ins reported by agentd `/capabilities` or native `desktop.onState`; listeners hear only a real change. */
 export function setRunningPlugins(raw: PluginState | readonly PluginId[]): void {
-  apply(Array.isArray(raw) ? (Object.fromEntries(PLUGINS.map((p) => [p.id, raw.includes(p.id)])) as PluginState) : (raw as PluginState));
+  const next = Array.isArray(raw) ? (Object.fromEntries(PLUGINS.map((p) => [p.id, raw.includes(p.id)])) as PluginState) : (raw as PluginState);
+  if (PLUGINS.some((p) => next[p.id] !== getPlugins()[p.id])) useRunning.setState(next, true);
 }
 
 /** Why the last `/capabilities` read failed while agentd ran, with a retry; null once it answers or while agentd is not up. */

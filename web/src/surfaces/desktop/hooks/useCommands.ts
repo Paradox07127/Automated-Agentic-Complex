@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { getBridge, type UnreadItem } from '../../../bridge';
+import { useBrief } from './useBrief';
 
 /** How long native's `notice` line and a 屏幕识读 receipt stay. */
 export const NOTICE_MS = 4000;
@@ -7,7 +8,7 @@ export const NOTICE_MS = 4000;
 /** The text of native's last `notice` command, for `NOTICE_MS`; `expandStack` unfolds a folded approval; `again` is what the
  *  status chip's 未读 opened, until it goes. */
 export function useCommands(): { notice: { n: number; text: string } | null; unfold: number; again: UnreadItem | null; setAgain: (item: UnreadItem | null) => void } {
-  const [notice, setNotice] = useState<{ n: number; text: string } | null>(null);
+  const [notice, setNotice] = useBrief<{ n: number; text: string }>(NOTICE_MS);
   const [unfold, setUnfold] = useState(0);
   const [again, setAgain] = useState<UnreadItem | null>(null);
   const sent = useRef(0);
@@ -20,10 +21,5 @@ export function useCommands(): { notice: { n: number; text: string } | null; unf
       }),
     [],
   );
-  useEffect(() => {
-    if (!notice) return;
-    const t = setTimeout(() => setNotice(null), NOTICE_MS);
-    return () => clearTimeout(t);
-  }, [notice]);
   return { notice, unfold, again, setAgain };
 }

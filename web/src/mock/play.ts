@@ -59,7 +59,7 @@ class Game {
   summary: ReturnType<typeof setTimeout> | undefined;
   roundWinner: Who | null = null;
   winner: Who | null = null;
-  events: WireEvent[] = [{ type: 'game_start', dealer: 'character' }];
+  events: WireEvent[] = [{ type: 'game_start' }];
   seed = 7;
   /** The shop layer a demo lays over the snapshot. */
   patch: Partial<WireGame> = {};
@@ -90,8 +90,8 @@ class Game {
       this.seed += 13;
       Object.assign(s, { deck: shuffle([...s.deck, ...s.hand], this.seed), hand: [], stood: false, lost: 0 });
     }
-    this.events.push({ type: 'round_start', dealer: this.dealer });
-    for (const who of this.order()) this.draw(who, true);
+    this.events.push({ type: 'round_start' });
+    for (const who of this.order()) this.draw(who);
   }
 
   step(action: Action): boolean {
@@ -106,11 +106,11 @@ class Game {
     return true;
   }
 
-  draw(who: Who, forced: boolean) {
+  draw(who: Who) {
     const s = this.sides[who];
     const c = s.deck.shift()!;
     s.hand.push(c);
-    this.events.push({ type: 'draw', side: who, card: c, forced });
+    this.events.push({ type: 'draw', side: who });
     const p = pointsOf(s.hand);
     if (p > CAP) {
       s.stood = true;
@@ -132,8 +132,8 @@ class Game {
       if (!choice) continue;
       if (choice === 'stand') {
         this.sides[who].stood = true;
-        this.events.push({ type: 'stand', side: who, timeout: false });
-      } else this.draw(who, false);
+        this.events.push({ type: 'stand', side: who });
+      } else this.draw(who);
     }
     this.turn += 1;
     if (!this.choosing().length) this.settle();
@@ -143,11 +143,10 @@ class Game {
     const scores = SEATS.filter((w) => pointsOf(this.sides[w].hand) <= CAP).map((w) => [w, pointsOf(this.sides[w].hand)] as const);
     const top = Math.max(...scores.map(([, p]) => p));
     const first = scores.filter(([, p]) => p === top).map(([w]) => w);
-    const lost: Partial<Record<Who, number>> = {};
     for (const who of SEATS) {
       if (first.includes(who)) continue;
       const s = this.sides[who];
-      s.lost = lost[who] = Math.min(hpLoss(this.round), s.hp);
+      s.lost = Math.min(hpLoss(this.round), s.hp);
       s.hp -= s.lost;
     }
     this.roundWinner = first.length === 1 ? first[0]! : null;
@@ -158,12 +157,12 @@ class Game {
       const game = this.snapshot();
       changed.forEach((cb) => cb(game));
     }, (SETTLE_IN_S + SETTLE_COUNT_S) * 1000);
-    this.events.push({ type: 'round_end', winner: this.roundWinner, hp_loss: lost });
+    this.events.push({ type: 'round_end' });
     const left = SEATS.filter((w) => this.sides[w].hp > 0);
     if (left.length <= 1) {
       this.phase = 'game_over';
       this.winner = left[0] ?? null;
-      this.events.push({ type: 'game_end', winner: this.winner });
+      this.events.push({ type: 'game_end' });
     }
   }
 
@@ -188,7 +187,7 @@ class Game {
       const points = pointsOf(s.hand);
       return {
         hand: s.hand.map((c) => ({ ...c })), points, score_cap: CAP, base_cap: CAP, extra_points: 0, base_extra: 0, busted: points > CAP, stood: s.stood,
-        timed_out: false, hp: s.hp, hp_lost: s.lost, deck_count: s.deck.length, deck: [...s.hand, ...s.deck], gold: 0, relics: [], relics_used: 0, relic_slots: 4, slotless_relics: ['R95', 'R96', 'R98', 'R99'], ready: false,
+        timed_out: false, hp: s.hp, hp_lost: s.lost, deck: [...s.hand, ...s.deck], gold: 0, relics: [], relics_used: 0, relic_slots: 4, slotless_relics: ['R95', 'R96', 'R98', 'R99'], ready: false,
         // blackjack.py `bust_pct`: the share of the cards left that would take the points over the cap, an ace as 1.
         bust_pct: s.deck.length ? Math.floor((s.deck.filter((c) => points + Math.min(c.rank, 10) > CAP).length * 100) / s.deck.length + 0.5) : 0,
         pick_tip: !s.deck.length ? 'no_cards' : s.hand.length >= HAND_CAP ? 'full' : 'bust',
@@ -196,8 +195,8 @@ class Game {
       };
     };
     return {
-      round: this.round, turn: this.turn, phase: this.phase, dealer: this.dealer, to_move: choosing.includes('user') ? 'user' : choosing.length ? 'character' : null,
-      legal_actions: legal, choice_s: CHOICE_S, choice_left_s: choosing.includes('user') ? CHOICE_S : null, max_hp: MAX_HP, hp_at_stake: hpLoss(this.round),
+      round: this.round, turn: this.turn, phase: this.phase, dealer: this.dealer,
+      legal_actions: legal, choice_left_s: choosing.includes('user') ? CHOICE_S : null, max_hp: MAX_HP, hp_at_stake: hpLoss(this.round),
       settle_left_s: this.settleLeft(), settle_count_s: SETTLE_COUNT_S,
       round_winner: this.roundWinner, winner: this.winner,
       events: this.events.map((e) => ({ ...e })),

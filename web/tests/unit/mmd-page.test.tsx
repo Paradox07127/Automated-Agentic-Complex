@@ -8,8 +8,8 @@ import type { AgenticComplexBridge, MmdEntry, MotionPlaylist } from '../../src/b
 import { createQueryClient } from '../../src/data/queryClient';
 import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
 import { useSetlist } from '../../src/pages/mmd/useSetlist';
-import { pluginKey, setPlugins } from '../../src/shell/plugins';
-import { pluginsReset } from './plugins';
+import { pluginKey } from '../../src/shell/plugins';
+import { pluginsReset, setPlugins } from './plugins';
 
 let bridge: AgenticComplexBridge;
 const SHELL: MmdShell = { pending: null, onPick: vi.fn(), onImport: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };

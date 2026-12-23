@@ -32,10 +32,7 @@ export function usePlans(on: boolean): Record<string, Steps> {
   return plans;
 }
 
-/**
- * 任务追踪 beside her status column while she works on a task: 角色在做, the task, the step she is on with how far she is,
- * and a pale line when a question waits on the user. A click opens 任务. Nothing shows while she is idle.
- */
+/** 任务追踪 beside her status column while she works on a task; a click opens 任务. */
 export function TaskTrack({ view, on, plans }: { view: PresenceView; on: boolean; plans: Record<string, Steps> }) {
   const { t } = useTranslation(['surfaces']);
   const role = view.role;
@@ -49,7 +46,7 @@ export function TaskTrack({ view, on, plans }: { view: PresenceView; on: boolean
   const step = steps.find((s) => s.status === 'waiting' || s.status === 'in_progress') ?? steps.find((s) => s.status !== 'completed');
   const questions = view.pending.questions;
   return (
-    <div className={styles.track} data-track="" data-region="">
+    <div className={styles.track} data-region="">
       <button type="button" aria-label={t('track.open', { title })} onClick={() => getBridge().window.openMain(navRoute({ page: 'tasks' }))}>
         <TrackNote
           tag={t('track.tag')}

@@ -1,4 +1,4 @@
-/* Shrink-wrapped: the panel takes this box's size; empty while no layer is open. */
+/* The wheel's and the console's root, shrink-wrapped: the panel takes its size, empty while closed. */
 .root {
   position: relative;
   display: inline-flex;

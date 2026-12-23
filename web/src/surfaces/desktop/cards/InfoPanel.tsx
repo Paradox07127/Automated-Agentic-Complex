@@ -1,9 +1,9 @@
 // A seat's player info (玩家信息), opened from its name plate as the game's TAB panel. Both seats' are public, as in the game.
 import { useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CardFaces } from '../../../bridge';
+import type { CardFaces, CardSuit } from '../../../bridge';
 import { useOverlayFocus } from '../../../ui/Dialog';
-import type { Suit, WireCard } from './api';
+import type { WireCard } from './api';
 import type { SideView } from './model';
 import type { Seat } from './Settle';
 import { Avatar } from './Avatar';
@@ -15,7 +15,7 @@ export type Tab = 'relics' | 'hand' | 'deck';
 const TABS: readonly Tab[] = ['relics', 'hand', 'deck'];
 const TAB_ICON: Readonly<Record<Tab, string>> = { relics: 'icon_info_10', hand: 'icon_info_24', deck: 'icon_settlement_1' };
 /** The deck tab's rows in the game's order. */
-const SUIT_ROWS: readonly Suit[] = ['spades', 'diamonds', 'clubs', 'hearts'];
+const SUIT_ROWS: readonly CardSuit[] = ['spades', 'diamonds', 'clubs', 'hearts'];
 
 export function InfoPanel({ side, seat, maxHp, faces, initialTab = 'relics', onClose }: {
   side: SideView; seat: Seat; maxHp: number; faces: CardFaces | null; initialTab?: Tab; onClose: () => void;

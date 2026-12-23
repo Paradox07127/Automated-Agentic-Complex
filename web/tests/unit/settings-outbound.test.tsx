@@ -10,8 +10,8 @@ import { runtimeView } from '../../src/pages/settings/ctx';
 import type { Vals } from '../../src/pages/settings/fields';
 import type { Native } from '../../src/pages/settings/native';
 import { OutboundPlate } from '../../src/pages/settings/Outbound';
-import { pluginKey, setPlugins } from '../../src/shell/plugins';
-import { pluginsReset } from './plugins';
+import { pluginKey } from '../../src/shell/plugins';
+import { pluginsReset, setPlugins } from './plugins';
 import { SettingsHost, type SettingsHostProps } from './settingsHarness';
 
 let native: Native;

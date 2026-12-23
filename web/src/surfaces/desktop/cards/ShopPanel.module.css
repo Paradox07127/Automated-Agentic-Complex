@@ -1,16 +1,10 @@
-/* 商店面板：照游戏的商店铺满整块浮层，底下压一层带细网格的深色半透明幕，她和牌桌隐约透出来。顶栏左起白色离场牌、轮次，中间
-   白框倒计时（沙漏、秒数、「商店即将关闭」、兔子），右边巫术金块；标题行「[ 商店 ] 消耗巫术金块选购」，右边白色刷新胶囊（金块和
-   费用 | 刷新）和暗红的「结束购买」块；左栏两位玩家的头像和沙漏 / 黄勾；中间一排 3–5 张商品卡（上半灰色斜纹图框放图标，一条紫线，
-   下半浅色写名字和说明，右下价格，左上锁定，右上黄色折扣签；选中描黄边、右下黄勾；卖掉的整张变灰）；底栏是萝卜点、巫术祝福栏
-   （虚线空位，要放进的那格亮黄框，标题旁黄箭头）、牌库和购买大键（没选时灰「请选择商品」，选了变黄「购买」），点数上限和额外
-   点数在底栏左上。尺寸按 1280×720 画，--u 随窗口等比缩放。 */
+/* 商店面板，照游戏的商店，按 1280×720 量。 */
 .shop {
-  --u: min(calc(100vh / 720), calc(100vw / 1280));
+  composes: panel fade from './panel.module.css';
   --ink: var(--ef-hud-ink);
   --ink-2: var(--ef-hud-ink-2);
   --plate: color-mix(in srgb, var(--ef-hud-card) 88%, transparent);
   --edge: color-mix(in srgb, var(--ef-hud-ink) 14%, transparent);
-  --purple: color-mix(in oklch shorter hue, var(--ef-g-prts-blue), var(--ef-danger-vivid));
   position: absolute;
   inset: 0;
   z-index: 3;
@@ -26,18 +20,8 @@
   color: var(--ink);
   font-family: var(--ef-font-sans);
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 13));
-  background:
-    repeating-linear-gradient(0deg, color-mix(in srgb, var(--ef-hud-ink) 3%, transparent) 0 1px, transparent 1px calc(var(--u) * 40)),
-    repeating-linear-gradient(90deg, color-mix(in srgb, var(--ef-hud-ink) 3%, transparent) 0 1px, transparent 1px calc(var(--u) * 40)),
-    radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--ef-hud-shade) 62%, transparent), color-mix(in srgb, var(--ef-hud-shade) 86%, transparent));
+  background: var(--grid), radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--ef-hud-shade) 62%, transparent), color-mix(in srgb, var(--ef-hud-shade) 86%, transparent));
   backdrop-filter: blur(6px);
-  animation: open var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
-}
-
-@keyframes open {
-  from {
-    opacity: 0;
-  }
 }
 
 /* ---- Top bar ---- */
@@ -89,29 +73,13 @@
 }
 
 .clock {
-  position: absolute;
-  left: 50%;
-  top: calc(var(--u) * 12);
-  display: inline-flex;
-  align-items: center;
-  gap: calc(var(--u) * 10);
-  min-width: calc(var(--u) * 266);
-  height: calc(var(--u) * 50);
-  padding: 0 calc(var(--u) * 10) 0 calc(var(--u) * 18);
-  border: calc(var(--u) * 2) solid color-mix(in srgb, var(--ef-hud-ink) 82%, transparent);
-  border-radius: calc(var(--u) * 8);
-  background: color-mix(in srgb, var(--ef-hud-solid) 92%, transparent);
-  transform: translateX(-50%);
-  font-variant-numeric: tabular-nums;
-}
-
-.clock > img:first-child {
-  height: calc(var(--u) * 20);
+  composes: clock from './panel.module.css';
+  --clock-w: calc(var(--u) * 266);
+  --clock-end: calc(var(--u) * 10);
 }
 
 .clock b {
   min-width: 2ch;
-  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 24)) / 1 var(--ef-font-num);
 }
 
 .clock > span {
@@ -119,10 +87,6 @@
   color: var(--ink-2);
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
   text-align: center;
-}
-
-.clock[data-warn] b {
-  color: var(--ef-danger-vivid);
 }
 
 /* The game's bunny at the clock's right end, on a white tab. */
@@ -593,14 +557,11 @@
 }
 
 .caps dt {
-  color: var(--ink-2);
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
-}
-
-.caps dt {
   display: flex;
   align-items: center;
   gap: calc(var(--u) * 8);
+  color: var(--ink-2);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
 }
 
 .caps dt img {
@@ -684,21 +645,10 @@
 }
 
 .cells {
+  composes: carrots from './panel.module.css';
   display: flex;
   gap: calc(var(--u) * 2);
   margin-top: calc(var(--u) * 6);
-}
-
-.cells i {
-  width: calc(var(--u) * 13);
-  height: calc(var(--u) * 15);
-  background: var(--icon_info_04_1) center / contain no-repeat;
-  opacity: 0.6;
-}
-
-.cells i[data-on] {
-  background-image: var(--icon_info_04);
-  opacity: 1;
 }
 
 .relics {
@@ -786,7 +736,7 @@
   margin-left: auto;
 }
 
-/* The buy key: a pale block with the label at its right until a good is picked, then the game's yellow with the tick. */
+/* Pale until it can be pressed, then the game's yellow; the choice panels' big keys too (Pending.tsx). */
 .buy button {
   display: flex;
   align-items: center;
@@ -828,7 +778,6 @@
 }
 
 :where([data-reduce-motion]) {
-  .shop,
   .arrow {
     animation: none;
   }

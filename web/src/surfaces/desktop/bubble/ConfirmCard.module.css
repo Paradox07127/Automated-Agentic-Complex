@@ -1,5 +1,7 @@
-/* 要你批准 (ConfirmCard) on PopWin, and the paper card 拖给角色 (DropCard) shares: its width, entrance, scroll and note. */
+/* 要你批准 (ConfirmCard) on PopWin, and the paper card 拖给角色 (DropCard) shares: its width, entrance, scroll, note and tail. */
 .card {
+  --tail-bottom: -9px;
+  --tail-fill: var(--ef-raised);
   position: relative;
   box-sizing: border-box;
   display: flex;
@@ -18,8 +20,9 @@
 }
 
 .confirm {
-  /* The keys hang this far below the window. */
-  --cc-ride: 19px;
+  /* The keys hang 19 px below the window. */
+  --tail-bottom: 10px;
+  --tail-fill: var(--ef-pop-body);
   position: relative;
   width: fit-content;
   max-height: var(--card-max, none);
@@ -69,23 +72,23 @@
 
 .tail {
   position: absolute;
-  bottom: calc(var(--cc-ride) - 9px);
+  bottom: var(--tail-bottom);
   width: 12px;
   height: 10px;
   overflow: visible;
-  fill: var(--ef-pop-body);
+  fill: var(--tail-fill);
 }
 
-.confirm[data-tail='right'] .tail {
+.tail[data-tail='right'] {
   right: 14px;
   transform: scaleX(-1);
 }
 
-.confirm[data-tail='left'] .tail {
+.tail[data-tail='left'] {
   left: 14px;
 }
 
-.confirm[data-tail='bottom'] .tail {
+.tail[data-tail='bottom'] {
   left: calc(50% - 6px);
 }
 

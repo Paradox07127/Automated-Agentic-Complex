@@ -1,15 +1,8 @@
-/* 桌面打牌：页面盖住整块可见区域，渲染器把她和牌桌画在屏幕下方正中，桌子两边是桌面。HUD 照游戏牌桌的样子摆在桌子周围，尺寸跟着
-   桌子：桌子的范围由她的座位（头和她那几张牌，cards/table.ts）算出，--t 是桌子上的一个设计像素。桌子左上方是离场键、第几轮和
-   本轮失败惩罚，下面一行是发生了什么；右上方是巫术金块。你的扇形手牌在桌子底部正中，点数牌在它左边，倒计时和萝卜血条在它右边；
-   她的名牌、点数和血条挂在她头的右边，双方的爆牌 / 21 点 / 停牌是牌上方的气泡。桌子左下角蓝色长条是停牌，右下角黄色长条是
-   另一个键，抽牌时它上方是爆牌概率。只有按键和名牌接指针（data-region），其余地方点击穿透到桌面。座位到之前按 1920×1050 的
-   屏幕摆。游戏贴图的地址由 cards/gameUi.ts 给出，这里只按 `--<游戏贴图名>` 取用。 */
+/* 桌面打牌的 HUD。--t 是桌子上的一个设计像素，由她的座位算出（cards/table.ts）；座位到之前按 1920×1050 的屏幕摆。贴图按 `--<游戏贴图名>` 取用（cards/gameUi.ts）。 */
 .root {
   /* One px of the 1920 × 1050 design: the panels over the table scale with the screen. */
   --u: min(100vh / 1050, 100vw / 1920);
-  --cg-yellow: var(--ef-g-card-yellow);
   --plate: color-mix(in srgb, var(--ef-hud-card) 85%, transparent);
-  --lift: calc(3 * var(--u)) calc(4 * var(--u)) 0 color-mix(in srgb, var(--ef-hud-shade) 35%, transparent);
   position: fixed;
   inset: 0;
   overflow: hidden;
@@ -126,7 +119,7 @@
   flex-basis: 100%;
   max-width: 100%;
   padding: calc(6 * var(--t)) calc(12 * var(--t));
-  border-left: calc(4 * var(--t)) solid var(--cg-yellow);
+  border-left: calc(4 * var(--t)) solid var(--ef-g-card-yellow);
   border-radius: 0 calc(6 * var(--t)) calc(6 * var(--t)) 0;
   background: var(--plate);
   font-size: max(12px, calc(15 * var(--t)));
@@ -157,10 +150,7 @@
 
 /* ---- The keys ---- */
 
-/* The game's bars: 1044 × 94 in the game, here as long as the part of them the game shows. Each key's colour is --kc and its
-   light --kl. Under the pointer, on keyboard focus and while the table answers a press, the select frame and the white end
-   with the hand come in and the light comes up; pressed, the light is full. A key comes in from its outer side and goes out
-   the same way. */
+/* The game's bars, 1044 × 94 in the game. Each key's colour is --kc and its light --kl. */
 .key > button {
   position: relative;
   display: flex;
@@ -609,7 +599,7 @@
 }
 
 .tips:is([data-tip='no_cards'], [data-tip='full']) {
-  --tb: color-mix(in srgb, var(--ef-hud-card) 85%, transparent);
+  --tb: var(--plate);
   justify-content: center;
   padding: calc(4 * var(--t)) calc(12 * var(--t));
   color: var(--ef-hud-ink);
@@ -700,13 +690,7 @@
 }
 
 .key[data-tone='leave'][data-state='choice'] > button {
-  animation: busy var(--ef-dur-g-pulse) var(--ef-ease-g-fade) infinite alternate;
-}
-
-@keyframes busy {
-  to {
-    opacity: 0.6;
-  }
+  animation: stake var(--ef-dur-g-pulse) var(--ef-ease-g-fade) infinite alternate;
 }
 
 .key[data-tone='leave'] .keyIcon img {
@@ -738,8 +722,8 @@
   width: calc(30 * var(--t));
   height: calc(30 * var(--t));
   border-radius: 50%;
-  background: color-mix(in srgb, var(--ef-hud-shade) 78%, var(--cg-yellow));
-  box-shadow: inset 0 0 0 calc(2 * var(--t)) color-mix(in srgb, var(--cg-yellow) 40%, transparent);
+  background: color-mix(in srgb, var(--ef-hud-shade) 78%, var(--ef-g-card-yellow));
+  box-shadow: inset 0 0 0 calc(2 * var(--t)) color-mix(in srgb, var(--ef-g-card-yellow) 40%, transparent);
 }
 
 .coin img {
@@ -751,7 +735,7 @@
 }
 
 .goldDelta {
-  color: var(--cg-yellow);
+  color: var(--ef-g-card-yellow);
   font-size: max(12px, calc(14 * var(--t)));
   animation: stamp var(--ef-dur-g-select) var(--ef-ease-g-enter) both;
 }
@@ -848,7 +832,7 @@
   aspect-ratio: 206 / 288;
   border: calc(2 * var(--t)) solid color-mix(in srgb, var(--ef-hud-ink) 60%, transparent);
   border-radius: 7% / 5%;
-  background: color-mix(in srgb, var(--ef-hud-card) 85%, transparent);
+  background: var(--plate);
   font-weight: var(--ef-fw-semibold);
   font-size: max(12px, calc(20 * var(--t)));
 }
@@ -954,7 +938,7 @@
   width: calc(4 * var(--t));
   height: calc(22 * var(--t));
   border-radius: calc(2 * var(--t));
-  background: var(--cg-yellow);
+  background: var(--ef-g-card-yellow);
 }
 
 .plateName {
@@ -1016,7 +1000,7 @@
 }
 
 .emblem > button:hover {
-  box-shadow: 0 0 0 calc(2 * var(--t)) var(--cg-yellow);
+  box-shadow: 0 0 0 calc(2 * var(--t)) var(--ef-g-card-yellow);
 }
 
 .emblem > button:active {
@@ -1035,7 +1019,7 @@
   margin-right: calc(6 * var(--t));
   border-radius: calc(7 * var(--t));
   background: var(--ef-hud-card);
-  box-shadow: inset 0 0 0 calc(2 * var(--t)) color-mix(in srgb, var(--cg-yellow) 40%, transparent);
+  box-shadow: inset 0 0 0 calc(2 * var(--t)) color-mix(in srgb, var(--ef-g-card-yellow) 40%, transparent);
 }
 
 .flag img {
@@ -1277,10 +1261,6 @@
   --br: var(--ef-g-card-blue);
 }
 
-.bubble[data-state='twentyOne'] {
-  --br: var(--ef-g-card-cyan);
-}
-
 .bubble[data-state='ready'] {
   --br: var(--ef-g-card-teal);
 }
@@ -1372,7 +1352,6 @@
   color: var(--ef-danger-vivid);
 }
 
-/* A refused step while the table's band is hidden or covered, over the shop panel's top bar and over every dialog. */
 /* Over every panel of the table; the dialog fills it. */
 .leaving {
   position: absolute;
@@ -1380,6 +1359,7 @@
   z-index: 8;
 }
 
+/* A refused step while the table's band is hidden or covered, over the shop panel's top bar and over every dialog. */
 .shopFailure {
   position: absolute;
   top: var(--ef-sp-8);

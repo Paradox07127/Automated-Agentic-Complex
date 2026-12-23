@@ -196,7 +196,7 @@ export function VoicePane({ character, toast, tab: opensOn }: VoicePaneProps) {
       ]}
       value={tab} onTab={(id) => setTab(id as VoiceTab)} pane="voice">
       {plugins.voice ? body : (
-        <PowerState state="off" mode="page" title={t('plugins:voice')} reason={t('voice.pluginOff')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => navigate({ page: 'settings', group: 'perm', item: 'plugins.voice' }) }}>
+        <PowerState state="off" mode="page" title={t('plugins:voice')} reason={t('voice.pluginOff')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => navigate({ page: 'features', item: 'plugins.voice' }) }}>
           {tab === 'log' ? <IdleLines /> : null}
         </PowerState>
       )}
@@ -602,7 +602,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
               <span className={`${styles.ref} ${styles.iface}`}>
                 <span className={styles.pack}>{name}</span>
                 <StatusLamp size="sm" wrap state={unsupported ? 'broken' : 'ok'} label={unsupported === 'unsupported:language_unsupported' ? t('breeze.languageShort') : unsupported ? t('voice.unsupported', { reason: voiceUnsupported(unsupported) ?? unsupported }) : t('voice.canSpeak')} />
-                <Btn size="sm" go onClick={() => navigate({ page: 'settings', group: 'perm', item: 'svc_tts' })}>
+                <Btn size="sm" go onClick={() => navigate({ page: 'features', item: 'svc_tts' })}>
                   {t('voice.toServices')}
                 </Btn>
               </span>,
@@ -785,7 +785,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
         </>
       }
       more={why === i18next.t('domain:voice.result.other') && <FixActions code={reason} ids={['copy_diagnostics']} />}
-      action={{ label: t('voice.toSetup'), onClick: () => navigate({ page: 'settings', group: 'perm', item: 'svc_tts' }) }}>
+      action={{ label: t('voice.toSetup'), onClick: () => navigate({ page: 'features', item: 'svc_tts' }) }}>
       {content}
     </PowerState>
   );

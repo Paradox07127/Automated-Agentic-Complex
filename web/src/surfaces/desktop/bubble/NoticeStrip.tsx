@@ -6,6 +6,7 @@ import { Icon, type IconName } from '../../../ui/Icon';
 import { TimerLine } from './TimerLine';
 import type { CollapseTimer } from './useCollapse';
 import styles from './NoticeStrip.module.css';
+import foot from './TimerLine.module.css';
 
 /** The colour of a strip's kind: 任务蓝 a reminder, yellow a result, red a failure, 红点橙 usage and voice. */
 export type NoticeTone = 'remind' | 'done' | 'error' | 'warn';
@@ -26,7 +27,7 @@ interface NoticeStripProps {
   tag?: string | undefined;
   /** Its one action (打开, 查看详情). */
   one: ReactNode;
-  /** ✕, on the top right corner, on hover only. */
+  /** ✕, on the top right corner, on hover only; always on a due reminder, which has no time of its own. */
   close: ReactNode;
   /** The time line along the bottom. */
   timer: CollapseTimer | null;
@@ -34,12 +35,7 @@ interface NoticeStripProps {
   children: ReactNode;
 }
 
-/**
- * A system event beside her (the game's pickup toast): the kind's icon on a dark tile at the left,
- * the bold line, a small dim line and its one action beside it on a dark plate that fades toward the right, and under it
- * the kind's word and time on an underline; a 2 px time line along the plate's foot. Dark in both themes, so it reads on any desktop. It
- * opens sideways from the left as the game's toast does (the strip widens, then the text and the word flicker on).
- */
+/** A system event beside her, as the game's pickup toast; dark in both themes, so it reads on any desktop. */
 export function NoticeStrip({ tone, icon: sprite, word, time, title, sub, tag, one, close, timer, children }: NoticeStripProps) {
   const ref = useRef<HTMLDivElement>(null);
   const entry = useGameClip(gameClips.toastIn, ref);
@@ -55,7 +51,7 @@ export function NoticeStrip({ tone, icon: sprite, word, time, title, sub, tag, o
     return () => document.removeEventListener('visibilitychange', shown);
   }, [entry]);
   return (
-    <div ref={ref} className={styles.strip} data-strip="" data-tone={tone} data-region="" data-theme="dark" role={tone === 'error' ? 'alert' : 'status'} data-g="toast">
+    <div ref={ref} className={styles.strip} data-strip="" data-tone={tone} data-peek="" data-open={tone === 'remind' ? '' : undefined} data-region="" data-theme="dark" role={tone === 'error' ? 'alert' : 'status'} data-g="toast">
       <span className={styles.tile} aria-hidden="true" data-sprite={isKitGlyph(sprite) || undefined}>
         {isKitGlyph(sprite) ? <KitGlyph name={sprite} size={31} /> : <Icon name={sprite} size={24} />}
       </span>
@@ -71,7 +67,7 @@ export function NoticeStrip({ tone, icon: sprite, word, time, title, sub, tag, o
       </div>
       {timer && <TimerLine timer={timer} className={styles.timer} />}
       {tag && <i className={styles.tag}>{tag}</i>}
-      {close && <div className={styles.close}>{close}</div>}
+      {close && <div className={foot.corner}>{close}</div>}
     </div>
   );
 }

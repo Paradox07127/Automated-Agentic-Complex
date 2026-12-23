@@ -1,13 +1,6 @@
-/* 轮点数小结，照游戏牌桌的轮点数小结面板（按 1280×720 的游戏画面量，--u 随窗口等比缩放）：圆角面板从标题条
-   一直铺到屏幕底，顶上青色标题条（左边「N轮点数小结」深色大字，右边灰 / 黄 / 青 / 粉色块和一串装饰符号），下面
-   #e7e7e7 浅灰内容底；表头一条淡灰「点数 / 本局牌型」；每个座位一行深色圆角条，底下铺游戏的默认名片
-   （以行中线左移 47 为中心，727×164，上下被行裁掉，向右淡出），一行接一行滑入：左边白色大点数加下划线，额外点数气泡（黑字
-   「额外点数」白字「+N」）弹出后点数从原点数换成结算点数；头像、身份图标和名字、萝卜条和「当前/上限」、扣萝卜的白色胶囊「-N」加
-   哭脸或黄色点赞胶囊；右边本局手牌（0.42 的 2D 牌叠排）和金块收入胶囊，爆牌是粉色块，淘汰是灰色块。底栏照游戏的阶段条，行播完
-   后出现并倒数：进商店是向下变黄的渐变加 NEXT 斜纹条上的深色秒数和字，胜负已分是青色渐变上的深色胶囊带黄、青色边块。 */
+/* 轮点数小结，照游戏的轮点数小结面板，按 1280×720 量。 */
 .summary {
-  --u: min(calc(100vh / 720), calc(100vw / 1280));
-  --cyan: var(--ef-g-card-cyan);
+  composes: panel from './panel.module.css';
   position: absolute;
   top: calc(var(--u) * 127);
   bottom: 0;
@@ -39,7 +32,7 @@
   flex: none;
   height: calc(var(--u) * 56);
   border-bottom: calc(var(--u) * 5) solid var(--ef-hud-solid);
-  background: var(--cyan);
+  background: var(--ef-g-card-cyan);
 }
 
 .bar h2 {
@@ -510,7 +503,7 @@
 .phase[data-next='over'] {
   background:
     var(--deco_card_game_hud_171) center bottom calc(var(--u) * 2) / auto calc(var(--u) * 14) repeat-x,
-    linear-gradient(180deg, transparent, var(--cyan));
+    linear-gradient(180deg, transparent, var(--ef-g-card-cyan));
 }
 
 .phase[data-next='over']::before,
@@ -529,7 +522,7 @@
 .phase[data-next='over']::after {
   order: 2;
   margin-left: calc(var(--u) * -10);
-  background: repeating-linear-gradient(180deg, var(--cyan) 0 calc(var(--u) * 3), transparent calc(var(--u) * 3) calc(var(--u) * 6));
+  background: repeating-linear-gradient(180deg, var(--ef-g-card-cyan) 0 calc(var(--u) * 3), transparent calc(var(--u) * 3) calc(var(--u) * 6));
 }
 
 .phase[data-next='over'] .phaseCount,

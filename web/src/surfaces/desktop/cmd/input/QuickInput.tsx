@@ -88,8 +88,6 @@ export interface QuickInputProps {
   autoFocus: boolean;
   /** 屏幕识读 is on: 附上当前窗口 shows. */
   look: boolean;
-  /** Preview preset: the text and error a demo starts with. */
-  initial?: { text: string; error: SayFailure };
   /** What it opened with; a scope goes with every line sent from it. */
   attachment?: Attachment | null;
   /** The entry every line from it is sent as. */
@@ -108,14 +106,14 @@ export interface QuickInputProps {
 
 /** 快速输入 through `desktop.say`: a sent line goes to `onSent`; a failed one stays with its reason and a fix. Without
  *  agentd or a model it opens as 未接入, before anything is sent. */
-export function QuickInput({ role, kind, prefill, voice, recording = false, autoFocus, look, initial, attachment, surface, replyTo, onDrop, onClose, onEnd, onSent }: QuickInputProps) {
+export function QuickInput({ role, kind, prefill, voice, recording = false, autoFocus, look, attachment, surface, replyTo, onDrop, onClose, onEnd, onSent }: QuickInputProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins', 'userPlugins', 'appCommon', 'chat']);
   const bridge = getBridge();
-  const [text, setText] = useState(initial?.text ?? prefill ?? (draft === outgoing ? '' : draft));
+  const [text, setText] = useState(prefill ?? (draft === outgoing ? '' : draft));
   const [attach, setAttach] = useState(false);
   // A window toggled on before 屏幕识读 was turned off goes out no more.
   const attachOn = look && attach;
-  const [error, setError] = useState<SayFailure | null>(initial?.error ?? (prefill == null && failedSend?.draft === draft ? failedSend.res : null));
+  const [error, setError] = useState<SayFailure | null>(prefill == null && failedSend?.draft === draft ? failedSend.res : null);
   const [sending, setSending] = useState(false);
   /** 重启后台服务: asked, or done and waiting for agentd to answer. */
   const [restarting, setRestarting] = useState<'asked' | 'waiting' | null>(null);
@@ -379,7 +377,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
       ? noModel.unread
         ? { state: 'unlinked' as const, title: t('quickInput.runtimeUnreadTitle'), reason: noModel.reason, action: { label: t('common:actions.retry'), onClick: () => void recheckRuntime() } }
         : noModel.pluginOff
-        ? { state: 'off' as const, title: t('plugins:light_ai'), reason: noModel.reason, action: { label: t('common:actions.turnOnInSettings'), onClick: () => settings({ page: 'settings', group: 'perm', item: 'plugins.light_ai' }) } }
+        ? { state: 'off' as const, title: t('plugins:light_ai'), reason: noModel.reason, action: { label: t('common:actions.turnOnInSettings'), onClick: () => settings({ page: 'features', item: 'plugins.light_ai' }) } }
         : { state: 'unlinked' as const, title: t('quickInput.noModelTitle'), reason: noModel.reason, action: { label: t('common:actions.goToSettings'), onClick: () => settings({ page: 'settings', group: 'kernel', item: 'svc' }) } }
       : undefined;
 

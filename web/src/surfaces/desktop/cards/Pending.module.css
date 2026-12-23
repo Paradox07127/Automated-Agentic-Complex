@@ -1,26 +1,11 @@
-/* 选择面板，照游戏的卡牌变化 / 开卡包 / 选择卡牌 / 回溯面板铺满整块浮层（按 1280×720 量，--u 随窗口等比缩放）：压暗加细网格；
-   左上白色标题卡「[ 标题 ]」和一行带青色星的说明；顶部正中白框计时（沙漏和秒数）；右上暗红「→ 放弃」胶囊；右下大块「确认选择」
-   （没选好时浅灰，能按时变黄，左边游戏的勾）。卡牌变化：左边一列选项（选中的青色整条，其余深灰胶囊，右端白色菱形里是花色 / 点数
-   / 图标），中间是选中选项的大图标、名字和说明，右边是可变化的牌（选中的抬起描黄边），右下「当前牌库数量:」和各花色张数，
-   下面一道青线。卡包、选择卡牌、回溯的牌放在正中。 */
+/* 选择面板，照游戏的卡牌变化 / 开卡包 / 选择卡牌 / 回溯面板，按 1280×720 量。 */
 .scrim {
-  --u: min(calc(100vh / 720), calc(100vw / 1280));
-  --cyan: var(--ef-g-card-cyan);
+  composes: panel fade from './panel.module.css';
   position: absolute;
   inset: 0;
   z-index: 4;
-  background:
-    repeating-linear-gradient(0deg, color-mix(in srgb, var(--ef-hud-ink) 3%, transparent) 0 1px, transparent 1px calc(var(--u) * 40)),
-    repeating-linear-gradient(90deg, color-mix(in srgb, var(--ef-hud-ink) 3%, transparent) 0 1px, transparent 1px calc(var(--u) * 40)),
-    color-mix(in srgb, var(--ef-hud-shade) 74%, transparent);
+  background: var(--grid), color-mix(in srgb, var(--ef-hud-shade) 74%, transparent);
   backdrop-filter: blur(6px);
-  animation: fade var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
-}
-
-@keyframes fade {
-  from {
-    opacity: 0;
-  }
 }
 
 .pop {
@@ -33,6 +18,7 @@
 
 /* The white title card at the top left: [ title ] over its line with the cyan star. */
 .head {
+  composes: slide from './panel.module.css';
   position: absolute;
   top: calc(var(--u) * 92);
   left: 0;
@@ -41,14 +27,6 @@
   border-radius: 0 calc(var(--u) * 3) calc(var(--u) * 3) 0;
   background: color-mix(in srgb, var(--ef-g-btn-face) 94%, transparent);
   color: var(--ef-paper-text);
-  animation: slide var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
-}
-
-@keyframes slide {
-  from {
-    transform: translateX(calc(var(--u) * -40));
-    opacity: 0;
-  }
 }
 
 .head h2 {
@@ -79,37 +57,7 @@
 .head p::before {
   content: '✦';
   margin-right: calc(var(--u) * 6);
-  color: var(--cyan);
-}
-
-/* The clock at the top middle, as the shop's. */
-.clock {
-  position: absolute;
-  top: calc(var(--u) * 12);
-  left: 50%;
-  display: inline-flex;
-  align-items: center;
-  gap: calc(var(--u) * 10);
-  min-width: calc(var(--u) * 140);
-  height: calc(var(--u) * 50);
-  padding: 0 calc(var(--u) * 18);
-  border: calc(var(--u) * 2) solid color-mix(in srgb, var(--ef-hud-ink) 82%, transparent);
-  border-radius: calc(var(--u) * 8);
-  background: color-mix(in srgb, var(--ef-hud-solid) 92%, transparent);
-  transform: translateX(-50%);
-  font-variant-numeric: tabular-nums;
-}
-
-.clock img {
-  height: calc(var(--u) * 20);
-}
-
-.clock b {
-  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 24)) / 1 var(--ef-font-num);
-}
-
-.clock[data-warn] b {
-  color: var(--ef-danger-vivid);
+  color: var(--ef-g-card-cyan);
 }
 
 .body {
@@ -206,7 +154,7 @@
   margin-left: 0;
   padding-left: calc(var(--u) * 78);
   border-radius: 0;
-  background: var(--cyan);
+  background: var(--ef-g-card-cyan);
   color: var(--ef-hud-solid);
 }
 
@@ -317,7 +265,7 @@
   gap: calc(var(--u) * 10);
   margin: 0;
   padding-bottom: calc(var(--u) * 8);
-  border-bottom: calc(var(--u) * 6) solid var(--cyan);
+  border-bottom: calc(var(--u) * 6) solid var(--ef-g-card-cyan);
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 14));
 }
 
@@ -331,10 +279,6 @@
 .count i {
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 16));
   background: var(--ef-hud-ink);
-}
-
-.count i:is([data-suit='hearts'], [data-suit='diamonds']) {
-  background: var(--ef-g-card-pink);
 }
 
 /* ---- Suit ---- */
@@ -415,7 +359,7 @@
   right: 0;
   width: calc(var(--u) * 18);
   height: calc(var(--u) * 18);
-  background: var(--cyan);
+  background: var(--ef-g-card-cyan);
   clip-path: polygon(0 0, 100% 0, 100% 100%);
 }
 
@@ -481,30 +425,13 @@
 }
 
 .key:is([data-tone='go'], [data-tone='alt']) button {
-  justify-content: space-between;
   gap: calc(var(--u) * 24);
-  min-width: calc(var(--u) * 230);
-  height: calc(var(--u) * 66);
-  padding: 0 calc(var(--u) * 30) 0 calc(var(--u) * 16);
-  border-radius: calc(var(--u) * 4);
-}
-
-.key[data-tone='go'] button {
-  background: color-mix(in srgb, var(--ef-g-btn-face) 88%, transparent);
-  color: var(--ef-paper-text);
+  padding-left: calc(var(--u) * 16);
 }
 
 .key[data-tone='go'] img {
   width: calc(var(--u) * 40);
   filter: brightness(0);
-}
-
-.key[data-tone='go'][data-ready] button {
-  background: var(--ef-g-card-yellow);
-}
-
-.key[data-tone='go'][data-ready] button:hover {
-  background: var(--ef-g-btn-accent-hover);
 }
 
 .key[data-tone='alt'] button {
@@ -522,11 +449,4 @@
 .key button:focus-visible {
   outline: calc(var(--u) * 3) solid var(--ef-hud-ink);
   outline-offset: calc(var(--u) * 2);
-}
-
-:where([data-reduce-motion]) {
-  .scrim,
-  .head {
-    animation: none;
-  }
 }

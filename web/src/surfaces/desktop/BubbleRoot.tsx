@@ -23,13 +23,13 @@ import { BubbleInput } from './bubble/BubbleInput';
 import { CommWindow } from './bubble/CommWindow';
 import { ConfirmCard } from './bubble/ConfirmCard';
 import { DropCard } from './bubble/DropCard';
-import { bubbleCards, bubbleLine, bubblePresence, bubbleTalk, commLog } from './bubble/demo';
+import { bubbleCards, bubblePresence } from './bubble/demo';
 import { HeadBubble, type BubbleKind } from './bubble/HeadBubble';
 import { NoticeStrip, StripOut, type NoticeTone } from './bubble/NoticeStrip';
 import { pickShown, type Shown } from './bubble/rank';
 import { keepShownThought, shownThoughts } from './bubble/shownThoughts';
 import { Speech } from './bubble/Speech';
-import { isLong, TalkFloat, useHead } from './bubble/TalkFloat';
+import { isLong, TalkFloat } from './bubble/TalkFloat';
 import { Thought } from './bubble/Thought';
 import { sayOrWhy, why } from './bubble/why';
 import { useBubbleCards } from './bubble/useBubbleCards';
@@ -40,7 +40,9 @@ import { useHold, useSpeech } from './bubble/useSpeech';
 import { rowId, useTalkLog, type Heard, type TalkRow } from './bubble/useTalkLog';
 import { asksFeedback, ERROR_MS, failedThere, failOf, isLive, lingerMs, type Bar } from './comm/commReducer';
 import { Subtitle } from './comm/Subtitle';
+import { useActiveCharacter } from './hooks/useActiveCharacter';
 import { useAnchor } from './hooks/useAnchor';
+import { useBrief } from './hooks/useBrief';
 import { NOTICE_MS, useCommands } from './hooks/useCommands';
 import { useContentSize } from './hooks/useContentSize';
 import { useDeskPage } from './hooks/useDeskPage';
@@ -63,9 +65,7 @@ const LEAVE_MS = 500;
 const PAD_X = 16;
 const PAD_TOP = 22;
 const PAD_BOTTOM = 16;
-/** The tallest card per mode: the text card is padding 13 + kind row 22 + five 24 px lines + one action row 32 + padding 15;
- *  the approval holds a four-line command, a wrapped title and a note; the talk float and the 通讯窗 it turns into are as
- *  tall as they are wide, so 回复 does not resize the panel; a long reply's float (`isLong`) is wider and taller. */
+/** The panel's px per mode, for its tallest card; the talk float and the 通讯窗 share one size, so 回复 does not resize the panel. */
 const CARD_MAX_H = { text: 202, talk: 420, long: 640, confirm: 300, comm: 420 };
 type Mode = keyof typeof CARD_MAX_H;
 /** The hover actions' room under the text card, or over it while the tail is at its bottom; ✕ reaches 6 px into it. */
@@ -80,17 +80,6 @@ const TALK_ROW_MS = 1500;
 const MAX_TALK_MS = 20_000;
 
 const logError = (e: unknown) => console.error('bubble', e);
-
-/** A value that goes back to null NOTICE_MS after it was last set. */
-function useBrief<T>() {
-  const [value, set] = useState<T | null>(null);
-  useEffect(() => {
-    if (value == null) return;
-    const timer = setTimeout(() => set(null), NOTICE_MS);
-    return () => clearTimeout(timer);
-  }, [value]);
-  return [value, set] as const;
-}
 
 /** The panel's fixed size in `mode`. */
 function panelSize(mode: Mode): CSSProperties {
@@ -141,12 +130,7 @@ interface Say {
   wide?: boolean;
 }
 
-/**
- * `stack.html#/bubble`, the bubble beside her head, only while there is something to say: an approval on the white paper
- * card, else her line or a new thought in the bubble, or a system event (a due reminder, a failure, a result, usage, a
- * voice hint) in the notice strip, one at a time by rank; each goes after its time (an approval and a due reminder stay). 快速输入 opens as
- * the 通讯窗, which takes her lines while open and keeps everything else back until it closes. Native sizes and places the panel.
- */
+/** `stack.html#/bubble`, beside her head: one approval, line, thought or system event at a time by rank; the open 通讯窗 holds the rest back. */
 export function BubbleRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const still = useDeskPage();
@@ -159,11 +143,11 @@ export function BubbleRoot() {
   const plugins = usePlugins();
   const [demo] = useState(() => {
     const name = fakeDemo();
-    return { name, cards: bubbleCards(name), line: bubbleLine(name), log: commLog(name), talk: bubbleTalk(name) };
+    return { name, cards: bubbleCards(name) };
   });
   const pushed = usePresence();
   const { thought: latest } = useMemo(() => readPresence(bubblePresence(pushed, demo.name)), [pushed, demo]);
-  const input = useQuickInput(demo.log);
+  const input = useQuickInput();
   const { notice, unfold, again, setAgain } = useCommands();
   // Feedback stays attached to the originating line as the bubble content changes.
   const [voted, setVoted] = useState<{ id: string; value: Vote } | null>(null);
@@ -174,14 +158,14 @@ export function BubbleRoot() {
   const stops = useRef(new Set<string>());
   // Lines a 停止 here cut, and the last of them while 已停止 shows where 停止 was pressed, never on an approval or drop card.
   const [cut, setCut] = useState<ReadonlySet<string>>(() => new Set());
-  const [stopped, setStopped] = useBrief<string>();
+  const [stopped, setStopped] = useBrief<string>(NOTICE_MS);
   const [feedbackError, setFeedbackError] = useState<{ id: string; reason: string } | null>(null);
-  const [actionError, setActionError] = useBrief<string>();
+  const [actionError, setActionError] = useBrief<string>(NOTICE_MS);
   const { ref: hoverRef, hovered, handlers } = useHover<HTMLDivElement>();
   const subHover = useHover<HTMLDivElement>();
   // agentd's `speak` already leaves out a character without a voice profile and 静音.
   const voiceOn = state?.tts !== 'off' && state?.tts !== 'unreachable';
-  const { bar, side, before, deleted, dispatch, preparing, heldForVoice } = useSpeech(demo.line, still, hovered || subHover.hovered, state?.playback ?? {}, voiceOn);
+  const { bar, side, before, deleted, dispatch, preparing, heldForVoice } = useSpeech(still, hovered || subHover.hovered, state?.playback ?? {}, voiceOn);
   // After useSpeech: the shell replays the events that woke the bubble to the first `/feed` subscriber alone.
   const cards = useBubbleCards(demo.cards, plugins.personal_agent);
   const commOpen = input.open != null;
@@ -189,7 +173,7 @@ export function BubbleRoot() {
   const quiet = state?.showBubble === false;
   // A decision that did not go out (a declined native confirm, busy, offline) shows on the approval card, else under the
   // card that asked, the drop card, the 通讯窗 or the subtitle bar, whichever shows, for NOTICE_MS.
-  const [decideNote, setDecideNote] = useBrief<{ text: string; danger: boolean }>();
+  const [decideNote, setDecideNote] = useBrief<{ text: string; danger: boolean }>(NOTICE_MS);
   const { act } = useStackActions({ toast: setDecideNote });
 
   // 去处理 from the status mark unfolds the approval ✕ put away, until the next one is folded.
@@ -299,10 +283,10 @@ export function BubbleRoot() {
   // A 屏幕识读 receipt and the push-to-talk card while she listens draw nothing: the status column shows them.
   const lookId = cards.look?.id ?? null;
   useEffect(() => {
-    if (lookId == null || demo.cards) return;
+    if (lookId == null) return;
     const t = setTimeout(() => void collapseCard(lookId).catch(logError), NOTICE_MS);
     return () => clearTimeout(t);
-  }, [lookId, demo]);
+  }, [lookId]);
   const hint = cards.voice?.phase === 'listening' ? null : cards.voice;
   const broken = cards.loading?.phase === 'failed' ? cards.loading : null;
   // Stack cards put away here: their stack drops them from the next push, a demo never.
@@ -342,7 +326,7 @@ export function BubbleRoot() {
 
   // Her lines and thoughts go into the talk as they come, each replaced line too; once she has said two or more lately
   // the talk float shows them together.
-  const talk = useTalkLog(demo.talk);
+  const talk = useTalkLog();
   // Her line that ran out by the reducer's clock while something else showed goes as one put away does: a finished one of
   // her own the user did not see goes unread.
   const lingered = useRef<string | null>(null);
@@ -361,7 +345,7 @@ export function BubbleRoot() {
   useEffect(() => {
     for (const c of deleted) forget(c);
   }, [deleted, forget]);
-  const head = useHead();
+  const head = useActiveCharacter()?.head ?? null;
   const beforeSeen = useRef<readonly Bar[]>([]);
   const fresh = before.filter((b) => !beforeSeen.current.includes(b));
   beforeSeen.current = before;
@@ -628,6 +612,7 @@ export function BubbleRoot() {
     body = (
       <CommWindow
         name={state?.character?.name ?? t('common:nav.operator')}
+        head={head}
         log={input.log}
         error={input.error}
         note={
@@ -759,7 +744,7 @@ export function BubbleRoot() {
   const sizing = sized ? panelSize(sized) : undefined;
 
   return (
-    <div ref={rootRef} className={styles.root} style={{ ...sizing, ...bubbleAlpha(state) }} data-mode={sized ?? undefined} data-surface-root="bubble" data-side={anchor.side} data-docked={anchor.docked ?? undefined}>
+    <div ref={rootRef} className={styles.root} style={{ ...sizing, ...bubbleAlpha(state) }} data-mode={sized ?? undefined} data-surface-root="bubble" data-side={anchor.side}>
       {subtitled && (
         <div ref={subHover.ref} {...subHover.handlers} className={styles.sub}>
           <Subtitle

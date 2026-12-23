@@ -32,17 +32,13 @@ export const saidBar = (id: string, text: string): Bar => ({
   id, kind: 'main', text, phase: 'linger', reason: null, error: null, held: false, left: 0, total: 0,
 });
 
-/**
- * 快速输入 as the 通讯窗: native's `{kind:'open', mode:'input'}` unfolds it with the selection or scope sent just before;
- * esc or ✕ folds it and hands the key back. Its log of the last three rounds stays with the page until 结束.
- * The attachment stays until ✕ or a sent line.
- */
-export function useQuickInput(initialLog: CommEntry[] = []) {
+/** 快速输入 as the 通讯窗; its log stays with the page until 结束, its attachment until ✕ or a sent line. */
+export function useQuickInput() {
   const attachment = useAttachment();
   const [dropped, setDropped] = useState<Attachment | null>(null);
   const [open, setOpen] = useState<OpenInput | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [log, setLog] = useState(initialLog);
+  const [log, setLog] = useState<CommEntry[]>([]);
   const opens = useRef(0);
   const sent = useRef(0);
 

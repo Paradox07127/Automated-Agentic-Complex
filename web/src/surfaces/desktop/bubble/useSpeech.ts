@@ -10,10 +10,7 @@ const VOICE_MAX_MS = 60_000;
 
 type Playback = NonNullable<DesktopState['playback']>;
 
-/**
- * The reducer's own linger clock is held while the line `shown`, so the bubble's timer puts it away; a line something
- * else took the place of runs out by the reducer's clock.
- */
+/** Holds the reducer's linger clock while the line is `shown`: the bubble's timer puts it away. */
 export function useHold(bar: Bar | null, shown: boolean, paused: boolean, dispatch: Dispatch<CommAction>) {
   const id = bar?.id ?? null;
   const held = (bar?.phase === 'linger' && shown) || paused;
@@ -22,10 +19,7 @@ export function useHold(bar: Bar | null, shown: boolean, paused: boolean, dispat
   }, [id, held, dispatch]);
 }
 
-/**
- * Her voice for a main line agentd voices while `voiceOn`: `preparing` while it has text and no clause of it started;
- * `heldForVoice` while it is finished and her voice has neither stopped nor ended `AFTER_VOICE_MS` ago, for `VOICE_MAX_MS` at most.
- */
+/** `preparing`: text, and no clause of it started; `heldForVoice`: finished, and her voice not `AFTER_VOICE_MS` past its end, for `VOICE_MAX_MS` at most. */
 function useVoice(bar: Bar | null, playback: Playback, voiceOn: boolean) {
   const utterance = bar?.utterance ?? null;
   const voiced = bar?.kind === 'main' && bar.speak === true && voiceOn && (bar.phase === 'streaming' || (bar.phase === 'linger' && utterance != null));
@@ -40,14 +34,9 @@ function useVoice(bar: Bar | null, playback: Playback, voiceOn: boolean) {
   return { preparing: voiced && bar.text.trim() !== '' && heard === undefined, heldForVoice: token != null && released !== token };
 }
 
-/**
- * Her line for the bubble, from `/feed` `line` events through the comm reducer, and a side session's answer under it.
- * A finished side answer stays held in the reducer while it lingers; other phases keep their clocks unless `paused`.
- * The caller holds the main line with `useHold` once it knows whether that line shows.
- * `playback` and `voiceOn` give her voice for the main line (`useVoice`).
- */
-export function useSpeech(demo: Parameters<typeof useComm>[0], still: boolean, paused: boolean, playback: Playback, voiceOn: boolean) {
-  const [comm, dispatch] = useComm(demo, still);
+/** Her line for the bubble and a side session's answer under it. The caller holds the main line with `useHold` once it knows whether it shows. */
+export function useSpeech(still: boolean, paused: boolean, playback: Playback, voiceOn: boolean) {
+  const [comm, dispatch] = useComm(still);
   const bar = comm.bars.find((b) => b.kind === 'main') ?? comm.bars[0] ?? null;
   const side = comm.bars.find((b) => b !== bar && b.kind === 'side') ?? null;
   useHold(side, true, paused, dispatch);

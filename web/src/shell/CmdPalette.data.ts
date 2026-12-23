@@ -156,13 +156,7 @@ const places = (): Place[] => [
   pane('mocap', () => i18next.t('surfaces:ring.goMocap'), 'eye', { page: 'character', pane: 'mmd', view: 'mocap' }, 'motion_capture'),
 ];
 
-/** Plug-ins with a switch of their own: harness_bridge turns on with 「AI 对话」. */
-const switchable = (id: PluginId) => id !== 'harness_bridge';
-
-/** Items in display order: pages (and, with a query, the places inside them), then search hits (only with a query), then actions;
- *  `off` says which desktop ops this shell lacks, `keys` the saved hotkeys, `plugins` which pages and actions are 已关闭, `saved`
- *  the switches config.json holds (what 开启 / 关闭 flips; null while unread), `pi` whether the kernel is Pi (which needs light_ai alone;
- *  null while the kernel is unread), `quietOn` whether quiet time runs, `manual` the manual's texts once loaded. */
+/** Items in display order. `saved`: the switches config.json holds, null while unread; `pi`: whether the kernel is Pi, null while unread. */
 export function paletteItems(
   query: string,
   routes: PageRoute[],
@@ -183,13 +177,13 @@ export function paletteItems(
   // Without a query only 舞蹈 of the places is listed, after 角色.
   const inside = places()
     .filter((p) => (!p.dev || dev) && shown(p.to.page))
-    .filter((p) => (q ? has(`${p.title} ${pageTitle({ id: p.to.page, title: p.to.page })} ${p.id} ${p.id === 'mmd' ? t('shell:palette.mmdWords') : ''}`) : p.id === 'mmd'))
+    .filter((p) => (q ? has(`${p.title} ${pageTitle(p.to.page)} ${p.id} ${p.id === 'mmd' ? t('shell:palette.mmdWords') : ''}`) : p.id === 'mmd'))
     .map((p): PaletteItem => ({
       key: `place-${p.id}`,
       group: pageGroup,
       label: p.title,
       icon: p.icon,
-      ...blocked(p.block?.(plugins), () => ({ hint: pageTitle({ id: p.to.page, title: p.to.page }), run: { kind: 'nav' as const, target: p.to } })),
+      ...blocked(p.block?.(plugins), () => ({ hint: pageTitle(p.to.page), run: { kind: 'nav' as const, target: p.to } })),
     }));
   const pageHint = (r: PageRoute) => {
     const b = routeBlock(r, plugins);
@@ -198,8 +192,8 @@ export function paletteItems(
   const pages: PaletteItem[] = routes
     .filter((r) => r.nav !== false)
     .flatMap((r): PaletteItem[] => [
-      ...(has(`${pageTitle(r)} ${r.en} ${r.id}`)
-        ? [{ key: `page-${r.id}`, group: pageGroup, label: pageTitle(r), ...(r.icon ? { icon: r.icon } : {}), hint: pageHint(r), shortcut: r.hotkey, run: { kind: 'nav' as const, target: { page: r.id as PageId } } }]
+      ...(has(`${pageTitle(r.id)} ${r.en} ${r.id}`)
+        ? [{ key: `page-${r.id}`, group: pageGroup, label: pageTitle(r.id), ...(r.icon ? { icon: r.icon } : {}), hint: pageHint(r), shortcut: r.hotkey, run: { kind: 'nav' as const, target: { page: r.id as PageId } } }]
         : []),
       ...(r.id === 'character' ? inside.filter((p) => p.key === 'place-mmd') : []),
     ]);
@@ -222,8 +216,9 @@ export function paletteItems(
     ? PLUGINS.flatMap((p): Array<PaletteItem & { words: string }> => {
         const to = PLUGIN_OPEN[p.id];
         return [
-          ...(to ? [{ key: `open-${p.id}`, group: actionGroup, label: t('shell:palette.plugin.open', { name: name(p.id) }), words: `${p.id} ${t('common:actions.open')}`, ...blocked(pluginBlock(p.id, plugins), () => ({ hint: pageTitle({ id: to.page, title: to.page }), run: { kind: 'nav' as const, target: to } })) }] : []),
-          ...(switchable(p.id)
+          ...(to ? [{ key: `open-${p.id}`, group: actionGroup, label: t('shell:palette.plugin.open', { name: name(p.id) }), words: `${p.id} ${t('common:actions.open')}`, ...blocked(pluginBlock(p.id, plugins), () => ({ hint: pageTitle(to.page), run: { kind: 'nav' as const, target: to } })) }] : []),
+          // harness_bridge turns on with 「AI 对话」.
+          ...(p.id !== 'harness_bridge'
             ? [{ key: `flip-${p.id}`, group: actionGroup, ...flip(p.id) }]
             : []),
         ];

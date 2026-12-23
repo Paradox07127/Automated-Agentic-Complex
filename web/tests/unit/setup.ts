@@ -14,4 +14,7 @@ beforeEach(() => {
   globalThis.IntersectionObserver ??= StubObserver as unknown as typeof IntersectionObserver;
   Element.prototype.scrollIntoView ??= () => undefined;
   Element.prototype.setPointerCapture ??= () => undefined;
+  document.getAnimations ??= () => [];
+  // Never idle: code loaded ahead would still be loading when the test's DOM goes.
+  globalThis.requestIdleCallback ??= () => 0;
 });

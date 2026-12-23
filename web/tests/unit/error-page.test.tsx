@@ -18,8 +18,8 @@ function Broken() {
 
 vi.mock('../../src/shell/registry', async (original) => {
   const real = await original<typeof import('../../src/shell/registry')>();
-  const pageRoutes = [...real.pageRoutes, { id: 'boom', path: '/boom' as const, title: '试炸', en: 'boom', order: 999, component: Broken }];
-  return { ...real, pageRoutes, findRoute: (p: string) => pageRoutes.find((r) => r.path === p) };
+  const pageRoutes = [...real.pageRoutes, { id: 'boom', en: 'boom', order: 999, component: Broken }];
+  return { ...real, pageRoutes, findRoute: (p: string) => pageRoutes.find((r) => `/${r.id}` === p) };
 });
 
 let logged: () => string;

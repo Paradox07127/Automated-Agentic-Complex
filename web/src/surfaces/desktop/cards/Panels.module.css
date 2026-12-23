@@ -1,12 +1,7 @@
 /* 巫术祝福效果触发：在左上角从左滑入，大图标、名字、包里的副标题，下面一行一个效果（小图标加数值），左边一道青边。尺寸按
    1280×720 画，--u 随窗口等比缩放。 */
 .report {
-  --u: min(calc(100vh / 720), calc(100vw / 1280));
-}
-
-/* ---- Relic report ---- */
-
-.report {
+  composes: panel slide from './panel.module.css';
   position: absolute;
   top: calc(var(--u) * 96);
   left: max(5vw, var(--ef-sp-24));
@@ -22,14 +17,6 @@
   color: var(--ef-hud-ink);
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 13));
   pointer-events: none;
-  animation: slide var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
-}
-
-@keyframes slide {
-  from {
-    transform: translateX(calc(var(--u) * -40));
-    opacity: 0;
-  }
 }
 
 .reportIcon {
@@ -82,10 +69,4 @@
   width: calc(var(--u) * 20);
   height: calc(var(--u) * 20);
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 16));
-}
-
-:where([data-reduce-motion]) {
-  .report {
-    animation: none;
-  }
 }

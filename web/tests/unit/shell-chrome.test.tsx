@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient } from '../../src/data/queryClient';
 import { CommandBar } from '../../src/shell/CommandBar';
 import { HeaderSlotContext, PageHeaderSlot } from '../../src/shell/headerSlot';
-import { pageRoutes, useVisibleRoutes } from '../../src/shell/registry';
+import { pageTitle, type RouteId } from '../../src/shell/nav';
+import { useVisibleRoutes } from '../../src/shell/registry';
 import { Tabs, TimeField } from '../../src/ui';
 import { stubMatchMedia } from './mediaStub';
 
@@ -17,21 +18,21 @@ afterEach(() => {
 });
 
 /** The shell's slots around the command bar, as Layout wires them; `page` fills them through PageHeaderSlot. */
-function Shell({ activeId, page }: { activeId: string; page?: ReactNode }) {
+function Shell({ activeId, page }: { activeId: RouteId; page?: ReactNode }) {
   const [tabs, setTabs] = useState<HTMLDivElement | null>(null);
   const [right, setRight] = useState<HTMLDivElement | null>(null);
   const [action, setAction] = useState<HTMLDivElement | null>(null);
   const [bottom, setBottom] = useState<HTMLDivElement | null>(null);
   return (
     <HeaderSlotContext.Provider value={{ tabs, right, action, bottom }}>
-      <CommandBar routes={useVisibleRoutes()} activeId={activeId} title={pageRoutes.find((r) => r.id === activeId)!.title} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} onSearch={() => {}} />
+      <CommandBar routes={useVisibleRoutes()} activeId={activeId} title={pageTitle(activeId)} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} onSearch={() => {}} />
       <div ref={setBottom} data-shell="bottom-bar" data-slot="bottom" />
       {page}
     </HeaderSlotContext.Provider>
   );
 }
 
-async function mountCommandBar(activeId: string, page?: () => ReactNode) {
+async function mountCommandBar(activeId: RouteId, page?: () => ReactNode) {
   const root = createRootRoute({ component: () => <Shell activeId={activeId} page={page?.()} /> });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/'] }) });
   const ui = render(

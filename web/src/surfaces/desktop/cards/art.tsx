@@ -1,7 +1,7 @@
 // What the shop and its pop-ups draw for agentd's ids and cards: the package's names and icons when it has them, our own
 // words and drawn marks when not, the game's gold icon, and a card as the game's 2D card, or its name in words when the app
 // has no card art.
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { CardFaces, ShopArt, ShopEntry } from '../../../bridge';
 import { tKey } from '../../../i18n';
 import type { WireCard } from './api';
@@ -34,6 +34,18 @@ export function ItemIcon({ entry, kind }: { entry: ShopEntry | null; kind: 'reli
 /** 巫术金块: the game's gold icon. */
 export function Coin() {
   return <img className={styles.coin} src={hud('icon_shopmain_15')} alt="" draggable={false} />;
+}
+
+/** A key of the shop or of a choice; `name`: its name for a reader when the label is not all of it; `off`: why it cannot be pressed now. */
+export function GameKey({ label, name, busy, off, onPress, children }: {
+  label: string; name?: string; busy: boolean; off: string | null; onPress: () => void; children?: ReactNode;
+}) {
+  return (
+    <button type="button" aria-label={name} aria-disabled={off != null || undefined} aria-busy={busy || undefined} title={off ?? undefined} onClick={() => off == null && onPress()}>
+      {children}
+      <span>{label}</span>
+    </button>
+  );
 }
 
 /** A card's name for a reader and for the text without card art: suit and rank, its enhance's name when the package has

@@ -1,9 +1,6 @@
-/* 终局结算，照游戏牌桌的终局结算面板（按 1280×720 量，--u 随窗口等比缩放）：整屏压暗，左边一列卡片——游戏图标
-   和「巫数乱斗 / 终局结算」，青色渐变的「排名 1st」块，深灰的「祝福一览」（祝福图标排成一行，各在细框里）和「卡牌一览」（张数
-   胶囊加 2D 牌紧排），玩家卡（头像和名字，顶上一条青线）；右下灰色「前往大厅」块和黄色「再来一局」块。游戏右边的玩家立绘我们
-   没有对应（用户没有游戏角色），由渲染器画在后面的她占着。 */
+/* 终局结算，照游戏的终局结算面板，按 1280×720 量；右边空着，由渲染器画在后面的她占着。 */
 .scrim {
-  --u: min(calc(100vh / 720), calc(100vw / 1280));
+  composes: panel fade from './panel.module.css';
   position: absolute;
   inset: 0;
   z-index: 4;
@@ -12,16 +9,11 @@
     linear-gradient(90deg, color-mix(in srgb, var(--ef-hud-shade) 70%, transparent), color-mix(in srgb, var(--ef-hud-shade) 30%, transparent));
   color: var(--ef-hud-ink);
   font-family: var(--ef-font-sans);
-  animation: fade var(--ef-dur-g-panel-in) var(--ef-ease-g-fade) both;
-}
-
-@keyframes fade {
-  from {
-    opacity: 0;
-  }
+  --fade-ease: var(--ef-ease-g-fade);
 }
 
 .final {
+  composes: slide from './panel.module.css';
   position: absolute;
   top: calc(var(--u) * 120);
   left: calc(var(--u) * 162);
@@ -29,14 +21,6 @@
   flex-direction: column;
   gap: calc(var(--u) * 6);
   width: calc(var(--u) * 342);
-  animation: rise var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
-}
-
-@keyframes rise {
-  from {
-    transform: translateX(calc(var(--u) * -40));
-    opacity: 0;
-  }
 }
 
 .title {
@@ -265,11 +249,4 @@
 .keys button:focus-visible {
   outline: calc(var(--u) * 3) solid var(--ef-hud-ink);
   outline-offset: calc(var(--u) * 3);
-}
-
-:where([data-reduce-motion]) {
-  .scrim,
-  .final {
-    animation: none;
-  }
 }

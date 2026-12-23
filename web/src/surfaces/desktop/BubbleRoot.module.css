@@ -2,8 +2,6 @@
 .root {
   /* On the desktop, shared components inside the panel read at 13 px with text-2 as the faintest text. */
   --ef-fs-caption: var(--ef-fs-body);
-  --ef-fs-caption: var(--ef-fs-body);
-  --ef-fs-caption: var(--ef-fs-body);
   --ef-fs-eyebrow: var(--ef-fs-body);
   --ef-t-meta: var(--ef-fw-regular) var(--ef-fs-body) / var(--ef-lh-meta) var(--ef-font-sans);
   --ef-text-3: var(--ef-text-2);

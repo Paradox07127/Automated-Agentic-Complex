@@ -1,12 +1,5 @@
-/* The page covers her screen's visible frame; only the bar takes the pointer (data-region). */
-.root {
-  position: fixed;
-  inset: 0;
-  overflow: hidden;
-}
-
 /* The shared card laid out as one row: the shutter with its word under it, the result, 关闭. */
-.root .bar {
+section.bar {
   flex-direction: row;
   align-items: center;
   gap: 16px;

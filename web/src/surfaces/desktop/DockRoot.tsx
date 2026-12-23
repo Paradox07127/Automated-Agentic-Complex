@@ -24,13 +24,7 @@ const dockState = (s: DesktopState | null) =>
 /** The rows of the left column when the buttons flank her (`dock.side` `split`); the others go right. */
 const LEFT_ROWS = ['quickInput', 'talk'];
 
-/**
- * `stack.html#/dock`, her hover buttons beside her chest: 快速输入, 说话, 给她看.
- * Native opens and closes them (`desktop.onState` `dock`) and places the panel; a pick closes them, but 说话, which holds
- * them while it records: held down it records until the release, a short press records until the next click.
- * Split, the panel spans her: the page reports one column's size, draws 快速输入 and 说话 at its left end and the others at its
- * right end, and leaves the middle, over her, without a region.
- */
+/** `stack.html#/dock`, her hover buttons, which native opens, closes and places. Split, the panel spans her and its middle has no region. */
 export function DockRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   useDeskPage();
@@ -102,7 +96,7 @@ export function DockRoot() {
   const pickOff = (id: string) => {
     if (offline || !state) return;
     if (id === 'talk' && state.voice === 'denied') bridge.window.openMain(navRoute({ page: 'settings', group: 'privacy', item: 'microphone' }));
-    else if (id === 'look' && !canLook) bridge.window.openMain(navRoute({ page: 'settings', group: 'perm', item: 'plugins.screen_reading' }));
+    else if (id === 'look' && !canLook) bridge.window.openMain(navRoute({ page: 'features', item: 'plugins.screen_reading' }));
   };
 
   const away = offline ? t('dock.agentdOff') : undefined;

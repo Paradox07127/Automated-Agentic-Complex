@@ -4,12 +4,11 @@ import { CHIP_COLUMN, CHIP_PANEL } from '../../../../protocol/ui-bridge/desktop.
 import { getBridge, type DesktopAnchor, type DesktopState } from '../../bridge';
 import { watchStack } from '../../bridge/stackCards';
 import type { AvatarStats } from '../../bridge/avatar';
-import { bridgeFailure, failureText } from '../../domain/errorText';
 import { navRoute } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { MoodMark, moodWord } from '../../ui/game/MoodMark';
 import { StatusMark, type MarkShape } from '../../ui/game/StatusMark';
-import { isStackApproval } from '../stack/model';
+import { isApprovalCard } from '../../features/approval';
 import { bubbleAlpha } from './bubble/alpha';
 import { doingOf } from './bubble/doing';
 import { liveLabel, quietHeld } from './cmd/actions';
@@ -17,11 +16,13 @@ import { runCmdAction } from './cmd/ring/run';
 import type { Bar } from './comm/commReducer';
 import { useComm } from './comm/useComm';
 import { useAnchor } from './hooks/useAnchor';
+import { useBrief } from './hooks/useBrief';
 import { useDeskPage } from './hooks/useDeskPage';
 import { useDesktopState } from './hooks/useDesktopState';
 import { useMountedLog } from './hooks/useMountedLog';
 import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
+import { reasonOrOff } from './reason';
 import { columnOf, readPresence, type AmbientMark, type PrimaryMark } from './tags/presence';
 import { useRitual, type Ritual } from './tags/useRitual';
 import { TaskTrack, usePlans } from './TaskTrack';
@@ -50,7 +51,7 @@ const chipState = (s: DesktopState | null) =>
 
 /** Her main line, as the bubble picks it; an error line counts once the bubble has put it away, and stays until it is seen. */
 function useLine(still: boolean): Bar | null {
-  const [comm] = useComm(null, still);
+  const [comm] = useComm(still);
   const bar = comm.bars.find((b) => b.kind === 'main') ?? comm.bars[0] ?? null;
   const [failed, setFailed] = useState<Bar | null>(null);
   useEffect(() => {
@@ -71,13 +72,7 @@ interface Item {
   onClick?: () => void;
 }
 
-/**
- * `stack.html#/chip`, the status column beside her head, its marks the panel's regions: her face on top, then up to three
- * marks for what waits on the user or is unseen (待批准, 出错, 提醒, 未读, a ritual), then up to four for what she is
- * doing (免打扰, which a click ends, 已静音, which opens 角色语音输出, 录音, 思考或执行, 观察桌面, 专注, 后台任务, 显卡负载高, 完成). Unplugged it is the plug alone, which restarts agentd. Each mark's tip
- * goes away from her; the column aligns to her side, and drags the panel (native lets a press without travel click a mark).
- * Hidden while she is docked or her hover buttons are open.
- */
+/** `stack.html#/chip`, the status column beside her head; its marks are the panel's regions, and native lets a press without travel click one. */
 export function ChipRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const still = useDeskPage();
@@ -96,12 +91,12 @@ export function ChipRoot() {
   // An approval the bubble shows on its paper card is not marked again; a listening voice card and a screen read are.
   const [asking, setAsking] = useState(0);
   const [listening, setListening] = useState(false);
-  const [looked, setLooked] = useState<{ id: string; title: string } | null>(null);
+  const [looked, setLooked] = useBrief<{ id: string; title: string }>(LOOK_MS);
   const lookIds = useRef(new Set<string>());
   useEffect(
     () =>
       watchStack((p) => {
-        setAsking(p.cards.filter((c) => isStackApproval(c) && !c.collapsed && !c.outcome).length);
+        setAsking(p.cards.filter((c) => isApprovalCard(c) && !c.collapsed && !c.outcome).length);
         setListening(p.cards.some((c) => c.kind === 'notice' && c.variant === 'voice' && c.phase === 'listening'));
         const look = p.cards.flatMap((c) => (c.kind === 'notice' && c.variant === 'look' && !lookIds.current.has(c.id) ? [{ id: c.id, title: c.title }] : []))[0];
         if (look) {
@@ -111,11 +106,6 @@ export function ChipRoot() {
       }),
     [],
   );
-  useEffect(() => {
-    if (!looked) return;
-    const t = setTimeout(() => setLooked(null), LOOK_MS);
-    return () => clearTimeout(t);
-  }, [looked]);
   const shown = !anchor.docked && !state?.dockOpen;
   const [gpuLoad, setGpuLoad] = useState<AvatarStats['gpuLoad']>(null);
   // Only the drawn column shows it.
@@ -163,11 +153,7 @@ export function ChipRoot() {
 
   const bridge = getBridge();
   const doing = doingOf(presence);
-  const failReason = (e: unknown) => {
-    const f = bridgeFailure(e);
-    return f.code === 'plugin_off' ? t('quickInput.pluginOff') : failureText({ status: 0, ...f }).text;
-  };
-  const failNotice = (e: unknown) => bridge.desktop.notice(t('chip.actionFailed', { reason: failReason(e) }));
+  const failNotice = (e: unknown) => bridge.desktop.notice(t('chip.actionFailed', { reason: reasonOrOff(e) }));
   const openPanel = () => void bridge.desktop.action('collaborate', 'focus').catch(failNotice);
   const liveTip = live ? liveLabel(live) : t('live.waiting');
   const primary = (m: PrimaryMark): Item => {
@@ -179,7 +165,7 @@ export function ChipRoot() {
           onClick: () =>
             void bridge.supervisor.restart('agentd').then(
               () => bridge.desktop.notice(t('chip.restarting')),
-              (e: unknown) => bridge.desktop.notice(t('agentd.restartFailed', { reason: failReason(e) })),
+              (e: unknown) => bridge.desktop.notice(t('agentd.restartFailed', { reason: reasonOrOff(e) })),
             ),
         };
       case 'review':
@@ -227,7 +213,7 @@ export function ChipRoot() {
       case 'muted':
         return {
           key: m.kind, shape: 'muted', label: t('chip.muted'), tip: t('chip.mutedTip'),
-          onClick: () => bridge.window.openMain(navRoute({ page: 'settings', group: 'perm', item: 'mute' })),
+          onClick: () => bridge.window.openMain(navRoute({ page: 'features', item: 'mute' })),
         };
       case 'listening':
         return { key: m.kind, shape: 'listening', label: t('common:status.recording'), tip: t('common:status.recording') };
@@ -274,7 +260,7 @@ export function ChipRoot() {
               <span className={styles.face} data-region="" {...hover('mood')}>
                 <MoodMark mood={mood} label={moodTip} />
               </span>
-              {hovered === 'mood' && <div className={styles.tip} data-chip-tip="" role="tooltip">{moodTip}</div>}
+              {hovered === 'mood' && <div className={styles.tip} role="tooltip">{moodTip}</div>}
             </div>
           )}
           {[...primaries, ...ambients].map((it, i) => (
@@ -282,7 +268,7 @@ export function ChipRoot() {
               <span className={styles.hit} data-region="" {...hover(it.key)}>
                 <StatusMark shape={it.shape} label={it.label} cap={it.cap} count={it.count} flash={it.flash} mirror={mirror} onClick={it.onClick} state={i >= primaries.length} />
               </span>
-              {hovered === it.key && <div className={styles.tip} data-chip-tip="" role="tooltip">{it.tip}</div>}
+              {hovered === it.key && <div className={styles.tip} role="tooltip">{it.tip}</div>}
             </div>
           ))}
         </div>

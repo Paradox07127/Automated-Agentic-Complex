@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { LookPanel } from '../../src/features/fix/LookPanel';
-import { setPlugins } from '../../src/shell/plugins';
+import { setPlugins } from './plugins';
 
 const show = () =>
   render(

@@ -16,7 +16,7 @@ it.each([
 ])('%s ends as an error, then goes', async (_, cap, start) => {
   vi.useFakeTimers();
   const h = desktopHarness('');
-  const { result } = renderHook(() => useComm(null, false));
+  const { result } = renderHook(() => useComm(false));
   const phase = () => result.current[0].bars[0]?.phase;
   await start(h);
   act(() => void vi.advanceTimersByTime(cap - 1));

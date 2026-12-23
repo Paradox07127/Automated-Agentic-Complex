@@ -30,7 +30,7 @@ export function Keys({ go }: { go: (target: NavTarget) => void }) {
     const id = r.id;
     const today = id === 'tasks' && !pluginBlock('daily_brief', plugins);
     const onClick = !closed ? () => go({ page: id }) : today ? () => go(resolveWorkRoute(plugins, { kind: 'jobs' })) : () => go(closed.to);
-    return <WatchKey key={id} box={KEY} shift={SHIFT} contour icon={r.icon} title={pageTitle({ id, title: '' })} hotkey={r.hotkey} dormant={today ? undefined : closed?.reason} onClick={onClick} />;
+    return <WatchKey key={id} box={KEY} shift={SHIFT} contour icon={r.icon} title={pageTitle(id)} hotkey={r.hotkey} dormant={today ? undefined : closed?.reason} onClick={onClick} />;
   };
   return (
     <div className={styles.keys} role="group" aria-label={t('console.keys')}>

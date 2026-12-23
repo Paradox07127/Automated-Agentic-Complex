@@ -1,4 +1,5 @@
 import { AGENT_NAME, type Approval, type CardAction, type Question, type StackCard } from '../../domain';
+import type { DesktopStackCard } from '../../bridge/protocol';
 import i18next from '../../i18n';
 import { labelTable } from '../labelTable';
 
@@ -15,7 +16,8 @@ export interface ApprovalView<A extends CardAction = CardAction> extends Pick<Ap
   action: (verdict: Verdict) => A;
 }
 
-export function isApprovalCard(card: StackCard): card is ApprovalStackItem {
+/** Native's own notices never are. */
+export function isApprovalCard(card: StackCard | DesktopStackCard): card is ApprovalStackItem {
   return card.kind === 'approval' || (card.kind === 'question' && card.item.interaction_kind === 'approval');
 }
 

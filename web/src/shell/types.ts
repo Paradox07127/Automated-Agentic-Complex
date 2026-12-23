@@ -1,14 +1,12 @@
 import type { RouteComponent } from '@tanstack/react-router';
 import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import type { IconName } from '../ui/Icon';
+import type { RouteId } from './nav';
 
 /** What every `src/pages/<id>/route.ts` exports as `route`. */
 export interface PageRoute {
-  /** Equals the directory name. */
-  id: string;
-  /** `/<id>`. */
-  path: `/${string}`;
-  title: string;
+  /** Equals the directory name; the page's route is `/<id>`. */
+  id: RouteId;
   /** Drawn before the title in the page menu, ⌘K and 主页's keys. */
   icon?: IconName;
   /** English name; ⌘K search matches it, nothing on screen shows it. */

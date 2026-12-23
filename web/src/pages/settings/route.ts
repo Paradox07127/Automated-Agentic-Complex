@@ -3,8 +3,6 @@ import type { PageRoute } from '../../shell/types';
 
 export const route: PageRoute = {
   id: 'settings',
-  path: '/settings',
-  title: '设置',
   icon: 'settings',
   en: 'Settings',
   order: 80,

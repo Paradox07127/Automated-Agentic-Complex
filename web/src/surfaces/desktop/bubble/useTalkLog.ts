@@ -63,13 +63,9 @@ function talkHear(log: TalkLog, heard: readonly Heard[], now: number): TalkLog {
   return next;
 }
 
-/**
- * The talk the bubble shows once she has said two or more within TALK_TTL_MS: her lines and thoughts and the user's
- * lines, oldest first, TALK_KEEP at most. Rows go in by id and time, so lines that arrive in one render all stay.
- * `hear` runs during render; `hide` when what she said goes, `clear` when the user puts it away.
- */
-export function useTalkLog(initial: readonly TalkRow[] = []) {
-  const log = useRef<TalkLog>({ ...EMPTY_TALK, rows: initial });
+/** The talk, oldest first. `hear` runs during render; `hide` when what she said goes, `clear` when the user puts it away. */
+export function useTalkLog() {
+  const log = useRef(EMPTY_TALK);
   const sent = useRef(0);
   const [, bump] = useState(0);
   const [api] = useState(() => ({

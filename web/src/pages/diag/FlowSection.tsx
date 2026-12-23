@@ -159,7 +159,7 @@ function NodeDetail({ node, fails, approvals, go, onClear }: { node: FlowNode; f
       )}
       <div className={styles.acts}>
         {node.id === 'tts' && node.state === 'att' && (
-          <Btn size="sm" go onClick={() => go({ page: 'settings', group: 'perm', item: 'tts' })}>
+          <Btn size="sm" go onClick={() => go({ page: 'features', item: 'tts' })}>
             {t('common:actions.goToSettings')}
           </Btn>
         )}
