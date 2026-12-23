@@ -3,7 +3,7 @@ import { getBridge } from '../bridge';
 import { useRoster } from '../data/roster';
 import i18next from '../i18n';
 import { GUIDE_DEMO } from '../shell/demo';
-import { useSavedSettings } from '../shell/hotkeys';
+import { useSavedSettingsRead } from '../shell/hotkeys';
 import { toast } from '../shell/toast';
 import { overlayOpen } from '../ui';
 import { canOpen } from './engine';
@@ -72,14 +72,14 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
   const [asked, setAsked] = useState<GuideTour | null>(null);
   const current = useRef(page);
   current.current = page;
-  const saved = useSavedSettings();
+  const { data: saved = {}, isPending: unread } = useSavedSettingsRead();
   const roster = useRoster(getBridge().capabilities.avatar && run != null);
   const me = roster.data?.find((c) => c.active);
   const [voice, setVoice] = useState<Narrator | null>(null);
 
   // Her voice for this tour, asked once as it opens.
   useEffect(() => {
-    if (!run || !me) return;
+    if (!run || !me || unread) return;
     let live = true;
     let mine: Narrator | null = null;
     void narrator(me.id, (saved.voice_volume as number | undefined) ?? 1).then(
@@ -94,7 +94,7 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
       mine?.close();
       setVoice(null);
     };
-  }, [run, me?.id]);
+  }, [run, me?.id, unread]);
 
   // Read on every page change: 重新运行首次设置 empties the list while this window stays open.
   useEffect(() => {
@@ -183,7 +183,7 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
     return () => window.removeEventListener(REPLAY_GUIDE, onReplay);
   }, [tour, run]);
 
-  if (!run || !onTourPage(run, page)) return null;
+  if (!run || unread || !onTourPage(run, page)) return null;
   return (
     <Suspense fallback={null}>
       <GuideRun key={run.id} tour={run} saved={saved} her={{ name: me?.name ?? '', head: me?.head }} voice={voice} onEnd={end} />
