@@ -248,11 +248,18 @@ class WindowsExeTests(unittest.TestCase):
             exe.write_bytes(Path(sys.executable).read_bytes())
             rows = [bytearray(b'\x10\x20\x30\xff' * 256) for _ in range(256)]
             read = windows_exe.brand(exe, icon_png=windows_exe.write_png(256, 256, rows), product_name='Agentic Complex',
-                                     app_version='0.2.0', build_version='20261121.1', executable=exe.name)
-            self.assertEqual(read['version'], dict(ProductName='Agentic Complex', FileDescription='Agentic Complex', FileVersion='0.2.0',
+                                     app_version='0.2.0', build_version='20261121.1', executable=exe.name, description='Agentic Complex Helper')
+            self.assertEqual(read['version'], dict(ProductName='Agentic Complex', FileDescription='Agentic Complex Helper', FileVersion='0.2.0',
                                                    ProductVersion='0.2.0', OriginalFilename=exe.name, BuildVersion='20261121.1'))
             self.assertEqual((read['icons'], read['icon_sizes']), (len(windows_exe.ICON_SIZES), list(windows_exe.ICON_SIZES)))
             self.assertEqual(len(read['icon_groups']), 1)
+
+    def test_task_manager_tells_the_shell_helper_and_renderer_apart(self):
+        with patch.object(package_windows.windows_exe, 'brand', return_value={}) as brand:
+            for name in ('Agentic Complex.exe', 'ac-helper.exe', 'efw.exe'):
+                package_windows.brand(Path('staged') / name, None, 'Agentic Complex', '0.2.0', '20261121.1')
+        self.assertEqual([call.kwargs['description'] for call in brand.call_args_list],
+                         ['Agentic Complex', 'Agentic Complex Helper', 'Agentic Complex Renderer'])
 
 
 if __name__ == '__main__': unittest.main()

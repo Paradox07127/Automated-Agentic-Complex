@@ -122,12 +122,13 @@ def version_numbers(version):
     return (parts + [0, 0, 0])[:4]
 
 
-def version_info(product_name, app_version, build_version, executable):
-    """RT_VERSION: product and file version app_version, the build version as a string of its own."""
+def version_info(product_name, app_version, build_version, executable, description=None):
+    """RT_VERSION: product and file version app_version, the build version as a string of its own; FileDescription, what Task
+    Manager shows, description (default product_name)."""
     a, b, c, d = version_numbers(app_version)
     fixed = struct.pack('<13I', 0xFEEF04BD, 0x00010000, a << 16 | b, c << 16 | d, a << 16 | b, c << 16 | d,
                         0x3F, 0, 0x00040004, 1, 0, 0, 0)
-    strings = [('CompanyName', product_name), ('FileDescription', product_name), ('FileVersion', app_version),
+    strings = [('CompanyName', product_name), ('FileDescription', description or product_name), ('FileVersion', app_version),
                ('InternalName', product_name), ('OriginalFilename', executable), ('ProductName', product_name),
                ('ProductVersion', app_version), ('BuildVersion', build_version)]
     table = _block(f'{VERSION_LANG:04x}{VERSION_CODEPAGE:04x}', children=[_block(k, v.encode('utf-16-le') + b'\0\0', text=True) for k, v in strings], text=True)
@@ -192,7 +193,7 @@ def read_version(path):
     return out
 
 
-def brand(path, *, icon_png, product_name, app_version, build_version, executable):
+def brand(path, *, icon_png, product_name, app_version, build_version, executable, description=None):
     """Replace the exe's icons (icon_png None: keep them) and version resource; return what reads back."""
     k = _kernel32()
     old = resources(path)
@@ -216,7 +217,7 @@ def brand(path, *, icon_png, product_name, app_version, build_version, executabl
             for number, png in enumerate(images.values(), 1): update(RT_ICON, number, group_lang, png)
             update(RT_GROUP_ICON, group_name, group_lang, group_icon(images))
         for name, lang in old[RT_VERSION]: update(RT_VERSION, name, lang, None)
-        update(RT_VERSION, 1, VERSION_LANG, version_info(product_name, app_version, build_version, executable))
+        update(RT_VERSION, 1, VERSION_LANG, version_info(product_name, app_version, build_version, executable, description))
     except BaseException:
         k.EndUpdateResourceW(handle, True)
         raise

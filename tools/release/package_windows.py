@@ -38,6 +38,8 @@ HELPER_DLLS = ('sherpa-onnx-c-api.dll', 'onnxruntime.dll')
 # Their licence texts (sherpa-onnx v2.0.2; ONNX Runtime 1.28.2, the build that release carries), copied into licenses\.
 HELPER_LICENSES = ROOT / 'app/helpers/windows/licenses'
 RENDERER = 'efw.exe'
+# What Task Manager shows for each exe beside the shell's product name, as their own version resources (ac-helper.rc, efw.rc) say.
+DESCRIBED = {HELPER: 'Helper', RENDERER: 'Renderer'}
 # The licence texts of what efw.exe links (LZFSE; volk, the Vulkan loader), copied into licenses\.
 RENDERER_LICENSES = {'lzfse-LICENSE.txt': ROOT / 'private/renderer/core/third_party/lzfse/LICENSE',
                      'volk-LICENSE.md': ROOT / 'private/renderer/windows/third_party/volk/LICENSE.md'}
@@ -114,10 +116,12 @@ def stage_renderer(renderer, build):
 
 
 def brand(executable, ui_art, product_name, app_version, build_version):
-    """The exe's version resource, and its icon from the UI art when there is one; what reads back."""
+    """The exe's version resource, described as DESCRIBED names it, and its icon from the UI art when there is one; what reads back."""
     icon = Path(ui_art) / ICON_SOURCE if ui_art else None
+    name = Path(executable).name
     return windows_exe.brand(executable, icon_png=icon.read_bytes() if icon else None, product_name=product_name,
-                             app_version=app_version, build_version=build_version, executable=Path(executable).name)
+                             app_version=app_version, build_version=build_version, executable=name,
+                             description=f'{product_name} {DESCRIBED[name]}' if name in DESCRIBED else product_name)
 
 
 def contents(package):
