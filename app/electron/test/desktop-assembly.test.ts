@@ -358,13 +358,13 @@ test('desktop.say: 附上当前窗口 names the window 屏幕识读 would read; 
   s.desktop.start();
   s.desktop.open();
   const send = (attachWindow: boolean) => s.call('/cmd', 'desktop.say', [{ text: '这是什么', attachWindow }]);
-  assert.deepEqual(await send(true), { ok: true });
+  assert.deepEqual(await send(true), { ok: true, line: 'l1' });
   assert.deepEqual(said, [{ text: '这是什么', source: 'text', look: true,
     look_window: { window_id: 640, pid: 702, app: 'TextEdit', bundle_id: 'com.apple.TextEdit', title: 'notes.txt' } }]);
   target = { why: 'blacklisted' };
   assert.deepEqual(await send(true), { ok: false, reason: 'rejected', detail: '前台窗口位于排除名单内' });
   assert.equal(said.length, 1);
-  assert.deepEqual(await send(false), { ok: true });
+  assert.deepEqual(await send(false), { ok: true, line: 'l1' });
   assert.deepEqual(said[1], { text: '这是什么', source: 'text' });
   s.done();
 });

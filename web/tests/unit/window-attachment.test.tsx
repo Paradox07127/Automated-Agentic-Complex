@@ -53,7 +53,7 @@ describe('a line that returns after its box closed', () => {
   it('reaches the log when it went out, and leaves the next box empty', async () => {
     const { land, sent, rerender } = await reopened('发出的');
     await land({ ok: true });
-    expect(sent).toHaveBeenCalledWith('发出的', expect.any(Number));
+    expect(sent.mock.calls[0]?.[0]).toBe('发出的');
     rerender(box(3));
     expect(input().value).toBe('');
   });

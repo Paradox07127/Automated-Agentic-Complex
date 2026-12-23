@@ -53,8 +53,7 @@ export function useStackActions(ui: { toast: (t: { text: string; danger: boolean
       case 'snooze':
         return void Promise.all(a.commitments.map((id) => snoozeReminder(id, a.minutes))).then(
           (due) => {
-            // The reminder is settled in agentd.
-            act({ type: 'collapse', id: a.id });
+            // agentd drops the card of a snoozed reminder itself.
             ui.toast({ text: t('surfaces:stack.toast.snoozedMinutes', { count: a.minutes, time: formatClock(Math.max(...due) * 1000) }), danger: false });
           },
           (e: unknown) => ui.toast({ text: t('surfaces:stack.toast.snoozeFailed', { reason: failureText(e instanceof AgentdCallError ? e : { status: 0 }).text }), danger: true }),

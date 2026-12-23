@@ -31,11 +31,11 @@ import { keepShownThought, shownThoughts } from './bubble/shownThoughts';
 import { Speech } from './bubble/Speech';
 import { isLong, TalkFloat, useHead } from './bubble/TalkFloat';
 import { Thought } from './bubble/Thought';
-import { why } from './bubble/why';
+import { sayOrWhy, why } from './bubble/why';
 import { useBubbleCards } from './bubble/useBubbleCards';
 import { CARD_W, useCardWidth } from './bubble/useCardWidth';
 import { useCollapse } from './bubble/useCollapse';
-import { saidBar, useQuickInput } from './bubble/useQuickInput';
+import { saidBar, useQuickInput, type SentLine } from './bubble/useQuickInput';
 import { useHold, useSpeech } from './bubble/useSpeech';
 import { rowId, useTalkLog, type Heard, type TalkRow } from './bubble/useTalkLog';
 import { asksFeedback, ERROR_MS, failOf, isLive, lingerMs, type Bar } from './comm/commReducer';
@@ -246,6 +246,26 @@ export function BubbleRoot() {
       if (speaking) void bridge.avatar.stopSpeech().catch(stopFailed);
     };
   };
+  const sent = (text: string, since: number, line?: SentLine) => {
+    input.said(text, since, line);
+    talk.said(text, since);
+  };
+  // Failed lines whose 重试 is going or went: each is sent again once, and once more only if that did not go out.
+  const [retried, setRetried] = useState<ReadonlySet<string>>(() => new Set());
+  /** 重试 on her failed answer to a 快速输入 line still in the log: the same request again. */
+  const retryOf = (b: Bar) => {
+    const request = input.log.flatMap((e) => (e.kind === 'you' && e.sent?.line === b.id ? [e.sent.request] : []))[0];
+    if (b.phase !== 'error' || !request || retried.has(b.id)) return undefined;
+    return () => {
+      const since = Date.now();
+      setRetried((s) => new Set([...s, b.id]));
+      void sayOrWhy(request, (line) => sent(request.text, since, { line, request })).then((failed) => {
+        if (failed == null) return;
+        setRetried((s) => new Set([...s].filter((id) => id !== b.id)));
+        setDecideNote({ text: failed, danger: true });
+      });
+    };
+  };
   const feedback = (id: string, value: Vote | 'dismissed') => post('/feedback', { line_id: id, value });
   const voteOn = (id: string): ActsProps['vote'] => ({
     sent: voted?.id === id ? voted.value : null,
@@ -286,8 +306,9 @@ export function BubbleRoot() {
   const broken = cards.loading?.phase === 'failed' ? cards.loading : null;
   // Stack cards put away here: their stack drops them from the next push, a demo never.
   const [putAway, setPutAway] = useState<ReadonlySet<string>>(() => new Set());
+  const hideCard = (id: string) => setPutAway((s) => new Set([...s, `card:${id}`]));
   const putCard = (id: string) => {
-    setPutAway((s) => new Set([...s, `card:${id}`]));
+    hideCard(id);
     if (!demo.cards) void collapseCard(id).catch(logError);
   };
 
@@ -406,7 +427,8 @@ export function BubbleRoot() {
       return {
         text: unmasked(due.title),
         strip: { tone: 'remind', icon: 'ui_main_menu_notice_btn', word: t('bubble.kind.remind'), sub: due.body, time: formatAgo(Date.now() - due.at) },
-        one: due.repeats && link(t('bubble.snooze15'), () => act({ type: 'snooze', id: due.id, commitments: ids, minutes: 15 })),
+        // A missed reminder's card names no commitment to put off.
+        one: ids.length > 0 && link(t('bubble.snooze15'), () => act({ type: 'snooze', id: due.id, commitments: ids, minutes: 15 })),
         // It has no time of its own: it stays until 关闭, the only sign the user saw it (agentd's seen settles a one-off, and
         // its card leaves the stack). A failed complete keeps the card up, so 关闭 can be pressed again.
         onClose: () => void Promise.all(revisions.map(([id, revision]) => post(`/commitments/${seg(id)}/seen`, { revision }).catch(logError)))
@@ -414,7 +436,8 @@ export function BubbleRoot() {
           .then(
             () => {
               setActionError(null);
-              putCard(due.id);
+              // agentd drops the card of the commitments it settled itself.
+              (ids.length > 0 ? hideCard : putCard)(due.id);
             },
             (e: unknown) => setActionError(t('stack.toast.completeFailed', { reason: why(e) })),
           ),
@@ -438,6 +461,7 @@ export function BubbleRoot() {
       return { main: <VoiceHintStackCard card={hint} act={act} />, text: hint.title, strip: { tone: 'warn', icon: hint.phase === 'mic_denied' ? 'mic' : 'voice', word: t('plugins:voice') } };
     if (lineShown && bar.phase === 'error') {
       const { reason, next } = failOf(bar);
+      const retry = retryOf(bar);
       return {
         // In the float it says why in the error colour, without the kind row.
         kind: floated ? 'speech' : 'error',
@@ -446,6 +470,7 @@ export function BubbleRoot() {
         one: (
           <span className={bubble.acts}>
             {next && <Btn variant="ghost" size="sm" onClick={() => go(next.to)}>{next.label}</Btn>}
+            {retry && <Btn variant="ghost" size="sm" onClick={retry}>{t('common:actions.retry')}</Btn>}
             <Btn variant="text" size="sm" onClick={() => openChat(bar.id)}>{t('common:actions.viewDetails')}</Btn>
           </span>
         ),
@@ -501,7 +526,7 @@ export function BubbleRoot() {
   const main = line && side ? (
     <div className={bubble.main}>
       {say?.main}
-      <Speech bar={side} onOpen={() => input.expand(side)} go={go} />
+      <Speech bar={side} onOpen={() => input.expand(side)} go={go} retry={retryOf(side)} />
     </div>
   ) : say?.main;
   // The float stays longer for each line above the newest.
@@ -611,6 +636,7 @@ export function BubbleRoot() {
           </>
         }
         go={go}
+        retryOf={retryOf}
         onStop={stopComm}
         onClose={closeComm}
       >
@@ -619,10 +645,7 @@ export function BubbleRoot() {
           closeComm();
           talk.clear();
           input.end();
-        }} onSent={(said, since) => {
-          input.said(said, since);
-          talk.said(said, since);
-        }} />
+        }} onSent={sent} />
       </CommWindow>
     );
   } else if (cards.drop) {
@@ -745,6 +768,7 @@ export function BubbleRoot() {
             name={state?.character?.name ?? ''}
             onOpen={input.expand}
             go={go}
+            retryOf={retryOf}
             acts={acts}
             close={close}
             timer={line ? timer : null}

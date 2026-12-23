@@ -25,6 +25,8 @@ interface CommWindowProps {
   /** A line from outside the talk (a decision that did not go out); unlike `error`, it does not open the window. */
   note: ReactNode;
   go: (to: NavTarget) => void;
+  /** 重试 of a failed line of hers; undefined hides it. */
+  retryOf: (bar: Bar) => (() => void) | undefined;
   /** 停止, while her line in the log is still coming; null hides it. */
   onStop: (() => void) | null;
   onClose: () => void;
@@ -33,11 +35,11 @@ interface CommWindowProps {
 }
 
 /** One line of hers: whole, with the squares while she thinks or streams, and why and the next step when it failed. */
-function Her({ bar, go }: { bar: Bar; go: (to: NavTarget) => void }) {
+function Her({ bar, go, retry }: { bar: Bar; go: (to: NavTarget) => void; retry: (() => void) | undefined }) {
   return (
     <div className={`${bubble.say} ${styles.her}`} data-phase={bar.phase}>
       <LineText bar={bar} />
-      <LineEnd bar={bar} go={go} />
+      <LineEnd bar={bar} go={go} retry={retry} />
     </div>
   );
 }
@@ -46,7 +48,7 @@ function Her({ bar, go }: { bar: Bar; go: (to: NavTarget) => void }) {
  * 通讯窗, a comm float over the scene: her lines and the user's, the input row under the white line; ✕ on the top right corner. Before anything is said it is the input capsule alone. The log keeps to its newest words unless scrolled up,
  * and its top fades once scrolled. It takes the talk float's place when the talk turns into a dialog.
  */
-export function CommWindow({ name, log, error, note, go, onStop, onClose, children }: CommWindowProps) {
+export function CommWindow({ name, log, error, note, go, retryOf, onStop, onClose, children }: CommWindowProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const head = useHead();
   const msgs = usePinned<HTMLDivElement>(log);
@@ -115,7 +117,7 @@ export function CommWindow({ name, log, error, note, go, onStop, onClose, childr
                 </p>
               )}
               <TalkLine who="her" first={firstOf(who, i)} head={head} name={name} of={e.of} live>
-                <Her bar={e.bar} go={go} />
+                <Her bar={e.bar} go={go} retry={retryOf(e.bar)} />
               </TalkLine>
             </Fragment>
           ),

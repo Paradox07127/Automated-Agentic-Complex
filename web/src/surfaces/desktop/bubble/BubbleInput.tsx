@@ -4,7 +4,7 @@ import type { DesktopState } from '../../../bridge';
 import { inputPreset } from '../cmd/input/demo';
 import { QuickInput } from '../cmd/input/QuickInput';
 import type { Attachment } from '../cmd/input/selection';
-import type { OpenInput } from './useQuickInput';
+import type { OpenInput, SentLine } from './useQuickInput';
 import { pageQuery } from '../../../ui/pageQuery';
 import { offReason } from '../../../shell/switches';
 import styles from './Bubble.module.css';
@@ -21,7 +21,7 @@ interface BubbleInputProps {
   /** 结束 beside the 通讯窗's input. */
   onEnd: () => void;
   /** A line went out at `since`: the box starts afresh for the next one. */
-  onSent: (text: string, since: number) => void;
+  onSent: (text: string, since: number, line?: SentLine) => void;
   /** Why a drop was not taken, to show for a moment. */
   onNote: (text: string) => void;
 }
@@ -64,8 +64,8 @@ export function BubbleInput({ open, inComm, state, attachment, onDrop, onClose, 
         onDrop={onDrop}
         onClose={onClose}
         onEnd={onEnd}
-        onSent={(text, since) => {
-          onSent(text, since);
+        onSent={(text, since, line) => {
+          onSent(text, since, line);
           setSent({ n: open.n, count: rounds + 1 });
         }}
       />

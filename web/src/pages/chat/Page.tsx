@@ -407,7 +407,7 @@ export function ChatPage() {
           e.preventDefault();
           setDropped({ files: [...e.dataTransfer.files], topic: slot });
         }}>{motion.node}
-        {current && !empty && state == null && <SnsHead title={current.title} meta={t('head.meta', { name: roleName, count: current.turn_count })} menu={<MoreMenu label={t('topics.manage', { title: current.title })} items={[...(stopsRun || stopsSpeech ? [{ kind: 'item', label: t('common:actions.stop'), onSelect: onStop } as const, { kind: 'sep' } as const] : []), ...manageItems(current)]} />} />}
+        {current && !empty && state == null && <SnsHead title={current.title} meta={t('head.meta', { name: roleName, count: current.turn_count })} menu={<MoreMenu label={t('topics.manage', { title: current.title })} items={manageItems(current)} />} />}
         {convs.data && state !== 'empty' && <ChatReadBanner errors={[convs.error, turns.query.error, tasksQ.error]} disconnected={convs.data.offline} agentd={agentdDown} readAt={convs.dataUpdatedAt} onRetry={reloadAll} />}
         {fresh && replies.length === 0 ? (
           <ChatEmpty still={still}>
@@ -441,6 +441,7 @@ export function ChatPage() {
               onDiscardFailed={() => failed && dropFailed(failed.id)}
               onRestore={() => current && void actions.restore(current)}
               onRecheck={() => void actions.recheck()}
+              onStop={stopsRun || stopsSpeech ? onStop : null}
               draft={draft}
               onDraftUsed={() => setDraft(null)}
               dropped={dropped}

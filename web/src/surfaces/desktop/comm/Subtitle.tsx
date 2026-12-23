@@ -16,6 +16,8 @@ interface SubtitleProps {
   /** 展开全文: the line whole in the 通讯窗. */
   onOpen: (bar: Bar) => void;
   go: (to: NavTarget) => void;
+  /** 重试 of a failed line of hers; undefined hides it. */
+  retryOf: (bar: Bar) => (() => void) | undefined;
   /** 回复 · 停止 · the votes, on hover under the band. */
   acts: ReactNode;
   /** ✕, on the band's right end, on hover. */
@@ -32,7 +34,7 @@ interface SubtitleProps {
  * so it reads on a light or a dark desktop. The hover row, ✕ and the time line under the words are the bubble's. It stays
  * where native puts it.
  */
-export function Subtitle({ bar, side, prev, name, onOpen, go, acts, close, timer, speaking, hovered }: SubtitleProps) {
+export function Subtitle({ bar, side, prev, name, onOpen, go, retryOf, acts, close, timer, speaking, hovered }: SubtitleProps) {
   const [focused, setFocused] = useState(false);
   const open = hovered || focused;
   return (
@@ -52,7 +54,7 @@ export function Subtitle({ bar, side, prev, name, onOpen, go, acts, close, timer
           (b) =>
             b && (
               <div key={b.id} data-subtitle="">
-                <Speech bar={b} onOpen={() => onOpen(b)} go={go} />
+                <Speech bar={b} onOpen={() => onOpen(b)} go={go} retry={retryOf(b)} />
               </div>
             ),
         )}

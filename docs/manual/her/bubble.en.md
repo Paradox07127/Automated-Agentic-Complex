@@ -25,13 +25,13 @@ Move the mouse over a bubble to show its buttons:
 
 Sometimes her thought comes with a suggestion below it. Clicking it is the same as sending her that line.
 
-When an answer fails, the bubble shows **Error**, the reason and a button for the next step. Click **View Details** to read the full explanation on the Chat page.
+When an answer fails, the bubble shows **Error**, the reason and a button for the next step. For a line you sent from Quick Input, click **Retry** to send it again. Click **View Details** to read the full explanation on the Chat page.
 
 ## Notices and cards
 
 | What appears | What you can do |
 | --- | --- |
-| Reminder | Click ✕ and the reminder counts as done |
+| Reminder | Click ✕ and the reminder counts as done. Click **Snooze 15 Min** to be reminded again later |
 | Completed | A task you gave to Claude Code or Codex is finished. Click **Open** to see the result. When she finished something in the background herself, she tells you, and the result is on the [Tasks](app:tasks/done) page |
 | Error | Click **View Details** to see which task it was and why |
 | Cost | Appears when you get close to the daily limit. Click **Adjust Limit** |

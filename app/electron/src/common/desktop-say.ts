@@ -12,7 +12,7 @@ interface SayRequest {
   readUrl?: string;
 }
 
-type SayResult = { ok: true } | { ok: false; reason: 'agentd' } | { ok: false; reason: 'rejected'; detail: string } | { ok: false; reason: 'kernel' | 'rejected'; status: number; code?: string };
+type SayResult = { ok: true; line?: string } | { ok: false; reason: 'agentd' } | { ok: false; reason: 'rejected'; detail: string } | { ok: false; reason: 'kernel' | 'rejected'; status: number; code?: string };
 
 const SURFACES = new Set(['quick_input', 'bubble_reply', 'thought_offer']);
 const ARGS = '{text, attachWindow, noMemory?, scopeId?, surface?, quote?, replyTo?, lookWindow?, readUrl?}';
@@ -95,9 +95,8 @@ export async function say(r: SayRequest, request: AgentdApi['text'], log: (line:
   marks?.acceptedBody(status, body, submitted);
   log(`QUICKINPUT web say chars=${[...r.text].length} attach=${r.attachWindow} no_memory=${r.noMemory} status=${status}`);
   if (status === 0) return { ok: false, reason: 'agentd' };
-  if ((status === 202 && typeof body?.line_id === 'string') || ((status === 200 || status === 202) && typeof body?.command === 'string')) {
-    return { ok: true };
-  }
+  if (status === 202 && typeof body?.line_id === 'string') return { ok: true, line: body.line_id };
+  if ((status === 200 || status === 202) && typeof body?.command === 'string') return { ok: true };
   // agentd names the chat kernel (`runtime`) only when that kernel is not ready.
   const reason = typeof body?.runtime === 'string' ? 'kernel' : 'rejected';
   return { ok: false, reason, status, ...(typeof body?.error === 'string' && { code: body.error }) };

@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 const composer = (over: Partial<ComposerProps> = {}) => (
-  <Composer topicId="voice" history={false} busy={false} kernel={null} failed={null} sending={false} onSend={async () => 'sent'} onResend={() => {}} onDiscardFailed={() => {}} onRecheck={() => {}} {...over} />
+  <Composer topicId="voice" history={false} busy={false} kernel={null} failed={null} sending={false} onSend={async () => 'sent'} onResend={() => {}} onDiscardFailed={() => {}} onRecheck={() => {}} onStop={null} {...over} />
 );
 const box = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: '消息' });
 const type = (text: string) => fireEvent.change(box(), { target: { value: text } });

@@ -25,17 +25,18 @@ export function LineText({ bar }: { bar: Bar }) {
   );
 }
 
-/** What follows her line: why it failed and its next step through `go`, or that it was cut off. */
-export function LineEnd({ bar, go }: { bar: Bar; go?: (to: NavTarget) => void }) {
+/** What follows her line: why it failed, its next step through `go` and 重试, or that it was cut off. */
+export function LineEnd({ bar, go, retry }: { bar: Bar; go?: (to: NavTarget) => void; retry?: (() => void) | undefined }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const fail = bar.phase === 'error' ? failOf(bar) : null;
   const next = fail?.next;
   return (
     <>
       {fail && <p className={styles.err}>{fail.reason}</p>}
-      {next && go && (
+      {((next && go) || retry) && (
         <span className={styles.acts}>
-          <Btn variant="ghost" size="sm" onClick={() => go(next.to)}>{next.label}</Btn>
+          {next && go && <Btn variant="ghost" size="sm" onClick={() => go(next.to)}>{next.label}</Btn>}
+          {retry && <Btn variant="ghost" size="sm" onClick={retry}>{t('common:actions.retry')}</Btn>}
         </span>
       )}
       {bar.phase === 'interrupted' && <p className={styles.note}>{t('bubble.interrupted')}</p>}
@@ -46,9 +47,9 @@ export function LineEnd({ bar, go }: { bar: Bar; go?: (to: NavTarget) => void })
 /**
  * Her line as radio chatter, five lines at most. Streaming, the view follows the
  * newest words; once finished it stays at the end, scrolls, and opens whole in the 通讯窗.
- * An error says why, with its next step through `go`.
+ * An error says why, with its next step through `go` and 重试.
  */
-export function Speech({ bar, onOpen, go }: { bar: Bar; onOpen: () => void; go?: (to: NavTarget) => void }) {
+export function Speech({ bar, onOpen, go, retry }: { bar: Bar; onOpen: () => void; go?: (to: NavTarget) => void; retry?: (() => void) | undefined }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const body = useRef<HTMLDivElement>(null);
   const [clamped, setClamped] = useState(false);
@@ -78,7 +79,7 @@ export function Speech({ bar, onOpen, go }: { bar: Bar; onOpen: () => void; go?:
       >
         <LineText bar={bar} />
       </div>
-      <LineEnd bar={bar} go={go} />
+      <LineEnd bar={bar} go={go} retry={retry} />
       {clamped && !live && (
         <button type="button" className={styles.more} data-region="" onClick={onOpen}>
           {t('bubble.expand')}

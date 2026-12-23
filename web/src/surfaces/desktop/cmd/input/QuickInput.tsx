@@ -10,6 +10,7 @@ import { pluginActions, usePluginTableRead, type PluginAction } from '../../../.
 import { usePlugins } from '../../../../shell/plugins';
 import { useNoMicrophone } from '../../../../pages/settings/perms';
 import { FeatureIcon, PalList, PalRow } from '../../../../ui/game';
+import type { SentLine } from '../../bubble/useQuickInput';
 import { usePresence } from '../../hooks/usePresence';
 import { reasonOrOff, reasonText } from '../../reason';
 import { fakeDemo, readPresence } from '../../tags/presence';
@@ -102,7 +103,7 @@ export interface QuickInputProps {
   /** 结束 in the 通讯窗's input row. */
   onEnd?: () => void;
   /** A sent line goes here at once, with when it went out. */
-  onSent: (text: string, since: number) => void;
+  onSent: (text: string, since: number, line?: SentLine) => void;
 }
 
 /** 快速输入 through `desktop.say`: a sent line goes to `onSent`; a failed one stays with its reason and a fix. Without
@@ -221,10 +222,11 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
       const retyped = draft !== sentDraft;
       if (!retyped) draft = '';
       if (era !== ends) return;
-      if (retyped || !mounted.current) return onSent(r.text, since);
+      const line = res.line ? { line: res.line, request: r } : undefined;
+      if (retyped || !mounted.current) return onSent(r.text, since, line);
       setError(null);
       onDrop?.();
-      onSent(r.text, since);
+      onSent(r.text, since, line);
     } else if (!mounted.current && draft === sentDraft) {
       failedSend = { draft: sentDraft, res };
       showFailure?.(failedSend);

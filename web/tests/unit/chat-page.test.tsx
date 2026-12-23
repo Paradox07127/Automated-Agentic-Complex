@@ -56,12 +56,9 @@ it('a role approval is answered in the chat only by the user, also with 派发�
   await waitFor(() => expect(within(thread).queryByRole('article', { name: /忘记记忆/ })).toBeNull());
 });
 
-describe('停止 in the topic menu', () => {
+describe('停止 beside the input', () => {
   const CANCEL = `/conversations/${C1}/cancel`;
-  const stop = async () => {
-    fireEvent.click(await screen.findByRole('button', { name: /^管理「/ }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: '停止' }));
-  };
+  const stop = async () => void fireEvent.click(await screen.findByRole('button', { name: '停止' }));
   const idle: MockRoute = { method: 'GET', path: '/conversations', handler: () => ({ status: 200, body: { conversations: WIRE_CONVERSATIONS, busy: false } }) };
   const confirm = () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '停止任务' }));
   /** The topic's only run is a background one, of a task with or without a job. */

@@ -100,7 +100,7 @@ Quick Input takes at most 2000 characters at a time. The Chat page takes at most
 - Right-click a message to copy it, or quote it to ask a follow-up. For a reply that used memories, you can also see which ones.
 - If you ask something while she is busy with a task, the answer is marked “Side”. She only answers. She does not change files, and the task goes on as before.
 - When you click a web address in a reply, you see the full address first. It opens in your browser only after you confirm.
-- To stop a reply that is still being written, click “⋯” to the right of the title and choose “Stop”. You can also type or say “stop”.
+- To stop a reply that is still being written, click “Stop” to the right of the input box. You can also type or say “stop”.
 - “＋” adds files and images. Turn on [Features › Tasks & Schedules](app:features) first; it is off by default. Each image can be at most 5 MiB.
 - “Include Read My Screen” under “＋” also sends her the window behind the main window. [Read My Screen](app:features/plugins.screen_reading) must be on. When the window has no text to read, [Attach Screenshots](app:features/shot) must be on as well. When the window cannot be read, the message is not sent, and the reason appears next to the input box.
 

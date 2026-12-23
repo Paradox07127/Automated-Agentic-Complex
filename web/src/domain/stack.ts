@@ -65,8 +65,6 @@ export type StackCard =
       commitment_id?: string;
       /** `reminder` due card: every commitment it stands for. */
       commitment_revisions?: Record<string, number>;
-      /** `reminder` due card: one of them comes again by itself, daily or on weekdays. */
-      repeats?: boolean;
     });
 
 /** History row: the original card, so a click can bring it back. */

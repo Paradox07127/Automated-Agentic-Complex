@@ -164,8 +164,8 @@ export interface SayReplyTo {
   id: string;
 }
 
-/** A refusal carries agentd's status and error code; `detail` is a sentence the page already has (a bridge refusal). */
-export type SayResult = { ok: true } | { ok: false; reason: 'agentd' | 'kernel' | 'rejected'; status?: number; code?: string; detail?: string };
+/** `line`: the id of her answer; a command has none. A refusal carries agentd's status and error code; `detail` is a sentence the page already has (a bridge refusal). */
+export type SayResult = { ok: true; line?: string } | { ok: false; reason: 'agentd' | 'kernel' | 'rejected'; status?: number; code?: string; detail?: string };
 
 /** The desktop panels' `window` ops besides the stack's; they reject `unavailable` where the shell has no desktop host. */
 export interface DesktopWindowOps {

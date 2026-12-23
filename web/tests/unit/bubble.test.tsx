@@ -111,7 +111,8 @@ describe('a due reminder', () => {
   it('stays until 关闭, which settles every commitment on it', async () => {
     vi.useFakeTimers();
     const h = mount();
-    await h.push.cards(reminder);
+    await h.push.cards();
+    await h.push.event('stack', { cards: [reminder], history: [] });
     await run(600_000);
     expect(said('关台灯')).not.toBeNull();
     expect(h.posted('/commitments/a/seen')).toEqual([]);
@@ -121,11 +122,13 @@ describe('a due reminder', () => {
       expect(h.posted(`/commitments/${id}/complete`)).toHaveLength(1);
     }
     expect(said('关台灯')).toBeNull();
+    // agentd drops the card itself once they are settled, and answers a later collapse with 404.
+    expect(h.posted('/stack/cards/rem-1/collapse')).toEqual([]);
   });
 
   it.each([['关闭', '/commitments/a/complete'], ['15 分钟后再提醒', '/commitments/a/snooze']])('stays and says why when agentd refuses %s', async (key, path) => {
     const h = mount({ [`POST ${path}`]: { status: 503, body: null } });
-    await h.push.cards({ ...reminder, repeats: true });
+    await h.push.cards(reminder);
     await click(key);
     expect(said('关台灯')).not.toBeNull();
     expect(screen.getByText(/^未能/)).toBeTruthy();
@@ -212,6 +215,30 @@ describe('what the user writes', () => {
       fireEvent.keyDown(box(), { key: 'Enter' });
     });
     expect(say.mock.calls.map(([r]) => r.text)).toEqual(['整理成三条']);
+  });
+
+  it('can be sent again, whole, from the bubble when her answer failed', async () => {
+    const h = mount();
+    let n = 0;
+    const say = vi.spyOn(h.bridge.desktop, 'say').mockImplementation(async () => ({ ok: true, line: `u${(n += 1)}` }));
+    const fail = (id: string) => h.push.line(id, '', { final: true, error: 'timeout' });
+    await h.push.command({ kind: 'scope', scopeId: 's1', files: 1 });
+    await h.push.command({ kind: 'open', mode: 'input' });
+    await send('看一下');
+    await h.push.accepted('u1');
+    await fail('u1');
+    await click('重试', comm()!);
+    expect(within(comm()!).queryByRole('button', { name: '重试' })).toBeNull();
+    fireEvent.keyDown(box(), { key: 'Escape' });
+    await h.push.accepted('u2');
+    await fail('u2');
+    await click('重试');
+    expect(say).toHaveBeenCalledTimes(3);
+    for (const [request] of say.mock.calls) expect(request).toMatchObject({ text: '看一下', scopeId: 's1' });
+    // A line sent elsewhere has no words here to send again.
+    await h.push.accepted('v1');
+    await fail('v1');
+    expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
   });
 
   it('is not closed on: the window goes by itself only with nothing typed or recording', async () => {

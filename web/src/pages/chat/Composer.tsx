@@ -70,6 +70,8 @@ export interface ComposerProps {
   onDiscardFailed: () => void;
   onRestore?: () => void;
   onRecheck: () => void;
+  /** 停止, while she answers, works or speaks; null hides it. */
+  onStop: (() => void) | null;
   /** Text for the input of `topic`; used once, then `onDraftUsed`. */
   draft?: { text: string; topic: string | null } | null;
   onDraftUsed?: () => void;
@@ -221,7 +223,7 @@ function MicKey() {
   );
 }
 
-/** Input area: kernel / model notices, send failure with the original text kept, quote, tray, then the input, 按住说话 and ＋; Enter sends. */
+/** Input area: kernel / model notices, send failure with the original text kept, quote, tray, then the input, 停止, 按住说话 and ＋; Enter sends. */
 export function Composer(p: ComposerProps) {
   const { t, i18n } = useTranslation(['chat', 'common', 'plugins']);
   const noAttach = t('composer.noAttach', { reason: offReason('personal_agent') });
@@ -281,12 +283,18 @@ export function Composer(p: ComposerProps) {
     void adopt(p.dropped.files, false);
     p.onDroppedUsed?.();
   }, [p.dropped]);
+  const stop = p.onStop && (
+    <span className={styles.round}>
+      <IconBtn icon="stop" label={t('common:actions.stop')} onClick={p.onStop} />
+    </span>
+  );
   if (p.history) {
     return (
       <div className={styles.root}>
         <div className={styles.hist}>
           <span>{t('composer.archived')}</span>
           <span className={styles.sp} />
+          {stop}
           <Btn size="sm" variant="secondary" onClick={p.onRestore}>
             {t('composer.restore')}
           </Btn>
@@ -465,6 +473,7 @@ export function Composer(p: ComposerProps) {
             void adopt(files, true);
           }}
         />
+        {stop}
         <MicKey />
         <span className={styles.round}>
           <Menu label={t('composer.attach')} icon="g-plus" align="right" items={plus} />
