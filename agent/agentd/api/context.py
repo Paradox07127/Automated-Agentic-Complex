@@ -153,18 +153,20 @@ class ContextInputMixin:
             return self.json(400, {"error": "invalid_events"})
         if len(body["events"]) > EVENTS_MAX:
             return self.json(400, {"error": "too_many_events"})
-        generation = store.typed_generation  # before consent, so a revocation in between drops the values
+        # Before consent, so a revocation or a deletion in between drops the values.
+        generation, floor = store.typed_generation, store.raw_floor
         now, typed = self.server.clock(), self.server.consent.snapshot()[0]["typed_text"]
         kept = [row for row in (_raw_event(event, now) for event in body["events"])
                 if row is not None and not self.server.paused_at(row["ts"])]
         if not typed:
             for row in kept:
                 row["value"] = None
-        stored, _ = store.ingest_events(kept, typed_generation=generation)
+        stored = store.ingest_events(kept, typed_generation=generation)
         agent = self.server.character_agent
         observations = agent and agent.observations
-        if observations and stored: observations.ingest_inputs(store.recent_events(now-RAW_PAST,limit=200))
-        self.json(200, {"stored": stored, "dropped": len(body["events"]) - stored})
+        if observations:
+            observations.ingest_inputs(stored, capture_valid=lambda: (store.typed_generation, store.raw_floor) == (generation, floor))
+        self.json(200, {"stored": len(stored), "dropped": len(body["events"]) - len(stored)})
 
     def _timeline_post(self, body):
         timeline = self.server.timeline

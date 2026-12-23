@@ -257,10 +257,19 @@ class UnfinishedTurnTest(HistoryServerCase):
                           for t in self.request("GET", f"/conversations/{active}/turns")[1]["turns"]],
                          [(line_id, "你好", "你来了，管理员。", "failed")])
 
+    def test_a_fact_replaced_mid_reply_leaves_the_reply_whole(self):
+        self.server.memory = memory = Memory(self.store())
+        fact_id = memory.add("今天测试都过了", "asserted_by_user")
+        self.server.mouth = ScriptedMouth(self.fake, memory=memory, character="aster")
+        line_id = self.hold_reply("今天测试都过了吗")
+        memory.correct(fact_id, "今天测试过了一半")
+        self.finish_reply()
+        self.assertEqual([(t[0], t[2], t[4]) for t in self.turns()], [(line_id, "你来了，管理员。今天测试都过了。", "completed")])
+
     def test_a_line_whose_fact_is_deleted_mid_reply_keeps_no_words(self):
         line_id = self.hold_reply("你好")
         self.assertTrue(wait_for(lambda: [r["reply"] for r in self.rows()] == ["你来了，管理员。"]))
-        self.server._memories_changed({"fact-1"}, deleted=True, said=[line_id])
+        self.server._memories_changed({"fact-1"}, said=[line_id])
         self.assertEqual(self.turns(), [])
         self.finish_reply()
         self.assertEqual(self.turns(), [(line_id, "", "", None, "cancelled")])

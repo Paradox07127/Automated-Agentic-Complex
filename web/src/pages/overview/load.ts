@@ -1,11 +1,11 @@
 import { getBridge, type AgentdConnection } from '../../bridge';
 import { get } from '../../bridge/agentd';
+import type { AgentSnapshotResponse } from '../../bridge/agentd-routes.generated';
 import { appNow } from '../../bridge/clock';
 import { readDiagState } from '../../data/diag';
-import { fromApproval, fromCodingReview, fromDelivery, fromDeliveryReview, fromInteraction, isCodingReview, isReviewableDelivery, secToMs, taskList, type Delivery, type PendingItem, type Task } from '../../domain';
+import { fromApproval, fromDelivery, fromInteraction, reviewsOf, secToMs, taskList, type Delivery, type PendingItem, type Task } from '../../domain';
 import { doingWord } from '../../features/character/labels';
 import type { Reminder } from './briefModel';
-import type { WireAgentSnapshot } from './wire';
 
 export interface OverviewSnapshot {
   /** Clock when `/agent/snapshot` was read; approval countdowns count from it. */
@@ -20,7 +20,7 @@ export interface OverviewSnapshot {
 export interface SnapshotRead {
   now: number;
   connection: AgentdConnection;
-  wire: WireAgentSnapshot;
+  wire: AgentSnapshotResponse;
 }
 
 /** `demo` and `fail` only reach the mock. */
@@ -28,7 +28,7 @@ export async function readSnapshot(demo: string | null, fail: boolean): Promise<
   const connection = await getBridge().agentd.connection();
   const now = appNow();
   const fake = !window.agenticComplex;
-  const wire = await get<WireAgentSnapshot>(`/agent/snapshot${fake ? `?demo=${demo ?? ''}${fail ? '&fail=1' : ''}` : ''}`);
+  const wire = await get<AgentSnapshotResponse>(`/agent/snapshot${fake ? `?demo=${demo ?? ''}${fail ? '&fail=1' : ''}` : ''}`);
   return { now, connection, wire };
 }
 
@@ -51,23 +51,16 @@ export function overviewOf(read: SnapshotRead | undefined): OverviewSnapshot {
   const now = read?.now ?? appNow();
   const s = read?.wire;
   const tasks = taskList(s?.personal_tasks?.tasks ?? [], s?.tasks?.tasks ?? [], [], []);
-  const deliveries = (s?.deliveries?.deliveries ?? []).map(fromDelivery);
   return {
     now,
     connection: read?.connection ?? 'connected',
     pending: [
       ...(s?.interactions?.requests ?? []).map((q) => fromInteraction(q, now)),
       ...(s?.approvals?.approvals ?? []).map((a) => fromApproval(a, now)),
-      ...deliveries.flatMap((d) => {
-        const task = tasks.find((t) => t.id === d.task_id);
-        // The version the task row names, else the newest listed one of its task.
-        const current = task?.delivery ? task.delivery.id === d.id : !deliveries.some((x) => x.task_id === d.task_id && x.version > d.version);
-        return current && isReviewableDelivery(d, task) ? [fromDeliveryReview(d, task)] : [];
-      }),
-      ...tasks.filter(isCodingReview).map(fromCodingReview),
+      ...reviewsOf(tasks),
     ],
     tasks,
-    deliveries,
+    deliveries: (s?.deliveries?.deliveries ?? []).map(fromDelivery),
     reminders: (s?.commitments?.commitments ?? []).flatMap((c) => (c.due_at !== null && c.state === 'armed' ? [{ title: c.text, due_at: secToMs(c.due_at) }] : [])),
   };
 }

@@ -733,6 +733,7 @@
     "saveFailed": "Could not save voice: {{error}}",
     "line": "Preview Line",
     "linePlaceholder": "Type a line to preview",
+    "emotion": "Preview Emotion",
     "preview": "Preview",
     "cached": "Cached",
     "firstAudio": "First audio <b>{{seconds}} s</b>",

@@ -90,7 +90,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 ### `bridge/`
 
-- 作用：通往外壳和 agentd 的唯一入口。`protocol.ts` 是桥的类型和能力位。`agentd.ts` 包装 agentd 请求。`agentd-routes.generated.ts` 是生成的路由表。各区域有带类型的辅助函数。`fake/` 是假桥。
+- 作用：通往外壳和 agentd 的唯一入口。`protocol.ts` 是桥的类型和能力位。`agentd.ts` 包装 agentd 请求。`agentd-routes.generated.ts` 是生成的请求和回复类型。各区域有带类型的辅助函数。`fake/` 是假桥。
 - 入口：`main.tsx` 和 `stack.tsx` 先调 `loadFakeBridge()`。之后各处用 `bridge/index.ts` 的 `getBridge()`：有 `window.agenticComplex` 就用原生桥，否则用假桥。
 - 数据：`protocol/tools/gen_routes.py` 从 `agent/agentd/route_registry.py` 生成路由表，也生成 `protocol/ui-bridge/routes.json`。假桥在 `bridge/fake/agentd.ts` 分发请求，示例端点 `/health` 在 `mock/shared.ts`。页面时钟是 `bridge/clock.ts` 的 `appNow()`。
 - 测试：单测 `agentd-calls`、`bridge-shared-streams`、`platform-text`、`wire-fixtures`；`npm run check:routes`。

@@ -55,7 +55,7 @@ class KnowledgeTests(unittest.TestCase):
         deps = self.service.dependencies()
         self.assertTrue(self.service.valid(deps))
         self.memory.correct(ident, "报告这次只用文字")
-        self.assertTrue(self.service.valid(deps))  # the reader of the old words is stopped by the correction itself
+        self.assertTrue(self.service.valid(deps))
         corrected = self.service.call("knowledge_read", {"source": "memory", "id": ident})
         self.assertEqual(corrected["version"], 2)
         self.assertTrue(self.service.valid())

@@ -175,7 +175,7 @@ class AttentionTest(unittest.TestCase):
                 self.store.ingest(beat(T0 + 9, SAFARI))
                 self.store.ingest_browser({"type": "heartbeat", "ts": T0 + 9, "url_host": "github.com", "title": "PR"})
                 self.store.ingest_browser({"type": "page", "ts": T0 + 9, "url_host": "github.com", "title": "PR", "text": "正文"})
-                self.assertEqual(self.store.ingest_events([raw(T0 + 9), raw(T0 + 11)]), (1, 1))
+                self.assertEqual([e["ts"] for e in self.store.ingest_events([raw(T0 + 9), raw(T0 + 11)])], [T0 + 11])
                 self.assertEqual((self.store.events("window"), self.store.events("browser"), attention_context(self.store)),
                                  ([], [], []))
 

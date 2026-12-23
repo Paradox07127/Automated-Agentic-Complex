@@ -18,8 +18,9 @@ from api.handler import Handler  # noqa: E402
 from api.speech import PREVIEW  # noqa: E402
 from character.binding import Bindings  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from voice.providers.breeze_cpp import BreezeApiEngine, speech_fields  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
-from voice.tuning import EMPTY, EMPTY_BREEZE, VoiceTuning, request_fields  # noqa: E402
+from voice.tuning import BREEZE_INSTRUCTIONS, EMPTY, EMPTY_BREEZE, VoiceTuning, request_fields  # noqa: E402
 import support  # noqa: E402
 from support import serve_in_thread, wait_for  # noqa: E402
 import test_server as helpers  # noqa: E402
@@ -150,6 +151,26 @@ class PreviewTest(RouteCase):
         self.assertEqual(self.request("POST", "/voice/preview", {"character": "aster", "text": "早", "tuning": EMPTY}),
                          (200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": "unsupported:no_reference"}))
         self.assertEqual(self.tts.requests, [])
+
+
+    def test_a_breeze_preview_follows_the_emotion_and_its_strength_and_reads_numbers_as_a_reply_does(self):
+        with mock.patch("voice.voice_provider.References.has_any", return_value=True):
+            self.server.bindings = Bindings(self.state_dir, self.server.characters, lambda: "game", voice_provider="breeze_api")
+            relay = self.server.speech = SpeechRelay("http://127.0.0.1:9/breeze", 1, "voice", "zh",
+                engine=lambda relay: BreezeApiEngine(relay, self.server.voice_tuning, None))
+            asked = []
+            with mock.patch("api.speech.engine_preview", lambda engine, request: asked.append(request) or {}):
+                body = {"character": "aster", "text": "下午 3:20 见", "tuning": EMPTY}
+                for emotion in ("happy", None):
+                    self.assertEqual(self.request("POST", "/voice/preview", {**body, "emotion": emotion})[0], 200)
+                self.assertEqual(self.request("POST", "/voice/preview", {**body, "emotion": "bored"})[0], 400)
+        happy, calm = asked
+        said = [speech_fields({**EMPTY_BREEZE, "emotion_strength": strength}, happy) for strength in (1, 1.5, 3)]
+        self.assertEqual([fields["cfg_scale"] for fields in said], ["1", "1.5", "3"])
+        self.assertEqual({fields["instruction"] for fields in said}, {BREEZE_INSTRUCTIONS["zh"]["happy"]})
+        self.assertEqual(speech_fields(EMPTY_BREEZE, calm)["instruction"], "")
+        self.assertEqual(happy.text, relay._request("下午 3:20 见").text)
+        self.assertNotIn("3:20", happy.text)
 
 
 class ReferenceTest(RouteCase):

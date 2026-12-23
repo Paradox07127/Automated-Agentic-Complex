@@ -221,7 +221,6 @@ class ObservationTests(unittest.TestCase):
             event=normalize_codex({**body,'hook_event_name':kind})
             self.assertIsNone(self.o.ingest_hook(event,body,origin='human',typed_generation=attention.typed_generation))
             self.server.record_agent_event(event,body)
-        self.o.ingest_inputs(attention.recent_events(time.time()-600))
         self.assertEqual(self.db.execute('SELECT count(*) FROM observation_frames').fetchone()[0],0)
 
     def test_revoking_agent_sessions_deletes_live_frames_and_derived_summaries(self):

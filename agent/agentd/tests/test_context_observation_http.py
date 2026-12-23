@@ -18,6 +18,7 @@ from personal.episodes import Episodes
 from personal.history import History
 from personal.memory import Memory
 from infra.store import open_store
+from sessions.events import normalize_claude
 from sessions.tasks import TaskLedger
 import test_server
 from test_character_agent_runtime import FakeSession
@@ -84,6 +85,19 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
                                        'observation_input_identity':['f-older','f-shared-older'],
                                        'observation_aliases':['f-shared-older']})
                 self.assertEqual(self.db.execute("SELECT image FROM observation_content WHERE hash='shared'").fetchone()[0],b'\x89PNG')
+
+    def test_each_typed_event_and_each_hook_is_one_frame(self):
+        self.server.share_agent_sessions=True;self.server.sync_privacy()
+        typed=lambda text:{'ts':time.time(),'kind':'value','app':'Code','bundle_id':'x.Code','doc':'/w/a.py','role':'AXTextArea',
+                           'value':text}  # noqa: E731
+        post=lambda *texts:self.request('POST','/context/events',{'events':[typed(t) for t in texts]},token=test_server.UI)  # noqa: E731
+        post('first','second')
+        event=normalize_claude({'hook_event_name':'UserPromptSubmit','session_id':'s','cwd':'/w','prompt':'fix the build'})
+        self.server.record_agent_event(event,{'session_id':'s','prompt':'fix the build'})
+        self.assertEqual(post('third'),(200,{'stored':1,'dropped':0}))
+        self.assertEqual([row[0] for row in self.db.execute('SELECT c.text FROM observation_frames f'
+                          ' JOIN observation_content c ON c.hash=f.content_hash ORDER BY f.rowid')],
+                         ['first','second','{"prompt": "fix the build"}','third'])
 
     def observed(self):
         """An hour-old and a minute-old frame, analysis and episode, each episode with its index row and a completed

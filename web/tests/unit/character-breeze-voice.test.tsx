@@ -313,5 +313,12 @@ describe('VoicePane mounting BreezeVoice', () => {
     await click(tab('语音记录'));
     await click(line());
     await waitFor(() => expect(previews()).toBe(2));
+    // Each preview is asked for with the emotion beside the line; 平静 sends none.
+    await click(screen.getByRole('button', { name: /试听情绪/ }));
+    await click(screen.getByRole('option', { name: '开心' }));
+    await click(line()); // stops the line that plays
+    await click(line());
+    await waitFor(() => expect(previews()).toBe(3));
+    expect(calls.filter(([, p]) => p === '/voice/preview').map(([, , b]) => (b as { emotion?: string }).emotion)).toEqual([undefined, undefined, 'happy']);
   });
 });

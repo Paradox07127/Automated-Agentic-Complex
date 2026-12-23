@@ -34,11 +34,6 @@ class MemorySyncMixin:
                 self.memory.touch(fact_id for fact_id, _ in used)
                 self.memory.record_uses(used, trace["turn_id"], "injected")
 
-    def _facts_changed(self, line_id):
-        turn = self._turn_facts if self._turn_facts and self._turn_facts["line_id"] == line_id else None
-        return turn is not None and self.memory is not None \
-            and any(self.memory.text(fact_id) != text for fact_id, text in turn["texts"].items())
-
     def _forget_derived(self, episode_ids, wait=True, *, reason="memory_changed"):
         """episode_ids None: from any. wait False: the turns go on a thread, for a caller that may hold _mouth_lock."""
         if self.memory is None:
@@ -52,25 +47,20 @@ class MemorySyncMixin:
         if facts:
             checkpoint(self.memory)
             if wait:
-                self._memories_changed(facts, deleted=True, reason=reason)
+                self._memories_changed(facts, reason=reason)
             else:
-                threading.Thread(target=self._memories_changed, args=(facts, True), kwargs={"reason": reason}, daemon=True).start()
+                threading.Thread(target=self._memories_changed, args=(facts,), kwargs={"reason": reason}, daemon=True).start()
         return facts
 
-    def _memories_changed(self, fact_ids, deleted=False, said=None, *, reason="memory_changed"):
-        """deleted: the rows' words go too. said: the line_ids whose reply said one, None to read them from memory."""
+    def _memories_changed(self, fact_ids, said=None, *, reason="memory_changed"):
+        """The facts are deleted. said: the line_ids whose reply said one, None to read them from memory."""
         fact_ids = set(fact_ids)
         revoked = self.memory.revoked_with(fact_ids) if self.memory is not None else set()
-        extra = revoked - fact_ids
-        if extra:
-            for fact_id in extra:
-                self.feed.publish('memory', {'action': 'deleted', 'fact_id': fact_id})
-            if deleted:
-                fact_ids |= extra
-                if said is not None:
-                    said = list(said) + [line for fact_id in extra for line in self.memory.lines(fact_id)]
-            else:
-                self._memories_changed(extra, deleted=True, reason=reason)
+        for fact_id in revoked - fact_ids:
+            self.feed.publish('memory', {'action': 'deleted', 'fact_id': fact_id})
+            if said is not None:
+                said = said + self.memory.lines(fact_id)
+        fact_ids |= revoked
         if self.character_agent is not None:
             self.character_agent.cancel(reason, fact_ids=fact_ids)
         turn = self._turn_facts
@@ -92,13 +82,13 @@ class MemorySyncMixin:
             for line_id in line_ids:
                 with self._write_lock:  # before the retract: a receipt after it keeps nothing of the line
                     self._cut_lines.pop(line_id, None)
-                    remember(self._erased, line_id, deleted or self._erased.get(line_id, False), LINE_ENTRIES)
+                    remember(self._erased, line_id, True, LINE_ENTRIES)
                 if history is not None:
                     try:
-                        history.retract(line_id, blank=deleted)
+                        history.retract(line_id, blank=True)
                     except sqlite3.Error:  # the other lines still go; their rows and the window must not wait on it
                         LOG.exception("history_retract_failed")
-            if deleted and self.trace is not None:
+            if self.trace is not None:
                 try:
                     self.trace.forget(line_ids)
                 except sqlite3.Error:

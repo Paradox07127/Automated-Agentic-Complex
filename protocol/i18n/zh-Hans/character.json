@@ -706,6 +706,7 @@
     "saveFailed": "保存声线失败：{{error}}",
     "line": "试听台词",
     "linePlaceholder": "输入一句台词试听",
+    "emotion": "试听情绪",
     "preview": "试听",
     "cached": "已缓存",
     "firstAudio": "首音 <b>{{seconds}} s</b>",

@@ -323,24 +323,23 @@ class AttentionStore:
             self.db.commit()
 
     def ingest_events(self, events, typed_generation=None, agent_generation=None):
+        """The rows it kept, each with its events_raw id and its value as stored."""
         with self.lock:
             self._prune()
             stale = typed_generation is not None and typed_generation != self.typed_generation
             revoked = agent_generation is not None and agent_generation != self.agent_generation
-            kept = [event for event in events if event["ts"] > self.raw_floor and not self._raw_hidden(event)
+            kept = [{**event, "value": None if self._secure or stale else event.get("value")}
+                    for event in events if event["ts"] > self.raw_floor and not self._raw_hidden(event)
                     and not (revoked and event["kind"] in AGENT_KINDS)]
             self._trim()
-            rows = [tuple(self._input_near(event["ts"]) if column == "input_near"
-                          else None if column == "value" and (self._secure or stale) else event.get(column)
-                          for column in RAW_COLUMNS)
-                    for event in kept]
-            if rows:
-                self.db.executemany(f"INSERT INTO events_raw ({', '.join(RAW_COLUMNS)})"
-                                    f" VALUES ({', '.join('?' * len(RAW_COLUMNS))})", rows)
-                if any(row[-1] is None for row in rows):
-                    self._has_pending_raw_near = True
-                self.db.commit()
-        return len(kept), len(events) - len(kept)
+            for event in kept:
+                near = self._input_near(event["ts"])
+                self._has_pending_raw_near |= near is None
+                event["id"] = self.db.execute(
+                    f"INSERT INTO events_raw ({', '.join(RAW_COLUMNS)}) VALUES ({', '.join('?' * len(RAW_COLUMNS))})",
+                    [near if column == "input_near" else event.get(column) for column in RAW_COLUMNS]).lastrowid
+            self.db.commit()
+        return kept
 
     def recent_events(self, since, kinds=None, limit=500):
         sql = f"SELECT id, {', '.join(RAW_COLUMNS)} FROM events_raw WHERE ts >= ?"

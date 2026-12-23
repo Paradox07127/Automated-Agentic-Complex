@@ -144,7 +144,7 @@ class MemoryMixin:
                 return self.json(409, {'error':'cascade_changed', 'fact_ids':error.fact_ids})
             except KeyError:
                 return self.json(404, {"error": "unknown_fact"})
-            self.server._memories_changed([fact_match.group(1)], deleted=True)
+            self.server._memories_changed([fact_match.group(1)])
             checkpoint(memory)
             return self.json(200, {"deleted": True})
         scope, owner = query.get("scope", [None])[0], query.get("owner", [None])[0]
@@ -162,7 +162,7 @@ class MemoryMixin:
         if scope != "history":
             cleared, said = memory.references(scope, owner)
             facts = memory.clear(scope, owner)
-            self.server._memories_changed(cleared, deleted=True, said=list(said))
+            self.server._memories_changed(cleared, said=list(said))
         if scope != "facts":
             self.server.clear_history()
         checkpoint(memory)
@@ -258,7 +258,7 @@ class MemoryMixin:
                     if memory.clear(owner=owner, recorded=recorded) is not None:
                         break
                 if record.get("facts"):
-                    self.server._memories_changed(record["facts"], deleted=True, said=record["lines"])
+                    self.server._memories_changed(record["facts"], said=record["lines"])
                 checkpoint(memory)
                 record = {"state_dir": state_dir, "intent": record["intent"], "stage": "state"}
                 write_json(path, record)

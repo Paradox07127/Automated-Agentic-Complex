@@ -8,13 +8,11 @@ from personal import conversation_deletion
 from route_registry import CONVERSATION_ACTION_PATH, CONVERSATION_PATH, CONVERSATION_TURNS_PATH, OWN_SESSION_PATH
 
 
-def conversations_snapshot(server, character=None):
+def conversations_snapshot(server, character):
     if server.resetting or server.closing:
         return 503, {'error': 'unavailable'}
     if server.history is None:
         return 503, NO_HISTORY
-    if character is None:
-        character = server.character
     if character is None:
         return 409, {'error': 'no_character'}
     if character not in server.characters.ids():

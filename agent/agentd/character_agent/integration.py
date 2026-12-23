@@ -1067,11 +1067,7 @@ class CharacterAgentController:
                         "SELECT run_id FROM character_runs WHERE scope_id=? AND state IN ('running','waiting_user')", (scope_id,)))
             if fact_ids is not None:
                 fact_ids = set(fact_ids)
-                current = {}
-                for fact_id in fact_ids:
-                    try: current[fact_id] = self.server.memory.versions(fact_id)[-1]['version']
-                    except KeyError: current[fact_id] = None
-                stale = lambda d: d.get('source') == 'memory' and d.get('id') in fact_ids and d.get('version') != current[d['id']]
+                stale = lambda d: d.get('source') == 'memory' and d.get('id') in fact_ids
                 with self.store.lock:
                     rows = self.store.db.execute('SELECT run_id,dependencies FROM character_runs').fetchall()
                 affected.update(run_id for run_id, raw in rows if any(stale(d) for d in json.loads(raw)))
@@ -1432,7 +1428,7 @@ class CharacterAgentController:
         for fact_id, deleted in memory_session.changed if memory_session else []:
             checkpoint(server.memory)
             server.feed.publish("memory", {"action": "deleted" if deleted else "corrected", "fact_id": fact_id})
-            server._memories_changed([fact_id], deleted=deleted)
+            if deleted: server._memories_changed([fact_id])
         for fact_id in memory_session.stored if memory_session else []:
             server.feed.publish('memory', {'action': 'added', 'fact_id': fact_id})
         provider, channel = account(route_config)

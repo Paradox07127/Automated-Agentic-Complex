@@ -90,7 +90,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `bridge/`
 
-- Does: the one door to the shell and agentd. `protocol.ts` holds the bridge types and capability bits. `agentd.ts` wraps agentd requests. `agentd-routes.generated.ts` is the generated route table. Each area has typed helpers. `fake/` is the fake bridge.
+- Does: the one door to the shell and agentd. `protocol.ts` holds the bridge types and capability bits. `agentd.ts` wraps agentd requests. `agentd-routes.generated.ts` holds the generated request and reply types. Each area has typed helpers. `fake/` is the fake bridge.
 - Entry: `main.tsx` and `stack.tsx` call `loadFakeBridge()` first. After that, code calls `getBridge()` from `bridge/index.ts`: the native bridge when `window.agenticComplex` exists, else the fake bridge.
 - Data: `protocol/tools/gen_routes.py` writes the route table and also `protocol/ui-bridge/routes.json` from `agent/agentd/route_registry.py`. The fake bridge dispatches in `bridge/fake/agentd.ts`; its example endpoint `/health` is in `mock/shared.ts`. The page clock is `appNow()` in `bridge/clock.ts`.
 - Tests: unit `agentd-calls`, `bridge-shared-streams`, `platform-text`, `wire-fixtures`; `npm run check:routes`.

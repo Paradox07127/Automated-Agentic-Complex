@@ -706,6 +706,7 @@
     "saveFailed": "ボイスを保存できませんでした：{{error}}",
     "line": "試聴するセリフ",
     "linePlaceholder": "試聴するセリフを入力",
+    "emotion": "試聴の感情",
     "preview": "試聴",
     "cached": "キャッシュ済み",
     "firstAudio": "最初の音声 <b>{{seconds}} 秒</b>",

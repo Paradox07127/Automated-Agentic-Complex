@@ -1,5 +1,4 @@
 import base64
-from collections import OrderedDict
 import difflib
 import hashlib
 import json
@@ -63,13 +62,12 @@ INTERPRETED = "SELECT old.id FROM observation_frames old JOIN observation_proces
 ORIGINS = {'native_ax':('window_text',),'local_ocr':('window_text',),
            'browser':('page_text',),'selection':('typed_text',),'input_event':('typed_text',),
            'screen_keyframe':('screenshots',)}
-PENDING_ROWS = "SELECT f.rowid,f.id,f.character_id,f.at,f.origin FROM observation_frames f INDEXED BY observation_frame_expiry LEFT JOIN observation_processed p ON p.id=f.id WHERE f.at>=? AND p.id IS NULL AND NOT EXISTS (SELECT 1 FROM observation_aliases a WHERE a.id=f.id) AND COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0 AND COALESCE(json_extract(f.metadata,'$.kind'),'') NOT IN ('live_hook','agent','prompt') ORDER BY f.at DESC,f.rowid DESC"
-EXPIRE = "INSERT OR IGNORE INTO observation_processed SELECT f.id,'expired:fresh',? FROM observation_frames f LEFT JOIN observation_processed p ON p.id=f.id WHERE COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0 AND f.at<? AND p.id IS NULL AND NOT EXISTS (SELECT 1 FROM observation_aliases a WHERE a.id=f.id)"
+PENDING_ROWS = "SELECT f.rowid,f.id,f.character_id,f.at,f.origin FROM observation_frames f INDEXED BY observation_frame_expiry LEFT JOIN observation_processed p ON p.id=f.id WHERE f.at>=? AND p.id IS NULL AND COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0 AND COALESCE(json_extract(f.metadata,'$.kind'),'') NOT IN ('live_hook','agent','prompt') ORDER BY f.at DESC,f.rowid DESC"
+EXPIRE = "INSERT OR IGNORE INTO observation_processed SELECT f.id,'expired:fresh',? FROM observation_frames f LEFT JOIN observation_processed p ON p.id=f.id WHERE COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0 AND f.at<? AND p.id IS NULL"
 IMAGE_EXPIRY = "UPDATE observation_content SET image=NULL WHERE rowid IN (SELECT c.rowid FROM observation_content c INDEXED BY observation_content_image WHERE c.image IS NOT NULL AND c.created_at<?1 AND NOT EXISTS (SELECT 1 FROM observation_frames f WHERE f.content_hash=c.hash AND f.at>=?1) LIMIT ?2)"
 TEXT_EXPIRY = "UPDATE observation_content SET text='' WHERE rowid IN (SELECT c.rowid FROM observation_content c INDEXED BY observation_content_text WHERE c.text!='' AND c.created_at<?1 AND NOT EXISTS (SELECT 1 FROM observation_frames f WHERE f.content_hash=c.hash AND f.at>=?1) LIMIT ?2)"
 STORE_CONTENT = "INSERT INTO observation_content VALUES(?,?,?,?) ON CONFLICT(hash) DO UPDATE SET text=excluded.text,image=excluded.image WHERE text!=excluded.text OR image IS NOT excluded.image"
-SETTLE_ALIASES = "INSERT OR IGNORE INTO observation_processed SELECT a.id,p.analysis_id,p.interpreted_at FROM observation_aliases a JOIN observation_processed p ON p.id=a.canonical_id"
-CHANGED_PENDING = "WITH pending AS MATERIALIZED (SELECT f.id FROM observation_frames f LEFT JOIN observation_processed p ON p.id=f.id WHERE f.character_id=? AND p.id IS NULL AND NOT EXISTS (SELECT 1 FROM observation_aliases a WHERE a.id=f.id) AND COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0) SELECT 1 FROM pending CROSS JOIN observation_frames f ON f.id=pending.id WHERE COALESCE(json_extract(f.metadata,'$.kind'),'') NOT IN ('live_hook','agent','prompt') AND f.content_hash IS NOT (SELECT old.content_hash FROM observation_frames old JOIN observation_processed done ON done.id=old.id WHERE old.character_id=f.character_id AND old.source_key=f.source_key AND done.analysis_id!='expired:fresh' ORDER BY old.at DESC,old.id DESC LIMIT 1) LIMIT 1"
+CHANGED_PENDING = "WITH pending AS MATERIALIZED (SELECT f.id FROM observation_frames f LEFT JOIN observation_processed p ON p.id=f.id WHERE f.character_id=? AND p.id IS NULL AND COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0) SELECT 1 FROM pending CROSS JOIN observation_frames f ON f.id=pending.id WHERE COALESCE(json_extract(f.metadata,'$.kind'),'') NOT IN ('live_hook','agent','prompt') AND f.content_hash IS NOT (SELECT old.content_hash FROM observation_frames old JOIN observation_processed done ON done.id=old.id WHERE old.character_id=f.character_id AND old.source_key=f.source_key AND done.analysis_id!='expired:fresh' ORDER BY old.at DESC,old.id DESC LIMIT 1) LIMIT 1"
 
 
 def judged(meta): return {**meta,'title':meta.get('title') or meta.get('window')}
@@ -172,7 +170,6 @@ class ObservationService:
         self.last_attempt = -MIN_GAP
         self.phase,self.error = 'pending',None
         self.next_retry = 0
-        self.input_replays=OrderedDict()  # under lock
         self.memo={}
         self.listeners=[]
         self.reading=frozenset()
@@ -338,23 +335,6 @@ class ObservationService:
                                 (scope_signature(permissions,self.server.consent.level),))
             self.db.commit()
 
-    def evidence_unit(self, ident):
-        with self.lock: row=self.db.execute('SELECT canonical_id FROM observation_aliases WHERE id=?',(ident,)).fetchone()
-        return row[0] if row else ident
-
-    def _link_hook_preview(self, ident, event):
-        kind={'tool':'tool_end','stop':'stop','subagent':'subagent_stop'}.get(event.get('role')) if event.get('kind')=='agent' else 'prompt_submit' if event.get('kind')=='prompt' else None
-        if kind is None: return
-        key=digest(['live_hook',event.get('app'),event.get('label'),kind,event.get('subrole') if kind=='tool_end' else None])
-        with self.lock:
-            rows=self.db.execute('SELECT f.id,c.text FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash WHERE f.character_id=? AND f.source_key=? AND f.at=?',(self.character,key,event['ts'])).fetchall()
-            if len(rows)!=1: return
-            try:
-                if not any(text.startswith(event['value']) for text in text_values(json.loads(rows[0][1]))): return
-            except (ValueError,RecursionError): return
-            self.db.execute('INSERT OR REPLACE INTO observation_aliases VALUES(?,?)',(ident,rows[0][0]))
-            self.db.execute(SETTLE_ALIASES);self._queue_moved();self.db.commit()
-
     def consented(self, requires=()):
         """Whatever the pauses: whether the switches let these permissions, or without any one of them all, be read."""
         permissions = self.server.consent.snapshot()[0]
@@ -389,25 +369,12 @@ class ObservationService:
                 self.db.execute('DELETE FROM observation_content WHERE hash IN (SELECT value FROM json_each(?)) AND hash NOT IN (SELECT content_hash FROM observation_frames)',(dump(hashes),))
         return ident
 
-    def ingest_inputs(self, events):
-        if not self.allowed(('typed_text',)): return
+    def ingest_inputs(self, events, capture_valid=lambda:True):
         for event in events:
-            if not event.get('value'): continue
-            # The attention store fills input_near in after the event, between two replays of it.
-            event={k:v for k,v in event.items() if k!='input_near'}
-            character,epoch=self.character,self.server.consent.snapshot()[1]
-            fingerprint=digest([character,epoch,event]) if event.get('id') is not None else None
-            with self.lock:
-                if fingerprint in self.input_replays:
-                    self.input_replays.move_to_end(fingerprint);continue
-            ident=self.ingest('selection' if event.get('kind')=='selection' else 'input_event',event['value'],
-                metadata={k:v for k,v in event.items() if k!='value'},at=event['ts'],
-                source_key=digest(['input',event.get('bundle_id'),event.get('doc') or event.get('window'),event.get('role')]))
-            if ident: self._link_hook_preview(ident,event)
-            if ident and fingerprint and self.character==character and self.server.consent.snapshot()[1]==epoch:
-                with self.lock:
-                    self.input_replays[fingerprint]=None
-                    if len(self.input_replays)>4096:self.input_replays.popitem(last=False)
+            if event.get('value'):
+                self.ingest('selection' if event['kind']=='selection' else 'input_event',event['value'],
+                    metadata={k:v for k,v in event.items() if k!='value'},at=event['ts'],capture_valid=capture_valid,
+                    source_key=digest(['input',event.get('bundle_id'),event.get('doc') or event.get('window'),event.get('role')]))
 
     def ingest_hook(self, event, body, *, origin=None, typed_generation=None, title=None):
         """Needs agent_sessions consent, and typed_text too for a prompt."""
@@ -423,13 +390,8 @@ class ObservationService:
         if not content: return None
         # Without attention's lock, which must not be held into memory's.
         capture_valid=lambda:not attention._secure and typed_generation==attention.typed_generation and not attention._raw_hidden(metadata)
-        ident=self.ingest('input_event',dump(content),metadata=metadata,at=event.ts,capture_valid=capture_valid,
+        return self.ingest('input_event',dump(content),metadata=metadata,at=event.ts,capture_valid=capture_valid,
             source_key=digest(['live_hook',event.source,event.session_id,event.kind,event.tool_name]))
-        if ident:
-            with self.lock:
-                previews=self.db.execute("SELECT f.id,f.metadata,c.text FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash WHERE f.character_id=? AND f.at=? AND json_extract(f.metadata,'$.kind') IN ('agent','prompt')",(self.character,event.ts)).fetchall()
-            for preview,raw,value in previews:self._link_hook_preview(preview,{**json.loads(raw),'value':value})
-        return ident
 
     def ingest_image(self, window_id, request_id, image, metadata, capture_valid=lambda:True, *, consent, budget=None):
         _,width,height=image_size(image)
@@ -471,17 +433,10 @@ class ObservationService:
             return value
         text,meta=source_sanitize(text),source_sanitize(meta)
         sha = hashlib.sha256(text.encode()+b'\0'+(image or b'')).hexdigest()
-        input_fingerprint=None
-        if origin in ('input_event','selection'):
-            revision = digest([sha,stable(meta)])
-            if meta.get('id') is not None: input_fingerprint=digest([character,origin,source_key,meta,sha])
-        else: revision = digest([sha,origin,{k:meta[k] for k in IDENTITY if k in meta}])
+        revision = digest([sha,stable(meta)] if origin in ('input_event','selection') else [sha,origin,{k:meta[k] for k in IDENTITY if k in meta}])
         with self.lock:
             # A blacklist entry added since the first check, whose deletion may already have run, keeps the frame out.
             if not self.allowed(requires) or self.server.consent.snapshot()[1]!=epoch or self.generation!=generation or self.character!=character or not capture_valid() or hidden(): return None
-            if input_fingerprint:
-                existing=self.db.execute('SELECT observation_id FROM observation_input_identity WHERE fingerprint=?',(input_fingerprint,)).fetchone()
-                if existing: return existing[0]
             previous = self.db.execute('SELECT id,revision FROM observation_frames WHERE character_id=? AND source_key=? ORDER BY rowid DESC LIMIT 1',(character,source_key)).fetchone()
             duplicate = previous and previous[1]==revision
             with self.db:
@@ -504,7 +459,6 @@ class ObservationService:
                             stripped=json.loads(self.db.execute('SELECT metadata FROM observation_frames WHERE id=?',(old,)).fetchone()[0])
                             nodes=stripped.pop('nodes')
                             self.db.execute('UPDATE observation_frames SET metadata=? WHERE id=?',(dump({**stripped,'nodes_sha256':digest(nodes),'nodes_count':len(nodes)}),old))
-                    if input_fingerprint: self.db.execute('INSERT INTO observation_input_identity VALUES(?,?)',(input_fingerprint,ident))
                     if self.db.execute("SELECT value FROM memory_settings WHERE key='observation_permission_signature'").fetchone()!=(permission_signature,):
                         self.db.execute("INSERT OR REPLACE INTO memory_settings(key,value) VALUES('observation_permission_signature',?)",(permission_signature,))
                 if settle_image_budget is not None:
@@ -767,14 +721,13 @@ class ObservationService:
     def queue_metrics(self):
         character=self.character
         mine=[(origin,at) for _,_,cid,at,origin in self._pending_rows() if cid==character]
-        aliases=self._memo(('aliases',character),lambda:self.db.execute('SELECT count(*) FROM observation_aliases a JOIN observation_frames f ON f.id=a.id WHERE f.character_id=?',(character,)).fetchone()[0])
         expired=self._memo(('expired',character),lambda:self.db.execute("SELECT count(*) FROM observation_processed p JOIN observation_frames f ON f.id=p.id WHERE p.analysis_id='expired:fresh' AND f.character_id=?",(character,)).fetchone()[0])
         by_origin={}
         for origin,_ in sorted(mine): by_origin[origin]=by_origin.get(origin,0)+1
         return {'by_origin':by_origin,
             'all_characters':{cid:count for cid,count,_ in self.pending_characters()},
             'oldest_pending_age_seconds':max(0,self.clock()-min((at for _,at in mine),default=self.clock())),
-            'exact_replay_aliases':aliases,'expired_fresh':expired,'batch_source_limit':BATCH_SOURCES,'batch_char_budget':BATCH_CHARS}
+            'expired_fresh':expired,'batch_source_limit':BATCH_SOURCES,'batch_char_budget':BATCH_CHARS}
 
     def _view(self, row, *, maximum, seen, bodies):
         text=row['text'];already=row['id'] in seen
@@ -959,7 +912,6 @@ class ObservationService:
                 self.db.execute('INSERT INTO observation_analyses VALUES(?,?,?,?,?,?)',(ident,character,now,run['run_id'],dump(body),dump(analysis_dependencies)))
                 for frame in [i for row in rows for i in (row['id'],*row.get('merged',()))]:
                     self.db.execute('INSERT OR REPLACE INTO observation_processed VALUES(?,?,?)',(frame,ident,now))
-                self.db.execute(SETTLE_ALIASES)
                 for event in body['work_events']:
                     eid='work-'+digest([character,event])[:32]
                     self.db.execute('INSERT OR IGNORE INTO observation_work_events VALUES(?,?,?,?,?,?,?)',
@@ -1054,7 +1006,6 @@ class ObservationService:
 
     def delete_since(self, cutoff):
         with self.lock, self.db:
-            self.input_replays.clear()
             self.epoch += 1
             delete_stored_since(self.db, cutoff)
 
@@ -1062,7 +1013,6 @@ class ObservationService:
         self.epoch += 1
         if not delete_existing: return
         with self.lock, self.db:
-            self.input_replays.clear()
             frames = {ident: sha for ident, meta, sha in self.db.execute('SELECT id,metadata,content_hash FROM observation_frames') if hides(judged(json.loads(meta)))}
             sources = set(frames) | set(summaries)
             if not sources: return
@@ -1088,7 +1038,6 @@ class ObservationService:
     def clear(self):
         self.epoch+=1
         with self.lock:
-            self.input_replays.clear()
             delete_stored(self.db)
             self.db.commit()
         self.phase='pending'

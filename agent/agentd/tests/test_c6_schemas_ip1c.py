@@ -27,7 +27,7 @@ class WriteBodiesTest(unittest.TestCase):
     def call(self, method, path, body=None, token=c6.UI, status=200):
         """The body of a request that must answer status, after checking it against its route's response schema."""
         route = next(r for r in REGISTRY if r.method == method and matches(r.path, path.split("?")[0]))
-        if body is None and method != "DELETE" and not route.no_body:
+        if body is None and method != "DELETE":
             body = {}
         code, reply = self.fixture.send(method, path, token, body)
         self.assertEqual(code, status, (method, path, reply))

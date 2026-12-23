@@ -126,7 +126,7 @@ class SwitchesMixin:
                     for fact_id in facts:
                         self.feed.publish("memory", {"action": "deleted", "fact_id": fact_id})
                     checkpoint(self.memory)
-                    threading.Thread(target=self._memories_changed, args=(facts, True), daemon=True).start()
+                    threading.Thread(target=self._memories_changed, args=(facts,), daemon=True).start()
                 self._assembled = None
                 for line in tuple(self._live_lines):
                     self._context_cut.add(line)

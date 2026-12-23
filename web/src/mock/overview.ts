@@ -1,6 +1,6 @@
 // Overview reads in agentd's shapes. `?demo=…` and `?fail=1` pick a demo; the page sends them only to the fake bridge.
 import { isoWithOffset } from '../domain/units';
-import type { WireCommitment, WireState } from '../pages/overview/wire';
+import type { WireCommitment } from '../pages/overview/wire';
 import { atS, DAY, MINUTE, NOW, WIRE_APPROVALS, WIRE_DELIVERIES, WIRE_INTERACTIONS, WIRE_LEDGER, WIRE_OBSERVATION, WIRE_TASK_ROWS } from './fixtures';
 import { CHARACTER } from './fixtures/ids';
 import type { MockResponse, MockRoute } from './types';
@@ -18,13 +18,9 @@ const WIRE_COMMITMENTS: Array<WireCommitment & { revision: number }> = [
   { id: 'c1a2b3c4d5e6', text: '给房东打电话', due_at: atS(9, 0) + DAY / 1000, state: 'armed', created_at: atS(11, 30), created_line: null, delivered_line: null, updated_at: atS(11, 30), revision: 1, repeat: null, trigger: null, seen_at: null, handled_at: null, series_at: null },
 ];
 
-/** `GET /agent/snapshot`: every part is that route's body; conversations and jobs answer 503 here. */
+/** `GET /agent/snapshot`: every part is that route's body. */
 const SNAPSHOT = {
-  stream_epoch: '7c1e0a42',
-  seq: 18422,
-  conversations: null,
   interactions: { requests: WIRE_INTERACTIONS },
-  jobs: null,
   tasks: { tasks: WIRE_LEDGER },
   personal_tasks: { tasks: WIRE_TASK_ROWS, next_cursor: null },
   deliveries: { deliveries: WIRE_DELIVERIES, next_cursor: null },
@@ -33,7 +29,7 @@ const SNAPSHOT = {
 };
 
 /** `GET /state`; `demo=quiet` sets a quiet window. */
-function state(demo: string | null): WireState & Record<string, unknown> {
+function state(demo: string | null) {
   return {
     epoch: Math.floor(atS(8, 0)),
     character: CHARACTER,

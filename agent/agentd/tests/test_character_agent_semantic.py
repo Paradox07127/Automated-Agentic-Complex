@@ -195,7 +195,7 @@ class SemanticTests(unittest.TestCase):
             self.assertTrue(read.wait(2))
             self.assertEqual(self.c.store.get(run_id)['state'], 'running')
             self.server.memory.delete(original)
-            self.server._memories_changed([original], deleted=True)
+            self.server._memories_changed([original])
         finally:
             release.set(); worker.join(3)
         self.assertFalse(worker.is_alive())

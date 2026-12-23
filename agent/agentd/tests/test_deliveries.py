@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.job_runner import JobRunner
-from character_agent.services.deliveries import DeliveryError, DeliveryService, forget_index
+from character_agent.services.deliveries import DeliveryError, DeliveryService, awaits_review, forget_index
 from character_agent.services.jobs import JobStore
 from character_agent.services.store import RunStore
 from personal.memory import Memory
@@ -64,6 +64,22 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual((presented['state'], presented['decision_source']), ('presented', None))
         self.assertEqual(self.jobs.get(job['job_id'])['state'], 'needs_review')
         self.assertEqual(self.tasks.get(job['task_id'])['state'], 'needs_review')
+
+    def test_the_newest_page_lists_every_older_result_that_waits_and_no_superseded_or_decided_one(self):
+        old, _ = self.produce_job()
+        _, accepted = self.produce_job()
+        self.service.decide(accepted['canonical_task_id'], accepted['delivery_id'], 'accept', **self.version(accepted))
+        rerun, _ = self.produce_job()
+        self.jobs.resume(rerun['job_id'])
+        for state in ('needs_review', 'proposed'):  # one coding task waits, then sixty newer ones change after it
+            for n in range(1 if state == 'needs_review' else 60):
+                self.tasks.create(f'{state}-{n}', 'claude', str(self.root), 'Newer', 'read_only')
+                if state == 'needs_review':
+                    for step in ('approved', 'running', 'returned', 'verifying', state): self.tasks.transition(f'{state}-{n}', step)
+        page = self.service.tasks_page(limit=50, waiting=True)['tasks']
+        self.assertEqual([row['job_id'] for row in page if awaits_review(row)], [old['job_id']])
+        self.assertEqual([row['task_id'] for row in self.tasks.list() if row['state'] == 'needs_review'
+                          and row['target'] != 'character'], ['needs_review-0'])
 
     def test_accept_is_one_transaction_and_preserves_verification_evidence(self):
         goal = self.jobs.create_goal('Goal', 'Finish the report')

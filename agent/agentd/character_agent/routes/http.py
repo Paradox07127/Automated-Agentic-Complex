@@ -49,10 +49,8 @@ def snapshot_part(server, part):
         if part == 'interactions':
             return 200, {'requests': [row for row in controller.interactions.list()
                                       if row['kind'] == 'approval' or plugins.on('personal_agent')]}
-        if part == 'jobs':
-            return 200, {'jobs': _jobs(controller).store.list()}
         if part == 'personal_tasks':
-            return 200, _deliveries(controller).tasks_page(cursor=None, limit=50)
+            return 200, _deliveries(controller).tasks_page(limit=50, waiting=True)
         if part == 'deliveries':
             return 200, _deliveries(controller).list(cursor=None, limit=50)
     except DeliveryError as error:

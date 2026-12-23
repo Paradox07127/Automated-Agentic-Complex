@@ -18,7 +18,7 @@ import { usePlugins } from '../../shell/plugins';
 import { Btn, Empty, ErrBar, Field, Fold, IconBtn, PresetField, SecHead, Select, Skel, Slider, SRow, SRowFoot, SRowFootScope } from '../../ui';
 import { DarkRow, FootBar, GameSeg, LoadBar, PowerState, StatusLamp } from '../../ui/game';
 import { MODELS_KEY } from '../settings/groups/BreezeModels';
-import { BreezeVoice, failText, refsKey, voiceKey } from './BreezeVoice';
+import { BreezeVoice, EMOTIONS, failText, refsKey, voiceKey } from './BreezeVoice';
 import { useAppTheme } from './useAppTheme';
 import { SETTLE_MS, useAutosave } from './useAutosave';
 import { Panel } from './Panel';
@@ -241,6 +241,9 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack }: Voi
   const [loadingRef, setLoadingRef] = useState(false);
   const [last, setLast] = useState<{ first: number | null; rtf: number | null } | null>(null);
   const [text, setText] = useState('');
+  /** The emotion Breeze reads a preview with; calm sends none. */
+  const [emotion, setEmotion] = useState<'calm' | (typeof EMOTIONS)[number]>('calm');
+  const felt = breeze && emotion !== 'calm' ? emotion : undefined;
   const lineBox = useRef<HTMLInputElement>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const live = useRef(true);
@@ -306,7 +309,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack }: Voi
   ];
   const sourceOf = (r: typeof reads) => JSON.stringify([provider, curApi, noModel ? voice.openai_speech : curOpenai, voice.service.profiles.map((x) => x.version), pack.imported, ...r.map((x) => x ?? null)]);
   const source = sourceOf(reads);
-  const clipKey = (t: string, src = source) => `${t}\n${src}\n${JSON.stringify({ ...cur, loudness_db: null })}`;
+  const clipKey = (t: string, src = source) => `${t}\n${src}\n${JSON.stringify({ ...cur, loudness_db: null, felt })}`;
   // A line pressed before a Breeze read arrives is filed under what that read says when its clip comes back.
   const readsNow = useRef(reads);
   useLayoutEffect(() => {
@@ -336,7 +339,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack }: Voi
     const fail = (why: string) => toast(t('voice.previewFailed', { reason: why }), { severity: 'danger' });
     setBusy(id);
     // agentd speaks with the interface's voice it has stored; a refused save has told its reason.
-    saves.flush().then((ok) => (ok ? previewVoice({ character, text: line, tuning: cur }) : null)).then(
+    saves.flush().then((ok) => (ok ? previewVoice({ character, text: line, tuning: cur, ...(felt && { emotion: felt }) }) : null)).then(
       (r) => {
         if (!mine()) return;
         setBusy(null);
@@ -398,6 +401,15 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack }: Voi
             if (e.key === 'Enter' && custom) say('custom', custom);
           }}
         />
+        {breeze && (
+          <Select
+            label={t('voice.emotion')}
+            value={emotion}
+            width={96}
+            options={(['calm', ...EMOTIONS] as const).map((value) => ({ value, label: t(`breeze.emotion.${value}`) }))}
+            onChange={(v) => setEmotion(v as typeof emotion)}
+          />
+        )}
         <Btn size="sm" loading={busy === 'custom'} onClick={ask}>
           {player.at === 'custom' ? t('common:actions.stop') : t('voice.preview')}
         </Btn>

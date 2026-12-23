@@ -229,6 +229,20 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.decide(card, "deny")[0], 200)
         hook.join(5)
 
+    def test_a_write_without_a_body_reads_as_an_empty_one_and_leaves_the_connection_in_step(self):
+        with contextlib.closing(http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)) as conn:
+            for path, body, expected in (("/voice/reset", None, 200), ("/voice/reset", "{}", 200), ("/live/stop", None, 200),
+                                         ("/voice/token", None, 400), ("/turn/cancel", None, 400)):
+                with self.subTest(path=path, body=body):
+                    conn.request("POST", path, body, {"Authorization": f"Bearer {UI}"})
+                    sock = conn.sock
+                    response = conn.getresponse()
+                    reply = json.loads(response.read())
+                    self.assertEqual(response.status, expected, reply)
+                    if expected == 400:
+                        self.assertEqual(reply["error"], "invalid_payload")
+                    self.assertIs(conn.sock, sock)
+
     def test_closed_hook_connection_abandons_card(self):
         self.server.broker.window = 4.0
         body = json.dumps({"hook_event_name": "PermissionRequest", "session_id": "A", "cwd": "/w",

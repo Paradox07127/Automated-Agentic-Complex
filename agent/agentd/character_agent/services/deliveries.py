@@ -10,6 +10,7 @@ from character_agent.services.workspace import RUN_ARTIFACTS
 
 TERMINAL_RESULTS = frozenset(('succeeded', 'needs_review', 'failed', 'accepted', 'rejected'))
 ARTIFACT_FIELDS = ('artifact_id', 'path', 'absolute_path', 'version', 'self_checked', 'sha256', 'validation')
+REVIEWABLE = ('needs_review', 'succeeded')
 
 
 class DeliveryError(ValueError):
@@ -20,6 +21,13 @@ class DeliveryError(ValueError):
 
 def _json(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+
+
+def awaits_review(row):
+    """Whether a task row's current delivery waits for the user's 接受 or 驳回."""
+    delivery = row['delivery']
+    return row['state'] in REVIEWABLE and delivery is not None and not (row.get('redacted') or delivery.get('redacted')) \
+        and delivery['state'] not in ('accepted', 'rejected')
 
 
 def forget_index(db, run_ids=(), *, conversation_id=None):
@@ -181,12 +189,16 @@ class DeliveryService:
                 row['source_run_id'] = (self.runs.load_checkpoint(run_id=row['run_id']) or {}).get('source_run_id')
         return rows
 
-    def tasks_page(self, *, cursor=None, limit=50, conversation_id=None, character_id=None):
+    def tasks_page(self, *, cursor=None, limit=50, conversation_id=None, character_id=None, waiting=False):
+        """waiting: every older task whose result waits for a review follows the page."""
         with self.runs.lock, self.lock:
             rows = [row for row in self._canonical() if (conversation_id is None or row['conversation_id'] == conversation_id) and
                     (character_id is None or row['character_id'] == character_id)]
             values, next_cursor = _page(rows, cursor, limit, ['tasks', conversation_id, character_id],
                                         lambda row: (-row['created_at'], row['canonical_task_id']))
+            if waiting:
+                shown = {row['canonical_task_id'] for row in values}
+                values += [row for row in rows if awaits_review(row) and row['canonical_task_id'] not in shown]
             self._sources(values)
         return {'tasks': values, 'next_cursor': next_cursor}
 
@@ -313,7 +325,7 @@ class DeliveryService:
                     value['generation'] != task['generation']:
                 raise DeliveryError('delivery_superseded')
             if value['state'] in ('accepted', 'rejected'): raise DeliveryError('delivery_already_decided')
-            if task['state'] not in ('needs_review', 'succeeded'): raise DeliveryError('task_not_reviewable')
+            if task['state'] not in REVIEWABLE: raise DeliveryError('task_not_reviewable')
             now, state = self.clock(), 'accepted' if action == 'accept' else 'rejected'
             decision = {'source': 'user', 'delivery_id': ident, 'run_id': value['run_id'], 'at': now}
             self.db.execute('BEGIN IMMEDIATE')

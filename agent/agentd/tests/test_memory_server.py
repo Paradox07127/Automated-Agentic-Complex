@@ -185,17 +185,13 @@ class ChangedSourceTest(MemoryServerCase):
         with closing(open_store(self.db)) as db:
             self.assertEqual(history_rows(History(db, character_id=None)), [])
 
-    def test_correcting_a_fact_takes_back_every_turn_that_said_it(self):
-        self.use_trace()
+    def test_correcting_a_fact_leaves_every_turn_that_said_it(self):
         fact_id, lines = self.said()
         self.assertEqual(self.request("PATCH", f"/memory/facts/{fact_id}", {"expected_version": 1, "text": "我养了一只狗", "cascade": []}),
                          (200, {"version": 2}))
         self.assertEqual([(row["state"], row["user_text"]) for row in map(self.row, lines)],
-                         [("cancelled", text) for text in self.SAID])
-        self.assertEqual([self.in_window(text) for text in self.SAID], [False, False])
-        # As the history rows: a correction keeps the words of the turns in their trace.
-        self.assertEqual([[json.loads(text) for kind, _, text in self.traced(line) if kind == "input.received"]
-                          for line in lines], [[{"text": text}] for text in self.SAID])
+                         [("completed", text) for text in self.SAID])
+        self.assertEqual([self.in_window(text) for text in self.SAID], [True, True])
 
 
 class UninstallCleanupTest(MemoryServerCase):

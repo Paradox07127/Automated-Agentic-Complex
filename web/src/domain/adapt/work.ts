@@ -3,6 +3,7 @@ import i18next from '../../i18n';
 import type { CanonicalTaskId, DeliveryId, TaskKey } from '../ids';
 import { toCanonical } from '../ids';
 import type { SessionState, TaskSource, TaskStatus, VerificationSource } from '../states';
+import { isReviewableDelivery } from '../status';
 import { secToMs, secToMsOrNull } from '../units';
 import type { WireApproval, WireDelivery, WireInteraction, WireLedgerTask, WireRun, WireSession, WireTaskRow } from '../wire';
 import type { Approval, Artifact, Delivery, Question, Review, Session, Task, TaskVerify } from '../work';
@@ -255,6 +256,13 @@ export function fromDeliveryReview(d: Delivery, task: Task | undefined): Review 
     verification_source: d.verification_source,
   };
 }
+
+/** The 待处理 items of the results waiting for the user: each task's current delivery, and the coding tasks. */
+export const reviewsOf = (tasks: readonly Task[]): Review[] =>
+  tasks.flatMap((t) => {
+    if (t.delivery && isReviewableDelivery(t.delivery, t)) return [fromDeliveryReview(t.delivery, t)];
+    return isCodingReview(t) ? [fromCodingReview(t)] : [];
+  });
 
 /** A session as its own task row: an external one as `ext:<display_session>`, an own one no dispatch card names under its session id. */
 function sessionTask(s: Session): Task {

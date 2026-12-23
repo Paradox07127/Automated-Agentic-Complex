@@ -573,7 +573,6 @@ class TurnsMixin:
             marks = []
             felt = []
             last_clause = None
-            changed = False
             shown_intent = False
             shown_none = False
             asked = False
@@ -587,11 +586,6 @@ class TurnsMixin:
                                       breeze, breeze and saved_switch(self.privacy_config, "voice_inline_sounds"))
             shown_text = Unsounded()
 
-            def memory_cut():
-                if cancel is self._line_cancel:
-                    self.cancel_turn("memory_changed", generation)
-                cancel.set()
-
             def cue(start, end):
                 intent = next((intent for at, intent in marks if start <= at < end), None)
                 if intent is None and any(start <= at < end for at, _ in felt):
@@ -599,7 +593,7 @@ class TurnsMixin:
                 return intent, next((emotion for at, emotion in reversed(felt) if at < end), None)
 
             def voice(clauses, last=False):
-                nonlocal utterance, relay, last_clause, changed
+                nonlocal utterance, relay, last_clause
                 end = said[-1].end if said else 0
                 said.extend(clauses)
                 if last and not clauses and last_clause is not None and not last_clause[1] \
@@ -614,10 +608,6 @@ class TurnsMixin:
                         end = float("inf")
                     if self.speech is None or relay is not None and relay is not self.speech or trace.get("held") \
                             or self._text_only(source) or self._stale(cancel, generation):
-                        return
-                    if self._facts_changed(line_id):
-                        changed = True
-                        memory_cut()
                         return
                     if utterance is None:
                         if recheck is not None and not asked and not recheck():
@@ -751,20 +741,12 @@ class TurnsMixin:
             if state == "cancelled":
                 error = None
             turn = self._turn_facts if self._turn_facts and self._turn_facts["line_id"] == line_id else None
-            if changed or state == "completed" and self._facts_changed(line_id):
-                if not changed:
-                    memory_cut()
-                state, error = "cancelled", "memory_changed"
             if not error and not self._stale(cancel, generation):
                 voice(splitter.feed(tail[0]) + splitter.close(), last=True)
                 if self._stale(cancel, generation):
                     state = "cancelled"
-                    if changed:
-                        error = "memory_changed"
             if utterance is not None:
                 relay.end_utterance(utterance)
-                if error == "memory_changed":
-                    relay.cancel_utterance(utterance, immediate=True)
             if state == "cancelled" and cancel in self._context_cut:
                 error = "context_cleared"
             user_cut = state == "cancelled" and not error and cancel in self._user_cut
@@ -883,7 +865,7 @@ class TurnsMixin:
                     if begin:
                         trace["history_event"] = event_id
                 if trace["turn_id"] in self._erased:
-                    self.history.retract(trace["turn_id"], blank=self._erased[trace["turn_id"]])
+                    self.history.retract(trace["turn_id"], blank=True)
             except sqlite3.Error:
                 LOG.exception("history_write_failed")  # a lost row must not end the line
 

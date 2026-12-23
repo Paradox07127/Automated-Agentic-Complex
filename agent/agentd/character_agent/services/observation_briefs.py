@@ -166,7 +166,7 @@ class ObservationBriefs:
             if row is None: return None
             body=json.loads(row['text'])
             text='\n'.join([body.get('title',''),body.get('summary',''),*[e.get('quote','') for e in body.get('evidence',[])]])+ '\n'+row['text'];start=end=row['at']
-            units=[service.evidence_unit(e['observation_id']) for e in body.get('evidence',[])]
+            units=[e['observation_id'] for e in body.get('evidence',[])]
         elif kind == 'episode':
             if self.server.episodes is None: return None
             row = self.server.episodes.get(ident)

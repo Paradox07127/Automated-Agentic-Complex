@@ -251,8 +251,26 @@ class IntegrationTests(IntegrationFixture):
         return fact, [{'source': 'memory', 'id': fact, 'version': self.server.memory.versions(fact)[-1]['version']}]
 
     def take_back(self, fact):
-        self.server.memory.correct(fact, '更正资料')
+        self.server.memory.delete(fact)
         self.server._memories_changed([fact])
+
+    def test_correcting_a_fact_leaves_the_work_that_used_it_as_it_was(self):
+        fact, used = self.read_fact()
+        store, deliveries, active = self.controller.store, self.controller.deliveries, self.server.history.conversations.active
+        self.server.history.record(turn_id='read-it', source='text', character_id=self.server.character, persona_revision='v1',
+                                   user_text='问', reply='旧资料', raw_reply='旧资料', state='completed', started_at=time.time())
+        self.server.memory.record_uses([(fact, 1)], 'read-it', 'mentioned')
+        self.server.tasks.create('read-task', 'character', str(self.root), 'Task title', 'workspace_write')
+        for state in ('approved', 'running', 'returned', 'verifying', 'needs_review'):
+            self.server.tasks.transition('read-task', state)
+        store.begin('read-run', active, self.server.character, 0, delivery_eligible=True)
+        store.finish('read-run', 'completed', task_id='read-task', dependencies=used)
+        delivery = deliveries.produce('read-run', summary='SUMMARY')['delivery_id']
+        read = lambda: (self.server.tasks.get('read-task'), deliveries.get(delivery), self.server.history.page()[0])  # noqa: E731
+        before = read()
+        status, reply = self.request('PATCH', f'/memory/facts/{fact}', {'text': '更正资料', 'expected_version': 1})
+        self.assertEqual((status, reply), (200, {'version': 2}))
+        self.assertEqual(read(), before)
 
     def test_taken_back_words_leave_no_task_or_job_title_in_any_reader(self):
         from api.stack import ServerSources

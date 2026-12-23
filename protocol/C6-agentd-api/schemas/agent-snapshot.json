@@ -1,87 +1,6 @@
 {
   "type": "object",
   "properties": {
-    "stream_epoch": {
-      "type": "string"
-    },
-    "seq": {
-      "type": "number"
-    },
-    "conversations": {
-      "type": [
-        "object",
-        "null"
-      ],
-      "properties": {
-        "character": {
-          "type": "string"
-        },
-        "conversations": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "title": {
-                "type": "string"
-              },
-              "pinned": {
-                "type": "boolean"
-              },
-              "archived": {
-                "type": "boolean"
-              },
-              "revision": {
-                "type": "number"
-              },
-              "created_at": {
-                "type": "number"
-              },
-              "character_id": {
-                "type": "string"
-              },
-              "updated_at": {
-                "type": "number"
-              },
-              "turn_count": {
-                "type": "number"
-              },
-              "active": {
-                "type": "boolean"
-              },
-              "preview": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "title",
-              "pinned",
-              "archived",
-              "revision",
-              "created_at",
-              "character_id",
-              "updated_at",
-              "turn_count",
-              "active",
-              "preview"
-            ],
-            "additionalProperties": false
-          }
-        },
-        "busy": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "character",
-        "conversations",
-        "busy"
-      ],
-      "additionalProperties": false
-    },
     "interactions": {
       "type": [
         "object",
@@ -251,87 +170,6 @@
       ],
       "additionalProperties": false
     },
-    "jobs": {
-      "type": [
-        "object",
-        "null"
-      ],
-      "properties": {
-        "jobs": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "job_id": {
-                "type": "string"
-              },
-              "goal_id": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "state": {
-                "type": "string"
-              },
-              "run_id": {
-                "type": "string"
-              },
-              "previous_run_id": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "result": {},
-              "created_at": {
-                "type": "number"
-              },
-              "updated_at": {
-                "type": "number"
-              },
-              "conversation_id": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "source_turn_id": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "generation": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "job_id",
-              "goal_id",
-              "title",
-              "state",
-              "run_id",
-              "previous_run_id",
-              "result",
-              "created_at",
-              "updated_at",
-              "conversation_id",
-              "source_turn_id",
-              "generation"
-            ],
-            "additionalProperties": false
-          }
-        }
-      },
-      "required": [
-        "jobs"
-      ],
-      "additionalProperties": false
-    },
     "tasks": {
       "type": [
         "object",
@@ -379,8 +217,74 @@
               "updated_at": {
                 "type": "number"
               },
-              "result": {},
-              "requested_by": {}
+              "result": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "exit_code": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "output_tail": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "reason": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "delivery_id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": []
+                  }
+                ]
+              },
+              "requested_by": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "agent"
+                      },
+                      "run_id": {
+                        "type": "string"
+                      },
+                      "conversation_id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "character_id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "run_id",
+                      "conversation_id",
+                      "character_id"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
             },
             "required": [
               "task_id",
@@ -416,6 +320,9 @@
           "items": {
             "type": "object",
             "properties": {
+              "run_count": {
+                "type": "number"
+              },
               "canonical_task_id": {
                 "type": "string"
               },
@@ -468,9 +375,6 @@
                 ]
               },
               "generation": {
-                "type": "number"
-              },
-              "run_count": {
                 "type": "number"
               },
               "title": {
@@ -747,6 +651,7 @@
               }
             },
             "required": [
+              "run_count",
               "canonical_task_id",
               "task_id",
               "job_id",
@@ -757,7 +662,6 @@
               "conversation_id",
               "character_id",
               "generation",
-              "run_count",
               "title",
               "state",
               "created_at",
@@ -1176,9 +1080,161 @@
                 ]
               },
               "kind": {
-                "type": "string"
+                "enum": [
+                  "tool",
+                  "dispatch"
+                ]
               },
-              "dispatch": {},
+              "dispatch": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "target": {
+                        "type": "string"
+                      },
+                      "cwd": {
+                        "type": "string"
+                      },
+                      "prompt": {
+                        "type": "string"
+                      },
+                      "source": {
+                        "enum": [
+                          "text",
+                          "voice",
+                          "agent"
+                        ]
+                      },
+                      "utterance": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "modes": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "mode": {
+                        "type": "string"
+                      },
+                      "verify_cmd": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "cwd_from": {
+                        "anyOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "const": "explicit"
+                              }
+                            },
+                            "required": [
+                              "source"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "const": "focus"
+                              },
+                              "display_session": {
+                                "type": "string"
+                              },
+                              "state": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "display_session",
+                              "state"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "const": "agent"
+                              },
+                              "project": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "matched": {
+                                "enum": [
+                                  "cwd",
+                                  "project",
+                                  "focus",
+                                  "workspace"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "project",
+                              "matched"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "requested_by": {
+                        "type": "object",
+                        "properties": {
+                          "run_id": {
+                            "type": "string"
+                          },
+                          "conversation_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "run_id",
+                          "conversation_id"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "target",
+                      "cwd",
+                      "prompt",
+                      "source",
+                      "utterance",
+                      "modes",
+                      "mode",
+                      "verify_cmd",
+                      "cwd_from"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
               "summary_truncated": {
                 "type": "boolean"
               },
@@ -1224,7 +1280,11 @@
               "options": {
                 "type": "array",
                 "items": {
-                  "type": "string"
+                  "enum": [
+                    "allow",
+                    "allow_session",
+                    "deny"
+                  ]
                 }
               },
               "session_scope": {
@@ -1247,7 +1307,14 @@
                 "additionalProperties": false
               },
               "status": {
-                "type": "string"
+                "enum": [
+                  "pending",
+                  "decided",
+                  "consumed",
+                  "expired",
+                  "cancelled",
+                  "abandoned"
+                ]
               },
               "created_at": {
                 "type": "number"
@@ -1297,11 +1364,7 @@
     }
   },
   "required": [
-    "stream_epoch",
-    "seq",
-    "conversations",
     "interactions",
-    "jobs",
     "tasks",
     "personal_tasks",
     "deliveries",
@@ -1311,27 +1374,6 @@
   "additionalProperties": false,
   "examples": [
     {
-      "stream_epoch": "378abfa5",
-      "seq": 18422,
-      "conversations": {
-        "character": "voice_a",
-        "conversations": [
-          {
-            "id": "0123456789abcdef0123456789abcdef",
-            "title": "周报",
-            "pinned": false,
-            "archived": false,
-            "revision": 2,
-            "created_at": 1793500000.5,
-            "character_id": "voice_a",
-            "updated_at": 1793503662.4,
-            "turn_count": 4,
-            "active": true,
-            "preview": "好，这个要动电脑，我交给内核"
-          }
-        ],
-        "busy": false
-      },
       "interactions": {
         "requests": [
           {
@@ -1366,24 +1408,6 @@
             "created_at": 1793503662.4,
             "expires_at": 0.0,
             "conversation_id": "0123456789abcdef0123456789abcdef",
-            "generation": 0
-          }
-        ]
-      },
-      "jobs": {
-        "jobs": [
-          {
-            "job_id": "0123456789abcdef0123456789abcdef",
-            "goal_id": "fedcba9876543210fedcba9876543210",
-            "title": "整理本周提交",
-            "state": "queued",
-            "run_id": "bg-00112233445566778899aabbccddeeff",
-            "previous_run_id": "bg-ffeeddccbbaa99887766554433221100",
-            "result": null,
-            "created_at": 1793503600.2,
-            "updated_at": 1793503662.4,
-            "conversation_id": "0123456789abcdef0123456789abcdef",
-            "source_turn_id": "tr41",
             "generation": 0
           }
         ]

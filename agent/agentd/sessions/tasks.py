@@ -220,11 +220,14 @@ class TaskLedger:
                    (state, now, json.dumps(result, ensure_ascii=False), task_id))
         _event(db, task_id, state, now, {'source': 'user', 'delivery_id': decision['delivery_id']})
 
-    def list(self, limit=50):
+    def list(self, limit=None):
+        """None: the 50 changed last, and every older coding task that waits for a review."""
+        waiting = "" if limit else " OR state = 'needs_review' AND target != 'character'"
         with self.lock:
             # The latest event breaks ties of tasks changed within one Windows clock tick: every change writes one.
-            rows = self.db.execute(f"{SELECT} ORDER BY updated_at DESC, (SELECT MAX(e.rowid) FROM task_events e"
-                                   " WHERE e.task_id = tasks.task_id) DESC LIMIT ?", (limit,)).fetchall()
+            newest = " ORDER BY updated_at DESC, (SELECT MAX(e.rowid) FROM task_events e WHERE e.task_id = tasks.task_id) DESC"
+            rows = self.db.execute(f"{SELECT} WHERE task_id IN (SELECT task_id FROM tasks{newest} LIMIT ?){waiting}{newest}",
+                                   (limit or 50,)).fetchall()
         return [_row(row) for row in rows]
 
     def agent_dispatches(self, character_id, *, task_id=None, limit=5):

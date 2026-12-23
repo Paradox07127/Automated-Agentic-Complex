@@ -1,5 +1,5 @@
 // Shared agentd request helper: body defaults and the thrown error shape every page uses.
-import { AGENTD_ROUTES, type AgentJobRequestRequest, type AgentJobResponse, type CharacterBindingResponse, type ObservationMeetingStateResponse, type ObservationQuietResponse } from './agentd-routes.generated';
+import type { AgentJobRequestRequest, AgentJobResponse, CharacterBindingResponse, ObservationMeetingStateResponse, ObservationQuietResponse } from './agentd-routes.generated';
 import { getBridge } from './index';
 import type { AgentdHeaders, AgentdResponse, HttpMethod, PickedHandle } from './protocol';
 import type { ActiveRun, Task } from '../domain';
@@ -66,12 +66,6 @@ export function matchPath(pattern: string, path: string): Record<string, string>
   return params;
 }
 
-/** True when the path is one of a route's `noBody` templates; a body sent there would stay on the keep-alive connection. */
-export function noBody(method: HttpMethod, path: string): boolean {
-  const route = path.split('?')[0] ?? '';
-  return AGENTD_ROUTES.some((r) => r.method === method && (r.noBody ?? []).some((t) => matchPath(t, route) !== null));
-}
-
 /** One path segment (ids such as `own:…` or `job:…`). The colon stays literal: /sessions does not unquote and matches `own:` as is. */
 export const seg = (id: string): string => encodeURIComponent(id).replace(/%3A/gi, ':');
 
@@ -94,10 +88,9 @@ export class AgentdCallError extends Error {
 /** Someone else changed what the call wrote: an agentd error with a CONFLICT_CODES code, whatever its status. */
 export const isConflict = (e: unknown): boolean => e instanceof AgentdCallError && CONFLICT_CODES.has(e.code);
 
-/** Raw bridge request with the body defaults: POST/PUT/PATCH without a body send `{}` except on `noBody` routes; GET and DELETE send none. */
+/** Raw bridge request; agentd reads a write without a body as `{}`. */
 export function request<T>(method: HttpMethod, path: string, body?: unknown, headers?: AgentdHeaders): Promise<AgentdResponse<T>> {
-  const sent = body === undefined && (method === 'POST' || method === 'PUT' || method === 'PATCH') && !noBody(method, path) ? {} : body;
-  return getBridge().agentd.request<T>(method, path, sent, headers);
+  return getBridge().agentd.request<T>(method, path, body, headers);
 }
 
 /** agentd call; resolves with the 2xx body (null on a 204), else throws AgentdCallError whose message is the backend detail for a toast. */
@@ -167,8 +160,8 @@ export const readVoiceBinding = (character: string) =>
 /** Her voice tuning, its language and the TTS profiles she can speak with (main surface only). */
 export const readCharacterVoice = (character: string) => get<WireCharacterVoice>(`/characters/${seg(character)}/voice`);
 
-/** Synthesizes `text` (1–200 characters) in her voice with `tuning`, returned as PCM without playing it (main surface only). */
-export const previewVoice = (body: { character: string; text: string; tuning: WireVoiceTuning }) => post<WireVoicePreview>('/voice/preview', body);
+/** Synthesizes `text` (1–200 characters) in her voice with `tuning` and, under Breeze, `emotion`, returned as PCM without playing it (main surface only). */
+export const previewVoice = (body: { character: string; text: string; tuning: WireVoiceTuning; emotion?: string }) => post<WireVoicePreview>('/voice/preview', body);
 
 /** A reference clip of one of her profiles (main surface only). */
 export const readVoiceReference = (character: string, profile: string, id: string) =>

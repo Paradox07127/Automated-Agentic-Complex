@@ -2,6 +2,8 @@ import logging
 import threading
 import time
 
+from character_agent.services.deliveries import awaits_review
+
 LOG = logging.getLogger(__name__)
 AGENT_NAMES = {"claude": "Claude Code", "codex": "Codex", "agentd": "Agentic Complex"}
 ELSEWHERE = "已在别处处理"
@@ -234,7 +236,7 @@ class StackView:
             if known and known["generation"] == d["generation"] and known["revision"] > d["revision"]:
                 d, row = known, {**row, "delivery": known}
             key, title = f"{d['delivery_id']}#{d['revision']}#{d['generation']}", _delivery_title(row, d)
-            if row["state"] in ("needs_review", "succeeded"):
+            if awaits_review(row):
                 fresh.append((review, key, {"kind": "review", "row": row, "delivery": d}, review_card(row, d),
                               ms(d.get("presented_at") or d.get("produced_at")), f"{title} v{d.get('delivery_version') or 1}"))
             elif d["delivery_id"] not in self._retired and (d["state"] == "produced" or done in self._entries) \

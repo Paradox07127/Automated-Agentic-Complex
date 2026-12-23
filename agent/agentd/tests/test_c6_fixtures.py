@@ -470,7 +470,7 @@ class C6SchemaTest(unittest.TestCase):
                           "plugin_id": PLUGIN_EXAMPLE["id"]}
                 path = re.sub(r":(\w+)", lambda m: values[m[1]], template)
                 if route.request is None:
-                    cases = [("-", None if route.no_body or route.method == "DELETE" else {})]
+                    cases = [("-", None if route.method == "DELETE" else {})]
                 else:
                     cases = [("example", body) for body in schema(route.request)["examples"]] + [
                         (seed, fitting_body(REQUEST_SCHEMAS[route.request], random.Random(f"{key}#{seed}"), picked))

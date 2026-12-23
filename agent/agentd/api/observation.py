@@ -105,7 +105,7 @@ class ObservationMixin:
             facts = server.memory.delete_since(cutoff, OBSERVED_SOURCES) if server.memory is not None else []
             for fact_id in facts:
                 server.feed.publish("memory", {"action": "deleted", "fact_id": fact_id})
-            server._memories_changed(facts, deleted=True, reason="observations_deleted")
+            server._memories_changed(facts, reason="observations_deleted")
             derived = server._forget_derived(ids, reason="observations_deleted")
             if getattr(controller, "observation_briefs", None) is None and server.memory is not None:
                 self._forget_stored_briefs((GONE_EPISODE, GONE_WORK_EVENT, GONE_SUMMARY), (cutoff - SEGMENT_S,))

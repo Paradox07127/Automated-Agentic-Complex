@@ -1,5 +1,4 @@
 // agentd shapes the overview reads that domain/wire does not declare yet. Times are epoch seconds unless typed ISO.
-import type { WireApproval, WireDelivery, WireInteraction, WireLedgerTask, WireObservation, WireTaskRow } from '../../domain';
 
 /** personal/commitments.py COLUMNS; GET /commitments → {commitments}. */
 export interface WireCommitment {
@@ -26,20 +25,4 @@ export interface WireCommitment {
   seen_at: number | null;
   /** When the user completed, cancelled or snoozed what last came due; null: not yet. */
   handled_at: number | null;
-}
-
-/** api/handler.py `_agent_snapshot`, GET /agent/snapshot: each part is that route's body, null when it answered 503. */
-export interface WireAgentSnapshot {
-  interactions: { requests: WireInteraction[] } | null;
-  tasks: { tasks: WireLedgerTask[] } | null;
-  personal_tasks: { tasks: WireTaskRow[] } | null;
-  deliveries: { deliveries: WireDelivery[] } | null;
-  commitments: { commitments: WireCommitment[] } | null;
-  approvals: { approvals: WireApproval[] } | null;
-}
-
-/** api/handler.py `_state`, GET /state: the keys the overview reads. */
-export interface WireState {
-  character: string | null;
-  observation: WireObservation;
 }

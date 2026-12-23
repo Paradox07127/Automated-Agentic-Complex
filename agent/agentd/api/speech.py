@@ -2,19 +2,18 @@ import copy
 import json
 import os
 import secrets
-import time
 from urllib.parse import parse_qs, urlparse
 
+from brain.markers import EMOTIONS
 from character.binding import INTERFACE_FIELDS, interface_voice
 from daemon.constants import MAX_SAY, say_text
 from infra.secrets import ModelError
-from voice.providers.base import ClauseRequest
 from voice.providers.gsv_cpp import package_profile, voice_clip
 from voice.providers.gsv_remote import GsvRemoteEngine
 from voice.providers.openai_speech import OpenAiSpeechEngine, voices
 from voice.reasons_generated import UNREACHABLE, UNSUPPORTED_NO_OPENAI_VOICE
 from voice.references import USER_ID, References
-from voice.speech import EXPIRES_MS, SpeechRelay, endpoint
+from voice.speech import SpeechRelay, endpoint
 from api.views import _incomplete
 from voice import packs
 from voice.tuning import (BREEZE_INSTRUCTIONS, EMOTION_STRENGTH, PROFILE, profiles, reference_audio, request_fields,
@@ -35,10 +34,10 @@ def started(relay, call, down):
     return result
 
 
-def clause(relay, text, voice, language, tuning, character, package):
+def clause(relay, *said, emotion=None):
+    """One clause as a reply's is asked for; said: the text, voice, language, tuning, character and package."""
     ids = {"session_epoch": relay.epoch, "turn_id": secrets.token_hex(6), "speech_id": secrets.token_hex(6)}
-    return ClauseRequest(text, voice, language, ids, None, int(time.time() * 1000) + EXPIRES_MS, tuning,
-                         character=character, package=package)
+    return relay.request_for(*said, ids=ids, emotion=emotion)
 
 
 class WithToken:
@@ -403,7 +402,8 @@ class SpeechMixin:
     def _voice_preview(self, body):
         text = body.get("text") if isinstance(body, dict) else None
         if not isinstance(body, dict) or not isinstance(body.get("character"), str) or not isinstance(text, str) \
-                or not 1 <= len(text) <= 200 or not text.strip() or not valid(body.get("tuning")):
+                or not 1 <= len(text) <= 200 or not text.strip() or not valid(body.get("tuning")) \
+                or body.get("emotion") not in (None, *EMOTIONS):
             return self.json(400, {"error": "invalid_payload"})
         bindings, cid = self.server.bindings, body["character"]
         relay = self._lip_sync_relay(bindings)
@@ -416,8 +416,9 @@ class SpeechMixin:
         if voice is None:
             return self.json(200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": "no_voice"})
         fields = request_fields(body["tuning"])
+        request = clause(relay, text, *voice, fields, cid, bindings.package(cid), emotion=body.get("emotion"))
         if provider == "gsv_remote":
-            return self.json(200, started(relay, lambda: preview(relay, *voice, text, fields),
+            return self.json(200, started(relay, lambda: preview(relay, *voice, request.text, fields),
                                            lambda r: r["reason"] in ("unreachable", "timeout")))
         reason = unsupported(bindings, cid)
         if reason is None and ENGINE_INFO[provider].model == "gsv_base" \
@@ -425,7 +426,7 @@ class SpeechMixin:
             reason = "base_not_ready"
         if reason is not None:
             return self.json(200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": reason})
-        self.json(200, engine_preview(relay.engine, clause(relay, text, *voice, fields, cid, bindings.package(cid))))
+        self.json(200, engine_preview(relay.engine, request))
 
     def _voice_packs(self, body):
         path = body.get("path") if isinstance(body, dict) else None
