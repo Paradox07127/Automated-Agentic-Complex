@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Compile a VMD onto a character's native rig, into its overlay stage; the command line writes a NEW offline library generation."""
 from pathlib import Path, PurePosixPath
-import json
 import math
 import os
 import struct
