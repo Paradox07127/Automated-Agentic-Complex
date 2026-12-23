@@ -18,6 +18,9 @@ const GPU: GpuDevice = { vendorId: ADAPTER.vendorId, deviceId: ADAPTER.deviceId,
 /** The desktop renderer's link and the addon as an efw with process `pid` drives them. */
 class FakeEfw implements WinAddon {
   hello: AvatarHello | null = null;
+  /** The renderer the shell started. */
+  child: number | undefined;
+  opened: number[] = [];
   written: Message[] = [];
   closed: number[] = [];
   adapterList: Adapter[] = [WARP, ADAPTER];
@@ -32,6 +35,7 @@ class FakeEfw implements WinAddon {
     return this.hello !== null;
   }
   openProcess(pid: number): number {
+    this.opened.push(pid);
     return 9000 + pid;
   }
   duplicate(process: number, handle: number): number | null {
@@ -49,8 +53,9 @@ class FakeEfw implements WinAddon {
   giveForeground(): boolean {
     return false;
   }
-  connect(pid: number): void {
+  connect(pid: number, child = pid): void {
     this.hello = { pid } as AvatarHello;
+    this.child = child;
   }
   says(...messages: Message[]): void {
     for (const message of messages) this.listener!({ kind: 'message', message: { v: 1, type: 'preview', message } });
@@ -68,7 +73,7 @@ interface Got { message: Message; surface: PreviewSurface | null; sequence: numb
 
 function transport() {
   const efw = new FakeEfw();
-  const t = new PipeTransport({ addon: efw, link: efw, gpu: async () => GPU, log: () => {} });
+  const t = new PipeTransport({ addon: efw, link: efw, pid: () => efw.child, gpu: async () => GPU, log: () => {} });
   const got: Got[] = [];
   const listen = (message: Message, surface: PreviewSurface | null, sequence: number) => { got.push({ message, surface, sequence }); };
   return { t, efw, got, listen };
@@ -90,6 +95,20 @@ test('a hello on one of several adapters that show the GPU process\'s card conne
   assert.deepEqual(efw.ops(), ['connected', 'view', 'load']);
   t.stop();
   assert.deepEqual(efw.ops().at(-1), 'disconnected');
+});
+
+test('a hello of a process that is not the renderer started here opens nothing and connects no preview', async () => {
+  const { t, efw, got, listen } = transport();
+  t.start(listen);
+  efw.connect(7, 1);
+  efw.says(hello(), ring(1), frame(1, 1, 0));
+  await settle();
+  assert.deepEqual([efw.opened, efw.ops(), got], [[], [], []]);
+  efw.end();
+  efw.connect(1);
+  efw.says(hello());
+  await settle();
+  assert.deepEqual([efw.opened, efw.ops()], [[1], ['connected']]);
 });
 
 test('the end of the link ends the started connection with one `disconnected` and closes the old efw\'s handles', async () => {

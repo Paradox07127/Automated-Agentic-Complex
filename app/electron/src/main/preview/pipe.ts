@@ -78,6 +78,8 @@ interface Peer {
 interface PipeTransportOptions {
   addon: WinAddon;
   link: Pick<HostLink, 'on' | 'send' | 'hello'>;
+  /** The renderer this shell started. */
+  pid(): number | undefined;
   /** The GPU process's device once it has reported one (`gpu-info-update`); null without one. */
   gpu(): Promise<GpuDevice | null>;
   log(line: string): void;
@@ -141,7 +143,10 @@ export class PipeTransport implements PreviewTransport<PreviewSurface> {
 
   private hello(message: Json): void {
     this.lost();
-    const peer: Peer = { process: this.options.addon.openProcess(this.options.link.hello!.pid), ring: null, adapter: 'checking' };
+    // The handles of the preview's textures are duplicated out of this process: only out of the one started here.
+    const { pid } = this.options.link.hello!;
+    if (pid !== this.options.pid()) return this.options.log(`character preview refused: hello pid=${pid} is not the renderer pid=${this.options.pid()}`);
+    const peer: Peer = { process: this.options.addon.openProcess(pid), ring: null, adapter: 'checking' };
     this.peer = peer;
     const mismatch = (gpu: string) => {
       peer.adapter = 'other';
