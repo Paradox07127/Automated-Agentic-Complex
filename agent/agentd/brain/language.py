@@ -15,7 +15,7 @@ _WORD = re.compile(r"(?<![\w./\\'’-])([A-Za-z]+)(?:['’][A-Za-z]+)?(?![\w/\\-
 # Words of English sentences that commands, error codes and the English in other languages' messages seldom hold.
 _ENGLISH = frozenset("""I a an the my me you your we our us he she it its they them this that these those is are am was were
     be been does did can could will would should have has had what why how when where who which there please thank
-    thanks""".split())
+    thanks let good morning afternoon evening night play some tell""".split())
 
 
 def _clean(text):
@@ -33,9 +33,10 @@ def _short_kanji(text):
 
 
 def _english(text):
-    """At least three English words, one of them in _ENGLISH: "ok", "lol" and "npm run build" are not."""
-    words = _WORD.findall(text)
-    return len(words) >= 3 and any(w in _ENGLISH or w != "i" and w.lower() in _ENGLISH for w in words)
+    """Three or more English words with one of them in _ENGLISH, or two that both are: "ok", "lol" and "npm run build"
+    are not."""
+    known = [w in _ENGLISH or w != "i" and w.lower() in _ENGLISH for w in _WORD.findall(text)]
+    return any(known) if len(known) >= 3 else len(known) == 2 and all(known)
 
 
 def localized(table, code):
