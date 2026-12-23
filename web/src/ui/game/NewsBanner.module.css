@@ -54,11 +54,6 @@
   padding: var(--ef-sp-6) var(--ef-sp-16) var(--ef-sp-16) var(--ef-sp-20);
 }
 
-/* Every item and row of page dots stays in the page; those not shown are clear. */
-.bannerNode [data-page][data-off] {
-  opacity: 0;
-}
-
 /* Both lines stand clear above the page arrows, so a title may run the plate's whole width; the kind's text 8 px under the
    top edge. */
 .bannerNode:has(.pages) .bannerIn {
@@ -134,14 +129,8 @@
   align-items: center;
 }
 
-/* A row of dots for each item, one over another. */
 .dots {
-  display: grid;
-}
-
-.dots > span {
   display: flex;
-  grid-area: 1 / 1;
   gap: var(--ef-sp-4);
   align-items: center;
 }

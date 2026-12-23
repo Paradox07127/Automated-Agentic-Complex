@@ -1,13 +1,11 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { getBridge } from '../../bridge';
 import { fpsReadout } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { weekdayLabel } from '../../domain/schedules';
 import i18next from '../../i18n';
 import { useDevMode } from '../../shell/devMode';
-import { LIFELONG } from '../../ui/lifelong';
 import { Icon, type IconName } from '../../ui';
-import { animate } from '../../ui/fx/motion';
 import { CharMeta, WatchDeco } from '../../ui/game';
 import { Slab, type Pt } from '../../ui/game/Slab';
 import { useRenderStats } from '../diag/useDiag';
@@ -59,92 +57,37 @@ const dateText = (t: number) => {
   return i18next.t('home:cards.date', { month: d.getMonth() + 1, day: d.getDate(), weekday: weekdayLabel(d.getDay() || 7) });
 };
 
-/** A row of the live clock, in px: the time's line, 18 px at line-height 1. */
-const ROW = 18;
-/** The strip steps through a minute's 60 seconds and holds on the next minute's first until its rows are written again. */
-const TURN: Keyframe[] = [{ transform: 'translateY(0)' }, { transform: `translateY(${-60 * ROW}px)` }];
-
-/** The time and the date. Live, they stand on a strip with a row for each second of the minute, laid out as the still
- *  ones are, that an animation the compositor runs steps on: the seconds tick without a script or a redraw of the page. */
+/** The time to the second and the date. A hidden page does not tick. */
 function Clock({ base, still }: { base: number; still: boolean }) {
-  const strip = useRef<HTMLSpanElement>(null);
-  const turn = useRef<Animation | null>(null);
-  // The app clock less Date.now().
-  const skew = useRef(0);
-  // The app clock when last set; its minute's rows are drawn.
-  const [stamp, setStamp] = useState(base);
-  const minute = stamp - (stamp % 60_000);
-  useLayoutEffect(() => {
-    if (still || !strip.current) return;
-    const a = animate(strip.current, TURN, { id: LIFELONG, duration: 60_000, easing: 'steps(60)', fill: 'forwards' });
-    turn.current = a;
-    return () => {
-      a?.cancel();
-      turn.current = null;
-    };
-  }, [still]);
-  useLayoutEffect(() => {
+  const [live, setLive] = useState(base);
+  useEffect(() => {
     if (still) return;
-    skew.current = base - Date.now();
+    // The app clock less Date.now().
+    const skew = base - Date.now();
     let next: ReturnType<typeof setTimeout> | undefined;
-    // Set again each minute and when the window shows again, as a sleep or a clock change moves the wall clock alone.
-    const sync = () => {
+    const tick = () => {
       clearTimeout(next);
       if (document.hidden) return;
-      const now = Date.now() + skew.current;
-      // Kept while the strip shows this minute within half a second, so a reread of the same time redraws nothing.
-      setStamp((was) => {
-        const m = was - (was % 60_000);
-        const at = turn.current?.currentTime;
-        return now >= m && now - m < 60_000 && at != null && Math.abs(Number(at) - (now - m)) <= 500 ? was : now;
-      });
-      next = setTimeout(sync, 60_000 - (now % 60_000));
+      const now = Date.now() + skew;
+      setLive(now);
+      next = setTimeout(tick, 1000 - (now % 1000));
     };
-    sync();
-    document.addEventListener('visibilitychange', sync);
+    tick();
+    document.addEventListener('visibilitychange', tick);
     return () => {
       clearTimeout(next);
-      document.removeEventListener('visibilitychange', sync);
+      document.removeEventListener('visibilitychange', tick);
     };
   }, [base, still]);
-  // Once the minute's rows are in.
-  useLayoutEffect(() => {
-    if (turn.current) turn.current.currentTime = Date.now() + skew.current - minute;
-  }, [stamp, minute]);
-  const lang = i18next.language;
-  const live = useMemo(
-    () =>
-      still ? null : (
-        <>
-          <time className={styles.sr} dateTime={new Date(minute).toISOString()}>
-            {formatClock(minute)}
-          </time>
-          <span className={styles.sr}>{dateText(minute)}</span>
-          <span className={styles.ticker} style={{ height: ROW }} aria-hidden="true">
-            <span ref={strip} className={styles.strip}>
-              {Array.from({ length: 61 }, (_, i) => (
-                <span key={i} className={styles.row} style={{ height: ROW }}>
-                  <span className={`${styles.time} num`}>{formatClock(minute + i * 1000, { seconds: true })}</span>
-                  <span className={styles.date}>{dateText(minute + i * 1000)}</span>
-                </span>
-              ))}
-            </span>
-          </span>
-        </>
-      ),
-    // dateText reads the language
-    [still, minute, lang],
+  const now = still ? base : live;
+  return (
+    <>
+      <time className={`${styles.time} num`} dateTime={new Date(now).toISOString()}>
+        {formatClock(now, { seconds: true })}
+      </time>
+      <span className={styles.date}>{dateText(now)}</span>
+    </>
   );
-  if (still)
-    return (
-      <>
-        <time className={`${styles.time} num`} dateTime={new Date(base).toISOString()}>
-          {formatClock(base, { seconds: true })}
-        </time>
-        <span className={styles.date}>{dateText(base)}</span>
-      </>
-    );
-  return live;
 }
 
 /** Top_RightNode: the time to the second and the date on a pill forward of the face, as the game's wallet bar. */

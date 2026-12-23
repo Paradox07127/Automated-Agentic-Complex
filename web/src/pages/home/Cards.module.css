@@ -142,33 +142,6 @@
   letter-spacing: 0.02em;
 }
 
-/* The live clock's window: one row of its strip shows, centred where the time and date stand when still. */
-.ticker {
-  overflow: hidden;
-}
-
-.strip {
-  display: block;
-}
-
-/* Laid out as .countersIn lays out the still time and date. */
-.row {
-  display: flex;
-  gap: var(--ef-sp-8);
-  align-items: center;
-}
-
-/* For a screen reader only. */
-.sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  contain: strict;
-}
-
 .date {
   font: var(--ef-fw-medium) var(--ef-fs-caption) / 1 var(--ef-font-ui);
   opacity: 0.7;

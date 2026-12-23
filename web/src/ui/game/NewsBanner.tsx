@@ -1,8 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../../i18n';
-import { LIFELONG } from '../lifelong';
-import { animate, fxCalm } from '../fx/motion';
+import { fxCalm } from '../fx/motion';
 import { Icon } from '../Icon';
 import { Diamond } from './Marks';
 import { Slab, unit, type Pt } from './Slab';
@@ -34,37 +33,14 @@ const OUTLINE: readonly Pt[] = [[0.062, 0.029], [0.033, 0.058], [0.016, 0.099], 
 /** How long each item stays, as the game's banner turns. */
 const NEWS_MS = 6000;
 
-/** Item `j` of `n` shows for its own share of the turn and is clear for the rest, with no fade either way. */
-const shownAt = (j: number, n: number): Keyframe[] => [
-  { opacity: 0, offset: 0 },
-  { opacity: 0, offset: j / n },
-  { opacity: 1, offset: j / n },
-  { opacity: 1, offset: (j + 1) / n },
-  { opacity: 0, offset: (j + 1) / n },
-  { opacity: 0, offset: 1 },
-];
-
 export function NewsBanner({ box, items, still = false, count, onReadAll }: NewsBannerProps) {
   const { t } = useTranslation(['game', 'common']);
-  // The item shown while the banner does not turn; while it turns, the one it was started on.
   const [i, setI] = useState(0);
-  const root = useRef<HTMLDivElement>(null);
-  // The turn: an animation per item and per row of page dots, all on one clock, so the page itself never changes.
-  const turn = useRef<Animation[]>([]);
-  /** The item showing now, counted on from `v` as `i` is. */
-  const showing = (v: number) => {
-    const at = turn.current[0]?.currentTime;
-    return at == null ? v : Math.floor(Number(at) / NEWS_MS);
-  };
   // Under the pointer, a press or focus it holds still on the item showing, so a click opens the item it was aimed at; leaving restarts the wait.
   const [hover, setHover] = useState(false);
   const [press, setPress] = useState(false);
   const [focus, setFocus] = useState(false);
   const held = hover || press || focus;
-  const hold = (on: (v: boolean) => void) => {
-    setI(showing);
-    on(true);
-  };
   useEffect(() => {
     if (!press) return;
     const up = () => setPress(false);
@@ -81,8 +57,7 @@ export function NewsBanner({ box, items, still = false, count, onReadAll }: News
   const [seen, setSeen] = useState({ items, said });
   if (said !== seen.said) {
     setSeen({ items, said });
-    const v = showing(i);
-    const was = seen.items[((v % seen.items.length) + seen.items.length) % seen.items.length];
+    const was = seen.items[((i % seen.items.length) + seen.items.length) % seen.items.length];
     const j = !was ? -1 : was.id != null ? items.findIndex((x) => x.id === was.id) : items.findIndex((x) => x.kind === was.kind && x.title === was.title && x.at === was.at);
     if (j >= 0) setI(j);
   }
@@ -90,48 +65,37 @@ export function NewsBanner({ box, items, still = false, count, onReadAll }: News
   const at0 = ((i % n) + n) % n;
   const item = items[at0];
   const turning = !still && !fxCalm() && items.length > 1 && !held;
-  useLayoutEffect(() => {
-    if (!turning || !root.current) return;
-    const run = [...root.current.querySelectorAll<HTMLElement>('[data-page]')].flatMap(
-      (el) => animate(el, shownAt(Number(el.dataset.page), items.length), { id: LIFELONG, duration: items.length * NEWS_MS, iterations: Infinity }) ?? [],
-    );
-    for (const a of run) a.currentTime = at0 * NEWS_MS;
-    turn.current = run;
-    return () => {
-      for (const a of run) a.cancel();
-      turn.current = [];
-    };
-  }, [turning, said, items.length, at0]);
-  const step = (d: 1 | -1) => setI((v) => showing(v) + d);
-  const unreadAt = (j: number) => (count == null ? null : count > 1 ? t('news.unreadOf', { index: j + 1, total: count }) : t('common:status.unread'));
-  const unread = unreadAt(at0);
+  useEffect(() => {
+    if (!turning) return;
+    const next = setTimeout(() => setI(at0 + 1), NEWS_MS);
+    return () => clearTimeout(next);
+  }, [turning, said, at0]);
+  const step = (d: 1 | -1) => setI(at0 + d);
+  const unread = count == null ? null : count > 1 ? t('news.unreadOf', { index: at0 + 1, total: count }) : t('common:status.unread');
   return (
     <div
-      ref={root}
       className={styles.bannerNode}
       {...placeAt(box)}
       data-g="banner"
       data-stub="NewsBanner"
-      onPointerEnter={() => hold(setHover)}
+      onPointerEnter={() => setHover(true)}
       onPointerLeave={() => setHover(false)}
-      onPointerDown={() => hold(setPress)}
-      onFocus={() => hold(setFocus)}
+      onPointerDown={() => setPress(true)}
+      onFocus={() => setFocus(true)}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setFocus(false)}
     >
       <Slab pts={unit(OUTLINE, box.width, box.height)} w={box.width} h={box.height} depth={7} tone="dark" accent skin="banner">
         <button type="button" className={styles.banner} onClick={item?.go} disabled={!item} aria-label={item ? (unread ? t('news.itemUnread', { kind: item.kind, title: item.title, at: item.at, unread }) : t('news.item', { kind: item.kind, title: item.title, at: item.at })) : t('news.empty')}>
-          {items.length ? (
-            items.map((x, j) => (
-              <span key={j} className={styles.bannerIn} data-page={j} data-off={j !== at0 || undefined} aria-hidden="true">
-                <span className={styles.news}>
-                  {unreadAt(j) && <Diamond size={8} />}
-                  <b>{x.kind}</b>
-                  <span className="num">{x.at}</span>
-                  {unreadAt(j) && <span className={styles.count}>{unreadAt(j)}</span>}
-                </span>
-                <span className={styles.newsTitle}>{x.title}</span>
+          {item ? (
+            <span className={styles.bannerIn} aria-hidden="true">
+              <span className={styles.news}>
+                {unread && <Diamond size={8} />}
+                <b>{item.kind}</b>
+                <span className="num">{item.at}</span>
+                {unread && <span className={styles.count}>{unread}</span>}
               </span>
-            ))
+              <span className={styles.newsTitle}>{item.title}</span>
+            </span>
           ) : (
             <span className={styles.bannerIn} aria-hidden="true">
               <span className={styles.newsCalm}>{t('news.empty')}</span>
@@ -150,12 +114,8 @@ export function NewsBanner({ box, items, still = false, count, onReadAll }: News
               <Icon name="chev" size={12} />
             </button>
             <span className={styles.dots}>
-              {items.map((_, k) => (
-                <span key={k} data-page={k} data-off={k !== at0 || undefined}>
-                  {items.map((_, j) => (
-                    <i key={j} data-on={j === k || undefined} />
-                  ))}
-                </span>
+              {items.map((_, j) => (
+                <i key={j} data-on={j === at0 || undefined} />
               ))}
             </span>
             <button type="button" className={styles.turn} aria-label={t('news.next')} onClick={() => step(1)}>
