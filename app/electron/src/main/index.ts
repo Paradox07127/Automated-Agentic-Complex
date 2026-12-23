@@ -537,7 +537,7 @@ const nativeAddon = previewAddon(join(import.meta.dirname, 'native/preview.node'
 const macAddon = nativeAddon && 'mac' in nativeAddon ? nativeAddon.mac : null;
 watchForeground(nativeAddon);
 const previewTransport = nativeAddon && ('mac' in nativeAddon ? macTransport(nativeAddon.mac) : new PipeTransport({
-  addon: nativeAddon.win, link: hostLink, log,
+  addon: nativeAddon.win, link: hostLink, pid: () => renderer.pid, log,
   gpu: async () => {
     // Shorter than the session's first-frame timeout, so a GPU process that never reports fails the adapter check first.
     let timer: ReturnType<typeof setTimeout> | undefined;
