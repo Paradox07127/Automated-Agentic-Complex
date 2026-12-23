@@ -48,6 +48,8 @@ const KERNEL_LINE_OFFERS = ['open_kernel'] as const;
 export interface ComposerProps {
   /** Stable error code from the latest turn or send refusal. */
   modelError?: string | null;
+  /** Pi lacks the key of its saved `provider`; `other` is a signed-in engine it could go back to. */
+  piKey?: { provider: string; other: string | null } | null;
   /** Archived conversations cannot send; they offer 「恢复对话」. */
   history: boolean;
   /** agentd is busy and this topic is not her active one: agentd cannot make it active until she is done. */
@@ -486,8 +488,10 @@ export function Composer(p: ComposerProps) {
       mode="block"
       guide="chat-model"
       title={t('composer.noModel')}
-      reason={t('composer.noModelReason')}
-      action={{ label: t('composer.setUp'), onClick: () => navigate({ page: 'settings', group: 'kernel', item: 'svc' }) }}
+      reason={!p.piKey ? t('composer.noModelReason')
+        : p.piKey.other ? t('composer.noModelPiKeyOr', { provider: p.piKey.provider, name: p.piKey.other })
+        : t('composer.noModelPiKey', { provider: p.piKey.provider })}
+      action={{ label: t('composer.setUp'), onClick: () => navigate({ page: 'settings', group: 'kernel', item: p.piKey ? 'apikey' : 'svc' }) }}
       more={
         <Btn size="sm" variant="ghost" icon="refresh" onClick={p.onRecheck}>
           {t('composer.recheck')}

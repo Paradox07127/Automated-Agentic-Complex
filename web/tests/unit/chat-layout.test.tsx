@@ -7,6 +7,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import i18next from '../../src/i18n';
 import type { MockRoute } from '../../src/mock';
 import { at, NOW, WIRE_CONVERSATIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { MODELS } from '../../src/mock/fixtures/modelSettings';
 import { ChatPage } from '../../src/pages/chat/Page';
 import { SideMessage } from '../../src/pages/chat/SideMessage';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -181,6 +182,18 @@ describe('chat: kernel not ready', () => {
     expect(notice.textContent).toContain('未接入');
     expect(within(notice).getByRole('button', { name: /前往配置/ })).toBeTruthy();
     expect(within(thread).queryByText('AI 引擎未就绪')).toBeNull();
+  });
+
+  it('Pi whose provider has no key names the provider and the signed-in engine to go back to, and 前往配置 lands on the key row', async () => {
+    const models = { ...MODELS, backends: { ...MODELS.backends, anthropic: { ...MODELS.backends.anthropic, has_key: false } } };
+    bridgeWith([idle, { method: 'GET', path: '/character/runtime', handler: () => ({ status: 200, body: piRuntime('pi_connection_missing') }) },
+      { method: 'GET', path: '/model/settings', handler: () => ({ status: 200, body: models }) }]);
+    const thread = await mountDefault();
+    const notice = (await within(thread).findByText(/Anthropic API/)).closest<HTMLElement>('[role="status"]')!;
+    expect(notice.textContent).toContain('API Key');
+    expect(notice.textContent).toContain('Codex');
+    fireEvent.click(within(notice).getByRole('button', { name: /前往配置/ }));
+    expect(new URLSearchParams(window.location.hash.split('?')[1]).get('item')).toBe('apikey');
   });
 
   it('an unready kernel’s notice says why it is not ready', async () => {

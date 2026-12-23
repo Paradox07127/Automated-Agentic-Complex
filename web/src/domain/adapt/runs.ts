@@ -1,7 +1,7 @@
 // agentd run rows → domain objects.
 import i18next from '../../i18n';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
-import { codeText } from '../errorText';
+import { codeText, failureLine } from '../errorText';
 import type { RunPhase, RunState } from '../states';
 import { secToMs, secToMsOrNull } from '../units';
 import type { WireRun } from '../wire';
@@ -19,22 +19,22 @@ export function fromRun(w: WireRun): Run {
   };
 }
 
-/** Why a run or a reply failed: the sentence of its failure's code or of its error code, else agentd's public message, else `fallback`. */
-export function failureReason(failure: { code?: unknown; public_message?: unknown } | null | undefined, error: string | null | undefined, fallback: string): { reason: string; code: string | null } {
+/** Why a run or a reply failed: the sentence of its failure's code or of its error code, else `fallback`. agentd's
+ *  public_message is Chinese in every display language, so it is never shown. */
+export function failureReason(failure: { code?: unknown } | null | undefined, error: string | null | undefined, fallback: string): { reason: string; code: string | null } {
   const code = [failure?.code, error].find((c): c is string => typeof c === 'string' && !!codeText(c)) ?? null;
-  const message = failure?.public_message;
-  return { reason: codeText(code) ?? (typeof message === 'string' ? message : fallback), code };
+  return { reason: codeText(code) ?? fallback, code };
 }
 
-/** Why a failed run failed (failureReason; a code without words reads as itself), with the model service's own
- *  text for it when agentd kept one; null unless the run failed. */
+/** Why a failed run failed (failureReason; a code without words reads as the neutral unknown-cause line), with the
+ *  model service's own text for it when agentd kept one; null unless the run failed. */
 export function runFailure(w: WireRun | undefined): { reason: string; fix?: string; detail?: string } | null {
   const result = asObject(w?.result);
   if (!w || w.state !== 'failed' || !result) return null;
   const code = typeof result.error === 'string' ? result.error : '';
   const failure = asObject(result.failure);
   const detail = typeof failure?.detail === 'string' && failure.detail ? { detail: failure.detail } : {};
-  const { reason } = failureReason(failure, code, code || i18next.t('domain:run.failed'));
+  const { reason } = failureReason(failure, code, code ? failureLine({ code }) : i18next.t('domain:run.failed'));
   return { reason, ...(code === 'scope_revoked' ? { fix: i18next.t('domain:run.restoreAccess') } : {}), ...detail };
 }
 

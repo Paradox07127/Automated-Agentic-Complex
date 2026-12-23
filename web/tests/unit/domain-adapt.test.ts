@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromCodingReview, fromInteraction, fromLedgerTask, fromRun, fromRuntimePublic, fromSession, fromTaskRow, fromToolItem, indexActiveRuns, isCodingReview, mergeTasks, turnsToMessages } from '../../src/domain/adapt';
+import { fromCodingReview, fromInteraction, fromLedgerTask, fromRun, fromRuntimePublic, fromSession, fromTaskRow, fromToolItem, indexActiveRuns, isCodingReview, mergeTasks, runFailure, turnsToMessages } from '../../src/domain/adapt';
 import type { WireRunItem, WireSession, WireTaskRow } from '../../src/domain/wire';
 import i18n from '../../src/i18n';
 import { at, NOW, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTIONS, WIRE_ITEMS, WIRE_LEDGER, WIRE_RUNTIME, WIRE_SESSIONS, WIRE_TASK_ROWS, WIRE_TASK_RUNS } from '../../src/mock/fixtures';
@@ -75,6 +75,19 @@ describe('tasks and pending', () => {
     const wire = { ...one(WIRE_SESSIONS, (s) => s.session_id === S_C07A), task_id: null, started_at: 1000, updated_at: 2000 } as WireSession;
     const [t] = mergeTasks([], [], [fromSession(wire)]);
     expect(t).toMatchObject({ id: S_C07A, created_at: 1_000_000, started_at: 1_000_000, updated_at: 2_000_000 });
+  });
+
+  it('runFailure: a failure with no sentence of its own reads in the display language, neither agentd’s Chinese text nor its code', async () => {
+    const run = { ...WIRE_TASK_RUNS[0]!, state: 'failed', result: { error: 'agent_run_failed', failure: { code: 'unknown', retryable: false, public_message: '本次请求失败，请稍后再试。' } } };
+    await i18n.changeLanguage('en');
+    try {
+      const reason = runFailure(run)!.reason;
+      expect(reason).toMatch(/didn’t finish/);
+      expect(reason).not.toContain('本次请求失败');
+      expect(reason).not.toContain('agent_run_failed');
+    } finally {
+      await i18n.changeLanguage('zh-Hans');
+    }
   });
 
   it('fromRun and indexActiveRuns: live runs keyed by the task whose row names them', () => {

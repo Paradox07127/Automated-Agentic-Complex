@@ -25,9 +25,13 @@ import {
   type WireRuntimePublic,
   type WireTaskRow,
   type WireTurn,
+  type RuntimeInfo,
 } from '../../domain';
 import { failureText } from '../../domain/errorText';
+import { kernelBreak } from '../../features/kernel';
 import i18next from '../../i18n';
+import { readModels } from '../settings/api';
+import { providerName } from '../settings/groups/KernelSteps';
 
 /** Demo query parameters go to the fake bridge only; agentd answers an unknown query with 400. */
 export const demoQuery = (on: boolean, q: string) => (on && !window.agenticComplex ? q : '');
@@ -248,6 +252,17 @@ export function kernelState(r: ChatRuntime | undefined) {
   const selected = info?.runtimes.find((x) => x.id === info.selected) ?? null;
   const kernel = info && !info.ready ? selected : null;
   return { selected, kernel };
+}
+
+/** For Pi without a connection (`on`): its saved provider when that provider's key is what is missing (`/model/settings`),
+ *  and a signed-in engine it could go back to; null otherwise. */
+export function usePiKeyMissing(on: boolean, runtimes: readonly RuntimeInfo[] | undefined): { provider: string; other: string | null } | null {
+  const models = useQuery({ queryKey: ['settings', 'models'], queryFn: readModels, enabled: on });
+  const m = on ? models.data : undefined;
+  const cfg = m?.backends[m.provider];
+  if (!m || m.provider === 'chatgpt' || (m.provider === 'pi_catalog' && !cfg?.pi_provider) || cfg?.has_key) return null;
+  const other = runtimes?.find((r) => r.id !== 'pi' && r.authenticated === true && kernelBreak(r) < 0);
+  return { provider: providerName(m), other: other?.name ?? null };
 }
 
 export interface ChatCharacter {

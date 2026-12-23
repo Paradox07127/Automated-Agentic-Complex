@@ -6,6 +6,7 @@ import type { StreamEvent } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { createQueryClient } from '../../src/data/queryClient';
+import i18n from '../../src/i18n';
 import type { MockRoute } from '../../src/mock';
 import { NOW } from '../../src/mock/fixtures';
 import { C1 } from '../../src/mock/fixtures/ids';
@@ -273,12 +274,18 @@ describe('a failed chat turn says why and what to do next', () => {
     expect(request.mock.calls.filter(([m, p]) => m === 'POST' && String(p).endsWith('/messages'))).toHaveLength(2);
   });
 
-  it('an unknown code shows the backend public_message', async () => {
+  it('an unknown code says in the display language what the stored turn will say, never agentd’s Chinese public_message', async () => {
     const emit = bridge();
     const thread = await mount();
     const row = await send(thread, '你好', 1);
-    fail(emit, 1, 'agent_run_failed', { code: 'unknown', retryable: false, public_message: '本次请求失败，请稍后再试。' });
-    expect(await within(row).findByText(/本次请求失败，请稍后再试。/)).toBeTruthy();
+    await act(() => i18n.changeLanguage('en'));
+    try {
+      fail(emit, 1, 'agent_run_failed', { code: 'unknown', retryable: false, public_message: '本次请求失败，请稍后再试。' });
+      expect(await within(row).findByText(/The reply didn’t finish, and the model service gave no reason this app recognizes/)).toBeTruthy();
+      expect(row.textContent).not.toContain('本次请求失败');
+    } finally {
+      await act(() => i18n.changeLanguage('zh-Hans'));
+    }
   });
 
   it('outside developer mode the model service’s raw text stays out of the failure line', async () => {

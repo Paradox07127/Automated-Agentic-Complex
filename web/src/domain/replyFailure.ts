@@ -15,10 +15,10 @@ export const NEXT: Readonly<Record<string, { readonly label: string; readonly to
   local_model_offline: { get label() { return i18next.t('domain:reply.testConnection'); }, to: { page: 'settings', group: 'kernel', item: 'mtest' } },
 };
 
-/** Why a reply failed (failureReason over its run's failure and its line's error); detail is the model service's own
- *  text for it, untranslated. */
+/** Why a reply failed (failureReason over its run's failure and its line's error; with no sentence, the one its stored
+ *  turn shows); detail is the model service's own text for it, untranslated. */
 export function failedOf(r: { failure?: { code: string | null; public_message: string | null; detail?: string | null } | undefined; error: string | null; detail?: string | null }): { reason: string; code: string | null; detail: string | null } {
-  return { ...failureReason(r.failure, r.error, i18next.t('domain:reply.noReply')), detail: r.failure?.detail ?? r.detail ?? null };
+  return { ...failureReason(r.failure, r.error, i18next.t('chat:turn.failedUnknown')), detail: r.failure?.detail ?? r.detail ?? null };
 }
 
 /** Why a stored reply failed, read from agentd's error log record of its turn (the newest one); null when the log

@@ -33,7 +33,7 @@ import { ChatEmpty, useChatMotion } from './motion';
 import { RosterEnd } from './RosterEnd';
 import { chatStream, runEndLabel } from './stream';
 import { tabMenu } from './tabMenu';
-import { demoQuery, kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, usePresent, useRuntime, useTurns, type ChatCharacter, type ChatTasks } from './useChatData';
+import { demoQuery, kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, usePiKeyMissing, usePresent, useRuntime, useTurns, type ChatCharacter, type ChatTasks } from './useChatData';
 import { useChatFeed } from './useChatFeed';
 import { demoSource, learnedOf, useTraceRows, useTurnFacts } from './useTurnData';
 import styles from './Chat.module.css';
@@ -284,6 +284,7 @@ export function ChatPage() {
   const sendError = chatReady && (rechecked === failed || (failed?.code != null && ENGINE_CHECKED.has(failed.code))) ? null : failed?.code;
   const lineError = sendError ?? (chatReady ? null : (failed?.code ?? replies.at(-1)?.error ?? rowOf(wire.at(-1)?.turn_id)?.error_code));
   const modelError = (demo === 'nomodel' ? 'no_llm' : null) ?? lineError ?? (selected?.id === 'pi' && runtime.data?.info.error === 'pi_connection_missing' ? 'pi_connection_missing' : null);
+  const piKey = usePiKeyMissing(modelError === 'pi_connection_missing' && selected?.id === 'pi', runtime.data?.info.runtimes);
 
   const roleName = who?.name ?? t('common:nav.operator');
   const headUrl = who?.head ? { headUrl: who.head } : {};
@@ -393,6 +394,7 @@ export function ChatPage() {
           <div className={styles.compose} data-g="composer" data-guide="chat-composer">
             <Composer
               modelError={modelError}
+              piKey={piKey}
               history={history}
               busy={waiting}
               kernel={kernel}
