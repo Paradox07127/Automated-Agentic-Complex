@@ -1,12 +1,8 @@
 #!/usr/bin/env python3
-"""Build the voice frontend's wheels that PyPI has only as sdists, from the sdists app/packaging/voice-frontend-wheels.lock.json
-pins, for this host's platform.
+"""Build the voice frontend's wheels that PyPI has only as sdists, pinned by app/packaging/voice-frontend-wheels.lock.json.
 
-Run it with the bundled runtime's CPython 3.12 (agent/.venv's base on macOS, the host's python.exe on Windows); it needs the
-network for the sdists and the build requirements. Each sdist is hash-checked, unpacked at a fixed path under --output and
-built by pip without build isolation in a venv holding only app/packaging/requirements-voice-wheel-build.lock, with
-SOURCE_DATE_EPOCH fixed. Every wheel must have the sha256 the lock pins. Prints one JSON line: per wheel its file, sha256 and the
-toolchain it was built with. --output defaults to .local/cache/voice-frontend-wheels/<platform>, where harness_runtime.py looks.
+Run it with the bundled runtime's CPython 3.12 (agent/.venv's base on macOS, the host's python.exe on Windows). The build
+path under --output and SOURCE_DATE_EPOCH are fixed, as every wheel must have the sha256 the lock pins. Prints one JSON line.
 """
 import argparse
 import json
@@ -20,7 +16,7 @@ import tarfile
 import urllib.request
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from harness_runtime import HOST, LAYOUT, ROOT, VOICE_WHEELS, sha, voice_wheels
+from harness_runtime import HOST, LAYOUT, ROOT, VOICE_WHEELS, digest, voice_wheels
 
 BUILD_LOCK = 'app/packaging/requirements-voice-wheel-build.lock'
 # The earliest time a zip entry can hold; every file in a wheel gets it.
@@ -30,8 +26,6 @@ VERSIONS = ('import json, platform; from importlib.metadata import version; '
 
 
 def toolchain(python, source, platform=HOST):
-    """What built the wheel in source: Python and setuptools, and where CMake ran, Cython, CMake, the C compiler and on
-    macOS the SDK."""
     found = json.loads(subprocess.check_output([str(python), '-I', '-c', VERSIONS], text=True, encoding='utf-8', errors='replace'))
     compilers = sorted(source.glob('**/CMakeFiles/*/CMakeCCompiler.cmake'))
     if not compilers:
@@ -46,8 +40,7 @@ def toolchain(python, source, platform=HOST):
 
 
 def build(output, python=sys.executable, root=ROOT, platform=HOST):
-    """Build every wheel of voice_wheels(root, platform) into output; return each one's name, file, sha256 and toolchain.
-    Raises ValueError, after building them all, when one differs from its pin."""
+    """Each wheel's name, file, sha256 and toolchain; raises ValueError after building all when one differs from its pin."""
     output = Path(output).resolve(); work = output / '.build'
     if work.exists(): shutil.rmtree(work)
     work.mkdir(parents=True)
@@ -65,11 +58,11 @@ def build(output, python=sys.executable, root=ROOT, platform=HOST):
     built = []
     for entry in voice_wheels(root, platform):
         sdist = output / '.sdist' / entry['sdist']['url'].rsplit('/', 1)[1]
-        if not sdist.is_file() or sha(sdist) != entry['sdist']['sha256']:
+        if not sdist.is_file() or digest(sdist) != entry['sdist']['sha256']:
             sdist.parent.mkdir(exist_ok=True)
             with urllib.request.urlopen(entry['sdist']['url'], timeout=60) as response, sdist.open('wb') as out:
                 shutil.copyfileobj(response, out)
-            if sha(sdist) != entry['sdist']['sha256']: raise ValueError('voice_sdist_hash_mismatch: ' + sdist.name)
+            if digest(sdist) != entry['sdist']['sha256']: raise ValueError('voice_sdist_hash_mismatch: ' + sdist.name)
         source = work / 'src' / entry['name']
         with tarfile.open(sdist) as tar: tar.extractall(source, filter='data')
         [top] = source.iterdir()
@@ -77,7 +70,7 @@ def build(output, python=sys.executable, root=ROOT, platform=HOST):
         subprocess.run([str(venv), '-I', '-m', 'pip', '--isolated', 'wheel', '--no-build-isolation', '--no-deps', '--no-index',
                         '--no-cache-dir', '--disable-pip-version-check', '--wheel-dir', str(wheels), str(top)], env=env, check=True, timeout=1800)
         [wheel] = wheels.iterdir()
-        built.append(dict(name=entry['name'], file=wheel.name, sha256=sha(wheel), toolchain=toolchain(venv, top, platform),
+        built.append(dict(name=entry['name'], file=wheel.name, sha256=digest(wheel), toolchain=toolchain(venv, top, platform),
                           pinned=dict(file=entry['file'], sha256=entry['sha256'], toolchain=entry['toolchain'])))
         os.replace(wheel, output / wheel.name)
     shutil.rmtree(work)

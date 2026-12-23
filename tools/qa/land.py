@@ -1,27 +1,14 @@
 #!/usr/bin/env python3
-"""Lands worktree branches on main in batches: each run queues a request for its worktree, and the run that gets the
-land lock stacks every queued request on main, runs one dev gate on the stack and fast-forwards main to it.
+"""Lands worktree branches on main in batches.
 
 Usage: land.py [--checkout <worktree>] [--tries N]
-A run rebases the worktree on main, runs no gate there, writes a request to <main checkout>/.local/land-queue/ and
-waits for the one-slot `land` lock of tools/platform/fifo_lock.py. A run whose request gets a result, while it waits or once it
-holds the lock, prints it and exits; any other run holding the lock leads a batch: up to BATCH queued requests, oldest first. The leader stacks them in the runner-linked worktree
-<main checkout>/.claude/worktrees/land-batch (a request based on the stack's head goes on as it is, any other is
-cherry-picked), runs that worktree's `tools/qa/gate.py --profile dev --changed main`, with its output in
-<main checkout>/.local/gate-logs/land-<branch>-<time>.log, and on GATE PASS fast-forwards main to the stack.
-A red stack retries its failed and blocked suites. For a persistent failure, bisect prefixes using just the failed
-suites and their dependencies. A probe never qualifies a prefix to land. Check the candidate prefix again with
---changed main; if it has another failure, search that shorter stack first. A request is blamed only if its base
-passes the failed suites it knows. A red base on main blocks the batch. Stack the remaining requests again on main.
-A run with changed sources or no verdict is retried once. Each run links the stack at its intended commit. A request
-that does not cherry-pick waits for the next batch. A landed worktree still at the requested commit moves to its copy.
-Exit codes: 0 landed, 1 the request turns the stack's gate red, 5 blocked (main is red on those suites without any
-request), 2 conflict with main (a rebase left for the session to resolve, or the request does not apply on main in the
-stack), 3 main moved in
-each of N rounds, 4 refused (uncommitted changes to tracked files, the main checkout itself, the worktree moved since
-its request, main not checked out there, no dev PASS receipt for the commit, the merge failed with main unmoved, the
-stack path is not land.py's worktree, a git step or the link on the stack failed, or the gate gave no
-verdict).
+A run rebases its worktree on main, queues a request in <main checkout>/.local/land-queue/ and waits for the `land` lock.
+The run that gets it stacks up to BATCH requests in .claude/worktrees/land-batch, runs the dev gate there with its output
+in .local/gate-logs/land-<branch>-<time>.log, and on GATE PASS fast-forwards main. A red stack retries its failed suites,
+then bisects prefixes with them; a prefix lands only after a --changed run of its own, and a request is blamed only when
+its base passes the suites it fails.
+Exit codes: 0 landed, 1 the request turns the gate red, 2 conflict with main, 3 main moved in each of N rounds, 4 refused
+(stderr says why), 5 main is red on those suites without any request.
 """
 import argparse
 import json
@@ -34,7 +21,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'platform'))
 import fifo_lock  # noqa: E402
-from gate import load_suites, profile_suites, receipt_path, red_suites  # noqa: E402
+from gate import is_worktree, load_suites, profile_suites, receipt_path, red_suites  # noqa: E402
 import gate_guard  # noqa: E402
 
 # Requests one gate run stacks: each red one in a batch costs about log2(BATCH) more gate runs to find.
@@ -52,14 +39,12 @@ def rev(where, name):
     return git(where, 'rev-parse', '--verify', '-q', f'{name}^{{commit}}').stdout.strip()
 
 
-class GateError(Exception):
-    """The gate gave no verdict: it failed twice with no red suite in a receipt, or wrote none."""
+class Refused(Exception):
+    """No request of the batch can land: the gate gave no verdict twice, or the stack is not as land.py put it."""
 
 
 def gate(worktree, log, only=None):
-    """Runs the worktree's dev gate on the changes since main, or on the suites only names, ahead of the waiting gate
-    runs; returns (passed, red suite ids, receipt path). A FAIL without a red suite runs once more, then raises
-    GateError."""
+    """(passed, red suites, receipt) of the worktree's dev gate; no verdict twice raises Refused."""
     env = dict(os.environ, **{fifo_lock.FIRST_ENV: 'gate'})
     head = rev(worktree, 'HEAD')
     for _ in range(2):
@@ -90,10 +75,10 @@ def gate(worktree, log, only=None):
         red = red_suites(data)
         passed = code == 0 and lines[-1:] == ['GATE PASS'] and data.get('result') == 'PASS' and not red
         if passed and Path(receipt).resolve().parent != (worktree / '.local/gate-receipts/dev').resolve():
-            raise GateError(f'LAND REFUSED: GATE PASS without a stored dev receipt for {head[:12]}; log {log}')
+            raise Refused(f'LAND REFUSED: GATE PASS without a stored dev receipt for {head[:12]}; log {log}')
         if passed or red:
             return passed, red, receipt
-    raise GateError(f'LAND REFUSED: no stable dev gate verdict after two runs in {worktree}; '
+    raise Refused(f'LAND REFUSED: no stable dev gate verdict after two runs in {worktree}; '
                     f'nothing merged; log {log}')
 
 
@@ -105,20 +90,13 @@ def unpassed(receipt):
     return list(dict.fromkeys(ids + behind))
 
 
-class StackError(Exception):
-    """The stack is not where land.py put it, is not land.py's own worktree or could not be linked: nothing in the batch
-    can land."""
-
-
 class Batch:
-    """The leader's view of the queue: requests in, a result file for each request out."""
 
     def __init__(self, main_checkout, log, tries, branch):
         self.main, self.log, self.tries, self.branch = main_checkout, log, tries, branch
         self.queue = main_checkout / '.local/land-queue'
         self.stack = main_checkout / '.claude/worktrees/land-batch'
         self.runs = 0
-        # The LAND lines of the batch, put before each request's result.
         self.story = []
         self.branches = []
 
@@ -139,7 +117,6 @@ class Batch:
         return requests[:BATCH]
 
     def settle(self, request, code, out='', err=''):
-        """Writes the request's result, read by the run that queued it (or by this one)."""
         path = request['path'].with_suffix('.result')
         story = ''.join(line + '\n' for line in self.story)
         path.with_suffix('.tmp').write_text(json.dumps(dict(code=code, story=story, out=out, err=err)), encoding='utf-8')
@@ -156,24 +133,16 @@ class Batch:
         git(self.stack, 'cherry-pick', '--abort')
 
     def owned(self):
-        """Raises StackError unless the stack is land.py's worktree of this repository: in a plain directory there, git
-        would act on the main checkout."""
-        found = git(self.stack, 'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir')
-        common = git(self.main, 'rev-parse', '--path-format=absolute', '--git-common-dir').stdout.strip()
-        listed = {Path(line[len('worktree '):]).resolve() for line in
-                  git(self.main, 'worktree', 'list', '--porcelain').stdout.splitlines() if line.startswith('worktree ')}
-        top, mine = (found.stdout.split('\n') + ['', ''])[:2]
-        if (found.returncode or self.stack.is_symlink() or Path(top).resolve() != self.stack.resolve()
-                or Path(mine).resolve() != Path(common).resolve() or self.stack.resolve() not in listed
-                or git(self.stack, 'branch', '--show-current').stdout.strip() not in ('', 'land-batch')):
-            raise StackError(f'LAND REFUSED: {self.stack} is not the land worktree of {self.main} (its git worktree on '
+        # In a plain directory there, git would act on the main checkout.
+        if not is_worktree(self.main, self.stack) or \
+                git(self.stack, 'branch', '--show-current').stdout.strip() not in ('', 'land-batch'):
+            raise Refused(f'LAND REFUSED: {self.stack} is not the land worktree of {self.main} (its git worktree on '
                              'land-batch or a detached HEAD); nothing merged. Move it away, then run land.py again')
 
     def moved_to(self, sha):
-        """Resets the stack to sha; raises StackError when it is not there after."""
         reset = git(self.stack, 'reset', '-q', '--hard', sha)
         if reset.returncode or rev(self.stack, 'HEAD') != sha:
-            raise StackError(f'LAND REFUSED: `git -C {self.stack} reset --hard {sha[:12]}` failed; nothing merged:\n'
+            raise Refused(f'LAND REFUSED: `git -C {self.stack} reset --hard {sha[:12]}` failed; nothing merged:\n'
                              + reset.stderr)
 
     def stacked(self, batch, main_sha):
@@ -263,7 +232,7 @@ class Batch:
             linked = subprocess.run([sys.executable, '-I', str(self.main / 'tools/qa/gate_daemon.py'), 'link',
                                      str(self.stack)], stdout=f, stderr=subprocess.STDOUT)
         if linked.returncode:
-            raise StackError(f'LAND REFUSED: `gate_daemon.py link {self.stack}` exited {linked.returncode} on '
+            raise Refused(f'LAND REFUSED: `gate_daemon.py link {self.stack}` exited {linked.returncode} on '
                              f'{sha[:12]}; nothing merged; log {self.log}')
         if probe:
             # A later request may introduce a new suite. An empty --only would accidentally run --changed.
@@ -277,7 +246,7 @@ class Batch:
             self.runs += 1
         after = rev(self.stack, 'HEAD')
         if after != sha:
-            raise StackError(f'LAND REFUSED: {self.stack} moved from {sha[:12]} to {after[:12] or "nothing"} during '
+            raise Refused(f'LAND REFUSED: {self.stack} moved from {sha[:12]} to {after[:12] or "nothing"} during '
                              f'its gate run; nothing merged; log {self.log}')
         return result
 
@@ -290,7 +259,7 @@ class Batch:
         self.story = []
         try:
             self.led(queued)
-        except (StackError, GateError) as error:
+        except Refused as error:
             print(error, flush=True)
             for request in queued:
                 if not request['path'].with_suffix('.result').exists():
@@ -299,7 +268,6 @@ class Batch:
             (self.queue / LEADER).unlink(missing_ok=True)
 
     def checked(self, sha, step):
-        """Every candidate first runs --changed. Supplement it only on the same inputs."""
         for _ in range(2):
             result = self.gated(sha, step)
             if result[0]:
@@ -314,7 +282,7 @@ class Batch:
             if retry[0]:
                 self.say(f'LAND flaky: {", ".join(again)} passed on rerun')
             return retry
-        raise GateError(f'LAND REFUSED: inputs kept changing at {sha[:12]}; log {self.log}')
+        raise Refused(f'LAND REFUSED: inputs kept changing at {sha[:12]}; log {self.log}')
 
     def candidate(self, placed):
         """Return the verified prefix length and any failure immediately after it. Each new search is shorter."""
@@ -414,9 +382,7 @@ def main(argv=None):
         print(f'LAND REFUSED: uncommitted changes to tracked files in {worktree}; commit them first:\n{dirty}',
               end='', file=sys.stderr)
         return 4
-    # .git/info/exclude ignores by file name, so a new file can match it and silently stay out of the commit;
-    # one beside tracked files with its suffix is almost always such a miss (a build directory has no tracked files).
-    # A file the main checkout also has (AGENTS.md copied into every worktree) is ignored on purpose.
+    # A new file that .git/info/exclude matches by name would silently stay out of the commit.
     tracked = {(str(Path(name).parent), Path(name).suffix)
                for name in git(worktree, 'ls-files', '-z').stdout.split('\0') if name}
     missed = [name for name in git(worktree, 'ls-files', '-z', '--others', '--ignored', '--exclude-standard',
@@ -463,7 +429,6 @@ def main(argv=None):
         result.unlink(missing_ok=True)
     if waited is not None:
         print(f'LAND waited {waited / 60:.1f} min for the land lock', flush=True)
-    # A run that led a batch printed its LAND lines as they came.
     print(('' if batch.runs else done['story']) + done['out'], end='')
     print(done['err'], end='', file=sys.stderr)
     landed = next((line[len('landed as '):] for line in done['out'].splitlines() if line.startswith('landed as ')), None)

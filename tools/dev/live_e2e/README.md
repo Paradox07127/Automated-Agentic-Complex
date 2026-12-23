@@ -34,6 +34,11 @@ bash tools/platform/gpu-lock.sh live-e2e \
 
 每次还记：`/live/state` 的用量差（请求、输入 / 图像 / 缓存 / 输出 token）、`unknown` 结果、拒绝原因，以及这段时间 agentd 和外壳日志里所有 WARNING / ERROR 行。总预算 60 次模型请求，每次场景开始前按上限估算，超了就记「未运行：预算」。
 
+## 没测到什么
+
+- 除 `yield` 外，键盘鼠标不经过系统窗口服务。协作栏一直不是键盘窗口，所以「用户点协作栏让它成为键盘窗口」和提交时焦点交还的等待都没测到。
+- 轮盘由外壳的启动参数打开，不是右键点角色。Windows 上不弹首次说明框，读回来自测试窗口自己写的状态文件。
+
 ## 规则
 
 - 只操作自己建的目标窗口和开发控制台自己的窗口；不碰已安装的 `Agentic Complex.app`（端口 `48800`）和别的 app。
@@ -60,10 +65,10 @@ python3 -I tools/dev/live_e2e/winrun.py --scenario all --repeats 3 --out <输出
 
 ## 读报告
 
-输出目录里有 `report.json`（每次重复的指标、栏里每次状态变化、journal 每一步、目标账本、读回树，以及各场景中位数）、`report.md`（开头写哪些是真的、哪些绕过了，每个场景一张表，最后列日志里的警告和错误）、`shots/`（每次结束时目标窗口的截图）和 `console.log`（开发控制台的输出）。
+输出目录里有 `report.json`（每次重复的指标、栏里每次状态变化、journal 每一步、目标账本、读回树，以及各场景中位数）、`report.md`（每个场景一张表，最后列日志里的警告和错误）、`shots/`（每次结束时目标窗口的截图）和 `console.log`（开发控制台的输出）。
 
 - 「回车 → …」的时间是本工具按下回车到协作栏页面里文字变化（页面时钟）或目标窗口账本的时间，同一台机器的墙钟；「提交 → …」取自 agentd 自己的计时（journal 结束步的 `timings_ms`）。
 - 每个请求场景的表都有 agentd 自己的分段（`report.json` 每次重复的 `metrics` 里同名，`median` 里有各场景中位数）：「去向由谁定」是 journal `route` 步的 `by`（`local` 本地规则、`model` 路由模型、`fallback` 路由模型没给答案时用本地规则），「去向耗时 ms」是它的 `route_ms`（只有问过路由模型才有，否则「—」），中位数一栏写各取值的次数；「发出请求 → 首 token」是 `send_to_first_token`（发给模型到第一个 token），「提交 → 首 token」是 `request_to_first_token`（含取帧和排队），「提交 → 首次派发」「提交 → 核实」「提交 → 开始播放」是 `submit_to_first_action`、`submit_to_verified`、`submit_to_playback`。没有的记「—」。`stop` 和 `ask-while-acting` 的这些列取后一句（「等等」、提问）自己的请求。
-- 「提交 → 开始播放」先取结束步的 `submit_to_playback`，没有时取 journal 在播放晚于请求结束时补写的 `playback` 步。「回车 → 开始出声」是回车之后 agentd 收到的第一个渲染器 `playback.started` 事件。开会话时本工具只读一次 agentd 的 `/diag/state` 的 `mouth_voice`（`voice`、`character_voice`、`muted`），写进 `report.json` 的 `speech`；agentd 能出声（有语音中继、角色有声线、没静音）时，每次结束后最多再等 10 s 播放回执。`report.md` 的「真实与绕过」有一行「语音输出」：开或关、依据，以及多少次请求有播放回执。本工具不改语音设置；关着时这两列都是「—」。底模还没下载好时 `mouth_voice` 看起来是开的，但回复只显示不出声，表现为「开」而 0 次播放回执。
+- 「提交 → 开始播放」先取结束步的 `submit_to_playback`，没有时取 journal 在播放晚于请求结束时补写的 `playback` 步。「回车 → 开始出声」是回车之后 agentd 收到的第一个渲染器 `playback.started` 事件。开会话时本工具只读一次 agentd 的 `/diag/state` 的 `mouth_voice`（`voice`、`character_voice`、`muted`），写进 `report.json` 的 `speech`；agentd 能出声（有语音中继、角色有声线、没静音）时，每次结束后最多再等 10 s 播放回执。`report.md` 开头有一行「语音输出」：开或关、依据，以及多少次请求有播放回执。本工具不改语音设置；关着时这两列都是「—」。底模还没下载好时 `mouth_voice` 看起来是开的，但回复只显示不出声，表现为「开」而 0 次播放回执。
 - 协作栏的状态每 50–100 ms 轮询一次进度，开窗类的毫秒数有这个粒度。
 - `sessions` 是 agentd 的 `live session summary` 和外壳的 `collaboration ended` 行，可以和各场景的用量差对账。

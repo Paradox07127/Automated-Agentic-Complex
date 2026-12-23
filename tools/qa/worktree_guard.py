@@ -25,7 +25,6 @@ def main():
         return 0
     top = git(folder, 'rev-parse', '--show-toplevel').stdout.strip()
     common = git(folder, 'rev-parse', '--path-format=absolute', '--git-common-dir').stdout.strip()
-    # Only the main checkout's own top level is guarded; in a linked worktree the top level is the worktree.
     if not top or not common or Path(top).resolve() != Path(common).parent.resolve():
         return 0
     if git(top, 'check-ignore', '-q', '--no-index', str(target)).returncode == 0:

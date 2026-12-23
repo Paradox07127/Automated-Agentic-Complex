@@ -12,15 +12,13 @@ ELECTRON_SRC = 'app/electron/src/'
 ELECTRON_COMMON = ELECTRON_SRC + 'common/'
 ELECTRON_PLATFORM = ELECTRON_SRC + 'main/platform/index.ts'
 ELECTRON_PLATFORM_DIR = ELECTRON_SRC + 'main/platform/'
-# `from 'x'`, `import 'x'`, `import('x')` and `require('x')` of electron, electron/<sub> or node:<name>.
 SHELL_IMPORT = re.compile(r'''(?:\bfrom|\bimport\s*\(?|\brequire\s*\()\s*['"](electron(?:/[^'"]*)?|node:[^'"]+)['"]''')
 PLATFORM_READ = re.compile(r'\bprocess\.platform\b')
 PLATFORM_NAME = re.compile(r'''['"`](darwin|win32|linux)['"`]''')
 AGENTD = 'agent/agentd/'
 AGENTD_PLATFORM = AGENTD + 'infra/platform/'
 OS_TEST = re.compile(r'\bsys\.platform\b|\bos\.name\b|\bplatform\.system\(\)')
-# Operating-system tests per agentd source file outside infra/platform/: only a script that runs without agentd's
-# imports keeps its own. Lower a limit when a test goes, never raise one.
+# Operating-system tests per file; this script runs without agentd's imports.
 AGENTD_PLATFORM_LIMITS = {
     'agent/agentd/codex_hook_forward.py': 1,
 }
@@ -79,7 +77,6 @@ def text_mode(node, default):
 
 
 def default_encoding(call, *, subprocess_text):
-    """True when call opens text without naming an encoding."""
     if any(k.arg in ("encoding", None) for k in call.keywords):
         return False
     func = call.func

@@ -4,54 +4,38 @@
 Usage (opens real windows, so under the gpu lock and in the background):
   tools/platform/gpu-lock.sh e2e python3 -I tools/qa/packaged_e2e.py --app <Agentic Complex.app> --out <dir>
 
-Not in the gate: it starts the real app with its renderer window on the desktop (GPU and a visible window), plays speech
-on the speakers, and spends real model calls (Claude Code CLI, haiku) on the user's login, so it cannot run unattended or
-in parallel with the gate's suites.
+Not in the gate: it takes the desktop and the speakers and spends real model calls (haiku) on the user's login.
+It runs on a temporary support dir and a library of copied packages. Of the installed app's data it only reads
+agentd/character-runtime.json and the voice base, which it clones. Its pages are driven through window.agenticComplex over
+the DevTools protocol.
 
-Isolation: a temporary support dir (config.json, agentd state, the Chromium profile, logs) and a library of copied
-packages; the installed app's data is only read, and of it only `agentd/character-runtime.json` (kernel, model, effort;
-no credential file) is copied, with model haiku and effort low, and its voice base is cloned (APFS, `cp -c -R`) into the
-support dir, where the run's agentd looks for it (infra/paths.py local_support_dir); the run records whether the installed
-voice base's manifests changed (`voice_base_changed`, empty when isolated). agentd listens on --port (default 48815), Chromium's
-DevTools on --cdp-port (default 48816); both must be free, and the installed app's 48800 is refused. The pages are driven
-through `window.agenticComplex` over the DevTools protocol.
-
-Steps: cold start (agentd running with the app's voice.breeze server, which speaks nothing here as no model ships; renderer
-hello); the library's default character says two lines; switch to the next and say one; hide the character, say one, show it again; open every page
-route at 800x600 and 1280x800 with a screenshot each, collecting console errors and uncaught exceptions; watch the shell
-and renderer logs for renderer exits throughout; quit through the bridge.
-Speech and model times come from the run's agentd.sqlite trace_events, input.received being 0.
-
-Writes <out>/result.json, <out>/README.md (a Chinese table), <out>/shots/*.png and <out>/logs/ (the run's logs and
-agentd.sqlite). Exits 0 when every step passed, else 1.
+Writes <out>/result.json, <out>/shots/*.png and <out>/logs/. Exits 0 when every step passed, else 1. Times of a turn come
+from agentd.sqlite trace_events, input.received being 0.
 """
 import argparse
 import base64
 import datetime
-import http.client
 import json
 import os
 from pathlib import Path
-import plistlib
 import re
-import secrets
 import shutil
 import signal
-import socket
 import sqlite3
-import struct
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(REPO / 'tools/qa'), str(REPO / 'tools/dev/live_e2e')]
+from artifact_smoke import (ELECTRON_ARGUMENTS, FORBIDDEN_PORT, SmokeFailure as Failure,  # noqa: E402
+                            app_executable, base_config, components, compose, processes)
+import cdp  # noqa: E402
+from gate import main_checkout  # noqa: E402
+
 INSTALLED_STATE = Path.home() / 'Library/Application Support/AgenticComplex/agentd'
-# The installed app's voice base: read only, cloned into the run's support dir.
 VOICE_BASE = INSTALLED_STATE.parent / 'voice-base'
-FORBIDDEN_PORT = 48800
-ELECTRON_ARGUMENTS = ['--no-push-to-talk', '--no-attention']
 ROUTES = ('/home', '/overview', '/chat', '/memory', '/character', '/features', '/settings', '/tasks', '/onboarding', '/diag')
 # Pages the shipped app opens only in 开发者模式 (devMode.ts, off by default there).
 DEV_ROUTES = ('/diag',)
@@ -66,8 +50,9 @@ LINES = {
 AVATAR_TROUBLE = re.compile(r'nonfinite|crash|fatal|panic|abort|traceback|\berror:', re.I)
 
 
-class Failure(Exception):
-    pass
+# What a page call raises when the page throws, goes away or does not answer.
+PAGE_ERRORS = (OSError, RuntimeError)
+PAGE_TIMEOUT = 90
 
 
 def port_listening(port):
@@ -82,172 +67,20 @@ def avatar_log_time(line):
 
 
 def log_time(line):
-    """Epoch seconds of a shell log line's leading timestamp, else None."""
     m = re.match(r'(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}[+-]\d\d:\d\d) ', line)
     return datetime.datetime.fromisoformat(m.group(1)).timestamp() if m else None
 
 
-# --- DevTools protocol over a minimal RFC 6455 client --------------------------------------------------------------------
-
-class CDP:
-    """One DevTools target: commands block until their reply; events are kept in `events` as they arrive."""
-
-    def __init__(self, ws_url, timeout=30):
-        m = re.match(r'ws://([^/:]+):(\d+)(/.*)', ws_url)
-        self.sock = socket.create_connection((m.group(1), int(m.group(2))), timeout=timeout)
-        key = base64.b64encode(secrets.token_bytes(16)).decode()
-        self.sock.sendall(('GET %s HTTP/1.1\r\nHost: %s:%s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
-                           'Sec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n'
-                           % (m.group(3), m.group(1), m.group(2), key)).encode())
-        head = b''
-        while b'\r\n\r\n' not in head:
-            chunk = self.sock.recv(1)
-            if not chunk: raise Failure('DevTools handshake closed')
-            head += chunk
-        if b' 101 ' not in head.split(b'\r\n')[0]: raise Failure('DevTools handshake: ' + head.split(b'\r\n')[0].decode())
-        self.sock.settimeout(None)
-        self.next_id, self.replies, self.events, self.closed = 0, {}, [], False
-        self.lock, self.cond = threading.Lock(), threading.Condition()
-        self.listeners = []
-        threading.Thread(target=self._read, daemon=True).start()
-
-    def _exact(self, n):
-        data = b''
-        while len(data) < n:
-            chunk = self.sock.recv(n - len(data))
-            if not chunk: raise EOFError
-            data += chunk
-        return data
-
-    def _frame(self):
-        b0, b1 = self._exact(2)
-        n = b1 & 0x7f
-        if n == 126: n = struct.unpack('>H', self._exact(2))[0]
-        elif n == 127: n = struct.unpack('>Q', self._exact(8))[0]
-        mask = self._exact(4) if b1 & 0x80 else None
-        data = self._exact(n)
-        if mask: data = bytes(c ^ mask[i % 4] for i, c in enumerate(data))
-        return b0 & 0x80, b0 & 0x0f, data
-
-    def _send_frame(self, opcode, data):
-        mask = secrets.token_bytes(4)
-        n = len(data)
-        head = bytes([0x80 | opcode])
-        if n < 126: head += bytes([0x80 | n])
-        elif n < 65536: head += bytes([0x80 | 126]) + struct.pack('>H', n)
-        else: head += bytes([0x80 | 127]) + struct.pack('>Q', n)
-        with self.lock:
-            self.sock.sendall(head + mask + bytes(c ^ mask[i % 4] for i, c in enumerate(data)))
-
-    def _read(self):
-        try:
-            message = b''
-            while True:
-                fin, opcode, data = self._frame()
-                if opcode == 9: self._send_frame(10, data); continue
-                if opcode == 8: break
-                if opcode in (0, 1, 2): message += data
-                if not fin or opcode not in (0, 1, 2): continue
-                d, message = json.loads(message), b''
-                with self.cond:
-                    if 'id' in d: self.replies[d['id']] = d
-                    else:
-                        self.events.append(d)
-                        for listener in self.listeners: listener(d)
-                    self.cond.notify_all()
-        except (OSError, EOFError, ValueError):
-            pass
-        with self.cond:
-            self.closed = True
-            self.cond.notify_all()
-
-    def send(self, method, params=None, timeout=60):
-        with self.cond:
-            self.next_id += 1
-            i = self.next_id
-        self._send_frame(1, json.dumps(dict(id=i, method=method, params=params or {})).encode())
-        deadline = time.monotonic() + timeout
-        with self.cond:
-            while i not in self.replies:
-                if self.closed: raise Failure('DevTools connection closed during ' + method)
-                left = deadline - time.monotonic()
-                if left <= 0: raise Failure('DevTools %s: no reply within %d s' % (method, timeout))
-                self.cond.wait(left)
-            reply = self.replies.pop(i)
-        if 'error' in reply: raise Failure('DevTools %s: %s' % (method, reply['error'].get('message')))
-        return reply['result']
-
-    def evaluate(self, expression, timeout=60):
-        """The JSON value of `expression` (awaited) in the page; raises Failure with the page's exception text."""
-        r = self.send('Runtime.evaluate', dict(expression=expression, awaitPromise=True, returnByValue=True,
-                                               timeout=timeout * 1000), timeout + 5)
-        if 'exceptionDetails' in r:
-            d = r['exceptionDetails']
-            raise Failure('page: ' + ((d.get('exception') or {}).get('description') or d.get('text') or 'exception'))
-        return r['result'].get('value')
-
-    def close(self):
-        try:
-            self._send_frame(8, b'')
-            self.sock.close()
-        except OSError:
-            pass
-
-
-def cdp_targets(port):
-    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
-    try:
-        connection.request('GET', '/json/list')
-        return json.loads(connection.getresponse().read())
-    except (OSError, ValueError):
-        return None
-    finally:
-        connection.close()
-
-
-# --- the run's files ------------------------------------------------------------------------------------------------------
-
-def components(app):
-    resources = app / 'Contents/Resources'
-    lock = json.loads((resources / 'composition.lock.json').read_text(encoding='utf-8'))
-    out = {}
-    for ref in [lock['host'], *lock['components']]:
-        directory = resources / 'components' / ref['id']
-        out[ref['id']] = (directory / 'payload', json.loads((directory / 'component.json').read_text(encoding='utf-8')).get('entrypoints', {}))
-    return out
-
-
-def main_checkout():
-    """The main checkout, also from a worktree: the parent of git's common dir."""
-    run = subprocess.run(['git', '-C', str(REPO), 'rev-parse', '--path-format=absolute', '--git-common-dir'], capture_output=True, text=True)
-    return Path(run.stdout.strip()).parent if run.returncode == 0 else REPO
-
-
-def library_characters(source_library):
-    """The run's characters from source_library's current.json: its default character, then the next two in library order."""
-    doc = json.loads((source_library / 'current.json').read_text(encoding='utf-8'))
-    default, ids = doc.get('default_character'), [row['id'] for row in doc['characters']]
-    if default not in ids: raise Failure('default character %s is not in %s' % (default, source_library / 'current.json'))
-    characters = (default, *[cid for cid in ids if cid != default][:2])
-    if len(characters) < 2: raise Failure('%s holds no character to switch to' % (source_library / 'current.json'))
-    return characters
-
-
-def build_library(source_library, python, agentd, library, characters):
-    """A new library at library holding the package files of characters from source_library (read only), the first the
-    default, composed with the app's own library code."""
-    rows = {row['id']: row['package'] for row in json.loads((source_library / 'current.json').read_text(encoding='utf-8'))['characters']}
-    packages = []
-    for cid in characters:
-        packages += ['--package', str(source_library / rows[cid])]
-    run = subprocess.run([str(python), '-I', str(Path(agentd) / 'character_tool.py'), 'compose', *packages, '--default', characters[0],
-                          '--output', str(library)], capture_output=True, text=True)
-    if run.returncode: raise Failure('library compose failed: ' + (run.stderr.strip().splitlines() or ['exit %d' % run.returncode])[-1])
-    return library / 'current.json'
+def library_characters(library):
+    """(ids, package files) of the library's default character and the next two in its order."""
+    doc = json.loads((library / 'current.json').read_text(encoding='utf-8'))
+    default, packages = doc.get('default_character'), {row['id']: library / row['package'] for row in doc['characters']}
+    ids = [default, *[cid for cid in packages if cid != default][:2]]
+    if default not in packages or len(ids) < 2: raise Failure(f'{library} needs a default character and one to switch to')
+    return ids, [packages[cid] for cid in ids]
 
 
 def kernel_settings(state):
-    """The installed app's kernel, model and effort (read only), as haiku at effort low, into the run's state dir."""
     source = INSTALLED_STATE / 'character-runtime.json'
     settings = json.loads(source.read_text(encoding='utf-8'))
     settings.update(model='haiku', effort='low')
@@ -256,41 +89,26 @@ def kernel_settings(state):
     return {k: settings.get(k) for k in ('backend', 'runtime_source', 'auth_source', 'model', 'effort', 'max_budget_usd')}
 
 
-def build_config(app, support, port, catalog, character):
+def build_config(app, support, port, character):
     parts = components(app)
-    python = parts['runtime.python'][0] / parts['runtime.python'][1]['python']
-    agentd = parts['agentd'][0] / 'agentd'
-    config = dict(
-        avatar_app=str(app), avatar_executable=str(app / 'Contents/MacOS/AgenticComplexMetalAvatar'),
-        agentd_dir=str(agentd), python=str(python),
-        agentd_launcher=str(parts['agentd'][0] / parts['agentd'][1]['launcher']),
-        harness_sites={cid: str(parts[cid][0]) for cid in ('harness.pi',) if cid in parts},
-        character_catalog=str(catalog), character=character, agentd_port=port,
-        support_dir=str(support), agentd_state_dir=str(support / 'agentd'),
-        characters=[], voice_hotkey='', hotkey_quick_input='', hotkey_look='',
-        hotkey_toggle_avatar='', hotkey_click_through='', hotkey_radial_menu='', hotkey_selection='',
-        plugins=dict(harness_bridge=True, screen_awareness=False, computer_use=False), sense_input_counts=False,
-        share_page_text=False, share_window_text=False, share_typed_text=False, share_screenshots=False,
-        proactive_speech=False, mute=False, voice_provider='gsv_cpp', onboarding_done=True,
-        system_notifications=False,
-        # routes() knows an error page by its zh-Hans text.
-        ui_language='zh-Hans')
+    config = base_config(app, parts, support, port)
+    config.update(character=character, mute=False, voice_provider='gsv_cpp', onboarding_done=True,
+                  plugins=dict(config['plugins'], harness_bridge=True),
+                  # routes() knows an error page by its zh-Hans text.
+                  ui_language='zh-Hans')
     if 'voice.gsv' in parts:
         payload, entry = parts['voice.gsv']
         config.update(gsv_server=str(payload / entry['server']), gsv_sidecar_script=str(payload / entry['sidecar']))
     if 'voice.breeze' in parts:
         payload, entry = parts['voice.breeze']
         config.update(breeze_server=str(payload / entry['server']))
-    return config, python, agentd
+    return config
 
 
 def agentd_command_line(state_dir):
-    """The command line of the agentd running with state_dir as ps shows it (the launcher runs agentd in its own process), else None."""
     run = subprocess.run(['ps', '-ww', '-ax', '-o', 'args='], capture_output=True, text=True)
     return next((line for line in run.stdout.splitlines() if '--state-dir %s ' % state_dir in line), None)
 
-
-# --- the run --------------------------------------------------------------------------------------------------------------
 
 class Run:
     def __init__(self, args):
@@ -304,10 +122,9 @@ class Run:
         self.config = None
         self.proc = None
         self.page = None
-        self.step_name = 'setup'
-        self.marks = {}
+        self._step_name = 'setup'
+        self.work = self.support = None
 
-    # helpers
     def now(self):
         return round(time.time() - self.t0, 3)
 
@@ -344,15 +161,12 @@ class Run:
         except sqlite3.Error as e: raise Failure('agentd.sqlite trace read: %s' % e)
         finally: db.close()
 
-    # setup
     @staticmethod
     def voice_manifests():
-        """{path: bytes} of the voice base's registered voice manifests, read only."""
         return {str(m): m.read_bytes() for m in VOICE_BASE.glob('*/voices/*/manifest.json') if m.is_file()}
 
     def voice_base_report(self):
-        """The installed voice base's manifests the run changed, none when its agentd registered its voices in its own
-        clone; a changed AR into this run's library is lost with the run unless --keep."""
+        """The installed voice base's manifests the run changed; its agentd should register its voices in the clone."""
         changed, now = [], self.voice_manifests()
         for path in sorted(set(self.voices_before) | set(now)):
             data = now.get(path)
@@ -381,27 +195,24 @@ class Run:
             subprocess.run(['cp', '-c', '-R', str(VOICE_BASE), str(self.support / 'voice-base')], check=True)
         self.result['support_dir'] = str(self.support)
         self.result['kernel'] = kernel_settings(self.support / 'agentd')
-        catalog = self.support / 'characters/current.json'
-        self.characters = library_characters(args.library)
-        self.settings, python, agentd = build_config(self.app, self.support, args.port, catalog, self.characters[0])
-        build_library(args.library, python, agentd, catalog.parent, self.characters)
+        self.characters, packages = library_characters(args.library)
+        self.settings = build_config(self.app, self.support, args.port, self.characters[0])
+        compose(self.settings, packages, self.characters[0])
         self.config = self.support / 'config.json'
         self.config.write_text(json.dumps(self.settings, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
 
     def launch(self):
-        executable = self.app / 'Contents/MacOS' / plistlib.loads((self.app / 'Contents/Info.plist').read_bytes())['CFBundleExecutable']
         env = {k: v for k, v in os.environ.items() if k != 'ELECTRON_RUN_AS_NODE'}
         self.t0 = time.time()
         self.result['started_at'] = datetime.datetime.fromtimestamp(self.t0).astimezone().isoformat(timespec='seconds')
         with open(self.out / 'launch.log', 'ab') as out:
-            self.proc = subprocess.Popen([str(executable), '--config', str(self.config), '--quit-after', str(self.args.quit_after),
+            self.proc = subprocess.Popen([str(app_executable(self.app)), '--config', str(self.config),
+                                          '--quit-after', str(self.args.quit_after),
                                           '--remote-debugging-port=%d' % self.args.cdp_port, *ELECTRON_ARGUMENTS],
                                          env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
 
     def cold_start(self):
-        at, m = self.wait_log(r'STARTED pid=(\d+)', 60)
-        if not m: raise Failure('companion.log has no STARTED line within 60 s')
-        self.marks['started'] = at
+        if not self.wait_log(r'STARTED pid=(\d+)', 60)[1]: raise Failure('companion.log has no STARTED line within 60 s')
         at, m = self.wait_log(r'STATUS agentd=(running|failed\S*)', 120)
         agentd_ok = bool(m) and m.group(1) == 'running'
         self.step('cold_start.agentd_running', agentd_ok, None if agentd_ok else (m.group(0) if m else 'no STATUS agentd=running within 120 s'),
@@ -416,7 +227,6 @@ class Run:
                   t_s=round(presented - self.t0, 3) if presented else None)
 
     def breeze_server(self):
-        """The app's voice.breeze resolves to its server and agentd runs with --breeze-server naming it."""
         server = self.settings.get('breeze_server')
         line = agentd_command_line(self.support / 'agentd')
         error = ('the app has no voice.breeze' if server is None else 'voice.breeze has no %s' % server if not Path(server).is_file()
@@ -425,7 +235,6 @@ class Run:
         self.step('cold_start.breeze_server', error is None, error, server=server)
 
     def first_presented(self, after, seconds):
-        """Epoch of the renderer's first presented frame after `after` (avatar.log), else None."""
         deadline = time.monotonic() + seconds
         while True:
             for line in self.log_lines('avatar.log'):
@@ -435,40 +244,29 @@ class Run:
             time.sleep(0.25)
 
     def attach(self):
-        """The main window's page, opened through a page's bridge or a second launch."""
+        """The main window's page, which another page's bridge opens when the app has not."""
         deadline = time.monotonic() + 60
-        targets = None
-        while time.monotonic() < deadline:
-            targets = cdp_targets(self.args.cdp_port)
-            if targets is not None: break
+        while not (targets := cdp.targets(self.args.cdp_port)):
+            if time.monotonic() > deadline: raise Failure('DevTools port %d did not answer' % self.args.cdp_port)
             time.sleep(0.5)
-        if targets is None: raise Failure('DevTools port %d did not answer' % self.args.cdp_port)
         self.result['targets_at_start'] = [dict(type=t.get('type'), url=t.get('url'), title=t.get('title')) for t in targets]
         main = self.main_target(targets)
         if main is None:
-            opened = False
             for t in targets:
                 if t.get('type') != 'page' or not t.get('webSocketDebuggerUrl'): continue
-                try:
-                    c = CDP(t['webSocketDebuggerUrl'])
-                    opened = c.evaluate("(() => { const b = window.agenticComplex; if (!b || !b.window || !b.window.openMain) return false;"
-                                        " b.window.openMain('/home'); return true; })()", 10)
-                    c.close()
-                except Failure:
-                    opened = False
+                page = cdp.Page(t['webSocketDebuggerUrl'])
+                opened = page.evaluate("window.agenticComplex?.window?.openMain && "
+                                       "(window.agenticComplex.window.openMain('/home'), true)")
+                page.close()
                 if opened: break
-            if not opened:
-                executable = self.app / 'Contents/MacOS' / plistlib.loads((self.app / 'Contents/Info.plist').read_bytes())['CFBundleExecutable']
-                subprocess.run([str(executable), '--config', str(self.config), *ELECTRON_ARGUMENTS], timeout=60,
-                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             deadline = time.monotonic() + 30
             while main is None and time.monotonic() < deadline:
                 time.sleep(0.5)
-                main = self.main_target(cdp_targets(self.args.cdp_port) or [])
+                main = self.main_target(cdp.targets(self.args.cdp_port))
         if main is None: raise Failure('no main window page among the DevTools targets')
-        self.page = CDP(main['webSocketDebuggerUrl'])
-        self.page.listeners.append(self.on_event)
-        for domain in ('Runtime.enable', 'Log.enable', 'Page.enable'): self.page.send(domain)
+        self.page = cdp.Page(main['webSocketDebuggerUrl'], PAGE_TIMEOUT)
+        self.page.on_event = self.on_event
+        for domain in ('Runtime.enable', 'Log.enable', 'Page.enable'): self.page.call(domain)
         deadline = time.monotonic() + 30
         while not self.page.evaluate("document.readyState === 'complete' && !!window.agenticComplex"):
             if time.monotonic() > deadline: raise Failure('main page did not load its bridge')
@@ -480,6 +278,16 @@ class Run:
     def main_target(targets):
         pages = [t for t in targets if t.get('type') == 'page' and t.get('webSocketDebuggerUrl')]
         return next((t for t in pages if re.search(r'/main\.html', t.get('url', ''))), None)
+
+    @property
+    def step_name(self):
+        return self._step_name
+
+    @step_name.setter
+    def step_name(self, name):
+        # The page's events are read only during a call: those of the step that ends are read before the next one's name.
+        if self.page: self.try_bridge('0')
+        self._step_name = name
 
     def on_event(self, d):
         method, p = d.get('method'), d.get('params', {})
@@ -493,23 +301,27 @@ class Run:
             e = p['entry']
             entry = dict(kind='log.' + e.get('source', ''), text=e.get('text'), url=e.get('url'))
         if entry is not None:
-            entry.update(step=self.step_name, at_s=self.now())
+            at = p.get('timestamp') or p['entry']['timestamp']
+            entry.update(step=self.step_name, at_s=round(at / 1000 - self.t0, 3))
             self.result['console'].append(entry)
 
-    def bridge(self, call, timeout=60):
-        return self.page.evaluate('(async () => { const b = window.agenticComplex; return %s; })()' % call, timeout)
+    def bridge(self, call):
+        return self.page.evaluate('(async () => { const b = window.agenticComplex; return %s; })()' % call)
 
-    # turns
+    def try_bridge(self, call):
+        """(value, None), or (None, why the call failed)."""
+        try: return self.bridge(call), None
+        except PAGE_ERRORS as e: return None, str(e) or type(e).__name__
+
     def say(self, label, character, wait_s=150, playback=True):
         """One /say; `playback` false while the character is hidden: her renderer, which plays speech, is closed then."""
         self.step_name = 'say.' + label
         text = LINES[label]
         before = self.last_trace_row()
         sent = time.time()
-        try:
-            reply = self.bridge("await b.agentd.request('POST', '/say', %s)" % json.dumps(dict(text=text, source='text'), ensure_ascii=False))
-        except Failure as e:
-            reply = dict(status=0, error=dict(code='exception', detail=str(e)))
+        reply, error = self.try_bridge("await b.agentd.request('POST', '/say', %s)"
+                                       % json.dumps(dict(text=text, source='text'), ensure_ascii=False))
+        reply = reply or dict(status=0, error=dict(code='exception', detail=error))
         turn = dict(label=label, character=character, text=text, sent_at_s=round(sent - self.t0, 3), say_status=reply.get('status'),
                     say_error=reply.get('error'))
         if reply.get('status') != 202:
@@ -601,57 +413,44 @@ class Run:
                     settled=settled['attrs'].get('state') if settled else None, reply=reply,
                     model=finished['attrs'].get('model') if finished else None, failures=failures or None, events=len(events))
 
-    # character, visibility
     def switch(self, cid):
         self.step_name = 'switch.' + cid
         began = time.time()
-        try:
-            result = self.bridge("await b.character.switchTo(%s)" % json.dumps(cid), 90)
-        except Failure as e:
-            result = dict(ok=False, reason='exception', detail=str(e))
+        result, error = self.try_bridge('await b.character.switchTo(%s)' % json.dumps(cid))
+        result = result or dict(ok=False, reason='exception', detail=error)
         took = round(time.time() - began, 3)
         at, m = self.wait_log(r'HOSTLINK character_changed id=%s ms=(\d+)' % re.escape(cid), 60, after=began)
-        ok = bool(result and result.get('ok')) and bool(m)
-        error = None if ok else (json.dumps(result, ensure_ascii=False) if not (result and result.get('ok')) else
-                                 'no HOSTLINK character_changed id=%s within 60 s' % cid)
+        ok = bool(result.get('ok') and m)
+        error = None if ok else json.dumps(result, ensure_ascii=False) if not result.get('ok') else \
+            'no HOSTLINK character_changed id=%s within 60 s' % cid
         self.step('switch.' + cid, ok, error, duration_s=took, result=result, renderer_ms=int(m.group(1)) if m else None,
                   avatar_state=self.avatar_state())
 
     def avatar_state(self):
-        try: return self.bridge('await b.avatar.state()', 15)
-        except Failure as e: return dict(error=str(e))
+        state, error = self.try_bridge('await b.avatar.state()')
+        return state or dict(error=error)
 
-    def processes_state(self):
-        try: return self.bridge('await b.supervisor.state()', 15)
-        except Failure as e: return dict(error=str(e))
+    def set_visible(self, visible):
+        """(call error, avatar.state, renderer process state, seconds to her renderer's hello when shown)."""
+        began = time.time()
+        _, error = self.try_bridge('await b.avatar.setVisible(%s)' % json.dumps(visible))
+        at = None
+        if visible: at, _ = self.wait_log(r'HOSTLINK hello character=(\S*)', 90, after=began)
+        else: time.sleep(3)
+        processes = self.try_bridge('await b.supervisor.state()')[0] or {}
+        return error, self.avatar_state(), (processes.get('avatar') or {}).get('state'), at and round(at - began, 3)
 
     def hide_say_show(self):
         self.step_name = 'hide'
-        try:
-            self.bridge('await b.avatar.setVisible(false)', 30)
-            error = None
-        except Failure as e:
-            error = str(e)
-        time.sleep(3)
-        state = self.avatar_state()
-        avatar = (self.processes_state().get('avatar') or {})
-        self.step('hide', error is None and state.get('visible') is False, error, avatar_state=state, avatar_process=avatar.get('state'))
+        error, state, process, _ = self.set_visible(False)
+        self.step('hide', error is None and state.get('visible') is False, error, avatar_state=state, avatar_process=process)
         self.say('hidden_1', self.characters[1], playback=False)
         self.step_name = 'show'
-        began = time.time()
-        try:
-            self.bridge('await b.avatar.setVisible(true)', 30)
-            error = None
-        except Failure as e:
-            error = str(e)
-        at, m = self.wait_log(r'HOSTLINK hello character=(\S*)', 90, after=began)
-        state = self.avatar_state()
-        avatar = (self.processes_state().get('avatar') or {})
-        ok = error is None and state.get('visible') is True and avatar.get('state') == 'running'
-        self.step('show', ok, error or (None if ok else 'visible=%s avatar=%s' % (state.get('visible'), avatar.get('state'))),
-                  hello_s=round(at - began, 3) if at else None, avatar_state=state, avatar_process=avatar.get('state'))
+        error, state, process, hello = self.set_visible(True)
+        ok = error is None and state.get('visible') is True and process == 'running'
+        self.step('show', ok, error or (None if ok else 'visible=%s avatar=%s' % (state.get('visible'), process)),
+                  hello_s=hello, avatar_state=state, avatar_process=process)
 
-    # pages
     def routes(self):
         for route in ROUTES:
             row = dict(route=route, shots={}, error_page=False, console=[])
@@ -659,8 +458,9 @@ class Run:
                 self.step_name = 'route %s %dx%d' % (route, width, height)
                 seen = len(self.result['console'])
                 try:
-                    self.page.send('Emulation.setDeviceMetricsOverride', dict(width=width, height=height, deviceScaleFactor=1, mobile=False))
-                    self.page.send('Page.bringToFront')
+                    self.page.call('Emulation.setDeviceMetricsOverride', width=width, height=height,
+                                   deviceScaleFactor=1, mobile=False)
+                    self.page.call('Page.bringToFront')
                     if route in DEV_ROUTES: self.page.evaluate("localStorage.setItem('ef.devMode', '1')")
                     self.page.evaluate("location.hash = %s" % json.dumps('#' + route))
                     time.sleep(2.5)
@@ -673,18 +473,18 @@ class Run:
                     elif route == '/character':
                         live = self.page.evaluate('''new Promise(done => { const t0 = Date.now(); (function poll() {
                             if (document.querySelector('[data-preview-stage][data-live]')) return done(true);
-                            if (Date.now() - t0 > 10000) return done(false); setTimeout(poll, 200); })(); })''', 15)
+                            if (Date.now() - t0 > 10000) return done(false); setTimeout(poll, 200); })(); })''')
                         if not live:
                             row.setdefault('errors', []).append('character preview not live within 10 s at %dx%d' % (width, height))
                     body = self.page.evaluate("document.body ? document.body.innerText.slice(0, 4000) : ''") or ''
-                    shot = self.page.send('Page.captureScreenshot', dict(format='png'), 30)
+                    shot = self.page.call('Page.captureScreenshot', format='png')
                     path = self.out / 'shots' / ('%s-%dx%d.png' % (route.strip('/') or 'root', width, height))
                     path.write_bytes(base64.b64decode(shot['data']))
                     row['shots']['%dx%d' % (width, height)] = str(path)
                     row['hash'] = hash_now
                     if '当前页面发生错误' in body or '页面不存在' in body: row['error_page'] = True
                     if hash_now != '#' + route: row.setdefault('errors', []).append('landed on %s at %dx%d' % (hash_now, width, height))
-                except Failure as e:
+                except PAGE_ERRORS as e:
                     row.setdefault('errors', []).append(str(e))
                 row['console'] += self.result['console'][seen:]
             row['ok'] = not row['error_page'] and 'errors' not in row and len(row['shots']) == len(SIZES) \
@@ -695,19 +495,14 @@ class Run:
                                 + [c['kind'] + ': ' + str(c['text'])[:200] for c in row['console'] if c['kind'] == 'exception']) or None,
                       console_errors=len(row['console']))
         self.page.evaluate("localStorage.removeItem('ef.devMode')")
-        try: self.page.send('Emulation.clearDeviceMetricsOverride')
-        except Failure: pass
+        self.page.call('Emulation.clearDeviceMetricsOverride')
         self.page.evaluate("location.hash = '#/home'")
 
-    # end
     def quit(self):
         self.step_name = 'quit'
         began = time.time()
-        error = None
-        try:
-            self.bridge("(b.app.action('quit'), true)", 10)
-        except Failure as e:
-            error = str(e)  # the page may go away before it answers
+        # The page may go away before it answers.
+        _, error = self.try_bridge("(b.app.action('quit'), true)")
         if self.page: self.page.close()
         try:
             code = self.proc.wait(60)
@@ -723,20 +518,16 @@ class Run:
             exit_code=code, duration_s=round(time.time() - began, 3))
 
     def leftover(self):
-        pattern = ''.join(c if c.isalnum() or c in '/_-' else '[' + c + ']' for c in str(self.support))
         deadline = time.monotonic() + 15
-        while True:
-            run = subprocess.run(['pgrep', '-fl', pattern], capture_output=True, text=True)
-            left = sorted(set(run.stdout.splitlines()))
-            if not left or time.monotonic() >= deadline: return left
-            time.sleep(0.5)
+        while (left := processes(self.support)) and time.monotonic() < deadline: time.sleep(0.5)
+        return left
 
     def kill_rest(self):
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
             try: self.proc.wait(20)
             except subprocess.TimeoutExpired: self.proc.kill()
-        if getattr(self, 'support', None) is None: return
+        if self.support is None: return
         for line in self.leftover():
             try: os.kill(int(line.split()[0]), signal.SIGKILL)
             except (ProcessLookupError, ValueError): pass
@@ -757,7 +548,6 @@ class Run:
     def usage(self):
         db = self.db()
         if db is None:
-            self.result['usage'] = dict(note='没有 agentd.sqlite')
             return
         try:
             rows = [json.loads(e)['attrs'] for (e,) in db.execute("SELECT event FROM trace_events WHERE kind = 'model.finished'")]
@@ -767,7 +557,7 @@ class Run:
         self.result['usage'] = dict(calls=len(rows), input_tokens=sum(r.get('input_tokens') or 0 for r in rows),
                                     output_tokens=sum(r.get('output_tokens') or 0 for r in rows),
                                     cached_tokens=sum(r.get('cached_tokens') or 0 for r in rows),
-                                    cost_usd=round(sum(costs), 6) if costs else '未记录',
+                                    cost_usd=round(sum(costs), 6) if costs else None,
                                     models=sorted({r.get('model') for r in rows if r.get('model')}))
 
     def keep_logs(self):
@@ -797,107 +587,36 @@ class Run:
             self.hide_say_show()
             self.routes()
             self.quit()
-        except Failure as e:
-            self.result['error'] = str(e)
-            self.step(self.step_name, False, str(e))
         except Exception as e:  # noqa: BLE001 - the report must still be written
-            self.result['error'] = '%s: %s' % (type(e).__name__, e)
+            self.result['error'] = str(e) if isinstance(e, Failure) else '%s: %s' % (type(e).__name__, e)
             self.step(self.step_name, False, self.result['error'])
         finally:
             self.kill_rest()
-            if getattr(self, 'support', None) is not None:
+            if self.support is not None:
                 self.renderer_report()
                 self.voice_base_report()
                 self.usage()
                 self.keep_logs()
             self.result['ok'] = self.result['error'] is None and all(s['ok'] for s in self.result['steps'])
             (self.out / 'result.json').write_text(json.dumps(self.result, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
-            (self.out / 'README.md').write_text(readme(self.result), encoding='utf-8')
-            if getattr(self, 'work', None) is not None and not self.args.keep:
+            if self.work is not None and not self.args.keep:
                 shutil.rmtree(self.work, ignore_errors=True)
         return 0 if self.result['ok'] else 1
-
-
-# --- README ---------------------------------------------------------------------------------------------------------------
-
-def _s(v):
-    return '—' if v is None else '%.2f s' % v
-
-
-def _cell(text):
-    return str(text).replace('|', '\\|').replace('\n', ' ')
-
-
-def readme(r):
-    out = ['# Mac 打包版端到端（%s）' % (r.get('started_at') or '未启动'), '',
-           '包：`%s`。驱动：`tools/qa/packaged_e2e.py`（临时支持目录 `%s`，agentd 端口 %d，DevTools 端口 %d；内核设置只读拷自已装 app：%s）。'
-           % (r['app'], r.get('support_dir'), r['port'], r['cdp_port'], json.dumps(r.get('kernel'), ensure_ascii=False)),
-           '时刻：冷启动从启动外壳算起；对话从 agentd.sqlite 表 trace_events 的 input.received 算起（出字 model.first_token，'
-           '出声 speech.first_audio，播放 playback.started）。单次样本。', '',
-           '## 步骤', '', '| 步骤 | 结果 | 时刻 / 耗时 | 错误 |', '|---|---|---|---|']
-    for s in r['steps']:
-        timing = []
-        for key, word in (('t_s', '时刻'), ('duration_s', '耗时'), ('hello_s', 'hello'), ('first_token_s', '出字'),
-                          ('first_audio_s', '出声'), ('playback_s', '播放')):
-            if s.get(key) is not None: timing.append('%s %s' % (word, _s(s[key])))
-        if s.get('renderer_ms') is not None: timing.append('渲染器换角色 %d ms' % s['renderer_ms'])
-        out.append('| %s | %s | %s | %s |' % (_cell(s['name']), '通过' if s['ok'] else '失败', '，'.join(timing) or '—',
-                                             _cell(s.get('error') or '')[:300]))
-    out += ['', '## 对话', '', '隐藏中渲染器按设计关闭，播放由渲染器做，所以 hidden_1 没有播放时刻。', '',
-            '| 句子 | 角色 | 出字 | 出声 | 播放 | 结束 | 回复 |', '|---|---|---|---|---|---|---|']
-    for t in r['turns']:
-        out.append('| %s | %s | %s | %s | %s | %s | %s |' % (t['label'], t['character'], _s(t.get('first_token_s')), _s(t.get('first_audio_s')),
-                                                             _s(t.get('playback_s')), _cell(t.get('settled') or t.get('error') or '—'),
-                                                             _cell(t.get('reply') or '')))
-    out += ['', '## 页面', '', '视口用 DevTools 的 Emulation.setDeviceMetricsOverride 设成 800×600 / 1280×800（主窗口最小 900×600）。', '',
-            '| 路由 | 结果 | console 错误 | 页面可见性 | 截图 |', '|---|---|---|---|---|']
-    for row in r['routes']:
-        out.append('| %s | %s | %d | %s | %s |' % (row['route'], '能打开' if row['ok'] else '失败', len(row['console']),
-                                                   '，'.join(sorted(set((row.get('visibility') or {}).values()))) or '—',
-                                              ' '.join('[%s](%s)' % (k, os.path.relpath(v, Path(r['out']) if 'out' in r else '.')) for k, v in row['shots'].items())))
-    out += ['', '## console 错误与未捕获异常', '']
-    if r['console']:
-        out += ['| 步骤 | 类型 | 内容 |', '|---|---|---|'] + ['| %s | %s | %s |' % (_cell(c['step']), c['kind'], _cell(str(c['text'])[:300])) for c in r['console']]
-    else:
-        out.append('无。')
-    rend = r.get('renderer') or {}
-    changed = r.get('voice_base_changed') or []
-    out += ['', '## 已装 app 的语音底模', '']
-    if changed:
-        out += ['本轮改写了已装 app 的 voice-base 里下列声线清单（应在临时支持目录的克隆里注册），ar 指向本轮的临时角色库时，'
-                '临时目录删除后这些路径失效：', '']
-        out += ['- `%s` → `%s`' % (c['manifest'], c['ar']) for c in changed]
-    elif 'voice_base_changed' in r:
-        out.append('未改动：本轮的声线注册在临时支持目录里的 voice-base 克隆中。')
-    else:
-        out.append('未检查。')
-    out += ['', '## 渲染器', '', '退出 / 失败：' + ('；'.join('`%s`' % x for x in rend.get('exits', [])) or '无'),
-            '', 'avatar.log 异常行：' + ('；'.join('`%s`' % x[:200] for x in rend.get('avatar_log_trouble', [])) or '无'),
-            '', '错误记录（error.jsonl / agentd-error.jsonl）：%d 条' % len(rend.get('error_records', []))]
-    u = r.get('usage') or {}
-    out += ['', '## 模型用量', '', '调用 %s 次，输入 %s token（另有缓存 %s），输出 %s token，花费 %s，模型 %s。' % (
-        u.get('calls', '—'), u.get('input_tokens', '—'), u.get('cached_tokens', '—'), u.get('output_tokens', '—'),
-        u['cost_usd'] if isinstance(u.get('cost_usd'), str) else '$%.4f' % u['cost_usd'] if 'cost_usd' in u else '未记录',
-        '、'.join(u.get('models') or []) or '—')]
-    out += ['', '总结：%s%s' % ('全部通过' if r['ok'] else '有失败', '' if not r.get('error') else '（中止：%s）' % r['error']), '']
-    return '\n'.join(out)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--app', type=Path, required=True, help='the Agentic Complex.app to run (a copy; it is not changed)')
-    parser.add_argument('--out', type=Path, required=True, help='directory for result.json, README.md, shots/ and logs/')
+    parser.add_argument('--out', type=Path, required=True, help='directory for result.json, shots/ and logs/')
     parser.add_argument('--port', type=int, default=48815, help="the run's agentd port (default 48815)")
     parser.add_argument('--cdp-port', type=int, default=48816, help="Chromium's DevTools port (default 48816)")
     parser.add_argument('--quit-after', type=int, default=600, help="the shell's --quit-after backstop in seconds (1-600, default 600)")
-    parser.add_argument('--library', type=Path, default=main_checkout() / '.local/library',
+    parser.add_argument('--library', type=Path, default=main_checkout(REPO) / '.local/library',
                         help='character library the packages are cloned from, read only (default: the main checkout\'s .local/library)')
     parser.add_argument('--keep', action='store_true', help='keep the temporary support dir')
     args = parser.parse_args(argv)
     if not 1 <= args.quit_after <= 600: parser.error('--quit-after must be 1-600')
-    run = Run(args)
-    run.result['out'] = str(Path(args.out).resolve())
-    return run.run()
+    return Run(args).run()
 
 
 if __name__ == '__main__':

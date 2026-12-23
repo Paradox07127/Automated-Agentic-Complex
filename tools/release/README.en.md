@@ -87,7 +87,7 @@ The release entry point is `bash app/build_app.sh`, which calls `tools/release/r
 - `release.py`: the mainline release. It checks main and uncommitted product sources, the gate receipt and the UI art, builds the web UI, the Electron shell and the Swift binaries (helper, renderer), then calls `package_app.py`, signs, runs `inventory_app.py` and the artifact smoke test, and writes `release-receipt.json`.
 - `package_app.py`: assembles `Agentic Complex.app` and the C11 components, and writes `source-manifest.json` and `staging-manifest.json`.
 - `build_components.py`: stages each component's payload before signing and writes its `component.json` after signing.
-- `component_manifest.py`: writes component manifests and composition locks, and computes payload tree hashes (`hash <dir>` prints one tree hash).
+- `component_manifest.py`: writes component manifests and composition locks, and computes payload tree hashes.
 - `harness_runtime.py`: prepares and validates the harness runtime (Python dependencies, Pi and Node); see [harness runtime](#harness-runtime) below.
 - `inventory_app.py`: the signed app's file list `bundle-manifest.json`.
 - `source_fingerprint.py`, `gate_receipt.py`: which files the release is built from (`shipping_path`: what ships plus the release tools), their source fingerprint, and gate receipts, written by `tools/qa/gate.py` and checked by `release.py`.

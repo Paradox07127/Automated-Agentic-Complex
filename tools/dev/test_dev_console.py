@@ -17,7 +17,9 @@ class DevCatalogTest(unittest.TestCase):
 
     def setUp(self):
         self.tmp = tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        for name, value in {'RUN': tmp, 'release_catalog': lambda: str(tmp / 'library/current.json'), 'DEV_LIBRARY': tmp / 'dev-library',
+        (tmp / 'release.json').write_text('{"character_catalog": "library/current.json"}', encoding='utf-8')
+        for name, value in {'RUN': tmp, 'MAIN': tmp, 'default_profile': lambda root: tmp / 'release.json',
+                            'DEV_LIBRARY': tmp / 'dev-library',
                             'CATALOG': str(tmp / 'dev-library/current.json')}.items():
             self.enterContext(mock.patch.object(dc, name, value))
 

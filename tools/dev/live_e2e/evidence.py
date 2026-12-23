@@ -1,8 +1,8 @@
-"""The pure half of the live end-to-end run: parsing the logs, agentd's journal and the bar's status record, and the
-report's maths and text. Nothing here starts a process or reads a file."""
+"""The live run's parsing and report; nothing here starts a process or reads a file."""
 from datetime import datetime
 import json
 import re
+import statistics
 
 LINE = re.compile(r'^(\S+) pid=(\d+) (?:(DEBUG|INFO|WARNING|ERROR|CRITICAL) )?([\w.-]+): (.*)$')
 PROBLEM = re.compile(r'\b(ERROR|WARN|WARNING|CRITICAL)\b|:ERROR:|Traceback')
@@ -10,7 +10,6 @@ PAIR = re.compile(r'(\w+)=(\S*)')
 
 
 def epoch(stamp):
-    """Seconds since the epoch of an ISO 8601 time with its offset; None when it is not one."""
     try:
         return datetime.fromisoformat(stamp).timestamp()
     except (TypeError, ValueError):
@@ -18,8 +17,7 @@ def epoch(stamp):
 
 
 def log_lines(text):
-    """[{t, pid, level, source, message}] of an agentd or shell log; a line without a header (a traceback's) is added
-    to the message of the line before it."""
+    """[{t, pid, level, source, message}] of a log; a line without a header joins the message before it."""
     lines = []
     for raw in text.splitlines():
         match = LINE.match(raw)
@@ -32,17 +30,14 @@ def log_lines(text):
 
 
 def problems(lines):
-    """The lines a run must show: agentd's WARNING and ERROR lines, and any line that names one in its text."""
     return [line for line in lines if line['level'] in ('WARNING', 'ERROR', 'CRITICAL') or PROBLEM.search(line['message'])]
 
 
 def raw_problems(text):
-    """The lines of a log without headers (Electron's own output) that name an error or warning."""
     return [line for line in text.splitlines() if PROBLEM.search(line)]
 
 
 def fields(message, prefix):
-    """{key: value} of the `key=value` words after `prefix` in `message`, numbers as int; None when it lacks `prefix`."""
     if prefix not in message:
         return None
     values = {}
@@ -52,16 +47,11 @@ def fields(message, prefix):
 
 
 def first(lines, text):
-    """The time of the first line whose message holds `text`; None when none does."""
-    for line in lines:
-        if text in line['message'] and line['t'] is not None:
-            return line['t']
-    return None
+    return next((line['t'] for line in lines if text in line['message'] and line['t'] is not None), None)
 
 
 def turns(rows):
-    """agentd's journal (`live.step` trace rows {t, status, trace, attrs}) as one dict per request, in order: when it
-    started, its steps, how it ended, its timings and counts, and the counts a report needs."""
+    """agentd's journal rows (live.step) as one dict per request, in order."""
     by_trace = {}
     for row in rows:
         by_trace.setdefault(row['trace'], []).append(row)
@@ -93,27 +83,23 @@ def turns(rows):
     return out
 
 
-# Where a request's time went by agentd's own journal: its route step's `by` (local rules, the router model, or the
-# fallback when the router gave no answer) and `route_ms`, then intervals of its end step's timings_ms (live/metrics.py).
+# Where a request's time went, by its route step and its end step's timings_ms (live/metrics.py).
 TIMING_KEYS = ('route_by', 'route_ms', 'send_to_first_token', 'request_to_first_token', 'submit_to_first_action',
                'submit_to_verified', 'submit_to_playback')
 
 
 def playback_ms(turn):
-    """ms from a request's submit to the start of her first voiced clause: timings_ms's submit_to_playback, or the
-    journal's playback step that agentd writes when playback starts after the request's end; None when neither."""
-    played = (turn['timings_ms'] or {}).get('submit_to_playback')
-    if played is None:
-        played = next((s['ms'] for s in turn['steps'] if s['stage'] == 'playback' and s.get('status') == 'ok'), None)
-    return played
+    """ms from submit to her first voiced clause; one that starts after the request's end has a playback step instead."""
+    late = next((s['ms'] for s in turn['steps'] if s['stage'] == 'playback' and s.get('status') == 'ok'), None)
+    played = turn['timings_ms'].get('submit_to_playback')
+    return late if played is None else played
 
 
 def request_timings(turn):
-    """{TIMING_KEYS: value} of a request of turns(); None where it has none, all None for no request."""
     if turn is None:
         return dict.fromkeys(TIMING_KEYS)
     route = next((s for s in turn['steps'] if s['stage'] == 'route'), {})
-    timings = turn['timings_ms'] or {}
+    timings = turn['timings_ms']
     return {'route_by': route.get('by'), 'route_ms': route.get('route_ms'),
             **{k: timings.get(k) for k in TIMING_KEYS[2:-1]}, 'submit_to_playback': playback_ms(turn)}
 
@@ -124,45 +110,37 @@ def request_at(requests, typed):
 
 
 def journal_counts(requests):
-    """What a scenario reports of its requests' journal: unknown results, refusals and malformed model lines."""
-    unknown = sum(1 for t in requests if t['end'] and t['end']['status'] == 'unknown')
-    refusals = [t['end']['reason'] for t in requests if t['end'] and t['end']['status'] == 'blocked']
-    return {'unknown_results': unknown, 'refusals': refusals,
+    """({metric: count} of unknown results, malformed and ignored model lines, the refusals' reasons)."""
+    ends = [t['end'] for t in requests if t['end']]
+    return {'unknown_results': sum(end['status'] == 'unknown' for end in ends),
             'malformed_lines': sum(len(t['command_failures']) for t in requests),
-            'ignored_lines': sum(len(t['ignored']) for t in requests)}
+            'ignored_lines': sum(len(t['ignored']) for t in requests)}, \
+        [end['reason'] for end in ends if end['status'] == 'blocked']
 
 
 def status_after(record, since):
-    """The bar's status changes ({t, text, reply, progress}, its MutationObserver's) at or after `since`, in order."""
     return [r for r in sorted(record, key=lambda r: r['t']) if r['t'] >= since]
 
 
 def first_status(record, since, test):
-    """ms from `since` to the first status change after it that `test` accepts; None when none does."""
-    for r in status_after(record, since):
-        if test(r):
-            return round((r['t'] - since) * 1000)
-    return None
+    found = next((r['t'] for r in status_after(record, since) if test(r)), None)
+    return ms(since, found)
 
 
-# /live/state phases (agent/agentd/live/session.py _state) with no request running and no card waiting; every other
-# phase of a session that is on is a request at work (its progress notices too) or a pause.
+# /live/state phases (agent/agentd/live/session.py _state) with no request running and no card waiting.
 SETTLED = ('sharing', 'waiting', 'dormant')
 # Phases that wait for the user to answer a card; the bar hides its input field until then.
 CARDS = ('review', 'manual')
 
 
 def bar_result(record, since):
-    """The first status change at or after `since` that shows an answer or a result: not empty, no progress line and no
-    card."""
+    """The first status from `since` on that is neither empty, a progress line nor a card."""
     return next((r for r in status_after(record, since) if r['text'] and not r.get('progress')
                  and not r.get('review') and not r.get('manual')), None)
 
 
 def turn_over(state, record, since):
-    """Where the request typed at `since` (None: whatever ran before) stands by /live/state and the bar's record: 'card'
-    when a card waits for the user, 'over' when agentd runs no request and the bar shows its answer or result, 'quiet'
-    when agentd runs none but the bar shows none, None while it runs."""
+    """'card' when one waits, 'over' when the bar shows the request's end, 'quiet' when it shows none, None while it runs."""
     phase = state.get('phase')
     if phase in CARDS:
         return 'card'
@@ -172,8 +150,7 @@ def turn_over(state, record, since):
 
 
 def card_button(card, approve, title):
-    """The button the user who typed the request presses on the bar's card ({review, manual, summary}): a manual card is
-    closed; a review is approved only in an act scenario (`approve`) and only when it names the window `title`."""
+    """The card's button to press; a review is approved only in an act scenario and only when it names the window `title`."""
     if card.get('manual'):
         return 'dismiss'
     return 'approve' if approve and title in card.get('summary', '') else 'decline'
@@ -184,14 +161,11 @@ def ms(start, end):
 
 
 def presses_between(ledger, start, end=None, button=None):
-    """The fixture's own press records in [start, end)."""
     return [e for e in ledger if e.get('event') == 'press' and e['t'] >= start and (end is None or e['t'] < end)
             and (button is None or e.get('button') == button)]
 
 
 def yielded(ledger, enter, poke, steps, still=1.5):
-    """The yield scenario's read-back: from the user's click at `poke` to her next press, presses within `still` s of it
-    (she should be waiting), and presses of Next beyond the steps - 1 a request from step 1 needs."""
     after = presses_between(ledger, poke)
     return {'poke_to_resume_ms': ms(poke, after[0]['t'] if after else None),
             'presses_while_yielding': len(presses_between(ledger, poke, poke + still)),
@@ -208,8 +182,7 @@ def step_named(text):
 
 
 def asked_while_acting(ledger, record, enter, ask, step, steps):
-    """The ask-while-acting read-back: the task typed at `enter`, the question at `ask`; its answer is the bar's first
-    reply after `ask` that names a step. Not interrupted: the read-back `step` is the last one and presses came after."""
+    """The question's answer is the bar's first reply after `ask` that names a step."""
     after = presses_between(ledger, ask)
     acting = presses_between(ledger, enter)
     answer = next((r for r in status_after(record, ask) if r.get('reply') and step_named(r['text']) is not None), None)
@@ -220,7 +193,6 @@ def asked_while_acting(ledger, record, enter, ask, step, steps):
 
 
 def step_of(tree):
-    """The step `Step N of M` the fixture's accessibility tree shows, (N, M); None when no text holds one."""
     for window in tree.get('windows', []):
         for control in window.get('controls', []):
             match = re.search(r'Step (\d+) of (\d+)', control.get('value') or control.get('title') or '')
@@ -230,8 +202,7 @@ def step_of(tree):
 
 
 def content_buttons(tree, title):
-    """The titles of the buttons in the window titled `title` (macOS accessibility's AXButton, the Windows fixture's
-    Button), the title bar's own buttons left out."""
+    """The buttons of the window titled `title`, the title bar's own left out."""
     for window in tree.get('windows', []):
         if window.get('title') == title:
             return [c.get('title', '') for c in window.get('controls', [])
@@ -252,8 +223,7 @@ def chinese_number(run):
 
 
 def counts_in(text):
-    """The counts a reply names: the numbers, Arabic or a run of Chinese numerals, before a measure word; the fixture's
-    step text left out."""
+    """The counts a reply names before a measure word, in Arabic or Chinese numerals."""
     text = re.sub(r'Step \d+ of \d+', '', text)
     found = [int(n) for n in re.findall(r'(\d+)\s*(?:个|颗|枚)', text)]
     found += [chinese_number(run) for run in re.findall(r'([一二两三四五六七八九十]+)\s*(?:个|颗|枚)', text)]
@@ -261,15 +231,12 @@ def counts_in(text):
 
 
 def answer_matches(text, expected):
-    """Whether a reply about how many buttons there are names `expected` and no other count."""
     named = set(counts_in(text or ''))
     return expected in named and named <= {expected}
 
 
 def usage_delta(before, after):
-    """The provider counters /live/state's `usage` gained between two reads; a session change in between restarts the
-    counters, so then `after` alone is the delta. A session that ended in between drops its id but keeps its totals, so
-    a missing id after counts as the same session."""
+    """What the counters gained; a new session restarts them, and one that ended drops its id but keeps its totals."""
     if not after:
         return {}
     numbers = {k: v for k, v in after.items() if isinstance(v, (int, float))}
@@ -279,30 +246,19 @@ def usage_delta(before, after):
 
 
 def median(values):
-    values = sorted(v for v in values if isinstance(v, (int, float)) and not isinstance(v, bool))
-    if not values:
-        return None
-    middle = len(values) // 2
-    return values[middle] if len(values) % 2 else round((values[middle - 1] + values[middle]) / 2, 1)
+    values = [v for v in values if isinstance(v, (int, float)) and not isinstance(v, bool)]
+    return round(statistics.median(values), 1) if values else None
 
 
 def rate(values):
-    """'k/n' of the booleans among values; None when there are none."""
     flags = [v for v in values if isinstance(v, bool)]
     return f'{sum(flags)}/{len(flags)}' if flags else None
 
 
 def summarize(repeats):
-    """{metric: median, k/n or 'name count, …'} over the repeats that ran, for every numeric, boolean or named metric any
-    of them has."""
     ran = [r for r in repeats if r.get('status') != 'not run']
-    keys = []
-    for r in ran:
-        for key, value in r.get('metrics', {}).items():
-            if key not in keys and isinstance(value, (int, float, str)):
-                keys.append(key)
     out = {}
-    for key in keys:
+    for key in dict.fromkeys(k for r in ran for k, v in r.get('metrics', {}).items() if isinstance(v, (int, float, str))):
         values = [r['metrics'].get(key) for r in ran]
         if any(isinstance(v, str) for v in values):
             names = [v for v in values if isinstance(v, str)]
@@ -313,15 +269,13 @@ def summarize(repeats):
 
 
 def voiced(speech):
-    """Whether agentd may voice a reply typed in the bar, by /diag/state's mouth_voice block (agentd_server.py's live
-    `voice`: a speech relay, the character's voice, not muted); None when the block was not read."""
+    """Whether agentd may voice a reply (/diag/state's mouth_voice); None when that was not read."""
     if not speech:
         return None
     return speech.get('voice') is not None and speech.get('character_voice') is True and speech.get('muted') is False
 
 
 def speech_line(report):
-    """The report's line on whether this run had voice output and how many requests got a playback receipt."""
     played = [r['metrics']['submit_to_playback'] for scenario in report['scenarios'].values()
               for r in scenario.get('repeats', []) if 'submit_to_playback' in r.get('metrics', {})]
     heard = (f'{sum(v is not None for v in played)}/{len(played)} 次请求有播放回执'
@@ -342,15 +296,10 @@ def table(rows, header):
 
 
 def render(report, names):
-    """report.md: what was real and bypassed, then per scenario one table of its repeats and the medians, then the
-    problems the logs showed. `names` maps a metric key to its Chinese label."""
     out = [f'# 实时协作端到端实测（{report["started"]}）', '']
     if report.get('aborted'):
         out += [f'**中止：{report["aborted"]}**', '']
-    out += ['## 真实与绕过', '']
-    out += [f'- 真实：{item}' for item in report['real']]
-    out += [f'- 绕过：{item}' for item in report['bypassed']]
-    out += [f'- {speech_line(report)}']
+    out += [speech_line(report)]
     totals = report['totals']
     router = (f'（其中路由 {totals["router_requests"]} 次，输入 token {totals.get("router_input_tokens", 0)}，'
               f'输出 token {totals.get("router_output_tokens", 0)}）' if 'router_requests' in totals else '')
@@ -364,24 +313,16 @@ def render(report, names):
         if scenario.get('not_run'):
             out += [f'未运行：{scenario["not_run"]}', '']
             continue
-        keys = []
-        for r in scenario['repeats']:
-            for key in r.get('metrics', {}):
-                if key not in keys:
-                    keys.append(key)
-        rows = []
-        for i, r in enumerate(scenario['repeats'], 1):
-            rows.append([f'第 {i} 次', r.get('status')] + [_cell(r.get('metrics', {}).get(k)) for k in keys])
+        keys = list(dict.fromkeys(k for r in scenario['repeats'] for k in r.get('metrics', {})))
+        rows = [[f'第 {i} 次', r.get('status')] + [_cell(r.get('metrics', {}).get(k)) for k in keys]
+                for i, r in enumerate(scenario['repeats'], 1)]
         rows.append(['中位数', ''] + [_cell(scenario['median'].get(k)) for k in keys])
         out += [table(rows, ['次', '结果'] + [names.get(k, k) for k in keys]), '']
         notes = [f'- 第 {i} 次：{n}' for i, r in enumerate(scenario['repeats'], 1) for n in r.get('notes', [])]
         if notes:
             out += notes + ['']
     out += ['## 日志里的警告和错误', '']
-    if report['problems']:
-        out += [f'- `{p}`' for p in report['problems']]
-    else:
-        out += ['无。']
+    out += [f'- `{p}`' for p in report['problems']] or ['无。']
     return '\n'.join(out) + '\n'
 
 

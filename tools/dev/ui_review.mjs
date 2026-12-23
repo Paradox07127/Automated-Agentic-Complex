@@ -229,7 +229,6 @@ img.onload = () => {
 };
 addEventListener('resize', () => img.onload());
 
-// Page px of the app from a point on the shown frame.
 const at = (e) => { const r = img.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * size.w, y: (e.clientY - r.top) / r.height * size.h }; };
 const mods = (e) => (e.altKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.metaKey ? 4 : 0) | (e.shiftKey ? 8 : 0);
 const button = (b) => ['left', 'middle', 'right'][b] ?? 'none';
@@ -259,7 +258,6 @@ keys.addEventListener('keyup', (e) => {
 });
 keys.addEventListener('input', (e) => { if (composing) return; if (keys.value) post('/input', { kind: 'text', text: keys.value }); keys.value = ''; });
 
-// Boxes, in frame px.
 const fp = (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * cv.width, y: (e.clientY - r.top) / r.height * cv.height }; };
 cv.addEventListener('mousedown', (e) => { drag = fp(e); });
 cv.addEventListener('mousemove', (e) => { if (!drag) return; const p = fp(e); draw({ x: Math.min(drag.x, p.x), y: Math.min(drag.y, p.y), w: Math.abs(p.x - drag.x), h: Math.abs(p.y - drag.y) }); });
@@ -300,7 +298,6 @@ $('save').onclick = async () => {
     const note = $('note').value;
     const res = await post('/note', { note: note.trim(), rects: rects.map((r) => ({ x: Math.round(r.x * scale), y: Math.round(r.y * scale), w: Math.round(r.w * scale), h: Math.round(r.h * scale) })), marked: c.toDataURL('image/jpeg', 0.9) });
     if (!res.ok) { $('status').textContent = '保存失败：' + await res.text(); return; }
-    // Text typed while saving is a new draft.
     if ($('note').value === note) $('note').value = '';
     setMode('use'); load();
   } catch {

@@ -1,7 +1,5 @@
 """Record the exact single-app payload; reject links escaping the bundle and nested apps other than Electron's helpers."""
-import argparse
 import hashlib
-import json
 import os
 from pathlib import Path
 import plistlib
@@ -26,8 +24,3 @@ def inventory(app):
     info=plistlib.loads((app/'Contents/Info.plist').read_bytes())
     return dict(schema='endfield-signed-bundle-inventory/v2',files=files,symlinks=links,single_app=True,
         bundle_id=info['CFBundleIdentifier'])
-
-
-if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--app',type=Path,required=True);p.add_argument('--output',type=Path,required=True)
-    args=p.parse_args();args.output.write_text(json.dumps(inventory(args.app),indent=2)+'\n', encoding='utf-8')

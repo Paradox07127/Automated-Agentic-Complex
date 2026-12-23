@@ -1,6 +1,6 @@
 // The target window of a live end-to-end run: three named buttons, a notes field and a visible step "Step N of TOTAL".
 // Usage: fixture <total steps> <ledger.jsonl>. Every press is appended to the ledger with its wall time; stdin takes
-// `front`, `reset`, `poke` and `quit` from the harness, stdout prints one JSON line per state change.
+// `front`, `reset` and `poke` from the harness, stdout prints one JSON line per state change.
 import AppKit
 
 final class Fixture: NSObject, NSApplicationDelegate {
@@ -112,8 +112,6 @@ final class Fixture: NSObject, NSApplicationDelegate {
                     self.record("reset")
                 case "poke":
                     self.poke()
-                case "quit":
-                    NSApp.terminate(nil)
                 default:
                     break
                 }

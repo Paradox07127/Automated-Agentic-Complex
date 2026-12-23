@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 """Claude Code Bash hook.
 
-PreToolUse: blocks commit/release gate runs and packaging in sessions. Those run only through
-tools/qa/gate_daemon.py (one runner for main, packs from the green commit). Exits 2 with one line on stderr for a
-blocked command, else 0 silently. Commands that queue (gate.py, land.py, gpu-lock.sh, gate_daemon.py
-pack/release/wait) must also run with run_in_background: true.
-PostToolUse: after a git merge or update-ref by which this session moved main (the record tools/qa/main_moved.py
-appends to .local/gate-daemon/landed.jsonl), tells the session to run gate_daemon.py wait on those commits.
+PreToolUse: blocks commit/release gate runs and packaging in sessions (tools/qa/gate_daemon.py runs those), queueing
+commands in the foreground and a merge into main without a dev PASS. Exits 2 with one line on stderr, else 0 silently.
+PostToolUse: after this session moved main (landed.jsonl), tells it to run gate_daemon.py wait on those commits.
 """
 import calendar
 import json
@@ -16,8 +13,7 @@ import subprocess
 import sys
 import time
 
-# A script runs when its path starts a command (after ; & | ( or env assignments, or as a shell's quoted -c argument)
-# or follows an interpreter. Separators inside other quoted text are blanked out first (see unquoted).
+# A script runs when its path starts a command, also in a shell's quoted -c argument, or follows an interpreter.
 INTERPRETER = r'(?:\S*/)?(?:bash|sh|zsh|python3?(?:\.\d+)?|exec)\s+(?:-\S+\s+)*'
 SHELL_ARGUMENT = r'(?:^|[\s;&|(/])(?:bash|sh|zsh)\s+(?:-\w+\s+)*'
 RUNS = (r'(?:(?:^|[;&|(\n]|' + SHELL_ARGUMENT + r'["\'])\s*(?:\w+=\S*\s+)*(?:' + INTERPRETER + r')?|(?:^|\s)'
@@ -38,7 +34,6 @@ RULES = [
      '不软链 node_modules：web-ci 的 npm ci 会顺着软链清空被链的那份；工作树里让它缺着，门禁会 npm ci，自己要用就 `npm --prefix web ci --ignore-scripts --prefer-offline`'),
 ]
 QUEUE_MESSAGE = '门禁和 GPU 锁要排队：用 Bash 的 run_in_background: true 跑，跑完会通知你；不要轮询，也不要前台等'
-# A foreground run of these queues.
 QUEUED = [
     re.compile(RUNS.format(script=r'gate\.py') + r'(?![^;&|\n]*\s(?:-h|--help)(?=[\s;&|)]|$))'),
     re.compile(RUNS.format(script=r'land\.py')),
@@ -50,8 +45,7 @@ FF_MERGE = re.compile(r'\bgit((?:\s+-C\s+\S+)?)[^;&|\n]*?\smerge\s[^;&|\n]*--ff-
 
 
 def unquoted(command):
-    """command with ; & | ( and newlines inside quotes made spaces, but in a shell's -c argument and in "$(", and
-    without comments, whose quote characters quote nothing."""
+    """command without comments and with the separators inside quotes blanked, except in a shell's -c argument and in $(."""
     out, quote, code, i = [], None, False, 0
     while i < len(command):
         c = command[i]
@@ -76,8 +70,7 @@ def unquoted(command):
 
 
 def unpassed_merge(command, cwd):
-    """The block message for a fast-forward of main to a commit without a dev receipt that is PASS in any worktree of
-    the repository; None for any other command."""
+    """Why this merge into main is blocked: no worktree has a PASS dev receipt of its commit; None for other commands."""
     for match in FF_MERGE.finditer(command):
         where = match[1].split()[-1] if match[1] else cwd
         git = lambda *a: subprocess.run(['git', '-C', where, *a], capture_output=True, text=True)
@@ -88,28 +81,21 @@ def unpassed_merge(command, cwd):
         tip = git('rev-parse', '--verify', '-q', f'{match[2]}^{{commit}}').stdout.strip()
         if git('branch', '--show-current').stdout.strip() != 'main' or not tip:
             continue
-        # Most worktrees link .local/gate-receipts to one shared store.
         stores = {Path(line[9:], '.local/gate-receipts/dev').resolve()
                   for line in git('worktree', 'list', '--porcelain').stdout.splitlines() if line.startswith('worktree ')}
-        for store in stores:
+        def passed(path):
             # gate-receipt.json copies a per-run receipt; gate.py writes and prunes the others while this reads them.
-            for path in store.glob('*.json'):
-                if path.name == 'gate-receipt.json':
-                    continue
-                try:
-                    receipt = json.loads(path.read_text(encoding='utf-8'))
-                except (OSError, ValueError):
-                    continue
-                if receipt.get('head') == tip and receipt.get('result') == 'PASS':
-                    break
-            else:
-                continue
-            break
-        else:
+            try:
+                receipt = json.loads(path.read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                return False
+            return receipt.get('head') == tip and receipt.get('result') == 'PASS'
+        if not any(passed(path) for store in stores for path in store.glob('*.json') if path.name != 'gate-receipt.json'):
             return (f'{tip[:12]} 还没有 dev 档 GATE PASS 回执（各工作树的 .local/gate-receipts/dev/）：'
                     f'先在后台跑 dev 档到 GATE PASS，单独确认后再快进 main')
     return None
-# Seconds within which this session's newest record in landed.jsonl is this command's move of main.
+
+
 LANDED_S = 60
 
 

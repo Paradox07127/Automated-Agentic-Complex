@@ -1,6 +1,4 @@
-#!/usr/bin/env python3
 """Write C11 component manifests and composition locks; hash component payload trees."""
-import argparse
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -47,7 +45,6 @@ def tree_sha256(root):
 
 
 def write_component(root, id, version, entrypoints, provides, requires, placed=None, platform="macos-arm64"):
-    """Write root.parent/component.json beside the payload directory, and return it."""
     root = Path(root).resolve()
     _, files, byte_count = _tree(root)
     doc = dict(schema="endfield-component/v1", id=id, version=version,
@@ -63,11 +60,3 @@ def write_lock(path, edition, host, components, platform="macos-arm64"):
                created_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                host=host, components=components)
     Path(path).write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("hash",))
-    parser.add_argument("directory", type=Path)
-    args = parser.parse_args()
-    print(tree_sha256(args.directory))

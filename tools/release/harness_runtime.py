@@ -1,10 +1,5 @@
-"""Prepare and verify locked personal-agent dependencies outside a release app.
-
-Network installation belongs to this explicit preparation command. Staging only
-accepts a complete, current, hash-verified result and never finds a global CLI.
-"""
+"""Prepare the locked personal-agent dependencies outside a release app, and verify a prepared result before staging."""
 import argparse
-import hashlib
 from importlib import metadata
 import json
 import os
@@ -19,10 +14,8 @@ import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
-# Run with -I, which omits the script directory.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from source_fingerprint import digest
-# The locks a prepared runtime is installed from, and the recipe that bundles Pi's entries from its npm tree.
 LOCKS = ('agent/agentd/requirements-character-agent.lock', 'app/packaging/requirements-content.lock',
          'agent/agentd/character_agent/pi-runtime/package-lock.json', 'app/packaging/node-runtime.lock.json',
          'agent/agentd/character_agent/harness/pi_install_runtime.py', 'app/packaging/requirements-voice-frontend.lock')
@@ -38,12 +31,10 @@ SITES = {'python-site': PYTHON_LOCKS, 'voice-site': (VOICE_LOCK,)}
 VOICE_WHEELS_LOCK = 'app/packaging/voice-frontend-wheels.lock.json'
 VOICE_WHEELS = '.local/cache/voice-frontend-wheels'
 HOST = 'win32-x64' if sys.platform == 'win32' else 'darwin-arm64'
-# Paths in the prepared runtime (node/ is the official archive's root) and in a venv.
 LAYOUT = {'darwin-arm64': {'node': 'node/bin/node', 'npm': 'node/lib/node_modules/npm/bin/npm-cli.js', 'venv_python': 'bin/python'},
           'win32-x64': {'node': 'node/node.exe', 'npm': 'node/node_modules/npm/bin/npm-cli.js', 'venv_python': 'Scripts/python.exe'}}
 
 
-def sha(path): return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 def normalized(name): return re.sub(r'[-_.]+', '-', name).lower()
 
 
@@ -58,13 +49,11 @@ def lock_hashes(root=ROOT):
 
 
 def pi_version(root=ROOT):
-    """The Pi SDK version pi-runtime's package-lock.json pins."""
     return json.loads((root / LOCKS[2]).read_text(encoding='utf-8'))['packages']['node_modules/@earendil-works/pi-coding-agent']['version']
 
 
 def voice_wheels(root=ROOT, platform=HOST):
-    """The built wheels platform installs: name, version, sdist and the platform's file, sha256 and toolchain. Each
-    platform builds its own, pure-Python ones too: a wheel holds its files' modes, and Windows has none."""
+    """Each platform builds its own, pure-Python ones too: a wheel holds its files' modes, and Windows has none."""
     lock = json.loads((Path(root) / VOICE_WHEELS_LOCK).read_text(encoding='utf-8'))
     return [{key: entry[key] for key in ('name', 'version', 'sdist')} | entry['platforms'][platform] for entry in lock['wheels']]
 
@@ -140,7 +129,6 @@ def validate_runtime(directory, root=ROOT, *, execute=False, platform=HOST):
 
 
 def check_voice_wheels(wheels, root=ROOT, platform=HOST):
-    """Raise unless wheels holds every built wheel of voice_wheels with its pinned sha256."""
     for wheel in voice_wheels(root, platform):
         path = Path(wheels) / wheel['file']
         if not wheel['file'] or not path.is_file() or digest(path) != wheel['sha256']:
@@ -160,7 +148,6 @@ def install_python_sites(pip_python, staging, wheels, root=ROOT):
 
 
 def prepare(destination, python, root=ROOT, wheels=None):
-    """wheels: the directory of the built voice wheels, default <root>/VOICE_WHEELS/HOST."""
     destination = Path(destination).resolve(); python = Path(python).absolute()
     if destination.exists():
         return validate_runtime(destination, root, execute=True)

@@ -89,7 +89,7 @@ bash app/build_app.sh --check            # 只检查前提，不构建
 - `release.py`：主线发行。检查 main 和未提交的产品源码、门禁回执和 UI 美术，构建网页、Electron 外壳和 Swift 二进制（helper、渲染器），再调 `package_app.py`、签名、`inventory_app.py` 和产物冒烟，写 `release-receipt.json`。
 - `package_app.py`：装配 `Agentic Complex.app` 和 C11 组件，写 `source-manifest.json` 和 `staging-manifest.json`。
 - `build_components.py`：签名前暂存各组件的载荷，签名后写它们的 `component.json`。
-- `component_manifest.py`：写组件清单和组合锁，算载荷的树哈希（`hash <目录>` 只打印一行树哈希）。
+- `component_manifest.py`：写组件清单和组合锁，算载荷的树哈希。
 - `harness_runtime.py`：准备并校验内核运行时（Python 依赖、Pi 与 Node），见下面的[内核运行时](#内核运行时)。
 - `inventory_app.py`：签名后的 app 文件清单 `bundle-manifest.json`。
 - `source_fingerprint.py`、`gate_receipt.py`：发行由哪些文件构建（`shipping_path`：发行携带的文件加发行工具）、它们的源码指纹，以及门禁回执，由 `tools/qa/gate.py` 写、`release.py` 查。

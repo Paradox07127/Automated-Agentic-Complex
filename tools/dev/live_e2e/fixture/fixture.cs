@@ -1,6 +1,6 @@
 // The Windows target window of a live end-to-end run: three named buttons, a notes field and a visible step "Step N of TOTAL".
 // Usage: LiveE2EFixture.exe <total steps> <ledger.jsonl> <state.json>. Every press is appended to the ledger with its wall
-// time and the state file rewritten; stdin takes `front`, `reset`, `poke`, `shot <png>` and `quit`, stdout prints one JSON line per
+// time and the state file rewritten; stdin takes `front`, `reset`, `poke` and `shot <png>`, stdout prints one JSON line per
 // change. C# 5, as Windows PowerShell's Add-Type compiles it.
 using System;
 using System.Diagnostics;
@@ -148,8 +148,6 @@ public sealed class Fixture : Form {
             Poke();
         } else if (command.StartsWith("shot ")) {
             Shot(command.Substring(5));
-        } else if (command == "quit") {
-            Close();
         }
     }
 
@@ -236,7 +234,6 @@ public sealed class Fixture : Form {
         }
     }
 
-    // A JSON string, ASCII only.
     static string Quote(string text) {
         StringBuilder quoted = new StringBuilder("\"");
         foreach (char c in text) {

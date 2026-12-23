@@ -1,6 +1,5 @@
-"""A minimal Chrome DevTools Protocol client over the shell's --remote-debugging-port, standard library only.
-
-Input sent through it goes to one page of the shell, never to the window server: no other app can receive it."""
+"""A minimal Chrome DevTools Protocol client over a --remote-debugging-port, standard library only.
+Input sent through it goes to one page, never to the window server: no other app can receive it."""
 import base64
 import http.client
 import json
@@ -32,7 +31,8 @@ def browser(port):
 
 
 class Page:
-    """One target's websocket; call() sends a method and returns its result, skipping the events between."""
+    """One target's websocket. on_event(message), when set, gets the events that came before each call's reply."""
+    on_event = None
 
     def __init__(self, url, timeout=10):
         rest = url.split('://', 1)[1]
@@ -104,9 +104,10 @@ class Page:
                 if 'error' in reply:
                     raise RuntimeError(f'{method}: {reply["error"].get("message")}')
                 return reply.get('result', {})
+            if self.on_event:
+                self.on_event(reply)
 
     def evaluate(self, expression):
-        """The expression's value (JSON-able), a promise awaited; raises on a thrown exception."""
         result = self.call('Runtime.evaluate', expression=expression, returnByValue=True, awaitPromise=True)
         if 'exceptionDetails' in result:
             raise RuntimeError(result['exceptionDetails'].get('exception', {}).get('description') or 'evaluation failed')
@@ -125,7 +126,6 @@ class Page:
         self.call('Input.dispatchKeyEvent', type='keyUp', key=key, code=code, windowsVirtualKeyCode=keycode)
 
     def select_all(self):
-        """Control+A in the focused field, so the next typed text replaces what it holds."""
         self.call('Input.dispatchKeyEvent', type='rawKeyDown', key='a', code='KeyA', windowsVirtualKeyCode=65, modifiers=2,
                   commands=['selectAll'])
         self.call('Input.dispatchKeyEvent', type='keyUp', key='a', code='KeyA', windowsVirtualKeyCode=65, modifiers=2)

@@ -9,8 +9,6 @@ class NotarizationError(RuntimeError):
 
 
 def notarize(dmg, keychain_profile, run=subprocess.run):
-    """Submit the DMG itself; return {'id', 'status', 'covers'} of an accepted submission, covers the DMG's name, or raise
-    NotarizationError."""
     dmg = Path(dmg)
     profile = ['--keychain-profile', keychain_profile]
     submitted = run(['xcrun', 'notarytool', 'submit', str(dmg), *profile, '--wait', '--output-format', 'json'],

@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agentic Complex Dev Console</title>
 <style>
-  /* Values from web/src/design/tokens.css (dark). */
   :root {
     color-scheme: dark;
     --canvas: #161616; --band: #141414; --plate: #222222; --plate-2: #2A2A2A; --line: #353535; --rule: #4A4A4A;
@@ -46,7 +45,6 @@
   }
   h2::before { content: ""; width: 10px; height: 2px; background: var(--accent); }
 
-  /* Rows: shell's parts (agentd, renderer) sit indented under it. */
   .row {
     display: grid; grid-template-columns: 4px 112px minmax(220px, 1fr) minmax(220px, 300px) 168px; align-items: center;
     gap: 0 14px; min-height: 52px; padding-right: 12px; background: var(--plate); border: 1px solid var(--line);
@@ -220,16 +218,14 @@
 <div id="toast" role="alert"></div>
 <script>
 // web and shell are processes; agentd and renderer run inside the shell, so choosing their checkout restarts it.
-const COMPONENTS = ['web', 'shell'], PARTS = ['agentd', 'renderer'], LOGS = ['shell', 'companion', 'agentd', 'renderer', 'helper', 'web'];
+const PARTS = ['agentd', 'renderer'], LOGS = ['shell', 'companion', 'agentd', 'renderer', 'helper', 'web'];
 const PHASES = { running: ['运行中', 'ok'], preparing: ['构建中', 'wait'], gpuHold: ['等 GPU 锁', 'wait'], stopped: ['已停止', 'off'] };
 const ERROR = /\b(ERROR|FATAL|CRITICAL)\b|Traceback|Exception\b|\berror(\[\w+\])?:|\bfailed\b|Uncaught/;
 const WARN = /\bWARN(ING)?\b|\bwarning:|\bdegraded\b/i;
 const COMMAND = /^\$ /;
-// agentd's records: the trace events and the character runs from its databases, and its runners' frames (dev only).
 const RECORDS = ['trace', 'runs', 'frames'];
 // A leading ISO 8601 time (agentd, the shell, the records) or NSLog's local time (the renderer): date, time, fraction, rest.
 const STAMP = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:[.,](\d+))?(?:Z|[+-]\d{2}:\d{2})? (.*)$/s;
-// toEnd: the next render scrolls to the newest line (after a tab or filter change).
 let shown = 'shell', state = null, trees = '', logText = null, rendered = '', toEnd = true;
 const picked = {};
 
@@ -380,7 +376,6 @@ async function refresh() {
     state = await (await fetch('/api/state')).json();
     paint();
   } catch {
-    // The console stopped: its rows keep their last state.
   }
 }
 
@@ -466,7 +461,6 @@ document.addEventListener('click', (e) => {
   if (el?.dataset.copy) navigator.clipboard.writeText(el.dataset.copy).then(() => toast(`已复制 ${el.dataset.copy}`, true));
 });
 
-// The pages: the components with their logs, and the gate's records.
 const PAGES = [['dev', '开发'], ['gate', '门禁']];
 let page = 'dev', gate = null, pickedRun = null, pickedSuite = null, failureKey = '';
 for (const [name, label] of PAGES) {
@@ -493,7 +487,6 @@ const ago = (seconds) => {
 const card = (tone, name, pill, detail) =>
   `<div class="card ${tone}"><span class="stripe"></span><div class="body"><span class="name">${esc(name)}</span><span class="pill">${esc(pill)}</span><span class="detail">${esc(detail)}</span></div></div>`;
 
-// [key, label, tone, run] of every run the page can show: the land batch's, then the gate daemon's.
 function gateRuns(g) {
   const land = (g.land?.runs ?? []).map((r) => [`land ${r.n}`, `#${r.n} ${r.result === 'PASS' ? '通过' : r.result === 'FAIL' ? '红' : '运行中'}`, TONES[r.result] ?? 'wait', r]);
   const daemon = g.daemon_runs.map((r) => [`daemon ${r.key}`, r.key === 'last' ? '守护·验证' : '守护·最近红', TONES[r.result] ?? 'off', r]);
@@ -518,7 +511,6 @@ function paintGate() {
 
   const runs = gateRuns(g);
   if (!runs.some(([key]) => key === pickedRun)) {
-    // The land batch's newest run with a verdict, else its newest run, else the gate daemon's.
     const batch = runs.filter(([key]) => key.startsWith('land '));
     pickedRun = (batch.filter(([, , , r]) => r.result).at(-1) ?? batch.at(-1) ?? runs[0])?.[0] ?? null;
     pickedSuite = null;

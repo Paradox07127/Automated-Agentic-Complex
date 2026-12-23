@@ -3,22 +3,14 @@
 
 Usage: fifo_lock.py run [--yield | --exclusive] <name> <label> <command...>
        fifo_lock.py status
-A lock is <lock dir>/<name>.queue/ with one ticket file per participant, named by its arrival time and pid; the first
-SLOTS[name] (default 1) live tickets hold the lock. The lock dir is $AAC_LOCK_DIR, else <main checkout>/.local/cache.
-A lock in BY_LOAD (`gate`) has no slot count: a ticket holds it from the moment it is admitted, marked by the file
-<ticket>.held. The first waiting ticket is admitted when nothing holds, or, unless it or a holder is exclusive, when the
-1-min load average is under LOAD_MAX ($AAC_LOCK_LOAD_MAX, default the CPU count) and the newest admission is ADMIT_S
-($AAC_LOCK_ADMIT_S, default 30) seconds old, so that the load average has seen it.
-A ticket's process holds a flock on the ticket file while it waits and holds: a ticket nobody locks is dead, whatever
-its pid.
-run holds the lock while <command> runs with LOCK_HELD_<name>=1 and exits with its code; with that variable already 1 it
-runs <command> directly. With --yield the command stops (SIGTERM, SIGKILL after 30 s) whenever a ticket without --yield
-waits behind it, and runs again once it holds the lock again.
-With --exclusive the ticket holds the lock only as the first live ticket, sharing no slot; the tickets behind it hold
-none until it leaves. status marks it "exclusive".
-A process whose $AAC_LOCK_FIRST lists the lock's name (the gate runner's gate.py runs, for `gate`) queues its ticket
-ahead of the other waiting tickets, behind those that hold the lock, the waiting ones it lists too and an exclusive
-ticket that is the first waiter; status marks it "first".
+A lock is <lock dir>/<name>.queue/ with one ticket file per participant, named by arrival time and pid. The first
+SLOTS[name] (default 1) live tickets hold it. A lock in BY_LOAD (`gate`) admits its first waiter when nothing holds, or
+when the 1-min load is under LOAD_MAX and the newest admission ADMIT_S old; <ticket>.held marks a holder.
+A ticket's process holds a flock on the ticket file: a ticket nobody locks is dead, whatever its pid.
+run sets LOCK_HELD_<name>=1 for <command>, and with it already 1 runs <command> directly. --yield stops the command while
+a ticket without --yield waits, and starts it again after. --exclusive holds the lock alone, as the first live ticket.
+A process whose $AAC_LOCK_FIRST lists the lock queues ahead of the other waiters.
+$AAC_LOCK_DIR, $AAC_LOCK_LOAD_MAX and $AAC_LOCK_ADMIT_S override the lock dir, LOAD_MAX and ADMIT_S.
 """
 import contextlib
 import datetime
@@ -51,7 +43,6 @@ def lock_dir(directory=None):
     here = Path(__file__).resolve().parent
     common = subprocess.run(['git', '-C', str(here), 'rev-parse', '--path-format=absolute', '--git-common-dir'],
                             capture_output=True, text=True, encoding='utf-8', errors='replace').stdout.strip()
-    # Without git (an exported tree) the repo root is the one holding this file.
     return (Path(common).parent if common else here.parents[1]) / '.local/cache'
 
 
@@ -65,7 +56,7 @@ def alive(pid):
     except ProcessLookupError:
         return False
     except PermissionError:
-        return True
+        pass
     return True
 
 
@@ -90,8 +81,7 @@ def marker(path):
 
 
 def queue(name, directory=None):
-    """The live tickets in arrival order, each with its file name (ticket), position (from 1) and holding; a BY_LOAD
-    lock's holders also with admitted (the time of their admission)."""
+    """The live tickets in arrival order; position is from 1, and admitted (epoch s) is only on a BY_LOAD holder."""
     folder = lock_dir(directory) / f'{name}.queue'
     found = []
     for path in sorted(folder.iterdir()) if folder.is_dir() else []:
@@ -131,7 +121,6 @@ def queue(name, directory=None):
 
 
 def admits(tickets, mine):
-    """Whether the waiting ticket mine of a BY_LOAD lock may be admitted now."""
     holding = [t for t in tickets if t['holding']]
     if next(t for t in tickets if not t['holding']) is not mine or any(t.get('exclusive') for t in holding):
         return False
@@ -149,7 +138,6 @@ def holders(name, directory=None):
 
 @contextlib.contextmanager
 def entering(folder):
-    """Holds folder's .lock, under which tickets come in and a waiter settles that it holds."""
     # POSIX only: on Windows the gate and the dev console import this module but queue no ticket.
     import fcntl
     folder.mkdir(parents=True, exist_ok=True)
@@ -159,8 +147,7 @@ def entering(folder):
 
 
 def enter(folder, label, yields, exclusive=False):
-    """Writes this process's ticket at the end of the queue in folder, or with $AAC_LOCK_FIRST ahead of the other
-    waiters behind an exclusive first waiter, and returns its path."""
+    """Writes this process's ticket at the end of the queue, or with $AAC_LOCK_FIRST ahead of the other waiters."""
     name = folder.name[:-len('.queue')]
     first = name in os.environ.get(FIRST_ENV, '').split(',')
     with entering(folder):
@@ -169,11 +156,9 @@ def enter(folder, label, yields, exclusive=False):
         stamp = max(time.time_ns(), last + 1)
         if first:
             tickets = queue(name, folder.parent)
-            # Just ahead of the first waiter not listed first: every holder keeps its slot. An exclusive ticket that is
-            # the first waiter keeps its place, or a stream of first tickets would starve it; one further back is passed.
+            # Behind every holder, and behind an exclusive first waiter, which a stream of first tickets would starve.
             head = next((n for n, t in enumerate(tickets) if not t['holding']), None)
             wall = head if head is not None and tickets[head].get('exclusive') else -1
-            # Nor ahead of a ticket that acquired.
             wall = max([wall] + [n for n, t in enumerate(tickets) if t.get('acquired')])
             behind = next((n for n, t in enumerate(tickets)
                            if n > wall and not t['holding'] and not t.get('first')), None)
@@ -195,7 +180,6 @@ def enter(folder, label, yields, exclusive=False):
 
 
 def leave(path):
-    """Removes this process's ticket at path and its marker, then lets its flock go."""
     marker(path).unlink(missing_ok=True)
     path.unlink(missing_ok=True)
     ticket = OWN.pop(path, None)
@@ -204,7 +188,6 @@ def leave(path):
 
 
 def acquire(path):
-    """Marks this process's ticket at path acquired, through the file that holds its flock."""
     text = json.dumps(dict(json.loads(path.read_text(encoding='utf-8')), acquired=True))
     ticket = OWN[path]
     # Written before the truncate, which the longer text makes a no-op: no reader finds the file empty.
@@ -220,8 +203,7 @@ def waiting(name, label, mine, tickets):
 
 
 def wait(name, directory, path, label, on_wait, stop=None):
-    """Returns the seconds until the ticket at path holds the lock, or None once stop() is true at a poll while it
-    waits; on_wait(text) when it starts waiting and moves up."""
+    """Seconds until the ticket at path holds the lock; None once stop() is true while it waits."""
     start, told = time.monotonic(), None
     while True:
         tickets = queue(name, directory)
@@ -231,11 +213,9 @@ def wait(name, directory, path, label, on_wait, stop=None):
             with entering(path.parent):
                 tickets = queue(name, directory)
                 mine = next(t for t in tickets if t['ticket'] == path.name)
-                if name in BY_LOAD and not mine['holding'] and admits(tickets, mine):
-                    marker(path).touch()
-                    acquire(path)
-                    return time.monotonic() - start
-                if mine['holding']:
+                if mine['holding'] or name in BY_LOAD and admits(tickets, mine):
+                    if not mine['holding']:
+                        marker(path).touch()
                     acquire(path)
                     return time.monotonic() - start
             continue
@@ -249,10 +229,7 @@ def wait(name, directory, path, label, on_wait, stop=None):
 
 @contextlib.contextmanager
 def held(name, label, directory=None, on_wait=None, exclusive=False, stop=None):
-    """Holds the lock and yields the seconds it waited; LOCK_HELD_<name>=1 in os.environ (set by run for its command)
-    means this process holds it already. The hold is not marked in os.environ: the threads of a process share it, and
-    the commands a holder starts are not holders. When stop() is true at a poll while it waits, it leaves the queue
-    and yields None without the lock."""
+    """Holds the lock and yields the seconds waited; None without the lock once stop() is true at a poll."""
     if os.environ.get(variable(name)) == '1':
         yield 0.0
         return
@@ -277,7 +254,6 @@ def run(name, label, argv, yields, exclusive=False):
     state = {'child': None, 'path': None, 'stopping': None}
 
     def on_signal(signum, _frame):
-        # The loop below stops a running command.
         state['stopping'] = signum
         child = state['child']
         if state.get('starting'):
@@ -285,8 +261,7 @@ def run(name, label, argv, yields, exclusive=False):
         if child is None or child.returncode is not None:
             raise SystemExit(128 + signum)
     def reap(child):
-        # A --yield command runs in a group of its own so that yielding stops it alone; nothing it left there may
-        # outlive its turn. Without --yield it stays in the caller's group, which a caller's killpg reaches.
+        # What a --yield command left in its own group may not outlive its turn; others stay in the group of the caller.
         if yields:
             with contextlib.suppress(ProcessLookupError, PermissionError):  # Darwin: EPERM for zombies only
                 os.killpg(child.pid, signal.SIGKILL)

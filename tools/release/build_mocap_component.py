@@ -4,10 +4,7 @@ or a Windows PC with an NVIDIA GPU. It uploads nothing.
 
 usage: python3 -I build_mocap_component.py --version 1.0 --out DIR
 Writes DIR/service.mocap-<version>-<platform>.tar.gz and its entry for component_index.py, DIR/service.mocap-<platform>.json.
-The payload has python/ (a standalone CPython 3.12 with mocap/requirements-instant-*.lock), InstantHMR/, weights/, licenses/
-and, on Windows, cuda/. Its models and face tracking are loaded and run once on a blank picture, in the installed service's
-environment, and a build whose models do not run on the GPU fails. Downloads are kept in DIR/work under names of their pins, so a
-failed run can be repeated.
+The models are loaded and run once on a blank picture; a build that does not run on the GPU fails. Downloads stay in DIR/work.
 """
 import argparse
 import hashlib
@@ -40,7 +37,6 @@ PYTHON = {
     'macos-arm64': ('aarch64-apple-darwin', '608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255'),
     'windows-x64': ('x86_64-pc-windows-msvc', '51ce1061f62891598a63d3adefd55d4e6381ac82f2d2dbc7fe352511789831da'),
 }
-# What the service never imports, under the standard library's directory and under python/.
 STDLIB_UNUSED = ('ensurepip', 'idlelib', 'lib2to3', 'pydoc_data', 'test', 'tkinter', 'turtledemo')
 PYTHON_UNUSED = ('include', 'share', 'Scripts', 'libs', 'tcl', 'lib/pkgconfig', 'lib/tcl9.0', 'lib/tk9.0')
 # The CUDA libraries onnxruntime loads: only BLAS and cuDNN of those in the torch wheel.
@@ -72,12 +68,10 @@ sys.exit(backend._face_tracker.landmarker is None)"""
 
 
 def pinned(work, name, *pins):
-    """work/name-<digest of pins>: a cache that a build of other pins does not take."""
     return work / f'{name}-{hashlib.sha256(repr(pins).encode()).hexdigest()[:12]}'
 
 
 def stage_python(payload, work, platform):
-    """payload/python with the locked packages; returns its executable."""
     triple, sha256 = PYTHON[platform]
     archive = work / f'{triple}-{sha256[:12]}.tar.gz'
     fetch(f'{BUILDS}{triple}-install_only_stripped.tar.gz', archive, sha256)
@@ -106,7 +100,6 @@ def stage_python(payload, work, platform):
 
 
 def stage_cuda(payload, work):
-    """payload/cuda from the torch wheel of mocap/requirements-windows.lock."""
     lock = (ROOT / 'mocap/requirements-windows.lock').read_text(encoding='utf-8')
     entry = lock[lock.index('\ntorch==') + 1:]
     entry = entry[:entry.index('\n    # via')] + '\n'
@@ -125,8 +118,7 @@ def stage_cuda(payload, work):
 
 
 def pack(component, archive):
-    """component's files in archive under component/, without the packing user's name; archive is replaced only once whole.
-    Returns its sha256 and the bytes of the files in it."""
+    """(sha256, bytes of the files in it); without the packing user's name, and archive is replaced only once whole."""
     files = 0
 
     def plain(info):
@@ -157,7 +149,6 @@ def main():
     out = args.out.resolve()
     work = out / 'work'
     work.mkdir(parents=True, exist_ok=True)
-    # This run's own directory, removed whole: out and work may hold other files.
     scratch = Path(tempfile.mkdtemp(prefix='run-', dir=work))
     try:
         component, trial = scratch / 'component', scratch / 'trial'
@@ -190,7 +181,6 @@ def main():
         manifest = write_component(payload, ID, args.version, {'python': python.relative_to(payload).as_posix()}, {}, {}, platform=platform)
         archive, entry_file = out / archive_name(manifest), out / f'{ID}-{platform}.json'
         print(f'packing {manifest["bytes"] / 1e6:.0f} MB', flush=True)
-        # The old entry names the archive replaced now.
         entry_file.unlink(missing_ok=True)
         sha256, installed = pack(component, archive)
         entry = {'id': ID, 'version': args.version, 'platform': platform, 'kind': 'engine', 'title': 'Motion capture service',

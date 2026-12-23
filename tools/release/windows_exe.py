@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""The icon and version resource of a Windows executable, written with kernel32's BeginUpdateResource/UpdateResource.
-
-icon() derives the PNG-in-ICO images from the UI art's square RGBA brand/AppIcon-1024.png, the source of the macOS
-AppIcon.icns, in pure Python; brand() replaces every RT_ICON, RT_GROUP_ICON and RT_VERSION of the exe (the group keeps
-Electron's name, which its windows load) and reads them back.
-"""
+"""The icon and version resource of a Windows executable, written with kernel32's UpdateResource."""
 import ctypes
 import struct
 import zlib
@@ -79,7 +74,6 @@ def shrink(width, height, rows, size):
 
 
 def icon(png):
-    """{size: PNG bytes} for ICON_SIZES from a square RGBA PNG at least 256 pixels wide."""
     width, height, rows = read_png(png)
     if width != height or width < ICON_SIZES[0]: raise ValueError('icon source must be square and at least 256 pixels')
     big = shrink(width, height, rows, ICON_SIZES[0])
@@ -88,7 +82,6 @@ def icon(png):
 
 
 def ico(images):
-    """The .ico file of {size: PNG bytes}."""
     entries, body, offset = b'', b'', 6 + 16 * len(images)
     for size, png in images.items():
         entries += struct.pack('<BBBBHHII', size % 256, size % 256, 0, 0, 1, 32, len(png), offset + len(body))
@@ -97,7 +90,6 @@ def ico(images):
 
 
 def group_icon(images):
-    """RT_GROUP_ICON of {size: PNG bytes}, whose RT_ICON ids are 1, 2, ... in that order."""
     entries = b''.join(struct.pack('<BBBBHHIH', size % 256, size % 256, 0, 0, 1, 32, len(png), number)
                        for number, (size, png) in enumerate(images.items(), 1))
     return struct.pack('<HHH', 0, 1, len(images)) + entries
@@ -115,7 +107,6 @@ def _block(key, value=b'', children=(), text=False):
 
 
 def version_numbers(version):
-    """The four 16-bit parts of a dotted version, missing ones 0."""
     parts = [int(part) for part in version.split('.')]
     if not 1 <= len(parts) <= 4 or any(not 0 <= part <= 0xFFFF for part in parts):
         raise ValueError('version parts must be at most four numbers of 0..65535: ' + version)
@@ -123,8 +114,7 @@ def version_numbers(version):
 
 
 def version_info(product_name, app_version, build_version, executable, description=None):
-    """RT_VERSION: product and file version app_version, the build version as a string of its own; FileDescription, what Task
-    Manager shows, description (default product_name)."""
+    """description is what Task Manager shows."""
     a, b, c, d = version_numbers(app_version)
     fixed = struct.pack('<13I', 0xFEEF04BD, 0x00010000, a << 16 | b, c << 16 | d, a << 16 | b, c << 16 | d,
                         0x3F, 0, 0x00040004, 1, 0, 0, 0)
@@ -175,7 +165,6 @@ def resources(path):
 
 
 def read_version(path):
-    """{key: value} of the exe's StringFileInfo table VERSION_LANG/VERSION_CODEPAGE."""
     from ctypes import wintypes
     v = ctypes.WinDLL('version', use_last_error=True)
     v.GetFileVersionInfoSizeW.argtypes = [wintypes.LPCWSTR, ctypes.c_void_p]

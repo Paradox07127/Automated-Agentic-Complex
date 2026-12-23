@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Gate receipts (schema endfield-gate-receipt/v1): what tools/qa/gate.py ran, on which sources, and the result.
 
-The store is <checkout>/.local/gate-receipts/<profile>/: one <UTC>-<fingerprint[:12]>.json per run, the newest KEEP and
-those written in the last KEEP_S seconds kept, at most MAX_KEEP, and gate-receipt.json, a copy of the latest receipt
-that validate() accepts. Stdlib only.
+The store is <checkout>/.local/gate-receipts/<profile>/, one file per run, and gate-receipt.json, a copy of the latest
+receipt that validate() accepts. Stdlib only.
 """
 import hashlib
 import json
@@ -42,8 +41,7 @@ def write(receipt, logs=None, store=None):
     folder = Path(store, receipt['profile'])
     folder.mkdir(parents=True, exist_ok=True)
     stem = receipt['started_at'].replace('-', '').replace(':', '') + '-' + receipt['source']['fingerprint'][:12]
-    # Gate runs of two checkouts write and prune one store at once: create the file exclusively, and an old receipt
-    # may already be gone.
+    # Two checkouts write and prune one store at once: each file is created exclusively, and an old one may be gone.
     path, n = folder / f'{stem}.json', 1
     while True:
         try:
@@ -85,10 +83,7 @@ def _full_runs(store, profile, fingerprint):
 
 
 def find(store, profile, fingerprint=None, problems=None):
-    """(path, receipt) of the newest valid PASS with no subsequent full FAIL for its fingerprint, else None.
-
-    problems(receipt) lists why a receipt cannot vouch; None is validate().
-    """
+    """(path, receipt) of the newest one without problems (None: validate) that no later full FAIL revokes, or None."""
     revoked = set()
     for path, receipt in _full_runs(store, profile, fingerprint):
         source = receipt['source']['fingerprint']
@@ -130,10 +125,7 @@ def runner_digest(root, checkout=None):
 
 
 def require(root, fingerprint, path=None):
-    """(path, receipt) of a gate receipt that vouches for releasing root at fingerprint; raises ValueError otherwise.
-
-    Without path, the newest valid commit receipt in the store is taken, else the newest release receipt.
-    """
+    """(path, receipt) that vouches for releasing root at fingerprint, the newest without path; raises ValueError."""
     run = 'run python3 -I tools/qa/gate_daemon.py release'
     suites = [name for name in SUITES if Path(root, name).exists()]
     suites_sha256, runner_sha256 = _sha256(root, suites), runner_digest(root)

@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_components import PLATFORMS, SITE_UNUSED
-from harness_runtime import (HOST, LAYOUT, SITES, check_voice_wheels, inventory_tree, lock_hashes, pi_version, python_pins, sha,
+from harness_runtime import (HOST, LAYOUT, SITES, check_voice_wheels, inventory_tree, lock_hashes, pi_version, python_pins, digest,
                              validate_runtime, verify_node)
 
 
@@ -58,7 +58,7 @@ class VoiceLockTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / 'checkout'; wheels = Path(temporary) / 'wheels'; wheels.mkdir()
             wheel = wheels / 'pkg-1.0-py3-none-any.whl'; wheel.write_bytes(b'built')
-            pinned = {'file': wheel.name, 'sha256': sha(wheel), 'toolchain': {}}
+            pinned = {'file': wheel.name, 'sha256': digest(wheel), 'toolchain': {}}
             wheels_lock(root, [built | {'platforms': {'darwin-arm64': pinned, 'win32-x64': {'file': '', 'sha256': '', 'toolchain': {}}}}])
             check_voice_wheels(wheels, root, 'darwin-arm64')
             with self.assertRaisesRegex(ValueError, 'voice_wheel_missing: pkg  in'): check_voice_wheels(wheels, root, 'win32-x64')

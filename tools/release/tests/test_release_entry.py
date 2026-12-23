@@ -16,6 +16,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import gate_receipt
 import electron_runtime
 import harness_runtime
+import inventory_app
 import notarize
 import release
 from release import release_guard,source_state,sources_moved
@@ -88,7 +89,7 @@ class CanonicalReleaseTests(unittest.TestCase):
             return Path('/cache/vpk/vpk'),{'DOTNET_ROOT':'/cache/dotnet'}
         profile_hash=hashlib.sha256(release.default_profile(root).read_bytes()).hexdigest()
         with mock.patch.multiple(harness_runtime,lock_hashes=lambda root:{},prepare=mock.DEFAULT,validate_runtime=mock.DEFAULT),\
-                mock.patch.object(electron_runtime,'prepare',prepare),\
+                mock.patch.object(electron_runtime,'prepare',prepare),mock.patch.object(inventory_app,'inventory',return_value={}),\
                 mock.patch.object(release.source_fingerprint,'compute',return_value=({release.source_fingerprint.PROFILE_KEY:profile_hash},'F'*64)),\
                 mock.patch.object(release.subprocess,'run',side_effect=run_or_git),mock.patch.object(release.subprocess,'check_output',side_effect=check_output),\
                 mock.patch.object(release,'build_web',side_effect=lambda root,ui:ui),mock.patch.object(release,'prepare_vpk',side_effect=vpk):

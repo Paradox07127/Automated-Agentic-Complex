@@ -48,34 +48,24 @@ MAIN = Path(subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', '--pat
 RUN = MAIN / '.local/cache/dev-console'
 DEV_LIBRARY = MAIN / '.local/dev-library'
 PORT, AGENTD_PORT, WEB_PORT = 48780, 48790, 5190
-# Bytes of a log the console page reads.
 LOG_TAIL = 262144
-# Rows of agentd's records (RECORDS) the console page reads.
 RECORD_ROWS = 1000
-# A value in a record line is cut to this many characters.
 FIELD_CHARS = 400
 STATE_DIR = RUN / 'agentd-state'
-# The shell's support dir, kept across runs: its config.json, logs, state.json and Chromium profile.
 SUPPORT_DIR = RUN / 'support'
 CONFIG = SUPPORT_DIR / 'config.json'
-# The built-in voice engines tools/dev/voice_engine.py stages at each start of the shell.
 VOICE_ENGINE = RUN / 'voice-engine'
-# Where tools/platform/gpu-lock.sh keeps the gpu lock.
 LOCK_DIR = fifo_lock.lock_dir()
-# The gate's records in the main checkout's .local that the Gate page reads.
 GATE_STATUS = MAIN / '.local/gate-daemon/status.json'
 GATE_DAEMON_LOGS = MAIN / '.local/gate-daemon/logs'
 LAND_LOGS = MAIN / '.local/gate-logs'
 RECEIPTS = MAIN / '.local/gate-receipts'
-# The locks tools/platform/fifo_lock.py queues the gate's runs on.
 GATE_LOCKS = ('gate', 'win-gate', 'land', 'private-build', 'gpu', 'runner', 'runner-mac', 'runner-win', 'pack')
-# Lines of one failure, and failures of one suite, the Gate page shows.
 FAILURE_LINES, FAILURE_BLOCKS = 40, 20
 # Test runs leave push-to-talk and the observation samplers off, so the helper registers no key and samples nothing.
 SHELL_ARGS = ['--no-push-to-talk', '--no-attention']
 # 'debug', or 'release' with --release-renderer: the renderer at the app's frame rate, a whole-module recompile per edit.
 RENDERER_BUILD = 'debug'
-# The renderer's sources, under each renderer checkout; a public checkout has none and runs text-only characters.
 RENDERER = 'private/renderer'
 
 
@@ -84,8 +74,31 @@ def frame_log():
     return STATE_DIR / 'harness-frames.jsonl'
 
 
+def companion_log():
+    return SUPPORT_DIR / 'logs/companion.log'
+
+
 def renderer_sources(checkout):
     return (checkout / RENDERER).is_dir()
+
+
+def tail(path, limit, start=0):
+    """The text of the last limit bytes of path, past byte start and from a whole line; '' without the file."""
+    if not path.exists():
+        return ''
+    with path.open('rb') as f:
+        size = f.seek(0, os.SEEK_END)
+        f.seek(max(start, size - limit))
+        data = f.read()
+    if size - limit > start:
+        data = data.partition(b'\n')[2]
+    return data.decode('utf-8', errors='replace')
+
+
+def size_of(path):
+    return path.stat().st_size if path.exists() else 0
+
+
 # --python when given; --catalog when given, else main() sets dev_catalog().
 PYTHON = CATALOG = None
 # How long --check waits for each step, in seconds.
@@ -94,8 +107,7 @@ CREATE_NEW_PROCESS_GROUP = 0x200
 # Hosts a request may name (DNS rebinding).
 HOSTS = {f'{h}:{PORT}' for h in ('127.0.0.1', 'localhost')}
 ORIGINS = {'http://' + h for h in HOSTS}
-# What config.json takes for each key it does not have: packaged.ts's defaults for what the shell may sense and share.
-# Without `services` every service is off.
+# packaged.ts's defaults for what the shell may sense and share.
 DEFAULTS = {'plugins': {'screen_awareness': False, 'computer_use': False}, 'sense_input_counts': False, 
             'share_page_text': False, 'share_window_text': False, 'share_typed_text': False, 'share_screenshots': False,
             'proactive_speech': False, 'system_notifications': False}
@@ -131,8 +143,7 @@ def inside(path, directory, platform=sys.platform):
 
 
 def check_isolated(support, state, args, home=None, platform=sys.platform, env=None):
-    """Raises Refused when the shell would use a directory of the installed app's data, or when `args` name another
-    config."""
+    """Raises Refused when the shell would use the installed app's data, or args name another config."""
     if '--config' in args:
         raise Refused('the shell arguments may not name --config; the console writes its own')
     for path in (support, state):
@@ -141,42 +152,32 @@ def check_isolated(support, state, args, home=None, platform=sys.platform, env=N
                 raise Refused(f'{path} is in the installed app\'s {installed}')
 
 
-def release_catalog():
-    """The release character library the release profile names, its `.local` path in the main checkout; None when it
-    names none (the public profile)."""
-    relative = json.loads(default_profile(ROOT).read_text(encoding='utf-8'))['character_catalog']
-    return str(MAIN / relative) if relative is not None else None
-
-
 def dev_catalog(platform=sys.platform):
-    """current.json of the console's own copy of the release library in DEV_LIBRARY, which takes the console's imports so
-    the release library stays at the profile's pin; copied again, its imports dropped, when the release current.json
-    changes. An empty library when the profile names none; None when the library it names is missing."""
-    named = release_catalog()
-    release = Path(named) if named is not None else None
+    """current.json of the console's own copy of the release library, which takes the console's imports; a changed release
+    library replaces it, imports dropped. An empty library when the profile names none; None without the one it names."""
+    named = json.loads(default_profile(ROOT).read_text(encoding='utf-8'))['character_catalog']
+    release = MAIN / named if named is not None else None
     if release is not None and not release.is_file():
         return None
     pin = release.read_bytes() if release is not None else b''
     stamp = DEV_LIBRARY / '.release-current.json'
     if not (stamp.is_file() and stamp.read_bytes() == pin):
         shutil.rmtree(DEV_LIBRARY, ignore_errors=True)
+        tool = [agentd_python(platform), '-I', str(ROOT / 'agent/agentd/character_tool.py')]
         if release is None:
-            subprocess.run([agentd_python(platform), '-I', str(ROOT / 'agent/agentd/character_tool.py'), 'compose',
-                            '--output', str(DEV_LIBRARY)], check=True, capture_output=True)
+            subprocess.run([*tool, 'compose', '--output', str(DEV_LIBRARY)], check=True, capture_output=True)
         else:
             if platform == 'darwin':
                 subprocess.run(['cp', '-c', '-R', release.parent, DEV_LIBRARY], check=True)
             else:
                 shutil.copytree(release.parent, DEV_LIBRARY)
             # The release library keeps only package files; the voice engine opens its files by path.
-            subprocess.run([agentd_python(platform), '-I', str(ROOT / 'agent/agentd/character_tool.py'), 'unpacked',
-                            '--library', str(DEV_LIBRARY), 'on'], check=True, capture_output=True)
+            subprocess.run([*tool, 'unpacked', '--library', str(DEV_LIBRARY), 'on'], check=True, capture_output=True)
         stamp.write_bytes(pin)
     return str(DEV_LIBRARY / 'current.json')
 
 
 def worktrees():
-    """[{path, branch, head}] of every checkout of this repository."""
     # From this checkout: MAIN is no repository when the common dir is a bare one, as on the build host.
     return [{'path': fields['worktree'], 'head': fields.get('HEAD', '')[:12],
              'branch': fields.get('branch', 'detached').removeprefix('refs/heads/')}
@@ -197,9 +198,7 @@ def agentd_python(platform=sys.platform):
 
 
 def shell_config(existing, agentd, renderer, platform=sys.platform):
-    """config.json for the shell (app/electron/src/common/config.ts): `existing`'s settings, the managed keys recomputed."""
     if platform == 'win32':
-        # run.bat's only build.
         host = renderer / RENDERER / 'windows/build'
         executable = host / 'efw.exe'
     else:
@@ -240,7 +239,6 @@ def shell_command(checkout, args, platform=sys.platform):
     electron = checkout / 'app/electron'
     rest = [electron, '--config', CONFIG, '--dev-web-server', f'http://127.0.0.1:{WEB_PORT}', *args]
     if platform == 'win32':
-        # Windows has no gpu lock.
         return [electron / 'node_modules/electron/dist/electron.exe', *rest]
     # --yield: a gate or probe run that queues for the gpu stops the shell until it is done.
     return [ROOT / 'tools/platform/gpu-lock.sh', '--yield', f'devconsole:{checkout.name}', electron / 'node_modules/.bin/electron',
@@ -248,13 +246,11 @@ def shell_command(checkout, args, platform=sys.platform):
 
 
 def group_kwargs(platform=sys.platform):
-    """Popen kwargs that start a child in its own group; on Windows that also keeps the console's Ctrl-C from it, so the
-    console stops the children in order."""
+    """Popen kwargs for a child in its own group; on Windows that also keeps the console's Ctrl-C from it."""
     return {'creationflags': CREATE_NEW_PROCESS_GROUP} if platform == 'win32' else {'start_new_session': True}
 
 
 def wait_for_web():
-    """Until vite listens, so the shell's first pages do not come up as the unreachable error."""
     deadline = time.time() + 60
     while not web_listening():
         if time.time() > deadline:
@@ -272,7 +268,6 @@ class Component:
         self.phase, self.started, self.generation = 'stopped', None, 0
         # {component or part: the checkout's HEAD} at the last start; the shell's includes the parts it was built with.
         self.built = None
-        # companion.log's size at the shell's last start: renderer_link reads only what this run logged.
         self.mark = 0
         self.lock = threading.Lock()
 
@@ -289,21 +284,19 @@ class Component:
     def start(self, checkout, args=None):
         self.stop()
         heads = {t['path']: t['head'] for t in worktrees()}
-        companion = SUPPORT_DIR / 'logs/companion.log'
         with self.lock:
             self.generation += 1
             self.checkout, self.phase, self.started = checkout, 'preparing', time.time()
             self.built = {self.name: heads.get(checkout)}
             if self.name == 'shell':
                 self.built.update({part: heads.get(path) for part, path in PARTS.items()})
-                self.mark = companion.stat().st_size if companion.exists() else 0
+                self.mark = size_of(companion_log())
             if args is not None:
                 self.args = list(args)
             generation = self.generation
         threading.Thread(target=self._run, args=(generation, Path(checkout)), daemon=True).start()
 
     def _spawn(self, generation, command, **kw):
-        """Starts `command` in its own process group with output in the log; None when stopped meanwhile."""
         with self.lock:
             if generation != self.generation:
                 return None
@@ -360,12 +353,10 @@ class Component:
             builds = [
                 # Into <checkout>\.local\build\helper-windows, where helperExecutable looks in a repo launch.
                 (['cmd', '/d', '/c', 'build.bat'], {'cwd': checkout / 'app/helpers/windows'}, 'wait'),
-                # It rebuilds everything each time; there is no release build.
                 (['cmd', '/d', '/c', 'run.bat'], {'cwd': renderer / RENDERER / 'windows'}, 'wait'),
             ]
         else:
             builds = [
-                # Where helperExecutable looks in a repo launch.
                 (['swift', 'build', '-c', 'release', '--package-path', checkout / 'app/helpers/mac'], {}, 'wait'),
                 # The host package links these two prebuilt static libraries; swift build does not make them.
                 (['bash', renderer / RENDERER / 'core/build.sh'], {}, 'wait'),
@@ -398,9 +389,7 @@ class Component:
             proc.wait()
         elif proc and proc.poll() is None:
             try:
-                # Only the Electron launcher handles an ordered quit. The shell's process is fifo_lock.py (or the launcher
-                # itself under an outer gpu lock): it passes SIGTERM to the launcher, starts nothing after it, and kills
-                # what the launcher leaves in its group.
+                # fifo_lock.py passes the SIGTERM to the launcher, which quits the app in order; killing the group would not.
                 if shell:
                     os.kill(proc.pid, signal.SIGTERM)
                 else:
@@ -409,7 +398,6 @@ class Component:
                 proc.wait(timeout=fifo_lock.STOP_S + 2 * fifo_lock.POLL_S)
             except (ProcessLookupError, subprocess.TimeoutExpired):
                 pass
-            # What is left of the group.
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
             except ProcessLookupError:
@@ -428,7 +416,6 @@ def read_only(path):
 
 
 def fields(values):
-    """`k=v …` of a dict, nested values as compact JSON, whitespace collapsed, each value cut to FIELD_CHARS."""
     out = []
     for key, value in values.items():
         text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, separators=(',', ':'))
@@ -438,8 +425,7 @@ def fields(values):
 
 
 def trace_lines():
-    """agentd's trace events (agentd.sqlite `trace_events`), oldest first, one line each: time, kind, status unless ok,
-    trace id prefix, turn id (a character run's `run_id`), then the event's attrs, duration and text. The behavior tick, logged every few seconds, is left out."""
+    """One line per trace event, oldest first, without the behavior tick, logged every few seconds."""
     path = STATE_DIR / 'agentd.sqlite'
     if not path.exists():
         return []
@@ -456,8 +442,6 @@ def trace_lines():
 
 
 def run_lines():
-    """The character runs (character-agent/runs.sqlite): each run's events (backend, model, timings, outcome) and items
-    (assistant text, tool calls), oldest first."""
     path = STATE_DIR / 'character-agent/runs.sqlite'
     if not path.exists():
         return []
@@ -476,26 +460,13 @@ def run_lines():
 
 # A frame value longer than this, or on more than one line, is shown as an indented block of at most FRAME_BLOCK_LINES.
 FRAME_INLINE_CHARS, FRAME_BLOCK_LINES = 160, 200
-# Bytes at the end of the frame log the page reads: an init frame with its tool definitions runs to 100 KB.
 FRAME_TAIL = 4 * 1024 * 1024
 
 
 def frame_lines():
-    """The runners' frames agentd recorded (frame_log()), oldest first: a line with the time, → for agentd to the runner
-    or ← back, the harness, runner pid, frame type and short values; then each long value as an indented block."""
-    path = frame_log()
-    if not path.exists():
-        return []
-    with path.open('rb') as f:
-        size = f.seek(0, os.SEEK_END)
-        f.seek(max(0, size - FRAME_TAIL))
-        data = f.read()
-    if size > FRAME_TAIL:
-        data = data.partition(b'\n')[2]
-    # agentd may be appending the last line.
-    data = data[:data.rfind(b'\n') + 1]
     lines = []
-    for raw in data.decode('utf-8', errors='replace').splitlines()[-RECORD_ROWS:]:
+    # Not the text after the last line break: agentd may be appending it.
+    for raw in tail(frame_log(), FRAME_TAIL).split('\n')[:-1][-RECORD_ROWS:]:
         record = json.loads(raw)
         frame = {k: v for k, v in record['frame'].items() if k not in ('v', 'seq')}
         head = [record['at'], '→' if record['dir'] == 'out' else '←', record['backend'], f'pid={record["pid"]}',
@@ -512,11 +483,10 @@ def frame_lines():
             lines.append(f'    {key}:')
             lines += [f'    │ {line}' for line in block[:FRAME_BLOCK_LINES]]
             if len(block) > FRAME_BLOCK_LINES:
-                lines.append(f'    │ … {len(block) - FRAME_BLOCK_LINES} more lines in {path}')
+                lines.append(f'    │ … {len(block) - FRAME_BLOCK_LINES} more lines in {frame_log()}')
     return lines
 
 
-# agentd's records the console page shows beside the logs: {name: (lines function, the file it reads)}.
 RECORDS = {'trace': (trace_lines, lambda: STATE_DIR / 'agentd.sqlite'),
            'runs': (run_lines, lambda: STATE_DIR / 'character-agent/runs.sqlite'),
            'frames': (frame_lines, frame_log)}
@@ -536,7 +506,6 @@ LAND_RUN = re.compile(r'== run (\d+): (\w+) on main (\w+)')
 
 
 def failure_blocks(text):
-    """The lines of each failure in a suite log, each cut to FAILURE_LINES."""
     blocks, block = [], None
     for line in text.splitlines():
         if FAILURE_START.match(line):
@@ -550,8 +519,7 @@ def failure_blocks(text):
 
 
 def failure_excerpt(path):
-    """The failing parts of a suite's log; for a directory of module logs, each log that has some, under its name. A log
-    with no failure line gives its last FAILURE_LINES lines."""
+    """The failing parts of a suite's log or directory of module logs; a log without a failure line gives its end."""
     logs = sorted(path.glob('*.log')) if path.is_dir() else [path]
     found = []
     for log in logs:
@@ -581,22 +549,19 @@ def read_json(path):
 
 @functools.lru_cache(maxsize=256)
 def commits_since(base, sha):
-    """[{sha, subject}] of the commits sha has and base has not, newest first; empty when git does not know them."""
     out = subprocess.run(['git', '-C', str(MAIN), 'log', '--format=%h %s', f'{base}..{sha}'], capture_output=True, text=True,
                          encoding='utf-8').stdout
     return [dict(zip(('sha', 'subject'), line.split(' ', 1))) for line in out.splitlines()]
 
 
 def gate_suites(receipt, logs):
-    """The suites of a gate receipt; each suite's log is its `log` under `logs`, None where the run kept no logs."""
     return [{'id': s['id'], 'status': s['status'], 'seconds': s['seconds'], 'tests': s['tests'], 'failures': s['failures'],
              'cached': bool(s['cached']), 'lines': s['lines'], 'log': str(logs / s['log']) if logs and s['log'] else None}
             for s in (read_json(receipt) or {}).get('suites', [])]
 
 
 def land_batch():
-    """The newest log of land.py with a batch run in it, as its gate runs; None without one. A run without a result is
-    still running."""
+    """The gate runs in the newest land.py log that has one, None without; a run without a result still goes."""
     for log in sorted(LAND_LOGS.glob('land-*.log'), key=lambda p: p.stat().st_mtime, reverse=True):
         lines = log.read_text(encoding='utf-8', errors='replace').splitlines()
         if any(LAND_RUN.fullmatch(line) for line in lines):
@@ -621,7 +586,6 @@ def land_batch():
 
 
 def gate_state():
-    """Everything the Gate page shows: main, the gate daemon's verdicts, the locks, the land batch and the daemon's runs."""
     status = read_json(GATE_STATUS) or {}
     locks = []
     for name in GATE_LOCKS:
@@ -690,15 +654,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 except sqlite3.Error as e:
                     data = f'cannot read {RECORDS[name][1]()}: {e}'.encode()
             else:
-                log, data = LOGS[name], b''
-                if log.exists():
-                    with log.open('rb') as f:
-                        size = f.seek(0, os.SEEK_END)
-                        f.seek(max(0, size - LOG_TAIL))
-                        data = f.read()
-                    if size > LOG_TAIL:
-                        # From the first whole line.
-                        data = data.partition(b'\n')[2]
+                data = tail(LOGS[name], LOG_TAIL).encode()
             self._send(200, 'text/plain; charset=utf-8', data)
         elif path == '/api/gate':
             self._json(200, gate_state())
@@ -776,15 +732,8 @@ def agentd_ready():
 
 
 def renderer_link(start):
-    """{'state': 'connected' | 'connecting' | 'disconnected' | 'waiting', 'character': id or None} from the last HOSTLINK
-    hello, connect or disconnect line companion.log has past byte `start` (within its last LOG_TAIL bytes)."""
-    log = SUPPORT_DIR / 'logs/companion.log'
-    lines = []
-    if log.exists():
-        with log.open('rb') as f:
-            f.seek(max(start, log.stat().st_size - LOG_TAIL))
-            lines = f.read().decode('utf-8', errors='replace').splitlines()
-    for line in reversed(lines):
+    """The renderer's link by the last HOSTLINK line companion.log has past byte `start`."""
+    for line in reversed(tail(companion_log(), LOG_TAIL, start).splitlines()):
         if 'HOSTLINK hello character=' in line:
             return {'state': 'connected', 'character': line.split('character=', 1)[1].split()[0]}
         if 'HOSTLINK avatar disconnected' in line:
@@ -794,29 +743,16 @@ def renderer_link(start):
     return {'state': 'waiting', 'character': None}
 
 
-def renderer_hello():
-    log = SUPPORT_DIR / 'logs/companion.log'
-    return log.exists() and 'HOSTLINK hello character=' in log.read_text(encoding='utf-8', errors='replace')
-
-
 def startup_failure(log_start):
-    """Why the start failed: a component that ended in failure, or a config error the shell logged past byte `log_start`
-    of companion.log; None while neither."""
+    """Why the start failed; None while it has not."""
     for name, component in COMPONENTS.items():
         if (phase := component.snapshot()['phase']).startswith('failed'):
             return f'{name} {phase}; log {component.log}'
-    log = SUPPORT_DIR / 'logs/companion.log'
-    if log.exists():
-        with log.open('rb') as f:
-            f.seek(log_start)
-            for line in f.read().decode('utf-8', errors='replace').splitlines():
-                if 'ERROR config' in line:
-                    return f'shell config: {line.strip()}; log {log}'
-    return None
+    return next((f'shell config: {line.strip()}; log {companion_log()}'
+                 for line in tail(companion_log(), LOG_TAIL, log_start).splitlines() if 'ERROR config' in line), None)
 
 
 def watch_startup(server, log_start, failed):
-    """Until the shell runs and agentd answers: on a failure, prints it, notes it in `failed` and stops `server`."""
     while not (shell_running() and agentd_ready()):
         if failure := startup_failure(log_start):
             print(f'dev console: {failure}', file=sys.stderr, flush=True)
@@ -827,18 +763,16 @@ def watch_startup(server, log_start, failed):
 
 
 def run_check(tmp, args):
-    """--check: starts web and the shell, waits for each step in turn, stops everything, then prints the one result line
-    (`tmp` removed on a pass, else named in it); the exit code."""
     began, passed, failure = time.time(), [], None
     if not (CATALOG and Path(CATALOG).is_file()):
-        failure = f'character library (no {CATALOG or release_catalog()}; pass --catalog)'
+        failure = f'character library (no {CATALOG or "library of the release profile"}; pass --catalog)'
     else:
         COMPONENTS['web'].start(str(ROOT))
         COMPONENTS['shell'].start(str(ROOT), args)
         try:
             probes = [('vite', web_listening), ('builds', shell_running), ('agentd health', agentd_ready)]
             if renderer_sources(Path(PARTS['renderer'])):
-                probes.append(('renderer hello', renderer_hello))
+                probes.append(('renderer hello', lambda: renderer_link(0)['state'] == 'connected'))
             for name, probe in probes:
                 deadline = time.time() + CHECK_SECONDS[name]
                 while failure is None and not probe():
@@ -860,7 +794,6 @@ def run_check(tmp, args):
 
 
 def take(args, flag):
-    """The value after `flag`, both removed from `args`; None when `flag` is not there."""
     if flag not in args:
         return None
     i = args.index(flag)
@@ -905,8 +838,7 @@ def main(argv=None):
     if check:
         sys.exit(run_check(tmp, args))
     RUN.mkdir(parents=True, exist_ok=True)
-    # agentd keeps the voice base beside its state dir (agentd infra/paths.py local_support_dir): an APFS clone of the
-    # installed app's shares its 2.6 GB instead of downloading it again.
+    # agentd keeps the voice base beside its state dir; an APFS clone of the installed app's saves a 2.6 GB download.
     voice_base = STATE_DIR.parent / 'voice-base'
     ids = json.loads((ROOT / 'protocol/ids.json').read_text(encoding='utf-8'))['dirs']
     installed_base = (Path.home() / ids['agentd_state']).parent / 'voice-base'
@@ -918,8 +850,7 @@ def main(argv=None):
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     print(f'dev console on http://127.0.0.1:{PORT}/ ; logs in {RUN}', flush=True)
-    companion_log = SUPPORT_DIR / 'logs/companion.log'
-    log_start, failed = companion_log.stat().st_size if companion_log.exists() else 0, []
+    log_start, failed = size_of(companion_log()), []
     COMPONENTS['web'].start(str(ROOT))
     COMPONENTS['shell'].start(str(ROOT), args)
     threading.Thread(target=watch_startup, args=(server, log_start, failed), daemon=True).start()

@@ -1,16 +1,11 @@
-"""Runs the live end-to-end tool (run.py) on the Windows build host, in the logged-on user's console session through
-winhost's W0 executor, and fetches its report.
+"""Runs run.py on the Windows build host, in the logged-on user's console session, and fetches its report.
 
 Usage, on the Mac, after private/remote/winhost.py sync, build --target web and build --target electron for the same task:
   python3 -I tools/dev/live_e2e/winrun.py --scenario <name>|all [--repeats N] --out DIR [--task T] [--wait-for-key S]
       [--timeout S]
-
-On the host run.py runs with the host python in <task>\\src, agentd's python as winhost's test makes it (AGENTD_PYTHON)
-and the built web pages copied to src\\web\\dist as run --electron copies them; its work goes to <task>\\e2e-work, its
-report to <task>\\e2e-out, which comes back as DIR/e2e-out-<random>/e2e-out, a new directory each run. The shell's support directory is
-<root>\\shared\\live-e2e-support: kept across runs and tasks (winhost clean leaves it), so the model key saved once in
-its settings serves every later run. The last line is one JSON object; exit 0 when run.py exited 0, left no process
-or scheduled task behind and its report came back, 1 otherwise, 69 when the host is unreachable.
+The shell's support directory, <root>\\shared\\live-e2e-support, is kept across runs with the model key saved in it.
+The last line is one JSON object; exit 0 when run.py exited 0, left no process or scheduled task and its report came
+back, 1 otherwise, 69 when the host is unreachable.
 """
 import argparse
 import json
@@ -33,7 +28,6 @@ IMAGES = (*winhost.LEFT_IMAGES, windows.FIXTURE_EXE)
 
 
 def places(host, task):
-    """The task's remote paths, with the run's support directory (shared), report, work and temporary directories."""
     at = winhost.places(host, task)
     join = lambda *parts: winhost.remote_path(host, ntpath.join(*parts))  # noqa: E731
     return dict(at, support=join(at['shared'], SUPPORT), report=join(at['task'], 'e2e-out'), work=join(at['task'], 'e2e-work'),
@@ -41,7 +35,6 @@ def places(host, task):
 
 
 def run_lines(host, task, locks, scenario, repeats, wait_for_key):
-    """The .bat lines, for the console session, that run run.py on the task checkout and keep its exit code."""
     at = places(host, task)
     web, dist = winhost.remote_path(host, ntpath.join(at['out'], 'web')), winhost.remote_path(host, ntpath.join(at['src'], 'web', 'dist'))
     wait = f' --wait-for-key {int(wait_for_key)}' if wait_for_key else ''
@@ -66,13 +59,11 @@ def run_lines(host, task, locks, scenario, repeats, wait_for_key):
 
 
 def session_lines(host, task, bat, timeout):
-    """winhost's console-session lines for bat, with left= of the task's processes, the fixture too."""
     lines = winhost.interactive_lines(host, bat, timeout)
     return [*lines[:-1], winhost.left_line(winhost.places(host, task), IMAGES), lines[-1]]
 
 
 def summary(report):
-    """What the report says in one line: why it stopped, and each scenario's repeats' results or why it did not run."""
     scenarios = {name: s.get('not_run') or [r.get('status') for r in s.get('repeats', [])]
                  for name, s in report.get('scenarios', {}).items()}
     return dict(aborted=report.get('aborted'), scenarios=scenarios, requests=report.get('totals', {}).get('requests', 0))

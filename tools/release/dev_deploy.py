@@ -34,14 +34,12 @@ HALVES = {'web': ['ui', 'ui-bridge'], 'agentd': ['runtime']}
 
 
 def deployments(base):
-    """This script's deployment directories in base, oldest first."""
     if not base.is_dir(): return []
     return sorted(p for p in base.iterdir() if p.is_dir() and not p.is_symlink() and NAME.fullmatch(p.name)
                   and (p / RECEIPT).is_file())
 
 
 def switch_current(base, name):
-    """Point base/current at name in one rename, so a reader sees the old deployment or the new one."""
     link = base / ('.current-' + str(os.getpid()))
     if link.is_symlink(): link.unlink()
     os.symlink(name, link)
@@ -65,7 +63,6 @@ def stage_web(target):
 
 
 def deploy(part, base=BASE, now=None):
-    """Writes one deployment of `part` (web, agentd or all) and switches current to it; returns its receipt."""
     state = source_state(ROOT)
     dirty = not state['shipping_sources_clean']
     previous = (base / 'current').resolve() if (base / 'current').is_symlink() else None

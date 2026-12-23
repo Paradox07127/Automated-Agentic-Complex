@@ -2,12 +2,7 @@
 """Check that NOTICE names every third-party component a built app carries or downloads. Exits 1 if one is missing.
 
 usage: check_notice.py [--notice PATH]
-Names come from the locks and lists the packaging reads: the runtime.python and service.mocap Python locks, the runtime
-npm trees of the web interface, the desktop shell and Pi, the Electron and Node.js runtime locks, the native libraries
-whose licences build_components copies, the voice engines' locks and LICENSES/, the GSV text frontend's licences and nltk
-data, the motion capture component's notice, the voice model manifests and, where the checkout has them, the renderer's
-third_party/ directories.
-It checks only that each name is listed, not versions or licence texts.
+Names come from the locks and lists the packaging reads. Versions and licence texts are not checked.
 """
 import argparse
 import ast
@@ -18,13 +13,12 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'tools/release'), str(ROOT / 'agent/agentd/character_agent/harness')]
-from harness_runtime import LOCKS  # noqa: E402
+from harness_runtime import LOCKS, normalized  # noqa: E402
 from pi_install_runtime import PRUNED_SCOPES  # noqa: E402
 
 MOCAP_LOCKS = 'mocap/requirements-instant-*.lock'
 NPM_PROJECTS = ('web', 'app/electron')
 PI_LOCK = 'agent/agentd/character_agent/pi-runtime/package-lock.json'
-# The runtimes these locks pin, by the names NOTICE gives them.
 RUNTIME_LOCKS = {'app/packaging/electron-runtime.lock.json': 'Electron', 'app/packaging/node-runtime.lock.json': 'Node.js'}
 BUILD_COMPONENTS = 'tools/release/build_components.py'
 VOICE = ('voice/gsv', 'voice/breeze')
@@ -40,16 +34,11 @@ LICENSE_SUFFIX = re.compile(rf'-({LICENCES})$')
 REPOSITORY = re.compile(r'https://(?:huggingface\.co|github\.com)/([\w.-]+/[\w.-]+)/')
 
 
-def normalized(name):
-    return re.sub(r'[-_.]+', '-', name).lower()
-
-
 def lock_names(path):
     return re.findall(r'^([A-Za-z0-9][A-Za-z0-9._-]*)==', path.read_text(encoding='utf-8'), re.M)
 
 
 def npm_tree(project):
-    """The packages package-lock.json resolves for package.json's dependencies, as npm finds them up the tree."""
     packages = json.loads((project / 'package-lock.json').read_text(encoding='utf-8'))['packages']
     found, todo = set(), [('', name) for name in json.loads((project / 'package.json').read_text(encoding='utf-8')).get('dependencies', {})]
     while todo:
@@ -66,15 +55,13 @@ def npm_tree(project):
 
 
 def constants(path, *names):
-    """The literal values of path's top-level assignments to names, read without importing it."""
     tree = ast.parse(path.read_text(encoding='utf-8'))
     return {node.targets[0].id: ast.literal_eval(node.value) for node in tree.body
             if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name) and node.targets[0].id in names}
 
 
 def packages(root):
-    """{source: names} of packages and runtimes, which NOTICE lists as items of comma-separated lists; the names of the
-    .lock sources are Python's, which compare normalized."""
+    """{source: names} NOTICE lists as items; the .lock sources are Python's, which compare normalized."""
     found = {lock: lock_names(root / lock) for lock in LOCKS if lock.endswith('.lock')}
     found |= {lock: [name] for lock, name in RUNTIME_LOCKS.items()}
     found |= {path.relative_to(root).as_posix(): lock_names(path) for path in sorted(root.glob(MOCAP_LOCKS))}
@@ -128,13 +115,11 @@ def listed(text):
 
 
 def missing(text, root=ROOT):
-    """[(source, name)] of the names text does not list."""
     items, lower = listed(text), text.lower()
     python = {normalized(item) for item in items}
     gaps = [(source, name) for source, names in packages(root).items() for name in names
             if (normalized(name) not in python if source.endswith('.lock') else name not in items)]
-    # A component's name counts as a whole name or as the start of its licence text's name (ggml-MIT.txt), not as a part
-    # of a longer name such as ggml-llama.cpp.
+    # A whole name or the start of its licence text's name (ggml-MIT.txt), not a part of a longer name.
     gaps += [(source, name) for source, names in components(root).items() for name in names
              if not re.search(rf'(?<![-\w.]){re.escape(name.lower())}(?!\w|-(?!(?i:{LICENCES})\b))', lower)]
     return gaps

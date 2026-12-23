@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
-"""Records who moved refs/heads/main: one line per move in <main checkout>/.local/gate-daemon/landed.jsonl.
-
-Run by the git reference-transaction hook that tools/qa/gate_daemon.py ensure installs (HOOK below), so every tool
-that moves main is recorded: a Claude session (its CLAUDE_CODE_SESSION_ID), another agent, a terminal, the runner.
-Reads the hook's state as its argument and its "<old> <new> <ref>" lines for refs/heads/main on stdin. Each move also
-rewrites <main checkout>/.local/gate-daemon/TRIGGER, whose change wakes the runner's serve and its mac tier.
+"""The git reference-transaction hook (HOOK, which gate_daemon.py ensure installs): each move of refs/heads/main adds a line
+with who moved it to <main checkout>/.local/gate-daemon/landed.jsonl and rewrites TRIGGER there, which wakes the runner.
 """
 import json
 import os
@@ -19,13 +15,11 @@ HOOK = '''#!/bin/sh
 lines=$(grep ' refs/heads/main$') || exit 0
 printf '%s\\n' "$lines" | exec python3 -I "$(cd "$(git rev-parse --git-common-dir)/.." && pwd)/tools/qa/main_moved.py" "$1"
 '''
-# How many parent processes a record names: enough to reach the agent app above git, its shell and its tool runner.
 ANCESTORS = 8
 TRIGGER = 'main-moved'
 
 
 def ancestors():
-    """The executable names of this process's parents, nearest first."""
     names, pid = [], os.getppid()
     for _ in range(ANCESTORS):
         # A sandboxed agent may not run ps; the record goes out without its parents.

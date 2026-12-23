@@ -1,20 +1,13 @@
 #!/usr/bin/env python3
-"""Publish the Velopack releases of one version to a GitHub repository with `vpk upload github`, as a draft until the last step.
+"""Publish the Velopack releases of one version to a GitHub repository, as a draft until the last step.
 
-Takes the releases directories vpk pack wrote (release.py's <output>/releases on macOS, package_windows.py's on Windows) and
-uploads each under the tag v<version> into a draft release; --merge lets the second platform join the draft the first one made.
 A release goes public in three runs:
   1. macOS:   --version V --releases <release.py output>/releases --dmg <the DMG>          (creates the draft)
   2. Windows: --version V --releases <package_windows.py output>/releases --vpk <vpk>     (joins the same draft)
   3. --version V --notes <notes.md> --title <title> --publish                             (makes it public)
---publish runs `gh release edit --draft=false` after any uploads of its own run; without it the release stays a draft, which
-updaters do not see. A stable channel's release is a regular release, a beta channel's a prerelease, which only a beta build's
-updater reads; a regular release also carries its feed as the beta channel's, so a beta build is offered it too. vpk reads the
-token from VPK_TOKEN, so it is not on the command line. vpk upload uploads only the assets vpk pack listed, the delta package
-among them; --dmg adds the macOS DMG to the same release with gh, which takes the same token as GH_TOKEN, and so does
-components-index.json, the component catalog a packaged app fetches from the latest release, with the archives --component
-names. Only a run with --component uploads the catalog, and it lists only that run's components, so that one run names every
-platform's component the app is to offer.
+Updaters do not see a draft. A beta channel's release is a prerelease, which only beta builds read; a stable release also
+carries its feed as the beta channel's. The token is VPK_TOKEN, so it is not on the command line. Only a run with
+--component uploads components-index.json, which lists only that run's components: name every platform's in one run.
 """
 import argparse
 import json
@@ -32,7 +25,6 @@ DEFAULT_REPO = 'https://github.com/Paradox07127/Automated-Agentic-Complex'
 
 
 def channel(releases):
-    """The channel vpk pack wrote releases for, from its releases.<channel>.json."""
     feeds = sorted(path.name[len('releases.'):-len('.json')] for path in Path(releases).glob('releases.*.json'))
     if len(feeds) != 1: raise ValueError(f'not one releases.<channel>.json in {releases}: {feeds}')
     return feeds[0]
@@ -52,22 +44,20 @@ def asset_command(repo, version, asset):
 
 
 def publish_command(repo, version, releases, notes=None, title=None):
-    """gh's edit that makes the draft v<version> public; with releases, a beta channel among them makes it a prerelease."""
+    """A beta channel among releases makes it a prerelease."""
     return ['gh', 'release', 'edit', 'v' + version, '--repo', repo.removeprefix('https://github.com/'), '--draft=false',
             *(['--title', title] if title else []), *(['--notes-file', str(notes)] if notes else []),
             *([f"--prerelease={str(any(channel(path).endswith('-beta') for path in releases)).lower()}"] if releases else [])]
 
 
 def download_command(name, releases, repo=DEFAULT_REPO):
-    """vpk's arguments that fetch the newest full package of channel name from repo's releases into releases, where vpk pack
-    finds it and builds the delta from it to the version it packs."""
+    """The newest full package, from which vpk pack builds the delta."""
     return ['download', 'github', '--repoUrl', repo, '--channel', name, '--outputDir', str(releases),
             *(['--pre'] if name.endswith('-beta') else []), '--skip-updates', '--legacyConsole']
 
 
 def download_previous(vpk, name, releases, env=None):
-    """Run vpk (its command as a list) download before vpk pack; a failure, as on a first release or offline, prints why
-    and vpk pack makes the full package only."""
+    """A failure, as on a first release or offline, only costs the delta package."""
     # Without the token: GitHub then lists published releases only, not drafts.
     environment = {key: value for key, value in (os.environ | (env or {})).items() if key != 'VPK_TOKEN'}
     try: subprocess.run([*vpk, *download_command(name, releases)], env=environment, check=True, timeout=1800)
@@ -76,9 +66,7 @@ def download_previous(vpk, name, releases, env=None):
 
 
 def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, dmg=None, notes=None, title=None, publish=False, components=()):
-    """Upload each releases directory in turn into the draft v<version>, then the components (their entry files, each beside its
-    archive) with their index, and the DMG; with publish, make the draft public with its title and notes. vpk defaults to the
-    one release.prepare_vpk installs on macOS."""
+    """Uploads everything into the draft v<version>; with publish, makes it public."""
     if not os.environ.get('VPK_TOKEN'): raise ValueError('VPK_TOKEN is not set')
     env = {}
     if vpk is None:
@@ -93,6 +81,10 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
     archives = [Path(entry).parent / component_index.archive_name(json.loads(Path(entry).read_bytes())) for entry in components]
     for asset in (*archives, *([dmg] if dmg is not None else [])):
         if not Path(asset).is_file(): raise FileNotFoundError(f'{asset} is missing; nothing was uploaded')
+
+    def gh_run(command):
+        commands.append(command)
+        run(command, env=gh, check=True)
     with tempfile.TemporaryDirectory() as out:
         component_index.index(components, f'{repo}/releases/download/v{version}/', out)
         for command in commands: run(command, env=os.environ | env, check=True)
@@ -101,17 +93,13 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
             if name.endswith('-stable'):
                 beta = Path(out) / f"releases.{name.removesuffix('-stable')}-beta.json"
                 beta.write_bytes((Path(path) / f'releases.{name}.json').read_bytes())
-                commands.append(asset_command(repo, version, beta))
-                run(commands[-1], env=gh, check=True)
+                gh_run(asset_command(repo, version, beta))
         for asset in (*archives, *([Path(out) / component_index.INDEX] if components else [])):
-            commands.append(asset_command(repo, version, asset))
-            run(commands[-1], env=gh, check=True)
+            gh_run(asset_command(repo, version, asset))
     if dmg is not None:
-        commands.append(asset_command(repo, version, dmg))
-        run(commands[-1], env=gh, check=True)
+        gh_run(asset_command(repo, version, dmg))
     if publish:
-        commands.append(publish_command(repo, version, releases, notes, title))
-        run(commands[-1], env=gh, check=True)
+        gh_run(publish_command(repo, version, releases, notes, title))
     return commands
 
 

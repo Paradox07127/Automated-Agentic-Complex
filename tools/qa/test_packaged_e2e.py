@@ -34,10 +34,10 @@ class FakePage:
     def __init__(self, hash_now):
         self.hash_now = hash_now
 
-    def send(self, method, params=None, timeout=60):
+    def call(self, method, **params):
         return dict(data=base64.b64encode(b'png').decode()) if method == 'Page.captureScreenshot' else {}
 
-    def evaluate(self, expression, timeout=60):
+    def evaluate(self, expression):
         if expression == 'location.hash': return self.hash_now
         if expression.startswith('document.visibilityState'): return 'visible focused'
         return ''
@@ -51,7 +51,7 @@ class PackagedE2ETest(unittest.TestCase):
     def test_quit_fails_when_the_app_exits_with_a_nonzero_code(self):
         run = make_run(self.root)
         run.t0, run.support = time.time(), self.root / 'support'
-        run.bridge = mock.Mock(side_effect=P.Failure('DevTools connection closed'))
+        run.bridge = mock.Mock(side_effect=OSError('websocket closed'))
         run.proc = subprocess.Popen([sys.executable, '-I', '-c', 'import sys; sys.exit(3)'])
         run.quit()
         row = run.result['steps'][-1]
@@ -67,7 +67,7 @@ class PackagedE2ETest(unittest.TestCase):
                 run = make_run(self.root)
                 run.t0 = time.time()
                 run.last_trace_row = lambda: 0
-                run.bridge = lambda call, timeout=60: dict(status=202)
+                run.bridge = lambda call: dict(status=202)
                 run.turn_events = lambda after, events=events: events
                 turn = run.say('first_1', 'a', wait_s=0.1)
                 self.assertEqual(turn['ok'], error is None, turn)

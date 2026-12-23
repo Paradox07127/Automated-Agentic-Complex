@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build_voice_wheels
-from harness_runtime import sha
+from harness_runtime import digest
 
 def sdist(path, top):
     """A tar.gz holding top/setup.py."""
@@ -30,7 +30,7 @@ class BuildVoiceWheelsTests(unittest.TestCase):
     def lock(self, platform, pinned):
         path = self.root / 'app/packaging/voice-frontend-wheels.lock.json'; path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({'schema': 'endfield-built-wheels/v1', 'wheels': [
-            {'name': 'pkg', 'version': '1.0', 'sdist': {'url': 'https://files.pythonhosted.org/x/pkg-1.0.tar.gz', 'sha256': sha(self.sdist)},
+            {'name': 'pkg', 'version': '1.0', 'sdist': {'url': 'https://files.pythonhosted.org/x/pkg-1.0.tar.gz', 'sha256': digest(self.sdist)},
              'platforms': {platform: pinned}}]}), encoding='utf-8')
 
     def test_a_sdist_that_differs_from_its_pin_is_refused(self):

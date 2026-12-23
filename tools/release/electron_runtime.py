@@ -1,8 +1,4 @@
-"""Download, verify and unpack the locked official Electron release for the app host.
-
-Only the archive named by `app/packaging/electron-runtime.lock.json` is fetched,
-from Electron's GitHub releases, and it must match the locked SHA256 before use.
-"""
+"""Download, verify and unpack the Electron release app/packaging/electron-runtime.lock.json names."""
 import argparse
 import json
 import os
@@ -25,8 +21,7 @@ RELEASES = 'https://github.com/electron/electron/releases/download/'
 
 
 def prepare(cache_dir, root=ROOT, platform=HOST):
-    """Return the unpacked `Electron.app` (on Windows the root holding `electron.exe`) and its manifest;
-    reuse a cached archive whose hash matches."""
+    """The unpacked Electron.app (on Windows the root holding electron.exe) and its manifest."""
     lock = locked(json.loads((Path(root) / LOCK).read_text(encoding='utf-8')), platform)
     if not lock['url'].startswith(RELEASES):
         raise ValueError('invalid_electron_lock')

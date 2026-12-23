@@ -6,14 +6,12 @@ import subprocess
 from pathlib import Path
 
 BUDGET = 'tools/qa/line_budget.json'
-# Area: the first prefix a path starts with. Paths under none of them are not counted; web/ and protocol/i18n have
-# their own budget (web/scripts/check-budget.mjs).
+# By longest prefix; web/ and protocol/i18n have their own budget (web/scripts/check-budget.mjs).
 AREAS = {'app/electron': 'app/electron', 'agent/agentd': 'agent/agentd', 'tools': 'tools',
          'protocol': 'protocol', 'characters': 'characters', 'voice': 'voice', 'motion': 'motion', 'mocap': 'mocap',
          'app/helpers/mac': 'app/helpers/mac', 'app/helpers/windows': 'app/helpers/windows', 'docs': 'docs',
          'docs-site': 'docs'}
-# Kind, first match wins: skipped (vendored, protocol/i18n), generated (name, or a first-lines notice as the gen_*.py
-# outputs carry), style, test, product. Files that are none of these (data, Markdown) are not counted.
+# First match wins: skipped, generated, style, test, product; data and Markdown are not counted.
 SKIP = re.compile(r'(^|/)(node_modules|third_party)/|^protocol/i18n/')
 CODE = re.compile(r'\.(ts|tsx|js|jsx|mjs|cjs|mts|py|swift|c|cc|cpp|cxx|h|hpp|hh|m|mm|metal|hlsl|glsl|cs|ps1|sh|bat)$')
 STYLE = re.compile(r'\.(css|scss|less)$')
@@ -39,7 +37,6 @@ def kind_of(path, head):
 
 
 def count(root):
-    """{area: {kind: lines}} over the checkout's files git lists (tracked and new, not ignored)."""
     out = subprocess.run(['git', 'ls-files', '-z', '-c', '-o', '--exclude-standard'], cwd=root, capture_output=True,
                          check=True).stdout
     lines = {}
@@ -57,7 +54,6 @@ def count(root):
 
 
 def check(lines, budget):
-    """(failures, hints) for the counts against the budget; a kind with no budget has a budget of 0."""
     failures, hints, last = [], [], {}
     for entry in budget.get('raised', []):
         last[entry['area'], entry['kind']] = entry

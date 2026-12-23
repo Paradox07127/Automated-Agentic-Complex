@@ -24,7 +24,6 @@ def archive_name(doc):
 
 
 def index(entries, base_url, out):
-    """Writes out/components-index.json listing the entry files' entries, each at base_url + its archive name."""
     if not base_url.startswith("https://"):
         raise ValueError(f"--base-url {base_url!r} is not https")
     base_url = base_url if base_url.endswith("/") else base_url + "/"

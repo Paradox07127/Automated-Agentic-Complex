@@ -2,11 +2,8 @@
 """Smoke check of a signed release app (release.py runs it after signing).
 
 Usage: artifact_smoke.py --app <Agentic Complex.app> --fingerprint <F> [--port N] [--output <json>]
-Verifies the signature and Info.plist AgenticComplexBuildFingerprint, that the component python imports numpy and the staged VMD
-importer and that agentd's fbx-motion answers --version, then launches the app under the gpu lock with an explicit config on a temp support dir
-and --no-push-to-talk --no-attention. Passes when agentd runs from the resolved component, the avatar says hello when the default character
-has a renderer, /health is ok and nothing of the run is left after SIGTERM. Prints the result JSON; exits 1 on FAIL. The temporary
-directory is kept on FAIL for its logs.
+Checks the signature, the build fingerprint and the bundled tools, then launches the app under the gpu lock on a temporary
+support dir. Prints the result JSON; exits 1 on FAIL, which keeps the temporary directory for its logs.
 """
 import argparse
 import http.client
@@ -41,37 +38,24 @@ class SmokeFailure(Exception):
     pass
 
 
-def codesign_verify(app):
-    """None when the bundle verifies, else codesign's message."""
-    run = subprocess.run(['codesign', '--verify', '--strict', '--deep', str(app)], capture_output=True, text=True)
-    return None if run.returncode == 0 else (run.stderr.strip() or 'exit %d' % run.returncode)
+def probe_error(name, argv, timeout):
+    """None when argv exits 0 within timeout s (None: no limit), else name and the reason."""
+    try: run = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as e: return f'{name}: {e}'
+    if run.returncode == 0: return None
+    # codesign names the reason before the architecture.
+    lines = [line for line in run.stderr.strip().splitlines() if not line.startswith('In architecture')]
+    return f'{name}: ' + (lines or ['exit %d' % run.returncode])[-1]
 
 
-def plist_fingerprint(app):
-    return plistlib.loads((app / 'Contents/Info.plist').read_bytes()).get('AgenticComplexBuildFingerprint')
+def app_plist(app):
+    return plistlib.loads((app / 'Contents/Info.plist').read_bytes())
 
 
 def content_import_error(config):
-    """None when the component python imports numpy and the staged VMD importer, else the reason."""
     agentd = Path(config['agentd_dir'])
-    try:
-        run = subprocess.run([config['python'], '-c', CONTENT_PROBE, str(agentd.parent), str(agentd.parent / 'content'),
-            str(agentd)], capture_output=True, text=True, timeout=120)
-    except subprocess.TimeoutExpired as e: return 'bundled python import probe: timed out after %d s' % e.timeout
-    if run.returncode == 0: return None
-    lines = run.stderr.strip().splitlines()
-    return 'bundled python cannot import numpy and content.import_vmd: ' + (lines[-1] if lines else 'exit %d' % run.returncode)
-
-
-def fbx_tool_error(config):
-    """None when the agentd component's fbx-motion answers --version, else the reason."""
-    tool = Path(config['agentd_dir']).parent / 'tools/fbx-motion'
-    try: run = subprocess.run([str(tool), '--version'], capture_output=True, text=True, timeout=30)
-    except OSError as e: return 'fbx-motion --version: ' + str(e)
-    except subprocess.TimeoutExpired as e: return 'fbx-motion --version: timed out after %d s' % e.timeout
-    if run.returncode == 0: return None
-    lines = run.stderr.strip().splitlines()
-    return 'fbx-motion --version: ' + (lines[-1] if lines else 'exit %d' % run.returncode)
+    return probe_error('bundled python cannot import numpy and content.import_vmd', [config['python'], '-c', CONTENT_PROBE,
+                       str(agentd.parent), str(agentd.parent / 'content'), str(agentd)], 120)
 
 
 def payload_package(payload):
@@ -81,34 +65,34 @@ def payload_package(payload):
     return found[0]
 
 
-def build_config(app, manifest, support, port=PORT):
-    """Config for `--config`: managed paths from the components, the fresh-install defaults of
-    PackagedDistribution.prepare, and all user state under support; manifest is the app's distribution.json."""
-    contents = app / 'Contents'
-    resources = contents / 'Resources'
-    if manifest['layout'] != 'portable':
-        raise SmokeFailure('distribution.json layout must be portable')
+def components(app):
+    """{id: (payload directory, entrypoints)} of the app's composition."""
+    resources = app / 'Contents/Resources'
     lock = json.loads((resources / 'composition.lock.json').read_text(encoding='utf-8'))
     directories = {ref['id']: resources / 'components' / ref['id'] for ref in [lock['host'], *lock['components']]}
-    components = {id: json.loads((directory / 'component.json').read_text(encoding='utf-8')) for id, directory in directories.items()}
-    payloads = {id: directory / 'payload' for id, directory in directories.items()}
-    python = payloads['runtime.python'] / components['runtime.python']['entrypoints']['python']
-    agentd = payloads['agentd'] / 'agentd'
-    library = support / 'characters'
-    command = [str(python), str(agentd / 'character_tool.py'), 'compose']
-    for id in sorted(payloads):
-        if id.startswith('characters.'): command.extend(['--package', str(payload_package(payloads[id]))])
-    if manifest['defaultCharacter'] is not None: command.extend(['--default', manifest['defaultCharacter']])
-    command.extend(['--output', str(library)])
-    run = subprocess.run(command, capture_output=True, text=True)
+    return {id: (directory / 'payload',
+                 json.loads((directory / 'component.json').read_text(encoding='utf-8'))['entrypoints'])
+            for id, directory in directories.items()}
+
+
+def compose(config, packages, default):
+    command = [config['python'], str(Path(config['agentd_dir']) / 'character_tool.py'), 'compose']
+    for package in packages: command += ['--package', str(package)]
+    if default is not None: command += ['--default', default]
+    run = subprocess.run([*command, '--output', str(Path(config['character_catalog']).parent)],
+                         capture_output=True, text=True)
     if run.returncode:
         raise SmokeFailure('character compose failed: ' + (run.stderr.strip() or 'exit %d' % run.returncode))
-    catalog = library / 'current.json'
-    return dict(avatar_app=str(app), avatar_executable=str(contents / 'MacOS/AgenticComplexMetalAvatar'),
-        agentd_dir=str(agentd), python=str(python),
-        agentd_launcher=str(payloads['agentd'] / components['agentd']['entrypoints']['launcher']),
-        harness_sites={id: str(payloads[id]) for id in ('harness.pi',) if id in payloads},
-        character_catalog=str(catalog), agentd_port=port,
+
+
+def base_config(app, parts, support, port):
+    """The managed paths, no hot key, nothing sensed or shared, and all user state under support."""
+    python, launcher = (parts[id][0] / parts[id][1][name]
+                        for id, name in (('runtime.python', 'python'), ('agentd', 'launcher')))
+    return dict(avatar_app=str(app), avatar_executable=str(app / 'Contents/MacOS/AgenticComplexMetalAvatar'),
+        agentd_dir=str(parts['agentd'][0] / 'agentd'), python=str(python), agentd_launcher=str(launcher),
+        harness_sites={id: str(parts[id][0]) for id in ('harness.pi',) if id in parts},
+        character_catalog=str(support / 'characters/current.json'), agentd_port=port,
         support_dir=str(support), agentd_state_dir=str(support / 'agentd'),
         characters=[], voice_hotkey='', hotkey_quick_input='', hotkey_look='',
         hotkey_toggle_avatar='', hotkey_click_through='', hotkey_radial_menu='', hotkey_selection='',
@@ -118,23 +102,35 @@ def build_config(app, manifest, support, port=PORT):
         system_notifications=False)
 
 
+def build_config(app, manifest, support, port=PORT):
+    if manifest['layout'] != 'portable':
+        raise SmokeFailure('distribution.json layout must be portable')
+    parts = components(app)
+    config = base_config(app, parts, support, port)
+    compose(config, [payload_package(parts[id][0]) for id in sorted(parts) if id.startswith('characters.')],
+            manifest['defaultCharacter'])
+    return config
+
+
+def app_executable(app):
+    return app / 'Contents/MacOS' / app_plist(app)['CFBundleExecutable']
+
+
 def launch(app, config, label, output):
-    """Starts the app's executable under `AAC_LOCK=gpu gpu-lock.sh release-smoke:<label>` with config and ELECTRON_ARGUMENTS."""
-    executable = app / 'Contents/MacOS' / plistlib.loads((app / 'Contents/Info.plist').read_bytes())['CFBundleExecutable']
     with open(output, 'ab') as out:
-        return subprocess.Popen(['bash', str(GPU_LOCK), 'release-smoke:' + label, str(executable), '--config', str(config)]
+        return subprocess.Popen(['bash', str(GPU_LOCK), 'release-smoke:' + label, str(app_executable(app)),
+                                 '--config', str(config)]
             + ELECTRON_ARGUMENTS, env=dict(os.environ, AAC_LOCK='gpu'),
             stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
 
 
-def wait_log(log, pattern, seconds, proc=None):
-    """The first match of pattern in log within seconds; None on timeout or once proc has exited."""
+def wait_log(log, pattern, seconds, proc):
     deadline = time.monotonic() + seconds
     while True:
+        # Read before the log: what the app wrote just before it ended still counts.
+        ended = proc.poll() is not None or time.monotonic() >= deadline
         match = re.search(pattern, log.read_text(errors='replace', encoding='utf-8')) if log.is_file() else None
-        if match or time.monotonic() >= deadline: return match
-        if proc is not None and proc.poll() is not None:
-            return re.search(pattern, log.read_text(errors='replace', encoding='utf-8')) if log.is_file() else None
+        if match or ended: return match
         time.sleep(0.2)
 
 
@@ -152,14 +148,12 @@ def health_ok(port):
 
 
 def processes(support):
-    """`pid command line` naming the support dir."""
     pattern = ''.join(c if c.isalnum() or c in '/_-' else '[' + c + ']' for c in str(support))
     run = subprocess.run(['pgrep', '-fl', pattern], capture_output=True, text=True)
     return sorted(set(run.stdout.splitlines()))
 
 
 def agentd_from_bundle(lines, agentd_dir):
-    """None when agentd's command lines all name the resolved agentd directory, else the reason."""
     agentd = [line for line in lines if '--state-dir' in line]
     if not agentd: return 'no agentd process names the temp support dir'
     inside = str(agentd_dir)
@@ -168,7 +162,6 @@ def agentd_from_bundle(lines, agentd_dir):
 
 
 def default_has_renderer(catalog, character):
-    """Whether the package of character in the composed library has a render component; a composed library has no overlay."""
     if character is None: return False
     catalog = Path(catalog)
     row = next(row for row in json.loads(catalog.read_text(encoding='utf-8'))['characters'] if row['id'] == character)
@@ -205,9 +198,10 @@ def smoke(app, fingerprint, port=PORT, label=None, status_s=90, hello_s=180, qui
     result = dict(schema='agentic-complex-artifact-smoke/v1', app=str(app), fingerprint=fingerprint, port=port,
         result='FAIL', error=None, leftover=[], support_dir=None, layout=None)
     try:
-        error = codesign_verify(app)
-        if error: raise SmokeFailure('codesign --verify --strict --deep: ' + error)
-        found = plist_fingerprint(app)
+        error = probe_error('codesign --verify --strict --deep', ['codesign', '--verify', '--strict', '--deep', str(app)],
+                            None)
+        if error: raise SmokeFailure(error)
+        found = app_plist(app).get('AgenticComplexBuildFingerprint')
         if found != fingerprint: raise SmokeFailure('Info.plist AgenticComplexBuildFingerprint %s is not %s' % (found, fingerprint))
         manifest = json.loads((app / 'Contents/Resources/distribution.json').read_text(encoding='utf-8'))
         result['layout'] = manifest['layout']
@@ -215,7 +209,8 @@ def smoke(app, fingerprint, port=PORT, label=None, status_s=90, hello_s=180, qui
         result['support_dir'] = str(support)
         settings = build_config(app, manifest, support, port)
         has_renderer = default_has_renderer(settings['character_catalog'], manifest['defaultCharacter'])
-        error = content_import_error(settings) or fbx_tool_error(settings)
+        error = content_import_error(settings) or probe_error(
+            'fbx-motion --version', [str(Path(settings['agentd_dir']).parent / 'tools/fbx-motion'), '--version'], 30)
         if error: raise SmokeFailure(error)
         config = support / 'config.json'
         config.write_text(json.dumps(settings, indent=2) + '\n', encoding='utf-8')

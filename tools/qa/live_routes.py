@@ -75,7 +75,6 @@ def top_segments(rest):
 
 
 def sample_ids(listing):
-    """Id-like values of the first item of the first list of objects in a list response."""
     if not isinstance(listing, dict):
         return []
     items = next((v for v in listing.values() if isinstance(v, list) and v and isinstance(v[0], dict)), None)

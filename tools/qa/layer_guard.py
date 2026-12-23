@@ -10,8 +10,7 @@ from pathlib import Path
 SHELL = 'app/electron/src/'
 AGENTD = 'agent/agentd/'
 ALLOW = 'tools/qa/layer_guard_allow.json'
-# `from '…'` (import, import type, export), `import '…'`, `import('…')` and `require('…')`, read from code_only's text,
-# whose strings are blank between their quotes.
+# An import, export, import() or require() in code_only's text, whose strings are blank between their quotes.
 TS_IMPORT = re.compile(r'''(?:\bfrom|\bimport\s*\(?|\brequire\s*\()\s*(?=['"`])''')
 TS_SPECIAL = re.compile(r'''[/'"`{}]''')
 TS_STRING = re.compile(r'''(['"])((?:\\.|(?!\1)[^\\\n])*)\1?''', re.S)
@@ -44,15 +43,13 @@ def ls_files(root, *paths):
 
 
 def code_only(text):
-    """(text with its comments, regular expressions and the insides of its strings blanked, line breaks kept,
-    {offset of each string's opening quote: its text}); a template string with ${…} has no entry."""
+    """(text with comments, regexes and string insides blanked, {offset of an opening quote: the string without a ${…}})."""
     def blank(s):
         return re.sub(r'[^\n]', ' ', s)
     out, strings, holes = [], {}, []
     pos, braces, last = 0, 0, ''
 
     def template(at, opening):
-        """Scans from at, inside a template string, to its closing backtick or its next ${."""
         nonlocal pos
         for m in TS_TEMPLATE.finditer(text, at):
             if m[0] == '`':
@@ -129,7 +126,6 @@ def agentd_packages(files):
 
 
 def agentd_imports(root, path):
-    """(line, dotted target, level) for each import in an agentd module, function bodies included."""
     tree = ast.parse((root / path).read_bytes(), filename=path)
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):

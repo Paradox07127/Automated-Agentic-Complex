@@ -28,8 +28,7 @@ PROFILE_ENV='AAC_RELEASE_PROFILE'
 
 
 def default_profile(root=ROOT):
-    """$AAC_RELEASE_PROFILE when set (the profile of this release in every checkout), else the local release profile
-    when the checkout has one, else the public app/packaging/release.json."""
+    """$AAC_RELEASE_PROFILE, else the checkout's local release profile, else the public one."""
     if os.environ.get(PROFILE_ENV):return Path(os.environ[PROFILE_ENV])
     local=Path(root)/'private/release/release.json'
     return local if local.is_file() else Path(root)/'app/packaging/release.json'
@@ -55,12 +54,10 @@ def sources_moved(before,after):
     return {k:v for k,v in before.items() if k!='main'}!={k:v for k,v in after.items() if k!='main'}
 
 
-# The pages the app loads; the web-build gate suite checks its build with check_web too.
 WEB_PAGES=('main.html','stack.html')
 
 
 def check_web(ui):
-    """Raises ValueError when the web build in ui lacks a page of WEB_PAGES or inlines a data: font."""
     missing=[name for name in WEB_PAGES if not (ui/name).is_file()]
     if missing:raise ValueError('web build lacks '+', '.join(missing))
     # The app's CSP allows fonts only from agentic-complex-ui:, so an inlined data: font would not load.
@@ -69,7 +66,6 @@ def check_web(ui):
 
 
 def build_web(root,ui):
-    """Builds web into ui with the node on PATH, on the packages web/package-lock.json names."""
     web=root/'web'
     floor=json.loads((web/'package.json').read_text(encoding='utf-8'))['engines']['node']
     try:version=subprocess.check_output(['node','--version'],text=True, encoding='utf-8', errors='replace').strip()
@@ -83,15 +79,13 @@ def build_web(root,ui):
 
 
 def build_electron(root):
-    """Builds app/electron's main process, preload and preview addon into its dist/."""
     electron=root/'app/electron'
     subprocess.run(['npm','--prefix',str(electron),'ci','--ignore-scripts','--prefer-offline'],check=True)
     subprocess.run(['npm','run','build'],cwd=electron,check=True)
 
 
 def signing_identity(root):
-    """The identity the release signs with, which sign_bundle.sh gets as AAC_SIGN_IDENTITY: AAC_SIGN_IDENTITY, else the first
-    line of the main checkout's .local/signing-identity, else ad hoc."""
+    """AAC_SIGN_IDENTITY, else the first line of the main checkout's .local/signing-identity, else ad hoc."""
     if os.environ.get('AAC_SIGN_IDENTITY'):return os.environ['AAC_SIGN_IDENTITY']
     common=Path(git(root,'rev-parse','--path-format=absolute','--git-common-dir'))
     try:return (common.parent/'.local/signing-identity').read_text(encoding='utf-8').splitlines()[0] or '-'
@@ -113,9 +107,7 @@ MAIN_EXE='AgenticComplex'
 
 
 def prepare_vpk(cache,root=ROOT):
-    """vpk at velopack.lock.json's version, installed by `dotnet tool install` into cache with the lock's osx-arm64 .NET SDK
-    (its official archive, sha512 checked); each is kept while its version is there. Returns vpk's path and the environment
-    it runs in: the SDK's and NuGet's homes and caches in cache, no telemetry."""
+    """vpk's path and the environment that keeps the SDK's and NuGet's homes and caches in cache."""
     lock=json.loads((Path(root)/VELOPACK_LOCK).read_text(encoding='utf-8'));sdk=lock['dotnet_sdk']['platforms']['osx-arm64']
     cache=Path(cache).resolve();home=cache/'home'
     dotnet=cache/f'dotnet-sdk-{sdk["version"]}-{sdk["platform"]}';tool=cache/f'vpk-{lock["version"]}'
@@ -148,10 +140,7 @@ def prepare_vpk(cache,root=ROOT):
 
 
 def vpk_pack(vpk,env,app,releases,pack_id,version,identity,notary,channel,root=ROOT):
-    """vpk pack of the signed app into releases on the update channel osx-arm64-<channel>: the full .nupkg, a delta .nupkg from the
-    previous release's full one downloaded first, the Portable.zip and the feed files, no .pkg; returns the Portable.zip. vpk adds
-    UpdateMac and sq.version to its copy of the app, so with a Developer ID identity it signs that copy (sign_bundle.sh signed
-    everything inside) and, with notary, notarizes and staples it."""
+    """The Portable.zip of the signed app; vpk adds UpdateMac and sq.version to its copy, so it signs that copy again."""
     import publish_github
     publish_github.download_previous([str(vpk)],'osx-arm64-'+channel,releases,env)
     with tempfile.TemporaryDirectory(prefix='aac-vpk-') as temporary:
@@ -217,7 +206,6 @@ def dmg_ds_store(volume,name,app,picture):
 
 
 def make_dmg(folder,app,dmg,background):
-    """Image folder, holding app, as the compressed dmg whose window shows app left and the Applications link right over background."""
     folder=Path(folder);name=Path(app).stem
     os.symlink('/Applications',folder/'Applications')
     (folder/'.background').mkdir();shutil.copyfile(background,folder/'.background'/background.name)
@@ -240,9 +228,7 @@ def build(args,root=ROOT):
     art=None if profile.get('ui_art') is None else root/profile['ui_art']
     if art is not None and not (art/'art-manifest.json').is_file():raise ValueError('UI art missing: '+str(art)+'. Render it with tools/release/render_ui_art.py.')
     if art is not None and not (art/'brand/AppIcon.icns').is_file():raise ValueError('App icon missing: '+str(art/'brand/AppIcon.icns')+'. Render it with tools/release/render_ui_art.py.')
-    # A profile's game_ui names the game UI art directory (the card table's art); without it the app ships without that art.
     game_ui=None if profile.get('game_ui') is None else root/profile['game_ui']
-    # Its props names the card table's props package file (cardtable.acchar); without it the app ships without the table.
     props=None if profile.get('props') is None else root/profile['props']
     identity=signing_identity(root);signing=os.environ|dict(AAC_SIGN_IDENTITY=identity)
     if notary and not developer_id(identity):
@@ -274,7 +260,6 @@ def build(args,root=ROOT):
     import package_windows
     build_version=args.build_version or default_build_version(datetime.datetime.now())
     version=package_windows.release_version(profile.get('app_version') or package_windows.build_components.DEFAULT_APP_VERSION,build_version)
-    # Removed when build() returns or raises.
     web=tempfile.TemporaryDirectory(prefix='aac-web-')
     ui=build_web(root,Path(web.name)/'ui')
     python=Path(subprocess.check_output(['bash',str(root/'tools/platform/agentd-python.sh')],text=True, encoding='utf-8', errors='replace').strip())
@@ -295,9 +280,7 @@ def build(args,root=ROOT):
     fbx_tool=Path(tools.name)/'fbx-motion';lzfse_lib=Path(tools.name)/'liblzfse-decode.dylib'
     native=root/'characters/agentic_complex_build/motion_import/native'
     subprocess.run(['bash',str(native/'build.sh'),str(fbx_tool)],check=True)
-    # The LZFSE decoder library keys_v2 loads.
     subprocess.run(['bash',str(native/'build_lzfse.sh'),str(lzfse_lib)],check=True)
-    # The model importer's image library and FBX reader.
     image_lib=Path(tools.name)/'libimage-decode.dylib';fbx_model_tool=Path(tools.name)/'fbx-model'
     native=root/'characters/agentic_complex_build/model_import/native'
     subprocess.run(['bash',str(native/'build.sh'),str(image_lib)],check=True)
@@ -316,7 +299,6 @@ def build(args,root=ROOT):
         '--python',str(runtime),'--harness-runtime',str(harness),'--web-dist',str(ui),'--fbx-tool',str(fbx_tool),'--lzfse-lib',str(lzfse_lib),
         '--image-lib',str(image_lib),'--fbx-model-tool',str(fbx_model_tool),*(['--ui-art',str(art)] if art else []),
         *(['--game-ui',str(game_ui)] if game_ui else []),*(['--props',str(props)] if props else []),'--build-version',build_version]
-    # The packager signs the component payloads with sign_bundle.sh.
     subprocess.run(command,check=True,env=signing)
     if json.loads((output/'source-manifest.json').read_text(encoding='utf-8'))['fingerprint']!=fingerprint:raise ValueError('Packaged sources differ from the gated source fingerprint '+fingerprint)
     staged=json.loads((output/'staging-manifest.json').read_text(encoding='utf-8'));app=output/staged['app']
@@ -331,17 +313,16 @@ def build(args,root=ROOT):
         subprocess.run(['ditto','-x','-k',str(portable),folder],check=True)
         # vpk signs only for a Developer ID; any other identity signs the unpacked app as before, without hardened runtime.
         if not developer_id(identity):subprocess.run([*sign_bundle,str(Path(folder)/app.name)],check=True,env=signing)
-        # The window a user drags the app from also shows where it goes.
         make_dmg(folder,app.name,dmg,root/DMG_BACKGROUND)
         os.replace(Path(folder)/app.name,app)
     if developer_id(identity):subprocess.run(['codesign','--force','--timestamp','--sign',identity,str(dmg)],check=True)
-    # Only a Developer ID signature can be notarized; the DMG's ticket is stapled before the inventory and the smoke.
     notarization=None
     if notary:
         import notarize
         try:notarization=notarize.notarize(dmg,notary)
         except notarize.NotarizationError as e:raise ValueError(str(e)) from e
-    subprocess.run([str(python),'-I',str(root/'tools/release/inventory_app.py'),'--app',str(app),'--output',str(output/'bundle-manifest.json')],check=True)
+    import inventory_app
+    (output/'bundle-manifest.json').write_text(json.dumps(inventory_app.inventory(app),indent=2)+'\n', encoding='utf-8')
     smoke_path=Path(web.name)/'artifact-smoke.json'
     subprocess.run([str(python),'-I',str(root/'tools/qa/artifact_smoke.py'),'--app',str(app),'--fingerprint',fingerprint,'--output',str(smoke_path)])
     smoke=json.loads(smoke_path.read_text(encoding='utf-8')) if smoke_path.is_file() else {}
