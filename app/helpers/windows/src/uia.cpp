@@ -3,6 +3,7 @@
 #include "uia.h"
 
 #include "ancestors.h"
+#include "crash.h"
 
 #include <algorithm>
 #include <array>
@@ -37,6 +38,7 @@ struct Done {
 struct Task {
     std::function<void(IUIAutomation*)> work;
     std::shared_ptr<Done> done;  // null for posted work
+    const char* op = crash_op();  // the queuing thread's
 };
 
 std::mutex g_queue_lock;
@@ -78,11 +80,13 @@ void thread_main(HANDLE started) {
             task.done->started = true;
         }
         bool threw = false;
+        crash_set_op(task.op);
         try {
             task.work(g_automation);
         } catch (const std::exception&) {
             threw = true;
         }
+        crash_set_op(nullptr);
         if (task.done) {
             std::lock_guard<std::mutex> hold(task.done->lock);
             task.done->threw = threw;

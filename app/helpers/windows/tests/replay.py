@@ -12,6 +12,10 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
   value joined from two choices is bad_request; a request cancelled in the same write as itself never runs its handler
   (the helper's CPU time stays flat).
 - permissions.request of the four kinds without a Windows switch answers notApplicable.
+- a crash (AC_HELPER_FAULT faults a request on its thread or on the UIA thread, or ends it through an invalid CRT
+  parameter, a pure virtual call or an exception nobody catches) leaves one line on stderr naming it, the faulting
+  module's offset, the thread and the op, and a minidump in stderr's folder, of which the newest three stay; the exit
+  code is the exception's, and with the error mode the shell's job sets the line says wer=off.
 - ocr.recognize answers ocr_unavailable only when Windows PowerShell's OcrEngine lists no recognizer language; its
   answers are checked for shape (text is its lines joined, bounds within 0..1, languages among PowerShell's); by
   window_id without a desktop it may fail with one of its op's codes.
@@ -5483,6 +5487,64 @@ def pe_imports(path):
     return names(1, 20, 12), names(13, 32, 4)
 
 
+CRASH_LINE = re.compile(r'ac-helper: crash (\S+) code=0x([0-9A-F]{8}) address=0x[0-9A-F]+ module=ac-helper\.exe\+0x[0-9A-F]+'
+                        r'(?: write=0x10)? thread=\d+ op=system\.usage wer=off dump=(ac-helper-\d{8}-\d{6}-(\d+)\.dmp)')
+
+
+def crash_report(exe, checks):
+    """A request that faults under AC_HELPER_FAULT, the replay's switch, with stderr appended to a helper.log as the
+    shell does and the error mode the shell's job gives (no Windows Error Reporting)."""
+    normal, delayed = pe_imports(exe)
+    if any(name.startswith('clang_rt.asan') for name in normal | delayed):
+        checks.skip('an AddressSanitizer build reports faults itself; the crash report checks did not run')
+        return
+    kernel = ctypes.WinDLL('kernel32')
+    cases = [('access_violation', 'exception', 0xC0000005), ('uia', 'exception', 0xC0000005),
+             ('invalid_parameter', 'invalid_parameter', 0xC0000409), ('purecall', 'purecall', 0xC0000409),
+             ('throw', 'abort', 0xC0000409), ('access_violation', 'exception', 0xC0000005)]
+    with tempfile.TemporaryDirectory() as scratch:
+        log_path = Path(scratch) / 'helper.log'
+        for kind, reason, code in cases:
+            before = log_path.read_bytes() if log_path.exists() else b''
+            mode = kernel.SetErrorMode(0x0001 | 0x0002)  # SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX, inherited
+            try:
+                with open(log_path, 'ab') as log:
+                    proc = subprocess.Popen([str(exe)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log,
+                                            env=dict(os.environ, AC_HELPER_FAULT=f'system.usage:{kind}'))
+            finally:
+                kernel.SetErrorMode(mode)
+            hello = json.dumps(HELLO, separators=(',', ':'))
+            request = json.dumps({'v': PROTOCOL, 'id': 2, 'op': 'system.usage', 'params': {'pids': []}})
+            # stdin stays open: closed, it would end the helper before the request's thread runs.
+            proc.stdin.write(f'{hello}\n{request}\n'.encode())
+            proc.stdin.flush()
+            try:
+                proc.wait(30)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+            out, _ = proc.communicate()
+            answered = [json.loads(line).get('id') for line in out.splitlines() if line.strip()]
+            line = log_path.read_bytes()[len(before):].decode('utf-8', 'replace').strip()
+            found = CRASH_LINE.fullmatch(line)
+            label = f'a helper whose system.usage faults ({kind})'
+            checks.expect(proc.returncode is not None and proc.returncode & 0xFFFFFFFF == code and answered == [1],
+                          f'{label} exits with {code:#x} and answers only hello',
+                          f'exit {proc.returncode}, answered ids {answered}')
+            checks.expect(found is not None and found[1] == reason and (reason != 'exception' or found[2] == '%08X' % code)
+                          and found[4] == str(proc.pid), f'{label} writes one crash line naming {reason}', f'stderr {line!r:.400}')
+            dump = Path(scratch) / found[3] if found else None
+            checks.expect(dump is not None and dump.is_file() and dump.read_bytes()[:4] == b'MDMP',
+                          f'{label} leaves a minidump beside helper.log', f'stderr {line!r:.200}')
+        kept = sorted(p.name for p in Path(scratch).glob('*.dmp'))
+        checks.expect(len(kept) == 3, 'of six crashes three minidumps stay', f'dumps {kept}')
+
+
+def no_build_path(exe, checks):
+    """The exe names its pdb without the folder it was built in."""
+    found = re.findall(rb'[A-Za-z]:\\[^\x00]{0,400}?\.pdb', exe.read_bytes())
+    checks.expect(not found, 'ac-helper.exe names no build folder of its pdb', f'paths {found[:3]}')
+
+
 def helper_imports(exe, checks):
     """mfplat.dll is a delay-load import, so the helper starts on a Windows without Media Foundation and only video is
     unavailable there."""
@@ -5616,6 +5678,8 @@ def main(argv=None):
         return 1
     checks = Checks()
     helper_imports(args.exe, checks)
+    no_build_path(args.exe, checks)
+    crash_report(args.exe, checks)
     os.environ['AC_HELPER_MODELS_DIR'] = str(MODELS)
     window = TestWindow()
     scratch = tempfile.TemporaryDirectory()

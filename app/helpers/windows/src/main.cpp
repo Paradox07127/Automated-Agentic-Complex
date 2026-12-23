@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "crash.h"
 #include "json.h"
 #include "ops.h"
 
@@ -170,7 +171,7 @@ void cancel(int64_t id, int64_t target) {
     ExitProcess(0);
 }
 
-void run(int64_t id, Handler handler, json::Value params, bool commits) {
+void run(int64_t id, const char* op, Handler handler, json::Value params, bool commits) {
     {
         std::lock_guard<std::mutex> hold(g_lock);
         auto found = g_running.find(id);
@@ -178,6 +179,8 @@ void run(int64_t id, Handler handler, json::Value params, bool commits) {
         t_request = found->second;
         if (!commits) t_request->committed = true;
     }
+    crash_set_op(op);
+    crash_probe(op);
     Outcome out;
     try {
         out = handler(params);
@@ -209,7 +212,7 @@ void dispatch(int64_t id, const std::string& name, const json::Value* params) {
     if (!handler) return answer(id, failure("unsupported", name + " is not implemented in the Windows helper yet"));
     g_running[id] = std::make_shared<Request>();
     try {
-        std::thread(run, id, handler, *params, commits_itself(name)).detach();
+        std::thread(run, id, op->name, handler, *params, commits_itself(name)).detach();
     } catch (const std::exception&) {
         g_running.erase(id);
         answer(id, failure("internal", "cannot start a thread for the op"));
@@ -261,6 +264,7 @@ void send_event(const char* name, json::Value data, const std::atomic<bool>& liv
 }
 
 int wmain(int argc, wchar_t** argv) {
+    crash_install();
     if (argc == 3 && std::wcscmp(argv[1], L"--transcribe") == 0) return transcribe_file(argv[2]);
     if (argc == 3 && std::wcscmp(argv[1], L"--console-of") == 0) return console_of(argv[2]);
     // Window and screen coordinates in physical pixels.
