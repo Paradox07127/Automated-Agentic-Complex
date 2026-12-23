@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry } from '../../bridge';
-import type { PackageCleanup } from '../../bridge/character';
+import type { ExportItem, PackageCleanup } from '../../bridge/character';
 import type { CharacterProfile } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { bridgeFailure, CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine, shellReason } from '../../domain/errorText';
@@ -19,6 +19,7 @@ import { navigate } from '../../shell/nav';
 import { MmdPage } from '../mmd/Page';
 import { MotionGraph } from './graph/MotionGraph';
 import { usePackageImport } from './PackageImport';
+import { ExportRows } from './ExportRows';
 import { bytesOf } from './Manage';
 import { isPane, Operator, OperatorSkel } from './Operator';
 import type { SceneReport } from './operatorScene';
@@ -327,16 +328,31 @@ export function CharacterPage() {
       onConfirm: () => void run(),
     });
   };
-  const exportPackage = (c: CharacterProfile) =>
-    void getBridge()
-      .character.exportPackage(c.id)
-      .then(
-        (r) => {
-          if (!r.ok) return r.reason === 'cancelled' ? undefined : fb.toast(t('page.exportFailed', { reason: failureLine({ code: r.reason, detail: r.detail }) }), { severity: 'danger' });
-          fb.toast(t('page.exported', { file: r.file, stripped: r.stripped > 0 ? t('page.stripped', { count: r.stripped }) : '' }));
-        },
-        (e: unknown) => fb.toast(t('page.exportFailed', { reason: opFailure(e) }), { severity: 'danger' }),
-      );
+  const exportPackage = async (c: CharacterProfile) => {
+    const { character } = getBridge();
+    const failed = (reason: string) => fb.toast(t('page.exportFailed', { reason }), { severity: 'danger' });
+    const refused = (r: { reason: string; detail?: string }) => failed(failureLine({ code: r.reason, detail: r.detail }));
+    try {
+      const holds = await character.exportContents(c.id);
+      if (!holds.ok) return refused(holds);
+      const save = async (leftOut: ExportItem[]) => {
+        const r = await character.exportPackage(c.id, leftOut.map(({ kind, id }) => ({ kind, id })));
+        if (r.ok) fb.toast(t(holds.voice ? 'page.exportedNoVoice' : 'page.exported', { file: r.file }));
+        else if (r.reason !== 'cancelled') refused(r);
+      };
+      if (holds.items.length === 0) return await save([]);
+      let leftOut: ExportItem[] = [];
+      fb.ask({
+        title: t('manage.exportOf', { name: c.name }),
+        note: t('page.export.note'),
+        children: <ExportRows items={holds.items} onChange={(x) => (leftOut = x)} />,
+        confirmLabel: t('manage.export'),
+        onConfirm: () => void save(leftOut).catch((e: unknown) => failed(opFailure(e))),
+      });
+    } catch (e) {
+      failed(opFailure(e));
+    }
+  };
   // Her actions are read once she runs; a stopped renderer would leave the list loading.
   const motionsError = motions.isError ? shellReason(motions.error)
     : offline && motions.data == null ? t('commit.offline') : null;
@@ -417,7 +433,7 @@ export function CharacterPage() {
           onRebuild={packages.rebuild}
           onRemovePackage={removePackages}
           rereading={rereading}
-          onExportPackage={exportPackage}
+          onExportPackage={(c) => void exportPackage(c)}
           pane={isPane(pane) ? pane : 'overview'}
           motionRow={(pane === 'motion' && row) || undefined}
           personaOpen={params.get('edit')}

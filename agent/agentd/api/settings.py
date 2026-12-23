@@ -161,6 +161,12 @@ class SettingsMixin:
             return self.json(409, {"error": "settings_unreadable"})
         self.json(200, {"ok": True})
 
+    def _settings_saved_post(self, body):
+        answer = self.server._settings_saves.pop(body["request_id"], None)
+        if answer is not None:
+            answer.set_result(body.get("error"))
+        self._no_content()
+
     def _proactive_settings_get(self):
         on, ranges = self.server.gate.quiet_settings
         self.json(200, {"quiet_enabled": on, "quiet_ranges": ranges})

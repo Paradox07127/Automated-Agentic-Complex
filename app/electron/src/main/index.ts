@@ -53,6 +53,7 @@ import { shellRecorders, shellWatchers } from './attention/watchers.ts';
 import { desktopPoses } from './camera/pose.ts';
 import { shellCamera } from './camera/shell.ts';
 import { looksCommands } from './commands/looks.ts';
+import { settingsCommands } from './commands/settings.ts';
 import { CardTable, propsPackage } from './commands/table.ts';
 import { compose, type Composition } from './components.ts';
 import {
@@ -1792,6 +1793,7 @@ void app.whenReady().then(async () => {
     log: companionLog,
   });
   store.subscribe(looksCommands({ looks, link: hostLink, post: (path, body) => agentdClient.request('POST', path, body), log: companionLog }));
+  store.subscribe(settingsCommands(mainCtx, { speaking: () => hostLink.speaking, post: (path, body) => agentdClient.request('POST', path, body), log: companionLog }));
   const table = cardTable = new CardTable({ link: hostLink, overlay: () => overlays.cards,
     character: () => shownCharacter(),
     props: propsFile,

@@ -1286,8 +1286,15 @@ export interface Resources {
         "confirm_other": "卸载 {{count}} 个"
       },
       "exportFailed": "导出未完成：{{reason}}",
-      "exported": "已导出到 {{file}}{{stripped}}",
-      "stripped_other": "，本机导入的 {{count}} 套外观未包含在导出文件中",
+      "exported": "已导出到 {{file}}",
+      "exportedNoVoice": "已导出到 {{file}}，不含声线",
+      "export": {
+        "note": "以下是你添加的内容，不想导出的可以取消勾选。角色自带的外观和动作都会导出。",
+        "outfit": "外观",
+        "motion": "动作",
+        "dance": "舞蹈",
+        "music": "音乐"
+      },
       "listFailed": "读取角色列表失败：角色目录不可用",
       "listStale": "读取角色列表失败：角色目录不可用，以下为上次缓存的数据",
       "empty": "当前无可用角色",

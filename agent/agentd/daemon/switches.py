@@ -1,6 +1,8 @@
+from concurrent.futures import Future
 import contextlib
 import datetime
 import math
+import secrets
 import threading
 
 from character.interactions import preset
@@ -12,6 +14,7 @@ from traces.trace_store import TURN_TRACE, new_trace_id
 
 SAVED_LIVE = ("mute", "proactive_speech", "interaction_preset", "redact_sensitive", "share_page_text", "share_window_text",
               "share_typed_text", "share_agent_sessions", "share_screenshots", "share_background_screenshots", "voice_volume")
+SAVE_WAIT_S = 10.0
 # user_now event -> the gate event lines held for it wait for
 GATE_WAKES = {"user.typing_ended": "typing_stops", "user.fullscreen_ended": "fullscreen_ends",
               "user.user_speaking_ended": "user_speech_ends", "user.leave.meeting": "meeting_ends",
@@ -22,6 +25,20 @@ class SwitchesMixin:
     _quiet_by_hours = False  # the quiet hours turned the present do not disturb on
     _hours_skipped = 0.0  # clock time before which the quiet hours do not turn do not disturb on
     _quiet_lock = threading.RLock()
+
+    def save_settings(self, values, run_id=None):
+        """The shell, config.json's only writer, saves `values` by key: None once it has, else why not."""
+        request_id, answer = secrets.token_hex(8), Future()
+        self._settings_saves[request_id] = answer
+        asked = self.feed.publish("settings_save", {"request_id": request_id, "run_id": run_id, "values": values})
+        try:
+            return answer.result(SAVE_WAIT_S)
+        except TimeoutError:
+            return "timeout"
+        finally:
+            self._settings_saves.pop(request_id, None)
+            # a shell that connects again later must not write what was answered as not saved
+            self.feed.redact(lambda item: None if item is asked else item)
 
     def page_text_allowed(self):
         return self.consent.snapshot()[0]["page_text"]

@@ -144,6 +144,30 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual(wav(dance), before)
 
     @needs_numpy
+    def test_an_export_carries_the_added_motions_and_music_the_user_left_ticked(self):
+        from character_library import Package
+        import motion_tool
+        from test_bvh_import import cmu_bvh_text
+        library, motion = self.installed()
+        (self.root / "walk.bvh").write_text(cmu_bvh_text(), encoding="utf-8")
+        dance = motion("import", "--source", self.vmd(), "--bgm", self.wav("a.wav"))["action"]["id"]
+        walk = motion("import", "--source", self.root / "walk.bvh")["action"]["id"]
+        tool = lambda command, *args: self.success(tool_command("character_tool.py", command, "fixture", "--library", library.root, *args))
+        listed = {(item["kind"], item["id"]) for item in tool("export-list")["items"]}
+        self.assertEqual(listed, {("dance", dance), ("motion", walk), ("music", dance)})
+        for n, (left_out, actions, tracks) in enumerate((((), {dance, walk}, [dance]), (("motion:" + walk, "music:" + dance), {dance}, []),
+                                                         (("dance:" + dance,), {walk}, []))):
+            with self.subTest(left_out=left_out):
+                output = self.root / ("out-%d.acchar" % n)
+                tool("export", "--output", output, *(arg for item in left_out for arg in ("--without", item)))
+                exported = Package(output)
+                self.assertEqual({row["id"] for row in motion_tool.animation_rows(exported)} & {dance, walk}, actions)
+                media = json.loads((motion_tool.pack_folder(exported)[1] / "animation/motion-media.json").read_text(encoding="utf-8")) \
+                    if (motion_tool.pack_folder(exported)[1] / "animation/motion-media.json").is_file() else {"tracks": []}
+                self.assertEqual([track["action"] for track in media["tracks"] if track.get("audio")], tracks)
+        self.assertEqual({(item["kind"], item["id"]) for item in tool("export-list")["items"]}, listed)
+
+    @needs_numpy
     def test_a_motion_change_built_before_another_publish_is_refused_and_the_other_overlay_stays(self):
         from character_library import write_json
         import motion_tool

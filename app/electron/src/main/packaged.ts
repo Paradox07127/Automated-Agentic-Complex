@@ -189,6 +189,8 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
     config.character_catalog = library;
   }
   for (const key of EARLIER_PATHS) delete config[key];
+  // An earlier version's pace named quiet: she spoke only when asked.
+  if (config.interaction_preset === 'quiet') Object.assign(config, { interaction_preset: 'balanced', proactive_speech: false });
   if (!Object.hasOwn(config, 'support_dir')) config.support_dir = support;
   if (!Object.hasOwn(config, 'agentd_state_dir')) config.agentd_state_dir = agentdStateDir;
   const text = configText(config);

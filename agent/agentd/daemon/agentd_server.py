@@ -241,6 +241,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.coarse_logged = None
         self.quiet_until = None  # clock time do not disturb ends, math.inf until it is ended, or None while it is off
         self._quiets = []  # [start, end] of each in the last RAW_PAST seconds, for events sent after it
+        self._settings_saves = {}  # request id -> Future of the shell's answer
         self._hides = []
         self.correction = None  # {"activity", "until", "focus_id"}, or None
         self.user_state = UserState()

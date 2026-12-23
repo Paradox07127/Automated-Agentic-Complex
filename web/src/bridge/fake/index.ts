@@ -15,7 +15,7 @@ import type {
   Surface,
   Unsubscribe,
 } from '../protocol';
-import type { CharacterExpression } from '../character';
+import type { CharacterExpression, ExportItem } from '../character';
 import type { MockRoute } from '../../mock/types';
 import { chatRoutes } from '../../mock/chat';
 import { componentsInUse } from '../../mock/components';
@@ -197,6 +197,10 @@ const art = (id: string, file: string) => (DEMO_ART ? { [file]: `characters/${id
 const thumb = (id: string, look: string) => (DEMO_ART ? { thumb: `characters/${id}/looks/${look}.png` } : {});
 
 export { guideDemo } from './guideDemo';
+
+const EXPORT_SAMPLE: ExportItem[] = [
+  { kind: 'motion', id: 'generated_wave', name: '挥手致意' }, { kind: 'dance', id: 'mmd_jile', name: '极乐净土' }, { kind: 'music', id: 'mmd_jile', name: '极乐净土' },
+];
 
 export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge {
   const still = opts.still ?? hashQuery().get('still') === '1';
@@ -457,7 +461,12 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         }
         return { ok: true };
       },
-      exportPackage: async (id) => ({ ok: true, file: `/Users/demo/Downloads/${id}-${FAKE_VERSIONS[id] ?? ''}.acchar`, stripped: outfit.looks(id).length }),
+      exportContents: async (id) => {
+        const moves = id !== character ? [] : [...EXPORT_SAMPLE, ...imports.actions().map((a) => ({ kind: a.id.startsWith('mmd_') ? 'dance' as const : 'motion' as const, id: a.id, name: a.label }))];
+        const looks = [...CHARACTER_LOOKS[id] ?? [], ...outfit.looks(id)].filter((l) => l.kind === 'imported').map((l) => ({ kind: 'outfit' as const, id: l.id, name: l.name }));
+        return { ok: true, items: [...looks, ...moves], voice: true };
+      },
+      exportPackage: async (id) => ({ ok: true, file: `/Users/demo/Downloads/${id}-${FAKE_VERSIONS[id] ?? ''}.acchar` }),
       ...imports.motions,
       ...outfit.ops,
       importOutfit: () => imports.progressed('outfit', 'SummerMod', 400, outfit.ops.importOutfit).catch(busyFailure),

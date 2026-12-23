@@ -4412,6 +4412,9 @@ export interface BehaviorSwitchesRequest {
 /** protocol/C6-agentd-api/schemas/settings-changed-request.json */
 export interface SettingsChangedRequestRequest { ui_language: 'zh-Hans' | 'en' | 'ja' }
 
+/** protocol/C6-agentd-api/schemas/settings-saved-request.json */
+export interface SettingsSavedRequestRequest { request_id: string; error?: string }
+
 /** protocol/C6-agentd-api/schemas/network-proxies-request.json */
 export type NetworkProxiesRequestRequest = Record<string, string>;
 
@@ -4723,6 +4726,7 @@ export interface AgentdRequests {
   'PUT /behavior/motion_prefs': BehaviorMotionPrefsRequestRequest;
   'PUT /behavior/switches': BehaviorSwitchesRequest;
   'POST /settings/changed': SettingsChangedRequestRequest;
+  'POST /settings/saved': SettingsSavedRequestRequest;
   'PUT /network/proxies': NetworkProxiesRequestRequest;
   'PUT /avatar/visibility': AvatarVisibilityRequestRequest;
   'PUT /character/state/switch': CharacterStateSwitchRequest;
