@@ -1,13 +1,14 @@
 """The in-memory take every format loader produces, its resampling, and the import result, report and index documents."""
 from dataclasses import dataclass, field, replace
 import math
+from pathlib import Path
 
 import numpy as np
 
+from character_library import read_json
 from ..mmd import rotation
 
 RESULT_SCHEMA = 'endfield-motion-import/v1'
-VMD_SCHEMA = 'endfield-vmd-import/v1'
 INDEX_SCHEMA = 'endfield-motion-imports/v2'
 FORMATS = ('vmd', 'bvh', 'gltf', 'vrma', 'fbx', 'zip', 'generated')
 FPS = 30
@@ -106,20 +107,34 @@ def audio_track(music_info, identity):
             'length_s': music_info['frames'] / music_info['sample_rate'], 'rate': 1.0}
 
 
-def _playback(tracks, playback):
-    if playback is not None: return playback
+def _playback(tracks):
     return {'speeds': [1], 'loop': False} if tracks['audio'] else {'speeds': [0.5, 1, 2], 'loop': False}
 
 
-def report_document(*, character, format, action, source, tracks, warnings, playback=None):
+def report_document(*, character, format, action, source, tracks, warnings):
     """The package's provenance report: the import result without ok, version and created_at."""
     return {'schema': RESULT_SCHEMA, 'character': character, 'format': format, 'action': action, 'source': source,
-            'tracks': tracks, 'playback': _playback(tracks, playback), 'warnings': warnings}
+            'tracks': tracks, 'playback': _playback(tracks), 'warnings': warnings}
 
 
-def build_result(*, character, version, created_at, format, action, source, tracks, warnings, playback=None):
+def read_report(path):
+    """The provenance document at path; a dance's of an older version comes as report_document writes it."""
+    doc = read_json(path)
+    if doc.get('schema') != 'endfield-vmd-import/v1': return doc
+    made = doc['provenance']
+    return report_document(character=doc['character'], format='vmd',
+        action={'id': doc['action'], 'clip': doc['clip'], 'title': Path(made['vmd']).stem, 'duration_s': doc['duration'],
+                'frames': doc['frames'], 'has_bgm': doc['bgm'] is not None},
+        source={'name': made['vmd'], 'take': 0, 'takes': 1, 'frame_rate': made.get('source_fps', 30.0), 'frames': doc['frames'],
+                'zip': None, 'expressions': []},
+        tracks={'body': {'retarget': 'mmd-vmd', 'unmapped': [], 'fingers': 'retargeted', 'foot_lock': made['foot_ik']},
+                'face': doc.get('face'), 'camera': doc.get('camera'), 'audio': audio_track(doc['bgm'], doc['action'][len('mmd_'):])},
+        warnings=doc.get('warnings', []))
+
+
+def build_result(*, character, version, created_at, format, action, source, tracks, warnings):
     return {'schema': RESULT_SCHEMA, 'ok': True, 'character': character, 'version': version, 'format': format,
-            'action': action, 'source': source, 'tracks': tracks, 'playback': _playback(tracks, playback),
+            'action': action, 'source': source, 'tracks': tracks, 'playback': _playback(tracks),
             'warnings': warnings, 'created_at': created_at}
 
 

@@ -17,7 +17,8 @@ hand and finger joints use a full frame (segment direction + index-to-little axi
 import numpy as np
 from . import rotation
 from .rig_math import TWIST_SHARES, basis, bone, spread_roll, twist_angle, units
-from .skeleton import qmul, qconj, qpow, qrot, qmat
+from .rotation import qconj, qmul
+from .skeleton import qpow, qrot
 
 SIDES = [('L', '左', 'Left'), ('R', '右', 'Right')]
 MMD_FINGERS = {0: ['親指０', '親指１', '親指２'], 1: ['人指１', '人指２', '人指３'], 2: ['中指１', '中指２', '中指３'],
@@ -97,7 +98,7 @@ class MmdSource:
             else:
                 a, c = wq[:, rot[1]], wq[:, rot[2]]
                 out[:, j] = qmul(a, qpow(qmul(qconj(a), c), .5))
-        return qmat(out)
+        return rotation.as_matrix(out)
 
     def skeleton(self):
         return {'names': self.names, 'neutral_joints': self.neutral.tolist(), 'parents': self.parents}
@@ -161,36 +162,6 @@ class VmdToNative:
                 self.twist.append((None if mmd is None else b[s + mmd], u, E,
                                    [(j, r.restR[r.parent[j]].T @ axis) for j in js], shares))
 
-    def mapping_table(self):
-        """MMD bone -> VoiceA nodes it drives directly."""
-        drives = []
-        for j, k in self.ret.mapping.items():
-            rot = self.src.attach[k][2]
-            drives += [(m, j) for m in (rot[1:] if rot[0] == 'half' else rot[1:2])]
-        table = {}
-        for m, j in drives + [(m, p) for p, m, _ in self.fingers]:
-            table.setdefault(self.sk.names[m], []).append(self.rig.nodes[j]['name'])
-        return table
-
-    def apply_world(self, q, t, targets):
-        """World matrices (F,N,4,4) of q (F,N,4), t (F,N,3), each node of targets first turned in q to its world
-        rotation targets[j] (F,3,3)."""
-        r = self.rig
-        local = np.zeros(q.shape[:-1] + (4, 4))
-        local[..., :3, :3] = rotation.as_matrix(q) * r.s[:, None, :]
-        local[..., :3, 3] = t
-        local[..., 3, 3] = 1
-        world = np.zeros_like(local)
-        eye = np.broadcast_to(np.eye(4), (len(q), 4, 4))
-        for j in r.order:
-            par = r.parent[j]
-            pw = eye if par < 0 else world[:, par]
-            if j in targets:
-                q[:, j] = rotation.from_matrix(np.linalg.inv(pw[:, :3, :3]) @ targets[j])
-                local[:, j, :3, :3] = rotation.as_matrix(q[:, j]) * r.s[j][None, :]
-            world[:, j] = pw @ local[:, j]
-        return world
-
     def spread_twists(self, q, lq, last):
         """Roll each VoiceA twist node (still at its rest local rotation) by its share of the roll. q (F,N,4), lq (F,B,4).
         The roll is unwrapped over frames from `last` (twist entry -> the roll of the frame before q's), which takes q's last."""
@@ -214,13 +185,8 @@ class VmdToNative:
         step = max(1, F // 50)
         for first in range(0, F, step):
             s = slice(first, first + step)
-            q, t, world = ret.frames(xyz[s], srcR[s], xyz[0, ret.si['Hips']])
-            R = r.rotations(world)
-            targets = {j: R[:, j] for j in ret.mapping}
-            targets[r.hips] = C @ Rm[s, lower] @ C.T @ r.restR[r.hips]
-            for p, m, cal in self.fingers:
-                targets[p] = C @ Rm[s, m] @ C.T @ cal
-            w = self.apply_world(q, t, targets)
+            targets = {r.hips: C @ Rm[s, lower] @ C.T @ r.restR[r.hips], **{p: C @ Rm[s, m] @ C.T @ cal for p, m, cal in self.fingers}}
+            q, t, w = ret.frames(xyz[s], srcR[s], xyz[0, ret.si['Hips']], targets)
             if first == 0:
                 ankle0 = {side: w[0, self.leg[side][2], :3, 3].copy() for side in 'LR'}
             if foot_ik:
@@ -238,48 +204,3 @@ class VmdToNative:
             if progress is not None:
                 progress(min(first + step, F) / F)
         return {'Q': Q, 'T': T}
-
-
-def coverage(conv, vmd, face=False):
-    """Every keyed VMD bone -> mapped / ignored with a reason; morph keys are mapped to face controls with face (the import
-    wrote a face clip), else dropped."""
-    from .io import name_key
-    sk = conv.sk
-    table = conv.mapping_table()
-    direct = {sk.idx[n] for n in table}
-    anc = set()
-    for m in direct:
-        p = sk.parent[m]
-        while p >= 0:
-            anc.add(int(p))
-            p = sk.parent[p]
-    ik_bones = {}
-    for ik in sk.iks:
-        if set(ik['chain']) & (direct | anc):
-            p = ik['bone']
-            ik_bones[p] = ik
-            p = sk.parent[p]
-            while p >= 0:
-                ik_bones.setdefault(int(p), ik)
-                p = sk.parent[p]
-    rows = []
-    for name in sorted({k.name for k in vmd.bones}):
-        i = sk.key_idx.get(name_key(name))
-        n_keys = sum(1 for k in vmd.bones if k.name == name)
-        if i is None:
-            st, why = 'ignored', 'bone not in the PMD (MMD ignores such keys too)'
-        elif sk.names[i] in table:
-            st, why = 'mapped', 'drives ' + ', '.join(table[sk.names[i]])
-        elif i in ik_bones:
-            st, why = 'mapped', 'CCD IK goal for %s chain (%s)' % (ik_bones[i]['name'], ', '.join(sk.names[c] for c in ik_bones[i]['chain']))
-        elif i in anc:
-            st, why = 'mapped', 'FK ancestor of mapped bones; folded into their world transforms'
-        elif '目' in name:
-            st, why = 'ignored', 'eye bone: face is out of scope, the 85 VoiceA face bones are never written'
-        else:
-            st, why = 'ignored', 'no VoiceA counterpart'
-        rows.append({'bone': name, 'keys': n_keys, 'status': st, 'reason': why})
-    morphs = sorted({m.name for m in vmd.morphs})
-    return {'bones': rows, 'mapped': sum(r['status'] == 'mapped' for r in rows), 'ignored': sum(r['status'] == 'ignored' for r in rows),
-            'morph_keys': len(vmd.morphs), 'morph_names': morphs,
-            'morph_status': 'mapped to face controls' if face else 'dropped: faces are out of scope'}

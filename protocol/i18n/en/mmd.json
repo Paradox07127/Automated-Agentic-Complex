@@ -129,6 +129,7 @@
     "imported": "Imported {{titles}}",
     "importedHints_one": "Imported {{titles}} with {{count}} note",
     "importedHints_other": "Imported {{titles}} with {{count}} notes",
+    "faceTooLarge": ". The facial expressions of {{titles}} were too large and weren’t imported",
     "partial": "Imported {{titles}}; “{{stuck}}” didn’t finish: {{reason}}",
     "importFailed": "Import didn’t finish: {{reason}}",
     "parseFailed": "Couldn’t read this MMD project: {{reason}}",

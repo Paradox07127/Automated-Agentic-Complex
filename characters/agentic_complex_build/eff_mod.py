@@ -1,7 +1,7 @@
 """Read an EFF (Endfield Framework) format 3 mod folder as data: its mod.ini, its .effres files and the Unity Mesh inside a mesh
 .effres. Nothing in the mod is executed.
 
-A failure is ValueError('<reason code>:<detail>'). Standard library only: this module ships in the app's content.
+A failure is ValueError('<reason code>:<detail>').
 """
 from array import array
 import configparser

@@ -1,5 +1,4 @@
-"""Import an EFMI mod, or an EFF format 3 one, into the package's overlay stage; none of the mod's shaders or scripts runs. Standard library only."""
-from array import array
+"""Import an EFMI mod, or an EFF format 3 one, into the package's overlay stage; none of the mod's shaders or scripts runs."""
 from pathlib import Path
 import dataclasses
 from datetime import datetime, timezone
@@ -10,6 +9,8 @@ import re
 import struct
 import zlib
 
+import numpy as np
+
 from character import pack_rows
 from character_library import read_json, write_json
 import native_bundle
@@ -17,7 +18,6 @@ import vulkan_outfit
 from . import eff_mod, efmi_geometry, efmi_mod, mesh_codec, mod_settings, outfit_compose, texture_dhash, texture_mips
 from .package_copy import Entries, slug, unique
 
-VERTEX_STREAMS = ('ib', 'vb0', 'vb1', 'vb2', 'vb3')
 # EFMI-Tools texture file names: `Components-<ids> t=<original texture hash> <format tag>.dds`.
 TEXTURE_HASH = re.compile(r'\bt=([0-9a-f]{8})\b', re.IGNORECASE)
 FORMAT_TAGS = {'bc7-srgb': 'BC7_SRGB_BLOCK', 'bc7-linear': 'BC7_UNORM_BLOCK', 'bc5-linear': 'BC5_UNORM_BLOCK'}
@@ -58,45 +58,27 @@ def geometry(points, template):
     return 'subset_of_original' if set(points) <= set(template) else 'modified'
 
 
-def bound_buffer(mod, override, values, stream):
-    for e in override.lines:
-        if e.key != stream or not efmi_mod.active(e, values):continue
-        name = efmi_mod.target(e.value)
-        key = next((k for k in mod.buffers if name in (('resource_'+k).lower(), ('resource'+k).lower())), None)
-        return key if key is not None and mod.buffers[key].filename in mod.files else None
-    return None
+def mod_positions(mod, component):
+    s = next((s for s in component.streams if s.slot == 'vb0'), None)
+    name = s and (s.base_file if s.rw else s.file)
+    if name not in mod.files or s.stride < 12:return None
+    raw = mod.files[name].read_bytes()
+    return positions(raw, s.stride) if len(raw) % s.stride == 0 else None
 
 
-def mod_positions(mod, override, values, component=None):
-    if component is not None:
-        s = next((s for s in component.streams if s.slot == 'vb0'), None)
-        name = s and (s.base_file if s.rw else s.file)
-        if name not in mod.files or s.stride < 12:return None
-        raw = mod.files[name].read_bytes()
-        return positions(raw, s.stride) if len(raw) % s.stride == 0 else None
-    key = bound_buffer(mod, override, values, 'vb0')
-    if key is None:return None
-    raw, stride = efmi_mod.read_buffer(mod, key)
-    return positions(raw, stride) if stride >= 12 else None
+def drawn_ranges(component):return [s for s in component.segments if s.count is not None and s.first is not None]
 
 
-def mod_regions(mod, override, values, draws, component=None):
-    if component is not None:
-        ib = component.ib or {}
-        if ib.get('file') not in mod.files:return []
-        width, raw = efmi_geometry.INDEX_FORMATS.get(ib.get('format')), mod.files[ib['file']].read_bytes()
-    else:
-        key = bound_buffer(mod, override, values, 'ib')
-        if key is None:return []
-        # An index buffer's format sets its width; exporters often write no stride for it.
-        width = efmi_geometry.INDEX_FORMATS.get(efmi_mod.plain_format(mod.buffers[key].format), mod.buffers[key].stride)
-        raw = mod.files[mod.buffers[key].filename].read_bytes()
+def mod_regions(mod, component):
+    ib = component.ib or {}
+    if ib.get('file') not in mod.files:return []
+    width, raw = efmi_geometry.INDEX_FORMATS.get(ib.get('format')), mod.files[ib['file']].read_bytes()
     if width not in (2, 4) or len(raw) % width:return []
-    indices = struct.unpack(f'<{len(raw)//width}{"H" if width == 2 else "I"}', raw)
+    indices = mesh_codec.widen_indices(raw, width)
     crcs = []
-    for d in draws:
+    for d in drawn_ranges(component):
         part = indices[d.first:d.first+d.count]
-        if part and max(part) < 65536:crcs.append('%08x' % efmi_geometry.crc32c(struct.pack(f'<{len(part)}H', *part)))
+        if len(part) and part.max() < 65536:crcs.append('%08x' % efmi_geometry.crc32c(part.astype(np.uint16).tobytes()))
     return crcs
 
 
@@ -146,16 +128,10 @@ def match_components(mod, source, palette, read_blob, mapping, values, component
     def point_set(mesh):
         if mesh not in sets:sets[mesh] = set(points(mesh))
         return sets[mesh]
-    def evaluated(o):return components.get(o.component) if o.component is not None else None
-    def calls_of(o):
-        c = evaluated(o)
-        return c.segments if c is not None else [d for d in o.draws if efmi_mod.active(d.entry, values)]
-    def ranges(o):return [d for d in calls_of(o) if d.count is not None and d.first is not None]
-    if mod.overrides and not any(o.hash in regions or set(mod_regions(mod, o, values, ranges(o), evaluated(o))) & set(regions) for o in mod.overrides):
+    if mod.overrides and not any(o.hash in regions for o in mod.overrides) and not any(set(mod_regions(mod, c)) & set(regions) for c in components.values()):
         everywhere = set().union(*map(point_set, drawable))
-        if not any(p in everywhere for o in mod.overrides for p in mod_positions(mod, o, values, evaluated(o)) or ()):
+        if not any(p in everywhere for c in components.values() for p in mod_positions(mod, c) or ()):
             raise ValueError('not_this_character:没有一个组件的哈希或顶点位置属于这个角色')
-    files = {s.name.lower() for s in mod.sections if s.get('filename')}
     top = {}
     for o in mod.overrides:
         if o.component is not None and o.index_count is not None:top[o.component] = max(top.get(o.component, 0), o.index_count)
@@ -165,22 +141,21 @@ def match_components(mod, source, palette, read_blob, mapping, values, component
         # A stale hash is level 0 only with a template region's index count, the largest of its component's sections.
         if o.hash not in regions and o.index_count is not None and (o.index_count not in counts or o.index_count < top.get(o.component, 0)):
             row['action'] = 'skipped_lod'; continue
-        component = evaluated(o)
-        calls = calls_of(o)
-        real = ranges(o)
+        # None for a section that draws nothing and binds no buffer.
+        component = components.get(o.component)
+        real = drawn_ranges(component) if component is not None else []
         chosen = mapping.get('components', {}).get(str(o.component)) if o.component is not None else None
         if chosen is not None and chosen not in meshes:raise ValueError('unmapped_component:'+o.section)
         candidates = [chosen] if chosen else regions.get(o.hash, [])
         if not candidates and real:
             pool = sorted(counts[o.index_count]) if o.index_count is not None else drawable
-            if found := sorted({m for crc in mod_regions(mod, o, values, real, component) for m in regions.get(crc, []) if m in pool}):
+            if found := sorted({m for crc in mod_regions(mod, component) for m in regions.get(crc, []) if m in pool}):
                 candidates = found; row['matched_by'] = 'index_buffer'
-            elif found := set(mod_positions(mod, o, values, component) or ()):
+            elif found := set(mod_positions(mod, component) or ()):
                 overlap = {m: len(found & point_set(m)) for m in pool}
                 if (mesh := choose(pool, overlap)) and overlap[mesh]:candidates = [mesh]; row['matched_by'] = 'positions'
         # Without a draw call of its own, a component that binds mod buffers replaces only some vertex streams.
-        streams_only = not real and (any(s.file or s.base_file for s in component.streams) or (component.ib or {}).get('file') if component is not None
-                                     else any(e.key in VERTEX_STREAMS and efmi_mod.target(e.value) in files for e in o.lines))
+        streams_only = component is not None and not real and (any(s.file or s.base_file for s in component.streams) or (component.ib or {}).get('file'))
         if not candidates:
             if real:raise ValueError('unmapped_component:'+o.section)
             row['action'] = 'ignored'
@@ -188,10 +163,10 @@ def match_components(mod, source, palette, read_blob, mapping, values, component
             continue
         switch_only = streams_only and o.component in switched and has_geometry(mod, component)
         if streams_only and not switch_only:raise ValueError('unsupported_geometry:stream_only:'+o.section)
-        if calls and not real:row['action'] = 'skipped_cpu_posed'; continue
+        if component is not None and component.segments and not real:row['action'] = 'skipped_cpu_posed'; continue
         reaches = any(e.key == 'run' or e.value.lower().startswith('ref commandlist') for e in o.lines)
         if not real and not switch_only and (o.keys.get('handling') or '').lower() != 'skip' and not reaches:row['action'] = 'ignored'; continue
-        found = mod_positions(mod, o, values, component) if real or switch_only else None
+        found = mod_positions(mod, component) if real or switch_only else None
         equal = {m: sum(a == b for a, b in zip(found, points(m))) for m in candidates} if found and len(candidates) > 1 else {}
         mesh = choose(candidates, equal)
         if mesh is None:raise ValueError('unmapped_component:'+o.section)
@@ -609,16 +584,15 @@ def switch_geometry(mod, component, extra, result, mesh, source, palette, read_b
     if new is None or (new.submesh, new.vertex_count, len(new.extra_bones)) != (old.submesh, old.vertex_count, len(old.extra_bones)) or \
             [(g.indices, g.index_bytes) for g in new.groups[:len(old.groups)]] != [(g.indices, g.index_bytes) for g in old.groups]:
         return None
-    used = set()
-    for g in old.groups:used.update(memoryview(g.indices).cast('H' if g.index_bytes == 2 else 'I'))
+    used = np.unique(np.concatenate([mesh_codec.widen_indices(g.indices, g.index_bytes) for g in old.groups]))
     channels = {}
     for c, raw in new.channels.items():
         mine = old.channels.get(c, raw)
         if mine == raw or len(mine) != len(raw):channels[c] = mine; continue
         # Normals recomputed over every group differ where an added group shares a vertex.
-        stride, out = len(raw)//new.vertex_count, bytearray(raw)
-        for i in used:out[i*stride:(i+1)*stride] = mine[i*stride:(i+1)*stride]
-        channels[c] = bytes(out)
+        out = np.frombuffer(bytearray(raw), np.uint8).reshape(new.vertex_count, -1)
+        out[used] = np.frombuffer(mine, np.uint8).reshape(new.vertex_count, -1)[used]
+        channels[c] = out.tobytes()
     return efmi_geometry.GeometryResult(dataclasses.replace(new, channels=channels, extra_bones=old.extra_bones), union.group_textures,
                                         list(dict.fromkeys(result.warnings+union.warnings)), union.group_states)
 
@@ -632,18 +606,18 @@ def joined(result, other, bones):
     channels = {}
     for c, raw in b.channels.items():
         if c == 13 and b.extra_bones and len(raw) == efmi_geometry.WRITTEN[13][1]*b.vertex_count:
-            ids = array('I'); ids.frombytes(raw)
-            for k, i in enumerate(ids):
-                if i < bones:continue
+            ids = np.frombuffer(raw, np.uint32)
+            places = np.arange(bones+len(b.extra_bones), dtype=np.uint32)
+            for i in dict.fromkeys(ids[ids >= bones].tolist()):
                 bone = b.extra_bones[i-bones]
                 if bone['source_transform_id'] not in index:index[bone['source_transform_id']] = len(extra); extra.append(bone)
-                ids[k] = bones+index[bone['source_transform_id']]
-            raw = ids.tobytes()
+                places[i] = bones+index[bone['source_transform_id']]
+            raw = places[ids].tobytes()
         channels[c] = a.channels[c]+raw
     width = 2 if n <= 0xFFFF else 4
     def moved(g, offset):
-        items = array('H' if g.index_bytes == 2 else 'I'); items.frombytes(g.indices)
-        return dataclasses.replace(g, indices=array('H' if width == 2 else 'I', [i+offset for i in items]).tobytes(), index_bytes=width)
+        items = mesh_codec.widen_indices(g.indices, g.index_bytes)+np.uint32(offset)
+        return dataclasses.replace(g, indices=items.astype(np.uint16 if width == 2 else np.uint32).tobytes(), index_bytes=width)
     groups = [moved(g, 0) for g in a.groups]+[moved(g, a.vertex_count) for g in b.groups]
     return efmi_geometry.GeometryResult(dataclasses.replace(a, vertex_count=n, channels=channels, groups=groups, extra_bones=extra),
                                         result.group_textures+other.group_textures, list(dict.fromkeys(result.warnings+other.warnings)),
@@ -709,9 +683,8 @@ class Copy:
 
 
 def new_appearance(pack, name, fmt, mod_name, folder):
-    if any((a.get('source') or {}).get('folder') == folder for a in pack['appearances']):raise ValueError('duplicate_appearance')
-    ids = {a['id'].casefold() for a in pack['appearances']}
-    return dict(id=unique('mod_'+slug(folder, 'outfit'), lambda i: i.casefold() in ids), name=name, kind='imported',
+    ids, names = {a['id'].casefold() for a in pack['appearances']}, {a['name'] for a in pack['appearances']}
+    return dict(id=unique('mod_'+slug(folder, 'outfit'), lambda i: i.casefold() in ids), name=unique(name, names.__contains__, ' '), kind='imported',
                 source=dict(format=fmt, folder=folder, **(dict(mod_name=mod_name) if mod_name else {}),
                             imported_at=datetime.now(timezone.utc).isoformat(timespec='seconds')))
 
@@ -734,7 +707,7 @@ def rig_bones(rig):
     return out
 
 
-# EFF mesh channel -> (Parts semantic, Unity VertexFormat, components, array typecode, element format). Channel 1 is the game's
+# EFF mesh channel -> (Parts semantic, Unity VertexFormat, components, numpy type, element format). Channel 1 is the game's
 # packed TBN word as float bits; of channel 6 (f32×4) xy is the template's ch6 outline normal, zw zero.
 EFF_ELEMENTS = {0: ('POSITION0', 0, 3, 'f', 'R32G32B32_FLOAT'), 1: ('ENCODEDDATA0', 0, 1, 'I', 'R32_UINT'),
                 4: ('TEXCOORD0', 0, 2, 'f', 'R32G32_FLOAT'), 6: ('OUTLINE0', 0, 4, 'f', 'R32G32_FLOAT'),
@@ -798,10 +771,10 @@ def eff_plan(mod, parts):
 def packed_tbn(m):
     normal, tangent = m.channels.get(1), m.channels.get(2)
     if not (normal and tangent and (normal.format, normal.dimension & 0xF, tangent.format, tangent.dimension & 0xF) == (0, 3, 0, 4)):return m.channels
-    n, t = array('f', normal.data), array('f', tangent.data)
+    n, t = (np.frombuffer(c.data, np.float32).reshape(-1, width).astype(float) for c, width in ((normal, 3), (tangent, 4)))
     # encode_tbn divides by the normal's length.
-    if not all(n[k] or n[k+1] or n[k+2] for k in range(0, len(n), 3)):return m.channels
-    words = mesh_codec.encode_tbn(n, [v for k, v in enumerate(t) if k % 4 != 3], [1 if w >= 0 else -1 for w in t[3::4]])
+    if not n.any(1).all():return m.channels
+    words = mesh_codec.encode_tbn(n.T, t[:, :3].T, np.where(t[:, 3] >= 0, 1, -1))
     return {**m.channels, 1: eff_mod.Channel(0, 1, words.tobytes())}
 
 
@@ -812,26 +785,21 @@ def eff_geometry(mesh, meshes, source, palette, read_blob, rig_ids, bones):
         if 0 not in m.channels or [c for c in EFF_ELEMENTS if c in m.channels] != used or \
                 any((m.channels[c].format, m.channels[c].dimension & 0xF) != EFF_ELEMENTS[c][1:3] for c in used):
             raise ValueError('unsupported_geometry:buffer_layout:'+name)
-    arrays, groups, n = {c: array(EFF_ELEMENTS[c][3] if c != 13 else 'I') for c in used}, [], 0
-    for k, (name, m) in enumerate(meshes):
-        for c in used:
-            values = array(EFF_ELEMENTS[c][3], m.channels[c].data)
-            arrays[c] += array('I', (k*EFF_BONE_STRIDE+b for b in values)) if c == 13 else values
-        indices = array('I')
-        for s in m.submeshes:indices += s
-        groups.append((array('I', (i+n for i in indices)) if n else indices, {})); n += m.vertex_count
+    found, groups, n = {c: [np.frombuffer(m.channels[c].data, EFF_ELEMENTS[c][3]) for _, m in meshes] for c in used}, [], 0
+    if 13 in found:found[13] = [k*EFF_BONE_STRIDE+ids.astype(np.uint32) for k, ids in enumerate(found[13])]
+    arrays = {c: np.concatenate(parts) for c, parts in found.items()}
+    for _, m in meshes:groups.append((np.concatenate([np.empty(0, np.uint32), *m.submeshes])+np.uint32(n), {})); n += m.vertex_count
     if n > efmi_geometry.MAX_VERTICES:raise ValueError('geometry_too_large:'+mesh)
-    if 6 in arrays:
-        xy = array('f', bytes(8*n)); xy[0::2], xy[1::2] = arrays[6][0::4], arrays[6][1::4]; arrays[6] = xy
+    if 6 in arrays:arrays[6] = arrays[6].reshape(-1, 4)[:, :2].ravel()
     draws = [d for d in source['draws'] if d['mesh'] == mesh]
     if not draws:raise ValueError('absent_template_mesh')
     template = {}
     for d in draws:
         for a in d['attributes']:template.setdefault(a['source_channel'], a)
     if not efmi_geometry.written(template, 0):raise ValueError(f'channel_unresolved:{mesh}:0')
-    uvs = efmi_geometry.floats_of(read_blob(template[4])) if efmi_geometry.written(template, 4) else None
+    uvs = np.frombuffer(read_blob(template[4]), np.float32) if efmi_geometry.written(template, 4) else None
     parts = efmi_geometry.Parts(mesh, None, n, {EFF_ELEMENTS[c][0]: (arrays[c], EFF_ELEMENTS[c][4]) for c in used}, False, groups, template,
-                                efmi_geometry.floats_of(read_blob(template[0])), uvs, any(d['pass_name'] == 'CharacterOutline' for d in draws), False, [])
+                                np.frombuffer(read_blob(template[0]), np.float32), uvs, any(d['pass_name'] == 'CharacterOutline' for d in draws), False, [])
     def bone(g):
         k, b = divmod(g, EFF_BONE_STRIDE)
         name, m = meshes[k]

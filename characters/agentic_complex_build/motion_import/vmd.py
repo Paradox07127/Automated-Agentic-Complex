@@ -1,9 +1,8 @@
-"""VMD through the existing importer, its report mapped onto the unified import result."""
+"""VMD through import_vmd's importer."""
 from pathlib import Path
 
 from ..import_vmd import checked_vmd, import_motion
 from ..mmd.io import last_frame
-from .take import audio_track
 
 
 def probe(path, take=0):
@@ -18,24 +17,4 @@ def import_file(package, path, stage, *, title=None, bgm=None, bgm_start=None, f
                 morph: Path | None = None, progress=None, identity=None):
     report = import_motion(package, path, stage, title=title, bgm=bgm, bgm_start=bgm_start, foot_ik=foot_lock, camera=camera,
                            morph_vmd=morph, progress=progress, identity=identity)
-    return parts(report, path, title)
-
-
-def _track(doc, keys):
-    """The report's face or camera without its diagnostics; the import result carries none."""
-    return None if doc is None else {k: doc[k] for k in keys}
-
-
-def parts(report, path, title):
-    """take.build_result's format, action, source, tracks and warnings for an import_motion report."""
-    action = {'id': report['action'], 'clip': report['clip'], 'title': title, 'duration_s': report['duration'],
-              'frames': report['frames'], 'has_bgm': report['bgm'] is not None}
-    source = {'name': Path(path).name, 'take': 0, 'takes': 1,
-              'frame_rate': 30.0, 'frames': last_frame(checked_vmd(path)) + 1, 'zip': None, 'expressions': []}
-    tracks = {'body': {'retarget': 'mmd-vmd', 'unmapped': [], 'fingers': 'retargeted',
-                       'foot_lock': report['provenance']['foot_ik'], 'coverage': report['coverage']},
-              'face': _track(report.get('face'), ('facial_animation', 'file', 'mapping', 'mapped', 'unmapped', 'applied')),
-              'camera': _track(report.get('camera'), ('file', 'source', 'frames', 'cuts', 'perspective',
-                                                      'coordinate_boundary', 'applied')),
-              'audio': audio_track(report['bgm'], report['action'][len('mmd_'):])}
-    return {'format': 'vmd', 'action': action, 'source': source, 'tracks': tracks, 'warnings': []}
+    return {key: report[key] for key in ('format', 'action', 'source', 'tracks', 'warnings')}

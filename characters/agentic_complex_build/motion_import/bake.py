@@ -76,6 +76,7 @@ class HumanoidToRig:
         if contacts is None: contacts = derive_contacts(free, FPS)
         intervals = {side: contact_intervals(contacts[:, k]) for k, side in enumerate('LR')}
         overshoot = 0.0
+        # Not lock_ankles: its hint leaves out the knee's part along the hip-ankle line, which turns legs of imported files.
         for side in 'LR' if foot_lock else '':
             th, ca, fo, to = self.leg[side]; schedule = lock_schedule(intervals[side], F)
             weight = np.array([x for x, _ in schedule]); frames = np.flatnonzero(weight); first = [schedule[f][1][0] for f in frames]

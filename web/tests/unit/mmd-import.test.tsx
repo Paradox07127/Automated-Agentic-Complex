@@ -84,3 +84,11 @@ it.each(['取消', 'leaving the page'])('the files a scan unpacked are discarded
   else cleanup();
   expect(drop).toHaveBeenCalledWith('scan_1');
 });
+
+it('a dance whose face data was too large to import says so by name', async () => {
+  const dance = { id: 'mmd_dance_1', title: '示例舞蹈', durationS: 8, hasBgm: false, format: 'vmd', warnings: ['face_budget'] };
+  vi.spyOn(bridge.mmd, 'importScan').mockResolvedValue({ ok: true, actions: [dance] });
+  const hook = renderHook(() => useMmdImport(() => {}));
+  await act(async () => hook.result.current.confirm({ token: 'scan_1', items: [{ body: 0, title: dance.title }], face: null, camera: null, audio: null, bgmStartS: null, project: '' }));
+  expect(hook.result.current.note).toEqual({ ok: true, text: '已导入「示例舞蹈」，有 1 条提示。「示例舞蹈」的表情数据太大，没有导入表情' });
+});

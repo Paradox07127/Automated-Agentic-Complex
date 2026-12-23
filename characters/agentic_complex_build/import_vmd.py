@@ -16,7 +16,7 @@ from .common import clip_name
 from .package_copy import slug, unique
 from .stance import stances
 from .motion_import.edit import write_document
-from .motion_import.take import MAX_SECONDS, VMD_SCHEMA
+from .motion_import.take import MAX_SECONDS, audio_track, report_document
 from .motion_graph import FILE as GRAPH,pack_graph,write_graph
 
 MAX_MUSIC_BYTES = 256 * 1024**2
@@ -104,7 +104,7 @@ def _s3_pchip_quat_derivatives(q_track, sample_rate):
     import numpy as np
     from .mmd import rotation
     from .mmd.morph import fritsch_carlson
-    from .mmd.skeleton import qconj, qmul
+    from .mmd.rotation import qconj, qmul
 
     frames = len(q_track)
     dq = qmul(q_track[1:], qconj(q_track[:-1]))
@@ -370,7 +370,7 @@ def import_motion(package, vmd_path, stage, source_model=None, duration=None, st
     from .mmd.reference import build_pmd
     from .mmd.native_rig import NativeRig, package_humanoid
     from .mmd.rig_math import Retarget
-    from .mmd.retarget import VmdToNative, coverage
+    from .mmd.retarget import VmdToNative
     if identity is not None:clip_name('imported_vmd_'+identity)
     progress = progress or (lambda stage, fraction: None)
     progress('sample', 0)
@@ -414,7 +414,7 @@ def import_motion(package, vmd_path, stage, source_model=None, duration=None, st
     preroll_seconds=preroll_frames/sample_rate
     if preroll_frames > 0:
         from .mmd import rotation
-        from .mmd.skeleton import qconj, qmul
+        from .mmd.rotation import qconj, qmul
         q_rest,t_rest=rig.unity_pose(rig.q0[None],rig.t0[None])
         q_rest=rotation.normalize(q_rest)
         q=rotation.normalize(q)
@@ -472,25 +472,23 @@ def import_motion(package, vmd_path, stage, source_model=None, duration=None, st
         result=morph.budgeted(dense,fps=sample_rate,time_offset=preroll_seconds) if mapped else None
         if mapped and result is None:warnings.append('face_budget')
         if result:
-            curves,tolerance=result;slots=morph.load_slots()
+            curves,_=result;slots=morph.load_slots()
             blink=any(slots.get(x) in ('blink','blink_l','blink_r') for x in mapped)
             clip['face']=dict(document=morph.clip_document(clip['title'],total_seconds,curves,blink,fps=sample_rate,time_offset=preroll_seconds),
-                              mapped=mapped,unmapped=unmapped,controls=len(curves),keys=sum(map(len,curves.values())),tolerance=tolerance)
+                              mapped=mapped,unmapped=unmapped)
     def report(installed):
         [(metadata,music_info)]=installed
-        doc=dict(schema=VMD_SCHEMA,character=package.id,action=action,clip=name,frames=total_frames,duration=metadata['length'],target_nodes=rig.N,
-            provenance=provenance,coverage=coverage(conv,vmd,'face' in clip),bgm=music_info,
-            scope='retargeted body/fingers; source morph/camera/light/physics are not applied')
-        if 'face' in clip:
-            doc.update(face=dict({k:clip['face'][k] for k in ['mapped','unmapped','controls','keys','tolerance']},
-                                 facial_animation=action,file='animation/face/'+name+'.json',
-                                 mapping='package' if inputs[2] is not None else 'default',applied=True),
-                       scope='retargeted body/fingers; mapped morphs→face controls; source camera/light/physics are not applied')
-        if warnings:doc.update(face=None,warnings=warnings)
-        if camera_vmd:doc.update(camera=dict(keys=len(camera_vmd.cameras),frames=clip['camera']['frames'],cuts=clip['camera']['cuts'],
-            file='animation/camera/'+name+'.json',source=Path(camera).name,perspective=all(clip['camera']['perspective']),
-            coordinate_boundary=provenance['coordinate_boundary'],applied=False))
-        return doc
+        return report_document(character=package.id,format='vmd',
+            action=dict(id=action,clip=name,title=clip['title'],duration_s=metadata['length'],frames=total_frames,has_bgm=music_info is not None),
+            source=dict(name=Path(vmd_path).name,take=0,takes=1,frame_rate=src_fps,frames=source_frames,zip=None,expressions=[]),
+            tracks=dict(body=dict(retarget='mmd-vmd',unmapped=[],fingers='retargeted',foot_lock=foot_ik),
+                        face=dict(facial_animation=action,file='animation/face/'+name+'.json',mapping='package' if inputs[2] is not None else 'default',
+                                  mapped=clip['face']['mapped'],unmapped=clip['face']['unmapped'],applied=True) if 'face' in clip else None,
+                        camera=dict(file='animation/camera/'+name+'.json',source=Path(camera).name,frames=clip['camera']['frames'],
+                                    cuts=clip['camera']['cuts'],perspective=all(clip['camera']['perspective']),
+                                    coordinate_boundary=provenance['coordinate_boundary'],applied=False) if camera_vmd else None,
+                        audio=audio_track(music_info,identity)),
+            warnings=warnings)
     progress('write', 0)
     document=install_clips(package,stage,[clip],'vmd-'+identity,report)
     progress('write', 1)

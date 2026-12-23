@@ -201,6 +201,26 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual(rows(), {"mmd_late"})
 
     @needs_numpy
+    def test_a_dance_whose_report_an_older_version_wrote_is_listed_given_other_music_and_deleted(self):
+        library, motion = self.installed()
+        dance = motion("import", "--source", self.vmd(), "--bgm", self.wav("first.wav"))["action"]
+        path = library.package("fixture").overlay / "provenance/vmd-dance.json"
+        path.write_text(json.dumps(dict(
+            schema="endfield-vmd-import/v1", character="fixture", action=dance["id"], clip=dance["clip"], frames=31, duration=1.0,
+            provenance=dict(vmd="dance.vmd", source_start_seconds=0.0, foot_ik=True), coverage={},
+            bgm=dict(source="first.wav", source_start_seconds=0.0, padded_frames=0, frames=48000, sample_rate=48000), scope="")), encoding="utf-8")
+        def states(): return [(e["id"], e["characters"][0]["state"]) for e in self.success(
+            tool_command("motion_tool.py", "mmd-list", "--library", library.root))["entries"]]
+        self.assertEqual(states(), [(dance["id"], "baked")])
+        [listed] = motion("list")["motions"]
+        self.assertEqual((listed["id"], listed["format"], listed["has_bgm"]), (dance["id"], "vmd", True))
+        motion("mmd-media", "--action", dance["id"], "--bgm", self.wav("second.wav"))
+        self.assertEqual(motion("mmd-detail", "--action", dance["id"])["detail"]["bgm"]["name"], "second.wav")
+        self.assertEqual(states(), [(dance["id"], "baked")])
+        motion("remove", "--action", dance["id"])
+        self.assertEqual(motion("list")["motions"], [])
+
+    @needs_numpy
     def test_a_dance_another_character_brought_is_deleted_before_this_one_has_it(self):
         import motion_tool
         library, motion = self.installed(others=["second"])

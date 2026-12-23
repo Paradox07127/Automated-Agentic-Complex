@@ -50,7 +50,7 @@ class ModelImportCloth(unittest.TestCase):
             place = {fit.rest[i]['path'].rsplit('/', 1)[-1]: m for i, m in enumerate(fit.bind)}; ring = [[place[b['bone']][:3, 3] for b in team['bones'] if b['bone'].rsplit('_', 1)[0].split('_', 2)[2] == f'skirt_{k}' and b['attribute'] == 'Move'] for k in range(8)]
             legs = [doc['colliders'][i] for i in team['collider']['colliders'] if doc['colliders'][i]['bone'] == 'Bip001_leftUpperLeg']; self.assertTrue(legs)
             for c in legs:
-                a = (place[c['bone']]@[*c['offsets'][0]['localPosition'], 1])[:3]; way = place[c['bone']][:3, :3]@skeleton._quat_matrix(np.array(c['offsets'][0]['localRotation']))@(-1., 0, 0); b = a+way*(c['size'][2]-sum(c['size'][:2]))
+                a = (place[c['bone']]@[*c['offsets'][0]['localPosition'], 1])[:3]; way = place[c['bone']][:3, :3]@skeleton.as_matrix(np.array(c['offsets'][0]['localRotation']))@(-1., 0, 0); b = a+way*(c['size'][2]-sum(c['size'][:2]))
                 shape = cloth.Shape(0, a, b, c['size'][:2]); middles = [(np.array(p)+q)/2 for one, other in zip(ring, ring[1:]+ring[:1]) for p, q in zip(one, other)]
                 self.assertLess(float(shape.depth(np.array(middles)).max()), -.0099)
 

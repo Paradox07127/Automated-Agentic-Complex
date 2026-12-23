@@ -24,7 +24,7 @@ const OUTFIT_IMPORT_REASON: Record<string, string> = labelTable(
     'nothing_to_import', 'not_this_character', 'unsupported_texture_format', 'unsupported_geometry', 'geometry_invalid', 'channel_unresolved',
     'geometry_too_large', 'ambiguous_ini', 'absent_template_mesh', 'absent_template_submesh', 'index_format', 'unknown_bone', 'duplicate_bone',
     'duplicate_submesh', 'skin_matrices_layout', 'channel_size', 'texture_size', 'buffer_size', 'mod_too_large',
-    'duplicate_appearance', 'busy', 'validate_failed',
+    'busy', 'validate_failed',
     'not_imported',
   ] as const,
   (id) => i18next.t(`features:character.outfitImport.${id}`),

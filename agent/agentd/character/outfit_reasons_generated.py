@@ -26,5 +26,4 @@ IMPORT_REASONS = (
     "texture_size",
     "buffer_size",
     "mod_too_large",
-    "duplicate_appearance",
 )

@@ -697,7 +697,7 @@ class Library:
             return [entry for entry in read_json(path).get(key, []) if isinstance(entry, dict) and entry.get("removed_at") is None] \
                 if path.exists() else []
         outfits, takes = (live(self.import_index(package.id, kind), "imports") for kind in ("outfit", "motion"))
-        baked = {read_json(path)["action"] for path in (package.root / "provenance").glob("vmd-*.json")}
+        baked = {"mmd_" + path.name[len("vmd-"):-len(".json")] for path in (package.root / "provenance").glob("vmd-*.json")}
         dances = [entry for entry in live(self.root / "mmd-library" / "index.json", "entries") if entry.get("id") in baked]
         return len(outfits), len(takes) + len(dances)
 

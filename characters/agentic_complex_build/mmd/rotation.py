@@ -73,17 +73,27 @@ def as_rotvec(quat):
     return scale * quat[..., :3]
 
 
+def qmul(a, b):
+    ax, ay, az, aw = np.moveaxis(a, -1, 0)
+    bx, by, bz, bw = np.moveaxis(b, -1, 0)
+    return np.stack([aw * bx + ax * bw + ay * bz - az * by,
+                     aw * by - ax * bz + ay * bw + az * bx,
+                     aw * bz + ax * by - ay * bx + az * bw,
+                     aw * bw - ax * bx - ay * by - az * bz], -1)
+
+
+def qconj(q):
+    return q * np.array([-1.0, -1.0, -1.0, 1.0])
+
+
 def inv(quat):
     """Rotation.from_quat(quat).inv().as_quat()."""
-    return normalize(quat) * np.array([-1.0, -1.0, -1.0, 1.0])
+    return qconj(normalize(quat))
 
 
 def compose(p, q):
     """(Rotation.from_quat(p) * Rotation.from_quat(q)).as_quat()."""
-    p, q = normalize(p), normalize(q)
-    a, b = p[..., [1, 2, 0]] * q[..., [2, 0, 1]], p[..., [2, 0, 1]] * q[..., [1, 2, 0]]
-    return np.concatenate([p[..., 3:] * q[..., :3] + q[..., 3:] * p[..., :3] + (a - b),
-                           p[..., 3:] * q[..., 3:] - np.sum(p[..., :3] * q[..., :3], -1, keepdims=True)], -1)
+    return qmul(normalize(p), normalize(q))
 
 
 def slerp_quat(a, b, w):

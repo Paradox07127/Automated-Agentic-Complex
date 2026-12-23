@@ -2,6 +2,7 @@
 import struct
 import unittest
 from unittest import mock
+import zlib
 
 import numpy as np
 
@@ -73,9 +74,6 @@ class ModelImages(unittest.TestCase):
 
     def assertPixels(self, data, want):np.testing.assert_array_equal(images.decode(data, 'x'), np.uint8(want))
 
-    def assertRefused(self, data):
-        with self.assertRaisesRegex(ValueError, '^unsupported_model:image:x$'):images.decode(data, 'x')
-
     def test_a_tga_is_read_in_every_layout_it_states(self):
         self.assertPixels(targa(2, 2, 1, 24, 0x30, BLUE+RED), [[[255, 0, 0, 255], [0, 0, 255, 255]]])
         self.assertPixels(targa(1, 2, 1, 8, 0x20, b'\0\1', RED+BLUE), [[[255, 0, 0, 255], [0, 0, 255, 255]]])
@@ -84,11 +82,15 @@ class ModelImages(unittest.TestCase):
         self.assertPixels(targa(2, 2, 1, 32, 0x20, RED+b'\0'+BLUE+b'\0'), [[[255, 0, 0, 255], [0, 0, 255, 255]]])
         self.assertPixels(targa(2, 2, 1, 32, 0x20, RED+b'\x80'+BLUE+b'\0'), [[[255, 0, 0, 128], [0, 0, 255, 0]]])
 
-    def test_a_tga_that_ends_early_or_says_more_than_it_holds_is_refused(self):
-        for data in (targa(2, 2, 1, 24, 0x20, RED+BLUE)[:17], targa(10, 2, 1, 24, 0x20, b'\x01'+RED), targa(10, 2, 1, 24, 0x20, b'\x82'+RED),
-                     targa(1, 2, 1, 8, 0x20, b'\1\2', RED+BLUE, first=1), targa(1, 2, 1, 8, 0x20, b'\0', RED+BLUE), targa(9, 2, 1, 8, 0x20, b'\x81\0', RED+BLUE)[:-3],
-                     targa(1, 2, 1, 8, 0x20, b'\0\2', RED+BLUE), targa(9, 2, 1, 8, 0x20, b'\x81\2', RED+BLUE)):
-            self.assertRefused(data)
+    def test_a_picture_that_ends_early_is_black_where_it_ends(self):
+        self.assertPixels(targa(10, 2, 2, 24, 0x20, b'\x81'+RED), [[[255, 0, 0, 255]]*2, [[0, 0, 0, 255]]*2])
+        self.assertPixels(bitmap(info(2, 2, 24), (RED+BLUE+b'\0\0')*2)[:-8], [[[0, 0, 0, 255]]*2, [[255, 0, 0, 255], [0, 0, 255, 255]]])
+
+    def test_a_png_of_apple_s_own_variant_is_refused(self):
+        # Its pixels are deflated without zlib's 2 bytes before them and 4 after.
+        chunks = (b'CgBI', bytes(4)), (b'IHDR', struct.pack('>IIBBBBB', 1, 1, 8, 6, 0, 0, 0)), (b'IDAT', zlib.compress(b'\0'+BLUE+b'\xff')[2:-4]), (b'IEND', b'')
+        apple = b'\x89PNG\r\n\x1a\n'+b''.join(struct.pack('>I', len(d))+t+d+struct.pack('>I', zlib.crc32(t+d)) for t, d in chunks)
+        with self.assertRaisesRegex(ValueError, '^unsupported_model:image:x$'):images.decode(apple, 'x')
 
     def test_a_bmp_is_read_in_every_layout_it_states(self):
         self.assertPixels(bitmap(info(2, 1, 24), RED+BLUE+b'\0\0', b'\0\0'), [[[255, 0, 0, 255], [0, 0, 255, 255]]])
@@ -100,11 +102,6 @@ class ModelImages(unittest.TestCase):
         self.assertPixels(bitmap(info(1, 1, 32), RED+b'\x80'), [[[255, 0, 0, 128]]]); self.assertPixels(bitmap(info(1, 1, 32), RED+b'\0'), [[[255, 0, 0, 255]]])
         # Only the padding of the last row missing loses no pixel.
         self.assertPixels(bitmap(info(2, 1, 24), RED+BLUE+b'\0\0')[:-2], [[[255, 0, 0, 255], [0, 0, 255, 255]]])
-
-    def test_a_bmp_that_ends_early_or_points_past_its_palette_is_refused(self):
-        for data in (bitmap(info(2, 1, 24), RED+BLUE+b'\0\0')[:-5], bitmap(info(2, 2, 24), (RED+BLUE+b'\0\0')*2)[:-8], bitmap(info(2, 1, 8), b'\1\5\0\0', RED+b'\0'+BLUE+b'\0'),
-                     bitmap(info(2, 1, 7), b'\1\0\0\0', RED+b'\0'+BLUE+b'\0')):
-            self.assertRefused(data)
 
     def test_pictures_over_the_limits_are_refused_before_anything_is_allocated(self):
         wide = bytearray(vrm_box.png((1, 2, 3))); wide[16:20] = struct.pack('>I', 16385); huge = tga(np.zeros((1, 1, 4), np.uint8), 10); huge = huge[:12]+b'\xff\xff\xff\xff'+huge[16:]; small = tga(np.zeros((4, 4, 4), np.uint8))

@@ -3982,7 +3982,6 @@ export interface Resources {
         "texture_size": "模组贴图文件大小异常，文件可能已损坏；请重新下载或更换模组",
         "buffer_size": "模组模型缓冲区文件大小异常，文件可能已损坏；请重新下载或更换模组",
         "mod_too_large": "模组文件体积超出导入上限；请更换体积较小的模组",
-        "duplicate_appearance": "该模组已导入，外观列表中已存在此项目",
         "busy": "另一项外观导入尚未完成，请稍后再试",
         "validate_failed": "导入结果没有通过角色检查，未对角色做出更改；请更换模组或等待后续版本支持",
         "not_imported": "该外观并非用户导入项"
@@ -5116,6 +5115,7 @@ export interface Resources {
       "quoted": "「{{title}}」",
       "imported": "已导入{{titles}}",
       "importedHints_other": "已导入{{titles}}，有 {{count}} 条提示",
+      "faceTooLarge": "。{{titles}}的表情数据太大，没有导入表情",
       "partial": "已导入{{titles}}，「{{stuck}}」未完成：{{reason}}",
       "importFailed": "导入未完成：{{reason}}",
       "parseFailed": "未能解析此 MMD 工程：{{reason}}",

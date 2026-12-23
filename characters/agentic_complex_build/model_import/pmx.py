@@ -9,7 +9,7 @@ import unicodedata
 
 import numpy as np
 
-from ..motion_import.gltf import _quat_matrix
+from ..mmd.rotation import as_matrix
 from . import images
 from .model import REQUIRED, Bone, Collider, Constraint, Expression, Info, Material, Mesh, Model, Spring, bad_model, check
 from .parts import linear
@@ -321,7 +321,7 @@ def posed(file, moves):
             whole[b] = still if move is still[0] and turn is still[1] else (move, turn)
     out = [None]*len(bones); parent = [b.parent for b in bones]; level = np.eye(3)
     def at(i):
-        b = bones[i]; move, turn = whole[i]; turn = level if turn is still[1] else _quat_matrix(turn)
+        b = bones[i]; move, turn = whole[i]; turn = level if turn is still[1] else as_matrix(turn)
         local = turn, b.head+move-turn@b.head
         if b.parent < 0:return local
         above = out[b.parent]; return above[0]@local[0], above[0]@local[1]+above[1]

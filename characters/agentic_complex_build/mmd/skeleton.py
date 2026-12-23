@@ -4,23 +4,11 @@ From MMD (left-handed, Y up, faces -Z): position z -> -z, quaternion (x, y, z, w
 from dataclasses import replace
 import numpy as np
 from .io import PmdBone, name_key, sample_vmd, ik_enabled
+from .rotation import as_matrix, qconj, qmul
 
 FLIP = np.array([1.0, 1.0, -1.0])
 QFLIP = np.array([-1.0, -1.0, 1.0, 1.0])
 KNEE_RANGE = (np.radians(0.5), np.pi)  # saba MMDIkSolver knee limits about +X in right-handed space
-
-
-def qmul(a, b):
-    ax, ay, az, aw = np.moveaxis(a, -1, 0)
-    bx, by, bz, bw = np.moveaxis(b, -1, 0)
-    return np.stack([aw * bx + ax * bw + ay * bz - az * by,
-                     aw * by - ax * bz + ay * bw + az * bx,
-                     aw * bz + ax * by - ay * bx + az * bw,
-                     aw * bw - ax * bx - ay * by - az * bz], -1)
-
-
-def qconj(q):
-    return q * np.array([-1.0, -1.0, -1.0, 1.0])
 
 
 def qrot(q, v):
@@ -28,13 +16,6 @@ def qrot(q, v):
     w = q[..., 3:]
     t = 2 * np.cross(u, v)
     return v + w * t + np.cross(u, t)
-
-
-def qmat(q):
-    x, y, z, w = np.moveaxis(q, -1, 0)
-    return np.stack([np.stack([1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], -1),
-                     np.stack([2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], -1),
-                     np.stack([2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)], -1)], -2)
 
 
 def qaxis(axis, angle):
@@ -187,7 +168,7 @@ class MmdSkeleton:
             lq[:, b] = qmul(qpow(lq[:, src], w), lq[:, b])
         wq, wp = self.fk(lq, lt)
         self.solve_ik(lq, lt, wq, wp, ik_enabled(vmd, frame_times))
-        return {'lq': lq, 'wq': wq, 'wp': wp, 'R': qmat(wq)}
+        return {'lq': lq, 'wq': wq, 'wp': wp, 'R': as_matrix(wq)}
 
 
 def add_semi_standard_bones(pmd):

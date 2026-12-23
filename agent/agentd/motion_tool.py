@@ -106,8 +106,8 @@ def pack_folder(package):
 
 
 def vmd_reports(package):
-    reports = map(read_json, sorted((package.root / "provenance").glob("vmd-*.json"), key=lambda p: p.name))
-    return {report["action"]: report for report in reports}
+    read = motion_import(".take").read_report
+    return {report["action"]["id"]: report for report in map(read, (package.root / "provenance").glob("vmd-*.json"))}
 
 
 def animation_rows(package): return read_json(pack_folder(package)[1] / "animation/actions.json")["actions"]
@@ -228,7 +228,8 @@ def mmd_rows(package):
 
 
 def music_changed(report, entry):
-    baked = (report["bgm"]["source"], report["bgm"]["source_start_seconds"]) if report["bgm"] else None
+    audio = report["tracks"]["audio"]
+    baked = (audio["source"], audio["offset_s"]) if audio else None
     named = (entry["bgm"]["file"], 0.0 if entry["bgm"]["offset_s"] is None else entry["bgm"]["offset_s"]) if entry["bgm"] else None
     return baked != named
 
@@ -331,19 +332,19 @@ def mmd_detail(args):
     package = next((p for p in ([current] if current else []) + library.packages()
                     if p.render_enabled and args.action in mmd_rows(p)), None)
     if package is None: fail("not_baked", args.action)
-    report = vmd_reports(package)[args.action]
+    tracks = vmd_reports(package)[args.action]["tracks"]
     pack = pack_folder(package)[1]
-    face = read_json(pack / report["face"]["file"]) if report.get("face") else None
-    camera = read_json(pack / report["camera"]["file"]) if report.get("camera") else None
+    face = read_json(pack / tracks["face"]["file"]) if tracks["face"] else None
+    camera = read_json(pack / tracks["camera"]["file"]) if tracks["camera"] else None
     media = pack / "animation/motion-media.json"
     track = next((t for t in read_json(media)["tracks"] if t["action"] == args.action), {}) if media.exists() else {}
     bins, duration = MMD_BINS, entry["duration_s"]
     mids = [(i + .5) * duration / bins for i in range(bins)]
     return dict(ok=True, detail=dict(
         id=entry["id"], source=entry["source"]["name"] if entry["source"] else None,
-        face=dict(mapped=report["face"]["mapped"], unmapped=report["face"]["unmapped"], blink_from_dance=face["pause_auto_blink"])
+        face=dict(mapped=tracks["face"]["mapped"], unmapped=tracks["face"]["unmapped"], blink_from_dance=face["pause_auto_blink"])
         if face else None,
-        camera=dict(cuts=[round(frame / camera["frame_rate"], 3) for frame in report["camera"]["cuts"]], fov_deg=[min(camera["fov_deg"]), max(camera["fov_deg"])])
+        camera=dict(cuts=[round(frame / camera["frame_rate"], 3) for frame in tracks["camera"]["cuts"]], fov_deg=[min(camera["fov_deg"]), max(camera["fov_deg"])])
         if camera else None,
         bgm=dict(name=entry["bgm"]["name"], offset_s=entry["bgm"]["offset_s"]) if entry["bgm"] else None,
         lanes=dict(bins=bins, mouth=mouth_lane(face, mids) if face else None,
@@ -655,10 +656,8 @@ def list_motions(args):
     reports = {}
     take = motion_import(".take")
     for path in sorted((package.root / "provenance").glob("*.json"), key=lambda p: p.name):
-        report = read_json(path)
-        if report.get("schema") == take.VMD_SCHEMA:
-            reports[report["action"]] = dict(clip=report["clip"], format="vmd", has_bgm=report["bgm"] is not None, warnings=[])
-        elif report.get("schema") == take.RESULT_SCHEMA:
+        report = take.read_report(path)
+        if report.get("schema") == take.RESULT_SCHEMA:
             reports[report["action"]["id"]] = dict(clip=report["action"]["clip"], format=report["format"],
                                                    has_bgm=report["tracks"]["audio"] is not None, warnings=report["warnings"])
     created = {}

@@ -21,11 +21,11 @@ def slug(name, default):
     return text[:SLUG_MAX].strip('_') or default
 
 
-def unique(base, taken):
-    """base, else base-2, base-3 ...: the first name taken(name) refuses."""
+def unique(base, taken, join='-'):
+    """base, else base-2, base-3 ... (join before the number): the first name taken(name) refuses."""
     name, n = base, 1
     while taken(name):
-        n += 1; name = f'{base}-{n}'
+        n += 1; name = f'{base}{join}{n}'
     return name
 
 
