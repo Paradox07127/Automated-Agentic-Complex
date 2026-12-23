@@ -49,7 +49,8 @@ Set [Clicking the Operator](app:settings/behavior/avatar_click) to **Open Quick 
 | Message | What to do |
 | --- | --- |
 | No Model Set Up | Connect a model first. See [AI Chat](../talk/ai-chat.md) |
-| The background service isn't responding | Click **Restart Background Service**. What you wrote is kept |
+| Background service is coming back | Wait a few seconds: it comes back by itself, and then your line is sent |
+| Background service didn’t come back | Click **Open Diagnostics** to see why. What you wrote is kept |
 | Quick Input Shortcut Not Registered | Another app already uses this key, or its format is wrong. Pick another one in [Settings › Shortcuts](app:settings/keys/hk_quick) |
 | Secure input is on, so nothing was read | You are in a password field. Leave it, then press the key again |
 

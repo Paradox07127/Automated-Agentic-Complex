@@ -58,32 +58,28 @@ export function demoThought(demo: string | null): StreamEvent | null {
 /**
  * She stands settled at the right of one screen; the bubble and her hover buttons sit on her left, the command layer
  * and the stack cards' page under her.
- * `demo=hidden` docks every panel for that reason.
  */
-function fakeAnchor(panel: DesktopPanel, demo: string | null): DesktopAnchor {
+function fakeAnchor(panel: DesktopPanel): DesktopAnchor {
   const room = { width: 456, height: 820 };
-  if (demo === 'hidden') return { panel, state: 'docked', side: panel === 'bubble' ? 'menubar' : 'corner', docked: 'hidden', far: true, toHead: null, room };
   const side = panel === 'console' ? 'status' : panel === 'cmd' ? 'below' : 'left';
   return { panel, state: 'settled', side, docked: null, far: false, toHead: { dx: 220, dy: -36 }, room };
 }
 
 /**
  * `window.onAnchor` and `desktop.*` over demo data; `mode=` picks what the cmd page opens, and the console page opens itself.
- * `plugins=` sets its plug-ins as for settings, `demo=empty` leaves presence with no sessions
- * or pending items; `dock=closed` closes her hover buttons, open on the right by default; `demo=quiet` turns quiet on.
+ * `plugins=` sets its plug-ins as for settings; `dock=closed` closes her hover buttons, open on the right by default.
  */
 export function createFakeDesktop(
   query: () => URLSearchParams,
   runtime: () => RuntimeSnapshot,
 ): { onAnchor: AgenticComplexBridge['window']['onAnchor']; desktop: AgenticComplexBridge['desktop'] } {
-  const demo = () => query().get('demo');
   const state = (): DesktopState => {
     const r = runtime(), id = r.character.current;
     return {
       hidden: r.visibility.hidden, gpuLoad: r.avatar.gpu_load, tts: r.tts.state,
       character: CHARACTERS.find((c) => c.id === id) ?? null,
       freeRoam: false,
-      quietUntil: demo() === 'quiet' ? Date.now() + 45 * 60_000 : null,
+      quietUntil: null,
       dock: { open: query().get('dock') !== 'closed', side: 'right', compact: false },
       characters: CHARACTERS.map((c) => ({ id: c.id, name: c.name })),
       hotkeys: { hk_quick: '⌃⌥Space', hk_ptt: '右⌥', hk_look: '⌃⌥L', hk_hide: '⌃⌥H', hk_pass: '⌃⌥P', hk_wheel: '⌃⌥R' },
@@ -96,11 +92,10 @@ export function createFakeDesktop(
   // The shape of agentd's `/desktop/presence` (desktop_presence.py `snapshot`): epoch seconds, at most 3 rows per list.
   const presence = (): DesktopPresenceResponse => {
     // `demo=chip-run`: the status chip (`#/chip`) over her run, with nothing pending.
-    const running = demo() === 'chip-run';
-    const empty = demo() === 'empty' || running;
-    const sessions = empty ? [] : SESSIONS;
+    const running = query().get('demo') === 'chip-run';
+    const sessions = running ? [] : SESSIONS;
     const of = <K extends PendingItem['kind']>(kind: K) =>
-      (empty ? [] : PENDING.filter((p): p is Extract<PendingItem, { kind: K }> => p.kind === kind)).sort((a, b) => b.since - a.since);
+      (running ? [] : PENDING.filter((p): p is Extract<PendingItem, { kind: K }> => p.kind === kind)).sort((a, b) => b.since - a.since);
     const row = ({ title }: { title: string }) => ({ title });
     const questions = of('question');
     const approvals = of('approval');
@@ -117,8 +112,7 @@ export function createFakeDesktop(
     };
     return {
       sampled_at: NOW / 1000,
-      role: empty && !running ? { state: 'idle', tool: null, run_id: null, since: null, background: [], body: { activity: 'idle', mood: 'normal' } }
-        : { ...PRESENCE_ROLE, since: PRESENCE_ROLE.since / 1000, background: [], body: { activity: 'think', mood: 'normal' } },
+      role: { ...PRESENCE_ROLE, since: PRESENCE_ROLE.since / 1000, background: [], body: { activity: 'think', mood: 'normal' } },
       sessions: sessions.filter((s) => SESSIONS_WAITING.includes(s.id)).map((s) => ({ id: s.id, status: 'needs_you', own_app: false, updated_at: s.since / 1000 })),
       pending,
       ritual: null,
@@ -134,7 +128,7 @@ export function createFakeDesktop(
   return {
     onAnchor: (cb) => {
       const panel = hashPanel();
-      return panel === null ? () => {} : once(() => fakeAnchor(panel, demo()), cb);
+      return panel === null ? () => {} : once(() => fakeAnchor(panel), cb);
     },
     desktop: {
       onState: (cb) => once(state, cb),
@@ -154,11 +148,7 @@ export function createFakeDesktop(
         }
         return () => void commands.delete(cb);
       },
-      // `demo=agentdoff`: agentd is gone, so nothing is sent.
-      say: async (r) => {
-        if (!r.text.trim()) return { ok: false, reason: 'rejected' };
-        return demo() === 'agentdoff' ? { ok: false, reason: 'agentd' } : { ok: true };
-      },
+      say: async (r) => (r.text.trim() ? { ok: true } : { ok: false, reason: 'rejected' }),
       dictate: async (phase) => {
         if (phase === 'start') return new Promise((resolve) => (heard = resolve));
         heard('明天下午三点开会');

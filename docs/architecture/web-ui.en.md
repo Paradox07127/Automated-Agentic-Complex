@@ -378,9 +378,9 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### `cmd`
 
-- Does: her command wheel. Native commands open and close it. Subdirectories are `cmd/ring` (`CommandRing`, `RingSlot`) and `cmd/input` (`QuickInput`, attachments, selection), plus `cmd/actions.ts`. The console is a different panel.
+- Does: her command wheel. Native commands open and close it. Subdirectories are `cmd/ring` (`RingSlot`, `QuietCustom`) and `cmd/input` (`QuickInput`, attachments, selection), plus `cmd/actions.ts`. The console is a different panel.
 - Entry: `stack.html#/cmd`, `CmdRoot.tsx`.
-- Data: agentd `/character/runtime`, `POST /plugins/:id/actions/:action` (`cmd/input/QuickInput.tsx`, which sends typed text through bridge `desktop.say`), `PUT /observation/quiet` and `PUT /observation/meeting` (`cmd/ring/run.ts`); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`, called in `CmdRoot.tsx` and `cmd/input/QuickInput.tsx`); bridge `desktop.onCommand`, `desktop.action`, `desktop.say`, `desktop.dictate`, `desktop.notice`, `avatar.actions`, `avatar.playAction`, `avatar.playPlaylist`, `character.getPlaylist`, `window.close`, `window.onVisibility`, `window.openMain`, `supervisor.restart`.
+- Data: agentd `/character/runtime`, `POST /plugins/:id/actions/:action` (`cmd/input/QuickInput.tsx`, which sends typed text through bridge `desktop.say`), `PUT /observation/quiet` and `PUT /observation/meeting` (`cmd/ring/run.ts`); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`, called in `CmdRoot.tsx` and `cmd/input/QuickInput.tsx`); bridge `desktop.onCommand`, `desktop.action`, `desktop.say`, `desktop.dictate`, `desktop.notice`, `avatar.actions`, `avatar.playAction`, `avatar.playPlaylist`, `character.getPlaylist`, `window.close`, `window.onVisibility`, `window.openMain`.
 - Tests: unit `command-ring`, `quick-input-plugins`, `window-attachment`; e2e `command-ring`.
 
 #### `console`

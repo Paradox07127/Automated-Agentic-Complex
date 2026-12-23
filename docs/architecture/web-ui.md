@@ -378,9 +378,9 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 
 #### `cmd`
 
-- 作用：她的命令环，由原生命令打开和关闭。子目录 `cmd/ring`（`CommandRing`、`RingSlot`）、`cmd/input`（`QuickInput`、附件、选区）和 `cmd/actions.ts`。「控制台」是另一个面板。
+- 作用：她的命令环，由原生命令打开和关闭。子目录 `cmd/ring`（`RingSlot`、`QuietCustom`）、`cmd/input`（`QuickInput`、附件、选区）和 `cmd/actions.ts`。「控制台」是另一个面板。
 - 入口：`stack.html#/cmd`，`CmdRoot.tsx`。
-- 数据：agentd `/character/runtime`、`POST /plugins/:id/actions/:action`（`cmd/input/QuickInput.tsx`；输入的话经桥 `desktop.say` 发出）、`PUT /observation/quiet`、`PUT /observation/meeting`（`cmd/ring/run.ts`）；`/desktop/presence` 由原生经桥 `desktop.onPresence` 推来（`hooks/usePresence`，`CmdRoot.tsx` 和 `cmd/input/QuickInput.tsx` 调用）；桥 `desktop.onCommand`、`desktop.action`、`desktop.say`、`desktop.dictate`、`desktop.notice`、`avatar.actions`、`avatar.playAction`、`avatar.playPlaylist`、`character.getPlaylist`、`window.close`、`window.onVisibility`、`window.openMain`、`supervisor.restart`。
+- 数据：agentd `/character/runtime`、`POST /plugins/:id/actions/:action`（`cmd/input/QuickInput.tsx`；输入的话经桥 `desktop.say` 发出）、`PUT /observation/quiet`、`PUT /observation/meeting`（`cmd/ring/run.ts`）；`/desktop/presence` 由原生经桥 `desktop.onPresence` 推来（`hooks/usePresence`，`CmdRoot.tsx` 和 `cmd/input/QuickInput.tsx` 调用）；桥 `desktop.onCommand`、`desktop.action`、`desktop.say`、`desktop.dictate`、`desktop.notice`、`avatar.actions`、`avatar.playAction`、`avatar.playPlaylist`、`character.getPlaylist`、`window.close`、`window.onVisibility`、`window.openMain`。
 - 测试：单测 `command-ring`、`quick-input-plugins`、`window-attachment`；e2e `command-ring`。
 
 #### `console`

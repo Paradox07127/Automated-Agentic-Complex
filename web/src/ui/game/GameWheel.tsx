@@ -20,7 +20,7 @@ export interface GameWheelItem {
 }
 
 /** 中心空闲时的三行 */
-export interface GameWheelCenter {
+interface GameWheelCenter {
   en: string;
   name: string;
   desc: string;

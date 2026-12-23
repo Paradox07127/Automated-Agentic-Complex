@@ -165,8 +165,8 @@ function runtimeSnapshot(
 ): RuntimeSnapshot {
   return {
     config_error: null,
-    // `demo=disconnected` or `agentdoff`: agentd is gone while the bridge still serves the last data it read.
-    agentd_connection: ['disconnected', 'agentdoff'].includes(hashQuery().get('demo') ?? '') ? 'offline' : 'connected',
+    // `demo=disconnected`: agentd is gone while the bridge still serves the last data it read.
+    agentd_connection: hashQuery().get('demo') === 'disconnected' ? 'offline' : 'connected',
     processes: { ...processes, helper: null },
     character: { current: character, shown: character, switching: false, gender: GENDERS[character] ?? null },
     visibility: { hidden },
@@ -246,7 +246,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       (users.remove(params.id ?? '') ? { status: 200, body: { removed: params.id } } : { status: 404, body: { error: 'unknown_plugin' } }) },
     { method: 'POST', path: '/plugins/:id/actions/:action', handler: ({ params }) => ({ status: 202, body: { line_id: `plugin-${params.action}`, generation: 1, trace_id: 'demo-plugin' } }) },
   ];
-  let hidden = hashQuery().get('demo') === 'hidden';
+  let hidden = false;
   const avatar: RuntimeSnapshot['avatar'] = { character: 'voice_a', appearance: 'default', scale: 1, speaking: false, gpu_load: null };
   const gpu = hashQuery().get('gpu');
   if (gpu === 'background' || gpu === 'settings') avatar.gpu_load = gpu;

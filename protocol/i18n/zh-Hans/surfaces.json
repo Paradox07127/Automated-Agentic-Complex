@@ -8,9 +8,7 @@
   },
   "agentd": {
     "unreachable": "无法连接后台服务",
-    "noResponse": "后台服务无响应",
-    "kernelNotReady": "AI 引擎未就绪",
-    "restartFailed": "重启后台服务失败：{{reason}}"
+    "kernelNotReady": "AI 引擎未就绪"
   },
   "bubble": {
     "kind": {
@@ -371,6 +369,7 @@
     },
     "noModel": "请前往「设置 › AI 引擎」登录账号或填写模型 API Key",
     "notSentKept": "当前内容尚未发送，已保留在输入框中",
+    "sendsWhenBack": "恢复后会自动发送",
     "noModelTitle": "未配置可用模型",
     "runtimeUnreadTitle": "未能检查模型状态",
     "runtimeUnread": "原因：{{reason}}。消息仍可发送；点「重试」可再检查一次",
@@ -385,8 +384,6 @@
     "attachWindow": "附上当前窗口",
     "end": "结束",
     "voiceFailed": "语音输入失败：{{reason}}",
-    "restarting": "正在重启后台服务…",
-    "restartNoAnswer": "重启 30 秒后仍连不上，原因未知",
     "sendMessage": "发送消息",
     "say": {
       "remember": "记住 {{text}}",

@@ -1,26 +1,42 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AvatarAction, type DesktopCommand, type DesktopState } from '../../../../bridge';
-import type { WheelPress } from '../../../../ui/game/GameWheel';
+import { commandKey } from '../../../../bridge/platformText';
+import { GameWheel, type WheelPress } from '../../../../ui/game/GameWheel';
 import { actionItems, danceItems, giftOff, liveLabel, placeItems, playItems, poseItems, quietHeld, quietItems, viewItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
-import { CommandRing } from './CommandRing';
 import { QuietCustom } from './QuietCustom';
 import { runCmdAction, type RunItem } from './run';
 import { WHEEL_BOX } from '../../../../../../protocol/ui-bridge/desktop.mts';
-import { pageQuery } from '../../../../ui/pageQuery';
 import styles from './RingSlot.module.css';
 
 /** The pick out, which outlives the open, and the mount, that sent it: no wheel takes another until it has answered. */
 let out: Promise<void> | null = null;
-
-/** The preview's `level=play`: the wheel opens on 玩法's level (no shell sends it). */
-const demoLevel = (): CmdLevel | null => (!window.agenticComplex && pageQuery().get('level') === 'play' ? 'play' : null);
 
 /** The number and name of the slot that opened each level, for the level's centre; 姿态's number depends on what stands before it. */
 const OPENED_BY = {
   play: ['08', 'surfaces:ring.play'], quiet: ['02', 'surfaces:ring.quiet'], view: ['03', 'surfaces:ring.view'], place: ['05', 'surfaces:ring.place'],
   actions: ['01', 'common:nav.motions'], dances: ['01', 'surfaces:ring.dances'], poses: [null, 'surfaces:ring.poses'],
 } as const satisfies Record<CmdLevel, unknown>;
+
+/** ⌘ held, Ctrl on Windows (where ⌘ is the Windows key): the key help line under the wheel shows. */
+function useCommandHeld(): boolean {
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    const { key, down } = commandKey();
+    const on = (e: KeyboardEvent) => setHeld(down(e) || e.key === key);
+    const off = (e: KeyboardEvent) => setHeld(e.key === key ? false : down(e));
+    const clear = () => setHeld(false);
+    window.addEventListener('keydown', on);
+    window.addEventListener('keyup', off);
+    window.addEventListener('blur', clear);
+    return () => {
+      window.removeEventListener('keydown', on);
+      window.removeEventListener('keyup', off);
+      window.removeEventListener('blur', clear);
+    };
+  }, []);
+  return held;
+}
 
 /** Her wheel, centred where she was right-clicked. A `deeper` item opens its level in place, 自定义时长 its card in the wheel's
  *  place; any other closes the panel, and its receipt goes to her bubble. `command`: the last one native sent; the opening one
@@ -33,6 +49,7 @@ export function RingSlot({ state, command, close }: { state: DesktopState | null
   const [level, setLevel] = useState<CmdLevel | null>(null);
   const [custom, setCustom] = useState(false);
   const [busy, setBusy] = useState(out !== null);
+  const keys = useCommandHeld();
   // Every open starts from the first level with nothing selected. `opening` counts the opens and the unmount: a pick's answer
   // closes only the open that sent it.
   const [round, setRound] = useState(0);
@@ -42,7 +59,7 @@ export function RingSlot({ state, command, close }: { state: DesktopState | null
     if (command?.kind !== 'open' || command.mode !== 'ring') return;
     setAt(command.at);
     setPress(undefined);
-    setLevel(demoLevel());
+    setLevel(null);
     setCustom(false);
     opening.current += 1;
     setRound((r) => r + 1);
@@ -128,18 +145,19 @@ export function RingSlot({ state, command, close }: { state: DesktopState | null
     return { items: levels[level], center: { en: en ?? `0${motions.length}`, name: t(name), desc: '' } };
   }, [level, state, setlist, actions, sharing, t]);
   return (
-    <div data-slot="ring" className={styles.box} style={{ width: WHEEL_BOX, height: WHEEL_BOX }}>
+    <div data-theme="dark" data-keys={keys || undefined} data-region={custom ? undefined : ''} className={styles.box} style={{ width: WHEEL_BOX, height: WHEEL_BOX }}>
       {custom ? (
         <QuietCustom busy={busy} onStart={(minutes) => go({ id: 'quietFor', label: t('ring.custom'), minutes })} onBack={toWheel} />
       ) : (
-        <CommandRing
+        <GameWheel
           key={round}
           items={items}
           center={center}
-          level={level ?? undefined}
-          at={at}
+          origin={at}
           press={press}
-          onRun={run}
+          label={t('ring.label')}
+          level={level ?? undefined}
+          onRun={(_, i) => run(items[i]!)}
           onBack={level === null ? undefined : () => setLevel(level === 'poses' || level === 'dances' ? 'actions' : null)}
           onClose={close}
         />
