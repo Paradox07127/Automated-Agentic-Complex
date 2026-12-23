@@ -19,6 +19,8 @@ export interface GameWheelItem {
   count?: number;
   /** 做不了的原因：图标变禁用红，中心写原因，点了不关轮盘 */
   off?: string;
+  /** 带 `off` 时点了仍执行（去打开让它能用的开关），不只显示原因 */
+  offRuns?: boolean;
   /** 开着的开关：名字下一道黄线 */
   on?: boolean;
   /** 原地换成下一层的格：按住拖时在上面停 300 ms 也换 */
@@ -144,7 +146,7 @@ export function GameWheel({ items, center, origin, bounds, press, label, level, 
   const run = (i: number) => {
     const it = live.current.items[i];
     if (!it) return;
-    if (it.off) setSel(i);
+    if (it.off && !it.offRuns) setSel(i);
     else live.current.onRun(it.id, i);
   };
   const runRef = useRef(run);

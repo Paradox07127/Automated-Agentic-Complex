@@ -266,6 +266,22 @@ describe('the wheel', () => {
       await flush(async () => started());
     }
   });
+
+  it('动作生成 and 视频动捕 greyed with their plug-in off open its switch on 功能 when picked', async () => {
+    const { bridge, command } = await wheelOn({ ...STATE, plugins: ['light_ai', 'dance'] });
+    const openMain = vi.spyOn(bridge.window, 'openMain').mockImplementation(() => {});
+    const press = (key: string) => flush(async () => fireEvent.keyDown(screen.getByRole('menu', { name: '角色的轮盘' }), { key }));
+    await press('8');
+    expect(within(screen.getByRole('menu', { name: '角色的轮盘' })).getByRole('menuitem', { name: '2 动作生成' }).getAttribute('aria-disabled')).toBe('true');
+    await press('2');
+    await waitFor(() => expect(openMain).toHaveBeenCalledTimes(1));
+    expect(openMain.mock.calls[0]![0]).toMatch(/^\/features\?item=plugins\.motion_generation&focus=set-plugins\.motion_generation/);
+    await command({ kind: 'open', mode: 'ring', at: { x: 260, y: 260 } });
+    await press('8');
+    await press('3');
+    await waitFor(() => expect(openMain).toHaveBeenCalledTimes(2));
+    expect(openMain.mock.calls[1]![0]).toMatch(/^\/features\?item=plugins\.motion_capture&focus=set-plugins\.motion_capture/);
+  });
 });
 
 describe('wheel actions', () => {

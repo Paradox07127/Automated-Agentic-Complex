@@ -54,7 +54,7 @@ export function quietHeld(s: Pick<DesktopState, 'quietUntil' | 'meeting' | 'paus
 /** 更多功能: the 功能 page, where every plug-in is turned on and opened. */
 const moreItem = (): CmdItem => ({ id: 'goFeatures', label: i18next.t('surfaces:ring.moreFeatures'), icon: 'hand', desc: i18next.t('surfaces:ring.moreFeaturesDesc'), to: { page: 'features' } });
 
-/** 玩法's entries, in order: 动作生成 and 视频动捕 (greyed with why while their plug-in is off), then from the plug-ins that are on 打牌
+/** 玩法's entries, in order: 动作生成 and 视频动捕 (greyed with why while their plug-in is off, then opening its switch on 功能), then from the plug-ins that are on 打牌
  *  and 协作 (on the saved scope, greyed with why while it cannot start); developer mode shows 协作 with its plug-in off too, and adds 协作设置. */
 function playEntries(s: DesktopState | null, developer: boolean, now: number): CmdItem[] {
   const plugins = s?.plugins ?? [];
@@ -64,8 +64,8 @@ function playEntries(s: DesktopState | null, developer: boolean, now: number): C
     : s?.hidden ? t('surfaces:ring.shareHidden')
     : held.quiet || held.meeting || held.paused ? t('surfaces:ring.sharePaused') : null;
   return [
-    { id: 'goGenerate', label: t('surfaces:ring.goGenerate'), icon: 'bolt', desc: t('surfaces:ring.goGenerateDesc'), to: { page: 'character', pane: 'motion', view: 'generate' }, ...(!plugins.includes('motion_generation') && { off: offReason('motion_generation') }) },
-    { id: 'goMocap', label: t('surfaces:ring.goMocap'), icon: 'eye', desc: t('surfaces:ring.goMocapDesc'), to: { page: 'character', pane: 'mmd', view: 'mocap' }, ...(!plugins.includes('motion_capture') && { off: offReason('motion_capture') }) },
+    { id: 'goGenerate', label: t('surfaces:ring.goGenerate'), icon: 'bolt', desc: t('surfaces:ring.goGenerateDesc'), to: { page: 'character', pane: 'motion', view: 'generate' }, ...(!plugins.includes('motion_generation') && { off: offReason('motion_generation'), offRuns: true, to: switchRoute('motion_generation') }) },
+    { id: 'goMocap', label: t('surfaces:ring.goMocap'), icon: 'eye', desc: t('surfaces:ring.goMocapDesc'), to: { page: 'character', pane: 'mmd', view: 'mocap' }, ...(!plugins.includes('motion_capture') && { off: offReason('motion_capture'), offRuns: true, to: switchRoute('motion_capture') }) },
     ...(plugins.includes('card_game') ? [{ id: 'playCards', label: t('surfaces:ring.goPlay'), icon: 'star', desc: t('surfaces:ring.goPlayDesc') } satisfies CmdItem] : []),
     ...(developer || plugins.includes('screen_live')
       ? [{ id: 'collaborate', label: t('surfaces:ring.collaborate'), icon: 'look', desc: t('surfaces:ring.shareHint'), ...(off && { off }) } satisfies CmdItem] : []),
