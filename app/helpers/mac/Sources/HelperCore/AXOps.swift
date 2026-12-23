@@ -152,7 +152,7 @@ enum AXOps {
         return reader.answer(["pid": Int(pid), "chain": chain])
     }
 
-    /// `ax.selected_text`: the selection of the system-wide focused element when it belongs to `pid`, none when it may be
+    /// `ax.selected_text`: the selection of the system-wide focused element when it belongs to `pid`, refused when it may be
     /// in a password control.
     static func selectedText(_ params: [String: Any]) throws(Outcome) -> Outcome {
         try selectedText(params, focus: { $0.element(AX.systemWide, kAXFocusedUIElementAttribute) })
@@ -164,8 +164,10 @@ enum AXOps {
         let reader = try AXReader(asking: pid, limit: AX.text)
         guard let element = focus(reader), AX.pid(element) == pid else { return reader.answer(["text": NSNull()]) }
         let begin = Date()
-        let text = secureOrUnder(element, reader.identity(element).id, reader, since: begin) ? nil : reader.string(element, kAXSelectedTextAttribute)
-        return reader.answer(["text": JSON.optional(text)])
+        if secureOrUnder(element, reader.identity(element).id, reader, since: begin) {
+            return .success(["text": NSNull(), "refused": true])
+        }
+        return reader.answer(["text": JSON.optional(reader.string(element, kAXSelectedTextAttribute))])
     }
 
     /// How many elements, a focus and those above it, `secureOrUnder` reads before it takes the focus for one that may be
