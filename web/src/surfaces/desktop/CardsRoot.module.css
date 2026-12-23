@@ -71,6 +71,7 @@
   height: calc(40 * var(--t));
   padding: 0 calc(8 * var(--t));
   border-bottom: calc(2 * var(--t)) solid color-mix(in srgb, var(--ef-hud-ink) 60%, transparent);
+  background: var(--plate);
   font-weight: var(--ef-fw-semibold);
   font-size: max(12px, calc(24 * var(--t)));
   white-space: nowrap;
@@ -99,10 +100,21 @@
   width: calc(30 * var(--t));
   height: 100%;
   background: var(--ef-danger-vivid);
+  color: var(--ef-hud-ink);
+}
+
+.root[data-art='missing'] .stakeCarrot {
+  display: none;
 }
 
 .warn img {
   width: calc(18 * var(--t));
+}
+
+/* The sign drawn in place of the game's keeps its size on the table, not the icon's fixed pixels. */
+.warn svg {
+  width: calc(18 * var(--t));
+  height: calc(18 * var(--t));
 }
 
 .stakeCarrot {
@@ -1224,6 +1236,12 @@
   font: var(--ef-fw-semibold) max(12px, calc(14 * var(--t))) / 1.2 var(--ef-font-num);
   letter-spacing: calc(1 * var(--t));
   white-space: nowrap;
+}
+
+/* Without the game art the points and the cap keep the dark of its plates. */
+.root[data-art='missing'] :is(.scoreBox, .cap) {
+  background-color: var(--plate);
+  border-radius: calc(6 * var(--t));
 }
 
 /* The user's cap line wraps onto two before it reaches their first card. */

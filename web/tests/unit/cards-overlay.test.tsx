@@ -116,6 +116,21 @@ describe('CardsRoot', () => {
     expect((container.firstElementChild as HTMLElement).style.getPropertyValue('--deco_card_game_hud_232')).toBe('url("http://localhost:3000/game-ui/cardtable/hud/deco_card_game_hud_232.png")');
   });
 
+  it('without the game art marks the table for its own dark plates and draws the penalty banner\'s warning sign itself; with it keeps the game\'s', async () => {
+    const warnOf = () => screen.getByText('本轮失败惩罚').parentElement?.firstElementChild;
+    const { container } = mount(game());
+    await settle();
+    expect((container.firstElementChild as HTMLElement).dataset.art).toBe('missing');
+    expect(warnOf()?.querySelector('[data-icon="warn"]')).not.toBeNull();
+    expect(warnOf()?.querySelector('img')).toBeNull();
+    cleanup();
+    const art = mount(game(), undefined, SEAT, FACES);
+    await settle();
+    expect((art.container.firstElementChild as HTMLElement).dataset.art).toBeUndefined();
+    expect(warnOf()?.querySelector('img')?.getAttribute('src')).toBe('http://localhost:3000/game-ui/cardtable/hud/deco_card_game_hud_type_2.png');
+    expect(warnOf()?.querySelector('[data-icon]')).toBeNull();
+  });
+
   it('reads the table again at each step agentd announces, such as a choice that ran out of time', async () => {
     const { paths, answer, feed } = mount(game());
     await settle();

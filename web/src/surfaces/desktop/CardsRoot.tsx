@@ -6,6 +6,7 @@ import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { bridgeFailure, failureText } from '../../domain/errorText';
 import { Btn } from '../../ui/Btn';
 import { Dialog } from '../../ui/Dialog';
+import { Icon } from '../../ui/Icon';
 import { useCountdown } from '../../ui/useCountdown';
 import { actOn, leaveGame, readTable, shopOn, startGame, type ShopAction, type WireGame, type WireTable, type Who } from './cards/api';
 import { hud, useCardArt } from './cards/gameUi';
@@ -221,7 +222,7 @@ export function CardsRoot() {
     </TableKey>
   );
   return (
-    <div ref={ref} className={styles.root} style={BACKDROP_STYLE} data-surface-root="cards" data-theme="dark" data-phase={v.phase} data-status={v.status}>
+    <div ref={ref} className={styles.root} style={BACKDROP_STYLE} data-surface-root="cards" data-theme="dark" data-phase={v.phase} data-status={v.status} data-art={missing ? 'missing' : undefined}>
       {!shopping && !final && (
         <section className={styles.hud} aria-label={t('aria.table')} style={tableStyle(seat, page)} inert={covered || undefined}>
           {!failure || !stale ? (
@@ -241,7 +242,7 @@ export function CardsRoot() {
                 {t('key.leave')}
               </TableKey>
             )}
-            <Status v={v} failure={v.pending ? null : failure} />
+            <Status v={v} failure={v.pending ? null : failure} missing={missing} />
           </div>
           {user?.gold != null && <Gold gold={user.gold} delta={user.goldDelta} />}
           {user && (
@@ -454,7 +455,7 @@ function PickTip({ tip }: { tip: SideView['tip'] }) {
 }
 
 /** The band's title: the round and, while it plays, what losing it costs; under them what happened. A failure in their place. */
-function Status({ v, failure }: { v: TableView; failure: string | null }) {
+function Status({ v, failure, missing }: { v: TableView; failure: string | null; missing: boolean }) {
   const { t } = useTranslation('play');
   if (failure)
     return (
@@ -470,7 +471,7 @@ function Status({ v, failure }: { v: TableView; failure: string | null }) {
       {(v.phase === 'turn' || v.phase === 'wait') && (
         <span className={styles.stake} data-depth="">
           <span className={styles.warn}>
-            <img src={hud('deco_card_game_hud_type_2')} alt="" draggable={false} />
+            {missing ? <Icon name="warn" size={16} /> : <img src={hud('deco_card_game_hud_type_2')} alt="" draggable={false} />}
           </span>
           <span>{t('stake')}</span>
           <img className={styles.stakeCarrot} src={hud('icon_info_04')} alt="" draggable={false} />
