@@ -61,8 +61,6 @@ export const CODE_FAILED = 'task:2c3d4e5f6a7b8c92';
 /** Fact id in agentd's 32-hex form for a fixture key (`a3` → `f31a3…`). */
 export const v31Id = (key: string) => `f31${key}`.padEnd(32, '0');
 export const F1 = v31Id('c1');
-export const F2 = v31Id('a3');
 export const F4 = v31Id('c3');
-export const F6 = v31Id('p1');
 
 export const CHARACTER = 'si';

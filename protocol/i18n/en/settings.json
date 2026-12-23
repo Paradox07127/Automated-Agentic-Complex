@@ -321,7 +321,6 @@
   "kernelActions": {
     "copied": "Copied: {{cmd}}",
     "ran": "Running in Terminal: {{cmd}} │ After signing in, click “Check Again”",
-    "pasteToRun": "Copied “{{cmd}}” │ A terminal can’t be opened here; paste it into a terminal, run it, then click “Check Again”",
     "switchTo": "Use {{name}}",
     "switched": "Now using {{name}}",
     "recheckFailed": "Check failed: the background service isn’t responding",
@@ -489,7 +488,6 @@
     "revoke": "Revoke",
     "revoked": "Access revoked",
     "revokeFailed": "Couldn’t revoke access",
-    "noPicker": "This platform has no native folder picker",
     "add": "Add Folder",
     "desc": "A folder you add stays allowed until you revoke it; files you drop on the Operator expire after 24 hours",
     "folder": "Folder",

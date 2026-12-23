@@ -1,5 +1,4 @@
 import { memo, useEffect, useState } from 'react';
-import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
 import { fpsReadout } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
@@ -47,10 +46,8 @@ export function BottomBar({ left, right }: { left: BarAction; right: BarAction |
 }
 
 export function LiveCharMeta({ outfit }: { outfit: string | null }) {
-  const canAvatar = getBridge().capabilities.avatar;
   const dev = useDevMode();
-  const fps = useRenderStats(canAvatar && dev).at(-1)?.fps;
-  if (!canAvatar) return null;
+  const fps = useRenderStats(dev).at(-1)?.fps;
   return <CharMeta outfit={outfit} fps={dev ? fpsReadout(fps) : undefined} />;
 }
 

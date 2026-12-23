@@ -7,7 +7,7 @@ export type ChainEdit =
   | { op: 'insert'; chain: string; index: number; clip: string };
 
 /** Puts every chain back as the pack ships it, keeping the imports; the only edit of its proposal. */
-export interface ChainRestore {
+interface ChainRestore {
   op: 'restore';
 }
 

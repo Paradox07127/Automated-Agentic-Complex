@@ -23,7 +23,7 @@ interface BriefItems {
 }
 
 /** `at`：unix 秒。kind：self 她主动且你回了，miss 她主动你没回，reply 她回你。 */
-export interface BriefLine {
+interface BriefLine {
   at: number;
   kind: 'self' | 'reply' | 'miss';
   text: string;

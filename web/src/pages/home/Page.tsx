@@ -227,7 +227,7 @@ export function HomePage() {
   };
   const character = routeOf('character');
   const worn = useLook().id;
-  const roster = useRoster(getBridge().capabilities.avatar);
+  const roster = useRoster();
   const who = roster.data?.find((c) => c.active);
   const outfit = who?.appearances.find((a) => a.id === worn)?.name ?? null;
   const settings = routeOf('settings');

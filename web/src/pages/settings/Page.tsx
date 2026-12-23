@@ -36,7 +36,6 @@ import { SeeGroup } from './groups/See';
 import { useSettingsModel } from './model';
 import type { Native } from './native';
 import { permUsers, usePerms } from './perms';
-import { demoInit } from './demoInit';
 import { DEFAULT_GROUP, entryTarget, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, pluginsSavedOn, rowOf, searchSettings, type RegEntry, type RowGroup } from './registry';
 import type { GroupId } from '../../domain/pageTabs';
 import { SearchResults } from './SearchResults';
@@ -119,15 +118,12 @@ const carry = (prev: Record<string, unknown>, next: Record<string, string>): Rec
   ...next, ...Object.fromEntries(['theme', 'still'].filter((k) => prev[k] !== undefined).map((k) => [k, prev[k]])),
 });
 
-export function SettingsPage() {
-  const { demo } = useDemo();
-  return <SettingsBody key={demo ?? 'none'} />;
-}
+export const SettingsPage = () => <SettingsBody />;
 
 /** 设置, or with `features` the 功能 page; `board` replaces the scrolling list. */
 export function SettingsBody({ features = false, board }: { features?: boolean; board?: ReactNode }) {
   const { t } = useTranslation(['settings', 'common', 'settingsGroups']);
-  const { state, demo, still } = useDemo();
+  const { state, still } = useDemo();
   const { group, item, away, q: urlQ } = useSearchParams(features);
   const navigate = useNavigate();
   const bridge = getBridge();
@@ -146,7 +142,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     },
     [qc],
   );
-  const model = useSettingsModel(useMemo(() => (import.meta.env.MODE === 'app' ? {} : demoInit(demo)), [demo]), {
+  const model = useSettingsModel({
     native: nativeQ.data ?? null,
     runtime: data.runtime.data ?? null,
     models: data.models.data ?? null,
@@ -210,14 +206,6 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     if (main.current && !item) main.current.scrollTop = 0;
   }, [group, item]);
 
-  const opened = useRef(false);
-  useEffect(() => {
-    if (demo !== 'confirm-danger' || opened.current || !data.native.data) return;
-    opened.current = true;
-    const id = item ?? 'wintext';
-    if (data.native.data.rows[id]?.destructive) model.set(id, false);
-  }, [demo, item, model, data.native.data]);
-
   const go = useCallback(
     (next: Record<string, string>) => void navigate({ to: features ? '/features' : '/settings', search: (prev: Record<string, unknown>) => carry(prev, next), replace: true }),
     [navigate, features],
@@ -278,7 +266,6 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     hl,
     foot: true,
     sel,
-    demo,
     item,
     caps: bridge.capabilities,
     native: nativeQ.data ?? null,

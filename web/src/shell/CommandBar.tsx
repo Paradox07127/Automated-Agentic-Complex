@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { gameClips } from '../design/gameClips.generated';
 import { keyText } from '../bridge/platformText';
 import { Icon, isTyping, Menu, pageKeysOff, useGameClip, type MenuItem } from '../ui';
-import { KitGlyph, RoundKey, type KitGlyphName } from '../ui/game';
+import { KitGlyph, RoundKey } from '../ui/game';
 import { usePageTop } from './headerSlot';
 import { navigate, pageTitle, type PageId } from './nav';
 import { usePlugins } from './plugins';
@@ -14,16 +14,6 @@ import styles from './CommandBar.module.css';
 
 /** The tabs a page draws itself, under `data-page-tabs`, rather than in the bar. */
 const PAGE_TABS = '[data-page-tabs] [role="tab"]:not(:disabled)';
-
-/** How a page's top is drawn, after its screen on the design board: the page's mark (// 任务) unless listed; a path bar
- *  (icon › 记忆 › level) on 记忆, 每日简报 and 信箱; on 角色, her name and the panel over her stage. */
-const LOOK: Partial<Record<string, 'path' | 'stage'>> = { memory: 'path', overview: 'path', inbox: 'path', character: 'stage' };
-
-/** The look of a page's top; on `stage` the page's own ground runs on under it. */
-export const topLook = (id: string | undefined): 'mark' | 'path' | 'stage' => LOOK[id ?? ''] ?? 'mark';
-
-/** The game's icon left of the title on the page's screen: 角色's dossier mark, 记忆's file mark, 每日简报's book and 信箱's letter on their paths. */
-const GLYPH: Partial<Record<string, KitGlyphName>> = { character: 'charinfo_icon', memory: 'narrate', overview: 'adventurebook_icon', inbox: 'ui_main_menu_mail_btn' };
 
 /** The pages the page list says a line about, and its search row. */
 type UseId = 'search' | 'home' | 'overview' | 'character' | 'dance' | 'chat' | 'memory' | 'tasks' | 'features' | 'inbox' | 'settings' | 'diag';
@@ -80,9 +70,7 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
     ...(dev.length > 0 ? [{ kind: 'sep' as const }] : []),
     ...dev.map(toItem),
   ];
-  const icon = route(activeId ?? '')?.icon;
-  const glyph = GLYPH[activeId ?? ''];
-  const look = topLook(activeId);
+  const { icon, glyph, look = 'mark' } = route(activeId ?? '') ?? {};
   const pageTop = usePageTop();
   const levels = pageTop.title ?? [title];
   // A page sits one level under 主页 unless it put a level of its own above where it is now.

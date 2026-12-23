@@ -77,11 +77,10 @@ function block(id: PluginId, on: boolean, plugins: PluginState): Blocked | undef
 export const pluginBlock = (id: PluginId, plugins: PluginState): Blocked | undefined => block(id, openable(id, plugins), plugins);
 
 /** What keeps a page from use: undefined while one of its plug-ins is usable, else a prerequisite of one that is on, else the first's switch. */
-export function routeBlock(r: Pick<PageRoute, 'plugin' | 'pluginsAny'>, plugins: PluginState): Blocked | undefined {
-  const ids = r.plugin ? [r.plugin] : (r.pluginsAny ?? []);
-  const blocks = ids.map((p) => block(p, plugins[p], plugins));
+export function routeBlock(r: Pick<PageRoute, 'pluginsAny'>, plugins: PluginState): Blocked | undefined {
+  const blocks = (r.pluginsAny ?? []).map((p) => block(p, plugins[p], plugins));
   if (blocks.length === 0 || blocks.some((b) => !b)) return undefined;
   return blocks.find((b) => b!.prerequisite) ?? blocks[0];
 }
 
-export const routeOff = (r: Pick<PageRoute, 'plugin' | 'pluginsAny'>, plugins: PluginState): string | undefined => routeBlock(r, plugins)?.reason;
+export const routeOff = (r: Pick<PageRoute, 'pluginsAny'>, plugins: PluginState): string | undefined => routeBlock(r, plugins)?.reason;

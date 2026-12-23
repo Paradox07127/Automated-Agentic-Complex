@@ -147,6 +147,7 @@
 }
 
 /* The exact call a role wants to make, as agentd previews it. */
+/* jscpd:ignore-start: CmdBlock folds its text, this one scrolls */
 .preview {
   max-height: calc(6 * var(--ef-lh-mono) + 2 * var(--ef-sp-8));
   overflow: auto;
@@ -160,3 +161,4 @@
   white-space: pre-wrap;
   word-break: break-all;
 }
+/* jscpd:ignore-end */

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { secToMs, type WireTurn } from '../../domain';
 import { keepsPage } from '../../shell/pageInUse';
 import type { Failed } from './actions';
-import { DEMO_FAILED_LINE } from './demo';
 import type { ComposerDraft, Quote } from './Composer';
 import type { QuoteFrom } from './TextMessage';
 import type { LiveReply } from './useChatFeed';
@@ -10,7 +9,6 @@ import type { LiveReply } from './useChatFeed';
 /** Lines that failed to send, by topic (`newTopic` for none yet), for the life of the page; an entry goes only when its resend went or the user dropped it. */
 const failures = new Map<string, Failed[]>();
 keepsPage(() => failures.size > 0);
-const DEMO_FAILED = 'demo-sendfail';
 const put = (k: string, list: Failed[]) => (list.length > 0 ? failures.set(k, list) : failures.delete(k));
 
 /** A deleted topic's failed lines go with it. */
@@ -20,7 +18,7 @@ export const forgetFailures = (conv: string) => failures.delete(conv);
 export const newTopic = (character: string | null) => `new:${character ?? ''}`;
 
 /** What the page keeps for its input: the failed lines, the receipt notice, the quote, and the text and files put into the input of one topic (the input reports them used). */
-export function useSendState(q: URLSearchParams, demo: string | null, conv: string | null, character: string | null, wire: WireTurn[]) {
+export function useSendState(conv: string | null, character: string | null, wire: WireTurn[]) {
   const slot = conv ?? newTopic(character);
   const [, setFailures] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
@@ -43,17 +41,6 @@ export function useSendState(q: URLSearchParams, demo: string | null, conv: stri
     for (const [k, list] of failures) put(k, list.filter((x) => x.id !== id));
     setFailures((n) => n + 1);
   };
-  const seeded = useRef(false);
-  useEffect(() => {
-    dropFailed(DEMO_FAILED);
-    seeded.current = false;
-  }, [q, demo]);
-  // The sendfail demo starts with a failed line in the topic that opens.
-  useEffect(() => {
-    if (demo !== 'sendfail' || conv == null || seeded.current) return;
-    seeded.current = true;
-    setFailed({ id: DEMO_FAILED, ...DEMO_FAILED_LINE, conv, character });
-  }, [q, demo, conv]);
   // The newest failure of the topic on screen; the next one shows once it is resent or dropped.
   const failed = failures.get(slot)?.at(-1) ?? null;
   // The notice, the quote and what was put into the input belong to the conversation they were made in; from her `newTopic` to a topic of the same character is her first line opening one.

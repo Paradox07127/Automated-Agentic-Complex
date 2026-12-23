@@ -478,12 +478,12 @@ function Used({ label, used, cap, text }: { label: string; used: number; cap: nu
 
 function RunSection() {
   const { t } = useTranslation('settingsGroups');
-  const { model, caps } = useSettings();
+  const { model } = useSettings();
   const selected = String(model.value('kernel'));
   // Codex and Claude Code run only the installed CLI; the source choice is Pi's.
   const local = selected === 'codex' || selected === 'claude' || (selected === 'pi' && model.value('runsrc') === 'local');
   const exeRow = local && (
-    <PathRow id="exe" desc={caps.nativeFilePicker ? t('kernel.exe.descAuto') : t('kernel.exe.descNoPicker')} value={String(model.value('exe') || t('kernel.exe.auto'))} pick={(files) => files.pickFile({ purpose: 'runtime_executable' })} none={t('kernel.exe.noFile')} />
+    <PathRow id="exe" desc={t('kernel.exe.descAuto')} value={String(model.value('exe') || t('kernel.exe.auto'))} pick={(files) => files.pickFile({ purpose: 'runtime_executable' })} none={t('kernel.exe.noFile')} />
   );
   if (selected === 'pi') return <KernelPi>{exeRow}</KernelPi>;
   return (

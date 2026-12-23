@@ -1231,10 +1231,6 @@ export interface Resources {
         "library": "动作库",
         "switches": "开关"
       },
-      "noAvatar": {
-        "dev": "当前运行环境未接入角色画面，动作、编排与导入功能暂不可用",
-        "user": "当前运行环境未接入角色画面，动作与导入功能暂不可用"
-      },
       "readFailed": "读取动作失败：{{error}}",
       "switches": "动作开关",
       "generate": "生成试播",
@@ -4564,7 +4560,6 @@ export interface Resources {
     "page": {
       "tabLibrary": "舞蹈库",
       "tabMocap": "视频动捕",
-      "noRenderer": "这次启动没有加载角色画面，无法在桌面播放动作；请重新安装或更新应用",
       "noOperators": "当前无可用角色",
       "loadingOperator": "正在加载角色",
       "processDown": "角色画面未运行",
@@ -5587,7 +5582,6 @@ export interface Resources {
       "providerInfo": "所有角色共用同一个语音提供方，可在「功能 › 语音」中切换。",
       "pttKeyWin": "仅此项支持单独使用右 Ctrl（或右 Alt）",
       "pttKeyMac": "仅此项支持单独使用右 ⌥",
-      "noHotkeys": "当前平台不支持全局快捷键",
       "change": "更改",
       "model": "语音底模",
       "baseOffer": "下载约 {{size}}，用时取决于网速；之后在本机合成语音，不收费，回复不会为此发往外部",
@@ -6529,7 +6523,6 @@ export interface Resources {
     "kernelActions": {
       "copied": "已复制：{{cmd}}",
       "ran": "已在终端运行：{{cmd}} │ 登录后请点击「重新检测」",
-      "pasteToRun": "已复制「{{cmd}}」 │ 当前环境无法直接拉起终端，请粘贴至终端运行后点击「重新检测」",
       "switchTo": "改用 {{name}}",
       "switched": "已改用 {{name}}",
       "recheckFailed": "重新检测失败：后台服务无响应",
@@ -6693,7 +6686,6 @@ export interface Resources {
       "revoke": "撤销授权",
       "revoked": "已撤销授权",
       "revokeFailed": "未能撤销授权",
-      "noPicker": "当前平台不支持原生文件夹选择器",
       "add": "添加文件夹",
       "desc": "添加的文件夹在撤销前一直有效；拖给{{ta}}的文件 24 小时后到期",
       "folder": "目录",
@@ -7483,7 +7475,6 @@ export interface Resources {
       "pendingSave": "请先保存上方更改",
       "pendingTest": "请先保存上方更改后再测试",
       "agentdOff": "后台服务未运行",
-      "noFilePicker": "当前平台不支持原生文件选择器",
       "choose": "选择",
       "recheck": "重新检测",
       "goConfigure": "前往配置",
@@ -7622,7 +7613,6 @@ export interface Resources {
         "notConfirmed": "尚未确认",
         "usedFor": "用于 {{features}}",
         "request": "请求授权",
-        "noJump": "当前平台不支持直接跳转，请手动打开系统隐私与安全设置",
         "openSettings": "打开系统设置"
       }
     },
@@ -7911,7 +7901,6 @@ export interface Resources {
       "installed": "已安装",
       "notInstalled": "未安装",
       "ranInTerminal": "已在终端运行：{{step}}",
-      "copied": "已复制命令，请粘贴至终端运行",
       "cantRun": "当前环境无法直接打开终端或写入剪贴板",
       "uninstallTitle": "卸载 Claude Code 审批接入？",
       "uninstallNote": "只移除 Agentic Complex 的审批接入；会话记录保留。",
@@ -7959,7 +7948,6 @@ export interface Resources {
       "capBad": "未保存：上限要大于 0。请填一个大于 0 的数，或清空表示不设上限",
       "exe": {
         "descAuto": "留空时由后台服务自动检测",
-        "descNoPicker": "当前平台不支持原生文件选择器，请在配置文件中手动填写",
         "auto": "自动检测",
         "noFile": "未选择文件，可执行文件路径保持不变"
       }
@@ -8135,12 +8123,10 @@ export interface Resources {
       "backHome": "返回主页",
       "globalSection": "全局快捷键",
       "globalInfo": "在任意应用中均可全局触发，无需切回主窗口。轮盘、菜单及悬浮提示中的快捷键均与此处保持一致。",
-      "noHotkeys": "当前平台不支持全局快捷键，仅在主窗口内有效",
       "clashWindows": "和系统「切换输入法」冲突",
       "clashMac": "和 macOS「切换输入法」冲突",
       "useFix": "改用 {{combo}}",
       "recording": "正在录制快捷键",
-      "noHotkeysShort": "当前平台不支持全局快捷键",
       "readOnly": "设置当前不可写",
       "change": "更改",
       "mainSection": "主窗口内",

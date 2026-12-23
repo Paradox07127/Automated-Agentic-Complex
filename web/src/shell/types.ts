@@ -1,27 +1,15 @@
 import type { RouteComponent } from '@tanstack/react-router';
-import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
+import { PAGES, type Page, type RouteId } from '../../../protocol/ui-bridge/pages.mts';
+import type { gameClips } from '../design/gameClips.generated';
+import type { KitGlyphName } from '../ui/game';
 import type { IconName } from '../ui/Icon';
-import type { RouteId } from './nav';
 
 /** What every `src/pages/<id>/route.ts` exports as `route`. */
-export interface PageRoute {
+export interface PageRoute extends Page<IconName, KitGlyphName, keyof typeof gameClips> {
   /** Equals the directory name; the page's route is `/<id>`. */
   id: RouteId;
-  /** Drawn before the title in the page menu, ⌘K and 主页's keys. */
-  icon?: IconName;
-  /** English name; ⌘K search matches it, nothing on screen shows it. */
-  en: string;
-  /** Sidebar position, ascending. */
-  order: number;
-  hotkey?: string;
-  /** false: reachable by URL only, kept out of the sidebar and ⌘K (the native onboarding window). */
-  nav?: false;
-  /** Offered in the sidebar, ⌘K and the hotkeys only in 开发者模式; without it the page decides what its URL shows (诊断 goes to 主页). */
-  devOnly?: true;
-  /** The plug-in it belongs to: while that plug-in is off the menus and ⌘K mark it 已关闭, and the page opens greyed under its switch. */
-  plugin?: PluginId;
-  /** Alternative plug-in gating: when set, menus and ⌘K mark the page 已关闭 unless at least one listed plug-in runs. */
-  pluginsAny?: readonly PluginId[];
-  /** Lazy for the pages (`lazyRouteComponent`), so each page's code loads on first visit. */
+  /** Lazy (`lazyRouteComponent`), so each page's code loads on first visit. */
   component: RouteComponent;
 }
+
+export const pageRoute = (id: RouteId, component: RouteComponent): PageRoute => ({ id, ...PAGES[id], component });

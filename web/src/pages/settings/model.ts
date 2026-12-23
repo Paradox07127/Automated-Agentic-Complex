@@ -7,7 +7,7 @@ import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { writeSettings } from '../../data/settings';
 import type { Severity } from '../../domain';
 import type { WireRuntimePublic } from '../../domain/wire';
-import type { WireCapabilities } from '../diag/wire';
+import type { CapabilitiesResponse } from '../../bridge/agentd-routes.generated';
 import i18next from '../../i18n';
 import { failure, saveModels, saveRuntime } from './api';
 import { modelsBody, modelVals, runtimeBody, runtimeVals, targetOf, type Handles, type Target, type Vals } from './fields';
@@ -32,10 +32,6 @@ export interface ToastSpec {
   message: string;
   severity?: Severity;
   action?: { label: string; onClick: () => void };
-}
-
-export interface ModelInit {
-  confirm?: ConfirmSpec;
 }
 
 /** What the model writes against: the native schema and the last agentd reads; `merge` folds a write's reply into the read. */
@@ -72,7 +68,7 @@ const VOICE_PLUGIN = 'plugins.voice';
 let restartingRows: Readonly<Record<string, number>> = {};
 const NONE: typeof restartingRows = {};
 
-export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
+export function useSettingsModel(src: Sources) {
   const bridge = getBridge();
   const qc = useQueryClient();
   const [vals, setVals] = useState<Vals>(() => ({
@@ -83,7 +79,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   const [pending, setPending] = useState(restartingRows);
   const rt = useRuntimeSnapshot();
   const [ok, setOk] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState<ConfirmSpec | null>(init.confirm ?? null);
+  const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
   const [toast, setToast] = useState<ToastSpec | null>(null);
   const s = useRef(src);
   s.current = src;
@@ -238,7 +234,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
       }
       // agentd lists the GPUs at the first such ask, and says so first where her voice would be slow.
       if (all[VOICE_PLUGIN] === true && at[VOICE_PLUGIN] !== true) {
-        return bridge.agentd.request<WireCapabilities>('GET', '/capabilities?voice_speed=1').then(
+        return bridge.agentd.request<CapabilitiesResponse>('GET', '/capabilities?voice_speed=1').then(
           (r) => r.status === 200 && r.body?.voice_slow === true,
           () => false,
         ).then((slow) => {

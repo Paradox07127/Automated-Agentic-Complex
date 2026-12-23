@@ -21,14 +21,14 @@ export type MmdListResult = { ok: true; entries: MmdEntry[] } | { ok: false; rea
 
 
 /** `token` names the one scan the shell keeps until it is imported, dropped or scanned again. */
-export type MmdScanResult = { ok: true; token: string; scan: MmdScan } | { ok: false; reason: string; detail?: string };
+type MmdScanResult = { ok: true; token: string; scan: MmdScan } | { ok: false; reason: string; detail?: string };
 
 
 /** The dances imported, in plan order; a failure stops the rest and lists those done before it. `scan_gone`: the scan was dropped. */
-export type MmdImportScanResult = { ok: true; actions: ImportedMotion[] } | { ok: false; reason: string; detail?: string; actions: ImportedMotion[] };
+type MmdImportScanResult = { ok: true; actions: ImportedMotion[] } | { ok: false; reason: string; detail?: string; actions: ImportedMotion[] };
 
 /** The pending scan with the picked music in its `audio`, `audio` the index of it there. `scan_gone`: the scan was dropped. */
-export type MmdPickAudioResult = { ok: true; scan: MmdScan; audio: number } | { ok: false; reason: string; detail?: string };
+type MmdPickAudioResult = { ok: true; scan: MmdScan; audio: number } | { ok: false; reason: string; detail?: string };
 
 /** What one dance holds, for the MMD page's timeline and detail. */
 export interface MmdDetail {
@@ -46,10 +46,10 @@ export interface MmdDetail {
 }
 
 /** `not_baked`: no character has the dance yet; `unknown_action`: no such dance. */
-export type MmdDetailResult = { ok: true; detail: MmdDetail } | { ok: false; reason: string; detail?: string };
+type MmdDetailResult = { ok: true; detail: MmdDetail } | { ok: false; reason: string; detail?: string };
 
 /** The same id with other music: the current character's bake gets it now, the others on their next sync. */
-export type MmdMediaResult = { ok: true; action: ImportedMotion } | { ok: false; reason: string; detail?: string };
+type MmdMediaResult = { ok: true; action: ImportedMotion } | { ok: false; reason: string; detail?: string };
 
 
 

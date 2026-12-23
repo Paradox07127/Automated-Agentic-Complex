@@ -42,7 +42,7 @@ export interface TasksBase {
 export type LoadFail = 'not_found' | 'disconnected' | 'other';
 
 /** Why a read failed: code `offline` = disconnected; 404 = endpoint missing; else other (bridge refusals included). */
-export function classify(res: { status: number; code?: string | null }): LoadFail | null {
+function classify(res: { status: number; code?: string | null }): LoadFail | null {
   if (res.status === 200) return null;
   if (res.code === 'offline') return 'disconnected';
   return res.status === 404 ? 'not_found' : 'other';

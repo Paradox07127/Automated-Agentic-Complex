@@ -15,13 +15,8 @@ import { useSettings } from '../settings/ctx';
 import { usePluginFlip } from '../settings/flip';
 import { permMissingText } from '../settings/perms';
 import { costText, nameOf, outboundOf } from './entries';
+import type { PluginsInstallResponse } from '../../bridge/agentd-routes.generated';
 import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
-
-interface Staged {
-  token: string;
-  /** `replaces`: the installed one of its id, and what this package needs or sends that it did not. */
-  preview: UserPlugin & { replaces: { version: string | null; added: Record<'requires' | 'outbound' | 'permissions', readonly string[]> } | null };
-}
 
 /** agentd checks the picked package (POST /plugins/install); nothing is installed until 安装 confirms it (POST /plugins/install/:token). */
 export function PluginImport({ on, onInstalled }: { on: (id: string) => boolean; onInstalled: (id: string) => void }) {
@@ -30,7 +25,7 @@ export function PluginImport({ on, onInstalled }: { on: (id: string) => boolean;
   const qc = useQueryClient();
   const flip = usePluginFlip();
   const bridge = getBridge();
-  const [staged, setStaged] = useState<Staged | null>(null);
+  const [staged, setStaged] = useState<PluginsInstallResponse | null>(null);
   const [checking, setChecking] = useState(false);
   const [installing, setInstalling] = useState(false);
 
@@ -39,7 +34,7 @@ export function PluginImport({ on, onInstalled }: { on: (id: string) => boolean;
       const handle = await pick();
       if (!handle) return;
       setChecking(true);
-      setStaged(await post<Staged>('/plugins/install', { path: handle }));
+      setStaged(await post<PluginsInstallResponse>('/plugins/install', { path: handle }));
     } catch (e) {
       toast(importFailed(e), { severity: 'danger' });
     } finally {

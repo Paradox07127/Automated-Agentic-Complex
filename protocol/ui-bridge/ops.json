@@ -445,10 +445,7 @@
   ],
   "capabilities": {
     "main": {
-      "hotkeys": true,
       "revealInFinder": true,
-      "systemSettings": true,
-      "runInTerminal": true,
       "nativeFilePicker": true,
       "filesOrFolderPicker": true,
       "avatar": true,
@@ -460,10 +457,7 @@
       "helperSelectedText": "host:helper"
     },
     "stack": {
-      "hotkeys": true,
       "revealInFinder": true,
-      "systemSettings": false,
-      "runInTerminal": false,
       "nativeFilePicker": false,
       "filesOrFolderPicker": false,
       "avatar": "host:avatar",
@@ -475,10 +469,7 @@
       "helperSelectedText": "host:helper"
     },
     "onboarding": {
-      "hotkeys": true,
       "revealInFinder": false,
-      "systemSettings": true,
-      "runInTerminal": true,
       "nativeFilePicker": false,
       "filesOrFolderPicker": false,
       "avatar": false,

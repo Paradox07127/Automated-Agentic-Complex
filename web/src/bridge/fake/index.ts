@@ -54,8 +54,6 @@ import { MOTION_PROMPT_MAX } from '../../../../protocol/ui-bridge/motion.mts';
 import { HTML_LANG, isUiLanguage, systemLanguage } from '../../../../protocol/i18n/language.mts';
 
 pinClock(NOW);
-// Page demo fillers: each file in ./demos sets up its page's demo data when the fake bridge loads.
-import.meta.glob('./demos/*.ts', { eager: true });
 
 const BRIDGE_OPS: readonly string[] = [...ops.ops, ...onboardingOps.ops];
 const SURFACE_OPS: Readonly<Record<Surface, readonly string[]>> = ops.surfaces;
@@ -256,7 +254,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const avatar: RuntimeSnapshot['avatar'] = { character: 'voice_a', appearance: 'default', scale: 1, speaking: false, gpu_load: null };
   const gpu = hashQuery().get('gpu');
   if (gpu === 'background' || gpu === 'settings') avatar.gpu_load = gpu;
-  const computerUse: ComputerUseState = { granted: ['observation'], active: false };
+  // `demo=computer-use`: a session acting with two scopes.
+  const computerUse: ComputerUseState = hashQuery().get('demo') === 'computer-use' ? { granted: ['observation', 'control'], active: true } : { granted: ['observation'], active: false };
   const running = { state: 'running' as const, backoff: null, reason: null, code: null, detail: null };
   // `agentd=failed`: the shell could not bring agentd back.
   const agentd = hashQuery().get('agentd') === 'failed' ? { ...running, state: 'failed' as const, pid: null, code: 'crash_loop' } : { ...running, pid: 4242 };

@@ -6,7 +6,6 @@ import { writeSettings } from '../../data/settings';
 import { saveRefused } from '../../domain/errorText';
 import type { WireRuntimePublic, WireRuntimeSettings } from '../../domain';
 import { runtimeErrorOr } from '../../domain/runtimeError';
-import { useDemo } from '../../shell/demo';
 import { pluginKey } from '../../shell/plugins';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
@@ -67,7 +66,6 @@ const AUTO_TEST_MS = 800;
 export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   const bridge = getBridge();
   const client = useQueryClient();
-  const { demo } = useDemo();
   const [native, setNative] = useState<Native | null>(null);
   const [models, setModels] = useState<WireModelSettings | null>(null);
   const [accountError, setAccountError] = useState(false);
@@ -131,7 +129,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
     if (target === 'models') loadModels();
   }, [loadModels]);
   const view = useMemo(() => diagView(diag), [diag]);
-  const model = useSettingsModel({}, { native, models, runtime, merge, reload: reloadTarget, agentdStartedAt: view.agentdStartedAt });
+  const model = useSettingsModel({ native, models, runtime, merge, reload: reloadTarget, agentdStartedAt: view.agentdStartedAt });
 
   const { setVals, notify, save } = model;
 
@@ -399,7 +397,6 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
       ro: false,
       agentdOff,
       hl: null,
-      demo,
       item: null,
       caps: bridge.capabilities,
       native,
@@ -417,7 +414,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
       // No row the guide reuses leaves for another page.
       goPage: () => {},
     }),
-    [guideModel, agentdOff, demo, bridge, native, runtime, models, view, reload, perms, recheckPerms, goRow],
+    [guideModel, agentdOff, bridge, native, runtime, models, view, reload, perms, recheckPerms, goRow],
   );
 
   const catalogId = models?.backends.pi_catalog?.pi_provider;

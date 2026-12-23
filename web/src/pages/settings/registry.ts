@@ -347,8 +347,6 @@ const CARD_OWNER: ReadonlyMap<string, PluginId> = (() => {
 /** Rows their group draws only under a condition the other gates do not cover; search lists them only while it holds. */
 const DRAWN_WHEN: Readonly<Record<string, (value: (id: string) => unknown) => boolean>> = {
   desktopShortcut: () => getBridge().capabilities.desktopShortcut,
-  'look-scale': () => getBridge().capabilities.avatar,
-  'render-load': () => getBridge().capabilities.avatar,
   acpAgent: (value) => value('kernel') === 'acp',
   apiBase: (value) => !['chatgpt', 'deepseek', 'xai', 'pi_catalog', 'compatible'].includes(String(value('svc') ?? 'chatgpt')),
 };

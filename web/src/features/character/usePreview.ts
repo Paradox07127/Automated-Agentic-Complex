@@ -109,7 +109,7 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
 
   useEffect(() => {
     const bridge = getBridge();
-    if (!stage || !window.agenticComplex || bridge.surface !== 'main' || !bridge.capabilities.avatar) return;
+    if (!stage || !window.agenticComplex || bridge.surface !== 'main') return;
     const preview = bridge.avatar.preview;
     const unsubscribe = preview.onProgress((p) => setReport((r) => ({ fraction: p?.fraction ?? null, seen: r.seen || p !== null })));
     let frame = 0;

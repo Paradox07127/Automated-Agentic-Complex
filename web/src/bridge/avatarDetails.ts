@@ -1,7 +1,7 @@
 // `avatar.details()`, `avatar.actions()`, `avatar.setActionSwitches()`, outfit layer and playlist reply types, re-exported by protocol.ts.
 
 /** The avatar host's last C3 `pipeline`. */
-export interface AvatarPipelineDetails {
+interface AvatarPipelineDetails {
   character: string;
   appearance: string;
   /** The appearance asked for when the host fell back to another; else null. */

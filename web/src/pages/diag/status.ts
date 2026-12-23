@@ -8,7 +8,7 @@ import type { Load } from '../../features/usage/load';
 import { labelTable } from '../../features/labelTable';
 import i18next from '../../i18n';
 import type { NavTarget } from '../../shell/nav';
-import type { WireCapabilities } from './wire';
+import type { CapabilitiesResponse } from '../../bridge/agentd-routes.generated';
 import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** The processes with a row: a service only under `local`, `voice` (gsv_server) and `voiceText` (its text sidecar)
@@ -178,7 +178,7 @@ const REASON_FIX: Readonly<Record<string, NavTarget>> = {
 };
 
 /** Degraded or unavailable /capabilities items; sharing the user turned off and a muted voice are not problems. */
-export function issuesOf(caps: WireCapabilities | null): DiagIssue[] {
+export function issuesOf(caps: CapabilitiesResponse | null): DiagIssue[] {
   if (!caps) return [];
   const rank = (k: string) => (CAP_ORDER.includes(k) ? CAP_ORDER.indexOf(k) : CAP_ORDER.length);
   return Object.entries(caps.items)

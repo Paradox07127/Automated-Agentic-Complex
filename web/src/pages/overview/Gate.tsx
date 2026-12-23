@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRouterState } from '@tanstack/react-router';
-import { getBridge } from '../../bridge';
 import { useRoster } from '../../data/roster';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
@@ -14,7 +13,7 @@ export function OverviewGate() {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
   const plugins = usePlugins();
   const off = routeBlock(route, plugins);
-  const name = useRoster(!!off && getBridge().capabilities.avatar).data?.find((c) => c.active)?.name;
+  const name = useRoster(!!off).data?.find((c) => c.active)?.name;
   // A jump elsewhere keeps this route on screen under the new URL until the next page loads; only its own path's query counts.
   const [path] = useState(useRouterState({ select: (s) => s.location.pathname }));
   const search = useRouterState({ select: (s) => (s.location.pathname === path ? s.location.searchStr : '') });

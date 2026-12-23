@@ -8,7 +8,8 @@ import { fromTraceTurn } from '../../domain/adapt';
 import { useRuntimePublic } from '../../data/runtime';
 import type { RenderSample, WireTraceTurn } from '../../domain';
 import { HOUR, isoWithOffset } from '../../domain/units';
-import type { WireCapabilities, WireDiagItem } from './wire';
+import type { CapabilitiesResponse } from '../../bridge/agentd-routes.generated';
+import type { WireDiagItem } from './wire';
 import { agentdUp } from '../../data/agentdUp';
 import { useAgentdConnection } from '../../data/runtimeSnapshot';
 
@@ -27,7 +28,7 @@ export function useDiagSnap(enabled: boolean) {
 export function useSideReads(enabled: boolean) {
   const bridge = getBridge();
   const connection = useAgentdConnection();
-  const caps = useQuery({ queryKey: ['diag', 'capabilities'], queryFn: () => get<WireCapabilities>('/capabilities'), enabled, ...opts });
+  const caps = useQuery({ queryKey: ['diag', 'capabilities'], queryFn: () => get<CapabilitiesResponse>('/capabilities'), enabled, ...opts });
   const avatar = useQuery({ queryKey: ['diag', 'avatar'], queryFn: () => bridge.avatar.details(), enabled: enabled && bridge.capabilities.avatar, ...opts });
   const runtime = useRuntimePublic({ enabled });
   const perms = useQuery({ queryKey: ['diag', 'permissions'], queryFn: () => bridge.permissions.status(), enabled, ...opts, refetchOnMount: 'always' });

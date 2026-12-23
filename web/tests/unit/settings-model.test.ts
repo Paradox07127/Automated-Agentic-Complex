@@ -37,7 +37,7 @@ it('saves a move back to the saved value made while the move before it is still 
   const held: Array<() => void> = [];
   const save = vi.spyOn(bridge.settings, 'save').mockImplementation(() => new Promise((done) => held.push(() => done({ restart: 'none', notApplied: [] }))));
   const native = await demoNative();
-  const { result } = renderHook(() => useSettingsModel({}, { native, runtime: null, models: null }), { wrapper });
+  const { result } = renderHook(() => useSettingsModel({ native, runtime: null, models: null }), { wrapper });
   await waitFor(() => expect(result.current.value('glassAlpha')).toBe(55));
   act(() => void result.current.set('glassAlpha', 70));
   act(() => void result.current.set('glassAlpha', 55));
@@ -51,7 +51,7 @@ it('one value saved shows on its row alone; several offer 撤销, which puts all
   const bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
   const native = await demoNative();
-  const { result } = renderHook(() => useSettingsModel({}, { native, runtime: null, models: null }), { wrapper });
+  const { result } = renderHook(() => useSettingsModel({ native, runtime: null, models: null }), { wrapper });
   await act(async () => void (await result.current.set('capHide', false)));
   expect(result.current.ok).toBe('capHide');
   expect(result.current.toast).toBeNull();
@@ -66,7 +66,7 @@ it('a change the shell refuses keeps the old value and says it was not saved', a
   window.agenticComplex = bridge;
   vi.spyOn(bridge.settings, 'save').mockResolvedValue({ restart: 'none', notApplied: [], error: 'config_unreadable' });
   const native = await demoNative();
-  const { result } = renderHook(() => useSettingsModel({}, { native, runtime: null, models: null }), { wrapper });
+  const { result } = renderHook(() => useSettingsModel({ native, runtime: null, models: null }), { wrapper });
   await waitFor(() => expect(result.current.value('glassAlpha')).toBe(55));
   await act(async () => void result.current.set('glassAlpha', 70));
   expect(result.current.value('glassAlpha')).toBe(55);

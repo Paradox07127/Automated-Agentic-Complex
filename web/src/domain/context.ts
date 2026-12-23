@@ -88,7 +88,7 @@ export type Message =
   | { kind: 'question'; question_id: string; at: number };
 
 /** One stage in a trace turn. Offsets are relative to the turn start. */
-export interface TurnStage {
+interface TurnStage {
   name: string;
   start_ms: number;
   duration_ms: number;

@@ -28,6 +28,7 @@ import { useAgentdRuntime, useDiagSnap, useDiagStream, useRenderStats, useSideRe
 import { confirmOf, useDiagActions, type RestartTarget } from './useDiagActions';
 import { reasonOf } from './reason';
 import type { WireDiagItem } from './wire';
+import bars from '../trace/Bars.module.css';
 import styles from './Diag.module.css';
 
 const ROW_ITEMS = new Set(['agentd', 'avatar', 'voice']);
@@ -49,12 +50,12 @@ const overviewReads = (samples: readonly RenderSample[]) => {
 /** `dev`: 开发者模式, with the tabs, the processes' curves, the turns and what holds her speech back. */
 export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
   const { t } = useTranslation(['diag', 'common']);
-  const { state, demo, still } = useDemo();
+  const { state, still } = useDemo();
   const qc = useQueryClient();
   const item = useParam('item');
-  const [paused, setPaused] = useState(dev && demo === 'paused');
+  const [paused, setPaused] = useState(false);
   const [highlight, setHighlight] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState<RestartTarget | null>(demo === 'confirm' ? 'all' : null);
+  const [confirm, setConfirm] = useState<RestartTarget | null>(null);
 
   const enabled = state !== 'loading';
   const base = useMemo(() => appNow(), []);
@@ -200,7 +201,6 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
       connection: side.connection,
       live,
       base,
-      full: demo === 'full',
       uptime: health?.agentd.up && health.agentd.started_at ? { agentd: formatDuration(now - health.agentd.started_at) } : {},
       agentdGone: staleAt != null,
       actions: act.actions,
@@ -231,13 +231,13 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
       <PageHeaderSlot
         {...(tabs ? { tabs } : {})}
         right={
-          <span className={styles.reads}>
+          <span className={bars.reads}>
             {!loading && (
               <Trans
                 t={t}
                 i18nKey="now.linkReads"
                 values={{ ok: linkOk, bad: linkBad }}
-                components={{ long: <span className={styles.long} data-fold="1" />, num: <b className="num" />, sl: <span className={styles.sl} />, bad: <b className="num" data-bad={linkBad > 0 || undefined} /> }}
+                components={{ long: <span className={styles.long} data-fold="1" />, num: <b className="num" />, sl: <span className={bars.sl} />, bad: <b className="num" data-bad={linkBad > 0 || undefined} /> }}
               />
             )}
             <span className={styles.lamp} role="status">

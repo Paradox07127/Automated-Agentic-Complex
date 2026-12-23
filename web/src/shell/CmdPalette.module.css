@@ -64,12 +64,14 @@
   padding: 0 var(--ef-sp-8) var(--ef-sp-6);
 }
 
+/* jscpd:ignore-start: PalList's heading with other insets */
 .group {
   padding: var(--ef-sp-8) var(--ef-sp-6) var(--ef-sp-4);
   color: var(--ef-k-grey77);
   font: var(--ef-fw-medium) var(--ef-fs-caption) / var(--ef-lh-title-1) var(--ef-font-sans);
   letter-spacing: 0.08em;
 }
+/* jscpd:ignore-end */
 
 .count {
   margin-left: var(--ef-sp-6);

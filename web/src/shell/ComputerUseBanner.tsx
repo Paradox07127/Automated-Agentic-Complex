@@ -5,14 +5,10 @@ import { bridgeFailure } from '../domain/errorText';
 import { Banner, Btn } from '../ui';
 import { toast } from './toast';
 
-/** `demo=computer-use`: a session acting with two scopes, for screenshots. */
-export const COMPUTER_USE_DEMO: ComputerUseState = { granted: ['observation', 'control'], active: true };
-
-/** 操作电脑：角色动手起到这个任务结束、或正在观察时出现在顶栏，可以当场停止；打开「屏幕识读」或「电脑操作」就是同意，不再逐个窗口授权。`demo` replaces the bridge's state. */
-export function ComputerUseBanner({ demo }: { demo?: ComputerUseState }) {
+/** 操作电脑：角色动手起到这个任务结束、或正在观察时出现在顶栏，可以当场停止；打开「屏幕识读」或「电脑操作」就是同意，不再逐个窗口授权。 */
+export function ComputerUseBanner() {
   const { t } = useTranslation(['shell', 'common']);
-  const [live, setState] = useState<ComputerUseState | null>(null);
-  const state = demo ?? live;
+  const [state, setState] = useState<ComputerUseState | null>(null);
   // Not gated on the plug-in switches: a failed read of them must not hide a session that is acting.
   useEffect(() => {
     const cu = getBridge().computerUse;

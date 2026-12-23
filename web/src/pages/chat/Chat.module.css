@@ -36,11 +36,13 @@
 
 /* The light theme's ground is Ground's light frost, laid on the shell's main so it runs on under the top; over the window's glass
    the real frost is behind the page. */
+/* jscpd:ignore-start: a selector on the shell cannot take Ground's class */
 :global(html[data-theme='light']:not([data-window-glass]) main):has(.root) {
   background:
     linear-gradient(180deg, var(--ef-k-b12), transparent 70px),
     radial-gradient(90% 80% at 62% 38%, var(--ef-k-gf-mid), var(--ef-k-gf) 55%, var(--ef-k-gf-edge));
 }
+/* jscpd:ignore-end */
 
 /* On the frost the dialog is a light grey panel under a white rim. */
 :global([data-theme='light']) .thread {

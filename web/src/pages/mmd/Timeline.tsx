@@ -1,12 +1,10 @@
 import { minSec } from '../../domain/time';
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge, type ActionProgress, type MmdDetail, type MmdEntry, type PreviewControl, type PreviewPosition } from '../../bridge';
-import { PlayKey, type TransportOp } from '../../features/character/Transport';
+import { PlayKey, useSeekBar, type TransportOp } from '../../features/character/Transport';
 import styles from './Timeline.module.css';
-
-const STEP_S = 5;
 
 /** m:ss, seconds cut down (the epsilon keeps 3 s from reading 2). */
 const clock = (s: number): string => minSec(Math.floor(Math.max(0, s) + 1e-6));
@@ -43,40 +41,10 @@ export function Timeline(p: TimelineProps) {
     if (desk) return op === 'seek' ? p.onControl(op, at) : p.onControl(op);
     p.onPreview(op === 'seek' ? { op, at } : { op });
   };
-  const [drag, setDrag] = useState<number | null>(null);
-  const held = useRef(false);
-  const track = useRef<HTMLDivElement>(null);
-  // No position yet: the playhead stays at the start.
-  const t = now ? clamp(drag ?? now.t, 0, total) : 0;
-  const f = total > 0 ? t / total : 0;
-  const at = (clientX: number) => {
-    const r = track.current!.getBoundingClientRect();
-    return r.width > 0 ? clamp((clientX - r.left) / r.width, 0, 1) * total : 0;
-  };
   const toggle = () => now && control(now.paused ? 'resume' : 'pause');
-  const down = (e: PointerEvent<HTMLDivElement>) => {
-    if (!now || e.button !== 0) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    e.currentTarget.focus();
-    held.current = true;
-    setDrag(at(e.clientX));
-  };
-  const move = (e: PointerEvent<HTMLDivElement>) => {
-    if (held.current) setDrag(at(e.clientX));
-  };
-  const up = (e: PointerEvent<HTMLDivElement>) => {
-    if (!held.current) return;
-    held.current = false;
-    setDrag(null);
-    control('seek', at(e.clientX));
-  };
-  const key = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (!now) return;
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') control('seek', clamp(now.t + (e.key === 'ArrowLeft' ? -STEP_S : STEP_S), 0, total));
-    else if (e.key === ' ') toggle();
-    else return;
-    e.preventDefault();
-  };
+  // No position yet: the playhead stays at the start.
+  const { t, bar } = useSeekBar(now && now.t, total, (at) => control('seek', at), toggle);
+  const f = total > 0 ? t / total : 0;
   const lanes = p.detail?.lanes;
   // The lanes' slices span the entry's duration; the playhead spans `total`, which the player may report longer or shorter.
   const share = total > 0 ? Math.min(1, p.entry.durationS / total) : 1;
@@ -103,7 +71,6 @@ export function Timeline(p: TimelineProps) {
           {lanes?.loudness && <Bars values={lanes.loudness} share={share} />}
         </Lane>
         <div
-          ref={track}
           className={styles.track}
           role="slider"
           tabIndex={now ? 0 : -1}
@@ -116,14 +83,7 @@ export function Timeline(p: TimelineProps) {
           title={now ? undefined : tr('timeline.notPlaying')}
           data-transport-bar=""
           data-seek={now ? '' : undefined}
-          onPointerDown={down}
-          onPointerMove={move}
-          onPointerUp={up}
-          onPointerCancel={() => {
-            held.current = false;
-            setDrag(null);
-          }}
-          onKeyDown={key}
+          {...bar}
         >
           <i className={styles.head} style={{ '--f': f } as CSSProperties} aria-hidden="true" />
         </div>

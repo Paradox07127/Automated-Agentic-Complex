@@ -1,15 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { get, seg } from '../../bridge/agentd';
-import type { TraceEvent } from '../../bridge/traceEvents';
+import type { TraceTurnResponse } from '../../bridge/agentd-routes.generated';
 import { useDeskConversations } from '../../data/conversations';
 import type { VisualStateKey, WireConversation } from '../../domain';
 import { formatClock, pad2 } from '../../../../protocol/ui-bridge/time.mts';
 import type { WireRunItem, WireTraceTurn } from '../../domain/wire';
 import i18next, { intlLocale } from '../../i18n';
-import type { ChatDemoSource } from '../chat/demoTypes';
 
 /** `/trace/turns/{id}?with_text=1` event: `text` holds the full text of the fields the store keeps (TEXT_MAX). */
-export type TextEvent = TraceEvent & { text?: Record<string, unknown> };
+export type TextEvent = TraceTurnResponse['events'][number];
 
 export function useTraceRow(id: string | null, by: 'turn_id' | 'trace_id', enabled = true) {
   return useQuery({
@@ -20,11 +19,10 @@ export function useTraceRow(id: string | null, by: 'turn_id' | 'trace_id', enabl
   });
 }
 
-export function useTurnEvents(row: WireTraceTurn | null, src: ChatDemoSource | null) {
+export function useTurnEvents(row: WireTraceTurn | null) {
   return useQuery({
-    queryKey: ['trace-turn-text', row?.trace_id ?? null, src ? 'demo' : 'live'],
-    queryFn: async (): Promise<{ events: TextEvent[]; skew_ms?: Record<string, number> }> =>
-      src ? { events: src.events[row?.trace_id ?? ''] ?? [] } : get(`/trace/turns/${seg(row?.trace_id ?? '')}?with_text=1`),
+    queryKey: ['trace-turn-text', row?.trace_id ?? null],
+    queryFn: () => get<TraceTurnResponse>(`/trace/turns/${seg(row?.trace_id ?? '')}?with_text=1`),
     enabled: row != null,
     staleTime: 3_000,
     refetchInterval: row?.result === 'open' ? 3_000 : false,

@@ -15,11 +15,10 @@
 
 The main window uses hash routes: `main.html#/<page id>?state=loading|empty|error&still=1&demo=<name>&theme=light|dark`.
 
-- `useDemo()` (`src/shell/demo.ts`) reads these four parameters; each page uses it to switch demo states.
+- `useDemo()` (`src/shell/demo.ts`) reads `state`, `still` and `theme`; only the fake bridge and the mock data read `demo`. The app build reads none of them.
 - Reduced motion: `src/design/reduceMotion.ts` sets `data-reduce-motion` on `<body>` while the system asks for it, and the shell sets it on the main window's `<html>` while the setting is on; styles and scripts read only this attribute, never `prefers-reduced-motion`.
 - `still=1`: the page layout (`src/shell/Layout.tsx`) adds the `still` class to `<html>` to freeze animation; the fake bridge's feed sends no events.
 - The theme follows the system by default: `src/shell/useSystemTheme.ts` reads `prefers-color-scheme` (the app theme in Settings changes it through Electron's `nativeTheme`), and both the main window and the desktop panels write `<html data-theme>`. `theme=light|dark` is for screenshots and debugging only and wins over the system.
-- `demo=palette` opens ⌘K Search.
 
 ## Interface rules
 
@@ -48,7 +47,7 @@ The main window uses hash routes: `main.html#/<page id>?state=loading|empty|erro
 
 ## Checks
 
-- `npm run check` checks keys, placeholders and generated types across all three languages, then runs TypeScript, then runs `scripts/check-shared-parts.mjs --strict`: it exits 1 when a page stylesheet draws a shared part itself (a key, a row, a dialog, tabs, a title, a tag, a card). Its exceptions are in `scripts/check-shared-parts.exceptions.json`.
+- `npm run check` checks keys, placeholders and generated types across all three languages, then runs TypeScript, then runs `scripts/check-shared-parts.mjs`: it exits 1 when a page stylesheet draws a shared part itself (a key, a row, a dialog, tabs, a title, a tag, a card). Its exceptions are in `scripts/check-shared-parts.exceptions.json`. Last, knip looks for unused exports and jscpd for copied code.
 - `npm run e2e:smoke` opens each page with a `route.ts` file, checks for visible, nonempty main content and reports page errors.
 - Unit tests use `isDisabled` from `tests/unit/dom.ts` to check both native `disabled` and `aria-disabled`.
 
@@ -74,7 +73,7 @@ src/
   domain/   state unions, entity types, time formats and the like
   mock/fixtures/  shared mock data
 tests/      unit/ (vitest)  e2e/ (Playwright)
-scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract.ts
+scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 ```
 
 ## Block reference
@@ -83,10 +82,10 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `scripts/`
 
-- Does: the web checks. `i18n.mjs` checks the resources of the three languages; with `--write` it writes `resources.d.ts`. `check-boundary.mjs` checks the demo boundary. `check-shared-parts.mjs` finds page stylesheets that draw shared parts themselves. `route-contract.ts` checks the routes that the web sends to agentd.
-- Entry: `check`, `check:boundary`, `check:parts`, `check:routes` and `i18n:types` in `web/package.json`. `vite.config.ts` uses `inside()` from `check-boundary.mjs` to find demo modules.
+- Does: the web checks. `i18n.mjs` checks the resources of the three languages; with `--write` it writes `resources.d.ts`. `check-shared-parts.mjs` finds page stylesheets that draw shared parts themselves. `route-contract.ts` checks the routes that the web sends to agentd.
+- Entry: `check`, `check:unused`, `check:dup`, `check:routes` and `i18n:types` in `web/package.json`.
 - Data: reads `src/**`, `protocol/i18n/`, `protocol/errors/errors.json` (`i18n.mjs` checks the `errors` namespace against it), `protocol/ui-bridge/routes.json` and `check-shared-parts.exceptions.json`.
-- Tests: unit `check-boundary`.
+- Tests: none.
 
 ### `bridge/`
 
@@ -233,7 +232,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: demo data for the browser only. Most `mock/*.ts` files export `routes: MockRoute[]`, and `index.ts` collects them with `m.routes ?? []`. The files without `routes` (such as `types.ts`, `respond.ts`, `runtime.ts`, `plugins.ts` and `onboarding.ts`) hold helpers or shared data. `mock/fixtures/` holds the fixed `NOW`, `PENDING` and `pick()`.
 - Entry: the fake bridge loads it when `window.agenticComplex` is absent. The demo boundary keeps it out of the `vite build --mode app` bundle.
 - Data: it is the data. Each route must be in `protocol/ui-bridge/routes.json`.
-- Tests: unit `wire-fixtures`, `check-boundary`; `npm run check:routes`, `npm run check:boundary`.
+- Tests: unit `wire-fixtures`; `npm run check:routes`.
 
 ### `pages/character/` (Character)
 
@@ -440,11 +439,11 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 - Does: base components (`ui/index.ts`, such as `Btn`, `Dialog`, `Field`, `Menu`, `Select`, `Table`, `Tabs`, `Toast`). `ui/game` holds game-style parts; `ui/canvas` holds the canvas, nodes, wires, minimap and zoom bar; `ui/fx` holds motion; `ui/kit` holds the game sprites. It also has the hooks `useRegion`, `useCountdown` and the fold block `Fold`.
 - Entry: library, imported from `ui/index.ts`, `ui/game/index.ts`, `ui/canvas/index.ts` and `ui/fx/index.ts`.
 - Data: calls neither agentd nor the bridge. `Fold` keeps its open state in sessionStorage `ef.fold:<page><id>`.
-- Tests: unit `ui-controls`, `ui-overlays`, `region`, `orbit-pad`, `canvas-interaction`, `game-kit`, `kit-load`, `shared-frame`, `toast-undo`, `settings-controls`; e2e `light-text`; `npm run check:parts`.
+- Tests: unit `ui-controls`, `ui-overlays`, `region`, `orbit-pad`, `canvas-interaction`, `game-kit`, `kit-load`, `shared-frame`, `toast-undo`, `settings-controls`; e2e `light-text`; `npm run check`.
 
 ## Adding a page
 
-`src/shell/registry.ts` collects `src/pages/*/route.ts` with `import.meta.glob`. A new page needs only its directory and an exported `route` (type `PageRoute`, see `src/shell/types.ts`): `id` equals the directory name, `path` is `/<id>`, plus `title` (the title; a page listed in `PAGE_NAME` in `src/shell/nav.ts` shows its `common:nav` name in the display language instead, see `pageTitle`), `en` (for ⌘K search only, never on screen), `order` and `component`, and optionally `icon`, `hotkey`, `nav: false` (URL only, kept out of the sidebar and ⌘K), `devOnly: true` (in the sidebar, ⌘K and the hotkeys only in developer mode), and `plugin` or `pluginsAny` (while its plug-in is off, the menus and ⌘K mark the page 已关闭 (off)). No shared file changes.
+`src/shell/registry.ts` collects `src/pages/*/route.ts` with `import.meta.glob`. A new page takes two places: a row in `PAGES` in `protocol/ui-bridge/pages.mts` (its order, hotkey, plug-ins, developer mode and so on; the fields are in `Page`, and both the web and the Electron menu read it), and a directory that exports `route = pageRoute(id, component)` (`src/shell/types.ts`), with `id` equal to the directory name. Its name goes into `common:nav` in the three languages.
 
 ## Mock
 
@@ -468,13 +467,11 @@ Shared mock data (`src/mock/fixtures/`):
 ## Bridge
 
 - `getBridge()`: the native bridge when the shell injected `window.agenticComplex`, else the fake bridge.
-- Native features come only through the bridge. Degrade by the capability bits in `bridge.capabilities` (such as `hotkeys` and `nativeFilePicker`), never by platform name; write no AppKit, macOS paths or WebKit-only APIs.
+- Native features come only through the bridge. Degrade by the capability bits in `bridge.capabilities` (such as `filesOrFolderPicker` and `helperPushToTalk`), never by platform name; write no AppKit, macOS paths or WebKit-only APIs.
 
 ## Demo boundary
 
-Demo code is `src/mock/**`, `src/bridge/fake/**` and every file named `demo*.ts` or `*Demo.ts` under `src/surfaces/`. Modules outside the boundary may not import modules inside it (static imports, `import type`, `import()` and `import.meta.glob` all count), so the bundle from `vite build --mode app` holds no demo data. Page clocks use `appNow()` from `src/bridge/clock.ts`; the fake bridge pins it to the fixtures' `NOW` when it loads.
-
-`npm run check:boundary` checks this rule. Fixed exceptions live in `EXCEPTIONS` in `scripts/check-boundary.mjs` with their reasons; every other import across the boundary is listed as `file:line` and the script exits 1.
+Demo code is `src/mock/**`, `src/bridge/fake/**` and every file named `demo*` or `*Demo*` (except `src/shell/demo.ts`). The bundle from `vite build --mode app` may hold none of it: the `no-sample-data` plugin in `vite.config.ts` fails the build at the first one and prints its path. Page clocks use `appNow()` from `src/bridge/clock.ts`; the fake bridge pins it to the fixtures' `NOW` when it loads.
 
 ## Font licences
 

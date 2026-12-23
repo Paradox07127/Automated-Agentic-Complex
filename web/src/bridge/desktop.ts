@@ -113,12 +113,12 @@ export interface DesktopState {
 }
 
 /** A slot's `id` is its pose row's, null when she has none; `reason` says why it cannot be chosen, null when it can. */
-export interface DesktopPoses {
+interface DesktopPoses {
   slots: { title: string; id: string | null; reason: string | null }[];
   current: string | null;
 }
 
-export interface DesktopDock {
+interface DesktopDock {
   talking?: boolean;
   open: boolean;
   /** `split`: the panel spans her, a column of buttons at each end. */

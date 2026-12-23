@@ -6,7 +6,6 @@ import { bridgeReason } from './api';
 import { useSettings } from './ctx';
 import { pluginKey } from '../../shell/plugins';
 import { runtimeProblem } from './runtimeProblem';
-import { runInTerminal } from './terminal';
 
 const OTHERS = pluginKey('harness_bridge');
 
@@ -21,13 +20,8 @@ export function useKernelActions() {
     onCopy: (cmd: string) =>
       void bridge.clipboard.writeText(cmd).then(() => model.notify({ message: i18next.t('settings:kernelActions.copied', { cmd }) }), failed(i18next.t('common:actions.copy'))),
     onRunInTerminal: (cmd: string) =>
-      void runInTerminal(bridge, cmd).then(
-        (how) =>
-          model.notify(
-            how === 'ran'
-              ? { message: i18next.t('settings:kernelActions.ran', { cmd }) }
-              : { message: i18next.t('settings:kernelActions.pasteToRun', { cmd }), severity: 'warning' },
-          ),
+      void bridge.open.runInTerminal(cmd).then(
+        () => model.notify({ message: i18next.t('settings:kernelActions.ran', { cmd }) }),
         failed(i18next.t('features:kernel.runInTerminal')),
       ),
     /** Saves the engine with what `agent` picks for it; agentd brings back its own last model. Its plug-in goes on once agentd took it. */
