@@ -189,7 +189,10 @@ class Blacklist:
 
     def hides_text(self, text, rules=None):
         rules = self.rules() if rules is None else rules
-        return bool(rules.get("all")) or any(p.search(text or "") for p in rules["titles"])
+        text = text or ""
+        # A Windows path: its rule may be written with either slash, and one backslash in a pattern means something else.
+        texts = {text, text.replace("\\", "/")}
+        return bool(rules.get("all")) or any(p.pattern in text or any(map(p.search, texts)) for p in rules["titles"])
 
     def hides_domain(self, host):
         return _hides_host(self.rules(), host)

@@ -148,6 +148,15 @@ class BlacklistTest(unittest.TestCase):
                 Blacklist(self.path)
                 self.assertNotIn("lastpass.exe", json.loads(self.path.read_text(encoding="utf-8"))["bundle_ids"])
 
+    def test_a_rule_that_names_a_folder_hides_a_windows_path_however_its_slashes_are_written(self):
+        bl = Blacklist(self.path)
+        for rule in ("work/secret-garden", "work\\secret-garden", "work\\\\secret-garden"):
+            with self.subTest(rule):
+                bl.add("title_patterns", rule)
+                self.assertTrue(bl.hides_text("C:\\work\\secret-garden"))
+                self.assertFalse(bl.hides_text("C:\\work\\orchard"))
+                bl.remove("title_patterns", rule)
+
 
 if __name__ == "__main__":
     unittest.main()
