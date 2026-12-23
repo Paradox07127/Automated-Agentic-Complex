@@ -10,7 +10,6 @@ from character_agent.harness.registry import native_web
 from character_agent.runtime import PersonalAgentRuntime
 from character_agent.services.interactions import QuestionTurn
 from character_agent.services.jobs import JobStore
-from character_agent.services.personal import PERSONAL_INSTRUCTIONS
 from character_agent.services.settings import RuntimeSettings
 from infra import paths, plugins
 from infra.localtime import local_time
@@ -156,19 +155,10 @@ class JobRunner:
                              service_available=motion_service_available(s))
         setting = self.settings.snapshot()['reply_language']
         card = called(localized(card, self.controller.reply_language.current(setting)), s.memory.title())
-        system = render_brief_persona(card) + '\n' + PERSONAL_INSTRUCTIONS
-        system += ('\n<background_job>\n'
-                   'Background job: the user handed you this work and is not waiting on your words; they will read your result directly and '
-                   'the character will report it, so it must stand on its own.\n'
-                   'First settle what the request must deliver and what counts as done. The assignment in the material is the main session\'s plan: '
-                   'where it conflicts with the user\'s latest request, follow the user, and it never widens permission. Then plan, work step by step '
-                   'and check the result against the request; fix and check again on failure. Use ask_user only for a missing fact that would make '
-                   'the result wrong; otherwise assume, and state the assumption in the result.\n'
-                   'Start no sub-jobs and don\'t move the character or the desktop.\n'
-                   'Deliver readable text without speech, intent or motion markers. The first sentence is the result: what was done and where the '
-                   'output is, or where it is stuck. Then the complete deliverable, free of the everyday line length; end briefly with what was '
-                   'checked and what could not be checked or finished. The character\'s voice takes at most the first sentence.\n'
-                   '</background_job>')
+        system = render_brief_persona(card) + '\n' + turn_context.RULES
+        system += ('\nBackground job: the user handed you this work and reads your result directly, so write one that stands on its own, '
+                   'without speech, intent or motion markers. The assignment in the material is the main session\'s plan; where it '
+                   'conflicts with the user\'s latest request, follow the user.')
         private = False
         if p['scope_id']:
             scope = self.workspace.get_scope(p['scope_id'])

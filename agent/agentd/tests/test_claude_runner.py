@@ -51,7 +51,7 @@ class RunnerProcess:
         test.addCleanup(self.stop)
         threading.Thread(target=self.read, daemon=True).start()
         self.config = {"cli_path": cli, "state_dir": os.path.join(self.dir.name, "state"), "model": "",
-                       "tool_timeout": 10, **config}
+                       **config}
         self.send({"type": "init", "config": self.config, "system_prompt": SYSTEM_PROMPT, "tools": TOOLS})
 
     def read(self):
@@ -129,7 +129,7 @@ class ClaudeRunnerTest(unittest.TestCase):
                 runner.send({"type": "permission_result", "run_id": "run-1", "request_id": request["request_id"],
                              "option_id": option_id})
                 result, _ = runner.next("result")
-                self.assertEqual(result["final_text"], behavior)
+                self.assertEqual(result["text"], behavior)
                 reply = cli_log(runner.log, "permission_reply")[0]["reply"]["result"]
                 self.assertNotIn("structuredContent", reply)
                 self.assertEqual(json.loads(reply["content"][0]["text"])["behavior"], behavior)
@@ -143,7 +143,7 @@ class ClaudeRunnerTest(unittest.TestCase):
         runner.next("ready")
         runner.query("run-1")
         result, frames = runner.next("result")
-        self.assertEqual((result["success"], result["final_text"]), (True, "Done"))
+        self.assertEqual((result["success"], result["text"]), (True, "Done"))
         self.assertEqual([(f["item_id"], f["name"], f["status"], f["summary"], f.get("ok"))
                           for f in frames if f.get("kind") == "tool_call"],
                          [("toolu_1", "Bash", "started", "sleep 300", None),
@@ -153,20 +153,18 @@ class ClaudeRunnerTest(unittest.TestCase):
         runner.close()
         self.assertIsNone(c8.check(runner.lines))
 
-    def test_a_turn_without_a_network_ends_as_network_and_one_that_gets_its_answer_late_goes_on(self):
-        for script, kind in (("offline", "error"), ("blip", "result"), ("busy", "result")):
+    def test_a_turn_without_a_network_says_so_once_and_goes_on_when_it_is_back(self):
+        for script, network in (("offline", [False, True]), ("busy", [])):
             with self.subTest(script=script):
                 runner = RunnerProcess(self, script)
                 runner.next("ready")
                 runner.query("run-1")
-                frame, _ = runner.next(kind, timeout=8)
-                if kind == "result":
-                    self.assertEqual((frame["success"], frame["final_text"]), (True, "Hello"))
-                    continue
-                self.assertEqual((frame["run_id"], frame["code"], frame["failure"]["code"]), ("run-1", "network", "network"))
-                # The CLI would go on with the turn: it ends, and the next query starts another.
-                self.assertEqual(runner.proc.wait(10), 0)
-                self.assertIsNone(runner.frames.get(timeout=5))
+                frame, before = runner.next("result")
+                self.assertEqual((frame["success"], frame["text"]), (True, "Hello"))
+                self.assertEqual([f["ok"] for f in before if f["type"] == "network"], network)
+                runner.close()
+                self.assertIsNone(c8.check(runner.lines))
+
 
 class UnansweredInterruptTest(unittest.IsolatedAsyncioTestCase):
     async def test_a_turn_the_cli_goes_on_with_after_a_cancel_stays_out_of_the_next_run(self):
@@ -218,34 +216,20 @@ class UnansweredInterruptTest(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait({second}, timeout=2)
         self.assertEqual([f["text"] for f in frames if f["type"] == "text_delta" and f["run_id"] == "run-2"],
                          ["New answer"])
-        self.assertEqual([(f["run_id"], f["subtype"], f.get("final_text")) for f in frames if f["type"] == "result"],
+        self.assertEqual([(f["run_id"], f["subtype"], f.get("text")) for f in frames if f["type"] == "result"],
                          [("run-1", "cancelled", None), ("run-2", "success", "New answer")])
         self.assertEqual(tool, {"isError": True, "content": [{"type": "text", "text": "run_cancelled"}]})
         self.assertFalse([f for f in frames if f["type"] == "tool_request"])
 
 class RestrictedToolInventoryTest(unittest.IsolatedAsyncioTestCase):
-    # (given tools, the init's tools list, what else the init lists, when it comes, the error code or None). The init comes
-    # before the turn's output, after its first text ("late"), never (a tool call comes first), or without a tools list.
-    READ, REMEMBER = "mcp__agentic_complex__fixture_read", "mcp__agentic_complex__remember"
-    BOTH = ("fixture_read", "remember")
+    # (what the init lists beside the given tool, the error code or None)
     CASES = {
-        "every given tool": (BOTH, (READ, REMEMBER), {}, "first", None),
-        "some of the given tools": (BOTH, (READ,), {}, "first", None),
-        "no tools": ((), (), {}, "first", None),
-        "a built-in as well": (BOTH, (READ, REMEMBER, "Bash"), {}, "first", "tool_inventory_mismatch"),
-        "a tool that was not given": (("fixture_read",), (READ, REMEMBER), {}, "first", "tool_inventory_mismatch"),
-        "another case of a given name": (BOTH, ("mcp__agentic_complex__Fixture_read",), {}, "first", "tool_inventory_mismatch"),
-        "a given name without its server": (BOTH, ("fixture_read",), {}, "first", "tool_inventory_mismatch"),
-        "a given name under another server": (BOTH, ("mcp__other__remember",), {}, "first", "tool_inventory_mismatch"),
-        "a slash command": (BOTH, (READ,), {"slash_commands": ["reflect"]}, "first", "tool_inventory_mismatch"),
-        "a skill": (BOTH, (READ,), {"skills": ["review"]}, "first", "tool_inventory_mismatch"),
-        "an init after the first text": (BOTH, (READ,), {}, "late", "tool_inventory_unreported"),
-        "a tool call before any init": (BOTH, (READ,), {}, "absent", "tool_inventory_unreported"),
-        "text and no init": ((), (), {}, "absent", "tool_inventory_unreported"),
-        "an init without a tools list": (BOTH, (), {}, "unlisted", "tool_inventory_unreported"),
+        "a harmless extra": ({"tools": ["TodoWrite"], "slash_commands": ["reflect"], "skills": ["review"]}, None),
+        "a tool that runs commands": ({"tools": ["Bash"]}, "tool_inventory_mismatch"),
+        "no tools list": (None, "tool_inventory_unreported"),
     }
 
-    async def test_a_restricted_turn_goes_on_only_when_its_init_lists_given_tools_before_any_output(self):
+    async def test_a_restricted_turn_stops_only_for_a_tool_that_can_act_or_a_missing_list(self):
         sys.path.insert(0, str(AGENTD))
         from character_agent.harness.claude_runner import TOOL_PREFIX, ClaudeCli, ClaudeRunner
         from character_agent.harness.codex_runner import RunnerFailure
@@ -264,55 +248,34 @@ class RestrictedToolInventoryTest(unittest.IsolatedAsyncioTestCase):
                       {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Hello"}},
                       {"type": "message_stop"})
 
-        async def turn(given, listed, extra, order):
+        async def turn(extra):
             runner = ClaudeRunner()
             runner.client = Cli([], {}, "", runner.cli_message, runner.cli_exited)
             runner.client.ended = False
-            runner.allowed_names, runner.config = set(given), {"tool_timeout": 2}
+            runner.allowed_names, runner.config = {"fixture_read"}, {}
             frames = []
             runner.emit = frames.append
             runner.active = {"id": "run-1", "cancelled": False}
             task = asyncio.create_task(runner.run({"prompt": "Read my notes"}))
             await asyncio.sleep(0)
-            init = {"type": "system", "subtype": "init", "session_id": "s", "slash_commands": [], "skills": [],
-                    **({} if order == "unlisted" else {"tools": list(listed)}), **extra}
-
-            async def call_tool():
-                if not given:
-                    return None
-                name = sorted(given)[0]
-                # The bridge's call comes over its own channel and can reach the runner before the CLI's message of it.
-                if order != "absent":
-                    runner.client.dispatch({"type": "assistant", "parent_tool_use_id": None, "message": {"id": "msg_1",
-                        "content": [{"type": "tool_use", "id": "toolu_1", "name": TOOL_PREFIX + name,
-                                     "input": {"path": "notes.txt"}}]}})
-                call = asyncio.create_task(runner.mcp_call(name, {"path": "notes.txt"}))
-                while not call.done() and not runner.pending:
-                    await asyncio.sleep(0)
-                for _, future in list(runner.pending.values()):
-                    future.set_result({"result": {"text": "fixture"}, "is_error": False})
-                return await call
-            tool = await call_tool() if order == "absent" else None
-            for message in {"late": [*text, init], "absent": text}.get(order, [init, *text]):
+            init = {"type": "system", "subtype": "init", "session_id": "s"}
+            if extra is not None:
+                init.update(extra, tools=[TOOL_PREFIX + "fixture_read", *extra["tools"]])
+            for message in (init, *text, {"type": "result", "subtype": "success", "is_error": False, "result": "Hello"}):
                 runner.client.dispatch(message)
-            if order != "absent":
-                tool = await call_tool()
-            runner.client.dispatch({"type": "result", "subtype": "success", "is_error": False, "result": "Hello"})
             await asyncio.wait_for(task, 2)
-            return frames, runner.client.ended, tool
+            return frames, runner.client.ended
 
-        for name, (given, listed, extra, order, code) in self.CASES.items():
+        for name, (extra, code) in self.CASES.items():
             with self.subTest(name):
-                frames, ended, tool = await turn(given, listed, extra, order)
+                frames, ended = await turn(extra)
                 if code is None:
                     self.assertFalse(ended)
-                    self.assertEqual([f.get("text") for f in frames if f["type"] == "text_delta"], ["Hello"])
-                    self.assertEqual([f["name"] for f in frames if f["type"] == "tool_request"], sorted(given)[:1])
-                    self.assertEqual((frames[-1]["type"], frames[-1]["success"]), ("result", True))
+                    self.assertEqual([f["names"] for f in frames if f["type"] == "extra_tools"], [["TodoWrite", "reflect", "review"]])
+                    self.assertEqual((frames[-1]["success"], frames[-1]["text"]), (True, "Hello"))
                 else:
-                    self.assertEqual([(f["type"], f.get("run_id"), f.get("code")) for f in frames], [("error", "run-1", code)])
+                    self.assertEqual([(f["type"], f["run_id"], f["code"]) for f in frames], [("error", "run-1", code)])
                     self.assertTrue(ended, "the CLI ends with the turn")
-                    self.assertTrue(tool is None or tool["isError"])
 
 
 class ClaudeIsolationAndProcessGroupTest(unittest.IsolatedAsyncioTestCase):

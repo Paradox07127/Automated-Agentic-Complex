@@ -7,7 +7,6 @@ import threading
 import time
 import uuid
 
-from brain.voice_check import for_replay, out_of_voice
 from character_agent.services.interactions import ASK_TOOL, REFUSED
 from character_agent.services.store import TERMINAL
 from character_agent.services.workspace import WorkspaceError, _validate_arguments
@@ -66,7 +65,6 @@ PREVIOUS_ARTIFACT_TOOL = tool("artifact_read_previous",
     "Write revisions in this run and verify them again; the old artifact is not this run's result.",
     {"path": {"type": "string"}}, ("path",))
 
-SESSION_CONTEXT_TOKENS = 96000
 _UNREAD = object()
 
 
@@ -168,9 +166,9 @@ def _without_directives(events):
                     shown[item] += rest
                     yield {"type": "text_delta", "item_id": item, "status": "delta", "text": rest}
             if event.get("type") == "result":
-                event = {**event, **{k: _Directives().feed("".join(shown.values()), end=True) if event[k] == "".join(sent.values())
-                                     else _Directives().feed(event[k], end=True)
-                                     for k in ("text", "final_text") if isinstance(event.get(k), str)}}
+                if isinstance(event.get("text"), str):
+                    said = "".join(shown.values()) if event["text"] == "".join(sent.values()) else event["text"]
+                    event = {**event, "text": _Directives().feed(said, end=True)}
         yield event
 
 
@@ -323,6 +321,12 @@ class PersonalAgentRuntime:
         if warm is not None:
             warm.close()
 
+    def renew(self, run_ids):
+        """The next run starts a new session when this one read any of run_ids; a run under way goes on."""
+        with self._lock:
+            if self._session_runs & run_ids:
+                self._session_key = None
+
     def forget(self):
         self.invalidate("history_cleared")
         with self._lock:
@@ -365,7 +369,7 @@ class PersonalAgentRuntime:
                   "steers": [], "answering": False}
         task_id, result, sdk_result = None, None, None
         outcome = "answered"
-        output, dependencies = [], []
+        said, dependencies = False, []
         begun = False
         previous = None
         planned_outputs = None
@@ -550,15 +554,13 @@ class PersonalAgentRuntime:
                         save_checkpoint()
                         self._emit(run_id, "task_started", task_id=task_id)
 
-            desktop_path = None
-
             def call(name, args, tool_call_id=None, **_context):
-                nonlocal desktop_path, planned_outputs, pending_tool, suspended, plan_title, plan_outputs, \
+                nonlocal planned_outputs, pending_tool, suspended, plan_title, plan_outputs, \
                     write_attempted
                 active["answering"] = False
                 if not current():
                     return {"error": {"code": "run_cancelled"}}
-                if not knowledge.valid():
+                if not knowledge.readable():
                     cancel.set()
                     return {"error": {"code": "context_changed"}}
                 family = offer.families.get(name)
@@ -566,13 +568,6 @@ class PersonalAgentRuntime:
                     return {"error": {"code": "tool_not_available"}}
                 if offer.refusal(name):
                     return offer.refusal(name)
-                if "desktop_live" in offer.families and name in (
-                        "desktop_live", "desktop_act", "desktop_task", "desktop_show", "desktop_wait_user"):
-                    path = "live" if name == "desktop_live" else "ordinary"
-                    with self._lock:
-                        if desktop_path and (desktop_path != path or path == "live"):
-                            return {"error": {"code": "desktop_path_already_selected"}}
-                        desktop_path = path
                 if family == 'interaction':
                     _validate_arguments(args, ASK_TOOL['input_schema'])
                     pending_tool = {'name': name, 'args': args, 'tool_call_id': tool_call_id or uuid.uuid4().hex}
@@ -606,10 +601,6 @@ class PersonalAgentRuntime:
                         memory_session.context(knowledge.dependencies())
                 elif family == "orchestration":
                     value = orchestration_session.call(name, args, tool_call_id)
-                    if name == "desktop_live" and isinstance(value, dict) and value.get("error"):
-                        with self._lock:
-                            if desktop_path == "live":
-                                desktop_path = None
                 elif family == "web":
                     value = web_session.call(name, args)
                 elif family == "product_guide":
@@ -711,14 +702,12 @@ class PersonalAgentRuntime:
             if added:
                 directives = "\n".join(filter(None, (ADDED_NOTE + added, directives)))
             prompt = _turn_prompt(text, before_input, context, directives)
-            replayed = [[{**m, "content": for_replay(m["content"])} if m.get("role") == "assistant" and "ai_self_reference" in out_of_voice(m["content"]) else m
-                         for m in turn] for turn in history]
             resume_options = {'ask_user_result': previous['pending_tool']} if previous and (previous.get('pending_tool') or {}).get('result') else {}
             if memory_session is not None:
-                memory_session.assembled(prompt=prompt, system_prompt=started_prompt, history=replayed,
+                memory_session.assembled(prompt=prompt, system_prompt=started_prompt, history=history,
                                          tools=definitions, continuation=resume_options)
             requested_at = time.monotonic()
-            events = _without_directives(self._session.stream(prompt, system_prompt=started_prompt, history=replayed,
+            events = _without_directives(self._session.stream(prompt, system_prompt=started_prompt, history=history,
                                          cancelled=lambda: not current(), run_id=run_id, tool_handler=call, **resume_options))
             knowledge.record_prompt_uses(run_id)
             own_tools, native_open = {d['name'] for d in definitions}, set()
@@ -791,7 +780,9 @@ class PersonalAgentRuntime:
                 kind = event.get("type")
                 if kind == "waiting_user":
                     raise ValueError("interaction_pending")
-                if kind == "plan":
+                if kind == "network":
+                    self._emit(run_id, "reconnected" if event["ok"] else "reconnecting")
+                elif kind == "plan":
                     plan_outputs = {}
                     publish_plan(event['title'], event['steps'], event['source'])
                 elif kind == "ready":
@@ -806,10 +797,9 @@ class PersonalAgentRuntime:
                                model=actual_model, effort=effort,
                                **{key: event[key] for key in ('model_applied', 'effort_applied') if isinstance(event.get(key), bool)})
                 elif kind == "text_delta":
-                    first = not output
+                    first, said = not said, True
                     if first:
                         first_at = time.monotonic()
-                    output.append(event)
                     if first and on_first_token is not None:
                         on_first_token()
                     owner = items.get(event.get('item_id'), {})
@@ -833,11 +823,11 @@ class PersonalAgentRuntime:
                     sdk_result = event
                     raise ValueError(event.get("code", "adapter_error"))
             dependencies = knowledge.dependencies()
-            if not current() or not knowledge.valid(dependencies):
+            if not current() or not knowledge.readable(dependencies):
                 raise ValueError(active["reason"] or "cancelled")
             if sdk_result is None or not sdk_result.get("success"):
                 raise ValueError((sdk_result or {}).get("error") or "sdk_incomplete")
-            final_text = sdk_result['final_text']
+            final_text = sdk_result['text']
             if scope_id and self.workspace.record_files(scope_id, run_id):
                 begin_task()
             background_only = bool(orchestration_session and orchestration_session.spawned) and \
@@ -893,8 +883,6 @@ class PersonalAgentRuntime:
                 if fact["fact_id"] in ids or "memory:" + fact["fact_id"] in ids:
                     key = "trusted" if fact["source"] in ("asserted_by_user", "confirmed_by_user") else "low_trust"
                     facts[key].append(fact)
-            if voice := out_of_voice(final_text):
-                logging.getLogger(__name__).info("reply_out_of_voice %s", ",".join(voice))
             guide_actions = list(product_guide_session.guide_actions) if product_guide_session is not None else []
             stored_result = {**(result or {}), "guide_actions": guide_actions} if guide_actions else result
             context_tokens = sdk_result.get("context_tokens")
@@ -910,11 +898,8 @@ class PersonalAgentRuntime:
                 self._previous_knowledge = knowledge
                 self._previous_dependencies += [d for d in dependencies if d not in self._previous_dependencies]
                 self._last_projection = None
-                limit = SESSION_CONTEXT_TOKENS if context_window is None else context_window * 3 // 4
-                if self._served is not None:
-                    limit = min(limit, self._served * 3 // 4)
-                if (context_tokens or 0) >= limit:
-                    self._session_key = None
+                if self._served is not None and context_window is not None and self._served < context_window:
+                    self._session_key = None  # Pi sums a conversation up in time only when it knows the real window
                 self.store.finish(run_id, "completed", task_id=task_id, sdk_session_id=sdk_result.get("session_id"),
                                   dependencies=dependencies, result=stored_result)
             save_checkpoint()

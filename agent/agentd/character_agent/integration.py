@@ -25,7 +25,7 @@ from character_agent.engine import DEFAULT_MODEL, Engine, KernelNotReady, accoun
 from character_agent.job_runner import JobRunner
 from character_agent.presentation import PreparedReply
 from character_agent.runtime import PersonalAgentRuntime
-from character_agent.services.settings import COST, RETENTION, RuntimeSettings, engine_defaults, kernel_part, session_part
+from character_agent.services.settings import COST, RETENTION, RuntimeSettings, WEB_ACCESS, engine_defaults, kernel_part, session_part
 from character_agent.services.store import RunStore
 from personal.history import is_conversation_id
 from character_agent import turn_context
@@ -393,25 +393,22 @@ class CharacterAgentController:
                     if "scope_id" in data or error.code not in ("scope_expired", "scope_revoked", "unknown_scope"):
                         raise
                     config = {**config, "scope_id": None}
-            was, now = (session_part(RuntimeSettings.route(value, 'chat')) for value in (old, config))
-            # A new limit for one run starts with the next one (_ensure_runtime).
-            if {**was, **{key: now[key] for key in COST if key in now}} == now:
-                self.settings.save(config)
-                return
-        self.cancel("runtime_changed")
+            self.settings.save(config)
+        was, now = (session_part(RuntimeSettings.route(value, 'chat')) for value in (old, config))
+        if WEB_ACCESS.index(now["web_access"]) < WEB_ACCESS.index(was["web_access"]) \
+                or now["pi_tool_approval"] and not was["pi_tool_approval"]:
+            self.cancel("runtime_changed")
+        if {**was, **{key: now[key] for key in COST if key in now}} != now:
+            self.renew()
+            self.engine.mended()
+
+    def renew(self):
+        """The next sentence uses the saved settings; a reply under way ends with those it began with."""
         with self._lock:
-            fresh = self.settings.snapshot()
-            if fresh != old:
-                config = merged(fresh)
-            if self.runtime:
+            if self.runtime and not self.runtime.busy():
                 self.runtime.close()
                 self.runtime = None
-            self.settings.save(config)
             self._runtime_config = None
-        self.engine.mended()
-        if self.jobs and old["interactive_tools"] and not config["interactive_tools"]:
-            for job in self.jobs.store.list(states=('waiting_user',), limit=None):
-                self.jobs.cancel(job['job_id'], 'tools_disabled')
         self._drop_side_spare()
         self.restart_lines()
 
@@ -586,7 +583,7 @@ class CharacterAgentController:
             def session_factory(definitions, sub):
                 # The sub-run reads untrusted screenshots: no harness tools and no workspace beyond the leased window.
                 opened.append(Metered(self.engine._session_factory(definitions, sub, actor,
-                    native_tools=False, private_workspace=True, max_turns=sub.get('max_turns'))))
+                    native_tools=False, private_workspace=True)))
                 return opened[-1]
             started = time.monotonic()
             try:
@@ -753,9 +750,12 @@ class CharacterAgentController:
             self._role_outcome(event)
             if event.get('phase') in ('completed', 'failed'):
                 self._role_worklog(event)
+        if event.get('phase') in ('completed', 'failed', 'cancelled', 'interrupted') and run_id in self.server._erased:
+            self.store.redact_items({run_id})
         if 'item_id' not in event and event.get('type') != 'plan':
             self.refresh_presentation()
-            self.engine._runtime_changed()
+            if event.get('phase') == 'running':
+                self.engine._runtime_changed()
 
     def _role_outcome(self, event):
         phase, outcome = event.get('phase'), event.get('outcome')
@@ -1093,13 +1093,18 @@ class CharacterAgentController:
                 if self._embodied is not None and self._embodied not in sides:
                     sides.append(self._embodied)
                 runtimes.extend(sides)
+            speaking = set()  # these finish what they are saying; their words are erased when they end
             for runtime in runtimes:
                 with runtime._lock:
                     active = runtime._active
                     if active and any(fact_ids is not None and stale(d) or since is not None and d.get('source') in DERIVED
                                       for d in active['knowledge'].dependencies()):
                         affected.add(active['run_id'])
-                    if runtime is foreground or runtime in sides:
+                    if fact_ids is not None and (runtime is foreground or runtime in sides):
+                        runtime.renew(affected)
+                        if active and active['run_id'] in affected:
+                            speaking.add(active['run_id'])
+                    elif runtime is foreground or runtime in sides:
                         for run_id in affected:
                             runtime.invalidate(reason, run_id=run_id, interrupted=scope_id is None)
             if self.jobs:
@@ -1115,6 +1120,7 @@ class CharacterAgentController:
                 affected |= self._blank_titles(affected, reason, interrupted=True)
                 self.store.redact_items(affected)
             elif self.deliveries: self.deliveries.revoke(affected)
+            affected -= speaking
             owned = {job['run_id'] for job in self.jobs.store.list(limit=None)} if self.jobs else set()
             for run_id in affected - owned:
                 run = self.store.get(run_id)
@@ -1122,7 +1128,7 @@ class CharacterAgentController:
             self.interactions.invalidate(run_ids=affected)
             for run_id in affected: self.tools.desktop.release(run_id, reason)
             self.memory_journal.redact(reason)
-            return
+            return speaking
         if reason == 'context_changed':
             with self.store.lock:
                 observed = [row[0] for row in self.store.db.execute('SELECT run_id,dependencies FROM character_runs')
@@ -1134,14 +1140,14 @@ class CharacterAgentController:
             with self._lock:
                 self._closing = True
         if reason != "turn_cancelled": self.semantic.cancel()
-        if reason in ('context_changed', 'memory_changed', 'history_cleared', 'shutdown'):
+        if reason in ('context_changed', 'history_cleared', 'shutdown'):
             with self.store.lock:
                 roots = [] if self.store._closed else [row[0] for row in self.store.db.execute(
                     "SELECT run_id FROM character_runs WHERE state='waiting_user'")]
             for ident, generation in self._continued_runs(roots).items():
                 if self.store.get(ident) is None:
                     self.server.cancel_turn('context_cleared', generation=generation)
-        if reason in ('context_changed', 'memory_changed'):
+        if reason == 'context_changed':
             self.memory_journal.redact(reason)
         with self._lock:
             foreground = [runtime for runtime in (self.runtime, self._embodied) if runtime]
@@ -1155,7 +1161,7 @@ class CharacterAgentController:
             side.cancel(reason)
         if self.jobs and reason not in ('turn_cancelled', 'runtime_changed'):
             self.jobs.cancel_all(reason)
-        if reason in ("history_cleared", "context_changed", "memory_changed"):
+        if reason in ("history_cleared", "context_changed"):
             self.interactions.invalidate()
 
     def cancel_task(self, task_id):
@@ -1420,7 +1426,7 @@ class CharacterAgentController:
                     setup_ms={"context_build_ms": round((time.monotonic() - building) * 1000),
                               "lock_wait_ms": lock_wait_ms, "look_wait_ms": look_wait_ms})
         finally:
-            # The run's last event came before it let go of the runtime: `busy` changes only now.
+            # `busy` turns false when the run lets go of the runtime, after its last event.
             self.engine._runtime_changed()
         result = answer.result or {}
         trace["waiting_user"] = result.get("state") == "waiting_user"

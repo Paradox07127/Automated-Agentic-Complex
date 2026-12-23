@@ -33,6 +33,8 @@ export interface LiveReply {
   cancelled: boolean;
   /** Its run stopped to ask the user a question (`agent_run` waiting_user): the line then ends with no words. */
   asking?: boolean;
+  /** Its run lost the network and is trying again. */
+  offline?: boolean;
   guide_actions?: readonly WireGuideAction[];
   /** A deterministic command's local confirmation in place of a reply; such an entry is final from the start. */
   note?: string;
@@ -137,6 +139,7 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = 
             const failure = { code: str(d.code), detail: str(d.detail) };
             setReplies((rs) => rs.map((r) => (r.run_id === run ? { ...r, failure } : r)));
           }
+          if ((phase === 'reconnecting' || phase === 'reconnected') && run) setReplies((rs) => rs.map((r) => (r.run_id === run ? { ...r, offline: phase === 'reconnecting' } : r)));
           if (phase === 'waiting_user' && run) setReplies((rs) => rs.map((r) => (r.run_id === run ? { ...r, asking: true } : r)));
           if (!phase || !run || d.work_kind === 'semantic') return;
           if (mine && d.work_kind !== 'background' && TERMINAL.has(phase)) setRunEnd({ run_id: run, phase, outcome: str(d.outcome) });

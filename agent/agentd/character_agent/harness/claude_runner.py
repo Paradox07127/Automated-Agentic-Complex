@@ -12,13 +12,18 @@ from character_agent.harness.codex_runner import RunnerFailure, StdioChild, run_
 from character_agent.harness.tool_bridge import error_result
 from character_agent.harness.transport import classify_failure
 
-CLI_ENV = {"CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
+CLI_ENV = {"CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+           # A request without a network is retried 300 times instead of 10. The two waits (ms) keep a busy service or a
+           # used-up plan ending the turn as it does without the watchdog.
+           "CLAUDE_CODE_RETRY_WATCHDOG": "1", "CLAUDE_CODE_RETRY_WATCHDOG_MAX_WAIT_MS": "160000",
+           "CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS": "1"}
 ISOLATED_ENV = {"ENABLE_TOOL_SEARCH": "false"}
 STREAM_ARGS = ("-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                "--no-session-persistence", "--no-chrome")
 ISOLATED_ARGS = ("--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands")
 TOOL_INVENTORY_UNREPORTED = "tool_inventory_unreported"
-OFFLINE_RETRIES = 4  # retries of a request that got no answer before its turn ends as "network": about 8 s
+# The CLI's own tools that can act; one in a restricted run's list means its start arguments did not work.
+ACTING_TOOLS = {"Bash", "Read", "Write", "Edit", "WebFetch", "WebSearch", "Task"}
 PERMISSION_TOOL = "agentic_complex_permission"
 # --permission-prompt-tool is called with {tool_name, input, tool_use_id} and answers one text block of
 # {"behavior": "allow"} or {"behavior": "deny", "message": ...}.
@@ -116,6 +121,7 @@ class ClaudeRunner(BridgedRunner):
     def __init__(self):
         super().__init__()
         self.inventory_verified = False
+        self.extra_tools = []
         self.aborted = False
         self.tool_ids = {}
         self.seen_tool_ids = set()
@@ -189,11 +195,15 @@ class ClaudeRunner(BridgedRunner):
             if not isinstance(tools, list):
                 self.abort_turn(TOOL_INVENTORY_UNREPORTED)
                 return
-            expected = {TOOL_PREFIX + name for name in self.allowed_names}
-            if not expected.issuperset(tools) or message.get("slash_commands") or message.get("skills"):
+            if ACTING_TOOLS.intersection(tools):
                 self.abort_turn("tool_inventory_mismatch")
                 return
+            expected = {TOOL_PREFIX + name for name in self.allowed_names}
             self.inventory_verified = set(tools) == expected
+            extra = sorted({*tools, *(message.get("slash_commands") or ()), *(message.get("skills") or ())} - expected)
+            if extra != self.extra_tools:
+                self.extra_tools = extra
+                self.emit({"type": "extra_tools", "names": extra})
             # The CLI takes turns in order: while a cancelled turn's result is due, an init is that turn's.
             if run and "done" in run and not self.abandoned:
                 run["inventory"] = True
@@ -208,15 +218,15 @@ class ClaudeRunner(BridgedRunner):
         if not run or "done" not in run or message.get("parent_tool_use_id") is not None:
             return
         if retry:
-            # attempt counts one request's retries from 1; error_status is null when no HTTP response came.
-            if message["error_status"] is None and message["attempt"] > OFFLINE_RETRIES:
-                self.abort_turn("network")
+            if message["error_status"] is None:  # no HTTP response came
+                self.network(run, False)
         elif kind == "user":
             self.tool_results(run, message["message"]["content"])
         # Each turn of the CLI starts with its init, so a restricted turn's output before that init's check is refused.
         elif not run["inventory"]:
             self.abort_turn(TOOL_INVENTORY_UNREPORTED)
         elif kind == "stream_event":
+            self.network(run, True)
             self.stream_event(run, message["event"])
         elif kind == "assistant":
             self.assistant(run, message["message"], message.get("error"))
@@ -331,7 +341,7 @@ class ClaudeRunner(BridgedRunner):
             outcome = "success" if success else "cancelled" if run["cancelled"] else \
                 subtype if subtype != "success" else "failed"
             self.emit({"type": "result", "run_id": run["id"], "session_id": self.session_id, "model": self.model,
-                       "success": success, "subtype": outcome, "text": text, "final_text": text,
+                       "success": success, "subtype": outcome, "text": text,
                        "usage": result_usage(result.get("usage") or {}), "context_tokens": run.get("context_tokens"),
                        "cost_usd": cost,
                        "cost_source": None if cost is None else "sdk_estimate",

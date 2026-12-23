@@ -42,7 +42,7 @@ class SettingsMixin:
                     read = _backends_read(agent, before) | {after["provider"]}
                     if before["provider"] != after["provider"] or any(
                             before["backends"][name] != after["backends"][name] for name in read & after["backends"].keys()):
-                        agent.cancel("credentials_changed")
+                        agent.renew()
                     agent.engine.mended()
             elif path == "/model/catalog":
                 from character_agent.harness import registry

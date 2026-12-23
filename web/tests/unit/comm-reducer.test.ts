@@ -1,0 +1,26 @@
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { useComm } from '../../src/surfaces/desktop/comm/useComm';
+import { desktopHarness } from './desktopHarness';
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  delete window.agenticComplex;
+});
+
+it('a reply that stays quiet for ten minutes still comes, and says while the network is lost', async () => {
+  vi.useFakeTimers();
+  const h = desktopHarness('');
+  const { result } = renderHook(() => useComm(false));
+  const bar = () => result.current[0].bars[0];
+  await h.push.accepted('a');
+  await h.push.event('agent_run', { run_id: 'a', phase: 'reconnecting', work_kind: 'foreground' });
+  act(() => void vi.advanceTimersByTime(600_000));
+  expect(bar()).toMatchObject({ phase: 'thinking', offline: true });
+  await h.push.event('agent_run', { run_id: 'a', phase: 'reconnected', work_kind: 'foreground' });
+  await h.push.line('a', '先说');
+  act(() => void vi.advanceTimersByTime(600_000));
+  expect(bar()).toMatchObject({ phase: 'streaming', text: '先说', offline: false });
+});

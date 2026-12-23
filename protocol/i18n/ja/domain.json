@@ -93,7 +93,6 @@
       "invalid_runtime_settings": "設定が正しくありません",
       "provider_not_supported_by_harness": "このAIエンジンはそのサービスプロバイダーに対応していません",
       "invalid_base_url": "API URL は https:// で始めてください（このPCでは http も使えます）",
-      "invalid_output_budget": "返答の長さは 128–32768 の範囲にしてください",
       "invalid_pattern": "タイトルのルールが正しい正規表現ではありません",
       "invalid_payload": "内容が正しくありません",
       "model_access_denied": "このモデルを使う権限がありません",
@@ -352,6 +351,7 @@
     "viewUsage": "利用状況を確認",
     "changeModel": "モデルを変更",
     "testConnection": "接続テストへ",
+    "reconnecting": "ネットワークが切れました。再接続しています。つながると続きを答えるので、送り直しは不要です。",
     "empty": "今回は返答がありません。モデルから内容が何も返されませんでした。もう一度送信してください。繰り返す場合は「設定 › AIエンジン」でモデルを切り替えてください。"
   },
   "conversation": {

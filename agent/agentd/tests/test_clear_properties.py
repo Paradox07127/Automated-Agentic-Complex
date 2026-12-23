@@ -120,7 +120,7 @@ class World:
                 return
         text = self.replies.pop(0) if self.replies else "好。"
         yield {"type": "text_delta", "text": text}
-        yield {"type": "result", "success": True, "final_text": text, "session_id": "sdk-test",
+        yield {"type": "result", "success": True, "text": text, "session_id": "sdk-test",
                "usage": {"input_tokens": 2, "output_tokens": 1}}
 
     def close(self):

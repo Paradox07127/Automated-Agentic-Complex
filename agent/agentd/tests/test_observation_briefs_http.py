@@ -37,7 +37,7 @@ class BriefHTTPFixture(test_server.FeedServerCase):
                 self.started.set(); self.release.wait(HANG)
                 value={'observed_details':[{'detail':'出现测试失败线索','evidence':[{'source_id':source['source_id'],'quote':'渲染测试失败'}]}],
                        'recurring_problems':[],'next_steps':[],'unknowns':['结果待核验']}
-                yield {'type':'result','success':True,'final_text':dump(value),'model':'fixture'}
+                yield {'type':'result','success':True,'text':dump(value),'model':'fixture'}
             return FakeSession(script)
         self.c=CharacterAgentController(self.server,self.root,session_factory=factory)
         self.c.settings.save({'backend':'codex','runtime_source':'local'})

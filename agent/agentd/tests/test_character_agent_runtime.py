@@ -68,7 +68,7 @@ class FakeSession:
 
 def chat(session, prompt, options):
     yield {'type': 'text_delta', 'text': 'Hello'}
-    yield {'type': 'result', 'success': True, 'final_text': 'Hello', 'session_id': 'sdk-test',
+    yield {'type': 'result', 'success': True, 'text': 'Hello', 'session_id': 'sdk-test',
            'usage': {'input_tokens': 2, 'output_tokens': 1}}
 
 
@@ -195,7 +195,7 @@ class RuntimeTests(unittest.TestCase):
             yield from session.use(options, 'artifact_write', {'path': 'report.md',
                 'content': '# Conclusion\nQuiet room.\nSource: source.md'})
             yield from session.use(options, 'artifact_verify', {'path': 'report.md'})
-            yield {'type': 'result', 'success': True, 'final_text': 'Report is complete.', 'usage': {}}
+            yield {'type': 'result', 'success': True, 'text': 'Report is complete.', 'usage': {}}
         return script
 
     @staticmethod
@@ -260,7 +260,7 @@ class RuntimeTests(unittest.TestCase):
             yield from session.use(options, 'artifact_write', {'path': 'report.md',
                 'content': previous['text'] + '\nRechecked.'})
             yield from session.use(options, 'artifact_verify', {'path': 'report.md'})
-            yield {'type': 'result', 'success': True, 'final_text': 'Rechecked the report.'}
+            yield {'type': 'result', 'success': True, 'text': 'Rechecked the report.'}
         return script
 
     def test_resume_reconciles_file_committed_before_checkpoint_index_and_uses_current_artifacts(self):
@@ -332,7 +332,7 @@ class RuntimeTests(unittest.TestCase):
             folder = Path(self.workspace.output_folder(self.scope, options['run_id']))
             folder.mkdir(parents=True)
             for name, data in written.items(): (folder / name).write_bytes(data)
-            yield {'type': 'result', 'success': True, 'final_text': 'Done'}
+            yield {'type': 'result', 'success': True, 'text': 'Done'}
         self.script = script
         reply = self.run_agent()
         self.assertIsNone(reply.error)
@@ -346,7 +346,7 @@ class RuntimeTests(unittest.TestCase):
         def script(session, prompt, options):
             with self.assertRaisesRegex(ValueError, 'invalid_path'):
                 options['tool_handler']('task_plan', {'title': 'Report', 'outputs': ['../report.md']})
-            yield {'type': 'result', 'success': True, 'final_text': 'Done'}
+            yield {'type': 'result', 'success': True, 'text': 'Done'}
         self.script = script
         reply = self.run_agent()
         self.assertEqual((reply.error, reply.task_id), (None, None))
@@ -356,7 +356,7 @@ class RuntimeTests(unittest.TestCase):
             yield from session.use(options, 'task_plan', {'title': 'Report', 'outputs': ['report.md']})
             self.workspace.revoke_scope(self.scope)
             yield from session.use(options, 'artifact_write', {'path': 'report.md', 'content': 'no'})
-            yield {'type': 'result', 'success': True, 'final_text': 'Done'}
+            yield {'type': 'result', 'success': True, 'text': 'Done'}
         self.script = script; reply = self.run_agent()
         self.assertIsNotNone(reply.error); self.assertEqual(self.workspace.run_artifacts('run-1'), [])
         self.assertNotEqual(self.tasks.get(reply.task_id)['state'], 'succeeded')
@@ -368,7 +368,7 @@ class RuntimeTests(unittest.TestCase):
             session.interrupt_hook = release.set
             entered.set(); release.wait(3)
             yield from session.use(options, 'artifact_write', {'path': 'report.md', 'content': 'late'})
-            yield {'type': 'result', 'success': True, 'final_text': 'Done'}
+            yield {'type': 'result', 'success': True, 'text': 'Done'}
         self.script = script; replies = []
         thread = threading.Thread(target=lambda: replies.append(self.run_agent()), daemon=True); thread.start()
         self.assertTrue(entered.wait(2)); self.runtime.cancel('user_cancelled'); thread.join(2)
@@ -384,6 +384,33 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(self.runtime.store.get('run-1')['state'], 'completed')
         self.assertEqual(sum(len(s.calls) for s in self.sessions), 1)
         self.assertEqual(duplicate.error, 'duplicate_run')
+
+    def test_a_lost_network_and_its_return_are_published(self):
+        def script(session, prompt, options):
+            yield {'type': 'network', 'ok': False}
+            yield {'type': 'network', 'ok': True}
+            yield {'type': 'result', 'success': True, 'text': 'Sure.'}
+        self.script = script
+        self.assertEqual(self.run_agent().text, 'Sure.')
+        self.assertEqual([e['phase'] for e in self.events if str(e.get('phase')).startswith('reconnect')],
+                         ['reconnecting', 'reconnected'])
+
+    def test_a_long_conversation_stays_in_its_session(self):
+        def script(session, prompt, options):
+            yield {'type': 'ready', 'tool_names': [], 'tool_inventory_verified': True, 'context_window': 200000}
+            yield {'type': 'result', 'success': True, 'text': 'Sure.', 'context_tokens': 180000}
+        self.script = script
+        for run in ('run-1', 'run-2'): self.assertIsNone(self.run_agent(run).error)
+        self.assertEqual(len(self.sessions), 1)
+
+    def test_a_server_that_holds_less_than_the_window_set_gets_one_new_session_that_knows_it(self):
+        def script(session, prompt, options):
+            yield {'type': 'ready', 'tool_names': [], 'tool_inventory_verified': True, 'context_window': windows.pop(0)}
+            yield {'type': 'result', 'success': True, 'text': 'Sure.', 'context_tokens': 900}
+        self.script, windows = script, [128000, 32000, 32000]
+        self.runtime.served_window = lambda: 32000
+        for run in ('run-1', 'run-2', 'run-3'): self.assertIsNone(self.run_agent(run).error)
+        self.assertEqual([len(session.calls) for session in self.sessions], [1, 2])
 
     def test_factory_failure_releases_serialization_lock(self):
         original = self.runtime.session_factory
@@ -429,7 +456,7 @@ class RuntimeTests(unittest.TestCase):
         def script(session, prompt, options):
             for part in ('Saved it.\n', '::browser-', 'complete{title="Q3"}\n', 'Use `std::vector`.\n::before{content:""}'):
                 yield {'type': 'text_delta', 'item_id': 'i1', 'kind': 'assistant_text', 'phase': 'final', 'status': 'delta', 'text': part}
-            yield {'type': 'result', 'success': True, 'final_text': final, 'text': final}
+            yield {'type': 'result', 'success': True, 'text': final}
         self.script = script
         streamed = StreamedReply()
         cancel = threading.Event(); cancel.answer = streamed
@@ -457,7 +484,7 @@ class RuntimeTests(unittest.TestCase):
             yield from session.use(options, 'desktop_act', {
                 'snapshot_id': 'app-A', 'action': 'press', 'element_id': 'send-A'})
             yield from session.use(options, 'desktop_observe', {'target': {'bundle_id': 'app-B'}})
-            yield {'type': 'result', 'success': True, 'final_text': 'complete'}
+            yield {'type': 'result', 'success': True, 'text': 'complete'}
 
         self.script = script
         result = self.run_agent(scope_id=None)
@@ -500,7 +527,7 @@ class RuntimeTests(unittest.TestCase):
             def script(session, prompt, options):
                 for step in acts:
                     yield from session.use(options, 'desktop_act', {'action': 'press'})
-                yield {'type': 'result', 'success': True, 'final_text': 'complete'}
+                yield {'type': 'result', 'success': True, 'text': 'complete'}
 
             self.script = script
             self.runtime._session_key = None
@@ -537,7 +564,7 @@ class RuntimeTests(unittest.TestCase):
 
         def script(session, prompt, options):
             yield from session.use(options, 'task_plan', {'title': 'synthetic private user goal', 'outputs': []})
-            yield {'type': 'result', 'success': True, 'final_text': 'complete'}
+            yield {'type': 'result', 'success': True, 'text': 'complete'}
 
         self.script = script
         with patch.object(self.tasks, 'create', held_write):

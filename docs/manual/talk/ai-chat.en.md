@@ -124,7 +124,7 @@ To notice these moments, she needs [Screen Awareness](app:features/plugins.scree
 | [Daily Spending Limit](app:settings/kernel/capUsd) | Once reached, the background calls she starts by herself stop. **Your own chats with her are not blocked** | No limit |
 | [Daily Token Limit](app:settings/kernel/capTokens) | The same, counted in tokens | No limit |
 | [Allow the Operator Online](app:settings/kernel/webAccess) | Whether she can search the web and read pages | Search Only |
-| [Allow the Operator to Ask You via Question Cards](app:settings/kernel/k_ask) | When key information is missing, she first asks you with a card. When you turn it off, background tasks waiting for your answer are canceled | On |
+| [Allow the Operator to Ask You via Question Cards](app:settings/kernel/k_ask) | When key information is missing, she first asks you with a card. After you turn it off, you can still answer the questions already asked | On |
 | [Reply Language](app:settings/general/replyLang) | See [Reply Language](reply-language.md) | Follow the Chat |
 | [Do Not Disturb Hours](app:features/quiet_hours) | Do Not Disturb turns on by itself during these hours | Off |
 
@@ -183,7 +183,7 @@ OLLAMA_CONTEXT_LENGTH=64000 ollama serve
 
 Ollama decides from your graphics memory how much it can read by default: 4k with less than 24 GB of graphics memory, 32k from 24 to 48 GB, and 256k from 48 GB up. Her persona and tool descriptions need at least 16384 to fit, so on a computer with 8 GB of graphics memory you must change it yourself. When they do not fit, Ollama shows no error and simply drops the beginning, and she talks as if she had no character at all. The command above sets it to 64000. If you use the Ollama app, raise Context length in that app’s own settings. If that much does not fit, lower it (but not below 16384), or use a smaller model.
 
-Then, in [Settings › AI Engine](app:settings/kernel), under “Model › More”, set “Context Length” to the same number. This only tells the app how much the service can read. It does not change Ollama for you. If her answers keep stopping halfway, raise [Max Output](app:settings/kernel/maxOut) in the same place.
+Then, in [Settings › AI Engine](app:settings/kernel), under “Model › More”, set “Context Length” to the same number. This only tells the app how much the service can read. It does not change Ollama for you.
 
 First check that the service is running and the model is there:
 

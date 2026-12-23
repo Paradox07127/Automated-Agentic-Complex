@@ -76,7 +76,7 @@ class EpisodesServerTest(test_server.FeedServerCase):
                                         (f"{service}-{name}", DAY, at(DAY, 23), "REPORT " + name, json.dumps(read)))
                 self.server.character_agent = None if service == "off" else SimpleNamespace(
                     observation_briefs=ObservationBriefs(SimpleNamespace(server=self.server)),
-                    cancel=lambda *args, **kwargs: None, close=lambda: None)
+                    cancel=lambda *args, **kwargs: set(), close=lambda: None)
                 self.assertEqual(self.request("DELETE", f"/episodes/{gone}")[0], 200)
                 left = dict(self.db.execute("SELECT id, body FROM observation_briefs WHERE id LIKE ?", (service + "-%",)))
                 self.assertEqual(left, {f"{service}-gone": None, f"{service}-kept": None, f"{service}-apart": "REPORT apart"})

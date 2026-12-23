@@ -455,6 +455,7 @@ class KernelLines:
             abort = getattr(self.server.mouth, "cancel_active", None)
             if abort is not None:
                 abort()
+        return set()
 
     def forget(self):
         pass

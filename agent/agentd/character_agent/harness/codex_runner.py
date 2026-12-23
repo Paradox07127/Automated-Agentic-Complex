@@ -236,26 +236,30 @@ class Runner:
         if run is None or run["cancelled"]:
             return error_result("run_cancelled")
         call_id = call_id or secrets.token_hex(12)
-        if call_id in self.pending:
-            return error_result("duplicate_tool_call")
         future = asyncio.get_running_loop().create_future()
         self.pending[call_id] = (run["id"], future)
         try:
             self.emit({"type": "tool_request", "run_id": run["id"], "tool_call_id": call_id,
                        "name": name, "args": args, "item_id": item_id or call_id, "kind": kind, "status": "started"})
-            answer = await asyncio.wait_for(future, timeout=self.config["tool_timeout"])
+            answer = await future
             if self.active is not run or run["cancelled"]:
                 return error_result("run_cancelled")
             result, failed = answer["result"], answer["is_error"]
             if isinstance(result, dict) and isinstance(result.get("content"), list):
                 return {**result, "isError": bool(failed or result.get("isError"))}
             return {**error_result(json.dumps(result, ensure_ascii=False, allow_nan=False)), "isError": failed}
-        except (asyncio.TimeoutError, asyncio.CancelledError):
-            return error_result("tool_cancelled_or_timeout")
+        except asyncio.CancelledError:
+            return error_result("run_cancelled")
         except (RunnerFailure, ValueError):
             return error_result("tool_failed")
         finally:
             self.pending.pop(call_id, None)
+
+    def network(self, run, ok):
+        """Tells agentd once that the engine retries without a network, and once that it is back."""
+        if run.get("offline", False) == ok:
+            run["offline"] = not ok
+            self.emit({"type": "network", "run_id": run["id"], "ok": ok})
 
     async def permission_answer(self, run, card):
         """(None, None) on timeout or after cancel_active."""
@@ -685,8 +689,7 @@ class CodexRunner(Runner):
 
     async def server_request(self, method, params):
         if method == "item/tool/call":
-            if not self.turn_of(params) or params.get("tool") not in self.allowed_names \
-                    or params.get("namespace") not in (None, "functions"):
+            if not self.turn_of(params):
                 return {"success": False, "contentItems": [{"type": "inputText", "text": "invalid_tool_scope"}]}
             result = await self.tool(params["tool"], params.get("arguments", {}), params.get("callId"), item_id=params.get("itemId"))
             content = []
@@ -753,6 +756,12 @@ class CodexRunner(Runner):
                 method, params = await self.client.next_event()
                 if params.get("threadId") not in (None, self.thread_id) or params.get("turnId") not in (None, self.turn_id):
                     continue
+                if method == "error" and params["willRetry"]:
+                    if classify_failure(codex_info=params["error"].get("codexErrorInfo"))["code"] == "network":
+                        self.network(run, False)
+                    continue
+                if method.startswith("item/"):
+                    self.network(run, True)
                 if method == "turn/plan/updated":
                     if not run["cancelled"]:
                         self.emit({"type": "plan", "run_id": run["id"], "title": params.get("explanation"),
@@ -829,7 +838,7 @@ class CodexRunner(Runner):
                     self.emit({"type": "result", "run_id": run["id"], "session_id": self.thread_id,
                                "model": self.model,
                                "success": success, "subtype": "success" if success else "cancelled" if run["cancelled"] else "failed",
-                               "text": final_text, "final_text": final_text, "usage": usage, "context_tokens": context_tokens,
+                               "text": final_text, "usage": usage, "context_tokens": context_tokens,
                                "cost_usd": None,
                                "failure": None if success or run['cancelled'] else classify_failure(
                                    errors=[error.get('message', '')], codex_info=error.get('codexErrorInfo'),

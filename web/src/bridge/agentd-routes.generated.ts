@@ -1231,13 +1231,12 @@ export interface OkResponse { ok: true }
 export interface ModelSettingsResponse {
   provider: string;
   backends: {
-    anthropic: { model: string; base_url: string; max_output_tokens: number; reasoning_effort: string; has_key: boolean };
-    deepseek: { model: string; base_url: string; max_output_tokens: number; reasoning_effort: string; has_key: boolean };
-    xai: { model: string; base_url: string; max_output_tokens: number; reasoning_effort: string; has_key: boolean };
-    openai: { model: string; base_url: string; max_output_tokens: number; reasoning_effort: string; has_key: boolean };
+    anthropic: { model: string; base_url: string; reasoning_effort: string; has_key: boolean };
+    deepseek: { model: string; base_url: string; reasoning_effort: string; has_key: boolean };
+    xai: { model: string; base_url: string; reasoning_effort: string; has_key: boolean };
+    openai: { model: string; base_url: string; reasoning_effort: string; has_key: boolean };
     compatible: {
       model: string;
-      max_output_tokens: number;
       reasoning_effort: string;
       supports_images: boolean;
       context_window: number;
@@ -1248,12 +1247,11 @@ export interface ModelSettingsResponse {
       model: string;
       base_url: string;
       pi_provider: string;
-      max_output_tokens: number;
       reasoning_effort: string;
       has_key: boolean;
       user_key: boolean;
     };
-    chatgpt: { model: string; base_url: string; max_output_tokens: number; reasoning_effort: string; has_key: boolean };
+    chatgpt: { model: string; base_url: string; reasoning_effort: string; has_key: boolean };
   };
   chatgpt: {
     active: string | null;
@@ -1915,6 +1913,7 @@ export interface ConversationsTurnsResponse {
       prompt?: string;
     }>;
     learned?: Array<{ id: string; text: string }>;
+    quote?: null | { text: string; app: string | null };
   }>;
   before: number | null;
 }
@@ -4203,7 +4202,6 @@ export interface ModelSettingsRequestRequest {
   model?: string;
   base_url?: string;
   api_key?: string;
-  max_output_tokens?: number;
   reasoning_effort?: '' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 }
 

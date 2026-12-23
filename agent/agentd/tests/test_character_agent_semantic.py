@@ -41,7 +41,7 @@ class SemanticTests(unittest.TestCase):
         self.definitions.append(definitions)
         def script(session, prompt, options):
             self.during()
-            yield {'type':'result','success':True,'final_text':json.dumps(self.reply,ensure_ascii=False),'model':'fixture-model'}
+            yield {'type':'result','success':True,'text':json.dumps(self.reply,ensure_ascii=False),'model':'fixture-model'}
         session=FakeSession(script); self.sessions.append(session); return session
 
     def tearDown(self):
@@ -73,7 +73,7 @@ class SemanticTests(unittest.TestCase):
     def test_k03_semantic_records_turn_cost_for_both_harnesses(self):
         def factory(definitions):
             def script(session, prompt, options):
-                yield {'type': 'result', 'success': True, 'final_text': '{}', 'model': 'sdk-model',
+                yield {'type': 'result', 'success': True, 'text': '{}', 'model': 'sdk-model',
                        'usage': {'input_tokens': 100, 'output_tokens': 10, 'cache_creation_input_tokens': 0,
                                  'cache_read_input_tokens': 20}, 'cost_usd': .15}
             return FakeSession(script)
@@ -103,13 +103,10 @@ class SemanticTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'semantic_cancelled'):self.pipeline.run_once()
         self.assertFalse(self.server.memory.active());self.assertIsNone(self.c.memory_journal.get(self.c.memory_journal.list()[0]['run_id'])['detail'])
 
-    def test_only_a_setting_the_run_was_built_from_ends_background_work(self):
+    def test_another_model_picked_meanwhile_leaves_background_work_to_finish(self):
         self.source(); self.reply = self.findings()
-        self.during = lambda: self.c.configure({'history_retention': '7d', 'daily_budget_usd': 5})
-        self.pipeline.run_once()
-        self.source('周末不安排会议', ident='separate-turn'); self.reply = self.findings('周末不安排会议')
         self.during = lambda: self.c.configure({'model': 'another-model'})
-        with self.assertRaisesRegex(ValueError, 'semantic_cancelled'): self.pipeline.run_once()
+        self.assertIsNotNone(self.pipeline.run_once()['episode_id'])
 
     def test_deleted_memory_is_not_recreated_by_automatic_extraction(self):
         text='报告偏好：先给证据，再给结论。';ident=self.server.memory.add(text,'asserted_by_user',kind='preference')
@@ -160,7 +157,7 @@ class SemanticTests(unittest.TestCase):
         self.assertEqual({f['fact_id'] for f in self.server.memory.active()},
                          {original, sibling, independent, separate['memories'][0]['fact_id']})
 
-    def test_server_delete_shared_memory_interrupts_sibling_reader_and_erases_delivered_text(self):
+    def test_deleting_a_shared_memory_lets_its_reader_finish_and_erases_the_delivered_text(self):
         from traces.trace_store import TraceStore
         result, sibling, _, _ = self.shared_memory_batch()
         original = result['memories'][0]['fact_id']
@@ -183,7 +180,7 @@ class SemanticTests(unittest.TestCase):
                 yield {'type': 'item', 'item_id': 'partial', 'kind': 'assistant_text', 'status': 'started'}
                 yield {'type': 'text_delta', 'item_id': 'partial', 'kind': 'assistant_text', 'status': 'delta', 'text': private}
                 read.set(); release.wait(3)
-                yield {'type': 'result', 'success': True, 'final_text': private}
+                yield {'type': 'result', 'success': True, 'text': private}
             return FakeSession(work)
         self.c.engine.session_factory_override = factory
         runtime = self.c._ensure_runtime()
@@ -199,8 +196,8 @@ class SemanticTests(unittest.TestCase):
         finally:
             release.set(); worker.join(3)
         self.assertFalse(worker.is_alive())
-        self.assertEqual(replies[0].error, 'memory_changed')
-        self.assertEqual(self.c.store.get(run_id)['state'], 'interrupted')
+        self.assertEqual((replies[0].error, replies[0].text), (None, private))  # she finishes what she was saying
+        self.assertEqual(self.c.store.get(run_id)['state'], 'completed')
         self.assertEqual([(item['text'], item['summary']) for item in self.c.store.items(run_id)], [('', None)])
         row = next(row for row in self.server.history.page(limit=PAGE_MAX, model=True)[0] if row['turn_id'] == line_id)
         self.assertEqual((row['state'], row['user_text'], row['reply'], row['raw_reply']), ('cancelled', '', '', None))
@@ -242,7 +239,7 @@ class SemanticTests(unittest.TestCase):
             def script(session,prompt,options):
                 result=yield from session.use(options,'observation_image',{})
                 self.assertEqual(result['content'][0]['type'],'image')
-                yield {'type':'result','success':True,'final_text':'{}'}
+                yield {'type':'result','success':True,'text':'{}'}
             return FakeSession(script)
         self.c.engine.session_factory_override=factory
         run=self.c.semantic.run('observation_vision','读取图片',{},image=b'synthetic-pixel-private')
@@ -257,7 +254,7 @@ class SemanticTests(unittest.TestCase):
                     def factory(definitions):
                         def script(session,prompt,options):
                             for _ in range(calls): yield from session.use(options,'observation_image',{})
-                            yield {'type':'result','success':True,'final_text':json.dumps({'text':answer},ensure_ascii=False)}
+                            yield {'type':'result','success':True,'text':json.dumps({'text':answer},ensure_ascii=False)}
                         return FakeSession(script)
                     self.c.engine.session_factory_override=factory
                     self.assertEqual(self.c.semantic.run(purpose,'读取图片',{},image=b'synthetic-pixel-private')['value'],{'text':answer})

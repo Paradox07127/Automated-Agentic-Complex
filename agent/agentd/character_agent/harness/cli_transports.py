@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 
 from .acp_agents import search_path
-from .transport import STARTUP_TIMEOUT, TOOL_TIMEOUT, HarnessConfig, HarnessError, ManagedRunnerSession
+from .transport import STARTUP_TIMEOUT, HarnessConfig, HarnessError, ManagedRunnerSession
 
 
 @dataclass(frozen=True)
@@ -15,7 +15,6 @@ class LocalConfig(HarnessConfig):
     _: KW_ONLY
     python: str = sys.executable
     startup_timeout: float = STARTUP_TIMEOUT
-    tool_timeout: float = TOOL_TIMEOUT
     auth_mode: str = "existing_login"
     native_home: str | None = None
     effort: str | None = None

@@ -109,7 +109,7 @@ The amounts estimate what agentd can verify; they are not provider bills. Extern
 - Cards and lore have one source: the character library passed with `--character-catalog`. Without that argument agentd reads `AGENTD_DEV_CATALOG`, and failing that it has no library and starts without a character, as with an empty library. Cards, lore, and the default character are never rewritten when read.
 - The card (`<id>/persona.json`, 10 sections) renders into the system text. Each turn adds memories the user stated or confirmed, keyword-matched lore entries (`<id>/lore.json`: world, relations, events, with a token budget), and the live context.
 - Approvals in the live context: each pending card gives its session, tool, summary, and time left; cards that ended within 600 s (at most 3) give their result. When her own state is unusual (very sleepy, deeply absorbed, mood far from baseline), one sentence about it is added.
-- Live material and low-trust memories are marked as material, not instructions. Chat history stores only the user's own words; the model gets the last 8 exchanges, without pokes, greetings and ready-made lines.
+- Live material and low-trust memories are marked as material, not instructions. Chat history stores the user's own words; text they had selected is stored apart as the turn's `quote` and does not count as said by them. A new session gives the model the user's last 8 messages with their replies, plus what she said on her own in between (not counted in the 8), 8,000 characters at most with the oldest dropped first; pokes, greetings and ready-made lines are left out.
 - Sessions, the attention timeline, and memory are shared across characters.
 
 ## Voice

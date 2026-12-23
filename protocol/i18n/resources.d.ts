@@ -2485,7 +2485,6 @@ export interface Resources {
         "invalid_runtime_settings": "设置参数无效",
         "provider_not_supported_by_harness": "当前 AI 引擎不支持所选服务提供方",
         "invalid_base_url": "API 地址须以 https:// 开头（本机地址可使用 http://）",
-        "invalid_output_budget": "最大输出长度须在 128–32768 之间",
         "invalid_pattern": "窗口标题匹配规则不是有效的正则表达式",
         "invalid_payload": "请求内容无效",
         "model_access_denied": "无权访问所选模型",
@@ -2744,6 +2743,7 @@ export interface Resources {
       "viewUsage": "查看用量",
       "changeModel": "换个模型",
       "testConnection": "去测试连接",
+      "reconnecting": "网络断了，正在重连。连上后会接着回答，不用重发。",
       "empty": "这次没有回答：模型这次没有返回任何内容。请再发一次；反复出现时，在「设置 › AI 引擎」换个模型。"
     },
     "conversation": {
@@ -6741,7 +6741,6 @@ export interface Resources {
       "think": "思考强度",
       "mtest": "测试连接",
       "ctxWindow": "上下文长度",
-      "maxOut": "最大输出",
       "images": "图像输入",
       "reasoning": "思考",
       "mainModel": "主会话模型",
@@ -6862,7 +6861,6 @@ export interface Resources {
       "think": "pi 推理",
       "mtest": "测试 连通",
       "ctxWindow": "pi 兼容 context",
-      "maxOut": "pi 兼容 max tokens",
       "images": "pi 兼容 图片 视觉",
       "reasoning": "pi 兼容 推理 reasoning",
       "mainModel": "模型 默认模型",
@@ -7089,7 +7087,6 @@ export interface Resources {
       "apiBase": "该提供方的接口地址",
       "chatModel": "Pi 对话时默认使用的模型",
       "ctxWindow": "模型单次请求可接收的最大上下文长度",
-      "maxOut": "模型单次回复的最大输出长度",
       "images": "声明该模型是否支持图像输入",
       "reasoning": "声明该模型是否支持推理思考模式",
       "think": "控制模型生成回复前的推理深度",
@@ -7512,7 +7509,7 @@ export interface Resources {
       "ask": {
         "descOff": "关闭后，{{ta}}将不再弹出提问卡片",
         "descOn": "当缺少关键信息时，{{ta}}可弹出提问卡片向您确认",
-        "info": "仅控制{{ta}}的提问卡片；关闭时将取消未完成的后台提问任务。工具审批与智能体会话审批卡片不受此开关影响，已授权工作区内的文件操作按授权范围正常执行。"
+        "info": "仅控制{{ta}}的提问卡片；关闭前已弹出的问题仍可回答。工具审批与智能体会话审批卡片不受此开关影响，已授权工作区内的文件操作按授权范围正常执行。"
       },
       "perm": {
         "section": "系统权限",

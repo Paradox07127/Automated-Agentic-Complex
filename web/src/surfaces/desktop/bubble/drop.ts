@@ -39,7 +39,7 @@ export function dropSayOf(act: DropAct, kind: DropKind, items: DropItem[], scope
   const url = item?.kind === 'url' ? item.url : '';
   const r: SayRequest =
     act === 'explain' || act === 'translate'
-      ? selectionSay(act, item?.kind === 'text' ? item.text : '')
+      ? selectionSay(act, item?.kind === 'text' ? item.text : '', null)
       : act === 'readPage'
         ? { text: i18next.t('surfaces:bubble.drop.say.readPage', { url }), read_url: url }
         : { text: i18next.t(`surfaces:bubble.drop.say.${act}${kind === 'folder' ? 'Folder' : ''}`), ...(scopeId && { scope_id: scopeId }) };

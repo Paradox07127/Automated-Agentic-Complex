@@ -226,7 +226,6 @@ class TakenOverTest(PlaybackCase):
                 "hide": lambda b: self.server._cut("hide"),
                 "tap": lambda b: self.request("POST", "/speech/cancel", {}),
                 "tap_clause": lambda b: self.request("POST", "/speech/cancel", {"speech_id": b}),
-                "memory_changed": lambda b: self.server.cancel_turn("memory_changed"),
                 "new_message": None}
         for kind, cut in cuts.items():
             with self.subTest(cut=kind):

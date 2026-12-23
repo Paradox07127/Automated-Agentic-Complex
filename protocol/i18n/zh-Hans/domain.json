@@ -93,7 +93,6 @@
       "invalid_runtime_settings": "设置参数无效",
       "provider_not_supported_by_harness": "当前 AI 引擎不支持所选服务提供方",
       "invalid_base_url": "API 地址须以 https:// 开头（本机地址可使用 http://）",
-      "invalid_output_budget": "最大输出长度须在 128–32768 之间",
       "invalid_pattern": "窗口标题匹配规则不是有效的正则表达式",
       "invalid_payload": "请求内容无效",
       "model_access_denied": "无权访问所选模型",
@@ -352,6 +351,7 @@
     "viewUsage": "查看用量",
     "changeModel": "换个模型",
     "testConnection": "去测试连接",
+    "reconnecting": "网络断了，正在重连。连上后会接着回答，不用重发。",
     "empty": "这次没有回答：模型这次没有返回任何内容。请再发一次；反复出现时，在「设置 › AI 引擎」换个模型。"
   },
   "conversation": {

@@ -12,7 +12,7 @@ from brain.persona import addressed, called, localized
 from character.binding import bound, effective
 from character_agent.harness.transport import HarnessError
 from character_agent.services.knowledge import DEFINITIONS
-from character_agent.services.settings import RuntimeSettings, session_part
+from character_agent.services.settings import RuntimeSettings
 from infra.errors_generated import ERRORS
 from infra.platform import USER_MACHINE
 from models.usage import BACKGROUND, PURPOSES
@@ -212,14 +212,12 @@ class SemanticService:
             settings = c.settings.snapshot()
             route = settings['routes'].get(row.route)
             config = RuntimeSettings.route(settings, row.route)
-            built = session_part(config)
             _, consent = s.sync_privacy()
             selected_character=s.character
             if character_id is not None and purpose not in ('observation_interpret', 'memory_extract'): raise ValueError('invalid_semantic_character')
             cid = character_id or selected_character
             current = lambda: valid() and epoch == self.epoch and not s.closing and not s.resetting \
-                and s.character == selected_character and s.consent.snapshot()[1] == consent \
-                and session_part(RuntimeSettings.route(c.settings.snapshot(), row.route)) == built
+                and s.character == selected_character and s.consent.snapshot()[1] == consent
             if not current(): raise ValueError('semantic_cancelled')
             knowledge = knowledge_service or c.knowledge(character_id=cid)
             if purpose == 'observation_brief':
@@ -253,7 +251,6 @@ class SemanticService:
                     'input_schema':{'type':'object','properties':{},'additionalProperties':False}}]
                 prompt += IMAGE
             policy = {'timeout_seconds':row.seconds,
-                      'max_turns':row.calls,
                       'effort':config['_turn_effort'] if route and route['effort'] else row.effort}
             if c.memory_journal is None: raise ValueError('memory_journal_unavailable')
             journal = c.memory_journal.turn(ident, '', config['backend'], c.engine._model(config), cid,
@@ -263,7 +260,7 @@ class SemanticService:
             c.store.begin(ident, c.store.conversation_id, cid, 0)
             c._event({'run_id':ident, 'phase':'semantic_started','purpose':purpose,'queue_ms':timing['queue_ms']})
             session = c.engine._session_factory(tools, {**config, '_semantic_effort':policy['effort']}, actor_id=ident,
-                native_tools=False, max_turns=policy['max_turns'])
+                native_tools=False)
             with self.lock: self.sessions[ident] = session
 
             def call(name, args, **_):
@@ -293,11 +290,10 @@ class SemanticService:
                     remaining = semantic_deadline-time.monotonic()
                     calls_left = None if row.calls is None else row.calls-tool_count
                     if remaining <= 0 or calls_left is not None and calls_left <= 0: raise ValueError('semantic_repair_budget')
-                    journal.record('repair_request',{'prompt':attempt_prompt,'timeout_seconds':remaining,
-                        'max_turns':calls_left})
+                    journal.record('repair_request',{'prompt':attempt_prompt,'timeout_seconds':remaining})
                     session.close()
                     session = c.engine._session_factory(tools, {**config, '_semantic_effort':policy['effort']},
-                        actor_id=ident+'-repair', native_tools=False, max_turns=calls_left)
+                        actor_id=ident+'-repair', native_tools=False)
                     with self.lock: self.sessions[ident] = session
                 output_parts.clear()
                 prior_output_chars = output_chars
@@ -312,7 +308,7 @@ class SemanticService:
                     if timing['first_output_ms'] is None and (kind == 'text_delta' and event.get('text') or kind == 'tool_started' or kind == 'result' and event.get('success')):
                         timing['first_output_ms'] = round((time.monotonic()-requested_at)*1000)
                     if (kind == 'text_delta' and event.get('text')) or kind == 'tool_started': token_seen = True
-                    if kind == 'result' and (event.get('final_text') or event.get('text') or ((event.get('usage') or {}).get('output_tokens') or 0)>0): token_seen = True
+                    if kind == 'result' and (event.get('text') or ((event.get('usage') or {}).get('output_tokens') or 0)>0): token_seen = True
                     if not current(): raise ValueError('semantic_cancelled')
                     if kind == 'text_delta':
                         chunk = event.get('text','')
@@ -349,7 +345,7 @@ class SemanticService:
                             if isinstance(value,(int,float)): split[name] = split.get(name,0)+value
                 reported_costs.append(sdk_result.get('cost_usd'))
                 if not sdk_result.get('success'): raise ValueError(failure_code(sdk_result,sdk_result.get('error') or 'semantic_incomplete'))
-                output = sdk_result.get('final_text') or sdk_result.get('text') or ''.join(output_parts)
+                output = sdk_result.get('text') or ''.join(output_parts)
                 output_chars = prior_output_chars + max(output_chars-prior_output_chars,len(output))
                 if row.output is not None and output_chars > row.output: raise ValueError('semantic_output_limit')
                 if not output_parts: journal.record('assistant_text',{'text':output})

@@ -93,7 +93,6 @@
       "invalid_runtime_settings": "The settings are not valid",
       "provider_not_supported_by_harness": "This AI engine doesn’t support that provider",
       "invalid_base_url": "The API URL must start with https:// (http works on this computer)",
-      "invalid_output_budget": "Reply length must be between 128 and 32768",
       "invalid_pattern": "The title rule isn’t a valid regular expression",
       "invalid_payload": "The content is not valid",
       "model_access_denied": "No access to this model",
@@ -356,6 +355,7 @@
     "viewUsage": "View Usage",
     "changeModel": "Change Model",
     "testConnection": "Go Test the Connection",
+    "reconnecting": "The network is down; reconnecting. The answer goes on once it is back, so there is no need to send again.",
     "empty": "No answer this time: the model returned no content. Send your message again; if it keeps happening, switch models in Settings › AI Engine."
   },
   "conversation": {

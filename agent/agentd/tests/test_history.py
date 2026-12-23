@@ -147,6 +147,23 @@ class HistoryTest(unittest.TestCase):
                 self.assertEqual([c["title"] for c in self.history.conversations.list()],
                                  ["天气怎么样" if blank else "我的门禁密码"])
 
+    def test_a_new_session_gets_the_last_eight_of_the_users_turns_and_no_more_than_the_budget(self):
+        window = lambda: [turn_id for turn_id, _ in self.history.window("aster", 8, NAMES)]  # noqa: E731
+        def turn(turn_id, source, said, reply="好"):
+            self.history.record(turn_id=turn_id, source=source, character_id="aster", persona_revision="abc", user_text=said,
+                                reply=reply, state="completed", started_at=1.0)
+        turn("t-doctor", "text", "我明天十点要去医院复查")
+        for n in range(8):
+            turn(f"t-tap-{n}", "tap", "<event>touched your head</event>")
+            turn(f"t-gift-{n}", "gift", "<event>a gift</event>")
+            turn(f"t-idle-{n}", "proactive", "<event>quiet</event>")
+        self.assertEqual(window()[0], "t-doctor")
+        self.assertEqual(len(window()), 17)
+        for n in range(8): turn(f"t-{n}", "voice", "聊点别的")
+        self.assertEqual(window(), [f"t-{n}" for n in range(8)])
+        turn("t-long", "text", "讲个故事", "长" * 7996)
+        self.assertEqual(window(), ["t-long"])
+
     @contextmanager
     def faulty(self, k, where):
         """The k-th statement on the store fails before or after it ran, or every commit fails as sqlite3 fails one:

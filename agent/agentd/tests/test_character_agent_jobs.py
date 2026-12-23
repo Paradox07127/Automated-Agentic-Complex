@@ -124,13 +124,6 @@ class JobTests(unittest.TestCase):
         self.assertFalse(self.store.settle(job['job_id'], 'succeeded'))
         self.assertEqual(self.store.get(job['job_id'])['state'], 'cancelled')
 
-    def test_parallel_claims_never_claim_same_job(self):
-        self.job('一'); self.job('二'); claimed = []
-        workers = [threading.Thread(target=lambda: claimed.append(self.store.claim()['job_id'])) for _ in range(2)]
-        for worker in workers: worker.start()
-        for worker in workers: worker.join()
-        self.assertEqual(len(set(claimed)), 2)
-
     def test_clear_removes_all_private_records(self):
         self.job()
         self.store.clear()

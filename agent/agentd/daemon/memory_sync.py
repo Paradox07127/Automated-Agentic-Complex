@@ -61,21 +61,18 @@ class MemorySyncMixin:
             if said is not None:
                 said = said + self.memory.lines(fact_id)
         fact_ids |= revoked
-        if self.character_agent is not None:
-            self.character_agent.cancel(reason, fact_ids=fact_ids)
+        speaking = set() if self.character_agent is None else self.character_agent.cancel(reason, fact_ids=fact_ids)
+        with self._write_lock:
+            for run_id in speaking:
+                remember(self._erased, run_id, True, LINE_ENTRIES)
         turn = self._turn_facts
         if turn is not None and not fact_ids & {used for used, _ in turn["facts"]}:
             turn = None
         if said is None:
             said = [line_id for fact_id in fact_ids for line_id in self.memory.lines(fact_id)] \
                 if self.memory is not None else []
-        if turn is None and not said:
+        if turn is None and not said and not speaking:
             return
-        if turn is not None:
-            line = turn["cancel"]
-            if line in self._live_lines and not line.is_set() or self.speech is not None \
-                    and self._voiced is not None and self._voiced[0] == turn["line_id"] and self.speech.busy():
-                self.cancel_turn("memory_changed")
         history = self.stored_history()
         with self._mouth_lock:
             line_ids = list(dict.fromkeys(said + ([turn["line_id"]] if turn is not None else [])))
@@ -90,7 +87,7 @@ class MemorySyncMixin:
                         LOG.exception("history_retract_failed")
             if self.trace is not None:
                 try:
-                    self.trace.forget(line_ids)
+                    self.trace.forget([*line_ids, *speaking])
                 except sqlite3.Error:
                     LOG.exception("trace_forget_failed")
 

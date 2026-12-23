@@ -329,7 +329,7 @@ class AcpRunner(BridgedRunner):
             subtype = "cancelled" if run["cancelled"] else "success" if stop == "end_turn" else stop
             success = subtype == "success"
             self.emit({"type": "result", "run_id": run["id"], "session_id": self.session_id, "model": self.model,
-                       "success": success, "subtype": subtype, "text": text, "final_text": text,
+                       "success": success, "subtype": subtype, "text": text,
                        "usage": result_usage(response["usage"]) if response.get("usage") else None,
                        "cost_usd": None,
                        "failure": None if success or subtype == "cancelled" else classify_failure(subtype),

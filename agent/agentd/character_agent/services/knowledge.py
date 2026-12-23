@@ -386,15 +386,19 @@ class KnowledgeService:
             self._dependencies.pop(("memory", fact_id), None)
             self._unmasked.discard(("memory", fact_id))
 
+    def readable(self, dependencies=None):
+        """False once something read may no longer be read or should have been masked."""
+        return not (self._unmasked and self.egress.masks) and all(
+            self._allowed(dep["source"]) for dep in (self.dependencies() if dependencies is None else dependencies))
+
     def valid(self, dependencies=None):
-        """False once something read is gone, may no longer be read, or should have been masked; a newer version is no reason."""
-        if self._unmasked and self.egress.masks:
+        """readable, and nothing read is gone; a newer version is no reason."""
+        dependencies = self.dependencies() if dependencies is None else dependencies
+        if not self.readable(dependencies):
             return False
         facts = None
-        for dep in self.dependencies() if dependencies is None else dependencies:
+        for dep in dependencies:
             source = dep["source"]
-            if not self._allowed(source):
-                return False
             if source in CURRENT:
                 continue
             if source == "memory" and self.memory is not None:

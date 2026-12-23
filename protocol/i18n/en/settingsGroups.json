@@ -161,7 +161,7 @@
     "ask": {
       "descOff": "The Operator won’t show question cards anymore",
       "descOn": "When key information is missing, the Operator can show a question card to check with you",
-      "info": "Only controls the Operator’s question cards; turning it off cancels unanswered background questions. Tool approval and agent session approval cards aren’t affected, and file work inside an approved workspace carries on within its approval."
+      "info": "Only controls the Operator’s question cards; questions already asked can still be answered after you turn it off. Tool approval and agent session approval cards aren’t affected, and file work inside an approved workspace carries on within its approval."
     },
     "perm": {
       "section": "System Permissions",

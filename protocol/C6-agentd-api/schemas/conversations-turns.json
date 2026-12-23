@@ -136,6 +136,32 @@
               ],
               "additionalProperties": false
             }
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "app": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "text",
+                  "app"
+                ],
+                "additionalProperties": false
+              }
+            ]
           }
         },
         "required": [

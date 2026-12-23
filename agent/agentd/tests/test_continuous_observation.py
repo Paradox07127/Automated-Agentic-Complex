@@ -111,7 +111,7 @@ class ObservationTests(unittest.TestCase):
         def factory(definitions):
             def script(session,prompt,options):
                 yield from session.use(options,'observation_read',{'observation_id':old})
-                yield {'type':'result','success':True,'final_text':dump(result),'model':'fixture'}
+                yield {'type':'result','success':True,'text':dump(result),'model':'fixture'}
             return FakeSession(script)
         self.c.engine.session_factory_override=factory
         self.assertEqual(self.o.run_once()['state'],'completed')
@@ -188,7 +188,7 @@ class ObservationTests(unittest.TestCase):
         def factory(definitions):
             def script(session,prompt,options):
                 read.append((yield from session.use(options,'knowledge_read',{'source':'observations','id':event['id']})))
-                yield {'type':'result','success':True,'model':'fixture','final_text':dump({'observed_details':[{'detail':'编译失败',
+                yield {'type':'result','success':True,'model':'fixture','text':dump({'observed_details':[{'detail':'编译失败',
                     'evidence':[{'source_id':'work_event:'+event['id'],'quote':'Compile failed'}]}],'recurring_problems':[],'next_steps':[],'unknowns':[]})}
             return FakeSession(script)
         self.c.engine.session_factory_override=factory
