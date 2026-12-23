@@ -62,10 +62,7 @@ export const factWrite = (f: Fact, text?: string) => ({ expected_version: f.vers
 export const quiet = (untilMs: number | null) => ({ until: untilMs == null ? null : msToEpochSec(untilMs) });
 
 /** PUT /observation/paused: whole minutes 0–1440; 0 resumes. */
-export function paused(minutes: number) {
-  if (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440) throw new RangeError('minutes must be a whole number 0–1440');
-  return { minutes };
-}
+export const paused = (minutes: number) => ({ minutes });
 
 /** PUT /observation/meeting. */
 export const meeting = (on: boolean) => ({ on });

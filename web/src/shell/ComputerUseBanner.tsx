@@ -36,7 +36,7 @@ export function ComputerUseBanner({ demo }: { demo?: ComputerUseState }) {
     <Banner
       severity="warning"
       title={t('computerUse.title')}
-      {...(granted ? { desc: t('computerUse.granted', { scopes: granted }) } : {})}
+      desc={granted && t('computerUse.granted', { scopes: granted })}
       actions={
         <Btn variant="secondary" onClick={stop}>
           {t('common:actions.stop')}

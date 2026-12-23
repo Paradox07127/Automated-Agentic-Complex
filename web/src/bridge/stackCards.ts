@@ -114,9 +114,6 @@ function withReceipt(card: Json): Json {
   return { ...card, receipt: s.receipt, ...(s.outcome && { outcome: s.outcome }) };
 }
 
-/** Whether card `id` is agentd's (its steps go to agentd), else the shell's. */
-export const isAgentdCard = (id: string): boolean => agentdIds.has(id);
-
 /** This page decided agentd's card `id`: it shows `receipt` (and `outcome` on an approval) until agentd drops it. */
 export function settleCard(id: string, receipt: string, outcome: ApprovalOutcome['kind'] | null = null): void {
   settled.set(id, { receipt, outcome: outcome && { kind: outcome, at: Date.now(), text: receipt } });
@@ -125,7 +122,7 @@ export function settleCard(id: string, receipt: string, outcome: ApprovalOutcome
 
 /** 收起 or put away: agentd's card at agentd, any other at the shell. */
 export function collapseCard(id: string): Promise<void> {
-  if (isAgentdCard(id)) return post<unknown>(`/stack/cards/${seg(id)}/collapse`, {}).then(() => undefined);
+  if (agentdIds.has(id)) return post<unknown>(`/stack/cards/${seg(id)}/collapse`, {}).then(() => undefined);
   return getBridge().stack.collapse(id);
 }
 

@@ -14,7 +14,6 @@ export interface PendingSortable {
 
 const KIND_RANK: Record<PendingKind, number> = { approval: 0, question: 1, review: 2 };
 
-/** What the item asks for: an exact-call approval arrives as a question but is an approval. */
 function pendingKind(x: Pick<PendingSortable, 'kind' | 'interaction_kind'>): PendingKind | undefined {
   return x.kind === 'question' && x.interaction_kind === 'approval' ? 'approval' : x.kind;
 }
@@ -33,12 +32,6 @@ function rank(x: PendingSortable): number {
   return kind == null ? KIND_RANK.review + 1 : KIND_RANK[kind];
 }
 
-/**
- * Pending order shared by overview, tasks › 待处理 and the desktop stack:
- * approvals with ≤ 10 s left first, then dangerous, then less time left, then kind (approval → question → review),
- * then waited longer. Urgent and dangerous ranks above urgent only; neither falls through to time left.
- * Returns a new array; ties keep input order.
- */
 export function sortPending<T extends PendingSortable>(items: readonly T[]): T[] {
   return [...items].sort(
     (a, b) =>

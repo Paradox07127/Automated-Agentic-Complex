@@ -40,9 +40,8 @@ export interface CharacterProfile {
   en: string;
   active: boolean;
   damaged?: boolean;
-  /** Host art URLs (`CharacterEntry.head` / `.portrait`). */
+  /** `CharacterEntry.head`. */
   head?: string;
-  portrait?: string;
   /** `CharacterEntry.bytes`. */
   bytes?: number;
 }
@@ -63,14 +62,12 @@ export interface RenderSample {
   fps: number | null;
   p95_ms: number | null;
   gpu_ms: number | null;
-  suspended?: boolean;
 }
 
 /** Current turn phases (`/diag/state` turn block). */
 export interface TurnNow {
   /** trace_id. */
   id: string;
-  turn_id: string;
   phase: string | null;
   phases_ms: Array<{ key: string; label: string; ms: number }>;
 }
@@ -90,14 +87,11 @@ export interface RuntimeInfo {
   path: string | null;
   version: string | null;
   entry_supported: boolean;
-  /** Discovery is not a tool-boundary audit; null until such evidence exists. */
-  boundary_verified: boolean | null;
   /** Null when native login is not needed (Pi or the selected API-key mode). */
   authenticated: boolean | null;
   /** installed_runtimes login_command: the shell command that signs in this CLI; null for a bundled runtime or Pi. */
   login_command?: string | null;
   runtime_source?: string;
-  auth_method?: string | null;
   available?: boolean;
   reason?: string | null;
   /** agentd's first discovery scan has not ended and found no program for it yet: not looked for, not missing. */

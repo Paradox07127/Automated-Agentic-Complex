@@ -1,9 +1,7 @@
 // agentd conversation and memory rows → domain objects.
-// Pure functions: anything clock-dependent takes the clock as an argument.
 import i18next from '../../i18n';
 import type { AppTime, Conversation, Episode, Fact, FactUse, Message } from '../context';
 import type { FactKind } from '../states';
-import { localMidnight } from '../time';
 import { DAY, isoToMs, secToMs, secToMsOrNull } from '../units';
 import type {
   WireAttention,
@@ -66,29 +64,17 @@ export function turnsToMessages(turns: readonly WireTurn[]): Message[] {
   return out;
 }
 
-// ---- memory ----
-
 const STALE_AFTER_MS = 30 * DAY;
 const EPISODE_REF = /^episode:(\d+)@(\d{4}-\d{2}-\d{2})$/;
-
 
 export function fromFact(w: WireFact, nowMs: number): Fact {
   const lastUsed = secToMsOrNull(w.last_used_at);
   const recorded = secToMs(w.recorded_at);
-  const uses: FactUse[] = w.recent_uses.map((u) => {
-    const at = secToMs(u.at);
-    return {
-      at,
-      line_id: u.line_id,
-      how: u.mode,
-      days_ago: Math.round((localMidnight(nowMs) - localMidnight(at)) / DAY),
-    };
-  });
+  const uses: FactUse[] = w.recent_uses.map((u) => ({ at: secToMs(u.at), line_id: u.line_id, how: u.mode }));
   const episodeRefs = w.evidence.flatMap((e) => {
     const m = EPISODE_REF.exec(e);
     return m?.[1] && m[2] ? [{ id: m[1], date: m[2] }] : [];
   });
-  const observed = w.source === 'observed_context' || w.source === 'inferred_hypothesis';
   return {
     id: w.fact_id,
     version: w.version,
@@ -104,11 +90,8 @@ export function fromFact(w: WireFact, nowMs: number): Fact {
     use_count: w.use_count ?? w.recent_uses.length,
     last_used_at: lastUsed,
     uses,
-    ...(observed && w.score != null ? { score: w.score } : {}),
     evidence: w.evidence,
     episode_refs: episodeRefs,
-    occurred_at: secToMsOrNull(w.occurred_at),
-    last_mentioned_at: secToMsOrNull(w.last_mentioned_at),
     locked: w.locked,
     quiet: w.quiet,
     ...(nowMs - (lastUsed ?? recorded) > STALE_AFTER_MS ? { stale: true } : {}),
@@ -122,15 +105,10 @@ export function fromEpisode(w: WireEpisode): Episode {
     end: isoToMs(w.end),
     title: w.title,
     apps: w.apps,
-    ...(w.hosts ? { hosts: w.hosts } : {}),
     ...(w.description != null ? { description: w.description } : {}),
-    ...(w.presence != null ? { presence: w.presence } : {}),
-    ...(w.outcome != null ? { outcome: w.outcome } : {}),
-    ...(w.edited != null ? { edited: w.edited } : {}),
   };
 }
 
-/** `/attention/summary?by=app` → per-app time. */
 export function fromAttention(w: WireAttention): AppTime[] {
   return w.items.map((i) => ({ app: i.key, seconds: i.seconds }));
 }
@@ -171,10 +149,8 @@ export interface SummaryRun {
   id: string;
   kind: string;
   at: number;
-  span: [number, number] | null;
   outcome: string;
   error: string | null;
-  attempt: number;
   durationMs: number;
   backend: string;
   model: string;
@@ -186,10 +162,8 @@ export function fromSummaryRun(w: WireSummaryRun): SummaryRun {
     id: w.run_id,
     kind: w.kind,
     at: isoToMs(w.started_at),
-    span: w.span_start != null && w.span_end != null ? [isoToMs(w.span_start), isoToMs(w.span_end)] : null,
     outcome: w.outcome,
     error: w.error,
-    attempt: w.attempt,
     durationMs: w.duration_ms,
     backend: w.backend,
     model: w.model,

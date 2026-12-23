@@ -18,7 +18,7 @@ const MAC_HOME = /\/Users\/(?:[^/\\\r\n"`<>|:]*[^/\\\s"`<>|:](?=[/\\])|[^/\s'"`<
 const WIN_HOME_BS = /\b([A-Za-z]:\\+Users\\+)(?:[^/\\\r\n"`<>|:]*[^/\\\s"`<>|:](?=[/\\])|[^\\/\s'"`<>|:,;)\]]+)/gi;
 const WIN_HOME_FS = /\b([A-Za-z]:\/Users\/)(?:[^/\\\r\n"`<>|:]*[^/\\\s"`<>|:](?=[/\\])|[^\\/\s'"`<>|:,;)\]]+)/gi;
 
-export function redactLogText(text: string): string {
+function redactLogText(text: string): string {
   return text
     .replace(BEARER, '$1[REDACTED]')
     .replace(JWT, '[REDACTED]')

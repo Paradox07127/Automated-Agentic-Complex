@@ -1,5 +1,4 @@
 // agentd character, runtime, trace and diagnostics rows → domain objects.
-// Pure functions: anything clock-dependent takes the clock as an argument.
 import type { AgentdConnection, ProcessState, SupervisorTarget } from '../../bridge/protocol';
 import i18next, { tKey } from '../../i18n';
 import type { Turn } from '../context';
@@ -16,8 +15,6 @@ import type {
   WireStatePoint,
   WireTraceTurn,
 } from '../wire';
-
-// ---- character, diagnostics, kernel ----
 
 export function fromCharacterState(w: WireCharacterState): CharacterState {
   return {
@@ -74,13 +71,11 @@ export function fromRuntimePublic(w: WireRuntimePublic): {
       // Pi is no discovered CLI: its version is the SDK its last session ran.
       version: b.id === 'pi' ? (w.pi_session?.sdk_version ?? null) : (found?.version ?? null),
       entry_supported: cli ? (found?.entry_supported ?? false) : b.available,
-      boundary_verified: found?.boundary_verified ?? null,
       // product_login runs the kernel in agentd's own profile; an account not probed yet is absent and not signed in.
       authenticated: !cli || (w.backend === b.id && w.auth_source === 'api_key') ? null
         : w.backend === b.id && w.auth_source === 'product_login' ? (w.product_login.accounts[b.id]?.signed_in ?? false)
         : (found?.authenticated ?? false),
       ...(found ? { runtime_source: found.runtime_source === 'bundled' ? 'bundled' : 'local' } : {}),
-      ...(found && found.auth_method !== undefined ? { auth_method: found.auth_method } : {}),
       login_command: found?.login_command ?? null,
       available: b.available,
       reason: b.reason,
@@ -111,14 +106,10 @@ export function fromTraceTurn(w: WireTraceTurn): Turn {
   return {
     id: w.trace_id,
     turn_id: w.turn_id,
-    head: w.head,
-    len: w.len,
-    producers: w.producers,
     started_at: isoToMs(w.started_at),
     source: w.source,
     result: TURN_RESULT[w.result] ?? 'unknown',
     trace_result: w.result,
-    ...(w.turn_state ? { turn_state: w.turn_state } : {}),
     duration_ms: w.duration_ms,
     stages: [],
     marks: [],
@@ -128,7 +119,6 @@ export function fromTraceTurn(w: WireTraceTurn): Turn {
 /** The label under `key` of protocol/i18n domain's `group`, or `id` itself when the table has none. */
 const labelOr = (group: string, id: string): string => (i18next.exists(`domain:${group}.${id}`) ? tKey(`domain:${group}.${id}`) : id);
 
-/** gate.waiting {category: events} → rows in words. */
 export function fromWaiting(gate: WireDiagGate): HeldLines[] {
   return Object.entries(gate.waiting).map(([key, waits]) => ({
     key,
@@ -149,7 +139,6 @@ export function fromTurnNow(w: WireDiagTurn): TurnNow | null {
     .map((key) => ({ key, label: key, ms: w.phases_ms[key] ?? 0 }));
   return {
     id: w.trace_id,
-    turn_id: w.turn_id,
     phase: w.phase,
     phases_ms: [...known, ...other],
   };

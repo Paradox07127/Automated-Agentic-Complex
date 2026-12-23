@@ -1,5 +1,4 @@
 // agentd task, pending, session and goal rows → domain objects.
-// Pure functions: anything clock-dependent takes the clock as an argument.
 import i18next from '../../i18n';
 import type { CanonicalTaskId, DeliveryId, TaskKey } from '../ids';
 import { toCanonical } from '../ids';
@@ -10,7 +9,6 @@ import type { Approval, Artifact, Delivery, Goal, Question, Review, Session, Tas
 import { sessionName } from './names';
 import { pathParts } from '../../../../protocol/ui-bridge/values.mts';
 
-/** Display name of a coding agent (`source` / `target`). */
 export const AGENT_NAME: Readonly<Record<string, string>> = {
   claude: 'Claude Code',
   codex: 'Codex',
@@ -19,8 +17,6 @@ export const AGENT_NAME: Readonly<Record<string, string>> = {
 const agentName = (key: string) => AGENT_NAME[key] ?? key;
 
 const verification = (v: string | null): VerificationSource => (v === 'automatic_checks' ? 'auto' : 'unverified');
-
-// ---- tasks and pending items ----
 
 /** `/approvals` card read at `fetchedAtMs`. */
 export function fromApproval(w: WireApproval, fetchedAtMs: number): Approval {
@@ -55,12 +51,10 @@ export function fromApproval(w: WireApproval, fetchedAtMs: number): Approval {
       ? {
           target: w.dispatch.target,
           cwd: w.dispatch.cwd,
-          prompt: w.dispatch.prompt,
           source: w.dispatch.source,
           utterance: w.dispatch.utterance,
           modes: w.dispatch.modes,
           mode: w.dispatch.mode,
-          verify_cmd: w.dispatch.verify_cmd,
           cwd_from: w.dispatch.cwd_from,
           ...(w.dispatch.title != null ? { title: w.dispatch.title } : {}),
         }
@@ -150,7 +144,6 @@ function sourceOf(jobId: string | null, target: string | undefined): TaskSource 
   return target && CODE_TARGETS.has(target) ? 'code' : 'role';
 }
 
-/** The ledger row's verify result; null when it has none. */
 function verifyOf(r: WireLedgerTask['result'] | undefined): TaskVerify | null {
   if (!r || (r.exit_code == null && r.output_tail == null && r.reason == null)) return null;
   return { exit_code: r.exit_code ?? null, output_tail: r.output_tail ?? null, reason: r.reason ?? null };
@@ -188,7 +181,6 @@ export function fromTaskRow(row: WireTaskRow, ledger?: WireLedgerTask, run?: Wir
     started_at: currentRun ? secToMs(currentRun.started_at) : null,
     ended_at: ended ?? (TERMINAL.has(row.state) ? updated : row.state === 'needs_review' ? produced ?? null : null),
     ...(row.conversation_id ? { conversation_id: row.conversation_id } : {}),
-    ...(row.goal_id ? { goal_id: row.goal_id } : {}),
     ...(ledger?.cwd ? { cwd: ledger.cwd } : {}),
     steps: [],
     ...(delivery?.summary ? { summary: delivery.summary } : {}),
@@ -197,7 +189,6 @@ export function fromTaskRow(row: WireTaskRow, ledger?: WireLedgerTask, run?: Wir
   };
 }
 
-/** `/tasks` ledger row with no `/agent/tasks` counterpart. */
 export function fromLedgerTask(l: WireLedgerTask): Task {
   const source = sourceOf(null, l.target);
   const updated = secToMs(l.updated_at);
@@ -351,6 +342,5 @@ export function fromGoal(row: WireGoal): Goal {
     revision: row.revision,
     created_at: secToMs(row.created_at),
     updated_at: secToMs(row.updated_at),
-    note: row.objective,
   };
 }

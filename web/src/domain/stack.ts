@@ -82,8 +82,6 @@ export interface StackPayload {
   now: number;
   cards: StackCard[];
   history: StackHistoryEntry[];
-  /** Native asks to show the waiting cards (「去处理」); absent keeps the tab the user chose. */
-  tab?: 'now';
 }
 
 /** What a card can ask the desktop panels to do; useStackActions carries each one out through the bridge.

@@ -30,7 +30,7 @@ export interface SettingsSnapshot {
   statusActions?: Record<SettingId, string[]>;
 }
 
-export interface SettingsSaveResult {
+interface SettingsSaveResult {
   restart: 'none' | 'avatar' | 'backend';
   notApplied: SettingId[];
   error?: string;

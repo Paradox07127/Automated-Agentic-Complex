@@ -117,7 +117,6 @@ export function pluginActions(table: PluginTable | undefined): PluginAction[] {
     const pluginName = localized(p.name);
     const off = offWhy(p);
     return p.actions.map((a) => {
-      // What the action reads, in words.
       const reads = a.inputs.map((i) => i18next.t(`userPlugins:input.${i}`)).join(i18next.t('userPlugins:listSep'));
       return {
         key: `plugin-${p.id}-${a.id}`, plugin: p.id, action: a.id, label: localized(a.title), pluginName, icon: p.icon, inputs: a.inputs,
@@ -141,7 +140,6 @@ export function usePluginTableRead(want: boolean): { table: PluginTable | undefi
       setFailed(e);
     });
   }, [want, asked]);
-  // A failed read is tried again the next time `want` turns true.
   useEffect(() => {
     if (want || failed == null) return;
     setFailed(null);

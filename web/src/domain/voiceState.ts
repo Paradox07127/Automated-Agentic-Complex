@@ -122,13 +122,12 @@ const SOURCE: Partial<Record<WireVoice['provider'], SourceKey>> = {
 
 const sourceText = (key: SourceKey): string => i18next.t(`domain:voice.source.${key}`);
 
-/** The label of agentd's voice `provider`; null for none. */
 export function voiceSource(provider: WireVoice['provider']): string | null {
   const key = SOURCE[provider];
   return key ? sourceText(key) : null;
 }
 
-/** The `voice_provider` setting's values and their names, read in the display language. */
+/** The `voice_provider` setting's values; labels are getters, read in the display language. */
 export const VOICE_PROVIDERS: ReadonlyArray<{ readonly value: string; readonly label: string }> = [
   { value: 'gsv_cpp', get label() { return sourceText('gsvBuiltIn'); } },
   { value: 'breeze_cpp', get label() { return sourceText('breezeBuiltIn'); } },
@@ -149,7 +148,6 @@ export const VOICE_INTERFACES: ReadonlyArray<{ readonly value: VoiceInterface; r
   { value: 'sync', get label() { return sourceText('sync'); } },
 ];
 
-/** The interface a `voice_provider` value speaks through; null for an unknown value. */
 export function voiceInterface(provider: unknown): VoiceInterface | null {
   if (provider === 'breeze_cpp' || provider === 'breeze_api') return 'breeze';
   if (provider === 'gsv_cpp' || provider === 'gsv_api') return 'gsv';
@@ -183,7 +181,6 @@ export function voiceLamp(v: Voice, retryLeft: number | null): [VisualStateKey, 
   return [tone, voiceText(v.state === 'unknown' ? 'probing' : v.state, retryLeft, v.reason)];
 }
 
-/** Whether voiceLamp says of `v` only that the cause is unknown. */
 export function voiceCauseUnknown(v: Voice): boolean {
   if (!v.reason || reasonOf(v.state, v.reason)) return false;
   const told = v.state === 'unreachable' || (v.state === 'off' && v.reason !== 'not_configured' && !voiceUnsupported(v.reason));

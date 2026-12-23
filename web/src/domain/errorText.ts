@@ -40,7 +40,6 @@ export function failureWords(f: Failure, component?: FailureComponent): { reason
   return { reason, next: i18next.t('domain:errorText.checkLogDetails'), severity: 'error', code: f.code || null, logs: true };
 }
 
-/** `reason`, then `next` when given, as one line. */
 function line(reason: string, next: string): string {
   return next ? i18next.t('domain:errorText.line.reasonNext', { reason, next }) : reason;
 }
@@ -70,7 +69,6 @@ export function bridgeFailure(e: unknown): { code: string | null; detail: string
   };
 }
 
-/** What a page says for a conflict code (isConflict in bridge/agentd.ts). */
 export const conflictText = (): string => i18next.t('domain:errorText.conflict');
 
 /** The Shell verified a visible character catalog change whose directory sync failed. */
@@ -86,8 +84,6 @@ export function codeText(code: string | null | undefined): string | null {
   return entry && line(i18next.t(`errors:${entry.code}.reason`), i18next.t(`errors:${entry.code}.next`));
 }
 
-
-/** A sentence by status alone, for a code nobody mapped. */
 function statusText(status: number): string {
   if (status === 0) return i18next.t('domain:errorText.byStatus.notSent');
   if (status === 401 || status === 403) return i18next.t('domain:errorText.code.unauthorized');
@@ -126,7 +122,6 @@ export function failureText(f: { status: number; code?: string | null; detail?: 
 const VERIFY_REASONS = ['no_verify_cmd', 'timeout', 'not_started', 'interrupted', 'restart', 'stop_task', 'verify_rejected'] as const;
 type VerifyReason = (typeof VERIFY_REASONS)[number];
 
-/** One line for a coding task's verify result; the exit code decides when there is no reason. */
 export function verifyText(v: { exit_code: number | null; reason: string | null }): string {
   if (v.reason) {
     return VERIFY_REASONS.includes(v.reason as VerifyReason)
@@ -147,7 +142,6 @@ export interface CallErrorShape {
 const asAgentdCallError = (e: unknown): CallErrorShape | null =>
   e instanceof Error && e.name === 'AgentdCallError' ? (e as unknown as CallErrorShape) : null;
 
-/** One short reason for a failed read in diag / pipeline sheets. */
 export function readReasonText(e: unknown, codes?: Readonly<Record<string, string>>): string {
   const err = asAgentdCallError(e);
   if (!err) return i18next.t('domain:errorText.read.failed');
@@ -158,7 +152,6 @@ export function readReasonText(e: unknown, codes?: Readonly<Record<string, strin
   return err.status === 0 ? i18next.t('domain:errorText.read.notSent') : i18next.t('domain:errorText.read.status', { status: err.status });
 }
 
-/** One short line for a failed agentd call with page-specific codes and fallback wording. */
 export function callErrorText(
   e: unknown,
   opts: {

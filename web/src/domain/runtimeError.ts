@@ -2,7 +2,6 @@
 import i18next from '../i18n';
 import type { Resources } from '../../../protocol/i18n/resources';
 
-/** A readiness code `/character/runtime` reports in `error`: what it means, and the row that fixes it. */
 export interface RuntimeError {
   label: string;
   fix?: { row: string; action: string };
@@ -34,7 +33,6 @@ const RUNSRC_FIX = fix('runsrc', 'runsrc');
 const CONNECTION = fix('svc', 'connection');
 const ACP_AGENT = fix('acpAgent', 'acpAgent');
 
-/** Every code integration.py, settings.py and available_backends() send (character_agent). */
 export const RUNTIME_ERROR: Readonly<Record<string, RuntimeError>> = {
   native_login_required: err('native_login_required'),
   missing_api_key: err('missing_api_key', API_KEY),

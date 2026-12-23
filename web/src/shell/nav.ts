@@ -78,7 +78,6 @@ export type PageId = NavTarget['page'];
 
 export type Go = (target: NavTarget) => void;
 
-/** The `common:nav` name of each page. */
 const PAGE_NAME = {
   home: 'home',
   chat: 'chat',
@@ -104,7 +103,7 @@ const CARRY = ['theme', 'still'];
 
 let router: AnyRouter | null = null;
 
-/** Called once by the app router; tests without a router fall back to the hash. */
+/** Without a router (tests) `navigate` falls back to the hash. */
 export function setNavRouter(r: AnyRouter): void {
   router = r;
 }
@@ -141,7 +140,6 @@ export function navRoute(target: NavTarget): string {
   return `/${page}?${q.toString()}`;
 }
 
-/** The one navigation function inside the main window. */
 export const navigate: Go = (target) => {
   const route = navRoute(target);
   if (router) void router.history.push(route);

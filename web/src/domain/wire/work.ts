@@ -9,7 +9,6 @@ export type WireApproval = ApprovalsResponse['approvals'][number];
 /** `agent`: she proposed it with dispatch_session; `utterance` is then the user's words that turn. */
 export type DispatchSource = NonNullable<WireApproval['dispatch']>['source'];
 
-/** Where the dispatch directory came from. */
 export type CwdFrom = NonNullable<NonNullable<WireApproval['dispatch']>['cwd_from']>;
 
 export type WireInteraction = AgentInteractionsResponse['requests'][number];

@@ -3,6 +3,7 @@ import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanst
 import { getBridge } from '../bridge';
 import { get } from '../bridge/agentd';
 import type { WireRuntimePublic } from '../domain';
+import { reread } from './queryClient';
 
 /** The one cache entry for `GET /character/runtime`: the sidebar, ⌘K and every page read it. */
 export const RUNTIME_KEY = ['runtime'] as const;
@@ -30,20 +31,18 @@ function followRuntime(qc: QueryClient): () => void {
   let f = followers.get(qc);
   if (!f) {
     const entry = { readers: 0, revision: 0, stop: () => {} };
-    // A read still out may carry the snapshot from before the notice; an invalidation alone would join it.
-    const reread = () => void qc.cancelQueries({ queryKey: RUNTIME_KEY }).then(() => qc.invalidateQueries({ queryKey: RUNTIME_KEY }));
     entry.stop = getBridge().feed.subscribe(
       (e) => {
         if (e.event !== 'runtime') return;
         const { revision } = JSON.parse(e.data) as { revision: number };
         if (revision <= entry.revision) return;
         entry.revision = revision;
-        reread();
+        void reread(qc, { queryKey: RUNTIME_KEY });
       },
       () => {
         // A restarted agentd counts its revisions from 1 again.
         entry.revision = 0;
-        reread();
+        void reread(qc, { queryKey: RUNTIME_KEY });
       },
     );
     f = entry;

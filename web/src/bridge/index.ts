@@ -23,58 +23,60 @@ export async function loadFakeBridge(): Promise<void> {
 
 let fallback: AgenticComplexBridge | undefined;
 
-/** Calls each listener still listening; one that throws is logged, so the others still get the event. */
-function each<L>(listeners: Set<L>, call: (l: L) => void) {
-  for (const l of [...listeners]) {
-    if (!listeners.has(l)) continue;
-    try {
-      call(l);
-    } catch (e) {
-      console.error('stream listener failed', e);
-    }
-  }
-}
-
-/** `feed.subscribe` for all of a page's listeners through one subscription: opened by the first, closed when the last leaves. */
-function sharedFeed(native: AgenticComplexBridge): AgenticComplexBridge['feed']['subscribe'] {
-  const listeners = new Set<{ onEvent: (e: StreamEvent) => void; onReload: () => void }>();
+/** One native subscription for all of a page's listeners, opened by the first and closed when the last leaves. `open` gets
+ *  `each`, which calls every listener still listening; one that throws is logged, so the others still get the event. */
+function share<L>(open: (each: (call: (l: L) => void) => void) => Unsubscribe): (l: L) => Unsubscribe {
+  const listeners = new Set<{ l: L }>();
   let close: Unsubscribe | null = null;
-  return (onEvent, onReload) => {
-    const l = { onEvent, onReload };
-    listeners.add(l);
-    close ??= native.feed.subscribe(
-      (e) => each(listeners, (x) => x.onEvent(e)),
-      () => each(listeners, (x) => x.onReload()),
-    );
+  const each = (call: (l: L) => void) => {
+    for (const x of [...listeners]) {
+      if (!listeners.has(x)) continue;
+      try {
+        call(x.l);
+      } catch (e) {
+        console.error('stream listener failed', e);
+      }
+    }
+  };
+  return (l) => {
+    const x = { l };
+    listeners.add(x);
+    close ??= open(each);
     return () => {
-      if (!listeners.delete(l) || listeners.size > 0) return;
+      if (!listeners.delete(x) || listeners.size > 0) return;
       close?.();
       close = null;
     };
   };
 }
 
-/** `app.onRuntime` shared as `sharedFeed`; a listener that joins late gets the last snapshot, as a subscription of its own would. */
+function sharedFeed(native: AgenticComplexBridge): AgenticComplexBridge['feed']['subscribe'] {
+  const join = share<{ onEvent: (e: StreamEvent) => void; onReload: () => void }>((each) =>
+    native.feed.subscribe((e) => each((l) => l.onEvent(e)), () => each((l) => l.onReload())));
+  return (onEvent, onReload) => join({ onEvent, onReload });
+}
+
+/** A listener that joins late gets the last snapshot, as a subscription of its own would. */
 function sharedRuntime(native: AgenticComplexBridge): AgenticComplexBridge['app']['onRuntime'] {
-  const listeners = new Set<{ cb: (s: RuntimeSnapshot) => void }>();
-  let close: Unsubscribe | null = null;
   let last: RuntimeSnapshot | null = null;
-  return (cb) => {
-    const l = { cb };
-    listeners.add(l);
-    if (close) {
-      queueMicrotask(() => last && listeners.has(l) && cb(last));
-    } else {
-      close = native.app.onRuntime((s) => {
-        last = s;
-        each(listeners, (x) => x.cb(s));
-      });
-    }
+  const join = share<(s: RuntimeSnapshot) => void>((each) => {
+    const close = native.app.onRuntime((s) => {
+      last = s;
+      each((l) => l(s));
+    });
     return () => {
-      if (!listeners.delete(l) || listeners.size > 0) return;
-      close?.();
-      close = null;
+      close();
       last = null;
+    };
+  });
+  return (cb) => {
+    let live = true;
+    const late = last !== null;
+    const leave = join(cb);
+    if (late) queueMicrotask(() => live && last && cb(last));
+    return () => {
+      live = false;
+      leave();
     };
   };
 }

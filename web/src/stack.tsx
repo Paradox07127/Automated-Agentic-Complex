@@ -22,8 +22,6 @@ if (path !== '/title' && getBridge().capabilities.avatar) {
 applyInitialTheme();
 void loadKit();
 trackKeyboardFocus();
-const root = document.getElementById('root');
-if (!root) throw new Error('missing #root');
 
 type RootModule = Promise<{ default: ComponentType }>;
 const ROOTS: Record<string, () => RootModule> = {
@@ -43,7 +41,7 @@ const ROOTS: Record<string, () => RootModule> = {
 const loader = ROOTS[path ?? ''];
 const Root = loader ? lazy(loader) : null;
 
-createRoot(root).render(
+createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <StackErrorBoundary>
       {/* Nothing until the chunk arrives; native counts the page alive once its Root subscribes to the anchor. */}

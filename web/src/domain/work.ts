@@ -58,7 +58,6 @@ export interface Task {
   started_at: number | null;
   ended_at: number | null;
   conversation_id?: string;
-  goal_id?: string;
   cwd?: string;
   /** Plan steps when known; empty when the backend has none. */
   steps: PlanStep[];
@@ -75,18 +74,6 @@ export interface TaskVerify {
   exit_code: number | null;
   output_tail: string | null;
   reason: string | null;
-}
-
-/** `/agent/runs` row; the backend returns the latest 50. */
-export interface Run {
-  run_id: string;
-  /** Ledger task id (`'character-' + run_id`), not a canonical id; null for conversation runs. */
-  task_id: string | null;
-  conversation_id?: string;
-  generation?: number;
-  started_at: number;
-  ended_at: number | null;
-  state: RunState;
 }
 
 /** Live run as seen by presence + feed. */
@@ -156,12 +143,10 @@ export interface Approval extends PendingBase {
 export interface ApprovalDispatch {
   target: string;
   cwd: string;
-  prompt: string;
   source: DispatchSource;
   utterance: string | null;
   modes: string[];
   mode: string;
-  verify_cmd: string | null;
   cwd_from: CwdFrom | null;
   /** Only on a dispatch she proposed. */
   title?: string;
@@ -277,8 +262,6 @@ export interface Goal {
   revision: number;
   created_at: number;
   updated_at: number;
-  /** Backend `objective`. */
-  note: string;
 }
 
 /** File impact. `path` is absolute. */

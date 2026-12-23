@@ -30,10 +30,8 @@ i18n.on('languageChanged', () => void queryClient.invalidateQueries());
 applyInitialTheme();
 void loadKit();
 trackKeyboardFocus();
-const root = document.getElementById('root');
-if (!root) throw new Error('missing #root');
 
-createRoot(root).render(
+createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <RootErrorBoundary>
       <QueryClientProvider client={queryClient}>

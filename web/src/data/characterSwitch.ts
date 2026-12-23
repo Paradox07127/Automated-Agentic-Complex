@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { Unsubscribe } from '../bridge/protocol';
 import type { RuntimeSnapshot } from '../bridge/runtimeSnapshot';
+import { OVERVIEW_ROLE, reread } from './queryClient';
 import { ROSTER_KEY } from './roster';
 
 /** What a switch changes: the roster's active one and her appearances, her actions, state, state log and imported motions. */
@@ -25,8 +26,6 @@ export function rereadOnCharacterSwitch(client: QueryClient, onRuntime: (cb: (s:
     if (switching || current === last) return;
     last = current;
     if (current === null) return;
-    // A read still out with no data yet would be joined, not redone: cancel it first so it is read after the switch.
-    const role = { predicate: (q: { queryKey: readonly unknown[] }) => q.queryKey[0] === 'overview' && q.queryKey[2] === 'role' };
-    for (const filters of [...PER_CHARACTER.map((queryKey) => ({ queryKey })), role]) void client.cancelQueries(filters).then(() => client.invalidateQueries(filters));
+    for (const filters of [...PER_CHARACTER.map((queryKey) => ({ queryKey })), OVERVIEW_ROLE]) void reread(client, filters);
   });
 }

@@ -2,22 +2,10 @@
 import i18next from '../../i18n';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 import { codeText, failureLine } from '../errorText';
-import type { RunPhase, RunState } from '../states';
-import { secToMs, secToMsOrNull } from '../units';
+import type { RunState } from '../states';
+import { secToMs } from '../units';
 import type { WireRun } from '../wire';
-import type { ActiveRun, Run, Task } from '../work';
-
-export function fromRun(w: WireRun): Run {
-  return {
-    run_id: w.run_id,
-    task_id: w.task_id,
-    conversation_id: w.conversation_id,
-    generation: w.generation,
-    started_at: secToMs(w.started_at),
-    ended_at: secToMsOrNull(w.ended_at),
-    state: w.state as RunState,
-  };
-}
+import type { ActiveRun, Task } from '../work';
 
 /** Why a run or a reply failed: the sentence of its failure's code or of its error code, else `fallback`. agentd's
  *  public_message is Chinese in every display language, so it is never shown. */
@@ -38,10 +26,6 @@ export function runFailure(w: WireRun | undefined): { reason: string; fix?: stri
   return { reason, ...(code === 'scope_revoked' ? { fix: i18next.t('domain:run.restoreAccess') } : {}), ...detail };
 }
 
-const RUN_PHASE: Readonly<Record<string, RunPhase>> = {
-  waiting_user: 'awaiting',
-};
-
 /** Live runs (running or waiting_user) keyed by the canonical id of the task row whose run_id they are (tk:86). */
 export function indexActiveRuns(runs: readonly WireRun[], tasks: readonly Task[]): Record<string, ActiveRun> {
   const out: Record<string, ActiveRun> = {};
@@ -55,7 +39,7 @@ export function indexActiveRuns(runs: readonly WireRun[], tasks: readonly Task[]
       generation: r.generation,
       conversation_id: r.conversation_id,
       state: r.state as RunState,
-      phase: RUN_PHASE[r.state] ?? null,
+      phase: r.state === 'waiting_user' ? 'awaiting' : null,
       started_at: secToMs(r.started_at),
       since: secToMs(r.state_since),
       plan: null,

@@ -12,20 +12,21 @@ import { HeaderSlotContext, type FullWindowDeco } from './headerSlot';
 import { navigate, pageTitle, useLandingFocus, type PageId } from './nav';
 import { PageExit } from './pageExit';
 import { getBridge } from '../bridge';
+import { AgentdCallError, get } from '../bridge/agentd';
 import type { CapabilitiesResponse } from '../bridge/agentd-routes.generated';
 import { dropRecordReads } from '../data/accessReset';
+import { OVERVIEW_ROLE, reread } from '../data/queryClient';
 import { failureText } from '../domain/errorText';
 import { OPEN_HELP } from '../features/help';
 import type { CodexOpenDetail } from '../features/codex/types';
 import { GuideLayer, loadGuideRun } from '../guide/GuideLayer';
-import { getPlugins, setCapabilitiesFailure, setRunningPlugins } from './plugins';
-import { pageLoads, prefetchable, prefetchIdle, prefetchPage } from './prefetch';
+import { setCapabilitiesFailure, setRunningPlugins } from './plugins';
+import { prefetchIdle, prefetchPage } from './prefetch';
 import { findRoute, useVisibleRoutes } from './registry';
 import { ToastHost } from './toast';
 import { useSystemTheme } from './useSystemTheme';
 import styles from './Layout.module.css';
 
-/** Window event a page dispatches to open the ⌘K palette. */
 export const OPEN_PALETTE = 'ac:open-palette';
 
 // The 公告 window loads on its first use, or earlier when 主页 is idle.
@@ -37,7 +38,6 @@ const HelpPanel = lazy(() => loadHelp().then((m) => ({ default: m.HelpPanel })))
 const UNDER_TOP = new Set(['settings', 'features', 'memory', 'tasks', 'overview', 'inbox']);
 const NO_LATTICE = new Set(['onboarding', 'chat', 'settings', 'diag']);
 
-/** Set once 主页 has started loading the rest of the code ahead. */
 let prefetched = false;
 
 export function Layout() {
@@ -62,9 +62,7 @@ export function Layout() {
   const shown = useRef(routes);
   shown.current = routes;
 
-  // Running plug-in switches from agentd `/capabilities`, refreshed on startup, reconnect, or restart.
   useEffect(() => {
-    const bridge = getBridge();
     let live = true;
     // Only the newest read counts: a reply from before a restart can land after the new agentd's.
     let latest = 0;
@@ -72,25 +70,21 @@ export function Layout() {
     let lastPid: number | null = null;
     const refresh = () => {
       const mine = ++latest;
-      // While agentd is still starting a failed read says nothing: it is read again once agentd is up.
-      const failed = (reason: string) => {
-        if (live && mine === latest) setCapabilitiesFailure(wasUp ? { reason, retry: refresh } : null);
-      };
-      void bridge.agentd.request<CapabilitiesResponse>('GET', '/capabilities').then(
-        (r) => {
+      void get<CapabilitiesResponse>('/capabilities').then(
+        ({ plugins }) => {
           if (!live || mine !== latest) return;
-          if (r.status < 200 || r.status >= 300) return failed(failureText({ status: r.status, code: r.error?.code ?? null, detail: r.error?.detail ?? null, body: r.body }).text);
-          if (r.body?.plugins) setRunningPlugins(r.body.plugins);
+          setRunningPlugins(plugins);
           setCapabilitiesFailure(null);
         },
-        (e) => {
-          console.error('capabilities refresh failed', e);
-          failed(failureText({ status: 0 }).text);
+        // While agentd is still starting a failed read says nothing: it is read again once agentd is up.
+        (e: unknown) => {
+          if (!(e instanceof AgentdCallError)) console.error('capabilities refresh failed', e);
+          if (live && mine === latest) setCapabilitiesFailure(wasUp ? { reason: failureText(e instanceof AgentdCallError ? e : { status: 0 }).text, retry: refresh } : null);
         },
       );
     };
     refresh();
-    const offRuntime = bridge.app.onRuntime((s) => {
+    const offRuntime = getBridge().app.onRuntime((s) => {
       const up = s.processes.agentd.state === 'running' || s.processes.agentd.state === 'external';
       const pid = s.processes.agentd.pid;
       if (up && (!wasUp || pid !== lastPid)) refresh();
@@ -106,18 +100,16 @@ export function Layout() {
   }, []);
 
   // Quiet, 开会 and the pause changed on her wheel, in search or from the menu bar: the overview's role read (useOverview),
-  // whose `/diag/state` says what she does under them, is read again. A read still out may hold the old state, and a first one would be joined
-  // rather than started again, so it is dropped first. A pause also changes what the record pages show of it.
+  // whose `/diag/state` says what she does under them, is read again. A pause also changes what the record pages show of it.
   const qc = useQueryClient();
   useEffect(() => {
     let last: string | null = null;
     let paused: number | null | undefined;
-    const role = { predicate: (q: { queryKey: readonly unknown[] }) => q.queryKey[0] === 'overview' && q.queryKey[2] === 'role' };
     return getBridge().desktop.onState((s) => {
       if (paused !== undefined && (s.pausedUntil ?? null) !== paused) dropRecordReads(qc);
       paused = s.pausedUntil ?? null;
       const now = JSON.stringify([s.quietUntil, s.meeting === true, s.pausedUntil ?? null]);
-      if (last !== null && now !== last) void qc.cancelQueries(role).then(() => qc.invalidateQueries(role));
+      if (last !== null && now !== last) void reread(qc, OVERVIEW_ROLE);
       last = now;
     });
   }, [qc]);
@@ -162,7 +154,6 @@ export function Layout() {
     () => ({ tabs, right, action, bottom, fullWindow: setFullWindow, deco: ornate ? { tone, panel, lattice } as const : null }),
     [tabs, right, action, bottom, ornate, tone, panel, lattice],
   );
-  // Reduce Motion and Reduce Transparency come from the tokens' media queries.
 
   useEffect(() => {
     document.documentElement.classList.toggle('still', still);
@@ -178,12 +169,11 @@ export function Layout() {
     return () => window.removeEventListener(OPEN_HELP, onHelp);
   }, [help]);
 
-  // On 主页, once it has loaded: the panels' code and each open page's chunk while idle, and a page's chunk under the pointer.
   const home = route?.id === 'home';
   useEffect(() => {
     if (!home || !loaded || prefetched) return;
     prefetched = true;
-    void prefetchIdle([loadHelp, loadGuideRun, ...pageLoads(shown.current, 'home', getPlugins)]);
+    void prefetchIdle([loadHelp, loadGuideRun, ...shown.current.filter((r) => r.id !== 'home').map((r) => () => prefetchPage(r))]);
   }, [home, loaded]);
   useEffect(() => {
     const box = content.current;
@@ -191,7 +181,7 @@ export function Layout() {
     const onOver = (e: PointerEvent) => {
       const label = (e.target as Element).closest('button')?.getAttribute('aria-label');
       const r = label ? shown.current.find((x) => pageTitle(x) === label) : undefined;
-      if (r && prefetchable(r, getPlugins())) void prefetchPage(r);
+      if (r) prefetchPage(r).catch(() => {});
     };
     box.addEventListener('pointerover', onOver);
     return () => box.removeEventListener('pointerover', onOver);
@@ -207,8 +197,7 @@ export function Layout() {
         setPalette((p) => !p && !overlayOpen());
         return;
       }
-      // ⌘N 派发任务 from any page; while personal_agent cannot be used it lands on the card that fixes it on 功能. The tasks page and the
-      // palette handle it first, and an open dialog or sheet keeps it.
+      // The tasks page and the palette handle ⌘N first, and an open dialog or sheet keeps it.
       if (e.key.toLowerCase() === 'n') {
         if (e.defaultPrevented) return;
         e.preventDefault();

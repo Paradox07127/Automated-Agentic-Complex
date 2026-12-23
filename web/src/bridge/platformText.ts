@@ -1,6 +1,7 @@
 // Key and file-manager wording on the shell's platform: the macOS text is the source, Windows gets its own words.
 import type { BlacklistField } from '../domain/wire';
-import i18next from '../i18n';
+import type { ParseKeys } from 'i18next';
+import i18next, { tKey } from '../i18n';
 import type { AgenticComplexBridge } from './protocol';
 
 export type ShellPlatform = AgenticComplexBridge['platform'];
@@ -30,25 +31,22 @@ export function hotkeyText(caps: string, platform: ShellPlatform = shellPlatform
   return platform === 'windows' ? spell(caps, HOTKEY_WORDS) : caps;
 }
 
+type WordedKey = ParseKeys<['appCommon', 'onboarding', 'settingsGroups', 'surfaces']>;
+/** A sentence each system words its own way. */
+const worded = (windows: WordedKey, mac: WordedKey) => (platform: ShellPlatform = shellPlatform()): string =>
+  tKey(platform === 'windows' ? windows : mac);
+
 /** 组件's GPU memory bar: the share of the unified memory the GPU holds on macOS, the card's own memory on Windows. */
-export function gpuMemoryText(platform: ShellPlatform = shellPlatform()): string {
-  return i18next.t(platform === 'windows' ? 'settingsGroups:components.load.gpuMemory' : 'settingsGroups:components.load.unifiedMemory');
-}
+export const gpuMemoryText = worded('settingsGroups:components.load.gpuMemory', 'settingsGroups:components.load.unifiedMemory');
 
 /** 调整半身's switch that lays her box over the bar at the screen's bottom: the Dock on macOS, the taskbar on Windows. */
-export function coverBarText(platform: ShellPlatform = shellPlatform()): string {
-  return i18next.t(platform === 'windows' ? 'surfaces:camera.coverWindows' : 'surfaces:camera.cover');
-}
+export const coverBarText = worded('surfaces:camera.coverWindows', 'surfaces:camera.cover');
 
 /** The system's settings app, as the guide's permission rows and toasts name it: 「系统设置」 on macOS, 「设置」 on Windows. */
-export function systemSettingsText(platform: ShellPlatform = shellPlatform()): string {
-  return i18next.t(platform === 'windows' ? 'onboarding:perm.settingsWin' : 'onboarding:perm.settingsMac');
-}
+export const systemSettingsText = worded('onboarding:perm.settingsWin', 'onboarding:perm.settingsMac');
 
 /** The push-to-talk row's note on the one key that may stand alone: right ⌥ on macOS, right Ctrl or Alt on Windows. */
-export function pttKeyText(platform: ShellPlatform = shellPlatform()): string {
-  return platform === 'windows' ? i18next.t('onboarding:voice.pttKeyWin') : i18next.t('onboarding:voice.pttKeyMac');
-}
+export const pttKeyText = worded('onboarding:voice.pttKeyWin', 'onboarding:voice.pttKeyMac');
 
 /** Windows asks for the microphone only, so the guide's voice section says so there; macOS has no such note. */
 export function micOnlyText(platform: ShellPlatform = shellPlatform()): string | undefined {
@@ -72,19 +70,13 @@ export function capHideText(hideKey: string, platform: ShellPlatform = shellPlat
 }
 
 /** 窗口背景's info, naming the system setting that makes it opaque. */
-export function winBgInfoText(platform: ShellPlatform = shellPlatform()): string {
-  return i18next.t(platform === 'windows' ? 'settingsGroups:general.winBg.infoWindows' : 'settingsGroups:general.winBg.infoMac');
-}
+export const winBgInfoText = worded('settingsGroups:general.winBg.infoWindows', 'settingsGroups:general.winBg.infoMac');
 
 /** 减少动效's info, naming the system setting it follows. */
-export function reduceMotionInfoText(platform: ShellPlatform = shellPlatform()): string {
-  return i18next.t(platform === 'windows' ? 'settingsGroups:general.reduceMotion.infoWindows' : 'settingsGroups:general.reduceMotion.infoMac');
-}
+export const reduceMotionInfoText = worded('settingsGroups:general.reduceMotion.infoWindows', 'settingsGroups:general.reduceMotion.infoMac');
 
 /** 登录时启动's status while on, naming where each system lists login items. */
-export function loginOnText(platform: ShellPlatform = shellPlatform()): string {
-  return i18next.t(platform === 'windows' ? 'settingsGroups:general.login.onWindows' : 'settingsGroups:general.login.onMac');
-}
+export const loginOnText = worded('settingsGroups:general.login.onWindows', 'settingsGroups:general.login.onMac');
 
 /** The toast for a combo the system cannot register, with each system's modifier rule. */
 export function hotkeyInvalidText(combo: string, platform: ShellPlatform = shellPlatform()): string {
@@ -92,14 +84,10 @@ export function hotkeyInvalidText(combo: string, platform: ShellPlatform = shell
 }
 
 /** 按住说话's desc: the right-hand key it alone may use by itself, right ⌥ on macOS, right Ctrl or Alt on Windows. */
-export function pttDescText(platform: ShellPlatform = shellPlatform()): string {
-  return i18next.t(platform === 'windows' ? 'settingsGroups:keys.desc.pttWindows' : 'settingsGroups:keys.desc.ptt');
-}
+export const pttDescText = worded('settingsGroups:keys.desc.pttWindows', 'settingsGroups:keys.desc.ptt');
 
 /** A hot key row on ⌃Space: the input switch it collides with, as each system names it. */
-export function inputSwitchClashText(platform: ShellPlatform = shellPlatform()): string {
-  return i18next.t(platform === 'windows' ? 'settingsGroups:keys.clashWindows' : 'settingsGroups:keys.clashMac');
-}
+export const inputSwitchClashText = worded('settingsGroups:keys.clashWindows', 'settingsGroups:keys.clashMac');
 
 /** 「在 Finder 中显示」 and its toasts name 资源管理器 on Windows. */
 export function revealText(text: string, platform: ShellPlatform = shellPlatform()): string {
@@ -127,19 +115,13 @@ export function knowsGsvMemory(platform: ShellPlatform = shellPlatform()): boole
 }
 
 /** The guide's API key row once a key is saved, naming where each system keeps it. */
-export function keyStoredText(platform: ShellPlatform = shellPlatform()): string {
-  return i18next.t(platform === 'windows' ? 'onboarding:chat.keyStoredWin' : 'onboarding:chat.keyStoredMac');
-}
+export const keyStoredText = worded('onboarding:chat.keyStoredWin', 'onboarding:chat.keyStoredMac');
 
 /** What the mocap service's install asks of this machine. */
-export function mocapNeedsText(platform: ShellPlatform = shellPlatform()): string {
-  return i18next.t(platform === 'windows' ? 'settingsGroups:components.mocap.needsWindows' : 'settingsGroups:components.mocap.needsMac');
-}
+export const mocapNeedsText = worded('settingsGroups:components.mocap.needsWindows', 'settingsGroups:components.mocap.needsMac');
 
 /** 屏幕识读's refusal of a browser window whose private state is unknown: macOS needs Automation, Windows checks only Chrome and Edge. */
-export function browserUnknownText(platform: ShellPlatform = shellPlatform()): string {
-  return i18next.t(platform === 'windows' ? 'appCommon:look.browserUnknownWindows' : 'appCommon:look.browserUnknown');
-}
+export const browserUnknownText = worded('appCommon:look.browserUnknownWindows', 'appCommon:look.browserUnknown');
 
 /** The exclusion and allow lists' example for a type: 应用 ID is a bundle id on macOS, the program's file name on Windows. */
 export function listHintText(field: BlacklistField, platform: ShellPlatform = shellPlatform()): string {

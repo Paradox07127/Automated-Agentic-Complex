@@ -22,10 +22,7 @@ export function useSystemTheme(param: string | null): ThemeName {
       document.documentElement.dataset.theme = t;
       setNow(t);
     };
-    if (param === 'light' || param === 'dark') {
-      set(param);
-      return;
-    }
+    if (param === 'light' || param === 'dark') return set(param);
     const mq = window.matchMedia(SYSTEM_LIGHT);
     const follow = () => set(mq.matches ? 'light' : 'dark');
     follow();

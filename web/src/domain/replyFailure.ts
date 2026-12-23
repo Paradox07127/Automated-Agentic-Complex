@@ -9,7 +9,7 @@ import { codeText, failureEntry } from './errorText';
 export const modelTrouble = (code: string | null | undefined): boolean =>
   !!failureEntry(code)?.actions.some((a) => a === 'open_kernel' || a === 'retest_model');
 
-/** The one next step a failed reply offers for its code; labels are read in the display language. */
+/** Labels are getters, read in the display language. */
 export const NEXT: Readonly<Record<string, { readonly label: string; readonly to: NavTarget }>> = {
   auth_expired: { get label() { return i18next.t('domain:reply.signIn'); }, to: { page: 'settings', group: 'kernel', item: 'kcur' } },
   native_login_required: { get label() { return i18next.t('domain:reply.signIn'); }, to: { page: 'settings', group: 'kernel', item: 'kcur' } },

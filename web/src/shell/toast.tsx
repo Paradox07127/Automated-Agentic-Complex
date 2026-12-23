@@ -37,7 +37,6 @@ export function useToast(): PushToast {
   return toast;
 }
 
-/** Per window, normal toasts stack at the top centre and system toasts below them; at most 3, newest last. */
 export function ToastHost() {
   const items = useQueue((s) => s.items);
   if (items.length === 0) return null;

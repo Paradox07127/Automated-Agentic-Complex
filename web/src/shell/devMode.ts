@@ -6,8 +6,7 @@ const DEFAULT = import.meta.env.MODE !== 'app';
 
 const listeners = new Set<() => void>();
 
-/** Whether 开发者模式 is on, for code outside React. */
-export function isDevMode(): boolean {
+function isDevMode(): boolean {
   const v = localStorage.getItem(STORE_KEY);
   return v === null ? DEFAULT : v === '1';
 }

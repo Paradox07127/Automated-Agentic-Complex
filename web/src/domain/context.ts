@@ -5,8 +5,6 @@ import type { FactKind, MemorySource, StageStatus, TurnResult } from './states';
 
 /** One recent use of a fact: `injected` into a prompt or `mentioned` in a reply. */
 export interface FactUse {
-  /** Days ago, 0 = today (from the clock the adapter was given). */
-  days_ago: number;
   how: 'injected' | 'mentioned';
   at: number;
   line_id: string;
@@ -33,14 +31,10 @@ export interface Fact {
   use_count: number;
   last_used_at: number | null;
   uses: FactUse[];
-  /** Evidence score, only for observed_context and inferred_hypothesis facts. */
-  score?: number;
   /** Raw evidence refs (`episode:{id}@{date}`, `agent_run:…`). */
   evidence: string[];
   /** The `episode:{id}@{date}` refs of `evidence`. */
   episode_refs: Array<{ id: string; date: string }>;
-  occurred_at?: number | null;
-  last_mentioned_at?: number | null;
   stale?: boolean;
   locked: boolean;
   /** 不再提及. */
@@ -59,11 +53,7 @@ export interface Episode {
   end: number | null;
   title: string;
   apps: string[];
-  hosts?: string[];
   description?: string;
-  presence?: string;
-  outcome?: string;
-  edited?: boolean;
 }
 
 /** Foreground time per app (attention summary by=app); sums to ≤ active_s. */
@@ -87,8 +77,6 @@ export interface Conversation {
   active: boolean;
   turn_count: number;
   preview: string;
-  /** Set by the page from the list's top-level `busy`. */
-  busy?: boolean;
   archived: boolean;
 }
 
@@ -114,14 +102,10 @@ export interface Turn {
   /** trace_id. */
   id: string;
   turn_id: string;
-  head?: string | null;
-  len?: number | null;
-  producers?: string[];
   started_at: number;
   source: string;
   result: TurnResult;
   trace_result?: string;
-  turn_state?: string;
   duration_ms: number;
   stages: TurnStage[];
   /** Key moments, e.g. "首字 1.24 s（模型后 0.86 s）". */

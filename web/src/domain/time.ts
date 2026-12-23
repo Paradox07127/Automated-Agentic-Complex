@@ -1,4 +1,4 @@
-// Time formatting shared by every readout. Inputs are epoch ms or durations in ms.
+// Inputs are epoch ms or durations in ms.
 import { pad2 } from '../../../protocol/ui-bridge/time.mts';
 import i18next from '../i18n';
 

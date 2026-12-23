@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { create } from 'zustand';
 import { getBridge, type LookWindow } from '../bridge';
 import { browserUnknownText } from '../bridge/platformText';
-import { failureText } from '../domain/errorText';
+import { bridgeFailure, failureText } from '../domain/errorText';
 import i18next from '../i18n';
 import { toast } from './toast';
 
@@ -23,17 +23,14 @@ export const useDesktopOff = (): Partial<Record<DesktopOp, string>> => {
 /** The shell's own refusals of 屏幕识读 (a `blocked` detail). */
 const LOOK_WHY = ['secure_input', 'no_focus', 'blacklisted', 'incognito', 'browser_unknown', 'browser', 'ax_permission', 'paused'] as const;
 
-const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
-const detailOf = (e: unknown) => (e as { detail?: string } | null)?.detail ?? '';
-
 function lookWhy(e: unknown): string {
-  const code = codeOf(e);
+  const { code, detail } = bridgeFailure(e);
   // The shell names its own lack of 屏幕识读 in the detail; an empty one is agentd gone.
-  if (code === 'offline') return detailOf(e) || i18next.t('shell:agentdOffline');
+  if (code === 'offline') return detail || i18next.t('shell:agentdOffline');
   // A `failed` detail reads `POST /say status <status> <code>`.
-  const failed = code === 'failed' ? /^(\S+ \S+) status (\d+) (\S*)$/.exec(detailOf(e)) : null;
+  const failed = code === 'failed' ? /^(\S+ \S+) status (\d+) (\S*)$/.exec(detail ?? '') : null;
   if (failed) return failureText({ status: Number(failed[2]), code: failed[3] || null, body: { route: failed[1] } }).text;
-  const why = LOOK_WHY.find((k) => k === detailOf(e));
+  const why = LOOK_WHY.find((k) => k === detail);
   if (why === 'browser_unknown') return browserUnknownText();
   return why ? i18next.t(`appCommon:look.why.${why}`) : i18next.t('shell:desktop.notAccepted');
 }
@@ -43,7 +40,7 @@ async function runOp<T>(op: DesktopOp, call: () => Promise<T>, done: string | ((
     const r = await call();
     toast(typeof done === 'string' ? done : done(r));
   } catch (e) {
-    const code = codeOf(e);
+    const { code } = bridgeFailure(e);
     if (code === 'not_implemented' || code === 'op_not_allowed') {
       useOff.setState({ [op]: true });
       toast(desktopOff(), { severity: 'danger' });
@@ -65,5 +62,5 @@ export const openQuickInput = () =>
 export const stopSpeech = () =>
   runOp('stopSpeech', () => getBridge().avatar.stopSpeech(), i18next.t('shell:desktop.stopSpeech.done'), (e) =>
     i18next.t('shell:desktop.stopSpeech.fail', {
-      reason: codeOf(e) === 'failed' ? i18next.t('shell:desktop.stopSpeech.notConnected') : i18next.t('shell:desktop.stopSpeech.notResponding'),
+      reason: bridgeFailure(e).code === 'failed' ? i18next.t('shell:desktop.stopSpeech.notConnected') : i18next.t('shell:desktop.stopSpeech.notResponding'),
     }));

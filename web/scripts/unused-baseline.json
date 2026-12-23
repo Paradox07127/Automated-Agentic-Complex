@@ -24,7 +24,6 @@
  "src/bridge/settings.ts: DeletionPreview",
  "src/bridge/settings.ts: SettingsSnapshot",
  "src/bridge/stackCards.ts: StackHistoryEntry",
- "src/bridge/stackCards.ts: isAgentdCard",
  "src/charts/ChartBox.tsx: Chart",
  "src/charts/LineChart.tsx: LineLimit",
  "src/charts/index.ts: ChartBox",

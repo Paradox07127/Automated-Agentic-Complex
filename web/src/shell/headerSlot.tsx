@@ -1,16 +1,13 @@
-import { createContext, useContext, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { create } from 'zustand';
 import type { DecoLayerProps } from '../ui/game';
-import { BottomBar, type BottomBarZones } from './BottomBar';
+import styles from './BottomBar.module.css';
 
 export interface HeaderSlotValue {
-  /** The page header's tabs container, right after the title. */
   tabs?: HTMLElement | null;
-  /** The page header's status container. */
   right: HTMLElement | null;
-  /** The page header's primary-action container, right of the status. */
   action: HTMLElement | null;
-  /** The bottom action bar container along the bottom of `<main>`. */
   bottom?: HTMLElement | null;
   /** The tone of the window's edge ornaments (EdgeDeco); null on a page that has none. */
   deco?: DecoLayerProps | null;
@@ -27,7 +24,7 @@ export interface UpLevel {
   go: () => void;
 }
 
-/** What the open page put on the top: the level above it and its title levels; the last one registered counts. */
+/** What the open page put on the top; the last one registered counts. */
 export interface PageTop {
   /** `'none'`: the page has no level above it and 主页 is not one either: no back key, and Esc stays. */
   up: UpLevel | 'none' | null;
@@ -36,13 +33,8 @@ export interface PageTop {
 
 const ups: (UpLevel | 'none')[] = [];
 const titles: (readonly string[])[] = [];
-let top: PageTop = { up: null, title: null };
-const watchers = new Set<() => void>();
-
-function publish() {
-  top = { up: ups.at(-1) ?? null, title: titles.at(-1) ?? null };
-  for (const w of watchers) w();
-}
+export const usePageTop = create<PageTop>(() => ({ up: null, title: null }));
+const publish = () => usePageTop.setState({ up: ups.at(-1) ?? null, title: titles.at(-1) ?? null });
 
 function enter<T>(list: T[], item: T) {
   list.push(item);
@@ -51,16 +43,6 @@ function enter<T>(list: T[], item: T) {
     list.splice(list.indexOf(item), 1);
     publish();
   };
-}
-
-const watch = (w: () => void) => {
-  watchers.add(w);
-  return () => void watchers.delete(w);
-};
-
-/** The open page's up level and title levels, for the shell's top. */
-export function usePageTop(): PageTop {
-  return useSyncExternalStore(watch, () => top);
 }
 
 export interface PageHeaderSlotProps {
@@ -76,16 +58,18 @@ export interface PageHeaderSlotProps {
   title?: readonly string[];
 }
 
-function Portal({ node, into, inShell }: { node: ReactNode; into: HTMLElement | null; inShell: boolean }) {
-  if (!node) return null;
-  if (!inShell) return <>{node}</>;
-  return into ? createPortal(node, into) : null;
+/** Outside the shell (unit tests) a slot renders in place. */
+function Slot({ name, children }: { name: 'tabs' | 'right' | 'action' | 'bottom'; children: ReactNode }) {
+  const slot = useContext(HeaderSlotContext);
+  if (!children) return null;
+  if (!slot) return children;
+  const into = slot[name];
+  return into ? createPortal(children, into) : null;
 }
 
-/** Lets a page fill the shell's PageHeader; outside the shell (unit tests) slots render in place. */
+/** Lets a page fill the shell's PageHeader. */
 export function PageHeaderSlot({ tabs, right, action, up, title }: PageHeaderSlotProps) {
-  const slot = useContext(HeaderSlotContext);
-  const inShell = !!slot;
+  const inShell = useContext(HeaderSlotContext) !== null;
   // A page passes a new closure on each render: the entry keeps its name and calls the latest one.
   const level = up === 'none' ? undefined : up;
   const go = useRef(level?.go);
@@ -102,19 +86,25 @@ export function PageHeaderSlot({ tabs, right, action, up, title }: PageHeaderSlo
   }, [inShell, titleKey]);
   return (
     <>
-      <Portal node={tabs} into={slot?.tabs ?? null} inShell={inShell} />
-      <Portal node={right} into={slot?.right ?? null} inShell={inShell} />
-      <Portal node={action} into={slot?.action ?? null} inShell={inShell} />
+      <Slot name="tabs">{tabs}</Slot>
+      <Slot name="right">{right}</Slot>
+      <Slot name="action">{action}</Slot>
     </>
   );
 }
 
-/** Lets a page fill the shell's 44px dark bottom action bar along the bottom of `<main>`: its key hints or filters, its page-level actions. */
-export function BottomBarSlot({ lead, actions }: BottomBarZones) {
-  const slot = useContext(HeaderSlotContext);
-  return <Portal node={<BottomBar lead={lead} actions={actions} />} into={slot?.bottom ?? null} inShell={!!slot} />;
+/** Lets a page fill the shell's 44px dark bottom action bar along the bottom of `<main>`: `lead` its key hints or filters at the left, `actions` its
+ *  page-level actions at the right, the main one last. */
+export function BottomBarSlot({ lead, actions }: { lead?: ReactNode; actions?: ReactNode }) {
+  return (
+    <Slot name="bottom">
+      <div className={styles.bar} data-bottom-zones="">
+        {lead != null && <div className={styles.lead}>{lead}</div>}
+        {actions != null && <div className={styles.actions}>{actions}</div>}
+      </div>
+    </Slot>
+  );
 }
-
 
 /** The edge ornaments under a full-window view: white on its own dark ground, or the page's tone when the page's ground stays. */
 export type FullWindowDeco = 'dark' | 'page';

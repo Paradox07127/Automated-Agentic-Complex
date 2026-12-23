@@ -21,10 +21,7 @@ interface EffectiveContext {
 const awaitingRun = (state: RunState | undefined) => state != null && (state.startsWith('awaiting') || state === 'waiting_user');
 const awaitingSession = (state: SessionState | undefined) => state === 'awaiting_approval' || state === 'awaiting_input';
 
-/**
- * Task group: proposed / waiting_user / needs_review, an awaiting run, an external session
- * awaiting approval or input, or any unresolved pending item (`open`) make the task "等你"; otherwise the status decides.
- */
+/** `open`: an unresolved pending item names the task. */
 function stateOf(task: Pick<Task, 'status'>, open: boolean, session: { state: SessionState } | undefined, run: RunState | undefined): EffectiveState {
   if (['failed', 'rejected', 'denied'].includes(task.status)) return 'failed';
   if (['interrupted', 'cancelled', 'expired'].includes(task.status)) return 'stopped';
@@ -37,7 +34,6 @@ function stateOf(task: Pick<Task, 'status'>, open: boolean, session: { state: Se
   return 'running';
 }
 
-/** The task's group (stateOf) under the three sources. */
 export function effectiveState(task: Pick<Task, 'id' | 'status'>, ctx: EffectiveContext = {}): EffectiveState {
   const open = !!ctx.pending?.some((p) => p.task_id === task.id && !p.resolved);
   return stateOf(task, open, ctx.sessions?.find((s) => s.task_id === task.id), ctx.activeRuns?.[task.id]?.state);
@@ -77,7 +73,6 @@ const SHAPE: Record<VisualTone, VisualShape> = {
   cancelled: 'hollow-square',
 };
 
-/** Each state's tone and the key of its label. */
 const MAP = {
   queued: ['idle', 'domain:state.queued'],
   thinking: ['running', 'common:status.thinking'],
@@ -122,7 +117,6 @@ const MAP = {
   unknown: ['warning', 'domain:state.unknown'],
 } as const satisfies Record<VisualStateKey, readonly [VisualTone, string]>;
 
-/** Colour + shape + text for a state. Interrupted and cancelled share the hollow square. */
 export function stateVisual(state: VisualStateKey): StateVisual {
   const [tone, label] = MAP[state];
   return { tone, shape: SHAPE[tone], label: i18next.t(label) };

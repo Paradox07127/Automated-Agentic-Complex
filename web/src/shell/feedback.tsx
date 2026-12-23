@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { Btn, Dialog, ErrBar } from '../ui';
-import { toast, type ToastOptions } from './toast';
+import { toast, type PushToast } from './toast';
 
 /** Page-specific hash query (`?tab=…&ptab=…`) next to the shell's demo flags. */
 export function usePageParams(): URLSearchParams {
@@ -24,7 +24,7 @@ export interface ConfirmSpec {
   onConfirm: () => void;
 }
 
-export type Toast = (message: string, opts?: ToastOptions) => void;
+export type Toast = PushToast;
 
 /** Page confirm dialog plus the shell toast. */
 export function useFeedback(): { toast: Toast; ask: (spec: ConfirmSpec) => void; node: ReactNode } {

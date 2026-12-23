@@ -47,10 +47,8 @@ function urlLanguage(): UiLanguage | undefined {
 function startLanguage(): UiLanguage {
   // Tests of data modules run in Node, without a page.
   if (typeof location === 'undefined') return 'zh-Hans';
-  const param = urlLanguage();
-  if (param) return param;
   const shell = window.agenticComplex?.language;
-  return isUiLanguage(shell) ? shell : 'zh-Hans';
+  return urlLanguage() ?? (isUiLanguage(shell) ? shell : 'zh-Hans');
 }
 
 /** i18next's event when the current character's pronoun changes; useTranslation re-renders on it as on a language change. */

@@ -72,7 +72,6 @@ function block(id: PluginId, on: boolean, plugins: PluginState): Blocked | undef
   return unmet.length > 0 ? { reason: prerequisiteReason(unmet), to: switchRoute(unmet[0]!.split('|')[0] as PluginId), prerequisite: true } : undefined;
 }
 
-/** What keeps a plug-in's place from use; undefined when it can be used. */
 export const pluginBlock = (id: PluginId, plugins: PluginState): Blocked | undefined => block(id, openable(id, plugins), plugins);
 
 /** What keeps a page from use: undefined while one of its plug-ins is usable, else a prerequisite of one that is on, else the first's switch. */
@@ -83,5 +82,4 @@ export function routeBlock(r: Pick<PageRoute, 'plugin' | 'pluginsAny'>, plugins:
   return blocks.find((b) => b!.prerequisite) ?? blocks[0];
 }
 
-/** The reason a page's menu entry carries while it cannot be used. */
 export const routeOff = (r: Pick<PageRoute, 'plugin' | 'pluginsAny'>, plugins: PluginState): string | undefined => routeBlock(r, plugins)?.reason;

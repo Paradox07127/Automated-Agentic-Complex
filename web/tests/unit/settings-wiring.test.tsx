@@ -324,6 +324,7 @@ it('MotionTokenRow keeps a newer number when an earlier save answers late, and o
   expect(steps.disabled).toBe(true);
   const weight = { min: 0, max: 5, default: 2 };
   ranges = { steps: { min: 1, max: 10, default: 8 }, text_weight: weight, path_weight: weight };
+  await act(async () => {});
   await act(() => vi.advanceTimersByTimeAsync(3100));
   expect(steps.disabled).toBe(false);
   type('去噪步数', '6');

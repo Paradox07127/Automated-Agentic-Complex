@@ -68,10 +68,7 @@ export class TasksLoadError extends Error {
   }
 }
 
-async function get<T>(path: string): Promise<AgentdResponse<T>> {
-  const res = await request<T>('GET', path);
-  return { status: res.status, body: res.status === 200 ? res.body : null, ...(res.error ? { error: res.error } : {}) };
-}
+const get = <T>(path: string) => request<T>('GET', path);
 
 /** Pages of a cursor-paged list (deliveries.py `_page`, at most 100 rows a page) from `cursor` on, as one reply; only the first unless `all`. A failed page fails it; `next` is the cursor left unread. */
 async function pages<K extends string, T>(
@@ -83,7 +80,7 @@ async function pages<K extends string, T>(
   const rows: T[] = [];
   for (;;) {
     const res = await read(`limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
-    if (!res.body) return { status: res.status, body: null, next: null, ...(res.error ? { error: res.error } : {}) };
+    if (res.status !== 200 || !res.body) return { ...res, body: null, next: null };
     rows.push(...res.body[key]);
     cursor = res.body.next_cursor;
     if (!cursor || !all) return { status: 200, body: { [key]: rows } as Record<K, T[]>, next: cursor };
@@ -99,7 +96,6 @@ function loadFail(res: AgentdResponse<unknown>, conn: AgentdConnection, what: 't
   return new TasksLoadError('other', i18next.t(`shell:readFailed.${what}`, { reason: f.text }), f.code, f.text);
 }
 
-/** Throws a disconnect first, else the first other failure among the replies. */
 function check(all: Array<AgentdResponse<unknown>>, conn: AgentdConnection): void {
   const fails = all.map((r) => loadFail(r, conn, 'tasks'));
   const fatal = fails.find((f) => f?.kind === 'disconnected') ?? fails.find(Boolean);
@@ -118,7 +114,7 @@ export interface PendingBase {
 /** One pending read, mapped when it answers: an approval's seconds left count from then. */
 async function part<T, R>(path: string, map: (body: T, now: number) => R[]): Promise<{ res: AgentdResponse<T>; rows: R[] }> {
   const res = await get<T>(path);
-  return { res, rows: res.body ? map(res.body, appNow()) : [] };
+  return { res, rows: res.status === 200 && res.body ? map(res.body, appNow()) : [] };
 }
 
 /** Which pending endpoints to read: `/approvals` needs 派发任务与定时任务 / 智能体会话 / 外部智能体接入, `/agent/interactions` needs AI 对话 / 外部内核接入. */
@@ -160,7 +156,6 @@ export function usePending(enabled = true) {
 
 export type TasksList = Omit<TasksBase, 'approvals' | 'questions'>;
 
-/** The list replies as read, so the later pages join the first. */
 interface ListWire {
   rows: WireTaskRow[];
   versions: WireDelivery[];
@@ -253,7 +248,6 @@ export async function loadTasksList(roleFail: boolean, on: ListReads, demo: stri
   return buildList(wire, classify({ status: role.status, code: role.error?.code }, conn) === 'not_found', conn === 'offline', { tasks: role.next, deliveries: versions.next });
 }
 
-/** The `/agent/tasks` and `/agent/deliveries` pages `first` left unread, joined to it. */
 export async function loadRestOfList(first: TasksListPage, roleFail: boolean, demo: string | null = null): Promise<TasksListPage> {
   const [conn, role, versions] = await Promise.all([
     getBridge().agentd.connection(),
@@ -279,9 +273,7 @@ export function joinLater(first: TasksListPage, later: LaterPages, offline = !!f
   return { ...buildList(wire, first.roleMissing, offline, { tasks: null, deliveries: null }), later: { ...later, head: w } };
 }
 
-/** The task list and the pending items as one TasksBase. */
 export function joinTasks(list: TasksList, pending: PendingBase): TasksBase {
-  const { tasks, deliveries, sessions, goals, activeRuns, roleMissing } = list;
-  return { tasks, deliveries, sessions, goals, activeRuns, roleMissing, approvals: pending.approvals, questions: pending.questions, offline: !!list.offline || !!pending.offline };
+  return { ...list, approvals: pending.approvals, questions: pending.questions, offline: !!list.offline || !!pending.offline };
 }
 
