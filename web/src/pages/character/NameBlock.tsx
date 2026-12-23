@@ -16,37 +16,30 @@ import rows from './StateRows.module.css';
 
 export interface VoiceBinding {
   voiceId: string;
-  /** Language code as agentd sends it (`zh`). */
   language: string;
 }
 
-/** One item of her package's official profile, its value as the package has it; null where the package has none. */
 interface ProfileField {
   key: string;
   label: string;
   value: string | null;
 }
 
-/** Her package's official profile items and personnel records; both empty for a package without game data. */
 export interface PackageProfile {
   fields: ProfileField[];
   records: string[];
 }
 
-/** Objective facts of her package under the name; an absent one draws nothing. */
 export interface NameFacts {
-  /** The name of the appearance she wears. */
   look?: string | undefined;
   version?: string | undefined;
   bytes?: number | undefined;
   profile?: PackageProfile | null | undefined;
 }
 
-/** What the ··· of 这个角色包 does with her package; an absent one is not in the menu. */
 export interface PackActions {
   onExport?: (() => void) | undefined;
   onRemove?: (() => void) | undefined;
-  /** Hides her from the desktop; absent while she is not shown there. */
   onHide?: (() => void) | undefined;
   onManage: () => void;
   /** Why export and uninstall wait (a switch, an import, the roster read again); null while they can run. */
@@ -62,20 +55,15 @@ const cells = (name: string, fields: ProfileField[]) =>
 interface NameBlockProps {
   name: string;
   en?: string | undefined;
-  /** She is the one on the desktop. */
   active?: boolean | undefined;
   voice?: VoiceBinding | null | undefined;
-  /** What she is doing in words; hidden while she is not running. */
   activity: string | null;
   offline: boolean;
   facts?: NameFacts | undefined;
-  /** Opens 设定; absent draws no 设定 key. */
   onPersona?: (() => void) | undefined;
-  /** The ··· of 这个角色包; absent draws none. */
   pack?: PackActions | undefined;
 }
 
-/** 名字块（游戏 CharInfo 名字栏）：图标、名字和拉丁代号一行；「在桌面」「在做」两枚胶囊签（同全部角色）；「这个角色包」细条（··· 是导出、卸载、角色管理）下两列键值；「人事档案」细条下一行档案格；最后是「设定」。 */
 export function NameBlock(p: NameBlockProps) {
   const { t } = useTranslation(['character', 'common']);
   const f = p.facts;
@@ -136,7 +124,6 @@ export function NameBlock(p: NameBlockProps) {
   );
 }
 
-/** 深色状态行：左格橙边和警示图标；名字块下，只在出错或切换时出现。 */
 function StateRow({ title, sub, children }: { title: string; sub?: ReactNode; children?: ReactNode }) {
   return (
     <div className={rows.srow}>
@@ -154,12 +141,11 @@ function StateRow({ title, sub, children }: { title: string; sub?: ReactNode; ch
   );
 }
 
-/** 角色未运行：退避秒数和「重启角色」。 */
 export function OfflineRow({ backoff, hidden, onRestart }: { backoff: number | null; hidden: boolean; onRestart: () => void }) {
   const { t } = useTranslation('character');
   return (
     <div className={rows.state} role="status">
-      <StateRow title={t(hidden ? 'name.hidden' : 'commit.offline')} {...(backoff != null && !hidden ? { sub: t('name.retryIn', { seconds: backoff }) } : {})} />
+      <StateRow title={t(hidden ? 'name.hidden' : 'commit.offline')} sub={backoff != null && !hidden ? t('name.retryIn', { seconds: backoff }) : undefined} />
       <div className={rows.acts}>
         <Btn variant="primary" size="sm" onClick={onRestart}>
           {t(hidden ? 'name.show' : 'name.restart')}
@@ -176,47 +162,40 @@ const PACKAGE_CODES: ReadonlySet<string> = new Set(['load_failed', 'pack_rejecte
 export const unloadable = (cause: Failure | null, her: CharacterEntry | undefined): Failure | null =>
   cause && PACKAGE_CODES.has(cause.code) ? cause : (her?.loadFailure ?? null);
 
-/** What the row of a package that does not load offers; an absent action draws no key. */
 export interface UnloadableActions {
   failure: Failure;
-  onReimport?: (() => void) | undefined;
+  onReimport: () => void;
   onSwitchAway?: (() => void) | undefined;
   /** Why both wait (a switch, an import); null while they can run. */
   busy: string | null;
 }
 
-/** 角色包载不进：原因（原文在详情里）、「重新导入」（先说要换一个文件）、「换回别的角色」。 */
 export function UnloadableRow({ title, failure, onReimport, onSwitchAway, busy }: UnloadableActions & { title: string }) {
   const { t } = useTranslation('character');
   // The same file is judged the same package and skipped.
-  const reimport = onReimport && (() => {
+  const reimport = () => {
     toast(t('name.reimportHint'), { severity: 'warning' });
     onReimport();
-  });
+  };
   return (
     <div className={rows.state} role="alert">
       <StateRow title={title}>
         <ErrorNotice inline failure={failure} component="renderer" />
       </StateRow>
-      {(reimport || onSwitchAway) && (
-        <div className={rows.acts}>
-          {reimport && (
-            <Btn variant="primary" size="sm" disabled={busy != null} disabledReason={busy ?? undefined} onClick={reimport}>
-              {t('manage.reimport')}
-            </Btn>
-          )}
-          {onSwitchAway && (
-            <Btn size="sm" disabled={busy != null} disabledReason={busy ?? undefined} onClick={onSwitchAway}>
-              {t('name.switchAway')}
-            </Btn>
-          )}
-        </div>
-      )}
+      <div className={rows.acts}>
+        <Btn variant="primary" size="sm" disabled={busy != null} disabledReason={busy ?? undefined} onClick={reimport}>
+          {t('manage.reimport')}
+        </Btn>
+        {onSwitchAway && (
+          <Btn size="sm" disabled={busy != null} disabledReason={busy ?? undefined} onClick={onSwitchAway}>
+            {t('name.switchAway')}
+          </Btn>
+        )}
+      </div>
     </div>
   );
 }
 
-/** 切换中：「正在切换到 X · 输入暂停」；失败：原因、停在哪一格（卸载 / 加载资源 / 待机就绪）、重试和关闭。 */
 export function SwitchRow({ sw, currentName, onRetry, onDismiss }: { sw: Exclude<SwitchState, { phase: 'idle' }>; currentName: string; onRetry: () => void; onDismiss: () => void }) {
   const { t } = useTranslation(['character', 'common']);
   if (sw.phase === 'running')

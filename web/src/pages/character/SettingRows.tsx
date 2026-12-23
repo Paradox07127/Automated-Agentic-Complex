@@ -1,4 +1,3 @@
-// The settings page's 行为 or 画面 group: its sections from sections.ts, then 「其他」 for unplaced @character rows; each section the settings page's SetSection, each row the shared SRow.
 import { Fragment, useContext, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SettingValue } from '../../bridge';
@@ -11,8 +10,7 @@ import { SettingsCtx } from '../settings/ctx';
 import { DEV_ROWS, rowOf, useRowShown } from '../settings/registry';
 import { SetSection } from '../settings/SetSection';
 import { shellFailure } from './labels';
-import { CHAR_SECTIONS, CUSTOM_FOLD, DROPDOWN_ROWS, LOOK_SECTIONS, PADS, type Pad, OFF_WHEN, otherTitle, placedTab, rowDesc, rowTip, SHOWN_WHEN,
-  tabOf, TOUCH_PAIR, type CharTab } from './sections';
+import { CHAR_SECTIONS, CUSTOM_FOLD, DROPDOWN_ROWS, LOOK_SECTIONS, PADS, type Pad, OFF_WHEN, rowDesc, rowTip, SHOWN_WHEN, TOUCH_PAIR, type CharTab } from './sections';
 import { dropWidth, gameControl, valueText } from './settings';
 import rowStyles from '../settings/rows.module.css';
 import styles from './SettingRows.module.css';
@@ -22,22 +20,17 @@ interface SettingRowsProps {
   tab: CharTab;
   /** Resolves false when the save failed. */
   set: (id: string, v: SettingValue) => Promise<boolean>;
-  /** Several rows in one save (主光方向's two values), named `label` in a failure. */
   setMany: (changes: Record<string, SettingValue>, label: string) => Promise<boolean>;
   pending: Set<string>;
   offline: boolean;
-  /** Reports 调整镜头's refusal. */
   toast: Toast;
-  /** Drawn first in the tab's first section: 画面's 角色大小. */
   lead?: ReactNode;
-  /** Drawn right after the 自定义 fold's tier row: 画面's live load. */
   load?: ReactNode;
 }
 
 const visible = (n: Native, id: string) =>
-  n.rows[id]?.group === '@character' && (SHOWN_WHEN[id]?.(n.saved) ?? true);
+  n.rows[id] != null && (SHOWN_WHEN[id]?.(n.saved) ?? true);
 
-/** A two-option row that is 关闭 or on: drawn as a switch, on = the other option. Two modes (原地 / 全屏居中) stay segments. */
 function onOff(r: SchemaRow): { on: string; off: string } | null {
   const options = r.options ?? [];
   const off = options.find((o) => o.value === 'off');
@@ -45,46 +38,27 @@ function onOff(r: SchemaRow): { on: string; off: string } | null {
   return options.length === 2 && off && on ? { on: on.value, off: off.value } : null;
 }
 
-/** A row as the switch it is drawn as. */
 function asSwitch(r: SchemaRow, sw: { on: string; off: string }): SchemaRow {
-  const { options, ...rest } = r;
-  return { ...rest, kind: 'toggle', default: r.default === sw.on };
+  return { ...r, kind: 'toggle', default: r.default === sw.on };
 }
 
-const others = (n: Native, tab: CharTab) =>
-  Object.values(n.rows)
-    .map((r) => r.id)
-    .filter((id) => visible(n, id) && placedTab(id) === null && tabOf(id) === tab);
-
-/** Every row SettingRows draws on this page. */
 export function tabRows(n: Native, tab: CharTab): string[] {
-  return [...CHAR_SECTIONS.filter((s) => s.tab === tab).flatMap((s) => s.rows.filter((id) => visible(n, id))), ...others(n, tab)];
+  return CHAR_SECTIONS.filter((s) => s.tab === tab).flatMap((s) => s.rows.filter((id) => visible(n, id)));
 }
 
 export const isChanged = (n: Native, id: string) => n.saved[id] !== n.rows[id]?.default;
 
-/** A row as a direction ball axis: a slider row takes any value in its range, an option row with numeric values only its options. */
-function axisOf(r: SchemaRow, v: SettingValue | undefined, label: string): OrbitAxis {
-  const value = Number(v ?? r.default);
-  if (r.kind === 'slider') return { label, value, min: r.min ?? 0, max: r.max ?? 1, step: r.step ?? 0.01, defaultValue: Number(r.default), format: (x) => valueText(r, x) };
-  const stops = (r.options ?? []).map((o) => Number(o.value)).sort((a, b) => a - b);
-  return { label, value, min: stops[0] ?? 0, max: stops.at(-1) ?? 0, stops, defaultValue: Number(r.default), format: (x) => valueText(r, savedOf(r, x)) };
-}
-
-/** What a row saves for an axis value: the option whose value it is, or the number. */
-const savedOf = (r: SchemaRow, x: number): SettingValue => (r.kind === 'slider' ? x : (r.options?.find((o) => Number(o.value) === x)?.value ?? String(x)));
+const axisOf = (r: SchemaRow, v: SettingValue | undefined, label: string): OrbitAxis =>
+  ({ label, value: Number(v ?? r.default), min: r.min!, max: r.max!, step: r.step!, defaultValue: Number(r.default), format: (x) => valueText(r, x) });
 
 export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lead, load }: SettingRowsProps) {
-  // The row a settings search or link landed on flashes, as on the page's other groups.
   const { t } = useTranslation('character');
   const hl = useContext(SettingsCtx)?.hl;
-  // A developer row shows in 开发者模式, or when a link lands on it.
   const shown = useRowShown();
   const row = (id: string) => {
     const sw = onOff(n.rows[id]!);
     const r = sw ? asSwitch(n.rows[id]!, sw) : n.rows[id]!;
     const value = sw ? n.saved[id] === sw.on : n.saved[id];
-    // A 关闭 / on row drawn as a switch keeps its on option's label (总览任务进行时) as the row's line.
     const when = sw ? n.rows[id]!.options?.find((o) => o.value === sw.on)?.label : undefined;
     const save = (v: SettingValue) => set(id, sw ? (v === true ? sw.on : sw.off) : v);
     const by = OFF_WHEN[id]?.(n.saved) ?? false;
@@ -102,7 +76,7 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
           tip={tip || undefined}
           className={hl === id ? rowStyles.hl : undefined}
           disabled={held}
-          {...(typeof by === 'string' ? { disabledReason: t('rows.offWhy', { name: n.rows[by]!.label }) } : {})}
+          disabledReason={typeof by === 'string' ? t('rows.offWhy', { name: n.rows[by]!.label }) : undefined}
           data-row={id}
           data-nav-target={`set-${id}`}
           marks={
@@ -151,7 +125,7 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
             label={title}
             x={axisOf(yaw, n.saved[p.yaw], t(`rows.${p.text}.yaw`))}
             y={axisOf(pitch, n.saved[p.pitch], t(`rows.${p.text}.pitch`))}
-            onChange={(x, y) => setMany({ [p.yaw]: savedOf(yaw, x), [p.pitch]: savedOf(pitch, y) }, title)}
+            onChange={(x, y) => setMany({ [p.yaw]: x, [p.pitch]: y }, title)}
           />
         }
       >
@@ -190,7 +164,6 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
     const ids = all.filter(shown);
     const camera = key === 'render/camera';
     if (ids.length === 0 && !first && !camera) return null;
-    // A ball takes the place of its yaw row, and its pitch and sub rows are not drawn apart, while both its axes show.
     const pads = PADS.filter((p) => ids.includes(p.yaw) && ids.includes(p.pitch));
     const inPad = new Set(pads.flatMap((p) => [p.pitch, p.sub ?? '']));
     const pair = ids.includes(TOUCH_PAIR.regions) && ids.includes(TOUCH_PAIR.pat);
@@ -243,7 +216,6 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
           {look.map(({ el }) => el)}
         </div>
       )}
-      {section('other', otherTitle(), others(n, tab))}
     </>
   );
 }

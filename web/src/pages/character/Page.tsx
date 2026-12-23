@@ -39,10 +39,11 @@ import { CATALOG_CHANGED } from '../../../../protocol/ui-bridge/shell.mts';
 type Roster = CharacterEntry[];
 
 const NO_ROSTER: Roster = [];
-/** How long agentd may take to answer after a restart before the page says it did not come back. */
 const AGENTD_RESTART_WAIT_MS = 30_000;
-/** A rejected bridge call in one line. */
-const opFailure = (e: unknown) => failureLine({ code: bridgeFailure(e).code ?? '', detail: bridgeFailure(e).detail ?? undefined });
+const opFailure = (e: unknown) => {
+  const { code, detail } = bridgeFailure(e);
+  return failureLine({ code: code ?? '', detail: detail ?? undefined });
+};
 
 function reportUninstallCleanup(cleanup: PackageCleanup, label: string, toast: Toast, removed = false) {
   const line = (status: string) => i18next.t(removed ? 'character:page.cleanup.removed' : 'character:page.cleanup.of', { label, status });
@@ -61,7 +62,6 @@ function reportUninstallCleanup(cleanup: PackageCleanup, label: string, toast: T
   });
 }
 
-/** The uninstall confirm's 同时删除…的记忆和状态: off unless switched on. */
 function ForgetRow({ name, onChange }: { name: string; onChange: (on: boolean) => void }) {
   const { t } = useTranslation('character');
   const [on, setOn] = useState(false);
@@ -111,7 +111,6 @@ function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange:
  *  `changed` a catalog that is not what the page read, `unclean` memories left behind, `reported` a cleanup with its own toasts. */
 type Outcome = { removed: boolean; reason?: string; danger?: boolean; thrown?: boolean; sync?: boolean; changed?: boolean; unclean?: boolean; reported?: boolean };
 
-/** The `ok` demo opened on 动作 has two unsaved switches, as the prototype does; its 总览 has none. */
 const OK_SEED = { stretch: false, watch: true };
 
 function initialSwitch(demo: string | null, roster: Roster | undefined): SwitchState {
@@ -122,7 +121,6 @@ function initialSwitch(demo: string | null, roster: Roster | undefined): SwitchS
   return { phase: 'idle' };
 }
 
-/** 角色：训练场上的实机舞台。默认（`?pane=overview`）是总览，`?pane=manage` 是角色管理；`?pane=motion|look|import|voice` 是外观、动作、声线的详情，`?pane=chain` 是占满页面的动作编排；她的状态曲线在诊断 › 行为决策。 */
 export function CharacterPage() {
   const { t } = useTranslation(['character', 'common', 'features', 'motions']);
   const { state, demo } = useDemo();
@@ -131,16 +129,13 @@ export function CharacterPage() {
   const row = params.get('row');
   const view = params.get('view');
   const pane = params.get('pane');
-  // MMD is a pane of 角色 with its own stage and panel; the heads row's switch is the page's.
   const mmd = pane === 'mmd';
   const bridge = getBridge();
   const canAvatar = bridge.capabilities.avatar;
   const host = useHostCharacter(canAvatar);
-  // A finished MMD sync changes her actions.
   useMmdSync(canAvatar);
 
   const list = useRoster(canAvatar);
-  // Page clock of the last state read: where the curves stop when agentd goes away.
   const [readAt, setReadAt] = useState<number>();
   const cs = useQuery({
     queryKey: ['character', 'state'],
@@ -175,31 +170,27 @@ export function CharacterPage() {
   const name = roster?.find((c) => c.id === cur)?.name ?? '';
   const motions = useQuery({ queryKey: ['character', 'motions', cur], queryFn: () => getBridge().avatar.actions(), enabled: canAvatar && roster != null && host.shown != null });
   const qc = useQueryClient();
-  // An imported motion added, renamed or removed rebuilt her pack: 动作编排 reads its graph and pools again.
   const packRebuilt = () => {
     void motions.refetch();
     void qc.invalidateQueries({ queryKey: ['character', 'motion-graph'] });
     void qc.invalidateQueries({ queryKey: ['character', 'motion-groups'] });
   };
   const library = useMotionLibrary({ character: cur, onChanged: packRebuilt });
+  const motionsChanged = () => {
+    packRebuilt();
+    library.refetch();
+  };
   // A motion dropped on the desktop imports without this page: its end rebuilt her pack too.
   const importing = useImportState();
   const motionRun = importing.running && importing.kind === 'motion';
   const wasMotionRun = useRef(motionRun);
   useEffect(() => {
-    if (wasMotionRun.current && !motionRun) {
-      packRebuilt();
-      library.refetch();
-    }
+    if (wasMotionRun.current && !motionRun) motionsChanged();
     wasMotionRun.current = motionRun;
   });
   // importMotion resolves once the restarted avatar is back, so its list has the new action.
-  const motionImport = useMotionImport(() => {
-    packRebuilt();
-    library.refetch();
-  });
+  const motionImport = useMotionImport(motionsChanged);
   const sw = useSwitch({
-    initial: { phase: 'idle' },
     runningTasks: readRunningTasks,
     ask: fb.ask,
     onDone: (c) => {
@@ -213,18 +204,15 @@ export function CharacterPage() {
   const avatarState = demo === 'offline' ? 'stopped' : host.avatar?.state;
   const offline = avatarState != null && RUNTIME_DOWN.has(avatarState);
   const backoff = demo === 'offline' ? null : (host.avatar?.backoff ?? null);
-  // A switch from the tray or menu bar runs on the host only.
   const switching = host.switching || sw.state.phase === 'running';
   const [scene, setScene] = useState<SceneReport>({ deck: false, compact: false });
   // The same report again keeps the state, so the page and the operator under it do not draw again.
   const onScene = useCallback((s: SceneReport) => setScene((o) => (o.deck === s.deck && o.compact === s.compact ? o : s)), []);
   const disconnected = conn.data === 'offline' || (cs.error != null && failure(cs.error).kind === 'offline');
   const stateError = state === 'error' || (cs.isError && !disconnected);
-  // A library without characters; its only way on is an import, and there is no character state to report on.
   const empty = !noCatalog && list.data?.length === 0;
   const listError = !noCatalog && list.isError;
   const loading = state === 'loading' || (!noCatalog && list.isPending) || !seeded;
-  const none = state === 'empty' || cs.data === null;
   const restart = () =>
     void getBridge()
       .supervisor.restart('avatar')
@@ -275,19 +263,17 @@ export function CharacterPage() {
     if (ids.includes(cur)) setReplaced((n) => n + 1);
     else if (ids.length === 0) setImported((n) => n + 1);
   }, { current: her, onSwitch: (c) => (switching ? fb.toast(t('heads.switching'), { severity: 'warning' }) : sw.request(c, cur, name)), leave });
-  // Files dropped on her open this page with `?import=`: they are read as if picked here.
   const handed = params.get('import');
   useEffect(() => {
     if (handed && canAvatar) packages.take(handed);
   }, [handed]);
-  // Files dragged over the page; the overlay stands while they are.
   const [over, setOver] = useState(false);
   const files = (e: DragEvent) => canAvatar && !noCatalog && e.dataTransfer.types.includes('Files');
   const onDrop = (e: DragEvent) => {
     if (!files(e)) return;
     e.preventDefault();
     setOver(false);
-    if (sw.state.phase === 'running' || host.switching) return fb.toast(t('heads.switching'), { severity: 'warning' });
+    if (switching) return fb.toast(t('heads.switching'), { severity: 'warning' });
     if (importing.running) return fb.toast(t('heads.importing'), { severity: 'warning' });
     packages.drop([...e.dataTransfer.files]);
   };
@@ -305,7 +291,6 @@ export function CharacterPage() {
     setRereading(false);
     return read.isSuccess && read.dataUpdatedAt >= since;
   };
-  /** Removes one character and says how it went; the follow-up cleanup toasts are hers. */
   const removeOne = (c: CharacterProfile, forget: boolean): Promise<Outcome> =>
     (c.damaged ? getBridge().character.removePackage({ id: c.id, damaged: true }) : getBridge().character.removePackage(c.id, forget)).then(
       (r): Outcome => {
@@ -344,7 +329,7 @@ export function CharacterPage() {
     fb.ask({
       title: t('page.remove.title', { name: c.name }),
       alarm: t('page.remove.alarm', { count: 1 }),
-      note: (last ? t('page.remove.last') : c.id === cur ? t('page.remove.current') : '').trim() || undefined,
+      note: last ? t('page.remove.last') : c.id === cur ? t('page.remove.current') : undefined,
       children: <ForgetRow name={c.name} onChange={(on) => (forget = on)} />,
       danger: true,
       confirmLabel: t('page.remove.confirm'),
@@ -352,7 +337,6 @@ export function CharacterPage() {
     });
   };
   const removePackages = (cs: CharacterProfile[]) => {
-    if (cs.length === 0) return;
     if (cs.length === 1) return removePackage(cs[0]!);
     const freed = bytesOf(cs);
     const all = roster?.length === cs.length;
@@ -468,13 +452,13 @@ export function CharacterPage() {
           offline={offline}
           backoff={backoff}
           onRestart={restart}
-          avatarFailure={demo === 'offline' || !host.avatar?.code ? null : { code: host.avatar.code, ...(host.avatar.detail ? { detail: host.avatar.detail } : {}) }}
+          avatarFailure={demo === 'offline' || !host.avatar?.code ? null : { code: host.avatar.code, detail: host.avatar.detail ?? undefined }}
           actions={canAvatar ? (motions.data ?? null) : []}
           motionsError={motionsError}
           onRetryMotions={() => void motions.refetch()}
+          onMotionsChanged={motionsChanged}
           motionImport={motionImport}
           library={library}
-          // ImportPane's 导入文件夹 passes `folder` through Operator.
           onImportPackage={packages.start}
           importPicking={packages.picking}
           onRebuild={packages.rebuild}
@@ -482,15 +466,14 @@ export function CharacterPage() {
           rereading={rereading}
           onExportPackage={exportPackage}
           pane={isPane(pane) ? pane : 'overview'}
-          {...(row && pane === 'motion' ? { motionRow: row } : {})}
-          {...(pane === 'persona' ? { personaOpen: { edit: params.get('edit'), more: params.get('more') } } : {})}
-          {...(pane === 'motion' && (view === 'generate' || view === 'switches') ? { motionView: view } : {})}
-          // A link to a row of 语音 lands on 声线, which holds them all.
-          {...(pane === 'voice' && (params.get('tab') === 'cfg' || row) ? { voiceTab: 'cfg' as const } : {})}
+          motionRow={(pane === 'motion' && row) || undefined}
+          personaOpen={{ edit: params.get('edit'), more: params.get('more') }}
+          motionView={pane === 'motion' && (view === 'generate' || view === 'switches') ? view : undefined}
+          voiceTab={params.get('tab') === 'cfg' || row ? 'cfg' : undefined}
           // agentd's state of the character before a switch is not hers.
-          charState={none || cs.data?.character_id !== cur ? null : cs.data}
-          {...(demo === 'ok' && pane === 'motion' ? { seed: OK_SEED } : {})}
-          playing={demo === 'playing' ? 'nod' : null}
+          charState={state !== 'empty' && cs.data?.character_id === cur ? cs.data : null}
+          seed={demo === 'ok' && pane === 'motion' ? OK_SEED : undefined}
+          playing={demo === 'playing' ? 'nod' : undefined}
           toast={fb.toast}
           ask={fb.ask}
           leaveRef={leaveOperator}
@@ -499,11 +482,9 @@ export function CharacterPage() {
       </div>
     );
 
-  // The top reads 她 / the panel; a panel goes up to 总览, and 总览 to 主页.
   const panel = pane === 'chain' ? null : mmd ? t('common:nav.dance') : pane === 'manage' ? t('manage.all') : pane === 'look' ? t('common:nav.appearance')
     : pane === 'voice' ? t('common:nav.voice') : pane === 'persona' ? t('persona.title') : pane === 'motion' || pane === 'import' ? t('common:nav.motions') : t('common:nav.overview');
   const inner = mmd || (isPane(pane) && pane !== 'overview');
-  // Where the stage stands, for the room's floor and rings (Stage.module.css): 总览 is the room's default span; the deck is the one the stage stands on.
   const stage = inner ? (scene.deck ? 'deck' : 'wide') : undefined;
   return (
     <div
@@ -519,7 +500,6 @@ export function CharacterPage() {
       onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(false)}
       onDrop={onDrop}
     >
-      {/* The dance page stands on the flat light stage ground; the other sections in the training room. */}
       {mmd ? (
         <span className={styles.ground}>
           <Ground tone="stage" />
@@ -539,8 +519,8 @@ export function CharacterPage() {
         </div>
       )}
       <PageHeaderSlot
-        {...(name && panel ? { title: [name, panel] } : {})}
-        {...(inner ? { up: { label: t('common:nav.overview'), go: () => navigate({ page: 'character' }) } } : {})}
+        title={name && panel ? [name, panel] : undefined}
+        up={inner ? { label: t('common:nav.overview'), go: () => navigate({ page: 'character' }) } : undefined}
         right={
           loading && (
             <span className={styles.loading} role="status">
@@ -554,7 +534,7 @@ export function CharacterPage() {
           {stateError && (
             <ErrBar
               message={t('page.stateFailed', { reason: cs.error ? failure(cs.error).text : t('features:character.rendererNoResponse') })}
-              {...(readAt != null ? { staleAt: readAt } : {})}
+              staleAt={readAt}
               onRetry={() => {
                 fb.toast(t('page.rereading'));
                 void cs.refetch();
@@ -579,7 +559,6 @@ export function CharacterPage() {
   );
 }
 
-/** Puts URL demos (switching, switchfail, switch-confirm) into the switch flow once the roster is known. */
 function useSwitchDemo(sw: ReturnType<typeof useSwitch>, demo: string | null, roster: Roster | undefined): boolean {
   const [done, setDone] = useState(false);
   useEffect(() => {
@@ -589,7 +568,7 @@ function useSwitchDemo(sw: ReturnType<typeof useSwitch>, demo: string | null, ro
     if (init.phase !== 'idle') sw.set(init);
     const target = roster.find((c) => c.id === 'voice_a');
     const active = roster.find((c) => c.active);
-    if (demo === 'switch-confirm' && target) sw.request(target, active?.id ?? '', active?.name);
+    if (demo === 'switch-confirm' && target) sw.request(target, active?.id ?? '', active?.name ?? '');
   }, [roster, demo, done, sw]);
   return done || !roster;
 }

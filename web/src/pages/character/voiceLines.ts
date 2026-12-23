@@ -1,11 +1,9 @@
-// 角色页 语音 → 语音记录: the fixed lines to listen to, by situation, in the voice's language.
 import type { VoiceLanguage } from '../../domain/pcm';
 import i18next from '../../i18n';
 import { LINES } from './voiceSamples';
 
 interface VoiceLine {
   id: string;
-  /** The situation, in the UI's language. */
   label: string;
   text: string;
 }

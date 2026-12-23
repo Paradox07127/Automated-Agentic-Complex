@@ -1,4 +1,3 @@
-// Game clips of the charinfo panel on the operator view; the stage's live preview is not driven here.
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { gameClips, type GameClip } from '../../design/gameClips.generated';
 import { useGameClip } from '../../ui';
@@ -9,13 +8,11 @@ import { runsEnd } from '../../ui/ToggleClip';
 /** Up to this operator width the detail panel is a drawer over the stage (OperatorPart1.css). */
 const DRAWER_MAX = 1040;
 
-/** Every track of clip on el itself (charRightIn/Out drive only the panel). */
 function runOn(el: Element | null | undefined, clip: GameClip, fill: FillMode): Animation[] {
   if (!el || fxCalm()) return [];
   return clip.tracks.flatMap((t) => animate(el, t.keyframes.map((k) => ({ offset: k.offset, easing: k.easing, [t.property]: k.value })), { duration: clip.duration, fill }) ?? []);
 }
 
-/** The drawer over a narrow stage: `toggle` (the lit rail cell) plays charRightOut on the panel before it hides and charRightIn once it shows; `show` opens it as is (a section switch plays its own in clip). */
 export function useDrawer(op: RefObject<HTMLElement | null>) {
   const [open, setOpen] = useState(true);
   const runs = useRef<Animation[]>([]);
@@ -60,14 +57,12 @@ export function useDrawer(op: RefObject<HTMLElement | null>) {
   return { open, toggle, show };
 }
 
-/** charInfoIn on the operator view, charBasicIn on the stage column and charListIn on the roster, once on mount. */
 export function useCharEntrance(op: RefObject<HTMLElement | null>, mid: RefObject<HTMLElement | null>, roster: RefObject<HTMLElement | null>) {
   useGameClip(gameClips.charInfoIn, op, { autoplay: !isStill() });
   useGameClip(gameClips.charBasicIn, mid, { autoplay: !isStill() });
   useGameClip(gameClips.charListIn, roster, { autoplay: !isStill() });
 }
 
-/** charBasicSwitch on the name plate (`root` under the stage column) when the current character changes. */
 export function useSwitchFade(mid: RefObject<HTMLElement | null>, current: string) {
   const clip = useGameClip(gameClips.charBasicSwitch, mid);
   const last = useRef(current);

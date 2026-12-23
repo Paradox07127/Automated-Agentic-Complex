@@ -805,7 +805,6 @@ export interface Resources {
       "title": "切换至 {{name}}？",
       "confirm": "切换",
       "cancel": "暂不切换",
-      "currentName": "当前角色",
       "first": "资源加载完成后启用 {{name}}。",
       "swap": "{{current}} 将先退出桌面显示，资源加载完成后显示 {{name}}。{{name}} 显示前暂不接收输入。",
       "tasks_other": "{{swap}}当前有 {{count}} 个任务正在运行（{{titles}}），任务不会中断。",
@@ -822,10 +821,7 @@ export interface Resources {
       },
       "failed": "{{fail}}：{{reason}}",
       "saved": "{{ok}} │ {{restart}}",
-      "notApplied_other": "{{names}}须重启 Agentic Complex 后生效",
-      "unitDays": "天",
-      "on": "开",
-      "off": "关"
+      "notApplied_other": "{{names}}须重启 Agentic Complex 后生效"
     },
     "rows": {
       "light": {

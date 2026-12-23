@@ -23,7 +23,7 @@ const TIER_ROWS = Object.keys(QUALITY_ROWS);
 
 /** 画面's 角色大小, atop 画质与性能: her size on the desktop, sent once the slider rests; only the newest request rolls back when it fails.
  *  Held while she is not running: the size goes to the running renderer only, and she comes back at the size she last reported. */
-export function SizeRow({ toast, offline }: { toast: Toast; offline: boolean }) {
+function SizeRow({ toast, offline }: { toast: Toast; offline: boolean }) {
   const { t } = useTranslation('settingsGroups');
   const look = useLook();
   const asked = useRef(0);

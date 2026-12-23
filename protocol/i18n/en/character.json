@@ -49,7 +49,6 @@
     "title": "Switch to {{name}}?",
     "confirm": "Switch",
     "cancel": "Not Now",
-    "currentName": "The current Operator",
     "first": "{{name}} starts once its files finish loading.",
     "swap": "{{current}} leaves the desktop first, and {{name}} appears once its files finish loading. Input pauses until {{name}} appears.",
     "tasks_one": "{{swap}} {{count}} task is running ({{titles}}); it won’t be interrupted.",
@@ -68,10 +67,7 @@
     "failed": "{{fail}}: {{reason}}",
     "saved": "{{ok}} │ {{restart}}",
     "notApplied_one": "{{names}} takes effect after you restart Agentic Complex",
-    "notApplied_other": "{{names}} take effect after you restart Agentic Complex",
-    "unitDays": "d",
-    "on": "On",
-    "off": "Off"
+    "notApplied_other": "{{names}} take effect after you restart Agentic Complex"
   },
   "rows": {
     "light": {

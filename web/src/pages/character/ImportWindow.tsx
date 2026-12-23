@@ -1,4 +1,3 @@
-// The import window's faces: what the chosen files are and what is asked before they are imported, the running import, the character it made.
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { HeldFile, HeldKind, HeldModel, ImportInspection, PackageCandidate, PackageRelation } from '../../bridge/character';
@@ -16,7 +15,6 @@ import { sizeText, voiceLanguage } from './labels';
 import { CODE_NAME, PROFILE_CHIPS, PROFILE_KEYS } from './profileLabels';
 import styles from './PackageImport.module.css';
 
-/** An inspection that answered. `own`: the installed characters made from the user's own models; null when the roster could not be read. */
 export type Held = Pick<Extract<ImportInspection, { ok: true }>, 'task' | 'files' | 'packages'>;
 type Readable = Exclude<PackageCandidate, { error: string }>;
 
@@ -25,7 +23,6 @@ type Readable = Exclude<PackageCandidate, { error: string }>;
 export interface FileChoice { as: HeldKind | null; name: string; base: string; mine: boolean }
 export interface Choices { replace: Record<number, boolean>; files: Record<number, FileChoice> }
 
-/** What 导入 starts: the packages in one call, then each file on its own, the dances last. */
 export interface ImportPlan {
   items: { index: number; replace: boolean }[];
   files: { file: HeldFile; choice: FileChoice }[];
@@ -56,7 +53,6 @@ export const firstChoices = ({ files, packages }: Held): Choices => ({
   files: Object.fromEntries(files.map((f) => [f.index, firstChoice(f)])),
 });
 
-/** Why 覆盖 starts off for a package that is not newer. */
 const note = (r: PackageRelation) =>
   r === 'older' || r === 'same_version_different_content' || r === 'damaged' ? i18next.t(`character:packages.relation.${r}`) : null;
 
@@ -75,10 +71,8 @@ const packageOff = (c: PackageCandidate, replace: boolean): string | null =>
     : replaceable(c) && !replace ? (note(c.relation) ?? i18next.t('character:packages.nothing')) : null;
 
 const noBase = () => i18next.t('character:importer.noBase');
-/** No installed character can lend the model its motions. */
 const baseless = (f: HeldFile, c: FileChoice) => c.as === 'model' && f.error === null && c.base === '';
 
-/** The first-run guide's window: it adds characters only. */
 export const inGuide = () => getBridge().surface === 'onboarding';
 
 /** Why a file is not imported as things stand; null when it is. `who`: the current character's name. */
@@ -102,18 +96,15 @@ const planOf = ({ files, packages }: Held, choices: Choices, who: string | null)
 };
 
 const NONE = '—';
-/** A value that may take several lines in a KV row. */
 const long = (text: string | null | undefined) => <span className={styles.long}>{text || NONE}</span>;
 const versions = (c: Readable) =>
   c.installedVersion === null ? c.incomingVersion : i18next.t('character:packages.version', { from: c.installedVersion, to: c.incomingVersion });
 
-/** Whom a package is about, for 「她是谁」 and 「换成她」. */
 export const genderOf = (c: Readable) => {
   const value = c.about?.profile.find((f) => f.label === '性别')?.value;
   return value === '女' ? 'female' as const : value === '男' ? 'male' as const : undefined;
 };
 
-/** Why a file cannot be imported and what to do, with the tool's own words when ours do not name the cause. */
 function Reason({ failure }: { failure: ImportFailure }) {
   const { text, raw } = importReason(failure);
   return (
@@ -142,7 +133,7 @@ function ReplaceRow({ c, on, onChange, size }: { c: Readable; on: boolean; onCha
   return (
     <span className={styles.act}>
       <span aria-hidden="true">{action}</span>
-      <Switch {...(size ? { size } : {})} checked={on} label={t('packages.switch', { action, name: c.name })} onChange={onChange} />
+      <Switch size={size} checked={on} label={t('packages.switch', { action, name: c.name })} onChange={onChange} />
     </span>
   );
 }
@@ -150,7 +141,6 @@ function ReplaceRow({ c, on, onChange, size }: { c: Readable; on: boolean; onCha
 const replaceNote = (c: Readable, on: boolean) =>
   [note(c.relation), c.ownModel ? i18next.t('character:packages.own') : null, ...(on ? [importsNote(c.installedImports), c.chainsLost ? i18next.t('character:packages.chainsLost') : null] : [])].filter(Boolean).join(i18next.t('character:packages.noteJoin'));
 
-/** A package before it is installed: everything it says of its character. */
 function PackageView({ c, on, onReplace }: { c: Readable; on: boolean; onReplace: (on: boolean) => void }) {
   const { t } = useTranslation(['character', 'common']);
   const a = c.about;
@@ -208,11 +198,8 @@ interface FileViewProps {
   choice: FileChoice;
   onChoice: (c: Partial<FileChoice>) => void;
   onMember: (member: string) => void;
-  /** Another model file of the archive is being read. */
   reading: boolean;
-  /** The current character's name. */
   who: string | null;
-  /** The installed character the model makes again. */
   rebuild: string | null;
 }
 
@@ -224,7 +211,6 @@ const baseOptions = (bases: NonNullable<HeldModel['bases']>) =>
     ...(b.usable ? {} : { off: baseReason(b.reason, b.lacks) }),
   }));
 
-/** The parts of a model that are not used, by what they are. */
 function LeftOut({ codes }: { codes: readonly string[] }) {
   const { t } = useTranslation('character');
   return codes.length === 0 ? null : (
@@ -241,14 +227,12 @@ function LeftOut({ codes }: { codes: readonly string[] }) {
   );
 }
 
-/** The model files of an archive by name, those of one name by their whole path. */
 const memberOptions = (members: readonly string[]) => {
   const names = members.map((m) => m.slice(m.lastIndexOf('/') + 1)), seen = new Set<string>(), twice = new Set<string>();
   for (const name of names) (seen.has(name) ? twice : seen).add(name);
   return members.map((m, i) => ({ value: m, label: twice.has(names[i]!) ? m : names[i]! }));
 };
 
-/** The user's own model: what the file says of it, what is asked for it, and — for what no model has. */
 function ModelView({ file, model, choice, onChoice, onMember, reading, rebuild }: FileViewProps & { model: HeldModel }) {
   const { t } = useTranslation(['character', 'features']);
   const { info, body } = model;
@@ -369,7 +353,6 @@ export interface ImportWindowProps {
   held: Held;
   choices: Choices;
   onChoices: (c: Choices) => void;
-  /** Why the last start failed. */
   failure: ImportFailure | null;
   reading: boolean;
   who: string | null;
@@ -377,31 +360,39 @@ export interface ImportWindowProps {
   onMember: (index: number, member: string) => void;
   onStart: (plan: ImportPlan) => void;
   onCancel: () => void;
-  /** Opens the panel for another file. */
   onPick: () => void;
 }
 
-/** 导入窗的确认：一个文件直接摊开；几个文件一行一个，点名字看详情。 */
 export function ImportWindow(p: ImportWindowProps) {
   const { t } = useTranslation(['character', 'common', 'features']);
   const { held, choices, onChoices, who } = p;
   const [open, setOpen] = useState<string | null>(null);
   const replaceOf = (c: PackageCandidate) => choices.replace[c.index] === true;
-  const setReplace = (c: PackageCandidate, on: boolean) => onChoices({ ...choices, replace: { ...choices.replace, [c.index]: on } });
   const setFile = (f: HeldFile, c: Partial<FileChoice>) => onChoices({ ...choices, files: { ...choices.files, [f.index]: { ...choices.files[f.index]!, ...c } } });
   const entries = [
-    ...held.packages.map((c) => ({
-      id: `p${c.index}`, name: 'error' in c ? c.file : c.name, off: packageOff(c, replaceOf(c)), baseless: false, bad: 'error' in c,
-      view: 'error' in c ? (
-        <div className={styles.view} data-package={c.index} data-relation="error">
-          <b className={styles.big}>{c.file}</b>
-          <Reason failure={parseFailure(c.error)} />
-        </div>
-      ) : <PackageView c={c} on={replaceOf(c)} onReplace={(on) => setReplace(c, on)} />,
-      row: 'error' in c ? <PackageRow key={`p${c.index}`} c={c} /> : (
-        <PackageRow key={`p${c.index}`} c={c} on={replaceOf(c)} onReplace={(on) => setReplace(c, on)} onOpen={() => setOpen(`p${c.index}`)} />
-      ),
-    })),
+    ...held.packages.map((c) => {
+      const id = `p${c.index}`, on = replaceOf(c), base = { id, off: packageOff(c, on), baseless: false };
+      if ('error' in c) {
+        const reason = <Reason failure={parseFailure(c.error)} />;
+        return {
+          ...base, name: c.file, bad: true,
+          view: (
+            <div className={styles.view} data-package={c.index} data-relation="error">
+              <b className={styles.big}>{c.file}</b>
+              {reason}
+            </div>
+          ),
+          row: (
+            <li key={id} className={styles.row} data-package={c.index} data-relation="error">
+              <RowName name={c.file} />
+              {reason}
+            </li>
+          ),
+        };
+      }
+      const face = { c, on, onReplace: (to: boolean) => onChoices({ ...choices, replace: { ...choices.replace, [c.index]: to } }) };
+      return { ...base, name: c.name, bad: false, view: <PackageView {...face} />, row: <PackageRow key={id} {...face} onOpen={() => setOpen(id)} /> };
+    }),
     ...held.files.map((f) => {
       const choice = choices.files[f.index]!;
       const off = fileOff(f, choice, who);
@@ -455,22 +446,14 @@ export function ImportWindow(p: ImportWindowProps) {
   );
 }
 
-/** One package of several: its head and name open the details, then its versions and 覆盖. */
-function PackageRow({ c, on = false, onReplace, onOpen }: { c: PackageCandidate; on?: boolean; onReplace?: (on: boolean) => void; onOpen?: () => void }) {
+function PackageRow({ c, on, onReplace, onOpen }: { c: Readable; on: boolean; onReplace: (on: boolean) => void; onOpen: () => void }) {
   const { t } = useTranslation('character');
-  if ('error' in c)
-    return (
-      <li className={styles.row} data-package={c.index} data-relation="error">
-        <RowName name={c.file} />
-        <Reason failure={parseFailure(c.error)} />
-      </li>
-    );
   const why = replaceable(c) ? replaceNote(c, on) : c.relation === 'same' ? t('importer.same') : '';
   return (
     <li className={styles.row} data-package={c.index} data-relation={c.relation} data-on={packageOff(c, on) === null || undefined}>
       <RowName name={c.name} art={c.about?.head ?? undefined} sub={c.relation === 'new' ? `${t('packages.new')} · ${c.incomingVersion}` : versions(c)} onOpen={onOpen} />
       {why && <p className={styles.note}>{why}</p>}
-      {replaceable(c) && <ReplaceRow c={c} on={on} size="sm" onChange={(v) => onReplace?.(v)} />}
+      {replaceable(c) && <ReplaceRow c={c} on={on} size="sm" onChange={onReplace} />}
     </li>
   );
 }
@@ -506,7 +489,6 @@ function RowName({ name, art, sub, onOpen }: { name: string; art?: string | unde
   ) : <span className={styles.rowWho}>{face}</span>;
 }
 
-/** The running import: how far it is; 取消导入 while a model converts. Closing the window leaves it running. */
 export function RunningWindow({ name, rebuild, onHide }: { name: string; rebuild: boolean; onHide: () => void }) {
   const { t } = useTranslation('character');
   const state = useImportState();
@@ -537,7 +519,6 @@ export function RunningWindow({ name, rebuild, onHide }: { name: string; rebuild
   );
 }
 
-/** The files are being told apart. */
 export function ReadingWindow({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation('character');
   return (
@@ -547,26 +528,20 @@ export function ReadingWindow({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** A character an import made or rebuilt. */
 export interface Made {
   id: string;
   name: string;
   art?: string | undefined;
   gender?: 'female' | 'male' | undefined;
   rebuilt: boolean;
-  /** What the rebuilt one could not take over. */
   lost: string[];
-  /** How many of her motion chain edits the rebuilt one could not take over. */
   chains: number;
-  /** The parts of the model the conversion did without that the confirm did not name. */
   leftOut: string[];
 }
 
 export const madeText = (m: Made) => i18next.t(m.rebuilt ? 'character:importer.rebuilt' : 'character:importer.done', { name: m.name });
 export const switchText = (m: Made) => (m.gender ? i18next.t('character:importer.switchTo', { ta: pronounOf(m.gender) }) : i18next.t('character:importer.switchToUnknown'));
 
-/** The import's result: the character, and the key that switches to her, or that shows her where she is the current one;
- *  `onEngine` while no model answers her: the next step, and the key to the AI engine. */
 export function MadeWindow({ made, onSwitch, onShow, onEngine, onClose }: { made: Made; onSwitch: (() => void) | null; onShow: (() => void) | null; onEngine: (() => void) | null; onClose: () => void }) {
   const { t } = useTranslation(['character', 'common']);
   return (
@@ -596,7 +571,6 @@ export function MadeWindow({ made, onSwitch, onShow, onEngine, onClose }: { made
         <div className={styles.made}>
           <CharacterArt src={made.art} name={made.name} kind="head" w={132} h={132} />
           {onShow && <p>{t('importer.onDesk', { ta: pronounOf(made.gender) })}</p>}
-          {/* The foot fits two keys: this one sits under its line. */}
           {onEngine && <p>{t('importer.noEngine', { ta: pronounOf(made.gender) })}</p>}
           {onEngine && (
             <Btn variant="link" go onClick={onEngine}>

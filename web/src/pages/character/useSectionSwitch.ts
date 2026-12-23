@@ -22,16 +22,12 @@ interface PartSpec {
   sel: string;
   out: Use;
   in: Use;
-  /** The in clip runs on the part's blocks, staggered, and its rows follow. */
   staggered?: boolean;
 }
 
 const c = gameClips;
-/** What each section draws besides the stage and the rail, found under the operator view. */
 const PARTS: readonly PartSpec[] = [
-  // 总览: the name block (charGyroOut on its left node, charBasicIn).
   { sel: ':scope [data-stage][data-mode="overview"] > [data-g="info"]', out: { clip: c.charGyroOut, key: 'left' }, in: { clip: c.charBasicIn } },
-  // Detail sections: the right panel (charinfoweapon_right), the bars under the stage (charlistnew).
   { sel: '[data-switch="panel"]', out: { clip: c.charRightOut, key: 'panel' }, in: { clip: c.charRightIn, key: 'panel' }, staggered: true },
   { sel: '[data-switch="band"]', out: { clip: c.charListNewOut, key: 'band' }, in: { clip: c.charListNewIn, key: 'band' } },
 ];
@@ -39,9 +35,7 @@ const PARTS: readonly PartSpec[] = [
 type Phase = 'idle' | 'out' | 'gap' | 'in';
 
 interface Run {
-  /** The section the page is on. */
   to: string;
-  /** The section whose scene is drawn. */
   shown: string;
   phase: Phase;
   n: number;
@@ -68,10 +62,8 @@ function play(el: Element, use: Use, delay: number, fill: FillMode, from?: Recor
   return runs;
 }
 
-/** The parts of the drawn section under root. */
 const found = (root: Element) => PARTS.flatMap((spec) => [...root.querySelectorAll(spec.sel)].map((el) => ({ el, spec })));
 
-/** Rows of a staggered part that are in its box, in document order. */
 function rows(el: Element): Element[] {
   const box = el.getBoundingClientRect();
   return [...el.querySelectorAll(ROW_SEL)].filter((r) => {

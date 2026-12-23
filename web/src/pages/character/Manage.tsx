@@ -18,37 +18,25 @@ export interface ManageProps {
   current: string;
   /** Target of a switch in progress; '' locks every row. */
   pending: string | null;
-  /** Avatar not running: only the current one stays enabled. */
   offline: boolean;
   /** supervisor.state backoff seconds. */
   backoff: number | null;
-  /** She is hidden: onRestart shows her. */
-  hidden?: boolean;
+  hidden: boolean;
   onRestart: () => void;
-  /** Back to 总览. */
   onBack: () => void;
-  /** A motion, appearance or MMD import is running: no switch until it ends. */
   importing: boolean;
   onPick: (c: CharacterProfile) => void;
-  /** Absent when the shell cannot import packages; `folder` picks a folder where the picker cannot take both. */
-  onImport?: ((folder?: boolean) => void) | undefined;
-  /** The picker of `onImport` is open: its key waits. */
-  picking?: 'files' | 'folder' | null | undefined;
-  /** Makes a character of the user's own model again; absent when the shell cannot. */
-  onRebuild?: ((c: CharacterProfile) => void) | undefined;
-  /** Absent when the shell cannot uninstall packages; one confirm for all of them. */
-  onRemove?: ((cs: CharacterProfile[]) => void) | undefined;
-  /** The roster is read again after an uninstall found it changed. */
-  rereading?: boolean;
-  /** Absent when the shell cannot export packages. */
-  onExport?: ((c: CharacterProfile) => void) | undefined;
-  /** A character package import running now. */
-  run?: ImportState | null;
+  onImport: (folder?: boolean) => void;
+  picking: 'files' | 'folder' | null;
+  onRebuild: (c: CharacterProfile) => void;
+  onRemove: (cs: CharacterProfile[]) => void;
+  rereading: boolean;
+  onExport: (c: CharacterProfile) => void;
+  run: ImportState | null;
   /** Why the current one's package does not load while she is not running; null when that is not why. */
-  unloadable?: Failure | null;
+  unloadable: Failure | null;
 }
 
-/** A day as `MM.DD` (样机「10.02 装上」). */
 export const monthDay = (ms: number) => {
   const d = new Date(ms);
   return `${pad2(d.getMonth() + 1)}.${pad2(d.getDate())}`;
@@ -63,7 +51,6 @@ export function bytesOf(cs: readonly CharacterProfile[]): number | null {
   return known.length === 0 ? null : known.reduce((n, c) => n + c.bytes!, 0);
 }
 
-/** 角色管理：全部角色一行一个，头像（当前那位右上一枚编队标）、名字、版本、外观几套、在桌面、大小，行尾「导出」「卸载…」在悬停或聚焦时出现；自己模型做的角色写来源，行尾是「重做」，没有「导出」；损坏的包换成「重新导入」。「多选」把行换成勾选框，上方深色条写已选几个、释放多少，一次卸载。 */
 export function Manage(p: ManageProps) {
   const { t } = useTranslation('character');
   const g = useTranslation('game').t;
@@ -78,7 +65,6 @@ export function Manage(p: ManageProps) {
     setPicked(new Set());
   };
   useEffect(() => {
-    // The key that was pressed is gone: focus goes to the key that leaves this mode.
     if (was.current !== multi) (multi ? cancelKey : multiKey).current?.focus({ preventScroll: true });
     was.current = multi;
     // Esc leaves 多选, else goes back to 总览. A confirm open over the list takes its own Esc.
@@ -94,7 +80,7 @@ export function Manage(p: ManageProps) {
   }, [multi, p.onBack]);
 
   const busy = packBusy(p, t);
-  const failureOf = (c: CharacterEntry) => (c.damaged ? null : ((c.id === p.current ? p.unloadable : null) ?? c.loadFailure ?? null));
+  const failureOf = (c: CharacterEntry) => c.damaged ? null : ((c.id === p.current && p.unloadable) || c.loadFailure || null);
   const cantLoad = p.roster.flatMap((c) => {
     const failure = failureOf(c);
     return failure ? [{ c, failure }] : [];
@@ -118,30 +104,23 @@ export function Manage(p: ManageProps) {
       >
         {!multi && (
           <>
-            {p.onRemove && (
-              <Btn ref={multiKey} size="sm" onClick={() => setMulti(true)}>
-                {t('manage.multi')}
+            <Btn ref={multiKey} size="sm" onClick={() => setMulti(true)}>
+              {t('manage.multi')}
+            </Btn>
+            {!getBridge().capabilities.filesOrFolderPicker && (
+              <Btn size="sm" disabled={busy != null} disabledReason={busy ?? undefined} loading={p.picking === 'folder'} onClick={() => p.onImport(true)}>
+                {t('manage.importFolder')}
               </Btn>
             )}
-            {p.onImport && (
-              <>
-                {!getBridge().capabilities.filesOrFolderPicker && (
-                  <Btn size="sm" disabled={busy != null} disabledReason={busy ?? undefined} loading={p.picking === 'folder'} onClick={() => p.onImport?.(true)}>
-                    {t('manage.importFolder')}
-                  </Btn>
-                )}
-                <Btn variant="primary" size="sm" icon="plus" disabled={busy != null} disabledReason={busy ?? undefined} loading={p.picking === 'files'} onClick={() => p.onImport?.()} data-guide="char-import">
-                  {t('manage.import')}
-                </Btn>
-              </>
-            )}
+            <Btn variant="primary" size="sm" icon="plus" disabled={busy != null} disabledReason={busy ?? undefined} loading={p.picking === 'files'} onClick={() => p.onImport()} data-guide="char-import">
+              {t('manage.import')}
+            </Btn>
           </>
         )}
       </PkgHead>
-      {/* The list covers the stage's left column, so the offline row stands here. */}
       {p.offline && p.current !== '' && !cantLoad.some(({ c }) => c.id === p.current) && (
         <div className={styles.off}>
-          <OfflineRow backoff={p.backoff} hidden={p.hidden === true} onRestart={p.onRestart} />
+          <OfflineRow backoff={p.backoff} hidden={p.hidden} onRestart={p.onRestart} />
         </div>
       )}
       {cantLoad.map(({ c, failure }) => (
@@ -150,7 +129,7 @@ export function Manage(p: ManageProps) {
             title={t('name.unloadableOf', { name: c.name })}
             failure={failure}
             busy={busy}
-            onReimport={p.onImport && (() => p.onImport?.())}
+            onReimport={() => p.onImport()}
             // Another one already stands in for one who is not the current; the shell switches only while a renderer runs.
             onSwitchAway={c.id === p.current && !p.offline && away ? () => p.onPick(away) : undefined}
           />
@@ -174,17 +153,9 @@ export function Manage(p: ManageProps) {
                 <Btn ref={cancelKey} variant="text" size="sm" onClick={leave}>
                   {t('manage.leave')}
                 </Btn>
-                {p.onRemove && (
-                  <Btn
-                    variant="danger"
-                    size="sm"
-                    disabled={chosen.length === 0 || busy != null}
-                    disabledReason={busy ?? t('manage.pickFirst')}
-                    onClick={() => p.onRemove?.(chosen)}
-                  >
-                    {t('manage.removePicked')}
-                  </Btn>
-                )}
+                <Btn variant="danger" size="sm" disabled={chosen.length === 0 || busy != null} disabledReason={busy ?? t('manage.pickFirst')} onClick={() => p.onRemove(chosen)}>
+                  {t('manage.removePicked')}
+                </Btn>
               </>
             }
           />
@@ -205,7 +176,7 @@ export function Manage(p: ManageProps) {
             : [c.origin ? t('manage.own') : looks > 0 ? t('manage.outfits', { count: looks }) : '', motions > 0 ? t('manage.motions', { count: motions }) : ''].filter(Boolean).join(' · ') || undefined;
           const row = {
             head: <CharacterArt src={c.head} name={c.name} kind="head" w={64} h={64} />,
-            ...(head.on ? { mark: <FormationMark label={t('manage.tag.current')} /> } : {}),
+            mark: head.on ? <FormationMark label={t('manage.tag.current')} /> : undefined,
             name: c.name,
             en: c.en,
             version: c.damaged ? '—' : (c.version ?? ''),
@@ -225,33 +196,28 @@ export function Manage(p: ManageProps) {
                   {c.active && <Pill tone="neutral">{t('manage.tag.desk')}</Pill>}
                   {c.damaged && <Pill tone="warn">{t('manage.tag.damaged')}</Pill>}
                   {failureOf(c) && <Pill tone="warn">{t('manage.tag.unloadable')}</Pill>}
-                  {c.damaged && p.onImport && (
-                    <Btn size="sm" label={t('manage.reimportOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.()}>
+                  {c.damaged && (
+                    <Btn size="sm" label={t('manage.reimportOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport()}>
                       {t('manage.reimport')}
                     </Btn>
                   )}
                 </>
               }
               acts={
-                ((!c.damaged && (c.origin ? p.onRebuild : p.onExport)) || p.onRemove) && (
-                  <>
-                    {!c.damaged && c.origin && p.onRebuild && (
-                      <Btn size="sm" label={t('manage.rebuildOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onRebuild?.(c)}>
-                        {t('manage.rebuild')}
-                      </Btn>
-                    )}
-                    {!c.damaged && !c.origin && p.onExport && (
-                      <Btn size="sm" label={t('manage.exportOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onExport?.(c)}>
-                        {t('manage.export')}
-                      </Btn>
-                    )}
-                    {p.onRemove && (
-                      <Btn size="sm" label={t('manage.removeOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onRemove?.([c])}>
-                        {t('manage.remove')}
-                      </Btn>
-                    )}
-                  </>
-                )
+                <>
+                  {!c.damaged && (c.origin ? (
+                    <Btn size="sm" label={t('manage.rebuildOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onRebuild(c)}>
+                      {t('manage.rebuild')}
+                    </Btn>
+                  ) : (
+                    <Btn size="sm" label={t('manage.exportOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onExport(c)}>
+                      {t('manage.export')}
+                    </Btn>
+                  ))}
+                  <Btn size="sm" label={t('manage.removeOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onRemove([c])}>
+                    {t('manage.remove')}
+                  </Btn>
+                </>
               }
             />
           );

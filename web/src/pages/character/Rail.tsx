@@ -18,18 +18,13 @@ const ITEMS: ReadonlyArray<{ id: RailItem; icon: KitGlyphName }> = [
 
 interface RailProps {
   value: RailItem | 'mmd';
-  /** The current item's 导入 page is open: its cell still goes back to the item's first page. */
   sub?: boolean;
-  /** Motion switches wait to be saved: 动作 carries the orange diamond. */
   unsaved?: boolean;
   onGo: (item: RailItem) => void;
-  /** The 舞蹈 cell, which leaves this page for `to` (the dance page, or its switch on 功能 while 舞蹈 is off); the dance page itself passes none. */
   onMmd?: (to: NavTarget) => void;
-  /** The lit cell pressed again: opens or closes the panel where it is a drawer. */
   onCurrent?: () => void;
 }
 
-/** 右边一列深色入口格，压在训练场上：总览、外观、动作、声线、设定，刻度尺之后是去舞蹈页的格；当前项白底黄边，再按一次开合抽屉式面板。 */
 export function Rail({ value, sub, unsaved, onGo, onMmd, onCurrent }: RailProps) {
   const { t } = useTranslation(['character', 'common']);
   const dance = usePlugins().dance;
@@ -75,7 +70,6 @@ export function Rail({ value, sub, unsaved, onGo, onMmd, onCurrent }: RailProps)
         />
       ))}
       <i className={styles.ruler} aria-hidden="true" />
-      {/* 舞蹈 off: a dormant cell that goes to its switch on 功能. */}
       <RailCell
         label={t('common:nav.dance')}
         icon="icon_jump_btn_character"

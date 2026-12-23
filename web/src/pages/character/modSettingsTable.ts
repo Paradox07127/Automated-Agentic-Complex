@@ -1,4 +1,3 @@
-// agentd's GET /characters/:id/mod-settings (C6): each appearance's switch table from the installed character package.
 import { get, seg } from '../../bridge/agentd';
 
 export interface ModSettingRow {
@@ -8,7 +7,6 @@ export interface ModSettingRow {
   category?: 'clothing' | 'accessory' | 'hair' | 'color' | 'other';
   default: number;
   values: Array<{ value: number; name: string }>;
-  /** A PNG data URL of the picture the mod's own menu shows for the setting. */
   icon?: string;
 }
 

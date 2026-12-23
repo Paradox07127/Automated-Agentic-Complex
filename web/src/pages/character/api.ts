@@ -1,4 +1,3 @@
-// Character page agentd reads and writes: wire shapes in, domain objects out.
 import { AgentdCallError, del, get, isConflict, post, put, seg } from '../../bridge/agentd';
 import type { AgentTasksResponse, MotionsLibraryItemResponse, MotionsLibraryPlayResponse, MotionsLibraryResponse } from '../../bridge/agentd-routes.generated';
 import { codeText, conflictText, serverFaultText } from '../../domain/errorText';
@@ -47,7 +46,6 @@ export async function readHistory(range: StateRange, now: number): Promise<State
   }
 }
 
-/** DELETE /character/state for the character whose state was read; agentd answers with the fresh state. */
 export async function resetState(s: CharacterState): Promise<CharacterState> {
   return fromCharacterState(await del<WireCharacterState>('/character/state', characterStateReset(s)));
 }
@@ -59,10 +57,8 @@ export async function readRunningTasks(): Promise<Array<{ title: string }>> {
   return r.tasks.map((row) => fromTaskRow(row)).filter((t) => t.status === 'running');
 }
 
-/** Who asked for one of her motions: a chat reply, she herself while idle, or the user's 生成. */
 type HerMotionSource = 'chat' | 'ambient' | 'try';
 
-/** One of her motions (agentd's motion library row) for the current character's package version. */
 export interface HerMotion {
   id: string;
   prompt: string;
@@ -79,18 +75,14 @@ const herMotion = (w: WireHerMotion): HerMotion => ({ id: w.id, prompt: w.prompt
 export const readHerMotions = () =>
   get<MotionsLibraryResponse>('/motions/library').then((r) => ({ rows: r.motions.map(herMotion), recentLimit: r.recent_limit }));
 
-/** PUT /motions/library/<id>: a kept motion stays until the user deletes it; 409 library_full past agentd's limit. */
 export const keepHerMotion = (id: string, kept: boolean) => put<WireHerMotion>(`/motions/library/${seg(id)}`, { kept }).then(herMotion);
 
-/** DELETE /motions/library/<id>, which answers 204 without a body. */
 export const forgetHerMotion = (id: string) => del<void>(`/motions/library/${seg(id)}`);
 
-/** POST /motions/library/<id>/play: she does it once on the desktop; `reason` when she would not take it now (`busy`, …). */
 export const playHerMotion = (id: string) => post<MotionsLibraryPlayResponse>(`/motions/library/${seg(id)}/play`);
 
 const HER_REASONS = ['offline', 'plugin_off', 'unknown_motion', 'library_full', 'busy', 'no_room'] as const;
 
-/** What the user reads for a failed motion-list call or a refused play (`busy`, …). */
 export function herMotionReason(e: unknown): string {
   const code = typeof e === 'string' ? e : e instanceof AgentdCallError ? e.code : '';
   const known = HER_REASONS.find((r) => r === code);
@@ -105,7 +97,6 @@ const reason = (code: string) =>
 /** `detail`: agentd's own sentence for the refusal, when its body has one (speech.py voice save). */
 export type Failure = { kind: 'offline' | 'conflict' | 'other'; text: string; detail?: string };
 
-/** What the page says about a failed agentd call. */
 export function failure(e: unknown): Failure {
   if (e instanceof AgentdCallError) {
     if (e.code === 'offline') return { kind: 'offline', text: i18next.t('character:api.offline') };

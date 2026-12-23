@@ -2,7 +2,6 @@ import { createContext, useContext, useLayoutEffect, useState, type RefObject } 
 
 const Compact = createContext(false);
 
-/** Set by the detail panel: its rows and controls take their compact size. */
 export const CompactProvider = Compact.Provider;
 
 export const useCompact = () => useContext(Compact);

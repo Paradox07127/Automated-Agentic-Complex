@@ -1,5 +1,3 @@
-// 「导入…」: one flow for any file, from the panel, a drop or an installed character's kept source: read, confirm (ImportWindow.tsx),
-// run, then the character it made.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getBridge } from '../../bridge';
 import { get } from '../../bridge/agentd';
@@ -14,7 +12,7 @@ import { getPlugins } from '../../shell/plugins';
 import i18next, { pronounOf } from '../../i18n';
 import { firstChoice, firstChoices, genderOf, ImportWindow, inGuide, type Choices, type FileChoice, type Held, type ImportPlan, type Made, MadeWindow, madeText, ReadingWindow, RunningWindow, switchText } from './ImportWindow';
 import { importReason, leftOutGroups, type ImportFailure } from './importText';
-import { outfitImportWarning } from './labels';
+import { outfitDone } from './labels';
 import { failed as sceneFailed } from './operatorScene';
 
 type Rebuild = Pick<CharacterProfile, 'id' | 'name' | 'head'>;
@@ -25,15 +23,11 @@ type Phase =
   | { at: 'running'; name: string; rebuild: boolean }
   | { at: 'made'; made: Made; desk: boolean; engine: boolean };
 
-/** What the import ended with, for one line of the summary; `notes`: what else to say of a file that is in; `chains`: the motion
- *  chain edits not carried over. */
 interface Tally { installed: string[]; done: number; skipped: number; failed: string[]; pending: string[]; notes: string[]; lost: string[]; chains: number }
 
-/** How long a read runs before its window shows. */
 const PATIENCE = 300;
 
 const failed = (reason: string, detail?: string, as?: HeldKind): ImportFailure => ({ code: reason, detail, as });
-/** A failure in one line, the tool's own words after ours. */
 const inLine = (f: ImportFailure) => {
   const { text, raw } = importReason(f);
   return raw ? i18next.t('character:save.backItem', { label: text, reason: raw }) : text;
@@ -43,14 +37,12 @@ const packageReason = (reason: string | undefined, detail?: string) => {
   const f = parseFailure(reason);
   return inLine({ ...f, detail: detail ?? f.detail });
 };
-/** A rejected call in one line. */
 const thrown = (e: unknown) => {
   const { code, detail } = bridgeFailure(e);
   return code === 'not_implemented' ? i18next.t('character:packages.notSupported') : inLine(failed(code ?? '', detail ?? undefined));
 };
 const lostText = (names: string[], chains: number) =>
   names.map((name) => i18next.t('character:packages.sum.lost', { name })).join('') + (chains > 0 ? i18next.t('character:packages.sum.chains', { count: chains }) : '');
-/** Brings the current character back onto the desktop when she was hidden. */
 const showHer = (toast: Toast) => void getBridge().avatar.setVisible(true).catch(sceneFailed(i18next.t('character:name.show'), toast));
 const openEngine = () => navigate({ page: 'settings', group: 'kernel' });
 
@@ -69,26 +61,18 @@ const wear = async (id: string, character: string): Promise<string | null> => {
 };
 
 export interface ImportOptions {
-  /** The current character: motions and appearances go to her. */
   current?: Pick<CharacterProfile, 'id' | 'name'> | undefined;
-  /** Switches to the character just made; without it the result has no such key. */
   onSwitch?: ((c: CharacterProfile) => void) | undefined;
-  /** Asks before the page's unsaved edits go, then runs `go`, which leaves it. */
   leave?: ((go: () => void) => void) | undefined;
 }
 
 export interface PackageImport {
   /** Opens the panel; `folder` for a folder where it takes files or folders, not both. */
   start: (folder?: boolean) => void;
-  /** Files dropped on the page. */
   drop: (files: File[]) => void;
-  /** Files dropped on her, by the token of `?import=`. */
   take: (token: string) => void;
-  /** Makes a character again from the source the library keeps of her model. */
   rebuild: (c: Rebuild) => void;
-  /** The picker `start` opened, until it is back: the key that opened it shows it waits. */
   picking: 'files' | 'folder' | null;
-  /** The window. */
   node: ReactNode;
 }
 
@@ -155,7 +139,6 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         setPhase(null);
         if (r.ok) {
           if (r.packages.length + r.files.length === 0) return say(i18next.t('character:importer.none'));
-          // The dance page has its own confirm.
           if (!inGuide() && r.packages.length === 0 && r.files.every((f) => f.kind === 'dance') && getPlugins().dance) return openDance(r.task, r.files.map((f) => f.index));
           setPhase({ at: 'confirm', held: r, choices: firstChoices(r), rebuild, failure: null, reading: false });
         } else if (r.reason !== 'cancelled') say(inLine(failed(r.reason, r.detail)));
@@ -168,9 +151,10 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
       },
     );
   };
+  /** Runs `go`, which leaves the page, once the user lets its unsaved edits go. */
+  const left = (go: () => void) => (live.current && page.current.leave ? page.current.leave(go) : go());
   const start = (folder = false) => read({ step: 'inspect', folder });
 
-  /** Opens the dance page on the files `indices`, once the user lets the page's unsaved edits go. */
   const openDance = (task: string, indices: number[]) => {
     const n = reads.current;
     const go = async () => {
@@ -179,9 +163,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
       if (r.ok) window.location.hash = `#${navRoute({ page: 'character', pane: 'mmd' })}&drop=${encodeURIComponent(r.drop)}`;
       else say(inLine(failed(r.reason, r.detail)));
     };
-    const start = () => void go().catch((e: unknown) => say(thrown(e)));
-    if (page.current.leave) page.current.leave(start);
-    else start();
+    left(() => void go().catch((e: unknown) => say(thrown(e))));
   };
 
   const pickMember = (task: string, index: number, member: string) => {
@@ -215,10 +197,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     const { current: her, onSwitch: go } = page.current;
     return live.current && go && made.id !== her?.id ? () => go({ id: made.id, name: made.name, en: '', active: false }) : null;
   };
-  /** Opens the AI engine's settings, once the user lets the page's unsaved edits go. */
-  const toEngine = () => (live.current && page.current.leave ? page.current.leave(openEngine) : openEngine());
-  /** Shows her in the window, or in a toast when it was closed; `desk`: the import left her the current one, on the desktop;
-   *  `engine`: no model answers her chat yet. */
+  const toEngine = () => left(openEngine);
   const present = async (made: Made) => {
     // An unread roster or runtime only leaves the line out: the import itself is done.
     // The first-run guide shows who is on the desktop on its own page, and its next step is the AI engine.
@@ -233,9 +212,8 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     const press = () => (live.current ? switchTo(made)?.() : navigate({ page: 'character', pane: 'manage' }));
     const done = (desk ? i18next.t('character:importer.madeOnDesk', { made: madeText(made), ta: pronounOf(made.gender) }) : madeText(made)) + lostText(made.lost, made.chains);
     const text = engine ? i18next.t('character:importer.withNext', { made: done, next: i18next.t('character:importer.noEngine', { ta: pronounOf(made.gender) }) }) : done;
-    // A toast holds one key: hers comes first.
-    const action = desk ? { label: i18next.t('character:name.show'), onClick: () => showHer(toast) } : to ? { label: switchText(made), onClick: press } : engine ? { label: i18next.t('character:importer.openEngine'), onClick: toEngine } : null;
-    toast(text, { severity: made.lost.length + made.chains > 0 ? 'warning' : 'success', persistent: true, ...(action ? { action } : {}) });
+    const action = desk ? { label: i18next.t('character:name.show'), onClick: () => showHer(toast) } : to ? { label: switchText(made), onClick: press } : engine ? { label: i18next.t('character:importer.openEngine'), onClick: toEngine } : undefined;
+    toast(text, { severity: made.lost.length + made.chains > 0 ? 'warning' : 'success', persistent: true, action });
   };
 
   const run = async (confirm: Confirm, plan: ImportPlan) => {
@@ -248,15 +226,15 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     const detail = (name: string, reason: string) => i18next.t('character:packages.sum.detail', { name, reason });
     const running = (name: string) => {
       const now = shown.current;
-      // Hidden, it stays so.
       if (now !== null) setPhase((shown.current = { at: 'running', name, rebuild: rebuild !== null }));
     };
     let made: Made | null = null;
-    /** Back to the confirm of the one file, saying why; false for one of several. */
-    const back = (failure: ImportFailure) => {
-      if (!only || shown.current?.at !== 'running') return false;
-      setPhase({ ...confirm, failure });
-      return true;
+    /** Goes back to the confirm of the one file, saying why, and is true; for one of several counts the failure. */
+    const refused = (name: string, failure: ImportFailure) => {
+      const back = only && shown.current?.at === 'running';
+      if (back) setPhase({ ...confirm, failure });
+      else t.failed.push(detail(name, inLine(failure)));
+      return back;
     };
     if (plan.items.length > 0) {
       const of = held.packages.find((c) => c.index === plan.items[0]!.index)!;
@@ -277,7 +255,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         t.lost.push(...(x.notCarriedOver ?? []));
         t.chains += x.chainEditsNotCarriedOver ?? 0;
       }
-      if (t.done > 0 || t.pending.length > 0) page.current.onChanged([...t.installed]);
+      if (t.done > 0 || t.pending.length > 0) page.current.onChanged(t.installed);
       if (only && t.done === 1 && !('error' in of)) made = { id: of.id, name: of.name, art: of.about?.head ?? undefined, gender: genderOf(of), rebuilt: false, lost: t.lost, chains: t.chains, leftOut: [] };
     }
     let dances = plan.files.filter((x) => x.choice.as === 'dance').map((x) => x.file.index);
@@ -296,7 +274,6 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
           const told = new Set([...(file.model?.leftOut ?? []), ...(file.model?.missingTextures ?? []).map((n) => `missing_texture:${n}`)]);
           made = { id: r.id, name: r.name, art: rebuild?.head ?? file.model?.info.thumbnail ?? undefined, rebuilt: rebuild !== null, lost: r.notCarriedOver ?? [],
             chains: r.chainEditsNotCarriedOver ?? 0, leftOut: r.leftOut.filter((code) => !told.has(code)) };
-          // The list of several files names none of these.
           if (!only && r.leftOut.length > 0)
             t.notes.push(detail(name, i18next.t('character:save.backItem', { label: i18next.t('character:importer.fields.leftOut'), reason: leftOutGroups(r.leftOut).map((g) => g.what).join(join) })));
         } else if (r.reason === CATALOG_SYNC_UNCONFIRMED) {
@@ -307,12 +284,10 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
             setPhase(null);
             return toast(i18next.t('character:packages.canceled'));
           }
-          // The files after it are not started.
           t.skipped += files.length - at + dances.length;
           dances = [];
           break;
-        } else if (back(failed(r.reason, r.detail))) return;
-        else t.failed.push(detail(name, inLine(failed(r.reason, r.detail))));
+        } else if (refused(name, failed(r.reason, r.detail))) return;
         continue;
       }
       if (choice.as === 'motion') {
@@ -328,8 +303,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
             return toast(n ? noted : i18next.t('character:motionImport.done', words));
           }
           if (n > 0) t.notes.push(detail(name, noted));
-        } else if (back(failed(r.reason, r.detail, 'motion'))) return;
-        else t.failed.push(detail(name, inLine(failed(r.reason, r.detail, 'motion'))));
+        } else if (refused(name, failed(r.reason, r.detail, 'motion'))) return;
         continue;
       }
       const r = await getBridge().character.import({ step: 'start', task: held.task, index, as: 'outfit', character: her });
@@ -338,19 +312,16 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         const reason = await wear(r.appearance.id, her);
         const off = reason && i18next.t('character:scene.failed', { what: i18next.t('character:operator.wear'), reason });
         page.current.onChanged([]);
-        const n = r.warnings.length, words = r.warnings.slice(0, 2).map(outfitImportWarning).join(join);
+        const n = r.warnings.length;
+        const said = outfitDone(r.appearance.name, r.warnings);
         if (only) {
           setPhase(null);
-          if (n === 0) toast(i18next.t('character:outfitImport.done', { name: r.appearance.name }));
-          else {
-            toast(i18next.t('character:outfitImport.doneWarned', { name: r.appearance.name, count: n, words }), { severity: 'warning' });
-          }
+          toast(said, n > 0 ? { severity: 'warning' } : undefined);
           return off ? toast(off, { severity: 'warning', persistent: true }) : undefined;
         }
-        if (n > 0) t.notes.push(detail(name, i18next.t('character:outfitImport.doneWarned', { name: r.appearance.name, count: n, words })));
+        if (n > 0) t.notes.push(detail(name, said));
         if (off) t.notes.push(detail(name, off));
-      } else if (back(failed(r.reason, 'detail' in r ? r.detail : undefined, 'outfit'))) return;
-      else t.failed.push(detail(name, inLine(failed(r.reason, 'detail' in r ? r.detail : undefined, 'outfit'))));
+      } else if (refused(name, failed(r.reason, 'detail' in r ? r.detail : undefined, 'outfit'))) return;
     }
     // The user is on another page by now: it stays.
     if (!live.current) {

@@ -47,7 +47,6 @@
     "title": "{{name}} に切り替えますか？",
     "confirm": "切り替え",
     "cancel": "今はしない",
-    "currentName": "現在のオペレーター",
     "first": "リソースの読み込みが終わると {{name}} を有効にします。",
     "swap": "{{current}} がデスクトップから退出し、リソースの読み込みが終わると {{name}} が表示されます。{{name}} が表示されるまで入力を受け付けません。",
     "tasks_other": "{{swap}}実行中のタスクが {{count}} 件あります（{{titles}}）。タスクは中断されません。",
@@ -64,10 +63,7 @@
     },
     "failed": "{{fail}}：{{reason}}",
     "saved": "{{ok}} │ {{restart}}",
-    "notApplied_other": "{{names}}は Agentic Complex の再起動後に反映されます",
-    "unitDays": "日",
-    "on": "ON",
-    "off": "OFF"
+    "notApplied_other": "{{names}}は Agentic Complex の再起動後に反映されます"
   },
   "rows": {
     "light": {

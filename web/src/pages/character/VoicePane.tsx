@@ -1,6 +1,3 @@
-// 角色页「语音」: 语音记录 plays fixed lines or the user's own in her voice, 声线 sets her voice on the interface in use (设置 ›
-// 服务 › 语音合成) and tunes it; the changes are a draft until 应用 in the foot bar. A voice pack, for the 口型同步接口, is
-// imported from 声线 or from the empty pane of a character the service has no voice for.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
@@ -39,15 +36,9 @@ type VoiceTab = 'log' | 'cfg';
 interface VoicePaneProps {
   character: string;
   toast: Toast;
-  /** The tab it opens on; absent opens 语音记录. */
-  tab?: VoiceTab;
+  tab?: VoiceTab | undefined;
 }
 
-
-const UNSET: WireVoiceTuning = { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null };
-const KEYS = Object.keys(UNSET) as Array<keyof WireVoiceTuning>;
-
-/** The TTS server's registry names the variant, so agentd types it as any string. */
 const variant = (v: WireVoiceProfile['variant']) => tKey(`settingsGroups:services.variant.${v}`);
 
 type Param = 'temperature' | 'top_k' | 'sample_steps' | 'cfg_rate';
@@ -59,7 +50,6 @@ const PARAMS: Array<{ key: Param; min: number; max: number; step: number }> = [
 ];
 /** What a GPT-SoVITS /tts server uses when the request leaves a parameter out; steps and guidance differ by service, so they read 服务默认. */
 const API_DEFAULTS: Partial<Record<Param, number>> = { temperature: 1, top_k: 15 };
-/** The option of a parameter left to the service. */
 const serviceDefault = () => [{ value: 'service', label: i18next.t('character:voice.serviceDefault') }];
 
 const API_EMPTY: WireGsvApiVoice = { gpt_weights: '', sovits_weights: '', ref_audio_path: '', prompt_text: '', prompt_lang: 'zh' };
@@ -67,10 +57,8 @@ const OPENAI_EMPTY: WireOpenaiVoice = { model: '', voice: '' };
 const LANGS: ReadonlyArray<WireGsvApiVoice['prompt_lang']> = ['zh', 'ja'];
 const langName = (id: string) => (LANGS.some((l) => l === id) ? i18next.t(`character:voice.lang.${id as WireGsvApiVoice['prompt_lang']}`) : undefined);
 
-/** The keys of `a` whose value differs in `b`. */
 const diffs = <T extends object>(a: T, b: T) => (Object.keys(a) as Array<keyof T>).filter((k) => a[k] !== b[k]).length;
 
-/** A preview's or the service's `reason` as the user reads it (the voice test's wording); `apiKey`: the interface's secret is called API Key. */
 function voiceFailure(reason: string | null, apiKey = false): string {
   const status = /^http_(\d+)$/.exec(reason ?? '')?.[1];
   if (reason === 'http_401') return i18next.t(apiKey ? 'character:voice.failure.badKey' : 'character:voice.failure.badToken');
@@ -85,13 +73,12 @@ function voiceFailure(reason: string | null, apiKey = false): string {
 const ENGINE_BROKE = ['unreachable', 'bad_stream', 'empty_stream'];
 const BUILT_IN = ['gsv_cpp', 'breeze_cpp'];
 
-const PACK_FAILURES =['invalid_pack', 'base_mismatch', 'voice_id_mismatch', 'disk_full', 'offline', 'internal_error'] as const;
+const PACK_FAILURES = ['invalid_pack', 'base_mismatch', 'voice_id_mismatch', 'disk_full', 'offline', 'internal_error'] as const;
 const packFailure = (reason: string) => {
   const code = PACK_FAILURES.find((k) => k === reason);
   return code ? i18next.t(`character:voice.pack.failure.${code}`) : voiceFailure(reason);
 };
 
-/** `voice.importPack` for `character`: `busy` from the panel until it ends, `progress` while the shell reports the upload. */
 function usePackImport(character: string, toast: Toast) {
   const qc = useQueryClient();
   const state = useImportState();
@@ -124,11 +111,9 @@ function usePackImport(character: string, toast: Toast) {
 
 type PackImport = ReturnType<typeof usePackImport>;
 
-/** The upload's bar; `tone` for the dark or light rows of 声线, else it follows the app theme. */
 const packBar = (pack: PackImport, tone?: 'light' | 'dark') =>
-  pack.progress && <LoadBar fraction={pack.progress.fraction} name={pack.progress.title ?? undefined} {...(tone ? { tone } : {})} />;
+  pack.progress && <LoadBar fraction={pack.progress.fraction} name={pack.progress.title ?? undefined} tone={tone} />;
 
-/** The fixed lines as rows that do nothing: what 语音记录 holds while the voice plug-in is off. */
 function IdleLines() {
   const { t } = useTranslation(['character', 'common']);
   return (
@@ -147,8 +132,6 @@ function IdleLines() {
   );
 }
 
-/** 语音 in the detail panel: its two tabs over her voice, read from agentd, on the interface config.json's voiceProvider picks.
- *  `tab=cfg` in the page URL opens on the 声线 tab (Page passes it as `tab`). */
 export function VoicePane({ character, toast, tab: opensOn }: VoicePaneProps) {
   const { t } = useTranslation(['character', 'common', 'plugins']);
   const plugins = usePlugins();
@@ -166,7 +149,7 @@ export function VoicePane({ character, toast, tab: opensOn }: VoicePaneProps) {
       <Empty
         size="compact"
         title={title}
-        {...(provider !== 'gsv_remote' ? { desc: t('voice.pack.notTaken') } : {})}
+        desc={provider !== 'gsv_remote' ? t('voice.pack.notTaken') : undefined}
         action={
           provider === 'gsv_remote' && (
             <Btn variant="primary" loading={pack.busy} onClick={pack.run}>
@@ -226,7 +209,6 @@ export function VoicePane({ character, toast, tab: opensOn }: VoicePaneProps) {
 interface VoiceBodyProps {
   character: string;
   voice: WireCharacterVoice;
-  /** config.json's voiceProvider: gsv_cpp, breeze_cpp, breeze_api, gsv_api, openai_speech or gsv_remote. */
   provider: string;
   /** 设置 › 说话's 语音音量, 0 to 1. */
   volume: number;
@@ -247,9 +229,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const qc = useQueryClient();
   // Under the voice key, so an import's refresh reads it again.
   const binding = useQuery({ queryKey: ['character', 'voice', character, 'binding'], queryFn: () => readVoiceBinding(character), enabled: provider === 'gsv_remote' });
-  // Breeze reads her saved Breeze tuning and her reference clips on the server, so they name a clip and decide whether she can speak.
   const breezeLang = voice.language === 'zh' || voice.language === 'en' ? voice.language : null;
-  // Built in or on a Breeze 服务, Breeze speaks from the same clips and tuning.
   const breeze = voiceInterface(provider) === 'breeze';
   const breezeVoice = useQuery({ queryKey: voiceKey(character), queryFn: () => readBreezeVoice(character), enabled: breeze });
   const breezeRefs = useQuery({
@@ -269,7 +249,6 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const [last, setLast] = useState<{ first: number | null; rtf: number | null } | null>(null);
   const [text, setText] = useState('');
   const lineBox = useRef<HTMLInputElement>(null);
-  // The line last pressed: its row keeps the yellow frame after it has played.
   const [picked, setPicked] = useState<string | null>(() => slot.voicePicked?.() ?? null);
   const [saving, setSaving] = useState(false);
   const live = useRef(true);
@@ -277,9 +256,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const asked = useRef(0);
   useEffect(() => {
     live.current = true;
-    return () => {
-      live.current = false;
-    };
+    return () => void (live.current = false);
   }, []);
 
   const saved = voice.tuning;
@@ -288,7 +265,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const api = apiDraft ?? savedApi;
   const savedOpenai = voice.openai_speech ?? OPENAI_EMPTY;
   const openai = openaiDraft ?? savedOpenai;
-  const tuned = KEYS.filter((k) => cur[k] !== saved[k]).length;
+  const tuned = diffs(cur, saved);
   const changed = tuned + diffs(api, savedApi) + diffs(openai, savedOpenai);
   const listen = tuned > 0 && against === 'draft' ? cur : saved;
   // 响度补偿 is applied on playback, so a clip synthesized under another one is the same clip; another saved voice or pack is not.
@@ -320,20 +297,16 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
       },
       staleTime: Infinity,
     }).data ?? {};
-  // 试听 sounds as she will on the desktop.
   const gain = speechGain(volume, listen.loudness_db);
   const profiles = voice.service.profiles;
   const prof = profiles.find((x) => x.id === (cur.profile ?? '')) ?? profiles[0];
   const set = (patch: Partial<WireVoiceTuning>) => setDraft({ ...cur, ...patch });
 
   const say = (id: string, line: string) => {
-    if (player.at?.id === id) {
-      player.stop();
-      return;
-    }
+    const playing = player.at === id;
     player.stop();
-    const k = clipKey(line);
-    const hit = clips[k];
+    if (playing) return;
+    const hit = clips[clipKey(line)];
     if (hit) {
       asked.current++;
       setBusy(null);
@@ -368,15 +341,12 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   };
 
   const playReference = (ref: string) => {
-    if (player.at?.id === 'ref') {
-      player.stop();
-      return;
-    }
+    if (player.at === 'ref') return player.stop();
     const n = ++asked.current;
     setBusy(null);
     setLoadingRef(true);
     // A line or a save asked for after it drops the clip, but its key waits only for this answer.
-    return readVoiceReference(character, prof?.id ?? '', ref).then(
+    void readVoiceReference(character, prof?.id ?? '', ref).then(
       (r) => {
         if (!live.current) return;
         setLoadingRef(false);
@@ -425,10 +395,8 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
     );
   };
 
-  // The last synthesis' timing is for tuning a service: developer mode shows it.
-  const stat = dev && last != null;
+  const stat = dev ? last : null;
   const custom = text.trim();
-  // 试听 with nothing typed puts the cursor in the box.
   const ask = () => (custom ? say('custom', custom) : lineBox.current?.focus());
   const log = (
     <div className={styles.log} data-voice-log="">
@@ -446,7 +414,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
           }}
         />
         <Btn size="sm" loading={busy === 'custom'} onClick={ask}>
-          {player.at?.id === 'custom' ? t('common:actions.stop') : t('voice.preview')}
+          {player.at === 'custom' ? t('common:actions.stop') : t('voice.preview')}
         </Btn>
       </div>
       <div className={styles.list} role="list" aria-label={t('common:nav.audioLog')}>
@@ -454,24 +422,23 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
           <div key={g.key} className={styles.grp} role="group" aria-label={g.name}>
             <SecHead title={g.name} />
             {g.lines.map((l) => {
-              const on = player.at?.id === l.id;
+              const on = player.at === l.id;
               return (
-                // The row cuts a long line to two lines; the whole line shows on hover.
                 <div key={l.id} className={styles.line} role="listitem" data-line={l.id} data-playing={on || undefined} title={l.text}>
                   <DarkRow
                     kind="voice"
                     selected={picked === l.id}
-                    {...(on ? { lead: <i className={styles.stop} aria-hidden="true" /> } : {})}
-                    {...(busy === l.id ? { state: 'busy' as const } : {})}
+                    lead={on ? <i className={styles.stop} aria-hidden="true" /> : undefined}
+                    state={busy === l.id ? 'busy' : undefined}
                     onPress={() => {
                       setPicked(l.id);
                       say(l.id, l.text);
                     }}
                     title={l.label}
                     sub={l.text}
-                    {...(clips[clipKey(l.text)] ? { label: t('voice.cached') } : {})}
+                    label={clips[clipKey(l.text)] ? t('voice.cached') : undefined}
                   />
-                  {on && <i className={styles.prog} style={{ '--p': player.at?.progress ?? 0 } as CSSProperties} aria-hidden="true" />}
+                  {on && <i ref={player.bar} className={styles.prog} style={{ '--p': 0 } as CSSProperties} aria-hidden="true" />}
                 </div>
               );
             })}
@@ -490,16 +457,16 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
             ]}
           />
         )}
-        {stat && last && (
+        {stat && (
           <span className={styles.stat} role="status">
-            {last.first != null && (
+            {stat.first != null && (
               <span>
-                <Trans t={t} i18nKey="voice.firstAudio" values={{ seconds: (last.first / 1000).toFixed(2) }} components={{ b: <b /> }} />
+                <Trans t={t} i18nKey="voice.firstAudio" values={{ seconds: (stat.first / 1000).toFixed(2) }} components={{ b: <b /> }} />
               </span>
             )}
-            {last.rtf != null && (
+            {stat.rtf != null && (
               <span>
-                RTF <b>{last.rtf.toFixed(2)}</b>
+                RTF <b>{stat.rtf.toFixed(2)}</b>
               </span>
             )}
           </span>
@@ -513,8 +480,6 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const ref = refs.find((r) => r.id === cur.reference_id)?.id ?? prof?.default_reference_id ?? refs[0]?.id ?? '';
   const voiceId = binding.data?.voiceId;
   const version = (profiles.find((x) => x.id === '') ?? profiles[0])?.version;
-  // The rows are dark on either theme, as the game's file pages draw them.
-  const rowTheme = 'dark';
   const row = (id: string, title: string, desc: string, control: ReactNode, children?: ReactNode) => (
     <SRow id={id} title={title} desc={desc} className={rowStyles.row} control={control} data-nav-target={`set-${id}`}>
       {children}
@@ -529,6 +494,8 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
         <Field label={title} value={value} placeholder={placeholder} spellCheck={false} onChange={onChange} />
       </span>,
     );
+  const apiRow = (key: 'gpt_weights' | 'sovits_weights' | 'ref_audio_path' | 'prompt_text', title: string, desc: string, placeholder?: string) =>
+    textRow(`voice_${key}`, title, desc, api[key], (v) => setApiDraft({ ...api, [key]: v }), placeholder);
   const loudness = row(
     'voice_loudness',
     t('voice.loudness'),
@@ -549,7 +516,6 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
     />,
   );
   const setParams = PARAMS.filter((x) => cur[x.key] != null).length;
-  // 恢复默认, under the fold's rows, sets them back; it can be pressed once one of them is set.
   const resetTuning = (
     <Btn size="sm" disabled={setParams === 0} disabledReason={t('voice.allDefault')} onClick={() => set({ temperature: null, top_k: null, sample_steps: null, cfg_rate: null })}>
       {t('common:actions.resetToDefault')}
@@ -557,7 +523,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   );
   const advanced = (defaults: Partial<Record<Param, number | null>>) => (
     <Fold label={t('voice.advanced')} summary={t('voice.advancedSummary', { state: setParams > 0 ? t('voice.advancedSet', { count: setParams }) : t('voice.advancedDefault') })}>
-      <div className={rowStyles.plate} data-theme={rowTheme}>
+      <div className={rowStyles.plate} data-theme="dark">
         {PARAMS.map((x) => {
           const fallback = defaults[x.key];
           const value = cur[x.key];
@@ -614,12 +580,12 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
         onChange={(v) => set({ reference_id: v })}
       />
       <IconBtn
-        icon={player.at?.id === 'ref' ? 'stop' : 'play'}
+        icon={player.at === 'ref' ? 'stop' : 'play'}
         size="sm"
-        label={player.at?.id === 'ref' ? t('voice.stopReference') : t('voice.playReference')}
+        label={player.at === 'ref' ? t('voice.stopReference') : t('voice.playReference')}
         disabled={ref === '' || loadingRef}
         disabledReason={ref === '' ? t('voice.noReference') : t('breeze.loading')}
-        onClick={() => void playReference(ref)}
+        onClick={() => playReference(ref)}
       />
     </span>,
   );
@@ -629,7 +595,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const section = (title: string, rows: ReactNode) => (
     <>
       <SecHead title={title} />
-      <div className={rowStyles.plate} data-theme={rowTheme}>
+      <div className={rowStyles.plate} data-theme="dark">
         {rows}
       </div>
     </>
@@ -666,10 +632,10 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
             )}
             {provider === 'gsv_api' && (
               <>
-                {textRow('voice_gpt_weights', t('voice.gptWeights'), t('voice.desc.weights'), api.gpt_weights, (v) => setApiDraft({ ...api, gpt_weights: v }), t('voice.weightsPlaceholder'))}
-                {textRow('voice_sovits_weights', t('voice.sovitsWeights'), t('voice.desc.weights'), api.sovits_weights, (v) => setApiDraft({ ...api, sovits_weights: v }), t('voice.weightsPlaceholder'))}
-                {textRow('voice_ref_audio_path', t('voice.reference'), t('voice.desc.reference'), api.ref_audio_path, (v) => setApiDraft({ ...api, ref_audio_path: v }), t('voice.wavPlaceholder'))}
-                {textRow('voice_prompt_text', t('voice.referenceText'), t('voice.desc.referenceText'), api.prompt_text, (v) => setApiDraft({ ...api, prompt_text: v }))}
+                {apiRow('gpt_weights', t('voice.gptWeights'), t('voice.desc.weights'), t('voice.weightsPlaceholder'))}
+                {apiRow('sovits_weights', t('voice.sovitsWeights'), t('voice.desc.weights'), t('voice.weightsPlaceholder'))}
+                {apiRow('ref_audio_path', t('voice.reference'), t('voice.desc.reference'), t('voice.wavPlaceholder'))}
+                {apiRow('prompt_text', t('voice.referenceText'), t('voice.desc.referenceText'))}
                 {row(
                   'voice_prompt_lang',
                   t('voice.referenceLang'),
@@ -688,7 +654,6 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
                     <Field label={t('voice.openaiModel')} value={openai.model} placeholder={t('voice.openaiModelPlaceholder')} spellCheck={false} invalid={noModel} error={t('voice.modelNeeded')} onChange={(v) => setOpenaiDraft({ ...openai, model: v })} />
                   </span>,
                 )}
-                {/* A service that lists no voices still takes one by name. */}
                 {voices.length === 0 ? (
                   textRow('voice_openai_voice', t('voice.openaiVoice'), t('voice.desc.openaiVoice'), openai.voice, (v) => setOpenaiDraft({ ...openai, voice: v }), t('voice.openaiVoicePlaceholder'))
                 ) : (
@@ -768,7 +733,6 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
         )}
         {(provider === 'gsv_cpp' || provider === 'gsv_remote') && advanced(prof?.defaults ?? {})}
         {provider === 'gsv_api' && advanced(API_DEFAULTS)}
-        {/* The OpenAI 兼容接口 has no 高级参数: its 恢复默认 stays under its rows. */}
         {provider === 'openai_speech' && (
           <span className={styles.reset}>
             <Btn
@@ -788,7 +752,6 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
     </div>
   );
 
-  // 声线 always has its foot bar, for the pointed row's sentence; 语音记录 only while a draft waits for 应用.
   const content = (
     <SRowFootScope>
       <div className={styles.pane} data-voice="">
@@ -796,7 +759,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
         {(tab === 'cfg' || changed > 0) && (
           <FootBar
             label={changed > 0 ? t('voice.changes') : t('voice.notes')}
-            {...(tab === 'cfg' ? { hint: <SRowFoot /> } : {})}
+            hint={tab === 'cfg' ? <SRowFoot /> : undefined}
             actions={
               <>
                 {changed > 0 && (

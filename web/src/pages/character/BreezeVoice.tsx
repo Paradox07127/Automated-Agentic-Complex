@@ -1,5 +1,3 @@
-// 语音 › 声线 under Breeze: a character's reference clips (her package's, then the user's), which one is used, uploading and
-// deleting the user's, and her own Breeze parameters. Each change is saved at once; the next line takes it.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -23,7 +21,7 @@ interface BreezeVoiceProps {
   characterId: string;
   /** Her voice's language, null when she has no voice; Breeze speaks zh and en only. */
   language: string | null;
-  toast?: Toast;
+  toast: Toast;
 }
 
 type Lang = 'zh' | 'en';
@@ -31,23 +29,25 @@ const EMOTIONS = ['happy', 'sad', 'angry', 'surprised', 'afraid', 'shy', 'worrie
 const REFUSALS = ['too_short', 'too_long', 'no_text', 'unsupported_format'] as const;
 /** The clip length agentd takes, in seconds (voice/references.py SHORTEST_S, LONGEST_S). */
 const CLIP_S = { min: 2, max: 30 };
-/** A slider or a typed field saves once it rests this long. */
 const SETTLE_MS = 400;
 
 export const refsKey = (character: string, lang: Lang) => ['character', 'voice', character, 'breeze', 'references', lang];
 export const voiceKey = (character: string) => ['character', 'voice', character, 'breeze', 'tuning'];
 
-/** A failed voice read or write: agentd's own sentence when it sent one. */
 export const failText = (e: unknown) => {
   const f = failure(e);
   return f.detail ?? f.text;
 };
+
+const failed = (what: string, e: unknown) => i18next.t('character:breeze.failed', { what, error: failText(e) });
 
 /** An upload agentd refused, as a sentence; null for another failure. */
 function refusal(e: unknown): string | null {
   const code = REFUSALS.find((r) => e instanceof AgentdCallError && e.code === r);
   return code ? i18next.t(`character:breeze.refused.${code}`, CLIP_S) : null;
 }
+
+const spoken = (c: WireBreezeReference) => c.text ?? c.name ?? c.id;
 
 export function BreezeVoice({ characterId, language, toast }: BreezeVoiceProps) {
   const { t } = useTranslation(['character', 'common']);
@@ -70,7 +70,7 @@ export function BreezeVoice({ characterId, language, toast }: BreezeVoiceProps) 
   return <BreezeBody key={`${characterId}:${lang}`} characterId={characterId} lang={lang} toast={toast} />;
 }
 
-function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: Lang; toast?: Toast }) {
+function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: Lang; toast: Toast }) {
   const { t } = useTranslation(['character', 'common']);
   const qc = useQueryClient();
   const theme = useAppTheme() ?? 'dark';
@@ -95,6 +95,7 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
   const pending = useRef<WireBreezeTuning | null>(null);
   const sent = useRef(0);
 
+  const rereadClips = useCallback(() => void qc.invalidateQueries({ queryKey: refsKey(characterId, lang) }), [characterId, lang, qc]);
   const send = useCallback(
     (next: WireBreezeTuning) => {
       pending.current = null;
@@ -106,17 +107,17 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
           setError(null);
           qc.setQueryData<WireBreezeVoice>(voiceKey(characterId), (old) => old && { ...old, tuning: r.tuning });
           setDraft((d) => (d === next ? null : d));
-          void qc.invalidateQueries({ queryKey: refsKey(characterId, lang) });
+          rereadClips();
         },
         (e: unknown) => {
           if (n !== sent.current) return;
           setDraft((d) => (d === next ? null : d));
-          setError(i18next.t('character:breeze.failed', { what: i18next.t('character:breeze.saveWhat'), error: failText(e) }));
+          setError(failed(i18next.t('character:breeze.saveWhat'), e));
           void qc.invalidateQueries({ queryKey: voiceKey(characterId) });
         },
       );
     },
-    [characterId, lang, qc],
+    [characterId, qc, rereadClips],
   );
   // A change still settling is saved when the pane closes.
   useEffect(
@@ -156,7 +157,7 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
 
   const play = (clip: WireBreezeReference) => {
     const n = ++asked.current;
-    if (player.at?.id === clip.id) {
+    if (player.at === clip.id) {
       setLoadingClip(null);
       return player.stop();
     }
@@ -171,39 +172,36 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
       (e: unknown) => {
         if (n !== asked.current) return;
         setLoadingClip(null);
-        setError(t('breeze.failed', { what: t('breeze.play'), error: failText(e) }));
+        setError(failed(t('breeze.play'), e));
       },
     );
   };
   const remove = (clip: WireBreezeReference) => {
     setError(null);
     setDeletingId(clip.id);
-    return del<{ tuning: WireBreezeTuning }>(`/characters/${seg(characterId)}/voice/references/${seg(clip.id)}`).then(
+    void del<{ tuning: WireBreezeTuning }>(`/characters/${seg(characterId)}/voice/references/${seg(clip.id)}`).then(
       (r) => {
-        setDeletingId((id) => (id === clip.id ? null : id));
         qc.setQueryData<WireBreezeVoice>(voiceKey(characterId), (old) => old && { ...old, tuning: r.tuning });
         setDraft((d) => d && { ...d, reference_id: r.tuning.reference_id });
-        void qc.invalidateQueries({ queryKey: refsKey(characterId, lang) });
-        toast?.(t('breeze.deleted'));
+        rereadClips();
+        toast(t('breeze.deleted'));
       },
-      (e: unknown) => {
-        setDeletingId((id) => (id === clip.id ? null : id));
-        setError(t('breeze.failed', { what: t('breeze.delete'), error: failText(e) }));
-      },
-    );
+      (e: unknown) => setError(failed(t('breeze.delete'), e)),
+    ).finally(() => setDeletingId((id) => (id === clip.id ? null : id)));
   };
-  const pick = async () => {
-    setError(null);
-    let file: PickedHandle | null;
-    try {
-      file = await getBridge().files.pickFile({ purpose: 'voice_reference' });
-    } catch (e) {
-      return setError(t('breeze.failed', { what: t('breeze.upload'), error: failText(e) }));
-    }
-    if (!file) return;
+  const draftOf = (file: PickedHandle | null) => {
     setPicked(file);
     setWords('');
     setRefused(null);
+  };
+  const pick = async () => {
+    setError(null);
+    try {
+      const file = await getBridge().files.pickFile({ purpose: 'voice_reference' });
+      if (file) draftOf(file);
+    } catch (e) {
+      setError(failed(t('breeze.upload'), e));
+    }
   };
   const add = () => {
     if (!picked) return;
@@ -212,20 +210,17 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
     post<WireBreezeReference>(`/characters/${seg(characterId)}/voice/references`, { path: picked, text: words, language: lang }).then(
       () => {
         setAdding(false);
-        setPicked(null);
-        setWords('');
-        setRefused(null);
-        void qc.invalidateQueries({ queryKey: refsKey(characterId, lang) });
-        toast?.(t('breeze.uploaded'));
+        draftOf(null);
+        rereadClips();
+        toast(t('breeze.uploaded'));
       },
       (e: unknown) => {
         setAdding(false);
-        setRefused(refusal(e) ?? t('breeze.failed', { what: t('breeze.upload'), error: failText(e) }));
+        setRefused(refusal(e) ?? failed(t('breeze.upload'), e));
       },
     );
   };
 
-  const words1 = (c: WireBreezeReference) => c.text ?? c.name ?? c.id;
   const clipRow = (c: WireBreezeReference) => {
     const on = c.id === chosen;
     const isLoading = loadingClip === c.id;
@@ -234,17 +229,17 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
       <SRow
         key={c.id}
         id={`breeze_ref_${c.id}`}
-        title={words1(c)}
-        desc={c.duration_s != null ? t('breeze.clipDesc', { text: words1(c), seconds: c.duration_s.toFixed(1) }) : words1(c)}
+        title={spoken(c)}
+        desc={c.duration_s != null ? t('breeze.clipDesc', { text: spoken(c), seconds: c.duration_s.toFixed(1) }) : spoken(c)}
         className={`${rowStyles.row} ${styles.fit}`}
         data-clip={c.id}
         data-current={on || undefined}
         control={
           <span className={styles.ctl}>
             <IconBtn
-              icon={player.at?.id === c.id ? 'stop' : 'play'}
+              icon={player.at === c.id ? 'stop' : 'play'}
               size="sm"
-              label={player.at?.id === c.id ? t('breeze.stop') : t('breeze.play')}
+              label={player.at === c.id ? t('breeze.stop') : t('breeze.play')}
               disabled={isLoading || isDeleting}
               disabledReason={isDeleting ? t('breeze.deleting') : t('breeze.loading')}
               onClick={() => play(c)}
@@ -265,7 +260,6 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
     );
   };
 
-  // 恢复默认 of 高级参数 sets every parameter in it back at once; 情绪强度 is set back on its slider.
   const resetAdvanced = (
     <Btn
       size="sm"
@@ -304,24 +298,24 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
     save({ instructions: Object.keys(tables).length > 0 ? tables : null }, SETTLE_MS);
   };
   const strength = cur.emotion_strength ?? defaults.emotion_strength;
-  const mine = clips.filter((c) => c.source === 'user');
+  const packaged = clips.filter((c) => c.source === 'package');
 
   return (
     <>
       <div className={styles.breeze} data-breeze-voice="">
         {error && <ErrBar message={error} actions={<IconBtn icon="close" size="sm" label={t('common:actions.close')} onClick={() => setError(null)} />} />}
-        {clips.some((c) => c.source === 'package') && (
+        {packaged.length > 0 && (
           <div className={styles.group} role="group" aria-label={t('breeze.packageClips')}>
             <SecHead title={t('breeze.packageClips')} />
             <div className={rowStyles.plate} data-theme={theme}>
-              {clips.filter((c) => c.source === 'package').map(clipRow)}
+              {packaged.map(clipRow)}
             </div>
           </div>
         )}
         <div className={styles.group} role="group" aria-label={t('breeze.userClips')}>
           <SecHead title={t('breeze.userClips')} />
           <div className={rowStyles.plate} data-theme={theme}>
-            {mine.map(clipRow)}
+            {clips.filter((c) => c.source === 'user').map(clipRow)}
             <SRow
               id="breeze_upload"
               title={t('breeze.upload')}
@@ -346,14 +340,7 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
                     <Btn variant="secondary" loading={adding} disabled={!words.trim()} disabledReason={t('breeze.wordsFirst')} onClick={add}>
                       {t('breeze.add')}
                     </Btn>
-                    <Btn
-                      variant="text"
-                      disabled={adding}
-                      onClick={() => {
-                        setPicked(null);
-                        setWords('');
-                      }}
-                    >
+                    <Btn variant="text" disabled={adding} onClick={() => draftOf(null)}>
                       {t('breeze.cancel')}
                     </Btn>
                   </span>
@@ -462,7 +449,7 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
               onClick={() => {
                 const clip = asking;
                 setAsking(null);
-                if (clip) void remove(clip);
+                if (clip) remove(clip);
               }}
             >
               {t('breeze.delete')}
@@ -470,7 +457,7 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
           </>
         }
       >
-        {asking && <p>{t('breeze.deleteNote', { text: words1(asking) })}</p>}
+        {asking && <p>{t('breeze.deleteNote', { text: spoken(asking) })}</p>}
         {asking && asking.id === chosen && <ErrBar tone="warning" message={t('breeze.deleteCurrent')} />}
       </Dialog>
     </>

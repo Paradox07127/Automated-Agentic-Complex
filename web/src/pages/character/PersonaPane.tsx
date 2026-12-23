@@ -1,4 +1,3 @@
-// 角色 › 设定：角色的五项人设和口头禅在一张档案卡上，读角色包原文，改了离开即存为绑定覆盖（PUT /characters/:id/binding 整份替换）。
 import { useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -29,15 +28,12 @@ type Key = keyof Persona;
 const TEXT_KEYS = ['user_title', 'identity', 'personality', 'relationship', 'tone_rules'] as const;
 type TextKey = (typeof TEXT_KEYS)[number];
 
-/** GET and PUT /characters/:id/binding's persona: the user's overrides and her package's text in the reply language, without the
- *  fields its card does not have. */
 interface WirePersona {
   overrides: Partial<Persona>;
   defaults: Partial<Persona>;
 }
 const BLANK: Persona = { user_title: '', identity: '', personality: '', relationship: '', tone_rules: [], catchphrases: [] };
 
-/** A link's fields (`?edit=`, `?more=`): the one open to type in and the one whose ··· menu is open. */
 export interface PersonaOpen {
   edit: string | null;
   more: string | null;
@@ -50,13 +46,12 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /** 说话's rules read as one paragraph: a rule that ends in a CJK stop runs on, any other is followed by a space. */
 const paragraph = (rules: string[]) => rules.map((r, i) => (i === rules.length - 1 || /[。！？]$/.test(r) ? r : `${r} `)).join('');
 
-export function PersonaPane({ character, toast, open: linked }: { character: string; toast: Toast; open?: PersonaOpen }) {
+export function PersonaPane({ character, toast, open: linked }: { character: string; toast: Toast; open?: PersonaOpen | undefined }) {
   const { t } = useTranslation(['character', 'common']);
   const qc = useQueryClient();
   const key = ['character', 'persona', character];
   const q = useQuery({ queryKey: key, queryFn: () => get<CharacterBindingResponse>(`/characters/${seg(character)}/binding`).then((b) => b.persona), enabled: character !== '' });
   const [open, setOpen] = useState<TextKey | null>(() => textKey(linked?.edit));
-  // The field whose ··· menu is open.
   const [menu, setMenu] = useState<TextKey | null>(() => textKey(linked?.more));
 
   // A PUT replaces the overrides whole, so each waits for the one before and starts from what it saved.
@@ -154,7 +149,6 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
   );
 }
 
-/** A text kept as typed until it is left and saved; one emptied says so, is not saved and stays open, as does one whose save failed. */
 function TextEdit({ label, value, single, focus, onSave, onDone }: { label: string; value: string; single?: boolean; focus: boolean; onSave: (v: string) => Promise<boolean>; onDone: () => void }) {
   const { t } = useTranslation('character');
   const [draft, setDraft] = useState(value);
@@ -189,8 +183,6 @@ function TextEdit({ label, value, single, focus, onSave, onDone }: { label: stri
   );
 }
 
-/** 口头禅: one white capsule per phrase, the phrase and when it is said, then the outlined 添加口头禅. 编辑 in a phrase's ··· turns it
- *  into the phrase and its time to type; leaving them saves the list, as do an added line once its phrase is typed and a removed one. */
 function Catchphrases({ items, restore, onSave }: { items: Catchphrase[]; restore: RowMenuItem; onSave: (v: Catchphrase[]) => Promise<boolean> }) {
   const { t } = useTranslation(['character', 'common']);
   const [draft, setDraft] = useState(items);
@@ -216,8 +208,7 @@ function Catchphrases({ items, restore, onSave }: { items: Catchphrase[]; restor
     setDraft(next);
     setOpen(null);
     void done(next).then((ok) => {
-      if (rev.current !== mine) return;
-      if (!ok) setDraft(before);
+      if (!ok && rev.current === mine) setDraft(before);
     });
   };
   // Focus leaving the open phrase's two boxes closes it and saves the list; a phrase left empty goes. One whose save failed opens again as typed.
@@ -253,7 +244,7 @@ function Catchphrases({ items, restore, onSave }: { items: Catchphrase[]; restor
             </div>
           ) : (
             <div key={i} className={styles.field}>
-              <PhraseRow text={c.phrase} {...(c.when ? { when: c.when } : {})} onMore={() => setMenu((m) => (m === i ? null : i))} />
+              <PhraseRow text={c.phrase} when={c.when || undefined} onMore={() => setMenu((m) => (m === i ? null : i))} />
               {menu === i && (
                 <RowMenu
                   label={t('persona.more', { label })}

@@ -1,14 +1,14 @@
-import { useContext, useRef, useState } from 'react';
-import { QueryClientContext } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry } from '../../bridge';
 import { ROSTER_KEY } from '../../data/roster';
+import { bridgeFailure } from '../../domain/errorText';
 import i18next from '../../i18n';
 import type { Toast } from '../../shell/feedback';
 import { hostReason } from '../../features/character/labels';
 import { previewLookChanged } from '../../features/character/usePreview';
 
 type Layers = CharacterEntry['layers'];
-/** Layer id → whether it shows. */
 type Shown = Record<string, boolean>;
 
 const change = (shown: Shown) => ({
@@ -19,11 +19,9 @@ const change = (shown: Shown) => ({
 /** The outfit layers with what this page asked and what the host took applied, and the calls that change them. Each call names only
  *  the layers it changes, so layers of her other appearances keep how they are. */
 export function useLayers(ch: CharacterEntry | undefined, current: string, toast: Toast) {
-  // Read from the context, not useQueryClient: the operator view also renders without a query client.
-  const qc = useContext(QueryClientContext);
+  const qc = useQueryClient();
   // What the host took since the roster layers it was taken over; a roster read since (the menu bar may have changed them) wins.
   const [took, setTook] = useState<{ character: string; shown: Shown; of: Layers }>();
-  // What was asked and not answered yet, shown in the switches meanwhile.
   const [asked, setAsked] = useState<{ character: string; shown: Shown }>();
   const seen = useRef<Layers>(undefined);
   seen.current = ch?.layers;
@@ -49,13 +47,13 @@ export function useLayers(ch: CharacterEntry | undefined, current: string, toast
         () => {
           setTook((t) => ({ character, shown: { ...(t?.character === character && t.of === seen.current ? t.shown : {}), ...shown }, of: seen.current }));
           answered(character, shown);
-          void qc?.invalidateQueries({ queryKey: ROSTER_KEY });
+          void qc.invalidateQueries({ queryKey: ROSTER_KEY });
           previewLookChanged();
           toast(done);
           settle();
         },
         (e: unknown) => {
-          const code = (e as { code?: string } | null)?.code;
+          const code = bridgeFailure(e).code;
           answered(character, shown);
           const reason = code === 'character_changed' ? hostReason(code) : i18next.t(code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse');
           toast(i18next.t('character:layers.failed', { reason }), { severity: 'danger' });

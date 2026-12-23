@@ -6,5 +6,4 @@ const watchTheme = (cb: () => void) => {
   return () => mo.disconnect();
 };
 
-/** The window's theme on `<html>`: the rows follow it like the settings page, inside the always-light training room. */
 export const useAppTheme = () => useSyncExternalStore(watchTheme, () => document.documentElement.dataset.theme);

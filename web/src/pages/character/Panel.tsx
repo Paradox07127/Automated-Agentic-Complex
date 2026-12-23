@@ -4,23 +4,19 @@ import { GameTabs, type GameTab } from '../../ui/game';
 import { CompactProvider, useCompactScene } from './compact';
 import styles from './Panel.module.css';
 
-/** Tabs over the rows, or only a name where the pane draws its own head. */
 type PanelProps = (
   | {
       tabs: GameTab[];
       value: string;
       onTab: (id: string) => void;
-      /** A click on the tab already lit. */
       onReselect?: ((id: string) => void) | undefined;
     }
   | { label: string }
 ) & {
-  /** `data-pane` of the body. */
   pane?: string | undefined;
   children: ReactNode;
 };
 
-/** 详情页右侧面板（外观、动作、声线、设定）：游戏页签条（或由面板自画头），下面的行直接放在训练场上；宽度是 Operator 按页给的 `--panel-w`，紧凑场景里行和控件取紧凑款。 */
 export function Panel(p: PanelProps) {
   const { t } = useTranslation('character');
   const ref = useRef<HTMLElement>(null);

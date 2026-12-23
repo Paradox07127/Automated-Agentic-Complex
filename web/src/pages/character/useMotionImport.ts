@@ -11,7 +11,6 @@ export interface MotionImport {
   run: () => void;
 }
 
-/** `character.importMotion`: one import at a time; `onImported` runs once the avatar is back with the new action. */
 export function useMotionImport(onImported: () => void): MotionImport {
   const [running, setRunning] = useState(false);
   const [note, setNote] = useState<MotionImport['note']>(null);

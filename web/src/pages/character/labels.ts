@@ -1,25 +1,20 @@
-// Words for the backend keys the character page shows: action sections, adjusted switches, outfit import reasons and warnings.
 import { bridgeFailure, failureEntry, failureWords } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { hostReason } from '../../features/character/labels';
 import { labelTable } from '../../features/labelTable';
 
-/** Action section names and notes. */
 export const SECTIONS: Record<string, { name: string; note: string }> = labelTable(['talk', 'react', 'idle', 'move', 'touch', 'battle'] as const, (id) => ({
   name: i18next.t(`features:character.section.${id}.name`),
   note: i18next.t(`features:character.section.${id}.note`),
 }));
 
-/** The voice languages 这个角色包 names in words; another shows its code. */
 type Lang = 'zh' | 'en' | 'ja';
 const LANGS: ReadonlySet<string> = new Set<Lang>(['zh', 'en', 'ja']);
 export const voiceLanguage = (code: string): string => (LANGS.has(code) ? i18next.t(`character:name.lang.${code as Lang}`) : code.toUpperCase());
 
 const MB = 1024 ** 2;
-/** A package's size: whole MB, GB with one decimal from 1 GB. */
 export const sizeText = (bytes: number) => (bytes >= 1024 * MB ? `${(bytes / 1024 / MB).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / MB))} MB`);
 
-/** Why the host changed a switch back after a save. */
 export const ADJUSTED: Record<string, string> = labelTable(['required', 'missing', 'last_in_section'] as const, (id) => i18next.t(`features:character.adjusted.${id}`));
 
 /** outfit_tool's reason codes (IMPORT_REASONS and its own) for an EFMI mod it did not import or an appearance it did not remove. */
@@ -34,8 +29,6 @@ const OUTFIT_IMPORT_REASON: Record<string, string> = labelTable(
   ] as const,
   (id) => i18next.t(`features:character.outfitImport.${id}`),
 );
-
-/** Said for an outfit_tool code this page has no words for. */
 
 /** A rejected shell op in words: 当前版本暂不支持 for `not_implemented`, the shared table's reason for a code it has, the shell's own
  *  sentence (written in the UI's language) for `failed`; anything else reads as not finished and goes to the console as it came. */
@@ -77,7 +70,6 @@ export const outfitImportReason = (reason: string, detail: string | undefined): 
   return own ?? (failureEntry(reason) ? hostReason(reason) : i18next.t('features:character.outfitImportUnknown'));
 };
 
-/** Names in the display language's quotes, one after another: 「a」「b」. */
 const quoted = (names: readonly string[]) => i18next.t('features:character.quoted', { names: names.join(i18next.t('features:character.quoteJoin')) });
 
 const OUTFIT_WARNING_NAMED = [
@@ -87,7 +79,6 @@ const OUTFIT_WARNING_NAMED = [
   'layout_invalid',
 ] as const;
 
-/** Why a mod setting stayed out of the settings table (mod_settings.Switches.ignored). */
 const SETTING_IGNORED: Record<string, string> = labelTable(
   ['unplaced', 'shader_constant', 'no_change'] as const,
   (id) => i18next.t(`features:character.settingIgnored.${id}`),
@@ -116,9 +107,12 @@ const OUTFIT_IMPORT_WARNING: Record<string, (n: string) => string> = {
   },
 };
 
-/** One import report warning (`<code>` or `<code>:<name>`) in words; a code this page does not know reads as a general sentence. */
 export const outfitImportWarning = (warning: string): string => {
   const at = warning.indexOf(':');
   const words = OUTFIT_IMPORT_WARNING[at < 0 ? warning : warning.slice(0, at)];
   return words ? words(at < 0 ? '' : warning.slice(at + 1)) : i18next.t('features:character.outfitWarning.other');
 };
+
+export const outfitDone = (name: string, warnings: readonly string[]): string =>
+  warnings.length === 0 ? i18next.t('character:outfitImport.done', { name })
+    : i18next.t('character:outfitImport.doneWarned', { name, count: warnings.length, words: warnings.slice(0, 2).map(outfitImportWarning).join(i18next.t('character:outfitImport.warningJoin')) });

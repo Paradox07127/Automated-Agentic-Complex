@@ -1,4 +1,3 @@
-// 行为 and 画面 rows: config.json through settings.read / settings.save, controls and options from settings.schema.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, type ReactNode } from 'react';
 import { getBridge, type SettingValue } from '../../bridge';
@@ -12,7 +11,6 @@ import { GameSeg } from '../../ui/game';
 import { loadNative, type Native, type SchemaRow } from '../settings/native';
 import { SettleSlider } from '../settings/SettleSlider';
 
-/** Why settings.read failed, for the 读取设置失败 bars. */
 export const readFail = (e: unknown): string => {
   const code = bridgeFailure(e).code;
   return i18next.t(code === 'config_unreadable' ? 'character:settings.configUnreadable' : code === 'not_implemented' ? 'features:character.notSupported' : 'character:settings.noResponse');
@@ -23,12 +21,10 @@ export function useCharSettings(enabled = true) {
   const q = useQuery({ queryKey: KEY, queryFn: () => loadNative(getBridge()), enabled });
   // A menu changed config.json (e.g. 自由活动 flips beh.stay): read it again.
   useEffect(() => getBridge().settings.onChange(() => void qc.invalidateQueries({ queryKey: KEY })), [qc]);
-  /** After a save: the written values become the read. */
   const merge = (changes: Record<string, SettingValue>) => qc.setQueryData<Native>(KEY, (n) => n && { ...n, saved: { ...n.saved, ...changes } });
   return { q, merge };
 }
 
-/** settings.save and one toast from its receipt: `ok · what happened`, or `fail：the shell's reason`. */
 export async function saveSettings(
   changes: Record<string, SettingValue>,
   text: { ok: string; fail: string },
@@ -54,11 +50,8 @@ export async function saveSettings(
   return true;
 }
 
-const UNIT: Record<string, () => string> = { percent: () => '%', degrees: () => '°', days: () => i18next.t('character:settings.unitDays') };
-const unitOf = (format: string | undefined) => UNIT[format ?? '']?.();
+const unitOf = (format: string | undefined) => (format === 'percent' ? '%' : format === 'degrees' ? '°' : undefined);
 
-/** 行为 and 画面 rows, with the settings page's controls: 开 | 关 for a toggle row, a slider for a slider row, segments for up to three
- *  options, else a dropdown. Sends the option value, never the label. */
 export function gameControl(
   row: SchemaRow,
   value: SettingValue | undefined,
@@ -73,9 +66,9 @@ export function gameControl(
     return (
       <SettleSlider
         label={row.label}
-        min={shown(row.min ?? 0)}
-        max={shown(row.max ?? 1)}
-        step={shown(row.step ?? 0.01)}
+        min={shown(row.min!)}
+        max={shown(row.max!)}
+        step={shown(row.step!)}
         value={shown(Number(value ?? row.default))}
         defaultValue={shown(Number(row.default))}
         unit={unitOf(row.format)}
@@ -100,15 +93,12 @@ function segFits(options: ReadonlyArray<{ label: string }>): boolean {
   return options.every((o) => wide(o.label) <= room);
 }
 
-/** The settings page's dropdown width. */
 const DROP_W = 220;
 
 /** A dropdown's width: DROP_W, or the longest label plus the caption's 47 px of padding, gap and arrow where that is wider. */
 export const dropWidth = (options: ReadonlyArray<{ label: string }>): number => Math.max(DROP_W, Math.ceil(Math.max(0, ...options.map((o) => wide(o.label))) + 47));
 
-/** The text of a value: an option's label, 开 / 关, or a slider reading with its unit. */
 export function valueText(row: SchemaRow, v: SettingValue | undefined): string {
-  if (row.kind === 'toggle') return i18next.t(v === true ? 'character:settings.on' : 'character:settings.off');
   if (row.kind === 'slider') return `${Number((Number(v) * (row.format === 'percent' ? 100 : 1)).toFixed(6))}${unitOf(row.format) ?? ''}`;
   return row.options?.find((o) => o.value === String(v))?.label ?? String(v);
 }

@@ -1,4 +1,3 @@
-// 角色页 动作 → 动作库「导入动作…」: the motion import. What it imported is listed in the 动作库 itself.
 import { useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type ImportState, MOTION_EXTENSIONS } from '../../../../protocol/ui-bridge/motion.mts';
@@ -10,8 +9,7 @@ import type { MotionImport } from './useMotionImport';
 import styles from './ImportPane.module.css';
 
 interface ImportPaneProps {
-  /** Absent without an avatar. */
-  motionImport?: MotionImport;
+  motionImport: MotionImport;
   importing: ImportState;
 }
 
@@ -20,7 +18,6 @@ const TAKE = ['read', 'retarget', 'write', 'publish', 'reload'];
 const VMD = ['read', 'sample', 'retarget', 'write', 'publish', 'reload'];
 const FORMATS = MOTION_EXTENSIONS.map((e) => e.toUpperCase()).join(' / ');
 
-/** 动作 → 导入: the import key, the running import's stages and the last result. */
 export function ImportPane(p: ImportPaneProps) {
   const { t } = useTranslation(['character', 'common']);
   const { importing, motionImport } = p;
@@ -29,61 +26,59 @@ export function ImportPane(p: ImportPaneProps) {
   if (importing.stage === 'sample' && !vmd) setVmd(true);
   if (!importing.running && vmd) setVmd(false);
   const running = importing.running && (importing.kind === 'motion' || importing.kind === 'mmd');
-  const busy = motionImport?.running === true || importing.running;
+  const busy = motionImport.running || importing.running;
   const stages = vmd ? VMD : TAKE;
   const now = importing.stage == null ? -1 : stages.indexOf(importing.stage);
   const pct = importPct(importing);
-  const note = motionImport?.note;
+  const { note } = motionImport;
   const compact = useCompact();
 
   return (
     <div className={styles.imp} data-import-pane="" data-of="motion">
-      {motionImport && (
-        <section className={styles.mgrp} aria-label={t('common:nav.motions')}>
-          <SecHead title={t('common:nav.motions')} right={<span className={styles.fm}>{FORMATS}</span>} />
-          <div className={styles.ikBand}>
-            <Btn variant="primary" size="lg" go loading={busy} disabled={busy} disabledReason={t('heads.importing')} onClick={motionImport.run}>
-              {motionImport.running ? t('importPane.running') : t('importPane.start')}
-            </Btn>
-            <span className={styles.ikTx}>
-              <b>{t('importPane.hint')}</b>
-              <span>{t('importPane.drop')}</span>
-            </span>
-          </div>
-          {running && (
-            <div className={styles.run} role="status" aria-label={t('importPane.progress')}>
-              <div className={styles.runTop}>
-                <b>{importing.title ?? t('importPane.untitled')}</b>
-                <span className={styles.runK}>{t('importPane.stage', { stage: importStageLabel(importing.stage) })}</span>
-                <span className={styles.pct}>
-                  {pct}
-                  <small>%</small>
-                </span>
-              </div>
-              <ol className={styles.chain} style={{ '--n': stages.length } as CSSProperties}>
-                {stages.map((s, i) => (
-                  <li key={s} data-s={now < 0 ? undefined : i < now ? 'done' : i === now ? 'now' : undefined}>
-                    <span className={styles.chNo}>{String(i + 1).padStart(2, '0')}</span>
-                    <span className={styles.chT}>{importStageLabel(s)}</span>
-                  </li>
-                ))}
-              </ol>
-              <span className={styles.pbar} aria-hidden="true">
-                <i style={{ width: `${pct}%` }} />
+      <section className={styles.mgrp} aria-label={t('common:nav.motions')}>
+        <SecHead title={t('common:nav.motions')} right={<span className={styles.fm}>{FORMATS}</span>} />
+        <div className={styles.ikBand}>
+          <Btn variant="primary" size="lg" go loading={busy} disabled={busy} disabledReason={t('heads.importing')} onClick={motionImport.run}>
+            {motionImport.running ? t('importPane.running') : t('importPane.start')}
+          </Btn>
+          <span className={styles.ikTx}>
+            <b>{t('importPane.hint')}</b>
+            <span>{t('importPane.drop')}</span>
+          </span>
+        </div>
+        {running && (
+          <div className={styles.run} role="status" aria-label={t('importPane.progress')}>
+            <div className={styles.runTop}>
+              <b>{importing.title ?? t('importPane.untitled')}</b>
+              <span className={styles.runK}>{t('importPane.stage', { stage: importStageLabel(importing.stage) })}</span>
+              <span className={styles.pct}>
+                {pct}
+                <small>%</small>
               </span>
             </div>
-          )}
-          {note && (
-            <div data-motion-import="" role="status">
-              {note.ok ? (
-                <DarkRow mark="ok" title={note.text} compact={compact} />
-              ) : (
-                <DarkRow mark="warn" title={t('importPane.failed')} sub={note.reason ?? note.text} compact={compact} />
-              )}
-            </div>
-          )}
-        </section>
-      )}
+            <ol className={styles.chain} style={{ '--n': stages.length } as CSSProperties}>
+              {stages.map((s, i) => (
+                <li key={s} data-s={now < 0 ? undefined : i < now ? 'done' : i === now ? 'now' : undefined}>
+                  <span className={styles.chNo}>{String(i + 1).padStart(2, '0')}</span>
+                  <span className={styles.chT}>{importStageLabel(s)}</span>
+                </li>
+              ))}
+            </ol>
+            <span className={styles.pbar} aria-hidden="true">
+              <i style={{ width: `${pct}%` }} />
+            </span>
+          </div>
+        )}
+        {note && (
+          <div data-motion-import="" role="status">
+            {note.ok ? (
+              <DarkRow mark="ok" title={note.text} compact={compact} />
+            ) : (
+              <DarkRow mark="warn" title={t('importPane.failed')} sub={note.reason ?? note.text} compact={compact} />
+            )}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

@@ -1,4 +1,3 @@
-// Words for what an import inspection says: why a file cannot be imported, a model's licence, the parts it does without.
 import type { HeldKind, HeldModel, ModelBase } from '../../bridge/character';
 import { failureLine } from '../../domain/errorText';
 import { hostReason, motionImportReason } from '../../features/character/labels';
@@ -11,7 +10,6 @@ const model = <K extends string>(ids: readonly K[]) => labelTable(ids, (id) => t
 /** model_tool's reasons with a sentence of their own, by what comes after `unsupported_model:`. */
 const REASON: Record<string, string> =
   model(['no_skeleton', 'motion', 'no_mesh', 'encrypted', 'too_large', 'too_many_files', 'proportions', 'clip_not_finite', 'format', 'unknown_file', 'no_source', 'archive'] as const);
-/** Reasons that read as another one. */
 const SAME: Record<string, string> = { no_model: 'no_mesh', archive_format: 'archive', archive_names: 'archive', pmx_version: 'format', extension: 'format' };
 
 const list = (names: readonly string[]) => names.join(i18next.t('appCommon:listSeparator'));
@@ -21,12 +19,10 @@ const word = (group: 'bone' | 'kind', id: string) => {
   return i18next.exists(key) ? tKey(key) : id;
 };
 
-/** Why an installed character cannot lend a model its motions and light. */
 export const baseReason = (reason: ModelBase['reason'], lacks: readonly string[]): string =>
   reason === 'no_material' ? i18next.t('features:character.modelImport.base.no_material', { kind: list(lacks.map((k) => word('kind', k))) })
     : i18next.t(`features:character.modelImport.base.${reason ?? 'damaged'}`);
 
-/** A failure of `character.import`; `as` is what the file was imported as, once it was. */
 export interface ImportFailure { code: string; detail?: string | undefined; as?: HeldKind | undefined }
 
 /** `failure` in words; `raw` is the tool's own text where the words do not name the cause. */
@@ -89,6 +85,5 @@ export function leftOutGroups(codes: readonly string[]): { what: string; names: 
 const FORMAT: Record<HeldModel['format'], string> = { vrm1: 'VRM 1.0', vrm0: 'VRM 0.x', vrm: 'VRM', pmx: 'PMX', glb: 'GLB', gltf: 'glTF', fbx: 'FBX' };
 export const formatText = (f: HeldModel['format']): string => FORMAT[f];
 
-/** Where a character of the user's own model comes from, in one line. */
 export const originText = ({ author }: { author: string | null }): string =>
   author ? i18next.t('character:manage.ownBy', { author }) : i18next.t('character:manage.own');

@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toBuffer } from '../../domain/pcm';
 
-/** One clip at a time through Web Audio, at `gain`; `at` is the playing clip's id and how far it is. */
+/** One clip at a time: `at` is the playing clip's id; its progress, 0 to 1, goes to `--p` on `bar`, so a frame draws nothing else. */
 export function usePcmPlayer() {
   const ctx = useRef<AudioContext | null>(null);
   const now = useRef<{ src: AudioBufferSourceNode; frame: number } | null>(null);
   // A play that resolves after unmount must not open a new AudioContext.
   const closed = useRef(false);
-  const [at, setAt] = useState<{ id: string; progress: number } | null>(null);
+  const [at, setAt] = useState<string | null>(null);
+  const bar = useRef<HTMLElement>(null);
   const halt = useCallback(() => {
     const n = now.current;
     if (!n) return;
@@ -40,7 +41,7 @@ export function usePcmPlayer() {
       const t0 = audio.currentTime;
       const tick = () => {
         if (now.current !== mine) return;
-        setAt({ id, progress: Math.min(1, (audio.currentTime - t0) / buf.duration) });
+        bar.current?.style.setProperty('--p', String(Math.min(1, (audio.currentTime - t0) / buf.duration)));
         mine.frame = requestAnimationFrame(tick);
       };
       src.onended = () => {
@@ -52,7 +53,7 @@ export function usePcmPlayer() {
       };
       now.current = mine;
       src.start();
-      setAt({ id, progress: 0 });
+      setAt(id);
       mine.frame = requestAnimationFrame(tick);
     },
     [halt],
@@ -66,5 +67,5 @@ export function usePcmPlayer() {
       ctx.current = null;
     };
   }, [halt]);
-  return { at, play, stop };
+  return { at, bar, play, stop };
 }

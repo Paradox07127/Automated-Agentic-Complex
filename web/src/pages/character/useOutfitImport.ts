@@ -1,22 +1,19 @@
-import { useContext, useEffect, useRef, useState } from 'react';
-import { QueryClientContext } from '@tanstack/react-query';
-import { getBridge, type BridgeError } from '../../bridge';
+import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { getBridge } from '../../bridge';
 import { ROSTER_KEY } from '../../data/roster';
+import { bridgeFailure } from '../../domain/errorText';
 import i18next from '../../i18n';
 import type { Toast } from '../../shell/feedback';
-import { outfitImportReason, outfitImportWarning } from './labels';
+import { outfitDone, outfitImportReason } from './labels';
 
 export interface OutfitImport {
-  state: 'idle' | 'busy' | 'done' | 'error';
+  state: 'idle' | 'busy';
   run: () => void;
-  /** `character.removeOutfit` of an imported appearance; `name` is what the toast calls it. */
   remove: (id: string, name: string) => void;
-  /** A remove is running. */
   removing: boolean;
   /** The last import's appearance and its warnings, until `dismiss`. */
   landed: { id: string; name: string; warnings: string[] } | null;
-  /** `landed` when it has warnings. */
-  warned: { id: string; name: string; warnings: string[] } | null;
   dismiss: () => void;
 }
 
@@ -27,10 +24,9 @@ export interface OutfitImport {
 export function useOutfitImport(
   toast: Toast,
   character: string,
-  onImported: (appearance: { id: string; name: string }, owns: () => boolean) => Promise<unknown> | void,
+  onImported: (appearance: { id: string; name: string }, owns: () => boolean) => Promise<unknown>,
 ): OutfitImport {
-  // Read from the context, not useQueryClient: the operator view also renders without a query client.
-  const qc = useContext(QueryClientContext);
+  const qc = useQueryClient();
   const [state, setState] = useState<OutfitImport['state']>('idle');
   const now = useRef({ character, onImported, live: true });
   now.current = { ...now.current, character, onImported };
@@ -40,20 +36,19 @@ export function useOutfitImport(
   }, []);
   const [removing, setRemoving] = useState(false);
   const [landed, setLanded] = useState<OutfitImport['landed']>(null);
-  // The banner is the character's who imported it.
   const [landedOf, setLandedOf] = useState(character);
   if (landedOf !== character) {
     setLandedOf(character);
     setLanded(null);
   }
   const why = (e: unknown) => {
-    const err = e as Partial<BridgeError> | null;
-    return err?.code === 'not_implemented' ? i18next.t('features:character.notSupported') : err?.code ? outfitImportReason(err.code, err.detail) : i18next.t('features:character.rendererNoResponse');
+    const { code, detail } = bridgeFailure(e);
+    return code === 'not_implemented' ? i18next.t('features:character.notSupported') : code ? outfitImportReason(code, detail ?? undefined) : i18next.t('features:character.rendererNoResponse');
   };
   // An import or remove publishes a new overlay, which the package key of her motion graph names.
   const motionChanged = (of: string) => {
-    void qc?.invalidateQueries({ queryKey: ['character', 'motion-graph', of] });
-    void qc?.invalidateQueries({ queryKey: ['character', 'motion-groups', of] });
+    void qc.invalidateQueries({ queryKey: ['character', 'motion-graph', of] });
+    void qc.invalidateQueries({ queryKey: ['character', 'motion-groups', of] });
   };
   const run = () => {
     const of = character;
@@ -63,23 +58,16 @@ export function useOutfitImport(
       .character.importOutfit()
       .then(
         (r) => {
-          if (!r.ok) {
-            setState('idle');
-            return;
-          }
+          if (!r.ok) return setState('idle');
           if (owns()) setLanded({ ...r.appearance, warnings: r.warnings });
-          if (r.warnings.length === 0) toast(i18next.t('character:outfitImport.done', { name: r.appearance.name }));
-          else {
-            const words = r.warnings.slice(0, 2).map(outfitImportWarning).join(i18next.t('character:outfitImport.warningJoin'));
-            toast(i18next.t('character:outfitImport.doneWarned', { name: r.appearance.name, count: r.warnings.length, words }), { severity: 'warning' });
-          }
+          toast(outfitDone(r.appearance.name, r.warnings), r.warnings.length > 0 ? { severity: 'warning' } : undefined);
           motionChanged(of);
-          void Promise.resolve(qc?.invalidateQueries({ queryKey: ROSTER_KEY }))
+          void qc.invalidateQueries({ queryKey: ROSTER_KEY })
             .then(() => (owns() ? now.current.onImported(r.appearance, owns) : undefined))
-            .finally(() => setState('done'));
+            .finally(() => setState('idle'));
         },
         (e: unknown) => {
-          setState('error');
+          setState('idle');
           toast(i18next.t('character:outfitImport.failed', { reason: why(e) }), { severity: 'danger' });
         },
       );
@@ -93,7 +81,7 @@ export function useOutfitImport(
           setRemoving(false);
           setLanded((l) => (l?.id === id ? null : l));
           toast(i18next.t('character:outfitImport.removed', { name }));
-          void qc?.invalidateQueries({ queryKey: ROSTER_KEY });
+          void qc.invalidateQueries({ queryKey: ROSTER_KEY });
           motionChanged(character);
         },
         (e: unknown) => {
@@ -102,5 +90,5 @@ export function useOutfitImport(
         },
       );
   };
-  return { state, run, remove, removing, landed, warned: landed && landed.warnings.length > 0 ? landed : null, dismiss: () => setLanded(null) };
+  return { state, run, remove, removing, landed, dismiss: () => setLanded(null) };
 }
