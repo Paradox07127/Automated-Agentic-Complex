@@ -17,7 +17,7 @@
 /* How the camera moves, beside the keys on the room's floor. */
 .hint {
   margin: 0 0 calc(var(--ef-sp-18) + var(--ef-sp-1)) var(--ef-sp-16);
-  color: var(--ef-k-b60);
+  color: var(--ef-k-w70);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.45 var(--ef-font-sans);
   white-space: nowrap;
 }

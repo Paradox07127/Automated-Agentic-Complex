@@ -21,6 +21,7 @@
   min-height: 96px;
   padding: 12px 20px;
   background: linear-gradient(100deg, color-mix(in srgb, var(--ef-plate) 94%, transparent), color-mix(in srgb, var(--ef-g-frost) 88%, transparent));
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-k-w28);
   color: var(--ef-hud-ink);
 }
 
