@@ -1,6 +1,4 @@
-"""The one place that judges which session her body follows and that session's facts: the state it shows, held against
-hook chatter, how long it has been busy or running a tool, and whether it needs the user. The registry keeps its own raw
-focus for her face; her body, the chooser and the behavior tick read this one."""
+"""Which session her body follows and the state it shows of it; the registry keeps its own raw focus for her face."""
 
 ACCOMPANY = ("thinking", "running_tool", "compacting", "subagent", "background")  # one pose: a change within it is none
 ATTEND = ("awaiting_approval", "awaiting_input", "error", "done")
@@ -12,7 +10,7 @@ TAKE_AFTER = 30.0  # seconds another session stays busy before it takes the focu
 
 
 class SessionFocus:
-    """Called under the registry's lock: update() at each of its changes and ticks, view between them."""
+    """Called under the registry's lock."""
 
     def __init__(self):
         self._key = None  # display_session of the hook session she follows
@@ -23,10 +21,7 @@ class SessionFocus:
         self.view = self._facts(None, "idle", "idle")
 
     def update(self, rows, role, now):
-        """rows: display_session -> (state, priority, since) of each hook session; role: the registry's focus while her
-        own run holds it (its display_session and state are taken as they are), else None. Returns the new view:
-        {session, state: the one her body shows, family, current: the session's state now, busy_since, tool_since,
-        needs_user}."""
+        """rows: display_session -> (state, priority, since); role: the registry's focus while her own run holds it."""
         states = {name: row[0] for name, row in rows.items()}
         if role is not None:
             states[role["display_session"]] = role["state"]
@@ -42,8 +37,7 @@ class SessionFocus:
         return self.view
 
     def _choose(self, rows, now):
-        """The current session while it is busy or needs the user; else one that needs the user at once, or the
-        longest busy once it has been busy TAKE_AFTER. With none current, the one the registry would take."""
+        """The current one while busy or needing the user, else one needing the user, else the longest busy."""
         def rank(name):
             return rows[name][1], -rows[name][2]
 
@@ -61,9 +55,7 @@ class SessionFocus:
         return min(ready, key=self._busy.get) if ready else current
 
     def _settle(self, session, state, now):
-        """The state her body shows: idle and a state that needs the user show at once, another session drops the shown
-        state at once, and another state shows once it held SETTLE and the shown one MIN_HOLD; ACCOMPANY's states
-        count as one."""
+        """What needs the user shows at once; another state once it held SETTLE and the shown one MIN_HOLD."""
         if session is None or state == "idle":
             self._shown = self._pending = None
             return "idle"

@@ -193,7 +193,7 @@ class DiagnosticsMixin:
             policy_epoch = capture.policy_epoch
         ended = sorted((r for r in records if r["status"] != "pending"), key=_settled_at, reverse=True)[:5]
         return {"policy_epoch": policy_epoch, "pending": [{"request_id": r["request_id"], "window_id": r["window_id"], "mode": r["mode"],
-                             "reason": opened.get(r["request_id"], (None, None))[1],
+                             "reason": opened.get(r["request_id"]),
                              "waited_ms": round((now - r["requested_at"]) * 1000)}
                             for r in records if r["status"] == "pending"],
                 "recent": [{"request_id": r["request_id"], "mode": r["mode"], "state": r["status"],

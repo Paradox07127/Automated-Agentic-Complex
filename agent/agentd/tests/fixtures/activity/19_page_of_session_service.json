@@ -60,7 +60,6 @@
   },
   "expect": {
     "activity": "reading",
-    "status": "ok",
     "related_session_ids": [
       "claude:s-orbit"
     ],

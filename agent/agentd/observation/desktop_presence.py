@@ -14,7 +14,7 @@ LOG = logging.getLogger(__name__)
 
 ACTIVE = frozenset(('thinking', 'running_tool', 'awaiting_approval', 'awaiting_input', 'compacting', 'subagent',
                     'background'))
-# Fixed text the desktop shows, by reply language code; "harness" (None) takes the Chinese one.
+# by reply language code; "harness" (None) takes the Chinese one
 LABELS = {
     'zh-Hans': {'thinking': '思考中', 'running_tool': '工具执行中', 'awaiting_approval': '待批准',
                 'awaiting_input': '待回答', 'compacting': '整理上下文中', 'subagent': '派发子任务中',
@@ -95,7 +95,6 @@ TOOL_INTENTIONS = {
            'memory_propose': '覚えておくべきことを整理しています。',
            'desktop_observe': 'まず許可されたウィンドウを見てみます。', 'desktop_act': '許可されたウィンドウを操作しています。',
            'desktop_verify': 'さっきの操作の結果を確かめています。'}}
-# The role's doing by tool category.
 ROLE_DOING = {
     'zh-Hans': {'command': '执行命令中', 'read': '读取文件中', 'write': '编辑文件中', 'search': '检索资料中'},
     'en': {'command': 'Running a command', 'read': 'Reading a file', 'write': 'Editing a file', 'search': 'Looking things up'},
@@ -111,14 +110,14 @@ PHRASES = {
     'ja': {'unknown': '状態不明', 'use': '{tool} を使用', 'use_of': '{server} の {name} を使用', 'subtask': '{place} · サブタスク',
            'background': 'バックグラウンドタスク', 'working': 'この依頼に取り組んでいます。', 'review': 'あなたの確認待ち',
            'passed': '結果は確認を通りました。', 'approval': '操作の承認が必要です', 'stale': '{minutes} 分間動きなし'}}
-# A stack card's status, in the order the cards sort by.
+# in the order the cards sort by
 STATUSES = ('needs_you', 'error', 'done', 'running', 'stale')
 SESSIONS_SHOWN = 8
 REMINDERS_SHOWN = 5
 
 
 def _reminders(commitments, now):
-    """Armed or triggered reminders due on now's local day, and triggered ones overdue from before it, by due time."""
+    """Due on now's local day, and triggered ones overdue from before it."""
     t = time.localtime(now)
     today = time.mktime((t.tm_year, t.tm_mon, t.tm_mday, 0, 0, 0, 0, 0, -1))
     tomorrow = time.mktime((t.tm_year, t.tm_mon, t.tm_mday + 1, 0, 0, 0, 0, 0, -1))
@@ -128,7 +127,6 @@ def _reminders(commitments, now):
 
 
 def _action(row):
-    """A hook session's current tool and its target, else its last ones; (None, None) before any tool."""
     if not row:
         return None, None
     if row['tool_name']:
@@ -199,7 +197,7 @@ def _session_rows(server, language):
             observed_waiting += 1  # its own app asks; Agentic Complex cannot answer, so it is no approval here
         tool, target = _action(row)
         state, updated = row['effective_state'], row['since']
-        # Registry's short animation TTL changes done and error to idle. Keep the receipt, without extending work state.
+        # the registry turns done and error to idle: keep the receipt
         if state == 'idle' and row.get('completed_at') is not None:
             state, updated = 'done', row['completed_at']
         elif state == 'idle' and row.get('failed_at') is not None:
@@ -244,10 +242,9 @@ def snapshot(server, now=None):
     sessions, observed_waiting = _session_rows(server, language)
     seen = server.registry.desktop_seen
     work = [{'effective_state': s['state'], 'since': s['updated_at']} for s in sessions]
-    sessions = [s for s in sessions if s['state'] in ACTIVE or
-                s['state'] == 'done' and now - s['updated_at'] < DESKTOP_DONE_SECONDS and seen.get(s['id']) != s['updated_at'] or
-                s['state'] == 'error' and now - s['updated_at'] < DESKTOP_DONE_SECONDS and seen.get(s['id']) != s['updated_at'] or
-                s['state'] == 'stale' and seen.get(s['id']) != s['updated_at']]
+    sessions = [s for s in sessions if s['state'] in ACTIVE or seen.get(s['id']) != s['updated_at'] and (
+                s['state'] == 'stale'
+                or s['state'] in ('done', 'error') and now - s['updated_at'] < DESKTOP_DONE_SECONDS)]
     character = server.character_state()
     character_id = character.get('character_id') or server.character
     activities = localized(ACTIVITIES, language)
@@ -255,7 +252,6 @@ def snapshot(server, now=None):
             'doing': activities.get(server.registry.activity, labels['idle']),
             'intention': None, 'backend': None, 'mood': (character.get('labels') or {}).get('mood'), 'background_runs': 0,
             'background': [],
-            # registry.activity and mood as the chooser last set them, for the status face; None before the first pick.
             'body': {'activity': server.registry.activity, 'mood': server.registry.mood}}
     controller = server.character_agent
     from character_agent.services.embodiment import project
@@ -352,8 +348,7 @@ def snapshot(server, now=None):
 
 
 class PresenceFeed:
-    """Publishes `presence` on /feed when the snapshot, sampled_at aside, is not the one last published. Checked on
-    each other feed item and each poke, else every `interval` seconds, at most once per `min_gap`."""
+    """Publishes `presence` on /feed when the snapshot changed; checked on each feed item, poke and interval."""
 
     def __init__(self, server, interval=10.0, min_gap=0.25):
         self.server, self.interval, self.min_gap = server, interval, min_gap
@@ -368,7 +363,6 @@ class PresenceFeed:
             feed.cv.notify_all()
 
     def check(self, now=None):
-        """The `presence` item published, or None when the snapshot is unchanged or agentd is resetting or closing."""
         server = self.server
         if server.resetting or server.closing:
             return None

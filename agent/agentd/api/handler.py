@@ -504,7 +504,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         if self.server.attention is None:
             return self.json(503, {"error": "no_attention"})
         blacklist = self.server.attention.blacklist
-        blacklist._load()
+        blacklist.rules()
         allow = blacklist.data.get("allow", {})
         return self.json(200, {**blacklist.data, "mode": blacklist.mode,
                                 "allow": {f: allow.get(f, []) for f in ALLOW_FIELDS}})

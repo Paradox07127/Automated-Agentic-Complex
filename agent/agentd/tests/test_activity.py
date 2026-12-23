@@ -38,11 +38,10 @@ class CorrectionTest(unittest.TestCase):
         inferred = assemble(self.inputs())
         self.assertEqual((inferred["activity"], inferred["corrected"]), ("editing_code", False))
         result = assemble(self.inputs(), correction=correction)
-        self.assertEqual({k: result[k] for k in ("activity", "confidence", "inference", "corrected", "can_interrupt",
-                                                 "expires_with", "facts", "focus_id", "status")},
-                         {"activity": "reading", "confidence": 1.0, "inference": None, "corrected": True,
-                          "can_interrupt": True, "expires_with": ["focus_change", "page_revision", "ttl:300", "ttl:120"],
-                          "facts": inferred["facts"], "focus_id": "focus:a", "status": "ok"})
+        self.assertEqual({k: result[k] for k in ("activity", "confidence", "corrected", "can_interrupt", "facts",
+                                                 "focus_id")},
+                         {"activity": "reading", "confidence": 1.0, "corrected": True, "can_interrupt": True,
+                          "facts": inferred["facts"], "focus_id": "focus:a"})
         # A hold flag still blocks interrupting.
         self.assertFalse(assemble(self.inputs(fullscreen=True), correction=correction)["can_interrupt"])
         # A focus id of null holds on any focus.
@@ -75,7 +74,7 @@ class WindowsTerminalTest(unittest.TestCase):
                 result = assemble(scene_inputs({"app": "Terminal", "bundle_id": "WindowsTerminal.exe",
                                                 "title": "payroll - Windows Terminal"}, sessions=[other, waiting]))
                 self.assertNotIn("approval_elsewhere", result["holds"])
-                self.assertFalse(any("alice" in fact["text"] for fact in result["facts"]), result["facts"])
+                self.assertFalse(any("alice" in fact for fact in result["facts"]), result["facts"])
 
 
 if __name__ == "__main__":

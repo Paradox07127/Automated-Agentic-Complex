@@ -1,5 +1,4 @@
-"""The ten-minute summary of a timeline segment: the model's instructions and input, the stored text the model's
-answer becomes (observation.timeline keeps and searches it), and the Summarizer the daemon's tick runs."""
+"""The ten-minute summary of a timeline segment, and the Summarizer the daemon's tick runs."""
 import datetime
 import re
 import threading
@@ -34,10 +33,8 @@ At most 1200 characters in all; fewer threads and points when the record holds l
 
 
 def summarize(timeline, segment, run, recording=lambda: True):
-    """run(instructions, evidence, current) -> the model's answer as <output> asks; the summary is stored and its text
-    returned. current() is False once recording() is or what evidence was read from changed: nothing of it may go to
-    the model or be stored any more. None, and no run, for a segment of fewer than MIN_RECORDS records; False when that
-    happened before the answer was stored."""
+    """The stored text; None, without a run, for fewer than MIN_RECORDS records; False when recording() or what was read
+    changed first. run(instructions, evidence, current) -> the answer; nothing may be sent once current() is False."""
     revision = timeline.revision
     records = timeline.records(segment)
     if len(records) < MIN_RECORDS:
@@ -58,7 +55,7 @@ def summarize(timeline, segment, run, recording=lambda: True):
 
 
 def check(value):
-    """semantic.run's validate_output: the answer has the shape <output> asks for."""
+    """semantic.run's validate_output."""
     def strings(v):
         return isinstance(v, list) and all(isinstance(x, str) for x in v)
     if not (all(isinstance(value.get(k), str) for k in ("title", "summary"))
@@ -69,8 +66,7 @@ def check(value):
 
 
 class Summarizer:
-    """Summarizes each closed segment once, oldest first, one model call at a time, while activity is observed and
-    she is shown."""
+    """Each closed segment once, oldest first, one model call at a time."""
 
     def __init__(self, server):
         self.server = server
@@ -101,7 +97,7 @@ class Summarizer:
             self.thread.start()
 
     def recording(self):
-        """The action timeline is on; records it kept from before it was turned off stay, unread."""
+        """Records kept from before the timeline was turned off stay, unread."""
         config = self.server.privacy_config  # None: no saved settings, the startup flags alone decide
         return config is None or saved_switch(config, "share_actions")
 
@@ -115,13 +111,11 @@ class Summarizer:
             if summarize(self.server.timeline, segment, run, self.recording) is None:  # False: made again from what is left
                 self.failures[segment] = FAILURES
         except ValueError as exc:  # semantic.run's failure codes
-            # a busy model, a cap or a cancel by hiding or a pause waits for a later turn
             if str(exc) not in DEFERRED and not self.server.screen_paused():
                 self.failures[segment] = self.failures.get(segment, 0) + 1
 
 
 def text(value, apps):
-    """The stored text of the model's answer and the segment's apps: what search finds and later readers read."""
     lines = [f"# {value['title']}", f"Apps: {', '.join(apps)}", value["summary"]]
     for thread in value["threads"]:
         lines += [f"## {thread['name']}", *(f"- {p}" for p in thread["points"])]
@@ -130,7 +124,7 @@ def text(value, apps):
     return "\n".join(lines)
 
 
-# One timeline segment as compact text, by rules only (no model): what the 10-minute summary and the live state read.
+# one timeline segment as compact text, by rules only
 CAP = 8000  # characters of a digest
 LINE = 300  # characters a tree line keeps
 VALUE = 500  # characters a typed value or a selection keeps
@@ -149,8 +143,7 @@ PLAIN = ("container ", "group ", "static text ", "text ")
 
 
 def _tree_lines(tree):
-    """A full tree's lines or a diff's + and ~ lines, without ids, depth, the showing ranges, bare roles, lines with
-    no letter or digit and a line the one above ends with (a control's label repeated by its text child)."""
+    """Without ids, depth, showing ranges, bare roles, lines with no letter or digit and labels a text child repeats."""
     if tree is None or tree["mode"] not in ("full", "diff"):  # no_change adds nothing
         return []
     out, kept = [], False
@@ -171,14 +164,12 @@ def _tree_lines(tree):
 
 
 def _field(r):
-    """What makes two text inputs one: the window and the field."""
     t = r["target"] or {}
     return r["app"], r["window_id"], t.get("role"), t.get("title"), t.get("description"), t.get("identifier")
 
 
 def _events(records):
-    """[(ts, app, headline, lines)] in time order: a run of clicks in one window is one event, a run of inputs into
-    one field is its last value, a run of selections the last one."""
+    """[(ts, app, headline, lines)]: a run of clicks in one window, inputs into one field or selections is one event."""
     events, seen = [], {}  # seen: app -> tree lines already given
     previous = None
     for r in records:
@@ -214,7 +205,7 @@ def _typed(r):
 
 
 def _headline(r, changed):
-    """changed: the tree lines the record's tree gave."""
+    """changed: the number of tree lines the record gave."""
     kind, where = r["kind"], target_label(r["target"], r["kind"])
     if kind == "window":
         host = f" ({r['url_host']})" if r["url_host"] else ""
@@ -243,8 +234,7 @@ def _when(ts):
 
 
 def _section(app, minutes, events, budget):
-    """An app's lines in at most budget characters, newlines counted: the headlines first, then each one's tree
-    lines in time order while they fit; headlines past the budget are counted, not shown."""
+    """At most budget characters: the headlines first, then each one's tree lines while they fit."""
     head = f"## {app} ({minutes} min)"[:budget]
     heads = [f"{_when(ts)} {headline}" for ts, _, headline, _ in events]
     used, shown = len(head), 0
@@ -272,7 +262,7 @@ def _section(app, minutes, events, budget):
 
 
 def _shares(needs, weights, total):
-    """Characters per app: total split by weight, an app that needs less than its share giving the rest to the others."""
+    """total split by weight, an app that needs less giving the rest to the others."""
     shares, open_ = {}, set(needs)
     while open_:
         left = total - sum(shares.values())
@@ -287,8 +277,7 @@ def _shares(needs, weights, total):
 
 
 def digest(records, cap=CAP):
-    """Timeline records (Timeline.records' shape) as at most cap characters: one section per app, in the order of
-    their first record, each line an action with the tree lines it added. Over cap the apps share it by dwell."""
+    """At most cap characters: one section per app; over cap they share it by dwell."""
     records = sorted(records, key=lambda r: r["ts"])
     if not records:
         return ""

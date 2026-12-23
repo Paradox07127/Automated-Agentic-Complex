@@ -1,9 +1,4 @@
-"""User state:the user's mode, state and what is on their mind, by rules over events_raw and the activity scene.
-
-derive() is pure: the events of recent_events(now - 600), activity.snapshot's inputs and activity.assemble's scene
-in, {"mode", "state", "thread", "on_mind", "blocker", "evidence"} out. The mode is activity.MODE's for the scene's
-activity; a relaxing page or music app only makes an activity that is not work relaxing. UserState holds a change back
-until it has lasted HOLD seconds and keeps what was in effect when user_now's absence began. No model is asked here."""
+"""The user's mode, state and what is on their mind, by rules over events_raw and the activity scene."""
 import functools
 import os
 import re
@@ -13,7 +8,6 @@ from character.behavior import category
 from observation.activity import FAILURE_EVENTS, FAILURE_KEYWORDS, MODE, SWITCHES, _host_in
 from observation.blacklist import HIDDEN
 
-MODES = ("away", "meeting", "relaxing", "coding", "reading", "writing", "other")
 MODE_NAMES = {"coding": "writing code", "reading": "reading", "writing": "writing or messaging", "relaxing": "relaxing",
               "meeting": "in a meeting", "away": "away", "other": "doing something else"}
 
@@ -32,7 +26,6 @@ BACKSPACE_EVENTS = 3
 BACKSPACE_SHARE = 0.4  # shrink over the positive growth
 FLOW_EVENTS = 3
 FLOW_SWITCHES = 2  # switches_60s at most
-SEARCHING_SWITCHES = SWITCHES
 IDLE_STILL = 120.0  # seconds on one front window
 ON_MIND_WINDOW = 120.0
 ON_MIND_MAX = 60
@@ -60,7 +53,8 @@ def derive(events, inputs, scene, now):
     marks = _outcomes(inputs, scene, now)
     mode, code = _mode(scene, inputs, focus, hidden, kind, typed)
     evidence = [code] if code else []
-    repeats = {line: seen for line, seen in _errors(events, now).items() if len(seen) >= REPEAT_MIN}
+    errors = _errors(events, now)
+    repeats = {line: seen for line, seen in errors.items() if len(seen) >= REPEAT_MIN}
     state, blocker = "unknown", None
     clues = _clues(typed, marks, repeats) if mode == "coding" else []
     if len(clues) >= STUCK_CLUES or "repeat_error" in clues and max(map(len, repeats.values())) >= REPEAT_ALONE:
@@ -72,8 +66,8 @@ def derive(events, inputs, scene, now):
             and last.get("switches_60s", 0) <= FLOW_SWITCHES and _settled(marks, now - TYPED_WINDOW):
         state = "flowing"
         evidence.append("steady_typing")
-    elif (scene["activity"] == "switching" or last.get("switches_60s", 0) >= SEARCHING_SWITCHES) \
-            and not _errors(events, now) and not any(failed for _, failed in marks):
+    elif (scene["activity"] == "switching" or last.get("switches_60s", 0) >= SWITCHES) \
+            and not errors and not any(failed for _, failed in marks):
         state = "searching"
         evidence.append("switching")
     elif mode != "away" and (inputs["dwell_s"] or 0.0) >= IDLE_STILL and last.get("keys_60s") == 0 \
@@ -100,8 +94,7 @@ def _mode(scene, inputs, focus, hidden, kind, typed):
 
 
 def _typed(events):
-    """[(value event, gain)]: gain is its length minus the previous length of the same field, 0 for a field's
-    first event here."""
+    """[(value event, its length's gain over the same field's last event here, else 0)]."""
     lengths, out = {}, []
     for e in events:
         if e["kind"] != "value":
@@ -135,8 +128,7 @@ def _errors(events, now):
 
 
 def _outcomes(inputs, scene, now):
-    """[(ts, failed)] of the session failures and successes in ERROR_WINDOW, oldest first; a build_failed scene that
-    no session failure explains is one failure now."""
+    """[(ts, failed)], oldest first; a build_failed scene that no session failure explains is one failure now."""
     marks = sorted((e["ts"], e["kind"] in FAILURE_EVENTS) for e in inputs["events"]
                    if (e["kind"] in FAILURE_EVENTS or e["kind"] == SUCCESS) and now - e["ts"] <= ERROR_WINDOW)
     if scene["activity"] == "build_failed" and not any(failed for _, failed in marks):
@@ -168,7 +160,6 @@ def _clues(typed, marks, repeats):
 
 
 def _kind(event, focus, kind):
-    """The category of the app an event came from; the front's own when it is the front app."""
     bundle = event.get("bundle_id")
     if focus is not None and bundle and bundle == focus.get("bundle_id"):
         return kind
@@ -222,8 +213,7 @@ def _source(event, focus, kind):
 
 
 class UserState:
-    """derive() results with hysteresis: a new mode or state takes effect once it has lasted HOLD seconds, entering
-    or leaving away and meeting at once."""
+    """derive() results with hysteresis."""
 
     def __init__(self):
         self._lock = threading.Lock()
@@ -234,13 +224,12 @@ class UserState:
         self._absence = None  # id of the absence _before was taken for
 
     def clear(self):
-        """Forget every result: observations were deleted or consent revoked, and results may quote their text."""
+        """Results may quote text that was deleted or revoked."""
         with self._lock:
             self._current = self._pending = self._present = self._before = self._absence = None
 
     def update(self, derived, now, at_once=False, absence=None):
-        """The derivation in effect with derived's thread and on_mind, and "before_away". at_once: the user
-        corrected the activity, so no hold. absence: user_now's ({id, since}) or None."""
+        """at_once: the user corrected the activity. absence: user_now's {id, since} or None."""
         key = (derived["mode"], derived["state"])
         with self._lock:
             current = self._current

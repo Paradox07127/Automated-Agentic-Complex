@@ -10,7 +10,7 @@ C10 = AGENTD.parents[1] / "protocol/C10-shared-files"
 sys.path.insert(0, str(AGENTD))
 
 from observation.blacklist import DEFAULTS, Blacklist  # noqa: E402
-from observation.privacy import saved_consent, saved_switch  # noqa: E402
+from observation.privacy import read_consent, saved_switch  # noqa: E402
 
 
 class BlacklistMatchTest(unittest.TestCase):
@@ -36,7 +36,7 @@ class PrivacyReaderTest(unittest.TestCase):
     def test_reads_the_example(self):
         path = C10 / "examples/privacy-config.json"
         capabilities = dict.fromkeys(("window_text", "page_text", "screenshots", "background_screenshots", "typed_text", "agent_sessions"), True)
-        self.assertEqual(saved_consent(path, capabilities),
+        self.assertEqual(read_consent(path, capabilities),
                          ({"window_text": True, "page_text": True, "screenshots": False, "background_screenshots": False, "typed_text": False,
                            "agent_sessions": False}, "window"))
         self.assertIs(saved_switch(path, "share_page_text"), True)

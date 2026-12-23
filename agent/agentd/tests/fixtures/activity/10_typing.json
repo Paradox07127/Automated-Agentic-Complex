@@ -39,7 +39,6 @@
   },
   "expect": {
     "activity": "writing",
-    "status": "ok",
     "related_session_ids": [],
     "can_interrupt": false
   }

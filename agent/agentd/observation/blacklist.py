@@ -1,8 +1,5 @@
 """<state-dir>/blacklist.json (C10): windows, domains and titles that never leave the collector.
-
-Collectors drop matches before sending; agentd checks again on receive. In "deny" mode (the default) every window but
-the deny entries is read; in "allow" mode only the windows and hosts on the allow lists are, and a deny entry still
-hides a window."""
+In "allow" mode only what is on the allow lists is read, and a deny entry still hides."""
 import json
 import os
 import re
@@ -13,16 +10,14 @@ from infra.paths import COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID
 
 HIDDEN = {"app": "<hidden>"}
 FIELDS = ("bundle_ids", "app_names", "domains", "title_patterns")  # the lists POST /blacklist may add to
-ALLOW_FIELDS = ("bundle_ids", "app_names", "domains")  # the lists of "allow"
+ALLOW_FIELDS = FIELDS[:3]  # the lists of "allow", and those with defaults
 MODES = ("allow", "deny")
 WINDOW_KEYS = ("app", "bundle_id", "pid", "window_id", "title", "url_host", "category")
 TITLE_MAX = 256
 ANY_TITLE = re.compile(r"[\s\S]")  # matches every non-empty title
 # A host name alone, in any case and with its root dot, or a bracketed IPv6 address; normal_host() is its normal form.
 HOST = re.compile(r"[\w-]+(?:\.[\w-]+)*\.?|\[[0-9A-Fa-f:.]+\]")
-# Never observe the control panel itself, even with an old or customized blacklist.json; on Windows its app_id is the
-# lower-case tools/release/package_windows.py EXECUTABLE.
-# Other local.agenticcomplex.* bundles (including user test fixtures) are not implicitly hidden.
+# the control panel is never observed; other local.agenticcomplex.* bundles are not implicitly hidden
 CONTROL_PANEL_BUNDLES = frozenset((COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID))
 DEFAULTS = {
     "bundle_ids": ["com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop",
@@ -61,8 +56,7 @@ HIDE_ALL = {"mode": "allow", "all": True, "bundles": set(), "names": set(), "dom
 
 class Blacklist:
     def __init__(self, path, errors=None, read_only=False):
-        """errors: agentd's ErrorLog, where an unreadable file or an invalid title pattern is recorded; None records
-        nothing. read_only: the file is never written, and read as DEFAULTS while it does not exist."""
+        """errors: None records nothing. read_only: the file is never written, and reads as DEFAULTS while absent."""
         self.path = path
         self.errors = errors
         self.read_only = read_only
@@ -72,27 +66,25 @@ class Blacklist:
         self._stamp = None
         # One add() reads and rewrites the file at a time; a reload publishes its lists under it.
         self._lock = threading.RLock()
-        self._load()
+        self.rules()
         if not read_only:
             self._offer_new_defaults()
 
     def _offer_new_defaults(self):
-        """Adds the DEFAULTS entries not yet in the file's defaults_offered, so one the user removed stays removed;
-        a file without that record gets every default it lacks."""
+        """A default in the file's defaults_offered but not in its lists was removed by the user and stays removed."""
         with self._lock:
             if self._rules is HIDE_ALL:
                 return
             offered = self.data.get("defaults_offered")
             offered = offered if isinstance(offered, dict) else {}
-            fields = ("bundle_ids", "app_names", "domains")
-            if all(offered.get(field) == DEFAULTS[field] for field in fields):
+            if all(offered.get(field) == DEFAULTS[field] for field in ALLOW_FIELDS):
                 return
             new = {field: [v for v in DEFAULTS[field] if v not in (offered.get(field) or [])
-                           and v not in self.data.get(field, [])] for field in fields}
-            self._write({**self.data, **{field: self.data.get(field, []) + new[field] for field in fields},
-                         "defaults_offered": {field: DEFAULTS[field] for field in fields}})
+                           and v not in self.data.get(field, [])] for field in ALLOW_FIELDS}
+            self._write({**self.data, **{field: self.data.get(field, []) + new[field] for field in ALLOW_FIELDS},
+                         "defaults_offered": {field: DEFAULTS[field] for field in ALLOW_FIELDS}})
 
-    def _load(self):
+    def rules(self):
         """The current lists, read again when the file changed; a caller judges a window by one result."""
         with self._lock:
             try:
@@ -101,8 +93,7 @@ class Blacklist:
                 if not self.read_only:
                     raise
                 stat = None
-            # Size and inode too: a write within one Windows clock tick keeps the mtime; the mode, so a file made
-            # readable again is read.
+            # size and inode too: a write within one Windows clock tick keeps the mtime; the mode: chmod may let it read
             stamp = "missing" if stat is None else (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_mode)
             if stamp == self._stamp:
                 return self._rules
@@ -149,48 +140,40 @@ class Blacklist:
             return rules
 
     def add(self, field, value, allow=False):
-        """Appends value to field's list (with allow, the allow list's) once, rewrites the file atomically (0600) and
-        reloads; True when added."""
+        """allow: to the allow list's field. True when added."""
+        return self._edit(field, allow, lambda values: values if value in values else values + [value])
+
+    def remove(self, field, value, allow=False):
+        """allow: from the allow list's field. True when it was there."""
+        return self._edit(field, allow, lambda values: [v for v in values if v != value])
+
+    def _edit(self, field, allow, change):
         with self._lock:
-            self._load()
+            self.rules()
             lists = self.data.get("allow", {}) if allow else self.data
             values = lists.get(field, [])
-            if value in values:
+            changed = change(values)
+            if changed == values:
                 return False
-            edited = {**lists, field: values + [value]}
+            edited = {**lists, field: changed}
             self._write({**self.data, "allow": edited} if allow else edited)
             return True
 
     def restore_defaults(self):
-        """Puts back the DEFAULTS entries of bundle_ids, app_names and domains the file lacks, as add() does; the
-        (field, value) pairs put back."""
+        """The (field, value) pairs put back."""
         with self._lock:
-            self._load()
+            self.rules()
             missing = {field: [v for v in DEFAULTS[field] if v not in self.data.get(field, [])]
-                       for field in ("bundle_ids", "app_names", "domains")}
+                       for field in ALLOW_FIELDS}
             added = [(field, value) for field, values in missing.items() for value in values]
             if added:
                 self._write({**self.data, **{field: self.data.get(field, []) + values
                                              for field, values in missing.items()}})
             return added
 
-    def remove(self, field, value, allow=False):
-        """Drops value from field's list (with allow, the allow list's), rewrites the file atomically (0600) and
-        reloads; True when it was there."""
-        with self._lock:
-            self._load()
-            lists = self.data.get("allow", {}) if allow else self.data
-            values = lists.get(field, [])
-            if value not in values:
-                return False
-            edited = {**lists, field: [v for v in values if v != value]}
-            self._write({**self.data, "allow": edited} if allow else edited)
-            return True
-
     def set_mode(self, mode):
-        """Writes "allow" or "deny" as the file's mode, rewriting it atomically (0600)."""
         with self._lock:
-            self._load()
+            self.rules()
             self._write({**self.data, "mode": mode})
 
     def _write(self, data):
@@ -198,14 +181,10 @@ class Blacklist:
             raise RuntimeError("blacklist_unreadable")
         atomic_write_json(self.path, data, 0o600, newline=True, ensure_ascii=False, indent=2)
         self._stamp = None  # reload even when the new file's stamp equals the old one's
-        self._load()
-
-    def rules(self):
-        """The current lists, for hides() and hides_text() to judge many windows or texts by one reading."""
-        return self._load()
+        self.rules()
 
     def hides(self, window, rules=None):
-        rules = self._load() if rules is None else rules
+        rules = self.rules() if rules is None else rules
         app = window.get("app")
         # The deny entries win in both modes.
         if rules.get("all") or window.get("bundle_id") in CONTROL_PANEL_BUNDLES or window.get("bundle_id") in rules["bundles"] \
@@ -221,16 +200,15 @@ class Blacklist:
             and not (isinstance(app, str) and app and app.casefold() in rules["allow_names"])
 
     def hides_text(self, text, rules=None):
-        """Whether the lists hide a text of no window: every text while the file cannot be read, else one a title
-        rule matches; the allow lists name windows, so they leave it read."""
-        rules = self._load() if rules is None else rules
+        """A text of no window: the allow lists name windows, so they leave it read."""
+        rules = self.rules() if rules is None else rules
         return bool(rules.get("all")) or any(p.search(text or "") for p in rules["titles"])
 
     def hides_domain(self, host):
-        return _hides_host(self._load(), host)
+        return _hides_host(self.rules(), host)
 
     def scrub(self, window):
-        """The window with only known keys, or HIDDEN when it is blacklisted; None stays None."""
+        """Only the known keys; HIDDEN when it is blacklisted; None stays None."""
         if window is None:
             return None
         if "url_host" in window:  # a host only, never a URL, in its normal form before it is judged
@@ -244,7 +222,7 @@ class Blacklist:
 
 
 def entry_hides(field, value, window):
-    """Whether the one entry `value` of `field` hides window, by the rule hides() applies to that field."""
+    """By the rule hides() applies to that field."""
     if field == "bundle_ids":
         return window.get("bundle_id") == value
     if field == "app_names":
@@ -257,7 +235,6 @@ def entry_hides(field, value, window):
 
 
 def host_matches(name, domains):
-    """Whether host name is one of domains or a subdomain of one."""
     return any(name == d or name.endswith("." + d) for d in domains)
 
 
@@ -274,5 +251,5 @@ def bare_host(value):
 
 
 def normal_host(value):
-    """A bare host in the form the lists match: lower case, without its root dot."""
+    """As the lists match it: lower case, without its root dot."""
     return value.casefold().removesuffix(".")

@@ -263,7 +263,7 @@ class ContextMixin:
         scene = self.activity()
         text = f"Scene: {scene['activity']}"
         if self.page_text_allowed():  # subject and facts carry window titles
-            text += f", subject: {scene['subject'] or 'none'}; {'; '.join(f['text'] for f in scene['facts'])}"
+            text += f", subject: {scene['subject'] or 'none'}; {'; '.join(scene['facts'])}"
         note(("activity", None))
         text += f"\nInferred state: {scene['mode']}"
         text += f", {scene['state']}" if scene["state"] != "unknown" else ""

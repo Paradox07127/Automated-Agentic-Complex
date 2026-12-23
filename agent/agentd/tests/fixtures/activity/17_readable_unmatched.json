@@ -37,7 +37,6 @@
   },
   "expect": {
     "activity": "terminal",
-    "status": "ok",
     "related_session_ids": [],
     "can_interrupt": true
   }

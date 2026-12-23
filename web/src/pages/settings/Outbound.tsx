@@ -35,7 +35,7 @@ interface Stop {
   dim?: boolean;
 }
 
-/** privacy.py `saved_consent`: the window text `screen_context_level` (setting `grain`) lets out. */
+/** privacy.py `read_consent`: the window text `screen_context_level` (setting `grain`) lets out. */
 const GRAIN_DETAIL: Record<string, string> = {
   get status() { return i18next.t('settingsItems:options.screen_context_level.status'); },
   get focused() { return i18next.t('settingsItems:options.screen_context_level.focused'); },
@@ -99,7 +99,7 @@ function useSources(): Source[] {
     // No finer switch holds the activity summary back.
     { kind: 'activity', label: i18next.t('settings:feature.outbound.activity'), row: 'plugins.screen_awareness', on: sending('activity', plugins) },
     { kind: 'actions', label: i18next.t('settings:feature.outbound.actions'), row: 'actions', on: read('actions', 'actions') },
-    // At `status` saved_consent turns window text off whatever its own switch says; computer use and 屏幕识读 send the window text they read whatever both say, so the level limits nothing then.
+    // At `status` read_consent turns window text off whatever its own switch says; computer use and 屏幕识读 send the window text they read whatever both say, so the level limits nothing then.
     // Without Accessibility no window text is read at any level.
     { kind: 'wintext', label: label('wintext'), row: 'wintext', ...(noAccess ? { detail: i18next.t('settings:outbound.noAccessibility') } : typeof grain === 'string' && !plugins.computer_use && !plugins.screen_reading && { detail: GRAIN_DETAIL[grain] }), on: plugins.computer_use || plugins.screen_reading || read('wintext', 'wintext', windowText) },
     { kind: 'web', label: label('web'), row: 'web', on: read('web', 'web') },

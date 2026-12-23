@@ -25,22 +25,21 @@ FACING_STATUS_TOOL = {'name':'avatar_facing_status','description':
     'input_schema':{'type':'object','properties':{'behavior_id':{'type':'string','maxLength':64,'description':'Optional behavior_id from avatar_face; omit for the latest request.'}},'additionalProperties':False}}
 
 def validate(value):
-    yaw,hold,reason=value['yaw_degrees'],value['hold_seconds'],value['reason']
-    def number(v,lo,hi):return not isinstance(v,bool) and isinstance(v,(int,float)) and math.isfinite(v) and lo<=v<=hi
-    if not number(yaw,-180,180) or not number(hold,1,10) \
-            or not isinstance(reason,str) or not 1<=len(reason)<=200:
+    yaw, hold, reason = value['yaw_degrees'], value['hold_seconds'], value['reason']
+    if type(yaw) not in (int, float) or not -180 <= yaw <= 180 \
+            or type(hold) not in (int, float) or not 1 <= hold <= 10 \
+            or not isinstance(reason, str) or not 1 <= len(reason) <= 200:
         raise ValueError('invalid_facing_decision')
 
 
-GLANCE_LEASE = 6.0  # seconds her glance at the screen lasts at most; the renderer ends its eyes and body behaviors then
+GLANCE_LEASE = 6.0  # seconds; the renderer ends its eyes and body behaviors then
 GLANCE_OVER = 2.0  # hold_seconds of the face back toward the user that ends a glance
 GLANCE_FACES = ('glance', 'glance_over')  # reasons of the faces a glance sends
 
 
 def glance_yaw(body, frame, walk):
-    """Her body's yaw toward a window she glances at, + toward screen right: 15 degrees, up to 30 for a window three of
-    her body widths or more away. body, frame: her body box and the window's frame; walk: body_state places' walk, whose
-    ends stand for her screen's width. A window behind her turns her toward the middle of that width."""
+    """Degrees, + toward screen right: 15, up to 30 for a window three of her widths away; one behind her turns her
+    toward the middle of walk, body_state places' walk."""
     here = body['x'] + body['w'] / 2
     dx = frame['x'] + frame['w'] / 2 - here
     if abs(dx) < body['w'] / 2:
@@ -51,8 +50,7 @@ def glance_yaw(body, frame, walk):
 
 
 class FacingDecisions:
-    """Whether she should face the user, or a window she glances at, now, as a fact her Spatial poll acts on; it sends
-    nothing itself."""
+    """Whether she should face the user, or a window she glances at, now; it sends nothing itself."""
 
     def __init__(self, clock=time.monotonic):
         self.clock = clock
@@ -63,29 +61,24 @@ class FacingDecisions:
         self.over = False  # the face back toward the user that ends a glance is due
 
     def defer(self, seconds):
-        """A foreground agent tool owns the next decision and turns her its own way."""
+        """A foreground agent tool turns her its own way."""
         with self.lock:
             self.deferred = self.clock() + seconds
             self.last = -math.inf
             self.glancing, self.over = None, False
 
     def glance(self, yaw):
-        """Her glance at a window starts: a face toward yaw is due for GLANCE_LEASE, and none toward the user."""
         with self.lock:
             self.glancing, self.over = {'yaw': yaw, 'until': self.clock() + GLANCE_LEASE, 'taken': False}, False
 
     def glance_over(self):
-        """Her glance ends: once its face went out, a face back toward the user is due."""
         with self.lock:
             self.over = self.glancing is not None and self.glancing['taken']
             self.glancing = None
 
     def apply(self, context, *, allowed, valid):
-        """A face that is due now, {yaw, reason, hold_seconds, valid, taken}, else None: a glance's (reason in
-        GLANCE_FACES), else one toward the user. taken() tells that it was acted on: a glance's goes out once; after one
-        toward the user none is due again until the speech or attention ends or a tool turns her."""
+        """{yaw, reason, hold_seconds, valid, taken} of a face due now, else None; taken() tells it was acted on."""
         with self.lock:
-            # presence and doing are user_now's
             if not allowed or not valid() or context.get('presence') in ABSENT \
                     or context.get('doing') in ('meeting', 'sharing') or context.get('fullscreen'):
                 self.last = -math.inf

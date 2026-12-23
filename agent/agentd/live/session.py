@@ -1256,7 +1256,7 @@ class LiveSessions:
             return "paused"
         if self._secure_input():
             return "secure_input"
-        if self.blacklist is not None and self.blacklist._load().get("all"):
+        if self.blacklist is not None and self.blacklist.rules().get("all"):
             return "blacklisted"
         if window_id:
             blocked = self._window_blocked(window_id)

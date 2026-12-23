@@ -1,8 +1,4 @@
-"""Live consent shared by collection, cached context and model dispatch.
-
-The saved native configuration can narrow startup capabilities, never silently grant new ones.
-Unreadable or concurrently replaced files fail closed. Revocations remain queued until applied.
-"""
+"""Live consent: the saved configuration can only narrow startup capabilities; an unreadable file fails closed."""
 import functools
 import itertools
 import json
@@ -15,7 +11,7 @@ from infra.settings_generated import SETTINGS
 
 SPECS = {entry["key"]: entry for entry in SETTINGS}
 _KINDS = ("window_text", "page_text", "screenshots", "typed_text", "agent_sessions")
-SIGNED_KINDS = (_KINDS, (*_KINDS, "background_screenshots"))  # the kinds earlier versions signed, each with its true or false
+SIGNED_KINDS = (_KINDS, (*_KINDS, "background_screenshots"))  # the kinds earlier versions signed
 PAUSE_MAX = 1440  # minutes the user's observation pause may last
 _PARSED = {}  # path -> (bytes, body) of its last good read; callers only read the body
 _PARSED_LOCK = threading.Lock()
@@ -49,8 +45,7 @@ def _saved(path):
 def setting(body, key):
     """config.json body's value of key, the table's default when it lacks the key or holds one its control cannot take."""
     spec, value = SPECS[key], body.get(key)
-    # Unknown explicit provider names must fail in the provider registry. Substituting the
-    # default here would send media to a different model and potentially change billing.
+    # an unknown provider must fail in the registry: the default would send media to, and may bill, another model
     if key == "live_provider" and key in body:
         return value if isinstance(value, str) else ""
     kind = spec["kind"]
@@ -66,7 +61,7 @@ def saved_settings(path, keys):
 
 
 def saved_value(path, key):
-    """The saved setting of key; None when the file is unreadable."""
+    """None when the file is unreadable."""
     try:
         return saved_settings(path, (key,))[key]
     except (OSError, ValueError, TypeError):
@@ -84,32 +79,20 @@ def read_consent(path, capabilities):
         return dict(capabilities), "focused"
     body = _saved(path)
     level = setting(body, "screen_context_level")
-    return {"window_text": bool(capabilities["window_text"] and setting(body, "share_window_text")
-                                and level in ("focused", "window")),
-            "page_text": bool(capabilities["page_text"] and setting(body, "share_page_text")),
-            "screenshots": bool(capabilities["screenshots"] and setting(body, "share_screenshots")),
-            "background_screenshots": bool(capabilities["background_screenshots"] and setting(body, "share_background_screenshots")),
-            "typed_text": bool(capabilities["typed_text"] and setting(body, "share_typed_text")),
-            "agent_sessions": bool(capabilities["agent_sessions"] and setting(body, "share_agent_sessions"))}, level
-
-
-def saved_consent(path, capabilities):
-    try:
-        return read_consent(path, capabilities)
-    except (OSError, ValueError, TypeError):
-        return dict.fromkeys(capabilities, False), "status"
+    allowed = {kind: bool(able and setting(body, "share_" + kind)) for kind, able in capabilities.items()}
+    allowed["window_text"] = allowed["window_text"] and level in ("focused", "window")
+    return allowed, level
 
 
 def delete_stored(db):
-    """Every stored observation and what was read from it; the caller holds the store's lock and commits."""
+    """The caller holds the store's lock and commits."""
     for table in ("observation_frames", "observation_content", "observation_analyses", "observation_work_events",
                   "observation_processed", "observation_input_identity", "observation_aliases"):
         db.execute("DELETE FROM " + table)
 
 
 def delete_stored_since(db, cutoff):
-    """The stored observations from cutoff on and what was read from them; the caller holds the store's lock and
-    commits."""
+    """The caller holds the store's lock and commits."""
     db.execute("DELETE FROM observation_processed WHERE analysis_id IN"
                " (SELECT id FROM observation_analyses WHERE at>=?)", (cutoff,))
     for table in ("observation_work_events", "observation_analyses", "observation_frames"):
@@ -123,7 +106,7 @@ def scope_signature(permissions, level):
 
 @functools.cache
 def _signed_scopes():
-    """{signature: (granted kinds, level)} of every scope, in today's form and in each earlier version's."""
+    """{signature: (granted kinds, level)}, in today's form and in each earlier version's."""
     scopes = {}
     for level, *on in itertools.product(SPECS["screen_context_level"]["options"], *((False, True),) * len(SIGNED_KINDS[1])):
         granted = frozenset(kind for kind, kept in zip(SIGNED_KINDS[1], on) if kept)
@@ -139,16 +122,14 @@ def stored_grants(stored):
 
 
 def same_scope(stored, permissions, level):
-    """Whether what was kept under the signature `stored` is still allowed by these grants and level: going from its
-    scope to them revokes no kind and does not leave the window level, as ConsentPolicy.snapshot counts a revocation."""
-    granted, kept_level = _signed_scopes().get(stored, (None, None)) if isinstance(stored, str) else (None, None)  # a damaged record
+    """Whether going from the stored scope to these grants revokes nothing, as ConsentPolicy.snapshot counts it."""
+    granted, kept_level = stored_grants(stored)
     return granted is not None and all(permissions.get(kind) for kind in granted) \
         and not (kept_level == "window" and level != "window")
 
 
 def forget_rescoped(memory, scope):
-    """Stored observations go when they were kept under another scope than `scope`, (permissions, level); None: whatever
-    the scope."""
+    """scope: (permissions, level); None deletes whatever the stored scope."""
     if scope is not None:
         stored = memory.setting("observation_permission_signature")
         if stored is None or same_scope(stored, *scope):
@@ -179,8 +160,7 @@ class ConsentPolicy:
             try:
                 permissions, level = read_consent(self.path(), capabilities)
             except (OSError, ValueError, TypeError):
-                # Nothing is shared while the file is unreadable, and nothing revoked: the next good read compares
-                # with the last one.
+                # nothing is shared while unreadable, and nothing revoked: the next good read compares with the last one
                 if self.readable:
                     self.epoch += 1
                     self.readable = False
@@ -200,8 +180,7 @@ class ConsentPolicy:
             return dict(permissions), self.epoch
 
     def known(self):
-        """Whether the last snapshot gave the user's own switches: the file read then, and at startup it read and was no
-        default the shell put in place of an unreadable one. Take it with the snapshot under the lock."""
+        """Whether the last snapshot gave the user's own switches. Take it with the snapshot under the lock."""
         with self.lock:
             return self.readable and not self.unread_at_start
 
@@ -211,18 +190,17 @@ class ConsentPolicy:
             self.revoked_at[kind] = self.revoked_at.get(kind, 0) + 1
 
     def pending(self):
-        """The queued revocations and the revocation count of each when read; they stay queued until applied, so a
-        sync_privacy that waited on applying while another applied them sees what is still queued."""
+        """The kinds and how often each was revoked when read; they stay queued until applied."""
         with self.lock:
             return set(self.revoked), {kind: self.revoked_at[kind] for kind in self.revoked}
 
     def applied(self, kinds, read):
-        """Each of kinds leaves the queue unless it was revoked again since pending read it: then it applies again."""
+        """One revoked again since pending read it stays queued."""
         with self.lock:
             self.revoked -= {kind for kind in kinds if self.revoked_at.get(kind) == read.get(kind)}
 
     def revoke(self, kinds):
-        """A native save tombstone survives a quick off/on that a file poll could otherwise miss."""
+        """A save's own revocation: a file poll could miss a quick off/on."""
         with self.lock:
             if kinds:
                 self.epoch += 1

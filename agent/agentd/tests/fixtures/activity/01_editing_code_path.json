@@ -59,7 +59,6 @@
   },
   "expect": {
     "activity": "editing_code",
-    "status": "ok",
     "related_session_ids": [
       "claude:s-orbit"
     ],

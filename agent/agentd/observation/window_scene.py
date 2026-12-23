@@ -1,7 +1,5 @@
-"""Desktop-window play: from the Companion's observation of the windows around her (POST /behavior/window_scene),
-which windows she stands behind, her peek and push, her give-way when a window covers her, the drag gesture and the
-window-top climb candidate. She goes behind a window only by walking past its left or right side, a short way in; a
-window the user raises or moves over her stays behind her. Boxes are {x, y, w, h} in C3 global points."""
+"""Desktop-window play: what she does among the windows the Companion sees around her (POST /behavior/window_scene).
+Boxes are {x, y, w, h} in C3 global points."""
 import random
 import threading
 import time
@@ -9,8 +7,8 @@ import time
 PEEK_AFTER = 0.28  # seconds of side contact before she leans out from behind a window
 PEEK_HOLD, PEEK_REST = (2.0, 4.0), (3.0, 6.0)  # seconds a peek lasts, then she stands back before the next
 PEEK_KEEP = 0.5  # seconds a started peek outlasts its contact
-PEEK_SLACK = 0.08  # her widths her middle line may come back past the edge before a started peek ends
-PEEKING = frozenset(("behind", "peek"))  # the whys her peek turns between while she stays behind the same windows
+PEEK_SLACK = 0.08  # her widths her middle line may come back past the edge
+PEEKING = frozenset(("behind", "peek"))
 SIDE_REACH = 0.65  # her widths from her middle line within which a window side is in contact
 STEP = 0.1  # her widths her middle line moves before it is a walk: her standing sway heads nowhere
 RESIZE = 0.05  # share of her height it changes by before it is a resize, which scales all of her: no walk
@@ -19,13 +17,12 @@ FULL_VISIBLE = 0.02  # share of her body visible below which a window covers her
 FULL_CLEAR = 0.05  # share visible from which a full cover is over
 FULL_DWELL = 0.3  # seconds a full cover lasts before she acts: a window passing over her
 FULL_LIMIT = 1.0  # seconds of full cover by which she is visible again unless the renderer started a give-way
-GIVE_WAY_WAIT = 3.0  # seconds a started give-way may keep her covered: 3x its shortest walk's 0.94 s, for start and stop;
-# also the seconds the renderer has to start one it was asked for
+GIVE_WAY_WAIT = 3.0  # seconds for a give-way asked for or started: 3x its shortest walk's 0.94 s
 FULL_RECHECK = 0.1  # seconds between observations while a full cover is pending
 FAR_WALK = 2.0  # her widths' walk to the nearest spot clear of a full cover past which she comes in front instead
-GAP = 16  # points between her body and the side of the window she gives way to: the renderer's give-way kGap
-# share of her body behind the window she walked behind past which she turns back; over half, so she can peek. Walk out:
-DEEP = 0.6  # 0.6 x 0.4 m wide + kGap 16 pt (0.05 m) + kLeeway 0.3 m < the 1.37 m shortest walk, 0.94 s at 1.453 m/s
+GAP = 16  # points; the renderer's give-way kGap
+# share of her behind a window past which she turns back; walking out stays under the shortest walk, 1.37 m
+DEEP = 0.6  # 0.6 x 0.4 m wide + kGap 0.05 m + kLeeway 0.3 m
 PARTIAL_ENTER, PARTIAL_LEAVE, PARTIAL_DWELL = 0.15, 0.05, 0.3  # the front app's window over her: share, share, seconds
 
 
@@ -45,7 +42,6 @@ def _union_box(a, b):
 
 
 def union_area(rects):
-    """Area of the union of boxes, by coordinate compression."""
     xs = sorted({v for r in rects for v in (r["x"], r["x"] + r["w"])})
     ys = sorted({v for r in rects for v in (r["y"], r["y"] + r["h"])})
     area = 0.0
@@ -57,7 +53,7 @@ def union_area(rects):
 
 
 def side_contact(body, window):
-    """The exposed left or right side of `window` alongside her upper body, nearest first: {sign, hand_y}, or None."""
+    """The nearest exposed left or right side of `window` alongside her upper body, or None."""
     cx = body["x"] + body["w"] / 2
     best = None
     for edge in window["edges"]:
@@ -81,7 +77,7 @@ def _rest(why="rest"):
 
 
 def _lean(side, body):
-    """The peek's signed lean: half for a window side at her middle line, full for one SIDE_REACH past it."""
+    """Half for a window side at her middle line, full for one SIDE_REACH past it."""
     return side["sign"] * round(0.5 + 0.5 * min(side["distance"] / (SIDE_REACH * body["w"]), 1.0), 2)
 
 
@@ -103,29 +99,24 @@ def _covered(window):
 
 class WindowScene:
     def __init__(self, spatial, clock=time.monotonic, rng=None):
-        """spatial: her Spatial, which gives window_context(), takes the climb hint and the end of a seat on a window
-        and traces each change of decision; clock: seconds for the timers; rng: draws the peek's hold and rest."""
         self.spatial, self.clock, self.rng = spatial, clock, rng or random.Random()
         self._traced = (None, frozenset())  # (the last reply's mask and covered, each why traced since why last changed)
         self._lock = threading.Lock()
         self._session, self._seq = None, None
-        # window id -> {key: (generation, frame), front, rev} of the last scene's windows; rev is new when the window
-        # appears, moves, changes generation or becomes the front window again
+        # window id -> {key, front, rev}; rev is new when it appears, moves, changes generation or comes to the front
         self._windows, self._rev = {}, 0
-        self._moved, self._dragged = 0, False  # how many times the user took her up; whether the last scene had her so
-        # holds keyed to a window's state (_state): she does not go behind a window she came in front of or turned back
-        # from, nor climb one she gave way to, while it stays as it was (window id -> its _state then)
+        self._moved, self._dragged = 0, False  # times the user took her up; whether the last scene had her so
+        # window id -> its _state then; while it stays so she does not go behind it, climb it or give way to it again
         self._front_hold = {}
         self._no_climb = {}
-        self._partial_hold = {}  # nor give way again to a front window whose partial give-way is over
+        self._partial_hold = {}
         self._sent = None  # window id of the last reply's covered
         self._sent_at = None  # clock time since which _sent waits for the renderer's answer
         self._answer = None  # the renderer's last give-way report for _sent: {phase, at}
-        self.last = None  # the last scene taken, which the Director's guide level reads; read only
+        self.last = None  # the last scene taken, which the Director reads
         self.reset()
 
     def reset(self):
-        """Her character or motion changed: what she does among the windows starts over."""
         with self._lock:
             self._reset_play()
 
@@ -141,8 +132,7 @@ class WindowScene:
         self._was = None  # (her middle line's x, her height) where her last walk or resize was seen
 
     def state(self, window_id):
-        """What a hold on window_id (None: on no window) is keyed to: the window's revision, None once it left the scene
-        unless a hold names it, and how many times the user took her up. Spatial calls it under its lock."""
+        """What a hold on window_id is keyed to: its revision and how often the user took her up."""
         with self._lock:
             return self._state(window_id)
 
@@ -151,7 +141,6 @@ class WindowScene:
         return window and window["rev"], self._moved
 
     def _track(self, scene):
-        """Each window's revision and the user's drags of her from one scene."""
         front = scene["front"] and scene["front"]["window_id"]
         seen = {}
         for w in scene["windows"]:
@@ -162,7 +151,7 @@ class WindowScene:
                 self._rev += 1
                 last = {"rev": self._rev}
             seen[w["window_id"]] = {"key": key, "front": w["window_id"] == front, "rev": last["rev"]}
-        # a window out of her reach leaves the scene: one a hold names keeps its revision for her return
+        # a window out of her reach leaves the scene: a hold keeps its revision for her return
         held = self._front_hold.keys() | self._no_climb.keys() | self._partial_hold.keys()
         self._windows = {**{k: v for k, v in self._windows.items() if k in held}, **seen}
         dragged = scene["her"] == "dragging"
@@ -171,14 +160,12 @@ class WindowScene:
         self._dragged = dragged
 
     def covering(self):
-        """Whether the last reply asked the renderer to give way to a window that covers her. Spatial calls it under its
-        lock; this lock is never held while Spatial is called."""
+        """Spatial calls it under its lock; this lock is never held while Spatial is called."""
         with self._lock:
             return self._sent is not None
 
     def body_action(self, kind, phase, window_id, reason):
-        """The renderer core's report of an action it started, ended or refused on its own (C3 body_action): its
-        give-way for the window the last reply covered answers that cover, also one that relocates her to a peek."""
+        """The renderer's C3 body_action: its give-way for the window the last reply covered answers that cover."""
         if kind not in ("give_way", "peek"):
             return
         with self._lock:
@@ -272,7 +259,7 @@ class WindowScene:
         return reply
 
     def _seated(self, scene, now):
-        """She sits on or climbs a window: a window over her for FULL_DWELL ends that seat; the renderer masks her."""
+        """A window over her for FULL_DWELL ends that seat; the renderer masks her."""
         self._clear_play()
         self._partial, self._partial_since, self._partial_sent = False, None, None
         visible = scene["attached_visible"]
@@ -290,9 +277,7 @@ class WindowScene:
         return _rest("seat_covered"), None, True
 
     def _depth(self, scene, ctx, now, reply):
-        """The window she stands behind, or in front of every window when self._behind is False; None for none. She
-        goes behind a window as she walks toward its side and comes out once clear of it. A drop brings her in front of
-        the window under her and may push it."""
+        """The window she stands behind, or in front of every window when self._behind is False; None for none."""
         windows, body = scene["windows"], scene["body"]
         find = lambda key: next((w for w in windows if _key(w) == key), None)  # noqa: E731
         middle, was = body["x"] + body["w"] / 2, self._was
@@ -340,9 +325,7 @@ class WindowScene:
         return anchor
 
     def _approach(self, scene, ctx, heading):
-        """The window whose left or right side she walks toward, within side contact reach and not yet past it: the
-        window she goes behind before any of her crosses it. None while she drops, is quiet or stands, and in bust
-        framing; never the front app's window or one held in front."""
+        """The window whose side she walks toward and has not passed: she goes behind it before she crosses it."""
         if scene["her"] != "free" or not heading or ctx["reduce_motion"] or ctx["typing"] or ctx["bust"]:
             return None
         body, front = scene["body"], scene["front"] and scene["front"]["window_id"]
@@ -360,8 +343,6 @@ class WindowScene:
         return best and best[1]
 
     def _turn_back(self, scene, ctx, now, anchor):
-        """Behind a window past DEEP of her body she gives way to it, and neither goes behind it again nor climbs it
-        while it stays as it was."""
         if anchor is None or not self._behind or self._giving is not None or ctx["stay"] or ctx["bust"]:
             return
         body = scene["body"]
@@ -373,9 +354,7 @@ class WindowScene:
             self._front_hold[anchor["window_id"]] = self._no_climb[anchor["window_id"]] = state
 
     def _full(self, scene, ctx, now, mask, reply, recheck):
-        """The covered rule: True when it decides this reply. Her give-way lasts until the renderer refuses or ends it,
-        GIVE_WAY_WAIT after it started it, or FULL_LIMIT into the cover when the renderer does not answer or refused it
-        while her body was not free."""
+        """True when it decides this reply."""
         body = scene["body"]
         area = body["w"] * body["h"]
         overlaps = [r for r in (_intersection(w["frame"], body) for w in mask) if r is not None]
@@ -434,9 +413,7 @@ class WindowScene:
         return True
 
     def _left(self, window_id, now):
-        """Seconds the renderer has left for its give-way to window_id, at most 0 once that is over: it refused or ended
-        it, or GIVE_WAY_WAIT went by since it started it, refused it while her body was not free or, unanswered, since it
-        was asked."""
+        """Seconds the renderer has left for its give-way to window_id, at most 0 once that is over."""
         if self._sent != window_id:
             return GIVE_WAY_WAIT  # asked with this reply
         answer = self._answer
@@ -445,8 +422,7 @@ class WindowScene:
         return GIVE_WAY_WAIT - (now - (self._sent_at if answer is None else answer["at"]))
 
     def _keep_giving(self, scene, ctx, now, reply, recheck):
-        """After a full cover or a turn back she walks on until the window she gives way to no longer overlaps her. Once
-        the renderer's give-way is over (_left) while the window still overlaps her: she comes in front of it."""
+        """She walks on until the window she gives way to is off her, or comes in front once the give-way is over."""
         if self._giving is None:
             return
         window = next((w for w in scene["windows"] if _key(w) == self._giving), None)
@@ -466,9 +442,7 @@ class WindowScene:
         recheck.append(left)
 
     def _partial_rule(self, scene, ctx, now, reply, recheck):
-        """The front app's window over at least PARTIAL_ENTER of her for PARTIAL_DWELL: she gives way unless she stays
-        or the user types; it ends under PARTIAL_LEAVE for PARTIAL_DWELL, or once the renderer's give-way is over
-        (_left) until the window changes."""
+        """The front app's window over part of her: she gives way unless she stays or the user types."""
         front = scene["front"]
         fraction = front["fraction"] if front is not None else 0.0
         if fraction < PARTIAL_LEAVE if self._partial else fraction >= PARTIAL_ENTER:
@@ -496,7 +470,7 @@ class WindowScene:
         recheck.append(self._left(wid, now))
 
     def _rest_hand(self, scene, ctx, now, reply, recheck):
-        """Rest a palm once per encounter with an exposed vertical rim. No window nudge or depth change."""
+        """Once per encounter with an exposed vertical rim."""
         if (not scene["play"] or scene["her"] != "free" or ctx["reduce_motion"] or ctx["typing"]
                 or ctx["bust"] or scene["window_drag"] or reply["covered"] or self._contact
                 or reply["why"] not in ("front", "rest")):
@@ -528,9 +502,7 @@ class WindowScene:
         self._support = None
 
     def _peek(self, scene, ctx, now, anchor, reply, recheck):
-        """The brace after a drop; else her lean out past the side of a window in front of her that reaches her middle
-        line, after PEEK_AFTER of contact: PEEK_HOLD out, PEEK_REST back, again while the contact lasts. None from a
-        window she gives way to."""
+        """The brace after a drop, else her lean out past a window in front of her that reaches her middle line."""
         body = scene["body"]
         boundary = anchor["order"] + 1 if self._behind else 0
         if reply["why"] == "rest":

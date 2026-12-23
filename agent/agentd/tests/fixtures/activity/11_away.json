@@ -43,7 +43,6 @@
   },
   "expect": {
     "activity": "away",
-    "status": "ok",
     "related_session_ids": [],
     "can_interrupt": false
   }

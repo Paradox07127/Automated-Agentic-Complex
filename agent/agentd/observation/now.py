@@ -1,5 +1,4 @@
-"""The user's "now" (front app and window, what the window is of, the latest actions), set by rules from each batch of
-stored timeline records, with the ids of the records behind it. observation.timeline keeps the one state."""
+"""The user's "now", set by rules from each batch of stored timeline records."""
 import re
 
 RECENT = 10  # actions kept
@@ -7,21 +6,19 @@ TEXT = 200  # characters of a typed value or a selection an action shows
 ACTIONS = ("click", "context_menu", "shortcut", "submit", "text_input", "selection")
 CLICKS = ("click", "context_menu")
 WINDOW = ("app", "bundle_id", "window", "window_id", "url_host", "artifact", "since")
-# start_id: the record the current window began with; window_src: the record that last set the window fields;
-# actions: [{id, ts, kind, app, keys, field}], oldest first, field being a text input's target label (what joins a run
-# of inputs into one field), None for the other kinds.
+# start_id, window_src: the records that began the current window and last set it; actions: [{id, ts, kind, app, keys,
+# field}], oldest first, field being a text input's target label, None for the other kinds
 EMPTY = {**dict.fromkeys(WINDOW), "start_id": None, "window_src": None, "actions": [], "updated_at": None}
 
 
 def artifact(title, app, url_host):
-    """What a window is of: its title without the app's name at its end, after the page's host."""
     if title and app:
         title = re.sub(rf"\s+[-—–|·]\s+{re.escape(app)}$", "", title)
     return " · ".join(p for p in (url_host, title) if p) or None
 
 
 def target_label(t, kind):
-    """`role "label"` of an action's target; a click on text is labelled by the text."""
+    """A click on text is labelled by the text."""
     if t is None:
         return ""
     role = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", (t.get("role") or "").removeprefix("AX")).lower()
@@ -34,8 +31,7 @@ def _field(a):
 
 
 def advance(state, records, at, latest):
-    """state after records (stored rows with their ids) at clock time at: each sets the front window, a new one with
-    its time as since; each action joins the latest RECENT, a run of inputs into one field as its last one."""
+    """records: stored rows with their ids; at: clock time; latest: the newest ts stored before them, or None."""
     state = {**state, "actions": list(state["actions"])}
     for r in sorted(records, key=lambda r: (r["ts"], r["id"])):
         if latest is None or r["ts"] >= latest:
@@ -62,9 +58,7 @@ def advance(state, records, at, latest):
 
 
 def shown(state, live):
-    """state as its records allow now. live: {record id: record} of the records that still exist and are not hidden.
-    An action whose record is gone drops out, the others take their target and text from their record; the window fields
-    go with the record that last set them. basis lists the records behind what is left."""
+    """live: {record id: record} of those that still exist and are not hidden; what came from another drops out."""
     actions = [{"id": a["id"], "ts": a["ts"], "kind": a["kind"], "app": a["app"], "keys": a["keys"],
                 "target": target_label(live[a["id"]]["target"], a["kind"]) or None, "text": _text(live[a["id"]])}
                for a in state["actions"] if a["id"] in live]

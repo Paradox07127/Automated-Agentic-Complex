@@ -17,7 +17,7 @@ from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from support import add_episode, deny_blacklist, enable_plugins
 from observation.capture import CaptureManager
-from observation.privacy import ConsentPolicy, delete_stored, saved_consent, saved_switch, scope_signature
+from observation.privacy import ConsentPolicy, delete_stored, read_consent, saved_switch, scope_signature
 from daemon.agentd_server import AgentdServer
 from infra.localtime import wall
 from infra.store import open_store
@@ -472,7 +472,7 @@ class ConsentPolicyTest(unittest.TestCase):
                     path.write_text(json.dumps(saved), encoding='utf-8')
                     capabilities={'window_text':False,'page_text':False,'screenshots':False,'background_screenshots':False,'typed_text':capability,
                                   'agent_sessions':False}
-                    self.assertIs(saved_consent(path,capabilities)[0]['typed_text'],expected)
+                    self.assertIs(read_consent(path,capabilities)[0]['typed_text'],expected)
 
     def test_a_switch_turned_off_in_place_within_one_clock_tick_reads_off(self):
         import os

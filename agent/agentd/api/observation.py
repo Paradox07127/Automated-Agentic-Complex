@@ -198,7 +198,7 @@ class ObservationMixin:
         if self.server.attention is None:
             return self.json(503, {"error": "no_attention"})
         blacklist = self.server.attention.blacklist
-        blacklist._load()
+        blacklist.rules()
         values = blacklist.data.get("allow", {}).get(field, []) if allow else blacklist.data.get(field, [])
         removed = any([blacklist.remove(field, stored, allow=allow) for stored in _stored(values, field, value)])
         if allow and removed:

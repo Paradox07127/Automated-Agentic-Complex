@@ -46,7 +46,6 @@
   },
   "expect": {
     "activity": "waiting_approval",
-    "status": "ok",
     "related_session_ids": [
       "codex:s-kestrel"
     ],

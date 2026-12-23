@@ -1,8 +1,4 @@
-"""When agentd asks the shell for a window's text, a local OCR or an image, inside hard budgets.
-
-This manager keeps window text and images in memory; on_image hands images to continuous observation,
-which stores them with the text in tiers: screenshots 2 h, text 24 h, then only hashes and analyses 30 d.
-Capture judgment is local; authorized image descriptions use the vision object."""
+"""When agentd asks the shell for a window's text, a local OCR or an image, inside hard budgets; kept in memory only."""
 from collections import deque
 import hashlib
 import logging
@@ -20,22 +16,21 @@ LOG = logging.getLogger(__name__)
 MIN_INTERVAL = 30.0
 PER_HOUR = 20
 PER_DAY = 200
-AX_MIN = 200  # AX text shorter than this (chars) asks the shell for a local OCR
-IMAGE_MIN = 200  # both AX and OCR must be below this many readable characters
-# Below this share of the window covered by text nodes, the rest (a canvas, image, video or map) is what the window
-# shows, however much text its sidebars and menus hold.
+AX_MIN = 200  # characters; below it the shell is asked for a local OCR
+IMAGE_MIN = 200  # characters; an image needs both AX text and OCR below it
+# share of the window its text nodes cover; below it a canvas, image or video is what it shows, however long its text
 TEXT_AREA_MIN = 0.35
-# In the helper's screen units (points on macOS, physical pixels on Windows); a smaller window is not imaged for sparse text.
+# the helper's screen units: points on macOS, physical pixels on Windows
 WINDOW_AREA_MIN = 640 * 480
-OCR_TTL = 12.0  # seconds an OCR result may take
+OCR_TTL = 12.0  # seconds
 OCR_GAP = 30.0  # seconds between two low_ax_text OCR requests of one window
-OCR_REPEAT = 300.0  # seconds before one window's same AX text may ask for an OCR again
-IMAGE_TTL = 60.0  # seconds an image request stays open
-WINDOW_TEXT_MAX = 2_000_000  # transport pages bound requests; source text is never reduced to a prompt preview
-WINDOW_TEXT_FRESH = 300.0  # seconds that text stays current
-RESULTS_MAX = 32  # observations kept for result() and observation()
-TEXT_KEYS = ("text", "text_ts", "text_epoch", "text_hash")  # a window state's current text
+OCR_REPEAT = 300.0  # seconds before the same AX text of a window may ask again
+IMAGE_TTL = 60.0  # seconds
+WINDOW_TEXT_FRESH = 300.0  # seconds
+RESULTS_MAX = 32
+TEXT_KEYS = ("text", "text_ts", "text_epoch")
 FAILURES = {"capture_failed": "failed", "permission_denied": "declined", "window_gone": "unavailable"}
+LOOKS = ("look", "look_window")  # reasons of the images the user asked for
 TEXT_FAILURES = {**FAILURES, "ax_unavailable": "unavailable", "ax_empty": "unavailable"}  # of a look_window text request
 QUESTIONS = [{"id": "need_image", "type": "yes_no", "text": "The window text does not show what this window is doing; is a screenshot needed?"}]
 RULES = {"need_image": lambda state, q: (state.get("visual", False) or state.get("first_empty", False)
@@ -64,17 +59,14 @@ def image_size(data):
 
 
 class Budget:
-    """Image uploads: MIN_INTERVAL apart, PER_HOUR per rolling hour, PER_DAY per rolling day.
-
-    With db (the shared store) each request is reserved, then sent or released once; reserved and sent
-    ones count, and a restart reloads them. Without db a reservation counts at once and is never given back."""
+    """Image uploads, capped per rolling hour and day; db keeps them over a restart. Each is sent or released once."""
 
     def __init__(self, clock=time.time, min_interval=MIN_INTERVAL, per_hour=PER_HOUR, per_day=PER_DAY, db=None, lock=None):
         self.clock, self.min_interval, self.per_hour, self.per_day = clock, min_interval, per_hour, per_day
         self.times = deque()
         self.db = db
         self._lock = (threading.RLock() if db is None else db._idle_lock) if lock is None else lock
-        self.held = {}  # with db: request_id -> reserved_at of each reserved or sent request of the last day
+        self.held = {}  # request_id -> reserved_at of the reserved and sent requests of the last day
         if db is not None:
             now = clock()
             with self._lock:
@@ -108,7 +100,7 @@ class Budget:
         return None
 
     def reserve(self, request_id, look=False, *, release_id=None):
-        """Persist a new reservation and any eviction in the same transaction."""
+        """release_id: the evicted request, released in the same transaction."""
         now = self.clock()
         if self.db is None:
             self.times.append(now)
@@ -123,24 +115,22 @@ class Budget:
             self.held[request_id] = now
 
     def sent(self, request_id):
-        """The image went to the model: the reservation is spent for good."""
         self._settle(request_id, "sent")
 
     def sent_in_transaction(self, request_id):
-        """Spend the reservation inside the observation store's transaction."""
+        """Runs inside the observation store's transaction."""
         if self.db is None:
             return
         if not self._mark_settled(request_id, "sent", self.clock()):
             raise sqlite3.IntegrityError("capture reservation is no longer pending")
 
     def release(self, request_id):
-        """The image never went out (failed, refused, expired, cancelled): the reservation is given back."""
         with self._lock:
             if self._settle(request_id, "released"):
                 self.held.pop(request_id, None)
 
     def today(self):
-        """Over the rolling day check() caps: {"used": sent, "reserved": in flight, "released": given back, "limit"}."""
+        """Over the rolling day check() caps."""
         since = self.clock() - 86400
         if self.db is None:
             return {"used": sum(1 for t in self.times if t > since), "reserved": 0, "released": 0,
@@ -152,7 +142,7 @@ class Budget:
                 "released": counts.get("released", 0), "limit": self.per_day}
 
     def _settle(self, request_id, state):
-        """reserved -> state; True when it moved. A request already sent or released stays as it is."""
+        """Whether it moved: a request already sent or released stays as it is."""
         if self.db is None:
             return False
         with self._lock, self.db:
@@ -175,18 +165,23 @@ def _drop_text(state):
 
 
 def _image_consent(reason):
-    """The consent an image request of this reason needs: one the user asked for, or one of the background."""
-    return "screenshots" if reason in ("look", "look_window") else "background_screenshots"
+    return "screenshots" if reason in LOOKS else "background_screenshots"
+
+
+def _widened(old, new):
+    """Whether the lists `new` hide no window that `old` let through."""
+    within = lambda a, b, keys: all(set(a[k]) <= set(b[k]) for k in keys)  # noqa: E731
+    return within(new, old, ("bundles", "names", "domains", "titles")) and (
+        new["mode"] == "deny"
+        or old["mode"] == "allow" and within(old, new, ("allow_bundles", "allow_names", "allow_domains")))
 
 
 class CaptureManager:
     def __init__(self, feed, blacklist, focus, log_path, clock=time.time, rules=None, vision=None,
-                 judge_log=None, budget_db=None, budget_lock=None, spawn=None, share_text=False, app_category=None):
-        """focus() returns the scrubbed focus window or None; judgment always uses local rules.
-        app_category(window) -> the window's declared app category or None; None takes the focus window's.
-        vision.describe(image, user) -> text for PNG or JPEG bytes, or None for no image requests at all;
-        user is True for an image the user asked for by look().
-        budget_db: the shared store that keeps the image budget across restarts, or None."""
+                 judge_log=None, budget_db=None, budget_lock=None, spawn=lambda run: run(), share_text=False,
+                 app_category=None):
+        """focus() -> the scrubbed focus window or None; app_category(window) -> its declared category or None.
+        vision: None for no image requests at all. budget_db: None keeps the image budget in memory."""
         self.feed, self.blacklist, self.focus, self.log_path, self.clock = feed, blacklist, focus, log_path, clock
         self.spawn, self.app_category = spawn, app_category
         rules = rules or RulesBackend(RULES)
@@ -195,16 +190,14 @@ class CaptureManager:
         self.vision = vision
         self.budget = Budget(clock, db=budget_db, lock=budget_lock)
         self.windows = {}  # window_id -> {"meta", "hash", "ocr_for", "block": None|"secure_input"|"incognito"}
-        self.open = {}  # request_id -> (window_id, reason, deadline)
-        self._failed_releases = set()  # uploads whose failed reservations still need to be returned
-        self._secure = False  # the last attention heartbeat's secure_input: blocks every window
+        self.open = {}  # request_id -> reason of an image request that waits for its upload
+        self._failed_releases = set()  # uploads whose reservation is still to be released, tried again at each request
+        self._secure = False  # the last heartbeat's secure_input: blocks every window
         self._view = None
-        self.observations = {}  # request_id -> one request's record (see _request); leaves pending once
-        # +1 when secure input turns on, the blacklist file is reloaded or DELETE /attention runs.
+        self.observations = {}  # request_id -> record (_request), oldest first
+        # +1 at each narrowing of what may be seen (_bump); what an older epoch asked for is dropped
         self.policy_epoch = 0
-        self._loaded = blacklist._load()  # each reload builds a new rules dict: its identity is the revision examined
-        self._rules = self._rules_snapshot(self._loaded)
-        self.latest = {}  # window_id -> request_id of its newest image request
+        self._rules = blacklist.rules()  # each reload builds a new rules dict: its identity is the revision examined
         self._lock = threading.RLock()
         self.log = PrunedLog(log_path, clock)
         self._pending_text_decision = None
@@ -213,7 +206,7 @@ class CaptureManager:
         self._pages = {}  # window_id -> (snapshot_id, page 0's request_id, texts of the pages received so far)
         self.consent = None  # () -> (live permissions, epoch), installed by AgentdServer
         self._consent_scope = None
-        self.on_image = None  # authorized raw keyframes go directly to the role observation service
+        self.on_image = None  # takes the image in place of vision.describe
 
     def _allowed(self, kind):
         if self.consent is None:
@@ -221,7 +214,7 @@ class CaptureManager:
         return self._consent_scope[0][kind]  # what the last _sync_policy() read
 
     def text(self, body, *, one_shot=False):
-        """One POST /context/text body (validated by the server). Returns the response body."""
+        """One validated POST /context/text body."""
         window_id = body["window_id"]
         meta = {k: body.get(k) for k in ("window_id", "app", "bundle_id", "title", "url_host")}
         with self._lock:
@@ -246,7 +239,7 @@ class CaptureManager:
             checking = answered is not None and answered["window_id"] == window_id and answered["mode"] == "text" \
                 and answered["status"] == "pending" and answered["policy_epoch"] == self.policy_epoch
             if body.get("request_id") is not None and body["source"] == "ax" and not checking:
-                # The answer to a request cancelled, expired or of another window: nobody asks for it any more.
+                # nobody asks for it any more
                 self._pages.pop(window_id, None)
                 return {"accepted": False, "reason": "unknown_request"}
             if one_shot and not (checking and answered.get("_look_window")):
@@ -266,7 +259,7 @@ class CaptureManager:
             if state.get("period") != period:
                 state.update(period=period, hash=None, ocr_for=None, ax_hash=None, ax_chars=0,
                              ocr_chars=0, image_taken=False, ocr_decision=None)
-                _drop_text(state)  # the old document's text under the new one's title until its last page comes
+                _drop_text(state)  # the old document's text
             state["meta"] = meta
             state["block"] = "incognito" if body.get("incognito") else \
                 "secure_input" if body.get("secure_input") else None
@@ -284,11 +277,10 @@ class CaptureManager:
             digest = hashlib.sha256(f"{body['source']}\0{content}".encode()).hexdigest()
             preserve_ocr = body["source"] == "ax" and digest == state.get("ax_hash") and state["ocr_chars"] > 0
             if self._allowed("window_text") and not preserve_ocr:
-                state["text"], state["text_ts"], state["text_hash"] = content, self.clock(), digest
-                state["text_epoch"] = self.policy_epoch
+                state["text"], state["text_ts"], state["text_epoch"] = content, self.clock(), self.policy_epoch
             first_empty = state["hash"] is None and not content.strip()
             focus = self.focus()
-            # focus() is None before the gaze dwell and may be another window; only this window's category applies.
+            # focus() is None before the gaze dwell and may be another window
             window = {**(focus if focus and focus.get("window_id") == window_id else {}), **meta}
             if self.app_category is not None:
                 window["category"] = self.app_category(meta)
@@ -299,7 +291,7 @@ class CaptureManager:
                     state["ocr_for"] = None
                 state["ax_hash"], state["ax_chars"] = digest, len(content.strip())
                 now = self.clock()
-                # AX text hash -> when it asked for an OCR; kept across documents, as the gap is the window's
+                # AX text hash -> when it asked for an OCR; the gap is the window's, across documents
                 asked = state["ocr_asked"] = {h: t for h, t in state.get("ocr_asked", {}).items() if now - t < OCR_REPEAT}
                 if state["ax_chars"] < AX_MIN and state["ocr_for"] != digest and not visual and not first_empty \
                         and digest not in asked:
@@ -345,21 +337,16 @@ class CaptureManager:
                     and ocr is not None and ocr["status"] == "pending":
                 state["ocr_decision"] = (ocr["expires_at"], decide)
                 return {"accepted": True}
-        if self.spawn is None:
-            decide()
-        else:
-            self._enqueue_text_decision(decide)
+        self._enqueue_text_decision(decide)
         return {"accepted": True}
 
     def _ask_ocr(self, window_id, state, digest, now):
         state["ocr_for"], state["ocr_asked"][digest] = digest, now
         request_id = self._request(window_id, "ocr", "low_ax_text")
-        self.observations[request_id].update(_period=state["period"], _ax_hash=digest)
         state["ocr_request"] = request_id
 
     def _enqueue_text_decision(self, decide):
-        # A burst of changed text retains one running and one latest pending decision,
-        # rather than creating one waiting thread for every observation.
+        # one running and the latest pending decision, not one thread per changed text
         with self._lock:
             self._pending_text_decision = decide
             if self._text_deciding:
@@ -376,13 +363,7 @@ class CaptureManager:
                     pending()
                 except Exception:  # retain local capture rules; continue with the newest observation
                     LOG.warning("capture text decision failed", exc_info=True)
-        try:
-            self.spawn(drain)
-        except Exception:
-            with self._lock:
-                self._text_deciding = False
-                self._pending_text_decision = None
-            raise
+        self.spawn(drain)
 
     def _apply_text_decision(self, window_id, answers, valid):
         with self._lock:
@@ -397,9 +378,8 @@ class CaptureManager:
                 self._image_request(window_id, "judge")
 
     def look(self, window_id=None, mode="text", named=None):
-        """An image of the focus window without the judge.
-        window_id (a /say look_window): that window's text, or with mode "image" its image, instead.
-        named: the look_window itself, whose app and title the blacklist judges when no beat or text told of the window."""
+        """An image of the focus window without the judge. window_id: that window's text, or its image in mode "image".
+        named: what the blacklist judges when no beat or text told of the window."""
         with self._lock:
             self._sync_policy()
             if (window_id is None or mode == "image") and (self.vision is None or not self._allowed("screenshots")):
@@ -426,26 +406,23 @@ class CaptureManager:
                     return 409, {"error": "blocked", "reason": "unknown_window", "status": "declined"}
                 if self.blacklist.hides(named):
                     return 409, {"error": "blocked", "reason": "blacklisted", "status": "declined"}
-            denied, request_id = self._image_request(window["window_id"], "look" if window_id is None else "look_window",
-                                                     look=True, named=named)
+            reason = "look" if window_id is None else "look_window"
+            denied, request_id = self._image_request(window["window_id"], reason, named)
             if denied:
                 return 409, {"error": denied, "status": "unavailable"}
             return 202, {"request_id": request_id, "status": "pending"}
 
     def readable(self, window_id):
-        """None when nothing capture refuses a window for privacy (secure input, the blacklist, an incognito window)
-        keeps the window's controls from being read, else that reason; the screenshot and window text settings do not
-        count."""
+        """None, or why privacy keeps the window unread (secure input, blacklist, incognito); share settings aside."""
         with self._lock:
             self._sync_policy()
             return self._blocked(window_id)
 
     def image(self, request_id, window_id, image, url_host=None):
-        """POST /context/image: PNG or JPEG bytes answering an open image request."""
         with self._lock:
             self._expire()
-            opened = self.open.get(request_id)
-            if opened is None or opened[0] != window_id:
+            reason = self.open.get(request_id)
+            if reason is None or self.observations[request_id]["window_id"] != window_id:
                 return 404, {"error": "unknown_request"}
             self._sync_policy()
             blocked = "blacklisted" if url_host and self.blacklist.hides_domain(url_host) else \
@@ -457,16 +434,17 @@ class CaptureManager:
                 self.budget.release(request_id)
                 self._settle(request_id, "declined", blocked)
                 return 409, {"error": "blocked", "reason": blocked, "status": "declined"}
-            record = self.observations.get(request_id, {})
-            # forget_hidden judges the request by the host its upload named too.
-            meta = record["_meta"] = {**record.get("_meta", {}), **({"url_host": url_host} if url_host else {})}
+            meta = self.observations[request_id]["_meta"]
+            if url_host:  # forget_hidden judges the request by the host its upload named too
+                meta["url_host"] = url_host
             epoch = self.policy_epoch
             if self.on_image is None:
                 self.budget.sent(request_id)
-            self._log("upload", window_id, opened[1], request_id)
+            self._log("upload", window_id, reason, request_id)
         if self.on_image is not None:
             try:
-                ident = self.on_image(window_id, request_id, image, meta, consent=_image_consent(opened[1]), budget=self.budget,
+                ident = self.on_image(window_id, request_id, image, meta,
+                                      consent=_image_consent(reason), budget=self.budget,
                                       capture_valid=lambda: epoch == self.policy_epoch and not self._secure
                                       and self.observations.get(request_id, {}).get("status") == "pending")
                 with self._lock:
@@ -486,7 +464,7 @@ class CaptureManager:
                     self._release_failed_image(request_id)
                 raise
         else:
-            threading.Thread(target=self._describe, args=(window_id, request_id, image, opened[1] in ("look", "look_window")),
+            threading.Thread(target=self._describe, args=(window_id, request_id, image, reason in LOOKS),
                              daemon=True).start()
         return 202, {"accepted": True, "request_id": request_id, "status": "pending"}
 
@@ -507,38 +485,26 @@ class CaptureManager:
             return {'state':'pending','request_id':self._request(ident,mode,'observation_refresh')}
 
     def failure(self, request_id, window_id, error):
-        """POST /context/image with an error (a FAILURES key) instead of image bytes, for an image or OCR request; a
-        pending look_window text request takes a TEXT_FAILURES key."""
+        """error: a FAILURES key, or a TEXT_FAILURES key for a look_window text request."""
         with self._lock:
             self._expire()
             record = self.observations.get(request_id)
-            if record is not None and record.get("_look_window") and record["status"] == "pending" \
-                    and record["window_id"] == window_id:
-                self._settle(request_id, TEXT_FAILURES[error], error)
-                self._log("failure", window_id, error, request_id)
-                return 200, {"request_id": request_id, "status": TEXT_FAILURES[error]}
-            if record is not None and record["mode"] == "ocr" and record["status"] == "pending" \
-                    and record["window_id"] == window_id:
-                if error not in FAILURES:
-                    return 400, {"error": "invalid_payload"}
-                self._settle(request_id, FAILURES[error], error)
-                state = self.windows.get(window_id, {})
-                held = state.get("ocr_decision")
-                if held is not None and state.get("ocr_request") == request_id:
-                    # The decision that waited for this OCR runs at the next tick.
-                    state["ocr_decision"] = (self.clock(), held[1])
-                self._log("failure", window_id, error, request_id)
-                return 200, {"request_id": request_id, "status": FAILURES[error]}
-            opened = self.open.get(request_id)
-            if opened is None or opened[0] != window_id:
+            if record is None or record["window_id"] != window_id or record["status"] != "pending" \
+                    or not (record["mode"] == "ocr" or record.get("_look_window") or request_id in self.open):
                 return 404, {"error": "unknown_request"}
-            if error not in FAILURES:
+            status = (TEXT_FAILURES if record.get("_look_window") else FAILURES).get(error)
+            if status is None:
                 return 400, {"error": "invalid_payload"}
-            del self.open[request_id]
-            self.budget.release(request_id)
-            self._settle(request_id, FAILURES[error], error)
+            if self.open.pop(request_id, None) is not None:
+                self.budget.release(request_id)
+            self._settle(request_id, status, error)
+            state = self.windows.get(window_id, {})
+            held = state.get("ocr_decision")
+            if held is not None and state.get("ocr_request") == request_id:
+                # The decision that waited for this OCR runs at the next tick.
+                state["ocr_decision"] = (self.clock(), held[1])
             self._log("failure", window_id, error, request_id)
-            return 200, {"request_id": request_id, "status": FAILURES[error]}
+            return 200, {"request_id": request_id, "status": status}
 
     def tick(self):
         with self._lock:
@@ -569,25 +535,23 @@ class CaptureManager:
                         self._ask_ocr(window_id, state, digest, now)
 
     def secure_input(self, on):
-        """From each /context/attention heartbeat; True holds until a heartbeat says False."""
+        """on holds until a heartbeat says False."""
         with self._lock:
             if on and not self._secure:
                 self._bump()
             self._secure = bool(on)
 
     def window_text(self):
-        """With share_window_text, the focus window's latest text while fresh: {"app", "title", "text", "text_hash"} or
-        None; text_hash: SHA-256 hex of the text and its source, which changes with the text."""
+        """{"app", "title", "text"} of the focus window while fresh and shared, else None."""
         with self._lock:
             self._sync_policy()
             if not self._allowed("window_text"):
                 return None
             state = self._focus_text()
-            return None if state is None else {"app": state["meta"]["app"], "title": state["meta"]["title"],
-                                               "text": state["text"], "text_hash": state["text_hash"]}
+            return state and {"app": state["meta"]["app"], "title": state["meta"]["title"], "text": state["text"]}
 
     def forget_window_text(self):
-        """DELETE /context/items/window_text: the text window_text() returns is dropped; False when there is none."""
+        """False when there is none."""
         if not self.share_text:
             return False
         with self._lock:
@@ -599,7 +563,6 @@ class CaptureManager:
             return True
 
     def _focus_text(self):
-        """The focus window's state while its text is current, else None."""
         window = self.focus()
         if window is None or window == HIDDEN or window.get("window_id") is None:
             return None
@@ -611,8 +574,7 @@ class CaptureManager:
         return state
 
     def view(self):
-        """The latest vision description while its window has the focus and nothing blocks it:
-        {"window_id", "request_id", "text", "ts", "policy_epoch"} or None."""
+        """The latest vision description while its window has the focus and nothing blocks it, else None."""
         with self._lock:
             self._sync_policy()
             view = self._view
@@ -624,7 +586,7 @@ class CaptureManager:
             return view
 
     def forget_view(self):
-        """DELETE /context/items/view: the view view() returns is dropped; False when there is none."""
+        """False when there is none."""
         with self._lock:
             view = self.view()
             if view is None:
@@ -636,14 +598,13 @@ class CaptureManager:
             return True
 
     def result(self, request_id):
-        """One request's status (pending, ready, declined, unavailable, expired, cancelled, failed) or "unknown"."""
+        """pending, ready, declined, unavailable, expired, cancelled, failed or "unknown"."""
         with self._lock:
             self._expire()
             record = self.observations.get(request_id)
             return "unknown" if record is None else record["status"]
 
     def observation(self, request_id):
-        """A copy of one request's record, or None."""
         with self._lock:
             self._sync_policy()
             self._expire()
@@ -651,18 +612,13 @@ class CaptureManager:
             return None if record is None else {k: v for k, v in record.items() if not k.startswith("_")}
 
     def observations_snapshot(self):
-        """Copies of every kept request's record, oldest first."""
-        with self._lock:  # the dict changes under the capture lock
+        with self._lock:
             self._sync_policy()
             self._expire()
             return [{k: v for k, v in r.items() if not k.startswith("_")} for r in self.observations.values()]
 
     def diagnostic_observation(self, request_id, *, paused=False, fresh_seconds=300):
-        """Bounded, in-memory detail for the local UI; never returns screenshot pixels.
-
-        Policy and blacklist are rechecked under the same lock that owns observations. Historical
-        descriptions are labelled separately from a fresh view currently eligible for context.
-        """
+        """Detail for the local UI, never pixels; policy and blacklist are checked again."""
         with self._lock:
             self._sync_policy()
             self._expire()
@@ -671,21 +627,19 @@ class CaptureManager:
                 return None
             blocked = self._blocked(record["window_id"]) or self.blacklist.hides(record.get("_meta") or {})
             allowed = self._allowed(_image_consent(record["_reason"])) and not blocked and record["policy_epoch"] == self.policy_epoch
-            raw = record.get("text") if allowed and record["mode"] == "image" else None
+            text = (record["text"] if allowed and record["mode"] == "image" else None) or ""
             current = self.view() if allowed and not paused else None
             current = bool(current and current["request_id"] == request_id and self.clock() - current["ts"] <= fresh_seconds)
             return {
                 "request_id": request_id, "mode": record["mode"], "status": record["status"],
                 "reason": record["reason"], "app": record["app"] if allowed else None,
                 "requested_at": record["requested_at"], "observed_at": record["observed_at"],
-                "current": current, "description": raw[:4000] if isinstance(raw, str) else None,
-                "description_truncated": isinstance(raw, str) and len(raw) > 4000,
-                "content_available": bool(isinstance(raw, str) and raw),
+                "current": current, "description": text[:4000] or None, "description_truncated": len(text) > 4000,
+                "content_available": bool(text),
             }
 
     def cancel(self, request_id, reason):
-        """Withdraw an image request still waiting for its upload, or a look_window text request still waiting for its
-        text; True when it was open."""
+        """Whether an image or look_window text request was still open."""
         with self._lock:
             if self.open.pop(request_id, None) is not None:
                 self.budget.release(request_id)
@@ -697,31 +651,25 @@ class CaptureManager:
             return True
 
     def withdraw(self, reason):
-        """Every image, OCR and look_window text request still waiting for the shell is cancelled with reason."""
         with self._lock:
-            for request_id in list(self.open):
-                self.cancel(request_id, reason)
             for request_id, record in self.observations.items():
-                if record["mode"] == "ocr":
+                if record["mode"] == "ocr" and record["status"] == "pending":
                     state = self.windows.get(record["window_id"])
-                    if record["status"] == "pending" and state is not None and state.get("ocr_request") == request_id:
+                    if state is not None and state.get("ocr_request") == request_id:
                         state["ocr_decision"] = None
                     self._settle(request_id, "cancelled", reason)
-                elif record.get("_look_window"):
-                    self._settle(request_id, "cancelled", reason)
+                else:
+                    self.cancel(request_id, reason)
 
     def clear(self):
-        """DELETE /attention: a policy change; requests in flight are cancelled, views and texts dropped."""
         with self._lock:
             self._bump()
             for record in self.observations.values():
                 record.pop("_meta", None)
-            self.latest.clear()
             self._pages.clear()
 
     def forget_since(self, cutoff):
-        """DELETE /observation: requests made or answered, and the view and window texts received, at or after cutoff
-        are dropped. Returns the number of requests dropped."""
+        """Returns the number of requests dropped."""
         with self._lock:
             self.log.forget_since(cutoff)
             self.judge.forget_since(cutoff)
@@ -739,9 +687,7 @@ class CaptureManager:
                                if max(record["requested_at"], record["observed_at"] or 0) >= cutoff])
 
     def forget_hidden(self, hides, field=None, delete_existing=True):
-        """POST /blacklist: the requests whose metadata hides(meta) matches are dropped, with the log rows of those and
-        of the windows it hides now; the reloaded blacklist drops every view and window text. Returns the number of
-        requests dropped."""
+        """Returns the number of requests dropped."""
         with self._lock:
             self._sync_policy()
             hidden = {w for w, state in self.windows.items() if hides(state["meta"])}
@@ -767,47 +713,15 @@ class CaptureManager:
             del self.observations[request_id]
             if self.open.pop(request_id, None) is not None:
                 self.budget.release(request_id)
-        self.latest = {w: r for w, r in self.latest.items() if r not in request_ids}
         return len(request_ids)
 
-    @staticmethod
-    def _rules_snapshot(rules):
-        return {
-            "mode": rules["mode"],
-            "bundles": set(rules["bundles"]),
-            "names": set(rules["names"]),
-            "domains": set(rules["domains"]),
-            "titles": {p.pattern for p in rules["titles"]},
-            "allow_bundles": set(rules["allow_bundles"]),
-            "allow_names": set(rules["allow_names"]),
-            "allow_domains": set(rules["allow_domains"]),
-        }
-
-    @staticmethod
-    def _blacklist_broadened(old, new):
-        deny_subset = (new["bundles"] <= old["bundles"]
-                       and new["names"] <= old["names"]
-                       and new["domains"] <= old["domains"]
-                       and new["titles"] <= old["titles"])
-        if not deny_subset:
-            return False
-        if new["mode"] == "deny":
-            return True
-        return old["mode"] == "allow" and (
-            old["allow_bundles"] <= new["allow_bundles"]
-            and old["allow_names"] <= new["allow_names"]
-            and old["allow_domains"] <= new["allow_domains"]
-        )
-
     def _sync_policy(self):
-        rules = self.blacklist._load()
+        rules = self.blacklist.rules()
         scope = self.consent() if self.consent is not None else None
         bump = False
-        if rules is not self._loaded:
-            snap = self._rules_snapshot(rules)
-            if not self._blacklist_broadened(self._rules, snap):
-                bump = True
-            self._loaded, self._rules = rules, snap
+        if rules is not self._rules:
+            bump = not _widened(self._rules, rules)
+            self._rules = rules
         if scope != self._consent_scope:
             prev = self._consent_scope
             self._consent_scope = scope
@@ -856,16 +770,16 @@ class CaptureManager:
             return None
         return "blacklisted" if self.blacklist.hides(state["meta"]) else state["block"]
 
-    def _image_request(self, window_id, reason, look=False, named=None):
+    def _image_request(self, window_id, reason, named=None):
         if not self._allowed(_image_consent(reason)):
             return "vision_off", None
         for failed in tuple(self._failed_releases):
             self._release_failed_image(failed)
-        denied = self.budget.check(look=look)
+        denied = self.budget.check(look=reason in LOOKS)
         if denied:
             self._log("deny", window_id, denied)
             return denied, None
-        request_id = self._request(window_id, "image", reason, look=look, named=named)
+        request_id = self._request(window_id, "image", reason, named)
         self._log("request", window_id, reason, request_id)
         return None, request_id
 
@@ -873,25 +787,21 @@ class CaptureManager:
         self.budget.release(request_id)
         self._failed_releases.discard(request_id)
 
-    def _request(self, window_id, mode, reason, *, look=False, named=None):
+    def _request(self, window_id, mode, reason, named=None):
         request_id, now = secrets.token_hex(6), self.clock()
-        meta = self.windows.get(window_id, {}).get("meta", {})
-        focus = self.focus()
-        if not meta and focus is not None and focus.get("window_id") == window_id:
-            meta = focus
-        meta = meta or named or {}
+        state, focus = self.windows.get(window_id, {}), self.focus()
+        meta = state.get("meta") or (focus if focus and focus.get("window_id") == window_id else named) or {}
         record = {
             "request_id": request_id, "mode": mode, "purpose": "current", "window_id": window_id,
-            "app": meta.get("app"), "requested_at": now, "observed_at": None, "expires_at": now + (OCR_TTL if mode == "ocr" else IMAGE_TTL),
+            "app": meta.get("app"), "requested_at": now, "observed_at": None,
+            "expires_at": now + (OCR_TTL if mode == "ocr" else IMAGE_TTL),
             "policy_epoch": self.policy_epoch, "status": "pending", "reason": None, "text": None,
             "_meta": {k: meta.get(k) for k in ("app", "bundle_id", "title", "url_host")},
-            "_reason": reason, "_period": self.windows.get(window_id, {}).get("period"),
-            "_ax_hash": self.windows.get(window_id, {}).get("ax_hash")}
+            "_reason": reason, "_period": state.get("period"), "_ax_hash": state.get("ax_hash")}
         oldest = next(iter(self.observations)) if len(self.observations) >= RESULTS_MAX else None
         if mode == "image":
-            self.budget.reserve(request_id, look, release_id=oldest if oldest in self.open else None)
-            self.open[request_id] = (window_id, reason, record["expires_at"])
-            self.latest[window_id] = request_id
+            self.budget.reserve(request_id, reason in LOOKS, release_id=oldest if oldest in self.open else None)
+            self.open[request_id] = reason
         elif oldest in self.open:
             self.budget.release(oldest)
         if oldest is not None:
@@ -927,12 +837,14 @@ class CaptureManager:
             self._settle(request_id, "ready", text=text)
             # A late description of a window that lost the focus must not replace the focus window's view.
             focus = self.focus()
-            if self.latest.get(window_id) == request_id and focus is not None and focus.get("window_id") == window_id:
+            newest = next(i for i, r in reversed(self.observations.items())
+                          if r["mode"] == "image" and r["window_id"] == window_id)
+            if newest == request_id and focus is not None and focus.get("window_id") == window_id:
                 self._view = {"window_id": window_id, "request_id": request_id, "text": text, "ts": self.clock(),
                               "policy_epoch": self.policy_epoch}
 
     def _settle(self, request_id, status, reason=None, text=None):
-        """Moves a pending record to its one terminal status; settling it again is a no-op."""
+        """Settling a settled record again is a no-op."""
         record = self.observations.get(request_id)
         if record is None or record["status"] != "pending":
             return
@@ -946,22 +858,19 @@ class CaptureManager:
 
     def _expire(self):
         now = self.clock()
-        for request_id, (_, _, deadline) in list(self.open.items()):
-            if deadline < now:
-                del self.open[request_id]
-                self.budget.release(request_id)
-                self._settle(request_id, "expired")
         for request_id, record in self.observations.items():
-            if record["mode"] != "image" and record["expires_at"] < now:
+            if record["expires_at"] < now and (record["mode"] != "image" or request_id in self.open):
+                if self.open.pop(request_id, None) is not None:
+                    self.budget.release(request_id)
                 self._settle(request_id, "expired")
 
     def truncate_log(self):
-        """The log file emptied; False without one."""
+        """False without a file."""
         with self._lock:
             return self.log.truncate()
 
     def _log(self, event, window_id, reason, request_id=None):
-        # Reasons and ids only: never window text or image bytes.
+        # ids and reasons only: never window text or image bytes
         record = {"ts": self.clock(), "event": event, "window_id": window_id, "reason": reason,
                   "request_id": request_id}
         with self._lock:

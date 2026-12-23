@@ -59,7 +59,6 @@
   },
   "expect": {
     "activity": "build_failed",
-    "status": "ok",
     "related_session_ids": [
       "claude:s-kestrel"
     ],
