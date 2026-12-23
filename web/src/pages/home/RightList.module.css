@@ -14,6 +14,13 @@
   word-break: auto-phrase;
 }
 
+/* A Japanese name is one phrase that breaks only at its overflow, one kana over: break between characters, lines evened. */
+.list:lang(ja) [data-g='label'] {
+  word-break: normal;
+  line-break: strict;
+  text-wrap: pretty;
+}
+
 /* Keep pointer hit-testing on the raised key face even for interior keys that skip redundant clip masks. */
 .list [data-stub='WatchKey'] > button {
   pointer-events: none;
