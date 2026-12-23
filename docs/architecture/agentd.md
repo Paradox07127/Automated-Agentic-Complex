@@ -97,7 +97,7 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会打开�
 - `character-agent/runs.sqlite`：每次模型运行一条 `character_runs`：状态、起止时间、用途、AI 引擎、模型和用量；整理记忆的运行和对话里记下的事实另带读到的原文（`detail`），留 48 小时，它引用的内容一删就清掉。
 - `attention.sqlite` 和 `timeline.sqlite`：应用使用时间和操作时间线，用到它们的功能打开后才有。
 
-几把锁一起拿时的顺序：`runs.sqlite`、`agentd.sqlite`、`activity.sqlite`。
+几把锁一起拿时的顺序：`runs.sqlite`、`agentd.sqlite`、`activity.sqlite`，最后是用户的授权（`observation/privacy.py`）。
 
 ## 用量与计价
 

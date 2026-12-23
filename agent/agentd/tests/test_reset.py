@@ -29,6 +29,7 @@ from personal.rituals import Rituals
 from character.proactive import Proactive  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.inbox import Inbox  # noqa: E402
+from daemon.split_store import move_out  # noqa: E402
 from sessions.own import OwnSession, SessionManager  # noqa: E402
 from support import enable_plugins
 from infra import paths  # noqa: E402
@@ -43,6 +44,7 @@ from mocap.settings import MocapSettings  # noqa: E402
 from motion.performer import TRIED_DIR, Performer  # noqa: E402
 from motion.settings import MotionSettings  # noqa: E402
 import test_motion_performer as motion_base  # noqa: E402
+import test_user_store_migrations as migrations  # noqa: E402
 from test_motion_library import seed  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
@@ -468,6 +470,16 @@ class ResetLocalDataTest(unittest.TestCase):
         code, line = reset_local_data(self.state)
         self.assertEqual((code, line["removed_corrupt"]), (0, ["agentd.sqlite"]))
         open_store(self.state / "agentd.sqlite").close()  # agentd starts over on an empty store
+
+    def test_a_user_store_whose_move_to_this_version_never_ended_is_cleared(self):
+        migrations.version_2(self.state, moved=20)
+        code, line = reset_local_data(self.state)
+        self.assertEqual((code, line.get("error")), (0, None), line)
+        self.assertFalse(any(line["rows"].values()), line["rows"])
+        for path in self.state.rglob("*.sqlite*"):
+            for word in (migrations.MARKER, "叫我小林", "修复导出分页"):
+                self.assertNotIn(word.encode(), path.read_bytes(), path.name)
+        open_store(self.state / "agentd.sqlite", move_out).close()
 
 
 if __name__ == "__main__":

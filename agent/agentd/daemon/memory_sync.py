@@ -90,6 +90,7 @@ class MemorySyncMixin:
                     self.trace.forget([*line_ids, *speaking])
                 except sqlite3.Error:
                     LOG.exception("trace_forget_failed")
+        checkpoint(self.memory)
 
     def _context_changed(self, kind, *, reason="context_changed", since=None):
         if self.character_agent is not None:

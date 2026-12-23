@@ -171,6 +171,12 @@ class ChangedSourceTest(MemoryServerCase):
             self.assertEqual((row["state"], row["user_text"], row["reply"], row["raw_reply"]), ("cancelled", "", "", None))
         self.assertEqual([self.in_window(text) for text in self.SAID], [False, False])
 
+    def test_the_turns_a_fact_forgotten_in_chat_takes_back_leave_no_words_on_the_disk(self):
+        fact_id, _ = self.said()
+        self.memory.delete(fact_id)  # as her memory tool does; no request follows that empties the log
+        self.server._memories_changed([fact_id])
+        self.assertEqual([path.name for path in Path(self.data.name).rglob("*.sqlite*") if "你养了一只橘猫".encode() in path.read_bytes()], [])
+
     def test_with_chat_off_a_deleted_fact_and_the_cleared_history_still_take_the_stored_turns(self):
         fact_id, lines = self.said()
         self.server.history = History(self.memory.db, character_id=None)  # as agentd starts with chat off

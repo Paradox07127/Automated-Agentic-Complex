@@ -378,7 +378,7 @@ class ObservationService:
         text,meta=source_sanitize(text),source_sanitize(meta)
         sha = hashlib.sha256(text.encode()+b'\0'+(image or b'')).hexdigest()
         revision = digest([sha,stable(meta)] if origin in ('input_event','selection') else [sha,origin,{k:meta[k] for k in IDENTITY if k in meta}])
-        with self.server.consent.lock:  # before the frame, so no stored frame is wider than the stored scope
+        with self.memory.db.lock, self.server.consent.lock:  # before the frame, so no stored frame is wider than the stored scope
             signature=scope_signature(self.server.consent.snapshot()[0],self.server.consent.level)
             if self.memory.setting('observation_permission_signature')!=signature: self.memory.set_setting('observation_permission_signature',signature)
         with self.lock:

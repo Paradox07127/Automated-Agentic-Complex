@@ -23,11 +23,16 @@ def move_out(db, path):
         _reports(db)
     if "memory_agent_runs" in tables:
         _runs(db, paths.runs_db(path.parent))
-    db.execute("PRAGMA secure_delete=OFF")  # the VACUUM after this leaves no page of the dropped tables
+    drop_moved(db)
+    db.execute("DELETE FROM memory_settings WHERE key='observation_gone_rowid'")
+
+
+def drop_moved(db):
+    """The caller's VACUUM then leaves no page of them."""
+    db.execute("PRAGMA secure_delete=OFF")
     for table in DROPPED:
         db.execute(f"DROP TABLE IF EXISTS {table}")
     db.execute("PRAGMA secure_delete=ON")
-    db.execute("DELETE FROM memory_settings WHERE key='observation_gone_rowid'")
 
 
 def _summaries(db, path):

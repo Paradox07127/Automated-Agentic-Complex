@@ -63,6 +63,21 @@ class ObservationTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.o.run_once()
         self.assertEqual(self.server.activity_db.execute('SELECT count(*) FROM observation_analyses').fetchone()[0],0)
 
+    def test_nothing_waits_for_the_user_store_while_it_holds_the_consent(self):
+        """A chat turn reads the consent with the store's lock held: the other way round, both would wait for ever."""
+        self.ready();consent,memory=self.server.consent,self.server.memory
+        store,wrong=memory.lock,[]
+        class Watched:
+            def __enter__(self):
+                if consent.lock._is_owned() and not store._is_owned():wrong.append(way)
+                return store.__enter__()
+            def __exit__(self,*args):return store.__exit__(*args)
+        self.enterContext(patch.object(memory,'lock',Watched()));self.enterContext(patch.object(memory.db,'lock',Watched()))
+        way='a frame';self.assertIsNotNone(self.source())
+        way='the switches owed since the start';consent.startup_owed=True;self.server.sync_privacy()
+        self.assertFalse(consent.startup_owed)
+        self.assertEqual(wrong,[])
+
     def test_fabrication_bad_states_and_revocation_cannot_commit(self):
         self.ready();ident=self.source();value=self.finding(ident)
         bad=copy.deepcopy(value);bad['task_updates'][0]['state']='deployed'

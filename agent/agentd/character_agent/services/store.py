@@ -92,6 +92,7 @@ class RunStore:
                     self.db.execute(f"DELETE FROM {table} WHERE run_id IN ({ended})", (*TERMINAL, cutoff))
                 self._redacted_runs.difference_update(expired)
             self.db.commit()
+            self.db.truncate_wal()
 
     def _expire_items(self):
         try:
@@ -132,6 +133,7 @@ class RunStore:
                 self.db.execute("UPDATE character_run_items SET text='',summary=NULL,steps=NULL WHERE run_id=?", (run_id,))
                 self.db.execute('DELETE FROM character_checkpoints WHERE run_id=?', (run_id,))
             self.db.commit()
+            self.db.truncate_wal()
 
     def items(self, run_id):
         with self.lock:
@@ -249,6 +251,7 @@ class RunStore:
         with self.lock:
             self.db.execute("UPDATE character_runs SET detail=NULL,redacted_reason=? WHERE detail IS NOT NULL", (reason,))
             self.db.commit()
+            self.db.truncate_wal()
 
     def detail(self, run_id):
         """get(), with "detail" and, once it is gone, "redacted_reason"."""
@@ -286,6 +289,7 @@ class RunStore:
                             self.db.execute(f'DELETE FROM {table} WHERE run_id=?', (ident,))
             finally:
                 self.db.execute(f"PRAGMA synchronous={synchronous}")
+            self.db.truncate_wal()
             self._role_projection = None
             self._redacted_runs.difference_update(run_ids)
 
@@ -313,7 +317,7 @@ class RunStore:
             for table in RUN_TABLES: self.db.execute(f"DELETE FROM {table}")
             self.db.commit()
             self._redacted_runs.clear()
-            self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            self.db.truncate_wal()
 
     def close(self):
         with self.lock:

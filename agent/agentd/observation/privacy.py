@@ -153,7 +153,7 @@ def forget_rescoped(memory, activity, scope):
 class ConsentPolicy:
     def __init__(self, path, capabilities):
         self.path, self.capabilities = path, capabilities
-        self.lock = threading.RLock()
+        self.lock = threading.RLock()  # taken last: a chat turn takes it while it holds the user store's
         self.applying = threading.RLock()  # sync_privacy holds it from pending() to applied()
         self.permissions = None
         self.level = None

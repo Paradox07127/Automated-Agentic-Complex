@@ -71,6 +71,7 @@ def reset_local_data(state_dir):
     """Call with no agentd running."""
     state_dir = Path(state_dir)
     from character_agent.services.store import RunStore
+    from daemon.split_store import drop_moved
     user_store, activity, runs = paths.agentd_db(state_dir), paths.activity_db(state_dir), paths.runs_db(state_dir)
     stores = (user_store, activity, runs, paths.character_files(state_dir) / paths.WORKSPACE_DB,
               paths.attention_db(state_dir), paths.timeline_db(state_dir))
@@ -79,6 +80,8 @@ def reset_local_data(state_dir):
         with closing(sqlite3.connect(user_store)) as db:
             if db.execute("PRAGMA user_version").fetchone()[0] > USER_VERSION:
                 corrupt.append(user_store)
+            else:
+                drop_moved(db)  # still there when no start has finished moving them out
     with ExitStack() as opened:
         try:
             lifecycle = DataLifecycle([opened.enter_context(closing(sqlite3.connect(path)))

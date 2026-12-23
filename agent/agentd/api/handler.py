@@ -40,7 +40,6 @@ from infra.numbers import finite_number
 from infra.request_schemas_generated import REQUEST_SCHEMAS
 from infra.schema import first_problem
 from infra.secrets import ModelError
-from infra.store import checkpoint
 from tools import install_hooks
 from api.views import _fact_text, _query_date
 from daemon.error_record import SLUG
@@ -548,7 +547,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             self.server.forget_user_state()
             self.server.episodes.clear()
             self.server._forget_derived(None)
-            checkpoint(self.server.episodes)
             controller = self.server.character_agent
             if getattr(controller, "observations", None) is not None:
                 controller.observations.clear()
@@ -562,7 +560,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             with self.server._write_lock:  # what was written before the +1 is cleared, what comes after it is not stored
                 self.server.trace_generation += 1
                 trace_deleted = trace.clear() if trace is not None else 0
-            self._deleted({"deleted": deleted, "trace_deleted": trace_deleted}, attention, timeline, trace)
+            self._deleted({"deleted": deleted, "trace_deleted": trace_deleted}, attention, timeline, trace, self.server.episodes)
 
     def _idempotent(self, run, body):
         key = self.headers.get("Idempotency-Key")

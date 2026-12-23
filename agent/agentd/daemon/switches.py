@@ -127,7 +127,7 @@ class SwitchesMixin:
             if self.consent.startup_owed:
                 with self.consent.lock:
                     now, known = self.consent.snapshot()[0], self.consent.known()
-                    narrowed = self.narrowed_since_stored() if known else None
+                narrowed = self.narrowed_since_stored() if known else None
                 if narrowed is not None:
                     self.consent.startup_owed = False
                     self.forget_switched_off(now, wait=False)

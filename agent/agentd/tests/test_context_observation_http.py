@@ -113,6 +113,10 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
                 'episodes':rows('SELECT title FROM episodes ORDER BY id'),'index':rows('SELECT body FROM episodes_fts ORDER BY rowid'),
                 'reports':rows('SELECT headline FROM day_summaries ORDER BY id')}
 
+    def on_disk(self, *words):
+        """The words a store's file or its -wal still holds."""
+        return [(word,path.name) for path in self.root.rglob('*.sqlite*') for word in words if word.encode() in path.read_bytes()]
+
     OLD_OBSERVED={'frames':['f-old'],'analyses':['a-old'],'episodes':['EPISODE old'],'index':['episode old'],
                   'reports':['REPORT old']}
     NOTHING_OBSERVED={'frames':[],'analyses':[],'episodes':[],'index':[],'reports':[]}
@@ -148,8 +152,11 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
                 if case=='no controller':self.server.character_agent=None
                 self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
                 self.assertEqual(self.left(),self.OLD_OBSERVED)
+                self.assertEqual(self.on_disk('EPISODE recent','REPORT recent'),[])
+                self.report('screen','tl-1')
                 self.assertEqual(self.request('DELETE','/attention')[0],200)
                 self.assertEqual(self.left(),self.NOTHING_OBSERVED)
+                self.assertEqual(self.on_disk('EPISODE old','REPORT old','REPORT screen'),[])
 
     def test_with_the_daily_brief_off_deleting_the_last_minutes_takes_the_reports_that_read_their_summaries(self):
         from observation.timeline import SEGMENT_S

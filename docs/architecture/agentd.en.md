@@ -97,7 +97,7 @@ agentd keeps these stores under `--state-dir`. It opens the first three whicheve
 - `character-agent/runs.sqlite`: one `character_runs` row per model run: state, times, purpose, AI Engine, model and usage. A run that sorts memories, and the facts a chat turn noted, also keep the text they were read from (`detail`) for 48 hours, or until something it quotes is deleted.
 - `attention.sqlite` and `timeline.sqlite`: app use and the action timeline, there once a feature that uses them was on.
 
-Locks taken together are taken in the order `runs.sqlite`, `agentd.sqlite`, `activity.sqlite`.
+Locks taken together are taken in the order `runs.sqlite`, `agentd.sqlite`, `activity.sqlite`, then the consent (`observation/privacy.py`).
 
 ## Usage and pricing
 

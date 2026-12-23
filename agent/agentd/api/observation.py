@@ -92,7 +92,7 @@ class ObservationMixin:
             body = {"events": events, "context": context, "observations": observations,
                     "facts": len(set(facts) | set(derived))}
             self._deleted({**body, "episodes": len(ids)},
-                          attention, timeline, server.trace)
+                          attention, timeline, server.trace, server.episodes)
 
     def _observed_stores(self, dormant):
         server = self.server
