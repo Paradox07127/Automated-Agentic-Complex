@@ -489,7 +489,7 @@ const supervisor = new AgentdSupervisor({
     agentdState = state;
     runtimeChanged();
     // After the state: a page that waits for the end reads there how it ended.
-    if (state.kind === 'running' || state.kind === 'failed') agentdRestart.over();
+    agentdRestart.over(state.kind);
     // Before agentd first runs there is no ui-runtime.json; connecting earlier only grows the reconnect backoff.
     if (state.kind === 'running') {
       setAppMenu();

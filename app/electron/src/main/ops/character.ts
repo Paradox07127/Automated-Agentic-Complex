@@ -170,7 +170,7 @@ function missingComponent(ctx: OpsContext): string | null {
 
 function needComponents(ctx: OpsContext): void {
   const missing = missingComponent(ctx);
-  if (missing !== null) throw fail('internal', missing);
+  if (missing !== null) throw fail('failed', missing);
 }
 
 /** `body` with the automatic dance sync out of its way; the caller holds the switch. */
@@ -182,7 +182,7 @@ async function editing<T>(ctx: OpsContext, expected: string | null,
   body: (library: string, character: string, link: AvatarHost) => Promise<T>): Promise<T> {
   const catalog = ctx.library?.catalog, link = ctx.avatar, sw = ctx.switcher;
   if (!catalog) throw fail('failed', NO_LIBRARY());
-  if (!link || !sw) throw fail('internal', i18n.t('appMain:shared.noLink'));
+  if (!link || !sw) throw fail('failed', i18n.t('appMain:shared.noLink'));
   return holdingMotions(link, sw, async (character) => {
     if (expected !== null && character !== expected) throw fail('character_changed', CHANGED());
     return withoutSync(ctx, () => body(dirname(catalog), character, link));
@@ -269,10 +269,10 @@ async function agentdCharacter(ctx: OpsContext): Promise<string | null | undefin
   return reply?.status === 200 ? reply.body?.character as string | null : undefined;
 }
 
-/** The current character `expected`; `code` when there is none. */
-async function expectCurrent(ctx: OpsContext, expected: string, code: 'internal' | 'failed'): Promise<string> {
+/** The current character `expected`. */
+async function expectCurrent(ctx: OpsContext, expected: string): Promise<string> {
   const character = await currentCharacter(ctx);
-  if (character === null) throw new BridgeFailure(code, NOT_LINKED());
+  if (character === null) throw new BridgeFailure('failed', NOT_LINKED());
   if (character !== expected) throw new BridgeFailure('character_changed', CHANGED());
   return character;
 }
@@ -488,7 +488,7 @@ function scratchCleaned(ctx: OpsContext, supportDir: string): Promise<void> {
 /** `body` with a directory of its own for the tools' files, deleted after it; its name is one `model_tool.py clean` deletes. */
 async function inScratch<T>(ctx: OpsContext, body: (scratch: string) => Promise<T>): Promise<T> {
   const { supportDir } = ctx.config;
-  if (supportDir === null) throw fail('internal', i18n.t('appMain:shared.noSupportDir'));
+  if (supportDir === null) throw fail('failed', i18n.t('appMain:shared.noSupportDir'));
   await scratchCleaned(ctx, supportDir);
   mkdirSync(modelScratch(supportDir), { recursive: true, mode: 0o700 });
   const scratch = mkdtempSync(join(modelScratch(supportDir), 'character-import-'));
@@ -646,7 +646,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const library = libraryDir(ctx);
       if (!hold) throw fail('busy', BUSY());
       // Read while held, so no switch can start between the read and the tool.
-      const character = await expectCurrent(ctx, expected, 'internal');
+      const character = await expectCurrent(ctx, expected);
       return withoutSync(ctx, async () => {
         const result = await body(forHer(library, character));
         if (ctx.avatar) await reloadAvatar(ctx, ctx.avatar);
@@ -1219,7 +1219,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const expected = motionID(of);
       if (expected === null) throw new BridgeFailure('bad_args', 'character.listImportedMotions');
       return replying(async () => {
-        const library = libraryDir(ctx), character = await expectCurrent(ctx, expected, 'internal');
+        const library = libraryDir(ctx), character = await expectCurrent(ctx, expected);
         return { ok: true, motions: importedMotions(await run(ctx, 'motion_tool', ['list', ...forHer(library, character)])) };
       });
     },
@@ -1249,14 +1249,14 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     'character.getPlaylist': async ([of]) => {
       const expected = motionID(of);
       if (expected === null) throw new BridgeFailure('invalid_args', 'character id');
-      await expectCurrent(ctx, expected, 'failed');
+      await expectCurrent(ctx, expected);
       return decodePlaylist(configStore.readStrict(ctx.config.path).motion_playlist);
     },
     'character.setPlaylist': async ([of, value]) => {
       const expected = motionID(of);
       if (expected === null) throw new BridgeFailure('invalid_args', 'character id');
       const list = playlistArg(value);
-      await expectCurrent(ctx, expected, 'failed');
+      await expectCurrent(ctx, expected);
       configStore.update(ctx.config.path, (config) => ({ ...config, motion_playlist: list }));
       return { ok: true };
     },
@@ -1462,7 +1462,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker): 
       return replying(async () => {
         needDance(ctx);
         const library = libraryDir(ctx), character = await currentCharacter(ctx);
-        if (character === null) throw fail('internal', i18n.t('appMain:shared.noLink'));
+        if (character === null) throw fail('failed', i18n.t('appMain:shared.noLink'));
         return { ok: true, detail: mmdDetail(await run(ctx, 'motion_tool', ['mmd-detail', ...forHer(library, character), `--action=${id}`])) };
       });
     },

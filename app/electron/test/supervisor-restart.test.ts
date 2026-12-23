@@ -279,9 +279,11 @@ test('switches turned one after another restart the backend once, 0.3 s after th
     t.mock.timers.tick(250);
   }
   // The start before this one is over.
-  over();
+  over('running');
   assert.deepEqual([runs, shown], [[], ['plugins.voice', 'kernel']]);
   t.mock.timers.tick(50);
-  over();
+  over('starting');
+  assert.deepEqual([runs, shown], [[false], ['plugins.voice', 'kernel']]);
+  over('portInUse');
   assert.deepEqual([runs, shown], [[false], []]);
 });

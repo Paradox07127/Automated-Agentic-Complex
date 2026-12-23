@@ -615,6 +615,12 @@ over('character.import tells what each dropped file holds and sends each to its 
   assert.equal((await f.import({ step: 'start', task: 'other', index: 0, as: 'motion', character: 'si' })).reason, 'scan_gone');
 });
 
+over('an import that needs a missing component fails with the sentence that names it', async (f) => {
+  writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ missing_components: { 'runtime.python': 'componentMissing' } }));
+  const { reason, detail } = await f.call('mmd.scan', { folder: false }) as { reason: string; detail: string };
+  assert.deepEqual([reason, detail.includes('runtime.python')], ['failed', true]);
+});
+
 over('cancelling a model\'s conversion ends every process and deletes every file; she can be switched meanwhile', async (f) => {
   let grandchild = 0;
   try {
