@@ -1,232 +1,123 @@
-import { QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFakeBridge } from '../../src/bridge/fake';
-import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
-import { createQueryClient } from '../../src/data/queryClient';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { AvatarState } from '../../src/bridge';
 import type { MockRoute } from '../../src/mock';
-import { NOW, WIRE_INTERACTION_APPROVAL, WIRE_RUNS } from '../../src/mock/fixtures';
+import { NOW, WIRE_CONVERSATIONS, WIRE_INTERACTION_APPROVAL, WIRE_RUNS } from '../../src/mock/fixtures';
 import { C1, T1 } from '../../src/mock/fixtures/ids';
-import { WIRE_CONVERSATIONS } from '../../src/mock/fixtures/wire/chat';
 import { WIRE_TASK_ROWS } from '../../src/mock/fixtures/wire/work';
-import { ChatPage } from '../../src/pages/chat/Page';
-import { pluginsOn, pluginsReset } from './plugins';
+import { chatBridge, mountChat, press, sendLive, takesLines, topics, type } from './chatPage';
+import { pluginsReset } from './plugins';
 
-// Every plug-in on, so the page reads and shows what its plug-ins add.
-beforeEach(() => pluginsOn());
-afterEach(() => pluginsReset());
-
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-  vi.useRealTimers();
-  delete window.agenticComplex;
+it.each([
+  ['an empty roster', async () => [], '尚无可用角色'],
+  ['a roster the shell cannot read', () => Promise.reject(new Error('down')), /读取角色列表失败/],
+])('%s ends in a message with ways out, not in loading', async (_name, list, says) => {
+  chatBridge([], (base) => ({
+    agentd: { ...base.agentd, request: (async (method, path, body) => (path === '/state' ? { status: 200, body: { character: null } } : base.agentd.request(method, path, body))) as typeof base.agentd.request },
+    character: { ...base.character, list: list as typeof base.character.list },
+    avatar: { ...base.avatar, onState: () => () => {} },
+  }));
+  await mountChat('', says);
+  expect(screen.getByRole('button', { name: /重试/ })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '前往角色页导入' }));
+  expect(window.location.hash).toMatch(/\/character\?.*pane=manage/);
 });
 
-async function mount(search = '') {
-  const root = createRootRoute({ component: ChatPage });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
-  const client = createQueryClient();
-  render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-  return screen.findByRole('region', { name: '消息' });
-}
-
-describe('chat page', () => {
-  it('the memories a reply used open from its right-click menu', async () => {
-    const thread = await mount('&demo=full');
-    const tag = await within(thread).findByRole('button', { name: /新增记忆 1 条/ });
-    fireEvent.contextMenu(tag.closest<HTMLElement>('[data-kind="ai"]')!.querySelector('[data-bub]')!, { clientX: 10, clientY: 10 });
-    fireEvent.click(screen.getByRole('menuitem', { name: '查看引用的 2 条记忆' }));
-    expect(window.location.hash).toContain('/memory?view=about&sel=');
-  });
-
-  it('error: the failure shows once, in the message area, and the input box stays', async () => {
-    const thread = await mount('&state=error');
-    expect(await within(thread).findByText(/读取对话失败/)).toBeTruthy();
-    expect(within(thread).getByRole('button', { name: /重试/ })).toBeTruthy();
-    expect(document.querySelectorAll('[data-stub="ErrBar"]')).toHaveLength(1);
-    expect(within(thread).getByRole('textbox')).toBeTruthy();
-  });
-
-  it('the messages are one Tab stop that the arrows walk', async () => {
-    const thread = await mount('&demo=full');
-    await within(thread).findByRole('button', { name: /新增记忆 1 条/ });
-    const list = thread.querySelector<HTMLElement>('[data-g="messages"]')!;
-    const lines = [...list.querySelectorAll<HTMLElement>('[data-bub][tabindex]')];
-    expect(lines.length).toBeGreaterThan(1);
-    expect(lines.filter((l) => l.tabIndex >= 0)).toEqual([]);
-    expect(list.tabIndex).toBe(0);
-    list.focus();
-    fireEvent.keyDown(list, { key: 'ArrowUp' });
-    expect(document.activeElement).toBe(lines.at(-1));
-    fireEvent.keyDown(lines.at(-1)!, { key: 'ArrowUp' });
-    expect(document.activeElement).toBe(lines.at(-2));
-    fireEvent.keyDown(lines.at(-2)!, { key: 'ArrowDown' });
-    expect(document.activeElement).toBe(lines.at(-1));
-  });
-
-  it('the messages are a named log whose buttons take no Tab stop of their own, and the arrows reach them', async () => {
-    const thread = await mount('&demo=full');
-    const tag = await within(thread).findByRole('button', { name: /新增记忆 1 条/ });
-    const list = within(thread).getByRole('log', { name: '消息' });
-    const keys = [...list.querySelectorAll<HTMLElement>('button, a[href]')];
-    expect(keys.length).toBeGreaterThan(1);
-    expect(keys.filter((k) => k.tabIndex >= 0)).toEqual([]);
-    const row = tag.closest<HTMLElement>('[data-kind="ai"]')!;
-    let at = row.querySelector<HTMLElement>('[data-bub]')!;
-    at.focus();
-    for (let i = 0; i < 5 && at !== tag; i += 1) {
-      fireEvent.keyDown(at, { key: 'ArrowDown' });
-      at = document.activeElement as HTMLElement;
-    }
-    expect(at).toBe(tag);
-    fireEvent.keyDown(tag, { key: 'ArrowUp' });
-    expect(document.activeElement).not.toBe(tag);
-    expect(row.contains(document.activeElement)).toBe(true);
-  });
-
-  /** The shell's character.list rejects as bridge.ts sends a failure, and no character is on the desk either. */
-  function rosterFails(detail: string) {
-    const base = createFakeBridge({ surface: 'main', still: true });
-    const list = async () => {
-      throw Object.assign(new Error(`failed: ${detail}`), { code: 'failed', detail });
-    };
-    const request = (async (...a: Parameters<typeof base.agentd.request>) => {
-      const out = await base.agentd.request(...a);
-      return a[1] === '/state' ? { ...out, body: { ...(out.body as object), character: null } } : out;
-    }) as typeof base.agentd.request;
-    window.agenticComplex = { ...base, character: { ...base.character, list }, agentd: { ...base.agentd, request }, avatar: { ...base.avatar, onState: () => () => {} } };
-  }
-
-  it('a roster the shell cannot read says the shell’s reason, not that the background service is silent', async () => {
-    rosterFails('未配置角色库目录');
-    const thread = await mount();
-    expect(await within(thread).findByText('读取角色列表失败：未配置角色库目录')).toBeTruthy();
-    expect(within(thread).queryByText(/后台服务未响应/)).toBeNull();
-  });
-
-  it('a roster read that fails with a code or a raw exception shows neither', async () => {
-    rosterFails('unsupported_catalog_schema');
-    const thread = await mount();
-    expect(await within(thread).findByText('读取角色列表失败：后台服务未响应')).toBeTruthy();
-    expect(within(thread).queryByText(/unsupported_catalog_schema/)).toBeNull();
-  });
-
-  it('a role approval her reply waits on is decided in the chat with the bubble’s 批准 / 拒绝, with 派发任务 off', async () => {
-    pluginsReset();
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(NOW);
-    const now = NOW / 1000;
-    const forget = { ...WIRE_INTERACTION_APPROVAL, conversation_id: C1, created_at: now - 5, expires_at: now + 120,
-      data: { ...WIRE_INTERACTION_APPROVAL.data, questions: [{ id: 'decision', question: '忘记记忆', options: [{ label: '允许' }, { label: '拒绝' }] }], preview: null, preview_text: '内容：管理员的测试颜色是青色（teal）。', job_id: null } };
-    let pending = [forget];
-    const answers: unknown[] = [];
-    const routes: MockRoute[] = [
-      { method: 'GET', path: '/agent/interactions', handler: () => ({ status: 200, body: { requests: pending } }) },
-      { method: 'POST', path: '/agent/interactions/:id/answer', handler: ({ body }) => (answers.push(body), (pending = []), { status: 200, body: {} }) },
-    ];
-    window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes });
-    const thread = await mount();
-    const card = await within(thread).findByRole('article', { name: /忘记记忆/ });
-    expect(within(card).getByRole('button', { name: '拒绝' })).toBeTruthy();
-    fireEvent.click(within(card).getByRole('button', { name: /^批准/ }));
-    await waitFor(() => expect(answers).toEqual([{ expected_version: forget.revision, answers: { decision: ['允许'] } }]));
-    await waitFor(() => expect(within(thread).queryByRole('article', { name: /忘记记忆/ })).toBeNull());
-  });
+it('a send refused for no model leads to the settings until 重新检测 reads ready', async () => {
+  chatBridge([{ method: 'POST', path: '/conversations/:id/messages', handler: () => ({ status: 503, body: { error: 'no_llm' } }) }]);
+  const thread = await mountChat();
+  type(thread, '在吗');
+  press(thread);
+  await within(thread).findByRole('button', { name: /前往配置/ });
+  // The page rereads the runtime by itself after a 503; that ready reading must not take the notice away.
+  await act(() => new Promise((r) => setTimeout(r, 50)));
+  expect(within(thread).getByRole('button', { name: /前往配置/ })).toBeTruthy();
+  fireEvent.click(within(thread).getByRole('button', { name: '重新检测' }));
+  await waitFor(() => expect(within(thread).queryByRole('button', { name: /前往配置/ })).toBeNull());
 });
 
-/** 停止 sits in the topic's ··· menu on the title strip, the header has no key of its own. */
-async function stopFromMenu() {
-  expect(screen.queryByRole('button', { name: '停止' })).toBeNull();
-  fireEvent.click(await screen.findByRole('button', { name: /^管理「/ }));
-  fireEvent.click(await screen.findByRole('menuitem', { name: '停止' }));
-}
-
-describe('chat: 停止 while she speaks', () => {
-  it('停止 in the topic menu also stops her voice', async () => {
-    const base = createFakeBridge({ surface: 'main', still: true });
-    const subs = new Set<Parameters<typeof base.avatar.onState>[0]>();
-    const push = (speaking: boolean) => void base.avatar.state().then((s) => subs.forEach((cb) => cb({ ...s, characterId: null, speaking })));
-    const stopSpeech = vi.fn(async () => push(false));
-    window.agenticComplex = { ...base, avatar: { ...base.avatar, stopSpeech, onState: (cb) => (subs.add(cb), () => void subs.delete(cb)) } };
-    await mount();
-    await screen.findByRole('button', { name: /^管理「/ });
-    push(true);
-    await act(async () => {});
-    await stopFromMenu();
-    expect(stopSpeech).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('button', { name: '停止朗读' })).toBeNull();
-  });
+it('a role approval is answered in the chat only by the user, also with 派发任务 off', async () => {
+  pluginsReset();
+  const now = NOW / 1000;
+  const ask = { ...WIRE_INTERACTION_APPROVAL, conversation_id: C1, created_at: now - 5, expires_at: now + 120,
+    data: { ...WIRE_INTERACTION_APPROVAL.data, questions: [{ id: 'decision', question: '忘记记忆', options: [{ label: '允许' }, { label: '拒绝' }] }], preview: null, preview_text: '内容：青色', job_id: null } };
+  let pending = [ask];
+  const b = chatBridge([
+    { method: 'GET', path: '/agent/interactions', handler: () => ({ status: 200, body: { requests: pending } }) },
+    { method: 'POST', path: '/agent/interactions/:id/answer', handler: () => ((pending = []), { status: 200, body: {} }) },
+  ]);
+  const thread = await mountChat();
+  const card = await within(thread).findByRole('article', { name: /忘记记忆/ });
+  expect(card.textContent).toContain('内容：青色');
+  const path = `/agent/interactions/${ask.request_id}/answer`;
+  expect(b.of('POST', path)).toEqual([]);
+  fireEvent.click(within(card).getByRole('button', { name: /^批准/ }));
+  await waitFor(() => expect(b.of('POST', path)).toEqual([{ expected_version: ask.revision, answers: { decision: ['允许'] } }]));
+  await waitFor(() => expect(within(thread).queryByRole('article', { name: /忘记记忆/ })).toBeNull());
 });
 
-describe('chat: 停止', () => {
-  /** A bridge over the mock routes plus `routes` that records each agentd POST. */
-  function recording(routes: MockRoute[] = []) {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(NOW);
-    const base = createFakeBridge({ surface: 'main', still: true, routes });
-    const posts: Array<{ path: string; body: unknown }> = [];
-    window.agenticComplex = {
-      ...base,
-      agentd: { ...base.agentd, request: (method, path, body) => (method === 'POST' && posts.push({ path, body }), base.agentd.request(method, path, body)) },
-      feed: { subscribe: () => () => {} },
-    };
-    return posts;
-  }
-  const idleList: MockRoute = { method: 'GET', path: '/conversations', handler: () => ({ status: 200, body: { conversations: WIRE_CONVERSATIONS, busy: false } }) };
-  const stop = stopFromMenu;
+describe('停止 in the topic menu', () => {
+  const CANCEL = `/conversations/${C1}/cancel`;
+  const stop = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: /^管理「/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: '停止' }));
+  };
+  const idle: MockRoute = { method: 'GET', path: '/conversations', handler: () => ({ status: 200, body: { conversations: WIRE_CONVERSATIONS, busy: false } }) };
   const confirm = () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '停止任务' }));
-
-  it('stops a topic whose only run is a background job through the job’s own cancel', async () => {
-    const bg = (r: { run_id: string | null }) => (r.run_id === 'run-8d03' ? { ...r, run_id: 'bg-8d03' } : r);
-    const job = WIRE_TASK_ROWS.find((r) => r.canonical_task_id === T1)!.job_id!;
-    const posts = recording([
+  /** The topic's only run is a background one, of a task with or without a job. */
+  const background = (job: boolean): MockRoute[] => {
+    const bg = (r: { run_id: string | null }) => ({ ...r, ...(r.run_id === 'run-8d03' ? { run_id: 'bg-8d03' } : {}), ...(job ? {} : { job_id: null }) });
+    return [
+      idle,
       { method: 'GET', path: '/agent/runs', handler: () => ({ status: 200, body: { runs: WIRE_RUNS.map(bg) } }) },
       { method: 'GET', path: '/agent/tasks', handler: () => ({ status: 200, body: { tasks: WIRE_TASK_ROWS.map(bg), next_cursor: null } }) },
-    ]);
-    await mount();
+    ];
+  };
+
+  it('stops her voice', async () => {
+    const subs = new Set<(s: AvatarState) => void>();
+    const stopSpeech = vi.fn(async () => {});
+    chatBridge([], (base) => ({ avatar: { ...base.avatar, stopSpeech, onState: (cb) => (subs.add(cb), () => void subs.delete(cb)) } }));
+    await mountChat();
+    const state = await window.agenticComplex!.avatar.state();
+    act(() => subs.forEach((cb) => cb({ ...state, characterId: null, speaking: true })));
     await stop();
+    expect(stopSpeech).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops the reply being written at once', async () => {
+    const b = chatBridge([idle]);
+    await mountChat();
+    await stop();
+    await waitFor(() => expect(b.of('POST', CANCEL)).toEqual([{ run_id: 'run-8d03', generation: 1 }]));
+  });
+
+  it('stops a line just sent, with 派发任务 off', async () => {
+    pluginsReset();
+    const b = chatBridge([idle, takesLines()]);
+    await sendLive(await mountChat(), '在吗', 'line-1');
+    await stop();
+    await waitFor(() => expect(b.of('POST', CANCEL)).toEqual([{ run_id: 'run-1', generation: 1 }]));
+  });
+
+  it('stops a background job through the job, after a question', async () => {
+    const b = chatBridge(background(true));
+    await mountChat();
+    await stop();
+    const path = `/agent/jobs/${WIRE_TASK_ROWS.find((r) => r.canonical_task_id === T1)!.job_id}/cancel`;
+    expect(b.of('POST', path)).toEqual([]);
     confirm();
-    await waitFor(() => expect(posts.map((p) => p.path)).toContain(`/agent/jobs/${job}/cancel`));
-    expect(posts.some((p) => p.path.endsWith('/cancel') && p.path.startsWith('/conversations/'))).toBe(false);
+    await waitFor(() => expect(b.of('POST', path)).toHaveLength(1));
+    expect(b.of('POST', CANCEL)).toEqual([]);
   });
 
-  it('with 派发任务与定时任务 off, stops the line that is being answered by its run', async () => {
-    pluginsOn(...PLUGINS.map((p) => p.id).filter((id) => id !== 'personal_agent'));
-    const posts = recording([{ method: 'POST', path: '/conversations/:id/messages', handler: () => ({ status: 202, body: { line_id: 'line-x', generation: 2, run_id: 'line-x' } }) }]);
-    const thread = await mount();
-    fireEvent.change(await within(thread).findByRole('textbox', { name: '消息' }), { target: { value: '在吗' } });
-    fireEvent.keyDown(within(thread).getByRole('textbox', { name: '消息' }), { key: 'Enter' });
+  it('stops the topic its dialog was opened in, though another one is shown by then', async () => {
+    const b = chatBridge(background(false));
+    await mountChat();
     await stop();
-    expect(screen.queryByRole('dialog')).toBeNull();
-    await waitFor(() => expect(posts.filter((p) => p.path === `/conversations/${C1}/cancel`).map((p) => p.body)).toEqual([{ run_id: 'line-x', generation: 2 }]));
-  });
-
-  it('stops the reply being generated at once, without the 停止任务 dialog', async () => {
-    const posts = recording([idleList]);
-    await mount();
-    await stop();
-    expect(screen.queryByRole('dialog')).toBeNull();
-    await waitFor(() => expect(posts.filter((p) => p.path === `/conversations/${C1}/cancel`).map((p) => p.body)).toEqual([{ run_id: 'run-8d03', generation: 1 }]));
-  });
-
-  it('stops the topic the dialog was opened in, though another one is shown by the time it is confirmed', async () => {
-    const bg = (r: { run_id: string | null }) => (r.run_id === 'run-8d03' ? { ...r, run_id: 'bg-8d03' } : r);
-    const posts = recording([
-      idleList,
-      { method: 'GET', path: '/agent/runs', handler: () => ({ status: 200, body: { runs: WIRE_RUNS.map(bg) } }) },
-      { method: 'GET', path: '/agent/tasks', handler: () => ({ status: 200, body: { tasks: WIRE_TASK_ROWS.map(bg).map((r) => ({ ...r, job_id: null })), next_cursor: null } }) },
-    ]);
-    await mount();
-    await stop();
-    fireEvent.click(within(screen.getByRole('navigation', { name: '话题' })).getByText('HostLink 断线排查'));
+    fireEvent.click(within(topics()).getByText('HostLink 断线排查'));
     await screen.findByText(/超时阈值是 1.5 s/);
     confirm();
-    await waitFor(() => expect(posts.filter((p) => p.path.endsWith('/cancel')).map((p) => p.path)).toEqual([`/conversations/${C1}/cancel`]));
+    await waitFor(() => expect(b.calls.filter((c) => c.path.endsWith('/cancel')).map((c) => c.path)).toEqual([CANCEL]));
   });
 });

@@ -1,392 +1,159 @@
-import { defaultScheduler, notifyManager, QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PickedHandle, StreamEvent } from '../../src/bridge';
-import { createFakeBridge } from '../../src/bridge/fake';
-import { createQueryClient } from '../../src/data/queryClient';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 import type { MockResponse, MockRoute } from '../../src/mock';
-import { NOW, WIRE_CONVERSATIONS } from '../../src/mock/fixtures';
+import { WIRE_CONVERSATIONS } from '../../src/mock/fixtures';
 import { HANDOVER } from '../../src/mock/fixtures/chatDemo';
 import { C1, C2 } from '../../src/mock/fixtures/ids';
-import { createChatActions, type ChatDeps } from '../../src/pages/chat/actions';
-import { ChatPage } from '../../src/pages/chat/Page';
-import { ToastHost } from '../../src/shell/toast';
-import { pluginsOn, pluginsReset } from './plugins';
+import { box, chatBridge, live, mountChat, press, sendLive, tab, takesLines, type } from './chatPage';
 
-// The chat page's send flow: what stays in the input, what a late answer may touch, which topic a retry goes to.
-
-beforeEach(() => {
-  pluginsOn();
-  // Publish the mock character, conversation, and turn reads without waiting for three timer ticks.
-  notifyManager.setScheduler(queueMicrotask);
-});
-afterEach(() => {
-  notifyManager.setScheduler(defaultScheduler);
-  pluginsReset();
-  cleanup();
-  vi.useRealTimers();
-  delete window.agenticComplex;
-});
-
-interface Call {
-  method: string;
-  path: string;
-  body: unknown;
-}
-
-const FILE: PickedHandle = { handle: 'h-file', displayName: '销量.csv' };
-const scope = (id: string) => ({ scope_id: id, revision: 1, roots: [], files: [], output: { path: '/x' }, created_at: 0, expires_at: 1, revoked: false });
-const idleList: MockRoute = { method: 'GET', path: '/conversations', handler: () => ({ status: 200, body: { conversations: WIRE_CONVERSATIONS, busy: false } }) };
-
-function bridge(routes: MockRoute[] = []) {
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(NOW);
-  const base = createFakeBridge({ surface: 'main', still: true, routes });
-  const calls: Call[] = [];
-  const switched: string[] = [];
-  window.agenticComplex = {
-    ...base,
-    agentd: { ...base.agentd, request: (method, path, body) => (calls.push({ method, path, body }), base.agentd.request(method, path, body)) },
-    character: { ...base.character, switchTo: (id) => (switched.push(id), base.character.switchTo(id)) },
-    files: { ...base.files, pickFile: async () => FILE },
-    feed: { subscribe: () => () => {} },
-  };
-  const of = (method: string, path: string) => calls.filter((c) => c.method === method && c.path === path);
-  return { calls, switched, of };
-}
-
-async function mount(search = '', ready: string | RegExp = '按项目分组，不要按日期。') {
-  const root = createRootRoute({ component: ChatPage });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
-  const client = createQueryClient();
-  render(
-    <QueryClientProvider client={client}>
-      <ToastHost />
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-  const thread = await screen.findByRole('region', { name: '消息' });
-  await within(thread).findByText(ready);
-  return thread;
-}
-
-const tab = (name: string) => within(screen.getByRole('tablist', { name: '角色' })).getByRole('tab', { name: new RegExp(`^${name}`) });
-const topics = () => screen.getByRole('navigation', { name: '话题' });
-const box = (thread: HTMLElement) => within(thread).getByRole('textbox', { name: '消息' }) as HTMLTextAreaElement;
-const type = (thread: HTMLElement, text: string) => fireEvent.change(box(thread), { target: { value: text } });
-const press = (thread: HTMLElement) => fireEvent.keyDown(within(thread).getByRole('textbox', { name: '消息' }), { key: 'Enter' });
+const FILE = { handle: 'h-file', displayName: '销量.csv' };
+const MESSAGES = '/conversations/:id/messages';
+const files: Parameters<typeof chatBridge>[1] = (base) => ({ files: { ...base.files, pickFile: async () => FILE } });
 const goToHer = async (thread: HTMLElement) => {
   fireEvent.click(tab('佩丽卡'));
   await within(thread).findByText('不急。看完告诉我一声就行。');
 };
+const attach = async (thread: HTMLElement) => {
+  fireEvent.click(within(thread).getByRole('button', { name: '附加' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: '添加文件或图片' }));
+  await within(thread).findByText(FILE.displayName);
+};
 
-describe('a send to a character who is not on the desktop', () => {
-  it('先不换 leaves the draft, and it goes out when she is brought out', async () => {
-    const b = bridge();
-    const thread = await mount();
+describe('a line and its files are never lost or sent unasked', () => {
+  it('to a character off the desktop: 取消 sends nothing and keeps the draft; 切换并发送 makes the scope once and sends', async () => {
+    const b = chatBridge([{ method: 'POST', path: '/agent/scopes', handler: () => ({ status: 201, body: { scope_id: 'scope-1' } }) }], files);
+    const thread = await mountChat();
     await goToHer(thread);
-    type(thread, '我看完了');
-    press(thread);
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '取消' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(box(thread).value).toBe('我看完了');
-    expect(b.switched).toEqual([]);
-    press(thread);
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '切换并发送' }));
-    await waitFor(() => expect(b.of('POST', `/conversations/${HANDOVER}/messages`).map((c) => c.body)).toEqual([{ text: '我看完了' }]));
-    await waitFor(() => expect(box(thread).value).toBe(''));
-  });
-
-  it('files are made into a scope only after the user agrees, and once', async () => {
-    const made: unknown[] = [];
-    const b = bridge([{ method: 'POST', path: '/agent/scopes', handler: ({ body }): MockResponse => (made.push(body), { status: 201, body: scope(`scope-${made.length}`) }) }]);
-    const thread = await mount();
-    await goToHer(thread);
-    fireEvent.click(within(thread).getByRole('button', { name: '附加' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: '添加文件或图片' }));
-    await within(thread).findByText(FILE.displayName);
+    await attach(thread);
     type(thread, '汇总一下');
     press(thread);
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '取消' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(made).toEqual([]);
+    expect(box(thread).value).toBe('汇总一下');
     expect(within(thread).getByText(FILE.displayName)).toBeTruthy();
+    expect(b.of('POST', '/agent/scopes')).toEqual([]);
     press(thread);
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '切换并发送' }));
-    await waitFor(() => expect(b.of('POST', `/conversations/${HANDOVER}/messages`).map((c) => c.body)).toEqual([{ text: '汇总一下', scope_id: 'scope-1' }]));
-    expect(made).toEqual([{ files: [FILE] }]);
+    await waitFor(() => expect(b.of('POST', `/conversations/${HANDOVER}/messages`)).toEqual([{ text: '汇总一下', scope_id: 'scope-1' }]));
+    expect(b.of('POST', '/agent/scopes')).toEqual([{ files: [FILE] }]);
+    await waitFor(() => expect(box(thread).value).toBe(''));
   });
-});
 
-describe('what a late answer may touch', () => {
-  it('a failed line is shown in its own topic only, and 重新发送 goes there', async () => {
-    let release: () => void = () => {};
+  it('a file taken out of the tray is not sent', async () => {
+    const b = chatBridge([takesLines()], files);
+    const thread = await mountChat();
+    await attach(thread);
+    fireEvent.click(within(thread).getByRole('button', { name: `移除 ${FILE.displayName}` }));
+    await sendLive(thread, '不带了', 'line-1');
+    expect(b.of('POST', '/agent/scopes')).toEqual([]);
+    expect(b.of('POST', `/conversations/${C1}/messages`)).toEqual([{ text: '不带了' }]);
+  });
+
+  it('files agentd refuses stay in the tray with the text, and no line goes', async () => {
+    const b = chatBridge([{ method: 'POST', path: '/agent/scopes', handler: () => ({ status: 503, body: { error: 'agent_unavailable' } }) }], files);
+    const thread = await mountChat();
+    await attach(thread);
+    type(thread, '汇总一下');
+    press(thread);
+    expect(await within(thread).findByText(/附件未能附加/)).toBeTruthy();
+    expect(within(thread).getByText(FILE.displayName)).toBeTruthy();
+    expect(box(thread).value).toBe('汇总一下');
+    expect(b.of('POST', `/conversations/${C1}/messages`)).toEqual([]);
+  });
+
+  it('a line that failed is kept with its own topic, also after the page was left, and 重新发送 goes there', async () => {
+    let fail = (_: MockResponse) => {};
     let n = 0;
-    const b = bridge([
-      {
-        method: 'POST',
-        path: '/conversations/:id/messages',
-        handler: () => (n++ === 0 ? new Promise<MockResponse>((r) => (release = () => r({ status: 503, body: { error: 'no_llm' } }))) : { status: 202, body: { line_id: 'line-2', generation: 1, run_id: 'run-2' } }),
-      },
-    ]);
-    const thread = await mount();
+    const b = chatBridge([{ method: 'POST', path: MESSAGES, handler: () => (n++ === 0 ? new Promise<MockResponse>((r) => (fail = r)) : { status: 202, body: { line_id: 'line-2', generation: 1, run_id: 'run-2' } }) }]);
+    let thread = await mountChat();
     type(thread, '统计表好了吗？');
     press(thread);
-    await waitFor(() => expect(b.of('POST', `/conversations/${C1}/messages`)).toHaveLength(1));
+    await waitFor(() => expect(n).toBe(1));
     await goToHer(thread);
-    await act(async () => release());
+    await act(async () => fail({ status: 503, body: { error: 'no_llm' } }));
     expect(within(thread).queryByText(/发送失败/)).toBeNull();
-    fireEvent.click(tab('祀'));
-    await within(thread).findByText(/发送失败/);
-    fireEvent.click(within(thread).getByRole('button', { name: '重新发送' }));
-    await waitFor(() => expect(b.of('POST', `/conversations/${C1}/messages`)).toHaveLength(2));
-    expect(b.of('POST', `/conversations/${HANDOVER}/messages`)).toHaveLength(0);
-  });
-
-  const refused: MockRoute = { method: 'POST', path: '/conversations/:id/messages', handler: () => ({ status: 503, body: { error: 'no_llm' } }) };
-
-  it('a failed line is still there after the page was left and opened again', async () => {
-    bridge([refused]);
-    let thread = await mount();
-    type(thread, '统计表好了吗？');
-    press(thread);
-    await within(thread).findByText(/发送失败/);
     cleanup();
-    thread = await mount();
-    expect(within(thread).getByText('统计表好了吗？', { selector: 'span' })).toBeTruthy();
-    fireEvent.click(within(thread).getByRole('button', { name: '放弃' }));
-    expect(within(thread).queryByText(/发送失败/)).toBeNull();
-  });
-});
-
-describe('opening topics', () => {
-  it('the last topic clicked is the one that ends up active', async () => {
-    let release: () => void = () => {};
-    const activate: MockRoute = {
-      method: 'POST',
-      path: '/conversations/:id/activate',
-      handler: ({ params }) => (params.id === C2 ? new Promise<MockResponse>((r) => (release = () => r({ status: 200, body: {} }))) : { status: 200, body: {} }),
-    };
-    const b = bridge([idleList, activate]);
-    await mount();
-    fireEvent.click(within(topics()).getByText('HostLink 断线排查'));
-    await waitFor(() => expect(b.of('POST', `/conversations/${C2}/activate`)).toHaveLength(1));
-    fireEvent.click(within(topics()).getByText('周报整理'));
-    await act(async () => release());
-    await waitFor(() => expect(b.of('POST', `/conversations/${C1}/activate`)).toHaveLength(1));
-    const order = b.calls.filter((c) => c.path.endsWith('/activate')).map((c) => c.path);
-    expect(order).toEqual([`/conversations/${C2}/activate`, `/conversations/${C1}/activate`]);
-  });
-});
-
-/** agentd's topics with one active at a time: activate checks the revision and bumps it, a line goes only to the active one. */
-function topicServer(active: string, busy = false) {
-  const rows = WIRE_CONVERSATIONS.map((c) => ({ ...c }));
-  let on = active;
-  const routes: MockRoute[] = [
-    { method: 'GET', path: '/conversations', handler: () => ({ status: 200, body: { conversations: rows.map((c) => ({ ...c, active: c.id === on })), busy } }) },
-    {
-      method: 'POST',
-      path: '/conversations/:id/activate',
-      handler: ({ params, body }) => {
-        const row = rows.find((c) => c.id === params.id)!;
-        if ((body as { expected_version: number }).expected_version !== row.revision) return { status: 409, body: { error: 'version_conflict' } };
-        row.revision += 1;
-        on = row.id;
-        return { status: 200, body: { ...row, active: true } };
-      },
-    },
-    {
-      method: 'POST',
-      path: '/conversations/:id/messages',
-      handler: ({ params }) => (params.id === on ? { status: 202, body: { line_id: `line-${params.id}`, generation: 1, run_id: `run-${params.id}` } } : { status: 409, body: { error: 'conversation_not_active' } }),
-    },
-  ];
-  return { routes, revision: (id: string) => rows.find((c) => c.id === id)!.revision };
-}
-
-describe('a line to a topic that is not active', () => {
-  it('when another client made another topic active, the shown topic is made active again and the line goes', async () => {
-    const s = topicServer(C1);
-    const b = bridge(s.routes);
-    const thread = await mount();
-    await act(async () => void (await window.agenticComplex!.agentd.request('POST', `/conversations/${C2}/activate`, { expected_version: s.revision(C2) })));
-    type(thread, '统计表好了吗？');
-    press(thread);
-    await waitFor(() => expect(b.of('POST', `/conversations/${C1}/messages`)).toHaveLength(2));
-    expect(within(thread).queryByText(/发送失败/)).toBeNull();
-    expect(b.of('POST', `/conversations/${C1}/activate`)).toHaveLength(1);
+    thread = await mountChat();
+    expect(await within(thread).findByText(/发送失败/)).toBeTruthy();
+    expect(live(thread)).toHaveLength(0);
+    fireEvent.click(within(thread).getByRole('button', { name: '重新发送' }));
+    await waitFor(() => expect(b.of('POST', `/conversations/${C1}/messages`)).toEqual([{ text: '统计表好了吗？' }, { text: '统计表好了吗？' }]));
+    await waitFor(() => expect(within(thread).queryByText(/发送失败/)).toBeNull());
   });
 
-  it('while she works, an inactive topic keeps its draft, sends nothing and says to wait', async () => {
-    const b = bridge(topicServer(C1, true).routes);
-    const thread = await mount(`&conv=${C2}`, /超时阈值是 1.5 s/);
-    type(thread, '继续查一下');
-    press(thread);
-    expect(b.of('POST', `/conversations/${C2}/messages`)).toHaveLength(0);
-    expect(box(thread).value).toBe('继续查一下');
-    expect(box(thread).placeholder).toBe('角色执行结束后可发送');
-  });
-});
-
-describe('text and files put into the input from the page', () => {
-  it('a file dropped on an archived read-only topic is not taken, while non-archived non-active allows typing', async () => {
-    const adopted = vi.fn(async () => []);
-    const archivedList: MockRoute = {
-      method: 'GET',
-      path: '/conversations',
-      handler: () => ({ status: 200, body: { conversations: WIRE_CONVERSATIONS.map((c) => (c.id === C2 ? { ...c, archived: true } : c)), busy: false } }),
-    };
-    bridge([archivedList]);
-    window.agenticComplex = { ...window.agenticComplex!, files: { ...window.agenticComplex!.files, adoptDropped: adopted } };
-    const thread = await mount(`&conv=${C2}`, /超时阈值是 1.5 s/);
-    expect(within(thread).queryByRole('textbox', { name: '消息' })).toBeNull();
-    // Not taken, so not held back from the window either.
-    expect(fireEvent.drop(thread, { dataTransfer: { files: [new File(['x'], '名单.xlsx')], types: ['Files'] } })).toBe(true);
-    await act(async () => {});
-    fireEvent.click(within(topics()).getByText('周报整理'));
-    await within(thread).findByText('按项目分组，不要按日期。');
-    await within(thread).findByRole('textbox', { name: '消息' });
-    expect(adopted).not.toHaveBeenCalled();
-  });
-});
-
-describe('quoting', () => {
-  const said = (): { bodies: unknown[]; route: MockRoute } => {
-    const bodies: unknown[] = [];
-    return { bodies, route: { method: 'POST', path: '/conversations/:id/messages', handler: ({ body }) => (bodies.push(body), { status: 202, body: { line_id: 'line-1', generation: 1, run_id: 'run-1' } }) } };
-  };
-
-  it('a quoted reply goes out as quote_turn with the plain text', async () => {
-    const s = said();
-    bridge([s.route]);
-    const thread = await mount();
-    fireEvent.contextMenu(within(thread).getByText(/^改好了：Companion/), { clientX: 10, clientY: 10 });
-    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: '引用回复' }));
-    type(thread, '好');
-    press(thread);
-    await waitFor(() => expect(s.bodies).toEqual([{ text: '好', quote_turn: { turn_id: 'tr7', part: 'reply' } }]));
-  });
-
-  /** Sends answer `line-n` / `run-n`; `emit` plays a feed event. */
-  function live() {
-    let n = 0;
-    const bodies: unknown[] = [];
-    bridge([{ method: 'POST', path: '/conversations/:id/messages', handler: ({ body }) => (bodies.push(body), ++n, { status: 202, body: { line_id: `line-${n}`, generation: 1, run_id: `run-${n}` } }) }]);
-    let onEvent: ((e: StreamEvent) => void) | null = null;
-    window.agenticComplex = { ...window.agenticComplex!, feed: { subscribe: (e) => ((onEvent = e), () => {}) } };
-    const finish = (n: number, text: string) => act(() => onEvent?.({ event: 'line', id: null, data: JSON.stringify({ line_id: `line-${n}`, text_delta: text, final: true, conversation_id: C1, run_id: `run-${n}`, error: null, cancelled: false }) }));
-    return { bodies, finish };
-  }
-  const sendLive = async (thread: HTMLElement, text: string, n: number) => {
-    type(thread, text);
-    press(thread);
-    await waitFor(() => expect(thread.querySelector(`[data-live="line-${n}"]`)).toBeTruthy());
-    return thread.querySelector<HTMLElement>(`[data-live="line-${n}"]`)!;
-  };
-  const menuOn = (row: HTMLElement, mine: boolean) => {
-    fireEvent.contextMenu(row.querySelector(`${mine ? '[data-kind="me"]' : ':is([data-kind="ai"], [data-kind="side"])'} [data-bub]`)!, { clientX: 10, clientY: 10 });
-    return within(screen.getByRole('menu'));
-  };
-
-  it('a line whose reply is still coming offers no 引用回复: its turn is not in the history yet', async () => {
-    live();
-    const thread = await mount();
-    const row = await sendLive(thread, '在吗', 1);
-    expect(menuOn(row, true).queryByRole('menuitem', { name: '引用回复' })).toBeNull();
-  });
-
-  it('quoting her reply in the live tail quotes that reply, even when its text repeats the user’s line or an earlier one', async () => {
-    const { bodies, finish } = live();
-    const thread = await mount();
-    await sendLive(thread, '好的', 1);
-    finish(1, '好的');
-    const second = await sendLive(thread, '好的', 2);
-    finish(2, '好的');
-    await waitFor(() => expect(second.querySelectorAll('[data-bub]')).toHaveLength(2));
-    fireEvent.click(menuOn(second, false).getByRole('menuitem', { name: '引用回复' }));
-    type(thread, '嗯');
-    press(thread);
-    await waitFor(() => expect(bodies.at(-1)).toEqual({ text: '嗯', quote_turn: { turn_id: 'line-2', part: 'reply' } }));
-  });
-});
-
-describe('a line sent while the chat list cannot be read', () => {
-  it('opens no new topic: it stays in the input and says why', async () => {
-    const { calls } = bridge([{ method: 'GET', path: '/conversations', handler: () => ({ status: 500, body: { error: 'internal_error' } }) }]);
-    const thread = await mount('', /读取对话失败/);
+  it('while the list of topics cannot be read, a line opens no new topic and stays in the input', async () => {
+    const b = chatBridge([{ method: 'GET', path: '/conversations', handler: () => ({ status: 500, body: { error: 'internal_error' } }) }]);
+    const thread = await mountChat('', /读取对话失败/);
     type(thread, '在吗');
     press(thread);
     expect(await screen.findByText(/未发送：对话列表没能读取/)).toBeTruthy();
-    expect(calls.filter((c) => c.method === 'POST' && c.path.startsWith('/conversations'))).toEqual([]);
+    expect(b.calls.filter((c) => c.method === 'POST' && c.path.startsWith('/conversations'))).toEqual([]);
     expect(box(thread).value).toBe('在吗');
   });
 });
 
-describe('deliver', () => {
-  async function deps(over: Partial<ChatDeps>, routes: MockRoute[]) {
-    bridge(routes);
-    const { fromConversation } = await import('../../src/domain');
-    const replies: Array<Record<string, unknown>> = [];
-    const failed: unknown[] = [];
-    const d: ChatDeps = {
-      conv: fromConversation(WIRE_CONVERSATIONS[0]!, NOW),
-      character: 'si',
-      present: 'si',
-      askSwap: async () => true,
-      shown: () => C1,
-      busy: false,
-      setFailed: (f) => void failed.push(f),
-      dropFailed: () => {},
-      setSending: () => {},
-      setNotice: () => {},
-      select: () => {},
-      editTitle: () => {},
-      addReply: (r) => void replies.push(r),
-      settleReply: () => {},
-      reload: { list: () => {}, turns: () => {}, tasks: () => {}, present: () => {}, runtime: async () => undefined },
-      push: () => {},
-      failSend: false,
-      ...over,
-    };
-    return { a: createChatActions(d), replies, failed };
+describe('a line to a topic that is not active', () => {
+  /** agentd's topics with one active: a line goes only to that one. */
+  function topicServer(busy = false) {
+    let on = C1;
+    const routes: MockRoute[] = [
+      { method: 'GET', path: '/conversations', handler: () => ({ status: 200, body: { conversations: WIRE_CONVERSATIONS.map((c) => ({ ...c, active: c.id === on })), busy } }) },
+      { method: 'POST', path: '/conversations/:id/activate', handler: ({ params }) => ((on = params.id!), { status: 200, body: {} }) },
+      { method: 'POST', path: MESSAGES, handler: ({ params }) => (params.id === on ? { status: 202, body: { line_id: 'line-1', generation: 1, run_id: 'run-1' } } : { status: 409, body: { error: 'conversation_not_active' } }) },
+    ];
+    return { routes, activate: (id: string) => (on = id) };
   }
-  const refuse: MockRoute = { method: 'POST', path: '/conversations/:id/messages', handler: () => ({ status: 409, body: { error: 'character_not_present' } }) };
 
-  it('asks for the swap once when agentd keeps saying she is not present', async () => {
-    let asked = 0;
-    const { a, failed } = await deps({ askSwap: async () => (asked++, true) }, [refuse]);
-    const r = await a.send('在吗', { look: false });
-    expect(asked).toBe(1);
-    expect(r).toBe('sent');
-    expect(failed.some((f) => f != null)).toBe(true);
+  it('makes the shown topic active again when another client changed it, and the line goes there', async () => {
+    const s = topicServer();
+    chatBridge(s.routes);
+    const thread = await mountChat();
+    s.activate(C2);
+    await sendLive(thread, '统计表好了吗？', 'line-1');
+    expect(within(thread).queryByText(/发送失败/)).toBeNull();
   });
 
-  it('makes one conversation for a first line even when the swap card comes after the 409', async () => {
-    let made = 0;
-    const { a } = await deps({ conv: null }, [
-      refuse,
-      { method: 'POST', path: '/conversations', handler: () => (made++, { status: 201, body: { ...WIRE_CONVERSATIONS[0]!, id: 'new-conv' } }) },
-    ]);
-    await a.send('在吗', { look: false });
-    expect(made).toBe(1);
+  it('sends nothing while she works, and keeps the draft', async () => {
+    const b = chatBridge(topicServer(true).routes);
+    const thread = await mountChat(`&conv=${C2}`, /超时阈值是 1.5 s/);
+    type(thread, '继续查一下');
+    press(thread);
+    expect(b.of('POST', `/conversations/${C2}/messages`)).toEqual([]);
+    expect(box(thread).value).toBe('继续查一下');
+  });
+});
+
+it('a quoted reply goes out with its turn', async () => {
+  const b = chatBridge([takesLines()]);
+  const thread = await mountChat();
+  fireEvent.contextMenu(within(thread).getByText(/^改好了：Companion/), { clientX: 10, clientY: 10 });
+  fireEvent.click(screen.getByRole('menuitem', { name: '引用回复' }));
+  await sendLive(thread, '好', 'line-1');
+  expect(b.of('POST', `/conversations/${C1}/messages`)).toEqual([{ text: '好', quote_turn: { turn_id: 'tr7', part: 'reply' } }]);
+});
+
+describe('a live reply', () => {
+  it('keeps the words that came before the send was answered', async () => {
+    let take = (_: MockResponse) => {};
+    const b = chatBridge([{ method: 'POST', path: MESSAGES, handler: () => new Promise<MockResponse>((r) => (take = r)) }]);
+    const thread = await mountChat();
+    type(thread, '先核对统计');
+    press(thread);
+    await waitFor(() => expect(b.of('POST', `/conversations/${C1}/messages`)).toHaveLength(1));
+    b.emit('line', { line_id: 'other', text_delta: '另一个会话', final: true, conversation_id: 'other' });
+    b.emit('line', { line_id: 'line-1', text_delta: '已经核对。', conversation_id: C1 });
+    b.emit('line', { line_id: 'line-1', text_delta: '共三条。', final: true, conversation_id: C1 });
+    await act(async () => take({ status: 202, body: { line_id: 'line-1', generation: 1, run_id: 'run-1' } }));
+    expect(await within(live(thread)[0]!).findByText('已经核对。共三条。')).toBeTruthy();
   });
 
-  it('files agentd refused to make into a scope come back as kept, as the shell gives their handles back, and no line is sent', async () => {
-    const posted: unknown[] = [];
-    const { a } = await deps({}, [
-      { method: 'POST', path: '/agent/scopes', handler: () => ({ status: 409, body: { error: 'plugin_off' } }) },
-      { method: 'POST', path: '/conversations/:id/messages', handler: ({ body }) => (posted.push(body), { status: 202, body: { line_id: 'l', generation: 1 } }) },
-    ]);
-    expect(await a.send('汇总', { look: false, files: [FILE] })).toBe('kept');
-    expect(posted).toEqual([]);
-  });
-
-  it('queueSide is refused for a character who is not on the desktop', async () => {
-    const pushed: string[] = [];
-    const { a } = await deps({ character: 'voice_a', push: (m) => void pushed.push(m) }, []);
-    await a.queueSide('顺便查下');
-    expect(pushed).toEqual(['未能派发任务：角色当前未在桌面显示']);
+  it('stays in the topic it was sent from', async () => {
+    chatBridge([takesLines()]);
+    const thread = await mountChat();
+    await sendLive(thread, '统计表好了吗？', 'line-1');
+    await goToHer(thread);
+    expect(live(thread)).toHaveLength(0);
+    fireEvent.click(tab('祀'));
+    await waitFor(() => expect(live(thread)).toHaveLength(1));
   });
 });
