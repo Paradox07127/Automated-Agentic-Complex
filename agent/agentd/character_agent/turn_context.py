@@ -380,9 +380,9 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     knowledge = controller.knowledge(temporary=not trace.get("remember", True))
     knowledge.lore = mouth.lore
     profile = knowledge.profile(limit=PROFILE_LIMIT, max_chars=PROFILE_CHARS)
-    breeze = server.speech is not None and ENGINE_INFO[server.speech.engine.provider].breeze
-    sounds = breeze and saved_switch(server.privacy_config, "voice_inline_sounds")
-    spoken_zh = server.speech is not None and not server.muted and not breeze
+    voice = None if server.speech is None else ENGINE_INFO[server.speech.engine.provider]
+    sounds = voice is not None and voice.breeze and saved_switch(server.privacy_config, "voice_inline_sounds")
+    spoken_zh = voice is not None and not server.muted and not voice.reads_english
     system = render_persona(card, motion, phrases, embodied=embodied, own_model=own_model,
                             sounds=controller.reply_language.current(setting) if sounds else None, spoken_zh=spoken_zh,
                             on_event=mode == "embodied_only") + \

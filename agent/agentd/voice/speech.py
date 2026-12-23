@@ -647,7 +647,7 @@ class SpeechRelay:
                                 text_language=text_language or self.text_language(), ids=ids, v2=v2, emotion=emotion)
 
     def request_for(self, text, voice, language, tuning, character, package, *, text_language=None, ids, v2=None, emotion=None):
-        shaper = spoken_breeze if ENGINE_INFO[self.engine.provider].breeze else spoken_zh
+        shaper = spoken_breeze if ENGINE_INFO[self.engine.provider].reads_english else spoken_zh
         spoken = shaper(text) if (text_language or language or "").startswith("zh") else text
         return ClauseRequest(spoken, voice, language, ids, v2, int(time.time() * 1000) + EXPIRES_MS,
                              tuning, text_language, character, package, emotion)

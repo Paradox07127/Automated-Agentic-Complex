@@ -23,11 +23,13 @@ class Processes:
 
     def __init__(self, *args, **kwargs):
         self.starts = self.stops = 0
+        self.stopping = lambda: None  # runs while a stop() is under way
 
     def start(self):
         self.starts += 1
 
     def stop(self):
+        self.stopping()
         self.stops += 1
 
     close = stop
@@ -58,6 +60,26 @@ class LocalVoiceTest(unittest.TestCase):
         support.until(self, lambda: voice.processes.stops == 1)
         voice.set_muted(False)
         support.until(self, lambda: voice.processes.starts == 2)
+
+
+    def test_a_preview_while_muted_leaves_no_process_running(self):
+        processes = Processes()
+        processes.IDLE_S = 0.02
+        engine = Namespace(wire_provider="local-breeze")
+        voice = voice_provider.EngineVoice(Namespace(engine=engine, cancel=mock.Mock()), processes=processes, muted=True)
+        self.addCleanup(voice.close)
+
+        def stream():
+            engine.on_activity(True)
+            processes.start()
+
+        stream()
+        processes.stopping = lambda: (setattr(processes, "stopping", lambda: None), stream())
+        engine.on_activity(False)
+        # The second line came during the stop, so it is given a process again.
+        support.until(self, lambda: (processes.starts, processes.stops) == (3, 1))
+        engine.on_activity(False)
+        support.until(self, lambda: processes.stops == 2)
 
 
 class VramHandoffTest(unittest.TestCase):

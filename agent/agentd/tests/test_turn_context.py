@@ -3,11 +3,13 @@ import json
 from pathlib import Path
 import sys
 import threading
+from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401
+from voice.speech import SpeechRelay  # noqa: E402
 from test_character_agent_runtime import FakeSession, chat  # noqa: E402
 
 
@@ -64,6 +66,14 @@ class TurnContextTests(unittest.TestCase):
         self.assertIn(body[:3000], prompt)
         self.assertEqual((prompt.count('预算第一段'), prompt.count('收件箱')), (1, 1))
         self.assertIn('- Notes — 清单: 买牛奶 (id obs-2)', prompt)
+
+    def test_a_voice_that_reads_english_is_not_asked_to_avoid_it(self):
+        for provider, avoided in (("openai_speech", False), ("breeze_cpp", False), ("gsv_cpp", True)):
+            with self.subTest(provider=provider), \
+                    patch.object(self.server, 'speech', SpeechRelay(
+                        None, 1, 'voice', 'zh', engine=lambda _: SimpleNamespace(provider=provider))):
+                self.prepare('你好')
+                self.assertEqual('to English abbreviations' in self.sessions[-1].calls[-1]['system_prompt'], avoided)
 
     def test_another_window_or_a_new_preference_keeps_the_cached_prompt_and_a_forgotten_one_leaves_it(self):
         def turn(index):

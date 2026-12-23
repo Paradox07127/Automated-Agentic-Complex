@@ -17,15 +17,17 @@ class EngineInfo:
     local: bool = False  # runs as a process on this machine, so it may synthesize ahead of the reply
     model: str | None = None  # the model store it runs from: "gsv_base", "breeze_models" or None
     languages: tuple[str, ...] | None = None  # the voice languages it speaks; None: any
-    breeze: bool = False  # Breeze: speaks from the user's reference clips, takes grouped clauses, reads English itself
+    breeze: bool = False  # Breeze: speaks from the user's reference clips, takes grouped clauses
+    reads_english: bool = False  # reads English words in a Chinese line itself; else they are rewritten in Chinese
 
 
 ENGINE_INFO = {
     "gsv_cpp": EngineInfo(local=True, model="gsv_base", languages=("ja", "zh")),
-    "breeze_cpp": EngineInfo(local=True, model="breeze_models", languages=("zh", "en"), breeze=True),
-    "breeze_api": EngineInfo(languages=("zh", "en"), breeze=True),
+    "breeze_cpp": EngineInfo(local=True, model="breeze_models", languages=("zh", "en"), breeze=True,
+                             reads_english=True),
+    "breeze_api": EngineInfo(languages=("zh", "en"), breeze=True, reads_english=True),
     "gsv_api": EngineInfo(),
-    "openai_speech": EngineInfo(),
+    "openai_speech": EngineInfo(reads_english=True),
     "gsv_remote": EngineInfo(),
 }
 

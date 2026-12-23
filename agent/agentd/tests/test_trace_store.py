@@ -51,6 +51,16 @@ class TraceStoreTest(unittest.TestCase):
             rows += read_archive(file)[0]
         return rows
 
+    def test_a_sent_event_without_its_required_field_is_refused(self):
+        event = {"v": 1, "event_id": new_trace_id(), "trace_id": new_trace_id(), "turn_id": "t1", "turn_generation": 1,
+                 "span_id": "0" * 16, "parent_span_id": None, "causation_id": None, "producer": "companion",
+                 "producer_epoch": 1, "seq": 1, "kind": "playback.interrupted", "t_wall": "2026-10-19T09:12:04.901-04:00",
+                 "t_mono_ms": 1, "status": "ok", "duration_ms": 5,
+                 "attrs": {"speech_id": "s1", "clause_id": None, "planned_ms": None}}
+        whole = {**event, "attrs": {**event["attrs"], "reason": "stopped"}}
+        self.assertEqual(self.trace.ingest([event, whole]), {"accepted": 1, "rejected": [
+            {"index": 0, "error": "playback.interrupted needs attrs.reason"}]})
+
     def test_rows_past_30_days_move_to_the_cold_archive(self):
         old = self.input(text="一个月前的话")
         self.now += 30 * DAY - 1

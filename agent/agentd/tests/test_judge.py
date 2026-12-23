@@ -12,33 +12,28 @@ QUESTIONS = [
 ]
 
 
-class RulesBackend:
-    name = "rules"
-
-    def __init__(self, rules):
-        self.rules = rules
-
-    def answer(self, state, questions, valid):
-        return [dict(zip(("value", "prob"), self.rules[q["id"]](state, q)), id=q["id"]) for q in questions]
-
-
 class FailingBackend:
     name = "fake"
 
+    def __init__(self, error):
+        self.error = error
+
     def answer(self, state, questions, valid):
-        raise OSError("secret document")
+        raise self.error
 
 
 class JudgeTest(unittest.TestCase):
     def test_a_failed_judgement_is_reported_failed_with_a_sanitized_reason(self):
-        seen = []
-        judge = Judge(FailingBackend())
-        judge.on_decision = lambda kind, attrs, key, **status: seen.append((attrs, status))
-        judge.ask("state", QUESTIONS, key="line-1")
-        [(attrs, status)] = seen
-        self.assertEqual((attrs["backend"], attrs["answers"], attrs["failure_reason"], status),
-                         ("fake", [], "decision_failed", {"status": "failed"}))
-        self.assertNotIn("secret document", json.dumps(seen))
+        for error, reason in ((OSError("secret document"), "decision_failed"), (ValueError("semantic_busy"), "semantic_busy")):
+            with self.subTest(reason=reason):
+                seen = []
+                judge = Judge(FailingBackend(error))
+                judge.on_decision = lambda kind, attrs, key, **status: seen.append((attrs, status))
+                judge.ask("state", QUESTIONS[:1], key="line-1")
+                [(attrs, status)] = seen
+                self.assertEqual((attrs["backend"], attrs["answers"], attrs["failure_reason"], status),
+                                 ("fake", [], reason, {"status": "failed"}))
+                self.assertNotIn("secret document", json.dumps(seen))
 
 
 if __name__ == "__main__":

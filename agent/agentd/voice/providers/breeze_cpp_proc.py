@@ -1,5 +1,5 @@
 """The local Breeze engine's process: breeze-server (synthesis over HTTP) on a free loopback port under a Supervisor.
-It warms up by itself and is ready once its /health says the model is loaded. It gets agentd's pid as --parent-pid and
+It is ready once its /health says the model is loaded. It gets agentd's pid as --parent-pid and
 exits when agentd does."""
 from collections import namedtuple
 import os

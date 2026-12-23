@@ -1,13 +1,13 @@
 import secrets
 import time
 
-from traces.trace_format import TRACE_FAILURE_REASONS
+from daemon.error_record import SLUG
 
 
 def trace_failure_reason(error):
     """Never copies arbitrary exception text to the trace; it may contain user data or credentials."""
     code = str(error)
-    return code if code in TRACE_FAILURE_REASONS else "decision_failed"
+    return code if SLUG.fullmatch(code) else "decision_failed"
 
 
 def _valid(q, answer):

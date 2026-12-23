@@ -164,7 +164,7 @@ class EngineVoice:
 
     def _schedule_idle_locked(self):
         self._cancel_idle_locked()
-        if self.processes is None or self._closed or self._muted or self._stream_active or self._unloaded:
+        if self.processes is None or self._closed or self._stream_active or self._unloaded:
             return
         # Woken while hidden, she still writes the reply: HIDDEN_IDLE runs from the end of a clause only.
         self._idle_timer = threading.Timer(HIDDEN_IDLE if self._hidden and not self._woken else self.processes.IDLE_S,
@@ -185,7 +185,7 @@ class EngineVoice:
     def _idle_stop(self):
         with self._proc_op_lock:
             with self._warm_lock:
-                if self._closed or self._stream_active or self._muted:
+                if self._closed or self._stream_active:
                     return
                 self._idle_timer = None
                 if self._unloaded:
@@ -195,7 +195,7 @@ class EngineVoice:
                 return
             self.processes.stop()
             with self._warm_lock:
-                if self._stream_active and not (self._closed or self._muted):
+                if self._stream_active and not self._closed:
                     self.processes.start()  # a line came during the stop, which ignored the line's own start()
                 if self._closed or self._stream_active:
                     return

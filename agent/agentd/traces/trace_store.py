@@ -18,16 +18,13 @@ import zlib
 
 from infra.localtime import local, wall
 from infra.store import path_of
-from traces.trace_format import ENDS, HEAD_MAX, KINDS, TEXT_MAX, VERSION, validate_event
+from traces.trace_format import ENDS, HEAD_MAX, KINDS, REMOTE, TEXT_MAX, VERSION, validate_event
 
 LOG = logging.getLogger(__name__)
 TURN_TRACE = contextvars.ContextVar("turn_trace", default=None)
 BATCH_MAX = 200
 PAGE_MAX = 200
 REMOTE_PRODUCERS = ("companion", "avatar")
-REMOTE_KINDS = frozenset({"playback.started", "playback.ended", "playback.interrupted", "playback.buffering",
-                          "playback.resumed", "playback.degraded", "motion.started", "motion.ended", "ui.submitted",
-                          "ui.ack", "ui.first_text", "trace.dropped"})
 LOCAL_PRODUCERS = ("agentd", "tts")
 PURGE_EVERY = 3600
 HOLD_ROWS = 50
@@ -277,7 +274,7 @@ class TraceStore:
                     error = errors[0]
                 elif event["producer"] not in REMOTE_PRODUCERS:
                     error = "producer_not_allowed"
-                elif event["kind"] not in REMOTE_KINDS:
+                elif event["kind"] not in REMOTE:
                     error = "kind_not_allowed"
                 elif event["event_id"] in self.held or self.db.execute(
                         "SELECT 1 FROM trace_events WHERE event_id = ?", (event["event_id"],)).fetchone():
