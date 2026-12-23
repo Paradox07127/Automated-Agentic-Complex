@@ -187,6 +187,25 @@ describe('语音输入', () => {
     expect(dictate.mock.calls).toEqual([['down'], [told]]);
   });
 
+  it('takes a press again after Space ended the take that listened on', async () => {
+    const dictate = shell();
+    let heard = (_: string) => {};
+    dictate.mockImplementation((phase) => (phase === 'down' ? new Promise((resolve) => (heard = resolve)) : Promise.resolve('')));
+    render(composer({ topicId: 'space' }));
+    await ready();
+    const space = () => {
+      fireEvent.keyDown(mic(), { key: ' ' });
+      fireEvent.keyUp(mic(), { key: ' ' });
+    };
+    space();
+    const words = heard;
+    space();
+    await act(async () => words('你好'));
+    expect([box().value, mic().getAttribute('aria-pressed')]).toEqual(['你好', 'false']);
+    space();
+    expect(dictate.mock.calls.flat()).toEqual(['down', 'up', 'down', 'up', 'down', 'up']);
+  });
+
   it('puts the words at the cursor; Enter waits for them and sends them with the text, the file, the quote and the look flag', async () => {
     shell();
     const onSend = vi.fn(async (_text: string, _options: SendOptions) => 'sent' as const);

@@ -37,19 +37,16 @@ export function useDictation(heard: (said: string) => void, failed: (e: unknown)
   const cut = () => release('end');
   const end = () => void (live.current && tell('end'));
   useEffect(() => {
+    // Space may be let go after focus left the key.
+    const key = (e: KeyboardEvent) => e.key === ' ' && up();
     window.addEventListener('blur', cut);
+    window.addEventListener('keyup', key);
     return () => {
       window.removeEventListener('blur', cut);
+      window.removeEventListener('keyup', key);
       end();
     };
   }, []);
-  useEffect(() => {
-    if (state !== 'held') return;
-    // Space may be let go after focus left the key.
-    const key = (e: KeyboardEvent) => e.key === ' ' && up();
-    window.addEventListener('keyup', key);
-    return () => window.removeEventListener('keyup', key);
-  }, [state]);
   const keys: HTMLAttributes<HTMLElement> = {
     onPointerDown: (e) => {
       if (e.button !== 0) return;
