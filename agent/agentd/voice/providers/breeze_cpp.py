@@ -113,7 +113,14 @@ class BreezeApiEngine(BreezeCppEngine):
 
     def __init__(self, endpoint, tuning, reference):
         super().__init__(_Service(endpoint), tuning, reference)
-        self.endpoint = endpoint
+
+    @property
+    def endpoint(self):
+        return self.processes.endpoint
+
+    @endpoint.setter
+    def endpoint(self, endpoint):
+        self.processes = _Service(endpoint)
 
     def synthesize_clause(self, request):
         return _ApiStream(self, request)
@@ -254,7 +261,7 @@ class _Stream(LocalStream):
         headers = {**auth_headers(server.token), "Content-Type": content_type}
         while True:
             conn = self.engine._take_kept()
-            reused = conn is not None
+            reused = conn is not None and conn.sock is not None  # a copy of this engine may have closed it
             if reused:
                 self._use(conn)
             if not (self._attach(conn.sock) if reused else self._connect(server)):

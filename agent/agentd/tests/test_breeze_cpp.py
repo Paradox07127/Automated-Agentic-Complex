@@ -1,5 +1,6 @@
 """The Breeze engines against a breeze-server double: her chosen reference clip is the one spoken, a voice the server
 forgot is uploaded again, and close() ends a blocked read."""
+import copy
 from pathlib import Path
 import shutil
 import sys
@@ -17,8 +18,10 @@ from brain.characters import Repository  # noqa: E402
 from character_library import Library  # noqa: E402
 from voice.references import References  # noqa: E402
 from voice.providers.base import AudioChunk, ClauseRequest, EngineError  # noqa: E402
+from api.speech import WithToken  # noqa: E402
 from voice.providers.breeze_cpp import BreezeApiEngine, BreezeCppEngine  # noqa: E402
 from voice.providers.gsv_cpp_proc import GsvCppStatus  # noqa: E402
+from voice.providers.local_engine import STREAM_S  # noqa: E402
 from voice.providers.local_proc import READY  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from voice.tuning import EMPTY_BREEZE, VoiceTuning  # noqa: E402
@@ -110,6 +113,22 @@ class BreezeEngineTest(unittest.TestCase):
         server.forget()
         self.assertEqual(self.speak(engine), server.pcm)
         self.assertEqual(server.voices, [("参考文本。", self.clip.read_bytes())] * 2)
+
+    def test_a_test_with_a_token_not_yet_saved_sends_that_token_and_leaves_her_next_line_alone(self):
+        server = support.BreezeServer(self, "saved")
+        engine = SpeechRelay(server.url, 1, "voice", "zh", token="saved",
+                             engine=lambda relay: BreezeApiEngine(relay, self.tuning, self.resolver)).engine
+        self.addCleanup(engine._drop)
+        self.speak(engine)
+        tried = copy.copy(engine)
+        tried.endpoint = WithToken(engine.endpoint, "typed")
+        with self.assertRaises(EngineError):
+            self.speak(tried)
+        self.assertEqual(server.requests[-1][2], "Bearer typed")
+        stream = engine.synthesize_clause(self.request())
+        self.assertIsInstance(next(stream), AudioChunk)
+        self.assertEqual(stream._conn.sock.gettimeout(), STREAM_S, "her next line waits as long as any other")
+        stream.close()
 
     def test_a_new_choice_or_clip_is_spoken_from_the_next_clause_on(self):
         library = Library(self.dir / "library")
