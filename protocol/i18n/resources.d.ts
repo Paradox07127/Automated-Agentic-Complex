@@ -5741,20 +5741,7 @@ export interface Resources {
         "selection": "选中文字",
         "lore": "设定资料",
         "other": "其他上下文"
-      },
-      "mode": {
-        "image": "截图",
-        "text": "窗口文字",
-        "ocr": "识别文字"
-      },
-      "reason": {
-        "blacklisted": "已列入排除名单，不予读取",
-        "incognito": "无痕窗口，始终排除",
-        "budget": "已达今日截图配额上限",
-        "paused": "观察暂停中",
-        "other": "原因未知"
-      },
-      "blocked": "已拦截 │ {{reason}}"
+      }
     },
     "errors": {
       "unknown_fact": "该条目已不存在",
@@ -5854,10 +5841,8 @@ export interface Resources {
       "retry": "重新生成本期"
     },
     "episode": {
-      "none": "请选择时间线上的活动片段，以查看摘要、关联应用及生成的记忆",
       "plate": "选中片段",
       "ongoing": "进行中",
-      "minutes_other": "{{count}} 分",
       "memories": "生成的记忆",
       "viewMemory": "在记忆页查看",
       "noMemories": "未生成记忆",

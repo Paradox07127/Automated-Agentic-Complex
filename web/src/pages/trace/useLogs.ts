@@ -1,5 +1,3 @@
-// The 日志 tab's lines: each source's tail once, then what was written since every POLL_MS while `poll` is on. Each line
-// gets a sequence number in arrival order; a paused view shows the lines up to the one it paused at.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge } from '../../bridge';
 import { shellPlatform } from '../../bridge/platformText';
@@ -15,7 +13,6 @@ export const logName = (id: LogSourceId) => i18next.t(`trace:logs.source.${id}`)
 export const levelName = (l: LogLevel) => i18next.t(`trace:logs.level.${l}`);
 
 const POLL_MS = 1500;
-/** Lines kept, newest; older ones drop off the front. */
 const KEEP = 3000;
 /** Polls in a row that fail before the view says the logs can't be read. */
 const FAILS_SHOWN = 3;
@@ -28,7 +25,6 @@ export interface Logs {
   sources: LogSourceInfo[];
   dirs: { support: string; web: string } | null;
   lines: Seq[];
-  /** The last sequence number given out. */
   last: number;
   /** Sources whose tail did not reach back to the file's start. */
   truncated: ReadonlySet<LogSourceId>;
@@ -96,11 +92,7 @@ export function useLogs(enabled: boolean, poll: boolean): Logs {
         const fresh = add(r.lines);
         const lastSeq = seq.current;
         setState((s) => {
-          const changed = r.sources && (r.sources.length !== s.sources.length || r.sources.some((source, i) => {
-            const last = s.sources[i];
-            return last?.id !== source.id || last.bytes !== source.bytes || last.mtime !== source.mtime || last.exists !== source.exists;
-          }));
-          const sources = changed ? r.sources ?? s.sources : s.sources;
+          const sources = r.sources && JSON.stringify(r.sources) !== JSON.stringify(s.sources) ? r.sources : s.sources;
           if (!fresh.length && sources === s.sources && !r.truncated.length) return s;
           return { ...s, sources, lines: fresh.length ? [...s.lines, ...fresh].slice(-KEEP) : s.lines, last: lastSeq,
             truncated: r.truncated.length ? new Set([...s.truncated, ...r.truncated]) : s.truncated };

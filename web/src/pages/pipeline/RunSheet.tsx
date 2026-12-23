@@ -9,13 +9,11 @@ import { RawFold } from '../../features/trace';
 import i18next from '../../i18n';
 import { ErrBar, KV, SecHead, Sheet, Skel } from '../../ui';
 import { StatusLamp } from '../../ui/game';
+import { isOne } from '../observe/data';
 import { lastReason, purposeLabel, purposeOf, type WireRunDetail } from './data';
 import { BACKEND, isBad, reasonText, runLamp, runState } from './labels';
 import { useCopyRaw } from './ObsRecord';
 import styles from './RunSheet.module.css';
-
-/** The words for a known id, else undefined. */
-const known = <K extends string>(ids: readonly K[], v: string, word: (k: K) => string): string | undefined => ((ids as readonly string[]).includes(v) ? word(v as K) : undefined);
 
 /** Proposal operations (memory_service.py). */
 const OPS = ['add', 'correct', 'forget'] as const;
@@ -24,10 +22,7 @@ const OUTCOMES = ['stored', 'candidate', 'corrected', 'forgotten', 'unchanged'] 
 /** Why the detail was dropped (memory_service.py, integration.py `redact`). */
 const REDACTED = ['expired', 'context_revoked', 'scope_revoked', 'context_changed', 'memory_changed', 'history_cleared'] as const;
 
-const runReasonCodes = (): Readonly<Record<string, string>> => ({
-  unknown_memory_run: i18next.t('pipeline:sheet.code.unknown_memory_run'),
-  no_memory: i18next.t('pipeline:sheet.code.no_memory'),
-});
+const orOther = <T extends string>(ids: readonly T[], v: string | null | undefined): T | 'other' => (v != null && isOne(ids, v) ? v : 'other');
 
 function rawOf(r: WireRunDetail): string {
   const parts = [`${i18next.t('pipeline:sheet.raw.receipts')}\n${r.events.map((e) => JSON.stringify(e)).join('\n')}`];
@@ -36,7 +31,6 @@ function rawOf(r: WireRunDetail): string {
   return parts.join('\n\n');
 }
 
-/** 生成记录：一批整理拿到了什么、提了什么、写进了什么。只在打开时读，关掉不留。 */
 export function RunSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { t } = useTranslation(['pipeline', 'common']);
   const copyRaw = useCopyRaw();
@@ -49,11 +43,11 @@ export function RunSheet({ id, onClose }: { id: string | null; onClose: () => vo
   });
   const r = q.data;
   const bad = r != null && isBad(r.state);
-  const code = r && bad ? lastReason(r.events) : null;
+  const code = bad ? lastReason(r.events) : null;
   return (
     <Sheet open={id != null} title={t('sheet.title')} width={480} onClose={onClose}>
       {q.isError ? (
-        <ErrBar message={readReasonText(q.error, runReasonCodes())} onRetry={() => void q.refetch()} />
+        <ErrBar message={readReasonText(q.error, { unknown_memory_run: t('sheet.code.unknown_memory_run'), no_memory: t('sheet.code.no_memory') })} onRetry={() => void q.refetch()} />
       ) : !r ? (
         <Skel rows={5} />
       ) : (
@@ -71,7 +65,7 @@ export function RunSheet({ id, onClose }: { id: string | null; onClose: () => vo
           />
           {bad && <ErrBar message={code ? t('stateWhy', { state: runState(r.state) ?? t('common:status.failed'), why: reasonText(code) }) : (runState(r.state) ?? t('common:status.failed'))} />}
           {r.detail == null ? (
-            <p className={styles.note}>{t('sheet.redacted', { why: known(REDACTED, r.redacted_reason ?? '', (k) => t(`sheet.redactedWhy.${k}`)) ?? t('sheet.redactedWhy.other') })}</p>
+            <p className={styles.note}>{t('sheet.redacted', { why: t(`sheet.redactedWhy.${orOther(REDACTED, r.redacted_reason)}`) })}</p>
           ) : (
             <>
               {r.detail.user_input && (
@@ -88,11 +82,11 @@ export function RunSheet({ id, onClose }: { id: string | null; onClose: () => vo
                   <ol className={styles.list}>
                     {r.detail.proposals.map((p, i) => (
                       <li key={i} className={styles.item} data-bad={p.receipt.error ? '' : undefined}>
-                        <span className={styles.caption}>{t('sheet.proposal', { no: i + 1, op: known(OPS, p.proposal.operation, (k) => t(`sheet.op.${k}`)) ?? t('sheet.op.other') })}</span>
+                        <span className={styles.caption}>{t('sheet.proposal', { no: i + 1, op: t(`sheet.op.${orOther(OPS, p.proposal.operation)}`) })}</span>
                         <span className={styles.text}>{p.proposal.text || p.proposal.evidence_quote || '—'}</span>
                         {p.proposal.evidence_quote && p.proposal.evidence_quote !== p.proposal.text && <span className={styles.caption}>{t('sheet.evidence', { text: p.proposal.evidence_quote })}</span>}
                         <span className={styles.result} title={p.receipt.error?.code}>
-                          {t('sheet.result', { result: p.receipt.error ? t('sheet.invalid') : (known(OUTCOMES, p.receipt.outcome ?? '', (k) => t(`sheet.outcome.${k}`)) ?? t('sheet.outcome.other')) })}
+                          {t('sheet.result', { result: p.receipt.error ? t('sheet.invalid') : t(`sheet.outcome.${orOther(OUTCOMES, p.receipt.outcome)}`) })}
                         </span>
                       </li>
                     ))}

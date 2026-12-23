@@ -18,7 +18,6 @@ export const NAME: Readonly<Record<StationId, { no: string; micro: string; icon:
 };
 export const stationName = (k: StationId) => i18next.t(`pipeline:station.${k}`);
 
-/** What a station card shows besides its name and state. */
 export interface CardRead {
   value: ReactNode;
   unit?: string;
@@ -33,7 +32,6 @@ export interface LineProps {
   onSelect: (k: StationId) => void;
   /** Belts that march: into 理解 while requests wait, into 整理 while a batch runs. */
   flow: { obs: boolean; mem: boolean };
-  /** 后台断开：产线褪色、带子不走。 */
   stale: boolean;
   alert: { at: StationId; text: ReactNode; onClick: () => void } | null;
 }
@@ -60,7 +58,6 @@ function Legend() {
   );
 }
 
-/** 产线：观察 → 理解 → 整理 → 记忆库四个工位卡，中间是传送带；工位就是这页的选择器。 */
 export function Line({ states, cards, selected, onSelect, flow, stale, alert }: LineProps) {
   const { t } = useTranslation('pipeline');
   const [b1, b2, b3] = belts(states, stale);

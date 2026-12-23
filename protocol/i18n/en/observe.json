@@ -7,20 +7,7 @@
       "selection": "Selected Text",
       "lore": "Lore",
       "other": "Other Context"
-    },
-    "mode": {
-      "image": "Screenshot",
-      "text": "Window Text",
-      "ocr": "Recognized Text"
-    },
-    "reason": {
-      "blacklisted": "Excluded by list",
-      "incognito": "Private window, always excluded",
-      "budget": "Screenshot allowance used up",
-      "paused": "Observation paused",
-      "other": "Unknown cause"
-    },
-    "blocked": "Blocked │ {{reason}}"
+    }
   },
   "errors": {
     "unknown_fact": "This item no longer exists",
@@ -122,11 +109,8 @@
     "retry": "Retry This One"
   },
   "episode": {
-    "none": "Click an activity segment on the timeline to see its summary, the apps used and the memories it produced",
     "plate": "Selected Segment",
     "ongoing": "now",
-    "minutes_one": "{{count}} min",
-    "minutes_other": "{{count}} min",
     "memories": "Memories Produced",
     "viewMemory": "View on the Memory page",
     "noMemories": "No memories produced",

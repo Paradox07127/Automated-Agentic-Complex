@@ -1,4 +1,3 @@
-// 每日简报的统计：GET /brief/day 读一天，GET /brief/range 读 7 天或 30 天；做完了、提醒、对话等清单仍读各自原有的接口。
 import { get } from '../../bridge/agentd';
 import type { WireBriefError, WireBriefReminder } from '../../domain/wire';
 
@@ -57,7 +56,6 @@ export interface BriefCount {
 export type Stance = 'sit' | 'sit_window' | 'stand' | 'walk';
 export const STANCES: Stance[] = ['sit', 'sit_window', 'stand', 'walk'];
 
-/** A clip she played: `seconds` is its play time summed. */
 export interface BriefClip {
   key: string;
   label: string;
@@ -75,7 +73,6 @@ export interface BriefCategory {
 export interface BriefDay {
   /** 本地日期 YYYY-MM-DD。 */
   date: string;
-  /** 这一天还没过完。 */
   partial: boolean;
   switches: Record<BriefSwitch, boolean>;
   items: Record<BriefItemId, BriefItem>;
@@ -101,9 +98,7 @@ export interface BriefDay {
     /** 最多 3 句：self、reply、miss 各一句，缺哪类就少一句。 */
     lines: BriefLine[];
     touch: { pat: number; pinch: number; drag: number; wheel: number };
-    /** 她主动开口的原因，按次数降序。 */
     why: BriefCount[];
-    /** 播放次数最多的 6 个动作。 */
     motions: BriefCount[];
     /** 桌面行为：坐窗顶、屏幕边缘陪你按分钟，让路、迎接按次数。 */
     desk: Array<BriefCount & { minutes: number | null }>;
@@ -115,7 +110,6 @@ export interface BriefDay {
     on_desk_min: number | null;
     /** Where each behaviour sent her that day (a renewal not counted), most first. */
     places: Array<{ type: string; target: string | null; variant: string | null; count: number }>;
-    /** The clips she played longest, at most 10. */
     clips: BriefClip[];
     /** Minutes in each stance; null while the brief has no rollup. */
     states: Record<Stance, number> | null;

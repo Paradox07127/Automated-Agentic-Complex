@@ -16,7 +16,6 @@ import d from './Detail.module.css';
 import rw from './Raw.module.css';
 import t from './Trace.module.css';
 
-/** The head's barcode band (mailpanel title deco, redrawn); text only for the eye. */
 function Band({ no, trace }: { no: number | null; trace: string | null }) {
   return (
     <svg viewBox="0 0 340 56" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
@@ -79,7 +78,6 @@ export interface TurnDetailProps {
   error?: unknown;
   emptyText: string;
   convTitle: string | null;
-  /** Error and warning lines around the turn. */
   related: Seq[];
   onRetry: () => void;
   onOpenChat: (() => void) | null;
@@ -87,7 +85,6 @@ export interface TurnDetailProps {
   onCopy: (text: string, done: string) => void;
 }
 
-/** The head band: the state's bars, TURN and its number, the title, the barcode band. */
 function Head({ row, no, shape, title, sub }: { row: WireTraceTurn | null; no: number | null; shape?: string | null; title: string; sub?: ReactNode }) {
   return (
     <div className={d.hd} data-s={shape ?? undefined}>

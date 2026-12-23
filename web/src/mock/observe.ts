@@ -1,45 +1,14 @@
-// 观察页 `full` demo 的数据：`GET /attention/events` 还没有，routes.json 里也没有这条路由，所以不注册它的 mock 路由，
-// 只导出数据给页面在假桥的 full demo 里画应用细条、按小时柱和暂停斜纹。时间和记忆页 fixtures 的活动片段对齐。
-// 文件末尾是持续观察几条路由（character_agent/routes/observation_http.py、observation_briefs_http.py）的回包；观察页的「简报」区块和设置 › 隐私读写简报这几条。
+// 持续观察几条路由（character_agent/routes/observation_http.py、observation_briefs_http.py）的回包；观察页的「简报」区块和设置 › 隐私读写简报这几条。
 import type {
   ObservationBriefsResponse,
   ObservationBriefsSettingsResponse,
   ObservationSourcesResponse,
 } from '../bridge/agentd-routes.generated';
-import { at, atS } from './fixtures';
+import { atS } from './fixtures';
 import { CHARACTER } from './fixtures/ids';
 import type { MockRoute } from './types';
 import { ok } from './respond';
-import type { ObsSegment } from '../pages/observe/model';
 import { hashQuery } from '../ui/pageQuery';
-
-/** Foreground app spans today (bucket=app); 12:10–13:05 the user was away. */
-export const OBS_SEGMENTS: ObsSegment[] = (
-  [
-    ['Xcode', 9, 2, 9, 30],
-    ['Terminal', 9, 30, 9, 40],
-    ['Xcode', 9, 40, 9, 48],
-    ['Safari', 9, 55, 10, 36],
-    ['Xcode', 10, 36, 10, 40],
-    ['Terminal', 11, 0, 11, 18],
-    ['Xcode', 11, 18, 11, 35],
-    ['Terminal', 11, 35, 11, 45],
-    ['Zoom', 11, 50, 12, 10],
-    ['飞书', 13, 30, 13, 58],
-    ['Terminal', 14, 2, 14, 18],
-    ['Safari', 14, 18, 14, 26],
-    ['Terminal', 14, 26, 14, 32],
-  ] as const
-).map(([app, h0, m0, h1, m1], i) => ({
-  id: `s${i}`,
-  app,
-  t0: at(h0, m0),
-  t1: at(h1, m1),
-}));
-
-/** `paused` demo: observation paused at 14:12 for an hour. */
-export const OBS_PAUSE = { from: at(14, 12), until: at(15, 12) };
-
 
 const FAILED = 'obs-5c1d9e2a7b3f4c6d8e0a1b2c3d4e5f60';
 const PASSED = 'obs-6d2e0f3b8c4a5d7e9f1b2c3d4e5f6a71';

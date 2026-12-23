@@ -129,11 +129,11 @@ export function HomePage() {
   const remindersOn = plugins.personal_agent || plugins.external_access || todayOn;
   const deliveriesOn = plugins.personal_agent;
   const snapshotOn = pendingOn || todayOn;
-  const { q, data: snap } = useOverview(demo, state, { snapshot: snapshotOn, running: false, brief: false });
+  const { q, data: snap } = useOverview(demo, state, { snapshot: snapshotOn, role: true });
   const health = useQuery({ queryKey: ['home', 'health'], queryFn: readHealth, enabled: !snapshotOn && state !== 'loading', refetchInterval: 60_000 });
   const now = useNow(snap.now, still);
   const toast = useToast();
-  const act = useOverviewActions(now, toast, () => void q.refetch());
+  const act = useOverviewActions(toast, () => void q.refetch());
   const [quitting, setQuitting] = useState(false);
   const [quitBusy, setQuitBusy] = useState(false);
   const closeQuit = () => {

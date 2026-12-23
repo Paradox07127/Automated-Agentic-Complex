@@ -1,4 +1,3 @@
-// 日志's 复制所选: the picked lines as plain text for an issue report, under the app's version, commit and OS.
 import type { AppInfo } from '../../bridge/appInfo';
 import { localMidnight } from '../../domain';
 import { isoWithOffset } from '../../domain/units';
@@ -19,7 +18,6 @@ const MAC_HOME = /\/Users\/(?:[^/\\\r\n"`<>|:]*[^/\\\s"`<>|:](?=[/\\])|[^/\s'"`<
 const WIN_HOME_BS = /\b([A-Za-z]:\\+Users\\+)(?:[^/\\\r\n"`<>|:]*[^/\\\s"`<>|:](?=[/\\])|[^\\/\s'"`<>|:,;)\]]+)/gi;
 const WIN_HOME_FS = /\b([A-Za-z]:\/Users\/)(?:[^/\\\r\n"`<>|:]*[^/\\\s"`<>|:](?=[/\\])|[^\\/\s'"`<>|:,;)\]]+)/gi;
 
-/** Scrubs home-directory usernames, Bearer tokens, common API keys and JWTs from copied issue-report text. */
 export function redactLogText(text: string): string {
   return text
     .replace(BEARER, '$1[REDACTED]')
@@ -35,7 +33,6 @@ const buildOf = (i: AppInfo) => (i.source === 'dev' ? `dev ${i.devCommit.slice(0
 
 const sameDay = (a: number | null, b: number | null) => (a == null || b == null ? a === b : localMidnight(a) === localMidnight(b));
 
-/** How many lines from `i` on fold into one with ×N: the same source, level, words and continuation, on the same day. */
 export function foldRun(lines: readonly LogLine[], i: number): number {
   const l = lines[i]!;
   const more = l.more.join('\n');

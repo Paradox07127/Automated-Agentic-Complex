@@ -16,7 +16,6 @@ import styles from './Views.module.css';
 /** A wait this long fills the bar. */
 const WAIT_FULL_MS = 5000;
 
-/** 观察：额度读数和最近的请求，一行一次，展开看那一次的详情。 */
 export function ObsView({ diag, readAt, selected, onSelect }: { diag: Partial<WireDiagState>; readAt: number; selected: string | null; onSelect: (id: string) => void }) {
   const { t } = useTranslation('pipeline');
   const { still } = useDemo();

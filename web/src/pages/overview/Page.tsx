@@ -1,11 +1,10 @@
-// 每日简报：像屏幕使用时间那样的统计页。顶栏右端「日 · 7 天 · 30 天」和日期翻页，写在地址的 range= 和 date= 里；
-// 日读 GET /brief/day（和前 7 天的 /brief/range 作同小时均值），7 天、30 天读 GET /brief/range；这一天发生的事取各自原有的接口。
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate, useRouterState } from '@tanstack/react-router';
+import { useNavigate } from '@tanstack/react-router';
 import { getBridge } from '../../bridge';
 import { get } from '../../bridge/agentd';
+import { appNow } from '../../bridge/clock';
 import type { MemorySessionsResponse } from '../../bridge/agentd-routes.generated';
 import { dayKey, effectiveState, sortPending } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
@@ -26,60 +25,44 @@ import { DayView } from './DayView';
 import { ErrorSheet } from './ErrorSheet';
 import { dayEvents } from './events';
 import { useKernelRead } from './kernel';
-import { clock } from './load';
 import { readConvs } from './loadBrief';
 import { useGo, useNow } from './nav';
 import type { SideTab } from './Parts';
 import { isExpired } from './pending';
 import { RangeView } from './RangeView';
 import { dayStart, hourAvg, MAX_BACK, md, rangeOf, shift, VIEWS, type View } from './stats';
-import { parseTodayParams } from './today';
-import { useOverview, type OverviewScope } from './useOverview';
+import { useOverview } from './useOverview';
 import s from './Stats.module.css';
 
-/** The snapshot for 待处理 and tasks, and today's conversations; nothing of 在做. */
-const SCOPE: OverviewScope = { snapshot: true, running: false, brief: true };
-
-/** Noon of `day`: the reads that take a clock pick their day from it. */
-function noonOf(day: string): number {
-  return new Date(dayStart(day)).setHours(12);
-}
-
-/** How long a restart may take before the page says agentd did not come back. */
 const RESTART_WAIT_MS = 30_000;
 
 /** Links name the side tab by its old brief name: `char` opens her column, `tm` the apps. */
 const SIDE_OF: Record<string, SideTab> = { char: 'her', tm: 'apps' };
 
-export function OverviewPage() {
+/** `path` and `search`: this route's address, as the gate keeps it. */
+export function OverviewPage({ path, search }: { path: string; search: string }) {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
   const { state, demo, still } = useDemo();
   const dev = useDevMode();
   const go = useGo();
   const toast = useToast();
   const plugins = usePlugins();
-  const ov = useOverview(demo, state, SCOPE);
-  const { q, data: snap, brief } = ov;
+  const { q, data: snap } = useOverview(demo, state, { snapshot: true, role: false });
   const loading = !q.data && !q.isError;
   const offline = !!q.data && snap.connection !== 'connected';
   const lostOf = (connection: string | undefined) => t(connection === 'unauthorized' ? 'page.lostUnauthorized' : 'page.lostNoResponse');
-  const lostText = lostOf(snap.connection);
-  // A jump elsewhere keeps this page on screen under the new URL until the next page loads; only its own path's query counts.
-  const [path] = useState(useRouterState({ select: (x) => x.location.pathname }));
-  const search = useRouterState({ select: (x) => (x.location.pathname === path ? x.location.searchStr : '') });
-  const params = useMemo(() => parseTodayParams(search), [search]);
-  const [ep, setEp] = useState<string | null>(null);
-  useEffect(() => setEp(params.ep), [params]);
 
   const retention = useKernelRead(demo === 'kernel-off' ? 'logged-out' : null, (r) => r.history_retention).data;
   const back = retention === '7d' ? 6 : retention === '30d' ? 29 : MAX_BACK;
   const url = new URLSearchParams(search);
+  const ep = url.get('ep');
+  const sum = url.get('sum');
   // The router writes a number-like string value in quotes.
   const view: View = VIEWS.find((v) => v === url.get('range')?.replaceAll('"', '')) ?? 'd';
-  const today = dayKey(clock());
+  const today = dayKey(appNow());
   const asked = url.get('date');
   // A linked session summary keeps its day: agentd keeps those past the retention, and answers /brief/day back to 90 days.
-  const reach = params.sum ? MAX_BACK : back;
+  const reach = sum ? MAX_BACK : back;
   const date = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked >= shift(today, -reach) && asked <= today ? asked : today;
   const isToday = date === today;
   const navigate = useNavigate();
@@ -90,7 +73,7 @@ export function OverviewPage() {
   // Today goes on while the page is open: hour bars, reminders and new memories send no feed event.
   const dayQ = useQuery({ queryKey: ['brief', 'day', date], queryFn: () => readBriefDay(date), enabled: reads && view === 'd', refetchInterval: () => (isToday && !document.hidden ? 60_000 : false) });
   // The 7 days before, for each hour's mean; only while there are hour bars to draw it over.
-  const before = { from: shift(date, -7) < shift(today, -MAX_BACK) ? shift(today, -MAX_BACK) : shift(date, -7), to: shift(date, -1) };
+  const before = rangeOf('7', shift(date, -1), today);
   const avgOn = reads && view === 'd' && !!dayQ.data?.focus.enabled && before.from <= before.to;
   const avgQ = useQuery({
     queryKey: ['brief', 'range', before.from, before.to],
@@ -103,12 +86,12 @@ export function OverviewPage() {
   const [side, setSide] = useState<SideTab>(SIDE_OF[url.get('tab') ?? ''] ?? 'her');
   const work = plugins.personal_agent || plugins.coding_sessions;
   const chat = chatRuns(plugins);
-  const convQ = useQuery({ queryKey: ['overview', demo, 'convs', date], queryFn: () => readConvs(noonOf(date)), enabled: reads && view === 'd' && !isToday && chat });
-  // A disabled query still holds what it read while 对话 was on.
-  const convRead = chat ? (isToday ? brief?.convs : convQ.data) : [];
-  const convs = convRead ?? [];
-  // null: the list could not be read; `last` undefined: that conversation's turns could not.
-  const talkLost = convRead === null || convs.some((c) => c.last === undefined);
+  const convQ = useQuery({ queryKey: ['overview', demo, 'convs', date], queryFn: () => readConvs(date), enabled: reads && view === 'd' && chat, staleTime: isToday ? 60_000 : 0, refetchInterval: () => (isToday && !document.hidden ? 60_000 : false) });
+  // A disabled query still holds what it read while 对话 was on, and a failed one what it read before.
+  const convRead = chat && state !== 'empty' && !convQ.isError ? (convQ.data ?? []) : [];
+  // `sparse`: one conversation with one turn, on the fake bridge only.
+  const convs = demo === 'sparse' && !window.agenticComplex ? convRead.slice(0, 1).map((c) => ({ ...c, turns: c.turns && c.turns.slice(-1) })) : convRead;
+  const talkLost = chat && (convQ.isError || convs.some((c) => c.turns === null));
   const waiting = isToday && (work || plugins.external_access) ? snap.pending.filter((p) => !p.resolved) : [];
   // Approval windows run out by the second; the list drops one as soon as it has.
   const now = useNow(snap.now, still, waiting.some((p) => p.kind === 'approval' && p.seconds_left != null) ? 1000 : 60_000);
@@ -122,10 +105,8 @@ export function OverviewPage() {
   const sumQ = useQuery({
     queryKey: ['today', demo, 'l1', date],
     queryFn: async () => (await get<MemorySessionsResponse>(`/memory/sessions?day=${date}${fake}`)).sessions,
-    enabled: reads && !!params.sum,
+    enabled: reads && !!sum,
   });
-  const [sum, setSum] = useState<string | null>(null);
-  useEffect(() => setSum(params.sum), [params.sum]);
   const sumRow = sumQ.data?.find((r) => r.id === sum) ?? null;
   const [errs, setErrs] = useState(false);
   const [rereading, setRereading] = useState(false);
@@ -169,8 +150,7 @@ export function OverviewPage() {
       }
       const parts: Promise<boolean>[] = [(view === 'd' ? dayQ.refetch() : rangeQ.refetch()).then((r) => r.isSuccess)];
       if (avgOn) parts.push(avgQ.refetch().then((r) => r.isSuccess));
-      if (view === 'd' && chat) parts.push(isToday ? ov.reads.brief.refetch().then((r) => r.isSuccess && r.data.convs !== null) : convQ.refetch().then((r) => r.isSuccess && r.data !== null));
-      // A read that failed says so in its own section.
+      if (view === 'd' && chat) parts.push(convQ.refetch().then((r) => r.isSuccess));
       if ((await Promise.all(parts)).every(Boolean)) toast(t('page.refreshed'));
     })().finally(() => setRereading(false));
   };
@@ -216,7 +196,6 @@ export function OverviewPage() {
               <span data-fold="1">{new Date(day0).toLocaleDateString(intlLocale(), { weekday: 'short' })}</span>
               <IconBtn icon="chev" label={t('page.nextDay')} shape="square" disabled={isToday} disabledReason={t('page.latestDay')} onClick={() => put({ date: shift(date, 1) })} />
             </span>
-            {/* The top bar says 已连接. */}
             {(loading || (q.isError && !offline)) && <StatusLamp size="sm" state={loading ? 'idle' : 'broken'} label={loading ? t('common:status.loading') : t('page.refreshFailed')} />}
           </span>
         }
@@ -227,7 +206,7 @@ export function OverviewPage() {
             state="unlinked"
             mode="block"
             title={t('page.offlineTitle')}
-            reason={t('page.offlineReason', { lost: lostText, time: formatClock(snap.now) })}
+            reason={t('page.offlineReason', { lost: lostOf(snap.connection), time: formatClock(snap.now) })}
             action={{ label: t('common:actions.restartBackgroundService'), onClick: restart }}
             more={
               <Btn variant="ghost" size="sm" icon="refresh" loading={rereading} onClick={reread}>
@@ -244,10 +223,7 @@ export function OverviewPage() {
       {ep && (
         <EpisodeSheet
           ep={ep}
-          onClose={() => {
-            setEp(null);
-            put({ ep: undefined });
-          }}
+          onClose={() => put({ ep: undefined })}
         />
       )}
       {sum && (sumRow || sumQ.isError || sumQ.isSuccess) && (
@@ -255,10 +231,7 @@ export function OverviewPage() {
           row={sumRow}
           error={sumQ.isError ? t('timeline.summaryGone') : null}
           onRetry={() => void sumQ.refetch()}
-          onClose={() => {
-            setSum(null);
-            put({ sum: undefined });
-          }}
+          onClose={() => put({ sum: undefined })}
         />
       )}
       {errs && <ErrorSheet errors={dayQ.data?.errors} isToday={isToday} go={go} onClose={() => setErrs(false)} />}

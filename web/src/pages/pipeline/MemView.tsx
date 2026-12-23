@@ -11,40 +11,26 @@ import styles from './Views.module.css';
 
 const SYM: Readonly<Record<Change['op'], string>> = { add: '+', upd: '~', del: '−' };
 
-const countOps = (xs: readonly Change[]) => ({
-  add: xs.filter((x) => x.op === 'add').length,
-  upd: xs.filter((x) => x.op === 'upd').length,
-  del: xs.filter((x) => x.op === 'del').length,
-});
-
-/** 「+4 ~2 −1」, the zero counts left out. */
-const opsText = (n: ReturnType<typeof countOps>) =>
-  (['add', 'upd', 'del'] as const)
-    .filter((op) => n[op] > 0)
-    .map((op) => `${SYM[op]}${n[op]}`)
-    .join(' ');
+const countOps = (xs: readonly Change[]) =>
+  (['add', 'upd', 'del'] as const).map((op) => ({ op, n: xs.filter((x) => x.op === op).length })).filter((c) => c.n > 0);
 
 function Ops({ changes }: { changes: readonly Change[] }) {
   const { t } = useTranslation('pipeline');
-  const n = countOps(changes);
   return (
     <span className={styles.ops}>
-      {(['add', 'upd', 'del'] as const)
-        .filter((op) => n[op] > 0)
-        .map((op) => (
-          <span key={op}>
-            <b className="num">
-              {SYM[op]}
-              {n[op]}
-            </b>
-            {t(`mem.op.${op}`)}
-          </span>
-        ))}
+      {countOps(changes).map(({ op, n }) => (
+        <span key={op}>
+          <b className="num">
+            {SYM[op]}
+            {n}
+          </b>
+          {t(`mem.op.${op}`)}
+        </span>
+      ))}
     </span>
   );
 }
 
-/** 一批写进了什么：+ 新增 / ~ 更新 / − 删除，内容，原来的写法，等你确认的标出来。 */
 function Changes({ changes }: { changes: readonly Change[] }) {
   const { t } = useTranslation('pipeline');
   return (
@@ -70,9 +56,7 @@ export interface MemViewProps {
   /** Runs whose detail could not be read: what they wrote is unknown. */
   unread: ReadonlySet<string>;
   onRetry: () => void;
-  /** Today's consolidation batches: the readouts sum these. */
   today: Run[];
-  /** The batch the URL asked for: selected and open. */
   picked: string | null;
   selected: string | null;
   onSelect: (id: string) => void;
@@ -80,7 +64,6 @@ export interface MemViewProps {
   onChat: () => void;
 }
 
-/** 整理：今天写了多少、多快、几次没成；整理记录一行一批，展开看增删改，指向或选中的行尾开生成记录。 */
 export function MemView({ runs, digest, unread, onRetry, today, picked, selected, onSelect, onRecord, onChat }: MemViewProps) {
   const { t } = useTranslation('pipeline');
   const cols = [
@@ -92,12 +75,11 @@ export function MemView({ runs, digest, unread, onRetry, today, picked, selected
     { key: 'model', label: t('col.model'), width: 'minmax(80px, 0.5fr)', opt: true },
   ];
   const done = today.filter((r) => r.state !== 'running');
-  const all = countOps(today.flatMap((r) => digest.get(r.id)?.changes ?? []));
+  const written = today.flatMap((r) => digest.get(r.id)?.changes ?? []);
   const fails = today.filter((r) => isBad(r.state)).length;
   const p50 = median(done.flatMap((r) => (r.end != null ? [r.end - r.at] : [])));
   const last = [...today, ...runs.filter((r) => r.purpose === 'extract')].find((r) => r.state !== 'running');
   const missing = today.filter((r) => unread.has(r.id)).length;
-  const writtenKnown = missing === 0;
   // The asked-for batch opens once its changes arrive; a row opened or closed by hand stays so.
   const want = picked != null && (digest.get(picked)?.changes.length ?? 0) > 0 ? picked : null;
   const [expanded, setExpanded] = useState<string[]>(want ? [want] : []);
@@ -163,7 +145,7 @@ export function MemView({ runs, digest, unread, onRetry, today, picked, selected
       {missing > 0 && <ErrBar message={t('mem.unread', { count: missing })} onRetry={onRetry} />}
       <Reads
         cells={[
-          writtenKnown ? { value: all.add + all.upd + all.del, unit: opsText(all) || undefined, label: t('mem.read.written') } : { value: '—', label: t('mem.read.written') },
+          missing === 0 ? { value: written.length, unit: countOps(written).map(({ op, n }) => `${SYM[op]}${n}`).join(' ') || undefined, label: t('mem.read.written') } : { value: '—', label: t('mem.read.written') },
           { value: p50 == null ? '—' : Math.round(p50 / 1000), unit: p50 == null ? undefined : 's', label: t('read.median'), opt: true },
           { value: fails, label: t('mem.read.failed'), tone: fails > 0 ? 'bad' : 'ink' },
           { value: last ? formatClock(last.end ?? last.at) : '—', label: t('mem.read.last'), tone: 'ink' },

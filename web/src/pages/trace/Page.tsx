@@ -38,10 +38,8 @@ import bs from './Bars.module.css';
 import t from './Trace.module.css';
 
 const newestFirst = (a: WireTraceTurn, b: WireTraceTurn) => isoToMs(b.started_at) - isoToMs(a.started_at);
-/** The widest range the lanes offer, so every range choice is drawn from one read. */
 const LANE_SPAN_MS = Math.max(...RANGES) * 60_000;
 
-/** Every event of the lanes' stretch ending at `now`, page after page. */
 async function laneStretch(now: number): Promise<TraceEvent[]> {
   const [since, until] = [isoWithOffset(now - LANE_SPAN_MS), isoWithOffset(now)];
   const out: TraceEvent[] = [];
@@ -59,11 +57,9 @@ const isLogId = (v: string | null): v is LogSourceId => v != null && (logIds() a
 
 export interface TraceViewProps {
   tab: 'turns' | 'lanes' | 'logs';
-  /** 诊断's tabs, put in the command bar. */
   tabs: ReactNode;
 }
 
-/** 诊断's 对话轮次, 事件线 and 日志 tabs. */
 export function TraceView({ tab, tabs }: TraceViewProps) {
   const { t: tr } = useTranslation(['trace', 'common']);
   const { state, demo, still } = useDemo();
@@ -81,9 +77,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const srcParam = useParam('src');
   const put = useCallback((patch: Record<string, string | undefined>) => void navigate({ to: '/diag', search: (prev: Record<string, unknown>) => ({ ...prev, ...patch }), replace: true }), [navigate]);
 
-  // Below 1200 px a turn's detail opens in a drawer over the list instead of beside it.
   const narrow = useMaxWidth(1199);
-  // A link to one turn opens it; under 1200 px that is the drawer.
   const [drawer, setDrawer] = useState(() => turnParam != null);
   const showsTurnDetail = tab === 'turns' && (!narrow || drawer);
   const facts = useTurnFacts(live && showsTurnDetail, src);
@@ -105,7 +99,6 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const exact = byTurn.isSuccess && byTurn.data == null ? byTrace : byTurn;
   const selRow = recent ?? exact.data ?? null;
   const selTurn = selRow?.turn_id ?? selId;
-  // A turn outside the recent list has no number.
   const no = selTurn ? (noOf.get(selTurn) ?? null) : null;
   const ev = useTurnEvents(showsTurnDetail ? selRow : null, src);
   const items = useTurnItems(selRow, live && showsTurnDetail && src == null && plugins.personal_agent);

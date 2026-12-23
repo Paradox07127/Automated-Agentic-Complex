@@ -1,12 +1,7 @@
-// 事件线: the T1 events of one stretch of time as parallel lanes (inputs by source, stage, decisions, renderer
-// feedback, speech), and the walk along `causation_id` up to an event's causes and down to its effects.
 import { isoToMs } from '../../domain';
 import i18next from '../../i18n';
+import { isOne } from '../observe/data';
 
-/** Whether `v` is one of `ids`. */
-export const isIn = <K extends string>(ids: readonly K[], v: string): v is K => (ids as readonly string[]).includes(v);
-
-/** A `/trace/*` event with the fields the lanes read (trace_store.py `_emit`). */
 export interface LaneEvent {
   event_id: string;
   trace_id: string;
@@ -33,7 +28,7 @@ const BODY = new Set(['motion.state', 'behavior.receipt']);
 export function laneOf(e: Pick<LaneEvent, 'kind' | 'attrs'>): LaneId | null {
   if (e.kind === 'signal.changed') {
     const s = e.attrs.source;
-    return typeof s === 'string' && isIn(SOURCES, s) ? `in.${s}` : null;
+    return typeof s === 'string' && isOne(SOURCES, s) ? `in.${s}` : null;
   }
   if (e.kind === 'stage.changed') return 'stage';
   if (DECIDE.has(e.kind)) return 'decide';
@@ -42,7 +37,6 @@ export function laneOf(e: Pick<LaneEvent, 'kind' | 'attrs'>): LaneId | null {
   return null;
 }
 
-/** The lanes to draw, in order: every non-input lane, and the input lanes that have an event. */
 export function lanesOf(events: readonly LaneEvent[]): LaneId[] {
   const seen = new Set(events.map(laneOf));
   return LANE_ORDER.filter((l) => !l.startsWith('in.') || seen.has(l));
@@ -90,7 +84,6 @@ export function causesOf(w: Walk, id: string): LaneEvent[] {
   return out;
 }
 
-/** Everything the event caused, directly or through others, breadth first. */
 export function effectsOf(w: Walk, id: string): LaneEvent[] {
   const out: LaneEvent[] = [];
   const seen = new Set([id]);
@@ -112,23 +105,16 @@ const SPEECH = ['speech.requested', 'speech.first_audio', 'speech.finished', 'pl
   'playback.resumed', 'playback.degraded'] as const;
 
 const str = (v: unknown) => (v == null ? '—' : typeof v === 'object' ? String((v as { head?: unknown }).head ?? '…') : String(v));
-const stage = (v: unknown) => {
-  const s = str(v);
-  return isIn(STAGE, s) ? i18next.t(`trace:lanes.stage.${s}`) : s;
-};
-const phase = (v: unknown) => {
-  const s = str(v);
-  return isIn(PHASE, s) ? i18next.t(`trace:lanes.phase.${s}`) : s;
-};
+const stage = (s: string) => (isOne(STAGE, s) ? i18next.t(`trace:lanes.stage.${s}`) : s);
+const phase = (s: string) => (isOne(PHASE, s) ? i18next.t(`trace:lanes.phase.${s}`) : s);
 
-/** One line naming what the event says. */
 export function labelOf(e: LaneEvent): string {
   const a = e.attrs;
   switch (e.kind) {
     case 'signal.changed':
       return `${str(a.key)} → ${str(a.value)}`;
     case 'stage.changed':
-      return `${stage(a.from)} → ${stage(a.to)}`;
+      return `${stage(str(a.from))} → ${stage(str(a.to))}`;
     case 'motion.chosen':
       return i18next.t('trace:lanes.label.chosen', { clip: str(a.clip) });
     case 'behavior.refused':
@@ -136,15 +122,14 @@ export function labelOf(e: LaneEvent): string {
     case 'behavior.dispatched':
       return i18next.t('trace:lanes.label.dispatched', { type: str(a.behavior_type) });
     case 'motion.state':
-      return `${str(a.clip)} ${phase(a.phase)}`;
+      return `${str(a.clip)} ${phase(str(a.phase))}`;
     case 'behavior.receipt':
-      return `${str(a.behavior_type)} ${phase(a.phase)}${a.reason ? ` │ ${str(a.reason)}` : ''}`;
+      return `${str(a.behavior_type)} ${phase(str(a.phase))}${a.reason ? ` │ ${str(a.reason)}` : ''}`;
     default:
-      return isIn(SPEECH, e.kind) ? i18next.t(`trace:lanes.speech.${e.kind}`) : e.kind;
+      return isOne(SPEECH, e.kind) ? i18next.t(`trace:lanes.speech.${e.kind}`) : e.kind;
   }
 }
 
-/** How a mark is drawn: a refusal or a failure, the user's own play, or the usual. */
 export type Tone = 'bad' | 'user' | 'ok';
 export function toneOf(e: LaneEvent): Tone {
   const a = e.attrs;

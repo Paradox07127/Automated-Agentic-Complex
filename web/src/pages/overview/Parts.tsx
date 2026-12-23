@@ -1,4 +1,3 @@
-// 统计页两种视图共用的块：数字块一行、右栏「她 | 动作 | 应用」、开关关着时的说明。
 import type { CSSProperties, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tKey } from '../../i18n';
@@ -18,15 +17,12 @@ export interface Kpi {
   id: string;
   label: string;
   value: ReactNode;
-  /** The value as words, for the block's name. */
   said: string;
   note?: ReactNode;
   warn?: boolean;
-  /** Opens what the figure counts; `to` ends its button's name. */
   open?: { run: () => void; to: string };
 }
 
-/** The number blocks, the first one wide. */
 export function Kpis({ list }: { list: Kpi[] }) {
   const { t } = useTranslation('overview');
   return (
@@ -41,7 +37,6 @@ export function Kpis({ list }: { list: Kpi[] }) {
   );
 }
 
-/** What a switched-off feature leaves out, and the card that turns it on. */
 export function OffNote({ plugin, what, go }: { plugin: PluginId; what: string; go: Go }) {
   const { t } = useTranslation('overview');
   return (
@@ -57,7 +52,6 @@ export function OffNote({ plugin, what, go }: { plugin: PluginId; what: string; 
 export type SideTab = 'her' | 'clips' | 'apps';
 const SIDE_TABS: SideTab[] = ['her', 'clips', 'apps'];
 
-/** The right column: her, the clips she played, the apps you used. */
 export function Side({ title, tab, onTab, her, clips, apps }: { title: string; tab: SideTab; onTab: (t: SideTab) => void; her: ReactNode; clips: ReactNode; apps: ReactNode }) {
   const { t } = useTranslation('overview');
   return (
@@ -70,7 +64,6 @@ export function Side({ title, tab, onTab, her, clips, apps }: { title: string; t
   );
 }
 
-/** Her stances as bars with their minutes. */
 export function StanceRows({ states }: { states: Record<Stance, number> | null }) {
   const { t } = useTranslation('overview');
   if (!states) return <p className={s.sub}>{t('stats.her.noStates')}</p>;
@@ -90,7 +83,6 @@ export function StanceRows({ states }: { states: Record<Stance, number> | null }
   );
 }
 
-/** The clips she played longest, with how often. */
 export function ClipRows({ clips }: { clips: BriefClip[] }) {
   const { t } = useTranslation('overview');
   const dev = useDevMode();
@@ -119,7 +111,6 @@ export function ClipRows({ clips }: { clips: BriefClip[] }) {
   );
 }
 
-/** Apps by foreground minutes, then sites. */
 export function AppRows({ apps, sites, note }: { apps: Array<{ name: string; minutes: number }>; sites?: Array<{ host: string; minutes: number }>; note?: string | undefined }) {
   const { t } = useTranslation('overview');
   const top = Math.max(1, ...apps.map((a) => a.minutes), ...(sites ?? []).map((x) => x.minutes));

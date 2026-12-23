@@ -17,7 +17,7 @@ export interface MockResponse {
   error?: BridgeError;
 }
 
-export type MockHandler = (req: MockRequest) => MockResponse | Promise<MockResponse>;
+type MockHandler = (req: MockRequest) => MockResponse | Promise<MockResponse>;
 
 export interface MockRoute {
   method: HttpMethod;

@@ -1,4 +1,3 @@
-// 每日简报 │ 7 天 / 30 天：数字块，按天的对话日历（一天一格，深浅是对话次数，点一格看这一天），右栏「角色 | 动作 | 应用」。
 import { tKey } from '../../i18n';
 import type { BriefRange } from './briefDay';
 import { CalScale, DayCalendar, Tally } from './Charts';
@@ -14,12 +13,10 @@ export interface RangeViewProps {
   today: string;
   /** The first day the 日 view opens: the history retention. */
   min: string;
-  /** Why a day before `min` does not open. */
   minReason: string;
   side: SideTab;
   onSide: (t: SideTab) => void;
   go: Go;
-  /** Opens one day of the range in the 日 view. */
   onDay: (date: string) => void;
 }
 
@@ -33,7 +30,6 @@ const fmtOf = (m: Metric) => (m === 'active_min' ? hm : (v: number) => String(Ma
 const busiest = (range: BriefRange, m: Metric) =>
   range.days.reduce<BriefRange['days'][number] | null>((b, d) => (d.total[m] > (b?.total[m] ?? 0) ? d : b), null);
 
-/** The busiest day of a metric: `M.DD │ value`, none when every day is 0. */
 function peak(range: BriefRange, m: Metric): string | null {
   const best = busiest(range, m);
   return best && t('kpi.peak', { date: md(best.date), value: fmtOf(m)(best.total[m]) });

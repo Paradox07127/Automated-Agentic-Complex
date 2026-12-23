@@ -24,11 +24,8 @@ export function useCopy(text: string, onCopy?: (text: string) => void) {
   return { copied, copy };
 }
 
-/** 代码块：行号、换行开关（默认换行）、复制；超过 20 行先显示前 20 行，加「全部 N 行」。 */
 export interface CodeBlockProps {
-  /** 原文 */
   code: string;
-  /** 读屏名称，例如文件名 */
   label?: string;
   /** 复制并自己告知结果；不给就写系统剪贴板 */
   onCopy?: (code: string) => void;

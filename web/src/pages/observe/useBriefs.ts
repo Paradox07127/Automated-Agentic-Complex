@@ -1,4 +1,3 @@
-// 观察简报（character_agent/routes/observation_briefs_http.py）：列表、单份、不再显示、现在生成。
 import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
@@ -12,7 +11,6 @@ const PERIODS = ['daily', 'weekly'] as const;
 /** Attempt states that ended without a report; agentd offers a retry for each (observation_briefs.py `attempts`). */
 export const NOT_WRITTEN: readonly string[] = ['failed', 'interrupted', 'cancelled', 'invalidated'];
 
-/** 日报 / 周报, or 简报 for a period this list does not know. */
 export const periodName = (period: string) => (isOne(PERIODS, period) ? i18next.t(`observe:briefs.period.${period}`) : i18next.t('observe:briefs.report'));
 
 /** `2026-10-28` as 10月28日; a weekly's date is its Monday. */
@@ -27,12 +25,12 @@ export type BriefStatus = Partial<Brief> & { id: string; state: string };
 
 const LIST = ['observe', 'briefs'] as const;
 
-export const POLL_MS = 5 * 60_000;
+const POLL_MS = 5 * 60_000;
 
 const REASONS = ['brief_busy', 'brief_disabled', 'brief_period_incomplete', 'brief_period_expired', 'brief_not_found', 'observation_briefs_unavailable'] as const;
 
 export const briefError = (e: unknown): string =>
-  e instanceof AgentdCallError && (REASONS as readonly string[]).includes(e.code) ? i18next.t(`observe:briefErrors.${e.code as (typeof REASONS)[number]}`) : errorText(e);
+  e instanceof AgentdCallError && isOne(REASONS, e.code) ? i18next.t(`observe:briefErrors.${e.code}`) : errorText(e);
 
 /** `pollSince`: when a report was asked for, read every 2 s for POLL_MS from then; agentd announces no report it found nothing to write from. */
 export function useBriefs(pollSince: number | null = null) {
@@ -44,28 +42,14 @@ export function useBriefs(pollSince: number | null = null) {
     refetchInterval: () => (pollSince != null && Date.now() - pollSince < POLL_MS ? 2000 : false),
   });
   // observation_briefs.py publishes when a report is written, dismissed or deleted; 现在生成 answers before the model is done.
-  useEffect(
-    () =>
-      getBridge().feed.subscribe(
-        (e) => {
-          if (e.event !== 'observation_brief') return;
-          void qc.invalidateQueries({ queryKey: LIST });
-          // An invalidated, dismissed or deleted report's text must not stay on screen; `deleted` names no id, nor does bad data.
-          let id: string | undefined;
-          try {
-            ({ id } = JSON.parse(e.data) as { id?: string });
-          } catch {
-            id = undefined;
-          }
-          void qc.resetQueries({ queryKey: id ? ['observe', 'brief', id] : ['observe', 'brief'] });
-        },
-        () => {
-          void qc.invalidateQueries({ queryKey: LIST });
-          void qc.resetQueries({ queryKey: ['observe', 'brief'] });
-        },
-      ),
-    [qc],
-  );
+  // The text of a report that is gone must not stay on screen; `deleted` names no id.
+  useEffect(() => {
+    const reread = (id?: string) => {
+      void qc.invalidateQueries({ queryKey: LIST });
+      void qc.resetQueries({ queryKey: id ? ['observe', 'brief', id] : ['observe', 'brief'] });
+    };
+    return getBridge().feed.subscribe((e) => e.event === 'observation_brief' && reread((JSON.parse(e.data) as { id?: string }).id), () => reread());
+  }, [qc]);
   // agentd sends them by end time, newest first; a week ends with its Sunday's daily.
   const reports = [...(list.data?.reports ?? [])].sort((a, b) => b.end - a.end || a.period.localeCompare(b.period));
   const dismiss = async (id: string) => {
@@ -78,7 +62,7 @@ export function useBriefs(pollSince: number | null = null) {
     void qc.invalidateQueries({ queryKey: LIST });
     return r.id;
   };
-  return { list, reports, settings: list.data?.settings ?? null, dismiss, generate };
+  return { list, reports, dismiss, generate };
 }
 
 export function useBrief(id: string | null) {

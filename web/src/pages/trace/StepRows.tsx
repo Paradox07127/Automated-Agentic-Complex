@@ -69,12 +69,10 @@ function Body({ x, extra, onCopy }: { x: Step; extra: ReactNode; onCopy: (text: 
 
 export interface StepRowsProps {
   turn: Turn;
-  /** Drawn in the first failed step's body. */
   related: ReactNode;
   onCopy: (text: string) => void;
 }
 
-/** 经过's axis and rows (shared expandable rows; a failed step opens by itself); the longest step's bar in the accent colour, 首字 a diamond on 想. */
 export function StepRows({ turn, related, onCopy }: StepRowsProps) {
   const { t: tr } = useTranslation('trace');
   const top = longestOf(turn.steps);

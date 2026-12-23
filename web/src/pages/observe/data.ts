@@ -1,88 +1,23 @@
-// 流水线页、片段抽屉和观察简报共用的观察读取，按 agentd 发来的样子；不 import memory 目录。
 import { BRIDGE_REFUSED, get, isConflict } from '../../bridge/agentd';
-import { appNow } from '../../bridge/clock';
+import type { TaskUnderstandingResponse } from '../../bridge/agentd-routes.generated';
 import { callErrorText } from '../../domain/errorText';
 import i18next from '../../i18n';
-import { activityLabel, isoToMs, secToMs, type Fact, type WireDiagState } from '../../domain';
+import { activityLabel, secToMs, type WireDiagState } from '../../domain';
 
-export const KEY = {
-  task: ['observe', 'task'],
-} as const;
+export const TASK_KEY = ['observe', 'task'] as const;
 
-export const pageNow = appNow;
-
-/** No native bridge: the fake bridge serves the mocks. */
-export const isMock = (): boolean => window.agenticComplex == null;
-
-/** task_understanding.py `context()`; both sources include hypothesis state and epoch-second timestamps. */
-interface WireTaskUnderstanding {
-  available: boolean;
-  reason: string | null;
-  hypotheses: Array<{
-    id: string;
-    revision: number;
-    state: string;
-    created_at: number;
-    expires_at: number;
-    task: string;
-    goal?: string;
-    next_step?: string;
-  }>;
-}
-
-export const readTask = () => get<WireTaskUnderstanding>('/task-understanding');
-
-/** The `ep` URL value: `{id}`, or `{id}@{YYYY-MM-DD}` when it came from a fact's evidence. */
-export function parseEp(ep: string | null): { id: string; date: string | null } | null {
-  if (!ep) return null;
-  const [id = '', date] = ep.split('@');
-  return { id, date: date ?? null };
-}
+export const isOne = <T extends string>(list: readonly T[], v: string): v is T => (list as readonly string[]).includes(v);
 
 /** agentd daemon/constants.py CLEARABLE plus `lore`, which only the turn itself drops. */
 const ITEMS = ['view', 'window_text', 'page', 'selection', 'lore'] as const;
 /** agentd daemon/constants.py CLEARABLE: the kinds DELETE /context/items/{type} takes. */
 export const CLEARABLE: ReadonlySet<string> = new Set(['view', 'window_text', 'page', 'selection']);
-const MODES = ['image', 'text', 'ocr'] as const;
-const REASON_LABEL = {
-  blacklisted: 'observe:now.reason.blacklisted',
-  incognito: 'observe:now.reason.incognito',
-  budget: 'observe:now.reason.budget',
-  timeout: 'common:status.timedOut',
-  paused: 'observe:now.reason.paused',
-} as const;
-
-export const isOne = <T extends string>(list: readonly T[], v: string): v is T => (list as readonly string[]).includes(v);
-export const itemLabel = (type: string) => (isOne(ITEMS, type) ? i18next.t(`observe:now.item.${type}`) : i18next.t('observe:now.item.other'));
-const modeLabel = (mode: string) => (isOne(MODES, mode) ? i18next.t(`observe:now.mode.${mode}`) : i18next.t('plugins:screen_reading'));
-const reasonLabel = (reason: string | null | undefined) =>
-  reason && Object.hasOwn(REASON_LABEL, reason) ? i18next.t(REASON_LABEL[reason as keyof typeof REASON_LABEL]) : i18next.t('observe:now.reason.other');
-
-interface ContextItem {
-  type: string;
-  label: string;
-  clearable: boolean;
-}
-
-interface ObsRequest {
-  id: string;
-  at: number;
-  mode: string;
-  ok: boolean;
-  text: string;
-}
+export const itemLabel = (type: string) => i18next.t(isOne(ITEMS, type) ? `observe:now.item.${type}` : 'observe:now.item.other');
 
 export interface NowData {
-  focus: { app: string; title: string; dwellS: number | null } | null;
+  focus: { app: string; dwellS: number | null } | null;
   activity: { code: string; label: string; corrected: boolean } | null;
-  items: ContextItem[];
-  screenshots: {
-    used: number;
-    reserved: number;
-    released: number;
-    limit: number;
-  } | null;
-  recent: ObsRequest[];
+  items: Array<{ type: string; label: string; clearable: boolean }>;
 }
 
 /** Null when the reply has no context block. */
@@ -90,33 +25,9 @@ export function nowOf(w: Partial<WireDiagState> | undefined): NowData | null {
   const c = w?.context;
   if (!c) return null;
   return {
-    focus: c.window?.app
-      ? {
-          app: c.window.app,
-          title: c.window.title?.head ?? '',
-          dwellS: w?.proactive?.focus?.dwell_s ?? null,
-        }
-      : null,
-    activity: c.activity && {
-      code: c.activity.activity,
-      label: activityLabel(c.activity.activity),
-      corrected: c.activity.corrected,
-    },
-    items: c.items
-      .filter((i) => !i.expired)
-      .map((i) => ({
-        type: i.type,
-        label: itemLabel(i.type),
-        clearable: CLEARABLE.has(i.type),
-      })),
-    screenshots: w?.budget?.screenshots ?? null,
-    recent: (w?.observation?.recent ?? []).map((r) => ({
-      id: r.request_id,
-      at: isoToMs(r.at),
-      mode: r.mode,
-      ok: r.state === 'ready',
-      text: r.state === 'ready' ? modeLabel(r.mode) : i18next.t('observe:now.blocked', { reason: reasonLabel(r.reason) }),
-    })),
+    focus: c.window?.app ? { app: c.window.app, dwellS: w.proactive?.focus?.dwell_s ?? null } : null,
+    activity: c.activity && { code: c.activity.activity, label: activityLabel(c.activity.activity), corrected: c.activity.corrected },
+    items: c.items.filter((i) => !i.expired).map(({ type }) => ({ type, label: itemLabel(type), clearable: CLEARABLE.has(type) })),
   };
 }
 
@@ -127,37 +38,25 @@ export interface TaskGuess {
   expiresAt: number;
 }
 
-/** The newest hypothesis still standing: agentd lists only live ones (active or corrected, unexpired), newest first. */
-export function taskGuessOf(w: WireTaskUnderstanding | undefined): TaskGuess | null {
-  const h = w?.available ? w.hypotheses.find((x) => x.state !== 'rejected') : undefined;
-  return h
-    ? {
-        id: h.id,
-        revision: h.revision,
-        task: h.task,
-        expiresAt: secToMs(h.expires_at),
-      }
-    : null;
+/** The newest hypothesis still standing: agentd lists only live ones, newest first. */
+export async function readTask(): Promise<TaskGuess | null> {
+  const w = await get<TaskUnderstandingResponse>('/task-understanding');
+  const h = w.available ? w.hypotheses[0] : undefined;
+  return h ? { id: h.id, revision: h.revision, task: h.task, expiresAt: secToMs(h.expires_at) } : null;
 }
 
-/** Facts whose evidence cites this episode (`episode:{id}@{date}`). */
-export const memoriesOf = (facts: ReadonlyArray<Fact>, id: string): Fact[] => facts.filter((f) => f.evidence.some((r) => r.startsWith(`episode:${id}@`)));
-
-const reasons = (): Readonly<Record<string, string>> => ({
-  unknown_fact: i18next.t('observe:errors.unknown_fact'),
-  no_episodes: i18next.t('observe:errors.no_episodes'),
-  unknown_episode: i18next.t('observe:errors.unknown_episode'),
-  evidence_expired: i18next.t('observe:errors.evidence_expired'),
-  task_understanding_unavailable: i18next.t('observe:errors.task_understanding_unavailable'),
-  no_attention: i18next.t('observe:errors.no_attention'),
-  invalid_range: i18next.t('observe:errors.invalid_range'),
-  invalid_payload: i18next.t('observe:errors.invalid_payload'),
-});
-
-/** One short line for a failed request; never the raw JSON. */
 export const errorText = (e: unknown): string =>
   callErrorText(e, {
-    codes: reasons(),
+    codes: {
+      unknown_fact: i18next.t('observe:errors.unknown_fact'),
+      no_episodes: i18next.t('observe:errors.no_episodes'),
+      unknown_episode: i18next.t('observe:errors.unknown_episode'),
+      evidence_expired: i18next.t('observe:errors.evidence_expired'),
+      task_understanding_unavailable: i18next.t('observe:errors.task_understanding_unavailable'),
+      no_attention: i18next.t('observe:errors.no_attention'),
+      invalid_range: i18next.t('observe:errors.invalid_range'),
+      invalid_payload: i18next.t('observe:errors.invalid_payload'),
+    },
     isConflict,
     bridgeRefused: BRIDGE_REFUSED,
     bridgeRefusedText: i18next.t('observe:errors.bridgeRefused'),

@@ -1,4 +1,3 @@
-// The page's own drawn marks: log level shapes and the step icons the shared icon set has no match for.
 import type { StepIcon } from './steps';
 import type { LogLevel } from '../../../../protocol/ui-bridge/shell.mts';
 

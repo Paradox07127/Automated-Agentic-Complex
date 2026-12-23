@@ -10,16 +10,12 @@ import { runError, runLamp, runState } from './labels';
 import { median } from './model';
 import styles from './Views.module.css';
 
-/** Codes a correction may pick, with their names. */
-const choices = () => CORRECTABLE_ACTIVITIES.map((k) => [k, activityLabel(k)] as const);
-
 export interface NowActs {
   onCorrect: (code: string | null, label: string) => void;
   onReject: (g: TaskGuess) => void;
   onClear: (types: string[]) => void;
 }
 
-/** 她现在的理解：焦点、推断 [更正]、任务 [否认]、本轮上下文 [清除]；唯一能当场纠正推断的地方。 */
 function Now({ now, guess, taskUnread, onCorrect, onReject, onClear }: { now: NowData | null; guess: TaskGuess | null; taskUnread: boolean } & NowActs) {
   const { t } = useTranslation(['pipeline', 'common']);
   const act = now?.activity;
@@ -65,7 +61,7 @@ function Now({ now, guess, taskUnread, onCorrect, onReject, onClear }: { now: No
               align="right"
               items={[
                 { kind: 'head', label: t('interp.now.correctHead') },
-                ...choices().filter(([k]) => k !== act.code).map(([k, label]) => ({ kind: 'item' as const, label, onSelect: () => onCorrect(k, label) })),
+                ...CORRECTABLE_ACTIVITIES.filter((k) => k !== act.code).map((k) => ({ kind: 'item' as const, label: activityLabel(k), onSelect: () => onCorrect(k, activityLabel(k)) })),
                 ...(act.corrected ? [{ kind: 'sep' as const }, { kind: 'item' as const, label: t('interp.now.undoCorrect'), onSelect: () => onCorrect(null, '') }] : []),
               ]}
             />
@@ -79,7 +75,7 @@ function Now({ now, guess, taskUnread, onCorrect, onReject, onClear }: { now: No
             <>
               <span className={styles.vh}>{t('interp.now.taskLead')}</span>
               {guess.task}
-              {guess.expiresAt != null && <small className={`${styles.dim} num`}>{t('interp.now.until', { time: formatClock(guess.expiresAt) })}</small>}
+              <small className={`${styles.dim} num`}>{t('interp.now.until', { time: formatClock(guess.expiresAt) })}</small>
             </>
           ) : (
             <span className={styles.dim}>{taskUnread ? t('interp.now.taskUnread') : t('interp.now.noTask')}</span>
@@ -119,7 +115,6 @@ function Now({ now, guess, taskUnread, onCorrect, onReject, onClear }: { now: No
   );
 }
 
-/** 理解：用时和失败读数；左边她现在的理解，右边今天每一次理解。 */
 export function InterpView({
   runs,
   now,

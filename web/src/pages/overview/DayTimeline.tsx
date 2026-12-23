@@ -1,22 +1,26 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { dayKey, secToMs } from '../../domain';
+import { get } from '../../bridge/agentd';
+import type { MemorySessionsResponse } from '../../bridge/agentd-routes.generated';
+import { appNow } from '../../bridge/clock';
+import { useEpisodes } from '../../data/episodes';
+import { useMemory } from '../../data/memory';
+import { dayKey, fromAttention, fromEpisode, secToMs, type WireAttention } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { useDemo } from '../../shell/demo';
 import { useGo } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { ErrBar, Region, Sheet } from '../../ui';
-import { memoriesOf, pageNow, parseEp } from '../observe/data';
+import { errorText } from '../observe/data';
 import { EpisodeDetail } from '../observe/EpisodeDetail';
 import { EpisodeEvidence } from '../observe/EpisodeEvidence';
-import { episodeApps, rankFromSummary } from '../observe/model';
+import { topApps } from '../observe/model';
 import { useActions } from '../observe/useActions';
-import type { WireSessionSummary } from './today';
-import { useEpisodeSheet } from './useEpisodeSheet';
 import s from './DayTimeline.module.css';
 
-export function SummarySheet({ row, error, onRetry, onClose }: { row: WireSessionSummary | null; error?: string | null; onRetry?: () => void; onClose: () => void }) {
+
+export function SummarySheet({ row, error, onRetry, onClose }: { row: MemorySessionsResponse['sessions'][number] | null; error: string | null; onRetry: () => void; onClose: () => void }) {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
   return (
     <Sheet open title={row?.title ?? t('timeline.origin.l1')} width={480} onClose={onClose}>
@@ -72,38 +76,46 @@ export function SummarySheet({ row, error, onRetry, onClose }: { row: WireSessio
   );
 }
 
-/** One episode's detail in a sheet; `ep` is the `ep` URL value (`{id}` or `{id}@{date}`). Mounts its reads only while open. */
+/** One episode's detail in a sheet; `ep` is the `ep` URL value: `{id}`, or `{id}@{YYYY-MM-DD}` when it came from a fact's evidence.
+ *  With 每日简报 off agentd refuses the episodes and the sheet says so; the memories follow 轻量 AI, the app colours 屏幕感知. */
 export function EpisodeSheet({ ep, onClose }: { ep: string; onClose: () => void }) {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
-  const flags = useDemo();
   const go = useGo();
-  const ref = parseEp(ep);
-  const d = useEpisodeSheet(flags, ref?.date ?? dayKey(pageNow()));
-  // The blacklist is 屏幕感知's: agentd refuses it while that is off.
-  const excludeOff = usePlugins().screen_awareness ? null : offReason('screen_awareness');
+  const plugins = usePlugins();
+  const now = appNow();
+  const [id, date = dayKey(now)] = ep.split('@');
+  const eps = useEpisodes(date, { select: (r) => r.episodes.map(fromEpisode) });
+  const rank = useQuery({
+    queryKey: ['observe', 'attention', 'app'],
+    queryFn: async () => fromAttention(await get<WireAttention>('/attention/summary?by=app')),
+    enabled: plugins.screen_awareness,
+    select: topApps,
+  });
+  // A disabled read still returns what it cached while its plug-in was on.
+  const facts = useMemory({ enabled: plugins.light_ai }).data?.facts;
   const act = useActions();
   const [evidence, setEvidence] = useState<string | null>(null);
-  const rank = useMemo(() => rankFromSummary(d.apps), [d.apps]);
-  const e = d.episodes.find((x) => x.id === ref?.id) ?? null;
-  const mems = e ? memoriesOf(d.facts, e.id) : [];
+  const e = eps.data?.find((x) => x.id === id);
+  const mems = plugins.light_ai && facts ? facts.filter((f) => f.evidence.some((r) => r.startsWith(`episode:${id}@`))) : [];
   return (
     <>
       <Sheet open title={t('timeline.episode')} width={480} onClose={onClose}>
-        <Region q={d.src} what={t('timeline.episode')} reserve={{ height: 160 }} isEmpty={() => !e} empty={{ text: t('timeline.episodeGone') }}>
-          {() => (
-            <EpisodeDetail
-              episode={e}
-              apps={e ? episodeApps(e, d.spans?.segs ?? null, d.now) : []}
-              memories={mems}
-              rank={rank}
-              now={d.now}
-              onMemory={(id) => go({ page: 'memory', sel: id })}
-              onExclude={act.exclude}
-              excludeOff={excludeOff}
-              onDelete={() => e && act.deleteEpisode(e, mems.length, onClose)}
-              onEvidence={() => e && setEvidence(e.id)}
-            />
-          )}
+        <Region q={{ ...eps, error: eps.error && new Error(errorText(eps.error)) }} what={t('timeline.episode')} reserve={{ height: 160 }} isEmpty={() => !e} empty={{ text: t('timeline.episodeGone') }}>
+          {() =>
+            e && (
+              <EpisodeDetail
+                episode={e}
+                memories={mems}
+                rank={plugins.screen_awareness ? (rank.data ?? []) : []}
+                now={now}
+                onMemory={(sel) => go({ page: 'memory', sel })}
+                onExclude={act.exclude}
+                excludeOff={plugins.screen_awareness ? null : offReason('screen_awareness')}
+                onDelete={() => act.deleteEpisode(e, mems.length, onClose)}
+                onEvidence={() => setEvidence(e.id)}
+              />
+            )
+          }
         </Region>
       </Sheet>
       <EpisodeEvidence id={evidence} onClose={() => setEvidence(null)} />

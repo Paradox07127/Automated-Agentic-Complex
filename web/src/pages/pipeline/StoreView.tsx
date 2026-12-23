@@ -6,7 +6,6 @@ import { md, SRC, SRC_ORDER, sum } from '../memory/model';
 import { None, Panel } from './Detail';
 import styles from './Views.module.css';
 
-/** 14 天新增：放大的火花线，今天的点是黄色。 */
 function Spark({ pts, since }: { pts: number[]; since: number }) {
   const { t } = useTranslation('pipeline');
   const W = 100;
@@ -43,7 +42,6 @@ export interface StoreViewProps {
   onSource: (key: string) => void;
 }
 
-/** 记忆库：记忆从哪来（每一类能去记忆页看），14 天里每天写进来多少。 */
 export function StoreView({ bySource, added, since, selected, onSelect, onSource }: StoreViewProps) {
   const { t } = useTranslation(['pipeline', 'common']);
   const cols = [

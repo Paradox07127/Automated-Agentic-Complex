@@ -11,7 +11,7 @@ export interface LogSourceInfo {
 }
 
 
-export interface LogRead {
+interface LogRead {
   /** Oldest first. */
   lines: LogLine[];
   /** Pass back as `after` to read only what was written since. */

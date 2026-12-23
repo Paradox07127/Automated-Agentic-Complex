@@ -9,13 +9,6 @@
   margin-top: 14px;
 }
 
-.detNone {
-  display: flex;
-  margin-top: 14px;
-  padding: 14px 0;
-  border-top: 1px solid var(--ef-line-subtle);
-}
-
 .det {
   display: grid;
   grid-template-columns: 104px minmax(0, 1.4fr) minmax(0, 1fr) auto;
@@ -71,10 +64,6 @@
 .app i {
   width: 12px;
   height: 4px;
-}
-
-.app :global(.num) {
-  color: var(--ef-text-3);
 }
 
 .detMem {

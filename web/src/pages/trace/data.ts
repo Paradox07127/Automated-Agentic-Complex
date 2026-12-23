@@ -1,5 +1,3 @@
-// 对话轮次's reads beside the turn rows (chat/useTurnData.ts): the exact row a link names, one turn's events with their text, its run items, the
-// conversation titles; and the words the list and the detail share.
 import { useQuery } from '@tanstack/react-query';
 import { get, seg } from '../../bridge/agentd';
 import type { TraceEvent } from '../../bridge/traceEvents';
@@ -13,7 +11,6 @@ import type { ChatDemoSource } from '../chat/demoTypes';
 /** `/trace/turns/{id}?with_text=1` event: `text` holds the full text of the fields the store keeps (TEXT_MAX). */
 export type TextEvent = TraceEvent & { text?: Record<string, unknown> };
 
-/** A saved link can name a turn outside the recent list. Ask the store for that exact row. */
 export function useTraceRow(id: string | null, by: 'turn_id' | 'trace_id', enabled = true) {
   return useQuery({
     queryKey: ['trace-exact', by, id],
@@ -54,7 +51,6 @@ export function useConvTitles(enabled: boolean) {
   });
 }
 
-/** Who started a turn, by `input.received` source. */
 type SrcWord = 'text' | 'voice' | 'desktop' | 'gift' | 'proactive' | 'tap' | 'background';
 export const SRC_WORD: Readonly<Record<string, SrcWord>> = {
   text: 'text', voice: 'voice', desktop: 'desktop', quick: 'desktop', gift: 'gift', proactive: 'proactive', announce: 'proactive', ritual: 'proactive',
@@ -64,25 +60,19 @@ export const srcLabel = (s: string) => i18next.t(`trace:source.${SRC_WORD[s] ?? 
 
 /** Her cue (agentd brain/persona.py `cue`) opens a turn's text with `<event `: no one said it, so the turn goes by its source's word. */
 export const isCue = (text: string) => text.startsWith('<event ');
-/** A turn's opening words as its title; null for none or a cue. */
 export const headTitle = (r: Pick<WireTraceTurn, 'head' | 'len'>) =>
   r.head && !isCue(r.head) ? `${r.head}${(r.len ?? 0) > r.head.length ? '…' : ''}` : null;
 
-/** The list's source filter groups. */
 export type SrcGroup = 'all' | 'user' | 'proactive' | 'tap' | 'background';
 export const SRC_GROUPS: readonly SrcGroup[] = ['all', 'user', 'proactive', 'tap', 'background'];
 export const srcGroupLabel = (g: SrcGroup) => i18next.t(`trace:srcGroup.${g}`);
 export function groupOf(s: string): Exclude<SrcGroup, 'all'> {
-  if (s === 'background') return 'background';
-  if (s === 'tap') return 'tap';
-  if (s === 'proactive' || s === 'announce' || s === 'ritual') return 'proactive';
-  return 'user';
+  const w = SRC_WORD[s];
+  return w === 'background' || w === 'tap' || w === 'proactive' ? w : 'user';
 }
 
-/** A turn's state as a shape and words. */
 export type Shape = 'ok' | 'fail' | 'cut' | 'run' | 'wait' | 'skip' | 'text' | 'unk';
 export const shapeLabel = (s: Shape) => i18next.t(`trace:shape.${s}`);
-/** The lamp for a result; the words stay the page's own. */
 export const LAMP: Readonly<Record<Shape, VisualStateKey>> = { ok: 'done', fail: 'failed', cut: 'interrupted', run: 'running', wait: 'awaiting_approval', skip: 'skipped', text: 'idle', unk: 'warning' };
 export function shapeOf(r: Pick<WireTraceTurn, 'result' | 'turn_state'>): Shape {
   if (r.turn_state === 'waiting_user') return 'wait';
@@ -109,7 +99,6 @@ export function shapeOf(r: Pick<WireTraceTurn, 'result' | 'turn_state'>): Shape 
 export const turnLabel = (r: Pick<WireTraceTurn, 'result' | 'turn_state'>) =>
   shapeOf(r) === 'cut' && r.turn_state === 'cancelled' ? i18next.t('common:status.canceled') : shapeLabel(shapeOf(r));
 
-/** The list's result filter. */
 export type ResFilter = 'all' | 'fail' | 'cut' | 'live';
 export const inFilter = (f: ResFilter, s: Shape) => f === 'all' || (f === 'fail' ? s === 'fail' : f === 'cut' ? s === 'cut' || s === 'unk' : s === 'run' || s === 'wait');
 
@@ -126,5 +115,4 @@ export const hourOf = (t: number) => {
 };
 export const no4 = (n: number) => pad(n, 4);
 
-/** `12.9k` above ten thousand. */
 export const fmtK = (n: number) => (n >= 10_000 ? `${(n / 1000).toFixed(1)}k` : n.toLocaleString(intlLocale()));

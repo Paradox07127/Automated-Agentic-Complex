@@ -1,4 +1,3 @@
-// 每日简报 │ 日：数字块，每小时柱（下面事件标记、状态带、观察状态带和遮盖次数），右栏「她 | 动作 | 应用」，底部这一天发生的事和她写的观察日报。
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { dayKey } from '../../domain';
@@ -27,13 +26,9 @@ export interface DayViewProps {
   side: SideTab;
   onSide: (t: SideTab) => void;
   go: Go;
-  /** 异常 opens the day's error list. */
   onErrors: () => void;
-  /** 模型花费 opens 诊断 › 用量 in 开发者模式 only. */
   onCost?: (() => void) | undefined;
-  /** The snapshot with the tasks, requests and reminders could not be read; `onReread` reads it again. */
   unavailable?: boolean;
-  /** The day's conversations, or some of their turns, could not be read. */
   talkUnavailable?: boolean;
   onReread?: () => void;
   rereading?: boolean;
@@ -41,7 +36,6 @@ export interface DayViewProps {
 
 const t = (key: string, opts?: Record<string, unknown>) => tKey(`overview:stats.${key}`, opts);
 
-/** `+2` / `-1` against the day before, coloured; the 7-day mean when there is no day before. */
 function versus(isToday: boolean, today: number, yesterday: number | null, avg7: number | null, fmt: (v: number) => string = String) {
   if (yesterday != null) {
     const d = today - yesterday;
@@ -54,7 +48,6 @@ function versus(isToday: boolean, today: number, yesterday: number | null, avg7:
   return avg7 != null ? t('kpi.avg7', { value: fmt(avg7) }) : t('kpi.noAvg');
 }
 
-/** `8h11m` with the units small, as the wide block writes 你在电脑前. */
 function hmSmall(min: number) {
   const { h, m } = hoursMinutes(min);
   return h ? (
@@ -162,7 +155,6 @@ function HourPanel({ day, day0, avg, events }: Pick<DayViewProps, 'day' | 'avg' 
   );
 }
 
-/** Why she spoke up, by the short names in their fixed order: 提醒 3 · 问候 1 · 闲聊 2; a reason with no short name keeps its own label. */
 const WHY_GROUP: Record<string, string> = {
   break: 'remind',
   water: 'remind',
@@ -239,7 +231,7 @@ function ObsBrief({ date, isToday }: { date: string; isToday: boolean }) {
   const [all, setAll] = useState(false);
   const of = isToday ? shift(date, -1) : date;
   const r = b.reports.find((x) => x.period === 'daily' && x.date === of && x.state === 'completed');
-  const minute = b.settings?.minute ?? 9 * 60;
+  const minute = b.list.data?.settings.minute ?? 9 * 60;
   const due = new Date(dayStart(shift(of, 1))).setMinutes(minute);
   const ot = (key: string, opts?: Record<string, unknown>) => tKey(`overview:obs.${key}`, opts);
   const parts = r && ([

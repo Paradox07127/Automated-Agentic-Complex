@@ -5,17 +5,12 @@ import { Fold } from '../../ui/Fold';
 import { CodeBlock } from './CodeBlock';
 import styles from './RawFold.module.css';
 
-/** 原始报告三段式：① 摘要 ≤3 行 → ② 图或表 → ③ 原文折叠（行数、字数），默认收起，用 CodeBlock（行号、换行、复制、全部 N 行）。 */
 export interface RawFoldProps {
   /** 摘要：结论、计数、最慢或失败的地方；超过 3 行只显示前 3 行；不给就只有原文折叠 */
   summary?: string[];
-  /** 图或表 */
   children?: ReactNode;
-  /** 原文 */
   raw?: string;
-  /** 原文折叠行的名称，默认「原文」 */
   rawLabel?: string;
-  /** 原文默认展开，默认 false */
   defaultOpen?: boolean;
   /** 复制原文；不给就写系统剪贴板 */
   onCopy?: (raw: string) => void;

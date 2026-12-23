@@ -1,4 +1,3 @@
-// 统计页的图：每小时柱（按工作、沟通、娱乐、其他，或按她的姿态堆叠）、事件标记、角色状态带、观察状态带、按天的对话日历。每张图是一张 SVG（不给格子开层），旁边一张只给读屏的表。
 import type { CSSProperties, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tKey } from '../../i18n';
@@ -7,7 +6,6 @@ import type { EventKind } from './events';
 import { CAT_GROUPS, heatLevel, md, type HourStack } from './stats';
 import s from './Stats.module.css';
 
-/** A table only a screen reader reads: one row per label, its value cells after it. */
 function SrTable({ label, head, rows }: { label: string; head: string[]; rows: Array<[string, Array<number | string>]> }) {
   return (
     <div className={s.sr}>
@@ -54,7 +52,6 @@ export interface LaneMark {
 }
 
 export interface HourChartProps {
-  /** Minutes by hour, at the computer or of hers on the desktop: each bar's height. */
   hours: number[];
   /** The same bars split into parts; null draws them in one colour. */
   stack: HourStack | null;
@@ -66,8 +63,6 @@ export interface HourChartProps {
   label: string;
 }
 
-/** Minutes by hour, the 7 days' same-hour mean as a dashed line, the day's events on a lane, then her
- *  stance band, the observation band and the axis. */
 export function HourChart({ hours, stack, band, avg, marks, quiet, label }: HourChartProps) {
   const { t } = useTranslation('overview');
   const top = 60;
@@ -76,7 +71,6 @@ export function HourChart({ hours, stack, band, avg, marks, quiet, label }: Hour
     const height = Math.min(top, v);
     if (height <= 0) return null;
     if (!stack) return <rect key={h} className={s.bar} x={h * 10 + 0.6} y={top - height} width={8.8} height={height} />;
-    // Stacked from the bottom.
     let y = top;
     const scale = height / Math.max(v, 1e-9);
     return (
@@ -124,9 +118,6 @@ export function HourChart({ hours, stack, band, avg, marks, quiet, label }: Hour
   );
 }
 
-/** One cell a day of a range, shaded by how often she and you talked; a cell opens its day. 7 days stand in one row of
- *  big cells, more in a calendar a week a row, Monday first. A day agentd kept no record of is hatched and opens nothing;
- *  a day before `min` opens nothing either and says `minReason`. */
 export function DayCalendar({ days, today, min, minReason, label, onPick }: { days: BriefRangeDay[]; today: string; min: string; minReason: string; label: string; onPick: (date: string) => void }) {
   const { t } = useTranslation('overview');
   const said = days.filter((d) => d.recorded && d.total.said > 0).map((d) => d.total.said);
@@ -178,7 +169,6 @@ export function DayCalendar({ days, today, min, minReason, label, onPick }: { da
   );
 }
 
-/** The scale of the calendar: 少 · the five levels · 多. */
 export function CalScale() {
   const { t } = useTranslation('overview');
   return (
@@ -192,7 +182,6 @@ export function CalScale() {
   );
 }
 
-/** A row of a ranking: name, a bar against the largest, the figure and an optional grey note in place of the bar. */
 export function Tally({ name, frac, tone, value, note, title }: { name: string; frac?: number; tone?: string; value: ReactNode; note?: string; title?: string }) {
   return (
     <div className={s.tally} title={title}>

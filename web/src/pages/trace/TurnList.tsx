@@ -21,7 +21,6 @@ export interface TurnListProps {
   noOf: ReadonlyMap<string, number>;
   sel: string | null;
   st: ChartStatus;
-  /** Why the list could not be read, when `st` is error. */
   error?: unknown;
   q: string;
   group: SrcGroup;
@@ -38,7 +37,6 @@ export interface TurnListProps {
 /** The background service is not running; the demo's failed list carries no error and shows as that. */
 export const isOffline = (e: unknown) => e == null || (e instanceof AgentdCallError && e.code === 'offline');
 
-/** The turns shown with the list's filters. */
 export function visibleTurns(rows: readonly WireTraceTurn[], noOf: ReadonlyMap<string, number>, q: string, group: SrcGroup, res: ResFilter): WireTraceTurn[] {
   const digits = q.replace(/\D/g, '');
   const low = q.toLocaleLowerCase();
@@ -51,7 +49,6 @@ export function TurnList({ rows, noOf, sel, st, error, q, group, res, searchRef,
   const scroll = useRef<HTMLDivElement>(null);
   const attended = useAttended();
   const list = useMemo(() => visibleTurns(rows, noOf, q, group, res), [rows, noOf, q, group, res]);
-  // The picked turn is drawn even past the pages opened so far (picked by ↑↓ or a link).
   const at = list.findIndex((r) => r.turn_id === sel);
   const shown = Math.max(more, at + 1);
   const drawn = st === 'ok' && at >= 0;
@@ -63,7 +60,6 @@ export function TurnList({ rows, noOf, sel, st, error, q, group, res, searchRef,
     }
     return n;
   }, [rows]);
-  // Each shown turn's hour heading, and per hour how many turns and failures it holds.
   const hours = useMemo(() => {
     const of = new Map<string, string>();
     const stats = new Map<string, { count: number; bad: number }>();

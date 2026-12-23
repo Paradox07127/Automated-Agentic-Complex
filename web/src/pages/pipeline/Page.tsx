@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { AgentdCallError } from '../../bridge/agentd';
+import { appNow } from '../../bridge/clock';
 import { readReasonText } from '../../domain/errorText';
 import { keyText } from '../../bridge/platformText';
 import { DIAG_STATE_KEY, useDiagState } from '../../data/diag';
@@ -20,11 +21,11 @@ import { GameFrame, LoadBar, StatusLamp } from '../../ui/game';
 import { StateGlyph } from '../../ui/game/StateGlyph';
 import { added14, isCandidate, SRC_ORDER, sum } from '../memory/model';
 import { usePageParams } from '../../shell/feedback';
-import { KEY, nowOf, pageNow, readTask, taskGuessOf } from '../observe/data';
+import { nowOf, readTask, TASK_KEY } from '../observe/data';
 import { useDiagStream } from '../diag/useDiag';
 import { useNow } from '../overview/nav';
 import { useActions } from '../observe/useActions';
-import { INTERP_POLL_MS, RUN_KEY, RUNS_KEY, useInterp, useRuns } from './data';
+import { INTERP_POLL_MS, useInterp, useRuns } from './data';
 import { DetailHead } from './Detail';
 import { InterpView } from './InterpView';
 import { obsResult, reasonText, runError, runState } from './labels';
@@ -42,13 +43,11 @@ const offlineOf = (e: unknown) => e instanceof AgentdCallError && e.code === 'of
 /** The plug-in each station runs under; 观察 reads /diag/state, which no plug-in switches off. */
 const STATION_PLUGIN: Readonly<Record<StationId, PluginId | null>> = { obs: null, interp: 'screen_awareness', mem: 'light_ai', store: 'light_ai' };
 
-/** The big number while a read is on its way. */
 function Skeleton() {
   const { t } = useTranslation('common');
   return <span className={styles.skel} role="img" aria-label={t('status.loading')}><SkelShapes shape="block" /></span>;
 }
 
-/** 最近 6 次观察的结果：实心成功、红失败、空心被挡。 */
 function ObsDots({ recent }: { recent: ReadonlyArray<{ request_id: string; state: string }> }) {
   const { t } = useTranslation('pipeline');
   return (
@@ -60,14 +59,13 @@ function ObsDots({ recent }: { recent: ReadonlyArray<{ request_id: string; state
   );
 }
 
-/** 记忆页的管线页签（开发者）：观察 → 理解 → 整理 → 记忆库四个工位排成一条线，选中一个看它的详情；Q / E 留给记忆页的页签。 */
 export function PipelineView() {
   const { t } = useTranslation(['pipeline', 'common', 'plugins']);
   const { state, still } = useDemo();
   const params = usePageParams();
   const go = useGo();
   const qc = useQueryClient();
-  const base = useMemo(() => pageNow(), []);
+  const base = useMemo(() => appNow(), []);
   const now = useNow(base, still);
   const reads = state !== 'loading' && state !== 'error';
   const empty = state === 'empty';
@@ -84,7 +82,7 @@ export function PipelineView() {
   const interpListed = plugins.daily_brief;
   const diag = useDiagState({ enabled: reads });
   useDiagStream(reads, noItem);
-  const task = useQuery({ queryKey: KEY.task, queryFn: readTask, enabled: reads && !empty && plugins.screen_awareness, refetchInterval: INTERP_POLL_MS });
+  const task = useQuery({ queryKey: TASK_KEY, queryFn: readTask, enabled: reads && !empty && plugins.screen_awareness, refetchInterval: INTERP_POLL_MS });
   const mem = useMemory({ enabled: reads && on.store });
   const interp = useInterp(reads && !empty && on.interp && interpListed, day);
   const runs = useRuns(reads && !empty && on.mem, day, plugins.daily_brief);
@@ -99,7 +97,6 @@ export function PipelineView() {
   const todayData = empty ? [] : (runs.today.data ?? (runs.today.isError ? runData?.filter((r) => r.purpose === 'extract' && dayKey(r.at) === day) : undefined));
   const facts = useMemo(() => (empty ? [] : mem.data?.facts), [empty, mem.data]);
 
-  // Each station: its data derives the state; a read still on its way says 读取中, a failed one 读不到.
   const readOf = <T,>(data: T | undefined, failed: boolean, derive: (d: T) => StationState): StationState =>
     data !== undefined ? derive(data) : state !== 'loading' && (offline || failed) ? { phase: 'unread', why: null } : { phase: 'loading', why: null };
   const today = todayData ?? [];
@@ -131,7 +128,6 @@ export function PipelineView() {
     setRow(null);
   };
 
-  // Cards: today's throughput of each station.
   const shots = diagData?.budget?.screenshots ?? null;
   const recent = diagData?.observation?.recent ?? [];
   const nowData = diagData ? nowOf(diagData) : null;
@@ -234,7 +230,6 @@ export function PipelineView() {
           ? { at: 'obs', text: t('page.alert.obs'), onClick: () => pick('obs') }
           : null;
 
-  // Row ids of the open station, in table order, for ↑ / ↓.
   const rowIds: string[] =
     sel === 'obs'
       ? [...(diagData?.observation?.pending ?? []).map((p) => `wait-${p.request_id}`), ...recent.map((r) => r.request_id)]
@@ -279,12 +274,7 @@ export function PipelineView() {
   }, [row]);
 
   const retry = () => {
-    void qc.invalidateQueries({ queryKey: DIAG_STATE_KEY });
-    void qc.invalidateQueries({ queryKey: FACTS_KEY });
-    void qc.invalidateQueries({ queryKey: RUNS_KEY });
-    void qc.invalidateQueries({ queryKey: RUN_KEY });
-    void qc.invalidateQueries({ queryKey: ['pipeline', 'interp'] });
-    void qc.invalidateQueries({ queryKey: KEY.task });
+    for (const queryKey of [DIAG_STATE_KEY, FACTS_KEY, ['pipeline'], TASK_KEY]) void qc.invalidateQueries({ queryKey });
   };
 
   const word = offline ? null : lineWord(states);
@@ -300,7 +290,7 @@ export function PipelineView() {
         <InterpView
           runs={interpData}
           now={nowData}
-          guess={empty ? null : taskGuessOf(task.data)}
+          guess={empty ? null : (task.data ?? null)}
           taskUnread={!empty && task.isError}
           selected={row}
           onSelect={setRow}

@@ -7,7 +7,6 @@ import { phaseOf, type StationId, type StationState } from './model';
 import { useNarrow } from './narrow';
 import styles from './Detail.module.css';
 
-/** 详情头带：主题色双竖条、编号大字、名字和一句说明、状态、条码带。 */
 export function DetailHead({ k, state }: { k: StationId; state: StationState }) {
   const { t } = useTranslation('pipeline');
   const n = NAME[k];
@@ -40,11 +39,9 @@ export function DetailHead({ k, state }: { k: StationId; state: StationState }) 
 }
 
 export interface ReadCell extends Omit<ReadTickProps, 'size'> {
-  /** 窄窗收起 */
   opt?: boolean;
 }
 
-/** 读数带：一排同级读数，竖条 + 大数 + 小字；出错红、满额橙。窄窗里小字跟在数后面，读数带只占一行。 */
 export function Reads({ cells }: { cells: readonly ReadCell[] }) {
   const narrow = useNarrow();
   return (
@@ -58,7 +55,6 @@ export function Reads({ cells }: { cells: readonly ReadCell[] }) {
   );
 }
 
-/** 详情里的一块：GameFrame 的标题牌（名字和条数），口径说明收进 ⓘ。 */
 export function Panel({ title, count, tip, micro, children }: { title: string; count?: number; tip?: string; micro?: string; children: ReactNode }) {
   return (
     <GameFrame
@@ -83,7 +79,6 @@ export function Panel({ title, count, tip, micro, children }: { title: string; c
   );
 }
 
-/** 没有数据：一行原因加一个动作。 */
 export function None({ title, desc, icon, action }: { title: string; desc?: string; icon?: IconName; action?: ReactNode }) {
   return (
     <div className={styles.none}>

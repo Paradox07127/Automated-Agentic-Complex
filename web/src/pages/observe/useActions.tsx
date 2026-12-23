@@ -1,4 +1,3 @@
-// 流水线页和片段抽屉的观察写操作：删除片段、排除名单（/blacklist）、更正推断、清除本轮上下文。
 import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -11,12 +10,11 @@ import { FACTS_KEY } from '../../data/memory';
 import type { Episode } from '../../domain';
 import { useFeedback } from '../../shell/feedback';
 import { toast } from '../../shell/toast';
-import { errorText, itemLabel, KEY, type TaskGuess } from './data';
+import { errorText, itemLabel, TASK_KEY, type TaskGuess } from './data';
 
 /** Minutes an activity correction holds. */
 const CORRECTION_MIN = 60;
 
-/** What a failed write says it did not do (`actions.failed.*`). */
 type Verb = 'exclude' | 'undo' | 'correct' | 'reject' | 'clear';
 
 export interface ObserveActions {
@@ -32,9 +30,9 @@ export function useActions(): ObserveActions {
   const { t, i18n } = useTranslation(['observe', 'common']);
   const qc = useQueryClient();
   const { ask, node } = useFeedback();
-  const refresh = (...keys: ReadonlyArray<readonly unknown[]>) => keys.forEach((queryKey) => void qc.invalidateQueries({ queryKey }));
+  const refresh = (queryKey: readonly unknown[]) => void qc.invalidateQueries({ queryKey });
   /** `undo` gets the reply and returns the undo, or undefined when this write changed nothing to take back. */
-  const run = async <R,>(what: Verb, write: () => Promise<R>, done: string, keys: ReadonlyArray<readonly unknown[]>, undo?: (r: R) => (() => void) | undefined) => {
+  const run = async <R,>(what: Verb, write: () => Promise<R>, done: string, key: readonly unknown[], undo?: (r: R) => (() => void) | undefined) => {
     try {
       const r = await write();
       const back = undo?.(r);
@@ -42,7 +40,7 @@ export function useActions(): ObserveActions {
     } catch (e) {
       toast(t(`actions.failed.${what}`, { reason: errorText(e) }));
     }
-    refresh(...keys);
+    refresh(key);
   };
   return {
     confirmNode: node,
@@ -81,8 +79,8 @@ export function useActions(): ObserveActions {
             'exclude',
             () => post<BlacklistAddResponse>('/blacklist', { field: 'app_names', value: app, delete_existing: false }),
             t('actions.added', { rule: app }),
-            [BLACKLIST_KEY],
-            (r) => (r.added ? () => void run('undo', () => del('/blacklist', { field: 'app_names', value: app }), t('actions.undone'), [BLACKLIST_KEY]) : undefined),
+            BLACKLIST_KEY,
+            (r) => (r.added ? () => void run('undo', () => del('/blacklist', { field: 'app_names', value: app }), t('actions.undone'), BLACKLIST_KEY) : undefined),
           ),
       }),
     correct: (code, label) =>
@@ -90,18 +88,14 @@ export function useActions(): ObserveActions {
         'correct',
         () => put('/context/activity', code == null ? { activity: null } : { activity: code, minutes: CORRECTION_MIN }),
         code == null ? t('actions.correctionUndone') : t('actions.corrected', { label }),
-        [DIAG_STATE_KEY],
+        DIAG_STATE_KEY,
       ),
     rejectGuess: (g) =>
       void run(
         'reject',
-        () =>
-          post(`/task-understanding/${seg(g.id)}/correct`, {
-            revision: g.revision,
-            action: 'reject',
-          }),
+        () => post(`/task-understanding/${seg(g.id)}/correct`, { revision: g.revision, action: 'reject' }),
         t('actions.rejected', { task: g.task }),
-        [KEY.task],
+        TASK_KEY,
       ),
     clearItems: (types) =>
       void (async () => {

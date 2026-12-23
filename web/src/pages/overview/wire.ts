@@ -30,13 +30,10 @@ export interface WireCommitment {
 
 /** api/handler.py `_agent_snapshot`, GET /agent/snapshot: each part is that route's body, null when it answered 503. */
 export interface WireAgentSnapshot {
-  stream_epoch: string;
-  /** Feed watermark: subscribe after it so nothing changed during the read is missed. */
-  seq: number;
   interactions: { requests: WireInteraction[] } | null;
   tasks: { tasks: WireLedgerTask[] } | null;
-  personal_tasks: { tasks: WireTaskRow[]; next_cursor: string | null } | null;
-  deliveries: { deliveries: WireDelivery[]; next_cursor: string | null } | null;
+  personal_tasks: { tasks: WireTaskRow[] } | null;
+  deliveries: { deliveries: WireDelivery[] } | null;
   commitments: { commitments: WireCommitment[] } | null;
   approvals: { approvals: WireApproval[] } | null;
 }
@@ -59,7 +56,7 @@ export interface WireDaySession {
 }
 
 /** day_summary.py:106-108 own coding session started that day. */
-export interface WireDayOwn {
+interface WireDayOwn {
   session_id: string;
   title: string | null;
   state: string;

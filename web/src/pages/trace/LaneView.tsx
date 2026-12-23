@@ -6,8 +6,9 @@ import i18next from '../../i18n';
 import { Btn, Empty, isTyping, Menu, type MenuItem, overlayOpen, Pill, Row, SecHead, Skel } from '../../ui';
 import { GameFrame, GameSeg, StatusLamp } from '../../ui/game';
 import { errText } from '../../features/error/errText';
+import { isOne } from '../observe/data';
 import { clockOf, LAMP, type Shape } from './data';
-import { causesOf, effectsOf, inWindow, isIn, labelOf, laneName as nameOfLane, laneOf, lanesOf, type LaneEvent, type LaneId, pack, type Range, RANGES, toneOf, walkOf } from './lanes';
+import { causesOf, effectsOf, inWindow, labelOf, laneName as nameOfLane, laneOf, lanesOf, type LaneEvent, type LaneId, pack, type Range, RANGES, toneOf, walkOf } from './lanes';
 import { isOffline } from './TurnList';
 import l from './Lanes.module.css';
 import t from './Trace.module.css';
@@ -45,7 +46,6 @@ interface Mark {
 export interface LaneViewProps {
   events: LaneEvent[];
   st: ChartStatus;
-  /** Why the events could not be read. */
   error?: unknown;
   now: number;
   onRetry: () => void;
@@ -101,7 +101,6 @@ export function LaneView({ events, st, error, now, onRetry }: LaneViewProps) {
   const rel = new Map<string, 'cause' | 'effect' | 'sel'>([...causes.map((e) => [e.event_id, 'cause'] as const), ...effects.map((e) => [e.event_id, 'effect'] as const)]);
   if (picked) rel.set(picked.event_id, 'sel');
 
-  // Where each drawn mark sits, for the lines between the picked event and its causes and effects.
   const tops = new Map<LaneId, number>();
   let y = 0;
   const heights = shown.map((id) => {
@@ -146,10 +145,9 @@ export function LaneView({ events, st, error, now, onRetry }: LaneViewProps) {
     e.preventDefault();
     pick(next.event_id);
   };
-  const toggle = (id: string) => setHidden((h) => {
+  const toggle = (id: LaneId) => setHidden((h) => {
     const n = new Set(h);
-    if (n.has(id as LaneId)) n.delete(id as LaneId);
-    else n.add(id as LaneId);
+    if (!n.delete(id)) n.add(id);
     return n;
   });
 
@@ -170,7 +168,7 @@ export function LaneView({ events, st, error, now, onRetry }: LaneViewProps) {
     </li>
   );
   const msg = st === 'error' ? tr('lanes.view.readFailed') : st === 'loading' ? null : all.length === 0 ? tr('lanes.view.none', { count: range }) : null;
-  const status: [Shape, string] | null = picked ? (isIn(STATUS_IDS, picked.status) ? [STATUS[picked.status], tr(`lanes.status.${picked.status}`)] : ['unk', picked.status]) : null;
+  const status: [Shape, string] | null = picked ? (isOne(STATUS_IDS, picked.status) ? [STATUS[picked.status], tr(`lanes.status.${picked.status}`)] : ['unk', picked.status]) : null;
 
   return (
     <div className={l.view}>

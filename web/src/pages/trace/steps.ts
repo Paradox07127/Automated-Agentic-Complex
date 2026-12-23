@@ -6,7 +6,7 @@ import i18next, { intlLocale } from '../../i18n';
 import type { TiMem } from '../chat/useTurnData';
 import { KERNEL_LABEL } from '../settings/fields';
 import { SRC_WORD, type TextEvent } from './data';
-import { isIn } from './lanes';
+import { isOne } from '../observe/data';
 import { finiteNumber, nonEmptyString } from '../../../../protocol/ui-bridge/values.mts';
 
 export type StepSt = 'ok' | 'fail' | 'cut' | 'wait' | 'skip' | 'run';
@@ -16,7 +16,6 @@ export type Part = { t: string; k?: 'd' | 'm' | 'b' };
 export interface Raw {
   label: string;
   lines: string[];
-  /** Open at once (an error's output). */
   open?: boolean;
 }
 export interface Step {
@@ -38,7 +37,6 @@ export interface Step {
 
 export interface Turn {
   steps: Step[];
-  /** The turn's length on the time axis. */
   total: number;
   ttft: number | null;
   /** `in` is the input neither read from nor written to the cache; `cache` the input read from it, `write` the input written to it. */
@@ -46,7 +44,6 @@ export interface Turn {
   cost: number | null;
   model: string | null;
   stop: string | null;
-  /** turn.settled's error code, else the row's. */
   code: string | null;
   input: string | null;
   events: TextEvent[];
@@ -61,7 +58,7 @@ const rich = (s: string): Part[] => s.split(/<b>(.*?)<\/b>/).flatMap((t, i): Par
 
 const inputName = (source: string) => (SRC_WORD[source] ? i18next.t(`trace:steps.input.${SRC_WORD[source]}`) : source);
 const JUDGE = ['speak', 'wait', 'silent', 'want_comment', 'useful', 'need_image', 'next_check'] as const;
-const judgeName = (id: string) => (isIn(JUDGE, id) ? i18next.t(`trace:steps.judgeAnswer.${id}`) : id);
+const judgeName = (id: string) => (isOne(JUDGE, id) ? i18next.t(`trace:steps.judgeAnswer.${id}`) : id);
 type ToolWord = 'exec' | 'read' | 'list' | 'write' | 'edit' | 'move' | 'search' | 'fetch';
 const TOOL: Readonly<Record<string, ToolWord>> = { exec_command: 'exec', shell: 'exec', bash: 'exec', Bash: 'exec', read_file: 'read', Read: 'read',
   list_dir: 'list', write_file: 'write', Write: 'write', Edit: 'edit', apply_patch: 'edit', move_files: 'move', web_search: 'search', fetch: 'fetch' };
@@ -86,7 +83,6 @@ function span(list: At[]): { t0: number; end: number } | null {
   return { t0: Math.max(0, Math.min(t0, end)), end };
 }
 
-/** Tool calls of the run ledger by name, oldest first, each with its result. */
 function receipts(items: readonly WireRunItem[]) {
   const results = new Map(items.filter((i) => i.kind === 'tool_result' && i.parent_item_id).map((i) => [i.parent_item_id, i]));
   return items.filter((i) => i.kind === 'tool_call').map((call) => ({ call, result: results.get(call.item_id) }));
@@ -166,7 +162,6 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     });
   }
 
-  // 想 and the tool calls and approvals in it.
   const fin = first('model.finished');
   const fa = fin?.e.attrs;
   const tin = finiteNumber(fa?.input_tokens), tout = finiteNumber(fa?.output_tokens);
@@ -190,7 +185,7 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     const tool = nonEmptyString(mine[0]?.e.attrs.tool) ?? i18next.t('trace:steps.tool');
     const outcome = nonEmptyString(settled?.e.attrs.outcome);
     const raw = nonEmptyString(settled?.e.attrs.error_code);
-    const unasked = raw && isIn(UNASKED, raw) ? i18next.t(`trace:steps.unasked.${raw}`) : null;
+    const unasked = raw && isOne(UNASKED, raw) ? i18next.t(`trace:steps.unasked.${raw}`) : null;
     const code = unasked ? null : raw;
     const nth = seenTool.get(tool) ?? 0;
     seenTool.set(tool, nth + 1);
@@ -326,7 +321,7 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     const bad = refused != null || moved.some((x) => x.e.status === 'failed');
     steps.push({
       id: 'motion', icon: 'motion', name: i18next.t('trace:steps.name.motion'), sub: false, t0: s.t0, dur: s.end - s.t0, st: bad ? 'fail' : phase === 'cancelled' || phase === 'interrupted' ? 'cut' : 'ok',
-      sum: [...(clip ? [m(clip)] : kind ? [m(kind)] : [{ t: i18next.t('trace:steps.name.motion') }]), ...(phase ? [d(` │ ${isIn(PHASE, phase) ? i18next.t(`trace:steps.phase.${phase}`) : phase}`)] : []), ...(nonEmptyString(receipt?.e.attrs.reason) ? [d(` │ ${nonEmptyString(receipt!.e.attrs.reason)}`)] : [])],
+      sum: [...(clip ? [m(clip)] : kind ? [m(kind)] : [{ t: i18next.t('trace:steps.name.motion') }]), ...(phase ? [d(` │ ${isOne(PHASE, phase) ? i18next.t(`trace:steps.phase.${phase}`) : phase}`)] : []), ...(nonEmptyString(receipt?.e.attrs.reason) ? [d(` │ ${nonEmptyString(receipt!.e.attrs.reason)}`)] : [])],
       kv: [],
     });
   }
@@ -349,5 +344,4 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
 
 const PHASE = ['accepted', 'running', 'completed', 'cancelled', 'interrupted', 'rejected', 'blocked'] as const;
 
-/** The longest top-level step that did not fail (not 收到): drawn in the accent colour. */
 export const longestOf = (steps: readonly Step[]) => steps.filter((s) => !s.sub && s.st !== 'fail' && s.id !== 'in').reduce<Step | null>((a, s) => (!a || s.dur > a.dur ? s : a), null);

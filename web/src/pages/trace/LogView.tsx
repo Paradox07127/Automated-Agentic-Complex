@@ -22,7 +22,6 @@ export interface LogFilters {
   /** 只看第 N 轮前后: the turn's time window, ms. */
   win: { no: number | null; t0: number; t1: number } | null;
   follow: boolean;
-  /** The last line a paused view shows. */
   pausedAt: number;
 }
 
@@ -31,7 +30,6 @@ const LEVELS: readonly LogLevel[] = ['err', 'warn', 'info', 'dbg'];
 /** How far above the list's bottom still counts as at the tail; scroll positions can be fractional. */
 const AT_TAIL_PX = 16;
 
-/** Sources that hold lines: the ones on by default. */
 export const filledSources = ({ sources }: Pick<Logs, 'sources'>) => sources.filter((s) => s.exists && s.bytes > 0).map((s) => s.id);
 
 export function shownLines(logs: Logs, f: LogFilters): Seq[] {
@@ -67,10 +65,6 @@ function mark(text: string, q: string): ReactNode {
 type LogEntry =
   | { kind: 'day'; key: string; day: string }
   | { kind: 'line'; key: string; line: Seq; times: number; contTurn: boolean };
-
-const DayRow = memo(function DayRow({ day }: { day: string }) {
-  return <div className={g.ld}>{day}</div>;
-});
 
 interface LogRowProps {
   line: Seq;
@@ -144,7 +138,6 @@ export interface LogViewProps {
   sel: ReadonlySet<string>;
   now: number;
   searchRef: RefObject<HTMLInputElement | null>;
-  /** The ordinal of the turn a line names, by turn_id or trace_id. */
   turnNo: (id: string) => number | null;
   onF: (patch: Partial<LogFilters>) => void;
   /** The keys of every line the clicked row holds; a folded row holds several. */
@@ -168,8 +161,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
   const handleToggleFold = useCallback((key: string) => {
     setFolds((s) => {
       const n = new Set(s);
-      if (n.has(key)) n.delete(key);
-      else n.add(key);
+      if (!n.delete(key)) n.add(key);
       return n;
     });
   }, []);
@@ -246,7 +238,6 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
   }, [f.follow, logs.last, onF]);
 
   const toggle = (id: LogSourceId, alt: boolean) => onF({ on: alt ? [id] : on.has(id) ? [...on].filter((x) => x !== id) : [...on, id] });
-  const info = (id: LogSourceId) => sourceById.get(id);
 
   let body: ReactNode;
   if (logs.status === 'missing' || logs.status === 'error')
@@ -272,7 +263,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
       <>
         {entries.map((entry) =>
           entry.kind === 'day' ? (
-            <DayRow key={entry.key} day={entry.day} />
+            <div key={entry.key} className={g.ld}>{entry.day}</div>
           ) : (
             <LogRow
               key={entry.key}
@@ -306,7 +297,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
         <SecHead title={tr('logs.view.sources')} count={on.size} right={tr('logs.view.total', { count: ids.length })} info={tr('logs.view.altHint', { key: keyText('⌥') })} />
         <div className={ra.srcs}>
           {ids.map((id) => {
-            const s = info(id);
+            const s = sourceById.get(id);
             const e = errsBySource.get(id) ?? 0;
             const empty = !s || !s.exists || s.bytes === 0;
             const when = s?.mtime != null ? (now - s.mtime < 60_000 ? tr('logs.view.justNow') : clockOf(s.mtime).slice(0, 5)) : null;
@@ -357,7 +348,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
               <SearchField value={f.q} label={tr('logs.view.search')} placeholder={tr('logs.view.search')} inputRef={searchRef} shortcut={keyText('⌘F')} onChange={(q) => onF({ q, follow: false, pausedAt: f.follow ? logs.last : f.pausedAt })} />
             </span>
             <span className={g.srcdd}>
-              <Menu label={tr('logs.view.sourcesShown', { on: on.size, all: ids.length })} icon="tune" narrowed={fewer} items={[{ kind: 'head', label: tr('logs.view.sources') }, ...ids.map((id): MenuItem => ({ kind: 'item', label: `${logName(id)} │ ${info(id)?.file ?? id}`, checked: on.has(id), onSelect: () => toggle(id, false) }))]} />
+              <Menu label={tr('logs.view.sourcesShown', { on: on.size, all: ids.length })} icon="tune" narrowed={fewer} items={[{ kind: 'head', label: tr('logs.view.sources') }, ...ids.map((id): MenuItem => ({ kind: 'item', label: `${logName(id)} │ ${sourceById.get(id)?.file ?? id}`, checked: on.has(id), onSelect: () => toggle(id, false) }))]} />
             </span>
             <Menu label={tr('logs.view.levelsShown', { on: levels, all: LEVELS.length })} narrowed={LEVELS.some((l) => f.levels[l] !== DEFAULT_LEVELS[l])} items={levelItems} />
             {f.win && (

@@ -9,13 +9,14 @@ import { RawFold } from '../../features/trace';
 import i18next from '../../i18n';
 import { useToast } from '../../shell/toast';
 import { ErrBar, KV, Skel } from '../../ui';
+import { isOne } from '../observe/data';
 import { modeLabel, obsReason } from './labels';
 
 /** agentd serves details only for these request ids (server.py `/diag/observations/<12 hex>`). */
 export const OBS_ID = /^[0-9a-f]{12}$/;
 
 const STATUSES = ['pending', 'ready', 'declined', 'failed', 'expired', 'cancelled', 'unavailable'] as const;
-const statusOf = (s: string) => ((STATUSES as readonly string[]).includes(s) ? i18next.t(`pipeline:obsRecord.status.${s as (typeof STATUSES)[number]}`) : s);
+const statusOf = (s: string) => (isOne(STATUSES, s) ? i18next.t(`pipeline:obsRecord.status.${s}`) : s);
 
 const reasonOf = (e: unknown): string => readReasonText(e, {
   observation_not_found: i18next.t('pipeline:obsRecord.code.observation_not_found'),
@@ -25,14 +26,13 @@ const reasonOf = (e: unknown): string => readReasonText(e, {
 function summaryOf(d: ObservationDetail): string[] {
   const head = [modeLabel(d.mode) ?? d.mode, statusOf(d.status), d.app].filter(Boolean).join(' │ ');
   const use = d.usedInLastTurn == null ? 'Unknown' : d.usedInLastTurn ? 'Used' : 'Unused';
-  const ctx = d.current ? i18next.t(`pipeline:obsRecord.ctx.usable${use}`) : i18next.t(`pipeline:obsRecord.ctx.unusable${use}`);
-  const desc = d.description != null ? i18next.t('pipeline:obsRecord.desc.vision') : d.status === 'pending' ? i18next.t('pipeline:obsRecord.desc.pending') : i18next.t('pipeline:obsRecord.desc.none');
+  const ctx = i18next.t(`pipeline:obsRecord.ctx.${d.current ? 'usable' : 'unusable'}${use}`);
+  const desc = i18next.t(`pipeline:obsRecord.desc.${d.description != null ? 'vision' : d.status === 'pending' ? 'pending' : 'none'}`);
   return [head, ctx, desc];
 }
 
 const at = (ms: number | null, none: string) => (ms == null ? none : <span className="num">{formatClock(ms, { seconds: true })}</span>);
 
-/** A raw fold's copy: the text to the clipboard and a toast either way. */
 export function useCopyRaw() {
   const { t } = useTranslation('pipeline');
   const toast = useToast();
@@ -44,7 +44,6 @@ export function useCopyRaw() {
   };
 }
 
-/** 一条观察请求的详情（GET /diag/observations/{id}）：摘要、字段、视觉模型的描述折叠。展开时才读，收起不留。 */
 export function ObsRecord({ id }: { id: string }) {
   const { t } = useTranslation('pipeline');
   const copyRaw = useCopyRaw();

@@ -1,9 +1,9 @@
-// 这一天发生的事：任务、异常、等你处理的、提醒、对话、她开口、坐窗口顶上、新记住、暂停观察和离开电脑，按时刻排；只取记录，不经模型总结。
 import type { PendingItem } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { codeText } from '../../domain/errorText';
 import { toCanonical } from '../../domain/ids';
 import { secToMs } from '../../domain/units';
+import type { WireBriefError } from '../../domain/wire';
 import type { Task } from '../../domain/work';
 import { tKey } from '../../i18n';
 import type { BriefDay } from './briefDay';
@@ -13,7 +13,6 @@ import { dur } from './stats';
 
 export type EventKind = 'her' | 'seat' | 'done' | 'err' | 'ask' | 'rem' | 'talk' | 'mem' | 'you' | 'away';
 
-/** The kinds the hour chart marks on its lane. */
 export const LANE_KINDS: ReadonlySet<EventKind> = new Set(['done', 'err', 'rem', 'talk', 'ask', 'mem']);
 
 export interface DayEvent {
@@ -21,34 +20,28 @@ export interface DayEvent {
   /** ms */
   at: number;
   kind: EventKind;
-  /** Who or what, before the title. */
   who: string;
   title: string;
   note: string;
-  /** ask: waits on you; err: failed. */
   tone?: 'ask' | 'err';
-  open?: NavTarget;
+  open?: NavTarget | undefined;
   /** The shell's landing name (`data-nav-target`). */
   land?: string;
 }
 
 export interface EventInput {
   day: BriefDay;
-  /** The day's finished tasks from `/agent/snapshot`. */
   done: Task[];
   /** Today's open requests; none on another day. */
   pending: PendingItem[];
   convs: readonly DayConv[];
-  /** 开发者模式: a failed turn opens its trace. */
   dev: boolean;
 }
 
 const t = (key: string, opts?: Record<string, unknown>) => tKey(`overview:events.${key}`, opts);
 
-/** The tasks page selects the row that holds an approval or a question; a review opens its task. */
 const selOf = (item: PendingItem) => (item.kind === 'review' ? (item.task_id ?? item.id) : item.id);
 
-/** `交付 1 份表格`: the delivery's files, named by the first one's kind. */
 function delivered(task: Task): string {
   const files = task.delivery && !task.delivery.redacted ? task.delivery.artifacts : [];
   if (files.length === 0) return '';
@@ -59,11 +52,16 @@ function delivered(task: Task): string {
 
 const waits = (item: PendingItem) => (item.kind === 'review' ? 'review' : item.kind === 'question' && item.interaction_kind !== 'approval' ? 'answer' : 'approve');
 
-/** An error's reason in words; 开发者模式 adds the raw reason. */
 export function reasonText(reason: string | null, dev: boolean): string {
   if (!reason) return '';
   const text = codeText(reason) ?? tKey('overview:errors.reasonUnknown');
   return dev ? `${text} │ ${reason}` : text;
+}
+
+/** An error opens its task, else in 开发者模式 its turn; a coding session has nowhere to open. */
+export function errorOpen(e: WireBriefError, dev: boolean): NavTarget | undefined {
+  const turn = e.trace_id ?? e.turn_id;
+  return e.task_id ? { page: 'tasks', sel: toCanonical(e.task_id) } : dev && turn ? { page: 'diag', tab: 'turns', turn } : undefined;
 }
 
 export function dayEvents({ day, done, pending, convs, dev }: EventInput): DayEvent[] {
@@ -72,9 +70,7 @@ export function dayEvents({ day, done, pending, convs, dev }: EventInput): DayEv
     out.push({ key: `done:${task.id}`, at: task.updated_at, kind: 'done', who: t('who.done'), title: task.title || t('untitled'), note: delivered(task), open: { page: 'tasks', sel: task.id } });
   }
   for (const e of day.errors) {
-    const trace = e.trace_id ?? e.turn_id;
-    const open: NavTarget | undefined = e.task_id ? { page: 'tasks', sel: toCanonical(e.task_id) } : dev && trace ? { page: 'diag', tab: 'turns', turn: trace } : undefined;
-    out.push({ key: `err:${e.kind}:${e.id}:${e.at}`, at: secToMs(e.at), kind: 'err', who: t(`who.err.${e.kind}`), title: e.title ?? tKey(`overview:errors.untitled.${e.kind}`), note: reasonText(e.reason, dev), tone: 'err', ...(open && { open }) });
+    out.push({ key: `err:${e.kind}:${e.id}:${e.at}`, at: secToMs(e.at), kind: 'err', who: t(`who.err.${e.kind}`), title: e.title ?? tKey(`overview:errors.untitled.${e.kind}`), note: reasonText(e.reason, dev), tone: 'err', open: errorOpen(e, dev) });
   }
   pending.forEach((item, i) => {
     // A delivery waiting for review is a finished task: it reads and marks as one, only its note asks.
@@ -89,9 +85,8 @@ export function dayEvents({ day, done, pending, convs, dev }: EventInput): DayEv
   });
   for (const c of convs) {
     // A failed turns read or a topic whose turns were all on another day has nothing of this day to show.
-    if (c.turns.length === 0) continue;
-    const at = Math.min(...c.turns.map((x) => x.t0));
-    out.push({ key: `talk:${c.id}`, at, kind: 'talk', who: t('who.talk'), title: c.title, note: t('note.turns', { count: c.turns.length }), open: { page: 'chat', conv: c.id } });
+    if (!c.turns?.length) continue;
+    out.push({ key: `talk:${c.id}`, at: Math.min(...c.turns), kind: 'talk', who: t('who.talk'), title: c.title, note: t('note.turns', { count: c.turns.length }), open: { page: 'chat', conv: c.id } });
   }
   for (const l of day.her.lines) {
     out.push({ key: `her:${l.kind}:${l.at}`, at: secToMs(l.at), kind: 'her', who: t('who.her'), title: l.text, note: t(`note.line.${l.kind}`) });
@@ -115,5 +110,4 @@ export function dayEvents({ day, done, pending, convs, dev }: EventInput): DayEv
   return out;
 }
 
-/** The pending item ids, for the rows' own landings (`item-<id>`). */
 export const itemLanding = (e: DayEvent) => (e.key.startsWith('ask:') ? `item-${e.key.slice('ask:'.length)}` : undefined);

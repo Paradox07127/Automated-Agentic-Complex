@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import i18next from '../../i18n';
 import { unmasked } from '../../i18n/unmask';
@@ -25,44 +25,55 @@ const SOURCES = ['timeline_summary', 'episode', 'work_event'] as const;
 
 const stateName = (state: string) => (Object.hasOwn(STATE, state) ? i18next.t(STATE[state as keyof typeof STATE]) : i18next.t('observe:briefs.otherState'));
 
-type Ev = Brief['observed_details'][number]['evidence'];
-
-function Evidence({ refs }: { refs: Ev }) {
-  const { t } = useTranslation('observe');
-  return (
-    <ul className={s.ev}>
-      {refs.map((r, i) => {
-        const kind = r.source_id.split(':')[0] ?? '';
-        return (
-          <li key={i}>
-            <span className={s.cap}>{isOne(SOURCES, kind) ? t(`briefs.source.${kind}`) : t('briefs.sourceOther')}</span>
-            <span className={s.quote} data-selectable="">
-              {t('briefs.quote', { quote: r.quote })}
-            </span>
-          </li>
-        );
-      })}
-    </ul>
-  );
+interface Item {
+  text: string;
+  /** The way out of a problem, or the reason for a step. */
+  sub?: string;
+  evidence?: Brief['observed_details'][number]['evidence'];
 }
 
-function Part({ title, children }: { title: string; children: ReactNode }) {
+function Part({ title, items }: { title: string; items: Item[] }) {
+  const { t } = useTranslation('observe');
+  if (items.length === 0) return null;
   return (
     <div>
       <div className={s.eb}>{title}</div>
-      <ul className={s.items}>{children}</ul>
+      <ul className={s.items}>
+        {items.map((x, i) => (
+          <li key={i} className={s.item}>
+            <span className={s.text} data-selectable="">
+              {unmasked(x.text)}
+            </span>
+            {x.sub && (
+              <span className={s.sub} data-selectable="">
+                {x.sub}
+              </span>
+            )}
+            {x.evidence && (
+              <ul className={s.ev}>
+                {x.evidence.map((r, k) => {
+                  const kind = r.source_id.split(':')[0] ?? '';
+                  return (
+                    <li key={k}>
+                      <span className={s.cap}>{t(isOne(SOURCES, kind) ? `briefs.source.${kind}` : 'briefs.sourceOther')}</span>
+                      <span className={s.quote} data-selectable="">
+                        {t('briefs.quote', { quote: r.quote })}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
 
-/** The report as agentd returned it: plain text and its quoted evidence, no links. */
 function BriefBody({ b }: { b: BriefStatus }) {
   const { t } = useTranslation('observe');
   if (b.state !== 'completed') return <p className={s.cap}>{stateName(b.state)}</p>;
-  const details = b.observed_details ?? [];
-  const problems = b.recurring_problems ?? [];
-  const steps = b.next_steps ?? [];
-  const unknowns = b.unknowns ?? [];
   return (
     <div className={s.body}>
       <p className={s.cap}>
@@ -74,59 +85,10 @@ function BriefBody({ b }: { b: BriefStatus }) {
           components={{ num: <span className="num" /> }}
         />
       </p>
-      {details.length > 0 && (
-        <Part title={t('briefs.details')}>
-          {details.map((x, i) => (
-            <li key={i} className={s.item}>
-              <span className={s.text} data-selectable="">
-                {unmasked(x.detail)}
-              </span>
-              <Evidence refs={x.evidence} />
-            </li>
-          ))}
-        </Part>
-      )}
-      {problems.length > 0 && (
-        <Part title={t('briefs.problems')}>
-          {problems.map((x, i) => (
-            <li key={i} className={s.item}>
-              <span className={s.text} data-selectable="">
-                {unmasked(x.problem)}
-              </span>
-              <span className={s.sub} data-selectable="">
-                {t('briefs.fix', { text: unmasked(x.optimization) })}
-              </span>
-              <Evidence refs={x.evidence} />
-            </li>
-          ))}
-        </Part>
-      )}
-      {steps.length > 0 && (
-        <Part title={t('briefs.steps')}>
-          {steps.map((x, i) => (
-            <li key={i} className={s.item}>
-              <span className={s.text} data-selectable="">
-                {unmasked(x.action)}
-              </span>
-              <span className={s.sub} data-selectable="">
-                {t('briefs.why', { text: unmasked(x.reason) })}
-              </span>
-              <Evidence refs={x.evidence} />
-            </li>
-          ))}
-        </Part>
-      )}
-      {unknowns.length > 0 && (
-        <Part title={t('briefs.unknowns')}>
-          {unknowns.map((x, i) => (
-            <li key={i} className={s.item}>
-              <span className={s.text} data-selectable="">
-                {unmasked(x)}
-              </span>
-            </li>
-          ))}
-        </Part>
-      )}
+      <Part title={t('briefs.details')} items={(b.observed_details ?? []).map((x) => ({ text: x.detail, evidence: x.evidence }))} />
+      <Part title={t('briefs.problems')} items={(b.recurring_problems ?? []).map((x) => ({ text: x.problem, sub: t('briefs.fix', { text: unmasked(x.optimization) }), evidence: x.evidence }))} />
+      <Part title={t('briefs.steps')} items={(b.next_steps ?? []).map((x) => ({ text: x.action, sub: t('briefs.why', { text: unmasked(x.reason) }), evidence: x.evidence }))} />
+      <Part title={t('briefs.unknowns')} items={(b.unknowns ?? []).map((text) => ({ text }))} />
       <p className={s.cap}>{t('briefs.disclaimer')}</p>
     </div>
   );
@@ -163,7 +125,6 @@ function BriefSheet({ id, onClose, onDismiss }: { id: string | null; onClose: ()
   );
 }
 
-/** 简报（/observation/briefs）：角色根据观察写的日报和周报，新的在前。 */
 export function BriefsSec({ no }: { no: string }) {
   const { t } = useTranslation('observe');
   const sensing = usePlugins().screen_awareness;
@@ -171,7 +132,6 @@ export function BriefsSec({ no }: { no: string }) {
   const [asked, setAsked] = useState<{ id: string; before: number | undefined; at: number } | null>(null);
   const b = useBriefs(asked?.at ?? null);
   const [open, setOpen] = useState<string | null>(null);
-  // A report agentd no longer lists closes its sheet.
   const shown = open != null && b.reports.some((r) => r.id === open) ? open : null;
   const [busy, setBusy] = useState(false);
   // agentd keeps one row per day and report: an earlier attempt of that row is not this one.
@@ -204,7 +164,6 @@ export function BriefsSec({ no }: { no: string }) {
       setBusy(false);
     }
   };
-  // BriefHealth shows the latest daily and weekly attempt when it did not end in a report.
   const failed = ['daily', 'weekly'].some((period) => NOT_WRITTEN.includes(b.list.data?.attempts.find((a) => a.period === period)?.state ?? ''));
   return (
     <Fold

@@ -9,9 +9,7 @@ import { routeBlock } from '../../shell/switches';
 import { PowerState } from '../../ui/game';
 import { OverviewPage } from './Page';
 import { route } from './route';
-import { parseTodayParams } from './today';
 
-/** The briefing route: with 每日简报 off, a static shell stays on screen, greyed and inert, under a board that leads to the switch. */
 export function OverviewGate() {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
   const plugins = usePlugins();
@@ -21,14 +19,14 @@ export function OverviewGate() {
   const [path] = useState(useRouterState({ select: (s) => s.location.pathname }));
   const search = useRouterState({ select: (s) => (s.location.pathname === path ? s.location.searchStr : '') });
   // A task asked of this route opens on the tasks page, 每日简报 on or off; a pending id only lands here (`focus=item-…`).
-  const params = parseTodayParams(search);
-  const forward = (new URLSearchParams(search).get('focus') ?? '').startsWith('item-') ? null : params.sel;
+  const params = new URLSearchParams(search);
+  const forward = params.get('focus')?.startsWith('item-') ? null : params.get('sel');
   const { history } = useRouter();
   useEffect(() => {
     if (forward) history.replace(navRoute({ page: 'tasks', sel: forward }));
   }, [forward, history]);
 
-  if (!off) return <OverviewPage />;
+  if (!off) return <OverviewPage path={path} search={search} />;
   const reason = name ? t('page.gateOff', { name }) : t('page.gateOffNoName');
   return (
     <PowerState state="off" mode="page" title={t('common:nav.dailyReport')} reason={reason} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => navigate(off.to) }}>

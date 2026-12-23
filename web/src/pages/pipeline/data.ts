@@ -1,8 +1,7 @@
-// 记忆管线读的接口，照 agentd 的回包：/summary/runs、/episodes、/memory/runs(/{id})。
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { get, seg } from '../../bridge/agentd';
-import type { SummaryRunsResponse } from '../../bridge/agentd-routes.generated';
+import type { MemoryRunsResponse, SummaryRunsResponse } from '../../bridge/agentd-routes.generated';
 import { useEpisodes } from '../../data/episodes';
 import { dayKey, fromSummaryRun, type SummaryRun } from '../../domain';
 import { secToMs } from '../../domain/units';
@@ -37,17 +36,8 @@ export function useInterp(enabled: boolean, day: string) {
   return { data, error: runs.error, isError: runs.isError };
 }
 
-/** GET /memory/runs row (memory_service.py `list`); times are epoch seconds. */
-interface WireRun {
-  run_id: string;
-  backend: string;
-  model: string;
-  started_at: number;
-  finished_at: number | null;
-  state: string;
-  prompt_version: string;
-  redacted_reason: string | null;
-}
+/** Times are epoch seconds. */
+type WireRun = MemoryRunsResponse['runs'][number];
 
 /** GET /memory/runs/{id} (memory_service.py `get`); `detail` is null once redacted, `events` stay. */
 export interface WireRunDetail extends WireRun {
@@ -64,17 +54,13 @@ export interface WireRunDetail extends WireRun {
   events: Array<{ seq: number; at: number; event: string } & Record<string, unknown>>;
 }
 
-/** The last reason code a failed or rejected run left in its events. */
 export const lastReason = (events: WireRunDetail['events']): string | null =>
   events.findLast((e): e is typeof e & { reason: string } => typeof e.reason === 'string' && e.reason !== '')?.reason ?? null;
-
-/** A run's prompt_version without its `-vN`: memory_extract, conversation, or another. */
-export const purposeKey = (promptVersion: string) => promptVersion.replace(/-v\d+$/, '');
 
 /** 用途：后台整理（memory_pipeline.py）或对话中（这一轮对话里写的）。 */
 export type Purpose = 'extract' | 'chat' | 'other';
 const PURPOSE: Readonly<Record<string, Purpose>> = { memory_extract: 'extract', conversation: 'chat' };
-export const purposeOf = (promptVersion: string): Purpose => PURPOSE[purposeKey(promptVersion)] ?? 'other';
+export const purposeOf = (promptVersion: string): Purpose => PURPOSE[promptVersion.replace(/-v\d+$/, '')] ?? 'other';
 export const purposeLabel = (p: Purpose) => i18next.t(`pipeline:purpose.${p}`);
 
 export interface Run {
@@ -83,13 +69,11 @@ export interface Run {
   state: string;
   at: number;
   end: number | null;
-  backend: string;
-  model: string;
+  model: string | null;
   /** Set once agentd dropped the run's detail (expired, memory changed, context revoked). */
   redacted: string | null;
 }
 
-/** One change a run wrote: 新增 / 更新 / 删除, the earlier text, and whether it waits for the user. */
 export interface Change {
   op: 'add' | 'upd' | 'del';
   text: string;
@@ -99,7 +83,6 @@ export interface Change {
 
 export interface Digest {
   changes: Change[];
-  /** The last reason code a failed or rejected run left in its events. */
   code: string | null;
 }
 
@@ -125,13 +108,11 @@ const runOf = (w: WireRun): Run => ({
   state: w.state,
   at: secToMs(w.started_at),
   end: w.finished_at == null ? null : secToMs(w.finished_at),
-  backend: w.backend,
   model: w.model,
   redacted: w.redacted_reason,
 });
 
-export const RUNS_KEY = ['pipeline', 'runs'] as const;
-export const RUN_KEY = ['pipeline', 'run'] as const;
+const RUNS_KEY = ['pipeline', 'runs'] as const;
 
 const batchOf = (s: SummaryRun): Run => ({
   id: s.id,
@@ -139,22 +120,17 @@ const batchOf = (s: SummaryRun): Run => ({
   state: s.outcome,
   at: s.at,
   end: s.outcome === 'running' ? null : s.at + s.durationMs,
-  backend: s.backend,
   model: s.model,
   redacted: null,
 });
 
-/**
- * The newest memory runs of every purpose (`data`, shown as rows), all of `day`'s consolidation batches (`today`; the newest
- * rows are mostly chat and interpretation runs; read from /summary/runs when `summary`, its plug-in, is on, else from the
- * newest RUNS_SCAN runs), whether a usage cap holds back the next batch, and per run what it wrote; the detail itself is not
- * kept, only its digest. `unread` holds the runs whose detail could not be read.
- */
+/** `data`: the newest runs of every purpose, mostly chat and interpretation; `today`: all of `day`'s consolidation batches, from
+ *  /summary/runs when its plug-in is on (`summary`). A run's detail holds what the user said: only its digest is kept. */
 export function useRuns(enabled: boolean, day: string, summary: boolean) {
   const runs = useQuery({
     queryKey: RUNS_KEY,
     queryFn: async () => {
-      const b = await get<{ runs: WireRun[]; paused: 'usage_cap' | null }>(`/memory/runs?limit=${RUNS_READ}`);
+      const b = await get<MemoryRunsResponse>(`/memory/runs?limit=${RUNS_READ}`);
       return { runs: b.runs.map(runOf), capped: b.paused === 'usage_cap' };
     },
     enabled,
@@ -164,14 +140,14 @@ export function useRuns(enabled: boolean, day: string, summary: boolean) {
     queryFn: async () =>
       summary
         ? (await get<SummaryRunsResponse>(`/summary/runs?date=${day}&kinds=memory_extract`)).runs.map(fromSummaryRun).sort((a, b) => b.at - a.at).map(batchOf)
-        : (await get<{ runs: WireRun[] }>(`/memory/runs?limit=${RUNS_SCAN}`)).runs.map(runOf).filter((r) => r.purpose === 'extract' && dayKey(r.at) === day),
+        : (await get<MemoryRunsResponse>(`/memory/runs?limit=${RUNS_SCAN}`)).runs.map(runOf).filter((r) => r.purpose === 'extract' && dayKey(r.at) === day),
     enabled,
   });
   const listed = runs.data?.runs;
   const all = [...(listed ?? []), ...(today.data ?? []).filter((r) => !listed?.some((x) => x.id === r.id))];
   const details = useQueries({
     queries: all.map((r) => ({
-      queryKey: [...RUN_KEY, r.id, r.state, r.redacted],
+      queryKey: ['pipeline', 'run', r.id, r.state, r.redacted],
       queryFn: async () => digestOf(await get<WireRunDetail>(`/memory/runs/${seg(r.id)}`)),
       staleTime: r.state === 'running' ? 0 : 60_000,
       gcTime: 0,

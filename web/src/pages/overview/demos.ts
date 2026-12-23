@@ -1,6 +1,5 @@
 import type { Demo } from '../../shell/types';
 
-// Demo list is the to-do list: every state below must open by URL and look right (the day view ok / sparse / loading / error).
 export const demos: Demo[] = [
   { name: 'default', params: {} },
   { name: 'sparse', params: { demo: 'sparse' } }, // 数据少：没有待处理和智能体会话，一段对话

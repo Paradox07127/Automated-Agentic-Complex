@@ -1,4 +1,3 @@
-// 片段出处：GET /episodes/{id}/evidence 的依据行和运行回执，只在抽屉打开时读。
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { get, seg } from '../../bridge/agentd';
@@ -46,7 +45,6 @@ const TAG = {
 const isObj = (v: unknown): v is Record<string, unknown> => v != null && typeof v === 'object' && !Array.isArray(v);
 const textOf = (v: unknown) => (typeof v === 'string' ? v : '');
 
-/** What one source item says: a work record's card text, a role task's result in a sentence. */
 function contentText(item: Record<string, unknown>): string | null {
   const c = item.content;
   if (c == null || c === '') return null;
