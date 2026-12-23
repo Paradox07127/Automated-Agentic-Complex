@@ -39,7 +39,8 @@
   box-shadow:
     0 0 32px 10px var(--guide-glow),
     inset 0 0 12px var(--guide-glow);
-  animation: breathe 1.6s var(--ef-ease-standard) infinite alternate;
+  /* An odd count ends lit; an endless breath draws main-thread frames for as long as the card waits. */
+  animation: breathe 1.6s var(--ef-ease-standard) 3 alternate;
 }
 
 @keyframes breathe {

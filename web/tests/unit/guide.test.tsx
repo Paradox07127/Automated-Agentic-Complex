@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -6,6 +8,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { canOpen } from '../../src/guide/engine';
 import { GuideRun, WAIT_MS } from '../../src/guide/GuideRun';
+import guideStyles from '../../src/guide/Guide.module.css';
 import { TOURS, type GuideTour } from '../../src/guide/tours';
 import { GuideLayer, REPLAY_GUIDE, startTour } from '../../src/guide/GuideLayer';
 import { FeaturesPage } from '../../src/pages/features/Page';
@@ -93,6 +96,35 @@ describe('weak tour', () => {
     const herStep = frames.mock.calls.length;
     await new Promise((r) => setTimeout(r, 300));
     expect(frames.mock.calls.length).toBe(herStep);
+  });
+
+  it('breathes its frame a few rounds at each step, then holds it lit, so a card left open draws no more frames', () => {
+    // The module's own rules, under the class names the test build gives them.
+    const css = readFileSync(join(process.cwd(), 'src/guide/Guide.module.css'), 'utf8')
+      .replace(/\.(ring|hand)\b/g, (_, k: 'ring' | 'hand') => `.${guideStyles[k]}`)
+      .replace(/:global\(([^)]*)\)/g, '$1');
+    const sheet = document.head.appendChild(document.createElement('style'));
+    sheet.textContent = css;
+    try {
+      anchor('here');
+      anchor('there', { left: 300, top: 200, width: 120, height: 40 });
+      const steps = [{ target: 'here', speaker: 'tip', text: '第一步' }, { target: 'there', speaker: 'tip', text: '第二步' }] as const;
+      render(<GuideRun tour={{ ...tour, steps: [...steps] }} saved={{}} her={her} voice={null} onEnd={() => {}} />);
+      const ring = () => document.querySelector<HTMLElement>('[data-guide-layer] [data-shape]')!;
+      const glow = [...sheet.sheet!.cssRules].filter(
+        (r): r is CSSStyleRule => r instanceof CSSStyleRule && r.selectorText.endsWith('::after') && ring().matches(r.selectorText.replace(/::after$/, '')),
+      );
+      const breath = glow.map((r) => r.style.getPropertyValue('animation')).filter((a) => /\bbreathe\b/.test(a));
+      expect(breath).toHaveLength(1);
+      expect(breath[0]).not.toMatch(/\binfinite\b/);
+      const first = ring();
+      fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+      expect(card()?.textContent).toContain('第二步');
+      // A new frame element: the next step's target breathes again.
+      expect(ring()).not.toBe(first);
+    } finally {
+      sheet.remove();
+    }
   });
 });
 

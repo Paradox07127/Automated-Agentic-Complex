@@ -253,7 +253,7 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
   return (
     <div className={styles.layer} data-guide-layer={tour.kind}>
       {frame ? (
-        <div className={styles.ring} data-shape={step.shape ?? 'square'} style={at(frame)} aria-hidden="true">
+        <div key={index} className={styles.ring} data-shape={step.shape ?? 'square'} style={at(frame)} aria-hidden="true">
           {step.gesture && <span className={styles.hand} data-gesture={step.gesture} />}
         </div>
       ) : (
