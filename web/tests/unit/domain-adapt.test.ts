@@ -29,6 +29,14 @@ it('turnsToMessages: a turn whose words went with a deleted memory says so; one 
   expect(label({ ...cancelled, source: 'proactive', user_text: '' })).toBe('已取消');
 });
 
+it('turnsToMessages: a cancelled reply whose words are still there carries no state word; an interrupted one keeps its own', () => {
+  const turn = { ...WIRE_TURNS[0]!, source: 'text', user_text: '你好', reply: '早上好，今天也一起加油。' };
+  const word = (state: string) => turnState(turnsToMessages([{ ...turn, state }]).find((m) => m.kind === 'ai')!.state!);
+  expect(word('cancelled')).toBeUndefined();
+  expect(word('interrupted')).toBe('已中断');
+  expect(word('failed')).toBe('失败');
+});
+
 it('turnsToMessages: a stored reply keeps its buttons, and one without them has no such field', () => {
   const guide_actions = [{ kind: 'start_tour' as const, label: '跟着配置', tour_id: 'teach-model' }];
   const replies = turnsToMessages([{ ...WIRE_TURNS[0]!, guide_actions }, WIRE_TURNS[1]!]).filter((m) => m.kind === 'ai');

@@ -106,7 +106,8 @@ export function turnsToMessages(turns: readonly WireTurn[]): Message[] {
         text: t.reply,
         turn_ms: end == null ? 0 : end - start,
         ...(t.turn_id ? { turn_id: t.turn_id } : {}),
-        state: removed ? 'removed' : t.state,
+        // agentd also cancels a reply it told whole (a corrected memory takes it back), so one that keeps its words has no state.
+        ...(t.state === 'cancelled' && t.reply ? {} : { state: removed ? 'removed' : t.state }),
         source: t.source,
         character_id: t.character_id,
         ...(t.guide_actions ? { guide_actions: t.guide_actions } : {}),
