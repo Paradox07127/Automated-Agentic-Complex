@@ -21,7 +21,7 @@ from character.character_state import CharacterState  # noqa: E402
 import character_library  # noqa: E402
 from character_library import Library  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import HANG, add_episode, deny_blacklist, pack, wait_for  # noqa: E402
+from support import HANG, add_episode, deny_blacklist, give_stores, pack, wait_for  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
 from personal.history import PAGE_MAX, History  # noqa: E402
 from personal.memory import Memory  # noqa: E402
@@ -30,7 +30,6 @@ from motion.performer import TRIED_DIR  # noqa: E402
 import test_server  # noqa: E402
 from test_server import EVENTS, FakeRelay, Script, ScriptedMouth  # noqa: E402
 from test_character_library import text_fixture  # noqa: E402
-from traces.trace_store import TraceStore  # noqa: E402
 
 REPLY = ["[intent:greet]你来了", "，管理员。"]
 CAT = "我养了一只橘猫，记得吗"  # selects the fact 我养了一只橘猫
@@ -49,8 +48,8 @@ class MemoryServerCase(test_server.FeedServerCase):
         self.data = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(self.data.cleanup)
         self.db = Path(self.data.name) / "agentd.sqlite"
-        self.server.history = History(open_store(self.db), character_id=self.server.character)
-        self.server.memory = self.memory = Memory(open_store(self.db))
+        give_stores(self, self.server, self.data.name)
+        self.memory = self.server.memory
         self.server.events_token = EVENTS
         self.server.speech = FakeRelay()
         self.use_mouth(REPLY)
@@ -80,13 +79,10 @@ class MemoryServerCase(test_server.FeedServerCase):
     def in_window(self, text):
         return any(user["content"] == text for _, (user, _) in self.server.window())
 
-    def use_trace(self):
-        self.server.trace = TraceStore(open_store(self.db), producer_epoch=self.server.registry.epoch)
-
     def traced(self, line_id):
         """(kind, event, text) of each stored trace event of line_id's turn."""
         self.server.trace.flush()
-        return open_store(self.db).execute("SELECT kind, event, text FROM trace_events WHERE turn_id = ? ORDER BY id",
+        return self.server.activity_db.execute("SELECT kind, event, text FROM trace_events WHERE turn_id = ? ORDER BY id",
                                            (line_id,)).fetchall()
 
     def assertForgotten(self, line_id, count):
@@ -115,7 +111,6 @@ class BlacklistTest(MemoryServerCase):
 
 class RememberTest(MemoryServerCase):
     def test_a_plug_in_action_leaves_no_row_and_no_words_in_the_trace(self):
-        self.use_trace()
         said = "nomem-marker-7c1f今天好累"
         conn, response = self.open_feed()
         status, body = self.server.say(said, remember=False)
@@ -125,7 +120,7 @@ class RememberTest(MemoryServerCase):
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
         self.assertEqual(self.server.history.page()[0], [])
         self.server.trace.flush()
-        rows = open_store(self.db).execute("SELECT kind, event, text FROM trace_events").fetchall()
+        rows = self.server.activity_db.execute("SELECT kind, event, text FROM trace_events").fetchall()
         self.assertIn("input.received", [kind for kind, *_ in rows])
         self.assertIn("line.parsed", [kind for kind, *_ in rows])
         stored = json.dumps([[json.loads(event), text] for _, event, text in rows], ensure_ascii=False)
@@ -175,9 +170,16 @@ class ChangedSourceTest(MemoryServerCase):
             self.assertEqual((row["state"], row["user_text"], row["reply"], row["raw_reply"]), ("cancelled", "", "", None))
         self.assertEqual([self.in_window(text) for text in self.SAID], [False, False])
 
+    def test_the_turns_a_fact_forgotten_in_chat_takes_back_leave_no_words_on_the_disk(self):
+        fact_id, _ = self.said()
+        self.memory.delete(fact_id)  # as her memory tool does; no request follows that empties the log
+        self.server._memories_changed([fact_id])
+        self.assertEqual([path.name for path in Path(self.data.name).rglob("*.sqlite*") if "你养了一只橘猫".encode() in path.read_bytes()], [])
+
     def test_with_chat_off_a_deleted_fact_and_the_cleared_history_still_take_the_stored_turns(self):
         fact_id, lines = self.said()
-        self.server.history = self.server.mouth = None  # agentd started with chat off opens neither
+        self.server.history = History(self.memory.db, character_id=None)  # as agentd starts with chat off
+        self.server.mouth = None
         self.request("DELETE", f"/memory/facts/{fact_id}?expected_version=1&cascade=")
         for row in map(self.row, lines):
             self.assertEqual((row["state"], row["user_text"], row["reply"]), ("cancelled", "", ""))
@@ -351,7 +353,6 @@ class DerivedFactsTest(MemoryServerCase):
         self.addCleanup(self.server.attention.close)
         self.server.episodes = self.episodes = Episodes(open_store(self.db), clock=clock)
         self.server.share_page_text = True  # a turn carries an observed fact only with page_text
-        self.use_trace()
 
     def episode(self, start, app="Code"):
         """A new episode's evidence string."""

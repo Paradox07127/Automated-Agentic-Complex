@@ -196,19 +196,13 @@ class HistoryTest(unittest.TestCase):
             yield committed
 
     def shared_rows(self, owner):
-        """What other components keep per run t-0..t-4: character tasks with their events, memory-agent prompts and
-        replies, a done and a queued job whose runs are in conversation owner, and a delivery to it."""
+        """What other components keep per run t-0..t-4: character tasks with their events, a done and a queued job whose runs are in conversation owner, and a delivery to it."""
         with self.db:
             for run_id in (f"t-{n}" for n in range(5)):
                 self.db.execute("INSERT INTO tasks (task_id, target, cwd, title, mode, state, created_at, updated_at)"
                                 " VALUES (?, 'character', '', '', 'chat', 'done', 0, 0)", ("character-" + run_id,))
                 self.db.execute("INSERT INTO task_events (task_id, seq, kind, at) VALUES (?, 1, 'done', 0)",
                                 ("character-" + run_id,))
-                self.db.execute("INSERT INTO memory_agent_runs (run_id, backend, model, character_id, started_at, state,"
-                                " prompt_version, input_sha256) VALUES (?, '', '', 'aster', 0, 'done', 'conversation', '')",
-                                (run_id,))
-                self.db.execute("INSERT INTO memory_agent_events (run_id, seq, at, event, metadata)"
-                                " VALUES (?, 1, 0, 'reply', '{}')", (run_id,))
             self.db.executemany("INSERT INTO personal_jobs (job_id, title, state, run_id, previous_run_id, result,"
                                 " created_at, updated_at, conversation_id) VALUES (?, '', ?, ?, ?, ?, 0, 0, ?)",
                                 [("j-done", "done", "t-0", "t-1", '{"task_id": "character-t-0"}', owner),

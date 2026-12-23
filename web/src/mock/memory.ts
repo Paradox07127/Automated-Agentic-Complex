@@ -54,7 +54,7 @@ let newIds = 0;
 /** The user was away while the full test run went (the fixture's 12:00–13:10 afk span). */
 const AWAY_EPISODE: WireEpisode = { id: Math.max(...WIRE_EPISODES.map((e) => e.id)) + 1, start: isoAt(12, 10), end: isoAt(13, 5), title: '终端跑完整测试', apps: ['Terminal'] } as unknown as WireEpisode;
 /** The rest of a v2 row of episodes.py `day()`, for fields the fixtures leave out. */
-const EPISODE_ROW = { hosts: [], edited: false, outcome: 'committed' };
+const EPISODE_ROW = { hosts: [], edited: false };
 const presenceOf = (e: WireEpisode) => (e === AWAY_EPISODE ? 'away' : e.start > AWAY_EPISODE.start ? 'unknown' : 'present');
 const episodes: WireEpisode[] = [...WIRE_EPISODES, AWAY_EPISODE]
   .sort((a, b) => a.start.localeCompare(b.start))

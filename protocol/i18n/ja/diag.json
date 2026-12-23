@@ -309,6 +309,7 @@
     },
     "call": {
       "character_agent": "オペレーター",
+      "background_job": "バックグラウンドタスク",
       "desktop_task": "デスクトップタスク",
       "live_voice": "リアルタイム音声",
       "memory_extract": "記憶の抽出",

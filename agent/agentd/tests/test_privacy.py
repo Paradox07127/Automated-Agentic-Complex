@@ -16,7 +16,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
-from support import add_episode, add_session, budget_store, deny_blacklist, enable_plugins, request
+from support import give_stores, add_episode, add_session, budget_store, deny_blacklist, enable_plugins, request
 from observation.capture import CaptureManager
 from character.gate import Gate
 from observation.privacy import ConsentPolicy, delete_stored, saved_switch, scope_signature
@@ -44,6 +44,7 @@ class PrivacyRevocationTest(unittest.TestCase):
         self.attention.ingest({"ts":time.time(),"idle_s":0,"front":self.front})
         self.server=AgentdServer(('127.0.0.1',0),'hook','ui',attention=self.attention,
                                 share_page_text=True,tick_interval=1000)
+        give_stores(self, self.server)
         self.server.character_agent=KernelLines(self.server)
         self.addCleanup(self.server.server_close)
         self.server.privacy_config=str(self.config)
@@ -74,8 +75,7 @@ class PrivacyRevocationTest(unittest.TestCase):
 
     def test_with_the_daily_brief_off_a_revocation_and_a_blacklist_delete_take_the_work_records_they_cover(self):
         self.server.memory=Memory(open_store(self.root/'domain.sqlite'));self.addCleanup(self.server.memory.db.close)
-        self.assertIsNone(self.server.worklog)  # no work memory service without the daily brief
-        work=WorkLog(self.server.memory.db,lambda:'c')
+        work=self.server.worklog=WorkLog(self.server.memory.db,lambda:'c')
         for title,kind in (('page record','page_text'),('window record','window_text'),('SYNTHETIC_HIDDEN record','window_text')):
             add_session(work,title,[kind])
         kept=lambda:sorted(s['title'] for s in work.sessions())  # noqa: E731
@@ -184,6 +184,7 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         self.attention=AttentionStore(self.root/'attention.sqlite',black);self.addCleanup(self.attention.close)
         self.attention.db=in_memory(self.attention.db)
         self.server=AgentdServer(('127.0.0.1',0),'hook','ui',attention=self.attention,tick_interval=1000)
+        give_stores(self, self.server)
         self.addCleanup(self.server.server_close)
         self.server.privacy_config=str(self.config)
         self.server.capture=CaptureManager(self.server.feed,black,lambda:None,budget_store(self),share_text=False)
@@ -215,14 +216,13 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
             if not there[kind,'episodes']: add_episode(s.episodes,1,2,kind,'d',[{'subject':kind}],requires=[kind])
             if not there[kind,'work']:
                 add_session(self.work,kind,[kind])
-        with s.memory.lock:
-            if not there['observations','memory']:
-                s.memory.db.execute('INSERT INTO observation_frames VALUES (?,?,?,?,?,?,?,?,?,?,?)',('frame','c',1.0,'o','k','r',0,'[]','{}','h',None))
-            s.memory.db.commit()
+        if not there['observations','activity']:
+            with s.activity_db as activity:
+                activity.execute('INSERT INTO observation_frames VALUES (?,?,?,?,?,?,?,?,?,?,?)',('frame','c',1.0,'o','k','r',0,'[]','{}','h',None))
         s.memory.set_setting('observation_permission_signature',signature)
 
     def stored(self):
-        """{(kind, store): whether its row is still there}; the stored observation under ('observations', 'memory')."""
+        """{(kind, store): whether its row is still there}; the stored observation under ('observations', 'activity')."""
         a,db=self.attention.db,self.server.memory.db
         count=lambda db,sql:db.execute(sql).fetchone()[0]>0  # noqa: E731
         episodes={json.loads(t)[0]['requires'][0] for (t,) in db.execute('SELECT threads FROM episodes')}
@@ -231,15 +231,14 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
                 ('typed_text','attention'):count(a,'SELECT COUNT(*) FROM events_raw WHERE value IS NOT NULL'),
                 ('agent_sessions','attention'):count(a,"SELECT COUNT(*) FROM events_raw WHERE kind='agent'"),
                 ('page_text','attention'):count(a,'SELECT COUNT(*) FROM context'),
-                ('observations','memory'):count(db,'SELECT COUNT(*) FROM observation_frames')}
+                ('observations','activity'):count(self.server.activity_db,'SELECT COUNT(*) FROM observation_frames')}
 
     def empty(self):
         s=self.server
         with self.attention.lock:
             self.attention.db.execute('DELETE FROM events_raw');self.attention.db.execute('DELETE FROM context');self.attention.db.commit()
         s.episodes.clear();self.work.clear()
-        with s.memory.lock:
-            delete_stored(s.memory.db);s.memory.db.commit()
+        delete_stored(s.activity_db)
 
     @staticmethod
     def scope(saved):
@@ -278,7 +277,7 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
             s.share_background_screenshots=awareness and args.share_background_screenshots
             s.capture.share_text=args.share_window_text
             s.capture.vision=object() if s.share_screenshots or s.share_background_screenshots else None
-            s.worklog=WorkLog(s.memory.db,lambda:s.character,lock=s.memory.lock) if brief else None
+            s.worklog=WorkLog(s.memory.db,lambda:s.character,lock=s.memory.lock)
             startup_privacy(s)
             if awareness: ObservationService(NS(server=s))
             s.sync_privacy()
@@ -337,6 +336,7 @@ class QuietTest(unittest.TestCase):
 
     def restart(self):
         self.server=s=AgentdServer(('127.0.0.1',0),'hook','ui',tick_interval=1000,gate=Gate(enabled=True,db=self.db))
+        give_stores(self, s)
         self.addCleanup(s.server_close)
         s.clock=lambda:self.now  # with the ticker idle, the test's ticks are the only ones
         s.memory=Memory(self.db)

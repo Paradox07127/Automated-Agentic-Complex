@@ -28,6 +28,7 @@ class BindingCase(unittest.TestCase):
         # Exercise Handler and the real server state without opening a listening socket.
         with mock.patch.object(AgentdServer, "server_bind"), mock.patch.object(AgentdServer, "server_activate"):
             self.server = AgentdServer(("127.0.0.1", 0), helpers.HOOK, support.UI, events_token=helpers.EVENTS)
+            support.give_stores(self, self.server)
         self.addCleanup(self.server.server_close)
         self.server.server_port = 9
         self.server.character = "aster"

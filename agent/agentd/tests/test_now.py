@@ -8,11 +8,10 @@ from unittest.mock import MagicMock
 import json
 import time
 
-from support import deny_blacklist
+from support import open_timeline, deny_blacklist
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from observation.timeline import Timeline  # noqa: E402
 
 T0 = 1_800_000_000.0
 
@@ -40,9 +39,7 @@ class NowTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def open(self):
-        timeline = Timeline(self.root / "timeline.sqlite", self.blacklist, clock=lambda: self.clock)
-        self.addCleanup(timeline.close)
-        return timeline
+        return open_timeline(self, self.root / "timeline.sqlite", self.blacklist, clock=lambda: self.clock)
 
     def test_clearing_window_text_takes_a_clicked_text_label_from_rows_and_state(self):
         text = {"role": "AXStaticText", "subrole": None, "title": "SECRET-COUNT", "description": None,
@@ -70,8 +67,7 @@ class NowContextTest(unittest.TestCase):
                                    tick_interval=1000)
         self.addCleanup(self.server.server_close)
         self.server.privacy_config = str(self.config)
-        self.server.timeline = Timeline(root / "timeline.sqlite", black)
-        self.addCleanup(self.server.timeline.close)
+        self.server.timeline = open_timeline(self, root / "timeline.sqlite", black)
         t = time.time()
         self.server.timeline.ingest([rec(t - 5, "window", target=None), rec(t - 2),
                                      rec(t - 1, "text_input", target=field("hello"), text="hello")])

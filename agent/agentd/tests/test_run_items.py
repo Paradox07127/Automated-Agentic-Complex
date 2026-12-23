@@ -49,6 +49,22 @@ class RunItemTests(unittest.TestCase):
         self.store.item(item(run_id='last'))  # a late write does not bring a forgotten run back
         self.assertEqual(self.store.db.execute('SELECT COUNT(*) FROM character_run_items').fetchone()[0], 0)
 
+    def test_forgotten_words_leave_the_file_and_its_log(self):
+        said, store = 'FORGOTTEN-' + '4c9e1a' * 6, self.store
+
+        def two_days_later():
+            with patch('character_agent.services.store.time.time', return_value=time.time() + 49 * 3600):
+                store.expire()
+        remember, answer = lambda: store.keep_detail('run', {'user_input': said}, lambda: True), lambda: store.item(item(text=said))
+        for case, write, forget in (('a memory deleted', remember, lambda: store.redact_details('memory_changed')),
+                                    ('two days later', remember, two_days_later),
+                                    ('a turn taken back', answer, lambda: store.redact_items(['run'])),
+                                    ('a conversation deleted', remember, lambda: store.forget_runs((), conversation_id='conversation'))):
+            with self.subTest(case):
+                write()
+                forget()
+                self.assertEqual([path.name for path in self.root.glob('runs.sqlite*') if said.encode() in path.read_bytes()], [])
+
     def test_items_follow_history_retention_keep_by_default_or_7d(self):
         self.store.close()
         with patch('character_agent.services.store.threading.Timer') as timer:

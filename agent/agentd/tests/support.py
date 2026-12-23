@@ -1,6 +1,6 @@
 """Shared test support: puts agentd on sys.path, builds the package files of the development library
 ($AGENTD_DEV_CATALOG) from their sources and sends JSON requests to a test case's live server."""
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 import filecmp
 import http.client
 import json
@@ -11,6 +11,7 @@ import shlex
 import shutil
 import signal
 import socket
+import sqlite3
 import stat
 import sys
 import tempfile
@@ -55,6 +56,59 @@ def budget_store(case):
     db = open_store(Path(tmp.name) / "agentd.sqlite")
     case.addCleanup(db.close)
     return db
+
+
+def give_stores(case, server, root=None):
+    """The stores agentd always opens, in root (None: the server's state directory, else one gone with the case); returns the user store."""
+    from daemon.start_storage import open_stores
+    from personal.memory import Memory
+    root = root or server.state_dir
+    if root is None:
+        tmp = tempfile.TemporaryDirectory()
+        case.addCleanup(tmp.cleanup)
+        root = tmp.name
+    server.state_dir = Path(root)
+    db = open_store(server.state_dir / "agentd.sqlite")
+    server._read_blacklist = None  # a case may name another state directory later
+    open_stores(server, db, Memory(db, lock=db.lock), server.stored_blacklist())
+    server._read_blacklist = None
+    for store in (server.trace, server.summaries, server.runs):
+        store.retention = lambda: None  # a case's character agent need not know the setting
+    for close in (db.close, server.activity_db.close, server.runs.close):
+        case.addCleanup(close)
+    return db
+
+
+CHECKED = {"period": "day", "trigger_kind": "daily", "created_from": "user", "state": "started",
+           "status": "active"}  # columns a CHECK limits
+
+
+def fill_tables(path):
+    """A row in every empty table of the file at path; the names of all of them."""
+    now = time.time()
+    with closing(sqlite3.connect(path)) as db, db:
+        tables = {name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+                  if not name.startswith("sqlite_") and "_fts" not in name}
+        for table in tables:
+            if db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() is None:
+                row = {name: b"x" if kind == "BLOB" else now if kind == "REAL" else int(now) if kind == "INTEGER"
+                       else CHECKED.get(name, "{}") for _, name, kind, *_ in db.execute(f"PRAGMA table_info({table})")}
+                db.execute(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", (*row.values(),))
+    return tables
+
+
+def open_timeline(case, path, blacklist, server=None, **options):
+    """A Timeline whose summaries are in the server's user store (without a server, one beside path); both also the server's."""
+    from observation.summary import Summaries
+    from observation.timeline import Timeline
+    db = server.memory.db if server is not None else open_store(Path(path).with_suffix(".store"))
+    timeline = Timeline(path, blacklist, Summaries(db, blacklist), **options)
+    if server is None:
+        case.addCleanup(db.close)
+    else:
+        server.timeline, server.summaries = timeline, timeline.summaries
+    case.addCleanup(timeline.close)
+    return timeline
 
 
 def pack(root, output=None):

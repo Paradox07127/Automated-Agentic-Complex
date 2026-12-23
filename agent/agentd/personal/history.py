@@ -6,7 +6,6 @@ import time
 import uuid
 
 from character_agent.services.deliveries import forget_index
-from traces.trace_store import forget_archived, forget_text
 
 COLUMNS = ("id", "event_id", "turn_id", "source", "character_id", "persona_revision", "user_text", "reply",
            "state", "started_at", "ended_at", "raw_reply")
@@ -210,7 +209,6 @@ class History:
                 self.db.execute("DELETE FROM history_turns")
                 self.db.execute("DELETE FROM history_fts")
                 conversations = self.conversations
-                conversations._forget_journal()
                 conversations._delete_jobs("conversation_id IS NOT NULL AND state NOT IN ('queued','running')")
                 self.db.execute('DELETE FROM conversation_turns')
                 self.db.execute('DELETE FROM conversations')
@@ -387,30 +385,20 @@ class Conversations:
                 self._create('新对话', character_id)
         return self.get(ident)
 
-    def forget_details(self, ident, body, *, runs=None, busy_character=None):
-        """Before delete: what only the run store ties to the conversation. Outside every store lock, for an archive
-        pass takes the store's inside its own."""
-        with (runs.lock if runs is not None else nullcontext()), self.lock, self.db:
-            _, run_ids, task_ids = self._deletion_targets(ident, body, runs, busy_character)
-            self._forget_details(run_ids, task_ids)
-        forget_archived(self.db, run_ids)
-
-    def _forget_details(self, run_ids, task_ids):
-        for task_id in task_ids:
-            self.db.execute("DELETE FROM task_events WHERE task_id IN (SELECT task_id FROM tasks WHERE task_id=? AND target='character')", (task_id,))
-            self.db.execute("DELETE FROM tasks WHERE task_id=? AND target='character'", (task_id,))
-        self._forget_journal(run_ids)
-        forget_text(self.db, run_ids)
-
-    def delete(self, ident, body, *, runs=None, busy_character=None):
-        """Its run ids. The run store forgets them first: a failure after that leaves the conversation listed, to be deleted again."""
+    def delete(self, ident, body, *, runs=None, traces=None, busy_character=None):
+        """Its run ids. The other files forget them first: a failure after that leaves the conversation listed, to be deleted again."""
         # RunStore readers and delivery production take its lock before the shared-store lock.
         with (runs.lock if runs is not None else nullcontext()), self.lock:
             character, run_ids, task_ids = self._deletion_targets(ident, body, runs, busy_character)
+            with self.db:  # before the run store, which alone ties them to the conversation
+                for task_id in task_ids:
+                    self.db.execute("DELETE FROM task_events WHERE task_id IN (SELECT task_id FROM tasks WHERE task_id=? AND target='character')", (task_id,))
+                    self.db.execute("DELETE FROM tasks WHERE task_id=? AND target='character'", (task_id,))
+            if traces is not None:
+                traces.forget(run_ids)
             if runs is not None:
                 runs.forget_runs(run_ids, conversation_id=ident)
             with self.db:
-                self._forget_details(run_ids, task_ids)
                 self._delete_jobs('conversation_id=?', (ident,))
                 self.db.execute('DELETE FROM history_fts WHERE rowid IN (SELECT h.id FROM history_turns h JOIN conversation_turns t ON h.event_id=t.event_id WHERE t.conversation_id=?)', (ident,))
                 self.db.execute('DELETE FROM conversation_settings WHERE key IN (SELECT ? || event_id FROM conversation_turns WHERE conversation_id=?)', (QUOTE, ident))
@@ -464,14 +452,6 @@ class Conversations:
                                          " WHERE json_extract(result,'$.task_id') IS NOT NULL"):
             (task_ids if owner == ident else other_tasks).add(task_id)
         return character, run_ids, task_ids - other_tasks
-
-    def _forget_journal(self, run_ids=None):
-        """run_ids None: every turn's."""
-        runs, args = "SELECT run_id FROM memory_agent_runs WHERE prompt_version='conversation'", ()
-        if run_ids is not None:
-            runs, args = runs + " AND run_id IN (SELECT value FROM json_each(?))", (json.dumps(list(run_ids)),)
-        self.db.execute(f'DELETE FROM memory_agent_events WHERE run_id IN ({runs})', args)
-        self.db.execute(f'DELETE FROM memory_agent_runs WHERE run_id IN ({runs})', args)
 
     def _delete_jobs(self, where, args=()):
         for table in ('personal_job_events', 'personal_job_leases', 'personal_job_runs'):

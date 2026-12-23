@@ -418,7 +418,7 @@ def fields(values):
 
 def trace_lines():
     """One line per trace event, oldest first, without the behavior tick, logged every few seconds."""
-    path = STATE_DIR / 'agentd.sqlite'
+    path = STATE_DIR / 'activity.sqlite'
     if not path.exists():
         return []
     with closing(read_only(path)) as db:
@@ -479,7 +479,7 @@ def frame_lines():
     return lines
 
 
-RECORDS = {'trace': (trace_lines, lambda: STATE_DIR / 'agentd.sqlite'),
+RECORDS = {'trace': (trace_lines, lambda: STATE_DIR / 'activity.sqlite'),
            'runs': (run_lines, lambda: STATE_DIR / 'character-agent/runs.sqlite'),
            'frames': (frame_lines, frame_log)}
 

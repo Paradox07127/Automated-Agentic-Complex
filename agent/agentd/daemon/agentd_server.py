@@ -217,6 +217,9 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.attention = attention
         self.her_tally = None
         self.timeline = None
+        self.activity_db = None
+        self.runs = None
+        self.summaries = None
         self.summarizer = None
         self.share_page_text = share_page_text
         self.share_typed_text = False

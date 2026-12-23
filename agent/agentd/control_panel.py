@@ -1,7 +1,7 @@
 from urllib.parse import parse_qs, urlparse
 
 from api.views import _add_failures, _add_guide_actions
-from daemon.constants import MAX_MESSAGE, NO_HISTORY, say_text
+from daemon.constants import MAX_MESSAGE, say_text
 from daemon.lifecycle import line_end
 from infra.store import checkpoint
 from route_registry import CONVERSATION_ACTION_PATH, CONVERSATION_PATH, CONVERSATION_TURNS_PATH, OWN_SESSION_PATH
@@ -10,8 +10,6 @@ from route_registry import CONVERSATION_ACTION_PATH, CONVERSATION_PATH, CONVERSA
 def conversations_snapshot(server, character):
     if server.resetting or server.closing:
         return 503, {'error': 'unavailable'}
-    if server.history is None:
-        return 503, NO_HISTORY
     if character is None:
         return 409, {'error': 'no_character'}
     if character not in server.characters.ids():
@@ -40,7 +38,6 @@ def route(h, method, path):
             if status == 200 and method == 'DELETE' and owned is not None and owned.native_id:
                 server.registry.forget_session(owned.target, owned.native_id)
             return reply(status, value)
-        if server.history is None: return reply(503, NO_HISTORY)
         store = server.history.conversations
         if method == 'GET':
             if path == '/conversations':
@@ -126,12 +123,11 @@ def route(h, method, path):
                 item = store.get(ident)
                 if item is None:
                     return reply(200, {'deleted': True})  # a retry after a lost answer
-                runs = getattr(server.character_agent, 'store', None)
+                runs = server.runs
                 reload = item['character_id'] == server.character
-                busy_character = lambda: server.character if reload and _busy(server) else None  # noqa: E731
-                store.forget_details(ident, body, runs=runs, busy_character=busy_character())
                 with server._write_lock:
-                    deleted = store.delete(ident, body, runs=runs, busy_character=busy_character())
+                    deleted = store.delete(ident, body, runs=runs, traces=server.trace,
+                                           busy_character=server.character if reload and _busy(server) else None)
                     server.diag.redact(lambda item: None if item['data'].get('turn_id') in deleted else item)
                     def scrub(item):
                         data = item['data']

@@ -284,6 +284,7 @@ def perform(generation):
 class ServerCase(unittest.TestCase):
     def setUp(self):
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI, events_token=EVENTS)
+        support.give_stores(self, self.server)
         self.port = self.server.server_port
         self.thread = support.serve_in_thread(self.server)
         self.server.spatial.observe = lambda: situation()

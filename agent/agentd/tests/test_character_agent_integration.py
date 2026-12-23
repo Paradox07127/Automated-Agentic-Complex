@@ -9,7 +9,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from support import until, HANG, dev_character, model_services, user
+from support import give_stores, until, HANG, dev_character, model_services, user
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent import turn_context
@@ -17,10 +17,8 @@ from character_agent.integration import CharacterAgentController
 from character_agent.services.settings import RuntimeSettings
 from components.index import Index
 from infra import plugins
-from personal.history import PAGE_MAX, History
-from personal.memory import Memory
-from infra.store import open_store
-from sessions.tasks import TaskLedger
+from models.usage import NO_LIMITS
+from personal.history import PAGE_MAX
 import test_server
 from test_character_agent_runtime import FakeSession, chat
 
@@ -37,12 +35,10 @@ class IntegrationFixture(test_server.FeedServerCase):
     def setUp(self):
         super().setUp()
         self.root = Path(self.tmp.name) / 'personal'; self.root.mkdir()
-        self.db = open_store(self.root / 'domain.sqlite')
         s = self.server
-        domain_lock = threading.RLock()
-        s.history, s.memory, s.tasks = History(self.db, lock=domain_lock, character_id=s.character), Memory(self.db, lock=domain_lock), TaskLedger(self.db, lock=domain_lock)
+        self.db = give_stores(self, s, self.root)
         s.egress = EgressPolicy()
-        model_services(s, self.root, self.db, domain_lock)
+        model_services(s, self.root, self.db, self.db.lock)
         s.mouth = Mouth(**dev_character())
         self.script = chat; self.sessions = []; self.definitions = []
         self.controller = s.character_agent = CharacterAgentController(s, self.root, session_factory=self.factory)
@@ -170,13 +166,10 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.request('GET', '/memory/runs')[1]['runs'], [])
 
     def test_history_clear_takes_what_was_said_out_of_a_memory_extraction_s_detail_and_keeps_the_run(self):
-        detail = {'user_input': '', 'request': json.dumps({'evidence': {'turns': ['我住在杭州']}}, ensure_ascii=False),
-                  'proposals': [], 'output': '{"facts": []}'}
-        with self.server.memory.lock:
-            self.server.memory.db.execute("INSERT INTO memory_agent_runs VALUES(?,?,?,?,?,?,'committed',?,?,?,NULL)",
-                ('extract', 'pi', 'native', 'aster', time.time(), time.time(), 'memory_extract', 'sha',
-                 json.dumps(detail, ensure_ascii=False)))
-            self.server.memory.db.commit()
+        store = self.controller.store
+        store.begin('extract', 'semantic:extract', 'aster', 0, purpose='memory_extract', backend='pi', model='native')
+        store.finish('extract', 'completed')
+        store.keep_detail('extract', {'sources': [{'user': '我住在杭州'}], 'proposals': []}, lambda: True, outcome='committed')
         self.assertIn('我住在杭州', json.dumps(self.request('GET', '/memory/runs/extract')[1], ensure_ascii=False))
         self.server.clear_history()
         status, run = self.request('GET', '/memory/runs/extract')
@@ -244,10 +237,11 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.server.tasks.get(task['task_id'])['state'], 'interrupted')
 
     def test_memory_change_revokes_retained_generation_details(self):
-        self.line('查一下生成记录中已授权的来源')
-        ident = self.controller.memory_journal.list()[0]['run_id']
+        said, _ = self.line('查一下生成记录中已授权的来源')
+        store = self.controller.store
+        store.keep_detail(said['run_id'], {'user_input': '查一下', 'proposals': []}, lambda: True)
         self.controller.cancel('context_changed')
-        self.assertIsNone(self.controller.memory_journal.get(ident)['detail'])
+        self.assertIsNone(store.detail(said['run_id'])['detail'])
 
     def test_context_change_redacts_a_run_that_read_observations_without_deliveries(self):
         self.controller.deliveries = None
@@ -505,6 +499,45 @@ class IntegrationTests(IntegrationFixture):
         until(self, lambda: seen and self.controller.jobs.store.get(job['job_id'])['state'] not in ('running', 'queued'), 3)
         self.assertIn('计划：用 [已遮蔽:密钥] 登录', seen[0])
         self.assertNotIn('sk-abcdefghijklmnopqrstuvwx', seen[0]); self.assertNotIn('folder-secret-1234', seen[0])
+
+    def test_a_background_job_counts_as_model_use_done_failed_or_resumed_and_can_reach_the_daily_warning(self):
+        ends = iter((True, False, True))
+        def script(session, prompt, options):
+            yield {'type': 'result', 'success': next(ends), 'text': '已核对', 'model': 'sdk-model', 'cost_usd': .45,
+                   'usage': {'input_tokens': 100, 'output_tokens': 10, 'cache_creation_input_tokens': 0, 'cache_read_input_tokens': 0}}
+        self.script = script
+        meter, told = self.server.usage, []
+        meter.limits = lambda: {**NO_LIMITS, 'daily_budget_usd': 1.0}
+        meter.on_near_cap = told.append
+        jobs = self.controller.jobs.store
+        def finished(ident, state):
+            until(self, lambda: jobs.get(ident)['state'] == state, 3)
+            row = meter.today()['by_call']['background_job']
+            return row['calls'], row['failed'], row['input_tokens']
+        done = self.controller.submit_job('核对', '核对资料', '核对', None)
+        self.assertEqual(finished(done['job_id'], 'succeeded'), (1, 0, 100))
+        self.assertEqual(told, [])
+        failed = self.controller.submit_job('再核对', '核对资料', '核对', None)
+        self.assertEqual(finished(failed['job_id'], 'failed'), (2, 1, 200))
+        self.assertEqual(len(told), 1)  # 0.90 of 1.00
+        self.controller.job_runner.resume_job(failed['job_id'])
+        self.assertEqual(finished(failed['job_id'], 'succeeded'), (3, 1, 300))
+        self.assertEqual({run['purpose'] for run in self.controller.store.list()}, {'background_job'})
+
+    def test_a_turn_with_a_feature_off_writes_nothing_of_that_feature(self):
+        tables = ('episodes', 'episodes_fts', 'screen_summaries', 'session_summaries', 'task_cards', 'day_summaries', 'proactive_log',
+                  'tasks', 'task_events', 'schedules', 'commitments', 'desk_log')
+        def stored():
+            files = ((self.db, tables), (self.server.activity_db, ('observation_frames', 'observation_analyses')))
+            return {table: db.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0] for db, names in files for table in names}
+        before = stored()
+        for off in sorted(plugins.DEFAULTS):
+            if off in ('light_ai', 'harness_bridge'):
+                continue
+            with self.subTest(off=off), patch.dict(plugins.resolved, {off: False}):
+                self.line('你好')
+                until(self, lambda: not self.server._live_lines)
+                self.assertEqual(stored(), before)
 
     def test_the_users_own_words_keep_contacts_but_not_keys(self):
         from datetime import datetime, timedelta, timezone
@@ -1082,7 +1115,8 @@ class ScopedCancelTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'interaction_pending'):
                 self.c.interactions.ask(run, [{'id': 'q', 'question': '用途？'}], valid=lambda: True, character_id='aster')
         self.c.observations = Mock()
-        self.c.memory_journal = Mock()
+        self.c.store.begin('kept', 'c', 'aster', 0)
+        self.c.store.keep_detail('kept', {'user_input': 'words', 'proposals': []}, lambda: True)
         self.assertEqual(self.request('/agent/scopes/unknown-scope/revoke', {})[0], 400)
         self.assertEqual(self.c.jobs.store.get(two['job_id'])['state'], 'running')
         self.assertEqual(len(self.c.interactions.list()), 3)
@@ -1093,7 +1127,8 @@ class ScopedCancelTests(unittest.TestCase):
         self.assertEqual(sorted(r['run_id'] for r in self.c.interactions.list()), sorted([two['run_id'], 'foreground']))
         self.assertTrue(runtime.busy()); self.assertEqual(self.sessions['foreground'].interrupted, 0)
         self.c.observations.clear.assert_not_called()
-        self.c.memory_journal.redact.assert_called_once_with('scope_revoked')
+        kept = self.c.store.detail('kept')
+        self.assertEqual((kept['detail'], kept['redacted_reason']), (None, 'scope_revoked'))
 
     def test_scope_revocation_cancels_that_scopes_foreground_run(self):
         a = self.scope('a')

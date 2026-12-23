@@ -88,9 +88,20 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 - OpenAI 与兼容 API：Base URL 只收 https，或本机（localhost、127.0.0.1、::1）的 http。输出上限默认 4096 token，可设 128–32768。DeepSeek 固定官方地址 `https://api.deepseek.com`，必须有 Key。
 - 自有 Claude、Codex 工作会话仍由各自 CLI 管理登录，模型设置不改变它们。
 
+## 存储
+
+agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会打开前三个；功能关着时不写新的，已有的照样能看、能删。
+
+- `agentd.sqlite`：用户不能丢的东西：对话、记忆、提醒、任务、项目、日报、每十分钟的摘要、每天的用量。更新时原地迁移（`infra/store.py`），不清空。
+- `activity.sqlite`：追踪事件和屏幕记录。版本变了就清空重来。删除时先删这里并提交，再删 `agentd.sqlite`。
+- `character-agent/runs.sqlite`：每次模型运行一条 `character_runs`：状态、起止时间、用途、AI 引擎、模型和用量；整理记忆的运行和对话里记下的事实另带读到的原文（`detail`），留 48 小时，它引用的内容一删就清掉。
+- `attention.sqlite` 和 `timeline.sqlite`：应用使用时间和操作时间线，用到它们的功能打开后才有。
+
+几把锁一起拿时的顺序：`runs.sqlite`、`agentd.sqlite`、`activity.sqlite`，最后是用户的授权（`observation/privacy.py`）。
+
 ## 用量与计价
 
-用量按天、模型和用途记在 `agentd.sqlite` 的 `model_usage`，每行带渠道明细。`GET /diag/state` 的 `budget.model` 给合计、`by_call`、`by_channel`、`usage_missing`（用量缺失或不完整的调用数）和 `pricing_unverified`（用量完整但价格条件无法核实的调用数）。
+用量按天、模型和用途记在 `agentd.sqlite` 的 `model_usage`，每行带渠道明细；后台任务记作 `background_job`。后台用途的每日次数上限按这张表当天的次数加正在进行的调用算。`GET /diag/state` 的 `budget.model` 给合计、`by_call`、`by_channel`、`usage_missing`（用量缺失或不完整的调用数）和 `pricing_unverified`（用量完整但价格条件无法核实的调用数）。
 
 - Anthropic 官方直连：模型费率已知、用量与缓存写入完整，且响应确认标准服务层、标准速度和 global 或 us 地域时才计价；us 地域乘 1.1。
 - DeepSeek 官方直连：用量完整时按 Flash、Pro 的输入、缓存命中和输出费率计价；工作日 UTC 01–04 时、06–10 时按两倍算。

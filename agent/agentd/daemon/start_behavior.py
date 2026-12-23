@@ -33,7 +33,7 @@ def start(server, store_db):
                              arc=server.day_arc if plugins.on("daily_brief") else None, on_change=server.ritual_check)
 
     def work(cwds):
-        return thought_work(server, lambda row: work_row_allowed(server, row), cwds) if server.worklog else ""
+        return thought_work(server, lambda row: work_row_allowed(server, row), cwds) if plugins.on("daily_brief") else ""
 
     if awareness and light:
         from character_agent.services.semantic import SemanticJudge
@@ -65,7 +65,8 @@ def start(server, store_db):
         server.signals = Signals(server.gate, server.thoughts, server.registry, sessions=server.sessions,
                                  presence=lambda: server.user_now.snapshot()["presence"],
                                  allowed=lambda row: server.attention is not None and server._signals_allowed(row),
-                                 pending=server.broker.pending, clock=server.clock, worklog=server.worklog,
+                                 pending=server.broker.pending, clock=server.clock,
+                                 worklog=server.worklog if plugins.on("daily_brief") else None,
                                  semantic=server.character_agent.semantic,
                                  egress=server.egress,
                                  work_allowed=lambda row: work_row_allowed(server, row),

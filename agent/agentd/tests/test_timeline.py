@@ -13,7 +13,7 @@ from support import UI, deny_blacklist
 from infra.store import truncate_owed  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from observation.timeline import SCHEMA_VERSION, Timeline  # noqa: E402
+from observation.timeline import SCHEMA_VERSION  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 
 T0 = 1_800_000_000.0  # a segment start
@@ -40,42 +40,29 @@ class TimelineTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def open(self, blacklist):
-        timeline = Timeline(self.root / "timeline.sqlite", blacklist, clock=lambda: self.now)
-        self.addCleanup(timeline.close)
-        return timeline
+        return support.open_timeline(self, self.root / "timeline.sqlite", blacklist, clock=lambda: self.now)
 
     def test_a_file_of_another_schema_version_starts_over(self):
         path = self.root / "old.sqlite"
         db = sqlite3.connect(str(path))
-        db.execute("CREATE VIRTUAL TABLE summaries USING fts5(text, screen UNINDEXED, typed UNINDEXED, tokenize='unicode61')")
-        db.execute("INSERT INTO summaries (rowid, text, screen, typed) VALUES (?, '旧摘要', 0, 0)", (int(T0),))
         db.execute("CREATE TABLE now (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL)")
         db.execute("INSERT INTO now VALUES (1, ?)", (json.dumps({"app": "Code", "since": T0, "actions": []}),))
         db.commit()
         db.close()
-        timeline = Timeline(path, self.timeline.blacklist, clock=lambda: self.now)
-        self.addCleanup(timeline.close)
+        timeline = support.open_timeline(self, path, self.timeline.blacklist, clock=lambda: self.now)
         self.assertEqual(timeline.db.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
-        self.assertEqual(timeline.summaries(), [])
         self.assertIsNone(timeline.now()["app"])
-        self.assertEqual(timeline.delete_hidden(lambda window: False), 0)
+        self.assertEqual(timeline.delete_hidden(lambda window: False), set())
 
     def test_a_word_of_a_stored_summary_finds_it_until_it_is_deleted(self):
-        path, segment, text = self.root / "words.sqlite", int(T0), "# 修复导出分页\n用户在修复 parser 的分页问题，测试已经通过"
-        db = Timeline(path, self.timeline.blacklist, clock=lambda: self.now).db
-        db.execute("DROP TABLE summaries")  # the table of a file whose summaries were found by whole runs of Chinese
-        db.execute("CREATE VIRTUAL TABLE summaries USING fts5(text, screen UNINDEXED, typed UNINDEXED, windows UNINDEXED,"
-                   " tokenize='unicode61')")
-        db.execute("INSERT INTO summaries (rowid, text, screen, typed, windows) VALUES (?, ?, 1, 0, '[]')", (segment, text))
-        db.commit()
-        db.close()
-        timeline = Timeline(path, self.timeline.blacklist, clock=lambda: self.now)
-        self.addCleanup(timeline.close)
+        summaries, segment, text = self.timeline.summaries, int(T0), "# 修复导出分页\n用户在修复 parser 的分页问题，测试已经通过"
+        self.assertTrue(summaries.add(segment, text, 1, 0, set(), lambda: True))
         for query in ("分页", "导出", "测试", "修复导出分页", "Parser", "parser 分页"):
-            self.assertEqual(timeline.search_summaries(query), [{"segment": segment, "text": text}], query)
-        self.assertEqual(timeline.search_summaries("parser 预算"), [])
-        timeline.clear_trees()
-        self.assertEqual(timeline.summaries(), [])
+            self.assertEqual(summaries.search(query), [{"segment": segment, "text": text}], query)
+        self.assertEqual(summaries.search("parser 预算"), [])
+        summaries.delete_permissions(["window_text"])
+        self.assertEqual(summaries.latest(), [])
+        path = self.root / "timeline.store"
         self.assertNotIn("分页".encode(), path.read_bytes() + Path(f"{path}-wal").read_bytes())
 
     def test_a_cleared_span_takes_no_late_record(self):
@@ -86,14 +73,14 @@ class TimelineTest(unittest.TestCase):
         ages = {31: int(T0) - 31 * 86400, 8: int(T0) - 8 * 86400, 1: int(T0) - 86400}
         for retention, kept in ((None, {8, 1}), (30 * 86400, {8, 1}), (7 * 86400, {1})):
             with self.subTest(retention=retention):
-                self.timeline.clear()
+                self.timeline.summaries.clear()
                 for segment in ages.values():
                     self.assertTrue(self.timeline.add_summary(segment, "分页", self.timeline.revision))
-                self.timeline.retention = lambda: retention
-                self.timeline.expire(T0)
-                self.assertEqual(self.timeline.summarized(), {ages[age] for age in kept})
+                self.timeline.summaries.retention = lambda: retention
+                self.timeline.summaries.expire(T0)
+                self.assertEqual(self.timeline.summaries.summarized(), {ages[age] for age in kept})
                 revision = self.timeline.revision
-                self.timeline.expire(T0)
+                self.timeline.summaries.expire(T0)
                 self.assertEqual(self.timeline.revision, revision)
 
     def test_clear_typed_text_and_a_stale_generation_drop_the_text(self):
@@ -118,8 +105,7 @@ class TimelineTest(unittest.TestCase):
         for name, clear in clears.items():
             with self.subTest(name):
                 path = self.root / f"{name}.sqlite"
-                timeline = Timeline(path, self.timeline.blacklist, clock=lambda: self.now)
-                self.addCleanup(timeline.close)
+                timeline = support.open_timeline(self, path, self.timeline.blacklist, clock=lambda: self.now)
                 timeline.db.execute("PRAGMA busy_timeout=50")
                 timeline.ingest([row(self.now - 5, **records[name])])
                 reader = sqlite3.connect(path)
@@ -144,12 +130,12 @@ class TimelineServerTest(unittest.TestCase):
         self.now = time.time()
         clock = lambda: self.now  # noqa: E731
         self.server = AgentdServer(("127.0.0.1", 0), "hook-token", UI)
+        support.give_stores(self, self.server, state)
         self.server.clock = clock
         blacklist = Blacklist(deny_blacklist(state / "blacklist.json"))
         self.server.attention = AttentionStore(state / "attention.sqlite", blacklist, clock=clock)
         self.addCleanup(self.server.attention.close)
-        self.server.timeline = Timeline(state / "timeline.sqlite", blacklist, clock=clock)
-        self.addCleanup(self.server.timeline.close)
+        support.open_timeline(self, state / "timeline.sqlite", blacklist, self.server, clock=clock)
         self.thread = support.serve_in_thread(self.server)
 
     def tearDown(self):
@@ -249,9 +235,9 @@ class TimelineServerTest(unittest.TestCase):
         startup_privacy(self.server)
         [stored] = self.stored()
         self.assertEqual(stored["tree"], {"mode": "full", "text": "AXWindow server.py"})
-        self.assertEqual(timeline.summarized(), {segment})
+        self.assertEqual(timeline.summaries.summarized(), {segment})
         self.server.capture = None
         startup_privacy(self.server)
         [stored] = self.stored()
         self.assertIsNone(stored["tree"])
-        self.assertEqual(timeline.summarized(), set())
+        self.assertEqual(timeline.summaries.summarized(), set())

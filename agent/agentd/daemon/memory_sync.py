@@ -40,7 +40,7 @@ class MemorySyncMixin:
             return []
         gone = episode_ids and {f"episode:{ident}" for ident in episode_ids}
         if gone is None or gone:
-            self.stored_worklog().forget_days(lambda source: source.startswith("episode:") if gone is None else source in gone)
+            self.worklog.forget_days(lambda source: source.startswith("episode:") if gone is None else source in gone)
         facts = self.memory.delete_derived(episode_ids, revoked, hides)
         for fact_id in facts:
             self.feed.publish("memory", {"action": "deleted", "fact_id": fact_id})
@@ -62,7 +62,7 @@ class MemorySyncMixin:
                 said = said + self.memory.lines(fact_id)
         fact_ids |= revoked
         if self.memory is not None and (gone := {f"episode:{ident}" for ident in self.memory.gone_episodes(fact_ids)}):
-            self.stored_worklog().forget_days(gone.__contains__)
+            self.worklog.forget_days(gone.__contains__)
         speaking = set() if self.character_agent is None else self.character_agent.cancel(reason, fact_ids=fact_ids)
         with self._write_lock:
             for run_id in speaking:
@@ -75,23 +75,22 @@ class MemorySyncMixin:
                 if self.memory is not None else []
         if turn is None and not said and not speaking:
             return
-        history = self.stored_history()
         with self._mouth_lock:
             line_ids = list(dict.fromkeys(said + ([turn["line_id"]] if turn is not None else [])))
             for line_id in line_ids:
                 with self._write_lock:  # before the retract: a receipt after it keeps nothing of the line
                     self._cut_lines.pop(line_id, None)
                     remember(self._erased, line_id, True, LINE_ENTRIES)
-                if history is not None:
-                    try:
-                        history.retract(line_id, blank=True)
-                    except sqlite3.Error:  # the other lines still go; their rows and the window must not wait on it
-                        LOG.exception("history_retract_failed")
+                try:
+                    self.history.retract(line_id, blank=True)
+                except sqlite3.Error:  # the other lines still go; their rows and the window must not wait on it
+                    LOG.exception("history_retract_failed")
             if self.trace is not None:
                 try:
                     self.trace.forget([*line_ids, *speaking])
                 except sqlite3.Error:
                     LOG.exception("trace_forget_failed")
+        checkpoint(self.memory)
 
     def _context_changed(self, kind, *, reason="context_changed", since=None):
         if self.character_agent is not None:

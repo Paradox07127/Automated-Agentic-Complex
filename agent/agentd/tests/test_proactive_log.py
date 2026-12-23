@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from support import NO_LOG
+from support import give_stores, NO_LOG
 
 from brain.egress import EgressPolicy
 from character.proactive_log import ProactiveLog
@@ -23,6 +23,7 @@ class ProactiveLoggingTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
             self.server = AgentdServer(("127.0.0.1", 48810), "hook", "ui")
+            give_stores(self, self.server)
         self.addCleanup(self.server.server_close)
         self.server.mouth = FakeMouth(["好久", "没动了。"])
         self.server.character_agent = KernelLines(self.server)
@@ -49,7 +50,7 @@ class ProactiveLoggingTest(unittest.TestCase):
         log = self.server.proactive_log
         log.shown("t1", "thought", "signal.turn_done", "claude:A", "SESSION SUMMARY", "OFFER", "REPLY", 1.0)
         log.shown("l1", "line", "comment", None, "一句话", "LINE OFFER", "LINE REPLY", 2.0)
-        self.server.memory, self.server.proactive_log = Memory(log.db), None
+        self.server.memory = Memory(log.db)
         self.server.sync_privacy(revoked=("agent_sessions",))
         rows = log.db.execute("SELECT id, trigger, text, offer, reply FROM proactive_log ORDER BY id").fetchall()
         self.assertEqual(rows, [("l1", "comment", "一句话", "LINE OFFER", "LINE REPLY"), ("t1", "signal.turn_done", "", None, None)])
@@ -68,6 +69,7 @@ class ThoughtVoiceTest(unittest.TestCase):
     def setUp(self):
         with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
             self.server = AgentdServer(("127.0.0.1", 48811), "hook", "ui")
+            give_stores(self, self.server)
         self.addCleanup(self.server.server_close)
         self.server.speech = FakeRelay()
         self.thoughts = Thoughts(Gate(enabled=True), self.server._proactive_publish, FakeSemantic(),

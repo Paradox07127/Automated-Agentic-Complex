@@ -587,8 +587,7 @@ export const PLUGINS = [
         "/brief/range",
         "/memory/sessions",
         "/memory/projects",
-        "/episodes",
-        "/summary/runs"
+        "/episodes"
       ]
     },
     "shell": {

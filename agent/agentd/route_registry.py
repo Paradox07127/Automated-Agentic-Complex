@@ -234,7 +234,6 @@ REGISTRY = (
           response="proactive-stats.json"),
     Route("GET", "/brief/day", UI, ("main",), action="_brief_day_get"),
     Route("GET", "/brief/range", UI, ("main",), action="_brief_range_get"),
-    Route("GET", "/summary/runs", UI, ("main",), action="_day_get", response="summary-runs.json"),
     Route("GET", "/trace/turns", UI, ("main",), action="_trace_read", response="trace-turns.json"),
     Route("GET", "/trace/decisions", UI, ("main",), action="_trace_read", response="trace-events-page.json"),
     Route("GET", "/trace/events", UI, ("main",), action="_trace_read", response="trace-events.json"),

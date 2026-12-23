@@ -9,7 +9,7 @@ from support import add_episode
 
 from brain.egress import EgressPolicy
 from character_agent.services.knowledge import KnowledgeService
-from character_agent.services.memory_service import MemoryJournal
+from character_agent.services.memory_service import MemoryTurn
 from personal.commitments import Commitments
 from personal.episodes import Episodes
 from personal.history import History
@@ -182,7 +182,7 @@ class KnowledgeTests(unittest.TestCase):
         answer = self.service.call("knowledge_search", {"query": "香菜"})
         self.assertLess(len(json.dumps(answer, ensure_ascii=False, separators=(",", ":"))), 150)
         [found] = answer["items"]
-        turn = MemoryJournal(self.memory, interactions=None).turn("run", "我现在吃香菜了", "codex", "fixture", "one", {})
+        turn = MemoryTurn(self.memory, "run", "我现在吃香菜了", "one")
         turn.open(lambda: True)
         corrected = turn.call("memory_propose", {"operation": "correct", "fact_id": found["id"], "text": "吃香菜",
                                                  "expected_version": found["version"], "evidence_quote": "我现在吃香菜了"})

@@ -138,7 +138,7 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
       handler: ({ query }) => {
         const character = query.get('character') ?? present();
         if (!CHARACTERS.some((c) => c.id === character)) return bad('unknown_character', 404);
-        if (hashQuery().get('state') === 'error') return bad('no_history', 503);
+        if (hashQuery().get('state') === 'error') return bad('starting', 503);
         const overview = pageAsks('overview', 'state');
         if (overview === 'loading') return never();
         if (overview === 'empty') return ok({ conversations: [], busy: null, character });

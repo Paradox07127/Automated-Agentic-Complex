@@ -25,7 +25,6 @@ CARD_TELLS = ("dnd", "meeting", "fullscreen")  # the user is there and sees the 
 TERMINAL = frozenset({"dispatch_done", "dispatch_failed", "dispatch_closed",
                       "session_failed", "task_expired", "task_interrupted", "reminder_set", "reminder_due",
                       "reminder_missed"})
-PURGE_EVERY = 3600.0  # seconds between looks for run details past their keep time
 RITUAL_EVERY = 30.0  # seconds; pending rituals can change by the clock alone
 EXPIRE_EVERY = 60.0  # seconds; the timeline otherwise expires only when it opens
 JOB_REPORT_WITHIN = 24 * 3600.0  # seconds after a conversation job ends that she still tells its result
@@ -72,7 +71,7 @@ class AnnounceMixin:
 
     def _tick_loop(self, interval):
         second = expiry = errors = 0.0  # time.monotonic() when each is due
-        ritual, purge = time.monotonic() + RITUAL_EVERY, time.monotonic() + PURGE_EVERY
+        ritual = time.monotonic() + RITUAL_EVERY
         summaries = self.summarizer = Summarizer(self) if plugins.on("screen_awareness") else None
         while not self._stopped.wait(interval if self.avatar["visible"] or self._announce_slots else 2 * interval):
             now, controller = time.monotonic(), self.character_agent
@@ -80,10 +79,6 @@ class AnnounceMixin:
                 second = now + 1.0
                 self.quiet_tick()
                 self.sync_privacy()  # each second: a lost notification would leave a revoked permission in force
-                if controller is not None and now >= purge:
-                    purge = now + PURGE_EVERY
-                    with FAILURES("memory_journal.purge"):
-                        controller.memory_journal.purge()
                 if self.sessions is not None:
                     self.sessions.reap()
                 if self._diag_clients:
@@ -106,6 +101,9 @@ class AnnounceMixin:
                     if self.timeline is not None:
                         with FAILURES("timeline.expire"):
                             self.timeline.expire(self.clock())
+                    if self.summaries is not None:
+                        with FAILURES("summaries.expire"):
+                            self.summaries.expire(self.clock())
                 if now >= errors:
                     errors = now + WINDOW_S
                     with FAILURES("errors.flush"):
@@ -174,7 +172,7 @@ class AnnounceMixin:
         """The character of conversation_id, None for an unbound schedule."""
         conversation = None
         if conversation_id is not None:
-            conversation = isinstance(conversation_id, str) and self.history is not None \
+            conversation = isinstance(conversation_id, str) \
                 and self.history.conversations.get(conversation_id)
             if not conversation:
                 raise ValueError('schedule_conversation_unavailable')
@@ -234,7 +232,7 @@ class AnnounceMixin:
             return
         session_id = announcement.get('session_id')
         session = self.sessions.sessions.get(session_id) if self.sessions is not None else None
-        task = self.tasks.get(self._origin(announcement)) if self.tasks is not None and self._origin(announcement) else None
+        task = self.tasks.get(self._origin(announcement)) if self._origin(announcement) else None
         target = getattr(session, 'target', None) or (task or {}).get('target')
         if target not in ('claude', 'codex'):
             return
@@ -255,7 +253,7 @@ class AnnounceMixin:
 
             def valid(ident=run['schedule_id'], conversation_id=conversation_id):
                 return store.get(ident) is not None \
-                    and (self.history is None or conversation_id in (None, self.history.conversations.active))
+                    and conversation_id in (None, self.history.conversations.active)
 
             def build(delivery, job=job, item=item):
                 kind = 'dispatch_done' if job['state'] == 'succeeded' else 'dispatch_failed'
@@ -280,10 +278,10 @@ class AnnounceMixin:
                 continue
 
             def build(delivery, job=job, source=source):
-                conversations = self.history and self.history.conversations
-                if conversations and not conversations.exists(job['conversation_id']):
+                conversations = self.history.conversations
+                if not conversations.exists(job['conversation_id']):
                     return None  # a job outlives the history the user cleared
-                turn = conversations and conversations.turn(job['conversation_id'], source, model=True)
+                turn = conversations.turn(job['conversation_id'], source, model=True)
                 return dispatch_report.build_job(job, turn and turn['reply'] or None, delivery, self.user_title())
 
             untold |= self._tell_job('job-report-' + job['run_id'], job,
@@ -433,7 +431,7 @@ class AnnounceMixin:
 
     def _report_dispatch(self, announcement):
         task_id = self._origin(announcement)
-        if self.tasks is None or task_id is None:
+        if task_id is None or not plugins.on("personal_agent"):
             return False
         task = self.tasks.get(task_id)
         state = {'dispatch_done': 'succeeded', 'dispatch_failed': 'failed'}[announcement['kind']]

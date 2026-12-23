@@ -9,11 +9,12 @@ from types import SimpleNamespace as NS
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.services.worklog import WorkLogService
-from infra.store import open_store
+from infra.store import open_activity, open_store
 from models.usage import UsageMeter
 from personal.episodes import Episodes
 from personal.memory import Memory
 from personal.worklog import WorkLog
+from sessions.tasks import TaskLedger
 
 T0 = datetime.datetime(2026, 11, 4, 10, 0).timestamp()
 
@@ -69,13 +70,15 @@ class WorkLogCase(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.lock = threading.RLock()
         self.now, self.paused, self.hidden = self.start, False, False
-        self.obs = self.observations(self.db, self.lock)
+        activity = open_activity(Path(self.tmp.name) / "activity.sqlite")
+        self.addCleanup(activity.close)
+        self.obs = self.observations(activity, activity.lock)
         memory = Memory(self.db, lock=self.lock, clock=lambda: self.now)
         memory.paused = lambda: self.paused
         self.permissions = dict.fromkeys(("agent_sessions", "typed_text", "window_text", "page_text", "screenshots",
                                           "background_screenshots"), True)
         self.server = NS(memory=memory, character="aster", usage=UsageMeter(self.db, clock=lambda: self.now),
-                         models=None, attention=None, tasks=None, timeline=None, episodes=Episodes(self.db, self.lock),
+                         models=None, attention=None, tasks=TaskLedger(self.db, lock=self.lock), timeline=None, episodes=Episodes(self.db, self.lock),
                          spatial=NS(stage=lambda: "normal"), feed=NS(publish=lambda name, data: self.told.append((name, data))),
                          consent=NS(snapshot=lambda: (self.permissions, 0)),
                          screen_paused=lambda: self.hidden, observation_paused=lambda: self.hidden)

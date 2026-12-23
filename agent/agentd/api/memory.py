@@ -6,7 +6,6 @@ from stat import S_ISREG
 from urllib.parse import parse_qs, urlparse
 
 from character_library import CURRENT_CATALOG, ID, UNINSTALL_INTENT, Library, read_json, write_json
-from daemon.constants import NO_HISTORY
 from infra import platform
 from infra.platform import lock_file
 from personal.memory import CHARACTER_OWNER_PREFIX, SOURCES, CascadeChanged, VersionConflict
@@ -24,11 +23,8 @@ def _character_id(value):
 class MemoryMixin:
     def _history(self):
         query = parse_qs(urlparse(self.path).query)
-        history = self.server.stored_history()
-        if history is None:
-            return self.json(503, NO_HISTORY)
         character = query.get("character", [self.server.character])[0]
-        self.json(200, {"turns": history.find(query.get("q", [""])[0], character)})
+        self.json(200, {"turns": self.server.history.find(query.get("q", [""])[0], character)})
 
     def _memory_read(self):
         url = urlparse(self.path)

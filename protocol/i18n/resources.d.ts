@@ -1857,7 +1857,6 @@ export interface Resources {
     "reasons": {
       "busy": "{{ta}}正在执行，请在结束后重试",
       "no_llm": "尚无可用模型",
-      "no_history": "对话记录未开启",
       "archived": "对话已归档",
       "conversation_not_active": "非当前活跃对话",
       "unknown_conversation": "对话已不存在",
@@ -2303,6 +2302,7 @@ export interface Resources {
       },
       "call": {
         "character_agent": "角色运行",
+        "background_job": "后台任务",
         "desktop_task": "桌面任务",
         "live_voice": "实时语音",
         "memory_extract": "记忆提炼",
@@ -2384,7 +2384,6 @@ export interface Resources {
         "task_still_running": "{{ta}}正在执行中，请先停止当前轮次",
         "archived": "请先从归档中恢复该对话",
         "conversation_not_active": "请先选择「继续此对话」后再发送消息",
-        "no_history": "尚未开启对话记录，无法读取或管理历史；可在「设置 › 隐私与数据」中开启",
         "no_memory": "记忆功能未开启，请在「功能」中开启 AI 对话后重试",
         "voice_model_missing": "请填写模型名称：语音服务需要它才能发声",
         "invalid_job": "任务标题为空或超出长度限制，请修改后重试",
@@ -2394,7 +2393,6 @@ export interface Resources {
         "unknown_run": "该运行记录已不存在，请刷新后查看",
         "unknown_character_task": "该记录已不存在，请刷新后查看",
         "invalid_state": "任务当前状态不支持此操作",
-        "no_tasks": "后台服务未启用任务记录",
         "invalid_query": "查询参数无效，未被后台服务接受",
         "invalid_cursor": "列表分页位置已失效，请刷新",
         "task_hypothesis_changed": "该任务推断已变更，请刷新后重试",
@@ -4132,7 +4130,6 @@ export interface Resources {
       "invalid_text": "内容为空或超过 500 字符",
       "invalid_kind": "这一类记忆不能记在这里。请从「新增」列出的类别中重新选择后再试",
       "unknown_character": "该角色已不在角色列表中。请从角色列表重新打开记忆，或改记为共享记忆",
-      "no_episodes": "活动记录未开启，请在「功能」中开启每日简报后重试",
       "unknown_episode": "该活动片段已不存在",
       "invalid_title": "标题为空或过长",
       "page_text_off": "未开启读取窗口文字，请在「设置 › 隐私」中开启「窗口文字与网页正文」后重试",
@@ -5124,7 +5121,6 @@ export interface Resources {
     },
     "errors": {
       "unknown_fact": "该条目已不存在",
-      "no_episodes": "活动记录未开启",
       "unknown_episode": "该活动片段已不存在",
       "evidence_expired": "出处仅保留 48 小时，现已清理",
       "task_understanding_unavailable": "任务推断功能未开启",
@@ -7491,7 +7487,7 @@ export interface Resources {
         "failed": "其余设置没能恢复：{{error}}"
       },
       "retention": "数据保留",
-      "archiveDesc": "控制运行记录与状态日志的保留期限（7 天趋势图依赖此数据）",
+      "archiveDesc": "控制运行记录与状态日志的保留期限，其中运行明细最多留 30 天（7 天趋势图依赖此数据）",
       "datadirDesc": "设置、日志与角色文件的本地存储位置",
       "folderOpened": "已打开数据文件夹",
       "folderUnsupported": "当前环境暂不支持打开数据文件夹",

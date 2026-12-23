@@ -17,10 +17,10 @@ const CHANNEL: Readonly<Record<string, string>> = {
 };
 const channelName = (k: string): string =>
   CHANNEL[k] ?? (k === 'compatible_api' ? i18next.t('diag:usage.channel.compatible') : k === 'unknown' ? i18next.t('diag:usage.channel.unknown') : k);
-/** usage.record call names: character_agent, desktop_task, live_voice and models/usage.py PURPOSES. */
+/** usage.record call names: character_agent, background_job, desktop_task, live_voice and models/usage.py PURPOSES. */
 const CALL_LABEL: Readonly<Record<string, string>> = labelTable(
   [
-    'character_agent', 'desktop_task', 'live_voice', 'memory_extract', 'observation_interpret',
+    'character_agent', 'background_job', 'desktop_task', 'live_voice', 'memory_extract', 'observation_interpret',
     'observation_vision', 'observation_summary', 'user_vision', 'proactive_decide', 'thought',
     'look', 'repeat', 'worklog_fast', 'worklog_deep', 'model_test',
   ] as const,

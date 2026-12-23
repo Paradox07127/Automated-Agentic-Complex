@@ -1,5 +1,6 @@
 """Offline admission, replay, scheduling and private generation regressions."""
 import time
+from types import SimpleNamespace
 import unittest
 
 import test_character_agent_semantic as fixtures
@@ -17,26 +18,23 @@ class SemanticAdmissionTests(unittest.TestCase):
         self.server.usage = self.c.semantic.usage = UsageMeter(self.db, lock=self.server.memory.lock, clock=lambda:self.now)
         return self.server.usage
 
-    def test_failed_request_never_reaches_journal_as_plaintext(self):
+    def test_a_failed_run_keeps_no_word_of_its_request(self):
         self.meter()
-        stored = []
-        def fail():
-            stored.extend(self.db.execute('SELECT detail FROM memory_agent_runs').fetchall())
-            raise ValueError('fixture_failed')
+        def fail(): raise ValueError('fixture_failed')
         self.during = fail
         with self.assertRaisesRegex(ValueError,'fixture_failed'):
             self.c.semantic.run('worklog_deep','private-instructions',{'source':'private-evidence'})
-        self.assertFalse('private-' in str(stored),'pending request is persisted as plaintext')
+        [run] = self.c.store.list()
+        self.assertEqual((run['purpose'],run['state']),('worklog_deep','failed'))
+        self.assertNotIn('private-',str(self.c.store.detail(run['run_id'])))
 
     def test_only_a_users_look_passes_the_spent_background_caps(self):
         from character_agent.services.semantic import SemanticVision
         meter = self.meter()
-        for _ in range(PURPOSES['observation_vision'].day): meter.attempt('observation_vision','admitted')
+        for _ in range(PURPOSES['observation_vision'].day): meter.record('m','observation_vision',SimpleNamespace())
         self.reply = {'description':'一个终端窗口'}
         with self.assertRaisesRegex(ValueError,'day_cap'):
             SemanticVision(self.c.semantic).describe(b'png')
         self.assertFalse(self.sessions)
         self.assertEqual(SemanticVision(self.c.semantic).describe(b'png',user=True),'一个终端窗口')
-        self.assertEqual(self.db.execute("SELECT purpose,outcome,counted FROM semantic_attempts"
-                                         " WHERE outcome='day_cap' OR purpose='user_vision'").fetchall(),
-                         [('observation_vision','day_cap',0),('user_vision','succeeded',0)])
+        self.assertEqual([run['purpose'] for run in self.c.store.list()],['user_vision'])

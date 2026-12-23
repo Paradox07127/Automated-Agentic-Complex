@@ -13,12 +13,11 @@ COLUMNS = ("id", "start", "end", "title", "description", "threads", "open_questi
 LISTS = ("threads", "open_questions", "apps", "hosts", "user_actions", "agent_actions", "titles")
 
 
-SELECT = (f"SELECT {', '.join('e.' + c for c in COLUMNS)},"
-          " (SELECT r.state FROM memory_agent_runs r WHERE r.run_id = e.run_id) FROM episodes e")
+SELECT = f"SELECT {', '.join('e.' + c for c in COLUMNS)} FROM episodes e"
 
 
 def _row(row):
-    episode = dict(zip(COLUMNS + ("outcome",), row))
+    episode = dict(zip(COLUMNS, row))
     for column in LISTS:
         episode[column] = json.loads(episode[column])
     for flag in ("edited", "typed"):

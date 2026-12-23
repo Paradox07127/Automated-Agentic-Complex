@@ -235,7 +235,6 @@
   "reasons": {
     "busy": "{{ta}}正在执行，请在结束后重试",
     "no_llm": "尚无可用模型",
-    "no_history": "对话记录未开启",
     "archived": "对话已归档",
     "conversation_not_active": "非当前活跃对话",
     "unknown_conversation": "对话已不存在",

@@ -244,7 +244,6 @@
   "reasons": {
     "busy": "The Operator is working; try again when it’s done",
     "no_llm": "No model available yet",
-    "no_history": "Chat history is off",
     "archived": "The chat is archived",
     "conversation_not_active": "This isn’t the active chat",
     "unknown_conversation": "The chat no longer exists",

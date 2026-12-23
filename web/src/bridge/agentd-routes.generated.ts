@@ -1486,7 +1486,6 @@ export interface EpisodesResponse {
     hosts: string[];
     presence: string | null;
     edited: boolean;
-    outcome: string | null;
   }>;
 }
 
@@ -1563,26 +1562,6 @@ export interface ProactiveSettingsResponse { quiet_enabled: boolean; quiet_range
 
 /** protocol/C6-agentd-api/schemas/proactive-stats.json */
 export type ProactiveStatsResponse = Record<string, { shown: number; replied: number; accepted: number; feedback: number }>;
-
-/** protocol/C6-agentd-api/schemas/summary-runs.json */
-export interface SummaryRunsResponse {
-  date: string;
-  runs: Array<{
-    run_id: string;
-    kind: string;
-    backend: string;
-    model: string;
-    started_at: string;
-    span_start: string | null;
-    span_end: string | null;
-    episode_id: number | null;
-    outcome: string;
-    error: string | null;
-    attempt: number;
-    duration_ms: number;
-    reasons: unknown[];
-  }>;
-}
 
 /** protocol/C6-agentd-api/schemas/trace-turns.json */
 export interface TraceTurnsResponse {
@@ -1993,6 +1972,10 @@ export interface AgentRunsResponse {
     delivery_eligible: number;
     delivery_revoked: number;
     state_since: number;
+    purpose: string | null;
+    backend: string | null;
+    model: string | null;
+    usage: Record<string, unknown> | null;
   }>;
 }
 
@@ -2019,14 +2002,13 @@ export interface AgentRunItemsResponse {
 export interface MemoryRunsResponse {
   runs: Array<{
     run_id: string;
-    backend: string;
+    backend: string | null;
     model: string | null;
     character_id: string | null;
     started_at: number;
     finished_at: number | null;
     state: string;
-    prompt_version: string;
-    redacted_reason: string | null;
+    purpose: string;
   }>;
   paused: 'usage_cap' | 'day_cap' | null;
 }
@@ -2034,17 +2016,15 @@ export interface MemoryRunsResponse {
 /** protocol/C6-agentd-api/schemas/memory-run.json */
 export interface MemoryRunResponse {
   run_id: string;
-  backend: string;
+  backend: string | null;
   model: string | null;
   character_id: string | null;
   started_at: number;
   finished_at: number | null;
   state: string;
-  prompt_version: string;
-  input_sha256: string | null;
+  purpose: string;
   detail: Record<string, unknown> | null;
   redacted_reason: string | null;
-  events: Array<{ seq: number; at: number; event: string }>;
 }
 
 /** protocol/C6-agentd-api/schemas/agent-tasks.json */
@@ -3055,7 +3035,6 @@ export interface AgentdResponses {
   'POST /schedules/:schedule_id/run': ScheduleRunResponse;
   'GET /proactive/settings': ProactiveSettingsResponse;
   'GET /proactive/stats': ProactiveStatsResponse;
-  'GET /summary/runs': SummaryRunsResponse;
   'GET /trace/turns': TraceTurnsResponse;
   'GET /trace/decisions': TraceEventsPageResponse;
   'GET /trace/events': TraceEventsResponse;

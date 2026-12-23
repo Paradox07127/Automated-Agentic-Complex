@@ -12,7 +12,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.blacklist import Blacklist  # noqa: E402
-from support import budget_store, deny_blacklist, enable_plugins, request, serve_in_thread, until  # noqa: E402
+from support import give_stores, budget_store, deny_blacklist, enable_plugins, request, serve_in_thread, until  # noqa: E402
 from observation.capture import Budget, CaptureManager
 from character.feed import Feed  # noqa: E402
 from infra.store import open_store  # noqa: E402
@@ -253,7 +253,7 @@ class CaptureTest(unittest.TestCase):
                 if asked:
                     asked["revoked"] = True
 
-            def on_image(window_id, request_id, image, meta, *, consent, budget, capture_valid):
+            def on_image(window_id, request_id, image, meta, *, consent, capture_valid):
                 if revoking:
                     revoke(revoking)
                 stored.append((revoking, capture_valid()))
@@ -394,6 +394,7 @@ class CaptureServerTest(unittest.TestCase):
         self.addCleanup(attention.close)
         self.script = Script(["[intent:explain]好。"])
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI, mouth=ScriptedMouth(self.script), attention=attention)
+        give_stores(self, self.server)
         self.server.character_agent = KernelLines(self.server)
         self.server.capture = build_capture(self.server.feed, attention, self.tmp.name, True, budget_store(self))
         self.server.capture.vision = self.vision = FakeVision()

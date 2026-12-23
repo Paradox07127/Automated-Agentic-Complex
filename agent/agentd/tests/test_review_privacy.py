@@ -18,7 +18,7 @@ from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
-from support import add_episode, deny_blacklist, enable_plugins  # noqa: E402
+from support import give_stores, add_episode, deny_blacklist, enable_plugins  # noqa: E402
 
 
 class HookTitleTest(unittest.TestCase):
@@ -29,6 +29,7 @@ class HookTitleTest(unittest.TestCase):
         root = Path(self.tmp.name)
         with patch.object(AgentdServer, 'server_bind'), patch.object(AgentdServer, 'server_activate'):
             self.server = AgentdServer(('127.0.0.1', 48810), 'hook-token', 'ui-token')
+            give_stores(self, self.server)
         self.server.server_port = 48810
         self.addCleanup(self.server.server_close)
         self.server.share_typed_text = self.server.share_agent_sessions = True

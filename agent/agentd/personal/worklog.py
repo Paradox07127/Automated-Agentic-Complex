@@ -6,7 +6,6 @@ import threading
 import time
 
 from observation.blacklist import judges
-from observation.privacy import GONE_ROWID
 from observation.timeline import WINDOW
 from personal.episodes import NO_WINDOW, hides_any
 
@@ -186,17 +185,17 @@ class WorkLog:
         with self.lock:
             return self._days("period = 'day' ORDER BY date DESC", ())
 
-    def put_day(self, period, date, summary, model=None, generation=None, state="completed", character_id=None, at=None):
+    def put_day(self, period, date, summary, model=None, generation=None, state="completed"):
         """date: a week's Monday. None when a delete has passed generation. sources: ids of sessions ("ses-…"), of her
         own tasks ("task-role-…"), of ten-minute summaries ("tl-<segment>") and of episodes ("episode:<id>"), or a
         week's day rows; the summaries' windows are in body["windows"]."""
-        character_id = character_id or self.character()
+        character_id = self.character()
         ident = f"{character_id}-{period}-{date}"
         row = {"id": ident, "character_id": character_id, "period": period, "date": date,
                "timezone": "", "headline": summary["headline"], "body": _dump(summary["body"]),
                "inject": summary["inject"], "partial": int(summary["partial"]), "sources": _dump(summary["sources"]),
                "requires": _dump(sorted(set(summary["requires"]))), "state": state, "model": model,
-               "generated_at": self.clock() if at is None else at}
+               "generated_at": self.clock()}
         with self.lock:
             if self._stale(generation):
                 return None
@@ -204,52 +203,6 @@ class WorkLog:
                             f" VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
             self.db.commit()
         return ident
-
-    def carry_reports(self, timeline, episodes):
-        """The reports an earlier version kept in observation_briefs move to the days and weeks without a row; one made
-        from something that is gone or hidden by now goes."""
-        def read(source):
-            """(id, the kinds it needs, the WINDOW fields it was made from) of a source; None when it is gone or hidden."""
-            kind, ident = source["kind"], source["id"]
-            if kind == "timeline_summary":
-                row = timeline and next(iter(timeline.summaries_in(int(ident), int(ident) + 1)), None)
-                return row and ("tl-" + ident, row["requires"], row["windows"])
-            if kind == "episode":
-                row = episodes.get(ident)
-                return row and ("episode:" + ident, [kind for thread in row["threads"] for kind in thread["requires"]],
-                                [(app, app, None, None) for app in row["apps"]] + [(None, None, host, None) for host in row["hosts"]]
-                                + [(None, None, None, title) for title in row["titles"]])
-            with self.lock:
-                frames = self.db.execute(
-                    "SELECT json_extract(d.value, '$.requires'), f.metadata FROM observation_work_events w JOIN json_each(w.dependencies) d"
-                    f" LEFT JOIN observation_frames f ON f.id = json_extract(d.value, '$.id') AND f.rowid > {GONE_ROWID} WHERE w.id = ?",
-                    (ident,)).fetchall()
-            if not frames or any(metadata is None for _, metadata in frames):
-                return None
-            seen = [json.loads(metadata) for _, metadata in frames]
-            return ident, [kind for requires, _ in frames for kind in json.loads(requires)], \
-                [(m.get("app"), m.get("bundle_id"), m.get("url_host"), m.get("title") or m.get("window")) for m in seen]
-        with self.lock:
-            rows = self.db.execute("SELECT character_id, CASE period WHEN 'daily' THEN 'day' ELSE 'week' END, date, state, body, dependencies,"
-                                   " updated_at FROM observation_briefs WHERE state IN ('completed', 'dismissed')").fetchall()
-            taken = set(self.db.execute("SELECT character_id, period, date FROM day_summaries"))
-        for character_id, period, date, state, body, dependencies, at in rows:
-            report, sources = json.loads(body or "{}"), [read(source) for source in json.loads(dependencies or "[]")]
-            details = [row["detail"] for row in report.get("observed_details", [])]
-            suggestions = [f"{row['action']}: {row['reason']}" for row in report.get("next_steps", [])] \
-                + [f"{row['problem']}: {row['optimization']}" for row in report.get("recurring_problems", [])]
-            headline = next(iter(details + suggestions), "")
-            if (character_id, period, date) in taken or state == "completed" and (None in sources or not headline):
-                continue
-            self.put_day(period, date, {
-                "headline": headline, "inject": "; ".join(details), "partial": False, "sources": [ident for ident, _, _ in sources],
-                "requires": [kind for _, kinds, _ in sources for kind in kinds],
-                "body": {"projects": [{"project": "", "summary": text} for text in details[1:]], "suggestions": suggestions,
-                         "windows": [window for _, _, windows in sources for window in windows]}},
-                state=state, character_id=character_id, at=at)
-        with self.lock, self.db:
-            self.db.execute("DELETE FROM observation_briefs")
-            self.db.execute("DELETE FROM observation_brief_failures")
 
     def _days(self, where, args):
         return [_day_row(row) for row in self._shown("day_summaries", self.db.execute(

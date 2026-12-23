@@ -15,7 +15,7 @@ from character.binding import bound, effective, motion_service_available
 from character_library import own_model
 from character_agent.services.knowledge import DERIVED, KnowledgeService
 from character_agent.services.interactions import InteractionService, QuestionTurn, approved
-from character_agent.services.memory_service import MemoryJournal
+from character_agent.services.memory_service import MemoryTurn
 from character_agent.services.deliveries import DeliveryService
 from character_agent.services.capabilities import own_tools_in_chat
 from character_agent.services.jobs import JobCoordinator, JobStore
@@ -25,7 +25,7 @@ from character_agent.job_runner import JobRunner
 from character_agent.presentation import PreparedReply
 from character_agent.runtime import PersonalAgentRuntime
 from character_agent.services.settings import COST, RETENTION, RuntimeSettings, WEB_ACCESS, engine_defaults, kernel_part, session_part
-from character_agent.services.store import RunStore
+from character_agent.services.taken_back import blank_titles
 from personal.history import is_conversation_id
 from character_agent import turn_context
 from character_agent.turn_context import STEER_NOTE, _egressed
@@ -111,10 +111,7 @@ class CharacterAgentController:
                           if plugins.on("personal_agent") else None)
         self.runtime = None
         self._closing = False
-        history, memory = server.history, server.memory
-        enter("character_agent.run_store")
-        self.store = RunStore(paths.runs_db(self.state_dir), retention=self.retention,
-                              accepts_run=history.conversations.accepts_run if history else lambda _: True)
+        memory, self.store = server.memory, server.runs
         self.tools = ToolGateway(self.store, computer_control=lambda: server.computer_control,
                                  egress=lambda: server.egress, report=server.broker.report,
                                  user_input=lambda: recent_input(server.user_now.snapshot()))
@@ -133,7 +130,6 @@ class CharacterAgentController:
         self._preparing = set()  # lines that use self.runtime, from before its run begins to after it ends
         self._configure_lock = threading.Lock()
         enter("character_agent.services")
-        self.memory_journal = MemoryJournal(memory, interactions=self.interactions, language=lambda: server.ui_language)
         from character_agent.services.semantic import SemanticService
         from character_agent.services.memory_pipeline import MemoryPipeline
         from brain.language import ReplyLanguage
@@ -196,7 +192,7 @@ class CharacterAgentController:
         require_conversation = conversation_id is not _INFER_CONVERSATION and conversation_id is not None
         if conversation_id is _INFER_CONVERSATION:
             source = self.store.get(source_run_id) if source_run_id else None
-            conversation_id = source['conversation_id'] if source else self.server.history.conversations.active if self.server.history else None
+            conversation_id = source['conversation_id'] if source else self.server.history.conversations.active
             require_conversation = is_conversation_id(conversation_id)
             if not valid():
                 raise ValueError('run_cancelled')
@@ -524,11 +520,11 @@ class CharacterAgentController:
         s = self.server
         permitted = (lambda source, row=None: source == "memory" and
                      (row is None or row.get("source") in ("asserted_by_user", "confirmed_by_user")) and not s.resetting) if temporary else self._permitted
-        return KnowledgeService(s.memory, s.history, s.episodes, s.commitments,
+        return KnowledgeService(s.memory, s.history if plugins.chats() else None, s.episodes if plugins.on('light_ai') or plugins.on('daily_brief') else None, s.commitments,
             egress=s.egress, permitted=permitted, character_id=character_id or s.character, behavior_context=self._behavior,
             tasks=self.observations.tasks if not temporary and self.observations and character_id in (None, s.character) else None,
             observations=self.observations if not temporary else None,
-            worklog=s.worklog if not temporary else None)
+            worklog=s.worklog if plugins.on('daily_brief') and not temporary else None)
 
     def _avatar_motions(self):
         motion, chooser = self.server.motion, self.server.spatial.chooser
@@ -707,8 +703,7 @@ class CharacterAgentController:
                 if runtime:
                     runtime.close()
                 runtime = self._line_runtime(config, None, native)
-                if self.server.history is not None:
-                    runtime.conversation_id = self.server.history.conversations.active
+                runtime.conversation_id = self.server.history.conversations.active
                 self.runtime, self._runtime_config = runtime, built
             return runtime
 
@@ -832,7 +827,7 @@ class CharacterAgentController:
             if self.store.get(run['run_id'])['state'] != 'waiting_user': return False
             self.store.finish(run['run_id'], 'cancelled', task_id=run['task_id'], dependencies=run['dependencies'],
                 result={'error': error})
-        if run['task_id'] and self.server.tasks and self.server.tasks.get(run['task_id'])['state'] == 'waiting_user':
+        if run['task_id'] and self.server.tasks.get(run['task_id'])['state'] == 'waiting_user':
             self.server.tasks.transition(run['task_id'], 'cancelled')
         self.interactions.invalidate(run_ids={run['run_id']})
         return True
@@ -932,70 +927,6 @@ class CharacterAgentController:
             pending.append((link['run_id'], depth + 1))
         return found
 
-    def _checkpoint_continuations(self, run_ids):
-        sources = {}
-        with self.store.lock:
-            for run_id, data in self.store.db.execute('SELECT run_id,data FROM character_checkpoints'):
-                if source := json.loads(data).get('source_run_id'):
-                    sources.setdefault(source, set()).add(run_id)
-        found, pending = set(), list(run_ids)
-        while pending:
-            for run_id in sources.get(pending.pop(), ()):
-                if run_id not in found and run_id not in run_ids:
-                    found.add(run_id)
-                    pending.append(run_id)
-        return found
-
-    def _blank_titles(self, run_ids, reason, *, interrupted=False):
-        run_ids, jobs, dispatched = set(run_ids) - {None}, [], set()
-        memory, tasks = self.server.memory, self.server.tasks
-        store = self.jobs.store if self.jobs else JobStore(memory)
-        with store.lock:
-            attempts = {}
-            for job_id, run_id in store.db.execute('SELECT job_id,run_id FROM personal_job_runs'):
-                attempts.setdefault(job_id, set()).add(run_id)
-        for job in store.list(limit=None, private=True):
-            runs = attempts.get(job['job_id'], set()) | {job['run_id'], job['previous_run_id']}
-            sent = bool({job['source_turn_id'], (job['payload'] or {}).get('source_run_id')} & run_ids)
-            if runs & run_ids or sent:
-                jobs.append((job, runs - {None}, sent))
-        if self.jobs is None:
-            # Back on, the worker would take a queued one up with no instructions.
-            for job, _, _ in jobs:
-                store.settle(job['job_id'], 'interrupted' if interrupted else 'cancelled', {'reason': reason},
-                             from_states=('queued', 'running', 'waiting_user') + (() if interrupted else ('interrupted',)))
-        with store.lock:
-            for job, runs, sent in jobs:
-                store.db.execute("UPDATE personal_jobs SET title='',result=json_set(result,'$.reply','') WHERE job_id=?", (job['job_id'],))
-                if sent:
-                    store.db.execute("UPDATE personal_jobs SET payload=json_set(payload,'$.instruction','','$.user_request','') "
-                                     "WHERE job_id=?", (job['job_id'],))
-                    dispatched |= runs
-            store.db.commit()
-        owned = run_ids.union(*(runs for _, runs, _ in jobs))
-        with self.store.lock:
-            task_ids = {task_id for run_id, task_id in self.store.db.execute(
-                'SELECT run_id,task_id FROM character_runs WHERE task_id IS NOT NULL') if run_id in owned}
-        task_ids.update((job['result'] or {}).get('task_id') for job, _, _ in jobs)
-        task_ids.discard(None)
-        with memory.lock:
-            memory.db.executemany("UPDATE tasks SET title='' WHERE task_id=?", [(task_id,) for task_id in task_ids])
-            memory.db.executemany("UPDATE personal_deliveries SET title='' WHERE canonical_task_id=?",
-                [('job:' + job['job_id'],) for job, _, _ in jobs] + [('task:' + task_id,) for task_id in task_ids])
-            memory.db.commit()
-        DeliveryService(memory, None, None, None, validate_scope=None,
-                        emit=lambda event: self.server.feed.publish('delivery', event)).revoke(run_ids | dispatched)
-        self.server.stored_worklog().forget_days({'task-role-' + task_id for task_id in task_ids}.__contains__)
-        for job, _, _ in jobs:
-            current = store.get(job['job_id']) or job
-            self.server.feed.publish('background_job', {'job_id': job['job_id'], 'state': current['state'],
-                'source': 'task_notice', 'not_user_authorization': True, 'run_id': current['run_id'],
-                'conversation_id': current['conversation_id']})
-        for task_id in task_ids:
-            task = tasks.get(task_id) if tasks else None
-            self.server.feed.publish('task', {'task_id': task_id, 'state': task['state'] if task else None})
-        return dispatched
-
     def _cancel(self, reason="cancelled", *, fact_ids=None, context_kind=None, scope_id=None, since=None):
         if reason == 'context_changed' and context_kind is None and self.observations:
             self.observations.clear()
@@ -1022,7 +953,7 @@ class CharacterAgentController:
                                 and (ran is None or run_id in ran or self.store.get(run_id) is None))
             affected.discard(None)
             if scope_id is None:
-                affected |= self._checkpoint_continuations(affected)
+                affected |= self.store.continuations(affected)
             continued = self._continued_runs(affected)
             affected.update(continued)
             for ident, generation in continued.items():
@@ -1060,7 +991,7 @@ class CharacterAgentController:
                         self.jobs.cancel(job['job_id'], reason, interrupted=scope_id is None,
                             run_id=None if job['state'] == 'interrupted' else job['run_id'], generation=job['generation'])
             if scope_id is None:
-                affected |= self._blank_titles(affected, reason, interrupted=True)
+                affected |= blank_titles(self.server, affected, reason, jobs=self.jobs, interrupted=True)
                 self.store.redact_items(affected)
             elif self.deliveries: self.deliveries.revoke(affected)
             affected -= speaking
@@ -1070,14 +1001,14 @@ class CharacterAgentController:
                     self._cancel_waiting_run(run, reason)
             self.interactions.invalidate(run_ids=affected)
             for run_id in affected: self.tools.desktop.release(run_id, reason)
-            self.memory_journal.redact(reason)
+            self.server.memory.forget_prompts(reason)
             return speaking
         if reason == 'context_changed':
             with self.store.lock:
                 observed = [row[0] for row in self.store.db.execute('SELECT run_id,dependencies FROM character_runs')
                     if any(d.get('source') in DERIVED for d in json.loads(row[1]))]
-            observed = set(observed) | self._checkpoint_continuations(observed)
-            observed |= self._blank_titles(observed, reason)
+            observed = set(observed) | self.store.continuations(observed)
+            observed |= blank_titles(self.server, observed, reason, jobs=self.jobs)
             self.store.redact_items(observed)
         if reason == "shutdown":
             with self._lock:
@@ -1091,7 +1022,7 @@ class CharacterAgentController:
                 if self.store.get(ident) is None:
                     self.server.cancel_turn('context_cleared', generation=generation)
         if reason == 'context_changed':
-            self.memory_journal.redact(reason)
+            self.server.memory.forget_prompts(reason)
         with self._lock:
             foreground = [runtime for runtime in (self.runtime, self._embodied) if runtime]
             sides = [side for _, side in self._side_runtimes.values() if side is not self._embodied]
@@ -1135,12 +1066,10 @@ class CharacterAgentController:
         self.interactions.invalidate()
         self.cancel("history_cleared")
         self._foreground_request = ''
-        self.memory_journal.clear()
         if self.deliveries: self.deliveries.forget()
         if self.observations: self.observations.clear()
         if self.jobs: self.jobs.store.clear()
-        if (work := self.server.stored_worklog()) is not None:
-            work.forget_days(lambda source: source.startswith(("episode:", "task-")))
+        self.server.worklog.forget_days(lambda source: source.startswith(("episode:", "task-")))
         if self.runtime:
             self.runtime.forget()
         else:
@@ -1209,7 +1138,7 @@ class CharacterAgentController:
         if one_off and snapshot['effort'] is None and (snapshot['routes'].get('chat') or {}).get('effort') is None:
             config['_turn_effort'] = 'low'
         native = self._native_tools(snapshot) if one_off else {}
-        conversation = self.server.history.conversations.active if self.server.history else None
+        conversation = self.server.history.conversations.active
         with self._lock:
             runtime = self._embodied_runtime(config, native, conversation) if one_off else None
             spare = None
@@ -1248,7 +1177,7 @@ class CharacterAgentController:
         return PersonalAgentRuntime(paths.character_agent(self.state_dir),
             lambda definitions, own_tools: self.engine._session_factory(definitions, config, actor_id,
                 native_tools=own_tools and own_tools_in_chat(config['backend'])),
-            self.workspace, tasks=self.server.tasks, backend=config['backend'], model=self.engine._model(config),
+            self.workspace, tasks=self.server.tasks if plugins.on('personal_agent') else None, backend=config['backend'], model=self.engine._model(config),
             event_sink=self._event, run_store=self.store, tools=self.tools, effort=config['_turn_effort'],
             egress=self.server.egress,
             fresh_turns=actor_id is not None and config['backend'] != 'pi',
@@ -1334,19 +1263,18 @@ class CharacterAgentController:
         mode = turn_mode(trace, source, main_session, native)
         route_config = RuntimeSettings.route(snapshot, "chat")
         knowledge = self.knowledge(temporary=not trace.get("remember", True))
-        journal = self.memory_journal.turn(line_id, egress.user_text(text), runtime.backend, runtime.model, server.character, {},
-            allowed=source in ("text", "voice") and trace.get("remember", True), knowledge=knowledge) if main_session else None
+        memory = MemoryTurn(server.memory, line_id, egress.user_text(text), server.character, runs=self.store, knowledge=knowledge,
+            interactions=self.interactions, language=lambda: server.ui_language,
+            allowed=source in ("text", "voice") and trace.get("remember", True)) if main_session else None
         web = self._web_turn(snapshot['web_access'], native_web(route_config) if native else frozenset(), line_id,
                              server.character, scope_id, current, egress, read_url=read_url,
                              said=text if source in ("text", "voice") else "") \
             if trace.get("remember", True) and (main_session or read_url) else None
-        offer = runtime.offer(mode, knowledge, journal, orchestration, question, product_guide, web)
+        offer = runtime.offer(mode, knowledge, memory, orchestration, question, product_guide, web)
         system, before_input, history, unheard, context, quoted, directives = turn_context.build_turn_prompts(
             self, server, trace, text, wait, refused, turn_started, cancel, line_id,
             source, side, resume_run_id, scope_id, setting, card, motion, package.render_enabled, own_model(package.document), mouth,
             history, lore, unheard, egress, offer, knowledge)
-        if journal:
-            journal.request = {"system_prompt": system, "history": history, "context": context + quoted}
         span, started = new_span_id(), time.monotonic()
         server._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent", "kernel": runtime.backend})
 
@@ -1358,13 +1286,13 @@ class CharacterAgentController:
         try:
             # The native grant outlives the run by minutes and blocks the next run's session with desktop_busy.
             with self.tools.session(SessionKey(line_id,
-                    server.history.conversations.active if server.history else None)):
+                    server.history.conversations.active)):
                 answer = runtime.run(run_id=line_id, text=egress.user_text(text), system_prompt=system, history=history,
                     character_id=server.character, generation=generation, scope_id=scope_id, context=context, quoted=quoted, directives=directives, unheard=unheard, before_input=before_input, language=self.semantic.reply(),
                     cancelled=cancel, is_current=current, expected_outputs=expected_outputs, resume_run_id=resume_run_id,
                     allow_actions=native, remember=trace.get("remember", True),
-                    knowledge=knowledge, offer=offer, journal=journal, harness_tools=native,
-                    conversation_id=trace.get("conversation_id") or (server.history.conversations.active if server.history else None),
+                    knowledge=knowledge, offer=offer, memory=memory, harness_tools=native,
+                    conversation_id=trace.get("conversation_id") or server.history.conversations.active,
                     on_first_token=first_token,
                     on_tool=lambda *event: server._trace_tool(trace, *event),
                     setup_ms={"context_build_ms": round((time.monotonic() - building) * 1000),
@@ -1378,11 +1306,11 @@ class CharacterAgentController:
         if self.jobs: self.job_runner._settle_background_parent(line_id)
         if self.deliveries:
             self.deliveries.produce(line_id, remember=trace.get('remember', True), summary=answer.text)
-        for fact_id, deleted in journal.changed if journal else []:
+        for fact_id, deleted in memory.changed if memory else []:
             checkpoint(server.memory)
             server.feed.publish("memory", {"action": "deleted" if deleted else "corrected", "fact_id": fact_id})
             if deleted: server._memories_changed([fact_id])
-        for fact_id in journal.stored if journal else []:
+        for fact_id in memory.stored if memory else []:
             server.feed.publish('memory', {'action': 'added', 'fact_id': fact_id})
         provider, channel = account(route_config)
         trace["model_route"] = {"provider": provider, "account_label": channel, "model": answer.model}

@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlparse
 
 from character_agent.routes import service_or_refusal
 from infra.localtime import day_span
-from personal.worklog import WorkLog, work_row_allowed
+from personal.worklog import work_row_allowed
 from route_registry import BRIEF_PATH
 from sessions.registry import APPS
 
@@ -56,7 +56,7 @@ def _report(handler, method, path, reply):
     server, match = handler.server, BRIEF_PATH.fullmatch(path)
     refused, service = service_or_refusal(server, getattr(server.character_agent, 'worklog', None), 'worklog_unavailable')
     if match:
-        refused, work = service_or_refusal(server, server.stored_worklog(), 'worklog_unavailable')
+        refused, work = service_or_refusal(server, server.worklog, 'worklog_unavailable')
         if refused: return reply(*refused)
         (work.dismiss_day if service is None else service.dismiss)(_date(match[2]).isoformat(), PERIODS[match[1]])
         return reply(200, {'id': path.rpartition('/')[2], 'state': 'dismissed'})
@@ -83,9 +83,7 @@ def route(handler, method, path):
             return _report(handler, method, path, reply)
         except ValueError as error:
             return reply(409 if str(error) == 'brief_busy' else 400, {'error': str(error)})
-    refused, work = service_or_refusal(server, server.worklog or WorkLog(
-        server.memory.db, lambda: server.character, lock=server.memory.lock, blacklist=server.stored_blacklist()),
-        'worklog_unavailable')
+    refused, work = service_or_refusal(server, server.worklog, 'worklog_unavailable')
     if refused: return reply(*refused)
 
     def allowed(row):

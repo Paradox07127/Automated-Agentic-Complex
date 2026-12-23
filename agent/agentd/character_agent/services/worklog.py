@@ -11,7 +11,6 @@ from infra import canonical_json
 from infra.localtime import day_span
 from infra.schema import TEXT, array_of, closed
 from models.usage import CAPS
-from observation.privacy import GONE_ROWID
 from observation.timeline import SEGMENT_S
 from personal.worklog import work_row_allowed
 
@@ -22,7 +21,7 @@ RECENT = 24 * 3600
 ATTEMPTS = 3
 RETRY = 600  # seconds before a failed segment is asked again
 UNAVAILABLE = {"semantic_cancelled", "runtime_unavailable", "acp_agent_missing", "acp_agent_unlockable",
-               "pi_connection_missing", "pi_models_unreadable", "select_model", "memory_journal_unavailable", "auth_expired", "quota_exhausted",
+               "pi_connection_missing", "pi_models_unreadable", "select_model", "auth_expired", "quota_exhausted",
                "rate_limited", "network", "provider_overloaded", "provider_error", "access_denied", "model_unavailable",
                "settings_unreadable", "secret_store_unavailable", "local_model_offline", "runner_disconnected"}
 STATUSES = ("done", "ongoing", "needs_you", "blocked", "abandoned", "unknown")
@@ -205,7 +204,7 @@ class WorkLogService:
         with observations.lock:
             rows = observations.db.execute(
                 "SELECT id,character_id,at,requires,metadata FROM observation_frames"
-                f" WHERE character_id=? AND at>=? AND rowid>{GONE_ROWID} AND json_extract(metadata,'$.kind')='live_hook' ORDER BY at,rowid",
+                " WHERE character_id=? AND at>=? AND json_extract(metadata,'$.kind')='live_hook' ORDER BY at,rowid",
                 (observations.character, since)).fetchall()
         frames = [{"id": ident, "character_id": character, "at": at, "requires": json.loads(requires),
                    "metadata": json.loads(metadata)}
@@ -382,7 +381,7 @@ class WorkLogService:
         sessions = kept(s for s in self.log.sessions_on(date) if s["state"] == "completed")[-DAY_SESSIONS[0]:]
         tasks = self._own_tasks(begin, end)
         there = server.memory.was_there(server.character)
-        summaries = kept(s for s in server.timeline.summaries_in(begin, end) if there(s["segment"], s["segment"] + SEGMENT_S)) \
+        summaries = kept(s for s in server.summaries.between(begin, end) if there(s["segment"], s["segment"] + SEGMENT_S)) \
             if server.timeline is not None else []
         chats = [e for e in server.episodes.between(begin, end, character_id=server.character)
                  if e["run_id"] and e["start"] >= begin and not any(t.get("requires") for t in e["threads"])
@@ -422,8 +421,6 @@ class WorkLogService:
     def _own_tasks(self, begin, end):
         """Her own tasks of this character that moved between begin and end, newest first; one whose words were taken back
         has no title."""
-        if self.server.tasks is None:
-            return []
         mine = lambda task: (run := self.controller.store.get(task["task_id"].removeprefix("character-"))) is not None \
             and run["character_id"] == self.server.character  # noqa: E731
         return [task for task in self.server.tasks.list(200) if task["target"] == "character" and task["title"]

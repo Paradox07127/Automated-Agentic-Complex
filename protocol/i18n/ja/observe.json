@@ -20,7 +20,6 @@
   },
   "errors": {
     "unknown_fact": "この項目はすでに存在しません",
-    "no_episodes": "アクティビティ記録がOFFです",
     "unknown_episode": "このアクティビティセグメントはすでに存在しません",
     "evidence_expired": "出典は48時間のみ保存され、すでに消去されました",
     "task_understanding_unavailable": "タスク推測機能がOFFです",

@@ -59,7 +59,7 @@ def _why(state, detail):
 class DiagnosticsMixin:
     def _diag_gate(self):
         midnight = datetime.datetime.combine(datetime.datetime.fromtimestamp(self.clock()), datetime.time()).timestamp()
-        return {**self.gate.diag(), "today": self.proactive_log.count_since(midnight) if self.proactive_log is not None else 0}
+        return {**self.gate.diag(), "today": self.proactive_log.count_since(midnight)}
 
     def diag_state(self, with_text=False, block=None):
         """Every block, or only the one named `block`; KeyError when there is none of that name."""

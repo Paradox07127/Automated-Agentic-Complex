@@ -20,7 +20,6 @@
   },
   "errors": {
     "unknown_fact": "This item no longer exists",
-    "no_episodes": "Activity records are off",
     "unknown_episode": "This activity segment no longer exists",
     "evidence_expired": "Sources are kept for 48 hours and have been cleared",
     "task_understanding_unavailable": "Task inference is off",

@@ -12,7 +12,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from observation.timeline import Timeline  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from test_character_agent_runtime import FakeSession, chat  # noqa: E402
 
@@ -45,8 +44,7 @@ class TurnContextTests(unittest.TestCase):
         """The server's timeline holding records, each (seconds back, kind, app, title, fields)."""
         now, root = time.time(), Path(self.fixture.tmp.name)
         lists = Blacklist(support.deny_blacklist(root / 'blacklist.json'))
-        self.server.timeline = timeline = Timeline(root / 'timeline.sqlite', lists, clock=lambda: now)
-        self.addCleanup(timeline.close)
+        timeline = support.open_timeline(self, root / 'timeline.sqlite', lists, self.server, clock=lambda: now)
         timeline.ingest([{'ts': now - ago, 'kind': kind, 'app': app, 'bundle_id': 'x.' + app, 'pid': 1, 'window_id': 2,
                           'window_title': title, 'url_host': None, 'target': None, 'keys': None, 'text': None, 'tree': None,
                           **fields} for ago, kind, app, title, fields in records])

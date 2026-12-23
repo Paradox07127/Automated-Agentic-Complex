@@ -176,6 +176,14 @@ describe('diag restart', () => {
   });
 });
 
+it('names every kind of model use, background tasks too', async () => {
+  setDevMode(true);
+  mount('tab=overview');
+  const uses = await screen.findByRole('list', { name: '按调用次数' });
+  expect(uses.textContent).toContain('后台任务');
+  expect(uses.textContent).not.toMatch(/[a-z]+_[a-z]+/);
+});
+
 it('an address that names a removed tab opens the overview', async () => {
   mount('tab=lanes');
   expect((await screen.findByRole('tab', { name: '总览' })).getAttribute('aria-selected')).toBe('true');

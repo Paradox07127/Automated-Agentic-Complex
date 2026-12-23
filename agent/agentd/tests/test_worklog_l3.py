@@ -1,7 +1,6 @@
 """Work-memory L3: day and week summaries by one model call each, and their readers: the chat's work-memory block,
 the evening report and knowledge_search."""
 import datetime
-import json
 from pathlib import Path
 import sys
 import threading
@@ -10,9 +9,8 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from observation.blacklist import Blacklist
 from personal.worklog import WorkLog
-from observation.timeline import Timeline
 from sessions.tasks import TaskLedger
-from support import add_episode, deny_blacklist, wait_for
+from support import open_timeline, add_episode, deny_blacklist, wait_for
 import worklog_case
 from worklog_case import Client, summary
 
@@ -114,8 +112,7 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
         """A ten-minute summary of what app showed at at."""
         if self.server.timeline is None:
             self.lists = self.log.blacklist = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))
-            self.server.timeline = Timeline(Path(self.tmp.name) / "timeline.sqlite", self.lists, clock=lambda: self.now)
-            self.addCleanup(self.server.timeline.close)
+            open_timeline(self, Path(self.tmp.name) / "timeline.sqlite", self.lists, self.server, clock=lambda: self.now)
         self.server.timeline.ingest([{**dict.fromkeys(("pid", "window_id", "url_host", "target", "keys", "text")),
                                       "ts": at, "kind": "screen_text", "app": app, "bundle_id": "x." + app,
                                       "window_title": "网页", "tree": {"mode": "screen_text", "text": text}}])
@@ -230,35 +227,6 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
         self.assertIn("看民宿", asked)
         self.assertNotIn("写周报", asked)
         self.assertEqual(self.reports(), [("daily", DAY, "看了民宿")])
-
-    def test_reports_of_the_version_before_are_carried_over_with_what_their_sources_need(self):
-        self.seen(T0, "写周报", app="Secret")
-        self.log.put_day("day", "2026-11-02", {"headline": "已有的一份", "body": reply(), "inject": "", "partial": False,
-                                               "sources": [], "requires": []})
-        frame = ("obs-1", "aster", T0, "native_ax", "k", "r", 0, '["page_text"]', '{"app": "Mail", "window": "收件箱"}', "h", None)
-        self.db.execute(f"INSERT INTO observation_frames VALUES ({', '.join('?' * len(frame))})", frame)
-        self.db.execute("INSERT INTO observation_work_events VALUES ('work-1', 'aster', ?, 't', '{}', '[{\"id\": \"obs-1\", \"requires\": [\"page_text\"]}]', 'a')", (T0,))
-        chat = add_episode(self.server.episodes, T0, T0 + HOUR, "周报", projects=[{"subject": "周报"}], requires=["typed_text"], titles=["草稿"], run_id="r")
-        summary_, work, episode = (("timeline_summary", str(int(T0))), ("work_event", "work-1"), ("episode", str(chat)))
-        body = json.dumps({"observed_details": [{"detail": "交了周报"}, {"detail": "回了邮件"}], "recurring_problems": [],
-                           "next_steps": [{"action": "补附件", "reason": "对方在等"}], "unknowns": []})
-        for period, date, state, sources in (("daily", DAY, "completed", [summary_, work, episode]), ("weekly", "2026-10-26", "completed", [episode]),
-                                             ("daily", "2026-11-02", "completed", [episode]), ("daily", "2026-11-01", "completed", [("episode", "99")]),
-                                             ("daily", "2026-10-31", "dismissed", [])):
-            self.db.execute("INSERT INTO observation_briefs VALUES (?, 'aster', ?, ?, 'UTC', 0, 0, ?, ?, 1, ?, ?, 0)",
-                            (date, period, date, T0, state, body, json.dumps([{"kind": kind, "id": ident} for kind, ident in sources])))
-        self.log.carry_reports(self.server.timeline, self.server.episodes)
-        self.assertEqual(self.reports(), [("daily", DAY, "交了周报"), ("daily", "2026-11-02", "已有的一份"), ("weekly", "2026-10-26", "交了周报")])
-        self.assertEqual(self.log.day_state("2026-10-31"), "dismissed")
-        row = self.log.day(DAY)
-        self.assertEqual((row["requires"], row["generated_at"], row["body"]["projects"], row["body"]["suggestions"]),
-                         (["page_text", "typed_text", "window_text"], T0, [{"project": "", "summary": "回了邮件"}], ["补附件: 对方在等"]))
-        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM observation_briefs").fetchone(), (0,))
-        for field, value in (("app_names", "secret"), ("app_names", "mail"), ("title_patterns", "草稿")):
-            self.lists.add(field, value)
-            self.assertIsNone(self.log.day(DAY), value)
-            self.lists.remove(field, value)
-        self.assertIsNotNone(self.log.day(DAY))
 
     def test_a_failed_report_is_tried_again_after_ten_minutes_three_times_in_all(self):
         self.seen(T0, "写周报")

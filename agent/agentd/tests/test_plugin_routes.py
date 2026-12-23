@@ -64,6 +64,7 @@ class PluginRoutesTest(unittest.TestCase):
     def setUp(self):
         with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
             server = AgentdServer(("127.0.0.1", 48810), "hook", support.UI)
+            support.give_stores(self, server)
         server.server_port = 48810
         self.server = server
         self.addCleanup(server.server_close)
@@ -84,7 +85,7 @@ class PluginRoutesTest(unittest.TestCase):
         server.motion = Performer(MotionSettings(Path(tmp), MemorySecrets()), server.registry.publish_event,
                                   lambda: None, Path(tmp) / "motion-cache", offer=lambda spec: (True, None))
         server.events_token, server.integration_token = "events", "integration"
-        history = History(db, lock=server.memory.lock, character_id=None)
+        history = server.history = History(db, lock=server.memory.lock, character_id=None)
         self.enterContext(patch.dict(plugins.resolved, dict.fromkeys(plugins.DEFAULTS, False)))
         for route in REGISTRY:
             path, name = concrete(route)

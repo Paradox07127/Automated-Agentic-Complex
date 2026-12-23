@@ -12,15 +12,11 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character_agent.services.orchestration import OrchestrationTurn
-from sessions.tasks import TaskLedger
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent.integration import CharacterAgentController
 from daemon.agentd_server import AgentdServer
-from infra.store import open_store
-from personal.history import History
-from support import deny_blacklist, enable_plugins, HANG, dev_character, link_dir, model_services
-from personal.memory import Memory
+from support import give_stores, deny_blacklist, enable_plugins, HANG, dev_character, link_dir, model_services
 from test_character_agent_runtime import FakeSession
 from test_character_agent_runtime import chat
 from test_dispatch import FakeSessions
@@ -32,13 +28,11 @@ class DispatchToolTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name).resolve()
-        self.db = open_store(self.root / 'domain.sqlite')
-        self.addCleanup(self.db.close)
         with patch('socketserver.TCPServer.server_bind'), patch('socketserver.TCPServer.server_activate'):
             self.server = AgentdServer(('127.0.0.1', 48810), 'hook', 'ui')
         self.addCleanup(self.server.server_close)
-        self.server.state_dir = self.root; deny_blacklist(self.root / 'blacklist.json')  # lists that can be read and hide no session
-        self.server.history, self.server.memory, self.server.tasks = History(self.db, character_id="birch"), Memory(self.db), TaskLedger(self.db)
+        deny_blacklist(self.root / 'blacklist.json')  # lists that can be read and hide no session
+        self.db = give_stores(self, self.server, self.root)
         self.server.egress = EgressPolicy()
         model_services(self.server, self.root, self.db)
         self.server.mouth = Mouth(**dev_character())

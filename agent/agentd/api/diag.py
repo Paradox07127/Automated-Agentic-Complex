@@ -27,8 +27,7 @@ class DiagMixin:
             if path == "/trace/turns":
                 ids = {key: raw[key][0] for key in ("turn_id", "trace_id") if key in raw}
                 turns = store.turns(one("since"), limit, one("source"), one("result"), **ids)
-                conversations = self.server.history.conversations if self.server.history else None
-                owners = conversations.owners_of_turns(t["turn_id"] for t in turns) if conversations else {}
+                owners = self.server.history.conversations.owners_of_turns(t["turn_id"] for t in turns)
                 for turn in turns:
                     turn["conversation_id"] = owners.get(turn["turn_id"])
                 body = {"turns": turns}

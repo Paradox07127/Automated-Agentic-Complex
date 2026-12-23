@@ -1,23 +1,18 @@
 """The ten-minute summary keeps the task list up to date: over the real HTTP server, with a fixture model."""
 import json
 from pathlib import Path
-import threading
 import time
 import unittest
 
-from support import budget_store, deny_blacklist
+from support import budget_store, deny_blacklist, give_stores, open_timeline
 import test_server
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
 from character_agent.services.observation import TASK_FRESH, TASK_KEEP
-from infra.store import open_store
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from observation.capture import PICTURE_REPEAT, CaptureManager
 from observation.summary import SEGMENT_S, Summarizer
-from observation.timeline import Timeline
-from personal.history import History
-from personal.memory import Memory
 from test_character_agent_runtime import FakeSession
 
 T0 = time.time() // SEGMENT_S * SEGMENT_S - 6 * SEGMENT_S
@@ -37,17 +32,14 @@ class ScreenTasksTest(test_server.FeedServerCase):
         self.server._ticker.join(2)
         self.root = Path(self.tmp.name) / "tasks"
         self.root.mkdir()
-        self.db, lock = open_store(self.root / "domain.sqlite"), threading.RLock()
-        self.addCleanup(self.db.close)
         s = self.server
-        s.memory, s.history = Memory(self.db, lock=lock), History(self.db, lock=lock, character_id="aster")
+        self.db = give_stores(self, s, self.root)
         s.egress = EgressPolicy()
         s.share_page_text = s.share_typed_text = True
         self.blacklist = Blacklist(deny_blacklist(self.root / "blacklist.json"))
         s.attention = AttentionStore(self.root / "attention.sqlite", self.blacklist)
         self.addCleanup(s.attention.close)
-        s.timeline = Timeline(self.root / "timeline.sqlite", self.blacklist)
-        self.addCleanup(s.timeline.close)
+        open_timeline(self, self.root / "timeline.sqlite", self.blacklist, s)
         self.asked, self.answer, self.during = [], [], lambda: None
 
         def factory(definitions):
@@ -125,7 +117,7 @@ class ScreenTasksTest(test_server.FeedServerCase):
         self.assertEqual(len(self.page()), 2)
         self.request("POST", "/blacklist", {"field": "app_names", "value": "Bank", "delete_existing": True})
         gone("excluded app")  # the second summary was given the first one's task
-        self.assertEqual(self.db.execute("SELECT count(*) FROM observation_analyses").fetchone(), (0,))
+        self.assertEqual(self.server.activity_db.execute("SELECT count(*) FROM observation_analyses").fetchone(), (0,))
         self.blacklist.remove("app_names", "Bank")
         self.summarize(3, task("render", "working"))
         self.assertEqual(len(self.page()), 1)
@@ -140,7 +132,7 @@ class ScreenTasksTest(test_server.FeedServerCase):
             self.observations.clear()
         self.during = delete
         self.summarize(0, task("render", "working"))
-        self.assertEqual((self.page(), self.server.timeline.summarized()), ([], set()))
+        self.assertEqual((self.page(), self.server.summaries.summarized()), ([], set()))
 
     def test_a_character_gets_the_tasks_of_her_own_time_only(self):
         self.summarize(0, task("render", "working"))
@@ -176,9 +168,9 @@ class ScreenTasksTest(test_server.FeedServerCase):
         self.assertEqual(capture.look()[0], 202)  # the user's own looks keep their room
         self.summarize(0, task("board", "working", "画架构图"))
         self.assertEqual([p["app"] for p in self.asked[-1]["pictures"]], ["Canvas", "Canvas"])
-        self.assertEqual(self.server.timeline.summaries_in(T0, T0 + 1)[0]["requires"], ["page_text", "background_screenshots"])
+        self.assertEqual(self.server.summaries.between(T0, T0 + 1)[0]["requires"], ["page_text", "background_screenshots"])
         s.share_background_screenshots = False
-        self.assertEqual((self.page(), s.timeline.summarized()), ([], set()))
+        self.assertEqual((self.page(), s.summaries.summarized()), ([], set()))
 
 
 if __name__ == "__main__":
