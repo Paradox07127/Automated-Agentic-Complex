@@ -2,8 +2,8 @@
 
 /* Region and its wrappers between the page and a view take the height the page leaves. */
 .page :has(> [data-view]),
-.page :has(> :has(> [data-view])),
-.page :has(> :has(> :has(> [data-view]))) {
+.page :has(> * > [data-view]),
+.page :has(> * > * > [data-view]) {
   display: flex;
   flex: 1;
   flex-direction: column;

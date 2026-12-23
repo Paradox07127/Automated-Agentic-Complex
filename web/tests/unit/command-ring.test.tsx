@@ -101,13 +101,28 @@ describe('her wheel', () => {
     screen.getByRole('menuitem', { name: '1 舞蹈' });
   });
 
-  it('a level opened by a click takes the number keys', async () => {
-    const { action } = await wheelOn({ capture: true });
-    // As the browser does: a press on what takes no focus puts it on the page unless the press was taken.
-    await flush(async () => void (fireEvent.pointerDown(window, { button: 0, clientX: 100, clientY: 0 }) && (document.activeElement as HTMLElement).blur()));
+  it('takes its keys with the focus on the page: a number in a level opened by a click, and Esc', async () => {
+    const { action, close, open } = await wheelOn({ capture: true });
+    const key = (k: string) => flush(async () => {
+      (document.activeElement as HTMLElement).blur();
+      fireEvent.keyDown(document.body, { key: k });
+    });
+    await flush(async () => void fireEvent.pointerDown(window, { button: 0, clientX: 100, clientY: 0 }));
     expect(screen.getByRole('menu').textContent).toContain('镜头');
-    await flush(async () => void fireEvent.keyDown(document.activeElement!, { key: '1' }));
+    await key('1');
     expect(action).toHaveBeenCalled();
+    await open();
+    close.mockClear();
+    await key('Escape');
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('Esc in 自定义时长 goes back to the wheel, which stays', async () => {
+    const { close, press, wheel } = await wheelOn();
+    await press('2', '4');
+    await flush(async () => fireEvent.keyDown(screen.getByRole('spinbutton'), { key: 'Escape' }));
+    expect(wheel()).toBeTruthy();
+    expect(close).not.toHaveBeenCalled();
   });
 
   it('停止 stops what she plays', async () => {
