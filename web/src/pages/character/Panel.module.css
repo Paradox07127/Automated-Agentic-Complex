@@ -21,6 +21,27 @@
   min-height: 0;
   overflow: hidden auto;
   color: #262626;
+  /* While more lies below, the last 24 px fade out; the fade goes over the last 24 px of scroll. No scroll, no timeline: no fade. */
+  mask-image: linear-gradient(#000 calc(100% - var(--panel-fade)), transparent);
+  animation: panel-fade linear both;
+  animation-timeline: scroll(self);
+  animation-range: calc(100% - 24px) 100%;
+}
+
+@property --panel-fade {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes panel-fade {
+  from {
+    --panel-fade: 24px;
+  }
+
+  to {
+    --panel-fade: 0px;
+  }
 }
 
 @container op (max-height: 560px) {

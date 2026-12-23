@@ -53,16 +53,16 @@ export interface GraphLayout {
 }
 
 export const SIZE = {
-  trigger: { w: 124, h: 50 },
-  base: { w: 108, h: 80 },
-  seg: { w: 108, h: 72 },
-  gap: { w: 108, h: 66 },
+  trigger: { w: 132, h: 50 },
+  base: { w: 144, h: 80 },
+  seg: { w: 132, h: 72 },
+  gap: { w: 132, h: 66 },
   back: { w: 96, h: 22 },
 } as const;
-const COL = 140;
+const COL = 164;
 const ROW = 110;
 const TOP = 36;
-const X_CHAIN = 140;
+const X_CHAIN = 176;
 /** Room above a stance in the left column, for the wires that leave it upward. */
 const BASE_ROOM = 36;
 const TRIGGER_ROOM = 14;

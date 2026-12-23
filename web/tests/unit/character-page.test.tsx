@@ -7,6 +7,7 @@ import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { createQueryClient } from '../../src/data/queryClient';
 import { MOTIONS } from '../../src/mock/character';
 import { CharacterPage } from '../../src/pages/character/Page';
+import { Rail } from '../../src/pages/character/Rail';
 import { toast as pushToast } from '../../src/shell/toast';
 import type { AvatarAction, AgenticComplexBridge } from '../../src/bridge/protocol';
 import { MotionEditDialog } from '../../src/features/character/MotionEditDialog';
@@ -161,6 +162,38 @@ describe('角色 page layout', () => {
     await act(async () => void fireEvent.click(more));
     await act(async () => void fireEvent.click(screen.getByRole('menuitem', { name: '角色管理' })));
     await waitFor(() => expect(router.state.location.search).toMatchObject({ pane: 'manage' }));
+  });
+
+  it('sets every rail name a size smaller only while one of them does not fit, and measures again when the rail is resized', () => {
+    // Each name needs 7 px a character; every cell has `room` inside its padding.
+    let room = 20;
+    const resized: Array<() => void> = [];
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(cb: () => void) {
+        resized.push(cb);
+      }
+      observe() {}
+      disconnect() {}
+    });
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute('data-label') ? 7 * (this.textContent ?? '').length : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset.stub === 'RailCell' ? room : 0;
+    });
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+    render(<Rail value="voice" onGo={vi.fn()} />);
+    const rail = screen.getByRole('navigation', { name: '角色分区' });
+    expect(rail.hasAttribute('data-tight')).toBe(false);
+    room = 10;
+    act(() => resized.forEach((cb) => cb()));
+    expect(rail.hasAttribute('data-tight')).toBe(true);
+    room = 20;
+    act(() => resized.forEach((cb) => cb()));
+    expect(rail.hasAttribute('data-tight')).toBe(false);
   });
 });
 

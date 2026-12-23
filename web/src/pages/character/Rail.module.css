@@ -23,8 +23,8 @@
   min-height: 48px;
 }
 
-/* The cell's name: English and Japanese names a size smaller. */
-.rail:not(:lang(zh)) [data-label] {
+/* The cells' names: all a size smaller while one of them does not fit (Rail.tsx). */
+.rail[data-tight] [data-label] {
   font-size: var(--ef-fs-eyebrow);
 }
 

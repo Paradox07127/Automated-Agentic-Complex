@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RailCell, type KitGlyphName } from '../../ui/game';
 import type { NavTarget } from '../../shell/nav';
@@ -40,8 +41,29 @@ export function Rail({ value, sub, unsaved, onGo, onMmd, onCurrent }: RailProps)
     voice: t('common:nav.voice'),
     persona: t('persona.title'),
   };
+  const nav = useRef<HTMLElement>(null);
+  const names = [...Object.values(label), t('common:nav.dance')].join('\n');
+  // Measured at the full size: one name wider than its cell's padding leaves sets the whole rail a size smaller (data-tight).
+  useLayoutEffect(() => {
+    const rail = nav.current;
+    if (!rail) return;
+    const over = (x: HTMLElement) => {
+      const cell = x.parentElement!;
+      const pad = getComputedStyle(cell);
+      return x.scrollWidth > cell.clientWidth - (parseFloat(pad.paddingLeft) || 0) - (parseFloat(pad.paddingRight) || 0);
+    };
+    const fit = () => {
+      delete rail.dataset.tight;
+      if ([...rail.querySelectorAll<HTMLElement>('[data-label]')].some(over)) rail.dataset.tight = '';
+    };
+    fit();
+    void document.fonts?.ready.then(fit);
+    const ro = new ResizeObserver(fit);
+    ro.observe(rail);
+    return () => ro.disconnect();
+  }, [names]);
   return (
-    <nav className={styles.rail} data-g="menu" aria-label={t('rail.label')} data-guide="char-sections">
+    <nav ref={nav} className={styles.rail} data-g="menu" aria-label={t('rail.label')} data-guide="char-sections">
       {ITEMS.map((x) => (
         <RailCell
           key={x.id}
