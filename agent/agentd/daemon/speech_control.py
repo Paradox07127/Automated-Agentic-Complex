@@ -252,7 +252,7 @@ class SpeechControlMixin:
             if generation is not None and generation != self.turn_generation:
                 return "stale", self.turn_generation
             self.guide.clear(kind)
-            self._stops += row["slots"]
+            self._stops += bool(row["slots"])
             if kind in KEEPS.values():
                 self.character_agent.tools.desktop.stop(kind)
             sides = row["line"] or kind in KEEPS.values()
