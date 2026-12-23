@@ -3,10 +3,11 @@ from contextlib import contextmanager
 import os
 from pathlib import Path
 import re
+import shutil
 import threading
 import time
 
-from infra.platform import COMPONENT_PLATFORM, child_environment, plain_path
+from infra.platform import COMPONENT_PLATFORM, child_environment, make_private_dir, plain_path
 from voice.providers.local_proc import (FAILED, HOST, READY, STOPPED, Supervisor, _cause, _Ended, _output, _Stopped,
                                         health)
 
@@ -76,6 +77,8 @@ class Server(Supervisor):
         payload = self.payload()
         if payload is None:
             raise _Ended("not_installed", final=True)
+        shutil.rmtree(self.root / "tmp", ignore_errors=True)  # the videos of a run that was killed
+        make_private_dir(self.root / "tmp")
         proc = procs["server"] = self._spawn("server", *self._command(payload))
         self._set(server_pid=proc.pid)
         # The address its own output names: a port taken by another program before the service bound it is never asked.

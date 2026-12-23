@@ -12,7 +12,6 @@ Origin, or one naming a Host other than loopback to a service listening on loopb
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor, wait
-import contextlib
 import hmac
 import ipaddress
 import json
@@ -20,7 +19,6 @@ import math
 import os
 import signal
 import socket
-import stat
 import struct
 import sys
 import tempfile
@@ -34,11 +32,6 @@ from urllib.parse import parse_qsl, urlsplit
 from websockets.exceptions import ConnectionClosed, InvalidHandshake
 from websockets.server import ServerProtocol
 from websockets.sync.server import ServerConnection
-
-try:
-    import fcntl
-except ImportError:  # Windows
-    fcntl = None
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the repository root, for `python3 -I mocap/server.py`
 from mocap.backend_gemx_fah import GemxFahBackend  # noqa: E402
@@ -54,139 +47,6 @@ FRAME_TIMEOUT_S = 8.0
 ANALYZE_TIMEOUT_S = 110.0
 ALLOWED_EXTS = {'.mp4', '.mov', '.webm', '.mkv', '.avi'}
 MAX_PIXELS = 3840 * 2160
-UPLOAD_PREFIX = 'mocap-upload-'  # of each run's folder for its upload copies in the temporary directory
-UPLOAD_LOCK = 'lock'  # in a run's folder, held by the run while it serves
-UPLOAD_MARK = 'owner'  # in a run's folder, written with UPLOAD_OWNER once the lock is in place
-UPLOAD_OWNER = b'mocap service upload folder\n'
-
-
-def _ours(entry):
-    """Whether entry, in a run's folder, is a file a run writes there."""
-    name = entry.name
-    return entry.is_file(follow_symlinks=False) and (
-        name in (UPLOAD_LOCK, UPLOAD_MARK) or name.startswith(UPLOAD_PREFIX) and os.path.splitext(name)[1] in ALLOWED_EXTS)
-
-
-# Where the system can, a folder is checked and emptied through one descriptor opened without following a link, so a
-# link or another folder put at its name between the check and the removal is not touched.
-_BY_FD = {os.open, os.unlink} <= os.supports_dir_fd and os.scandir in os.supports_fd
-
-
-def _open_folder(path):
-    """A handle on path when it is a real folder, not a link or junction; raises OSError otherwise."""
-    if _BY_FD:
-        return os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    st = os.lstat(path)
-    if not stat.S_ISDIR(st.st_mode) or getattr(st, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-        raise NotADirectoryError(path)
-    return os.fspath(path)
-
-
-def _close_folder(folder):
-    if isinstance(folder, int):
-        os.close(folder)
-
-
-def _in(folder, name):
-    return (name, {'dir_fd': folder}) if isinstance(folder, int) else (os.path.join(folder, name), {})
-
-
-def _open_in(folder, name):
-    path, kw = _in(folder, name)
-    return open(os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
-                        | getattr(os, 'O_BINARY', 0), **kw), 'rb')
-
-
-def _unlink_in(folder, name):
-    path, kw = _in(folder, name)
-    os.unlink(path, **kw)
-
-
-def _list(folder):
-    with os.scandir(folder) as entries:
-        return list(entries)
-
-
-def _abandoned(folder):
-    """Whether folder, a handle on a folder named with UPLOAD_PREFIX, is a run's folder that no running service holds and
-    that holds only files a run writes; raises OSError when that cannot be told."""
-    if not all(map(_ours, _list(folder))):
-        return False
-    with _open_in(folder, UPLOAD_MARK) as f:
-        if f.read(len(UPLOAD_OWNER) + 1) != UPLOAD_OWNER:
-            return False
-    if fcntl is None:  # Windows refuses to delete a file a running service holds open
-        _unlink_in(folder, UPLOAD_LOCK)
-        return True
-    with _open_in(folder, UPLOAD_LOCK) as f:
-        try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return False
-    return True
-
-
-def _drop_copies(folder):
-    """Unlinks the upload copies in folder that can be; the lock and the mark stay."""
-    for entry in _list(folder):
-        if _ours(entry) and entry.name not in (UPLOAD_LOCK, UPLOAD_MARK):
-            with contextlib.suppress(OSError):  # an open copy, on Windows
-                _unlink_in(folder, entry.name)
-
-
-def _drop_rest(path, folder):
-    """When folder at path holds no more than the lock and the mark, unlinks them, the mark last, and then the folder."""
-    rest = _list(folder)
-    if not all(map(_ours, rest)) or not {entry.name for entry in rest} <= {UPLOAD_LOCK, UPLOAD_MARK}:
-        return
-    for name in sorted((entry.name for entry in rest), key=lambda name: name == UPLOAD_MARK):
-        _unlink_in(folder, name)
-    if isinstance(folder, int) and not os.path.samestat(os.lstat(path), os.fstat(folder)):
-        return  # another folder took its name
-    os.rmdir(path)
-
-
-def _drop_abandoned_uploads(root):
-    """Removes the folders under root that runs killed or cut off mid-analysis left; another service may share root."""
-    for path in Path(root).glob(f'{UPLOAD_PREFIX}*'):
-        with contextlib.suppress(OSError):
-            folder = _open_folder(path)
-            try:
-                if _abandoned(folder):
-                    _drop_copies(folder)
-                    _drop_rest(path, folder)
-            finally:
-                _close_folder(folder)
-
-
-def _open_upload_folder(root):
-    """Makes this run's folder for upload copies under root; returns it and its lock, held until the run ends."""
-    folder = tempfile.mkdtemp(prefix=UPLOAD_PREFIX, dir=root)
-    if fcntl is None:
-        lock = open(os.path.join(folder, UPLOAD_LOCK), 'xb')
-    else:  # locked before it takes its name, so no start finds it unlocked
-        fd, name = tempfile.mkstemp(dir=folder)
-        lock = os.fdopen(fd, 'wb')
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        os.replace(name, os.path.join(folder, UPLOAD_LOCK))
-    Path(folder, UPLOAD_MARK).write_bytes(UPLOAD_OWNER)
-    return folder, lock
-
-
-def _drop_own_uploads(path, lock):
-    """On Windows, which refuses to delete an open file, a copy the backend still has open stays, with the lock and the
-    mark, for the next start to remove."""
-    try:
-        with contextlib.suppress(OSError):
-            folder = _open_folder(path)
-            try:
-                _drop_copies(folder)
-                lock.close()
-                _drop_rest(path, folder)
-            finally:
-                _close_folder(folder)
-    finally:
-        lock.close()
 
 
 def _loopback(host):
@@ -425,7 +285,7 @@ def make_handler(backends, token, uploads=None):
 
             def run():
                 # Closed before the backend opens it by name: Windows refuses a second open of an open temporary file.
-                with tempfile.NamedTemporaryFile(prefix=UPLOAD_PREFIX, suffix=ext, dir=uploads, delete_on_close=False) as copy:
+                with tempfile.NamedTemporaryFile(suffix=ext, dir=uploads, delete_on_close=False) as copy:
                     copy.write(raw)
                     copy.close()
                     return backend.analyze(Path(copy.name), include_hands=hands, include_face=face, max_seconds=seconds)
@@ -456,7 +316,7 @@ def _stop(signum, frame):
 def exit_with(parent, uploads):
     while os.getppid() == parent:
         time.sleep(1)
-    _drop_own_uploads(*uploads)
+    uploads.cleanup()
     os._exit(0)
 
 
@@ -482,11 +342,11 @@ def main(argv=None):
             return 2
 
     backends = load_backends(args.backend, args.weights_dir, args.instanthmr_dir, args.gemx_repo, args.fah_repo, args.device)
-    _drop_abandoned_uploads(tempfile.gettempdir())
-    folder, lock = _open_upload_folder(tempfile.gettempdir())
+    # Windows refuses to delete a copy the backend still has open: agentd empties the service's temporary folder at its next start.
+    uploads = tempfile.TemporaryDirectory(prefix='mocap-', ignore_cleanup_errors=True)
     if args.parent_pid is not None:
-        threading.Thread(target=exit_with, args=(args.parent_pid, (folder, lock)), daemon=True).start()
-    srv = Server((args.host, args.port), make_handler(backends, token, folder))
+        threading.Thread(target=exit_with, args=(args.parent_pid, uploads), daemon=True).start()
+    srv = Server((args.host, args.port), make_handler(backends, token, uploads.name))
     print(f'mocap service listening on http://{args.host}:{srv.server_address[1]} backend={next(iter(backends))}', flush=True)
     previous = signal.signal(signal.SIGTERM, _stop)  # a stop request, so the finally below removes the uploads
     try:
@@ -495,7 +355,7 @@ def main(argv=None):
         pass
     finally:
         srv.server_close()
-        _drop_own_uploads(folder, lock)
+        uploads.cleanup()
         signal.signal(signal.SIGTERM, previous)
     return 0
 
