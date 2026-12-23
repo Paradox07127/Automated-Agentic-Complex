@@ -4527,6 +4527,7 @@ export interface Resources {
     "list": "更新日志",
     "unread_other": "{{count}} 封未读",
     "allRead": "全部已读",
+    "caughtUp": "已读完",
     "new": "新的",
     "tag": "当前版本",
     "kind": {

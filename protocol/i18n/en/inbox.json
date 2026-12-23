@@ -3,6 +3,7 @@
   "unread_one": "{{count}} unread",
   "unread_other": "{{count}} unread",
   "allRead": "All read",
+  "caughtUp": "All caught up",
   "new": "New",
   "tag": "Current",
   "kind": {

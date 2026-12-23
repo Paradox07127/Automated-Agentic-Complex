@@ -2,6 +2,7 @@
   "list": "更新履歴",
   "unread_other": "未読 {{count}} 件",
   "allRead": "すべて既読",
+  "caughtUp": "未読なし",
   "new": "新着",
   "tag": "使用中",
   "kind": {

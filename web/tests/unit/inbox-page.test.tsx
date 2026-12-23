@@ -57,6 +57,8 @@ it('opens the first mail by itself; opening another clears its NEW and the count
   fireEvent.click(screen.getByRole('button', { name: '全部已读' }));
   await waitFor(() => expect(isNew('正在用的')).toBe(false));
   expect(screen.getByRole('button', { name: '全部已读' }).getAttribute('aria-disabled')).toBe('true');
+  // The list's title says the state in its own words, not the dimmed key's label.
+  expect(within(screen.getByRole('heading', { name: '更新日志' }).parentElement!).getByRole('status').textContent).toBe('已读完');
 });
 
 it('offers 下载更新 on a newer version only, and says why where the updater is not there', async () => {

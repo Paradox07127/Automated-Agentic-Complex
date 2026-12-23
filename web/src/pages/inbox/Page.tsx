@@ -96,7 +96,7 @@ export function InboxPage() {
         mails={mails}
         read={read}
         foot={foot}
-        count={unread.length > 0 ? t('unread', { count: unread.length }) : t('allRead')}
+        count={unread.length > 0 ? t('unread', { count: unread.length }) : t('caughtUp')}
         stale={why && checkedAt ? t(`stale.${why}`, { time: timeText(isoToMs(checkedAt)) }) : null}
         onRead={(id) => markAsRead([id])}
         onOpen={open}

@@ -31,6 +31,11 @@
   display: none;
 }
 
+/* Without the paper's rule 30 px in, which would run down the content's left edge. */
+.paper > [data-stub='Ground'] {
+  background-size: 0 0, auto, auto;
+}
+
 .logo,
 .contour {
   position: absolute;
@@ -229,6 +234,13 @@
 
 .foot [data-stub='Btn'][data-tail] {
   min-width: 200px;
+}
+
+/* Wide enough for the longest label with its line well clear of the 12 px floor; below 1101 the foot has no room. */
+@media (min-width: 1101px) {
+  .foot [data-stub='Btn']:not([data-tail]) {
+    min-width: 216px;
+  }
 }
 
 .tail {
