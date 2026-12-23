@@ -236,7 +236,16 @@
   white-space: nowrap;
 }
 
-/* The rim drawn over the art, which would cover the cell's own. */
+/* The rims drawn over the art, which would cover the cell's own. */
+.rc:not([aria-checked='true'], [data-add])::after {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  box-shadow: inset 0 0 0 1px var(--ef-k-w28);
+  pointer-events: none;
+}
+
 .rc[aria-checked='true']::after {
   content: '';
   position: absolute;
