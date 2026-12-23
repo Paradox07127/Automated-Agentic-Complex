@@ -39,7 +39,7 @@ test('redact_sensitive and the blacklist file are read as saved at each beat', a
       return { status: 200, body: path === '/user/coarse' ? ANSWER : {} };
     } },
     ownPids: () => [], userSpeaking: () => null, log: () => {}, onSystemPaused: () => {}, onSample: () => {}, onIntake: () => {},
-    nearClicks: () => null, ownCaptureRecent: () => false });
+    ownCaptureRecent: () => false });
   const title = () => (posts.at(-1)!.front as Record<string, unknown>).title;
   mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.now() });
   const beat = async () => {

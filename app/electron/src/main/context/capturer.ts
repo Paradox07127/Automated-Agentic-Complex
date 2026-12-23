@@ -214,11 +214,11 @@ export class ContextCapturer {
   feed(e: { event: string; data: string }): void {
     if (this.mode === 'off') return;
     const request = feedRequest(e);
-    if (!request || (this.mode === 'manual' && !userAsked(request.reason))) return;
+    if (!request) return;
     this.pendingRequests++;
-    const generation = this.generation;
+    // Judged at its turn: the settings can change while it waits.
     this.requests = this.requests.then(async () => {
-      if (generation === this.generation) await this.handle(request);
+      if (this.mode === 'automatic' || (this.mode === 'manual' && userAsked(request.reason))) await this.handle(request);
     });
     void this.requests.then(() => this.sending).finally(() => { this.pendingRequests--; });
   }
@@ -607,7 +607,7 @@ export class ContextCapturer {
   }
 
   private async answerWithText(request: FeedRequest, window: CaptureWindow, bounds: Rect): Promise<void> {
-    const generation = this.generation;
+    const generation = this.generation, triggers = this.triggers;
     if (this.pausedSince(request)) return;
     const read = await this.axText(window, this.policy.level, bounds, request);
     if (this.pausedSince(request) || generation !== this.generation) return;
@@ -615,7 +615,8 @@ export class ContextCapturer {
     if (!read) return this.refuse(request, 'request_blocked', 'ax_empty', null);
     this.serially(async () => {
       const target = await this.frontAfterRead(window, request.requestId);
-      if (!target || this.pausedSince(request)) return;
+      // Another `triggers`: a pause came since the read, over or not.
+      if (!target || this.pausedSince(request) || (triggers !== this.triggers && !userAsked(request.reason))) return;
       this.logRequest(request, await this.sendText(target, 'ax', request, read.text, generation, read.area));
     }, generation);
   }

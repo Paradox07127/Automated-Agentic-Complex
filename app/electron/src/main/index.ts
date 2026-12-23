@@ -793,7 +793,6 @@ const attention = config && helper && agentdClient !== null && workspaceWatch &&
   onIntake: (on) => { recorders?.intake(on); context?.intake(on); },
   helperY: helperYFor(),
   ownCaptureRecent: (): boolean => (context?.ownCaptureRecent() ?? false) || (live?.ownCaptureRecent() ?? false) || mocap.captureRecent(),
-  nearClicks: (): number | null => watchers?.nearClicks10s() ?? null,
 }) : null;
 function attentionMediaNeeded(): boolean {
   return plan().has('attention') || rendererState.kind === 'running' || watchers?.captureHidden === true;

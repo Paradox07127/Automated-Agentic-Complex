@@ -103,11 +103,11 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
       plate.toggleAttribute('data-more-r', plate.scrollLeft + plate.clientWidth < plate.scrollWidth - 1);
     };
     const show = () => {
-      plate.querySelector('[role="tab"][aria-selected="true"], [data-tab][data-on]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      plate.querySelector('[role="tab"][aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       fade();
     };
     const mo = new MutationObserver(show);
-    mo.observe(plate, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected', 'data-on'] });
+    mo.observe(plate, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected'] });
     const ro = new ResizeObserver(show);
     ro.observe(plate);
     // A mouse wheel scrolls sideways; a native listener, as the tabs are portalled in from the page.

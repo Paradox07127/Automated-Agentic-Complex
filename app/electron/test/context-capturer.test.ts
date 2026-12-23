@@ -458,6 +458,37 @@ test('a picture she is asked for during an automatic read is captured and sent, 
   assert.deepEqual(textPosts(s.posts).map((b) => b.text), ['automatic']);
 });
 
+test('requests: one that waited while the settings changed is judged by the new ones, and answered either way', async () => {
+  for (const [allowImages, sent] of [[true, 'jpeg_base64'], [false, 'error']] as const) {
+    const s = await running({ policy: ALL_ON });
+    const shot = s.helper['capture.window'] as FakeAnswer;
+    let release: (a: FakeAnswer) => void = () => {};
+    s.helper['capture.window'] = () => new Promise((resolve) => { release = resolve; });
+    await s.request('image', 640, 'look', 'r1');
+    await s.request('image', 640, 'look', 'r2');
+    s.state.policy = { ...ALL_ON, allowText: false, allowImages };
+    s.c.update(attentionSample());
+    s.helper['capture.window'] = shot;
+    release(shot);
+    await settle(30);
+    assert.deepEqual(imagePosts(s.posts).filter((b) => b.request_id === 'r2').map((b) => sent in b), [true]);
+  }
+});
+
+test('text request: a text read for the background before a pause that is over again is not posted; one the user asked for is', async () => {
+  for (const [reason, pause, sent] of [['judge', false, 1], ['judge', true, 0], ['look', true, 1]] as const) {
+    const s = await running();
+    await s.request('text', 640, reason);
+    if (pause) {
+      s.c.intake(false);
+      s.c.intake(true);
+    }
+    s.c.update(attentionSample());
+    await settle(30);
+    assert.equal(textPosts(s.posts).filter((b) => b.request_id === 'r1').length, sent, `${reason} ${pause}`);
+  }
+});
+
 test('automatic: a text read before a pause that is over again is not posted; the window is read afresh after it', async () => {
   const s = await running();
   const other = attentionSample({ front: win({ windowId: 641, title: 'other.txt' }) });

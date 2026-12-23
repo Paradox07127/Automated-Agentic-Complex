@@ -1,7 +1,7 @@
 import { type ActivityPolicy, DEFAULT_POLICY } from '../../common/activity.ts';
 import type { AttentionSample, ReflexState } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
-import { ControlTargets, type KeepClearRect, NearClickCount } from '../../common/keepclear.ts';
+import { ControlTargets, type KeepClearRect } from '../../common/keepclear.ts';
 import type { Rect } from '../../common/placement.ts';
 import type { Subsystem } from '../../common/plugins.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
@@ -59,8 +59,6 @@ interface ShellWatchers {
   userSetHidden(): void;
   /** `listener` hears each mouse press of the user's, at the pointer in C3 global points, until the returned function is called. */
   onMouseDown(listener: (at: { x: number; y: number }) => void): () => void;
-  /** HostLink.cursorState.nearClicks10s, for the attention sampler's `near_clicks_10s`. */
-  nearClicks10s(): number;
   /** HostLink.buttonsDown: a button is down. */
   readonly buttonsDown: boolean;
   stop(): void;
@@ -72,7 +70,6 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
   const link = o.link;
   // The renderer link connection's: new at each hello.
   let controls = new ControlTargets();
-  const kinematics = new NearClickCount();
   const surfaceTicks = new Set<() => void>();
   let clockCancel: (() => void) | null = null;
   let pausedFlushed = false;
@@ -139,11 +136,8 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     mouse.setWanted(link.hello !== null || outsideListeners > 0);
   }
   syncMouseDemand();
-  // A press is also a near click.
   mouse.on((at, ts) => {
     pressAt = at;
-    const box = avatar?.box ?? null, unit = o.unitAt(at);
-    kinematics.click(ts, at, box, avatar?.hit(at) ?? false, unit);
     if (avatar?.frame && !link.hidden && link.capabilities.includes('keep_clear')) controls.press(at, link.passThrough, ts);
   });
   function runSharedTick(): void {
@@ -223,7 +217,6 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
         syncMouseDemand();
       };
     },
-    nearClicks10s: () => kinematics.count(seconds()),
     get buttonsDown() { return mouse.buttonsDown; },
     stop() {
       surfaceTicks.clear();

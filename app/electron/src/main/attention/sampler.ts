@@ -69,8 +69,6 @@ export interface AttentionPorts {
   ownPids(): readonly number[];
   /** Whether the push-to-talk key is held; null without push-to-talk. */
   userSpeaking(): boolean | null;
-  /** Clicks near her in the last 10 s; null leaves `near_clicks_10s` out. */
-  nearClicks(): number | null;
   /** Our own screen capture lights the capture indicator. */
   ownCaptureRecent(): boolean;
   /** Unix milliseconds. */
@@ -92,8 +90,6 @@ export class AttentionSampler {
   private readonly edges = new PresenceEdges();
   private readonly sleepState = new AttentionSleepState();
   private inputActivity = new InputActivity();
-  /** `now()` of the first beat with `sense_input_counts` on since a beat saw it off; null while off. */
-  private inputOnAt: number | null = -Infinity;
   private readonly capture = new CaptureTracker();
   private readonly callMic = new CallMic();
   /** Browsers whose Automation grant this run asked for. */
@@ -521,11 +517,8 @@ export class AttentionSampler {
     // The Settings switch `sense_input_counts`: off leaves `input` out and does not record it;
     // the helper's counters keep counting, so turning it back on starts from a fresh baseline.
     if (!sensing.input) this.inputActivity = new InputActivity();
-    this.inputOnAt = !sensing.input ? null : this.inputOnAt ?? nowMs;
     const input = sensing.input && raw.input_counters !== null && raw.input_idles !== null
       ? this.inputActivity.record(raw.ts, raw.input_counters, bundleId, raw.input_idles) : null;
-    // The watcher's near clicks keep counting while the switch is off: left out until its 10 s window holds none of those.
-    if (input !== null) input.nearClicks10s = nowMs - this.inputOnAt! >= 10_000 ? this.ports.nearClicks() : null;
     const sample = composeSample(raw, {
       browser: browserState(bundleId, tab, windowId), displays: frames.map((s) => s.frame), asleep: this.sleepState.asleep,
       userSpeaking: this.ports.userSpeaking(), input,

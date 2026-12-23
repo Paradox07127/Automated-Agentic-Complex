@@ -85,7 +85,6 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     sensing: () => o.sensing ?? { input: true, redact: true },
     ownPids: () => [4000],
     userSpeaking: () => null,
-    nearClicks: () => null,
     ownCaptureRecent: () => false,
     now: () => clock,
     every: (_ms, fn) => { fire = fn; return () => { fire = null; }; },

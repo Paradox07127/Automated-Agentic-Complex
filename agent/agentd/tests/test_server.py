@@ -946,7 +946,7 @@ class SpeechStreamTest(FeedServerCase):
 # C6 local-only heartbeat fields with values that appear nowhere else, and those values as they would be written out.
 RAW_SENSING = {"input": {"key_idle_s": 7193.5, "pointer_idle_s": 6271.25, "scroll_idle_s": 5839.75,
                          "click_idle_s": 4651.5, "keys_10s": 3917, "keys_60s": 9137, "clicks_10s": 2843,
-                         "scrolls_30s": 1759, "moves_10s": 8461, "switches_60s": 6529, "near_clicks_10s": 5381},
+                         "scrolls_30s": 1759, "moves_10s": 8461, "switches_60s": 6529},
                "mouse": {"app": "Finder", "bundle_id": "x.Finder", "pid": 2, "window_id": 5, "x": 4723, "y": 3187}}
 RAW_SENSING_VALUES = [str(int(v)) for v in RAW_SENSING["input"].values()] + ["4723", "3187"]
 

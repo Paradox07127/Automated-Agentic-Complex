@@ -10,7 +10,7 @@ type KeepClearOutput = { send: { id: string; kind: KeepClearKind; rects: Rect[] 
 
 /** Seconds and points (times `unit`, the placement units per point). */
 export const KEEP_CLEAR = { settle: 1.2, typingPause: 1.5, cooldown: 8, margin: 8, maxRects: 8, idGrid: 32, rememberedIds: 32,
-  controlKeep: 10, near: 120 } as const;
+  controlKeep: 10 } as const;
 
 /** A half goes away from zero. */
 const round = (v: number) => Math.sign(v) * Math.round(Math.abs(v));
@@ -77,18 +77,5 @@ export class ControlTargets {
   press(at: { x: number; y: number }, passThrough: readonly Rect[], now: number): void {
     const frame = passThrough.findLast((r) => boxContains(r, at));
     if (frame) this.controls = [...this.controls.filter((c) => JSON.stringify(c.frame) !== JSON.stringify(frame)), { frame, at: now }];
-  }
-}
-
-export class NearClickCount {
-  private presses: number[] = [];
-
-  click(ts: number, p: { x: number; y: number }, bounds: Rect | null, hit: boolean, unit: number): void {
-    if (hit || bounds === null || gap({ ...p, w: 0, h: 0 }, bounds) > KEEP_CLEAR.near * unit) return;
-    this.presses = [...this.presses.filter((t) => ts - t < 10), ts];
-  }
-
-  count(now: number): number {
-    return this.presses.filter((t) => now - t < 10).length;
   }
 }

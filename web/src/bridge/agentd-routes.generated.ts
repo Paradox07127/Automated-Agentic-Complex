@@ -4034,7 +4034,6 @@ export interface ContextAttentionRequestRequest {
     scrolls_30s?: number;
     moves_10s?: number;
     switches_60s?: number;
-    near_clicks_10s?: number;
   };
   front_audio_out?: boolean | null;
   front_video?: boolean | null;
