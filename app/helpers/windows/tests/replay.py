@@ -330,6 +330,8 @@ class Window:
             return 0
         if message == 0x0111 and not wparam >> 16 and lparam == self.controls.get('button'):  # WM_COMMAND, BN_CLICKED
             self.clicks += 1
+        if message == 0x8001:  # its thread's keyboard focus
+            return user.GetFocus() or 0
         if message == 0x0002 and hwnd == self.hwnd:  # WM_DESTROY
             user.PostQuitMessage(0)
         return user.DefWindowProcW(hwnd, message, wparam, lparam)
@@ -1016,6 +1018,14 @@ def refusals(checks, scratch, desktop):
                 time.sleep(0.2)
                 yield
         refused('into a window over the point', 'occluded_target', click, meanwhile=covered)
+        with covered(), Window('C12 replay beside', 900, 500, 240, 120) as beside:
+            bring_front(beside.hwnd)
+            focused = user.SendMessageW(beside.hwnd, 0x8001, 0, 0)
+            got = helper.ask('control.act', **aimed(seen, window, 'scroll', at='free', delta_y=-120))
+            now = user.GetForegroundWindow(), user.SendMessageW(beside.hwnd, 0x8001, 0, 0)
+            checks.expect(got == {'error': 'occluded_target'} and focused and now == (beside.hwnd, focused),
+                          'a scroll refused under a window that stays on top leaves the keyboard focus', f'{got}, {now}')
+        window.focus('edit')
 
         @contextlib.contextmanager
         def held():
@@ -1044,6 +1054,16 @@ def refusals(checks, scratch, desktop):
             checks.expect(got == {'error': 'secure_element'}, 'a field that became a password field is not read', got)
             user.SetWindowLongW(edit, -16, style)
         refused('into a field that became a password field', 'secure_element', write, meanwhile=turned_password)
+
+    inside = {'outer': ('EDIT', 'x', PASSWORD, 8, 8, 280, 40), 'inner': ('EDIT', 'plain', EDIT, 60, 6, 200, 24, 'outer')}
+    with Window('C12 replay inside a password', controls=inside) as window, \
+            session(checks, 'inside a password', AC_HELPER_INPUT_RECORD='1') as helper:
+        window.focus('inner')
+        seen = observe(helper, window)
+        got = [helper.ask('control.act', **aimed(seen, window, *act, **params))
+               for act, params in ((('key',), {'key': 'a'}), (('insert_text',), {'text': 'typed'}))]
+        checks.expect(got == [{'error': 'secure_element'}] * 2 and not recorded(helper) and window.text('inner') == 'plain',
+                      'nothing is typed into an input inside a password field', f'{got}, {window.text("inner")}')
 
 
 def dialog_buttons(checks, scratch, desktop):

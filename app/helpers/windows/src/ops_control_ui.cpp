@@ -791,12 +791,21 @@ std::optional<Outcome> forward(const Request& request, const Target& target, con
         return in_front(target) && std::all_of(at.begin(), at.end(),
                                                [&](POINT p) { return win32::root_at(p) == target.hwnd; });
     };
-    if (ready()) return std::nullopt;
-    if (!request.open) return answered_before();
-    uia::bring_front(target.hwnd);
+    // Bringing the target to the front moves the focus, and would not uncover a point under these.
+    auto stays_covered = [&](POINT p) {
+        HWND over = win32::root_at(p);
+        auto topmost = [](HWND hwnd) { return (GetWindowLongW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0; };
+        return over != target.hwnd &&
+               ((topmost(over) && !topmost(target.hwnd)) || GetAncestor(over, GA_ROOTOWNER) == target.hwnd);
+    };
+    bool brought = false;
     for (ULONGLONG until = GetTickCount64() + kFrontMs; !ready(); Sleep(20)) {
         if (!request.open) return answered_before();
-        if (GetTickCount64() >= until) return in_front(target) ? occluded() : not_in_front();
+        if (GetTickCount64() >= until) return !brought || in_front(target) ? occluded() : not_in_front();
+        if (!brought && std::none_of(at.begin(), at.end(), stays_covered)) {
+            uia::bring_front(target.hwnd);
+            brought = true;
+        }
     }
     return std::nullopt;
 }
@@ -1038,7 +1047,7 @@ bool focus_in(IUIAutomation* automation, const Target& target, Reads& reads, Com
         return false;
     }
     Info i = uia::info(focus.Get());
-    if (i.secure) {
+    if (uia::secure_or_under(automation, focus.Get(), i, reads)) {
         why = failure("secure_element", "the keyboard focus is on a password control");
         return false;
     }
@@ -1118,7 +1127,7 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
             return unread(reads, "action_refused", "the element did not take the keyboard focus");
         }
         // SetFocus may hand the focus on to a control inside element, which no check has seen yet.
-        if (uia::info(landed.Get()).secure) {
+        if (uia::secure_or_under(automation, landed.Get(), uia::info(landed.Get()), reads)) {
             return failure("secure_element", "the keyboard focus is on a password control");
         }
     }
