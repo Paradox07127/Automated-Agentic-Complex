@@ -1,7 +1,5 @@
 """Local schedules: calendar recurrence, durable claims, and changes behind an approval card."""
 import calendar
-from contextlib import contextmanager
-import os
 from pathlib import Path
 import sys
 import tempfile
@@ -17,7 +15,7 @@ from daemon.agentd_server import AgentdServer
 from infra.store import open_store
 from personal.memory import Memory
 import support
-from support import enable_plugins
+from support import enable_plugins, zone
 import test_route_registry
 
 DAILY = {'kind': 'daily', 'at': '18:30', 'weekdays': [1, 2, 3, 4, 5]}
@@ -29,18 +27,6 @@ def local(year, month, day, hour=0, minute=0):
 
 def utc(year, month, day, hour=0, minute=0):
     return calendar.timegm((year, month, day, hour, minute, 0))
-
-
-@contextmanager
-def zone(name):
-    old = os.environ.get('TZ')
-    os.environ['TZ'] = name; time.tzset()
-    try:
-        yield
-    finally:
-        if old is None: os.environ.pop('TZ', None)
-        else: os.environ['TZ'] = old
-        time.tzset()
 
 
 class ScheduleTests(unittest.TestCase):

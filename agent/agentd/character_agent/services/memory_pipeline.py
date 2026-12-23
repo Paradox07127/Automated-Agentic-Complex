@@ -447,7 +447,7 @@ class MemoryPipeline:
             json.dumps([q for p in projects for q in p.get('unresolved',[])],ensure_ascii=False),json.dumps(apps),'[]',
             self.clock(),json.dumps(titles),int('typed_text' in requirements),'unknown','[]','[]',3,run['run_id'],0,sources[0].get('character_id'))
         episode = db.execute('INSERT INTO episodes(start,end,title,description,threads,open_questions,apps,hosts,created_at,titles,typed,presence,user_actions,agent_actions,version,run_id,edited,owner) VALUES('+','.join('?' for _ in values)+')',values).lastrowid
-        db.execute('INSERT INTO episodes_fts(rowid,body) VALUES(?,?)',(episode,_body(title, summary, threads, [])))
+        db.execute('INSERT INTO episodes_fts(rowid,body) VALUES(?,?)',(episode,_body(title, summary, threads)))
         return episode
 
     def _keep_memories(self, run, sources, findings):

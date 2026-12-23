@@ -65,8 +65,17 @@ def _hidden(hides, row, hides_text=None):
     return hides_any(hides, sources, texts, hides_text)
 
 
-def _body(title, description, threads, actions):
-    return " ".join(terms(" ".join([title, description, *(json.dumps({k:t.get(k) for k in ("subject","goal","constraints","decisions","outcome","unresolved","next_steps")},ensure_ascii=False) for t in threads),
+def _texts(value):
+    if isinstance(value, str):
+        yield value
+    elif value is not None:
+        for item in value.values() if isinstance(value, dict) else value:
+            yield from _texts(item)
+
+
+def _body(title, description, threads, actions=()):
+    fields = ("subject", "goal", "constraints", "decisions", "outcome", "unresolved", "next_steps")
+    return " ".join(terms(" ".join([title, description, *_texts([[t.get(k) for k in fields] for t in threads]),
                                     *(a["text"] for a in actions)])))
 
 
@@ -75,6 +84,19 @@ class Episodes:
     def __init__(self, db, lock=None, clock=time.time, blacklist=None):
         self.db, self.clock, self.blacklist = db, clock, blacklist
         self.lock = threading.Lock() if lock is None else lock
+
+    def reindex(self):
+        """Once per store: its index held the threads' field names as words."""
+        with self.lock, self.db:
+            if self.db.execute("SELECT 1 FROM memory_settings WHERE key = 'episodes_words_only'").fetchone():
+                return
+            self.db.execute("DELETE FROM episodes_fts")
+            for row_id, title, description, *lists in self.db.execute(
+                    "SELECT id, title, description, threads, user_actions, agent_actions FROM episodes").fetchall():
+                threads, asked, done = map(json.loads, lists)
+                self.db.execute("INSERT INTO episodes_fts (rowid, body) VALUES (?, ?)",
+                                (row_id, _body(title, description, threads, [*asked, *done])))
+            self.db.execute("INSERT INTO memory_settings (key, value) VALUES ('episodes_words_only', '1')")
 
     def _shown(self, rows, limit=None):
         if self.blacklist is not None:

@@ -35,7 +35,7 @@ class BriefDayTest(unittest.TestCase):
             clock=lambda: self.now, character='aster', memory=Memory(self.db),
             consent=SimpleNamespace(snapshot=lambda: (self.permissions, 0)), muted=False,
             observation_paused=lambda: False, character_voice_enabled=True, speech=None, character_agent=None, registry=Registry(),
-            attention=None, spatial=SimpleNamespace(running=lambda: []), _pauses=[], _meetings=[],
+            attention=None, spatial=SimpleNamespace(running=lambda: []),
             history_retention=lambda: None,
             characters=SimpleNamespace(package=lambda cid: SimpleNamespace(root=root / 'no-package')))
         self.switches = patch.dict(plugins.resolved, dict.fromkeys(plugins.DEFAULTS, False))
@@ -133,7 +133,7 @@ class BriefDayTest(unittest.TestCase):
                 body = self.brief()
                 self.assertEqual((body['her']['states']['sit'], body['her']['state_hours']['sit'][8]), (10, 10))
                 self.assertEqual([(c['key'], c['plays']) for c in body['her']['clips']], [('wave', 1)])
-                self.assertFalse(body['focus']['enabled'] or body['items']['fg']['enabled'])
+                self.assertFalse(body['focus']['enabled'])
                 _, week = self.handler._brief_range_get()
-                self.assertEqual((week['states']['sit'], week['apps'], week['categories'], week['days'][0]['recorded'],
-                                  week['days'][0]['total']['active_min']), (10, [], [], True, 0))
+                self.assertEqual((week['states']['sit'], week['apps'], week['days'][0]['recorded'],
+                                  week['days'][0]['total']['active_min']), (10, [], True, 0))

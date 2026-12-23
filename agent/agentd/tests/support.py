@@ -1,5 +1,6 @@
 """Shared test support: puts agentd on sys.path, builds the package files of the development library
 ($AGENTD_DEV_CATALOG) from their sources and sends JSON requests to a test case's live server."""
+from contextlib import contextmanager
 import filecmp
 import http.client
 import json
@@ -436,7 +437,7 @@ def add_episode(episodes, start, end, title, description="", projects=(), requir
         ident = episodes.db.execute(f"INSERT INTO episodes ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
                                     tuple(row.values())).lastrowid
         episodes.db.execute("INSERT INTO episodes_fts (rowid, body) VALUES (?, ?)",
-                            (ident, _body(title, description, threads, [])))
+                            (ident, _body(title, description, threads)))
         episodes.db.commit()
     return ident
 
@@ -479,3 +480,15 @@ def validate_stream(events):
         if e["parent_span_id"] is not None and e["parent_span_id"] not in spans:
             errors.append(f"line {i + 1}: parent_span_id {e['parent_span_id']} is no span in the stream")
     return errors
+
+
+@contextmanager
+def zone(name):
+    old = os.environ.get('TZ')
+    os.environ['TZ'] = name; time.tzset()
+    try:
+        yield
+    finally:
+        if old is None: os.environ.pop('TZ', None)
+        else: os.environ['TZ'] = old
+        time.tzset()

@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { ActiveRun, Conversation, Question, Task } from '../../domain';
 import { canContinue, StopConfirm } from '../../features/task';
-import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
 import { CONVERSATIONS_KEY } from '../../data/conversations';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { bridgeFailure, codeText } from '../../domain/errorText';
-import { failedOf, modelTrouble, storedFailure } from '../../domain/replyFailure';
+import { failedOf, modelTrouble } from '../../domain/replyFailure';
 import { pronounOf } from '../../i18n';
 import { stopSpeech } from '../../shell/desktopOps';
 import { toast } from '../../shell/toast';
@@ -162,18 +161,7 @@ export function ChatPage() {
   const { selected, kernel } = kernelState(runtime.data);
 
   const { wire } = turns;
-  // A stored failed turn keeps only its state; its reason and the service's text come from agentd's error log.
-  const failedTurns = turns.messages.flatMap((m) => (m.kind === 'ai' && m.state === 'failed' && m.turn_id ? [m.turn_id] : []));
-  const errorLog = useQuery({ queryKey: ['diag', 'errors'], queryFn: () => getBridge().logs.errors(), enabled: failedTurns.length > 0, placeholderData: (p) => p });
-  // The log is read again when the failed turns change; the causes already read stay meanwhile.
-  const failedKey = failedTurns.join();
-  const readFor = useRef(failedKey);
-  useEffect(() => {
-    if (readFor.current === failedKey) return;
-    readFor.current = failedKey;
-    if (failedKey !== '') void qc.invalidateQueries({ queryKey: ['diag', 'errors'], exact: true });
-  }, [failedKey]);
-  // A line's own failure code outlives its live reply: agentd may write the turn's log record after the turn shows.
+  // A line's own failure code, for a stored turn that agentd kept no reason for.
   const liveCodes = useRef(new Map<string, string>());
   for (const r of feed.replies) {
     const code = r.final && !r.cancelled && r.error ? failedOf(r).code : null;
@@ -181,10 +169,11 @@ export function ChatPage() {
   }
   // The model service's own text is raw (addresses, status, JSON): only developer mode shows it.
   const failureOf = (turnId: string) => {
-    const live = liveCodes.current.get(turnId);
-    const f = (errorLog.data && storedFailure(errorLog.data.records, turnId)) || (live ? { reason: codeText(live)!, code: live, detail: null } : null);
-    if (!f && errorLog.isPending) return null;
-    const at = history ? -1 : wire.findIndex((w) => w.turn_id === turnId);
+    const found = wire.findIndex((w) => w.turn_id === turnId);
+    const stored = wire[found]?.failure;
+    const code = [stored?.code, liveCodes.current.get(turnId)].find((c) => codeText(c));
+    const f = code ? { reason: codeText(code)!, code, detail: stored?.detail ?? null } : null;
+    const at = history ? -1 : found;
     const turn = wire[at];
     // Other sources store her cue as user_text, which he never said.
     const said = turn && (turn.source === 'text' || turn.source === 'voice') ? turn.user_text : undefined;

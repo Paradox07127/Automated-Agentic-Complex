@@ -1,10 +1,9 @@
 from urllib.parse import parse_qs, urlparse
 
-from api.views import _add_guide_actions
+from api.views import _add_failures, _add_guide_actions
 from daemon.constants import MAX_MESSAGE, NO_HISTORY, say_text
 from daemon.lifecycle import line_end
 from infra.store import checkpoint
-from personal import conversation_deletion
 from route_registry import CONVERSATION_ACTION_PATH, CONVERSATION_PATH, CONVERSATION_TURNS_PATH, OWN_SESSION_PATH
 
 
@@ -56,6 +55,7 @@ def route(h, method, path):
                     raise ValueError('invalid_cursor') from None
                 page = store.turns(conversation[1], before, limit)
                 _add_guide_actions(server, page['turns'])
+                _add_failures(server, page['turns'])
                 if server.memory is not None:
                     sources = {'history:' + str(turn['turn_id'] or turn['id']): turn for turn in page['turns']}
                     for source, facts in server.memory.learned(sources, store.get(conversation[1])['character_id']).items():
@@ -123,31 +123,29 @@ def route(h, method, path):
                 return reply(*controller.cancel_conversation(ident, body['run_id'], body['generation']))
             activate, delete = action == 'activate', method == 'DELETE'
             if delete:
+                item = store.get(ident)
+                if item is None:
+                    return reply(200, {'deleted': True})  # a retry after a lost answer
                 runs = getattr(server.character_agent, 'store', None)
+                reload = item['character_id'] == server.character
+                busy_character = lambda: server.character if reload and _busy(server) else None  # noqa: E731
+                store.forget_details(ident, body, runs=runs, busy_character=busy_character())
                 with server._write_lock:
-                    item = store.get(ident)
-                    present = item is not None and item['character_id'] == server.character
-                    intent, started = store.begin_delete(ident, body, runs=runs,
-                        busy_character=server.character if present and _busy(server) else None)
-                    reload = started and intent['character'] == server.character
-                    if started:
-                        deleted = set(intent['run_ids'])
-                        server.diag.redact(lambda item: None if item['data'].get('turn_id') in deleted else item)
-                        def scrub(item):
-                            data = item['data']
-                            if data.get('conversation_id') != ident and data.get('run_id') not in deleted \
-                                    and data.get('line_id') not in deleted:
-                                return item
-                            return {**item, 'data': line_end(data)} \
-                                if item.get('event') == 'line' and data.get('final') else None
-                        server.feed.redact(scrub)
-                        server.feed.publish('conversation', {'action': 'deleted', 'conversation_id': ident})
-                if started:
-                    server.stack_view.forget_runs(set(intent['run_ids']), server.feed)
+                    deleted = store.delete(ident, body, runs=runs, busy_character=busy_character())
+                    server.diag.redact(lambda item: None if item['data'].get('turn_id') in deleted else item)
+                    def scrub(item):
+                        data = item['data']
+                        if data.get('conversation_id') != ident and data.get('run_id') not in deleted \
+                                and data.get('line_id') not in deleted:
+                            return item
+                        return {**item, 'data': line_end(data)} \
+                            if item.get('event') == 'line' and data.get('final') else None
+                    server.feed.redact(scrub)
+                    server.feed.publish('conversation', {'action': 'deleted', 'conversation_id': ident})
+                server.stack_view.forget_runs(deleted, server.feed)
                 if reload:
                     server.cancel_turn('client_cancel')
                     server.reload_conversation()
-                conversation_deletion.finish(store.db, store.lock, ident, intent, runs)
                 checkpoint(store)  # the WAL keeps no copy of the deleted turns
                 return reply(200, {'deleted': True})
             with server._write_lock:

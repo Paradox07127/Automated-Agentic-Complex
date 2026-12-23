@@ -640,7 +640,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                     db.execute("INSERT OR REPLACE INTO idempotency_receipts (key, request, answer, at)"
                                " VALUES (?, ?, ?, ?)",
                                (key, request, json.dumps(receipt["answer"], ensure_ascii=False), time.time()))
-                    # length(request) = 64: an HTTP receipt; character-reminder receipts (sha256:…) are not pruned here.
+                    # length(request) = 64: an HTTP receipt; character-reminder receipts (empty request) are not pruned here.
                     db.execute("DELETE FROM idempotency_receipts WHERE length(request) = 64 AND rowid NOT IN"
                                " (SELECT rowid FROM idempotency_receipts WHERE length(request) = 64"
                                " ORDER BY rowid DESC LIMIT ?)", (RECEIPTS_KEPT,))

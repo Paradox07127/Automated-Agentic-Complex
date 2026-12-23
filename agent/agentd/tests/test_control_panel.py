@@ -1,4 +1,5 @@
 """Product HTTP + persistence regressions for the native agent control panel."""
+from contextlib import closing
 import json
 import sys
 import tempfile
@@ -9,9 +10,10 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from daemon.error_record import failure
 from personal.history import History
 from personal.memory import Memory
-from personal import conversation_deletion
+from sessions.tasks import TaskLedger
 from sessions.own import OwnSession, SessionManager
 from infra.store import open_store
 from character_agent.services.store import RunStore
@@ -107,8 +109,6 @@ class ControlPanelTest(test_server.FeedServerCase):
     def test_clear_erases_the_delivery_index_and_character_tasks_as_deleting_a_conversation_does(self):
         from character_agent.services.deliveries import DeliveryService
         from character_agent.services.jobs import JobStore
-        from personal.memory import Memory
-        from sessions.tasks import TaskLedger
         conversation = self.conversations()[0]
         runs = RunStore(Path(self.tmp.name) / 'task-runs.sqlite')
         self.addCleanup(runs.close)
@@ -164,7 +164,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.assertEqual(self.manager.store.execute('SELECT COUNT(*) FROM own_session_lines').fetchone()[0], 0)
         self.assertEqual(self.manager.store.execute('SELECT COUNT(*) FROM session_management').fetchone()[0], 0)
 
-    def test_delete_retries_after_run_store_write_fails(self):
+    def test_a_delete_that_fails_in_either_store_leaves_the_conversation_listed_and_the_next_removes_all_of_it(self):
         self.record()
         item = self.conversations()[0]
         path = '/conversations/' + item['id']
@@ -172,6 +172,8 @@ class ControlPanelTest(test_server.FeedServerCase):
         runs = RunStore(Path(self.tmp.name) / 'runs.sqlite')
         self.addCleanup(runs.close)
         runs.begin('turn-original', item['id'], self.server.character, 1)
+        TaskLedger(self.history.db, lock=self.history.lock).create('task-original', 'character', self.tmp.name, 'TITLE', 'workspace_write')
+        runs.finish('turn-original', 'completed', task_id='task-original')
         self.server.character_agent = SimpleNamespace(store=runs, busy=lambda: False, _lock=threading.RLock(),
             runtime=None, _runtime_config=None, on_configured=None, close=lambda: None)
         self.addCleanup(setattr, self.server, 'character_agent', None)
@@ -183,21 +185,46 @@ class ControlPanelTest(test_server.FeedServerCase):
         try:
             with patch.object(self.server, 'handle_error'):
                 self.assertEqual(self.request('DELETE', path, body)[0], 500)
-            self.assertEqual(self.history.search('original', self.server.character, 5), [])
-            self.assertIsNone(runs.get('turn-original'))
-            self.assertEqual(runs.db.execute('SELECT COUNT(*) FROM character_runs').fetchone()[0], 1)
-            self.assertNotIn('deleted trace', str(self.server.trace.turn(trace['trace_id'], with_text=True)))
-            self.assertNotIn('deleted trace', str(self.server.diag.since(0)))
-            self.assertNotIn('deleted item', str(self.server.feed.since(0)))
-            self.assertIn('retained item', str(self.server.feed.since(0)))
-            self.assertIsNotNone(self.history.db.execute('SELECT 1 FROM conversation_settings WHERE key=?',
-                (conversation_deletion.PENDING + item['id'],)).fetchone())
         finally:
             runs.db.execute('PRAGMA query_only=OFF')
-        self.assertEqual(self.request('DELETE', path, body), (200, {'deleted': True}))
+        # Then the shared store fails, once the run store forgot the run.
+        with patch('personal.history.forget_index', side_effect=OSError), patch.object(self.server, 'handle_error'):
+            self.assertEqual(self.request('DELETE', path, body)[0], 500)
         self.assertEqual(runs.db.execute('SELECT COUNT(*) FROM character_runs').fetchone()[0], 0)
+        self.assertEqual([c['id'] for c in self.conversations()], [item['id']])
         self.assertEqual(self.request('DELETE', path, {'expected_version': body['expected_version'] + 1}),
                          (409, {'error': 'version_conflict'}))
+        self.assertEqual(self.request('DELETE', path, body), (200, {'deleted': True}))
+        self.assertEqual(self.history.search('original', self.server.character, 5), [])
+        self.assertNotIn(item['id'], [c['id'] for c in self.conversations()])
+        self.assertIsNone(TaskLedger(self.history.db, lock=self.history.lock).get('task-original'))
+        self.assertNotIn('deleted trace', str(self.server.trace.turn(trace['trace_id'], with_text=True)))
+        self.assertNotIn('deleted trace', str(self.server.diag.since(0)))
+        self.assertNotIn('deleted item', str(self.server.feed.since(0)))
+        self.assertIn('retained item', str(self.server.feed.since(0)))
+        self.assertEqual(self.request('DELETE', path, body), (200, {'deleted': True}))  # a retry after a lost answer
+
+    def test_a_failed_turn_says_why_from_its_run_else_its_trace(self):
+        ident = self.conversations()[0]['id']
+        runs = RunStore(Path(self.tmp.name) / 'runs.sqlite')
+        self.addCleanup(runs.close)
+        self.server.character_agent = SimpleNamespace(store=runs, busy=lambda: False, _lock=threading.RLock(),
+            runtime=None, _runtime_config=None, on_configured=None, close=lambda: None)
+        self.addCleanup(setattr, self.server, 'character_agent', None)
+        self.server.trace = TraceStore(self.history.db, producer_epoch=self.server.registry.epoch, lock=self.history.lock)
+        for turn_id, state in (('ok', 'completed'), ('run', 'failed'), ('plain', 'failed'), ('traced', 'failed'), ('lost', 'failed')):
+            self.history.record(turn_id=turn_id, source='text', character_id=self.server.character, persona_revision='1',
+                                user_text='hi', reply='', state=state, started_at=1)
+        detail = 'https://api.example/v1: 401'
+        for turn_id, result in (('run', {'error': 'sdk_error', 'failure': {'code': 'credentials_rejected', 'detail': detail}}),
+                                ('plain', {'error': 'scope_revoked', 'failure': {'code': 'unknown'}})):
+            runs.begin(turn_id, ident, 'aster', 1)
+            runs.finish(turn_id, 'failed', result=result)
+        self.server._turn_settled(self.server._open_trace('traced', 1, 'text', 'hi', detached=True), 'failed', 0.0, ValueError('timeout'))
+        turns = self.request('GET', f'/conversations/{ident}/turns')[1]['turns']
+        self.assertEqual({t['turn_id']: t.get('failure', '-') for t in turns}, {
+            'ok': '-', 'run': {'code': 'credentials_rejected', 'detail': detail}, 'plain': {'code': 'scope_revoked', 'detail': None},
+            'traced': {'code': failure(ValueError('timeout'))[0], 'detail': None}, 'lost': None})
 
     def test_deleting_a_topic_keeps_open_streams_and_tells_them_which_topic_went(self):
         gone = self.conversations()[0]['id']
@@ -225,6 +252,21 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.assertNotIn('deleted', json.dumps([i['data'] for i in replay if i['event'] != 'conversation']))
         self.assertEqual([(i['data']['final'], i['data']['text_delta']) for i in replay
                           if i['event'] == 'line' and i['data']['line_id'] == 'turn-gone'], [(True, '')])
+
+    def test_a_deletion_an_earlier_version_left_unfinished_is_finished_at_start(self):
+        from daemon.start_agent import finish_old_deletions
+        path, ident = Path(self.tmp.name) / 'runs.sqlite', 'a' * 32
+        with closing(RunStore(path)) as runs:
+            for run_id in ('left', 'kept'):
+                runs.begin(run_id, ident if run_id == 'left' else 'b' * 32, 'aster', 1)
+        with self.history.db as db:
+            db.executemany('INSERT INTO conversation_settings VALUES(?,?)', [
+                ('delete:pending:' + ident, json.dumps({'revision': 1, 'character': 'aster', 'run_ids': ['left']})),
+                ('delete:done:' + 'c' * 32, '{}')])
+        finish_old_deletions(self.history.db, self.history.lock, path)
+        with closing(RunStore(path)) as runs:
+            self.assertEqual([run['run_id'] for run in runs.list()], ['kept'])
+        self.assertEqual(self.history.db.execute("SELECT 1 FROM conversation_settings WHERE key GLOB 'delete:*'").fetchall(), [])
 
 
 if __name__ == '__main__': unittest.main()

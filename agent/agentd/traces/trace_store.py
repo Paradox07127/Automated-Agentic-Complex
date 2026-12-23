@@ -397,6 +397,16 @@ class TraceStore:
         forget_archived(self.db, turn_ids)
         return changed
 
+    def error_codes(self, turn_ids):
+        """{turn id: the error code it settled failed with}."""
+        ids = list(turn_ids)
+        self.flush()
+        with self.lock:
+            return {turn_id: code for turn_id, code in self.db.execute(
+                "SELECT i.turn_id, json_extract(s.event,'$.attrs.error_code') FROM trace_events i"
+                " JOIN trace_events s ON s.trace_id=i.trace_id AND s.kind='turn.settled' AND s.status='failed'"
+                f" WHERE i.kind='input.received' AND i.turn_id IN ({', '.join('?' * len(ids))}) ORDER BY s.id", ids) if code}
+
     def turn(self, trace_id, with_text=False):
         self.flush()
         with self.lock:

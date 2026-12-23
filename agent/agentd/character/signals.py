@@ -356,7 +356,7 @@ class Signals:
             title, step = card['title'], card['next_step']
             row = {'category': 'task', 'source': 'task', 'session_id': card['id'],
                    'display_session': f"task:{card['id']}", 'observed_at': now, 'card': card, 'version': self._version()}
-            offer, reply = reminder_offer(title, step, now, language=self.semantic.reply()) or (None, None)
+            offer, reply = reminder_offer(title, step, language=self.semantic.reply())
             self._emit('task_stalled', row, lines['stalled' if step else 'stalled_bare'].format(title=title, step=step),
                        offer, reply, now=now)
 
@@ -409,8 +409,8 @@ class Signals:
             now = self.clock()
             row = {'category': 'repeat', 'source': 'repeat', 'session_id': what,
                    'display_session': f'repeat:{what}', 'observed_at': now, 'version': version, 'evidence': evidence}
-            offer, reply = found['cadence'] == 'daily' and reminder_offer(what, '', now, daily=True,
-                                                                          language=language) or (None, None)
+            offer, reply = reminder_offer(what, '', daily=True, language=language) \
+                if found['cadence'] == 'daily' else (None, None)
             text = localized(REPEAT, language).format(days=days, what=what)
             with self._lock:
                 if generation == self._generation:

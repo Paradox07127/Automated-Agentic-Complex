@@ -23,7 +23,6 @@ from observation.capture import CaptureManager  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
 from personal.commitments import Commitments  # noqa: E402
 from personal.history import History  # noqa: E402
-from personal import conversation_deletion
 from character.judge import Judge  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from personal.rituals import Rituals
@@ -272,7 +271,7 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(status, 200, body)
         self.assertFalse((self.state / "mocap-cache").exists())
 
-    def test_a_history_clear_cut_off_before_the_run_ledger_forgot_its_runs_is_finished_on_the_next_start(self):
+    def test_a_history_clear_cut_off_between_its_two_stores_is_finished_by_the_next_clear(self):
         from character_agent.integration import CharacterAgentController
         controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
         self.addCleanup(controller.store.close); self.addCleanup(controller.workspace.close)
@@ -285,11 +284,12 @@ class ResetTest(unittest.TestCase):
 
         def ledger():
             return {r[0] for r in runs.db.execute("SELECT run_id FROM character_runs")}
-        with patch.object(runs, "forget_runs", side_effect=RuntimeError), patch.object(self.server, "handle_error"):
+        with patch("personal.history.forget_index", side_effect=RuntimeError), patch.object(self.server, "handle_error"):
             self.request("DELETE", "/memory?scope=history")  # as a process that ends between the two stores' commits
-        self.assertEqual((self.count("agentd.sqlite", "history_turns"), ledger()), (0, {"t", job['run_id']}))
-        conversation_deletion.recover(history.db, history.lock, None, runs=runs)  # as a start does
-        self.assertEqual(ledger(), {job['run_id']})
+        self.assertEqual((self.count("agentd.sqlite", "history_turns"), ledger()), (1, {job['run_id']}))
+        self.request("DELETE", "/memory?scope=history")
+        self.assertEqual((self.count("agentd.sqlite", "history_turns"), ledger()), (0, {job['run_id']}))
+        runs.begin('again', conversation, 'aster', 0)  # the kept job may start another run
 
     def test_unknown_shared_table_cannot_be_silently_skipped(self):
         self.seed()

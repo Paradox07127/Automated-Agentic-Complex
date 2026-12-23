@@ -233,7 +233,7 @@ class HistoryTest(unittest.TestCase):
         # the version the page showed, or one it showed before another change
         version = conversations.get(ident)["revision"] - (rng.random() < 0.2)
         if kind == "delete":
-            return (kind, ident, version), lambda: conversations.begin_delete(ident, {"expected_version": version})
+            return (kind, ident, version), lambda: conversations.delete(ident, {"expected_version": version})
         change = rng.choice(({"title": "改名"}, {"pinned": True}, {"archived": True}, {"archived": False}, None))
         body = {"expected_version": version, **(change or {})}
         return (kind, ident, body), lambda: conversations.update(ident, body, activate=change is None)

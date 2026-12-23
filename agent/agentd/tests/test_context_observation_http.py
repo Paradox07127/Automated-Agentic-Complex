@@ -135,7 +135,7 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         seen=[{'source':'observations','id':'f-x','version':1,'hash':''}]
         for ident,ended,used in (('old-reader',now-3600,seen),('recent-reader',now,seen),('recent-plain',now,[]),('last-line',now-3600,[])):
             self.server.tasks.create('task-'+ident,'character',str(self.root),'TITLE '+ident,'workspace_write')
-            store.begin(ident,'c'*32,'birch',0)
+            store.begin(ident,'conversation','birch',0)
             store.item({'run_id':ident,'item_id':'said','seq':1,'kind':'assistant_text','status':'completed','summary':'SAID '+ident,'text':'SAID '+ident})
             store.finish(ident,'completed',task_id='task-'+ident,dependencies=used)
             with store.lock:

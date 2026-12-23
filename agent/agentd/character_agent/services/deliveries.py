@@ -124,7 +124,7 @@ class DeliveryService:
         from sessions.tasks import SELECT, _row
         runs = {row['run_id']: dict(row) for row in self.runs.db.execute(
             'SELECT run_id,task_id,conversation_id,character_id,generation,state,scope_id,started_at,ended_at,delivery_revoked '
-            'FROM character_runs WHERE NOT run_is_retiring(run_id)')}
+            'FROM character_runs')}
         jobs = [job_record(row, private=True) for row in self.db.execute('SELECT * FROM personal_jobs')]
         attempts = {}
         for job_id, run_id in self.db.execute('SELECT job_id,run_id FROM personal_job_runs'):
@@ -175,7 +175,7 @@ class DeliveryService:
     def _continues_taken_back(self, run_id):
         seen = set()
         while run_id and run_id not in seen:
-            row = self.runs.db.execute('SELECT delivery_revoked FROM character_runs WHERE run_id=? AND NOT run_is_retiring(run_id)',
+            row = self.runs.db.execute('SELECT delivery_revoked FROM character_runs WHERE run_id=?',
                                        (run_id,)).fetchone()
             if row is None: return False
             if row[0]: return True
@@ -220,7 +220,7 @@ class DeliveryService:
                 summary = summary or (job['result'] or {}).get('reply') or ''
             else:
                 runs = [row[0] for row in self.runs.db.execute(
-                    'SELECT run_id FROM character_runs WHERE task_id=? AND NOT run_is_retiring(run_id) '
+                    'SELECT run_id FROM character_runs WHERE task_id=? '
                     'ORDER BY started_at DESC,run_id DESC', (run['task_id'],))]
                 row = self.db.execute('SELECT title,state FROM tasks WHERE task_id=?', (run['task_id'],)).fetchone()
                 if row is None or runs[0] != run_id or self.db.execute('SELECT 1 FROM personal_job_runs WHERE run_id IN (' +
@@ -362,11 +362,11 @@ class DeliveryService:
             else:
                 raise DeliveryError('unknown_task', 404)
             runs = self.runs.db.execute('SELECT run_id,state,result FROM character_runs WHERE ' + owned +
-                ' AND NOT run_is_retiring(run_id) ORDER BY started_at DESC,run_id DESC', ids).fetchall()
+                ' ORDER BY started_at DESC,run_id DESC', ids).fetchall()
             steps = failed = None
             if runs and not self._continues_taken_back(runs[0]['run_id']):
                 steps = self.runs.db.execute("SELECT steps FROM character_run_items JOIN character_runs USING(run_id) WHERE " + owned +
-                    " AND NOT run_is_retiring(run_id) AND kind='plan' AND steps IS NOT NULL "
+                    " AND kind='plan' AND steps IS NOT NULL "
                     "ORDER BY started_at DESC,run_id DESC,updated_at DESC LIMIT 1", ids).fetchone()
                 result = json.loads(runs[0]['result'] or 'null')
                 if runs[0]['state'] == 'failed' and result:

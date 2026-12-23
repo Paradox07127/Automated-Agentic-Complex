@@ -110,7 +110,7 @@ class ReminderTurn:
                                 args.get('repeat'), trigger]
                     key = hashlib.sha256(repr(identity).encode()).hexdigest()
                     item = store.add(args['text'], due, self.run_id, repeat=args.get('repeat'), trigger=trigger,
-                                     request_key=key, due_in=relative)
+                                     request_key=key)
                     action = 'added'
                 else:
                     ident = args['reminder_id']
@@ -133,7 +133,7 @@ class ReminderTurn:
                         if args['action'] == 'reschedule' and current and current['repeat']:
                             due = occurrence(due, current['repeat'], now)
                         item = store.snooze(ident, due, expected_revision=args['expected_revision'], request_key=key,
-                                            due_in=args.get('due_in_seconds'), once=args['action'] == 'snooze')
+                                            once=args['action'] == 'snooze')
                         action = 'snoozed'
                 receipt_revision = item['revision']
                 latest = store._get(item['id'])

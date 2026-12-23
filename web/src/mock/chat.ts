@@ -196,7 +196,7 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
       path: '/conversations/:id',
       handler: ({ params, body }) => {
         const hit = find(params.id);
-        if (!hit) return bad('unknown_conversation', 404);
+        if (!hit) return ok({ deleted: true });
         const { p, row } = hit;
         if (busyFor(p, row.character_id)) return bad('busy', 409);
         if (obj(body).expected_version !== row.revision) return bad('version_conflict', 409);

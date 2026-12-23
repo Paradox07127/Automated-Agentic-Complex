@@ -36,8 +36,6 @@
  "src/pages/diag/useDiagActions.ts: why",
  "src/pages/inbox/notes.ts: NoteKind",
  "src/pages/inbox/notes.ts: NoteSection",
- "src/pages/overview/briefDay.ts: BriefCount",
- "src/pages/overview/briefDay.ts: BriefItem",
  "src/pages/overview/briefDay.ts: BriefLine",
  "src/pages/overview/pending.ts: leftAt",
  "src/pages/settings/groups/KernelSteps.tsx: LIGHT",

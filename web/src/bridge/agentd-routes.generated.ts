@@ -2058,6 +2058,7 @@ export interface ConversationsTurnsResponse {
     started_at: number;
     ended_at: number | null;
     raw_reply: string | null;
+    failure?: { code: string; detail: string | null } | null;
     guide_actions?: Array<{
       kind: 'open_page' | 'start_tour' | 'open_codex' | 'ask_followup';
       label: string;

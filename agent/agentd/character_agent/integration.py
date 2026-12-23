@@ -27,7 +27,7 @@ from character_agent.presentation import PreparedReply
 from character_agent.runtime import PersonalAgentRuntime
 from character_agent.services.settings import COST, RETENTION, RuntimeSettings, session_part
 from character_agent.services.store import RunStore
-from personal import conversation_deletion
+from personal.history import is_conversation_id
 from character_agent import turn_context
 from character_agent.turn_context import STEER_NOTE, _egressed
 from character_agent.harness.registry import native_web
@@ -115,7 +115,6 @@ class CharacterAgentController:
         history, memory = server.history, server.memory
         self.store = RunStore(paths.runs_db(self.state_dir), retention=self.retention,
                               accepts_run=history.conversations.accepts_run if history else lambda _: True)
-        conversation_deletion.recover(memory.db, memory.lock, None, runs=self.store)
         self.tools = ToolGateway(self.store, computer_control=lambda: server.computer_control,
                                  egress=lambda: server.egress, report=server.broker.report,
                                  user_input=lambda: recent_input(server.user_now.snapshot()))
@@ -197,7 +196,7 @@ class CharacterAgentController:
         if conversation_id is _INFER_CONVERSATION:
             source = self.store.get(source_run_id) if source_run_id else None
             conversation_id = source['conversation_id'] if source else self.server.history.conversations.active if self.server.history else None
-            require_conversation = conversation_deletion.is_conversation_id(conversation_id)
+            require_conversation = is_conversation_id(conversation_id)
             if not valid():
                 raise ValueError('run_cancelled')
         own = None if scope_id or resume_run_id else self.workspace.create_output_scope()['scope_id']
@@ -216,7 +215,7 @@ class CharacterAgentController:
     def _job_tasks(self):
         with self.store.lock:
             tasks = dict(map(tuple, self.store.db.execute(
-                'SELECT run_id,task_id FROM character_runs WHERE task_id IS NOT NULL AND NOT run_is_retiring(run_id)')))
+                'SELECT run_id,task_id FROM character_runs WHERE task_id IS NOT NULL')))
         owned = {}
         for job in self.jobs.store.list(limit=None, private=True):
             for run_id in (job['run_id'], job['previous_run_id'], (job['payload'] or {}).get('resume_run_id')):
@@ -731,7 +730,7 @@ class CharacterAgentController:
             if run_id := event.get('run_id'):
                 owner = self.store.db.execute(
                     'SELECT conversation_id,generation,character_id FROM character_runs '
-                    'WHERE run_id=? AND NOT run_is_retiring(run_id)', (run_id,)).fetchone()
+                    'WHERE run_id=?', (run_id,)).fetchone()
                 if owner is None:
                     return
             if owner and 'item_id' not in event:

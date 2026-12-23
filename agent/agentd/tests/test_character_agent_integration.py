@@ -215,7 +215,7 @@ class IntegrationTests(IntegrationFixture):
     def test_a_job_running_at_the_crash_ends_interrupted_with_its_task_as_agentd_starts_again(self):
         job = self.controller.jobs.store.submit('未完成任务', {'user_request': '核查资料'})
         self.controller.jobs.store.claim()
-        self.controller.store.begin(job['run_id'], 'c' * 32, self.server.character, 0)
+        self.controller.store.begin(job['run_id'], 'conversation', self.server.character, 0)
         task = self.server.tasks.create('e' * 32, 'character', self.tmp.name, '核查', 'read_only')
         self.server.tasks.transition(task['task_id'], 'approved'); self.server.tasks.transition(task['task_id'], 'running')
         runs = self.controller.store
@@ -234,7 +234,7 @@ class IntegrationTests(IntegrationFixture):
     def test_context_change_redacts_a_run_that_read_observations_without_deliveries(self):
         self.controller.deliveries = None
         store = self.controller.store
-        store.begin('observed-run', 'c' * 32, self.server.character, 0)
+        store.begin('observed-run', 'conversation', self.server.character, 0)
         store.item({'run_id': 'observed-run', 'item_id': 'said', 'seq': 1, 'kind': 'assistant_text', 'status': 'completed',
                     'summary': 'the editor shows a failing build', 'text': 'the editor shows a failing build'})
         self.server.tasks.create('character-observed-run', 'character', str(self.root), 'PRIVATE OBSERVED TEXT', 'workspace_write')

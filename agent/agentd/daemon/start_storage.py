@@ -41,6 +41,7 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     memory.blacklist = lists
     if light or plugins.on("daily_brief"):
         server.episodes = Episodes(store_db, lock=store_lock, blacklist=lists)
+        server.episodes.reindex()
     if plugins.on("daily_brief"):
         server.worklog = WorkLog(store_db, lambda: server.character, lock=store_lock, blacklist=lists)
     if plugins.on("personal_agent"):

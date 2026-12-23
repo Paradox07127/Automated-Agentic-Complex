@@ -1,4 +1,4 @@
-from contextlib import closing, ExitStack, nullcontext
+from contextlib import closing, ExitStack
 import json
 import logging
 import math
@@ -16,12 +16,10 @@ from infra.store import USER_VERSION, DataLifecycle, checkpoint, compact, count_
 from infra.localtime import wall
 from motion.performer import TRIED_DIR
 from observation.blacklist import Blacklist
-from personal import conversation_deletion
 from personal.history import History
 from personal.worklog import WorkLog
 
 LOG = logging.getLogger(__name__)
-CLEARED = "0" * 32
 # what the replay keeps of a cleared line's end, for a stream still showing it: none of what it said
 LINE_END = ("seq", "line_id", "run_id", "conversation_id", "final", "generation", "cancelled", "lane")
 
@@ -261,18 +259,7 @@ class LifecycleMixin:
             if runs is None and self.state_dir is not None and paths.runs_db(self.state_dir).is_file():
                 from character_agent.services.store import RunStore
                 runs = dormant.enter_context(closing(RunStore(paths.runs_db(self.state_dir))))
-            with (runs.lock if runs is not None else nullcontext()):
-                # in History.clear's commit: a start finishes the deletion should this process end first
-                pending = conversation_deletion.PENDING + CLEARED
-                history.clear(pending=pending)
-                with history.lock:
-                    run_ids = set(json.loads(history.db.execute("SELECT value FROM conversation_settings WHERE key=?",
-                                                                (pending,)).fetchone()[0])["run_ids"])
-                if runs is not None:
-                    # its id makes the ledger flush this before the record goes
-                    runs.forget_runs(run_ids, conversation_id=CLEARED if run_ids else None)
-                with history.lock, history.db:
-                    history.db.execute("DELETE FROM conversation_settings WHERE key=?", (pending,))
+            run_ids = history.clear(runs)
         self.stack_view.forget_runs(run_ids, self.feed)
         if self.memory is not None:
             with self.memory.lock:
@@ -310,12 +297,7 @@ class LifecycleMixin:
                 self.resetting = True
             if self.trace is not None:
                 self.trace.paused = True  # a model run that ends late traces its usage after the rows are gone
-            with self._switch_lock:  # finish pending deletes before any reset step can discard their records
-                domain = self.history or self.memory
-                if domain is not None:
-                    runs = getattr(self.character_agent, 'store', None)
-                    runs_path = paths.runs_db(self.state_dir) if self.state_dir is not None else None
-                    conversation_deletion.recover(domain.db, domain.lock, runs_path, runs=runs)
+            with self._switch_lock:
                 self.switch = None
             with self._feedback_lock:
                 self._proactive_lines.clear()

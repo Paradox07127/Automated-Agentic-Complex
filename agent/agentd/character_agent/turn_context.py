@@ -250,7 +250,7 @@ def her_work(controller, server, now):
     task_ids = [task[4] for task in tasks]
     runs = rows(controller.store, "run_id,task_id,conversation_id,character_id", "character_runs",
                 f"(run_id IN ({','.join('?' * len(run_ids))}) OR task_id IN ({','.join('?' * len(task_ids))}))"
-                " AND NOT run_is_retiring(run_id) ORDER BY started_at", (*run_ids, *task_ids))
+                " ORDER BY started_at", (*run_ids, *task_ids))
     task_of = {run_id: task_id for run_id, task_id, *_ in runs if task_id}
     owner = {task_id: (conversation_id, character_id) for _, task_id, conversation_id, character_id in runs}
     items = [(title, state, at, conversation, None, {run_id}) for title, state, at, conversation, run_id, *_ in jobs]
