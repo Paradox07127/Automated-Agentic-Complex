@@ -1,4 +1,4 @@
-/* Chat line (.c-body .g-msg): a 42 px square head, r2 with a 1 px 55 % white rim (hers the head art whole, as the head strip shows it;
+/* Chat line (.c-body .g-msg): a 42 px square head, r2 with a 1 px 85 % white rim (hers the head art whole, as the head strip shows it;
    the user's the friend icon at 60 % on grey), 12 px to the bubble; the user's on the right. */
 .line {
   display: flex;
@@ -32,7 +32,7 @@
   border-radius: var(--ef-r-2);
   background: var(--ef-k-grey88);
   color: var(--ef-hud-ink);
-  box-shadow: 0 0 0 var(--ef-lw-hair) var(--ef-k-w55);
+  box-shadow: 0 0 0 var(--ef-lw-hair) var(--ef-k-w85);
 }
 
 /* The kit draws the user's friend icon instead. */

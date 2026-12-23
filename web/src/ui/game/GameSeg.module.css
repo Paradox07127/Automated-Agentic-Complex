@@ -19,9 +19,9 @@
   gap: var(--ef-sp-4);
 }
 
-/* On a page's top bar (the memory page's 自动记录): the track 28 % black, the white block as usual. */
+/* On a page's dark top bar (the memory page's 自动记录): the track 28 % black, the white block as usual. */
 .seg[data-tone='bar'] {
-  --gs-track: var(--ef-k-b28);
+  --gs-track: var(--plate-seg-track, var(--ef-k-b28));
 }
 
 .cap {

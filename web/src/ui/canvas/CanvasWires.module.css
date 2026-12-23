@@ -8,7 +8,7 @@
   pointer-events: none;
 }
 
-/* off: grey dashes; lit: solid yellow, or its tone; missing: red dashes that march toward the gap while its node or the wire
+/* off: grey dashes; lit: solid accent, or its tone; missing: red dashes that march toward the gap while its node or the wire
    is selected; hard: long orange dashes. */
 .wire {
   fill: none;
@@ -18,7 +18,7 @@
 }
 
 .wire[data-state='lit'] {
-  stroke: var(--ef-accent);
+  stroke: var(--ef-accent-text);
   stroke-dasharray: none;
 }
 

@@ -36,7 +36,9 @@
   --pill-fg: var(--ef-kit-pill-ink);
 }
 
-:global([data-theme='light']) .pill[data-hue='grey']:not(:global([data-theme='dark']) .pill) {
+/* The second selector: a light area inside the dark app, but not a dark panel inside that area. */
+:global([data-theme='light']) .pill[data-hue='grey']:not(:global([data-theme='dark']) .pill),
+:global([data-theme='dark'] [data-theme='light']) .pill[data-hue='grey']:not(:global([data-theme='light'] [data-theme='dark']) .pill) {
   --pill-bg: var(--ef-tag-grey);
   --pill-fg: var(--ef-text-1);
 }

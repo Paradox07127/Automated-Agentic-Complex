@@ -55,6 +55,7 @@
 }
 
 .rec {
+  composes: paper from '../../ui/game/SegPaper.module.css';
   display: inline-flex;
 }
 

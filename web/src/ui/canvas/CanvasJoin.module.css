@@ -17,7 +17,7 @@
 }
 
 .join[data-lit]::before {
-  border-color: var(--ef-accent);
+  border-color: var(--ef-accent-text);
   background: var(--ef-cv-join-lit);
 }
 

@@ -103,7 +103,7 @@
 }
 
 .mark[data-mark='lit'] {
-  border-top: 2px solid var(--ef-accent);
+  border-top: 2px solid var(--ef-accent-text);
 }
 
 .mark[data-mark='lit'][data-tone] {
