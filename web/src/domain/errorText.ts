@@ -18,10 +18,8 @@ const PREFIX_ROWS: readonly FailureEntry[] = (errors as FailureTable).errors.fil
 export const failureEntry = (code: string | null | undefined): FailureEntry | null =>
   code ? (FAILURES.get(code) ?? PREFIX_ROWS.find((e) => code.startsWith(e.code)) ?? null) : null;
 
-const CJK = /[一-鿿]/;
-
 /** What the user reads for a failure: the table's reason and next step; for a code it lacks, neutral words naming `component`
- *  (or the layer's own Chinese detail, for a layer that still sends one). `code` is set only for a code the table lacks, for raw details; `logs`
+ *  (or `failed`'s detail, the shell's finished sentence). `code` is set only for a code the table lacks, for raw details; `logs`
  *  when the next step points to the log. */
 export function failureWords(f: Failure, component?: FailureComponent): { reason: string; next: string; severity: FailureSeverity; code: string | null; logs: boolean } {
   const entry = failureEntry(f.code);
@@ -34,8 +32,7 @@ export function failureWords(f: Failure, component?: FailureComponent): { reason
       logs: entry.user_next.includes(i18next.t('common:nav.logs', { lng: 'zh-Hans' })),
     };
   }
-  // A layer that still sends a Chinese sentence in place of a code.
-  if (f.detail && CJK.test(f.detail)) return { reason: f.detail, next: '', severity: 'error', code: null, logs: false };
+  if (f.code === 'failed' && f.detail) return { reason: f.detail, next: '', severity: 'error', code: null, logs: false };
   const reason = i18next.t(`domain:errorText.unfinished.${component ?? 'any'}`);
   return { reason, next: i18next.t('domain:errorText.checkLogDetails'), severity: 'error', code: f.code || null, logs: true };
 }
@@ -106,7 +103,7 @@ export function serverFaultText(f: { status: number; code?: string | null; body?
 }
 
 /**
- * A failed read or write as one sentence: the code's sentence, the detail when it is Chinese or the shell's words for the user (`failed`), else a sentence by status.
+ * A failed read or write as one sentence: the code's sentence, the shell's words for the user (`failed`), else a sentence by status.
  * `code` is set only when the sentence is generic, so the page can keep it in a tooltip or a copy action.
  */
 export function failureText(f: { status: number; code?: string | null; detail?: string | null; body?: unknown }): { text: string; code: string | null } {
@@ -114,7 +111,7 @@ export function failureText(f: { status: number; code?: string | null; detail?: 
   if (fault) return { text: fault, code: null };
   const known = codeText(f.code);
   if (known) return { text: known, code: null };
-  if (f.detail && (f.code === 'failed' || CJK.test(f.detail))) return { text: f.detail, code: null };
+  if (f.code === 'failed' && f.detail) return { text: f.detail, code: null };
   return { text: statusText(f.status), code: f.code ?? null };
 }
 

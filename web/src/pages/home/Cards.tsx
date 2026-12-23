@@ -1,9 +1,10 @@
 import { memo, useEffect, useState } from 'react';
-import { getBridge } from '../../bridge';
+import { appNow } from '../../bridge/clock';
 import { fpsReadout } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { weekdayLabel } from '../../domain/schedules';
 import i18next from '../../i18n';
+import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { Icon, type IconName } from '../../ui';
 import { CharMeta, WatchDeco } from '../../ui/game';
@@ -25,7 +26,7 @@ interface BarAction {
 export function BottomBar({ left, right }: { left: BarAction; right: BarAction | undefined }) {
   const slot = (k: KeyShape, a: BarAction, end: boolean) => (
     <button type="button" className={styles.slot} style={at(k.box)} aria-description={a.dormant} title={a.dormant} data-dormant={a.dormant ? '' : undefined} onClick={a.onClick}>
-      <Slab pts={k.pts} w={k.box.width} h={k.box.height} depth={8} tone="yellow" band={0.64} skin={end ? 'slotR' : 'slotL'}>
+      <Slab pts={k.pts} w={k.box.width} h={k.box.height} depth={8} tone="yellow" skin={end ? 'slotR' : 'slotL'}>
         <span className={styles.actIn} style={{ left: k.mid[0], top: k.mid[1] }} data-end={end || undefined}>
           {!end && <Icon name={a.dormant ? 'lock' : a.icon} size={16} />}
           <span className={styles.actName}>{a.title}</span>
@@ -45,10 +46,8 @@ export function BottomBar({ left, right }: { left: BarAction; right: BarAction |
 }
 
 export function LiveCharMeta({ outfit }: { outfit: string | null }) {
-  const canAvatar = getBridge().capabilities.avatar;
   const dev = useDevMode();
-  const fps = useRenderStats(canAvatar && dev).at(-1)?.fps;
-  if (!canAvatar) return null;
+  const fps = useRenderStats(dev).at(-1)?.fps;
   return <CharMeta outfit={outfit} fps={dev ? fpsReadout(fps) : undefined} />;
 }
 
@@ -58,18 +57,19 @@ const dateText = (t: number) => {
 };
 
 /** The time to the second and the date. A hidden page does not tick. */
-function Clock({ base, still }: { base: number; still: boolean }) {
-  const [live, setLive] = useState(base);
+function Clock() {
+  const { still } = useDemo();
+  const [now, setNow] = useState(appNow);
   useEffect(() => {
     if (still) return;
-    // The app clock less Date.now().
-    const skew = base - Date.now();
+    // 0 under the shell; the fake bridge's clock goes on from its pinned time.
+    const skew = appNow() - Date.now();
     let next: ReturnType<typeof setTimeout> | undefined;
     const tick = () => {
       clearTimeout(next);
       if (document.hidden) return;
       const now = Date.now() + skew;
-      setLive(now);
+      setNow(now);
       next = setTimeout(tick, 1000 - (now % 1000));
     };
     tick();
@@ -78,8 +78,7 @@ function Clock({ base, still }: { base: number; still: boolean }) {
       clearTimeout(next);
       document.removeEventListener('visibilitychange', tick);
     };
-  }, [base, still]);
-  const now = still ? base : live;
+  }, [still]);
   return (
     <>
       <time className={`${styles.time} num`} dateTime={new Date(now).toISOString()}>
@@ -91,7 +90,7 @@ function Clock({ base, still }: { base: number; still: boolean }) {
 }
 
 /** The time to the second and the date on a pill forward of the face, as the game's wallet bar. */
-export const Counters = memo(function Counters({ box, now: base, still }: { box: Box; now: number; still: boolean }) {
+export const Counters = memo(function Counters({ box }: { box: Box }) {
   const r = box.height / 2;
   const end = (cx: number, from: number): Pt[] =>
     Array.from({ length: 9 }, (_, i) => {
@@ -104,7 +103,7 @@ export const Counters = memo(function Counters({ box, now: base, still }: { box:
       <Slab pts={pill} w={box.width} h={box.height} depth={5} tone="dark" skin="wallet">
         <span className={styles.countersIn}>
           <span className={styles.focus} aria-hidden="true" />
-          <Clock base={base} still={still} />
+          <Clock />
         </span>
       </Slab>
     </div>

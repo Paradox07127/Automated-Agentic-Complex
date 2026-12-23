@@ -1,4 +1,4 @@
-// `agentd.*`: requests to agentd on the page's behalf and the `/feed` connection's state.
+// `agentd.request`: requests to agentd on the page's behalf.
 import { utimesSync } from 'node:fs';
 import { checkRequest, type HandleRequired, rejected, RouteTable, swapHandles } from '../../common/routes.ts';
 import { parseJson } from '../../common/json.ts';
@@ -77,6 +77,5 @@ export function agentdOps(ctx: OpsContext): PageOps {
       if (message) ctx.turnMarks?.acceptedBody(status, asObject(json), submittedAt);
       return { status, body: json, ...(!ok && { error: agentdError(status, json) }) };
     },
-    'agentd.connection': () => ctx.store?.connection ?? 'offline',
   };
 }

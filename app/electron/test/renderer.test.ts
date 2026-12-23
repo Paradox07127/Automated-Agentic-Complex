@@ -19,7 +19,7 @@ import { loadConfig } from '../src/main/config.ts';
 import { avatarOps } from '../src/main/ops/avatar.ts';
 import type { OpsContext } from '../src/main/ops/index.ts';
 import { HostLink, type LinkEvent } from '../src/main/renderer/link.ts';
-import { type Loading, rendererArguments, type RendererLink, RendererSupervisor } from '../src/main/renderer/supervisor.ts';
+import { rendererArguments, type RendererLink, RendererSupervisor } from '../src/main/renderer/supervisor.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
 
@@ -108,15 +108,15 @@ renameSync(path + '.t', path);
 setTimeout(() => process.exit(78), 1500);`);
   try {
     const { link, failures } = fakeLink(s.dir);
-    const loading: unknown[] = [];
+    const told: unknown[] = [];
     const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), platform: 'mac', character: () => 'aster', link,
-      captureDir: s.dir, prefix: s.prefix, onLoading: (l) => loading.push(l) });
+      captureDir: s.dir, prefix: s.prefix, onFailed: (why) => told.push(why) });
     r.start();
     const failure = { code: 'expression_mapping_unadaptable', detail: 'player core: Unadaptable original expression mapping' };
     const reason = '角色包的表情设置与当前版本的 app 不兼容';
-    assert.ok(await until(5, () => failures.length === 1), JSON.stringify(loading));
+    assert.ok(await until(5, () => failures.length === 1), JSON.stringify(told));
     assert.equal(r.state.kind, 'running', 'before it exits');
-    assert.deepEqual(loading.at(-1), { kind: 'failed', message: reason, ...failure });
+    assert.deepEqual(told, [reason]);
     assert.deepEqual(failures, [['aster', failure]]);
     assert.ok(await until(5, () => r.state.kind === 'failed'));
     assert.deepEqual(r.state, { kind: 'failed', reason, ...failure });
@@ -260,14 +260,13 @@ test('any renderer or agentd exit nobody asked for waits to restart or fails nam
       ['no executable', { avatarExecutable: null }, null],
     ];
     for (const [at, over, link] of starts) {
-      const loading: Loading[] = [], seen: ChildState[] = [];
+      const told: unknown[] = [], seen: ChildState[] = [];
       const r = new RendererSupervisor({ config: { ...s.config, ...over }, settings: () => ({}), state: () => ({}), platform: 'mac', character: () => 'aster',
-        link, captureDir: s.dir, prefix: s.prefix, onLoading: (l) => loading.push(l), onStatus: (x) => seen.push(x) });
+        link, captureDir: s.dir, prefix: s.prefix, onFailed: (why) => told.push(why), onStatus: (x) => seen.push(x) });
       r.start();
       holds(r.state, `renderer start, ${at}`);
       const failed = r.state as Extract<ChildState, { kind: 'failed' }>;
-      assert.deepEqual([seen, loading], [[failed], [{ kind: 'failed', message: failed.reason, ...(failed.code !== undefined && { code: failed.code }),
-        ...(failed.detail !== undefined && { detail: failed.detail }) }]], `renderer start, ${at}`);
+      assert.deepEqual([seen, told], [[failed], [failed.reason]], `renderer start, ${at}`);
     }
     for (const [at, over] of [['no agentd component', { missingComponents: { agentd: 'requirementUnmet' } }],
       ['no runtime.python', { missingComponents: { 'runtime.python': 'componentMissing' } }]] as [string, Partial<Config>][]) {

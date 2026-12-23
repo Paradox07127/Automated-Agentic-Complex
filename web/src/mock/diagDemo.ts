@@ -1,7 +1,5 @@
-// Diag demo data beyond agentd's current endpoints: the `sparse` day and the `full` demo's process history.
-import type { LineSeries } from '../charts';
+// Diag demo data beyond agentd's current endpoints: the `sparse` day.
 import type { WireUsage } from '../domain';
-import { at, MINUTE } from './fixtures/clock';
 
 export const use = (calls: number, input: number, cache: number, out: number, cost = 0, unpriced = 0): WireUsage => ({
   calls,
@@ -42,15 +40,3 @@ type TurnRes = 'completed' | 'failed' | 'blocked';
 
 export const SPARSE_BY_CALL: Record<string, WireUsage> = { desktop_task: use(6, 18_000, 50_000, 5000, 0.04), observation_summary: use(5, 4000, 12_000, 1000, 0.01), proactive_decide: use(3, 3000, 3000, 600, 0.01) };
 export const SPARSE_BY_CHANNEL: Record<string, WireUsage> = { anthropic_api: use(11, 21_000, 64_000, 6000, 0.05), deepseek_api: use(3, 4000, 1000, 600, 0.01) };
-
-const PROC = ['Companion', '后台服务', '角色'];
-const t = (i: number) => at(14, 2) + i * MINUTE;
-const cpuAt = (k: number, i: number) => +(k === 0 ? 3 + Math.sin(i / 3) * 0.8 + (i === 24 ? 3 : 0) : k === 1 ? 2 + (i % 9 === 4 ? 6 : 0) + Math.cos(i / 4) * 0.5 : 11 + Math.sin(i / 5) + (i >= 19 && i <= 21 ? 7 : 0)).toFixed(1);
-const memAt = (k: number, i: number) => Math.round(k === 0 ? 176 + i * 0.2 : k === 1 ? 238 + (i > 20 ? 8 : 0) : 404 + Math.sin(i / 6) * 6 + i * 0.3);
-const series = (f: (k: number, i: number) => number): LineSeries[] => PROC.map((id, k) => ({ id, label: id, pts: Array.from({ length: 31 }, (_, i) => [t(i), f(k, i)] as [number, number]) }));
-
-export const DIAG_FULL: {
-  procHistory: { cpu: LineSeries[]; mem: LineSeries[] };
-} = {
-  procHistory: { cpu: series(cpuAt), mem: series(memAt) },
-};

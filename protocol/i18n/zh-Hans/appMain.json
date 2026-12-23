@@ -71,6 +71,7 @@
     "cancelVoice": "放弃",
     "undoVoice": "撤销听写",
     "escapeAgain": "再按 Esc 结束",
+    "escapeAgainStop": "再按 Esc 停下",
     "editDraft": "核对后发送",
     "stale_draft": "目标已变，请撤销重试",
     "notSharing": "协作已结束",
@@ -243,6 +244,7 @@
     "exportFailed": "角色包导出失败：{{error}}",
     "exportPack": "导出角色包",
     "motionFiles": "选择 BVH、glTF/GLB、VRMA 或 FBX 动作文件。MMD 舞蹈请在「舞蹈」页导入",
+    "outfitFolder": "选择原来的模组文件夹",
     "importOutfit": "导入外观模组",
     "importOutfitMessage": "选择包含 mod.ini 的外观目录（仅导入至本机）",
     "expressionsFailed": "读取表情失败：{{error}}",
@@ -336,7 +338,8 @@
   "renderer": {
     "noExecutableWindows": "角色画面的组件缺失，请重新安装应用",
     "noBundleExecutable": "角色画面的组件缺失，请重新安装应用",
-    "runDirFailed": "无法创建角色启动目录"
+    "runDirFailed": "无法创建角色启动目录",
+    "failed": "角色加载失败"
   },
   "role": {
     "checkUnfinished": "角色包启动校验未完成",
@@ -429,7 +432,7 @@
     "cost": "仅在需要查看时，才会将上述范围的画面发送至所选实时模型，画面与请求按 API 用量单独计费。可在「功能 › 实时桌面协作 › 协作范围」更改范围，并随时通过快捷轮盘或协作栏结束协作。",
     "start": "开始协作",
     "disabled": "请先在「功能」页开启实时桌面协作。",
-    "paused": "屏幕读取已暂停。请先显示角色，并关闭会议模式或恢复读取后再试。",
+    "paused": "屏幕读取已暂停。请先显示角色并结束免打扰，再试一次。",
     "grants": "无法确认能否读取屏幕，因此无法核对隐私区域，协作未开始。请稍后重试；macOS 上还请在系统设置中允许录屏和辅助功能。",
     "key": "请在设置的实时桌面协作中检查独立的 API 密钥。",
     "connection": "无法连接桌面协作，请检查网络和协作设置。",

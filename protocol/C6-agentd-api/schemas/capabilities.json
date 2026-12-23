@@ -97,7 +97,12 @@
             "state": {
               "type": "string"
             },
-            "reason": {}
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           },
           "required": [
             "state",
@@ -130,7 +135,12 @@
             "state": {
               "type": "string"
             },
-            "reason": {}
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           },
           "required": [
             "state",

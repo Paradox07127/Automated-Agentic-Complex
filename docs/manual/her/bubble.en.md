@@ -24,7 +24,7 @@ Move the mouse over a bubble to show its buttons:
 
 Sometimes her thought comes with a suggestion below it. Clicking it is the same as sending her that line.
 
-When an answer fails, the bubble shows **Error**, the reason and a button for the next step. For a line you sent from Quick Input, click **Retry** to send it again. Click **View Details** to read the full explanation on the Chat page.
+When an answer fails, the bubble shows **Error**, the reason and a button for the next step. For a line you sent from Quick Input, **Retry** shows when sending it again can work. When it cannot, the button takes you to the fix, such as **Check API Key**. Click **View Details** to read the full explanation on the Chat page.
 
 ## Notices and cards
 
@@ -35,7 +35,6 @@ When an answer fails, the bubble shows **Error**, the reason and a button for th
 | Error | Click **View Details** to see which task it was and why |
 | Cost | Appears when you get close to the daily limit. Click **Adjust Limit** |
 | Voice | Appears when there is no microphone permission or a voice model is missing. Use the button on it |
-| The Operator didn't load | Click **Restart** |
 | Awaiting Approval | Read what she wants to do, then click **Approve** or **Deny** |
 
 An approval card shows the action, where it runs and the time left. It does not close by itself like a bubble, but when the time runs out before you answer, the request expires. Click **Collapse** to put it into the icons; click the **Awaiting Approval** icon to open it again.
@@ -75,7 +74,7 @@ At the top is her mood. Below it come the things waiting for you, then the thing
 
 | Icon | Meaning | Click it to |
 | --- | --- | --- |
-| Moon | Do Not Disturb, in a meeting, or Observing Paused | End it |
+| Moon | Do Not Disturb is on | End it |
 | Crossed-out speaker | Muted | Turn the sound on |
 | Microphone | Recording what you say | |
 | Spinner | Thinking or working | Open the Tasks page |

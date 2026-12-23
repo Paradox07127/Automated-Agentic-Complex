@@ -10,13 +10,14 @@ import {
   type Conversation,
   type WireConversation,
 } from '../../domain';
+import { switchCharacter } from '../../features/character/switchCharacter';
 import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
 import { getPlugins } from '../../shell/plugins';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { toast } from '../../shell/toast';
 import { dropDraft, type SendOptions } from './Composer';
-import { bringOut, createDeliver, postActivate } from './deliver';
+import { createDeliver, postActivate } from './deliver';
 import { kernelReasonOf, reasonOf } from './reasons';
 import type { ChatRuntime } from './useChatData';
 import type { LiveReply } from './useChatFeed';
@@ -166,7 +167,8 @@ export function createChatActions(d: ChatDeps) {
     swap: (id: string, name: string) =>
       attempt(i18next.t('chat:actions.swapFailed'), async () => {
         toast(i18next.t('chat:actions.swapping', { name }));
-        await bringOut(id);
+        const refused = await switchCharacter(id);
+        if (refused) throw { said: refused.reason };
         d.reload.present();
         d.reload.list();
         toast(i18next.t('chat:actions.swapped', { name }));

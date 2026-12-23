@@ -55,8 +55,10 @@ def _remove(path):
 
 
 class Store:
-    def __init__(self, root, opener=None, free_space=None):
+    def __init__(self, root, opener=None, free_space=None, on_end=lambda id, changed, running: None):
+        """on_end: an install or a removal of id ended; changed: installed.json is another one, running: other installs go on."""
         self.root = Path(root)
+        self._on_end = on_end
         self._opener = opener
         self._free_space = free_space
         self._lock = threading.Lock()
@@ -175,7 +177,13 @@ class Store:
             except OSError:
                 _remove(self.root / id)
         _remove(left)
+        self._ended(id, True)
         return True
+
+    def _ended(self, id, changed):
+        with self._lock:
+            running = any(job.state not in ("done", "failed") and not job.cancelled for job in self._jobs.values())
+        self._on_end(id, changed, running)
 
     def _set(self, job, state, fraction=None, reason=None):
         with self._lock:
@@ -195,14 +203,12 @@ class Store:
         finally:
             _remove(staging)
         with self._lock:
-            if job.cancelled:
-                if self._jobs.get(job.id) is job:
-                    del self._jobs[job.id]
-                return
-        if reason is None:
-            self._set(job, "done", fraction=1.0)
-        else:
-            self._set(job, "failed", reason=reason)
+            cancelled = job.cancelled
+            if cancelled and self._jobs.get(job.id) is job:
+                del self._jobs[job.id]
+        if not cancelled:
+            self._set(job, "done" if reason is None else "failed", fraction=1.0 if reason is None else None, reason=reason)
+        self._ended(job.id, reason is None and not cancelled)
 
     def _download(self, job, entry, staging):
         """None, or why it failed."""

@@ -364,9 +364,9 @@ export class ControlHost {
       this.dropObservations();
       this.publish('disabled', i18n.t('appCommon:computerControl.messages.disabled'));
     }
-    const grants = await this.ports.helper.request('permissions.status');
+    const grants = await this.ports.helper.request('permissions.status', { kinds: ['accessibility', 'screenRecording'] });
     // notApplicable: the platform has no such permission (Windows).
-    const given = (kind: 'accessibility' | 'screenRecording') => grants.ok && ['granted', 'notApplicable'].includes(grants.result[kind]);
+    const given = (kind: 'accessibility' | 'screenRecording') => grants.ok && ['granted', 'notApplicable'].includes(grants.result[kind] ?? '');
     const status: Record<string, unknown> = {
       enabled: on.act, reading: on.read, ax_trusted: given('accessibility'), screen_capture: given('screenRecording'), stopped: this.stopped.has(session),
       input_monitor_ready: this.inputMonitorAvailable, driver: DRIVER, actions: [...ACTIONS],

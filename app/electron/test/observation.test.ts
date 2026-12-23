@@ -1,40 +1,27 @@
-// Her pause of the screen intake as the shell holds it (src/main/ops/observation.ts), over a fake agentd.
+// 免打扰 as the shell holds it (src/main/ops/observation.ts), over a fake agentd.
 import assert from 'node:assert/strict';
-import { mock, test } from 'node:test';
+import { test } from 'node:test';
 import { ObservationControl } from '../src/main/ops/observation.ts';
 import { asObject } from '../../../protocol/ui-bridge/values.mts';
 
-mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.UTC(2026, 10, 20) });
-const AHEAD = '2026-11-20T00:10:00.000Z', LATER = '2026-11-20T01:00:00.000Z';
+const LATER = '2026-11-20T01:00:00.000Z';
 
-function control(answer: (method: string) => Promise<{ status: number; body: unknown }>) {
-  let paused = 0;
-  const o = new ObservationControl({ request: async (method) => {
-    const r = await answer(method);
-    return { status: r.status, body: asObject(r.body) };
-  }, paused: () => { paused += 1; }, changed: () => {} });
-  const event = (observation: object) => o.receive({ event: 'observation', id: '1', data: JSON.stringify({ quiet_until: null, off: false, ...observation }) });
-  return { o, event, paused: () => paused };
-}
-
-test('a pause agentd refuses fails, and a resume fails while agentd still holds the pause', async () => {
-  await assert.rejects(control(async () => ({ status: 409, body: {} })).o.pause(60), { code: 'failed' });
-  const { o } = control(async () => ({ status: 200, body: { paused_until: AHEAD } }));
-  assert.equal(await o.pause(60), Date.parse(AHEAD));
-  assert.equal(o.pausedUntil(), Date.parse(AHEAD));
-  await assert.rejects(o.resume(), { code: 'unconfirmed' });
-  mock.timers.tick(600_000);
-  assert.equal(o.pausedUntil(), null);
-});
-
-test('a pause or a meeting agentd tells of stops the intake at once, and an older /state answer does not take it back', async () => {
+test('免打扰 agentd tells of stops the intake at once, and an older /state answer does not take it back', async () => {
   let answer!: (r: { status: number; body: unknown }) => void;
-  const { o, event, paused } = control(() => new Promise((resolve) => { answer = resolve; }));
+  let paused = 0;
+  const o = new ObservationControl({
+    request: () => new Promise((resolve) => { answer = (r) => resolve({ status: r.status, body: asObject(r.body) }); }),
+    paused: () => { paused += 1; },
+    changed: () => {},
+  });
+  const event = (observation: object) => o.receive({ event: 'observation', id: '1', data: JSON.stringify({ off: false, ...observation }) });
   const read = o.load();
-  event({ paused_until: LATER, meeting: false });
-  answer({ status: 200, body: { observation: { paused_until: null, meeting: false } } });
+  event({ quiet: true, quiet_until: LATER });
+  answer({ status: 200, body: { observation: { quiet: false, quiet_until: null, off: false } } });
   await read;
-  assert.deepEqual([o.pausedUntil(), paused()], [Date.parse(LATER), 1]);
-  event({ paused_until: null, meeting: true });
-  assert.deepEqual([o.meeting(), paused()], [true, 2]);
+  assert.deepEqual([o.state, paused], [{ quiet: true, quietUntil: Date.parse(LATER) }, 1]);
+  event({ quiet: true, quiet_until: null });
+  assert.deepEqual([o.state, paused], [{ quiet: true, quietUntil: null }, 2]);
+  event({ quiet: false, quiet_until: null });
+  assert.deepEqual([o.state, paused], [{ quiet: false, quietUntil: null }, 2]);
 });

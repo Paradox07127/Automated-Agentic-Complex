@@ -1,5 +1,5 @@
-// The page's display language and its text (protocol/i18n). It starts in the URL's `lang` (screenshots, tests), else the shell's
-// (bridge `language`), else zh-Hans; the shell's later changes arrive as `<html lang>`, which the preload sets.
+// The page's display language and its text (protocol/i18n). It starts in the URL's `lang` (screenshots, tests), else the shell's,
+// else zh-Hans, and follows the shell's later changes (bridge `onLanguage`).
 // Only the display language's tables load: this module waits for them, and a change of language loads the new tables before
 // it switches.
 import i18next, { type BackendModule, type ResourceKey } from 'i18next';
@@ -42,20 +42,24 @@ function urlLanguage(): UiLanguage | undefined {
   return isUiLanguage(param) ? param : undefined;
 }
 
-function startLanguage(): UiLanguage {
-  // Tests of data modules run in Node, without a page.
-  if (typeof location === 'undefined') return 'zh-Hans';
-  const shell = window.agenticComplex?.language;
-  return urlLanguage() ?? (isUiLanguage(shell) ? shell : 'zh-Hans');
+/** The language asked for last: a switch commits only once its tables loaded and nothing newer was asked for. */
+let wanted: UiLanguage = 'zh-Hans';
+/** Switches to `wanted`; nothing until the first tables are in. */
+let follow = () => {};
+// Tests of data modules run in Node, without a page.
+if (typeof window !== 'undefined') {
+  window.agenticComplex?.onLanguage((lng) => {
+    if (lng === wanted) return;
+    wanted = lng;
+    follow();
+  });
+  wanted = urlLanguage() ?? wanted;
 }
+const start = wanted;
 
 /** i18next's event when the current character's pronoun changes; useTranslation re-renders on it as on a language change. */
 const PRONOUN_CHANGED = 'pronounChanged';
 
-const start = startLanguage();
-// The page's own `<html lang>`, or the shell's if the preload already set it; a change while the first tables load is the shell's.
-// A change to zh-Hans that the preload applied before this line looks like the page's own and is not seen.
-const bootLang = typeof document === 'undefined' ? '' : document.documentElement.lang;
 const first = await tables(start);
 await i18next.use(backend).use(initReactI18next).init({
   resources: { 'zh-Hans': { common: zhCommon }, [start]: first },
@@ -99,33 +103,22 @@ export function setCharacterGender(next: CharacterEntry['gender'] | null): void 
 export const pronounOf = (g: CharacterEntry['gender']): string => i18next.t(`appCommon:pronoun.${g ?? 'unknown'}`);
 
 if (typeof document !== 'undefined') {
-  const root = document.documentElement;
-  // main.html and stack.html say zh-CN, so another `<html lang>` at boot is a change the preload applied after the bridge's `start`.
-  const late = urlLanguage() ? undefined : UI_LANGUAGES.find((l) => l !== start && HTML_LANG[l] === root.lang
-    && (root.lang !== bootLang || l !== 'zh-Hans'));
-  if (!late) root.lang = HTML_LANG[language()];
-  // The language asked for last: a switch commits only once its tables loaded and nothing newer was asked for.
-  let wanted = language();
-  i18next.on('languageChanged', (lng) => {
-    if (!isUiLanguage(lng)) return;
-    wanted = lng;
-    root.lang = HTML_LANG[lng];
-  });
-  const follow = () => {
-    const lng = UI_LANGUAGES.find((l) => HTML_LANG[l] === root.lang);
-    if (!lng || lng === wanted) return;
-    wanted = lng;
-    void tables(lng).then(
-      () => {
-        if (wanted === lng) void i18next.changeLanguage(lng);
-      },
-      () => {
-        if (wanted === lng) wanted = language();
-      },
-    );
-  };
-  new MutationObserver(follow).observe(root, { attributes: true, attributeFilter: ['lang'] });
-  if (late) follow();
+  const apply = () => { document.documentElement.lang = HTML_LANG[language()]; };
+  apply();
+  i18next.on('languageChanged', apply);
 }
+
+follow = () => {
+  const lng = wanted;
+  void tables(lng).then(
+    () => {
+      if (wanted === lng) void i18next.changeLanguage(lng);
+    },
+    () => {
+      if (wanted === lng) wanted = language();
+    },
+  );
+};
+if (wanted !== start) follow();
 
 export default i18next;

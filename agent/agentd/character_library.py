@@ -7,7 +7,6 @@
   user/<id>/imports/<kind>/                       import records and kept sources of kind outfit, motion or model
 """
 from contextlib import contextmanager, suppress
-import datetime
 import errno
 import filecmp
 from importlib.resources.abc import Traversable
@@ -85,6 +84,7 @@ def need(value, reason):
 def package_failure(error):
     """(errors.json code, one-line detail or None) of a failed package check; invalid_package where it has no code."""
     if isinstance(error, CatalogSyncUnconfirmed): return "catalog_sync_unconfirmed", error.character
+    if isinstance(error, OSError) and error.errno == errno.ENOSPC: return "disk_full", None
     message = " ".join(plain_text(str(error)).split())
     code, _, rest = message.partition(":")
     if code in ERRORS: detail = rest.strip() or None
@@ -100,6 +100,11 @@ def own_model(document):
     """Whether the character.json document is of a character made from the user's own model."""
     origin = document.get("origin")
     return isinstance(origin, dict) and origin.get("kind") == "model"
+
+
+def need_space(folder, size):
+    free = shutil.disk_usage(folder).free
+    need(size <= free, "disk_full: needs %d MB, %d MB free" % (size / 1024**2 + 1, free / 1024**2))
 
 
 def json_bytes(value):
@@ -467,19 +472,14 @@ class Library:
         # On Windows the \\?\ form: an overlay's deepest files pass MAX_PATH.
         self.root = Path(long_path(Path(root).resolve()))
         self.catalog_name = catalog_name
-        # Whether this object holds the library lock: an install publishes overlays while it does.
-        self._held = False
 
     @contextmanager
     def _locked(self, blocking=True):
-        if self._held: yield; return
         self.root.mkdir(parents=True, exist_ok=True)
         with os.fdopen(open_private_file(self.root / ".lock", os.O_RDWR | os.O_CREAT), "r+b") as lock:
             need(stat.S_ISREG(os.fstat(lock.fileno()).st_mode), "invalid_library_lock")
             lock_file(lock, blocking=blocking)
-            self._held = True
-            try: yield
-            finally: self._held = False
+            yield
 
     def snapshot(self):
         path = self.root / self.catalog_name
@@ -544,9 +544,6 @@ class Library:
         if not _plain_entry(self.root / self.catalog_name, stat.S_ISREG):
             return "skipped"
         current = self.snapshot()
-        if current["unread"]:
-            report("library prune skipped: the catalog holds a row it cannot read")
-            return "skipped"
         installed = {entry["id"]: entry for entry in current["characters"]}
         named = {entry["package"].casefold() for entry in installed.values()}
         named |= {str(PurePosixPath(package).with_suffix(".unpacked")) for package in named}
@@ -565,26 +562,50 @@ class Library:
             except OSError as error:
                 if getattr(error, "winerror", None) not in IN_USE: report(f"library prune left {plain_path(path)}: {plain_text(str(error))}")
 
+        waiting = []
+        for cid, entry in installed.items():
+            if all(_plain_entry(path, stat.S_ISDIR) for path in (self.root / "user", self.root / "user" / cid)):
+                waiting += self._settle_overlay(self.root / "user" / cid, entry, remove)
+        if current["unread"]:
+            report("library prune skipped: the catalog holds a row it cannot read")
+            return "skipped"
         for top, kept, keep_imports in (("packages", named, False), ("user", overlays, True)):
             if not _plain_entry(self.root / top, stat.S_ISDIR): continue
             for role in (self.root / top).iterdir():
                 if not _plain_entry(role, stat.S_ISDIR): remove(role); continue
-                waiting, entry = (), installed.get(role.name)
+                entry = installed.get(role.name)
                 if keep_imports and (_plain_entry(role / "imports", stat.S_ISDIR) or not os.path.lexists(role / "imports")):
-                    if entry is not None: waiting = self._settle_model(role, entry["package"], remove)
+                    self._revive(role.name, report)
+                    if entry is not None: waiting += self._settle_model(role, entry["package"], remove)
                     elif (role / "imports" / "model").exists():
                         remove(role / "imports" / "model")
                         with suppress(OSError): (role / "imports").rmdir()
-                if keep_imports and entry is not None: self._put_overlay_back(entry)
-                # A publish_overlay stopped between its two renames left the overlay in .import-*.tmp/overlay.
-                for aside in role.glob(".import-*.tmp/overlay") if keep_imports and entry is not None else ():
-                    if not (role / entry["version"]).exists(): os.rename(aside, role / entry["version"])
                 for child in role.iterdir():
                     if keep_imports and child.name == "imports" or child in waiting: continue
                     if f"{top}/{role.name}/{child.name}".casefold() not in kept: remove(child)
                 if not keep_imports or not any(role.iterdir()):
                     with suppress(OSError): role.rmdir()
         return "pruned"
+
+    def _revive(self, character, report):
+        """Releases up to 2026-12 marked an import a new version could not take as removed: an outfit with its
+        migration_failure, a motion with nothing but its kept file, which goes when the user deletes the motion."""
+        for kind in ("outfit", "motion"):
+            path = self.import_index(character, kind)
+            if not _plain_entry(path, stat.S_ISREG): continue
+            made = lambda e: e["appearance"] if kind == "outfit" else e["source"]["file"]  # noqa: E731
+            try:
+                doc = read_json(path)
+                gone = [e for e in doc["imports"] if e["removed_at"] is not None]
+                if not gone: continue
+                live = [e for e in doc["imports"] if e["removed_at"] is None]
+                for entry in reversed(gone):
+                    lost = "migration_failure" in entry if kind == "outfit" else (path.parent / made(entry)).is_file()
+                    if lost and made(entry) not in {made(e) for e in live}:
+                        entry.pop("migration_failure", None); live.append(dict(entry, removed_at=None))
+                write_json(path, dict(doc, imports=sorted(live, key=lambda e: e["created_at"])))
+            except (OSError, ValueError, LookupError, TypeError) as error:
+                report(f"library prune left {plain_path(path)}: {plain_text(str(error))}")
 
     @property
     def uninstall_dir(self):
@@ -663,9 +684,9 @@ class Library:
 
     def check(self, source):
         """What installing the package file at source would do, read from its character.json alone. relation is new,
-        newer, older, same, same_version_different_content or damaged to the installed package; chains_lost: the
-        installed package's chain_edits would not come along; own_model: the installed character is of the user's own
-        model or has its source kept."""
+        newer, older, same, same_version_different_content or damaged to the installed package; outfits_left: the
+        outfits it could not take whose mod folder is not kept; own_model: the installed character is of the user's own model
+        or has its source kept."""
         source = Path(source)
         need(source.is_file() and source.suffix.lower() == SUFFIX, "unsupported_package_file")
         try: archive = container.Package(source)
@@ -685,65 +706,56 @@ class Library:
         else: relation = "newer" if version_key(incoming) > version_key(installed.version) else "older"
         installed_version = entry["version"] if entry is not None else None
         outfits, motions = self.import_counts(installed) if installed is not None else (0, 0)
+        left = self._outfits_left(source, installed) if installed is not None and outfits and relation != "same" else []
         return dict(id=character, name=name, incoming_version=incoming,
-                    installed_version=installed_version, relation=relation, installed_imports=dict(outfits=outfits, motions=motions),
-                    chains_lost=bool(installed is not None and installed.version != incoming and installed.chain_edits()),
+                    installed_version=installed_version, relation=relation, installed_imports=dict(outfits=outfits, motions=motions), outfits_left=left,
                     own_model=installed is not None and own_model(installed.document) or (self.imports_dir(character) / "model").exists())
 
+    def _outfits_left(self, source, installed):
+        """[{id, name}] of installed's outfits without a kept mod folder that the package file source refuses, each tried in a
+        directory deleted after."""
+        import outfit_tool
+        wanted = [e for e in outfit_tool.records(installed) if not outfit_tool.source_dir(self, installed.id, e["appearance"]).is_dir()]
+        if not wanted: return []
+        names = {e["appearance"]: e["name"] for e in self.read_imports(installed.id, "outfit")["imports"]}
+        with self._locked():
+            built = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=self.root / "user" / installed.id))
+            try:
+                base, left = Package(source, built), []
+                for entry in wanted:
+                    if entry["appearance"] in outfit_tool.imported(base): continue
+                    try:
+                        with outfit_tool.undone(built): outfit_tool.graft(base, installed, entry["appearance"])
+                    except outfit_tool.IMPORT_ERRORS: left.append(dict(id=entry["appearance"], name=names.get(entry["appearance"], entry["name"])))
+                return left
+            finally: shutil.rmtree(built, ignore_errors=True)
+
     def import_counts(self, package):
-        """(outfits, motions): the user's live imports of package's character, with the shared MMD dances it has
-        baked."""
+        """(outfits, motions): the user's live imports of package's character, an outfit imported again counted once, with
+        the shared MMD dances it has baked."""
         def live(path, key):
             return [entry for entry in read_json(path).get(key, []) if isinstance(entry, dict) and entry.get("removed_at") is None] \
                 if path.exists() else []
         outfits, takes = (live(self.import_index(package.id, kind), "imports") for kind in ("outfit", "motion"))
         baked = {"mmd_" + path.name[len("vmd-"):-len(".json")] for path in (package.root / "provenance").glob("vmd-*.json")}
         dances = [entry for entry in live(self.root / "mmd-library" / "index.json", "entries") if entry.get("id") in baked]
-        return len(outfits), len(takes) + len(dances)
-
-    def _read_indexes(self, character):
-        """{kind: character's import records, {} for none}."""
-        paths = {kind: self.import_index(character, kind) for kind in ("outfit", "motion")}
-        return {kind: read_json(path) if path.exists() else {} for kind, path in paths.items()}
-
-    def _record_lost(self, character, indexes, failures):
-        """Write character's import records with each failure's ((kind, record), reason) marked not carried over: a
-        motion take's record itself, an outfit's live records of its appearance, which keep the reason."""
-        when = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
-        for (kind, record), reason in failures:
-            if kind == "motion": record["removed_at"] = when; continue
-            for entry in indexes["outfit"].get("imports", []):
-                if isinstance(entry, dict) and entry.get("appearance") == record and entry.get("removed_at") is None:
-                    entry.update(removed_at=when, migration_failure=reason)
-        for kind, index in indexes.items():
-            if index: write_json(self.import_index(character, kind), index)
-
-    def _not_carried_over(self, character):
-        """Mark character's live outfit and motion take imports not carried over; returns them as reapply's failures."""
-        reason = "damaged_package: the package these imports were made on cannot be read"
-        indexes = self._read_indexes(character)
-        live = {kind: [entry for entry in index.get("imports", [])
-                       if isinstance(entry, dict) and entry.get("removed_at") is None] for kind, index in indexes.items()}
-        failures = [(("outfit", entry["appearance"]), reason) for entry in live["outfit"] if "appearance" in entry]
-        failures += [(("motion", entry), reason) for entry in live["motion"]
-                     if entry.get("format") != "vmd" and entry.get("action") is not None]
-        self._record_lost(character, indexes, failures)
-        return failures
+        return len({entry.get("appearance") for entry in outfits}), len(takes) + len(dances)
 
     def install(self, source, progress=lambda stage, fraction: None, replace=False, repair=False, model=None,
                 expect=None):
         """progress(stage, fraction): the fraction of the whole import at which the stage is; replace: the installed
         package of the same ID gives way, whatever its version; repair: only a damaged one does; model: the directory
         model_tool made with this package, kept as its imports/model, both or neither; expect: the ID the user
-        confirmed. Returns the catalog snapshot, the names of the replaced package's imports that could not be carried
-        over and the number of its chain edits that could not."""
+        confirmed. Returns the catalog snapshot, the names of the user's imports that were in the replaced package and not
+        in this one, where they wait for the next, and the number of chain edits it could not."""
         source = Path(source)
         need(source.is_file() and source.suffix.lower() == SUFFIX, "unsupported_package_file")
         progress("read", 0.0)
         package = Package(source)
         need(expect is None or package.id == expect, "invalid_package: the source changed after it was checked")
         kept = read_json(Path(model) / "imports.json") if model is not None else None
-        with self._locked(), self._undone(kept):
+        with self._locked(), self._undone():
+            self._prune_locked(lambda line: None)  # settles what a stopped publication left
             before = self.snapshot()
             target = next((entry for entry in before['characters'] if entry['id'] == package.id), None)
             if kept is not None:
@@ -757,79 +769,100 @@ class Library:
             need(not repair or damaged is not None, 'invalid_package: the selected package is no longer damaged')
             old, retained = self._survivors(before, target)
             _check_scene(old, package)
-            # The overlay is per package: another one's is rebuilt from the import records and the chain edits.
-            rebuilt = current is not None and not filecmp.cmp(current.path, source, shallow=False)
             if current is not None and not replace:
-                if not rebuilt: return before, [], 0
+                if filecmp.cmp(current.path, source, shallow=False): return before, [], 0
                 need(current.version != package.version, "same_version_different_content")
             need(replace or target is None, "character_installed_requires_replace")
             destination = self._place(package, progress)
-            if rebuilt and current.version == package.version and current.has_overlay():
-                aside = self._replaced_overlay(target)
-                os.rename(current.overlay, aside)
-                current = Package(current.path, aside, current.unpacked)
-            installed = Package(destination, self.overlay_dir(package.id, package.version), self.unpacked_dir(destination))
-            if kept is not None: self._keep_model(installed, model, kept)
+            if kept is not None: self._keep_model(package.id, destination, model, kept)
+            # The new overlay is built beside the installed one, and the catalog names both once they are whole.
+            overlay = self.overlay_dir(package.id, package.version)
+            overlay.parent.mkdir(parents=True, exist_ok=True)
+            built = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=overlay.parent))
+            same_overlay = target is not None and target["version"] == package.version
+            previous = current
+            if damaged is not None:
+                # The user's overlay may be whole where the package file under it is not.
+                with suppress(ValueError, OSError, LookupError, TypeError, AttributeError):
+                    previous = Package(destination, self.overlay_dir(package.id, target["version"]))
+            chained = previous.chain_edits() if previous is not None and (damaged is None or same_overlay) else []
+            left, chains_left, settle = carry(self, Package(destination, built), previous, chained,
+                                              lambda fraction: progress("write", 0.6 + 0.35 * fraction))
             progress("publish", 0.95)
+            self._trim(built, destination, overlay)
+            if same_overlay: self._set_aside(overlay, target["package"])
+            elif overlay.exists(): shutil.rmtree(overlay)
+            if any(built.iterdir()): os.rename(built, overlay)
+            sync_directory(overlay.parent)
+            installed = Package(destination, overlay, self.unpacked_dir(destination))
             snapshot = self.publish(old + [installed], before=before, retained=retained, character=package.id)
             # The installed entry fences off an old cleanup whose receipt stays here.
             with suppress(OSError): self.discard_uninstall(package.id)
-            failures, chains_left = [], 0
-            try:
-                imported, chained = rebuilt and any(self.import_counts(current)), rebuilt and current.chain_edits()
-                if imported or chained:
-                    (self.root / "user").mkdir(exist_ok=True)
-                    work = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=self.root / "user"))
-                    try:
-                        if imported: failures = reapply(self, installed, current, work)
-                        if chained: chains_left = carry_chains(self, current, chained, work / "chains")
-                    finally: shutil.rmtree(work, ignore_errors=True)
-                    snapshot = self.snapshot()
-                elif damaged is not None and target["version"] != installed.version:
-                    failures = self._not_carried_over(package.id)
-            except BaseException:
-                if rebuilt and installed.has_overlay() and current.version == installed.version:
-                    os.rename(installed.overlay, Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=installed.overlay.parent)) / "cleared")
-                # The catalog this install read comes back, its row of the replaced package as it was.
-                back = old + ([SimpleNamespace(id=target["id"])] if target is not None else [])
-                self.publish(back, before=dict(before, revision=self.snapshot()["revision"]),
-                             retained={**retained, **({target["id"]: target} if target is not None else {})})
-                raise
+            try: settle()
+            except OSError as error: print(f"{package.id}: import records not written: {plain_text(str(error))}", file=sys.stderr)
             self._prune_locked(lambda line: None)
-        index = self.import_index(package.id, "outfit")
-        outfits = {entry["appearance"]: entry["name"] for entry in read_json(index)["imports"]} if failures and index.exists() else {}
-        return snapshot, [outfits.get(record, record) if kind == "outfit" else record["title"] for (kind, record), _ in failures], chains_left
+        return snapshot, left, chains_left
 
     @contextmanager
-    def _undone(self, kept):
-        """When the block fails: the overlay it set aside comes back, and with a model source kept what it placed goes and
-        what it set aside comes back."""
+    def _undone(self):
+        """When the block fails, what it placed that the catalog does not name goes and what it set aside comes back."""
         try: yield
         except BaseException:
-            with suppress(OSError, ValueError):
-                for entry in self.snapshot()["characters"]: self._put_overlay_back(entry)
-                if kept is not None: self._prune_locked(lambda line: None)
+            with suppress(OSError, ValueError): self._prune_locked(lambda line: None)
             raise
 
-    def _replaced_overlay(self, entry):
-        """Where install sets aside the overlay of the package entry names while other bytes of its version take its place."""
-        return self.root / "user" / entry["id"] / (".replaced-" + PurePosixPath(entry["package"]).stem)
+    def _trim(self, built, package_file, before):
+        """Leave in the directory built, an overlay to be of package_file in place of the overlay before, no file that reads
+        as the package's entry and no empty directory."""
+        shipped = PackagePath(container.Package(package_file), None)
+        # Deepest first: a directory is seen after its files.
+        for path in sorted(built.rglob("*"), reverse=True):
+            if path.is_dir():
+                if not any(path.iterdir()): path.rmdir()
+            elif _same_entry(path, shipped / path.relative_to(built).as_posix()): path.unlink()
+        Package(package_file, built)
+        # key_text reads the overlay directory's mtime. NTFS keeps 100 ns units, and Windows' clock may not move between two
+        # publications.
+        now = max(time.time_ns(), (before.stat().st_mtime_ns if before.exists() else time.time_ns()) + 100)
+        os.utime(built, ns=(now, now))
 
-    def _put_overlay_back(self, entry):
-        aside, overlay = self._replaced_overlay(entry), self.overlay_dir(entry["id"], entry["version"])
-        if aside.exists() and not overlay.exists(): os.rename(aside, overlay)
+    def _set_aside(self, overlay, package=None, name="overlay"):
+        """Move overlay, where there is one, to .import-*.tmp/<name>, where _settle_overlay finds one named overlay until the
+        next prune; package: the package file it belongs to, when the one to take its place is of another. Returns where."""
+        aside = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=overlay.parent)) / name
+        if package is not None: fsutil.atomic_write_text(aside.parent / "package", package)
+        if overlay.exists(): os.rename(overlay, aside)
+        elif package is not None: aside.mkdir()
+        return aside
 
-    def _keep_model(self, installed, model, kept):
-        """Copy the directory model to installed's imports/model, its index kept naming the package file it belongs to;
+    @staticmethod
+    def _settle_overlay(role, entry, remove):
+        """Put back an overlay a publication that stopped set aside under the user directory role: one of the package file
+        entry names, or one of no package named while entry's version has none. Returns every .import-*.tmp to leave there."""
+        held, waiting = role / entry["version"], []
+        for aside in list(role.glob(".import-*.tmp/overlay")):
+            owner = aside.parent / "package"
+            if owner.exists():
+                if owner.read_text(encoding="utf-8") != entry["package"]: continue
+                remove(held)
+            elif held.exists(): continue
+            try: os.rename(aside, held)
+            except OSError: waiting.append(aside.parent); continue
+            # Empty: the package had no overlay.
+            with suppress(OSError): held.rmdir()
+        return waiting
+
+    def _keep_model(self, character, destination, model, kept):
+        """Copy the directory model to character's imports/model, its index kept naming the package file destination;
         the one there before is set aside in .import-*.tmp/model, where _settle_model finds it until the next prune."""
-        role, held = self.root / "user" / installed.id, self.imports_dir(installed.id) / "model"
+        role, held = self.root / "user" / character, self.imports_dir(character) / "model"
         held.parent.mkdir(parents=True, exist_ok=True)
         stage, aside = (Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=role)) / "model" for _ in range(2))
         shutil.copytree(model, stage)
         for path in stage.rglob("*"):
             if path.is_file():
                 with path.open("r+b") as copied: os.fsync(copied.fileno())
-        write_json(stage / "imports.json", dict(kept, package=installed.path.relative_to(self.root).as_posix()))
+        write_json(stage / "imports.json", dict(kept, package=destination.relative_to(self.root).as_posix()))
         if held.exists(): os.rename(held, aside)
         os.rename(stage, held)
         sync_directory(held.parent)
@@ -855,7 +888,7 @@ class Library:
         return ()
 
     def _place(self, package, progress):
-        """Copy package's file into packages/<id>/ beside its unpacked entries; returns its path. -N: the first name
+        """Copy package's file into packages/<id>/ beside its unpacked entries; returns where. -N: the first name
         no file or directory has, so nothing a reader may hold changes."""
         parent = self.root / "packages" / package.id
         parent.mkdir(parents=True, exist_ok=True)
@@ -864,7 +897,7 @@ class Library:
             n += 1; stem = f"{package.version}-{n}"
         destination = parent / (stem + SUFFIX)
         size = package.path.stat().st_size
-        if size > shutil.disk_usage(parent).free: raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), plain_path(package.path))
+        need_space(parent, size)
         fd, temporary = tempfile.mkstemp(prefix=".import-", suffix=".tmp", dir=parent)
         try:
             with os.fdopen(fd, "wb") as out, package.path.open("rb") as src:
@@ -928,9 +961,8 @@ class Library:
         overlay. built_from: the key_text of the package stage was built from; a change published since then refuses
         this one. Returns the package with its new overlay."""
         stage = Path(stage)
-        # Within install the old package stays until its import records are written; install prunes after them.
-        nested = self._held
         with self._locked():
+            self._prune_locked(lambda line: None)  # settles what a stopped publication left
             before = self.snapshot()
             target = next((entry for entry in before["characters"] if entry["id"] == character), None)
             need(target is not None, "unknown_character")
@@ -944,33 +976,21 @@ class Library:
             copied = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=overlay.parent))
             try:
                 shutil.copytree(stage, copied, dirs_exist_ok=True, ignore=skip_file_manager_files)
-                shipped = PackagePath(container.Package(current.path), None)
-                # Deepest first: a directory is seen after its files.
-                for path in sorted(copied.rglob("*"), reverse=True):
-                    if path.is_dir():
-                        if not any(path.iterdir()): path.rmdir()
-                    elif _same_entry(path, shipped / path.relative_to(copied).as_posix()): path.unlink()
-                Package(current.path, copied, current.unpacked)
-                # key_text reads the overlay directory's mtime, which copytree copied from stage. NTFS keeps 100 ns units,
-                # and Windows' clock may not move between two publications.
-                now = max(time.time_ns(), (overlay.stat().st_mtime_ns if overlay.exists() else time.time_ns()) + 100)
-                os.utime(copied, ns=(now, now))
-                kept, aside = any(copied.iterdir()), None
-                if overlay.exists():
-                    # prune puts an overlay set aside as .import-*.tmp/overlay back; one this publication clears is not.
-                    aside = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=overlay.parent)) / ("overlay" if kept else "cleared")
-                    os.rename(overlay, aside)
+                self._trim(copied, current.path, overlay)
+                kept = any(copied.iterdir())
+                # An overlay this publication clears is not to come back.
+                aside = self._set_aside(overlay, name="overlay" if kept else "cleared")
                 try:
                     if kept: os.rename(copied, overlay)
                 except OSError:
-                    if aside is not None: os.rename(aside, overlay)
+                    if aside.exists(): os.rename(aside, overlay)
                     raise
                 sync_directory(overlay.parent)
             finally: shutil.rmtree(copied, ignore_errors=True)
             old, retained = self._survivors(before, target)
             # Readers watch the catalog's revision, which each publication counts up.
             self.publish(old + [current], before=before, retained=retained)
-            if not nested: self._prune_locked(lambda line: None)
+            self._prune_locked(lambda line: None)
             return self.load_entry(target, before)
 
     def publish(self, packages, default=None, *, before=None, retained=None, character=None):
@@ -996,95 +1016,78 @@ class Library:
         return snapshot
 
 
-def reapply(target, base, previous, work):
-    """Publish the overlay of base, the package Library.install put in target in place of previous, rebuilt from
-    previous's live imports; returns the failures as ((kind, record), reason). Each import writes into a copy of the
-    overlay the ones before it wrote. Only a verdict on the import's data (import_errors) marks a record: any other
-    error (disk full) aborts the install. MMD motions are left to mmd-sync, which bakes them again later."""
-    indexes = target._read_indexes(base.id)
-    if not any(indexes.values()): return []
+def carry(library, base, previous, chained, progress):
+    """Write the user's outfits, motions and chain edits into base's overlay, a directory Library.install puts beside the
+    installed one: outfits from previous, the package base replaces, or from what the library keeps of them, motions from their
+    kept files, and chained, previous's chain_edits. MMD motions are left to mmd-sync, which bakes them again later. An error
+    of outfit_tool.IMPORT_ERRORS leaves one import out, which stays in the import records for the next package; any other
+    (disk full) aborts the install. Returns the names of those previous had and base lacks, the number of chain edits left
+    out, and a function that writes the records once base is installed."""
+    records = {kind: library.read_imports(base.id, kind) for kind in ("outfit", "motion")}
+    live = {kind: [e for e in doc["imports"] if e["removed_at"] is None] for kind, doc in records.items()}
+    if not any(live.values()) and (previous is None or not previous.has_overlay()): return [], 0, lambda: None
     # Imported only here: a library without imports needs none of the importers.
     import motion_tool
     import outfit_tool
-    from motion.zip_import import Failure
-    # What a malformed import or a file missing from it raises.
-    import_errors = (Failure, ValueError, LookupError, TypeError, FileNotFoundError)
-    # An import base already holds (a file sealed with previous's overlay) stays as it is: importing it again is refused.
-    held = set(outfit_tool.imported(base))
-    appearances = [a for a in outfit_tool.imported(previous) if a not in held]
-    takes = [e for e in indexes["motion"].get("imports", [])
-             if e["format"] != "vmd" and e["removed_at"] is None and e["action"] is not None]
-    if takes:
-        held = {row["id"] for row in read_json(motion_tool.pack_folder(base)[1] / "animation/actions.json")["actions"]}
-        takes = [e for e in takes if e["action"] not in held]
-    if not appearances and not takes: return []
-    built_from = base.key_text
-    overlay, applied, failures = None, [], []
+    left = []
 
-    def stage(name):
-        output = work / name
-        if overlay is None: output.mkdir()
-        else: shutil.copytree(overlay, output)
-        return output, Package(base.path, output, base.unpacked)
-    for n, appearance in enumerate(appearances):
+    def leave(name, what, error, had=True):
+        if had: left.append(name)
+        print("%s: %s not carried over: %s: %s" % (base.id, what, type(error).__name__, plain_text(str(error))), file=sys.stderr)
+    held, made = set(outfit_tool.imported(base)), set(outfit_tool.imported(previous)) if previous is not None else set()
+    known = {e["appearance"]: e for e in live["outfit"]}
+    unknown = [e for e in outfit_tool.records(previous) if e["appearance"] not in known] if previous is not None else []
+    records["outfit"]["imports"] += unknown; known.update((e["appearance"], e) for e in unknown)
+    actions = {row["id"] for row in read_json(motion_tool.pack_folder(base)[1] / "animation/actions.json")["actions"]} if live["motion"] else ()
+    outfits = [e for a, e in known.items() if a not in held]
+    takes = [e for e in live["motion"] if e["format"] != "vmd" and e["action"] not in actions]
+    for n, entry in enumerate(outfits):
+        progress(n / len(outfits + takes))
+        had = entry["appearance"] in made
+        try: outfit_tool.carry(library, base, previous if had else None, entry)
+        except outfit_tool.IMPORT_ERRORS as error: leave(entry["name"], "outfit " + entry["appearance"], error, had)
+    sources = library.import_index(base.id, "motion").parent
+    for n, entry in enumerate(takes, len(outfits)):
+        progress(n / len(outfits + takes))
+        file = lambda key: sources / entry[key]["file"] if entry[key] else None  # noqa: E731
         try:
-            output, current = stage("outfit-%d" % n)
-            outfit_tool.graft(current, previous, output, [appearance])
-        except import_errors as error:
-            shutil.rmtree(work / ("outfit-%d" % n), ignore_errors=True)
-            failures.append((("outfit", appearance), "%s: %s" % (type(error).__name__, plain_text(str(error)))))
-        else: overlay = output; applied.append(("outfit", appearance))
-    sources = target.import_index(base.id, "motion").parent
-    for n, entry in enumerate(takes):
-        try:
-            output, current = stage("motion-%d" % n)
-            report = previous.root / "provenance" / (entry["format"] + "-" + entry["action"][len(entry["format"]) + 1:] + ".json")
-            options = read_json(report) if report.exists() else None
-            parts = motion_tool.motion_import(".pipeline").import_file(
-                current, sources / entry["source"]["file"], entry["format"], output,
-                take=options["source"]["take"] if options else 0, title=entry["title"],
-                bgm=sources / entry["bgm"]["file"] if entry["bgm"] else None,
-                bgm_start=entry["bgm"]["offset_s"] if entry["bgm"] else None,
-                foot_lock=options["tracks"]["body"]["foot_lock"] if options else True)
-        except import_errors as error:
-            shutil.rmtree(work / ("motion-%d" % n), ignore_errors=True)
-            failures.append((("motion", entry), "%s: %s" % (type(error).__name__, plain_text(str(error)))))
-        else:
-            overlay = output; applied.append(("motion", entry))
-            entry["action"], entry["clip"] = parts["action"]["id"], parts["action"]["clip"]
-    if overlay is not None:
-        try: target.publish_overlay(base.id, overlay, built_from=built_from)
-        except ValueError as error:
-            failures += [(record, "publish_failed: %s" % plain_text(str(error))) for record in applied]
-    for (kind, record), reason in failures:
-        print("%s: %s import %s not carried over: %s" % (base.id, kind, record if kind == "outfit" else record["title"], reason), file=sys.stderr)
-    target._record_lost(base.id, indexes, failures)
-    return failures
+            with outfit_tool.undone(base.overlay):
+                action = motion_tool.motion_import(".pipeline").import_file(
+                    base, file("source"), entry["format"], base.overlay, take=entry["take"], title=entry["title"], bgm=file("bgm"),
+                    bgm_start=entry["bgm"]["offset_s"] if entry["bgm"] else None, foot_lock=entry["foot_lock"])["action"]
+        except outfit_tool.IMPORT_ERRORS as error:
+            leave(entry["title"], "motion " + entry["title"], error, entry["action"] is not None)
+            entry["action"] = entry["clip"] = None
+        else: entry["action"], entry["clip"] = action["id"], action["clip"]
+    chains_left = carry_chains(base, chained) if chained else 0
+    made_again = outfit_tool.imported(base)
+
+    def settle():
+        for kind, doc in records.items():
+            if doc["imports"]: write_json(library.import_index(base.id, kind), doc)
+        for appearance in made_again: shutil.rmtree(outfit_tool.made_dir(library, base.id, appearance), ignore_errors=True)
+    return left, chains_left, settle
 
 
-def carry_chains(target, previous, changed, stage):
-    """Publish the overlay of the package installed in target in place of previous with previous's chain_edits changed
-    set again, built in the new directory stage. An edit the new package refuses by itself (a clip it lacks) is left
-    out; a refusal of their chains leaves them all out. Returns how many edits were left out."""
+def carry_chains(package, changed):
+    """Set the chain_edits changed of another version again in package's overlay. An edit the package refuses by itself (a
+    clip it lacks) is left out; a refusal of their chains leaves them all out. Returns how many edits were left out."""
     import motion_tool
     chain_edit = motion_tool.motion_import(".chain_edit")
     names = {field: key for key, field in chain_edit.SET_FIELDS.items()}
     edits = [{"op": "set", "clip": clip, names[field]: value} for clip, field, value in changed]
-    base = target.package(previous.id)
-    staged = motion_tool.on_stage(base, stage)
-    proposal = dict(schema=chain_edit.SCHEMA, character=base.id, package_key=staged.key_text)
+    proposal = dict(schema=chain_edit.SCHEMA, character=package.id, package_key=package.key_text)
     carried = edits
-    try: chain_edit.chain_package(staged, stage, dict(proposal, edits=carried))
+    try: chain_edit.chain_package(package, package.overlay, dict(proposal, edits=carried))
     except chain_edit.Refused as error:
         refused = {problem["edit"] for problem in error.problems}
         carried = [] if None in refused else [edit for n, edit in enumerate(edits) if n not in refused]
         try:
-            if carried: chain_edit.chain_package(staged, stage, dict(proposal, edits=carried))
+            if carried: chain_edit.chain_package(package, package.overlay, dict(proposal, edits=carried))
         except (ValueError, LookupError, TypeError): carried = []
     except (ValueError, LookupError, TypeError): carried = []
-    if carried: target.publish_overlay(base.id, stage, built_from=base.key_text)
     left = sorted({edit["clip"] for edit in edits if edit not in carried})
-    if left: print("%s: chain edits of %s not carried over" % (base.id, ", ".join(left)), file=sys.stderr)
+    if left: print("%s: chain edits of %s not carried over" % (package.id, ", ".join(left)), file=sys.stderr)
     return len(edits) - len(carried)
 
 

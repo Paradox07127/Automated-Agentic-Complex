@@ -67,24 +67,23 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const { t } = useTranslation(['mmd', 'common', 'features', 'plugins']);
   const qc = useQueryClient();
   const bridge = getBridge();
-  const canAvatar = bridge.capabilities.avatar;
   const params = usePageParams();
-  const host = useHostCharacter(canAvatar);
+  const host = useHostCharacter();
   // Off, the page reads nothing of dances: no library, sync, list of hers or scan of a drop.
   const dance = usePlugins().dance;
-  const sync = useMmdSync(canAvatar && dance);
-  const rosterQ = useRoster(canAvatar);
-  const noCatalog = !canAvatar || bridgeFailure(rosterQ.error).code === 'not_implemented';
+  const sync = useMmdSync(dance);
+  const rosterQ = useRoster();
+  const noCatalog = bridgeFailure(rosterQ.error).code === 'not_implemented';
   const roster = noCatalog ? NO_ROSTER : rosterQ.data;
   const rosterError = !noCatalog && rosterQ.isError;
   const roles = roster?.filter((c) => !c.damaged);
   const inactive = host.known && host.current === null && host.avatar?.state === 'stopped' && !roles?.some((c) => c.active);
   const ch = inactive ? undefined : currentOf(roles, host.current);
   const current = ch?.id ?? '';
-  const motions = useQuery({ queryKey: ['character', 'motions', current], queryFn: () => getBridge().avatar.actions(), enabled: canAvatar && dance && roster != null && host.shown != null });
+  const motions = useQuery({ queryKey: ['character', 'motions', current], queryFn: () => getBridge().avatar.actions(), enabled: dance && roster != null && host.shown != null });
   const offline = host.avatar?.state != null && RUNTIME_DOWN.has(host.avatar.state);
   const switching = host.switching || shell.sw.phase === 'running';
-  const list = useQuery({ queryKey: ['mmd', 'list'], queryFn: () => getBridge().mmd.list(), enabled: canAvatar && dance });
+  const list = useQuery({ queryKey: ['mmd', 'list'], queryFn: () => getBridge().mmd.list(), enabled: dance });
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['mmd', 'list'] });
     // 换音源 keeps the id, so the inspector's music and loudness lane come only from a new read.
@@ -163,7 +162,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const [seen, setSeen] = useState<typeof mmdImport.note>(null);
   const [request, setRequest] = useState(0);
 
-  const noCharacter = !canAvatar ? t('page.noRenderer') : roster?.length === 0 ? t('page.noOperators') : null;
+  const noCharacter = roster?.length === 0 ? t('page.noOperators') : null;
   const blocked = noCharacter ?? (!ch ? t('page.loadingOperator') : offline ? t('page.processDown') : switching ? t('page.switching') : null);
   const editOff = blocked ?? (library.busy ? t('page.editBusy') : null);
   const playOff = blocked ?? (mmdImport.running || importing.running ? t('page.importing') : null);
@@ -180,7 +179,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   // Only the dance the desktop plays: her reports, 4 a second, draw the timeline alone.
   const [deskId, setDeskId] = useState<string | null>(null);
   useEffect(() => getBridge().avatar.onActionProgress((p) => setDeskId(p?.id ?? null)), []);
-  const charSettings = useCharSettings(canAvatar);
+  const charSettings = useCharSettings();
   const native = charSettings.q.data;
   const trackRow = native?.rows['rnd.track'];
   const track =
@@ -206,7 +205,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const detailQ = useQuery({
     queryKey: ['mmd', 'detail', picked?.id ?? '', current, anyBaked, baked],
     queryFn: () => getBridge().mmd.detail(picked!.id),
-    enabled: canAvatar && dance && picked != null,
+    enabled: dance && picked != null,
     // Each read runs motion_tool over the whole music file; refresh() reads it again after a change.
     staleTime: Infinity,
   });
@@ -324,7 +323,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                 <DeskTimeline
                   entry={picked}
                   detail={detail}
-                  previewing={canAvatar && baked && !desk}
+                  previewing={baked && !desk}
                   onPreview={controlStage}
                 />
               </div>

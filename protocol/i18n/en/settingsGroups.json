@@ -14,7 +14,7 @@
     "waiting": "Connected. Ask in the panel. The screen is read only when needed.",
     "capture": "Can’t capture the screen. A shared window may be closed or minimized, or the graphics card hit an error. Start again; on macOS, also check screen recording permission.",
     "off": "Enable live desktop collaboration and apply changes.",
-    "paused": "Show the character and resume observation first.",
+    "paused": "Show the character and end Do Not Disturb first.",
     "ended": "Session ended. Start again when needed.",
     "key": "Check the OpenAI API Key for collaboration.",
     "needKey": "Save a separate OpenAI API Key here first.",
@@ -42,7 +42,6 @@
     "pendingSave": "Save the changes above first",
     "pendingTest": "Save the changes above, then test",
     "agentdOff": "The background service isn’t running",
-    "noFilePicker": "This platform has no native file picker",
     "choose": "Choose",
     "recheck": "Check Again",
     "goConfigure": "Set Up",
@@ -182,7 +181,6 @@
       "notConfirmed": "Not confirmed yet",
       "usedFor": "Used for {{features}}",
       "request": "Request Access",
-      "noJump": "This platform can’t jump there directly. Open your system privacy and security settings yourself",
       "openSettings": "Open System Settings"
     }
   },
@@ -473,7 +471,6 @@
     "installed": "Installed",
     "notInstalled": "Not installed",
     "ranInTerminal": "Ran in Terminal: {{step}}",
-    "copied": "Command copied. Paste it into a terminal to run it",
     "cantRun": "Can’t open a terminal or write to the clipboard here",
     "uninstallTitle": "Uninstall the Claude Code approval integration?",
     "uninstallNote": "Removes only Agentic Complex’s approval integration; session history is kept.",
@@ -521,7 +518,6 @@
     "capBad": "Not saved: a limit must be more than 0. Enter a number above 0, or clear the box for no limit",
     "exe": {
       "descAuto": "Leave empty to let the background service find it",
-      "descNoPicker": "This platform has no native file picker. Enter it in the config file",
       "auto": "Detect automatically",
       "noFile": "No file chosen; the executable path stays the same"
     }
@@ -697,12 +693,10 @@
     "backHome": "Back to Home",
     "globalSection": "Global Shortcuts",
     "globalInfo": "Work in any app without switching back to the main window. Shortcuts shown in the wheel, menus and hover hints always match these.",
-    "noHotkeys": "This platform doesn’t support global shortcuts; they work only in the main window",
     "clashWindows": "Conflicts with the system’s input method switch",
     "clashMac": "Conflicts with the macOS input source switch",
     "useFix": "Use {{combo}}",
     "recording": "Recording a shortcut",
-    "noHotkeysShort": "This platform doesn’t support global shortcuts",
     "readOnly": "Settings can’t be written right now",
     "change": "Change",
     "mainSection": "In the Main Window",
@@ -1021,7 +1015,7 @@
   },
   "quiet": {
     "saveFailed": "Couldn’t save the Do Not Disturb hours: {{error}}",
-    "desc": "No proactive interaction during these hours",
+    "desc": "Do Not Disturb turns on by itself: no speaking up, no screen watching, reminders only as cards",
     "add": "Add Time Range",
     "range": "Range {{n}}",
     "rangeStart": "Range {{n}} start",

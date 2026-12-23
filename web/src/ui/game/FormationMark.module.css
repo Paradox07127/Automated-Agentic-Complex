@@ -1,29 +1,11 @@
-/* The in-use mark: the running lamp without its word; with the game's sprites the formation mark
-   in dark ink on a light-blue square with a soft shadow under it (.cr-in), the same on either theme. */
+/* The in-use mark: the formation mark in dark ink on a light-blue square with a soft shadow under it (.cr-in), the same on
+   either theme. */
 .mark {
-  position: relative;
-  display: flex;
-}
-
-.mark :global([data-stub='StatusLamp']) > :last-child {
-  display: none;
-}
-
-:global(html[data-kit]) .mark {
+  display: grid;
+  place-items: center;
   width: 18px;
   height: 18px;
   background: var(--ef-k-formation);
+  color: var(--ef-k-formation-ink);
   box-shadow: var(--ef-shadow-kit-mark);
-}
-
-:global(html[data-kit]) .mark > * {
-  display: none;
-}
-
-:global(html[data-kit]) .mark::after {
-  content: '';
-  position: absolute;
-  inset: var(--ef-sp-2);
-  background: var(--ef-k-formation-ink);
-  mask: url('/game-ui/kit/icon_charformationmark.png') center / contain no-repeat;
 }

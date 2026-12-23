@@ -26,7 +26,7 @@ interface AnnotationOverlayOptions extends OverlayOptions {
   screens(): ScreenInfo[];
   /** Her figure in C3 global points; null while she has none. It picks the screen and starts a pointer without `from`. */
   figure(): Box | null;
-  helper: HelperPort | null;
+  helper: HelperPort;
   helperY: HelperY;
   mainHeight(): number;
   /** An annotation the user closed, whose window went or whose page was lost, already off the list. */
@@ -165,7 +165,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
 
   private async readWindows(): Promise<void> {
     const helper = this.o.helper;
-    if (!helper || this.polling) return;
+    if (this.polling) return;
     this.polling = true;
     const generation = this.generation;
     let reply: HelperAnswer<'windows.list'>;

@@ -18,8 +18,8 @@ import { useDemo } from '../../shell/demo';
 import { Confirm } from '../../shell/feedback';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { toast } from '../../shell/toast';
-import { navigate as go } from '../../shell/nav';
-import { useNow, useParam } from '../../shell/pageHooks';
+import { navigate as go, useParam } from '../../shell/nav';
+import { useNow } from '../../shell/clock';
 import { useOverview } from '../overview/useOverview';
 import { Overview, rowsOf, type OverviewProps } from './Overview';
 import { renderWhy } from './renderWhy';
@@ -28,6 +28,7 @@ import { useAgentdRuntime, useDiagSnap, useDiagStream, useRenderStats, useSideRe
 import { confirmOf, useDiagActions, type RestartTarget } from './useDiagActions';
 import { reasonOf } from './reason';
 import type { WireDiagItem } from './wire';
+import bars from '../trace/Bars.module.css';
 import styles from './Diag.module.css';
 
 const ROW_ITEMS = new Set(['agentd', 'avatar', 'voice']);
@@ -49,24 +50,24 @@ const overviewReads = (samples: readonly RenderSample[]) => {
 /** `dev`: 开发者模式, with the tabs, the processes' curves, the turns and what holds her speech back. */
 export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
   const { t } = useTranslation(['diag', 'common']);
-  const { state, demo, still } = useDemo();
+  const { state, still } = useDemo();
   const qc = useQueryClient();
   const item = useParam('item');
-  const [paused, setPaused] = useState(dev && demo === 'paused');
+  const [paused, setPaused] = useState(false);
   const [highlight, setHighlight] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState<RestartTarget | null>(demo === 'confirm' ? 'all' : null);
+  const [confirm, setConfirm] = useState<RestartTarget | null>(null);
 
   const enabled = state !== 'loading';
   const base = useMemo(() => appNow(), []);
-  const now = useNow(base, still);
+  const now = useNow();
   const ds = useDiagSnap(enabled);
   const live = enabled && !paused;
   const side = useSideReads(enabled);
   const turns = useTurns(enabled && dev);
-  const { data: work } = useOverview(state, { snapshot: dev, role: false });
+  const { data: work } = useOverview(state, dev);
   const renderAvailable = getBridge().capabilities.avatar;
   const samples = useRenderStats(renderAvailable && !paused, overviewReads);
-  const shell = useRuntimeSnapshot()[0];
+  const shell = useRuntimeSnapshot();
   const runtime = enabled ? shell : null;
   const act = useDiagActions(now);
 
@@ -147,13 +148,13 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
   const d = ds.data ?? null;
   // An error agentd answered means it is up; only no answer, or 503 while it starts or stops, means it is gone.
   const unanswered = ds.isError && !(ds.error instanceof AgentdCallError && ds.error.status !== 0 && ds.error.status !== 503);
-  const connection = unanswered ? 'offline' : (side.connection.data ?? 'connected');
+  const connection = unanswered ? 'offline' : (side.connection ?? 'connected');
   const last = samples.at(-1) ?? null;
   const health = d || ds.isError ? composeHealth(connection, side.runtime.data ?? null, runtime?.processes.avatar.state ?? null, d) : null;
   const offline = connection === 'offline';
   const staleAt = offline ? (ds.data ? ds.at : 0) : null;
   const unreadAt = ds.isError && !offline && d ? ds.at : null;
-  const procs = runtime ? processesOf(runtime, null, side.connection.data ?? null) : null;
+  const procs = runtime ? processesOf(runtime, null, side.connection) : null;
 
   const since = now - HOUR;
   const hourTurns = (turns.data ?? []).filter((x) => x.started_at >= since);
@@ -197,10 +198,9 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
     turn: useParam('turn'),
     processes: {
       runtime,
-      connection: side.connection.data ?? null,
+      connection: side.connection,
       live,
       base,
-      full: demo === 'full',
       uptime: health?.agentd.up && health.agentd.started_at ? { agentd: formatDuration(now - health.agentd.started_at) } : {},
       agentdGone: staleAt != null,
       actions: act.actions,
@@ -231,16 +231,16 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
       <PageHeaderSlot
         {...(tabs ? { tabs } : {})}
         right={
-          <span className={styles.reads}>
+          <span className={bars.reads}>
             {!loading && (
               <Trans
                 t={t}
                 i18nKey="now.linkReads"
                 values={{ ok: linkOk, bad: linkBad }}
-                components={{ long: <span className={styles.long} data-fold="1" />, num: <b className="num" />, sl: <span className={styles.sl} />, bad: <b className="num" data-bad={linkBad > 0 || undefined} /> }}
+                components={{ long: <span className={styles.long} data-fold="1" />, num: <b className="num" />, sl: <span className={bars.sl} />, bad: <b className="num" data-bad={linkBad > 0 || undefined} /> }}
               />
             )}
-            <span className={styles.lamp} role="status">
+            <span className={styles.lamp} role="status" data-as-of={staleAt || unreadAt ? '' : undefined}>
               <StatusLamp
                 state={offline ? 'broken' : unreadAt != null ? 'warning' : paused ? 'paused' : 'ok'}
                 label={offline ? t('common:status.disconnected') : unreadAt != null ? t('now.readFailed') : paused ? t('common:status.paused') : t('now.live')}

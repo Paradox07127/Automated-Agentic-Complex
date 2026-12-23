@@ -32,7 +32,7 @@ def jpeg(width, height):
 def frame_body(seq, **changes):
     return {"capture_id": "inactive", "pid": 22, "seq": seq, "jpeg_base64": base64.b64encode(jpeg(640, 400)).decode(), "width": 640, "height": 400,
             "window_id": 7, "window": {"x": 0, "y": 25, "width": 1280, "height": 800}, "captured_at": 1765800000.5,
-            "change_ratio": 0.4, **changes}
+            **changes}
 
 
 class LiveRoutesTest(unittest.TestCase):
@@ -212,15 +212,13 @@ class LiveRoutesTest(unittest.TestCase):
         self.server.avatar["visible"] = True
         asked = "斑马七十二号是什么"
         for name, ending in (("key", lambda: self.request("POST", "/live/key", {"api_key": "fixture-only-key"})),
-                             ("pause", lambda: self.server.set_paused_until(self.server.clock() + 600)),
-                             ("meeting", lambda: self.server.set_meeting(True)),
+                             ("quiet", lambda: self.server.set_quiet_until(self.server.clock() + 600)),
                              ("privacy", lambda: self.server.sync_privacy({"screenshots"})),
                              ("character", self.server._switch_cut),
                              ("hidden", lambda: self.server.set_avatar(False, "user")),
                              ("shutdown", self.server.shutdown_cleanly)):
             with self.subTest(name):
-                self.server.set_paused_until(None)
-                self.server.set_meeting(False)
+                self.server.set_quiet_until(None)
                 self.server.set_avatar(True, "user")
                 status, body = self.request("POST", "/live/start")
                 self.assertEqual(status, 200, body)

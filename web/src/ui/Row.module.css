@@ -53,18 +53,15 @@
   top: 0;
   bottom: 0;
   left: 0;
-  width: 93px;
-  background: repeating-linear-gradient(-45deg, var(--row-cat) 0 1.5px, transparent 1.5px 5px);
-  mask: linear-gradient(90deg, #000, transparent);
+  width: 94px;
   visibility: hidden;
   pointer-events: none;
 }
 
-/* Twill texture (recipe mission-twill, 184x104 g at the left, fading out to the right). */
-:global(html[data-art]) .row::after {
-  width: 94px;
+/* Twill in the category colour, fading out to the right. */
+:global(html[data-kit]) .row::after {
   background: var(--row-cat);
-  mask: url('/art/common/mission-twill.png') left center / 94px 100% no-repeat;
+  mask: url('/game-ui/kit/bg_mission_select_twill_cell.png') left center / 94px 100% no-repeat;
 }
 
 :global([data-theme='light']) .row {
@@ -130,7 +127,6 @@
 
 .row[aria-pressed='true']::after {
   visibility: visible;
-  opacity: 0.5;
   animation: fade-in 83ms var(--ef-ease-g-fade) 167ms both;
 }
 
@@ -141,9 +137,6 @@
   bottom: -11px;
   left: -11px;
   width: 26px;
-  background:
-    linear-gradient(var(--row-cat), var(--row-cat)) center / 4px calc(100% - 22px) no-repeat,
-    radial-gradient(closest-side, color-mix(in srgb, var(--row-cat) 55%, transparent), transparent);
   visibility: hidden;
   pointer-events: none;
 }
@@ -162,42 +155,24 @@
   mask: url('/game-ui/kit/bg_mission_select_yellow.png') center / 100% 100% no-repeat;
 }
 
-/* Twill in the category colour at full strength. */
-:global(html[data-kit]) .row::after {
-  width: 94px;
-  background: var(--row-cat);
-  mask: url('/game-ui/kit/bg_mission_select_twill_cell.png') left center / 94px 100% no-repeat;
-}
-
-:global(html[data-kit]) .row[aria-pressed='true']::after {
-  opacity: 1;
-}
-
-/* The sprite's own blue rings times the mark's colour (yellow makes them green). */
-:global(html[data-kit]) .trk {
-  background: url('/game-ui/kit/icon_mission_blue.png') center / 36px 36px no-repeat, var(--ef-hud-ink);
-  background-blend-mode: multiply;
-  opacity: 0.4;
-  mask: url('/game-ui/kit/icon_mission_blue.png') center / 36px 36px no-repeat;
-}
-
 .row[aria-pressed='true'] .lit {
   visibility: visible;
   animation: fade-in 83ms var(--ef-ease-g-fade) 167ms both;
 }
 
-/* Track mark ◎: two rings, faint at rest, yellow on the selected row. */
+/* Track mark ◎: two rings, faint at rest, yellow on the selected row. The sprite's own blue rings times the mark's colour
+   (yellow makes them green). */
 .trk {
   flex: none;
   width: 30px;
   height: 30px;
-  background: radial-gradient(circle, currentColor 0 4px, transparent 4.5px 7px, currentColor 7.5px 10px, transparent 10.5px);
-  color: var(--ef-k-w40);
 }
 
-.row[aria-pressed='true'] .trk,
-.row[data-category='yours'] .trk {
-  color: var(--ef-accent);
+:global(html[data-kit]) .trk {
+  background: url('/game-ui/kit/icon_mission_blue.png') center / 36px 36px no-repeat, var(--ef-hud-ink);
+  background-blend-mode: multiply;
+  opacity: 0.4;
+  mask: url('/game-ui/kit/icon_mission_blue.png') center / 36px 36px no-repeat;
 }
 
 :global(html[data-kit]) .row:is([aria-pressed='true'], [data-category='yours']) .trk {

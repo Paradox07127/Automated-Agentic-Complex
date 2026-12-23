@@ -74,7 +74,7 @@
 .value {
   flex: none;
   color: var(--ef-text-1);
-  font: var(--ef-t-mono);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / var(--ef-lh-mono) var(--ef-font-num);
   white-space: nowrap;
 }
 
@@ -89,7 +89,7 @@
 
 .uses {
   border-collapse: collapse;
-  font: var(--ef-t-mono);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / var(--ef-lh-mono) var(--ef-font-num);
 }
 
 .uses th,
@@ -137,7 +137,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--ef-sp-8) var(--ef-sp-16);
-  font: var(--ef-t-mono);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / var(--ef-lh-mono) var(--ef-font-num);
   color: var(--ef-text-1);
 }
 

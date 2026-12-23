@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRuntimePublic } from '../../data/runtime';
 import type { WireRuntimePublic } from '../../domain/wire';
 import type { PluginFlipRequest } from '../../shell/CmdPalette.data';
@@ -21,9 +22,10 @@ export function FlipHost({ request }: { request: PluginFlipRequest }) {
 }
 
 function Flip({ request, native, runtime }: { request: PluginFlipRequest; native: Native; runtime: WireRuntimePublic | null }) {
-  const model = useSettingsModel({}, { native, runtime, everyUndo: true });
+  const model = useSettingsModel({ native, runtime, everyUndo: true });
+  const client = useQueryClient();
   useEffect(() => {
-    void pluginFlip({ model, runtime: runtime && runtimeView(runtime), goRow: (item) => navigate({ page: 'features', item }) })(request.id, request.on, request.with);
+    void pluginFlip({ model, runtime: runtime && runtimeView(runtime), goRow: (item) => navigate({ page: 'features', item }), client })(request.id, request.on, request.with);
     // Once for each press in ⌘K.
   }, [request]);
   return <SettingsOverlays model={model} />;

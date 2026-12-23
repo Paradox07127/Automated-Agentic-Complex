@@ -91,10 +91,6 @@
   content: none;
 }
 
-:global(html[data-art]) .tab[aria-selected='true'] > .slc {
-  background: url('/art/common/tab-pc-selected.png') center / 100% 100% no-repeat;
-}
-
 :global(html[data-kit]) .tab[aria-selected='true'] > .slc {
   background: url('/game-ui/kit/tab_slc_pc_03.png') center top / 100% 100% no-repeat;
 }
@@ -139,7 +135,7 @@
   white-space: nowrap;
 }
 
-/* New-content mark: the orange dot with its glow over the cell's top-right corner; a diamond without the sprites. */
+/* New-content mark: the orange dot with its glow over the cell's top-right corner. */
 .mark {
   position: absolute;
   z-index: 2;
@@ -147,27 +143,11 @@
   right: -6px;
   width: 22px;
   height: 22px;
+  background: linear-gradient(var(--ef-kit-dot), var(--ef-kit-dot)) center / 8px 8px no-repeat;
   filter: drop-shadow(0 0 3px var(--ef-kit-dot-glow));
-}
-
-.mark::before {
-  content: '';
-  position: absolute;
-  top: 6.5px;
-  left: 6.5px;
-  width: 9px;
-  height: 9px;
-  border: 1.5px solid var(--ef-new-mark-edge);
-  background: var(--ef-kit-dot);
-  transform: rotate(45deg);
 }
 
 :global(html[data-kit]) .mark {
   background: var(--ef-kit-dot);
   mask: url('/game-ui/kit/red_dot.png') center / 26px 26px no-repeat;
 }
-
-:global(html[data-kit]) .mark::before {
-  content: none;
-}
-

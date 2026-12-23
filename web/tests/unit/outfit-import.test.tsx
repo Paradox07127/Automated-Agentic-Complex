@@ -126,6 +126,23 @@ it('reads her motion graph again after an import and after a remove, whose overl
   await stale(async () => fireEvent.click(await key()));
 });
 
+describe('角色页 · 需要原来的模组文件夹', () => {
+  it('keeps an outfit her package lacks in the wardrobe, cannot wear it, and puts it on once its folder is chosen', async () => {
+    window.location.hash = '#/character?outfit=waiting';
+    window.agenticComplex = bridge = createFakeBridge({ surface: 'main', still: true });
+    const wear = vi.spyOn(bridge.avatar, 'setAppearance'), folder = vi.spyOn(bridge.character, 'outfitFolder');
+    await mount();
+    fireEvent.click(await screen.findByRole('button', { name: /^水墨外观/ }));
+    const plate = within(screen.getByRole('region', { name: '水墨外观' }));
+    expect(plate.getByText('需要原来的模组文件夹')).toBeTruthy();
+    expect(plate.getByRole('button', { name: '删除…' })).toBeTruthy();
+    expect(wear).not.toHaveBeenCalled();
+    fireEvent.click(plate.getByRole('button', { name: '选择文件夹…' }));
+    await waitFor(() => expect(wear).toHaveBeenCalledWith('mod_ink'));
+    expect(folder).toHaveBeenCalledWith('si', 'mod_ink');
+  });
+});
+
 describe('角色页 · 删除导入的外观', () => {
   it('asks first, then removes it, says so and reads the roster again', async () => {
     await bridge.character.importOutfit();

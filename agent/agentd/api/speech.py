@@ -95,7 +95,7 @@ class SpeechMixin:
             return 400, {"error": str(error)}
         if reply_to is not None:
             self.server.inbox.drop_unread(reply_to["id"])
-        return self.server.say(text, source, not body.get("no_memory", False), body.get("look", False),
+        return self.server.say(text, source, look=body.get("look", False),
                                voice_timing=voice_timing, surface=body.get("surface"), quote=quote, reply_to=reply_to,
                                look_window=look_window, read_url=read_url, **options)
 
@@ -126,6 +126,10 @@ class SpeechMixin:
         self.server._speech_cancelled(speech_id, reason)
         self.server._dropped(voiced)
         self.json(202, {"ok": True})
+
+    def _speech_hold(self, body):
+        self.server.hold_speech(body["on"])
+        self.json(200, {"ok": True})
 
     def _speech_playback(self, body):
         if self.server.speech is None:
@@ -167,32 +171,21 @@ class SpeechMixin:
         except ValueError:
             return self.json(400, {"error": "invalid_cursor"})
         self._stream_head("application/x-ndjson")
-        with self.server._diag_lock:
-            self.server.speech_readers += 1
-        try:
+
+        def wait(seq, timeout):
+            with lines.cv:  # held across the check, so a relay's wake_readers cannot slip in before the wait
+                if self.server.speech is relay:
+                    lines.wait(seq, timeout)
+
+        with self._counted("speech_readers"):
             controls = [{"event": "stream.hello", **state}]
             if problem:
                 controls.append({"event": f"stream.{problem[0]}", **problem[1]})
             for line in controls:
                 self.wfile.write((json.dumps(line) + "\n").encode())
-            while True:
-                for item in lines.since(seq):
-                    self.wfile.write((json.dumps({**item["data"], "stream_seq": item["seq"]}, ensure_ascii=False)
-                                      + "\n").encode())
-                    seq = item["seq"]
-                self.wfile.flush()
-                with lines.cv:  # held across the check, so a relay's wake_readers cannot slip in before the wait
-                    if self.server.speech is relay:
-                        lines.wait(seq, 10)
-                if self.server.speech is not relay:
-                    break
-                if not lines.since(seq):
-                    self.wfile.write(b"\n")
-        except OSError:
-            pass
-        finally:
-            with self.server._diag_lock:
-                self.server.speech_readers -= 1
+            self._pump(lines.since, wait, seq, lambda item: (json.dumps(
+                {**item["data"], "stream_seq": item["seq"]}, ensure_ascii=False) + "\n").encode(), b"\n",
+                lambda: self.server.speech is not relay)
 
     def _voice_reset(self, body):
         voice = self.server.voice
@@ -361,8 +354,7 @@ class SpeechMixin:
                                             for key in INTERFACE_FIELDS if key in body):
             return self.json(400, {"error": "invalid_payload"})
         if body.get("openai_speech") is not None and not body["openai_speech"]["model"].strip():
-            return self.json(400, {"error": "invalid_payload", "field": "openai_speech",
-                                    "detail": "请填写模型名称：语音服务需要它才能发声"})
+            return self.json(400, {"error": "voice_model_missing", "field": "openai_speech"})
         if not bindings.repository.available(cid):
             return self.json(404, {"error": "unknown_character"})
         self.server.voice_tuning.put(cid, body["tuning"])

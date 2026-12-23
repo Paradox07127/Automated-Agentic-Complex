@@ -35,14 +35,13 @@
   background: var(--sec-bar);
 }
 
-/* End ticks: 42×4 at the right end of a 46×5 box; a short dotted strip without the sprites. */
+/* End ticks: 42×4 at the right end of a 46×5 box. */
 .end {
   position: absolute;
   top: 14px;
   right: 0;
   width: 46px;
   height: 5px;
-  background: repeating-linear-gradient(90deg, var(--sec-rule) 0 2px, transparent 2px 5px) right / 42px 4px no-repeat;
 }
 
 :global(html[data-kit]) .end {

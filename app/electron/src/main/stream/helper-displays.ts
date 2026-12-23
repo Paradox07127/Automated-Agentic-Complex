@@ -69,11 +69,11 @@ export class HelperDisplays implements MediaReader {
       this.p.log(`LIVE desktop ended display=${id}`);
       return this.fail();
     }
-    const { avc, width, height, captured_at: at, change_ratio: change, excluded } = data;
+    const { avc, width, height, captured_at: at, excluded } = data;
     if (name !== 'desktop.video' || typeof avc !== 'string' || typeof width !== 'number' || typeof height !== 'number'
-        || typeof at !== 'number' || typeof change !== 'number' || !Array.isArray(excluded)
+        || typeof at !== 'number' || !Array.isArray(excluded)
         || !excluded.every(x => typeof x === 'number')) return;
-    this.latest.set(id, { avc, width, height, at: at * 1000, change, excluded });
+    this.latest.set(id, { avc, width, height, at: at * 1000, excluded });
     if (!this.busy.has(id)) void this.forward(id);
   }
 

@@ -15,11 +15,10 @@
 
 The main window uses hash routes: `main.html#/<page id>?state=loading|empty|error&still=1&demo=<name>&theme=light|dark`.
 
-- `useDemo()` (`src/shell/demo.ts`) reads these four parameters; each page uses it to switch demo states.
+- `useDemo()` (`src/shell/demo.ts`) reads `state`, `still` and `theme`; only the fake bridge and the mock data read `demo`. The app build reads none of them.
 - Reduced motion: `src/design/reduceMotion.ts` sets `data-reduce-motion` on `<body>` while the system asks for it, and the shell sets it on the main window's `<html>` while the setting is on; styles and scripts read only this attribute, never `prefers-reduced-motion`.
 - `still=1`: the page layout (`src/shell/Layout.tsx`) adds the `still` class to `<html>` to freeze animation; the fake bridge's feed sends no events.
 - The theme follows the system by default: `src/shell/useSystemTheme.ts` reads `prefers-color-scheme` (the app theme in Settings changes it through Electron's `nativeTheme`), and both the main window and the desktop panels write `<html data-theme>`. `theme=light|dark` is for screenshots and debugging only and wins over the system.
-- `demo=palette` opens ⌘K Search.
 
 ## Interface rules
 
@@ -29,8 +28,8 @@ The main window uses hash routes: `main.html#/<page id>?state=loading|empty|erro
 - Spacing uses only 4 / 8 / 12 / 16 / 24 / 32 / 48: page margin 24, between sections 32, inside a section 16, within a row 12, between controls 8; 2, 6, 20, 40 and 64 are only for strokes and chart internals.
 - Panels have square corners and a 1px `line-subtle` stroke, and do not nest. Shadows are only for overlays (dialogs, menus, tooltips, dropdowns, desktop panels); in-page elements use strokes.
 - `#FFF100` (`--ef-accent`) is only for primary buttons and the selected tab. The keyboard focus ring is the one double line in `base.css` (`--ef-focus`: yellow on dark, ink on light); a part whose ground is the same in both themes sets only that variable. Each view has at most one yellow primary button. Buttons are pill shaped; other panels have square corners.
-- Art: decorative images are written only under `:global(html[data-art])` and reference `url('/art/common/<key>.png')`. `src/ui/CharacterArt.tsx` adds `data-art` to `<html>` when the app carries an art directory; a build without art (the public one included) shows CSS stand-ins. Single-colour images that need tinting use `mask` with a colour token.
-- Game sprites: white templates sit under `game-ui/kit/` of the page's origin. `src/ui/kit/sprites.ts` loads `game-ui/kit/mission_icon.png` only inside the app and, when it loads, sets `data-kit` on `<html>`. Only `src/ui/**` may name `html[data-kit]` and `/game-ui/kit/`; pages reach the sprites only through ui pieces, and without sprites a piece keeps its own CSS drawing.
+- Art: a part has one look, the game sprites'. Shape, size and colour go in the base rule; a declaration that names `url('/game-ui/kit/<name>.png')` goes under `:global(html[data-kit])`, an attribute of `<html>` in a build that carries the sprites. In a build without them (the public one included) a part is a flat box, and `KitGlyph` draws a line icon in the sprite's place. Single-colour images that need tinting use `mask` with a colour token.
+- Game sprites: white templates sit under `game-ui/kit/` of the page's origin. The shell adds `data-kit` to `<html>` as it serves a page whose origin has `game-ui/`; `vite.config.ts` does for a preview in a browser. Only `src/ui/**` may name `html[data-kit]` and `/game-ui/kit/`; pages reach the sprites only through ui pieces, and without sprites a piece is a flat box.
 
 ## Copy
 
@@ -48,7 +47,7 @@ The main window uses hash routes: `main.html#/<page id>?state=loading|empty|erro
 
 ## Checks
 
-- `npm run check` checks keys, placeholders and generated types across all three languages, then runs TypeScript, then runs `scripts/check-shared-parts.mjs --strict`: it exits 1 when a page stylesheet draws a shared part itself (a key, a row, a dialog, tabs, a title, a tag, a card). Its exceptions are in `scripts/check-shared-parts.exceptions.json`.
+- `npm run check` checks keys, placeholders and generated types across all three languages, then runs TypeScript, then runs `scripts/check-shared-parts.mjs`: it exits 1 when a page stylesheet draws a shared part itself (a key, a row, a dialog, tabs, a title, a tag, a card). Its exceptions are in `scripts/check-shared-parts.exceptions.json`. Last, knip looks for unused exports and jscpd for copied code.
 - `npm run e2e:smoke` opens each page with a `route.ts` file, checks for visible, nonempty main content and reports page errors.
 - Unit tests use `isDisabled` from `tests/unit/dom.ts` to check both native `disabled` and `aria-disabled`.
 
@@ -74,7 +73,7 @@ src/
   domain/   state unions, entity types, time formats and the like
   mock/fixtures/  shared mock data
 tests/      unit/ (vitest)  e2e/ (Playwright)
-scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract.ts
+scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 ```
 
 ## Block reference
@@ -83,10 +82,10 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `scripts/`
 
-- Does: the web checks. `i18n.mjs` checks the resources of the three languages; with `--write` it writes `resources.d.ts`. `check-boundary.mjs` checks the demo boundary. `check-shared-parts.mjs` finds page stylesheets that draw shared parts themselves. `route-contract.ts` checks the routes that the web sends to agentd.
-- Entry: `check`, `check:boundary`, `check:parts`, `check:routes` and `i18n:types` in `web/package.json`. `vite.config.ts` uses `inside()` from `check-boundary.mjs` to find demo modules.
+- Does: the web checks. `i18n.mjs` checks the resources of the three languages; with `--write` it writes `resources.d.ts`. `check-shared-parts.mjs` finds page stylesheets that draw shared parts themselves. `route-contract.ts` checks the routes that the web sends to agentd.
+- Entry: `check`, `check:unused`, `check:dup`, `check:routes` and `i18n:types` in `web/package.json`.
 - Data: reads `src/**`, `protocol/i18n/`, `protocol/errors/errors.json` (`i18n.mjs` checks the `errors` namespace against it), `protocol/ui-bridge/routes.json` and `check-shared-parts.exceptions.json`.
-- Tests: unit `check-boundary`.
+- Tests: none.
 
 ### `bridge/`
 
@@ -105,8 +104,8 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 ### `data/`
 
 - Does: agentd queries shared across pages, and the React Query setup. It reads failed queries again when agentd comes back, reads again after a character switch, and resets when access changes.
-- Entry: library. `main.tsx` calls `createQueryClient`, `refetchFailedWhenAgentdUp`, `rereadOnCharacterSwitch` and `resetOnAccessChange`.
-- Data: agentd `/feed`, `/blacklist`, `/conversations`, `/diag/state`, `/episodes`, `/memory`, `/release-mail`, `/agent/tasks` and others; bridge `agentd.connection`, `app.info`, `app.onRuntime`, `character.list`, `feed.subscribe`.
+- Entry: library. `main.tsx` calls `createQueryClient`, `refetchFailedWhenAgentdUp`, `rereadOnCharacterSwitch` and `followSettings`.
+- Data: agentd `/feed`, `/blacklist`, `/conversations`, `/diag/state`, `/episodes`, `/memory`, `/release-mail`, `/agent/tasks` and others; bridge `app.info`, `app.onRuntime`, `character.list`, `feed.subscribe`, `settings.read`, `settings.save`, `settings.onChange`.
 - Tests: unit `agentd-up-refetch`, `query-client-offline`, `character-switch-reread`, `runtime-query`, `runTools`, `release-mail-data`, `shared-reads-fresh`, `kept-error`.
 
 ### `design/`
@@ -233,41 +232,41 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: demo data for the browser only. Most `mock/*.ts` files export `routes: MockRoute[]`, and `index.ts` collects them with `m.routes ?? []`. The files without `routes` (such as `types.ts`, `respond.ts`, `runtime.ts`, `plugins.ts` and `onboarding.ts`) hold helpers or shared data. `mock/fixtures/` holds the fixed `NOW`, `PENDING` and `pick()`.
 - Entry: the fake bridge loads it when `window.agenticComplex` is absent. The demo boundary keeps it out of the `vite build --mode app` bundle.
 - Data: it is the data. Each route must be in `protocol/ui-bridge/routes.json`.
-- Tests: unit `wire-fixtures`, `check-boundary`; `npm run check:routes`, `npm run check:boundary`.
+- Tests: unit `wire-fixtures`; `npm run check:routes`.
 
 ### `pages/character/` (Character)
 
 - Does: the character roster, looks and outfits, package import, motions, voice, persona, settings and the MMD pane.
 - Entry: `main.html#/character`; `order` 15, hotkey `⌘4`. The MMD pane mounts `MmdPage` from `pages/mmd`.
-- Data: agentd `/character/state`, `/character/state/history`, `/agent/tasks`, `/motions/library` (`api.ts`), `/character/runtime` (`PackageImport.tsx`); per character `/characters/:id/binding` (`PersonaPane.tsx`), `/characters/:id/mod-settings` (`modSettingsTable.ts`), `/characters/:id/voice` (`VoicePane.tsx`), `/characters/:id/voice/breeze` and `/characters/:id/voice/references` (`BreezeVoice.tsx`), `/characters/:id/profile` (`Operator.tsx`), `/characters/:id/motion-graph` (`graph/graph.ts`); bridge `avatar.*`, `character.*`, `files.pickFile`, `settings.save`, `settings.onChange`, `services.read`, `supervisor.restart`, `app.action`; `data/agentdConnection`, `data/characterSwitch`, `data/roster`, `data/runtimeSnapshot`.
+- Data: agentd `/character/state/history`, `/agent/tasks`, `/motions/library` (`api.ts`), `/character/runtime` (`PackageImport.tsx`); per character `/characters/:id/binding` (`PersonaPane.tsx`), `/characters/:id/mod-settings` (`modSettingsTable.ts`), `/characters/:id/voice` (`VoicePane.tsx`), `/characters/:id/voice/breeze` and `/characters/:id/voice/references` (`BreezeVoice.tsx`), `/characters/:id/profile` (`Operator.tsx`), `/characters/:id/motion-graph` (`graph/graph.ts`); bridge `avatar.*`, `character.*`, `files.pickFile`, `settings.save`, `services.read`, `supervisor.restart`, `app.action`; `data/characterState`, `data/characterSwitch`, `data/roster`, `data/runtimeSnapshot`, `data/settings`.
 - Tests: unit `character-*` (except `character-labels` and `character-switch-reread`, which do not import this page), `char-*`, `motion-*`, `her-motions`, `head-strip`, `mod-settings`, `model-import`, `outfit-import`, `package-import`; e2e `character`, `character-chain`, `nav`; `e2e:smoke`.
 
 ### `pages/chat/` (Chat)
 
 - Does: the conversation list, the message stream, the composer and side replies.
 - Entry: `main.html#/chat`; `order` 20, hotkey `⌘2`. `pluginsAny` is `light_ai`, `harness_bridge`; `ChatGate` in `Gate.tsx` opens it.
-- Data: agentd `/state`, `/chat/prewarm`, `/agent/jobs`, `/conversations`, `/agent/scopes`, `/agent/tasks`, `/agent/runs`, `/agent/interactions`, `/tasks`, `/trace/turns` (`useTurnData.ts`, for the turn tags and 轮次详情 (turn detail)), `/feed`, and `/model/settings` through `readModels` in `pages/settings/api.ts`; bridge `agentd.connection`, `feed.subscribe`, `files.pickFile`, `files.release`, `character.switchTo`, `desktop.dictate`, `desktop.onState`, `app.onRuntime`, `logs.errors`; localStorage `ef.chat.seenTurns.<id>` (`useChatData.ts`).
+- Data: agentd `/state`, `/chat/prewarm`, `/agent/jobs`, `/conversations`, `/agent/scopes`, `/agent/tasks`, `/agent/runs`, `/agent/interactions`, `/tasks`, `/trace/turns` (`useTurnData.ts`, for the turn tags and 轮次详情 (turn detail)), `/feed`, and `/model/settings` through `readModels` in `pages/settings/api.ts`; bridge `feed.subscribe`, `files.pickFile`, `files.release`, `character.switchTo`, `desktop.dictate`, `desktop.onState`, `app.onRuntime`, `logs.errors`; localStorage `ef.chat.seenTurns.<id>` (`useChatData.ts`).
 - Tests: unit `chat-*` (except `chat-messages-rich`, which tests `features/message`); e2e `chat`, `fix-card`, `guide`; `e2e:smoke`.
 
 ### `pages/diag/` (Diagnostics)
 
 - Does: the state of each part, what the models cost today, the last errors, copy and restart, for everyone; `?turn=` opens the reason that turn failed. Developer mode adds the tabs 总览 (overview), 对话轮次 (turns) and 日志 (logs) and the internal numbers.
 - Entry: `main.html#/diag`; `order` 110, `devOnly`. It mounts `TraceView` from `pages/trace`.
-- Data: agentd `/diag/state`, `/proactive/stats`, `/trace/turns`, `/trace/turns/:id`, `/capabilities`, `POST /voice/reset`; bridge `diag.subscribe`, `supervisor.state`, `supervisor.restart`, `avatar.onStats`, `avatar.details`, `permissions.status`, `app.info`, `logs.errors`, `app.onRuntime`, `clipboard.writeText`; `data/agentdConnection`, `data/diag`, `data/runtime`.
+- Data: agentd `/diag/state`, `/proactive/stats`, `/trace/turns`, `/trace/turns/:id`, `/capabilities`, `POST /voice/reset`; bridge `diag.subscribe`, `supervisor.state`, `supervisor.restart`, `avatar.onStats`, `avatar.details`, `permissions.status`, `app.info`, `logs.errors`, `app.onRuntime`, `clipboard.writeText`; `data/runtimeSnapshot`, `data/diag`, `data/runtime`.
 - Tests: unit `diag-*`; e2e `light-text`; `e2e:smoke`.
 
 ### `pages/features/` (Features)
 
 - Does: all plug-ins on one canvas, in sections, with wires for prerequisites and the details beside it. Moved blocks keep their places in localStorage `ef.features.places`.
 - Entry: `main.html#/features`; `order` 75, hotkey `⌘6`.
-- Data: agentd `/observation/paused`, `POST /plugins/install`, `POST /plugins/install/:token`, `PUT /plugins/:id`, `DELETE /plugins/:id`; `/character/runtime` through `pages/settings` (`SettingsBody`, `useSettings`); the plug-in table reads `/plugins` through `shell/pluginTable.ts`; bridge `desktop.onState`, `logs.sources`, `files.pickFile`, `files.pickFolder`.
+- Data: agentd `POST /plugins`, `POST /plugins/install`, `POST /plugins/install/:token`, `PUT /plugins/:id`, `DELETE /plugins/:id`; `/character/runtime` through `pages/settings` (`SettingsBody`, `useSettings`); the plug-in table reads `/plugins` through `shell/pluginTable.ts`; bridge `desktop.onState`, `logs.sources`, `files.pickFile`, `files.pickFolder`.
 - Tests: unit `features-canvas`, `features-detail`, `features-user-plugins`, `plugins-gating`, `power-pages`; e2e `keyboard`; `e2e:smoke`.
 
 ### `pages/home/` (Home)
 
 - Does: the game-style watch menu: her status, the first approval, pending counts, big keys to the main pages, action and page keys, the clock strip and the banner.
 - Entry: `main.html#/home`; `order` 5, hotkey `⌘0`.
-- Data: agentd `/health`; the first approval and the pending counts come from `pages/overview/useOverview` (`/agent/snapshot`), and `useOverviewActions` decides the approval; `/character/state` through `pages/character/api.ts`; bridge `agentd.connection`, `desktop.onState`, `capabilities.avatar`; `data/memory`, `data/releaseMail`, `data/roster`, `data/runtimeSnapshot`.
+- Data: agentd `/health`; the first approval and the pending counts come from `pages/overview/useOverview` (`/agent/snapshot`), and `useOverviewActions` decides the approval; `/character/state` through `data/characterState`; bridge `desktop.onState`, `capabilities.avatar`; `data/diag`, `data/memory`, `data/releaseMail`, `data/roster`, `data/runtimeSnapshot`, `data/settings`.
 - Tests: unit `home`, `home-list`, `home-onboarding-fixes`, `fx-idle`; e2e `home`, `today`, `inbox`; `e2e:smoke`.
 
 ### `pages/inbox/` (Inbox)
@@ -309,14 +308,14 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: a stats page like Screen Time, for one day, 7 days or 30 days. The URL holds `range=` and `date=`. The page shows observation briefs and the episode timeline.
 - Entry: `main.html#/overview`; `order` 10, hotkey `⌘1`. `plugin` is `daily_brief`; `OverviewGate` in `Gate.tsx` opens it.
-- Data: agentd `/brief/day`, `/brief/range`, `/memory/sessions`, `/agent/snapshot`, `/agent/runs`, `/sessions`, `/diag/state`, `/attention/summary`, `/conversations/:id/turns` (`loadBrief.ts`); bridge `feed.subscribe`, `agentd.connection`, `character.list`; `data/conversations`, `data/diag`, `data/episodes`, `data/memory`, `data/roster`, `data/runTools`, `data/runtime`.
+- Data: agentd `/brief/day`, `/brief/range`, `/memory/sessions`, `/agent/snapshot`, `/agent/runs`, `/sessions`, `/diag/state`, `/attention/summary`, `/conversations/:id/turns` (`loadBrief.ts`); bridge `feed.subscribe`; `data/conversations`, `data/diag`, `data/episodes`, `data/memory`, `data/roster`, `data/runTools`, `data/runtime`, `data/runtimeSnapshot`.
 - Tests: unit `overview-page`, `overview-wiring`, `episode-sheet`, `today`; e2e `overview`, `today`, `command-palette`, `computer-use-banner`, `nav`, `shell-appearance`; `e2e:smoke`.
 
 ### `pages/settings/` (Settings)
 
 - Does: grouped settings rows; each group is one file in `groups/` (such as `General`, `Model`, `Kernel`, `Speak`, `Services`, `Keys`, `Components`, `Data`, `About`). The page has search, a foot bar and a game-style arrow-key cursor; each row is saved as it changes.
 - Entry: `main.html#/settings`; `order` 80, hotkey `⌘,`.
-- Data: most agentd requests go through `pages/settings/api.ts`, such as `/character/runtime`, `/live/*`, `/model/settings`, `/model/catalog`, `/motion/settings`, `/mocap/settings`; `groups/Components.tsx`, `groups/BreezeModels.tsx`, `groups/WebAccess.tsx`, `groups/SpeakService.tsx` and `useSettingsData.ts` send the rest themselves; the load readings come through `features/usage` (bridge `supervisor.usage`); bridge `services.read`, `services.save`, `components.list`, `files.pickFile`, `files.pickFolder`, `desktop.action`, `capabilities.*`; localStorage `ef.settings.pendingRestart` (`pendingRestart.ts`) and `ef.settings.voiceRunMode` (`groups/Services.tsx`); `data/accessReset`, `data/agentdConnection`, `data/blacklist`, `data/diag`, `data/runtime`, `data/runtimeSnapshot`.
+- Data: most agentd requests go through `pages/settings/api.ts`, such as `/character/runtime`, `/live/*`, `/model/settings`, `/model/catalog`, `/motion/settings`, `/mocap/settings`; `groups/Components.tsx`, `groups/BreezeModels.tsx`, `groups/WebAccess.tsx`, `groups/SpeakService.tsx` and `useSettingsData.ts` send the rest themselves; the load readings come through `features/usage` (bridge `supervisor.usage`); bridge `services.read`, `services.save`, `components.list`, `files.pickFile`, `files.pickFolder`, `desktop.action`, `capabilities.*`; localStorage `ef.settings.pendingRestart` (`pendingRestart.ts`) and `ef.settings.voiceRunMode` (`groups/Services.tsx`); `data/accessReset`, `data/blacklist`, `data/diag`, `data/runtime`, `data/runtimeSnapshot`, `data/settings`.
 - Tests: unit `settings-*` (except `settings-controls`, which tests `ui/`), `char-settings-*`, `speak-when`, `kernel-routes`, `kernel-steps`, `pi-settings`, `model-hooks`; e2e `settings`; `e2e:smoke`.
 
 ### `pages/tasks/` (Tasks)
@@ -337,7 +336,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: the main-window frame: layout, command bar, bottom bar, ⌘K palette, hash router (TanStack Router), page registry, navigation and page titles, the demo flags `useDemo`, toasts, hotkeys, plug-in gating, developer mode, system theme, `LanguageRoot`, `ErrorPage` and `ComputerUseBanner`.
 - Entry: `main.html` loads `main.tsx`, which calls `createAppRouter()` from `shell/router.ts`. `shell/registry.ts` collects `pages/*/route.ts` with `import.meta.glob`.
-- Data: agentd `/agent/tasks`, `/tasks`, `/sessions`, `/memory`, `/conversations` (⌘K search), `/observation/quiet`, `/character/runtime`, `/capabilities`, `/say`, `/agent/jobs`, `/agent/jobs/:id/cancel`, `/agent/runs/:id/cancel`, `/tasks/:id/cancel`, `POST /plugins/:id/actions/:action` (⌘K actions), `/capabilities` (`Layout.tsx`, which gives the result to `plugins.ts`; when quiet, meeting or pause changes, it makes the Daily brief read `/diag/state` again), `/plugins` (`pluginTable.ts`); bridge `settings.read`, `settings.save`, `settings.onChange`, `window.onRoute`, `desktop.onState`, `app.look`, `app.lookTarget`, `app.openQuickInput`, `app.setDevMode`, `app.onRuntime`, `computerUse.stop`, `avatar.stopSpeech`, `clipboard.writeText`; localStorage `ef.devMode` (`shell/devMode.ts`); for the URL flags see "URL state".
+- Data: agentd `/agent/tasks`, `/tasks`, `/sessions`, `/memory`, `/conversations` (⌘K search), `/observation/quiet`, `/character/runtime`, `/capabilities`, `/say`, `/agent/jobs`, `/agent/jobs/:id/cancel`, `/agent/runs/:id/cancel`, `/tasks/:id/cancel`, `POST /plugins/:id/actions/:action` (⌘K actions), `/capabilities` (`Layout.tsx`, which gives the result to `plugins.ts`; when mute or Do Not Disturb changes, it makes the home page read `/diag/state` again), `/plugins` (`pluginTable.ts`); bridge `window.onRoute`, `desktop.onState`, `app.look`, `app.lookTarget`, `app.openQuickInput`, `app.setDevMode`, `app.onRuntime`, `computerUse.stop`, `avatar.stopSpeech`, `clipboard.writeText`; localStorage `ef.devMode` (`shell/devMode.ts`); for the URL flags see "URL state".
 - Tests: unit `shell-chrome`, `shell-live-state`, `command-palette-shell`, `cmdpalette-keys`, `layout-capabilities`, `layout-lazy`, `layout-observation`, `error-page`, `toast-undo`, `native-route`, `computer-use-banner`, `plugins-gating`; e2e `nav`, `command-palette`, `shell-appearance`, `computer-use-banner`.
 
 ### `surfaces/desktop/`: the panels
@@ -353,10 +352,10 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### `bubble`
 
-- Does: the bubble beside her head: the approval paper card, her line or thought, and the notice strip (reminder, failure, result, usage, voice hint). It shows one thing at a time, by rank. One component, `bubble/Talk.tsx`, draws what she says: a short line is the small bubble, and a passage, a second line or a reply opens the same element out into the chat panel; the talk's record is `bubble/useTalkLog.ts`, and the panel's parts are `ui/game/CommFloat`. Quick input opens in the same place. The bubble also draws the stack cards `AvatarLoading` and `VoiceHint`.
+- Does: the bubble beside her head: the approval paper card, her line or thought, and the notice strip (reminder, failure, result, usage, voice hint). It shows one thing at a time, by rank. One component, `bubble/Talk.tsx`, draws what she says: a short line is the small bubble, and a passage, a second line or a reply opens the same element out into the chat panel; the talk's record is `bubble/useTalkLog.ts`, and the panel's parts are `ui/game/CommFloat`. Quick input opens in the same place.
 - Entry: `stack.html#/bubble`, `BubbleRoot.tsx`; subdirectory `bubble/`.
-- Data: agentd `/desktop/inbox/unread`, `/feed`, `/turn/cancel`, `/feedback`, `/say`, `/agent/scopes`, `/character/runtime`, `POST /commitments/:id/seen` (when a reminder card closes); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`); bridge `desktop.onCommand`, `desktop.say`, `desktop.action`, `feed.subscribe`, `stack.collapse`, `window.releaseKey`, `window.openMain`, `avatar.stopSpeech`, `character.list`; localStorage `ef.bubble.shownThoughts` (`bubble/shownThoughts.ts`); `data/reminders`.
-- Tests: unit `comm-reducer`, `quick-input-voice`, `selection-actions`; e2e `bubble`, `command-ring`, `shell-appearance`, `desktop-panels`.
+- Data: agentd `/desktop/inbox/unread`, `/feed`, `/turn/cancel`, `/feedback`, `/say`, `/agent/scopes`, `/character/runtime`, `POST /commitments/:id/seen` (when a reminder card closes); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`); bridge `desktop.onCommand`, `desktop.say`, `desktop.action`, `feed.subscribe`, `stack.collapse`, `window.releaseKey`, `window.openMain`, `avatar.stopSpeech`, `character.list`; `data/reminders`.
+- Tests: unit `bubble`, `quick-input-voice`, `selection-actions`; e2e `bubble`, `command-ring`, `shell-appearance`, `desktop-panels`.
 
 #### `camera`
 
@@ -383,7 +382,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 - Does: her command wheel. Native commands open and close it. Subdirectories are `cmd/ring` (`CommandRing`, `RingSlot`) and `cmd/input` (`QuickInput`, attachments, selection), plus `cmd/actions.ts`. The console is a different panel.
 - Entry: `stack.html#/cmd`, `CmdRoot.tsx`.
-- Data: agentd `/character/runtime`, `POST /plugins/:id/actions/:action` (`cmd/input/QuickInput.tsx`, which sends typed text through bridge `desktop.say`), `PUT /observation/quiet` and `PUT /observation/meeting` (`cmd/ring/run.ts`); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`, called in `CmdRoot.tsx` and `cmd/input/QuickInput.tsx`); bridge `desktop.onCommand`, `desktop.action`, `desktop.say`, `desktop.dictate`, `desktop.notice`, `avatar.actions`, `avatar.playAction`, `avatar.playPlaylist`, `character.getPlaylist`, `window.close`, `window.onVisibility`, `window.openMain`, `supervisor.restart`.
+- Data: agentd `/character/runtime`, `POST /plugins/:id/actions/:action` (`cmd/input/QuickInput.tsx`, which sends typed text through bridge `desktop.say`), `PUT /observation/quiet` (`cmd/ring/run.ts`); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`, called in `CmdRoot.tsx` and `cmd/input/QuickInput.tsx`); bridge `desktop.onCommand`, `desktop.action`, `desktop.say`, `desktop.dictate`, `desktop.notice`, `avatar.actions`, `avatar.playAction`, `avatar.playPlaylist`, `character.getPlaylist`, `window.close`, `window.onVisibility`, `window.openMain`, `supervisor.restart`.
 - Tests: unit `command-ring`, `quick-input-plugins`, `window-attachment`; e2e `command-ring`.
 
 #### `console`
@@ -430,28 +429,21 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### Shared code
 
-- Does: code that the desktop panels share: `hooks/` (such as `useAnchor`, `useDesktopState`, `usePresence`, `useRegions`, `useContentSize`), `tags/`, `comm/` (`commReducer`, `useComm` and `Subtitle` of what she says), `DeskPanel`, `TaskTrack`, `inkBrush.ts`, `resizeLayout.ts`, `reason.ts`.
+- Does: code that the desktop panels share: `hooks/` (such as `useAnchor`, `useDesktopState`, `usePresence`, `useRegions`, `useContentSize`), `tags/`, `comm/` (`commReducer`, `useComm` and `Subtitle` of what she says), `DeskPanel`, `TaskTrack`, `StackErrorBoundary` (`stack.tsx` wraps each panel in it), `gl.ts`, `inkBrush.ts`, `resizeLayout.ts`, `reason.ts`.
 - Entry: none; each `*Root.tsx` imports it.
 - Data: it does not call agentd directly. `hooks/usePresence.ts` takes the `/desktop/presence` that native forwards (bridge `desktop.onPresence`), and `TaskTrack.tsx` and `comm/useComm.ts` take `/feed` (bridge `feed.subscribe`); bridge `window.onAnchor`, `window.setInteractiveRegions`, `window.setContentSize`, `window.openMain`, `desktop.onState`, `desktop.onPresence`, `desktop.onCommand`, `feed.subscribe`; `data/runtimeSnapshot`.
 - Tests: unit `use-regions`, `ink-brush`; e2e `desktop-panels` checks the interactive regions and the content size.
-
-### `surfaces/stack/`
-
-- Does: the model and parts of the desktop card stack: the `StackCard` model (approvals, questions, native notices), `HudCard`, `StackErrorBoundary`, the stack cards `AvatarLoading` and `VoiceHint`, and `useStackActions` and `useHover`.
-- Entry: no window of its own. `BubbleRoot.tsx`, `ChipRoot.tsx`, `bubble/CommWindow.tsx`, `bubble/useBubbleCards.ts`, and `stack.tsx` use it. `stack.tsx` wraps each panel in `StackErrorBoundary`.
-- Data: `useStackActions.ts` sends agentd `POST /approvals/:id/decision`, `/agent/interactions/:id/answer` and `/agent/interactions/:id/dismiss`; bridge `stack.decide`, `window.openMain`, `window.onPointer`, `window.setInteractiveRegions`; `data/reminders`.
-- Tests: unit `dangerous-approve`, `error-page`.
 
 ### `ui/`
 
 - Does: base components (`ui/index.ts`, such as `Btn`, `Dialog`, `Field`, `Menu`, `Select`, `Table`, `Tabs`, `Toast`). `ui/game` holds game-style parts; `ui/canvas` holds the canvas, nodes, wires, minimap and zoom bar; `ui/fx` holds motion; `ui/kit` holds the game sprites. It also has the hooks `useRegion`, `useCountdown` and the fold block `Fold`.
 - Entry: library, imported from `ui/index.ts`, `ui/game/index.ts`, `ui/canvas/index.ts` and `ui/fx/index.ts`.
-- Data: calls neither agentd nor the bridge. `Fold` keeps its open state in sessionStorage `ef.fold:<page><id>`. `CharacterArt.tsx` sets `html[data-art]`, and `ui/kit/sprites.ts` sets `html[data-kit]`.
-- Tests: unit `ui-controls`, `ui-overlays`, `region`, `orbit-pad`, `canvas-interaction`, `game-kit`, `kit-load`, `shared-frame`, `toast-undo`, `settings-controls`; e2e `light-text`; `npm run check:parts`.
+- Data: calls neither agentd nor the bridge. `Fold` keeps its open state in sessionStorage `ef.fold:<page><id>`.
+- Tests: unit `ui-controls`, `ui-overlays`, `region`, `orbit-pad`, `canvas-interaction`, `game-kit`, `kit-load`, `shared-frame`, `toast-undo`, `settings-controls`; e2e `light-text`; `npm run check`.
 
 ## Adding a page
 
-`src/shell/registry.ts` collects `src/pages/*/route.ts` with `import.meta.glob`. A new page needs only its directory and an exported `route` (type `PageRoute`, see `src/shell/types.ts`): `id` equals the directory name, `path` is `/<id>`, plus `title` (the title; a page listed in `PAGE_NAME` in `src/shell/nav.ts` shows its `common:nav` name in the display language instead, see `pageTitle`), `en` (for ⌘K search only, never on screen), `order` and `component`, and optionally `icon`, `hotkey`, `nav: false` (URL only, kept out of the sidebar and ⌘K), `devOnly: true` (in the sidebar, ⌘K and the hotkeys only in developer mode), and `plugin` or `pluginsAny` (while its plug-in is off, the menus and ⌘K mark the page 已关闭 (off)). No shared file changes.
+`src/shell/registry.ts` collects `src/pages/*/route.ts` with `import.meta.glob`. A new page takes two places: a row in `PAGES` in `protocol/ui-bridge/pages.mts` (its order, hotkey, plug-ins, developer mode and so on; the fields are in `Page`, and both the web and the Electron menu read it), and a directory that exports `route = pageRoute(id, component)` (`src/shell/types.ts`), with `id` equal to the directory name. Its name goes into `common:nav` in the three languages.
 
 ## Mock
 
@@ -475,17 +467,15 @@ Shared mock data (`src/mock/fixtures/`):
 ## Bridge
 
 - `getBridge()`: the native bridge when the shell injected `window.agenticComplex`, else the fake bridge.
-- Native features come only through the bridge. Degrade by the capability bits in `bridge.capabilities` (such as `hotkeys` and `nativeFilePicker`), never by platform name; write no AppKit, macOS paths or WebKit-only APIs.
+- Native features come only through the bridge. Degrade by the capability bits in `bridge.capabilities` (such as `filesOrFolderPicker` and `voiceInput`), never by platform name; write no AppKit, macOS paths or WebKit-only APIs.
 
 ## Demo boundary
 
-Demo code is `src/mock/**`, `src/bridge/fake/**` and every file named `demo*.ts` or `*Demo.ts` under `src/surfaces/`. Modules outside the boundary may not import modules inside it (static imports, `import type`, `import()` and `import.meta.glob` all count), so the bundle from `vite build --mode app` holds no demo data. Page clocks use `appNow()` from `src/bridge/clock.ts`; the fake bridge pins it to the fixtures' `NOW` when it loads.
-
-`npm run check:boundary` checks this rule. Fixed exceptions live in `EXCEPTIONS` in `scripts/check-boundary.mjs` with their reasons; every other import across the boundary is listed as `file:line` and the script exits 1.
+Demo code is `src/mock/**`, `src/bridge/fake/**` and every file named `demo*` or `*Demo*` (except `src/shell/demo.ts`). The bundle from `vite build --mode app` may hold none of it: the `no-sample-data` plugin in `vite.config.ts` fails the build at the first one and prints its path. Page clocks use `appNow()` from `src/bridge/clock.ts`; the fake bridge pins it to the fixtures' `NOW` when it loads.
 
 ## Font licences
 
-The UI bundles one font: HarmonyOS Sans SC (a variable font, wght 40–900), its file unmodified in `src/assets/fonts/harmonyos-sans/` and loaded by the `@font-face` in `src/design/base.css`; every `--ef-font-*` in `src/design/tokens.css` names it first, then falls back to PingFang SC and the system fonts. It is under the HarmonyOS Sans Fonts License Agreement, whose text is `public/licenses/HarmonyOS-Sans-LICENSE.txt` and ships with the build output. The font ships with the build and never loads from an online font service.
+The UI bundles one font: HarmonyOS Sans SC (a variable font, wght 40–900), its file unmodified in `src/assets/fonts/harmonyos-sans/` and loaded by the `@font-face` in `src/design/base.css`; the `--ef-font-*` in `src/design/tokens.css` name it first, then fall back to PingFang SC and the system fonts. `--ef-font-mono` (code, commands, diffs, logs, paths and ids) names the system's monospace first (Menlo, Consolas) and draws Chinese in HarmonyOS Sans SC. It is under the HarmonyOS Sans Fonts License Agreement, whose text is `public/licenses/HarmonyOS-Sans-LICENSE.txt` and ships with the build output. The font ships with the build and never loads from an online font service.
 
 ## Route contract
 

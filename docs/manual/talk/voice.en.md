@@ -24,7 +24,7 @@ The two do not depend on each other. You can use just one.
 | Talk to her | **macOS 26 or later** | A working microphone |
 | Permissions | Microphone; with the default talk key, also “Input Monitoring” | Allow desktop apps to use the microphone in the system settings |
 
-- The “Voice” switch is in [Features › Voice](app:features/plugins.voice). It is on by default. On a computer with neither Apple silicon nor a separate NVIDIA graphics card, speech is very slow, so the app turns Voice off by itself the first time it starts. You can turn it back on.
+- The “Voice” switch is in [Features › Voice](app:features/plugins.voice). It is on by default. On a computer with neither Apple silicon nor a separate NVIDIA graphics card, her speech is very slow: the first time it starts, the app turns [Operator Voice Output](app:features/mute) off, so she only shows text, and you can still hold to talk. To hear her, turn it on; the app first tells you that this computer will be slow.
 - She must be able to reply to you before she has anything to say. If you have not connected a model yet, see [AI Chat](ai-chat.md) first.
 
 ## Hear her talk
@@ -58,7 +58,7 @@ After that, there are five ways to talk. The first three send what you said stra
 | On the Chat page | Press and hold the microphone next to the input box, speak, and let go to write it into the box |
 | In [Quick Input](../her/quick-input.md) | Click the microphone to start, and click it again to write it into the box |
 
-If you start talking while she is speaking, she stops to listen. A hold shorter than 0.3 seconds does not count.
+If you hold while she is speaking, she goes quiet; once you speak, she drops that answer and listens. If you say nothing, or only used the key for another shortcut, she says the cut sentence again and goes on. A short press alone (under 0.3 seconds) is not speech: it only stops her. While the microphone cannot be used, holding does not interrupt her.
 
 Speech recognition understands Chinese, English and Japanese. On a Mac it listens for one language at a time: the language she replies in, or the Display Language if that is not decided yet. To speak another language, switch to it in [Reply Language](reply-language.md) first. The first switch downloads the recognition model for that language. On Windows you can mix all three.
 

@@ -20,10 +20,12 @@
   "config": {
     "service": {
       "notObject": "服务 {{id}} 不是对象",
-      "badUrl": "服务 {{id}} 的地址无效",
-      "needsHttps": "服务 {{id}} 的地址须使用 https://（本机或局域网可使用 http://）",
-      "needsLocal": "服务 {{id}} 须填写带端口号的本机地址",
-      "noCommand": "服务 {{id}} 缺少启动命令"
+      "urlEmpty": "请填写服务地址（必填），例如 http://127.0.0.1:8000",
+      "scheme": "地址须以 http:// 或 https:// 开头",
+      "parts": "地址不得包含用户名、密码、查询参数或片段标识符",
+      "loopback": "本机命令须填写回环地址与端口号",
+      "https": "请改用 https://：不加密的 http:// 只能用于本机或局域网",
+      "command": "请填写启动命令"
     },
     "typeError": "字段 {{path}} 类型错误",
     "notHttp": "字段 {{path}} 不是 http(s) 地址",
@@ -57,9 +59,8 @@
     "cannotStop": "当前版本角色暂不支持停止动作"
   },
   "hotkey": {
-    "title": "快速输入快捷键注册失败",
+    "title": "快捷键注册失败",
     "voiceTitle": "按住语音输入快捷键注册失败",
-    "invalid": "{{name}} 不是有效的快捷键格式，请前往「设置 › 快捷键」修改",
     "taken": "{{name}} 可能已被其他应用占用，请前往「设置 › 快捷键」更换",
     "pending": "系统组件无响应，未确认「{{keys}}」可用；按住试试，不行请重启应用"
   },
@@ -215,15 +216,6 @@
     }
   },
   "stack": {
-    "stages": {
-      "starting": "正在启动角色",
-      "loading_character": "正在加载角色",
-      "loading_animations": "正在加载动作",
-      "preparing_graphics": "正在准备画面",
-      "connecting": "正在连接角色",
-      "ready": "角色已就绪",
-      "failed": "角色加载失败"
-    },
     "computerUse": {
       "observing": "正在查看",
       "executing": "正在操作",
@@ -237,7 +229,6 @@
       "unreachable": "语音服务连接失败"
     },
     "speechFailed": "语音播报失败：{{why}}",
-    "recovering": "角色恢复中",
     "lookReceipt": "正在识读：{{title}}",
     "drop": "拖给{{ta}}",
     "dropItems_other": "{{count}} 项",
@@ -251,11 +242,6 @@
     "idCard": "[已遮蔽:身份证]",
     "ssn": "[已遮蔽:社会安全号]",
     "card": "[已遮蔽:银行卡]",
-    "address": "[已遮蔽:地址]",
-    "shellCredential": "[凭据已遮蔽]",
-    "shellValue": "[已遮蔽]",
-    "shellSecret": "[密钥已遮蔽]",
-    "shellEmail": "[邮箱已遮蔽]",
-    "shellPhone": "[电话已遮蔽]"
+    "address": "[已遮蔽:地址]"
   }
 }

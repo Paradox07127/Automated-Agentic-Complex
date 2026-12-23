@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { appKitY, type AttentionSample, type HelperY, helperY } from '../src/common/attention.ts';
 import type { Box } from '../src/common/c3.ts';
-import type { FakeAnswer } from './fake-helper.ts';
+import { type FakeAnswer, ok } from './fake-helper.ts';
 import type { SurfaceUpdate, SurfaceWindow } from '../src/common/surfaces.ts';
 import type { LinkEvent } from '../src/main/renderer/link.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
@@ -10,7 +10,6 @@ import { type SurfaceLink, SurfaceSource } from '../src/main/surfaces/source.ts'
 import { restDecision, type WindowDecision, type WindowPose, type WindowScene } from '../src/common/window-scene.ts';
 import { settle } from './wait.ts';
 
-const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
 /** A `screen`: 1440×900 with a 25 pt menu bar. */
 const SCREENS = ok({ screens: [{ display_id: 1, frame: { x: 0, y: 0, width: 1440, height: 900 }, visible: { x: 0, y: 25, width: 1440, height: 875 }, scale: 2, primary: true }] });
 type W = { id: number; pid?: number; x: number; y: number; w: number; h: number; alpha?: number };

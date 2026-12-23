@@ -7,7 +7,7 @@ export const KIND_LABEL: Record<PendingItem['kind'], string> = labelTable(['appr
 export const requestKey = (item: PendingItem) => `${item.kind}:${item.id}:${item.generation}`;
 
 /** Seconds left at `now`, counted down from the snapshot time; null = no deadline. */
-export function leftAt(item: PendingItem, now: number, at: number): number | null {
+function leftAt(item: PendingItem, now: number, at: number): number | null {
   if (item.kind === 'review' || item.seconds_left == null) return null;
   return Math.max(0, item.seconds_left - Math.floor((now - at) / 1000));
 }

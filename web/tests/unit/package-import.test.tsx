@@ -13,7 +13,7 @@ import { ToastHost } from '../../src/shell/toast';
 
 const noop = () => {};
 const src = (file: string) => ({ source: `/picked/${file}`, file });
-const none = { installedImports: { outfits: 0, motions: 0 }, chainsLost: false, ownModel: false };
+const none = { installedImports: { outfits: 0, motions: 0 }, outfitsLeft: [], ownModel: false };
 const CANDIDATES: PackageCandidate[] = [
   { index: 0, ...src('aurora'), id: 'aurora', name: '新角色', incomingVersion: '1.0.0', installedVersion: null, relation: 'new', ...none },
   { index: 1, ...src('si'), id: 'si', name: '较新', incomingVersion: '1.2.2', installedVersion: '1.2.1', relation: 'newer', ...none },
@@ -73,13 +73,19 @@ describe('the import confirm', () => {
     expect(within(dialog).getByRole('button', { name: '导入 1 个' })).toBeTruthy();
   });
 
-  it('warns that the changed motion chains do not come along, while 覆盖 is on', async () => {
-    await confirm([{ ...CANDIDATES[1]!, chainsLost: true } as PackageCandidate, CANDIDATES[2]!]);
-    expect(row(1).textContent).toContain('动作编排里重建过的改动会丢失');
-    fireEvent.click(screen.getByRole('switch', { name: '覆盖已安装版本：较旧' }));
-    expect(row(2).textContent).not.toContain('动作编排');
-    fireEvent.click(screen.getByRole('switch', { name: '覆盖已安装版本：较新' }));
-    expect(row(1).textContent).not.toContain('动作编排');
+  it('names an outfit the update would leave behind and leaves 覆盖 off until its folder is chosen or the user turns it on', async () => {
+    const { dialog } = await confirm([{ ...CANDIDATES[1]!, index: 0, installedImports: { outfits: 2, motions: 0 }, outfitsLeft: [{ id: 'mod_ink', name: '水墨' }] } as PackageCandidate]);
+    const on = () => within(dialog).getByRole('switch').getAttribute('aria-checked');
+    expect(dialog.textContent).toContain('「水墨」搬不到新版本，需要原来的模组文件夹');
+    expect(on()).toBe('false');
+    const folder = vi.spyOn(bridge.character, 'outfitFolder').mockResolvedValueOnce({ ok: false, reason: 'cancelled' })
+      .mockResolvedValue({ ok: true, appearance: { id: 'mod_ink', name: '水墨' }, warnings: [] });
+    const key = () => within(dialog).queryByRole('button', { name: '选择文件夹…' });
+    await click(key()!);
+    expect([on(), key() !== null]).toEqual(['false', true]);
+    await click(key()!);
+    expect(folder).toHaveBeenLastCalledWith('si', 'mod_ink');
+    expect([on(), key()]).toEqual(['true', null]);
   });
 });
 
@@ -133,7 +139,7 @@ describe('usePackageImport', () => {
   it('asks about a batch, then lists each failure with its reason', async () => {
     answer(CANDIDATES, [
       { index: 0, source: '/picked/aurora', name: '新角色', id: 'aurora', outcome: 'failed', reason: 'invalid_package', detail: 'body.bin' },
-      { index: 1, source: '/picked/si', name: '较新', id: 'si', outcome: 'failed', reason: '角色包校验未通过' },
+      { index: 1, source: '/picked/si', name: '较新', id: 'si', outcome: 'failed', reason: 'failed', detail: '角色包校验未通过' },
       { index: 4, source: '/picked/dahlia', name: '已装', id: 'dahlia', outcome: 'skipped', reason: 'same' },
     ]);
     const toast = vi.fn();

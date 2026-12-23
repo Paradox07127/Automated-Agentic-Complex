@@ -22,6 +22,7 @@ export interface ManageProps {
   /** supervisor.state backoff seconds. */
   backoff: number | null;
   hidden: boolean;
+  failure: Failure | null;
   onRestart: () => void;
   onBack: () => void;
   importing: boolean;
@@ -43,7 +44,7 @@ export const monthDay = (ms: number) => {
 };
 
 /** The first one besides `id` whose package is readable and was not refused by the renderer. */
-export const otherThan = (roster: readonly CharacterEntry[], id: string) => roster.find((c) => c.id !== id && !c.damaged && !c.loadFailure);
+const otherThan = (roster: readonly CharacterEntry[], id: string) => roster.find((c) => c.id !== id && !c.damaged && !c.loadFailure);
 
 /** What the packages take on disk, a damaged one counting nothing; null when no size is known. */
 export function bytesOf(cs: readonly CharacterProfile[]): number | null {
@@ -120,7 +121,7 @@ export function Manage(p: ManageProps) {
       </PkgHead>
       {p.offline && p.current !== '' && !cantLoad.some(({ c }) => c.id === p.current) && (
         <div className={styles.off}>
-          <OfflineRow backoff={p.backoff} hidden={p.hidden} onRestart={p.onRestart} />
+          <OfflineRow backoff={p.backoff} hidden={p.hidden} failure={p.failure} onRestart={p.onRestart} />
         </div>
       )}
       {cantLoad.map(({ c, failure }) => (

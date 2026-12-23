@@ -1,28 +1,5 @@
-// agentd shapes the overview reads that domain/wire does not declare yet. Times are epoch seconds unless typed ISO.
+import type { CommitmentsResponse } from '../../bridge/agentd-routes.generated';
 
-/** personal/commitments.py COLUMNS; GET /commitments → {commitments}. */
-export interface WireCommitment {
-  id: string;
-  text: string;
-  /** null while a trigger reminder waits for its event. */
-  due_at: number | null;
-  state: 'armed' | 'triggered' | 'fulfilled' | 'missed' | 'cancelled';
-  created_at: number;
-  created_line: string | null;
-  delivered_line: string | null;
-  updated_at: number;
-  revision: number;
-  /** null: once; daily or weekdays: re-armed at its next time after it is due. */
-  repeat: 'daily' | 'weekdays' | null;
-  /** A snoozed repeating reminder's series time, which due_at no longer holds; null: not snoozed. */
-  series_at: number | null;
-  /** null: timed; otherwise armed with due_at null until it fires, missed after 24 h unfired. */
-  trigger:
-    | { kind: 'session_done'; agent: 'claude' | 'codex' | null; session_id?: string }
-    | { kind: 'approval_waiting'; minutes: number }
-    | null;
-  /** When its card was first on screen since it last came due; null: not yet. */
-  seen_at: number | null;
-  /** When the user completed, cancelled or snoozed what last came due; null: not yet. */
-  handled_at: number | null;
-}
+/** One reminder; times are epoch seconds. `due_at` is null while a `trigger` waits for its event, `repeat` null for one that fires once,
+ *  `series_at` a snoozed repeating one's own time, `seen_at` and `handled_at` when what last came due was shown and answered. */
+export type WireCommitment = CommitmentsResponse['commitments'][number];

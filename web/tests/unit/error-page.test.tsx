@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { RootErrorBoundary } from '../../src/shell/ErrorPage';
 import { createAppRouter } from '../../src/shell/router';
-import { StackErrorBoundary } from '../../src/surfaces/stack/StackErrorBoundary';
+import { StackErrorBoundary } from '../../src/surfaces/desktop/StackErrorBoundary';
 import { stubMatchMedia } from './mediaStub';
 import { WithQuery } from './withQuery';
 
@@ -18,7 +18,7 @@ function Broken() {
 
 vi.mock('../../src/shell/registry', async (original) => {
   const real = await original<typeof import('../../src/shell/registry')>();
-  const pageRoutes = [...real.pageRoutes, { id: 'boom', en: 'boom', order: 999, component: Broken }];
+  const pageRoutes = real.pageRoutes.map((r) => (r.id === 'inbox' ? { ...r, component: Broken } : r));
   return { ...real, pageRoutes, findRoute: (p: string) => pageRoutes.find((r) => `/${r.id}` === p) };
 });
 
@@ -45,13 +45,13 @@ async function recovers() {
 }
 
 it('a page: the navigation stays', async () => {
-  window.location.hash = '#/boom';
+  window.location.hash = '#/inbox';
   render(<RouterProvider router={createAppRouter()} />, { wrapper: WithQuery });
   expect(await screen.findByText('当前页面发生错误，已写入日志')).toBeTruthy();
   expect(document.querySelector('[data-page-fault="error"]')).toBeTruthy();
   expect(screen.getByRole('navigation', { name: '主导航' })).toBeTruthy();
   // The shell records this line in error.jsonl.
-  expect(logged()).toMatch(/^page_exception: \/boom: Error: kaboom\n\s*at \S+/m);
+  expect(logged()).toMatch(/^page_exception: \/inbox: Error: kaboom\n\s*at \S+/m);
   await recovers();
 });
 

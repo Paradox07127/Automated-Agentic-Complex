@@ -54,7 +54,7 @@ export interface CharacterHold {
   release(): void;
 }
 
-const heldFailure = (): SwitchOutcome => ({ kind: 'failed', stage: 'prepare', reason: i18n.t('appCommon:switchHeld') });
+const heldFailure = (): SwitchOutcome => ({ kind: 'failed', stage: 'prepare', reason: 'failed', detail: i18n.t('appCommon:switchHeld') });
 
 type Reply = { kind: 'changed' } | { kind: 'failed'; reason: string; detail?: string };
 /** What a relaunch heard: the hello's character and fallback, or the renderer's failure before one (id null, also on timeout). */

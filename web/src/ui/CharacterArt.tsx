@@ -1,18 +1,6 @@
 import { useState, type CSSProperties } from 'react';
 import styles from './CharacterArt.module.css';
 
-/** Page CSS shows its common/ decorations only under html[data-art]; an app built without art never gets it. */
-function markArt(): void {
-  // Inside the app, or a local preview built with `VITE_AC_ART=1` and `/art` mounted; a plain browser has no art, and a 404 would log a console error.
-  if (window.agenticComplex == null && import.meta.env.VITE_AC_ART !== '1') return;
-  const probe = new Image();
-  probe.onload = () => {
-    document.documentElement.dataset.art = '';
-  };
-  probe.src = 'art/brand/emblem.png';
-}
-markArt();
-
 export interface CharacterArtProps {
   /** `CharacterEntry.head` / `.portrait` */
   src?: string | undefined;
@@ -20,8 +8,8 @@ export interface CharacterArtProps {
   kind: 'head' | 'portrait';
   w: number;
   h: number;
-  /** Without it, the cut corners with the hatch behind. */
-  shape?: 'round' | 'square';
+  /** Without it, the cut corners with the hatch behind; bare: no frame, right-angled corners. */
+  shape?: 'round' | 'square' | 'bare';
 }
 
 /** The first letter or digit of a name, past its opening quotes and marks. */

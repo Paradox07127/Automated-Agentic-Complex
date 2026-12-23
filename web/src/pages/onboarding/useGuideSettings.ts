@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { getBridge, type SettingValue } from '../../bridge';
 import { get } from '../../bridge/agentd';
+import { writeSettings } from '../../data/settings';
 import { saveRefused } from '../../domain/errorText';
 import type { WireRuntimePublic, WireRuntimeSettings } from '../../domain';
 import { runtimeErrorOr } from '../../domain/runtimeError';
-import { useDemo } from '../../shell/demo';
 import { pluginKey } from '../../shell/plugins';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
@@ -64,7 +65,7 @@ const AUTO_TEST_MS = 800;
  *  guide's own jump for the settings rows it reuses. */
 export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   const bridge = getBridge();
-  const { demo } = useDemo();
+  const client = useQueryClient();
   const [native, setNative] = useState<Native | null>(null);
   const [models, setModels] = useState<WireModelSettings | null>(null);
   const [accountError, setAccountError] = useState(false);
@@ -128,7 +129,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
     if (target === 'models') loadModels();
   }, [loadModels]);
   const view = useMemo(() => diagView(diag), [diag]);
-  const model = useSettingsModel({}, { native, models, runtime, merge, reload: reloadTarget, agentdStartedAt: view.agentdStartedAt });
+  const model = useSettingsModel({ native, models, runtime, merge, reload: reloadTarget, agentdStartedAt: view.agentdStartedAt });
 
   const { setVals, notify, save } = model;
 
@@ -157,7 +158,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
           return saved;
         });
       }
-      return bridge.settings.save({ [id]: v }).then(
+      return writeSettings(client, { [id]: v }).then(
         (res) => {
           if (res.error) {
             notify({ message: i18next.t('onboarding:save.failed', { label: labelOf(id), reason: saveRefused(res) }), severity: 'danger' });
@@ -266,16 +267,12 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
     (id: string) => {
       const was = kernel;
       const k = kernels?.find((x) => kernelId(x) === id);
-      // A model and an effort belong to the kernel they were picked on.
-      const own = { provider: '', model: '', effort: null };
-      const pi: Partial<WireRuntimeSettings> = { ...own, backend: 'pi', runtime_source: 'bundled', auth_source: piAuth.current };
+      const pi: Partial<WireRuntimeSettings> = { backend: 'pi', auth_source: piAuth.current };
       const body: Partial<WireRuntimeSettings> = k
         ? {
-            ...own,
             backend: k.backend,
-            runtime_source: 'local',
             auth_source: k.state === 'signed_out' && k.backend !== 'acp' ? 'product_login' : 'existing_login',
-            ...(k.acp_agent ? { acp_agent: k.acp_agent, acp_launcher: 'local' as const } : {}),
+            ...(k.acp_agent && { acp_agent: k.acp_agent }),
           }
         : pi;
       const failed = (e: unknown) => notify({ message: i18next.t('onboarding:save.kernelFailed', { reason: failure(e).text }), severity: 'danger' });
@@ -400,7 +397,6 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
       ro: false,
       agentdOff,
       hl: null,
-      demo,
       item: null,
       caps: bridge.capabilities,
       native,
@@ -418,7 +414,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
       // No row the guide reuses leaves for another page.
       goPage: () => {},
     }),
-    [guideModel, agentdOff, demo, bridge, native, runtime, models, view, reload, perms, recheckPerms, goRow],
+    [guideModel, agentdOff, bridge, native, runtime, models, view, reload, perms, recheckPerms, goRow],
   );
 
   const catalogId = models?.backends.pi_catalog?.pi_provider;

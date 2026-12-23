@@ -46,7 +46,6 @@ export interface Picture {
   width: number;
   height: number;
   at: number;
-  change: number;
   /** Pixel boxes in tiles order, the display under the cursor first. */
   views?: Rect[];
 }
@@ -57,7 +56,10 @@ export interface VideoPicture {
   width: number;
   height: number;
   at: number;
-  change: number;
+}
+
+export function sameBounds(a: Rect, b: Rect) {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
 
 /** The masks and allowed areas a purpose draws under from `since`. */

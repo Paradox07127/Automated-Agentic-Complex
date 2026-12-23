@@ -10,6 +10,7 @@ import support
 from api.handler import Handler
 from character.desk_log import DeskLog
 from infra import plugins
+from infra.localtime import wall
 from infra.store import open_store
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
@@ -17,7 +18,7 @@ from personal.episodes import Episodes
 from personal.history import History
 from personal.memory import Memory
 from sessions.registry import Registry
-from traces.trace_store import TraceStore
+from traces.trace_store import TraceStore, new_trace_id
 
 
 class BriefDayTest(unittest.TestCase):
@@ -89,6 +90,15 @@ class BriefDayTest(unittest.TestCase):
         self.attention.blacklist.add('bundle_ids', 'x.diary')
         self.attention.blacklist.add('title_patterns', 'Bank')
         self.assertEqual(self.brief()['focus']['apps'], [{'name': 'Notes', 'minutes': 1}])
+
+    def test_do_not_disturb_is_one_span_from_its_start_to_its_end(self):
+        plugins.resolved.update(screen_awareness=True)
+        for hours, on, until in ((-1, True, 1), (2, True, None), (3, True, 5), (4, False, None), (6, True, None)):
+            self.at = self.clock(hours)
+            self.trace.emit('quiet.changed', new_trace_id(), attrs={'on': on, 'until': until and wall(self.clock(until))})
+        self.trace.flush()
+        self.assertEqual(self.brief()['focus']['quiet'], [
+            {'start': self.clock(a), 'end': self.clock(b)} for a, b in ((0, 1), (2, 4), (6, 12))])
 
     def test_an_error_of_a_coding_session_names_no_reason_it_does_not_know(self):
         plugins.resolved.update(coding_sessions=True)

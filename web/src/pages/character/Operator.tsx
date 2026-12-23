@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AvatarAction, type CharacterEntry } from '../../bridge';
@@ -6,9 +6,8 @@ import { get, readVoiceBinding, seg } from '../../bridge/agentd';
 import { unloadable, type PackageProfile } from './NameBlock';
 import { bridgeFailure, type Failure } from '../../domain/errorText';
 import type { CharacterProfile, CharacterState } from '../../domain';
-import { useDevMode } from '../../shell/devMode';
 import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
-import { navigate, type NavTarget } from '../../shell/nav';
+import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { ErrBar, Skel } from '../../ui';
@@ -80,11 +79,8 @@ export interface OperatorProps {
   motionView?: 'generate' | 'switches';
   voiceTab?: 'cfg';
   charState: CharacterState | null;
-  seed?: Record<string, boolean> | undefined;
-  playing?: string | undefined;
   toast: Toast;
   ask: (spec: ConfirmSpec) => void;
-  leaveRef?: Ref<(go: () => void) => void>;
   imported?: number;
   switching: boolean;
   onScene?: (s: SceneReport) => void;
@@ -121,7 +117,6 @@ export function Operator(p: OperatorProps) {
   }
   const [modes, setModes] = useState(ONCE);
   const loop = modes.loop === 'one';
-  const canAvatar = getBridge().capabilities.avatar;
   // Only a click on a row plays a motion in the live preview; a new character starts on her idle.
   const [previewAction, setPreviewAction] = useState<{ character: string; id: string; request: number }>();
   const previewRequest = useRef(0);
@@ -134,15 +129,12 @@ export function Operator(p: OperatorProps) {
     character: p.current,
     actions,
     toast: p.toast,
-    seed: p.seed,
-    playing: p.playing,
     reported: transport.progress,
   });
   looping.current = m.play?.loop === true;
   const look = useLook();
   useRosterFollowsLook(look.id);
   const importState = useImportState();
-  const dev = useDevMode();
   const plugins = usePlugins();
   const pane = p.pane ?? 'motion';
   const [lookTab, setLookTab] = useState<LookTab>('look');
@@ -216,9 +208,6 @@ export function Operator(p: OperatorProps) {
   const modTab = mods != null || modTable.failed != null;
   const lt = (lookTab === 'mod' && !modTab) || (lookTab === 'show' && layers.length === 0) ? 'look' : lookTab;
   place.current = `${at}/${pane}/${lt}`;
-  const changes = rows.filter((r) => Object.hasOwn(m.changed, r.a.id)).map((r) => ({ label: r.a.label, on: m.changed[r.a.id] === true }));
-  // Outside 开发者模式 a change is a switch still saving as it flipped: nothing to lose by leaving.
-  const unsaved = dev ? changes : [];
   // A pick goes when the character or the tab changes: the bar never plays another character's motion.
   const onGenerate = pane === 'motion' && motionTab === 'generate';
   if (herPick && (herPick.character !== p.current || !onGenerate)) setHerPick(null);
@@ -234,21 +223,8 @@ export function Operator(p: OperatorProps) {
         (e: unknown) => herFailed(herMotionReason(e)),
       )
       .finally(() => setHerPlays((n) => n + 1));
-  const deck = mode === 'detail' && (her != null || (pane === 'motion' && motionTab === 'motion') || (dev && changes.length > 0));
+  const deck = mode === 'detail' && (her != null || (pane === 'motion' && motionTab === 'motion'));
   const play = m.play;
-  const saves = { offline: p.offline, lock: switching ? t('shared.switchLock') : null, changes: unsaved, saving: m.saving, onUndo: m.undo, onSave: m.save };
-  const leave = (go: () => void, note: 'operator.leave.note' | 'operator.leave.toFeatures' | 'operator.leave.toChain' = 'operator.leave.note') => {
-    if (unsaved.length === 0) return go();
-    p.ask({
-      title: t('operator.leave.title'),
-      note: t(note, { count: unsaved.length }),
-      danger: true,
-      confirmLabel: t('operator.leave.confirm'),
-      onConfirm: go,
-    });
-  };
-  useImperativeHandle(p.leaveRef, () => (go: () => void) => leave(go));
-  const toMmd = (to: NavTarget) => leave(() => navigate(to), to.page === 'features' ? 'operator.leave.toFeatures' : 'operator.leave.note');
   const asked = previewAction?.character === p.current ? previewAction : undefined;
 
   const tabs: GameTab[] =
@@ -299,18 +275,11 @@ export function Operator(p: OperatorProps) {
   };
   const library = removing ? { ...p.library, busy: true } : p.library;
 
-  const noAvatar = canAvatar ? null : t(dev ? 'operator.noAvatar.dev' : 'operator.noAvatar.user');
   // A hidden avatar owns no renderer process: showing her starts it, a restart does nothing.
   const hidden = look.visible === false;
   const wake = hidden
     ? { label: t('name.show'), onClick: () => void getBridge().avatar.setVisible(true).catch(failed(t('name.show'), p.toast)) }
     : { label: t('name.restart'), onClick: p.onRestart };
-  const unlinked = (reason: string | null, node: ReactNode) =>
-    reason == null ? node : (
-      <PowerState state="unlinked" mode="block" title={t('stage.desk')} reason={reason} action={wake}>
-        {node}
-      </PowerState>
-    );
   const unread = p.motionsError ? (
     <ErrBar message={t('operator.readFailed', { error: p.motionsError })} onRetry={p.onRetryMotions} />
   ) : (
@@ -334,7 +303,7 @@ export function Operator(p: OperatorProps) {
     />
   );
   const switchRows = unread || (
-    <MotionSwitches groups={groups} value={m.value} changed={m.changed} onToggle={dev ? m.toggle : m.apply} offline={p.offline} lock={switching} sel={p.motionView === 'switches' ? p.motionRow : undefined} />
+    <MotionSwitches groups={groups} value={m.value} onToggle={m.apply} offline={p.offline} lock={switching} sel={p.motionView === 'switches' ? p.motionRow : undefined} />
   );
 
   const motionTabs: Record<Exclude<MotionTab, 'motion'>, { label: string; node: ReactNode }> = {
@@ -360,18 +329,19 @@ export function Operator(p: OperatorProps) {
       {pane === 'motion' && (
         // Stays mounted, hidden, under the pane's other tabs: a return to 动作表 does not build every row again.
         <section className={styles.motions} aria-label={t('operator.tab.library')} hidden={motionTab !== 'motion'}>
-          {unlinked(noAvatar, table)}
+          {table}
         </section>
       )}
       {pane === 'motion' ? motionTab !== 'motion' && (
         <section className={styles.motions} aria-label={motionTabs[motionTab].label}>
-          {unlinked(noAvatar, motionTabs[motionTab].node)}
+          {motionTabs[motionTab].node}
         </section>
       ) : pane === 'look' ? (
         <LookPane
           tab={lt}
           character={p.current}
           appearances={appearances}
+          missing={ch?.missingOutfits ?? []}
           lookId={lookId}
           onWear={(l) => void wear(l)}
           layers={layers}
@@ -383,9 +353,9 @@ export function Operator(p: OperatorProps) {
           ro={p.offline ? t('commit.offline') : switching ? t('operator.switching') : null}
           outfit={{
             ...outfit,
-            run: () => {
+            run: (waiting) => {
               importedFrom.current = place.current;
-              outfit.run();
+              outfit.run(waiting);
             },
           }}
           importing={importState}
@@ -393,16 +363,17 @@ export function Operator(p: OperatorProps) {
           onMods={() => setLookTab('mod')}
         />
       ) : (
-        unlinked(
-          noAvatar ?? (p.offline ? t('operator.importPaused') : null),
-          <ImportPane importing={importState} motionImport={p.motionImport} />,
-        )
+        p.offline ? (
+          <PowerState state="unlinked" mode="block" title={t('stage.desk')} reason={t('operator.importPaused')} action={wake}>
+            <ImportPane importing={importState} motionImport={p.motionImport} />
+          </PowerState>
+        ) : <ImportPane importing={importState} motionImport={p.motionImport} />
       )}
     </Panel>
   );
   const commit = deck && (onGenerate ? (
     <Commit
-      {...saves}
+      offline={p.offline}
       now={her?.prompt ?? null}
       blocked={herBlocked}
       onPlay={() => her && playHer(her.id)}
@@ -411,8 +382,8 @@ export function Operator(p: OperatorProps) {
     />
   ) : (
     <Commit
-      {...saves}
-      now={pane === 'motion' && motionTab === 'motion' ? (motion?.label ?? null) : null}
+      offline={p.offline}
+      now={motion?.label ?? null}
       blocked={blocked}
       hidden={hidden}
       onPlay={() => motion && void m.preview(motion, modes.speed, loop)}
@@ -471,7 +442,7 @@ export function Operator(p: OperatorProps) {
         <CharKeys {...who} onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} name={ch?.name} en={ch?.en} />
       )}
       {manage && (
-        <Manage {...who} onBack={() => go({})} backoff={p.backoff} hidden={hidden} onRestart={wake.onClick} onImport={p.onImportPackage} picking={p.importPicking} onRebuild={p.onRebuild} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} unloadable={cantLoad} />
+        <Manage {...who} onBack={() => go({})} backoff={p.backoff} hidden={hidden} failure={p.avatarFailure ?? null} onRestart={wake.onClick} onImport={p.onImportPackage} picking={p.importPicking} onRebuild={p.onRebuild} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} unloadable={cantLoad} />
       )}
       <div ref={midRef} className={styles.mid} data-character-preview="">
         <Stage
@@ -495,6 +466,7 @@ export function Operator(p: OperatorProps) {
           offline={p.offline}
           backoff={p.backoff}
           hidden={hidden}
+          failure={p.avatarFailure}
           onRestart={wake.onClick}
           unloadable={cantLoad && { failure: cantLoad, busy: packBusy(who, t), onReimport: () => p.onImportPackage() }}
           manage={manage}
@@ -519,18 +491,17 @@ export function Operator(p: OperatorProps) {
       {right}
       {chain && (
         <div ref={chainRef} className={styles.chain}>
-          <ChainKey label={t('operator.tab.chain')} onClick={() => leave(() => go({ pane: 'chain' }), 'operator.leave.toChain')} disabledReason={canAvatar ? undefined : t('operator.noAvatar.dev')} />
+          <ChainKey label={t('operator.tab.chain')} onClick={() => go({ pane: 'chain' })} />
         </div>
       )}
       <Rail
         value={at}
         sub={pane === 'import' || manage}
-        unsaved={unsaved.length > 0}
         onGo={(item) => {
           drawer.show();
           goTo(item);
         }}
-        onMmd={toMmd}
+        onMmd={navigate}
         onCurrent={drawer.toggle}
       />
       {commit}

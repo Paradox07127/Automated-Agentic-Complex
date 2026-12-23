@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from 'react';
 import type { CardFaces, CardStyle } from '../../../bridge';
+import { glProgram, srgbLinear } from '../gl';
 import type { WireCard } from './api';
 
 // The game's rainbow layer (_PLAYINGCARD_RAINBOW) on an enhanced 2D card, as the game's UI card program (HGRP/UI/UIPlayingCard,
@@ -44,8 +45,6 @@ void main() {
 const UNIFORMS = ['baseMap', 'suitMap', 'rankMap', 'noiseMap', 'lutMap', 'baseColor', 'rankColor', 'tint', 'lutST', 'noiseST', 'face', 'hasNoise', 't',
   'flow', 'intensity', 'affectBase', 'affectEmissive'] as const;
 
-/** Unity's sRGB to linear for a material colour. */
-export const srgbLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const linear3 = (c: readonly number[]) => [srgbLinear(c[0]!), srgbLinear(c[1]!), srgbLinear(c[2]!)] as const;
 
 /** What one card draws from: its images (URLs) and its material's values. Suit and rank only on a face. */
@@ -59,20 +58,6 @@ interface Card {
 }
 
 type Textures = Record<'base' | 'suit' | 'rank' | 'noise' | 'lut', WebGLTexture | null>;
-
-/** A linked program of the two shaders and where its `uniforms` are. */
-export function glProgram<U extends string>(gl: WebGL2RenderingContext, vert: string, frag: string, uniforms: readonly U[]) {
-  const program = gl.createProgram();
-  for (const [type, src] of [[gl.VERTEX_SHADER, vert], [gl.FRAGMENT_SHADER, frag]] as const) {
-    const s = gl.createShader(type)!;
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    gl.attachShader(program, s);
-  }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(`program did not link: ${gl.getProgramInfoLog(program)}`);
-  return { program, at: Object.fromEntries(uniforms.map((u) => [u, gl.getUniformLocation(program, u)])) as Record<U, WebGLUniformLocation | null> };
-}
 
 class Rainbow {
   private readonly gl: WebGL2RenderingContext;

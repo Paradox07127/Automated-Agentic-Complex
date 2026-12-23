@@ -5,28 +5,16 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { type AttentionSample } from '../src/common/attention.ts';
 import { DEFAULT_PLUGINS, shellPlan } from '../src/common/plugins.ts';
-import type { FakeAnswer } from './fake-helper.ts';
+import { attentionSample, err, type FakeAnswer, ok } from './fake-helper.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { NO_ANSWER, type UserAnswer } from '../src/main/attention/sampler.ts';
 import { shellContext } from '../src/main/context/shell.ts';
 import { settle } from './wait.ts';
 
-const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
-const err = (code: string): FakeAnswer => ({ ok: false, error: { code, message: '' } });
 type Answer = FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer | Promise<FakeAnswer>);
 
-/** TextEdit's window 640 in front. */
-function sample(): AttentionSample {
-  return {
-    ts: 0, front: { app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 702, windowId: 640, title: 'notes.txt', urlHost: null },
-    frontIncognito: false, mouse: null, idleSeconds: 0, locked: false, asleep: false, focusRole: null, secureInput: false, fullscreen: false,
-    cameraActive: null, micActive: null, userSpeaking: null, focusWindow: null, input: null, frontAudioOut: null,
-    frontVideo: null, frontGpu: null, screenCaptured: null, screenMode: null, edge: null, frontBounds: null,
-  };
-}
 
 const TEXTEDIT = { window_id: 640, pid: 702, bounds: { x: 0, y: 25, width: 800, height: 600 }, layer: 0, alpha: 1, title: 'notes.txt',
   app_name: 'TextEdit', app_id: 'com.apple.TextEdit' };
@@ -85,7 +73,7 @@ function setup() {
   return {
     context, dir, state, posts, logs,
     ops: () => requests.map(([op]) => op),
-    beat: async () => { context?.update(sample()); await settle(30); },
+    beat: async () => { context?.update(attentionSample()); await settle(30); },
     advance: async (ms: number) => {
       clock += ms;
       for (const t of timers.filter((x) => x.live && x.at <= clock)) {

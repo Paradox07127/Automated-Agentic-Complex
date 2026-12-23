@@ -39,9 +39,13 @@ export interface RuntimeService {
   reachable: boolean | null;
 }
 
+/** The shell's `/feed` connection to agentd; `unauthorized`: agentd refused the token. */
+export type AgentdConnection = 'offline' | 'connected' | 'unauthorized';
+
 /** Ids only; names come from `character.list`. */
 export interface RuntimeSnapshot {
   config_error: string | null;
+  agentd_connection: AgentdConnection;
   /** `helper`: the platform helper; null where the shell has none. */
   processes: Record<RuntimeProcessName, RuntimeProcess> & { helper: RuntimeProcess | null };
   character: {
@@ -69,5 +73,7 @@ export interface RuntimeSnapshot {
   services: Record<ServiceId, RuntimeService>;
   /** The downloads the shell began at the app's start that are under way or failed. */
   installs: StartInstalls;
+  /** What the backend starts again for, from the save until it runs: rows by id, and components installed or removed. */
+  restarting: string[];
   update: UpdateOffer | null;
 }

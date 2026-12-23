@@ -109,7 +109,7 @@ class NowContextTest(unittest.TestCase):
 
     def test_paused_observation_leaves_it_out(self):
         self.assertIsNotNone(self.now_line())  # control
-        self.server.paused_until = self.server.clock() + 60
+        self.server.quiet_until = self.server.clock() + 60
         self.assertIsNone(self.server.activity()["now"])
         self.assertIsNone(self.now_line())
 

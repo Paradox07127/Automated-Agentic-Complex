@@ -9,7 +9,7 @@
 | 功能 | 做什么 | 需要什么 | 默认 |
 | --- | --- | --- | --- |
 | [AI 对话](manual/talk/ai-chat.md) | 和她聊天，她会记住你的偏好和约定，也会主动搭话 | 模型账号 | 开 |
-| [语音](manual/talk/voice.md) | 她把回答说出来，嘴型对得上；你也可以按住快捷键对她说话 | 下载一个语音模型（默认的约 3.6 GB），在你的电脑上运行；对她说话要麦克风权限 | 开（较慢的电脑第一次启动时会关掉） |
+| [语音](manual/talk/voice.md) | 她把回答说出来，嘴型对得上；你也可以按住快捷键对她说话 | 下载一个语音模型（默认的约 3.6 GB），在你的电脑上运行；对她说话要麦克风权限 | 开（较慢的电脑第一次启动时会关掉她的声音） |
 | [舞蹈](manual/character/mmd.md) | 导入 MMD 舞蹈，她在桌面上配着音乐跳 | 有 3D 画面的角色包和舞蹈文件 | 开 |
 | [和角色打牌](manual/her/card-game.md) | 在桌面上摆开牌桌，和她玩 21 点 | 不需要账号 | 关 |
 | [屏幕识读](manual/sense/screen-reading.md) | 你按快捷键时她读最前面的窗口并回答，也能读选中的文字，还能在屏幕上画框指给你看 | 模型账号；辅助功能权限，看截图还要屏幕录制权限 | 关 |
@@ -40,7 +40,7 @@
 | 改她的性格、称呼和说话方式 | [总览、设定和语音面板](manual/character/profile.md) |
 | 调画质、镜头，给她拍照 | [画质、帧率、光照和天气](manual/look/picture.md)、[全身、半身和拍照](manual/look/camera.md) |
 | 设提醒、陪你专注、看她记住了什么 | [提醒](manual/talk/reminders.md)、[陪你专注](manual/talk/focus.md)、[记忆](manual/talk/memory.md) |
-| 导入插件，多几个一键的问法 | [自定义插件](manual/tasks/plugins.md) |
+| 新建或导入插件，多几个一键的问法 | [自定义插件](manual/tasks/plugins.md) |
 | 免打扰，选通知怎么送达 | [通知送达和免打扰](manual/basics/notifications.md) |
 | 管隐私和本地数据 | [排除名单与脱敏](manual/privacy/filters.md)、[本地数据](manual/privacy/local-data.md) |
 

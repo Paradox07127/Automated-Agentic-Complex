@@ -29,6 +29,16 @@ class PluginsMixin:
     def _plugins_get(self):
         return self.json(200, table(self.server))
 
+    def _plugins_post(self, body):
+        store = self.server.user_plugins
+        try:
+            plugin_id = store.make(body["name"], body["prompt"], body["reads"], body.get("plugin_id"))
+        except PluginError as error:
+            return self.json(400, refused(error))
+        if plugin_id is None:
+            return self.json(404, {"error": "unknown_plugin"})
+        return self.json(200, store.entry(plugin_id))
+
     def _plugins_install(self, body):
         path = body["path"]
         if not os.path.isabs(path):

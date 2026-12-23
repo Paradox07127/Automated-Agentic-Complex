@@ -54,18 +54,18 @@ export function openOps(ctx: OpsContext): PageOps {
     },
     'open.jumpToSession': async ([id], page) => {
       const reply = await ctx.agentd?.json('GET', '/sessions').catch(() => null);
-      if (reply?.status !== 200) throw new Error(i18n.t('appMain:open.backendDown'));
+      if (reply?.status !== 200) throw new BridgeFailure('failed', i18n.t('appMain:open.backendDown'));
       const session = (reply.body!.sessions as SessionInfo[]).find((s) => s.session_id === id);
-      if (!session) throw new Error(i18n.t('appMain:open.noSession'));
+      if (!session) throw new BridgeFailure('failed', i18n.t('appMain:open.noSession'));
       if (session.own) {
         if (ctx.surface === 'main') page.pushRoute(sessionsRoute(session.session_id));
         else ctx.openMain(sessionsRoute(session.session_id));
         return null;
       }
       const plan = jumpPlan(session);
-      if (!plan) throw new Error(i18n.t('appMain:open.noJump'));
+      if (!plan) throw new BridgeFailure('failed', i18n.t('appMain:open.noJump'));
       const text = await jump(ctx, plan);
-      if (text !== JUMPED) throw new Error(text);
+      if (text !== JUMPED) throw new BridgeFailure('failed', text);
       return null;
     },
     'open.runInTerminal': async ([command]) => {
@@ -79,10 +79,10 @@ export function openOps(ctx: OpsContext): PageOps {
       // It may wait on the Automation prompt or on Terminal starting.
       const result = await commands.run(launch.file, launch.args, launch.window);
       if (result.ok) return null;
-      if (!launch.appleScript) throw new Error(i18n.t('appMain:open.terminalError', { error: result.message }));
+      if (!launch.appleScript) throw new BridgeFailure('failed', i18n.t('appMain:open.terminalError', { error: result.message }));
       const number = appleScriptError(result.message);
-      if (number === -1743) throw new Error(i18n.t('appMain:open.terminalAutomation'));
-      throw new Error(i18n.t('appMain:open.macTerminalError', { error: String(number ?? 'unknown') }));
+      if (number === -1743) throw new BridgeFailure('failed', i18n.t('appMain:open.terminalAutomation'));
+      throw new BridgeFailure('failed', i18n.t('appMain:open.macTerminalError', { error: String(number ?? 'unknown') }));
     },
   };
 }

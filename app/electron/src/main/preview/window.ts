@@ -70,7 +70,7 @@ export class WindowPreview {
     const win = this.options.window();
     if (!win || win.isDestroyed()) return;
     if (win !== this.win) this.attach(win);
-    win.webContents.send(PREVIEW_PLACE, rect);
+    win.webContents.send(PREVIEW_PLACE);
     if (!this.shown) {
       const [w, h] = win.getContentSize();
       this.options.log(`character preview page show at ${rect.x},${rect.y} ${rect.w}x${rect.h} in content ${w}x${h}`);

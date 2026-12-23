@@ -36,7 +36,6 @@ import { SeeGroup } from './groups/See';
 import { useSettingsModel } from './model';
 import type { Native } from './native';
 import { permUsers, usePerms } from './perms';
-import { demoInit } from './demoInit';
 import { DEFAULT_GROUP, entryTarget, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, pluginsSavedOn, rowOf, searchSettings, type RegEntry, type RowGroup } from './registry';
 import type { GroupId } from '../../domain/pageTabs';
 import { SearchResults } from './SearchResults';
@@ -119,15 +118,12 @@ const carry = (prev: Record<string, unknown>, next: Record<string, string>): Rec
   ...next, ...Object.fromEntries(['theme', 'still'].filter((k) => prev[k] !== undefined).map((k) => [k, prev[k]])),
 });
 
-export function SettingsPage() {
-  const { demo } = useDemo();
-  return <SettingsBody key={demo ?? 'none'} />;
-}
+export const SettingsPage = () => <SettingsBody />;
 
 /** 设置, or with `features` the 功能 page; `board` replaces the scrolling list. */
 export function SettingsBody({ features = false, board }: { features?: boolean; board?: ReactNode }) {
   const { t } = useTranslation(['settings', 'common', 'settingsGroups']);
-  const { state, demo, still } = useDemo();
+  const { state, still } = useDemo();
   const { group, item, away, q: urlQ } = useSearchParams(features);
   const navigate = useNavigate();
   const bridge = getBridge();
@@ -146,7 +142,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     },
     [qc],
   );
-  const model = useSettingsModel(useMemo(() => (import.meta.env.MODE === 'app' ? {} : demoInit(demo)), [demo]), {
+  const model = useSettingsModel({
     native: nativeQ.data ?? null,
     runtime: data.runtime.data ?? null,
     models: data.models.data ?? null,
@@ -163,7 +159,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   const main = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   useKeepFocus(page);
-  const agentdOff = data.connection.data === 'offline';
+  const agentdOff = data.connection === 'offline';
   const nativeErr = nativeQ.status === 'error';
   const nativeRead = nativeQ.data != null;
   const nativeRo = nativeErr && NATIVE_GROUPS.includes(group);
@@ -210,14 +206,6 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     if (main.current && !item) main.current.scrollTop = 0;
   }, [group, item]);
 
-  const opened = useRef(false);
-  useEffect(() => {
-    if (demo !== 'confirm-danger' || opened.current || !data.native.data) return;
-    opened.current = true;
-    const id = item ?? 'wintext';
-    if (data.native.data.rows[id]?.destructive) model.set(id, false);
-  }, [demo, item, model, data.native.data]);
-
   const go = useCallback(
     (next: Record<string, string>) => void navigate({ to: features ? '/features' : '/settings', search: (prev: Record<string, unknown>) => carry(prev, next), replace: true }),
     [navigate, features],
@@ -259,7 +247,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     if ((p.state === 'denied' || p.state === 'notDetermined') && users.length) attention[p.kind] = t('perms.attention', { perm: p.label, features: users.join(t('listSep')) });
   }
   const engine = runtime && engineStop(model.vals, runtime, data.models.data ?? null);
-  const update = useRuntimeSnapshot()[0]?.update;
+  const update = useRuntimeSnapshot()?.update;
   if (engine) attention[stepRow(engine.step, runtime!.selected === 'pi')] = engine.reason;
   const reasons: Partial<Record<RowGroup, string[]>> = {};
   for (const [id, why] of Object.entries(attention)) {
@@ -278,7 +266,6 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     hl,
     foot: true,
     sel,
-    demo,
     item,
     caps: bridge.capabilities,
     native: nativeQ.data ?? null,
@@ -364,18 +351,17 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
         {() => null}
       </Region>
     );
-  else if (agentdOff && NEEDS_AGENTD.includes(group))
-    body = Object.keys(model.pending).length ? (
+  else {
+    const down = agentdOff && NEEDS_AGENTD.includes(group), switching = down && model.restarting.length > 0;
+    body = (
       <>
-        <Banner severity="info" title={t('page.agentdTitle')} desc={switchingText(model)} />
-        <Group />
+        {switching && <Banner severity="info" title={t('page.agentdTitle')} desc={switchingText(model)} />}
+        <BackendDown mode="block" down={down && !switching} reason={t('page.agentdOff')}>
+          <Group />
+        </BackendDown>
       </>
-    ) : (
-      <BackendDown mode="block" reason={t('page.agentdOff')}>
-        <Group />
-      </BackendDown>
     );
-  else body = <Group />;
+  }
 
   return (
     <SettingsCtx.Provider value={ctx}>

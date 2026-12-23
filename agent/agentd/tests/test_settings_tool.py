@@ -49,7 +49,7 @@ class SettingsToolTests(unittest.TestCase):
 
     def state(self):
         gate = self.server.gate
-        return (gate.enabled, gate.quiet_settings, sorted(gate.muted), self.server.paused_until, self.runtime['reply_language'])
+        return (gate.enabled, gate.quiet_settings, sorted(gate.muted), self.server.quiet_until, self.runtime['reply_language'])
 
     def test_update_keeps_what_it_does_not_name(self):
         self.turn().call('settings_update', {'quiet_enabled': True})

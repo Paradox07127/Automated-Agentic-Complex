@@ -27,12 +27,14 @@ describe('NumberField', () => {
     const box = screen.getByRole('spinbutton', { name: '单价' }) as HTMLInputElement;
     commit(box, '5000');
     expect(onChange).toHaveBeenLastCalledWith(1000);
+    expect(screen.getByRole('status').textContent).toBe('单价最大为 1000，已按上限取值');
     commit(box, '-2');
     expect(onChange).toHaveBeenLastCalledWith(0);
     onChange.mockClear();
     commit(box, 'abc');
     expect(onChange).not.toHaveBeenCalled();
     expect(box.value).toBe('3');
+    expect(screen.getByRole('status').textContent).toBe('单价没有更改：请输入数字');
   });
 
   it('reads commas only as thousands separators', () => {
@@ -45,6 +47,19 @@ describe('NumberField', () => {
     commit(box, '1,000');
     expect(onChange).toHaveBeenLastCalledWith(1000);
   });
+});
+
+it('a slider reads a typed number as every other box does, and says when it took the limit', () => {
+  const onChange = vi.fn();
+  render(<Slider label="音量" value={50} min={0} max={2000} onChange={onChange} />);
+  for (const [text, saved] of [['1,500', 1500], ['３０', 30], ['9,999', 2000]] as const) {
+    fireEvent.click(screen.getByRole('button', { name: '音量：50，点击输入' }));
+    const box = screen.getByRole('spinbutton');
+    fireEvent.change(box, { target: { value: text } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(onChange).toHaveBeenLastCalledWith(saved);
+  }
+  expect(screen.getByRole('status').textContent).toBe('音量最大为 2000，已按上限取值');
 });
 
 it('a wheel over a focused slider or time scrolls the page and changes nothing', () => {

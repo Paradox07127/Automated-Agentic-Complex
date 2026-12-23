@@ -38,6 +38,7 @@ PYTHON_SKIPPED_PREFIXES = {'lib': ('tcl', 'tk', 'itcl', 'thread', 'libtcl'), 'bi
 # voice.gsv's sources: lock.json, build_mac.sh, build_windows.py, stage_frontend.py (the text sidecar) and LICENSES/
 # (windows/ on Windows only).
 GSV = ROOT / 'voice/gsv'
+VOICE_REQUIREMENTS = ROOT / 'app/packaging/requirements-voice-frontend.lock'
 # The built gsv_server per platform and build key; tools/qa/gate_daemon.py links it into each checkout.
 GSV_CACHE = ROOT / '.local/cache/gsv-server'
 # What voice/gsv/build_windows.py writes: gsv_server.exe and the ggml DLLs it loads from its own directory.
@@ -344,12 +345,26 @@ def stage_text_frontend(target):
     subprocess.run([sys.executable, '-I', str(script), str(target)], check=True)
 
 
-def stage_gsv(payload, platform, python_version, prepared, python):
+def gsv_inputs():
+    """The sha256 of what voice.gsv is built from: voice/gsv/lock.json less its version and this digest, the locks of the text
+    front end and its packages, and what stage_site leaves out of them."""
+    read = lambda path: json.loads(path.read_text(encoding='utf-8'))
+    lock = {name: value for name, value in read(GSV / 'lock.json').items() if name not in ('version', 'inputs')}
+    return hashlib.sha256(json.dumps(
+        [lock, read(GSV / 'frontend.lock.json'), VOICE_REQUIREMENTS.read_text(encoding='utf-8'), SITE_UNUSED['voice-site']],
+        sort_keys=True).encode()).hexdigest()
+
+
+def stage_gsv(payload, platform, prepared, python):
     """voice.gsv in payload: gsv_server in bin/ (on Windows the exe built from source and its ggml DLLs, with the VC++ runtime
     beside them), the text sidecar runtime.python runs in text-frontend/, its own packages from prepared's voice-site in
     text-frontend/site/, compiled by python, and the licenses in LICENSES/; return its arguments for write_component."""
     payload = Path(payload); payload.mkdir(parents=True)
     lock = json.loads((GSV / 'lock.json').read_text(encoding='utf-8'))
+    # An installed app is offered the new build only under a greater version.
+    if lock['inputs'] != (inputs := gsv_inputs()):
+        raise ValueError(f'voice_gsv_version_unchanged: what voice.gsv is built from changed; raise version in {GSV / "lock.json"} '
+                         f'and set its inputs to {inputs}')
     stage_text_frontend(payload / 'text-frontend')
     stage_site(prepared / 'voice-site', payload / 'text-frontend/site', platform)
     compile_tree(python, payload / 'text-frontend/site')
@@ -366,9 +381,10 @@ def stage_gsv(payload, platform, python_version, prepared, python):
         server = 'bin/gsv_server'
     (payload / 'LICENSES').mkdir()
     for path in licenses: shutil.copy2(path, payload / 'LICENSES' / path.name)
+    # Its compiled packages run on any CPython 3.12: a new minor version of runtime.python must raise lock.json's version.
     return dict(id='voice.gsv', version=lock['version'],
                 entrypoints={'server': server, 'sidecar': 'text-frontend/tools/text_sidecar.py'},
-                provides={}, requires={'runtime.python': python_version})
+                provides={}, requires={})
 
 
 def stage_breeze(payload, platform, version):
@@ -421,7 +437,7 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     shutil.copytree(prepared / 'pi-runtime', pi / 'pi-runtime', symlinks=True)
     components.append(dict(id='harness.pi', version=manifest['pi_version'], entrypoints={'node': node},
                            provides={}, requires={}))
-    downloads = [stage_gsv(stage / 'voice.gsv/payload', platform, python_version, prepared,
+    downloads = [stage_gsv(stage / 'voice.gsv/payload', platform, prepared,
                            stage / 'runtime.python/payload' / component['entrypoints']['python'])]
     service = stage / 'agentd/payload'
     stage_agentd(service / 'agentd')

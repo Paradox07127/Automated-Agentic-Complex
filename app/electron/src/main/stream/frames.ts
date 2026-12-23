@@ -1,11 +1,10 @@
 // One resident track per selected source. Another consumer never broadens its view.
 import { browserState, mayBePrivate, sampleKnown, type AttentionSample, type BlacklistRules, type Rect } from '../../common/attention.ts';
-import { contains, extent, overlaps, type MediaReader, type MotionRequest, type Part, type Picture, type SourceTile } from '../../common/capture.ts';
+import { contains, extent, overlaps, type MediaReader, type MotionRequest, type Part, type Picture, sameBounds, type SourceTile } from '../../common/capture.ts';
 import { readGate } from '../../common/capture-rules.ts';
 import type { ControlTarget } from '../../common/computer-control.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
 import { decodeWindows } from '../../common/screen-context.ts';
-import { sameBounds } from './window-notes.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
 export interface DesktopFrame {
@@ -218,19 +217,6 @@ function motionWindowId(id: string): number | null {
   return m && Number(m[1]);
 }
 
-/** The titles of her own windows on both systems: the main window and her figure, and the desktop panels' page. */
-const OWN_TITLES = new Set(['Agentic Complex', 'Agentic Complex Stack']);
-
-/** `sources` in their order without the app's own windows: those whose window number is in `own` (`getMediaSourceId`'s and
- *  her figure's), and any the numbers miss that bear one of her windows' titles. */
-export function withoutOwnWindows<T extends { id: string; name: string }>(sources: readonly T[], own: readonly string[]): T[] {
-  const ids = new Set(own.map(motionWindowId));
-  return sources.filter(s => {
-    const n = motionWindowId(s.id);
-    return n === null || (!ids.has(n) && !OWN_TITLES.has(s.name));
-  });
-}
-
 /** `tile`: only what shows on it counts. */
 function viewKey(id: string, s: Snapshot, tile?: Rect) {
   const on = (rects?: Rect[]) => tile ? rects?.filter(r => overlaps(r, tile)) : rects;
@@ -385,13 +371,18 @@ export class FrameHub {
     return stop;
   }
 
-  /** The live-mocap sources offered: all but our own windows, and none while observation is paused or the screen locked. */
-  async filterMotionSources<T extends { id: string }>(sources: readonly T[]): Promise<T[]> {
+  /** The live-mocap sources offered: all but our own windows (source ids in `own`, or of one of our processes), and none
+   *  while observation is paused or the screen locked. */
+  async filterMotionSources<T extends { id: string }>(sources: readonly T[], own: readonly string[]): Promise<T[]> {
     if (this.closed()) return [];
     const list = await this.p.helper.request('windows.list', {});
     if (!list.ok || this.closed()) return [];
-    const pids = this.p.ownPids(), own = decodeWindows(list.result).filter(w => pids.includes(w.pid)).map(w => w.windowId);
-    return sources.filter(s => !own.includes(motionWindowId(s.id) ?? -1));
+    const pids = this.p.ownPids();
+    const ours = new Set([...own.map(motionWindowId), ...decodeWindows(list.result).filter(w => pids.includes(w.pid)).map(w => w.windowId)]);
+    return sources.filter(s => {
+      const n = motionWindowId(s.id);
+      return n === null || !ours.has(n);
+    });
   }
 
   /** Observation is paused or the screen locked. */

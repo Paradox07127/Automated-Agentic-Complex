@@ -112,11 +112,6 @@ button.mark {
   transform-origin: 12px 12px;
 }
 
-.mark [data-cut] {
-  fill: var(--sm-cut);
-  stroke: var(--sm-cut);
-}
-
 .mark [data-dot] {
   fill: var(--ef-danger-vivid);
 }

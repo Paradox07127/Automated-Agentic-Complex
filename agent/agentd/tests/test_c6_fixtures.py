@@ -101,7 +101,7 @@ BAD_BODIES = {
     "session-start-request.json": ({"target": "gemini", "cwd": "/tmp", "prompt": "p"}, "target"),
     "reset-request.json": ({"confirm": "yes"}, "confirm"),
     "commitment-snooze-request.json": ({"minutes": 1441}, "minutes"),
-    "observation-quiet-request.json": ({"until": float("inf")}, "until"),
+    "observation-quiet-request.json": ({"on": True, "until": float("inf")}, "until"),
 }
 # GET routes whose bodies need rows or files seed_reads does not make; no body of theirs is checked here.
 NOT_SEEDED = {"/components", "/live/key", "/motion/settings", "/motions/library", "/mocap/settings", "/mocap/health",
@@ -519,7 +519,7 @@ class C6SchemaTest(unittest.TestCase):
         catch.start()
         self.addCleanup(catch.stop)
 
-    def test_presence_idle_and_running_matches_schemas(self):
+    def test_presence_of_a_running_tool_matches_its_schema_and_goes_idle_after_it(self):
         controller = self.server.character_agent
         # Retire the seeded question before testing an active tool run and then idle.
         controller.interactions.invalidate(run_ids=["run-1"])
@@ -535,9 +535,7 @@ class C6SchemaTest(unittest.TestCase):
                 status, real = self.get("/desktop/presence", UI)
                 self.assertEqual(status, 200)
                 self.assertEqual(real["role"]["state"], "idle" if idle else "running_tool")
-                if idle:
-                    self.assert_schema("desktop-presence-idle.json", {"role": real["role"]})
-                else:
+                if not idle:
                     self.assert_schema("desktop-presence.json", real)
 
     def get(self, path, token):

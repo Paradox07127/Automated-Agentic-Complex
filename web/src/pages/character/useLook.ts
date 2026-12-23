@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { getBridge } from '../../bridge';
 import { ROSTER_KEY } from '../../data/roster';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 
 export function useLook() {
-  const [runtime] = useRuntimeSnapshot();
-  const s = getBridge().capabilities.avatar ? runtime : null;
+  const s = useRuntimeSnapshot();
   const appearance = s?.avatar.appearance, percent = s && Math.round(s.avatar.scale * 100);
   const [id, setId] = useState<string | null>(null);
   const [scale, setScale] = useState(100);

@@ -2,7 +2,7 @@
 // the web-ui component copies into its ui/art, `game-ui/` from the game UI art directory it copies into its ui/game-ui,
 // `characters/<id>/head.png` and `portrait.png` from the character packages and `characters/<id>/looks/<look id>.png` from the
 // look pictures (renderer/look-thumbs.ts).
-import { realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { type FileHandle, open, realpath } from 'node:fs/promises';
 import { extname, join, sep } from 'node:path';
 import { Readable } from 'node:stream';
@@ -41,14 +41,20 @@ const missing = () => new Response(null, { status: 404, headers: { ...SECURITY, 
 const found = (mime: string, cache: string, size: number, body: BodyInit) =>
   new Response(body, { headers: { ...SECURITY, 'Content-Type': mime, 'Content-Length': String(size), 'Cache-Control': cache } });
 
-export type UiServe = (url: string) => Promise<Response>;
+export interface UiServe {
+  (url: string): Promise<Response>;
+  /** A page's HTML with the attribute its CSS draws the game's art under: `data-kit` with `game-ui/`. */
+  mark(html: string): string;
+}
 
 /** Answers requests from `root`'s files, streamed as they are on disk, `art/` from `art`'s, `game-ui/` from `gameUi`'s;
  *  `characters` and `looks` give the PNG of a character's art and of one of her looks, null for none. `root` must exist, a
- *  missing `art` or `gameUi` leaves its part to `root`. Every answer carries the CSP. */
+ *  missing `art` or `gameUi` leaves its part to `root`. Every answer carries the CSP; a page is marked. */
 export function uiServer(root: string, art: string | null = null, characters: ((id: string, kind: ArtKind) => Buffer | null) | null = null,
   gameUi: string | null = null, looks: ((id: string, look: string) => Buffer | null) | null = null): UiServe {
   const realRoot = realpathSync(root), bases: Record<string, string | null> = { art: realDir(art), 'game-ui': realDir(gameUi) };
+  const marks = bases['game-ui'] !== null || existsSync(join(realRoot, 'game-ui')) ? '<html data-kit=""' : '<html';
+  const mark = (html: string) => html.replace('<html', marks);
 
   const characterPng = (parts: string[]): Buffer | null => {
     const [, id, name, look] = parts;
@@ -56,7 +62,7 @@ export function uiServer(root: string, art: string | null = null, characters: ((
     return parts.length === 3 && (name === 'head.png' || name === 'portrait.png') ? characters?.(id!, name.slice(0, -4) as ArtKind) ?? null : null;
   };
 
-  return async (url) => {
+  const serve = async (url: string) => {
     const parts = partsOf(url);
     if (parts === null) return missing();
     if (parts[0] === 'characters') {
@@ -84,8 +90,14 @@ export function uiServer(root: string, art: string | null = null, characters: ((
       await file.close();
       return missing();
     }
+    if (ext === 'html') {
+      const page = Buffer.from(mark(await file.readFile('utf8')));
+      await file.close();
+      return found(mime, 'no-cache', page.length, page);
+    }
     // The stream closes the file at its end or when the page drops the request.
     return found(mime, (own === null && parts[0] === 'assets') || FONTS.has(ext) ? IMMUTABLE : 'no-cache', st.size,
       Readable.toWeb(file.createReadStream()) as ReadableStream<Uint8Array>);
   };
+  return Object.assign(serve, { mark });
 }

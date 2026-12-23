@@ -2,12 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { DraftEvent } from '../src/common/capture.ts';
-import type { FakeAnswer } from './fake-helper.ts';
+import { type FakeAnswer, ok } from './fake-helper.ts';
 import { Recorder, type TakeSink } from '../src/common/recorder.ts';
 import { PanelDictation } from '../src/main/stream/dictation.ts';
 import { settle } from './wait.ts';
 
-const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
 
 function setup(overrides: Record<string, () => FakeAnswer | Promise<FakeAnswer>> = {}, downloading = false) {
   const requests: { op: string; data: Record<string, unknown> }[] = [], sent: DraftEvent[] = [], offered: string[] = [], marks: boolean[] = [];
@@ -62,7 +61,7 @@ test('closing during setup or recognition drops late results and releases only t
 
 test('one take at a time: the bar neither records over a press nor ends it', async () => {
   const { d, recorder, requests, sent } = setup();
-  const press: TakeSink = { partial: () => {}, silence: () => {}, lost: () => {} };
+  const press: TakeSink = { silence: () => {}, lost: () => {} };
   assert.equal(await recorder.start(press, { locale: async () => 'zh-CN', tap: false }), null);
   await d.start('one');
   d.cancel();

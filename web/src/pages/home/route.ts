@@ -1,11 +1,4 @@
 import { lazyRouteComponent } from '@tanstack/react-router';
-import type { PageRoute } from '../../shell/types';
+import { pageRoute } from '../../shell/types';
 
-export const route: PageRoute = {
-  id: 'home',
-  icon: 'grid',
-  en: 'Home',
-  order: 5,
-  hotkey: '⌘0',
-  component: lazyRouteComponent(() => import('./Page'), 'HomePage'),
-};
+export const route = pageRoute('home', lazyRouteComponent(() => import('./Page'), 'HomePage'));

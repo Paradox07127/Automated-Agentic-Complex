@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge } from '../../bridge';
+import { getBridge, type DesktopState } from '../../bridge';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { navRoute } from '../../shell/nav';
 import { OptionStack, type OptionStackItem } from '../../ui/game/OptionStack';
 import { useContentSize } from './hooks/useContentSize';
 import { useDeskPage } from './hooks/useDeskPage';
-import { type ShownDesktopState, useDesktopState } from './hooks/useDesktopState';
+import { useDesktopState } from './hooks/useDesktopState';
 import { useMountedLog } from './hooks/useMountedLog';
 import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
@@ -18,8 +18,8 @@ import styles from './DockRoot.module.css';
 const TAP_MS = 200;
 
 /** What the buttons read of the desktop state. */
-const dockState = (s: ShownDesktopState | null) =>
-  s && { dock: s.dock, live: s.live, voice: s.pips.voice, plugins: s.plugins, showHoverHints: s.showHoverHints, hidden: s.hidden, quietUntil: s.quietUntil };
+const dockState = (s: DesktopState | null) =>
+  s && { dock: s.dock, live: s.live, voice: s.pips.voice, plugins: s.plugins, showHoverHints: s.showHoverHints, hidden: s.hidden, quiet: s.quiet, quietUntil: s.quietUntil };
 
 /** The rows of the left column when the buttons flank her (`dock.side` `split`); the others go right. */
 const LEFT_ROWS = ['quickInput', 'talk'];
@@ -121,8 +121,7 @@ export function DockRoot() {
   // Closed, the column stays up until its rows have left.
   const [up, setUp] = useState(open);
   if (open && !up) setUp(true);
-  const quietUntil = state?.quietUntil ?? 0;
-  const note = quietUntil > Date.now() && !talk ? t('dock.quietUntil', { time: formatClock(quietUntil) }) : undefined;
+  const note = !state?.quiet || talk ? undefined : state.quietUntil === null ? t('chip.quiet') : t('dock.quietUntil', { time: formatClock(state.quietUntil) });
   const column = (rows: OptionStackItem[], side: 'left' | 'right', withNote: boolean) =>
     rows.length > 0 && (
       <div key={side} className={styles.column} data-region="" data-col={side}>

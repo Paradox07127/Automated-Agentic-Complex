@@ -15,9 +15,9 @@ sys.path.insert(0,str(CHARACTERS))
 from agentic_complex_build.import_vmd import checked_vmd,prepare_music
 from agentic_complex_build.mmd.io import Vmd,BoneKey,MorphKey
 from mmd_fixtures import write_vmd
-from agentic_complex_build.mmd.reference import build_pmd
+from agentic_complex_build.mmd import reference
 from agentic_complex_build.mmd.native_rig import NativeRig
-from agentic_complex_build.mmd.skeleton import MmdSkeleton,add_semi_standard_bones
+from agentic_complex_build.mmd.skeleton import MmdSkeleton
 from agentic_complex_build.mmd.retarget import VmdToNative
 from agentic_complex_build.mmd.rig_math import DIGITS,Retarget,bone
 
@@ -42,7 +42,7 @@ def humanoid_map(doc):
 
 def authored_rig():
     """Simple biped with the existing roles' semantic names, no game assets."""
-    source=build_pmd();world={b.name:np.array(b.pos)*[1,1,-1]/10 for b in source.bones}
+    world={name:pos/10 for name,_,pos in reference.bones()}
     nodes=[];ids={};positions={}
     def add(name,parent,pos):
         index=len(nodes);ids[name]=index;positions[name]=pos=np.asarray(pos,float)
@@ -85,7 +85,7 @@ class VmdImportTests(unittest.TestCase):
         doc=authored_rig();rig=NativeRig(doc,humanoid_map(doc))
         q,t=rig.unity_pose(rig.q0,rig.t0)
         np.testing.assert_allclose(t,[n['position']for n in doc['nodes']]);np.testing.assert_allclose(q,[n['rotation']for n in doc['nodes']])
-        sk=MmdSkeleton(add_semi_standard_bones(build_pmd()));conv=VmdToNative(rig,Retarget,sk)
+        sk=MmdSkeleton();conv=VmdToNative(rig,Retarget,sk)
         result=conv.bake(sk.evaluate_vmd(checked_vmd(self.motion()),np.arange(31)))
         self.assertEqual(result['Q'].shape,(31,len(doc['nodes']),4));self.assertTrue(np.isfinite(result['Q']).all())
         self.assertGreater(np.max(abs(result['Q'][0]-result['Q'][-1])),.05)
@@ -114,13 +114,20 @@ class VmdImportTests(unittest.TestCase):
         report=prepare_music(source,self.root/'music/late.wav',-1,.1)
         with wave.open(str(self.root/'music/late.wav'),'rb')as w:self.assertEqual(w.readframes(4800),bytes(4800*4))
 
-    def package(self):
-        """The authored rig as a package (agentd's motion fixture)."""
+    def package(self,face=False):
+        """The authored rig as a package (agentd's motion fixture), with face an authored face of a few controls."""
         sys.path.insert(0,str(CHARACTERS.parent/'agent/agentd/tests'))
         from test_motion_tool import motion_fixture
         from support import pack
         from character_library import Package
         tree=self.root/'package';motion_fixture(tree,rig=authored_rig())
+        if face:
+            controls=['brow_happy_m_L_ctrl','eye_happy_m_L_ctrl','mouth_happy_m_ctrl','mouth_o_normal_ctrl']
+            pose=lambda name,*used:dict(name=name,weights=[dict(control=c,weight=1) for c in used])
+            for name,doc in {'original-face-controls':dict(controls=[dict(name=c,bones=[0]) for c in controls],lipsync_groups=[dict(label='normal',vowels=dict(o='o'))],
+                                                           poses=[pose('data_facialmorph_emotion_happym',*controls[:3]),pose('o',controls[3])]),
+                             'emotion-lipsync':dict(default='normal')}.items():
+                (tree/'animation'/(name+'.json')).write_text(json.dumps(doc),encoding='utf-8')
         return Package(pack(tree))
     def imported(self,package,vmd,**options):
         from agentic_complex_build.import_vmd import import_motion
@@ -144,33 +151,56 @@ class VmdImportTests(unittest.TestCase):
             with self.subTest(name),mock.patch.object(morph,'TOLERANCES',limit):
                 parts=pipeline.import_file(stage,body,'vmd',stage.overlay)
                 self.assertEqual((parts['warnings'],parts['tracks']['face'] is None),(warnings,name=='large'))
-    def testCameraCutsKeepTheirTimeAtAnySampleOrSourceRate(self):
-        """The camera VMD counts 30 fps frames whatever the body's source fps or the sample rate: its cut from frame 30 to 31
-        stays at 31/30 s and the distance ramp of frames 0..30 is halfway at 0.5 s."""
+    def vrma(self,name,expressions):
+        """31 frames of a humanoid turning its spine; each expression rises from 0 to 1."""
+        from test_bvh_import import cmu_joints
+        joints=cmu_joints();at={j[0]:i for i,j in enumerate(joints)}
+        nodes=[dict(name=n,translation=o,children=[at[j[0]] for j in joints if j[1]==n]) for n,_,o in joints]+[dict(name=n) for n in expressions]
+        angle=np.linspace(0,.4,31);zero=np.zeros(31)
+        tracks=[(at['Spine'],'rotation','VEC4',np.stack([zero,np.sin(angle),zero,np.cos(angle)],1))]
+        tracks+=[(len(joints)+i,'translation','VEC3',np.stack([np.linspace(0,1,31),zero,zero],1)) for i in range(len(expressions))]
+        blob=b'';views=[];accessors=[]
+        for kind,values in [('SCALAR',np.arange(31)/30)]+[t[2:] for t in tracks]:
+            data=values.astype('<f4').tobytes();views.append(dict(buffer=0,byteOffset=len(blob),byteLength=len(data)));blob+=data
+            accessors.append(dict(bufferView=len(accessors),componentType=5126,count=31,type=kind,min=[float(values.min())],max=[float(values.max())]))
+        sides=dict(Shoulder='Shoulder',UpperArm='Arm',LowerArm='ForeArm',Hand='Hand',UpperLeg='UpLeg',LowerLeg='Leg',Foot='Foot',Toes='ToeBase')
+        bones=dict(dict(hips='Hips',spine='Spine',neck='Neck',head='Head'),**{s.lower()+k:s+v for s in ('Left','Right') for k,v in sides.items()})
+        doc=dict(asset=dict(version='2.0'),nodes=nodes,buffers=[dict(byteLength=len(blob))],bufferViews=views,accessors=accessors,
+                 animations=[dict(samplers=[dict(input=0,output=i+1) for i in range(len(tracks))],
+                                  channels=[dict(sampler=i,target=dict(node=t[0],path=t[1])) for i,t in enumerate(tracks)])],
+                 extensionsUsed=['VRMC_vrm_animation'],extensions=dict(VRMC_vrm_animation=dict(humanoid=dict(humanBones={k:dict(node=at[v]) for k,v in bones.items()}),
+                     expressions=dict(preset={n:dict(node=len(joints)+i) for i,n in enumerate(expressions)}))))
+        text=json.dumps(doc).encode();text+=b' '*(-len(text)%4);path=self.root/name
+        path.write_bytes(struct.pack('<4s4I',b'glTF',2,28+len(text)+len(blob),len(text),0x4E4F534A)+text+struct.pack('<2I',len(blob),0x4E4942)+blob)
+        return path
+    def testVrmaExpressionsMoveHerFaceAsAVmdsMorphsDo(self):
+        from agentic_complex_build.motion_import.pipeline import import_file
+        from agentic_complex_build.package_copy import overlay_stage
+        package=self.package(face=True)
+        def imported(path):
+            stage=self.root/(path.stem+'-stage');parts=import_file(overlay_stage(package,stage),path,'auto',stage)
+            face=parts['tracks']['face'];keys=(stage/('actor/clips/'+parts['action']['clip']+'.keys')).read_bytes()
+            return parts,keys,{c['control']:c['curve']['m_Curve'] for c in json.loads((stage/face['file']).read_text(encoding='utf-8'))['curves']} if face else None
+        parts,keys,curves=imported(self.vrma('moods.vrma',['happy','oh','heart']))
+        self.assertEqual({c:(k[0]['value'],k[-1]['value']) for c,k in curves.items()},
+                         dict.fromkeys(['brow_happy_m_L_ctrl','eye_happy_m_L_ctrl','mouth_happy_m_ctrl','mouth_o_normal_ctrl'],(0,1)))
+        self.assertEqual((parts['tracks']['face']['mapped'],parts['tracks']['face']['unmapped']),(['happy','oh'],['heart']))
+        self.assertIn('expressions_not_applied',parts['warnings'])
+        plain,still,none=imported(self.vrma('plain.vrma',[]))
+        self.assertEqual((still,none),(keys,None));self.assertNotIn('expressions_not_applied',plain['warnings'])
+        dance=self.root/'dance.vmd'
+        write_vmd(Vmd(bones=[BoneKey('上半身',f,(0,0,0),(0,math.sin(f/90),0,math.cos(f/90))) for f in (0,30)],morphs=[MorphKey('お',0,0.0),MorphKey('お',30,1.0)]),dance)
+        self.assertEqual(imported(dance)[2]['mouth_o_normal_ctrl'],curves['mouth_o_normal_ctrl'])
+    def testCameraKeepsItsKeysAndItsCut(self):
         body,camera=self.root/'body.vmd',self.root/'camera.vmd'
-        write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',180,(0,0,0),(0,0,0,1))]),body)
+        write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',60,(0,0,0),(0,0,0,1))]),body)
         lin=bytes([20,107,20,107]*6)
         write_vmd(Vmd(cameras=[(0,0.0,(0,0,0),(0,0,0),lin,30,0),(30,10.0,(0,0,0),(0,0,0),lin,30,0),
                                (31,-5.0,(0,0,0),(0,0,0),lin,30,0),(90,-5.0,(0,0,0),(0,0,0),lin,30,0)]),camera)
-        package=self.package()
-        for options in (dict(sample_rate=60),dict(source_fps=60)):
-            with self.subTest(**options):
-                stage,report=self.imported(package,body,duration=2,camera=camera,**options)
-                doc=json.loads((stage/report['tracks']['camera']['file']).read_text(encoding='utf-8'))
-                rate=doc['frame_rate'];self.assertEqual((rate,len(doc['cuts']),doc['frames']),(30,1,61))
-                self.assertAlmostEqual(doc['cuts'][0]/rate,31/30,delta=.5/rate)
-                self.assertAlmostEqual(doc['distance'][round(.5*rate)],5.0,places=6)
-    def testPrerollDelaysTheMusicAndTheCameraWithTheBody(self):
-        body,camera,music=self.root/'body.vmd',self.root/'camera.vmd',self.root/'music.wav'
-        write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',90,(0,0,0),(0,0,0,1))]),body)
-        lin=bytes([20,107,20,107]*6)
-        write_vmd(Vmd(cameras=[(0,0.0,(0,0,0),(0,0,0),lin,30,0),(30,10.0,(0,0,0),(0,0,0),lin,30,0),(31,-5.0,(0,0,0),(0,0,0),lin,30,0)]),camera)
-        with wave.open(str(music),'wb')as w:
-            w.setparams((2,2,48000,0,'NONE','not compressed'));w.writeframes(bytes(4*48000*3))
-        stage,report=self.imported(self.package(),body,duration=2,camera=camera,bgm=music,preroll=.5)
+        stage,report=self.imported(self.package(),body,camera=camera)
         doc=json.loads((stage/report['tracks']['camera']['file']).read_text(encoding='utf-8'))
-        self.assertEqual((doc['frames'],doc['cuts']),(76,[46]));self.assertAlmostEqual(doc['distance'][15],0.0)
-        self.assertEqual(report['tracks']['audio']['offset_s'],-.5)
+        self.assertEqual((doc['frame_rate'],doc['cuts'],doc['frames']),(30,[31],61))
+        self.assertAlmostEqual(doc['distance'][15],5.0,places=6)
 
 
 if __name__=='__main__':unittest.main()

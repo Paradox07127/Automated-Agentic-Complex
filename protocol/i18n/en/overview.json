@@ -193,13 +193,9 @@
       "lane": "The day's events marked under the hour bars"
     },
     "quiet": {
-      "band": "Observation: paused and meeting do-not-disturb times",
-      "sum": {
-        "pause_one": "Observing paused {{count}} time · {{time}}",
-        "pause_other": "Observing paused {{count}} times · {{time}}",
-        "meeting_one": "Meeting quiet {{count}} time · {{time}}",
-        "meeting_other": "Meeting quiet {{count}} times · {{time}}"
-      }
+      "band": "Do Not Disturb times",
+      "sum_one": "Do Not Disturb {{count}} time · {{time}}",
+      "sum_other": "Do Not Disturb {{count}} times · {{time}}"
     },
     "masked": {
       "total_one": "Masked {{count}} time",
@@ -325,9 +321,7 @@
       },
       "confirm": "Waiting for you to confirm"
     },
-    "quiet": {
-      "pause": "Paused observation {{time}}"
-    },
+    "quiet": "Do Not Disturb {{time}}",
     "seat": "Sat on top of a window",
     "away": "Away from the computer {{time}}"
   }

@@ -1,22 +1,19 @@
 // Her wheel's action table: 8 slots a level.
 import { giftAction } from '../../../../../protocol/ui-bridge/desktop.mts';
 import type { AvatarAction, DesktopState } from '../../../bridge';
-import { setMeeting, setQuiet } from '../../../bridge/agentd';
-import type { ShownDesktopState } from '../hooks/useDesktopState';
 import { formatElapsed, nextMorning } from '../../../domain';
 import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 import type { PluginId } from '../../../../../protocol/plugins/plugins.generated.mts';
 import i18next from '../../../i18n';
 import type { NavTarget } from '../../../shell/nav';
-import { offReason } from '../../../shell/switches';
 import type { GameWheelItem } from '../../../ui/game/GameWheel';
 import { count } from '../tags/presence';
 
 export type CmdActionId =
   | 'goChat' | 'resize' | 'quiet' | 'quietEnd' | 'hide' | 'photo' | 'home' | 'view' | 'place' | 'roam' | 'actions' | 'stop'
   | 'dances' | 'dance' | 'playlist' | 'goMmd' | 'goGenerate' | 'goMocap' | 'playCards' | 'goFeatures' | 'play' | 'poses' | 'gift' | 'pose'
-  | 'framing' | 'adjustCamera' | 'quietFor' | 'quietCustom' | 'meeting' | 'pauseObserve'
+  | 'framing' | 'adjustCamera' | 'quietFor' | 'quietCustom'
   | 'collaborate' | 'stopShare';
 
 /** The levels under the first, named as the slot that opens each. */
@@ -32,7 +29,7 @@ export interface CmdItem extends GameWheelItem {
   play?: string;
   /** A pose: its row's action id, null for 自动. */
   pose?: string | null;
-  /** 免打扰's length in minutes; null is 到明早 7 点. */
+  /** 免打扰's length in minutes; null is 到明早 7 点, Infinity until it is ended. */
   minutes?: number | null;
 }
 
@@ -46,35 +43,16 @@ export function giftOff(actions: readonly AvatarAction[]): string | null {
   return null;
 }
 
-/** What 免打扰's slot ends: quiet, 开会, and observation's pause while 屏幕感知 is on (agentd refuses the pause route with it off). */
-export function quietHeld(s: Pick<DesktopState, 'quietUntil' | 'meeting' | 'pausedUntil' | 'plugins'> | null, now: number): { quiet: boolean; meeting: boolean; paused: boolean } {
-  return {
-    quiet: s?.quietUntil != null && s.quietUntil > now,
-    meeting: s?.meeting === true,
-    paused: s?.pausedUntil != null && s.pausedUntil > now && s.plugins.includes('screen_awareness'),
-  };
-}
-
-/** 结束免打扰 of the wheel and ⌘K: whether quiet, 开会 and the pause that `resume` lifts all ended. */
-export async function endQuiet(resume: (() => Promise<boolean>) | null): Promise<boolean> {
-  // In this order: ending quiet gives 开会 back as it was before it.
-  const until = await setQuiet(null);
-  const inMeeting = await setMeeting(false);
-  const resumed = !resume || (await resume());
-  return until === null && !inMeeting && resumed;
-}
-
 /** The wheel's 8 fixed slots clockwise from the top, the four on the axes the ones used most. `actions` names what she plays;
  *  `gift` is why 送礼物 cannot play; 打开对话 leaves its slot empty while no chat kernel runs. */
 export function wheelItems(s: DesktopState | null, actions: readonly AvatarAction[], gift: string | null): (CmdItem | null)[] {
-  const held = quietHeld(s, Date.now());
   const t = i18next.t;
   return [
     s?.playing != null
       ? { id: 'stop', label: t('surfaces:ring.stop'), icon: 'stop', desc: actions.find((a) => a.id === s.playing)?.label ?? s.playing, on: true }
       : { id: 'actions', label: t('common:nav.motions'), icon: 'play', deeper: true },
-    held.quiet || held.meeting || held.paused
-      ? { id: 'quietEnd', label: t('surfaces:ring.quietEnd'), icon: 'moon', desc: t(held.quiet || held.meeting ? 'surfaces:ring.quietEndDesc' : 'surfaces:ring.observeResumeDesc'), on: true }
+    s?.quiet
+      ? { id: 'quietEnd', label: t('surfaces:ring.quietEnd'), icon: 'moon', desc: t('surfaces:ring.quietEndDesc'), on: true }
       : { id: 'quiet', label: t('surfaces:ring.quiet'), icon: 'moon', deeper: true },
     { id: 'view', label: t('surfaces:ring.view'), icon: 'g-image', deeper: true },
     { id: 'hide', label: t('surfaces:ring.hide'), icon: 'privacy', desc: t('surfaces:ring.hideDesc') },
@@ -92,11 +70,10 @@ export function wheelItems(s: DesktopState | null, actions: readonly AvatarActio
 }
 
 /** 玩法's level: what is on, then 更多功能. */
-export function playItems(s: ShownDesktopState | null): CmdItem[] {
+export function playItems(s: DesktopState | null): CmdItem[] {
   const on = (id: PluginId) => s?.plugins.includes(id) ?? false;
   const t = i18next.t;
-  const held = quietHeld(s, Date.now());
-  const off = s?.hidden ? t('surfaces:ring.shareHidden') : held.quiet || held.meeting || held.paused ? t('surfaces:ring.sharePaused') : null;
+  const off = s?.hidden ? t('surfaces:ring.shareHidden') : s?.quiet ? t('surfaces:ring.sharePaused') : null;
   const items: (CmdItem | false)[] = [
     on('motion_generation') && { id: 'goGenerate', label: t('surfaces:ring.goGenerate'), icon: 'bolt', desc: t('surfaces:ring.goGenerateDesc'), to: { page: 'character', pane: 'motion', view: 'generate' } },
     on('motion_capture') && { id: 'goMocap', label: t('surfaces:ring.goMocap'), icon: 'eye', desc: t('surfaces:ring.goMocapDesc'), to: { page: 'character', pane: 'mmd', view: 'mocap' } },
@@ -115,7 +92,7 @@ export function liveLabel(live: NonNullable<DesktopState['live']>): string {
   return [t(`surfaces:live.${live.scope}`), t(`surfaces:live.${phase}`)].join(' │ ');
 }
 
-export function quietItems(s: DesktopState | null): CmdItem[] {
+export function quietItems(): CmdItem[] {
   const t = i18next.t;
   const now = Date.now();
   const until = (at: number) => t('surfaces:ring.until', { time: formatClock(at) });
@@ -125,14 +102,7 @@ export function quietItems(s: DesktopState | null): CmdItem[] {
     { id: 'quietFor', label: t('surfaces:ring.hour'), icon: 'moon', minutes: 60, desc: until(now + HOUR) },
     { id: 'quietFor', label: t('surfaces:ring.morning'), icon: 'moonz', minutes: null, desc: until(nextMorning(now)) },
     { id: 'quietCustom', label: t('surfaces:ring.custom'), icon: 'tune' },
-    { id: 'meeting', label: t('surfaces:ring.meeting'), icon: 'bell', desc: t('surfaces:ring.meetingDesc') },
-    {
-      id: 'pauseObserve',
-      label: t('surfaces:ring.pauseObserve'),
-      icon: 'eye',
-      desc: until(now + HOUR),
-      ...(!s?.plugins.includes('screen_awareness') && { off: offReason('screen_awareness') }),
-    },
+    { id: 'quietFor', label: t('surfaces:ring.untilEnded'), icon: 'bell', minutes: Infinity, desc: t('surfaces:ring.untilEndedDesc') },
   ];
 }
 

@@ -1,7 +1,7 @@
 // `guide` ops of the bridge, re-exported by protocol.ts.
 
 /** The page tours the user finished or skipped, by tour id; config.json's `guide_seen`. */
-export interface GuideState {
+interface GuideState {
   seen: string[];
 }
 

@@ -116,7 +116,7 @@ export const installAcpAgent = (agent_id: string) => post<AcpInstall>('/characte
 export type ProactiveStats = ProactiveStatsResponse;
 /** A quiet range: [start, end) in local minutes of the day 0-1439, start != end; start > end crosses midnight. */
 export type QuietRange = [number, number];
-/** quiet_ranges hold proactive speech back only while quiet_enabled. */
+/** 免打扰 turns on by itself in quiet_ranges, only while quiet_enabled. */
 export interface ProactiveSettings {
   quiet_enabled: boolean;
   quiet_ranges: QuietRange[];
@@ -195,7 +195,8 @@ export const appAction = (notify: SettingsModel['notify'], name: AppActionName, 
 const REASON = [
   'invalid_runtime_settings', 'provider_not_supported_by_harness', 'handle_required', 'invalid_base_url', 'invalid_output_budget',
   'invalid_pattern', 'invalid_payload', 'credentials_rejected', 'model_access_denied', 'provider_unreachable',
-  'provider_request_failed', 'sign_in_pending', 'hook_file_unavailable', 'hook_settings_unreadable_or_changed', 'invalid_scope',
+  'provider_request_failed', 'sign_in_pending', 'hook_file_unavailable', 'hook_settings_unreadable_or_changed',
+  'hook_settings_write_failed', 'invalid_scope',
   'scope_expired', 'no_attention', 'acp_install_unsupported', 'acp_installer_missing', 'runtime_unavailable', 'auth_required',
   'models_unavailable', 'model_list_unavailable', 'semantic_incomplete', 'llm_service_off', 'llm_ensure_failed',
   'account_mismatch', 'auth_unavailable', 'sign_in_denied', 'sign_in_expired', 'unknown_profile', 'invalid_identity',

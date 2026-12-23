@@ -7,9 +7,9 @@ const FORWARDED = ['accept', 'sec-fetch-dest'];
 
 /** Vite's answer to `request`, under the dev CSP; null for a request the shell's own files answer. `log` gets one line per
  *  page document. `fetchUrl` is Electron's `net.fetch`: Chromium's few connections per host take a page load's hundreds of
- *  module requests, which Node's fetch opens all at once and vite drops some of. */
+ *  module requests, which Node's fetch opens all at once and vite drops some of. `mark` is UiServe's. */
 export async function devWebResponse(server: string, request: Request, fetchUrl: (url: string, init: RequestInit) => Promise<Response>,
-  log: (line: string) => void): Promise<Response | null> {
+  log: (line: string) => void, mark: (html: string) => string): Promise<Response | null> {
   const target = devTarget(server, request.url);
   if (target === null) return null;
   const headers = new Headers();
@@ -28,6 +28,6 @@ export async function devWebResponse(server: string, request: Request, fetchUrl:
   }
   if (page) log(`DEV_WEB ${new URL(request.url).pathname} <- ${target} ${reply.status}`);
   const type = reply.headers.get('content-type');
-  return new Response(await reply.arrayBuffer(), { status: reply.status,
+  return new Response(page ? mark(await reply.text()) : await reply.arrayBuffer(), { status: reply.status,
     headers: { 'Content-Security-Policy': devCsp(server), 'X-Content-Type-Options': 'nosniff', ...(type === null ? {} : { 'Content-Type': type }) } });
 }

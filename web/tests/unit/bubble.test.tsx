@@ -46,7 +46,9 @@ const send = (text: string) => act(async () => {
 const CANCEL = 'POST /turn/cancel';
 const cancelled = (line: boolean) => ({ status: 202, body: { generation: 2, cancelled: { line, speech: false, observation: false } } });
 const OWN = { code: 'long_dwell', kind: 'comment', text: '你在这个窗口停了 12 分钟' };
-const THOUGHT = { id: 't1', text: '测试又红了，像是同一个超时。', offer: null, reply: null };
+const THOUGHT = { id: 't1', text: '测试又红了，像是同一个超时。' };
+/** What agentd adds to a thought's line. */
+const THINKS = { final: true, reason: { code: 'thought' }, conversation_id: 'thoughts', offer: null, reply: null };
 
 function approval(dangerous = false): Card {
   const now = Date.now();
@@ -408,6 +410,17 @@ describe('what she says', () => {
     screen.getByText(/^与后台服务的连接中断过/);
   });
 
+  it('waits for her however long she works without a word, and shows all of it', async () => {
+    vi.useFakeTimers();
+    const h = mount();
+    await h.push.accepted('l1');
+    await run(300_000);
+    await h.push.line('l1', '查到第一处，');
+    await run(300_000);
+    await h.push.line('l1', '第二处也找到了。', { final: true });
+    said('查到第一处，第二处也找到了。')!.getBoundingClientRect();
+  });
+
   it('keeps every line of a batch', async () => {
     const h = mount();
     await h.push.lines(['p1', '全绿了。'], ['p2', '又超时了。'], ['p3', '要看吗？']);
@@ -516,7 +529,7 @@ describe('what she says', () => {
     const answers: AgentdResponse<unknown>[] = [{ status: 0, body: null, error: { code: 'offline' } }];
     const h = mount({ [`POST ${UNREAD}`]: async () => answers.shift() ?? { status: 200, body: {} } });
     await h.push.state(state({ away: true }));
-    await h.push.presence({ thought: THOUGHT });
+    await h.push.line('t1', THOUGHT.text, THINKS);
     await run(8000);
     expect(said(THOUGHT.text)).not.toBeNull();
     await run(8000);
@@ -528,7 +541,7 @@ describe('what she says', () => {
     vi.useFakeTimers();
     const h = mount();
     await h.push.state(state());
-    await h.push.presence({ thought: THOUGHT });
+    await h.push.line('t1', THOUGHT.text, THINKS);
     await run(8000);
     expect(said(THOUGHT.text)).toBeNull();
     await h.push.state(state({ away: true, playback: { v1: 'playing' } }));
@@ -537,12 +550,40 @@ describe('what she says', () => {
     await run(1000);
     await run(8000);
     expect(said('要不要我整理一下？')).toBeNull();
-    await h.push.presence({ thought: { ...THOUGHT, id: 't2', text: '想到一件事。' } });
+    await h.push.line('t2', '想到一件事。', { ...THINKS, speak: true, utterance_id: 'v2' });
     await h.push.state(state({ away: true, playback: { v1: 'ended', v2: 'playing' } }));
     await h.push.state(state({ away: true, playback: { v1: 'ended', v2: 'ended' } }));
     await run(8000);
     expect(said('想到一件事。')).toBeNull();
     expect(h.posted(UNREAD)).toEqual([]);
+  });
+
+  it('that came as a thought during another line shows after it, only its own voice holds it, and a revoked permission takes it away', async () => {
+    vi.useFakeTimers();
+    const h = mount();
+    await h.push.state(state({ playback: { v9: 'playing' } }));
+    await h.push.line('l1', '我先去看看日志。');
+    await h.push.line('t1', THOUGHT.text, { ...THINKS, offer: '帮我看看', reply: '好，帮我看看报错' });
+    expect(said(THOUGHT.text)).toBeNull();
+    await h.push.line('l1', '', { final: true });
+    await run(6000);
+    expect(said(THOUGHT.text)).not.toBeNull();
+    screen.getByRole('button', { name: '帮我看看' });
+    await run(8000);
+    expect(said(THOUGHT.text)).toBeNull();
+    await h.push.line('t2', '想到一件事。', THINKS);
+    await h.push.line('l2', '我来了。');
+    await h.push.line('t3', '还有一件事。', THINKS);
+    await h.push.event('conversation', { action: 'deleted', conversation_id: 'thoughts' });
+    await h.push.line('l2', '', { final: true });
+    expect(screen.queryByText('想到一件事。')).toBeNull();
+    await run(8000);
+    expect(said('还有一件事。')).toBeNull();
+    await h.push.line('t4', '最后一件。', THINKS);
+    expect(said('最后一件。')).not.toBeNull();
+    await h.push.event('conversation', { action: 'deleted', conversation_id: 'thoughts' });
+    await run(600);
+    expect(said('最后一件。')).toBeNull();
   });
 
   it('on her own goes unread when something else showed in its place', async () => {
@@ -558,7 +599,7 @@ describe('what she says', () => {
   it('is not shown with 对话气泡 off: her own goes unread, an approval and a reminder still show', async () => {
     const h = mount();
     await h.push.state(state({ showBubble: false }));
-    await h.push.presence({ thought: THOUGHT });
+    await h.push.line('t1', THOUGHT.text, THINKS);
     await h.push.line('d1', '要不要我整理一下？', { final: true, reason: OWN });
     await h.push.line('c1', '我先去看看日志。', { final: true });
     expect(talk('bubble', 'window')).toBeNull();
@@ -581,11 +622,13 @@ describe('the shell\'s own notices', () => {
     expect([h.posted('/voice/base/retry').length, decide.mock.calls.length]).toEqual([agentd, shell]);
   });
 
-  it('a character that did not start can be started again', async () => {
+  it.each([
+    ['downloading', ['取消']],
+    ['download_failed', ['关闭', '重试', '从文件夹导入']],
+    ['mic_denied', ['关闭', '前往系统权限']],
+  ] as const)('%s offers its way on', async (phase, keys) => {
     const h = mount();
-    const restart = vi.spyOn(h.bridge.supervisor, 'restart');
-    await h.push.cards({ id: 'avatar-loading', kind: 'notice', variant: 'loading', at: 1, phase: 'failed', title: '角色进程没能启动' });
-    await click('重新启动');
-    expect(restart).toHaveBeenCalledWith('avatar');
+    await h.push.cards({ id: 'voice-base', kind: 'notice', variant: 'voice', at: 1, phase, title: '语音模型' });
+    for (const name of keys) screen.getByRole('button', { name });
   });
 });

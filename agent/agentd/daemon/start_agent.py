@@ -46,16 +46,18 @@ def finish_old_deletions(db, lock, runs_path):
         db.execute("DELETE FROM conversation_settings WHERE key GLOB 'delete:*'")
 
 
-def start(server, args, store_db, secret_store):
+def start(server, args, store_db, secret_store, enter):
+    enter("character_agent.load")
     finish_old_deletions(store_db, store_db.lock, paths.runs_db(server.state_dir))
     if server.models is not None:
         from character_agent.integration import CharacterAgentController
         server.character_agent = CharacterAgentController(server, server.state_dir, harness_sites=args.harness_sites,
-                                                          secrets=secret_store)
+                                                          secrets=secret_store, enter=enter)
         server.usage.limits = server.character_agent.settings.snapshot
         from character_agent.services.runtime_notice import RuntimeNotice
         server.runtime_notice = RuntimeNotice(server.character_agent.engine.runtime_snapshot, server.feed.publish)
         server.models.auth.on_change = server.character_agent.engine.mended
+    enter("character_agent.discovery")
     if plugins.on("harness_bridge"):
         server.character_agent.engine.discovery.warm()  # the runtime probes take seconds; the main window reads them first
     if server.capture is not None and server.capture.vision is not None:

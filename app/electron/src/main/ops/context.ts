@@ -11,7 +11,6 @@ import type { Route } from '../../common/routes.ts';
 import type { ServiceView, VoicePids } from '../../common/runtime.ts';
 import type { LookResult, LookTarget } from '../../common/screen-context.ts';
 import type { AgentdClient } from '../agentd/client.ts';
-import type { AgentStore } from '../agentd/store.ts';
 import type { ComponentInUse } from '../components.ts';
 import type { ServiceActionResult } from '../services/supervisor.ts';
 import type { GrantGuide } from '../grant/guide.ts';
@@ -55,7 +54,6 @@ export interface OpsContext {
   };
   agentd: AgentdClient | null;
   /** `GET /feed`, followed while the app runs. */
-  store: AgentStore | null;
   feedSource: EventSource | null;
   /** `GET /diag/stream`, connected while a page subscribes. */
   diag: EventSource | null;
@@ -64,7 +62,7 @@ export interface OpsContext {
   /** `avatar` is the renderer's state; `restartAvatar` and `avatarPid` are there once the renderer is supervised.
    *  `restart` and `restartSoon`: supervisor.ts coalescedRestart's. `whileStopped` and `resetLocalData`: AgentdSupervisor's. */
   supervisor: {
-    state(): ChildState; pid(): number | undefined; restart(): void; restartSoon(): void; avatar(): ChildState; restartAvatar?(): void;
+    state(): ChildState; pid(): number | undefined; restart(): void; restartSoon(what: string[]): void; avatar(): ChildState; restartAvatar?(): void;
     avatarPid?(): number | undefined; whileStopped?<T>(work: () => Promise<T>): Promise<T>; resetLocalData?(): Promise<ToolResult>;
   } | null;
   /** The `services` supervisors (services/supervisor.ts). */

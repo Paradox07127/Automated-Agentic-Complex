@@ -86,10 +86,6 @@
     "load": "显卡负载高",
     "quiet": "免打扰中",
     "quietTip": "点击结束免打扰",
-    "meeting": "开会中",
-    "meetingTip": "点击结束开会免打扰",
-    "observePaused": "观察已暂停",
-    "observePausedTip": "点击恢复桌面观察",
     "muted": "已静音",
     "mutedTip": "已静音：点击前往「功能」开启「角色语音输出」",
     "loadBackground": "其他程序显卡占用较高，画面可能卡顿",
@@ -171,9 +167,7 @@
     "actionFailed": "调整失败：{{reason}}"
   },
   "valueBox": {
-    "notNumber": "{{label}}没有更改：输入的不是数字。请输入 {{min}}–{{max}} 之间的数字",
-    "atMax": "{{label}}最大为 {{value}}{{unit}}，已按上限取值",
-    "atMin": "{{label}}最小为 {{value}}{{unit}}，已按下限取值"
+    "notNumber": "{{label}}没有更改：输入的不是数字。请输入 {{min}}–{{max}} 之间的数字"
   },
   "console": {
     "label": "Agentic Complex 菜单",
@@ -228,15 +222,13 @@
     "resizeDesc": "拖动或输入比例，调整大小与地面高度",
     "quietEnd": "结束免打扰",
     "quietEndDesc": "恢复主动交互",
-    "observeResumeDesc": "恢复桌面观察",
     "quiet": "免打扰",
     "halfHour": "30 分钟",
     "hour": "1 小时",
     "morning": "至明早 7 点",
     "custom": "自定义时长",
-    "meeting": "开会",
-    "meetingDesc": "直至手动结束",
-    "pauseObserve": "暂停观察",
+    "untilEnded": "直到我结束",
+    "untilEndedDesc": "一直免打扰，由你结束",
     "until": "{{time}} 恢复",
     "customTitle": "免打扰时长",
     "customBox": "免打扰时长（分钟）",
@@ -263,11 +255,8 @@
     "giftDesc": "播放{{ta}}收礼动作",
     "receipt": {
       "quietOn": "免打扰已开启 │ {{time}} 恢复",
-      "meetingOn": "免打扰已开启 │ 开会中，直至手动结束",
-      "observePaused": "已暂停观察 │ {{time}} 恢复",
+      "quietOnUntilEnded": "免打扰已开启 │ 直到你结束",
       "quietEnd": "免打扰已结束",
-      "quietEndUnconfirmed": "免打扰未能结束 │ 请重试",
-      "observeResumed": "已恢复观察",
       "roamOff": "已关闭自由活动",
       "roamOn": "已开启自由活动",
       "fullBody": "已切换为全身",
@@ -295,15 +284,13 @@
     "collaborate": "协作",
     "stopShare": "结束协作",
     "shareHint": "按已设范围开始 │ 单独按量计费",
-    "sharePaused": "请先结束免打扰、开会或暂停",
+    "sharePaused": "请先结束免打扰",
     "shareHidden": "请先显示桌面角色",
     "actionsUnread": "没有读到{{ta}}的动作列表，暂时不能送礼物。关掉轮盘再打开会重新读取"
   },
   "comm": {
     "lost": "与后台服务的连接中断过，本轮回复可能没有显示完整。可在主窗口「对话」里看完整回复，或重新发送",
-    "failed": "本轮回复出错，原因未知，未能完整输出。可重新发送；反复出现时在「诊断」复制诊断信息",
-    "noReply": "后台服务一直没有回复这一轮。可重新发送；反复出现时退出并重新打开 Agentic Complex",
-    "stalled": "这句回复等了很久没有等到后续，可能没有显示完整。可在主窗口「对话」里看完整回复，或重新发送"
+    "failed": "本轮回复出错，原因未知，未能完整输出。可重新发送；反复出现时在「诊断」复制诊断信息"
   },
   "presence": {
     "state": {
@@ -389,16 +376,6 @@
   },
   "stack": {
     "crashed": "浮窗出错，没能显示，原因未知。点重试；反复出现时在「诊断」复制诊断信息",
-    "avatar": {
-      "title": "角色加载失败",
-      "label": "角色：{{title}}",
-      "restarted": "已重新启动",
-      "restarting": "正在重新启动",
-      "restart": "重新启动",
-      "openedDiag": "已在主窗口打开：诊断 › 角色",
-      "goDiag": "前往诊断",
-      "restartFailed": "重启失败：{{reason}}"
-    },
     "voice": {
       "failed": {
         "download": "下载失败：{{reason}}",
@@ -407,7 +384,6 @@
         "cancel": "取消下载失败：{{reason}}"
       },
       "importFolder": "从文件夹导入",
-      "label": "语音：{{title}}",
       "openedPerms": "已在主窗口打开：设置 › 隐私与数据 › 系统权限",
       "goPerms": "前往系统权限",
       "openedVoice": "已在主窗口打开：功能 › 语音",

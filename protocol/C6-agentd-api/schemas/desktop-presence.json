@@ -338,54 +338,6 @@
     "proactive_speech": {
       "type": "boolean"
     },
-    "thought": {
-      "type": [
-        "object",
-        "null"
-      ],
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "text": {
-          "type": "string"
-        },
-        "offer": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "reply": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "reason": {
-          "type": "string"
-        },
-        "at": {
-          "type": "number"
-        },
-        "session_id": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "id",
-        "text",
-        "offer",
-        "reply",
-        "reason",
-        "at",
-        "session_id"
-      ],
-      "additionalProperties": false
-    },
     "voice": {
       "type": "object",
       "properties": {
@@ -421,7 +373,6 @@
     "agent",
     "focus",
     "proactive_speech",
-    "thought",
     "voice",
     "observation"
   ],
@@ -523,15 +474,6 @@
         "minutes": 25
       },
       "proactive_speech": true,
-      "thought": {
-        "id": "th-01",
-        "text": "测试又卡在同一处了。",
-        "offer": "要我看看报错吗？",
-        "reply": "好，帮我看看报错",
-        "reason": "error",
-        "at": 1793503660.0,
-        "session_id": "claude:s1"
-      },
       "voice": {
         "muted": false
       },

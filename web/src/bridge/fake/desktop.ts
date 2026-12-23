@@ -1,6 +1,6 @@
 import type { PendingItem } from '../../domain';
 import type { DesktopInboxResponse, DesktopPresenceResponse } from '../agentd-routes.generated';
-import type { CmdMode, DesktopAnchor, DesktopCommand, DesktopPanel, DesktopState, AgenticComplexBridge, Unsubscribe } from '../protocol';
+import type { CmdMode, DesktopAnchor, DesktopCommand, DesktopPanel, DesktopState, AgenticComplexBridge, RuntimeSnapshot, StreamEvent, Unsubscribe } from '../protocol';
 import { CHARACTERS, PENDING, PRESENCE_ROLE, SESSION_STATUS, SESSIONS } from '../../mock/fixtures';
 import { demoPlugins } from '../../mock/settings';
 import { atS, NOW } from '../../mock/fixtures/clock';
@@ -44,9 +44,16 @@ export function inboxRoutes(publish: (inbox: DesktopInboxResponse) => void): Moc
   ];
 }
 
+const THOUGHTS: Record<string, { line_id: string; text_delta: string; offer?: string; reply?: string }> = {
+  thought: { line_id: 'd-bubble-thought', text_delta: '测试又红了，像是同一个超时。', offer: '帮我看看', reply: '好，帮我看看报错' },
+  passage: { line_id: 'd-bubble-passage', text_delta: '那份日志我看完了，'.repeat(14) },
+};
+
 /** `demo=thought`: her thought with an offer, for the bubble; `demo=passage`: one longer than the bubble holds. */
-const THOUGHT: DesktopPresenceResponse['thought'] = { id: 'd-bubble-thought', text: '测试又红了，像是同一个超时。', offer: '帮我看看', reply: '好，帮我看看报错', reason: 'error', at: 0, session_id: null };
-const PASSAGE = { ...THOUGHT, id: 'd-bubble-passage', text: '那份日志我看完了，'.repeat(14), offer: null, reply: null };
+export function demoThought(demo: string | null): StreamEvent | null {
+  const thought = hashPanel() === 'bubble' && THOUGHTS[demo ?? ''];
+  return thought ? { event: 'line', id: null, data: JSON.stringify({ ...thought, final: true, cancelled: false, error: null, lane: 'character', reason: { code: 'thought' }, conversation_id: 'thoughts' }) } : null;
+}
 
 /**
  * She stands settled at the right of one screen; the bubble and her hover buttons sit on her left, the command layer
@@ -67,15 +74,19 @@ function fakeAnchor(panel: DesktopPanel, demo: string | null): DesktopAnchor {
  */
 export function createFakeDesktop(
   query: () => URLSearchParams,
+  runtime: () => RuntimeSnapshot,
 ): { onAnchor: AgenticComplexBridge['window']['onAnchor']; desktop: AgenticComplexBridge['desktop'] } {
   const demo = () => query().get('demo');
   const state = (): DesktopState => {
+    const r = runtime(), id = r.character.current;
     return {
+      hidden: r.visibility.hidden, gpuLoad: r.avatar.gpu_load, tts: r.tts.state,
+      character: CHARACTERS.find((c) => c.id === id) ?? null,
       freeRoam: false,
+      quiet: demo() === 'quiet',
       quietUntil: demo() === 'quiet' ? Date.now() + 45 * 60_000 : null,
       dock: { open: query().get('dock') !== 'closed', side: 'right', compact: false },
       characters: CHARACTERS.map((c) => ({ id: c.id, name: c.name })),
-      screens: [{ id: '1', name: '内建显示器', current: true }, { id: '2', name: 'LG HDR 4K', current: false }],
       hotkeys: { hk_quick: '⌃⌥Space', hk_ptt: '右⌥', hk_look: '⌃⌥L', hk_hide: '⌃⌥H', hk_pass: '⌃⌥P', hk_wheel: '⌃⌥R' },
       pips: { voice: 'on' },
       plugins: PLUGINS.filter((p) => pluginState(demoPlugins(query().get('plugins')))[p.id]).map((p) => p.id),
@@ -125,7 +136,6 @@ export function createFakeDesktop(
       agent: { state: 'working', since: PRESENCE_ROLE.since / 1000, count: 1 },
       focus: null,
       proactive_speech: true,
-      thought: demo() === 'thought' ? THOUGHT : demo() === 'passage' ? PASSAGE : null,
       voice: { muted: false },
       observation: { active: false },
     };

@@ -9,11 +9,23 @@ import { SERVICE_IDS, type ServiceId } from '../../../../../protocol/ui-bridge/s
 
 /** `restart` runs at once; `restartSoon` runs it once calls to `restartSoon` pause for `ms`. A `restart` drops a pending
  *  `restartSoon`, so a page's saves and a restart of its own restart agentd once. One per app: every window's saves share it.
- *  `full` is false for a settings save's restart (`restartSoon`, `restart(false)`), which leaves unchanged services running. */
-export function coalescedRestart(run: (full: boolean) => void, ms = 300): { restart(full?: boolean): void; restartSoon(): void } {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+ *  `full` is false for a settings save's restart (`restartSoon`, `restart(false)`), which leaves unchanged services running.
+ *  `shown` gets what `restartSoon` was asked for, the saved rows or a component, until `over`: agentd runs again or cannot. */
+export function coalescedRestart(run: (full: boolean) => void, shown: (what: string[]) => void, ms = 300):
+{ restart(full?: boolean): void; restartSoon(what: string[]): void; over(kind: string): void } {
+  let timer: ReturnType<typeof setTimeout> | undefined, asked: string[] = [];
   const restart = (full = true) => { clearTimeout(timer); timer = undefined; run(full); };
-  return { restart, restartSoon: () => { clearTimeout(timer); timer = setTimeout(() => restart(false), ms); } };
+  return { restart,
+    restartSoon: (what) => {
+      asked = [...new Set([...asked, ...what])];
+      shown(asked);
+      clearTimeout(timer);
+      timer = setTimeout(() => restart(false), ms);
+    },
+    over: (kind) => {
+      if (timer === undefined && ['running', 'failed', 'portInUse'].includes(kind)) shown(asked = []);
+    },
+  };
 }
 
 /** `voice` is agentd's gsv_server, `voiceText` its text sidecar. */
@@ -61,7 +73,7 @@ export class ProcessHistory {
     const reply = await ctx.helper.request('system.usage', { pids: [...roots.keys()] });
     if (reply.ok) return this.record(reply.result, roots);
     this.previous = undefined;
-    throw new BridgeFailure('failed', reply.error.code);
+    throw new BridgeFailure('op_failed', reply.error.code);
   }
 
   private record(r: NativeUsage, roots: Map<number, ProcessChild | 'shell'>) {
@@ -110,9 +122,9 @@ async function back(state: () => ChildState, pid: () => number | undefined, rest
   for (const end = performance.now() + RESTART_WAIT_MS; performance.now() < end; await sleep(100)) {
     const now = state();
     if (now.kind === 'running' && pid() !== before) return null;
-    if (now.kind === 'failed' || now.kind === 'portInUse') throw new BridgeFailure('failed', stateText(now));
+    if (now.kind === 'failed' || now.kind === 'portInUse') throw new BridgeFailure('op_failed', stateText(now));
   }
-  throw new BridgeFailure('failed', 'timeout');
+  throw new BridgeFailure('op_failed', 'timeout');
 }
 
 export function supervisorOps(ctx: OpsContext): PageOps {

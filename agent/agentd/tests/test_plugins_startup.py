@@ -118,11 +118,13 @@ def probe():
             from support import add_episode
             observations, consents = agent.observations, ("background_screenshots", "screenshots", "window_text")
             if kept == "store":
-                png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + (16).to_bytes(4, "big") * 2 + b"pixels"
+                png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + (16).to_bytes(4, "big") * 2 + b"kept-frame-pixels"
                 assert observations.ingest_image(7, "request", png, {"app": "Canvas"}, consent="background_screenshots")
                 for consent in consents:
-                    add_episode(server.episodes, time.time() - 60, time.time(), consent, projects=[{"subject": consent}],
+                    add_episode(server.episodes, time.time() - 60, time.time(), consent, f"kept-{consent}-words",
+                                projects=[{"subject": consent}],
                                 requires=[consent])
+                server.proactive_log.shown("kept", "thought", "scene", None, "kept-thought-words", None, None, time.time())
             else:
                 if kept != "read":  # the settings the shell saves meanwhile; the daemon's poll alone applies them
                     Path(sys.argv[sys.argv.index("--privacy-config") + 1]).write_text(kept, encoding="utf-8")
@@ -130,6 +132,10 @@ def probe():
             snapshot["frames"] = len(observations.latest()) if observations is not None else \
                 server.memory.db.execute("SELECT count(*) FROM observation_frames").fetchone()[0]
             snapshot["episodes"] = sorted(e["title"] for e in server.episodes.between(0, time.time()))
+            on_disk = b"".join(Path(f"{paths.agentd_db(state)}{suffix}").read_bytes() for suffix in ("", "-wal"))
+            snapshot["on_disk"] = [on_disk.count(b"kept-frame-pixels"),
+                                   sorted(c for c in consents if f"kept-{c}-words".encode() in on_disk),
+                                   b"kept-thought-words" in on_disk]
         if clear := os.environ.get("TEST_CLEAR"):
             if clear == "store":
                 png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + (16).to_bytes(4, "big") * 2 + b"pixels"
@@ -267,6 +273,8 @@ class PluginStartupTest(unittest.TestCase):
                 self.assertEqual(run("store", awareness, both)["frames"], 1)
                 state = run(*kept or ["read"], flags, settings)
                 self.assertEqual((state["frames"], state["episodes"]), (frames, episodes))
+                self.assertEqual(state["on_disk"], [frames, episodes, settings == both and not kept],
+                                 "deleted, but left in the file or its -wal")
 
     def test_with_awareness_off_the_deletes_take_what_it_stored(self):
         both = {"share_window_text": True, "share_screenshots": True, "share_background_screenshots": True}

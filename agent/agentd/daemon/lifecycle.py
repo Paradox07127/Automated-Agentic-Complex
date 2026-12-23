@@ -121,43 +121,45 @@ def reset_local_data(state_dir):
 
 class LifecycleMixin:
     def shutdown_cleanly(self, timeout=5.0):
+        """Stops every part once, in this order; one that fails or is late is logged, and the next one follows."""
         with self._closing_lock:
             first, self.closing = not self.closing, True
         if not first:
-            self._shut.wait(timeout + 5.0)
+            self._shut.wait(timeout + 10.0)
             return
-        try:
-            deadline = time.monotonic() + timeout
-            self._cancel_closing_turns()
-            self.live.stop("shutdown")
-            self.broker.cancel_all(reason="shutdown")
-            if self.sessions is not None:
-                self.sessions.close(timeout)
-            self._wait_for_closing_turns(deadline)
-            # a closing turn still writes through the controller until it ends
-            if self.character_agent is not None:
-                self.character_agent.close()
-            self.shutdown()
-            if self.state is not None:
-                self.state.flush()
-            if self.session_logs is not None:
-                self.session_logs.stop()
-                self.session_logs.join(2.0)
-            # the spatial poll and the tick thread read attention: both end before attention closes
-            self._stopped.set()
-            self.spatial.wake()
-            if self.spatial_thread is not None:
-                self.spatial_thread.join(2.0)
-            self._ticker.join(2.0)
-            if self.tally is not None:
-                self.tally.close()
-            # the tick thread expires the timeline and the summary thread writes it: both end before it closes
-            if self.summarizer is not None and self.summarizer.thread is not None:
-                self.summarizer.thread.join(2.0)
-            if self.timeline is not None:
-                self.timeline.close()
-        finally:
-            self._shut.set()
+        deadline = time.monotonic() + timeout
+        for name, stop in (
+                ("turns", self._cancel_closing_turns),
+                ("live session", lambda: self.live.stop("shutdown")),
+                ("approvals", lambda: self.broker.cancel_all(reason="shutdown")),
+                ("sessions", lambda: self.sessions and self.sessions.close(timeout)),
+                ("closing turns", lambda: self._wait_for_closing_turns(deadline)),
+                # a closing turn still writes through the controller until it ends
+                ("character agent", lambda: self.character_agent and self.character_agent.close()),
+                ("requests", lambda: self._served and self.shutdown()),
+                ("her state", lambda: self.state and self.state.flush()),
+                ("session logs", lambda: self.session_logs and (self.session_logs.stop(), self.session_logs.join(2.0))),
+                # the spatial poll and the tick thread read attention: both end before attention closes
+                ("waits", lambda: (self._stopped.set(), self.spatial.wake())),
+                ("spatial poll", lambda: self.spatial_thread and self.spatial_thread.join(2.0)),
+                ("tick thread", lambda: self._ticker and self._ticker.join(2.0)),
+                ("attention", lambda: self.tally and self.tally.close()),
+                # the tick thread expires the timeline and the summary thread writes it: both end before it closes
+                ("summaries", lambda: self.summarizer and self.summarizer.thread and self.summarizer.thread.join(2.0)),
+                ("timeline", lambda: self.timeline and self.timeline.close()),
+                ("voice", lambda: self.voice.close()),
+                ("motion capture", lambda: self.mocap and self.mocap.close()),
+                ("error log", lambda: self.errors.flush(everything=True)),
+                # last: its lock can be held for a token refresh over the network, longer than the shell waits
+                ("sign-in", lambda: self.models and self.models.auth.cancel())):
+            began = time.monotonic()
+            try:
+                stop()
+            except Exception:
+                LOG.exception("shutdown: %s failed", name)
+            if (took := time.monotonic() - began) >= 2.0:
+                LOG.warning("shutdown: %s took %.1f s", name, took)
+        self._shut.set()
 
     def _cancel_closing_turns(self):
         # an admitted line registers under this lock before starting its worker
@@ -278,12 +280,11 @@ class LifecycleMixin:
         if not self._reset_lock.acquire(blocking=False):
             return 409, {"error": "resetting"}
         try:
-            with self._slot_lock:  # a claim already admitted registers its line before reset clears the index
+            with self._switch_lock:  # a claim already admitted registers its line before reset clears the index
                 self.resetting = True
+                self.switch = None
             if self.trace is not None:
                 self.trace.paused = True  # a model run that ends late traces its usage after the rows are gone
-            with self._switch_lock:
-                self.switch = None
             with self._feedback_lock:
                 self._proactive_lines.clear()
                 self._feedback_seen.clear()
@@ -392,25 +393,16 @@ class LifecycleMixin:
             self.resetting = False
             self._reset_lock.release()
 
+    def serve_forever(self, poll_interval=0.5):
+        self._served = True  # shutdown() waits for ever on a server that never served
+        super().serve_forever(poll_interval)
+
     def server_close(self):
-        with self._closing_lock:
-            self.closing = True
-        self._stopped.set()
-        self.spatial.wake()
-        ticker = getattr(self, '_ticker', None)
-        if ticker is threading.current_thread():
+        if self._ticker is threading.current_thread():
             # the ticker cannot join itself: another thread waits for its exit
             threading.Thread(target=self.server_close, name='agentd-close', daemon=True).start()
             return
-        deadline = time.monotonic() + 2.0
         try:
-            if ticker is not None:
-                ticker.join(timeout=2.0)
-                if ticker.is_alive():
-                    raise RuntimeError('ticker_not_stopped')
-            self._cancel_closing_turns()
-            self._wait_for_closing_turns(deadline)
-            if self.character_agent is not None:
-                self.character_agent.close()
+            self.shutdown_cleanly(2.0)
         finally:
             super().server_close()

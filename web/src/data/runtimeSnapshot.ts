@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
-import { getBridge } from '../bridge';
-import type { RuntimeSnapshot } from '../bridge/runtimeSnapshot';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { getBridge, type AgenticComplexBridge } from '../bridge';
+import type { AgentdConnection, RuntimeSnapshot } from '../bridge/runtimeSnapshot';
 
 /** An agentd that runs and gives no answer for this long hangs: the shell restarts only one that ended. */
 const HANGS_MS = 30_000;
 
 /** Whether the shell still brings agentd back by itself; false once it could not. `down`: agentd gives no answer now. */
 export function useBackendRecovering(down: boolean): boolean {
-  const [rt] = useRuntimeSnapshot();
+  const rt = useRuntimeSnapshot();
   const state = rt?.processes.agentd.state;
   const mute = down && state === 'running';
   const [hangs, setHangs] = useState(false);
@@ -22,13 +22,18 @@ export function useBackendRecovering(down: boolean): boolean {
   return !rt?.config_error && state !== 'failed' && state !== 'port_in_use' && !hangs;
 }
 
-/** The shell's runtime snapshot, null until read, and a read of it on demand. */
-export function useRuntimeSnapshot(): readonly [RuntimeSnapshot | null, () => void] {
-  const [runtime, setRuntime] = useState<RuntimeSnapshot | null>(null);
-  useEffect(() => {
-    getBridge().app.runtime().then((r) => setRuntime((pushed) => pushed ?? r), () => {});
-    return getBridge().app.onRuntime(setRuntime);
-  }, []);
-  const reread = useCallback(() => void getBridge().app.runtime().then(setRuntime, () => {}), []);
-  return [runtime, reread];
-}
+const latest = new WeakMap<AgenticComplexBridge, RuntimeSnapshot>();
+
+const subscribe = (changed: () => void) => {
+  const bridge = getBridge();
+  return bridge.app.onRuntime((s) => {
+    latest.set(bridge, s);
+    changed();
+  });
+};
+
+/** The shell's runtime snapshot as last pushed; null before the first push. */
+export const useRuntimeSnapshot = (): RuntimeSnapshot | null => useSyncExternalStore(subscribe, () => latest.get(getBridge()) ?? null);
+
+/** The shell's `/feed` connection to agentd; null before the first push. */
+export const useAgentdConnection = (): AgentdConnection | null => useRuntimeSnapshot()?.agentd_connection ?? null;

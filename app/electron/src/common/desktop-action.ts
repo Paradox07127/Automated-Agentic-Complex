@@ -12,13 +12,10 @@ export type CollaborationAction = 'start' | 'stop' | 'focus';
 export interface DesktopActionPorts {
   look(): void;
   setHidden(hidden: boolean): void;
-  pauseObservation(): Promise<void>;
-  resumeObservation(): Promise<void>;
   resetPosition(): void;
   quit(): void;
   quickInput(scope: { scopeId: string; files: number } | null): void;
   resetBoxes(): void;
-  clickThroughAll?(): void;
   gift?(): Promise<void>;
   freeRoam?(): Promise<void>;
   framing?(): Promise<void>;
@@ -46,11 +43,9 @@ function scope(arg: string): { scopeId: string; files: number } {
   return { scopeId: o.scopeId, files: o.files as number };
 }
 
-/** Epoch milliseconds, null when not set; `off`: the 屏幕感知 plug-in is off. */
+/** 免打扰; `quietUntil`: epoch milliseconds, null while it is off or lasts until it is ended. */
 export interface ObservationState {
-  pausedUntil: number | null;
-  meeting: boolean;
-  off: boolean;
+  quiet: boolean;
   quietUntil: number | null;
 }
 
@@ -63,7 +58,7 @@ export function parseWall(v: unknown): number | null {
 export function observationState(body: unknown): ObservationState | null {
   const s = asObject(asObject(body)?.observation);
   if (!s) return null;
-  return { pausedUntil: parseWall(s.paused_until), meeting: s.meeting === true, off: s.off === true, quietUntil: parseWall(s.quiet_until) };
+  return { quiet: s.quiet === true, quietUntil: parseWall(s.quiet_until) };
 }
 
 export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
@@ -82,7 +77,6 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
       case 'look': ports.look(); break;
       case 'hide': ports.setHidden(true); break;
       case 'show': ports.setHidden(false); break;
-      case 'clickThroughAll': given(ports.clickThroughAll)(); break;
       case 'gift': await given(ports.gift)(); break;
       case 'freeRoam': await given(ports.freeRoam)(); break;
       case 'framing': await given(ports.framing)(); break;
@@ -96,8 +90,6 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
         if (failure !== null) throw new BridgeFailure('failed', failure);
         break;
       }
-      case 'pauseObservation': await ports.pauseObservation(); break;
-      case 'resumeObservation': await ports.resumeObservation(); break;
       case 'resetPosition': ports.resetPosition(); break;
       case 'quit': ports.quit(); break;
       case 'resetBoxes': ports.resetBoxes(); break;
@@ -179,7 +171,7 @@ export class DesktopPlay {
   stop(send: (m: C2a['stop_action']) => boolean, capabilities: readonly string[]): void {
     if (this.play === null) return;
     if (!capabilities.includes('actions') || !send({ v: 1, type: 'stop_action', play_id: this.play.playId })) {
-      throw new Error(i18n.t('appCommon:desktopAction.cannotStop'));
+      throw new BridgeFailure('failed', i18n.t('appCommon:desktopAction.cannotStop'));
     }
   }
 }

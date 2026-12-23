@@ -21,7 +21,7 @@
     --destination .local/pi-runtime --npm "$(which npm)" --platform darwin-arm64
   ```
 
-- 为角色包工具（`characters/`）创建 `.local/venvs/pipeline`，安装 `characters/agentic_complex_build/requirements-mmd.txt`（NumPy，够 VMD 导入用；通用交互动作的工具另外需要 SciPy）；运行工具时使用 `.local/venvs/pipeline/bin/python3`：
+- 为角色包工具（`characters/`）创建 `.local/venvs/pipeline`，安装 `characters/agentic_complex_build/requirements-mmd.txt`（NumPy；通用交互动作的工具另外需要 SciPy）；运行工具时使用 `.local/venvs/pipeline/bin/python3`：
 
   ```sh
   uv venv --python 3.12 .local/venvs/pipeline
@@ -126,13 +126,11 @@ bash app/helpers/mac/Tests/gate.sh                          # 构建、单测和
 npm --prefix web ci --ignore-scripts   # 装依赖（版本锁在 package-lock.json）
 npm --prefix web run dev               # 开发服务器，打开 /main.html#/overview
 npm --prefix web run gen:tokens        # tokens.json -> tokens.css
-npm --prefix web run check             # i18n + tsc --noEmit + 下面的 check:parts、check:unused、check:dup（门禁的 web-types）
+npm --prefix web run check             # i18n + tsc --noEmit + 下面的共用部件、check:unused、check:dup（门禁的 web-types）
 npm --prefix web run i18n:types        # 生成 protocol/i18n/resources.d.ts
 npm --prefix web run build             # 产出 dist/main.html 和 dist/stack.html
 npm --prefix web test                  # vitest 单测
-npm --prefix web run check:boundary    # 演示边界检查（门禁里由 web-unit 的 tests/unit/check-boundary.test.ts 跑）
 npm --prefix web run check:routes      # 路由契约检查
-npm --prefix web run check:parts       # 列出自己画共享件的页面样式（不加 --strict，总以 0 退出）
 npm --prefix web run e2e:smoke         # Playwright（Chromium）
 npm --prefix web run e2e               # 全部 e2e
 ```
@@ -141,12 +139,12 @@ e2e 的端口默认是 `4317`，并行的工作树各设一个 `EF_WEB_PORT`。�
 
 #### 防止杂物回来的检查
 
-清掉的东西不该再长回来。下面五项各管一类，红了时按它打印的提示改：
+清掉的东西不该再长回来。下面几项各管一类，红了时按它打印的提示改：
 
-- `check:boundary`：生产代码 import 演示代码（mock 数据、假桥、演示预设）。红了：把要用的东西挪出演示目录，或改成不经演示代码；确实只在非 app 构建里读的，写进 `scripts/check-boundary.mjs` 的 `EXCEPTIONS` 并注明理由。
-- `check:parts`：页面样式自己画共用部件（按键、行、对话框、页签、标题、标签、卡片）。红了：改用打印出的 `src/ui` 部件；没有部件能画而不改颜色或形状的，才写进 `scripts/check-shared-parts.exceptions.json` 并注明理由。
-- `check:unused`：新出现没人用的文件或导出（knip，入口配置在 `scripts/knip.jsonc`）。`scripts/unused-baseline.json` 冻结了引入时已有的，只减不增。红了：删掉它，或用上它；不要加进基线。基线里已不存在的条目只提示，`npm run check:unused -- --prune` 把它们删掉。
-- `check:dup`：`src/` 里新的复制代码（jscpd，ts、tsx、css，至少 70 个记号、6 行，不算注释；ts、tsx 里名字一一改过的副本也算；测试、生成文件、演示和 mock 数据、语言表不查）。`scripts/dup-baseline.json` 按两个文件和去掉注释、空白后的片段哈希冻结已有的克隆，片段在文件里挪位置不算新。新克隆和某个已消失的基线克隆哈希相同（文件改了名）或两个文件相同（改了那段克隆），算作那个克隆挪了位置，不算新，检查保持绿并打印提示。红了：只留一份，挪到最近的共用模块。`--prune` 删掉已消失的克隆，并把挪过位置的克隆换成新键。
+- 演示代码（mock 数据、假桥、演示预设）进了 app 的包：`npm --prefix web run build -- --mode app` 失败并打印那个文件。红了：把要用的东西挪出演示目录，或改成不经演示代码。
+- `scripts/check-shared-parts.mjs`：页面样式自己画共用部件（按键、行、对话框、页签、标题、标签、卡片）。红了：改用打印出的 `src/ui` 部件；没有部件能画而不改颜色或形状的，才写进 `scripts/check-shared-parts.exceptions.json` 并注明理由。
+- `check:unused`：没人用的文件或导出（knip，入口配置在 `scripts/knip.jsonc`）。红了：删掉它，或用上它。
+- `check:dup`：`src/` 里的复制代码（jscpd，配置在 `scripts/jscpd.json`；ts、tsx 里名字一一改过的副本也算；测试、生成文件、演示和 mock 数据、语言表不查）。红了：只留一份，挪到最近的共用模块；碰巧相同的两段用 `jscpd:ignore-start` 和 `jscpd:ignore-end` 围住并注明理由。
 
 ## Windows
 

@@ -4,12 +4,12 @@ import { Icon, type IconName } from '../Icon';
 import { KitGlyph } from './KitGlyph';
 import styles from './OptionStack.module.css';
 
-/** The game sprites a row takes (board .d-opt), at the board's width × height, and the line icon drawn without the sprites. */
+/** The game sprites a row takes (board .d-opt), at the board's width × height. */
 const ROW_SPRITE = {
-  sns_icon_chat: [22, 22, 'bolt'],
-  icon_profile_voice: [30, 32, 'mic'],
-  icon_settings_video: [20, 20, 'look'],
-} as const satisfies Record<string, readonly [number, number, IconName]>;
+  sns_icon_chat: [22, 22],
+  icon_profile_voice: [30, 32],
+  icon_settings_video: [20, 20],
+} as const satisfies Record<string, readonly [number, number]>;
 
 export type OptionSprite = keyof typeof ROW_SPRITE;
 
@@ -105,7 +105,7 @@ export function OptionStack({ items, side = 'right', compact, note, onPick, onPi
         >
           <span className={styles.plate} aria-hidden="true" />
           <span className={styles.ico} data-sprite={isSprite(it.icon) || undefined} aria-hidden="true">
-            {isSprite(it.icon) ? <KitGlyph name={it.icon} size={ROW_SPRITE[it.icon][0]} height={ROW_SPRITE[it.icon][1]} plain={<Icon name={ROW_SPRITE[it.icon][2]} size={24} />} /> : <Icon name={it.icon} size={24} />}
+            {isSprite(it.icon) ? <KitGlyph name={it.icon} size={ROW_SPRITE[it.icon][0]} height={ROW_SPRITE[it.icon][1]} /> : <Icon name={it.icon} size={24} />}
           </span>
           {!compact && <span className={styles.name}>{it.label}</span>}
         </button>

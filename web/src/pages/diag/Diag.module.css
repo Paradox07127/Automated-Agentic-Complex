@@ -73,32 +73,6 @@
   font-weight: var(--ef-fw-semibold);
 }
 
-/* Readouts at the header's right end, in the header's ink: light on dark, dark on light. */
-.reads {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: color-mix(in srgb, var(--ef-g-watch-ink) 66%, transparent);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.reads b {
-  color: var(--ef-g-watch-ink);
-  font: var(--ef-fw-semibold) 15px var(--ef-font-num);
-}
-
-.reads b[data-bad] {
-  color: var(--ef-danger-text);
-}
-
-.sl {
-  width: 1px;
-  height: 12px;
-  background: color-mix(in srgb, var(--ef-g-watch-ink) 40%, transparent);
-  transform: skewX(-20deg);
-}
-
 .lamp {
   display: inline-flex;
   align-items: center;
@@ -108,7 +82,7 @@
 
 /* On 对话轮次 the live lamp is the top's only readout: it keeps its own width and the tabs scroll first. */
 :global(nav:has([data-slot='tabs'] [data-tab='turns'][aria-selected='true']) [data-slot='status']) {
-  contain: none;
+  container-type: normal;
 }
 
 /* In the window's header, outside the page container. */

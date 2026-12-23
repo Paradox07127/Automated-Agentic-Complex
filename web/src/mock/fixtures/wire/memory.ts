@@ -155,14 +155,13 @@ const extractRun = (id: string, finished: number, ops: Op[]) => ({
   started_at: S(finished) - 40,
   finished_at: S(finished),
   state: 'committed',
-  prompt_version: 'memory_extract-v2',
+  prompt_version: 'memory_extract',
   redacted_reason: null,
   input_sha256: 'b41c07',
   events: [],
   detail: {
     user_input: '',
     request: '',
-    request_truncated: false,
     output: null,
     proposals: ops.map(([operation, key, text, was]) => ({
       proposal: { operation, text, evidence_quote: '', ...(was ? { target_quote: was } : {}) },
@@ -191,7 +190,7 @@ const CHAT_RUNS = SEEDS.flatMap((s) => {
   const [m, d, h, min, quote] = s.origin.chat;
   const started = S(day(m, d, h, min));
   const proposal = { proposal: { operation: 'add', text: s.text, evidence_quote: quote }, receipt: { outcome: s.candidate ? 'candidate' : 'stored', fact_id: v31Id(s.key), version: 1 } };
-  return [{ ...extractRun(lineOf(s.key), day(m, d, h, min), []), started_at: started, finished_at: started + 9, state: 'completed', prompt_version: 'conversation-v2', detail: { user_input: quote, request: '', request_truncated: false, output: null, proposals: [proposal] } }];
+  return [{ ...extractRun(lineOf(s.key), day(m, d, h, min), []), started_at: started, finished_at: started + 9, state: 'completed', prompt_version: 'conversation', detail: { user_input: quote, request: '', output: null, proposals: [proposal] } }];
 });
 
 const DETAILS = [R3, R2, R1, ...CHAT_RUNS];

@@ -12,6 +12,18 @@
     "account": "AIエンジンの準備ができていません",
     "broken": "「{{name}}」を読み込めません"
   },
+  "form": {
+    "key": "プラグインを作る…",
+    "title": "プラグインを作る",
+    "editTitle": "「{{name}}」を編集",
+    "name": "名前",
+    "prompt": "聞くこと",
+    "reads": "一緒に送る",
+    "none": "なし",
+    "window": "最前面のウィンドウ",
+    "empty": "名前と聞くことを入力してください",
+    "saveWith": "保存して{{names}}をオン"
+  },
   "import": {
     "key": "プラグインを読み込む…",
     "folder": "プラグインフォルダを読み込む…",
@@ -46,10 +58,11 @@
   },
   "detail": {
     "from": "提供元",
+    "made": "自分で作成",
     "computed": "使う入力から算出",
     "remove": "プラグインを削除…",
     "removeTitle": "「{{name}}」を削除しますか？",
-    "removeBody": "設定と保存した鍵も削除されます。元に戻せません。",
+    "removeBody": "設定も一緒に削除されます。元に戻せません。",
     "removeConfirm": "削除",
     "removed": "「{{name}}」を削除しました",
     "removeFailed": "削除できませんでした：{{reason}}。プラグインは残っています。後でもう一度お試しください",
@@ -60,7 +73,8 @@
     "quickValue": "「/」で出る「{{names}}」",
     "palette": "コマンドパレット",
     "paletteValue": "「{{names}}」",
-    "namesSep": "」「"
+    "namesSep": "」「",
+    "edit": "編集…"
   },
   "quick": {
     "needTyped": "「{{name}}」は後ろに一文入力してから送ってください",

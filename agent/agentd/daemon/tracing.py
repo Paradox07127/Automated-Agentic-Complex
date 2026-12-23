@@ -96,10 +96,7 @@ class TracingMixin:
         if trace["reset"] != self.reset_generation or trace["history"] != self.history_generation:
             return False
         topic = trace.get("conversation_id")
-        if topic and self.history is not None:
-            with self.history.lock:
-                return self.history.db.execute("SELECT 1 FROM conversations WHERE id=?", (topic,)).fetchone() is not None
-        return True
+        return not topic or self.history is None or self.history.conversations.exists(topic)
 
     def _traced(self, trace):
         return self._current(trace) and trace["trace_generation"] == self.trace_generation

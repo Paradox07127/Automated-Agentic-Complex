@@ -31,12 +31,11 @@ def _between(low, high, name, a, b):
     return a + (H[name] - H[low]) / (H[high] - H[low]) * (b - a)
 
 
-def map_skeleton(names, parents, override=None):
+def map_skeleton(names, parents):
     """(canonical or finger name -> source index, source spine between Hips and Neck1, unused source names).
 
     Without Neck1 the spine runs from Hips to Head's parent."""
-    mapping = {canonical: names.index(source) for canonical, source in (override or {}).items()
-               if (canonical in CANONICAL or canonical in FINGERS) and source in names}
+    mapping = {}
     _, slots = bone_names.named(names, parents, range(len(names)))
     for slot, i in slots.items():
         canonical = VRM_TO_CANONICAL.get(slot) or VRM_FINGERS.get(slot)

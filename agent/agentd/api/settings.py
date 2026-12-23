@@ -5,6 +5,7 @@ import uuid
 from urllib.parse import parse_qs, urlparse
 
 from api.views import _query_date
+from character.gate import NO_QUIET
 from infra.secrets import ModelError
 from personal.brief_day import RANGE_DAYS, brief_day, brief_range
 
@@ -148,9 +149,8 @@ class SettingsMixin:
         body = self.body()
         if not body:
             return self.json(400, {"error": "invalid_payload"})
-        gate = self.server.gate
-        on, ranges = gate.quiet_settings
-        gate.set_quiet(body.get("quiet_enabled", on), body.get("quiet_ranges", ranges))
+        on, ranges = self.server.gate.quiet_settings
+        self.server.set_quiet_hours(body.get("quiet_enabled", on), body.get("quiet_ranges", ranges))
         self._proactive_settings_get()
 
     def _plain_settings(self):
@@ -168,6 +168,7 @@ class SettingsMixin:
 
     def _settings_reset_post(self, body):
         from character_agent.services.observation_briefs import reset_settings
+        self.server.set_quiet_hours(*NO_QUIET)
         self.server.gate.reset_settings()
         settings, changed = self._plain_settings()
         if changed:

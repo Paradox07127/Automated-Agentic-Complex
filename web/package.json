@@ -3,22 +3,29 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": [
+    "**/*.css",
+    "./src/main.tsx",
+    "./src/stack.tsx",
+    "./src/i18n.ts",
+    "./src/design/**",
+    "./src/bridge/**",
+    "./src/shell/**"
+  ],
   "engines": {
     "node": ">=24.22.1"
   },
   "scripts": {
     "dev": "vite",
-    "check": "node scripts/i18n.mjs && tsc --noEmit && node scripts/check-shared-parts.mjs --strict && node scripts/check-unused.mjs && node scripts/check-dup.mjs",
+    "check": "node scripts/i18n.mjs && tsc --noEmit && node scripts/check-shared-parts.mjs && npm run -s check:unused && npm run -s check:dup",
     "build": "vite build",
     "test": "vitest run",
     "e2e": "playwright test",
     "e2e:smoke": "playwright test tests/e2e/smoke.spec.ts",
     "gen:tokens": "node src/design/gen-tokens.ts",
-    "check:boundary": "node scripts/check-boundary.mjs",
-    "check:parts": "node scripts/check-shared-parts.mjs",
     "check:routes": "node scripts/route-contract.ts",
-    "check:unused": "node scripts/check-unused.mjs",
-    "check:dup": "node scripts/check-dup.mjs",
+    "check:unused": "knip --config scripts/knip.jsonc --no-progress --include files,exports,nsExports,types,nsTypes",
+    "check:dup": "jscpd src --config scripts/jscpd.json --format typescript,tsx --ignore-identifiers=consistent && jscpd src --config scripts/jscpd.json --format css",
     "i18n:types": "node scripts/i18n.mjs --write"
   },
   "dependencies": {
@@ -41,6 +48,7 @@
     "jscpd": "5.4.4",
     "jsdom": "30.1.3",
     "knip": "6.57.0",
+    "postcss": "8.5.32",
     "typescript": "7.0.2",
     "vite": "8.3.5",
     "vitest": "5.0.5"

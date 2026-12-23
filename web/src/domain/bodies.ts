@@ -48,14 +48,8 @@ export const conversationCancel = (r: Pick<ActiveRun, 'run_id' | 'generation'>) 
 /** POST /memory/{id}/confirm without text; PATCH /memory/{id} with the corrected text. DELETE uses `?expected_version=`. */
 export const factWrite = (f: Fact, text?: string) => ({ expected_version: f.version, ...(text !== undefined ? { text } : {}) });
 
-/** PUT /observation/quiet: epoch seconds, after now and at most 1440 minutes ahead; null ends it. */
-export const quiet = (untilMs: number | null) => ({ until: untilMs == null ? null : msToEpochSec(untilMs) });
-
-/** PUT /observation/paused: whole minutes 0–1440; 0 resumes. */
-export const paused = (minutes: number) => ({ minutes });
-
-/** PUT /observation/meeting. */
-export const meeting = (on: boolean) => ({ on });
+/** PUT /observation/quiet: `until` in epoch seconds, after now and at most 1440 minutes ahead; without one it lasts until it is ended. */
+export const quiet = (untilMs: number | null) => ({ on: untilMs !== null, ...(untilMs !== null && untilMs !== Infinity && { until: msToEpochSec(untilMs) }) });
 
 /** PUT /character/runtime merges a patch. Omitted settings stay server-owned, including picked executable paths. */
 export function runtimeSettings(current: WireRuntimeSettings, patch: Partial<WireRuntimeSettings>): Partial<WireRuntimeSettings> {

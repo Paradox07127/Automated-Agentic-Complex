@@ -71,6 +71,7 @@
     "cancelVoice": "Cancel",
     "undoVoice": "Undo",
     "escapeAgain": "Esc again to end",
+    "escapeAgainStop": "Esc again to stop",
     "editDraft": "Check, then send",
     "stale_draft": "Target changed. Undo and retry.",
     "notSharing": "Collaboration ended",
@@ -243,6 +244,7 @@
     "exportFailed": "Operator Pack export failed: {{error}}",
     "exportPack": "Export Operator Pack",
     "motionFiles": "Choose a BVH, glTF/GLB, VRMA or FBX motion file. Import MMD dances on the Dance page",
+    "outfitFolder": "Choose the original mod folder",
     "importOutfit": "Import Appearance Mod",
     "importOutfitMessage": "Choose an appearance folder containing mod.ini (imported to this computer only)",
     "expressionsFailed": "Couldn’t read the expressions: {{error}}",
@@ -336,7 +338,8 @@
   "renderer": {
     "noExecutableWindows": "A component of the Operator view is missing. Reinstall the app",
     "noBundleExecutable": "A component of the Operator view is missing. Reinstall the app",
-    "runDirFailed": "Can’t create the Operator’s startup folder"
+    "runDirFailed": "Can’t create the Operator’s startup folder",
+    "failed": "Operator Failed to Load"
   },
   "role": {
     "checkUnfinished": "The Operator Pack startup check didn’t finish",
@@ -430,7 +433,7 @@
     "cost": "Images from this scope are sent to your real-time model only when needed and incur separate API charges. Change the scope under Features › Live Desktop Collaboration › Collaboration Scope, and end anytime from the Quick Wheel or collaboration bar.",
     "start": "Start Collaborating",
     "disabled": "Enable Live Desktop Collaboration on the Features page first.",
-    "paused": "Screen reading is paused. Show the Operator and exit meeting mode or resume reading first.",
+    "paused": "Screen reading is paused. Show the Operator and end Do Not Disturb first.",
     "grants": "Couldn’t confirm screen access, so private fields can’t be checked and collaboration didn’t start. Try again shortly; on macOS, also allow screen recording and accessibility in system settings.",
     "key": "Check the separate API Key for live collaboration in Settings.",
     "connection": "Could not connect. Check your network and collaboration settings.",

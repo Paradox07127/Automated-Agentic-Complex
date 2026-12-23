@@ -9,7 +9,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from support import link_file
+from support import link_dir, linked_file
 from brain.egress import EgressPolicy
 from character_agent.services.knowledge import KnowledgeService
 from character_agent.presentation import PreparedReply
@@ -224,7 +224,8 @@ class RuntimeTests(unittest.TestCase):
             (folder / 'data' / 'sheet.xlsx').write_bytes(b'PK\x03\x04\xff\x00')
             for name, size in (('.notes.md', 9), ('.env', 9), ('huge.md', 1024 * 1024 + 1), ('empty.md', 0)):
                 (folder / name).write_bytes(b'x' * size)
-            link_file(self, folder / 'private.md', self.inputs / 'source.md')
+            link_dir(folder / 'private', self.inputs)
+            linked_file(folder / 'private.md', self.inputs / 'source.md')
             yield from chat(session, prompt, options)
         self.script = script
         reply = self.run_agent()

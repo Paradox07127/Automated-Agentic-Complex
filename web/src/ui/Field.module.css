@@ -47,7 +47,6 @@
 }
 
 .field[data-mono] .input {
-  font-family: var(--ef-font-mono);
   font-size: var(--ef-fs-body);
 }
 
@@ -181,4 +180,21 @@
 .note[data-kind='error']::before {
   content: '■';
   margin-right: var(--ef-sp-4);
+}
+
+/* A few seconds over what is under the field, so nothing moves. */
+.limit {
+  position: absolute;
+  top: calc(100% + var(--ef-sp-4));
+  right: 0;
+  z-index: var(--ef-z-dropdown);
+  width: max-content;
+  max-width: 260px;
+  padding: var(--ef-sp-4) var(--ef-sp-8);
+  border: var(--ef-lw-hair) solid var(--ef-line-strong);
+  border-radius: var(--ef-r-8);
+  background: var(--ef-raised);
+  color: var(--ef-text-1);
+  font: var(--ef-t-meta);
+  white-space: normal;
 }

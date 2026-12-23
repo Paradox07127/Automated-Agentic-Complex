@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Trans, useTranslation } from 'react-i18next';
 import type { AvatarAction, ImportedMotionEntry } from '../../bridge';
 import { Btn, Empty, ErrBar, Chips, Pill, SearchField, SecHead, SRow, SRowFoot, SRowFootScope, Switch } from '../../ui';
-import { DarkRow, Diamond, FootBar, GameSeg, PickBar, PickBox, ReqMark } from '../../ui/game';
+import { DarkRow, FootBar, GameSeg, PickBar, PickBox, ReqMark } from '../../ui/game';
 import { useCompact } from './compact';
 import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
 import { motionWarnings } from '../../features/character/labels';
@@ -213,7 +213,6 @@ export function MotionTable(p: MotionTableProps) {
 interface MotionSwitchesProps {
   groups: MotionGroup[];
   value: (a: AvatarAction) => boolean;
-  changed: Record<string, boolean>;
   onToggle: (a: AvatarAction, on: boolean) => void;
   offline: boolean;
   lock: boolean;
@@ -262,13 +261,6 @@ export function MotionSwitches(p: MotionSwitchesProps) {
                     title={a.label}
                     desc={why || undefined}
                     selected={p.sel === a.id}
-                    marks={
-                      a.id in p.changed && (
-                        <span className={styles.chg} role="img" title={t('motionTable.unsaved')} aria-label={t('motionTable.unsaved')}>
-                          <Diamond tone="yellow" size={8} />
-                        </span>
-                      )
-                    }
                     control={
                       a.requiredReason ? (
                         <ReqMark>{t('motionTable.required')}</ReqMark>

@@ -134,14 +134,15 @@ it('reads the turns of a day from every page of a conversation that went on the 
 it('says the backend is coming back, leads to 诊断 once it failed, and goes on by itself when it is back', async () => {
   pluginsOn();
   const bridge = getBridge();
-  const conn = vi.spyOn(bridge.agentd, 'connection').mockResolvedValue('offline');
-  const snap = await bridge.app.runtime();
-  let push: (s: typeof snap) => void = () => {};
-  vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => ((push = cb), () => {}));
-  let reload = () => {};
-  vi.spyOn(bridge.feed, 'subscribe').mockImplementation((_, again) => ((reload = again), () => {}));
+  const up = await bridge.app.runtime();
+  const snap = { ...up, agentd_connection: 'offline' as const };
+  vi.spyOn(bridge.app, 'runtime').mockResolvedValue(snap);
+  const listeners = new Set<(s: typeof up) => void>();
+  vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => (listeners.add(cb), cb(snap), () => listeners.delete(cb)));
+  const push = (s: typeof up) => listeners.forEach((cb) => cb(s));
   mount();
   await screen.findByText('后台服务正在恢复', undefined, T);
+  const kept = document.querySelector('[data-stub="PowerState"]')!.lastElementChild!;
   expect(screen.queryByRole('button', { name: '打开诊断' })).toBeNull();
   act(() => push({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'failed' } } }));
   expect(screen.getByText('后台服务没有恢复')).toBeTruthy();
@@ -150,9 +151,9 @@ it('says the backend is coming back, leads to 诊断 once it failed, and goes on
   fireEvent.click(again);
   expect(again.getAttribute('aria-busy')).toBe('true');
   expect(await screen.findByText(/^未能刷新：后台服务未响应/)).toBeTruthy();
-  conn.mockResolvedValue('connected');
-  act(() => reload());
-  await waitFor(() => expect(screen.queryByText('后台服务没有恢复')).toBeNull(), T);
+  act(() => push(up));
+  expect(screen.queryByText('后台服务没有恢复')).toBeNull();
+  expect(kept.isConnected).toBe(true);
 });
 
 it('closing a linked episode drops ep from the address, so a step to another day does not open it again', async () => {

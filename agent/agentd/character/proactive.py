@@ -180,7 +180,7 @@ class Proactive:
         if seen != self._seen:
             self._seen = seen
             self.gate.wake("scene_changes")
-        self.gate.refresh(speaking=self.busy())
+        self.gate.refresh(self.busy())
         self._alert(body)
         self._stuck()
         if self.judge is not None:

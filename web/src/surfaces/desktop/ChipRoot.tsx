@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CHIP_COLUMN, CHIP_PANEL } from '../../../../protocol/ui-bridge/desktop.mts';
-import { getBridge, type DesktopAnchor } from '../../bridge';
+import { getBridge, type DesktopAnchor, type DesktopState } from '../../bridge';
 import { watchStack } from '../../bridge/stackWatch';
 import { useBackendRecovering } from '../../data/runtimeSnapshot';
 import { navRoute } from '../../shell/nav';
@@ -11,14 +11,14 @@ import { StatusMark, type MarkShape } from '../../ui/game/StatusMark';
 import { isApprovalCard } from '../../features/approval';
 import { bubbleAlpha } from './bubble/alpha';
 import { doingOf } from './bubble/doing';
-import { liveLabel, quietHeld } from './cmd/actions';
+import { liveLabel } from './cmd/actions';
 import { runCmdAction } from './cmd/ring/run';
 import type { Bar } from './comm/commReducer';
 import { useComm } from './comm/useComm';
 import { useAnchor } from './hooks/useAnchor';
-import { useBrief } from './hooks/useBrief';
+import { useBrief } from '../../ui/useBrief';
 import { useDeskPage } from './hooks/useDeskPage';
-import { type ShownDesktopState, useDesktopState } from './hooks/useDesktopState';
+import { useDesktopState } from './hooks/useDesktopState';
 import { useMountedLog } from './hooks/useMountedLog';
 import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
@@ -43,10 +43,10 @@ function firstSentence(text: string): string {
 const placeOf = (a: DesktopAnchor | null) => ({ docked: a?.docked ?? null, tipSide: (a?.toHead?.dx ?? 0) > 0 ? ('left' as const) : ('right' as const) });
 
 /** What the column reads of the desktop state; 免打扰's click hands it on to runCmdAction. */
-const chipState = (s: ShownDesktopState | null) =>
+const chipState = (s: DesktopState | null) =>
   s && {
     dockOpen: s.dock.open, hidden: s.hidden, gpuLoad: s.gpuLoad, live: s.live, unread: s.unread, bubbleOpacity: s.bubbleOpacity,
-    quietUntil: s.quietUntil, meeting: s.meeting, pausedUntil: s.pausedUntil, plugins: s.plugins, freeRoam: s.freeRoam, framing: s.framing,
+    quiet: s.quiet, freeRoam: s.freeRoam, framing: s.framing,
   };
 
 /** Her main line, as the bubble picks it; an error line counts once the bubble has put it away, and stays until it is seen or a later line of hers works. */
@@ -116,11 +116,10 @@ export function ChipRoot() {
   const [, tick] = useReducer((n: number) => n + 1, 0);
   const skew = view.sampledAt != null ? view.sampledAt * 1000 - received : 0;
   const now = Date.now() + skew;
-  const held = quietHeld(state, now);
   const unclaimed = ritual && !(claimed?.kind === ritual.kind && claimed.since === ritual.since) ? ritual : null;
   const live = state?.live;
   const collaboration = live?.on && !state?.hidden ? (live.pending ? 'review' : 'active') : undefined;
-  const column = columnOf(view, bar, now, { collaboration, seen, unread: state?.unread?.count ?? 0, asking, listening, looked: looked != null, ritual: unclaimed, gpuLoad, quiet: held.quiet || held.meeting || held.paused });
+  const column = columnOf(view, bar, now, { collaboration, seen, unread: state?.unread?.count ?? 0, asking, listening, looked: looked != null, ritual: unclaimed, gpuLoad, quiet: state?.quiet === true });
   const until = column.until;
   useEffect(() => {
     if (until == null || still) return;
@@ -195,14 +194,11 @@ export function ChipRoot() {
   const ambient = (m: AmbientMark): Item => {
     const tasks = () => bridge.window.openMain('/tasks');
     switch (m.kind) {
-      case 'quiet': {
-        const label = held.quiet ? t('chip.quiet') : held.meeting ? t('chip.meeting') : t('chip.observePaused');
-        const tip = held.quiet ? t('chip.quietTip') : held.meeting ? t('chip.meetingTip') : t('chip.observePausedTip');
+      case 'quiet':
         return {
-          key: m.kind, shape: 'quiet', label, tip,
+          key: m.kind, shape: 'quiet', label: t('chip.quiet'), tip: t('chip.quietTip'),
           onClick: () => void runCmdAction({ id: 'quietEnd', label: t('ring.quietEnd') }, state).then((text) => text && bridge.desktop.notice(text)),
         };
-      }
       case 'collaboration': {
         const shape = !live?.receiving ? 'working' : live.phase === 'listening' ? 'listening'
           : live.phase === 'sharing' ? 'watching' : 'working';

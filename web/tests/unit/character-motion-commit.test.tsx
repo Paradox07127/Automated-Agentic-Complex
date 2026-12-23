@@ -19,29 +19,17 @@ afterEach(() => {
 
 describe('the action-switch save', () => {
   const nod = MOTIONS.find((a) => a.id === 'nod')!;
-  const stretch = MOTIONS.find((a) => a.id === 'stretch')!;
   const hook = () => renderHook(({ actions }) => useMotions({ character: 'si', actions, toast: () => {} }), { initialProps: { actions: MOTIONS } });
 
-  it('does not send a draft switch of an action that is gone', async () => {
-    const set = vi.spyOn(bridge.avatar, 'setActionSwitches').mockResolvedValue({ switches: {}, adjusted: [] });
-    const { result, rerender } = hook();
-    act(() => result.current.toggle(nod, false));
-    act(() => result.current.toggle(stretch, false));
-    rerender({ actions: MOTIONS.filter((a) => a.id !== 'nod') });
-    await act(async () => result.current.save());
-    expect(set).toHaveBeenCalledWith('si', { stretch: false });
-  });
-
-  it('keeps the switches changed or flipped back while an earlier save is in flight', async () => {
-    let answer!: (r: { switches: Record<string, boolean>; adjusted: [] }) => void;
-    vi.spyOn(bridge.avatar, 'setActionSwitches').mockImplementation(() => new Promise((r) => (answer = r)));
+  it('keeps the newer flip when the answer to an older one lands after it', async () => {
+    const answers: Array<(r: { switches: Record<string, boolean>; adjusted: [] }) => void> = [];
+    vi.spyOn(bridge.avatar, 'setActionSwitches').mockImplementation(() => new Promise((r) => void answers.push(r)));
     const { result } = hook();
-    act(() => result.current.toggle(nod, false));
-    act(() => result.current.save());
-    act(() => result.current.toggle(nod, true));
-    act(() => result.current.toggle(stretch, false));
-    await act(async () => answer({ switches: { nod: false }, adjusted: [] }));
-    expect(result.current.changed).toEqual({ nod: true, stretch: false });
+    act(() => result.current.apply(nod, false));
+    act(() => result.current.apply(nod, true));
+    await act(async () => answers[1]!({ switches: { nod: true }, adjusted: [] }));
+    await act(async () => answers[0]!({ switches: { nod: false }, adjusted: [] }));
+    expect(result.current.value(nod)).toBe(true);
   });
 
   it('stops a loop when the page under it goes, and leaves a single play to end', async () => {

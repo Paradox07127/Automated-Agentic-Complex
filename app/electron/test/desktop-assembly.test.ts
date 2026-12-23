@@ -90,7 +90,7 @@ function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?
     avatarHidden: o.hidden ?? (() => false), frontFullscreen: () => false, remindersRoute: () => '/home', figure: () => 'si/default',
     hover: o.hover ?? (() => ({ present: false, within: () => false })),
     state: o.state ?? (() => ({})),
-    actions: { look() {}, collaborate: async () => { calls.push('collaborate'); }, setHidden() {}, pauseObservation: async () => {}, resumeObservation: async () => {}, resetPosition() {}, resize() {}, photo() {},
+    actions: { look() {}, collaborate: async () => { calls.push('collaborate'); }, setHidden() {}, resetPosition() {}, resize() {}, photo() {},
       quit() {} },
     present: (_token, side, phase) => {
       calls.push(`present ${side} ${phase}`);

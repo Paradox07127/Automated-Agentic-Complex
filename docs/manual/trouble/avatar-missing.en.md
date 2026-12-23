@@ -26,12 +26,14 @@ Open the [Operator](app:character) page. The view in the middle says why:
 | The Operator view isn’t running; live preview is paused | Click “Restart Operator View” |
 | The Operator pack is damaged; re-import it to fix it | In “Manage Operators”, click “Re-import” |
 
-## The desktop says “The Operator didn't load”
+## You get the notification “Operator Failed to Load”
+
+Click it to open the Operator page, which gives the reason.
 
 | Reason | What to do |
 | --- | --- |
 | This computer’s graphics card can’t run the Operator view right now | Update the graphics driver, then open the app again |
-| The Operator view didn’t finish starting in time | Click “Restart” |
+| The Operator view didn’t finish starting in time | Click “Restart Operator View” |
 | This process crashed 5 times within 300 seconds | The app tries again by itself every minute. If it never recovers, open the app again |
 | The Operator connection channel is in use by another process | Two copies of the app are open on this computer. Quit the other one |
 

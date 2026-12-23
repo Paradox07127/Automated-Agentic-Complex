@@ -1,14 +1,10 @@
-// Read by scripts/check-unused.mjs, which runs knip in web/; paths here are from web/. Entries come from knip's plugins, so they follow the real ones: the Vite plugin reads
-// main.html and stack.html from vite.config.ts's build input and follows import.meta.glob;
-// the Vitest plugin reads tests/unit and its setup file, the Playwright plugin tests/e2e, and package.json's scripts name
-// scripts/ and src/design/gen-tokens.ts.
+// Paths here are from web/. Entries come from knip's plugins, so they follow the real ones: the Vite plugin reads main.html and
+// stack.html from vite.config.ts's build input and follows import.meta.glob; the Vitest plugin reads tests/unit and its setup
+// file, the Playwright plugin tests/e2e, and package.json's scripts name scripts/ and src/design/gen-tokens.ts.
 {
   "$schema": "../node_modules/knip/schema-jsonc.json",
-  // TypeScript reads each .d.mts as the types of the .mjs next to it; nothing imports one by name. A generator may write a file
-  // before a page reads it.
-  "ignoreFiles": ["scripts/*.d.mts", "src/**/*.generated.ts"],
   "ignoreIssues": {
     // Written by generators for every route, clip and reason the protocol has, whether or not a page uses it yet.
-    "src/**/*.generated.ts": ["exports", "types"]
+    "src/**/*.generated.ts": ["files", "exports", "types"]
   }
 }

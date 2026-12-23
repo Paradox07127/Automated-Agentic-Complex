@@ -27,7 +27,7 @@ export function AboutGroup() {
   const devMode = useDevMode();
   const bridge = getBridge();
   const [info, setInfo] = useState<AppInfo | null>(null);
-  const [runtime] = useRuntimeSnapshot();
+  const runtime = useRuntimeSnapshot();
   const agentd = runtime?.processes.agentd, update = runtime?.update;
   const recovering = useBackendRecovering(agentdOff);
   useEffect(() => {

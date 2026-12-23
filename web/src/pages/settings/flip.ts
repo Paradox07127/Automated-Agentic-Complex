@@ -1,4 +1,5 @@
 import { createElement, Fragment } from 'react';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { CARD_TABLE } from '../../../../protocol/ui-bridge/components.mts';
 import i18next from '../../i18n';
 import { pluginKey } from '../../shell/plugins';
@@ -7,21 +8,22 @@ import { pluginSaveChanges } from '../../shell/switches';
 import { useSettings, type RuntimeView, type SettingsCtxValue } from './ctx';
 import type { Vals } from './fields';
 import { firstUse, saveChoice } from './firstUse';
+import { nameOf } from './groups/Components';
 import type { SettingsModel } from './model';
 import { labelOf } from './registry';
 import { PLUGINS, type PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 
 /** The plug-ins whose switch was saved and whose backend restart has not come back yet, and which way each went. */
-export const switchingOf = (model: Pick<SettingsModel, 'pending' | 'vals'>): { id: PluginId; on: boolean }[] =>
-  PLUGINS.filter((p) => pluginKey(p.id) in model.pending).map((p) => ({ id: p.id, on: model.vals[pluginKey(p.id)] === true }));
+export const switchingOf = (model: Pick<SettingsModel, 'restarting' | 'vals'>): { id: PluginId; on: boolean }[] =>
+  PLUGINS.filter((p) => model.restarting.includes(pluginKey(p.id))).map((p) => ({ id: p.id, on: model.vals[pluginKey(p.id)] === true }));
 
 /** What the backend restart under way is for: each saved switch, and each other row by its name. */
-export const switchingText = (model: Pick<SettingsModel, 'pending' | 'vals'>) =>
+export const switchingText = (model: Pick<SettingsModel, 'restarting' | 'vals'>) =>
   i18next.t('settings:applyBar.switching', {
-    what: Object.keys(model.pending)
+    what: model.restarting
       .map((id) => {
         const value = model.vals[id];
-        return i18next.t(value === true ? 'settings:applyBar.switchOn' : value === false ? 'settings:applyBar.switchOff' : 'settings:applyBar.switchRow', { name: labelOf(id) });
+        return i18next.t(value === true ? 'settings:applyBar.switchOn' : value === false ? 'settings:applyBar.switchOff' : 'settings:applyBar.switchRow', { name: nameOf(id) ?? labelOf(id) });
       })
       .join(i18next.t('settings:listSep')),
   });
@@ -39,9 +41,9 @@ export const selectedKernel = (model: Pick<SettingsModel, 'value'>, runtime: Run
  * harness_bridge with it for another kernel than Pi, saved at once with undo. Resolves false when nothing was saved: the kernel
  * is not read yet, the save failed or was cancelled at its ask, or the card table is downloaded first.
  */
-export const usePluginFlip = () => pluginFlip(useSettings());
+export const usePluginFlip = () => pluginFlip({ ...useSettings(), client: useQueryClient() });
 
-export function pluginFlip({ model, runtime, goRow }: Pick<SettingsCtxValue, 'model' | 'runtime' | 'goRow'>) {
+export function pluginFlip({ model, runtime, goRow, client }: Pick<SettingsCtxValue, 'model' | 'runtime' | 'goRow'> & { client: QueryClient }) {
   const known = kernelKnown(model, runtime);
   const pi = selectedKernel(model, runtime) === 'pi';
   return (id: PluginId, next: boolean, withIds: readonly PluginId[] = []): Promise<boolean> => {
@@ -63,7 +65,7 @@ export function pluginFlip({ model, runtime, goRow }: Pick<SettingsCtxValue, 'mo
       const saved = model.set(pluginKey(id), next, Object.keys(extra).length ? extra : undefined);
       return Promise.resolve(saved).then((ok) => ok !== false);
     };
-    if (next && [id, ...withIds].includes('card_game')) return firstUse(CARD_TABLE, model.ask, write, () => saveChoice({ ...extra, [pluginKey(id)]: true }, labelOf(pluginKey(id))));
+    if (next && [id, ...withIds].includes('card_game')) return firstUse(CARD_TABLE, model.ask, write, () => saveChoice(client, { ...extra, [pluginKey(id)]: true }, labelOf(pluginKey(id))));
     if (id !== 'screen_awareness' || next) return write();
     // Turning it off keeps what it observed: asked once, with the way to clear those records first.
     return new Promise((resolve) => {

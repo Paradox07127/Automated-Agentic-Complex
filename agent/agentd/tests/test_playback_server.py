@@ -237,6 +237,49 @@ class TakenOverTest(PlaybackCase):
                 self.next_line()
                 self.assertEqual(self.kept(line_id), self.HEARD)
 
+    def hold(self, on):
+        self.assertEqual(self.request("POST", "/speech/hold", {"on": on})[0], 200)
+
+    def test_a_press_without_words_has_her_say_the_cut_clause_again_and_go_on(self):
+        line_id, (first, second, third) = self.spoken()
+        self.receipt(second, "started")
+        generation, before = self.server.turn_generation, len(self.tts.bodies)
+        self.hold(True)
+        self.assertEqual(self.receipt(second, "interrupted", HALF, reason="C3_stop_speech")[1]["applied"], False)
+        self.assertEqual(self.request("POST", "/speech/cancel", {"reason": "client_cancel", "speech_id": second})[0], 409)
+        self.assertFalse(wait_for(lambda: len(self.tts.bodies) > before, 0.2))
+        self.hold(False)
+        self.assertTrue(wait_for(lambda: [c["state"] for c in self.relay.utterance(self.relay._utterance.utterance_id)]
+                                 == ["ready"] * 3))
+        again = [body for _, body in self.tts.bodies[before:]]
+        self.assertEqual([(b["text"], b["clause_index"], b["spoken_text_revision"]) for b in again],
+                         [(self.CLAUSES[1], 0, 2), (self.CLAUSES[2], 1, 2)])
+        for body in again:
+            self.receipt(body["speech_id"], "started")
+            self.receipt(body["speech_id"], "ended", 2 * HALF)
+        self.assertEqual(self.server.turn_generation, generation)
+        self.next_line()
+        whole = "".join(self.CLAUSES)
+        self.assertEqual(self.kept(line_id), (whole, "completed", [whole]))
+
+    def test_speech_heard_during_a_hold_cuts_her_as_without_one(self):
+        kept = []
+        for held, late in ((False, False), (True, False), (True, True)):
+            line_id, (_, second, _) = self.spoken()
+            self.receipt(second, "started")
+            if held:
+                self.hold(True)
+            if not late:
+                self.receipt(second, "interrupted", HALF, reason="C3_stop_speech")
+            status, body = self.request("POST", "/turn/cancel", {"reason": "barge_in"})
+            self.assertEqual((status, self.relay.busy()), (202, False))
+            if late:
+                self.receipt(second, "interrupted", HALF, reason="C3_stop_speech")
+            self.next_line()  # the hold is over: it is spoken
+            kept.append(self.kept(line_id))
+        self.assertEqual(kept, [kept[0]] * 3)
+        self.assertEqual(kept[0][1], "interrupted")
+
 
 if __name__ == "__main__":
     unittest.main()

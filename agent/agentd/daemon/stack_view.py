@@ -1,4 +1,5 @@
 import logging
+import math
 import threading
 import time
 
@@ -547,13 +548,14 @@ class StackView:
 
     def _sweep(self, now):
         for ident, e in list(self._entries.items()):
-            if e["until"] is not None and e["until"] <= now:
-                self._to_history(ident, now)
-            elif e["live"] and e["record"]["kind"] == "question":
-                expires = e["record"]["question"].get("expires_at") or 0
-                if 0 < expires <= now:
-                    self._vanish(ident, now)
+            if self._end(e) <= now:
+                (self._vanish if e["until"] is None else self._to_history)(ident, now)
 
+    @staticmethod
+    def _end(e):
+        if e["until"] is None and e["live"] and e["record"]["kind"] == "question":
+            return e["record"]["question"].get("expires_at") or math.inf
+        return math.inf if e["until"] is None else e["until"]
 
     def view(self, watched=False):
         with self._lock:
@@ -627,7 +629,9 @@ class StackView:
         seq, last = feed.seq, self._clock()
         self.refresh(feed)
         while True:
-            feed.wait(seq, 1.0 if self._entries else max(0, last + SAFETY_READ - self._clock()))
+            with self._lock:  # an end set after this comes with a stack event, which ends the wait
+                due = min([last + SAFETY_READ, *map(self._end, self._entries.values())])
+            feed.wait(seq, max(0, due - self._clock()))
             if stopped.is_set():
                 return
             read = False

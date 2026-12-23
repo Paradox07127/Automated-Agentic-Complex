@@ -23,7 +23,7 @@ interface BriefItems {
 }
 
 /** `at`：unix 秒。kind：self 她主动且你回了，miss 她主动你没回，reply 她回你。 */
-export interface BriefLine {
+interface BriefLine {
   at: number;
   kind: 'self' | 'reply' | 'miss';
   text: string;
@@ -61,8 +61,8 @@ export interface BriefDay {
     sites: Array<{ host: string; minutes: number }>;
     /** The day's foreground minutes by app category, largest first. */
     categories: BriefCategory[];
-    /** Observation paused by the user or held by a meeting, by time. */
-    quiet: Array<{ kind: 'pause' | 'meeting'; start: number; end: number }>;
+    /** 免打扰, by time. */
+    quiet: Array<{ start: number; end: number }>;
     /** Away from the computer for 30 minutes or more, [start, end], by time. */
     away: Array<[number, number]>;
   };

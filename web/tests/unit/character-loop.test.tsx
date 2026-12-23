@@ -59,7 +59,7 @@ afterEach(() => {
 describe('播放方式', () => {
   it('loops on the desktop until 停止, and loops the stage preview', async () => {
     const { play, stop, show } = install();
-    render(<Op />, { wrapper: WithQuery });
+    render(<><div data-preview-layer="" /><Op /></>, { wrapper: WithQuery });
     await pickNod();
     await act(async () => void fireEvent.click(mode('循环')));
     await waitFor(() => expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'nod', loop: true })));

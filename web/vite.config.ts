@@ -1,15 +1,12 @@
 /// <reference types="vitest/config" />
 import { createReadStream, existsSync } from 'node:fs';
-import { join, normalize, relative } from 'node:path';
+import { join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, searchForWorkspaceRoot } from 'vite';
 import react from '@vitejs/plugin-react';
-import { inside as isDemo } from './scripts/check-boundary.mjs';
 
-const WEB = fileURLToPath(new URL('.', import.meta.url));
-
-// Demo modules: the app build may drop them when nothing uses their exports, though their top-level code calls functions.
-const demo = (id: string): boolean => isDemo(relative(WEB, id).split('\\').join('/'));
+/** Sample data: the mock agentd, the fake bridge and every file named demo; shell/demo.ts reads the preview address and is none. */
+const SAMPLE = /[\\/]src[\\/](mock|bridge[\\/]fake)[\\/]|((?<![\\/]shell)[\\/]demo|Demo)[^\\/]*$/;
 
 /** The game's UI art the app carries; the public checkout has none. */
 const GAME_UI = fileURLToPath(new URL('../private/ui-assets/game-ui', import.meta.url));
@@ -31,6 +28,15 @@ export default defineConfig(({ mode }) => ({
         });
       },
       transformIndexHtml: { order: 'pre', handler: (html, ctx) => (ctx.server ? html.replace('<html', '<html data-kit=""') : html) },
+    },
+    mode === 'app' && {
+      name: 'no-sample-data',
+      generateBundle(_options, bundle) {
+        for (const chunk of Object.values(bundle)) {
+          const found = chunk.type === 'chunk' && Object.keys(chunk.modules).find((id) => SAMPLE.test(id));
+          if (found) this.error(`the app ships sample data: ${found} in ${chunk.fileName}`);
+        }
+      },
     },
     {
       // An import.meta.glob expansion changes when files are added or removed; vitest skips caching only `import.meta.glob(`, not `glob<T>(`.
@@ -55,7 +61,6 @@ export default defineConfig(({ mode }) => ({
     assetsInlineLimit: 0,
     rolldownOptions: {
       input: { main: 'main.html', stack: 'stack.html' },
-      ...(mode === 'app' ? { treeshake: { moduleSideEffects: (id: string) => !demo(id) } } : {}),
     },
   },
   test: {

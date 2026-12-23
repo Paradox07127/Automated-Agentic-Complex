@@ -39,7 +39,9 @@ When it's done, she puts on the new look by herself, and "Outfits" has one more 
 > [!NOTE]
 > "Import notes" means some parts weren't used, for example a texture with no matching part. If she looks fine, you can ignore it. Click "Hide Notes" to close them; you can still see them later under this outfit.
 
-Mods exist only on your computer. When you install a new version of the Operator pack, the app moves them over; when you export the Operator pack, they are left out.
+Mods exist only on your computer, and the app keeps a copy of the mod's folder. When you install a new version of the Operator pack, the app moves them over; when you export the Operator pack, they are left out.
+
+If an appearance says "Needs the original mod folder", click "Choose Folder…" and pick its original folder to wear it again. The switches you set are still there.
 
 ## Adjust a mod's parts and colors
 

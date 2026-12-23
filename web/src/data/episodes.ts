@@ -8,7 +8,7 @@ export const EPISODES_KEY = ['episodes'] as const;
 
 const episodesKey = (date: string) => [...EPISODES_KEY, date] as const;
 
-export const readEpisodes = (date: string) => get<EpisodesResponse>(`/episodes?date=${date}`);
+const readEpisodes = (date: string) => get<EpisodesResponse>(`/episodes?date=${date}`);
 
 export function useEpisodes<T = WireEpisodeDay>(date: string, opts: Omit<UseQueryOptions<WireEpisodeDay, Error, T, ReturnType<typeof episodesKey>>, 'queryKey' | 'queryFn'> = {}) {
   return useQuery({ ...opts, queryKey: episodesKey(date), queryFn: () => readEpisodes(date) });

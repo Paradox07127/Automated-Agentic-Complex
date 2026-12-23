@@ -42,9 +42,9 @@ const MOTION_IMPORT_REASON: Record<string, string> = labelTable(
   (id) => i18next.t(`features:character.motionImport.${id}`),
 );
 
-/** A motion import failure in words; `internal` shows motion_tool's detail, the only place it says the cause. */
+/** A motion import failure in words; `internal` shows motion_tool's detail, the only place it says the cause, `failed` the shell's sentence. */
 export const motionImportReason = (reason: string, detail: string | undefined): string =>
-  MOTION_IMPORT_REASON[reason] ?? (reason === 'internal' && detail ? detail : hostReason(reason));
+  MOTION_IMPORT_REASON[reason] ?? ((reason === 'internal' || reason === 'failed') && detail ? detail : hostReason(reason));
 
 const MOTION_WARNING: Record<string, string> = labelTable(
   ['bones_filled', 'unmapped_bones', 'expressions_not_applied', 'bone_moves_ignored', 'look_at_ignored', 'fingers_rest', 'other'] as const,

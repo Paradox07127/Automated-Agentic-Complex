@@ -141,10 +141,10 @@ class IntegrationTests(IntegrationFixture):
 
     def test_history_clear_takes_what_was_said_out_of_a_memory_extraction_s_detail_and_keeps_the_run(self):
         detail = {'user_input': '', 'request': json.dumps({'evidence': {'turns': ['我住在杭州']}}, ensure_ascii=False),
-                  'request_truncated': False, 'proposals': [], 'context_refs': [], 'output': '{"facts": []}'}
+                  'proposals': [], 'output': '{"facts": []}'}
         with self.server.memory.lock:
             self.server.memory.db.execute("INSERT INTO memory_agent_runs VALUES(?,?,?,?,?,?,'committed',?,?,?,NULL)",
-                ('extract', 'pi', 'native', 'aster', time.time(), time.time(), 'memory_extract-v2', 'sha',
+                ('extract', 'pi', 'native', 'aster', time.time(), time.time(), 'memory_extract', 'sha',
                  json.dumps(detail, ensure_ascii=False)))
             self.server.memory.db.commit()
         self.assertIn('我住在杭州', json.dumps(self.request('GET', '/memory/runs/extract')[1], ensure_ascii=False))
@@ -1047,9 +1047,12 @@ class JobReportTests(IntegrationFixture):
     def settled(self):
         until(self, lambda: not self.server._live_lines, HANG)
 
-    def handed_off(self):
+    def handed_off(self, meanwhile=lambda: None):
+        told = threading.Event()
+
         def work(session, prompt, options):
             if 'background_assignment' in prompt:
+                told.wait(HANG)
                 yield {'type': 'result', 'success': True, 'final_text': '资料整理好了，写在 notes.md。', 'usage': {}}
             elif '<event kind="job_report">' in prompt:
                 yield from chat(session, prompt, options)
@@ -1059,6 +1062,8 @@ class JobReportTests(IntegrationFixture):
         self.script = work
         conversation = self.server.history.conversations.active
         body, _ = self.line('帮我在后台整理一下资料')
+        meanwhile()
+        told.set()
         [job] = until(self, lambda: [j for j in self.controller.jobs.store.list(private=True)
                                      if j['state'] not in ('queued', 'running')], 3)
         self.assertIn(job['state'], ('succeeded', 'needs_review'))
@@ -1096,6 +1101,14 @@ class JobReportTests(IntegrationFixture):
         with patch.object(self.server, 'claim_line', return_value=True) as claim:
             self.server._schedules_due(None)
         claim.assert_not_called()
+
+    def test_a_job_whose_conversation_was_cleared_meanwhile_starts_no_report(self):
+        self.handed_off(self.server.clear_history)
+        for _ in range(3):
+            self.server._schedules_due(None)
+            self.settled()
+        self.assertEqual([item['data'] for item in self.server.feed.since(0)
+                          if item['event'] == 'line' and item['data']['line_id'].startswith('job-report-')], [])
 
     def test_a_finished_job_is_shown_not_said_with_proactive_speech_off(self):
         published = []

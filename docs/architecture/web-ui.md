@@ -15,11 +15,10 @@
 
 主窗口是 hash 路由：`main.html#/<页面 id>?state=loading|empty|error&still=1&demo=<名>&theme=light|dark`。
 
-- `useDemo()`（`src/shell/demo.ts`）读这 4 个参数，各页用它切演示状态。
+- `useDemo()`（`src/shell/demo.ts`）读 `state`、`still` 和 `theme`；`demo` 只由假桥和 mock 数据读。app 构建一个都不读。
 - 减少动效：`src/design/reduceMotion.ts` 在系统要求时给 `<body>` 加 `data-reduce-motion`，外壳在设置打开时给主窗口的 `<html>` 加；样式和脚本只看这个属性，不写 `prefers-reduced-motion`。
 - `still=1`：页面布局（`src/shell/Layout.tsx`）给 `<html>` 加 `still` 类冻结动画；假桥的 feed 不推事件。
 - 主题默认跟随系统：`src/shell/useSystemTheme.ts` 读 `prefers-color-scheme`（设置里的应用主题经 Electron `nativeTheme` 改变它），主窗口和桌面浮层都写 `<html data-theme>`。`theme=light|dark` 只给截图和调试用，优先于系统。
-- `demo=palette` 打开 ⌘K 搜索。
 
 ## 界面规则
 
@@ -29,8 +28,8 @@
 - 间距只用 4 / 8 / 12 / 16 / 24 / 32 / 48：页边距 24，区块之间 32，区块内 16，行内 12，控件之间 8；2、6、20、40、64 只留给描边和图表内部。
 - 面板直角、1px `line-subtle` 描边、不嵌套。阴影只给浮层（对话框、菜单、提示、下拉、桌面浮层），页内一律用描边。
 - `#FFF100`（`--ef-accent`）只做主按钮和页签选中；键盘焦点环是 `base.css` 里的一条双线（`--ef-focus`：深色底黄色，浅色底墨色），底色两种主题都一样的部件只改这个变量；每个视图最多 1 个黄色主按钮。按钮是胶囊形，其余面板直角。
-- 贴图：装饰贴图只写在 `:global(html[data-art])` 下，引用 `url('/art/common/<key>.png')`。`src/ui/CharacterArt.tsx` 在 app 带美术目录时给 `<html>` 加 `data-art`；没有美术的构建（包括公开版）显示 CSS 替身。要着色的单色贴图用 `mask` 加颜色令牌。
-- 游戏件贴图：白色模板在页面同源的 `game-ui/kit/` 下。`src/ui/kit/sprites.ts` 只在 app 里加载 `game-ui/kit/mission_icon.png`，加载成功就给 `<html>` 加 `data-kit`。只有 `src/ui/**` 能写 `html[data-kit]` 和 `/game-ui/kit/`，页面只经 ui 部件用贴图；没有贴图时部件用自己的 CSS 画法。
+- 贴图：零件只有一套外观，就是游戏贴图的外观。形状、尺寸和颜色写在基本规则里；引用 `url('/game-ui/kit/<名字>.png')` 的声明写在 `:global(html[data-kit])` 下，带贴图的构建里 `<html>` 有这个属性。没有贴图的构建（包括公开版）里零件是平面方块，图标由 `KitGlyph` 换成线条图标。要着色的单色贴图用 `mask` 加颜色令牌。
+- 游戏件贴图：白色模板在页面同源的 `game-ui/kit/` 下。带 `game-ui/` 时，外壳交出页面前给 `<html>` 加 `data-kit`；浏览器里的预览由 `vite.config.ts` 加。只有 `src/ui/**` 能写 `html[data-kit]` 和 `/game-ui/kit/`，页面只经 ui 部件用贴图；没有贴图时部件是平面方块。
 
 ## 文字用量
 
@@ -48,7 +47,7 @@
 
 ## 检查
 
-- `npm run check` 核对三语资源的键、占位符和生成类型，再运行 TypeScript 检查，最后运行 `scripts/check-shared-parts.mjs --strict`：页面样式自己画了共享件（按键、行、对话框、页签、标题、标签、卡片）时以 1 退出，例外写在 `scripts/check-shared-parts.exceptions.json`。
+- `npm run check` 核对三语资源的键、占位符和生成类型，再运行 TypeScript 检查，再运行 `scripts/check-shared-parts.mjs`：页面样式自己画了共享件（按键、行、对话框、页签、标题、标签、卡片）时以 1 退出，例外写在 `scripts/check-shared-parts.exceptions.json`。最后用 knip 查没人用的导出，用 jscpd 查重复代码。
 - `npm run e2e:smoke` 逐个打开含 `route.ts` 的页面，检查主内容可见、非空且无页面错误。
 - 单测使用 `tests/unit/dom.ts` 的 `isDisabled` 判断控件是否禁用，覆盖原生 `disabled` 与 `aria-disabled`。
 
@@ -74,7 +73,7 @@ src/
   domain/   状态联合类型、实体类型和时间格式等
   mock/fixtures/  共享的 mock 数据
 tests/      unit/（vitest）  e2e/（Playwright）
-scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract.ts
+scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 ```
 
 ## 模块速查
@@ -83,10 +82,10 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 ### `scripts/`
 
-- 作用：网页的检查脚本。`i18n.mjs` 核对三语资源，加 `--write` 时生成 `resources.d.ts`。`check-boundary.mjs` 查演示边界。`check-shared-parts.mjs` 查页面样式自己画的共享件。`route-contract.ts` 查网页发给 agentd 的路由。
-- 入口：`web/package.json` 的 `check`、`check:boundary`、`check:parts`、`check:routes`、`i18n:types`。`vite.config.ts` 用 `check-boundary.mjs` 的 `inside()` 判断演示模块。
+- 作用：网页的检查脚本。`i18n.mjs` 核对三语资源，加 `--write` 时生成 `resources.d.ts`。`check-shared-parts.mjs` 查页面样式自己画的共享件。`route-contract.ts` 查网页发给 agentd 的路由。
+- 入口：`web/package.json` 的 `check`、`check:unused`、`check:dup`、`check:routes`、`i18n:types`。
 - 数据：读 `src/**`、`protocol/i18n/`、`protocol/errors/errors.json`（`i18n.mjs` 用它核对 `errors` 命名空间）、`protocol/ui-bridge/routes.json` 和 `check-shared-parts.exceptions.json`。
-- 测试：单测 `check-boundary`。
+- 测试：无。
 
 ### `bridge/`
 
@@ -105,8 +104,8 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 ### `data/`
 
 - 作用：跨页共享的 agentd 查询和 React Query 配置。agentd 恢复后重读失败的查询，换角色后重读，访问权限变化时重置。
-- 入口：库。`main.tsx` 调 `createQueryClient`、`refetchFailedWhenAgentdUp`、`rereadOnCharacterSwitch`、`resetOnAccessChange`。
-- 数据：agentd `/feed`、`/blacklist`、`/conversations`、`/diag/state`、`/episodes`、`/memory`、`/release-mail`、`/agent/tasks` 等；桥 `agentd.connection`、`app.info`、`app.onRuntime`、`character.list`、`feed.subscribe`。
+- 入口：库。`main.tsx` 调 `createQueryClient`、`refetchFailedWhenAgentdUp`、`rereadOnCharacterSwitch`、`followSettings`。
+- 数据：agentd `/feed`、`/blacklist`、`/conversations`、`/diag/state`、`/episodes`、`/memory`、`/release-mail`、`/agent/tasks` 等；桥 `app.info`、`app.onRuntime`、`character.list`、`feed.subscribe`、`settings.read`、`settings.save`、`settings.onChange`。
 - 测试：单测 `agentd-up-refetch`、`query-client-offline`、`character-switch-reread`、`runtime-query`、`runTools`、`release-mail-data`、`shared-reads-fresh`、`kept-error`。
 
 ### `design/`
@@ -233,41 +232,41 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 - 作用：只给浏览器演示用的数据。多数 `mock/*.ts` 导出 `routes: MockRoute[]`，`index.ts` 用 `m.routes ?? []` 收集。不导出 `routes` 的文件（如 `types.ts`、`respond.ts`、`runtime.ts`、`plugins.ts`、`onboarding.ts`）放辅助代码或共享数据。`mock/fixtures/` 有固定的 `NOW`、`PENDING` 和 `pick()`。
 - 入口：没有 `window.agenticComplex` 时经假桥加载。演示边界把它挡在 `vite build --mode app` 的包外。
 - 数据：它本身就是数据。每条路由必须在 `protocol/ui-bridge/routes.json` 里。
-- 测试：单测 `wire-fixtures`、`check-boundary`；`npm run check:routes`、`npm run check:boundary`。
+- 测试：单测 `wire-fixtures`；`npm run check:routes`。
 
 ### `pages/character/`（角色）
 
 - 作用：角色名册、外观和服装、角色包导入、动作、语音、人设、设置和 MMD 面板。
 - 入口：`main.html#/character`；`order` 15，快捷键 `⌘4`。MMD 面板挂 `pages/mmd` 的 `MmdPage`。
-- 数据：agentd `/character/state`、`/character/state/history`、`/agent/tasks`、`/motions/library`（`api.ts`）、`/character/runtime`（`PackageImport.tsx`）；每个角色的 `/characters/:id/binding`（`PersonaPane.tsx`）、`/characters/:id/mod-settings`（`modSettingsTable.ts`）、`/characters/:id/voice`（`VoicePane.tsx`）、`/characters/:id/voice/breeze` 和 `/characters/:id/voice/references`（`BreezeVoice.tsx`）、`/characters/:id/profile`（`Operator.tsx`）、`/characters/:id/motion-graph`（`graph/graph.ts`）；桥 `avatar.*`、`character.*`、`files.pickFile`、`settings.save`、`settings.onChange`、`services.read`、`supervisor.restart`、`app.action`；`data/agentdConnection`、`data/characterSwitch`、`data/roster`、`data/runtimeSnapshot`。
+- 数据：agentd `/character/state/history`、`/agent/tasks`、`/motions/library`（`api.ts`）、`/character/runtime`（`PackageImport.tsx`）；每个角色的 `/characters/:id/binding`（`PersonaPane.tsx`）、`/characters/:id/mod-settings`（`modSettingsTable.ts`）、`/characters/:id/voice`（`VoicePane.tsx`）、`/characters/:id/voice/breeze` 和 `/characters/:id/voice/references`（`BreezeVoice.tsx`）、`/characters/:id/profile`（`Operator.tsx`）、`/characters/:id/motion-graph`（`graph/graph.ts`）；桥 `avatar.*`、`character.*`、`files.pickFile`、`settings.save`、`services.read`、`supervisor.restart`、`app.action`；`data/characterState`、`data/characterSwitch`、`data/roster`、`data/runtimeSnapshot`、`data/settings`。
 - 测试：单测 `character-*`（`character-labels`、`character-switch-reread` 除外，它们不导入本页）、`char-*`、`motion-*`、`her-motions`、`head-strip`、`mod-settings`、`model-import`、`outfit-import`、`package-import`；e2e `character`、`character-chain`、`nav`；`e2e:smoke`。
 
 ### `pages/chat/`（对话）
 
 - 作用：对话列表、消息流、输入框和旁支回复。
 - 入口：`main.html#/chat`；`order` 20，快捷键 `⌘2`。`pluginsAny` 是 `light_ai`、`harness_bridge`，经 `Gate.tsx` 的 `ChatGate` 打开。
-- 数据：agentd `/state`、`/chat/prewarm`、`/agent/jobs`、`/conversations`、`/agent/scopes`、`/agent/tasks`、`/agent/runs`、`/agent/interactions`、`/tasks`、`/trace/turns`（`useTurnData.ts`，轮次标签和「轮次详情」）、`/feed`，`/model/settings` 经 `pages/settings/api.ts` 的 `readModels`；桥 `agentd.connection`、`feed.subscribe`、`files.pickFile`、`files.release`、`character.switchTo`、`desktop.dictate`、`desktop.onState`、`app.onRuntime`、`logs.errors`；localStorage `ef.chat.seenTurns.<id>`（`useChatData.ts`）。
+- 数据：agentd `/state`、`/chat/prewarm`、`/agent/jobs`、`/conversations`、`/agent/scopes`、`/agent/tasks`、`/agent/runs`、`/agent/interactions`、`/tasks`、`/trace/turns`（`useTurnData.ts`，轮次标签和「轮次详情」）、`/feed`，`/model/settings` 经 `pages/settings/api.ts` 的 `readModels`；桥 `feed.subscribe`、`files.pickFile`、`files.release`、`character.switchTo`、`desktop.dictate`、`desktop.onState`、`app.onRuntime`、`logs.errors`；localStorage `ef.chat.seenTurns.<id>`（`useChatData.ts`）。
 - 测试：单测 `chat-*`（`chat-messages-rich` 除外，它测 `features/message`）；e2e `chat`、`fix-card`、`guide`；`e2e:smoke`。
 
 ### `pages/diag/`（诊断）
 
 - 作用：各部分的状态、今天的模型费用、最近的错误、复制诊断信息和重启，所有人都能用；`?turn=` 打开那一轮的错误原因。开发者模式下多出页签「总览」「对话轮次」「日志」和内部数字。
 - 入口：`main.html#/diag`；`order` 110，`devOnly`。它挂 `pages/trace` 的 `TraceView`。
-- 数据：agentd `/diag/state`、`/proactive/stats`、`/trace/turns`、`/trace/turns/:id`、`/capabilities`、`POST /voice/reset`；桥 `diag.subscribe`、`supervisor.state`、`supervisor.restart`、`avatar.onStats`、`avatar.details`、`permissions.status`、`app.info`、`logs.errors`、`app.onRuntime`、`clipboard.writeText`；`data/agentdConnection`、`data/diag`、`data/runtime`。
+- 数据：agentd `/diag/state`、`/proactive/stats`、`/trace/turns`、`/trace/turns/:id`、`/capabilities`、`POST /voice/reset`；桥 `diag.subscribe`、`supervisor.state`、`supervisor.restart`、`avatar.onStats`、`avatar.details`、`permissions.status`、`app.info`、`logs.errors`、`app.onRuntime`、`clipboard.writeText`；`data/runtimeSnapshot`、`data/diag`、`data/runtime`。
 - 测试：单测 `diag-*`；e2e `light-text`；`e2e:smoke`。
 
 ### `pages/features/`（功能）
 
 - 作用：所有插件画在一张画布上，分区排列，前置条件用连线表示，旁边是详情。拖开的位置存在 localStorage `ef.features.places`。
 - 入口：`main.html#/features`；`order` 75，快捷键 `⌘6`。
-- 数据：agentd `/observation/paused`、`POST /plugins/install`、`POST /plugins/install/:token`、`PUT /plugins/:id`、`DELETE /plugins/:id`；`/character/runtime` 经 `pages/settings`（`SettingsBody`、`useSettings`）；插件表经 `shell/pluginTable.ts` 读 `/plugins`；桥 `desktop.onState`、`logs.sources`、`files.pickFile`、`files.pickFolder`。
+- 数据：agentd `POST /plugins`、`POST /plugins/install`、`POST /plugins/install/:token`、`PUT /plugins/:id`、`DELETE /plugins/:id`；`/character/runtime` 经 `pages/settings`（`SettingsBody`、`useSettings`）；插件表经 `shell/pluginTable.ts` 读 `/plugins`；桥 `desktop.onState`、`logs.sources`、`files.pickFile`、`files.pickFolder`。
 - 测试：单测 `features-canvas`、`features-detail`、`features-user-plugins`、`plugins-gating`、`power-pages`；e2e `keyboard`；`e2e:smoke`。
 
 ### `pages/home/`（主页）
 
 - 作用：游戏式的手表菜单：她的状态、第一条审批、待处理数、通往主要页面的大按键、动作和页面按键、时钟条和横幅。
 - 入口：`main.html#/home`；`order` 5，快捷键 `⌘0`。
-- 数据：agentd `/health`；第一条审批和待处理数来自 `pages/overview/useOverview`（`/agent/snapshot`），审批经 `useOverviewActions` 决定；`/character/state` 经 `pages/character/api.ts`；桥 `agentd.connection`、`desktop.onState`、`capabilities.avatar`；`data/memory`、`data/releaseMail`、`data/roster`、`data/runtimeSnapshot`。
+- 数据：agentd `/health`；第一条审批和待处理数来自 `pages/overview/useOverview`（`/agent/snapshot`），审批经 `useOverviewActions` 决定；`/character/state` 经 `data/characterState`；桥 `desktop.onState`、`capabilities.avatar`；`data/diag`、`data/memory`、`data/releaseMail`、`data/roster`、`data/runtimeSnapshot`、`data/settings`。
 - 测试：单测 `home`、`home-list`、`home-onboarding-fixes`、`fx-idle`；e2e `home`、`today`、`inbox`；`e2e:smoke`。
 
 ### `pages/inbox/`（信箱）
@@ -309,14 +308,14 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 - 作用：类似屏幕使用时间的统计页，分一天、7 天、30 天。URL 带 `range=` 和 `date=`。页内嵌入观察简报和片段时间线。
 - 入口：`main.html#/overview`；`order` 10，快捷键 `⌘1`。`plugin` 是 `daily_brief`，经 `Gate.tsx` 的 `OverviewGate` 打开。
-- 数据：agentd `/brief/day`、`/brief/range`、`/memory/sessions`、`/agent/snapshot`、`/agent/runs`、`/sessions`、`/diag/state`、`/attention/summary`、`/conversations/:id/turns`（`loadBrief.ts`）；桥 `feed.subscribe`、`agentd.connection`、`character.list`；`data/conversations`、`data/diag`、`data/episodes`、`data/memory`、`data/roster`、`data/runTools`、`data/runtime`。
+- 数据：agentd `/brief/day`、`/brief/range`、`/memory/sessions`、`/agent/snapshot`、`/agent/runs`、`/sessions`、`/diag/state`、`/attention/summary`、`/conversations/:id/turns`（`loadBrief.ts`）；桥 `feed.subscribe`；`data/conversations`、`data/diag`、`data/episodes`、`data/memory`、`data/roster`、`data/runTools`、`data/runtime`、`data/runtimeSnapshot`。
 - 测试：单测 `overview-page`、`overview-wiring`、`episode-sheet`、`today`；e2e `overview`、`today`、`command-palette`、`computer-use-banner`、`nav`、`shell-appearance`；`e2e:smoke`。
 
 ### `pages/settings/`（设置）
 
 - 作用：分组的设置行，每组是 `groups/` 下的一个文件（如 `General`、`Model`、`Kernel`、`Speak`、`Services`、`Keys`、`Components`、`Data`、`About`）。页面有搜索、底栏和游戏式的方向键光标；每行一改就保存。
 - 入口：`main.html#/settings`；`order` 80，快捷键 `⌘,`。
-- 数据：多数 agentd 请求经 `pages/settings/api.ts`，如 `/character/runtime`、`/live/*`、`/model/settings`、`/model/catalog`、`/motion/settings`、`/mocap/settings`；其余由 `groups/Components.tsx`、`groups/BreezeModels.tsx`、`groups/WebAccess.tsx`、`groups/SpeakService.tsx` 和 `useSettingsData.ts` 自己发；负载读数经 `features/usage`（桥 `supervisor.usage`）；桥 `services.read`、`services.save`、`components.list`、`files.pickFile`、`files.pickFolder`、`desktop.action`、`capabilities.*`；localStorage `ef.settings.pendingRestart`（`pendingRestart.ts`）和 `ef.settings.voiceRunMode`（`groups/Services.tsx`）；`data/accessReset`、`data/agentdConnection`、`data/blacklist`、`data/diag`、`data/runtime`、`data/runtimeSnapshot`。
+- 数据：多数 agentd 请求经 `pages/settings/api.ts`，如 `/character/runtime`、`/live/*`、`/model/settings`、`/model/catalog`、`/motion/settings`、`/mocap/settings`；其余由 `groups/Components.tsx`、`groups/BreezeModels.tsx`、`groups/WebAccess.tsx`、`groups/SpeakService.tsx` 和 `useSettingsData.ts` 自己发；负载读数经 `features/usage`（桥 `supervisor.usage`）；桥 `services.read`、`services.save`、`components.list`、`files.pickFile`、`files.pickFolder`、`desktop.action`、`capabilities.*`；localStorage `ef.settings.pendingRestart`（`pendingRestart.ts`）和 `ef.settings.voiceRunMode`（`groups/Services.tsx`）；`data/accessReset`、`data/blacklist`、`data/diag`、`data/runtime`、`data/runtimeSnapshot`、`data/settings`。
 - 测试：单测 `settings-*`（`settings-controls` 除外，它测 `ui/`）、`char-settings-*`、`speak-when`、`kernel-routes`、`kernel-steps`、`pi-settings`、`model-hooks`；e2e `settings`；`e2e:smoke`。
 
 ### `pages/tasks/`（任务）
@@ -337,7 +336,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 - 作用：主窗口的框架：布局、命令栏、底栏、⌘K 面板、hash 路由（TanStack Router）、页面注册表、导航和页标题、演示参数 `useDemo`、提示条、快捷键、插件开关、开发者模式、系统主题、`LanguageRoot`、`ErrorPage` 和 `ComputerUseBanner`。
 - 入口：`main.html` 加载 `main.tsx`，它调 `shell/router.ts` 的 `createAppRouter()`。`shell/registry.ts` 用 `import.meta.glob` 收集 `pages/*/route.ts`。
-- 数据：agentd `/agent/tasks`、`/tasks`、`/sessions`、`/memory`、`/conversations`（⌘K 搜索），`/observation/quiet`、`/character/runtime`、`/capabilities`、`/say`、`/agent/jobs`、`/agent/jobs/:id/cancel`、`/agent/runs/:id/cancel`、`/tasks/:id/cancel`、`POST /plugins/:id/actions/:action`（⌘K 动作），`/capabilities`（`Layout.tsx`，结果交给 `plugins.ts`；静音、开会或暂停变化时，它让每日简报重读 `/diag/state`），`/plugins`（`pluginTable.ts`）；桥 `settings.read`、`settings.save`、`settings.onChange`、`window.onRoute`、`desktop.onState`、`app.look`、`app.lookTarget`、`app.openQuickInput`、`app.setDevMode`、`app.onRuntime`、`computerUse.stop`、`avatar.stopSpeech`、`clipboard.writeText`；localStorage `ef.devMode`（`shell/devMode.ts`）；URL 参数见「URL 状态」。
+- 数据：agentd `/agent/tasks`、`/tasks`、`/sessions`、`/memory`、`/conversations`（⌘K 搜索），`/observation/quiet`、`/character/runtime`、`/capabilities`、`/say`、`/agent/jobs`、`/agent/jobs/:id/cancel`、`/agent/runs/:id/cancel`、`/tasks/:id/cancel`、`POST /plugins/:id/actions/:action`（⌘K 动作），`/capabilities`（`Layout.tsx`，结果交给 `plugins.ts`；静音或免打扰变化时，它让主页重读 `/diag/state`），`/plugins`（`pluginTable.ts`）；桥 `window.onRoute`、`desktop.onState`、`app.look`、`app.lookTarget`、`app.openQuickInput`、`app.setDevMode`、`app.onRuntime`、`computerUse.stop`、`avatar.stopSpeech`、`clipboard.writeText`；localStorage `ef.devMode`（`shell/devMode.ts`）；URL 参数见「URL 状态」。
 - 测试：单测 `shell-chrome`、`shell-live-state`、`command-palette-shell`、`cmdpalette-keys`、`layout-capabilities`、`layout-lazy`、`layout-observation`、`error-page`、`toast-undo`、`native-route`、`computer-use-banner`、`plugins-gating`；e2e `nav`、`command-palette`、`shell-appearance`、`computer-use-banner`。
 
 ### `surfaces/desktop/`：各面板
@@ -353,10 +352,10 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 #### `bubble`
 
-- 作用：她头边的气泡：审批纸卡、她的话或想法、通知条（提醒、失败、结果、用量、语音提示）。一次按优先级显示一件。她的话由 `bubble/Talk.tsx` 一个组件画：短的一句是小气泡，放不下、连着第二句或回复时，同一个元素展开成对话窗；对话记录在 `bubble/useTalkLog.ts`，窗的部件是 `ui/game/CommFloat`。快速输入在同一处打开。气泡也画卡片栈的 `AvatarLoading` 和 `VoiceHint` 卡。
+- 作用：她头边的气泡：审批纸卡、她的话或想法、通知条（提醒、失败、结果、用量、语音提示）。一次按优先级显示一件。她的话由 `bubble/Talk.tsx` 一个组件画：短的一句是小气泡，放不下、连着第二句或回复时，同一个元素展开成对话窗；对话记录在 `bubble/useTalkLog.ts`，窗的部件是 `ui/game/CommFloat`。快速输入在同一处打开。
 - 入口：`stack.html#/bubble`，`BubbleRoot.tsx`；子目录 `bubble/`。
-- 数据：agentd `/desktop/inbox/unread`、`/feed`、`/turn/cancel`、`/feedback`、`/say`、`/agent/scopes`、`/character/runtime`、`POST /commitments/:id/seen`（提醒卡关闭时）；`/desktop/presence` 由原生经桥 `desktop.onPresence` 推来（`hooks/usePresence`）；桥 `desktop.onCommand`、`desktop.say`、`desktop.action`、`feed.subscribe`、`stack.collapse`、`window.releaseKey`、`window.openMain`、`avatar.stopSpeech`、`character.list`；localStorage `ef.bubble.shownThoughts`（`bubble/shownThoughts.ts`）；`data/reminders`。
-- 测试：单测 `comm-reducer`、`quick-input-voice`、`selection-actions`；e2e `bubble`、`command-ring`、`shell-appearance`、`desktop-panels`。
+- 数据：agentd `/desktop/inbox/unread`、`/feed`、`/turn/cancel`、`/feedback`、`/say`、`/agent/scopes`、`/character/runtime`、`POST /commitments/:id/seen`（提醒卡关闭时）；`/desktop/presence` 由原生经桥 `desktop.onPresence` 推来（`hooks/usePresence`）；桥 `desktop.onCommand`、`desktop.say`、`desktop.action`、`feed.subscribe`、`stack.collapse`、`window.releaseKey`、`window.openMain`、`avatar.stopSpeech`、`character.list`；`data/reminders`。
+- 测试：单测 `bubble`、`quick-input-voice`、`selection-actions`；e2e `bubble`、`command-ring`、`shell-appearance`、`desktop-panels`。
 
 #### `camera`
 
@@ -383,7 +382,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 - 作用：她的命令环，由原生命令打开和关闭。子目录 `cmd/ring`（`CommandRing`、`RingSlot`）、`cmd/input`（`QuickInput`、附件、选区）和 `cmd/actions.ts`。「控制台」是另一个面板。
 - 入口：`stack.html#/cmd`，`CmdRoot.tsx`。
-- 数据：agentd `/character/runtime`、`POST /plugins/:id/actions/:action`（`cmd/input/QuickInput.tsx`；输入的话经桥 `desktop.say` 发出）、`PUT /observation/quiet`、`PUT /observation/meeting`（`cmd/ring/run.ts`）；`/desktop/presence` 由原生经桥 `desktop.onPresence` 推来（`hooks/usePresence`，`CmdRoot.tsx` 和 `cmd/input/QuickInput.tsx` 调用）；桥 `desktop.onCommand`、`desktop.action`、`desktop.say`、`desktop.dictate`、`desktop.notice`、`avatar.actions`、`avatar.playAction`、`avatar.playPlaylist`、`character.getPlaylist`、`window.close`、`window.onVisibility`、`window.openMain`、`supervisor.restart`。
+- 数据：agentd `/character/runtime`、`POST /plugins/:id/actions/:action`（`cmd/input/QuickInput.tsx`；输入的话经桥 `desktop.say` 发出）、`PUT /observation/quiet`（`cmd/ring/run.ts`）；`/desktop/presence` 由原生经桥 `desktop.onPresence` 推来（`hooks/usePresence`，`CmdRoot.tsx` 和 `cmd/input/QuickInput.tsx` 调用）；桥 `desktop.onCommand`、`desktop.action`、`desktop.say`、`desktop.dictate`、`desktop.notice`、`avatar.actions`、`avatar.playAction`、`avatar.playPlaylist`、`character.getPlaylist`、`window.close`、`window.onVisibility`、`window.openMain`、`supervisor.restart`。
 - 测试：单测 `command-ring`、`quick-input-plugins`、`window-attachment`；e2e `command-ring`。
 
 #### `console`
@@ -430,28 +429,21 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 #### 共用代码
 
-- 作用：各桌面面板共用的代码：`hooks/`（如 `useAnchor`、`useDesktopState`、`usePresence`、`useRegions`、`useContentSize`）、`tags/`、`comm/`（她的话的 `commReducer`、`useComm`、`Subtitle`）、`DeskPanel`、`TaskTrack`、`inkBrush.ts`、`resizeLayout.ts`、`reason.ts`。
+- 作用：各桌面面板共用的代码：`hooks/`（如 `useAnchor`、`useDesktopState`、`usePresence`、`useRegions`、`useContentSize`）、`tags/`、`comm/`（她的话的 `commReducer`、`useComm`、`Subtitle`）、`DeskPanel`、`TaskTrack`、`StackErrorBoundary`（`stack.tsx` 用它包住每个面板）、`gl.ts`、`inkBrush.ts`、`resizeLayout.ts`、`reason.ts`。
 - 入口：没有入口，由各 `*Root.tsx` 导入。
 - 数据：不直接调 agentd。`hooks/usePresence.ts` 收原生转来的 `/desktop/presence`（桥 `desktop.onPresence`），`TaskTrack.tsx` 和 `comm/useComm.ts` 收 `/feed`（桥 `feed.subscribe`）；桥 `window.onAnchor`、`window.setInteractiveRegions`、`window.setContentSize`、`window.openMain`、`desktop.onState`、`desktop.onPresence`、`desktop.onCommand`、`feed.subscribe`；`data/runtimeSnapshot`。
 - 测试：单测 `use-regions`、`ink-brush`；e2e `desktop-panels` 检查交互区域和内容尺寸。
-
-### `surfaces/stack/`
-
-- 作用：桌面卡片栈的模型和部件：`StackCard` 模型（审批、提问、原生通知）、`HudCard`、`StackErrorBoundary`、栈卡 `AvatarLoading` 和 `VoiceHint`，以及 `useStackActions`、`useHover`。
-- 入口：没有自己的窗口。`BubbleRoot.tsx`、`ChipRoot.tsx`、`bubble/CommWindow.tsx`、`bubble/useBubbleCards.ts`、`stack.tsx` 使用它。`stack.tsx` 用 `StackErrorBoundary` 包住每个面板。
-- 数据：`useStackActions.ts` 发 agentd `POST /approvals/:id/decision`、`/agent/interactions/:id/answer`、`/agent/interactions/:id/dismiss`；桥 `stack.decide`、`window.openMain`、`window.onPointer`、`window.setInteractiveRegions`；`data/reminders`。
-- 测试：单测 `dangerous-approve`、`error-page`。
 
 ### `ui/`
 
 - 作用：基础组件（`ui/index.ts`，如 `Btn`、`Dialog`、`Field`、`Menu`、`Select`、`Table`、`Tabs`、`Toast`）。子目录 `ui/game` 是游戏式部件，`ui/canvas` 是画布、节点、连线、小地图和缩放条，`ui/fx` 是动效，`ui/kit` 是游戏件贴图。另有钩子 `useRegion`、`useCountdown` 和折叠块 `Fold`。
 - 入口：库，从 `ui/index.ts`、`ui/game/index.ts`、`ui/canvas/index.ts`、`ui/fx/index.ts` 导入。
-- 数据：不调 agentd，也不调桥。`Fold` 把展开状态存在 sessionStorage `ef.fold:<页面><id>`。`CharacterArt.tsx` 设 `html[data-art]`，`ui/kit/sprites.ts` 设 `html[data-kit]`。
-- 测试：单测 `ui-controls`、`ui-overlays`、`region`、`orbit-pad`、`canvas-interaction`、`game-kit`、`kit-load`、`shared-frame`、`toast-undo`、`settings-controls`；e2e `light-text`；`npm run check:parts`。
+- 数据：不调 agentd，也不调桥。`Fold` 把展开状态存在 sessionStorage `ef.fold:<页面><id>`。
+- 测试：单测 `ui-controls`、`ui-overlays`、`region`、`orbit-pad`、`canvas-interaction`、`game-kit`、`kit-load`、`shared-frame`、`toast-undo`、`settings-controls`；e2e `light-text`；`npm run check`。
 
 ## 加页面
 
-`src/shell/registry.ts` 用 `import.meta.glob` 收集 `src/pages/*/route.ts`。新页面只要建目录并导出 `route`（类型 `PageRoute`，见 `src/shell/types.ts`）：`id` 等于目录名，`path` 为 `/<id>`，另有 `title`（标题；`src/shell/nav.ts` 的 `PAGE_NAME` 列出的页改用 `common:nav` 里显示语言的名字，见 `pageTitle`）、`en`（只给 ⌘K 搜索用，不上屏）、`order`、`component`，可选的 `icon`、`hotkey`、`nav: false`（只能经 URL 打开，不进侧栏和 ⌘K）、`devOnly: true`（只在开发者模式下进侧栏、⌘K 和快捷键）、`plugin` 或 `pluginsAny`（所属插件关闭时菜单和 ⌘K 标「已关闭」）。不用改任何共享文件。
+`src/shell/registry.ts` 用 `import.meta.glob` 收集 `src/pages/*/route.ts`。新页面要两处：在 `protocol/ui-bridge/pages.mts` 的 `PAGES` 加一行（顺序、快捷键、所属插件、是否只在开发者模式出现等，字段见 `Page`；网页和 Electron 菜单都读它），再建目录并导出 `route = pageRoute(id, component)`（`src/shell/types.ts`），`id` 等于目录名。名字写在三种语言的 `common:nav`。
 
 ## mock
 
@@ -475,17 +467,15 @@ export const routes: MockRoute[] = [
 ## 桥
 
 - `getBridge()`：外壳注入了 `window.agenticComplex` 就用原生桥，否则用假桥。
-- 原生能力只经桥拿。按 `bridge.capabilities` 的能力位降级（如 `hotkeys`、`nativeFilePicker`），不按平台名分支；不写 AppKit、macOS 路径或 WebKit 专有接口。
+- 原生能力只经桥拿。按 `bridge.capabilities` 的能力位降级（如 `filesOrFolderPicker`、`voiceInput`），不按平台名分支；不写 AppKit、macOS 路径或 WebKit 专有接口。
 
 ## 演示边界
 
-演示代码是 `src/mock/**`、`src/bridge/fake/**` 和 `src/surfaces/` 下任何名为 `demo*.ts` 或 `*Demo.ts` 的文件。边界外的模块不许 import 边界内的模块（静态 import、`import type`、`import()` 和 `import.meta.glob` 都算），这样 `vite build --mode app` 打出的包里没有演示数据。页面时钟用 `src/bridge/clock.ts` 的 `appNow()`，假桥加载时把它钉在 fixtures 的 `NOW`。
-
-`npm run check:boundary` 检查这条规则。固定的例外写在 `scripts/check-boundary.mjs` 的 `EXCEPTIONS` 里并注明理由；其余越界的 import 都按 `文件:行` 列出并以 1 退出。
+演示代码是 `src/mock/**`、`src/bridge/fake/**` 和名为 `demo*` 或 `*Demo*` 的文件（`src/shell/demo.ts` 除外）。`vite build --mode app` 的包里不许有它们：`vite.config.ts` 的 `no-sample-data` 插件遇到一个就让构建失败，并打印它的路径。页面时钟用 `src/bridge/clock.ts` 的 `appNow()`，假桥加载时把它钉在 fixtures 的 `NOW`。
 
 ## 字体许可
 
-界面只打包一种字体：HarmonyOS Sans SC（可变字体，wght 40–900），文件原样放在 `src/assets/fonts/harmonyos-sans/`，由 `src/design/base.css` 的 `@font-face` 引入；`src/design/tokens.css` 的各个 `--ef-font-*` 都先用它，再退到 PingFang SC 和系统字体。许可是 HarmonyOS Sans Fonts License Agreement，原文是 `public/licenses/HarmonyOS-Sans-LICENSE.txt`，随构建产物一起发布。字体随构建打包，不走在线字体服务。
+界面只打包一种字体：HarmonyOS Sans SC（可变字体，wght 40–900），文件原样放在 `src/assets/fonts/harmonyos-sans/`，由 `src/design/base.css` 的 `@font-face` 引入；`src/design/tokens.css` 的 `--ef-font-*` 先用它，再退到 PingFang SC 和系统字体；`--ef-font-mono`（代码、命令、改动对比、日志、路径和 id）先用系统自带的等宽字体（Menlo、Consolas），其中的中文仍用 HarmonyOS Sans SC。许可是 HarmonyOS Sans Fonts License Agreement，原文是 `public/licenses/HarmonyOS-Sans-LICENSE.txt`，随构建产物一起发布。字体随构建打包，不走在线字体服务。
 
 ## 路由契约
 

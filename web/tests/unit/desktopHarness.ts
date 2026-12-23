@@ -11,7 +11,7 @@ const READS: Record<string, unknown> = {
 };
 
 export const state = (extra: Partial<DesktopState> = {}): DesktopState => ({
-  freeRoam: false, quietUntil: null, dock: { open: false, side: 'right', compact: false }, characters: [], screens: [], hotkeys: {},
+  freeRoam: false, quiet: false, quietUntil: null, dock: { open: false, side: 'right', compact: false }, hidden: false, gpuLoad: null, tts: 'off', character: null, characters: [], hotkeys: {},
   pips: { voice: 'on' }, plugins: ['light_ai'], ...extra,
 });
 

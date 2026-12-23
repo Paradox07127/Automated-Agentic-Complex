@@ -109,7 +109,7 @@ interface PanelOptions {
   draftTarget(): Promise<{ pid: number; window_id: number; bounds: Rectangle } | null> | null;
   log(message: string): void;
   withdraw(cause: string): void;
-  restart(scope: 'desktop' | 'window', options: { current(): boolean }): Promise<void>;
+  restart(options: { current(): boolean }): Promise<void>;
 }
 
 export class CollaborationPanel {
@@ -347,7 +347,7 @@ export class CollaborationPanel {
       if (this.standby) {
         if (data.phase === 'restart' && !restarting) {
           restarting = true;
-          void this.o.restart(desktop ? 'desktop' : 'window', { current })
+          void this.o.restart({ current })
             .finally(() => {
               restarting = false;
               if (current() && this.standby) this.notice('standby');

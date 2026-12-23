@@ -2,8 +2,7 @@ import { lazy, startTransition, useEffect, useRef, useState } from 'react';
 import { getBridge } from '../bridge';
 import { useRoster } from '../data/roster';
 import i18next from '../i18n';
-import { GUIDE_DEMO } from '../shell/demo';
-import { useSavedSettingsRead } from '../shell/hotkeys';
+import { useSavedSettings } from '../data/settings';
 import { toast } from '../shell/toast';
 import { overlayOpen } from '../ui';
 import { canOpen } from './engine';
@@ -52,16 +51,15 @@ const onTourPage = (t: GuideTour, page: string | undefined): boolean => t.page =
 interface GuideLayerProps {
   /** The open route's id. */
   page: string | undefined;
-  /** `still=1`: a tour opens by itself only when `demo=guide` names it. */
+  /** `still=1`: no tour opens by itself. */
   still: boolean;
-  demo: string | null;
 }
 
 /**
  * The main window's page tours: each opens by itself on its page's first visit after first-run setup, not over a dialog or drawer.
  * One with a `start` opens only on START_GUIDE.
  */
-export function GuideLayer({ page, still, demo }: GuideLayerProps) {
+export function GuideLayer({ page, still }: GuideLayerProps) {
   const tour = pageTour(page);
   const [seen, setSeen] = useState<readonly string[] | null>(null);
   const [run, setRun] = useState<GuideTour | null>(null);
@@ -71,7 +69,7 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
   const [asked, setAsked] = useState<GuideTour | null>(null);
   const current = useRef(page);
   current.current = page;
-  const { data: saved = {}, isPending: unread } = useSavedSettingsRead();
+  const { data: saved = {}, isPending: unread } = useSavedSettings();
   const roster = useRoster(getBridge().capabilities.avatar && run != null);
   const me = roster.data?.find((c) => c.active);
   const [voice, setVoice] = useState<Narrator | null>(null);
@@ -156,7 +154,7 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
     });
   }, [asked, run]);
 
-  const wanted = tour != null && run == null && asked == null && endedHere !== tour.id && (still ? demo === GUIDE_DEMO : seen != null && !seen.includes(tour.id));
+  const wanted = tour != null && run == null && asked == null && endedHere !== tour.id && !still && seen != null && !seen.includes(tour.id);
   useEffect(() => {
     if (!wanted || !tour) return;
     // Looked for again only after the page changed: a target that never shows, or a dialog left open, costs nothing meanwhile.

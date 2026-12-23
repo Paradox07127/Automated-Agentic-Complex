@@ -185,6 +185,24 @@ test('an installed store copy stands in for the bundled one; one that does not h
   }
 });
 
+test('a store copy older than the one the app carries is not used, and one that needs no exact Python outlives a runtime.python update', (t) => {
+  const root = temp(t), app = portableApp(join(root, 'app')), lock = JSON.parse(readFileSync(app.lock, 'utf8')), PI = { node: 'node/bin/node' };
+  lock.components.push({ id: 'harness.pi', version: '1.10.0' });
+  write(app.lock, JSON.stringify(lock));
+  write(join(app.bundle, 'harness.pi/payload', PI.node), '', 0o755);
+  const inUse = (bundled: string) => {
+    write(join(app.bundle, 'harness.pi/component.json'), manifest('harness.pi', { version: bundled, entrypoints: PI }));
+    const store = join(root, bundled), payload = storeCopy(store, 'harness.pi', { entrypoints: PI });
+    const { harnessSites } = prepareComponents({ resources: app.resources, platform: 'mac', store, log: () => {} });
+    return harnessSites['harness.pi'] === payload ? 'store' : 'bundle';
+  };
+  assert.deepEqual(['1.10.0', '1.0.9'].map(inUse), ['bundle', 'store']);
+
+  write(join(app.bundle, 'runtime.python/component.json'), manifest('runtime.python', { version: '3.13.10', entrypoints: { python: 'bin/agentic-complex-python' } }));
+  const store = join(root, 'voice'), payload = storeCopy(store, 'voice.gsv', { entrypoints: GSV });
+  assert.equal(prepareComponents({ resources: app.resources, platform: 'mac', store, log: () => {} }).gsvServer, join(payload, GSV.server));
+});
+
 test('the card table comes from the store copy, else the bundled one; an app with no copy of what is downloaded at first use reports nothing missing', (t) => {
   const root = temp(t), TABLE = { package: 'cardtable.acchar' }, lines: string[] = [];
   const table = (resources: string, store: string) => prepareComponents({ resources, platform: 'mac', store, log: (line) => lines.push(line) });

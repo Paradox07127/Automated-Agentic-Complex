@@ -6,9 +6,9 @@ import threading
 
 from character.interactions import PRESETS
 
-WAITS_FOR = {"disabled": "proactive_on", "muted": "unmuted", "meeting": "meeting_ends", "offstage": "stage_normal", "quiet": "stage_normal", "focus": "focus_ends",
+WAITS_FOR = {"disabled": "proactive_on", "muted": "unmuted", "dnd": "dnd_ends", "meeting": "meeting_ends", "offstage": "stage_normal", "quiet": "stage_normal", "focus": "focus_ends",
              "user_speaking": "user_speech_ends", "typing": "typing_stops", "fullscreen": "fullscreen_ends",
-             "quiet_hours": "quiet_hours_end", "said": "user_turn", "dismissed": "subject_changes",
+             "said": "user_turn", "dismissed": "subject_changes",
              "low_value": "subject_changes", "busy": "speech_ends", "cannot_interrupt": "scene_changes"}
 NOT_RETRIED = ("said", "dismissed", "low_value", "offstage")
 LESS_STEP = 0.15
@@ -48,7 +48,7 @@ def _put(kept, key, value):
 
 class Gate:
     enabled = _Fact("proactive_on", bool)
-    meeting_manual = _Fact("meeting_ends", _off)
+    dnd = _Fact("dnd_ends", _off)
     focus = _Fact("focus_ends", _off)
 
     def __init__(self, enabled=False, state_scale=None, interaction=PRESETS["balanced"], db=None, db_lock=None,
@@ -112,16 +112,10 @@ class Gate:
     def stage(self):
         return self.user()["stage"]
 
-    @property
-    def quiet(self):
-        on, ranges = self.quiet_settings
-        return ranges if on else []
-
     def set_quiet(self, on, ranges):
         with self._settings_lock:
             self._set(quiet_enabled="true" if on else "false", quiet_minute_ranges=json.dumps(ranges))
             self.quiet_settings = on, ranges
-        self.refresh()
 
     def changed_settings(self):
         """The rows of the settings page whose saved value here is not the default."""
@@ -131,7 +125,6 @@ class Gate:
         with self._settings_lock:
             self._store(("DELETE FROM proactive_settings", [()]), ("DELETE FROM gate_mute", [()]))
             self.quiet_settings, self._raised, self.muted = NO_QUIET, {}, frozenset()
-        self.refresh()
         for event in ("unmuted", "subject_changes"):
             self.wake(event)
 
@@ -202,13 +195,10 @@ class Gate:
             if retry is not None:
                 self.spawn(retry)
 
-    def refresh(self, speaking=None, now=None):
-        if not self.in_quiet_hours(now):
-            self.wake("quiet_hours_end")
-        if speaking is not None:
-            ended, self._speaking = self._speaking and not speaking, speaking
-            if ended:
-                self.wake("speech_ends")
+    def refresh(self, speaking):
+        ended, self._speaking = self._speaking and not speaking, speaking
+        if ended:
+            self.wake("speech_ends")
 
     def seen_speaking(self):
         self._speaking = True
@@ -245,8 +235,9 @@ class Gate:
             waiting = {}
             for (category, _), (event, _) in self._waiting.items():
                 waiting.setdefault(category, []).append(event)
-        return {"enabled": self.enabled, "quiet_hours": self.quiet, "quiet_now": self.in_quiet_hours(now),
-                "meeting": self.meeting or self.meeting_manual, "focus": self.focus, "typing": self.typing,
+        on, ranges = self.quiet_settings
+        return {"enabled": self.enabled, "quiet_hours": ranges if on else [], "dnd": self.dnd,
+                "meeting": self.meeting, "focus": self.focus, "typing": self.typing,
                 "stage": self.stage, "fullscreen": self.fullscreen, "user_speaking": self.user_speaking,
                 "threshold": self.interaction.threshold, "waiting": waiting,
                 "blocked_today": blocked}
@@ -267,21 +258,15 @@ class Gate:
             if category in self.muted and level != "P1":
                 return "muted"
             reason = self.user_reason(level)
-            if reason is not None:
+            if reason is not None and (category, reason) != ("thought", "typing"):
                 return reason
-            if self.in_quiet_hours(now):
-                return "quiet_hours"
             return self.own_reason(category, level, subject, value)
-
-    def in_quiet_hours(self, now=None):
-        now = now or datetime.datetime.now()
-        minute = now.hour * 60 + now.minute
-        return any((start <= minute or minute < end) if start > end else start <= minute < end
-                   for start, end in self.quiet)
 
     def user_reason(self, level=None):
         """The reason for what the user is doing or where she stands, or None."""
-        if self.meeting or self.meeting_manual:
+        if self.dnd:
+            return "dnd"
+        if self.meeting:
             return "meeting"
         if self.stage == "offstage" or self.stage == "quiet" and level != "P1":
             return self.stage
@@ -289,10 +274,10 @@ class Gate:
             return "focus"
         if self.user_speaking:
             return "user_speaking"
-        if self.typing and level != "P1":
-            return "typing"
         if self.fullscreen and level != "P1":
             return "fullscreen"
+        if self.typing and level != "P1":
+            return "typing"
         return None
 
     def own_reason(self, category, level=None, subject=None, value=1.0):

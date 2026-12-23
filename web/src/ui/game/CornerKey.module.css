@@ -52,7 +52,8 @@
   place-items: center;
 }
 
-/* ExpandListButton: a right triangle standing on its bottom-left corner, the grid low on its left. */
+/* ExpandListButton: a right triangle standing on its bottom-left corner, the grid low on its left. The clip-path traces the
+   sprite's opaque outline, so its transparent margin lets a click through. */
 .key[data-kind='list'] {
   width: 60px;
   height: 58px;
@@ -60,7 +61,7 @@
 }
 
 .key[data-kind='list'] :is(.face, .light) {
-  clip-path: polygon(0 0, 100% 100%, 0 100%);
+  clip-path: polygon(11% 5%, 15% 2%, 19% 2%, 87% 70%, 87% 78%, 84% 84%, 76% 87%, 24% 87%, 15% 82%, 11% 77%);
 }
 
 /* The clipped face is the key's hit shape; the box's empty upper-right half lets a click through. */
@@ -99,11 +100,8 @@
   inset: 0;
 }
 
-/* With the game's sprites: the triangle, the preview key's soft glow (46 px, 6 px past its
-   sides) and the glyphs.
-   The list key's clip-path traces the sprite's opaque outline, so its transparent margin lets a click through. */
+/* The preview key's soft glow reaches 6 px past its sides. */
 :global(html[data-kit]) .key[data-kind='list'] :is(.face, .light) {
-  clip-path: polygon(11% 5%, 15% 2%, 19% 2%, 87% 70%, 87% 78%, 84% 84%, 76% 87%, 24% 87%, 15% 82%, 11% 77%);
   mask: url('/game-ui/kit/btn_charlist_img.png') center / 100% 100% no-repeat;
 }
 
@@ -111,21 +109,4 @@
   inset: 0 -6px -12px;
   border-radius: 0;
   mask: url('/game-ui/kit/deco_bg01.png') center / 100% 100% no-repeat;
-}
-
-:global(html[data-kit]) .key .ic > * {
-  display: none;
-}
-
-:global(html[data-kit]) .key .ic {
-  background: currentColor;
-}
-
-:global(html[data-kit]) .key[data-kind='list'] .ic {
-  mask: url('/game-ui/kit/icon_fulllist.png') center / contain no-repeat;
-}
-
-:global(html[data-kit]) .key[data-kind='preview'] .ic {
-  inset: 4px;
-  mask: url('/game-ui/kit/tab_secmenu_icon_01.png') center / contain no-repeat;
 }

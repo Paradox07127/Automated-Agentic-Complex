@@ -21,7 +21,7 @@
     --destination .local/pi-runtime --npm "$(which npm)" --platform darwin-arm64
   ```
 
-- Create `.local/venvs/pipeline` for the character package tools in `characters/`, install `characters/agentic_complex_build/requirements-mmd.txt` (NumPy, enough for VMD import; the universal-interaction tools also need SciPy), and run the tools with `.local/venvs/pipeline/bin/python3`:
+- Create `.local/venvs/pipeline` for the character package tools in `characters/`, install `characters/agentic_complex_build/requirements-mmd.txt` (NumPy; the universal-interaction tools also need SciPy), and run the tools with `.local/venvs/pipeline/bin/python3`:
 
   ```sh
   uv venv --python 3.12 .local/venvs/pipeline
@@ -126,13 +126,11 @@ Run every command from the repository root, or from `web/` without `--prefix`.
 npm --prefix web ci --ignore-scripts   # install dependencies (pinned in package-lock.json)
 npm --prefix web run dev               # dev server; open /main.html#/overview
 npm --prefix web run gen:tokens        # tokens.json -> tokens.css
-npm --prefix web run check             # i18n + tsc --noEmit + check:parts, check:unused, check:dup below (the gate's web-types)
+npm --prefix web run check             # i18n + tsc --noEmit + the shared parts, check:unused, check:dup below (the gate's web-types)
 npm --prefix web run i18n:types        # writes protocol/i18n/resources.d.ts
 npm --prefix web run build             # writes dist/main.html and dist/stack.html
 npm --prefix web test                  # vitest unit tests
-npm --prefix web run check:boundary    # demo boundary check (the gate runs it in web-unit, through tests/unit/check-boundary.test.ts)
 npm --prefix web run check:routes      # route contract check
-npm --prefix web run check:parts       # lists page stylesheets that draw shared parts (without --strict it always exits 0)
 npm --prefix web run e2e:smoke         # Playwright (Chromium)
 npm --prefix web run e2e               # all e2e tests
 ```
@@ -141,12 +139,12 @@ The e2e port defaults to `4317`; parallel worktrees each set their own `EF_WEB_P
 
 #### Checks that stop clutter coming back
 
-What was cleared out should not grow back. Each of these five stops one kind; when one is red, do what it prints:
+What was cleared out should not grow back. Each of these stops one kind; when one is red, do what it prints:
 
-- `check:boundary`: production code importing demo code (mock data, the fake bridge, demo presets). When red: move what is needed out of the demo directories, or stop going through demo code; an import read only outside the app build goes into `EXCEPTIONS` in `scripts/check-boundary.mjs` with its reason.
-- `check:parts`: a page stylesheet drawing a shared part itself (key, row, dialog, tabs, title, tag, card). When red: use the `src/ui` part it names; only a rule no part can draw without changing its colour or shape goes into `scripts/check-shared-parts.exceptions.json` with its reason.
-- `check:unused`: a new file or export nothing uses (knip; entries configured in `scripts/knip.jsonc`). `scripts/unused-baseline.json` freezes the ones there when the check came in and only shrinks. When red: delete it, or use it; do not add it to the baseline. A baseline entry that no longer exists is a note; `npm run check:unused -- --prune` drops it.
-- `check:dup`: new copied code in `src/` (jscpd over ts, tsx and css, from 70 tokens over 6 lines, comments not counted; in ts and tsx a copy whose names are renamed one to one still counts; tests, generated files, demo and mock data and locale tables are left out). `scripts/dup-baseline.json` freezes today's clones by their two files and a hash of the fragment without comments and blanks, so moving a fragment within its file keeps it known. A new clone with the hash of a gone baseline clone (a renamed file) or with its two files (an edit to that clone) counts as that clone moved, not as new; the check stays green and prints a note. When red: keep one copy and move it to the nearest shared module. `--prune` drops clones that are gone and writes the new key of a moved one.
+- Demo code (mock data, the fake bridge, demo presets) in the app's bundle: `npm --prefix web run build -- --mode app` fails and prints the file. When red: move what is needed out of the demo directories, or stop going through demo code.
+- `scripts/check-shared-parts.mjs`: a page stylesheet drawing a shared part itself (key, row, dialog, tabs, title, tag, card). When red: use the `src/ui` part it names; only a rule no part can draw without changing its colour or shape goes into `scripts/check-shared-parts.exceptions.json` with its reason.
+- `check:unused`: a file or export nothing uses (knip; entries configured in `scripts/knip.jsonc`). When red: delete it, or use it.
+- `check:dup`: copied code in `src/` (jscpd, configured in `scripts/jscpd.json`; in ts and tsx a copy whose names are renamed one to one still counts; tests, generated files, demo and mock data and locale tables are left out). When red: keep one copy and move it to the nearest shared module; put two pieces that only happen to match between `jscpd:ignore-start` and `jscpd:ignore-end` with the reason.
 
 ## Windows
 

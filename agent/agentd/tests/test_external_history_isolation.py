@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from support import deny_blacklist, enable_plugins, request, serve_in_thread
+from support import deny_blacklist, enable_plugins, link_dir, linked_file, request, serve_in_thread
 from daemon.agentd_server import AgentdServer
 from infra import plugins
 from observation.attention import AGENT_KINDS, AttentionStore
@@ -149,7 +149,7 @@ class SessionLogIsolationTest(unittest.TestCase):
         self.append(self.codex_dir / "rollout-live.jsonl", codex_meta("thr") + codex_prompt("u0", "already there"))
         cases = {"consent": lambda: setattr(self.server, "share_agent_sessions", False),
                  "plugin": lambda: plugins.resolved.update(coding_sessions=False),
-                 "paused": lambda: self.server.set_paused_until(self.server.clock() + 60)}
+                 "paused": lambda: self.server.set_quiet_until(self.server.clock() + 60)}
         for name, switch_off in cases.items():
             with self.subTest(name), mock.patch.dict(plugins.resolved):
                 switch_off()
@@ -169,7 +169,7 @@ class SessionLogIsolationTest(unittest.TestCase):
                 self.assertEqual(self.logged, [])
                 self.assertFalse(self.logs.running)
             self.server.share_agent_sessions = True
-            self.server.set_paused_until(None)
+            self.server.set_quiet_until(None)
         stop = self.watch()
         self.server.sync_session_logs()
         self.discover()
@@ -187,10 +187,10 @@ class SessionLogIsolationTest(unittest.TestCase):
                    self.claude_dir / "dir-link" / "x.jsonl": self.outside / "claude-dir" / "x.jsonl",
                    self.codex_dir / "rollout-link.jsonl": self.outside / "rollout-linked.jsonl",
                    self.codex_dir / "dir-link" / "rollout-x.jsonl": self.outside / "codex-dir" / "rollout-x.jsonl"}
-        os.symlink(self.outside / "linked.jsonl", self.claude_dir / "link.jsonl")
-        os.symlink(self.outside / "claude-dir", self.claude_dir / "dir-link")
-        os.symlink(self.outside / "rollout-linked.jsonl", self.codex_dir / "rollout-link.jsonl")
-        os.symlink(self.outside / "codex-dir", self.codex_dir / "dir-link")
+        linked_file(self.claude_dir / "link.jsonl", self.outside / "linked.jsonl")
+        link_dir(self.claude_dir / "dir-link", self.outside / "claude-dir")
+        linked_file(self.codex_dir / "rollout-link.jsonl", self.outside / "rollout-linked.jsonl")
+        link_dir(self.codex_dir / "dir-link", self.outside / "codex-dir")
         for path in [*beside, *targets.values()]:
             self.append(path, b"")
         stop = self.watch()

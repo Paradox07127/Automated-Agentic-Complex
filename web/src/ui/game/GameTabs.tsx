@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { animate, fxCalm, playOnce } from '../fx/motion';
 import { Icon, type IconName } from '../Icon';
 import { Menu } from '../Menu';
+import { stepTab } from '../overlay';
 import { GlyphOrIcon, type KitGlyphName } from './KitGlyph';
 import styles from './GameTabs.module.css';
 
@@ -128,11 +129,10 @@ export function GameTabs({ tabs, value: current, label, onChange, onReselect }: 
 
   // Steps through the tabs in the bar; the menu holds the rest.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const at = Math.max(0, vis.indexOf(index));
-    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: vis.length - 1 }[e.key];
-    if (to == null) return;
+    const to = stepTab(e.key, vis.indexOf(index), vis.length);
+    if (to === undefined) return;
     e.preventDefault();
-    const j = vis[(to + vis.length) % vis.length]!;
+    const j = vis[to]!;
     const t = tabs[j]!;
     if (t.id !== current) onChange(t.id);
     refs.current[j]?.focus();

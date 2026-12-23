@@ -29,4 +29,4 @@ It does not turn on the system’s Do Not Disturb. Other apps’ notifications s
 
 - With [Screen Awareness](app:features/plugins.screen_awareness) on, the summary also shows how long you spent in each kind of app.
 - If you reopen the app during focus and the time is not up, it carries on counting. If the time has already passed, there is no summary for that session.
-- When she is hidden or you are in a meeting, the summary is only shown, not spoken.
+- When she is hidden, DND is on, or you are in a meeting, the summary is only shown, not spoken.

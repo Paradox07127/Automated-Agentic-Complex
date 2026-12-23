@@ -1,6 +1,6 @@
 import { useCallback, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge } from '../../../../bridge';
+import { getBridge, type DesktopState } from '../../../../bridge';
 import { readMessages, useMessages } from '../../../../data/messages';
 import { formatClock } from '../../../../../../protocol/ui-bridge/time.mts';
 import { callErrorText } from '../../../../domain/errorText';
@@ -15,7 +15,6 @@ import { Icon } from '../../../../ui/Icon';
 import { CharCard, CloseKey, DarkRow, NewsBanner, PowerMark, StatusLamp, StatusRow, YellowKey } from '../../../../ui/game';
 import { doingOf } from '../../bubble/doing';
 import { useActiveCharacter } from '../../hooks/useActiveCharacter';
-import type { ShownDesktopState } from '../../hooks/useDesktopState';
 import { reasonText } from '../../reason';
 import { statusCells, waitingOf } from './model';
 import { pathOf, QuitAsk, ROUND, rounded } from './Parts';
@@ -23,7 +22,7 @@ import { Keys } from './Tiles';
 import styles from './ConsoleSlot.module.css';
 
 interface ConsoleSlotProps {
-  state: ShownDesktopState | null;
+  state: DesktopState | null;
   presence: unknown;
   close: () => void;
   maxHeight?: number | undefined;
@@ -49,7 +48,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const [switching, setSwitching] = useState(false);
   const [asking, setAsking] = useState(false);
   const cancelQuit = useCallback(() => setAsking(false), []);
-  const [runtime] = useRuntimeSnapshot();
+  const runtime = useRuntimeSnapshot();
   const plugins = usePlugins();
   const head = useActiveCharacter()?.head ?? null;
   const process = state ? runtime?.processes.agentd.state : undefined;

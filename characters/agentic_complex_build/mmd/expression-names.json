@@ -1,0 +1,12 @@
+{"schema":"endfield-expression-names/v1","slots":{
+"happy":"face_happy","joy":"face_happy","Fcl_ALL_Joy":"face_happy","angry":"face_angry","Fcl_ALL_Angry":"face_angry","sad":"face_sad","sorrow":"face_sad","Fcl_ALL_Sorrow":"face_sad",
+"relaxed":"face_relaxed","fun":"face_relaxed","Fcl_ALL_Fun":"face_relaxed","surprised":"face_surprised","Fcl_ALL_Surprised":"face_surprised",
+"aa":"a","a":"a","Fcl_MTH_A":"a","jawOpen":"a","ih":"i","i":"i","Fcl_MTH_I":"i","ou":"u","u":"u","Fcl_MTH_U":"u","mouthPucker":"u",
+"ee":"e","e":"e","Fcl_MTH_E":"e","oh":"o","o":"o","Fcl_MTH_O":"o","mouthFunnel":"o",
+"blink":"blink","Fcl_EYE_Close":"blink","blinkLeft":"blink_l","blink_l":"blink_l","Fcl_EYE_Close_L":"blink_l","eyeBlinkLeft":"blink_l",
+"blinkRight":"blink_r","blink_r":"blink_r","Fcl_EYE_Close_R":"blink_r","eyeBlinkRight":"blink_r",
+"Fcl_EYE_Joy":"happy","Fcl_EYE_Fun":"calm","Fcl_EYE_Angry":"eye_sharp","Fcl_EYE_Surprised":"surprised",
+"Fcl_BRW_Joy":"smile","Fcl_BRW_Angry":"angry","Fcl_BRW_Sorrow":"brow_sad","Fcl_BRW_Surprised":"brow_up",
+"smile":"mouth_smile","Fcl_MTH_Joy":"mouth_smile","Fcl_MTH_Fun":"mouth_smile","Fcl_MTH_Up":"mouth_smile","Fcl_MTH_Angry":"mouth_frown","Fcl_MTH_Sorrow":"mouth_frown","Fcl_MTH_Down":"mouth_frown",
+"Fcl_MTH_Surprised":"mouth_triangle","Fcl_MTH_Large":"mouth_wide",
+"browInnerUp":"brow_sad","browDownLeft":"brow_down_l","browDownRight":"brow_down_r","browOuterUpLeft":"brow_up_l","browOuterUpRight":"brow_up_r","tongueOut":"mouth_tongue"}}

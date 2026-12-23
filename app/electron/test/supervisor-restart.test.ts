@@ -269,15 +269,21 @@ test('a page that asks for a restart hears once the new agentd runs, and hears o
   });
 });
 
-test('switches turned one after another restart the backend once, 0.3 s after the last', (t) => {
+test('switches turned one after another restart the backend once, 0.3 s after the last, and the pages name them until it runs', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const runs: boolean[] = [];
-  const { restartSoon } = coalescedRestart((full) => runs.push(full));
-  for (let i = 0; i < 3; i++) {
-    restartSoon();
+  let shown: string[] = [];
+  const { restartSoon, over } = coalescedRestart((full) => runs.push(full), (what) => { shown = what; });
+  for (const id of ['plugins.voice', 'kernel', 'kernel']) {
+    restartSoon([id]);
     t.mock.timers.tick(250);
   }
-  assert.deepEqual(runs, []);
+  // The start before this one is over.
+  over('running');
+  assert.deepEqual([runs, shown], [[], ['plugins.voice', 'kernel']]);
   t.mock.timers.tick(50);
-  assert.deepEqual(runs, [false]);
+  over('starting');
+  assert.deepEqual([runs, shown], [[false], ['plugins.voice', 'kernel']]);
+  over('portInUse');
+  assert.deepEqual([runs, shown], [[false], []]);
 });

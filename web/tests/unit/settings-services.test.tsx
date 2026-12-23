@@ -70,6 +70,7 @@ describe('what a service record may hold', () => {
       ['tts', { url: 'http://me:pw@127.0.0.1:9880' }],
       ['tts', { url: 'http://127.0.0.1:9880/?key=1' }],
       ['motion', { mode: 'local', url: 'http://gpu-box:7860', command: 'run' }],
+      ['motion', { mode: 'local', url: 'http://127.0.0.1:7860', command: '"" run' }],
       ['llm', { url: 'http://llm.example:8000/v1' }],
       ['tts_openai', { url: 'http://api.example.com' }],
       ['motion', { url: '' }],
@@ -211,11 +212,9 @@ describe('service cards', () => {
     const { services, app } = bridge();
     await services.save('tts', { ...OFF, mode: 'local', url: 'http://127.0.0.1:9880', command: ['serve'] });
     await services.save('motion', { ...OFF, mode: 'local', url: 'http://127.0.0.1:7860', command: ['run'] });
-    const runtime = app.runtime.bind(app);
-    vi.spyOn(app, 'runtime').mockImplementation(async () => {
-      const r = await runtime();
-      return { ...r, services: { ...r.services, motion: { mode: 'local', state: { kind: 'stopped' }, pid: null, detail: null, reachable: null } } };
-    });
+    const r = await app.runtime();
+    const snap: typeof r = { ...r, services: { ...r.services, motion: { mode: 'local', state: { kind: 'stopped' }, pid: null, detail: null, reachable: null } } };
+    vi.spyOn(app, 'onRuntime').mockImplementation((cb) => (cb(snap), () => {}));
     const start = vi.spyOn(services, 'start');
     const restart = vi.spyOn(services, 'restart');
     function Cards() {

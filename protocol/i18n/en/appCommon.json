@@ -21,10 +21,12 @@
   "config": {
     "service": {
       "notObject": "Service {{id}} is not an object",
-      "badUrl": "Service {{id}} has an invalid address",
-      "needsHttps": "Service {{id}} needs an https:// address (http works on this computer or the local network)",
-      "needsLocal": "Service {{id}} needs an address on this computer, with a port",
-      "noCommand": "Service {{id}} has no command"
+      "urlEmpty": "Enter the service address (required), such as http://127.0.0.1:8000",
+      "scheme": "The URL must start with http:// or https://",
+      "parts": "The URL can’t contain a user name, password, query or fragment",
+      "loopback": "A local command needs a loopback address with a port",
+      "https": "Use https:// here: plain http:// only works on this computer or the local network",
+      "command": "Enter the start command"
     },
     "typeError": "Field {{path}} has the wrong type",
     "notHttp": "Field {{path}} is not an http(s) address",
@@ -58,9 +60,8 @@
     "cannotStop": "This Operator version can’t stop motions yet"
   },
   "hotkey": {
-    "title": "Quick Input Shortcut Not Registered",
+    "title": "Shortcut Not Registered",
     "voiceTitle": "Hold to Talk Shortcut Not Registered",
-    "invalid": "{{name}} isn’t a valid shortcut; change it in Settings › Shortcuts",
     "taken": "{{name}} may be in use by another app; pick another in Settings › Shortcuts",
     "pending": "No system reply, {{keys}} unconfirmed. Hold it to test; else restart app"
   },
@@ -217,15 +218,6 @@
     }
   },
   "stack": {
-    "stages": {
-      "starting": "Starting Operator",
-      "loading_character": "Loading Operator",
-      "loading_animations": "Loading Motions",
-      "preparing_graphics": "Preparing Graphics",
-      "connecting": "Connecting to Operator",
-      "ready": "Operator Ready",
-      "failed": "Operator Failed to Load"
-    },
     "computerUse": {
       "observing": "Viewing",
       "executing": "Operating",
@@ -239,7 +231,6 @@
       "unreachable": "Couldn’t connect to the voice service"
     },
     "speechFailed": "Could not speak this reply: {{why}}",
-    "recovering": "Operator Recovering",
     "lookReceipt": "Reading: {{title}}",
     "drop": "Handed to Operator",
     "dropItems_one": "{{count}} item",
@@ -254,11 +245,6 @@
     "idCard": "[hidden: ID number]",
     "ssn": "[hidden: SSN]",
     "card": "[hidden: card number]",
-    "address": "[hidden: address]",
-    "shellCredential": "[hidden: credential]",
-    "shellValue": "[hidden]",
-    "shellSecret": "[hidden: key]",
-    "shellEmail": "[hidden: email]",
-    "shellPhone": "[hidden: phone]"
+    "address": "[hidden: address]"
   }
 }

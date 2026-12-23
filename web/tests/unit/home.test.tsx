@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge, type DesktopState } from '../../src/bridge';
 import { createQueryClient } from '../../src/data/queryClient';
+import i18n from '../../src/i18n';
 import { APPROVALS, pick, QUESTIONS } from '../../src/mock/fixtures';
 import { A2, A3, Q1 } from '../../src/mock/fixtures/ids';
 import { Disc } from '../../src/pages/home/Disc';
@@ -153,12 +154,12 @@ describe('home update check', () => {
       }));
       const client = createQueryClient();
       // As an earlier visit left it.
-      client.setQueryData(['saved-settings'], { ...snapshot.saved, update: true });
+      client.setQueryData(['settings', 'saved'], { ...snapshot, saved: { ...snapshot.saved, update: true } });
       mount(client);
       await screen.findByRole('button', { name: '退出 Agentic Complex' });
       expect(syncs()).toEqual([]);
       await act(async () => answer());
-      await vi.waitFor(() => expect(client.isFetching({ queryKey: ['saved-settings'] })).toBe(0));
+      await vi.waitFor(() => expect(client.isFetching({ queryKey: ['settings', 'saved'] })).toBe(0));
     };
     await visit(false);
     expect(syncs()).toEqual([]);
@@ -168,25 +169,59 @@ describe('home update check', () => {
   });
 });
 
+describe('home character card', () => {
+  it('names her while what she does cannot be read, and says the page\'s name while the roster cannot', async () => {
+    const bridge = getBridge();
+    const her = (await bridge.character.list()).find((c) => c.active)!;
+    const real = bridge.agentd.request;
+    vi.spyOn(bridge.agentd, 'request').mockImplementation((method, path, body) => (path === '/diag/state' ? Promise.resolve({ status: 500, body: null, error: { code: 'internal' } }) : real(method, path, body)));
+    mount();
+    expect(await screen.findByRole('button', { name: new RegExp(her.name) })).toBeTruthy();
+    cleanup();
+    vi.spyOn(bridge.character, 'list').mockRejectedValue({ code: 'failed' });
+    mount();
+    await screen.findByRole('button', { name: '退出 Agentic Complex' });
+    expect(screen.queryByRole('button', { name: new RegExp(her.name) })).toBeNull();
+    expect(document.querySelector('[data-stub="CharCard"]')?.textContent).toContain(i18n.t('common:nav.operator'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
 describe('home status row', () => {
-  it('says whether she watches the screen, until when a pause holds, and that 屏幕感知 is off; its tab opens that switch', async () => {
+  it('says at once that agentd refused the shell or was lost, and that it is back', async () => {
+    const { app } = getBridge();
+    const snap = await app.runtime();
+    const listeners = new Set<(s: typeof snap) => void>();
+    vi.spyOn(app, 'onRuntime').mockImplementation((cb) => (listeners.add(cb), cb(snap), () => listeners.delete(cb)));
+    await mountRead();
+    const text = () => screen.getByRole('group', { name: '组件状态' }).textContent;
+    const at = (agentd_connection: typeof snap.agentd_connection) => act(() => listeners.forEach((cb) => cb({ ...snap, agentd_connection })));
+    at('unauthorized');
+    expect(text()).toContain(i18n.t('home:status.conn.refused'));
+    at('offline');
+    expect(text()).toContain(i18n.t('home:status.conn.lost'));
+    at('connected');
+    expect(text()).not.toContain(i18n.t('home:status.conn.lost'));
+  });
+
+  it('says whether she watches the screen, until when 免打扰 pauses it, and that 屏幕感知 is off; its tab opens that switch', async () => {
     const desktop = getBridge().desktop;
     const real = desktop.onState.bind(desktop);
     const onState = vi.spyOn(desktop, 'onState');
     const as = (patch: Partial<DesktopState>) => onState.mockImplementation((cb) => real((s) => cb({ ...s, ...patch })));
     const cell = () => within(screen.getByRole('group', { name: '组件状态' })).getByRole('button', { name: /^屏幕感知/ });
     const until = Date.now() + 30 * 60_000;
-    as({ pausedUntil: until, meeting: false });
+    as({ quiet: true, quietUntil: until });
     await mountRead();
     expect(cell().textContent).toBe(`屏幕感知暂停到 ${formatClock(until)}`);
     fireEvent.click(cell());
     expect(window.location.hash).toBe('#/features?item=plugins.screen_awareness&focus=set-plugins.screen_awareness');
     cleanup();
-    as({ pausedUntil: null, meeting: true });
+    as({ quiet: true, quietUntil: null });
     await mountRead();
     expect(cell().textContent).toBe('屏幕感知已暂停');
     cleanup();
-    as({ pausedUntil: null, meeting: false });
+    as({ quiet: false, quietUntil: null });
     await mountRead();
     expect(cell().title).toBe('在看');
     cleanup();

@@ -122,3 +122,16 @@ class RoleMemoryTests(unittest.TestCase):
         self.assertEqual(self.add(t)['error']['code'], 'memory_write_not_allowed')
         t.finish('cancelled')
         self.assertIsNone(self.journal.get('cancelled')['detail'])
+
+    def test_what_a_run_said_leaves_the_disk_after_48_hours_and_an_older_app_s_row_is_still_listed(self):
+        t = self.turn('我住在杭州')
+        t.finish('completed', '记住了')
+        with self.memory.lock:
+            self.db.execute("INSERT INTO memory_agent_runs VALUES('old','pi','m','aster',?,?,'committed','memory_extract-v2','sha',NULL,NULL)",
+                            (self.now, self.now))
+            self.db.commit()
+        journal = MemoryJournal(self.memory, clock=lambda: self.now, interactions=None)
+        self.assertEqual([r['run_id'] for r in journal.list(kinds=['memory_extract'])], ['old'])
+        self.now += 49 * 3600
+        journal.purge()
+        self.assertEqual(self.db.execute("SELECT detail,redacted_reason FROM memory_agent_runs WHERE run_id='one'").fetchone(), (None, 'expired'))

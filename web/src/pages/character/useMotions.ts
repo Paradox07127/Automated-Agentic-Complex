@@ -1,4 +1,4 @@
-import { createElement, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createElement, Fragment, useContext, useEffect, useRef, useState } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import { getBridge, type ActionProgress, type ActionSpeed, type AvatarAction } from '../../bridge';
 import type { Toast } from '../../shell/feedback';
@@ -77,32 +77,27 @@ interface Play {
   reported?: boolean;
 }
 
-export function useMotions(o: { character: string; actions: AvatarAction[]; toast: Toast; seed?: Record<string, boolean>; playing?: string | null;
+export function useMotions(o: { character: string; actions: AvatarAction[]; toast: Toast; playing?: string | null;
   reported?: ActionProgress | null }) {
-  const [draft, setChanged] = useState<Record<string, boolean>>(() => o.seed ?? {});
+  // Flips the host has not answered yet.
+  const [draft, setDraft] = useState<Record<string, boolean>>({});
   // What the last save answered, over `actions` until they are read again.
   const [saved, setSaved] = useState<Record<string, boolean>>({});
   const [savedOver, setSavedOver] = useState(o.actions);
   if (savedOver !== o.actions && Object.keys(saved).length > 0) setSaved({});
-  const changed = useMemo(() => Object.fromEntries(Object.entries(draft).filter(([id]) => o.actions.some((a) => a.id === id))), [draft, o.actions]);
   const [play, setPlay] = useState<Play | null>(() => (o.playing ? { id: o.playing, t0: Date.now(), speed: 1, loop: false } : null));
   const [owner, setOwner] = useState(o.character);
   if (owner !== o.character) {
     setOwner(o.character);
-    setChanged({});
+    setDraft({});
     setSaved({});
     // The switch restarted the avatar, which ended what she played.
     setPlay(null);
   }
-  const [saving, setSaving] = useState(0);
-  // Per action, the newest save that sent it: an older answer neither clears its draft nor lands over it.
+  // Per action, how often it was flipped: an older answer neither clears its draft nor lands over it.
   const newest = useRef<Record<string, number>>({});
-  const sends = useRef(0);
-  // Per action, how many saves that sent it have not answered yet.
-  const out = useRef<Record<string, number>>({});
   const [previewing, setPreviewing] = useState(false);
-  const base = (a: AvatarAction) => saved[a.id] ?? a.enabled;
-  const value = useCallback((a: AvatarAction) => changed[a.id] ?? saved[a.id] ?? a.enabled, [changed, saved]);
+  const value = (a: AvatarAction) => draft[a.id] ?? saved[a.id] ?? a.enabled;
   const reported = play && o.reported?.id === play.id ? o.reported : null;
   if (play && reported && !play.reported) setPlay({ ...play, reported: true });
   if (play?.reported && !reported) setPlay(null);
@@ -119,62 +114,34 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
     return () => window.clearTimeout(t);
   }, [play, dur, o.playing]);
 
-  const toggle = (a: AvatarAction, on: boolean) => {
-    // A save still out may land the other value: a flip back stays a change until it answers.
-    const sending = (out.current[a.id] ?? 0) > 0;
-    setChanged((c) => {
-      const next = { ...c };
-      if (on === base(a) && !sending) delete next[a.id];
-      else next[a.id] = on;
-      return next;
-    });
-  };
-
-  const send = (sent: Record<string, boolean>, once: boolean) => {
-    const n = Object.keys(sent).length;
-    const k = ++sends.current;
-    for (const id of Object.keys(sent)) {
-      newest.current[id] = k;
-      out.current[id] = (out.current[id] ?? 0) + 1;
-    }
-    const stale = (id: string) => id in sent && newest.current[id] !== k;
-    const settle = () => setChanged((c) => Object.fromEntries(Object.entries(c).filter(([id, v]) => sent[id] !== v || stale(id))));
-    setSaving((x) => x + 1);
+  const apply = (a: AvatarAction, on: boolean) => {
+    const n = (newest.current[a.id] = (newest.current[a.id] ?? 0) + 1);
+    const latest = () => newest.current[a.id] === n;
+    setDraft((c) => ({ ...c, [a.id]: on }));
+    const settle = () => latest() && setDraft((c) => Object.fromEntries(Object.entries(c).filter(([id]) => id !== a.id)));
+    const failed = (code: string, reason: string) => {
+      settle();
+      o.toast(i18next.t('character:save.failed', { reason: saveRefused(code) ?? reason }), { severity: 'danger' });
+    };
     getBridge()
-      .avatar.setActionSwitches(o.character, sent)
+      .avatar.setActionSwitches(o.character, { [a.id]: on })
       .then(
         (r) => {
-          if (r.error) {
-            if (once) settle();
-            return o.toast(i18next.t('character:save.failed', { reason: saveRefused(r.error) ?? failureLine({ code: r.error }, 'renderer') }), { severity: 'danger' });
-          }
+          if (r.error) return failed(r.error, failureLine({ code: r.error }, 'renderer'));
           // The host's table is the truth: it may keep required, missing or last-in-section actions on.
-          setSaved((x) => ({ ...x, ...Object.fromEntries(Object.entries(r.switches).filter(([id]) => !stale(id))) }));
+          setSaved((x) => ({ ...x, ...Object.fromEntries(Object.entries(r.switches).filter(([id]) => id !== a.id || latest())) }));
           setSavedOver(o.actions);
           settle();
           void qc?.invalidateQueries({ queryKey: ['character', 'motions'] });
-          const back = r.adjusted.map((a) =>
+          const back = r.adjusted.map((b) =>
             i18next.t('character:save.backItem', {
-              label: o.actions.find((m) => m.id === a.id)?.label ?? a.id,
-              reason: ADJUSTED[a.reason] ?? failureLine({ code: a.reason }, 'renderer'),
+              label: o.actions.find((m) => m.id === b.id)?.label ?? b.id,
+              reason: ADJUSTED[b.reason] ?? failureLine({ code: b.reason }, 'renderer'),
             }));
           if (back.length) o.toast(i18next.t('character:save.restored', { items: back.join(i18next.t('character:save.join')) }));
-          else if (!once) o.toast(i18next.t('character:save.saved', { count: n }));
         },
-        (e: unknown) => {
-          if (once) settle();
-          o.toast(i18next.t('character:save.failed', { reason: saveRefused(bridgeFailure(e).code ?? '') ?? failureReason(e) }), { severity: 'danger' });
-        },
-      )
-      .finally(() => {
-        for (const id of Object.keys(sent)) out.current[id] = (out.current[id] ?? 1) - 1;
-        setSaving((x) => x - 1);
-      });
-  };
-
-  const apply = (a: AvatarAction, on: boolean) => {
-    setChanged((c) => ({ ...c, [a.id]: on }));
-    send({ [a.id]: on }, true);
+        (e: unknown) => failed(bridgeFailure(e).code ?? '', failureReason(e)),
+      );
   };
 
   const preview = async (a: AvatarAction, speed: ActionSpeed, loop: boolean) => {
@@ -228,12 +195,7 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
 
   return {
     value,
-    changed,
-    toggle,
     apply,
-    undo: () => setChanged({}),
-    save: () => send(changed, false),
-    saving: saving > 0,
     preview,
     previewing,
     stop,

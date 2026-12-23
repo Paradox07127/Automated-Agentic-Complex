@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge, type BridgeError, type CharacterEntry, type DesktopState, type OnboardingOps, type OnboardingState } from '../../bridge';
-import { failureLine, failureText, parseFailure, type Failure } from '../../domain/errorText';
+import { failureText, type Failure } from '../../domain/errorText';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
+import { switchCharacter } from '../../features/character/switchCharacter';
 import i18next from '../../i18n';
 import { usePackageImport } from '../character/PackageImport';
 import { setRunningPlugins } from '../../shell/plugins';
@@ -16,9 +17,6 @@ const rejected = (e: unknown): Failure => {
   const { code = '', detail } = e as Partial<BridgeError>;
   return { code, detail };
 };
-
-/** prepare and commit are agentd's steps, avatar the renderer's. */
-const SWITCH_PART = { prepare: 'agentd', avatar: 'renderer', commit: 'agentd' } as const;
 
 function opErrorText(e: unknown): string {
   const f = rejected(e);
@@ -76,7 +74,7 @@ export function useOnboarding() {
 
   // A character imported or switched elsewhere (the main window) changes the desktop's: read the roster again.
   const shown = useRef<string | null>(null);
-  const [runtime] = useRuntimeSnapshot();
+  const runtime = useRuntimeSnapshot();
   useEffect(
     () =>
       getBridge().desktop.onState((next) => {
@@ -97,16 +95,8 @@ export function useOnboarding() {
       if (switching) return;
       setSwitching(true);
       setCharacters((list) => list?.map((c) => ({ ...c, active: c.id === id })) ?? list);
-      getBridge()
-        .character.switchTo(id)
-        .then(
-          (r) => {
-            if (r.ok) return;
-            const failure = { ...parseFailure(r.reason), ...(r.detail ? { detail: r.detail } : {}) };
-            toast(i18next.t('onboarding:op.switchFailed', { reason: failureLine(failure, SWITCH_PART[r.stage]) }), { severity: 'danger' });
-          },
-          (e: unknown) => toast(i18next.t('onboarding:op.switchFailed', { reason: failureLine(rejected(e), 'shell') }), { severity: 'danger' }),
-        )
+      void switchCharacter(id)
+        .then((f) => f && toast(i18next.t('onboarding:op.switchFailed', { reason: f.reason }), { severity: 'danger' }))
         .finally(() => {
           setSwitching(false);
           readCharacters();

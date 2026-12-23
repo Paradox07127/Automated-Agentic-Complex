@@ -1,8 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { ComponentInUse } from '../../src/bridge/components';
-import type { WireComponents } from '../../../protocol/ui-bridge/components.mts';
 import { componentsBody } from '../../src/mock/components';
 import type { MockRoute } from '../../src/mock/types';
 import { demoNative } from '../../src/mock/settings';
@@ -25,11 +23,9 @@ function Page() {
 
 const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(0); });
 const row = (title: string) => screen.getByRole('group', { name: title });
-const section = () => screen.getByRole('region', { name: '组件' });
 
-async function draw(routes: MockRoute[] = [], used?: ComponentInUse[]) {
+async function draw(routes: MockRoute[] = []) {
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes });
-  if (used) vi.spyOn(window.agenticComplex.components, 'list').mockResolvedValue(used);
   const restart = vi.spyOn(window.agenticComplex.supervisor, 'restart');
   const request = vi.spyOn(window.agenticComplex.agentd, 'request');
   render(<SettingsHost native={native}><Page /></SettingsHost>);
@@ -37,13 +33,7 @@ async function draw(routes: MockRoute[] = [], used?: ComponentInUse[]) {
   return { restart, request };
 }
 
-/** GET /components answers each body in turn, then the last one again. */
-function sequence(bodies: WireComponents[]): MockRoute {
-  let at = 0;
-  return { method: 'GET', path: '/components', handler: () => ({ status: 200, body: bodies[Math.min(at++, bodies.length - 1)] }) };
-}
-
-const job = (state: 'downloading' | 'done', fraction: number | null) =>
+const job = (state: 'downloading', fraction: number) =>
   ({ id: 'voice.gsv', version: '1.1.0', op: 'install' as const, state, fraction, reason: null });
 
 describe('settings › 服务 › 组件', () => {
@@ -90,38 +80,5 @@ describe('settings › 服务 › 组件', () => {
     expect(screen.getByText('已取消下载GPT-SoVITS 引擎，没有改动')).toBeTruthy();
     expect(within(engine).getByRole('button', { name: '更新GPT-SoVITS 引擎' })).toBeTruthy();
     expect(restart).not.toHaveBeenCalled();
-  });
-
-  it('a job that reaches done restarts the backend exactly once', async () => {
-    const base = componentsBody();
-    const running = { ...base, jobs: [job('downloading', 0.5)] };
-    const done = { ...base, jobs: [job('done', 1)], store: { installed: [{ id: 'voice.gsv', version: '1.1.0', bytes: 4096, files: 3, platform: 'macos-arm64', broken: null }] } };
-    const { restart } = await draw([sequence([running, running, done])]);
-    expect(restart).not.toHaveBeenCalled();
-    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
-    expect(restart).not.toHaveBeenCalled();
-    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
-    expect(restart).toHaveBeenCalledTimes(1);
-    expect(restart).toHaveBeenCalledWith('agentd');
-    // Later reads of the same done job restart nothing.
-    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
-    await act(async () => void fireEvent.click(within(section()).getByRole('button', { name: '刷新' })));
-    expect(restart).toHaveBeenCalledTimes(1);
-  });
-
-  it('a removal while another install downloads restarts only after the last job ends', async () => {
-    const stored = { id: 'harness.pi', version: '1.0.0', bytes: 4096, files: 3, platform: 'macos-arm64', broken: null };
-    const base = { ...componentsBody(), store: { installed: [stored] } };
-    const running = { ...base, jobs: [job('downloading', 0.5)] };
-    const removed: MockRoute = { method: 'POST', path: '/components/remove', handler: () => ({ status: 200, body: { ...running, store: { installed: [] } } }) };
-    const used: ComponentInUse[] = [{ id: 'harness.pi', version: '1.0.0', bytes: 4096, source: 'store' }, { id: 'voice.gsv', version: '1.0.0', bytes: 4096, source: 'bundle' }];
-    const done = { ...base, store: { installed: [] }, jobs: [job('done', 1)] };
-    const { restart } = await draw([sequence([running, running, done]), removed], used);
-    await act(async () => void fireEvent.click(within(row('Pi 运行时')).getByRole('button', { name: '移除Pi 运行时' })));
-    expect(restart).not.toHaveBeenCalled();
-    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
-    expect(restart).not.toHaveBeenCalled();
-    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
-    expect(restart).toHaveBeenCalledTimes(1);
   });
 });

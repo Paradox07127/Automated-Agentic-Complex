@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
+import { getBridge, type AgentdConnection } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import type { MemorySessionsResponse } from '../../bridge/agentd-routes.generated';
@@ -11,6 +12,7 @@ import { intlLocale } from '../../i18n';
 import { IconBtn, Btn, PageIssues, Region } from '../../ui';
 import { BackendDown } from '../../features/fix';
 import { GameSeg, Ground, StatusLamp } from '../../ui/game';
+import { useNow } from '../../shell/clock';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { EdgeDeco } from '../../shell/EdgeDeco';
@@ -26,7 +28,6 @@ import { dayEvents } from './events';
 import { useKernelRead } from './kernel';
 import { readConvs } from './loadBrief';
 import { navigate as go } from '../../shell/nav';
-import { useNow } from '../../shell/pageHooks';
 import type { SideTab } from './Parts';
 import { isExpired } from './pending';
 import { RangeView } from './RangeView';
@@ -34,6 +35,7 @@ import { dayStart, hourAvg, MAX_BACK, md, rangeOf, shift, VIEWS, type View } fro
 import { useOverview } from './useOverview';
 import s from './Stats.module.css';
 import { useKeptError } from '../../data/keptError';
+import { useAgentdConnection } from '../../data/runtimeSnapshot';
 
 
 /** Links name the side tab by its old brief name: `char` opens her column, `tm` the apps. */
@@ -42,13 +44,14 @@ const SIDE_OF: Record<string, SideTab> = { char: 'her', tm: 'apps' };
 /** `path` and `search`: this route's address, as the gate keeps it. */
 export function OverviewPage({ path, search }: { path: string; search: string }) {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
-  const { state, still } = useDemo();
+  const { state } = useDemo();
   const dev = useDevMode();
   const plugins = usePlugins();
-  const { q, data: snap } = useOverview(state, { snapshot: true, role: false });
+  const { q, data: snap } = useOverview(state, true);
   const loading = !q.data && !q.isError;
-  const offline = !!q.data && snap.connection !== 'connected';
-  const lostOf = (connection: string | undefined) => t(connection === 'unauthorized' ? 'page.lostUnauthorized' : 'page.lostNoResponse');
+  const connection = useAgentdConnection() ?? 'connected';
+  const offline = !!q.data && connection !== 'connected';
+  const lostOf = (connection: AgentdConnection) => t(connection === 'unauthorized' ? 'page.lostUnauthorized' : 'page.lostNoResponse');
 
   const retention = useKernelRead((r) => r.history_retention).data;
   const back = retention === '7d' ? 6 : retention === '30d' ? 29 : MAX_BACK;
@@ -90,7 +93,7 @@ export function OverviewPage({ path, search }: { path: string; search: string })
   const talkLost = chat && (convQ.isError || convs.some((c) => c.turns === null));
   const waiting = isToday && (work || plugins.external_access) ? snap.pending.filter((p) => !p.resolved) : [];
   // Approval windows run out by the second; the list drops one as soon as it has.
-  const now = useNow(snap.now, still, waiting.some((p) => p.kind === 'approval' && p.seconds_left != null) ? 1000 : 60_000);
+  const now = useNow(waiting.some((p) => p.kind === 'approval' && p.seconds_left != null) ? 1000 : 60_000);
   const day0 = dayStart(date);
   const day1 = dayStart(shift(date, 1));
   const inDay = (at: number) => at >= day0 && at < day1;
@@ -138,8 +141,9 @@ export function OverviewPage({ path, search }: { path: string; search: string })
     setRereading(true);
     void (async () => {
       const result = await q.refetch();
-      if (!result.isSuccess || result.data.connection !== 'connected') {
-        toast(t('page.stillOffline', { lost: lostOf(result.data?.connection) }), { severity: 'danger' });
+      const { agentd_connection } = await getBridge().app.runtime();
+      if (!result.isSuccess || agentd_connection !== 'connected') {
+        toast(t('page.stillOffline', { lost: lostOf(agentd_connection) }), { severity: 'danger' });
         return;
       }
       const parts: Promise<boolean>[] = [(view === 'd' ? dayQ.refetch() : rangeQ.refetch()).then((r) => r.isSuccess)];
@@ -170,22 +174,19 @@ export function OverviewPage({ path, search }: { path: string; search: string })
         }
       />
       <PageIssues offline={offline} at={snap.now}>
-        {offline ? (
-          <BackendDown
-            mode="block"
-            refused={snap.connection === 'unauthorized'}
-            reason={t('page.offlineReason', { lost: lostOf(snap.connection), time: formatClock(snap.now) })}
-            more={
-              <Btn variant="ghost" size="sm" icon="refresh" loading={rereading} onClick={reread}>
-                {t('page.reread')}
-              </Btn>
-            }
-          >
-            {content}
-          </BackendDown>
-        ) : (
-          content
-        )}
+        <BackendDown
+          down={offline}
+          mode="block"
+          refused={connection === 'unauthorized'}
+          reason={t('page.offlineReason', { lost: lostOf(connection), time: formatClock(snap.now) })}
+          more={
+            <Btn variant="ghost" size="sm" icon="refresh" loading={rereading} onClick={reread}>
+              {t('page.reread')}
+            </Btn>
+          }
+        >
+          {content}
+        </BackendDown>
       </PageIssues>
       {ep && (
         <EpisodeSheet

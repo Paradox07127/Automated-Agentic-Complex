@@ -1,5 +1,5 @@
-"""Stage what a user import writes into a character's overlay, name what it adds, and publish a library generation. An import never
-rewrites the package file: Library.publish_overlay makes its stage the package's overlay."""
+"""Stage what a user import writes into a character's overlay and name what it adds. An import never rewrites the package file:
+Library.publish_overlay makes its stage the package's overlay."""
 import functools
 from pathlib import Path
 import re
@@ -7,7 +7,7 @@ import shutil
 import unicodedata
 import zlib
 
-from character_library import Library, Package, container, need, skip_file_manager_files
+from character_library import Package, container, skip_file_manager_files
 from resource_store import clone_or_copy
 
 # The longest slug: an imported clip's entries (actor/clips/imported_vmd_<slug>-<n>.oracle) stay well under the 120-character name limit.
@@ -74,19 +74,3 @@ class Entries:
         path = self.stage.joinpath(*file.split('/')); path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(raw)
         self.added.setdefault(key, []).append(file)
         return dict(file=file)
-
-
-def publish_generation(source, root, overlays):
-    """A NEW library at root with each package of the Library source, the overlay stage overlays[id] published as the overlay
-    of each id it names (another keeps its overlay in source), and source's default character; returns the new catalog snapshot."""
-    library = Library(root); library.root.mkdir()
-    # One snapshot for the packages and the default: source may change while the callers built their overlays.
-    snapshot = source.snapshot()
-    need(set(overlays) <= {e['id'] for e in snapshot['characters']}, 'replaced_character_not_in_library')
-    packages = sorted((source.load_entry(entry, snapshot) for entry in snapshot['characters']), key=lambda p: p.id != snapshot.get('default_character'))
-    # The first installed is the default the library keeps.
-    for package in packages: library.install(package.path)
-    for package in packages:
-        overlay = overlays.get(package.id, package.overlay if package.has_overlay() else None)
-        if overlay is not None: library.publish_overlay(package.id, overlay)
-    return library.snapshot()

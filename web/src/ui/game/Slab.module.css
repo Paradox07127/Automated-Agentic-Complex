@@ -7,49 +7,28 @@
   transform-style: preserve-3d;
 }
 
-/* keyboard_btn: the sprite's rim 223 grey, its gap black at 0.22, its face white at 0.7 under Btn's 0.906 grey; the
-   Shadow keeps the rim at white 0.39 over a dark film. */
+/* keyboard_btn: the sprite's rim 223 grey under Btn's 0.906 grey; the Shadow keeps the rim at white 0.39 over a dark film. */
 .slab[data-tone='light'] {
-  --face-top: var(--ef-g-btn-face);
-  --face-mid: var(--ef-g-btn-face);
-  --face-bot: color-mix(in srgb, var(--ef-g-btn-face) 90%, var(--ef-g-icon));
-  --face-rest: 0.7;
+  --face: var(--ef-g-btn);
   --plate: color-mix(in srgb, #000 34%, transparent);
   --plate-rim: color-mix(in srgb, #fff 39%, transparent);
   --rim: #dfdfdf;
-  --gap: color-mix(in srgb, #000 22%, transparent);
-  --frame: color-mix(in srgb, var(--ef-g-btn-hover) 55%, transparent);
-  --skin-face: var(--ef-g-btn);
   --skin-plate: var(--ef-g-btn-shadow);
 }
 
 .slab[data-tone='dark'] {
-  --face-top: color-mix(in srgb, var(--ef-g-watch-ink) 12%, var(--ef-g-watch-map));
-  --face-mid: color-mix(in srgb, var(--ef-g-watch-ink) 6%, var(--ef-g-watch-map));
-  --face-bot: var(--ef-g-watch-map);
-  --face-rest: 0.92;
+  /* The clock strip's tint, #444 at 0.7. */
+  --face: color-mix(in srgb, var(--ef-g-frost) 70%, transparent);
   --plate: color-mix(in srgb, #000 39%, transparent);
   --plate-rim: color-mix(in srgb, var(--ef-g-watch-ink) 18%, transparent);
   --rim: color-mix(in srgb, var(--ef-g-watch-ink) 30%, transparent);
-  --gap: transparent;
-  --frame: color-mix(in srgb, var(--ef-g-watch-ink) 18%, transparent);
-  /* The clock strip's tint, #444 at 0.7. */
-  --skin-face: color-mix(in srgb, var(--ef-g-frost) 70%, transparent);
 }
 
-/* The bar slot's sprite under the #FADA27 tint, its light copy white at 0.5 over it: a bright yellow with a white strip. */
 .slab[data-tone='yellow'] {
-  --face-top: color-mix(in srgb, #fff 18%, var(--ef-g-yellow));
-  --face-mid: var(--ef-g-yellow);
-  --face-bot: var(--ef-g-yellow);
-  --face-rest: 0.95;
+  --face: var(--ef-g-yellow);
   --plate: color-mix(in srgb, var(--ef-g-yellow) 30%, color-mix(in srgb, #000 30%, transparent));
   --plate-rim: color-mix(in srgb, var(--ef-g-yellow) 70%, transparent);
   --rim: color-mix(in srgb, #fff 60%, var(--ef-g-yellow));
-  --gap: color-mix(in srgb, #000 22%, transparent);
-  --band: color-mix(in srgb, #fff 82%, var(--ef-g-yellow));
-  --frame: color-mix(in srgb, var(--ef-g-btn-hover) 60%, transparent);
-  --skin-face: var(--ef-g-yellow);
 }
 
 .plate,
@@ -91,61 +70,32 @@
   filter: var(--lit, none);
 }
 
+/* The face of a slab without a sprite: dark glass, lighter at the top. */
 .faceTop {
-  stop-color: var(--face-top);
+  stop-color: color-mix(in srgb, var(--ef-g-watch-ink) 12%, var(--ef-g-watch-map));
 }
 
 .faceMid {
-  stop-color: var(--face-mid);
+  stop-color: color-mix(in srgb, var(--ef-g-watch-ink) 6%, var(--ef-g-watch-map));
 }
 
 .faceBot {
-  stop-color: var(--face-bot);
+  stop-color: var(--ef-g-watch-map);
 }
 
 .face {
-  fill-opacity: var(--face-rest);
+  fill-opacity: 0.92;
   pointer-events: visiblePainted;
 }
 
-.band {
-  fill: var(--band);
-}
-
-.wash {
-  opacity: 0.35;
-}
-
-.accentOn {
-  stop-color: var(--ef-g-yellow);
-}
-
-.accentOff {
-  stop-color: var(--ef-g-yellow);
-  stop-opacity: 0;
-}
-
-.gap {
-  stroke: var(--gap);
-}
-
-.frame {
-  fill: var(--frame);
+.slab[data-skin] .face {
+  fill: var(--face);
+  fill-opacity: 1;
 }
 
 .rim {
-  stroke: var(--rim);
-}
-
-.contour {
   fill: none;
-  stroke: var(--ef-g-icon);
-  stroke-width: 0.5;
-  opacity: 0.1;
-}
-
-.contour [data-major] {
-  stroke-width: 0.9;
+  stroke: var(--rim);
 }
 
 .content {
@@ -163,17 +113,14 @@
   --skin-plate: var(--plate);
   --plate-rim: color-mix(in srgb, #000 30%, transparent);
   --rim: #fff;
-  --gap: color-mix(in srgb, #000 16%, transparent);
-  --frame: color-mix(in srgb, var(--ef-g-btn-hover) 80%, transparent);
-  --face-rest: 0.85;
 }
 
 :global([data-theme='light']) .slab[data-tone='dark'] {
   --plate: color-mix(in srgb, #000 14%, transparent);
-  --skin-face: color-mix(in srgb, var(--ef-g-watch-ink) 14%, transparent);
+  --face: color-mix(in srgb, var(--ef-g-watch-ink) 14%, transparent);
 }
 
-/* A sprite is a white template: a mask over the face's own colour. The drawn face stays, unseen, as the hit shape. */
+/* A sprite is a white template: a mask over the face's colour. The face stays, unseen, as the hit shape. */
 .slab[data-skin='key1'] {
   --skin: url('/game-ui/kit/rightbutton_bg01.png');
   --skin-deco: url('/game-ui/kit/deco_btn01.png');
@@ -205,11 +152,11 @@
 }
 
 :global(html[data-kit]) .slab[data-skin] .top {
-  background: var(--skin-deco, none) center / 92% 90% no-repeat, var(--skin-face);
+  background: var(--skin-deco, none) center / 92% 90% no-repeat, var(--face);
   mask: var(--skin) center / 100% 100% no-repeat;
 }
 
-:global(html[data-kit]) .slab[data-skin] :is(.face, .band, .wash, .contour, .frame, .gap) {
+:global(html[data-kit]) .slab[data-skin] .face {
   opacity: 0;
 }
 
@@ -241,7 +188,7 @@
 
 /* The clock strip: its rounded ends kept, the middle stretched. */
 :global(html[data-kit]) .slab[data-skin='wallet'] .top {
-  background: var(--skin-face);
+  background: var(--face);
   mask: none;
   -webkit-mask-box-image: url('/game-ui/kit/bg_walletbar_1.png') 0 29 fill / 0 17px;
 }

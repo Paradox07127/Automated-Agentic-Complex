@@ -16,15 +16,11 @@
   font-weight: var(--ef-fw-medium);
 }
 
-.h::before {
+:global(html[data-kit]) .h::before {
   content: '';
   flex: none;
   width: 18px;
   height: 18px;
-  background: radial-gradient(circle, var(--ef-g-card-yellow) 0 2px, transparent 2.5px 4.5px, var(--ef-g-card-yellow) 5px 6.5px, transparent 7px);
-}
-
-:global(html[data-kit]) .h::before {
   background: var(--ef-g-card-yellow);
   mask: url('/game-ui/kit/icon_mission_blue.png') center / 30px 30px no-repeat;
 }

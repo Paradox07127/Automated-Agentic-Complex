@@ -5,6 +5,8 @@ export const CARD_TABLE = 'props.cardtable';
 
 /** The built-in GPT-SoVITS engine. */
 export const VOICE_ENGINE = 'voice.gsv';
+/** The mocap service's component: shown on its card under 应用内置, not in 组件. agentd runs it straight from the store. */
+export const MOCAP_SERVICE = 'service.mocap';
 
 /** `broken`: null, or why the store directory does not hold it (`missing`, `manifest`, `manifest:<field>`); the other fields are null then. */
 export interface WireInstalledComponent {

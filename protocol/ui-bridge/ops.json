@@ -9,7 +9,6 @@
     "app.runtime",
     "app.onRuntime",
     "agentd.request",
-    "agentd.connection",
     "feed.subscribe",
     "diag.subscribe",
     "supervisor.state",
@@ -76,6 +75,7 @@
     "character.importMotion",
     "character.addHerMotion",
     "character.importOutfit",
+    "character.outfitFolder",
     "character.removeOutfit",
     "character.listImportedMotions",
     "character.renameMotion",
@@ -179,7 +179,6 @@
       "app.runtime",
       "app.onRuntime",
       "agentd.request",
-      "agentd.connection",
       "feed.subscribe",
       "diag.subscribe",
       "supervisor.state",
@@ -246,6 +245,7 @@
       "character.importMotion",
       "character.addHerMotion",
       "character.importOutfit",
+      "character.outfitFolder",
       "character.removeOutfit",
       "character.listImportedMotions",
       "character.renameMotion",
@@ -447,49 +447,25 @@
   ],
   "capabilities": {
     "main": {
-      "hotkeys": true,
       "revealInFinder": true,
-      "systemSettings": true,
-      "runInTerminal": true,
       "nativeFilePicker": true,
       "filesOrFolderPicker": true,
       "avatar": true,
-      "helperPushToTalk": "host:helper",
-      "helperSoundOutputs": "host:helper",
-      "helperWindowText": "host:helper",
-      "helperTypedText": "host:helper",
-      "helperActionTimeline": "host:helper",
-      "helperSelectedText": "host:helper"
+      "voiceInput": "host:voice"
     },
     "stack": {
-      "hotkeys": true,
       "revealInFinder": true,
-      "systemSettings": false,
-      "runInTerminal": false,
       "nativeFilePicker": false,
       "filesOrFolderPicker": false,
       "avatar": "host:avatar",
-      "helperPushToTalk": "host:helper",
-      "helperSoundOutputs": "host:helper",
-      "helperWindowText": "host:helper",
-      "helperTypedText": "host:helper",
-      "helperActionTimeline": "host:helper",
-      "helperSelectedText": "host:helper"
+      "voiceInput": "host:voice"
     },
     "onboarding": {
-      "hotkeys": true,
       "revealInFinder": false,
-      "systemSettings": true,
-      "runInTerminal": true,
       "nativeFilePicker": false,
       "filesOrFolderPicker": false,
       "avatar": false,
-      "helperPushToTalk": "host:helper",
-      "helperSoundOutputs": "host:helper",
-      "helperWindowText": "host:helper",
-      "helperTypedText": "host:helper",
-      "helperActionTimeline": "host:helper",
-      "helperSelectedText": "host:helper"
+      "voiceInput": "host:voice"
     }
   }
 }

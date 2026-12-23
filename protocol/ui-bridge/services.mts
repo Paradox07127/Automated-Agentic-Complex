@@ -1,0 +1,39 @@
+// What a `services` record may hold, checked by the settings page before a save and by the shell at each save and launch.
+import type { ServiceId, ServiceRecord } from './shell.mts';
+
+/** The names of its texts, protocol/i18n appCommon `config.service`. */
+export type ServiceProblem = 'urlEmpty' | 'scheme' | 'parts' | 'https' | 'loopback' | 'command';
+
+export const isLoopback = (u: URL): boolean => ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname);
+
+/** Why agentd's parse_args would exit on `url`: not http or https, or with user information, a query or a fragment. */
+export function urlProblem(url: string): 'scheme' | 'parts' | null {
+  const u = URL.parse(url);
+  // URL.parse drops the blanks around an address, which agentd would keep.
+  if (!u || !['http:', 'https:'].includes(u.protocol) || url !== url.trim()) return 'scheme';
+  return u.username || u.password || u.search || u.hash ? 'parts' : null;
+}
+
+/** Whether `u` names this machine, a `.local` mDNS host, an RFC1918 LAN IPv4 address, or a Tailscale CGNAT IPv4 address. */
+function isLocalNetwork(u: URL): boolean {
+  const host = u.hostname.replace(/\.$/, '');
+  if (isLoopback(u) || host.endsWith('.local')) return true;
+  if (!/^\d+\.\d+\.\d+\.\d+$/.test(host)) return false;
+  const [a, b] = host.split('.').map(Number) as [number, number];
+  return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+}
+
+/** The field that keeps service `id`'s record from being saved or launched, and why; null when it holds. */
+export function serviceProblem(id: ServiceId, r: ServiceRecord): [field: 'url' | 'command', why: ServiceProblem] | null {
+  if (r.mode === 'off' || r.mode === 'app') return null;
+  if (r.url.trim() === '') return ['url', 'urlEmpty'];
+  const bad = urlProblem(r.url);
+  if (bad) return ['url', bad];
+  const u = new URL(r.url);
+  if (r.mode === 'url') {
+    // A model or voice key and the text travel in the clear over http.
+    return id !== 'motion' && id !== 'mocap' && u.protocol === 'http:' && !isLocalNetwork(u) ? ['url', 'https'] : null;
+  }
+  if (!isLoopback(u) || u.port === '') return ['url', 'loopback'];
+  return r.command[0] ? null : ['command', 'command'];
+}

@@ -22,22 +22,6 @@
   overflow: visible;
 }
 
-.arrow {
-  fill: var(--ef-accent);
-}
-
-.line {
-  fill: none;
-  stroke: var(--ef-g-tick);
-  stroke-width: 1.5;
-}
-
-.lineThin {
-  fill: none;
-  stroke: color-mix(in srgb, var(--ef-g-tick) 50%, transparent);
-  stroke-width: 1;
-}
-
 /* The arrow at the pointed slot fades in at the game's button hover. */
 .selIn {
   animation: gw-sel var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade) both;
@@ -49,26 +33,20 @@
   }
 }
 
-/* With the game's sprites the arrow is 16 x 14, its centre 122 px out towards the pointed slot. */
-.arrowKit {
+/* The arrow, 16 x 14, its centre 122 px out towards the pointed slot. */
+.arrow {
   position: absolute;
   top: 50%;
   left: 50%;
-  display: none;
   width: 16px;
   height: 14px;
   margin: calc(-1 * var(--ef-sp-7)) 0 0 calc(-1 * var(--ef-sp-8));
   background: var(--ef-accent);
-  mask: url('/game-ui/kit/icon_quickmenu_arrow.png') center / contain no-repeat;
   transform: rotate(var(--a)) translateY(-122px);
 }
 
-:global(html[data-kit]) .arrowKit {
-  display: block;
-}
-
 :global(html[data-kit]) .arrow {
-  display: none;
+  mask: url('/game-ui/kit/icon_quickmenu_arrow.png') center / contain no-repeat;
 }
 
 .cancel {
@@ -115,8 +93,7 @@
   }
 }
 
-/* With the game's sprites, its two quick-menu rings take the line ring's place: 216 and 184 across. They light with it
-   (mainCycle on .rings, so their own opacities stay). */
+/* The game's two quick-menu rings, 216 and 184 across. They light together (mainCycle on .rings, so their own opacities stay). */
 .rings {
   position: absolute;
   inset: 0;
@@ -125,7 +102,6 @@
 .ringOut,
 .ringIn {
   position: absolute;
-  display: none;
   border-radius: 50%;
   background: center / 100% 100% no-repeat;
   pointer-events: none;
@@ -136,7 +112,6 @@
   right: calc(50% - 108px);
   bottom: calc(50% - 108px);
   left: calc(50% - 108px);
-  background-image: url('/game-ui/kit/deco_quickmenu_cycle04.png');
   opacity: 0.95;
 }
 
@@ -145,16 +120,15 @@
   right: calc(50% - 92px);
   bottom: calc(50% - 92px);
   left: calc(50% - 92px);
-  background-image: url('/game-ui/kit/deco_quickmenu_cycle01.png');
   opacity: 0.6;
 }
 
-:global(html[data-kit]) :is(.ringOut, .ringIn) {
-  display: block;
+:global(html[data-kit]) .ringOut {
+  background-image: url('/game-ui/kit/deco_quickmenu_cycle04.png');
 }
 
-:global(html[data-kit]) :is(.line, .lineThin) {
-  display: none;
+:global(html[data-kit]) .ringIn {
+  background-image: url('/game-ui/kit/deco_quickmenu_cycle01.png');
 }
 
 /* A slot round its point on the slots' circle. */

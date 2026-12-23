@@ -7,9 +7,8 @@ import { getBridge, loadFakeBridge } from './bridge';
 import { trackKeyboardFocus } from './design/keyboardFocus';
 import { followReducedMotion } from './design/reduceMotion';
 import { LanguageRoot } from './shell/LanguageRoot';
-import { StackErrorBoundary } from './surfaces/stack/StackErrorBoundary';
+import { StackErrorBoundary } from './surfaces/desktop/StackErrorBoundary';
 import { applyInitialTheme } from './shell/useSystemTheme';
-import { loadKit } from './ui/kit/sprites';
 
 // Native loads each desktop panel with its own hash path: `#/bubble`, `#/chip`, `#/dock`, `#/cmd`, `#/console`,
 // `#/camera`, `#/resize`, `#/photo`, `#/annotate`, `#/title`, `#/grant`, `#/cards`. Each panel loads only its own Root's chunk.
@@ -20,7 +19,6 @@ await loadFakeBridge();
 if (path !== '/title') getBridge().app.onRuntime((s) => setCharacterGender(s.character.gender));
 applyInitialTheme();
 followReducedMotion();
-void loadKit();
 trackKeyboardFocus();
 
 type RootModule = Promise<{ default: ComponentType }>;

@@ -1,19 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
-import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { getBridge } from '../../bridge';
-import { put } from '../../bridge/agentd';
 import { CARD_TABLE } from '../../../../protocol/ui-bridge/components.mts';
-import type { ObservationPausedResponse } from '../../bridge/agentd-routes.generated';
-import { appNow } from '../../bridge/clock';
 import { shellPlatform } from '../../bridge/platformText';
-import { paused } from '../../domain/bodies';
-import { isoToMsOrNull } from '../../domain/units';
-import { errText } from '../../features/error/errText';
 import { useCopy } from '../../features/trace/CodeBlock';
 import { navigate } from '../../shell/nav';
-import { toast } from '../../shell/toast';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { kernelOff, offReason, openable, PLUGIN_OPEN, pluginSaveChanges, switchRoute, unmet } from '../../shell/switches';
 import { openHelp } from '../../features/help';
@@ -57,35 +49,6 @@ function Chips({ ids, on, onPick }: { ids: readonly string[]; on: (id: string) =
       {i < ids.length - 1 && <em>{t('featureBoard.or')}</em>}
     </span>
   ));
-}
-
-/** 暂停观察 1 小时 beside 关闭, 继续观察 while a pause lasts: the `PUT /observation/paused` her wheel's 暂停观察 sends. */
-function ObservePause() {
-  const { t } = useTranslation('settings');
-  // The shell's end covers quiet's too.
-  const [until, setUntil] = useState<number | null>(null);
-  useEffect(() => getBridge().desktop.onState((s) => setUntil(s.pausedUntil ?? null)), []);
-  const on = until !== null && until > appNow();
-  // At the end the button turns back without waiting for the shell's next state.
-  useEffect(() => {
-    if (until === null || until <= appNow()) return;
-    const timer = setTimeout(() => setUntil(null), until - appNow());
-    return () => clearTimeout(timer);
-  }, [until]);
-  const send = (minutes: number) =>
-    put<ObservationPausedResponse>('/observation/paused', paused(minutes)).then(
-      (r) => {
-        const end = isoToMsOrNull(r.paused_until);
-        setUntil(end);
-        if (minutes === 0 && end !== null && end > appNow()) toast(t('featureBoard.observeHeld', { time: formatClock(end) }), { severity: 'warning' });
-      },
-      (e: unknown) => toast(t(minutes ? 'featureBoard.observePauseFailed' : 'featureBoard.observeResumeFailed', { reason: errText(e) }), { severity: 'danger' }),
-    );
-  return (
-    <Btn variant="secondary" size="lg" tail={false} onClick={() => send(on ? 0 : 60)}>
-      {on ? t('featureBoard.observeResume', { time: formatClock(until) }) : t('featureBoard.observePause')}
-    </Btn>
-  );
 }
 
 /** The `agentic-complex` program 外部智能体接入 puts in the support dir's `bin`, found from the log folder beside it; null until read. */
@@ -389,7 +352,6 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
         />
       </div>
       <div className={styles.act}>
-        {id === 'screen_awareness' && isOn && <ObservePause />}
         {/* A tour frames the switch alone. */}
         <span data-guide={`set-${pluginKey(id)}`} data-on={isOn}>
           {key}

@@ -34,7 +34,7 @@ export type PreviewPlacement = {
 };
 
 /** The character page's live preview, drawn by the shell over the page; main surface only. */
-export interface PreviewOps {
+interface PreviewOps {
   /** Places or moves it and plays `action`; true once the character is drawn there, false where the shell has no live preview. */
   show(at: PreviewPlacement): Promise<boolean>;
   hide(): Promise<void>;

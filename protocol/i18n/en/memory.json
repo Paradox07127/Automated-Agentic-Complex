@@ -58,7 +58,7 @@
     "unquieted": "Can be mentioned again: {{text}}",
     "reinforced": "This memory already exists; it’s been strengthened",
     "added": "Added 1 memory │ Source: Stated by User",
-    "paused": "Paused recording new memories; existing memories are still used. Screen observing goes on; to pause it, right-click her and pick Do Not Disturb › Pause Observing",
+    "paused": "Paused recording new memories; existing memories are still used. Screen observing goes on; to stop it, turn off Screen Awareness in Features",
     "resumed": "Memory recording resumed",
     "exportedOne": "Exported {{who}}’s memories",
     "exportedAll": "Exported all memories",

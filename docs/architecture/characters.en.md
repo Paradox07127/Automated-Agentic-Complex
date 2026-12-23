@@ -6,7 +6,7 @@
 
 ## Build tools
 
-`characters/build.py` is the single entry point for the character package build tools: `python3 -I characters/build.py <tool> [args...]` runs `characters/agentic_complex_build/<tool>.py`. For external motion import (`import_motion`, `import_vmd`), see [Importing external motion](../guides/motion-import.en.md).
+`characters/build.py` is the single entry point for the character package build tools: `python3 -I characters/build.py <tool> [args...]` runs `characters/agentic_complex_build/<tool>.py`. The app imports external motion; see [Importing external motion](../guides/motion-import.en.md).
 
 ## Character library
 

@@ -1,4 +1,5 @@
 """Runtime settings over HTTP, revoking a folder, and background runs on their own kernel route."""
+import datetime
 import json
 from pathlib import Path
 import tempfile
@@ -145,15 +146,37 @@ class RuntimeRouteTests(unittest.TestCase):
                 self.assertEqual({key: after[key] for key in expected}, expected)
                 self.assertEqual(RuntimeSettings(self.root).snapshot(), {**expected, 'routes': {}})
 
+    def test_a_switch_that_names_only_the_engine_is_accepted_from_every_other_one(self):
+        engines = {'pi': {'auth_source': 'local_no_auth'}, 'codex': {'auth_source': 'product_login', 'provider': 'openai'},
+                   'claude': {'auth_source': 'product_login', 'provider': 'anthropic'},
+                   'acp': {'acp_agent': 'deepseek-harness', 'auth_source': 'api_key', 'acp_launcher': 'npx'}}
+        picked = {name: {'backend': name, **({'acp_agent': 'deepseek-harness'} if name == 'acp' else {})} for name in engines}
+        for was, own in engines.items():
+            for name, switch in picked.items():
+                if name == was: continue
+                with self.subTest(was=was, now=name):
+                    self.put({**picked[was], **own, 'model': was + '-model', 'effort': 'high'})
+                    now = self.put({**switch, 'model': ''})
+                    self.assertEqual([now[key] for key in ('backend', 'auth_source', 'provider', 'effort')], [name, 'existing_login', '', None])
+                    self.assertEqual(self.put({'backend': was})['acp_launcher'], now['acp_launcher'], 'the agent keeps how it is launched')
+        self.put({**picked['acp'], **engines['acp'], 'model': 'its-own'})
+        self.assertEqual([self.put({'acp_agent': 'goose'})[key] for key in ('auth_source', 'model', 'acp_launcher')], ['existing_login', '', 'local'])
+
     def test_a_reset_puts_plain_settings_back_and_leaves_the_engine_and_the_spending_cap(self):
         self.put({'model': 'chosen-model', 'max_budget_usd': 2.5, 'reply_language': 'ja', 'history_retention': '7d',
                   'pi_tool_approval': False})
         self.server.memory.set_setting('observation_brief_settings', json.dumps({'weekly': False, 'minute': 60, 'daily': False}))
+        now = datetime.datetime.fromtimestamp(self.server.clock())
+        minute = now.hour * 60 + now.minute
+        self.server.set_quiet_hours(True, [[(minute - 60) % 1440, (minute + 60) % 1440]])
+        self.server.quiet_tick()
+        self.assertTrue(self.server.observation_paused())
         reset = lambda method: test_route_registry.ProactiveRoutesTest.request(self, method, '/settings/reset', None if method == 'GET' else {})  # noqa: E731
-        changed = {'rows': ['replyLang', 'piApproval', 'archive', 'brief_weekly', 'briefHour']}
+        changed = {'rows': ['quiet_hours', 'replyLang', 'piApproval', 'archive', 'brief_weekly', 'briefHour']}
         self.assertEqual(reset('GET'), (200, changed))
         before = self.controller.settings.snapshot()
         self.assertEqual(reset('POST'), (200, {'rows': []}))
+        self.assertFalse(self.server.observation_paused())  # the quiet hours that turned it on are off
         self.assertEqual(self.controller.settings.snapshot(),
                          {**before, 'reply_language': 'auto', 'history_retention': 'keep', 'pi_tool_approval': True})
         self.controller.settings.save({**before, 'reply_language': 'en'})

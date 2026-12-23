@@ -1,19 +1,15 @@
 import { useTranslation } from 'react-i18next';
-import { pageTitle, type NavTarget, type PageId } from '../../../../shell/nav';
+import { PAGES } from '../../../../../../protocol/ui-bridge/pages.mts';
+import { pageTitle, type NavTarget } from '../../../../shell/nav';
 import { usePlugins } from '../../../../shell/plugins';
 import { resolveWorkRoute } from '../../../../shell/resolveWorkRoute';
 import { pluginBlock, routeBlock } from '../../../../shell/switches';
-import type { PageRoute } from '../../../../shell/types';
 import { WatchKey } from '../../../../ui/game';
 import styles from './ConsoleSlot.module.css';
 
-/** The main window's pages the popover opens, most used first. Copied from their route.ts, which the desktop panels must
- *  not import: the page registry reaches every page's agentd calls (npm run check:routes). */
-const PAGES: readonly (Pick<PageRoute, 'hotkey' | 'plugin' | 'pluginsAny'> & { id: Extract<PageId, 'chat' | 'tasks' | 'memory'>; icon: NonNullable<PageRoute['icon']> })[] = [
-  { id: 'chat', icon: 'send', hotkey: '⌘2', pluginsAny: ['light_ai', 'harness_bridge'] },
-  { id: 'tasks', icon: 'clock', hotkey: '⌘5', pluginsAny: ['personal_agent', 'coding_sessions'] },
-  { id: 'memory', icon: 'data', hotkey: '⌘3', pluginsAny: ['light_ai', 'daily_brief', 'screen_awareness'] },
-];
+/** The main window's pages the popover opens, most used first. The desktop panels must not import a page's route.ts: the page
+ *  registry reaches every page's agentd calls (npm run check:routes). */
+const KEYS = ['chat', 'tasks', 'memory'] as const;
 
 /** A key's size: the three share the card's width as 打开主窗口 and her card do. */
 const KEY = { width: 98, height: 70 };
@@ -25,16 +21,16 @@ const SHIFT = [6, 6] as const;
 export function Keys({ go }: { go: (target: NavTarget) => void }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const plugins = usePlugins();
-  const page = (r: (typeof PAGES)[number]) => {
+  const page = (id: (typeof KEYS)[number]) => {
+    const r = PAGES[id];
     const closed = routeBlock(r, plugins);
-    const id = r.id;
     const today = id === 'tasks' && !pluginBlock('daily_brief', plugins);
     const onClick = !closed ? () => go({ page: id }) : today ? () => go(resolveWorkRoute(plugins, { kind: 'jobs' })) : () => go(closed.to);
-    return <WatchKey key={id} box={KEY} shift={SHIFT} contour icon={r.icon} title={pageTitle(id)} hotkey={r.hotkey} dormant={today ? undefined : closed?.reason} onClick={onClick} />;
+    return <WatchKey key={id} box={KEY} shift={SHIFT} icon={r.icon} title={pageTitle(id)} hotkey={r.hotkey} dormant={today ? undefined : closed?.reason} onClick={onClick} />;
   };
   return (
     <div className={styles.keys} role="group" aria-label={t('console.keys')}>
-      {PAGES.map(page)}
+      {KEYS.map(page)}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -17,7 +17,7 @@ test('writeAtomic writes through no file already at its temporary name', (t) => 
   const dir = mkdtempSync(join(tmpdir(), 'write-atomic-')), other = join(dir, 'other.json'), target = join(dir, 'config.json');
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(other, 'kept');
-  symlinkSync(other, `${target}.${process.pid}.tmp`);
+  linkSync(other, `${target}.${process.pid}.tmp`);
   writeAtomic(target, 'new', 0o600);
   assert.deepEqual([readFileSync(other, 'utf8'), readFileSync(target, 'utf8')], ['kept', 'new']);
 });

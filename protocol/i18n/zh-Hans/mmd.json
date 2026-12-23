@@ -2,7 +2,6 @@
   "page": {
     "tabLibrary": "舞蹈库",
     "tabMocap": "视频动捕",
-    "noRenderer": "这次启动没有加载角色画面，无法在桌面播放动作；请重新安装或更新应用",
     "noOperators": "当前无可用角色",
     "loadingOperator": "正在加载角色",
     "processDown": "角色画面未运行",

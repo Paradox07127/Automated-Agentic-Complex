@@ -7,7 +7,7 @@ The app has 15 features, each with its own switch on the Features page, except E
 | Feature | What it does | What it needs | Default |
 | --- | --- | --- | --- |
 | [AI Chat](manual/talk/ai-chat.md) | Chat with her; she remembers your preferences and plans, and sometimes speaks up first | A model account | On |
-| [Voice](manual/talk/voice.md) | She speaks her replies with matching lip movement, and you can hold a shortcut to talk to her | A voice model to download (the default one is about 3.6 GB) that runs on your computer; microphone permission to talk to her | On (turned off at first launch on slower computers) |
+| [Voice](manual/talk/voice.md) | She speaks her replies with matching lip movement, and you can hold a shortcut to talk to her | A voice model to download (the default one is about 3.6 GB) that runs on your computer; microphone permission to talk to her | On (on slower computers the first launch turns her sound off) |
 | [Dance](manual/character/mmd.md) | Import an MMD dance and she performs it on your desktop with music | A character pack with a 3D model, and the dance files | On |
 | [Cards with the Character](manual/her/card-game.md) | Sets up a card table on your desktop for a game of twenty-one with her | No account | Off |
 | [Read My Screen](manual/sense/screen-reading.md) | When you press a shortcut, she looks at your screen or the selected text, and can draw boxes on the screen to show you where things are | A model account; Accessibility permission, plus Screen Recording to see screenshots | Off |
@@ -38,7 +38,7 @@ These need no switch. The linked pages are in Chinese.
 | Change her personality, what she calls you, and how she speaks | [Her profile and voice](manual/character/profile.md) |
 | Set picture quality and the camera, take a photo of her | [Picture quality](manual/look/picture.md), [camera and photos](manual/look/camera.md) |
 | Set reminders, focus together, see what she remembers | [Reminders](manual/talk/reminders.md), [focus](manual/talk/focus.md), [memory](manual/talk/memory.md) |
-| Import plug-ins for one-press questions | [Your own plug-ins](manual/tasks/plugins.md) |
+| Make or import plug-ins for one-press questions | [Your own plug-ins](manual/tasks/plugins.md) |
 | Turn on Do Not Disturb, choose how you are notified | [Notifications](manual/basics/notifications.md) |
 | Look after your privacy and local data | [Exclusions and masking](manual/privacy/filters.md), [local data](manual/privacy/local-data.md) |
 

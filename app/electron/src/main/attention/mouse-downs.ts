@@ -1,6 +1,5 @@
 // The user's mouse presses anywhere: the helper's `input.watch` sends an `input.activity` of kind `mouse_down` for each press, which carries no position, so the pointer is read
-// when it arrives. It reads presses of every button. A `mouse_up` for each release makes `buttonsDown`
-// (HostLink.buttonsDown); a helper that has sent none (Windows for now) leaves it false.
+// when it arrives. It reads presses of every button, and a `mouse_up` for each release.
 import type { HelperPort } from '../../common/push-to-talk.ts';
 
 interface MouseDownPorts {
@@ -24,21 +23,19 @@ export class MouseDowns {
   private generation = 0;
   private failed: string | null = null;
   private held = false;
-  /** This helper process has sent a `mouse_up`. */
-  private releases = false;
 
   constructor(ports: MouseDownPorts) {
     this.ports = ports;
   }
 
   /** A mouse button is down now, as far as the helper's presses and releases tell. */
-  get buttonsDown(): boolean { return this.releases && this.held; }
+  get buttonsDown(): boolean { return this.held; }
 
   helper(running: boolean): void {
     this.running = running;
     if (!running) {
       this.generation += 1;
-      this.requestPending = this.held = this.releases = false;
+      this.requestPending = this.held = false;
       return;
     }
     this.sync();
@@ -72,10 +69,7 @@ export class MouseDowns {
   /** A helper event; only `input.activity`'s `mouse_down` and `mouse_up` are read. */
   event(name: string, data: Record<string, unknown>): void {
     if (!this.wanted || name !== 'input.activity') return;
-    if (data.kind === 'mouse_up') {
-      this.held = false;
-      this.releases = true;
-    }
+    if (data.kind === 'mouse_up') this.held = false;
     if (data.kind !== 'mouse_down') return;
     this.held = true;
     const at = this.ports.cursor(), ts = this.ports.now();

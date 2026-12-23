@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import type { MockRoute } from '../../src/mock';
@@ -106,6 +106,19 @@ describe('停止 beside the input', () => {
     confirm();
     await waitFor(() => expect(b.of('POST', path)).toHaveLength(1));
     expect(b.of('POST', CANCEL)).toEqual([]);
+  });
+
+  it('asks only for the task whose run goes, and for none while nothing runs', async () => {
+    const running = chatBridge([idle]);
+    await mountChat();
+    await screen.findByRole('button', { name: '停止' });
+    const reads = (b: typeof running) => b.calls.filter((c) => c.path.startsWith('/agent/tasks')).map((c) => c.path);
+    expect(reads(running)).toEqual(['/agent/tasks?run_id=run-8d03']);
+    cleanup();
+    const quiet = chatBridge([idle, { method: 'GET', path: '/agent/runs', handler: () => ({ status: 200, body: { runs: [] } }) }]);
+    await mountChat();
+    await waitFor(() => expect(quiet.calls.some((c) => c.path === '/agent/runs')).toBe(true));
+    expect(reads(quiet)).toEqual([]);
   });
 
   it('stops the topic its dialog was opened in, though another one is shown by then', async () => {

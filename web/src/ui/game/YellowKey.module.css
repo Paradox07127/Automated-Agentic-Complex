@@ -54,18 +54,15 @@
   background: linear-gradient(165deg, var(--yk-top), var(--yk-mid) 50%, var(--yk-low));
 }
 
-/* Contour lines inside the hairline (the art is drawn by us, shown only where the app has it). */
-.tall::after {
+/* Contour lines inside the hairline. */
+:global(html[data-kit]) .tall::after {
   content: '';
   position: absolute;
   inset: 3.5px;
   border-radius: inherit;
+  background: color-mix(in srgb, var(--yk-ink) 18%, transparent);
+  mask: url('/game-ui/kit/deco_btn_contour_lines.png') right 4px center / auto 100% no-repeat;
   pointer-events: none;
-}
-
-:global(html[data-art]) .tall::after {
-  background-color: color-mix(in srgb, var(--yk-ink) 18%, transparent);
-  mask: url('/art/common/btn-contour-short.png') right 4px center / auto 100% no-repeat;
 }
 
 .top {

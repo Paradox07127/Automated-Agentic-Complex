@@ -4,13 +4,12 @@ import { getBridge } from '../../bridge';
 import { useBlacklist } from '../../data/blacklist';
 import { pushDiagState, useDiagState } from '../../data/diag';
 import { useRuntimePublic } from '../../data/runtime';
-import { CHAR_SETTINGS_KEY } from '../../features/character/usePreview';
 import { readModels, readScopes } from './api';
 import { diagView } from './diag';
-import { loadNative, SCHEMA_QUERY } from './native';
 import type { WireDiagSlice } from './wire';
 import type { WireDiagState } from '../../domain/wire';
-import { useAgentdConnection } from '../../data/agentdConnection';
+import { useAgentdConnection } from '../../data/runtimeSnapshot';
+import { SCHEMA_QUERY, useNative } from '../../data/settings';
 import { usePlugins } from '../../shell/plugins';
 
 const once = { refetchOnWindowFocus: false } as const;
@@ -25,8 +24,8 @@ export function useSettingsData() {
   const qc = useQueryClient();
   const plugins = usePlugins();
 
-  const native = useQuery({ queryKey: CHAR_SETTINGS_KEY, queryFn: () => loadNative(qc), ...once });
-  const schema = useQuery({ ...SCHEMA_QUERY, ...once });
+  const native = useNative();
+  const schema = useQuery(SCHEMA_QUERY);
   const connection = useAgentdConnection();
   const runtime = useRuntimePublic();
   const models = useQuery({ queryKey: ['settings', 'models'], queryFn: readModels, enabled: plugins.light_ai, ...once,
@@ -45,8 +44,6 @@ export function useSettingsData() {
       ),
     [bridge, qc],
   );
-
-  useEffect(() => bridge.settings.onChange(() => void qc.invalidateQueries({ queryKey: CHAR_SETTINGS_KEY })), [bridge, qc]);
 
   const view = useMemo(() => diagView(diag.data ?? null, diag.error), [diag.data, diag.error]);
   return { native, schema, connection, runtime, models, diag, view, blacklist, scopes };

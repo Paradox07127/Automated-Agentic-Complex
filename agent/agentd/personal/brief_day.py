@@ -157,9 +157,9 @@ def _failed_turns(rows, since, stop, runs, errors):
 def _traces(rows, switches, spatial, since, start, stop, now):
     masked = Counter()
     seated, seat_spans, window_seats = {}, [], set()
-    quiet, held = [], {}
+    quiet, held = [], None  # held: [start, end] of the do not disturb still on
     give_way = redactions = voice = 0
-    kinds = ['behavior.receipt', 'behavior.dispatched', 'pause.changed', 'meeting.changed']
+    kinds = ['behavior.receipt', 'behavior.dispatched', 'quiet.changed']
     if switches['voice']:
         kinds.append('speech.finished')
     if switches['scr'] or switches['shot']:
@@ -184,17 +184,13 @@ def _traces(rows, switches, spatial, since, start, stop, now):
                 a, b = max(start, seated.pop(ident)), min(stop, at)
                 if b > a:
                     seat_spans.append((a, b))
-        if kind in ('pause.changed', 'meeting.changed'):
-            key = 'pause' if kind == 'pause.changed' else 'meeting'
-            if key in held:
-                a, b = held.pop(key)
-                quiet.append((key, a, min(at, b)))
-            if kind == 'pause.changed':
-                until = attrs['until'] and datetime.fromisoformat(attrs['until']).timestamp()
-            else:
-                until = math.inf if attrs['on'] else None
-            if until is not None and until > at:
-                held[key] = (at, until)
+        if kind == 'quiet.changed':
+            if held and (not attrs['on'] or held[1] < at):
+                quiet.append((held[0], min(at, held[1])))
+                held = None
+            if attrs['on']:
+                until = datetime.fromisoformat(attrs['until']).timestamp() if attrs['until'] else math.inf
+                held = held[0] if held else at, until
             continue
         if not start <= at < stop:
             continue
@@ -205,14 +201,14 @@ def _traces(rows, switches, spatial, since, start, stop, now):
             masked.update(attrs.get('kinds') or {})
         elif kind == 'behavior.receipt' and attrs['phase'] == 'cancelled' and attrs['reason'] == 'give_way':
             give_way += 1
-    spans = [(key, max(a, start), min(b, now, stop)) for key, a, b in quiet + [(k, *span) for k, span in held.items()]]
+    spans = [(max(a, start), min(b, now, stop)) for a, b in (*quiet, *([held] if held else []))]
     if seated:
         for behavior in spatial.running():
             began = seated.get(behavior['behavior_id'])
             if began is not None:
                 seat_spans.append((max(began, start), min(now, stop)))
     return {'voice': voice, 'redactions': redactions, 'give_way': give_way,
-            'quiet': [{'kind': key, 'start': a, 'end': b} for key, a, b in sorted(spans, key=lambda s: s[1]) if b > a],
+            'quiet': [{'start': a, 'end': b} for a, b in spans if b > a],
             'masked': [{'key': key, 'count': count} for key, count in masked.most_common()],
             'seats': [{'start': a, 'end': b} for a, b in _union(seat_spans)]}
 

@@ -58,7 +58,7 @@ const OUTFIT_GEOMETRY: Record<string, (n: string) => string> = {
 };
 
 /** An outfit import failure in words. The detail holds `<reason>:<parts>` (the app puts the mod folder in front);
- * `internal` shows the detail itself, the only place it says the cause. */
+ * `internal` and `failed` show the detail itself, the only place that says the cause. */
 export const outfitImportReason = (reason: string, detail: string | undefined): string => {
   const at = detail?.indexOf(`${reason}:`) ?? -1;
   const [first = '', second = ''] = at < 0 ? [] : detail!.slice(at + reason.length + 1).split(':').map((p) => p.trim());
@@ -67,7 +67,7 @@ export const outfitImportReason = (reason: string, detail: string | undefined): 
   const name = geometry || reason === 'texture_mismatch' ? second : first;
   if (named && name) return named(name);
   if (reason === 'unsupported_mod' && first === 'nothing_to_import') return OUTFIT_IMPORT_REASON.nothing_to_import!;
-  const own = OUTFIT_IMPORT_REASON[reason] ?? (reason === 'internal' && detail ? detail : null);
+  const own = OUTFIT_IMPORT_REASON[reason] ?? ((reason === 'internal' || reason === 'failed') && detail ? detail : null);
   return own ?? (failureEntry(reason) ? hostReason(reason) : i18next.t('features:character.outfitImportUnknown'));
 };
 

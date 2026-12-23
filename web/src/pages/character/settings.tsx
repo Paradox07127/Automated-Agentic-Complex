@@ -1,13 +1,13 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { getBridge, type SettingValue } from '../../bridge';
+import { mergeSaved, useNative } from '../../data/settings';
 import { bridgeFailure, saveRefused } from '../../domain/errorText';
-import { CHAR_SETTINGS_KEY as KEY } from '../../features/character/usePreview';
 import i18next from '../../i18n';
 import type { ToastOptions } from '../../shell/toast';
 import { Select, Switch } from '../../ui';
 import { GameSeg } from '../../ui/game';
-import { loadNative, type Native, type SchemaRow } from '../settings/native';
+import type { SchemaRow } from '../settings/native';
 import { SettleSlider } from '../settings/SettleSlider';
 
 export const readFail = (e: unknown): string => {
@@ -15,14 +15,9 @@ export const readFail = (e: unknown): string => {
   return i18next.t(code === 'config_unreadable' ? 'character:settings.configUnreadable' : code === 'not_implemented' ? 'features:character.notSupported' : 'character:settings.noResponse');
 };
 
-/** `watch`: false on 设置, whose page reads the same entry again on a change. */
-export function useCharSettings(enabled = true, watch = true) {
+export function useCharSettings() {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: KEY, queryFn: () => loadNative(qc), enabled });
-  // A menu changed config.json (e.g. 自由活动 flips beh.stay): read it again.
-  useEffect(() => (watch ? getBridge().settings.onChange(() => void qc.invalidateQueries({ queryKey: KEY })) : undefined), [qc, watch]);
-  const merge = (changes: Record<string, SettingValue>) => qc.setQueryData<Native>(KEY, (n) => n && { ...n, saved: { ...n.saved, ...changes } });
-  return { q, merge };
+  return { q: useNative(), merge: (changes: Record<string, SettingValue>) => mergeSaved(qc, changes) };
 }
 
 export async function saveSettings(

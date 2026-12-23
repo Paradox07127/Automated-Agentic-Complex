@@ -1,4 +1,4 @@
-import { focusManager, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -8,7 +8,6 @@ import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { createQueryClient } from '../../src/data/queryClient';
 import { MotionEditDialog } from '../../src/features/character/MotionEditDialog';
 import type { MotionLibrary } from '../../src/features/character/useMotionLibrary';
-import { MOTIONS } from '../../src/mock/character';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { SwitchStatus } from '../../src/pages/character/NameBlock';
 import { useSwitch } from '../../src/pages/character/useSwitch';
@@ -46,16 +45,8 @@ async function mount(search = '') {
 }
 
 const click = (el: Element) => act(async () => void fireEvent.click(el));
-const rail = (name: string) => within(screen.getByRole('navigation', { name: '角色分区' })).getByRole('button', { name });
 const head = async (name: string) => within(await screen.findByRole('group', { name: '角色头像' })).getByRole('button', { name });
 const switchRow = (id: string) => document.querySelector<HTMLElement>(`[data-motion-switch="${id}"]`);
-/** Turns 点头附和 off on 动作 › 开关 and leaves it unsaved. */
-const turnNodOff = async () => {
-  await waitFor(() => expect(document.querySelector('[data-motion="nod"]')).not.toBeNull());
-  await click(screen.getByRole('tab', { name: /开关/ }));
-  await click(within(switchRow('nod')!).getByRole('switch'));
-  expect(within(switchRow('nod')!).queryByLabelText('未保存')).not.toBeNull();
-};
 /** Pushes the avatar process's state as the shell does. */
 const avatarPushes = () => {
   let push: (s: RuntimeSnapshot) => void = () => {};
@@ -70,7 +61,7 @@ it('works without a character: one import key, and the roster read again after a
   const list = vi.spyOn(bridge.character, 'list').mockResolvedValue([]);
   const run = vi.spyOn(bridge.character, 'import').mockImplementation((async (request: { step: string }) =>
     request.step === 'inspect'
-      ? { ok: true, task: 't', files: [], packages: [{ index: 0, source: '/p/a', file: 'a', id: 'a', name: '甲', incomingVersion: '1.0.0', installedVersion: null, relation: 'new', installedImports: { outfits: 0, motions: 0 } }] }
+      ? { ok: true, task: 't', files: [], packages: [{ index: 0, source: '/p/a', file: 'a', id: 'a', name: '甲', incomingVersion: '1.0.0', installedVersion: null, relation: 'new', installedImports: { outfits: 0, motions: 0 }, outfitsLeft: [], ownModel: false }] }
       : { ok: true, results: [{ index: 0, source: '/p/a', name: '甲', id: 'a', outcome: 'installed' }] }) as never);
   await mount();
   const region = await screen.findByRole('region', { name: '当前无可用角色' });
@@ -94,17 +85,6 @@ it('a slow first read of her state does not undo a newer one: hidden stays hidde
   await screen.findByRole('button', { name: /显示角色并预览/ });
   await act(async () => late());
   expect(screen.queryByRole('button', { name: /显示角色并预览/ })).not.toBeNull();
-});
-
-it('asks before 动作编排 drops unsaved motion switches', async () => {
-  const router = await mount('&pane=motion');
-  await turnNodOff();
-  const pane = () => new URLSearchParams(router.state.location.searchStr).get('pane');
-  await click(screen.getByRole('button', { name: '动作编排' }));
-  const ask = await screen.findByRole('dialog', { name: '放弃未保存的动作开关？' });
-  expect(pane()).toBe('motion');
-  await click(within(ask).getByRole('button', { name: '放弃并前往' }));
-  await waitFor(() => expect(pane()).toBe('chain'));
 });
 
 it('keeps a damaged package manageable without letting the user activate it', async () => {
@@ -194,6 +174,9 @@ it('follows the avatar process: stopped, a package it cannot load, running again
   await push({ state: 'backoff', backoff: 8 });
   expect((await screen.findByText('角色未运行')).closest('[role="status"]')?.textContent).toContain('将在 8 秒后重试');
   expect(screen.getByRole('button', { name: '重启角色画面' })).toBeTruthy();
+  await push({ state: 'failed', backoff: null, code: 'gpu_unavailable', detail: 'vkCreateDevice -3' });
+  expect(await screen.findByText(/这台电脑的显卡现在无法运行角色画面/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: '重启角色画面' })).toBeTruthy();
   // A restart would fail again.
   await push({ state: 'failed', backoff: null, code: 'pack_clip_missing', detail: 'missing clips/idle.bin' });
   const row = (await screen.findByText('这个角色包载不进去')).closest('[role="alert"]') as HTMLElement;
@@ -231,55 +214,11 @@ it('shows a character package import with its stage and percent, and holds the h
   expect(isDisabled(await head('佩丽卡'))).toBe(false);
 });
 
-it('keeps unsaved motion switches when a roster reread fails, and says so', async () => {
-  await mount('&demo=ok&pane=motion');
-  await waitFor(() => expect(screen.getByText(/已修改/).textContent).toContain('2'));
-  vi.spyOn(bridge.character, 'list').mockRejectedValue({ code: 'failed', detail: 'catalog' });
-  try {
-    await act(async () => {
-      focusManager.setFocused(false);
-      focusManager.setFocused(true);
-    });
-  } finally {
-    focusManager.setFocused(undefined);
-  }
-  expect(await screen.findByText(/读取角色列表失败/)).toBeTruthy();
-  expect(screen.getByText(/已修改/).textContent).toContain('2');
-});
-
-it('asks before 舞蹈 drops unsaved motion switches, and goes there once confirmed', async () => {
-  const router = await mount('&pane=motion');
-  await turnNodOff();
-  await click(rail('舞蹈'));
-  const ask = screen.getByRole('dialog', { name: '放弃未保存的动作开关？' });
-  expect(router.state.location.search).toMatchObject({ pane: 'motion' });
-  await click(within(ask).getByRole('button', { name: '放弃并前往' }));
-  await waitFor(() => expect(router.state.location.search).toMatchObject({ pane: 'mmd' }));
-});
-
-it('drops the unsaved motion switches of the character before', async () => {
-  let who = 'si';
-  bridge.app.onRuntime((s) => void (who = s.character.current ?? who));
-  const actions = bridge.avatar.actions.bind(bridge.avatar);
-  // 佩丽卡 has nod too, and one action 祀 lacks.
-  vi.spyOn(bridge.avatar, 'actions').mockImplementation(async () =>
-    who === 'voice_a' ? [MOTIONS.find((a) => a.id === 'nod')!, { id: 'b_only', label: '只有佩丽卡', enabled: true, section: 'talk', durationS: 1, playable: true }] : actions());
-  await mount('&pane=motion');
-  await turnNodOff();
-  await click(rail('总览'));
-  await click(await head('佩丽卡'));
-  await click(within(await screen.findByRole('dialog')).getByRole('button', { name: '切换' }));
-  await waitFor(async () => expect((await head('佩丽卡')).getAttribute('aria-current')).toBe('true'));
-  await click(rail('动作'));
-  await waitFor(() => expect(switchRow('b_only')).not.toBeNull());
-  expect(within(switchRow('nod')!).queryByLabelText('未保存')).toBeNull();
-});
-
 it('keeps a motion switch the host turned back on, and says why', async () => {
   const set = vi.spyOn(bridge.avatar, 'setActionSwitches').mockResolvedValue({ switches: { nod: true }, adjusted: [{ id: 'nod', reason: 'last_in_section' }] });
   await mount('&pane=motion');
-  await turnNodOff();
-  await click(screen.getByRole('button', { name: '保存' }));
+  await click(await screen.findByRole('tab', { name: /开关/ }));
+  await click(await screen.findByRole('switch', { name: '点头附和' }));
   expect(set).toHaveBeenCalledWith('si', { nod: false });
   expect(await screen.findByText(/分区内至少保留一项/)).toBeTruthy();
   expect(within(switchRow('nod')!).getByRole('switch').getAttribute('aria-checked')).toBe('true');

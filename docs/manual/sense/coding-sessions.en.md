@@ -79,7 +79,7 @@ In [Features › Agent Sessions](app:features/plugins.coding_sessions), turn the
 - The feature itself uses no model usage. But when you chat with her, or when she writes reports or organizes projects, session content is sent to the model you chose.
 - A session title may contain text you typed. It is recorded only when [Allow Reading Text Being Typed](app:features/typing) is on.
 - Exclude by window title in the [Exclude List](../privacy/filters.md), and sessions whose titles match are not recorded.
-- While observing is paused, she does not read sessions either.
+- While DND is on, she does not read sessions either.
 
 ## Common questions
 

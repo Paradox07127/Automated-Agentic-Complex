@@ -114,11 +114,11 @@ class BlacklistTest(MemoryServerCase):
 
 
 class RememberTest(MemoryServerCase):
-    def test_a_no_memory_line_leaves_no_row_and_no_words_in_the_trace(self):
+    def test_a_plug_in_action_leaves_no_row_and_no_words_in_the_trace(self):
         self.use_trace()
         said = "nomem-marker-7c1f今天好累"
         conn, response = self.open_feed()
-        status, body = self.request("POST", "/say", {"text": said, "no_memory": True})
+        status, body = self.server.say(said, remember=False)
         self.assertEqual(status, 202)
         self.lines_until_final(response)
         conn.close()

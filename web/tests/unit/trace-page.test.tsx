@@ -40,7 +40,7 @@ function mount(search: string, ...routes: MockRoute[]) {
 
 it('under 1200 px picking a turn opens its detail in a drawer, and Esc closes it with the row still picked', async () => {
   stubMatchMedia(new Set(['(max-width: 1199px)']));
-  mount('&tab=turns&demo=full');
+  mount('&tab=turns');
   const list = await screen.findByRole('listbox', { name: '近 24 小时的轮次' });
   const row = (await within(list).findAllByRole('option'))[1]!;
   expect(screen.queryByRole('dialog')).toBeNull();

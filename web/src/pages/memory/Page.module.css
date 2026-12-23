@@ -25,7 +25,7 @@
 /* The view tabs ride over the left column, at the window's 31 px margin (the board's .w-tabs). */
 .tabs {
   position: absolute;
-  /* The page runs on under the shell's top (Layout UNDER_TOP), which pads it by the top's height. */
+  /* The page runs on under the shell's top (pages.mts `underTop`), which pads it by the top's height. */
   top: var(--shell-top-h);
   left: calc(var(--ef-sp-26) + var(--ef-sp-5));
   z-index: 2;

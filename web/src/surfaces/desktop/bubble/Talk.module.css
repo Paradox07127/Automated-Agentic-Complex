@@ -337,15 +337,3 @@
   padding: clamp(12px, (var(--card-max) - 240px) * 0.2, 36px) 20px 20px;
   animation: hb-text 417ms cubic-bezier(0.333, 0, 0.667, 1) both;
 }
-
-:is(:global(.still), [data-reduce-motion]) {
-  .talk[data-talk='bubble'],
-  .foot,
-  .row {
-    animation: none;
-  }
-
-  .talk {
-    transition: none;
-  }
-}

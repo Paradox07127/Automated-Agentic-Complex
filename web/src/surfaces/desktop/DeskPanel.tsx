@@ -1,6 +1,7 @@
 import { useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
+import { parseNumber } from '../../ui/fieldParts';
 import type { Note } from './hooks/useNote';
 import styles from './DeskPanel.module.css';
 
@@ -40,20 +41,20 @@ interface ValueBoxProps {
 
 /** The row's reading as a box to type in; Enter or leaving it takes the value, kept in range; Esc puts the reading back. */
 export function ValueBox({ label, value, min, max, unit, digits = 0, onCommit, onNote }: ValueBoxProps) {
-  const { t } = useTranslation('surfaces');
+  const { t } = useTranslation(['surfaces', 'ui']);
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
     if (draft === null) return;
     setDraft(null);
-    const n = Number(draft);
-    if (draft.trim() === '' || !Number.isFinite(n)) {
+    const n = parseNumber(draft);
+    if (Number.isNaN(n)) {
       onNote({ kind: 'err', text: t('valueBox.notNumber', { label, min: min.toFixed(digits), max: max.toFixed(digits) }) });
       return;
     }
     const typed = Number(n.toFixed(digits));
     const next = clamp(typed, min, max);
     if (next !== value) onCommit(next);
-    if (next !== typed) onNote({ kind: 'ok', text: t(next > typed ? 'valueBox.atMin' : 'valueBox.atMax', { label, value: next.toFixed(digits), unit }) });
+    if (next !== typed) onNote({ kind: 'ok', text: t(next > typed ? 'ui:valueNote.atMin' : 'ui:valueNote.atMax', { label, value: next.toFixed(digits), unit }) });
   };
   // Enter and Esc stay in the box: the page's own Enter and Esc finish or leave the overlay. The shell takes Esc before the page.
   const key = (e: KeyboardEvent<HTMLInputElement>) => {

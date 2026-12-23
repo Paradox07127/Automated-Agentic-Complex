@@ -76,12 +76,12 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
   const share = today ? Math.min(1, nowHour / 22) : k;
   const quiet = (
     [
-      ['meeting', 10.5, 11],
-      ['pause', 14.5, 15.5],
-      ['meeting', 16.5, 17.33],
+      [10.5, 11],
+      [14.5, 15.5],
+      [16.5, 17.33],
     ] as const
   )
-    .map(([kind, a, b]) => ({ kind, start: day0 + a * 3600, end: Math.min(end, day0 + b * 3600) }))
+    .map(([a, b]) => ({ start: day0 + a * 3600, end: Math.min(end, day0 + b * 3600) }))
     .filter((q) => q.end > q.start);
   const maskTotal = items.mask.today;
   // She is out the hours the user is at the computer: most of the hour in one stance, a little in the next.

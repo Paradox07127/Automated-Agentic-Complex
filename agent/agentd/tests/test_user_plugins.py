@@ -79,6 +79,10 @@ class ManifestTest(Scratch):
 
 class StoreTest(Scratch):
 
+    def test_an_import_may_not_take_the_id_of_one_made_in_the_app(self):
+        with self.assertRaisesRegex(PluginError, "^invalid_manifest: id$"):
+            self.store().stage(package(self.tmp / "v1", changed(id="mine.0123abcd")))
+
     def test_reimport_names_what_the_new_version_adds_and_keeps_settings(self):
         store = self.store()
         store.confirm(store.stage(package(self.tmp / "v1"))["token"])
@@ -250,6 +254,39 @@ class RoutesTest(Scratch):
         self.assertEqual(self.said, [("把截图里的字翻成en，用一两句话告诉我。", {
             "source": "text", "remember": False, "look": True, "look_window": window, "quote": None,
             "surface": f"plugin:{ID}.translate", "plugin": f"{ID}.translate"})])
+
+    def test_a_plug_in_made_in_the_app_runs_with_what_it_reads_and_stays_after_a_restart(self):
+        window = {"window_id": 5, "pid": 7, "app": "TextEdit", "bundle_id": "com.apple.TextEdit", "title": "notes.txt"}
+        quote = {"text": "这个需求今天必须给我。", "app": "备忘录"}
+        for reads, sent in (("none", {}), ("selection", {"quote": quote}), ("screenshot", {"look_window": window})):
+            with self.subTest(reads=reads), running("light_ai", "screen_reading"):
+                status, made = request(self.server, "POST", "/plugins", {"name": "问一句", "prompt": "用{一}句话说", "reads": reads})
+                self.assertEqual((status, made["name"], made["prompt"], made["on"]), (200, "问一句", "用{一}句话说", True), made)
+                self.server.user_plugins = self.store()
+                self.assertEqual(self.server.user_plugins.entry(made["id"]), made)
+                path = f"/plugins/{made['id']}/actions/{made['actions'][0]['id']}"
+                if sent:
+                    self.assertEqual(request(self.server, "POST", path, {}), (400, {"error": "input_missing", "input": reads}))
+                self.said.clear()
+                self.assertEqual(request(self.server, "POST", path, sent)[0], 202)
+                (text, options), = self.said
+                self.assertEqual((text, options["remember"], options["look"], options["look_window"], options["quote"]),
+                                 ("用{一}句话说", False, reads == "screenshot", sent.get("look_window"), sent.get("quote")))
+
+    def test_editing_one_made_in_the_app_keeps_it_off_and_touches_no_imported_one(self):
+        self.install()
+        body = {"name": "改写", "prompt": "改得客气些", "reads": "selection"}
+        made = request(self.server, "POST", "/plugins", body)[1]
+        request(self.server, "PUT", f"/plugins/{made['id']}", {"on": False})
+        status, edited = request(self.server, "POST", "/plugins", {"plugin_id": made["id"], "name": "解释", "prompt": "解释一下", "reads": "none"})
+        self.assertEqual((status, edited["id"], edited["name"], edited["prompt"], edited["actions"][0]["inputs"], edited["on"]),
+                         (200, made["id"], "解释", "解释一下", [], False))
+        self.assertEqual(self.store().entry(made["id"]), edited)
+        for plugin_id in (ID, "mine.00000000"):
+            self.assertEqual(request(self.server, "POST", "/plugins", {**body, "plugin_id": plugin_id}), (404, {"error": "unknown_plugin"}))
+        self.assertEqual(self.server.user_plugins.entry(ID)["name"], EXAMPLE["name"])
+        self.assertEqual(request(self.server, "DELETE", f"/plugins/{made['id']}")[0], 200)
+        self.assertEqual([entry["id"] for entry in self.store().entries()], [ID])
 
 
 class ModeTest(unittest.TestCase):

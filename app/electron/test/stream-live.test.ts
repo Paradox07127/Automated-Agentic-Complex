@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import { type AttentionSample, parseBlacklist } from '../src/common/attention.ts';
-import type { FakeAnswer } from './fake-helper.ts';
+import { attentionSample, type FakeAnswer } from './fake-helper.ts';
 import { LiveStream, type LiveStreamPorts } from '../src/main/stream/live.ts';
 import type { DesktopFrame } from '../src/main/stream/frames.ts';
 import { settle } from './wait.ts';
@@ -17,16 +17,12 @@ const BOUNDS = { x: 200, y: 120, width: 900, height: 600 };
 
 /** TextEdit's window `windowId` of pid 702 in front, or none. */
 function sample(windowId: number | null, o: Partial<AttentionSample> = {}): AttentionSample {
-  return {
-    ts: 0, front: windowId === null ? null : { app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 702, windowId, title: 'notes.txt', urlHost: null },
-    frontIncognito: false, mouse: null, idleSeconds: 1, locked: false, asleep: false, focusRole: null, secureInput: false, fullscreen: false,
-    cameraActive: false, micActive: false, userSpeaking: null, focusWindow: null, input: null, frontAudioOut: null, frontVideo: null,
-    frontGpu: null, screenCaptured: false, screenMode: null, edge: null, frontBounds: null, ...o,
-  };
+  const { front, ...rest } = attentionSample(o);
+  return { ...rest, front: windowId === null ? null : { ...front!, windowId }, ...o };
 }
 
 const frame = (windowId: number, seq = 1) => ({ seq, window_id: windowId, width: 4, height: 3, bounds: BOUNDS, captured_at: 1.5,
-  change_ratio: 0.4, jpeg: `JPEG${seq}`, downscaled: false });
+  jpeg: `JPEG${seq}`, downscaled: false });
 
 function harness(o: { frames?: LiveStreamPorts['frames']; panel?: LiveStreamPorts['panel']; enabled?: boolean; state?: Record<string, unknown>;
   review?: Promise<Record<string, unknown>>; notice?: (code: string, request?: { token: string; label: string }) => void } = {}) {
@@ -44,7 +40,7 @@ function harness(o: { frames?: LiveStreamPorts['frames']; panel?: LiveStreamPort
     reload: null as (() => void) | null,
     now: 1_000_000,
     stateStatus: 200, taken: true,
-    panel: false, paused: false, text: false, display: "one",
+    panel: false, paused: false, text: false,
     rules: parseBlacklist({ mode: 'deny', incognito: true, bundle_ids: ['com.secret'] }),
     calls, frames, logs, invalidated, inputs: [] as unknown[],
     ops: () => calls.map(([op]) => op),
@@ -54,7 +50,6 @@ function harness(o: { frames?: LiveStreamPorts['frames']; panel?: LiveStreamPort
     measurePage: () => undefined, frames: o.frames, panel: o.panel ?? (() => {}), changed: () => {},
     panelFocused: () => h.panel, notice: o.notice ?? (() => {}), pixels: () => null,
     allowText: () => h.text,
-    windowScreen: () => h.display,
     helper: { request: async (op, params = {}) => {
       calls.push([op, params]);
       const answer = h.answers[op];
@@ -159,7 +154,7 @@ test('keys and clicks in this app\'s own windows neither nudge nor revoke the ac
   stream.agentd(false);
 });
 
-test('Escape pressed twice within 400 ms elsewhere stops her as the bar\'s stop does; once, too slow or our own does not', async () => {
+test('Escape pressed twice within a second elsewhere stops her as the bar\'s stop does; once, too slow or our own does not', async () => {
   const { h, stream } = await streaming({ state: { ...ON, watch_input: true } });
   const acting = (token: string) =>
     h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'acting', token }) });
@@ -169,19 +164,19 @@ test('Escape pressed twice within 400 ms elsewhere stops her as the bar\'s stop 
   assert.deepEqual(h.calls.filter(([op]) => op === 'input.watch').map(([, p]) => p), [{ enabled: true, escape: true }]);
   escape(10);
   assert.deepEqual(h.inputs.filter(i => (i as { phase: string }).phase !== 'armed'), []);
-  escape(10.5);
-  escape(10.2, true);
-  escape(10.95);
+  escape(11.1);
+  escape(11.5, true);
+  escape(12.2);
   assert.deepEqual(h.inputs.filter(i => (i as { phase: string }).phase !== 'armed'), []);
-  escape(11.3);
+  escape(13.1);
   assert.deepEqual(h.inputs.filter(i => (i as { phase: string }).phase !== 'armed'),
     [{ session_id: 'session', phase: 'interrupt', mode: 'act', token: 'one' }]);
-  escape(11.4);
+  escape(13.2);
   assert.equal(h.inputs.filter(i => (i as { phase: string }).phase === 'interrupt').length, 1);
   acting('two');
-  escape(12);
+  escape(14);
   acting('three');
-  escape(12.1);
+  escape(14.1);
   assert.equal(h.inputs.filter(i => (i as { phase: string }).phase === 'interrupt').length, 1);
   h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'interrupted' }) });
   await settle();
@@ -476,6 +471,16 @@ test('a browser frame goes only by a tab answer that names the streamed window a
     assert.equal(h.ops().includes('stream.stop'), !sent, `window_id ${named}`);
     stream.agentd(false);
   }
+});
+
+test('a window that drew the same picture again is not posted twice; the same picture at another place is', async () => {
+  const { h, stream } = await streaming();
+  for (const next of [frame(640), frame(640), { ...frame(640), bounds: { ...BOUNDS, x: 300 } }]) {
+    stream.event('stream.frame', next);
+    await settle();
+  }
+  assert.deepEqual(h.frames.map(f => f.window), [BOUNDS, { ...BOUNDS, x: 300 }]);
+  stream.agentd(false);
 });
 
 test('late frame acceptance cannot restore a timed-out or revoked view and a policy edit requires fresh consent', async () => {

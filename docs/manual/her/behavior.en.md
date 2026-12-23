@@ -30,7 +30,7 @@ When you are away for a long time, she falls asleep. See [When she sleeps](sleep
 
 | What you are doing | What she does |
 | --- | --- |
-| Typing | She does not walk and does not start a conversation. She goes back to normal when you stop |
+| Typing | She does not walk. She still says what she is thinking; anything else she wants to say waits until you stop |
 | Camera or microphone on, for example in a meeting | She walks to the edge of the screen and stays there, and does not start a conversation. If she is sitting, or you chose **Stay in Place**, she stays where she is |
 | Watching a video, playing a full-screen game | Same as above |
 | Working in the same app for about 10 minutes in a row | Same as above. She goes back to normal about a minute after you switch apps |

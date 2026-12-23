@@ -75,7 +75,7 @@ class LiveWireTest(unittest.TestCase):
 
     def frame(self, seq):
         self.assertTrue(self.live.frame(seq, base64.b64encode(b"image" + bytes([seq])).decode(), 640, 360, 17,
-            dict(x=0, y=20, width=1280, height=720), 1.0, .5)[1]["taken"])
+            dict(x=0, y=20, width=1280, height=720), 1.0)[1]["taken"])
 
     def images(self, request):
         images = [item for item in request["input"] if item["type"] == "message"]
@@ -172,7 +172,7 @@ class LiveWireTest(unittest.TestCase):
     @patch.dict(plugins.resolved, computer_use=True)
     def test_generation_timeout_after_native_dispatch_reports_uncertainty_without_replaying(self):
         self.begin()
-        self.live.frame(1, base64.b64encode(b"image\x01").decode(), 640, 360, 17, dict(x=0, y=20, width=1280, height=720), 1., .5, pid=44)
+        self.live.frame(1, base64.b64encode(b"image\x01").decode(), 640, 360, 17, dict(x=0, y=20, width=1280, height=720), 1., pid=44)
 
         def acquire(lease):
             lease.view = dict(target=lease.target, tree="1 button Review", elements=[
@@ -286,7 +286,7 @@ class LiveWireTest(unittest.TestCase):
                                               ("输入「小明」", True)), 1):
                 tried.clear()
                 self.live.frame(n, base64.b64encode(b"image").decode(), 640, 360, 17,
-                                dict(x=0, y=20, width=1280, height=720), 1.0, .5, pid=44)
+                                dict(x=0, y=20, width=1280, height=720), 1.0, pid=44)
                 self.assertEqual("明天请假。" in self.ask(goal, f"act{n}", "act"), told)
                 tried.set()
                 self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))

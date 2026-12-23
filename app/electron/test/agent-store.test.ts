@@ -52,7 +52,27 @@ test('a subscriber that throws stops neither the later subscribers, the reloads 
     try {
       store.start();
       assert.ok(await until(5, () => seen.length === 2), JSON.stringify(seen));
-      assert.deepEqual([seen, reloads, store.connection], [['gap', 'line'], 1, 'connected']);
+      assert.deepEqual([seen, reloads], [['gap', 'line'], 1]);
+    } finally {
+      store.stop();
+    }
+  });
+});
+
+test('the connection is told as it opens, drops and is refused', async () => {
+  let answer: 'drop' | 'refuse' = 'drop';
+  await agentd((_req, res) => {
+    if (answer === 'refuse') return void res.writeHead(401).end();
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' }).write(': open\n\n');
+    answer = 'refuse';
+    setTimeout(() => res.destroy(), 50);
+  }, async (runtime) => {
+    const seen: string[] = [];
+    const store = new AgentStore(runtime, () => 10, () => {}, (c) => seen.push(c));
+    try {
+      store.start();
+      assert.ok(await until(5, () => seen.length === 3), JSON.stringify(seen));
+      assert.deepEqual(seen, ['connected', 'offline', 'unauthorized']);
     } finally {
       store.stop();
     }

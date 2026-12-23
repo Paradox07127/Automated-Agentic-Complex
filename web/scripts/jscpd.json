@@ -1,0 +1,17 @@
+{
+  "mode": "weak",
+  "minTokens": 70,
+  "minLines": 6,
+  "exitCode": 1,
+  "reporters": ["console"],
+  "ignore": [
+    "**/*.generated.ts",
+    "src/design/tokens.css",
+    "src/mock/**",
+    "src/bridge/fake/**",
+    "src/locales/**",
+    "src/i18n/**",
+    "src/i18n.ts",
+    "**/*.test.*"
+  ]
+}

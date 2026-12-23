@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type WheelEvent } from 'react';
+import { useEffect, type MouseEvent, type WheelEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
@@ -8,9 +8,7 @@ import { ViewCube } from '../../features/character/ViewCube';
 import { Btn, Slider, Switch } from '../../ui';
 import { DeskRow, NoteLine, ValueBox } from './DeskPanel';
 import panel from './DeskPanel.module.css';
-import { useNote } from './hooks/useNote';
-import { useOwnSize } from './hooks/useOwnSize';
-import { useRegions } from './hooks/useRegions';
+import { useOverlay } from './hooks/useOverlay';
 import { reasonText } from './reason';
 import { panelBeside } from './resizeLayout';
 import styles from './CameraRoot.module.css';
@@ -35,13 +33,8 @@ const RANGE: Record<CameraOverlayState['framing'], Partial<Record<Field, ReturnT
  *  over her (drag turns, wheel and pinch zoom) and one panel beside her. Esc is the shell's 取消; Enter is 完成. */
 export function CameraRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
-  const ref = useRef<HTMLDivElement>(null);
-  const box = useRef<HTMLElement>(null);
-  const [state, setState] = useState<CameraOverlayState | null>(null);
-  const size = useOwnSize(box);
-  const [note, setNote] = useNote();
   const camera = getBridge().camera;
-  useEffect(() => camera.onState(setState), []);
+  const { ref, box, state, size, note, setNote } = useOverlay<CameraOverlayState>(camera.onState);
   const fail = (e: unknown) => setNote({ kind: 'err', text: t('camera.actionFailed', { reason: reasonText(e) }) });
   const act = (a: CameraAction) => {
     setNote(null);
@@ -58,7 +51,6 @@ export function CameraRoot() {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, []);
-  useRegions(ref);
 
   const drag = (e: MouseEvent) => {
     if (e.button !== 0) return;

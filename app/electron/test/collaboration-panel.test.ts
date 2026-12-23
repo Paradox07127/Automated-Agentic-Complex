@@ -5,7 +5,9 @@ import type { Rectangle } from 'electron';
 import { launchPanel, NO_PANEL, type PanelDriver } from './collaboration-panel-harness.ts';
 import { sleep, until } from './wait.ts';
 
+/** The bar's size at rest. A display scaled by a fraction gives it up to 3 px more on Windows; `open` measures it. */
 const REST = { width: 420, height: 46 };
+let rest: { width: number; height: number } | null = null;
 const options = { skip: NO_PANEL };
 let panel: PanelDriver;
 before(async () => { if (!NO_PANEL) panel = await launchPanel(); });
@@ -20,11 +22,14 @@ async function sized(what: string, ok: (r: Rectangle) => boolean): Promise<Recta
   assert.ok(await until(3, async () => ok(last = (await frame()).frame)), `${what}: ${JSON.stringify(last)}`);
   return last!;
 }
-const resting = (what: string) => sized(what, r => r.width === REST.width && r.height === REST.height);
+const resting = (what: string) => sized(what, r => rest ? r.width === rest.width && r.height === rest.height
+  : [r.width - REST.width, r.height - REST.height].every(d => d >= 0 && d <= (process.platform === 'win32' ? 3 : 0)));
 async function open() {
   assert.equal(await panel.send({ op: 'show' }), true);
   await panel.send({ op: 'state', state: { receiving: true } });
-  return resting('opens at rest');
+  const at = await resting('opens at rest');
+  rest ??= { width: at.width, height: at.height };
+  return at;
 }
 const type = (text: string) => page(`(() => { const i = document.querySelector('#request'); i.focus(); i.value = ${JSON.stringify(text)};
   i.dispatchEvent(new Event('input')); })()`);
@@ -42,7 +47,7 @@ test('a review card grows the bar, keeps its mask, and approve or decline return
     const rest = await open();
     const before = (await frame()).mask;
     await panel.send({ op: 'notice', code: 'review', request: { token: 'r1', label: '将以下请求交给实时桌面协作？\n打开 example.com' } });
-    const grown = await sized('review', r => r.height > REST.height);
+    const grown = await sized('review', r => r.height > rest!.height);
     assert.equal(bottom(grown), bottom(rest));
     assert.deepEqual((await frame()).mask, before, 'the privacy mask does not move with the card');
     assert.equal(await shown('#review'), true);
@@ -68,7 +73,7 @@ test('a review or manual card that comes while the user records shows once the r
   }
 });
 
-test('while she acts beside a draft Esc twice neither ends nor loses the draft, and stop reaches agentd', options, async () => {
+test('while she acts beside a draft Esc twice stops her and neither ends nor loses the draft', options, async () => {
   const esc = () => page(`void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
   await open();
   const before = (await phases()).length;
@@ -80,7 +85,6 @@ test('while she acts beside a draft Esc twice neither ends nor loses the draft, 
   await sleep(150);
   assert.equal((await phases()).slice(before).includes('end'), false, 'the collaboration goes on');
   assert.equal(await page(`document.querySelector('#request').value`), '顺便整理成表格', 'the draft stays');
-  await click('#interrupt');
   await posted('interrupt');
   await type('');
 });
@@ -96,7 +100,7 @@ test('stop stays in reach while she acts and the user records or is refused, and
     assert.ok(await until(3, () => page<boolean>(`document.querySelector('#mic').getAttribute('aria-pressed') === 'true'`)));
     assert.equal(await shown('#interrupt'), true, 'while the user records');
     assert.deepEqual(await page(`[...document.querySelectorAll('main>*,form>*')].filter(e => e.offsetParent && e.offsetWidth > 1 &&
-      (e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > innerWidth - 10)).map(e => e.id || e.tagName)`), [], 'nothing is cut');
+      (e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > document.querySelector('main').getBoundingClientRect().right - 9.9)).map(e => e.id || e.tagName)`), [], 'nothing is cut');
     await panel.send(acting);
     assert.equal(await shown('#interrupt'), true, 'after a later step');
     await click('#cancel');
@@ -114,6 +118,46 @@ test('stop stays in reach while she acts and the user records or is refused, and
     await panel.send({ op: 'mic', open: false });
     await type('');
   }
+});
+
+test('Esc twice in the bar stops her step while she acts and ends the collaboration when nothing runs; a review card takes the first Esc', options, async () => {
+  // Ending destroys the page: press after this script has answered.
+  const esc = () => page(`setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })), 0)`);
+  await open();
+  let before = (await phases()).length;
+  const since = async () => (await phases()).slice(before);
+  await panel.send({ op: 'notice', code: 'acting', request: { token: 't3', label: '正在打开浏览器' } });
+  assert.ok(await until(3, () => shown('#interrupt')));
+  await esc();
+  assert.ok(await until(3, async () => await status() === '再按 Esc 停下'), await status());
+  await esc();
+  assert.ok(await until(3, async () => (await since()).length > 0));
+  assert.deepEqual(await since(), ['interrupt']);
+
+  // Her step ends between the two presses: the second one has nothing to stop, and never ends the collaboration.
+  before = (await phases()).length;
+  await panel.send({ op: 'notice', code: 'acting', request: { token: 't4', label: '正在打开浏览器' } });
+  await until(3, () => shown('#interrupt'));
+  await esc();
+  assert.ok(await until(3, async () => await status() === '再按 Esc 停下'), await status());
+  await panel.send({ op: 'notice', code: 'answer', request: { token: 'other', label: '好了' } });
+  await until(3, async () => !await shown('#interrupt'));
+  await esc();
+  await sleep(300);
+  assert.deepEqual(await since(), []);
+
+  await panel.send({ op: 'notice', code: 'review', request: { token: 'r3', label: '打开 example.com？' } });
+  assert.ok(await until(3, () => shown('#review')));
+  await esc();
+  await posted('decline');
+  await panel.send({ op: 'notice', code: 'ready' });
+  await resting('after the card');
+  before = (await phases()).length;
+  await esc();
+  assert.ok(await until(3, async () => await status() === '再按 Esc 结束'), await status());
+  await esc();
+  assert.ok(await until(3, async () => (await since()).length > 0));
+  assert.deepEqual(await since(), ['end']);
 });
 
 test('a draft agentd takes after collaboration paused opens no microphone; one asked for after it resumes does', options, async () => {

@@ -6,18 +6,18 @@ import { DecoLayer } from '../ui/game';
 import { openTaskChat } from './chatInput';
 import { CmdPalette } from './CmdPalette';
 import type { PluginFlipRequest } from './CmdPalette.data';
-import { CommandBar, topLook } from './CommandBar';
-import { COMPUTER_USE_DEMO, ComputerUseBanner } from './ComputerUseBanner';
+import { CommandBar } from './CommandBar';
+import { ComputerUseBanner } from './ComputerUseBanner';
 import { useDemo } from './demo';
 import { usePageParams } from './feedback';
 import { HeaderSlotContext, type FullWindowDeco } from './headerSlot';
 import { pageTitle, useLandingFocus } from './nav';
 import { PageExit } from './pageExit';
-import { getBridge } from '../bridge';
+import { getBridge, type DesktopState } from '../bridge';
 import { AgentdCallError, get } from '../bridge/agentd';
 import type { CapabilitiesResponse } from '../bridge/agentd-routes.generated';
 import { dropRecordReads } from '../data/accessReset';
-import { OVERVIEW_ROLE, reread } from '../data/queryClient';
+import { agentdUp } from '../data/agentdUp';
 import { failureText } from '../domain/errorText';
 import { OPEN_HELP } from '../features/help';
 import type { CodexOpenDetail } from '../features/codex/types';
@@ -36,11 +36,6 @@ const loadHelp = () => import('../features/help/HelpPanel');
 const HelpPanel = lazy(() => loadHelp().then((m) => ({ default: m.HelpPanel })));
 const FlipHost = lazy(() => import('../pages/settings/FlipHost').then((m) => ({ default: m.FlipHost })));
 
-/** Pages whose own ground (设置's frost, 功能's canvas, 记忆's paper, 任务's and 简报's sheets, 信箱's grey) starts at the window's top edge,
- *  under the top, as 角色's stage does: the top has no band of its own. */
-const UNDER_TOP = new Set(['settings', 'features', 'memory', 'tasks', 'overview', 'inbox']);
-const NO_LATTICE = new Set(['onboarding', 'chat', 'settings', 'diag']);
-
 let prefetched = false;
 let following = false;
 
@@ -53,7 +48,7 @@ export function Layout() {
   const [fullWindow, setFullWindow] = useState<FullWindowDeco | null>(null);
   const bare = route?.id === 'home' || fullWindow !== null;
   const guide = route?.id === 'onboarding';
-  const { theme, still, demo } = useDemo();
+  const { theme, still } = useDemo();
   const loaded = useRouterState({ select: (s) => s.status === 'idle' });
   const [palette, setPalette] = useState(false);
   const [flip, setFlip] = useState<PluginFlipRequest | null>(null);
@@ -90,7 +85,7 @@ export function Layout() {
     };
     refresh();
     const offRuntime = getBridge().app.onRuntime((s) => {
-      const up = s.processes.agentd.state === 'running';
+      const up = agentdUp(s);
       const pid = s.processes.agentd.pid;
       if (up && (!wasUp || pid !== lastPid)) refresh();
       if (!following && getBridge().surface === 'main' && Object.keys(s.installs).length > 0) {
@@ -108,18 +103,13 @@ export function Layout() {
     };
   }, []);
 
-  // Quiet, 开会 and the pause changed on her wheel, in search or from the menu bar: the overview's role read (useOverview),
-  // whose `/diag/state` says what she does under them, is read again. A pause also changes what the record pages show of it.
+  // 免打扰 changed: what she does under it and what the record pages show of it are read again.
   const qc = useQueryClient();
   useEffect(() => {
-    let last: string | null = null;
-    let paused: number | null | undefined;
+    let last: DesktopState | null = null;
     return getBridge().desktop.onState((s) => {
-      if (paused !== undefined && (s.pausedUntil ?? null) !== paused) dropRecordReads(qc);
-      paused = s.pausedUntil ?? null;
-      const now = JSON.stringify([s.quietUntil, s.meeting === true, s.pausedUntil ?? null]);
-      if (last !== null && now !== last) void reread(qc, OVERVIEW_ROLE);
-      last = now;
+      if (last && (s.quiet !== last.quiet || s.quietUntil !== last.quietUntil)) dropRecordReads(qc);
+      last = s;
     });
   }, [qc]);
 
@@ -152,19 +142,16 @@ export function Layout() {
   }, [name]);
   const themeNow = useSystemTheme(theme);
   // The edge ornaments: ink on paper and on 角色's light stage, white on dark grounds; 主页 draws its own watch face and 信箱 its
-  // own mailbox marks. 角色's rail and 功能's panel run along the right edge, so their screens have no right edge mark or lattice;
-  // the half-clear boxes of the pages in NO_LATTICE reach its corner and would show it through.
+  // own mailbox marks. 角色's rail and 功能's panel run along the right edge, so their screens have no right edge mark or lattice.
   const stage = route?.id === 'character';
   const panel = stage || route?.id === 'features';
-  const lattice = !NO_LATTICE.has(route?.id ?? '');
+  const lattice = route?.lattice !== false;
   const ornate = route?.id !== 'home' && route?.id !== 'inbox';
   const tone = fullWindow !== 'dark' && !guide && (themeNow === 'light' || stage) ? 'paper' : 'dark';
   const slot = useMemo(
     () => ({ tabs, right, action, bottom, fullWindow: setFullWindow, deco: ornate ? { tone, panel, lattice } as const : null }),
     [tabs, right, action, bottom, ornate, tone, panel, lattice],
   );
-
-  useEffect(() => setPalette(demo === 'palette'), [demo]);
 
   // The 公告 window listens itself once it is mounted.
   useEffect(() => {
@@ -208,7 +195,7 @@ export function Layout() {
     };
   }, [guide]);
 
-  const underTop = !bare && (topLook(route?.id) === 'stage' || UNDER_TOP.has(route?.id ?? ''));
+  const underTop = !bare && route?.underTop;
 
   return (
     <HeaderSlotContext.Provider value={slot}>
@@ -223,7 +210,7 @@ export function Layout() {
               </h1>
             )}
             {slot.deco && <DecoLayer {...slot.deco} />}
-            {!guide && <ComputerUseBanner {...(demo === 'computer-use' ? { demo: COMPUTER_USE_DEMO } : {})} />}
+            {!guide && <ComputerUseBanner />}
             <div ref={content} className={styles.content} data-shell="content">
               <PageExit host={content} id={route?.id ?? 'not-found'}>
                 <Outlet />
@@ -236,7 +223,7 @@ export function Layout() {
         </div>
         {!bare && <CommandBar routes={routes} activeId={route?.id} title={route ? pageTitle(route.id) : ''} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} onSearch={() => setPalette(true)} />}
       </div>
-      {!guide && <GuideLayer page={route?.id} still={still} demo={demo} />}
+      {!guide && <GuideLayer page={route?.id} still={still} />}
       {help && <HelpPanel page={route?.id} initialDetail={help} />}
       <div id={MODAL_ROOT_ID} className={styles.modalRoot} />
       <ToastHost />

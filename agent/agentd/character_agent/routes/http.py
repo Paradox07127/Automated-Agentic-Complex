@@ -86,12 +86,13 @@ def route(handler, method, path):
                 raise DeliveryError('invalid_canonical_task', 400)
             if method == 'GET':
                 query = parse_qs(urlparse(h.path).query)
-                if set(query) - {'cursor', 'limit', 'conversation_id', 'character_id'}: raise DeliveryError('invalid_query', 400)
+                tasks = path == '/agent/tasks'
+                if set(query) - {'cursor', 'limit', 'conversation_id', 'character_id', *(['run_id'] if tasks else [])}: raise DeliveryError('invalid_query', 400)
                 try: limit = int(query.get('limit', ['50'])[0])
                 except ValueError: raise DeliveryError('invalid_limit', 400) from None
                 options = {'cursor': query.get('cursor', [None])[0], 'limit': limit}
                 filters = {key: query[key][0] for key in ('conversation_id', 'character_id') if key in query}
-                if path == '/agent/tasks': return reply(200, service.tasks_page(**options, **filters))
+                if tasks: return reply(200, service.tasks_page(**options, **filters, run_ids=query.get('run_id')))
                 if path == '/agent/deliveries': return reply(200, service.list(**options, **filters))
                 return reply(200, service.detail(ident))
             body = h.body()

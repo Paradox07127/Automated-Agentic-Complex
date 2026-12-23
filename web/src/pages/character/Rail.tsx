@@ -19,13 +19,12 @@ const ITEMS: ReadonlyArray<{ id: RailItem; icon: KitGlyphName }> = [
 interface RailProps {
   value: RailItem | 'mmd';
   sub?: boolean;
-  unsaved?: boolean;
   onGo: (item: RailItem) => void;
   onMmd?: (to: NavTarget) => void;
   onCurrent?: () => void;
 }
 
-export function Rail({ value, sub, unsaved, onGo, onMmd, onCurrent }: RailProps) {
+export function Rail({ value, sub, onGo, onMmd, onCurrent }: RailProps) {
   const { t } = useTranslation(['character', 'common']);
   const dance = usePlugins().dance;
   const mmd: NavTarget = dance ? { page: 'character', pane: 'mmd' } : switchRoute('dance');
@@ -65,7 +64,6 @@ export function Rail({ value, sub, unsaved, onGo, onMmd, onCurrent }: RailProps)
           label={label[x.id]}
           icon={x.icon}
           current={x.id === value}
-          mark={x.id === 'motion' && unsaved === true}
           onClick={() => (x.id !== value || sub ? onGo(x.id) : onCurrent?.())}
         />
       ))}

@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import type { StreamEvent } from '../../src/bridge/protocol';
-import { resetOnAccessChange } from '../../src/data/accessReset';
+import { followSettings } from '../../src/data/accessReset';
 import { createQueryClient } from '../../src/data/queryClient';
 import { v31Id } from '../../src/mock/fixtures/ids';
 import { MemoryPage } from '../../src/pages/memory/Page';
@@ -243,7 +243,7 @@ describe('what is private', () => {
     const changes: Array<(c: { ids: string[] }) => void> = [];
     vi.spyOn(getBridge().settings, 'onChange').mockImplementation((on) => (changes.push(on as (typeof changes)[number]), () => {}));
     const { client } = mount('&view=activity');
-    resetOnAccessChange(client, getBridge().settings.onChange);
+    followSettings(client, getBridge().settings.onChange);
     await act(async () => fireEvent.click(await screen.findByRole('tab', { name: /^回顾/ })));
     fireEvent.click(await screen.findByText('记录b', {}, T));
     await screen.findByText('原文b');

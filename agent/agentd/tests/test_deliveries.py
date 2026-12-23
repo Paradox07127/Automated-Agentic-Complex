@@ -81,6 +81,11 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual([row['task_id'] for row in self.tasks.list() if row['state'] == 'needs_review'
                           and row['target'] != 'character'], ['needs_review-0'])
 
+    def test_a_page_of_named_runs_holds_only_their_tasks_and_who_works_on_them(self):
+        (first, _), (_second, _) = self.produce_job(), self.produce_job()
+        rows = self.service.tasks_page(run_ids=[first['run_id'], 'unknown'])['tasks']
+        self.assertEqual([(row['job_id'], row['target']) for row in rows], [(first['job_id'], 'character')])
+
     def test_accept_is_one_transaction_and_preserves_verification_evidence(self):
         goal = self.jobs.create_goal('Goal', 'Finish the report')
         job, delivery = self.produce_job(goal=goal['goal_id'])

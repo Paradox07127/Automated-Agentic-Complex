@@ -142,27 +142,6 @@
   font-style: normal;
 }
 
-/* A stack card shown in the strip (the voice hint, a failed avatar): its head and body, without a ground, a bar or a mark of its own. */
-.strip :global([data-card-id]) {
-  flex: 0 1 auto;
-  width: auto;
-  min-height: 0;
-  margin-left: 0;
-  overflow-y: auto;
-  animation: none;
-}
-
-.strip :global([data-card-id]) :is(section, header, section > div),
-.strip :global([data-card-id]) section::before {
-  padding-inline: 0;
-  background: none;
-  box-shadow: none;
-}
-
-.strip :global([data-card-id]) :is(section > span, header > span[aria-hidden]) {
-  display: none;
-}
-
 .one {
   display: flex;
   flex: none;

@@ -38,6 +38,8 @@ describe('a failed reply says why and what to do', () => {
     const b = chatBridge([stored, takesLines()], (base) => ({ logs: { ...base.logs, errors: async () => ({ records: [] }) } }));
     const thread = await mountChat('', '早上好');
     expect(await within(thread).findAllByText(/连不上需要的网络服务/)).toHaveLength(2);
+    fireEvent.click(within(thread).getAllByRole('button', { name: '详情' })[0]!);
+    expect(within(thread).getByText('ECONNRESET')).toBeTruthy();
     fireEvent.click(within(thread).getByRole('button', { name: '重试' }));
     await waitFor(() => expect(b.of('POST', SEND)).toEqual([{ text: '早上好' }]));
   });

@@ -46,7 +46,7 @@
   padding: 4px 0 34px;
   overflow: hidden auto;
   overscroll-behavior: contain;
-  font: 12px / 22px var(--ef-font-mono);
+  font: 12px / 22px var(--ef-font-num);
   scrollbar-width: thin;
   scrollbar-color: var(--ef-text-3) transparent;
 }
@@ -118,6 +118,7 @@
 
 .ms {
   min-width: 0;
+  font-family: var(--ef-font-mono);
   color: var(--ef-text-1);
   white-space: pre-wrap;
   overflow-wrap: anywhere;

@@ -8,8 +8,10 @@ import { fromTraceTurn } from '../../domain/adapt';
 import { useRuntimePublic } from '../../data/runtime';
 import type { RenderSample, WireTraceTurn } from '../../domain';
 import { HOUR, isoWithOffset } from '../../domain/units';
-import type { WireCapabilities, WireDiagItem } from './wire';
-import { AGENTD_CONNECTION_KEY, useAgentdConnection } from '../../data/agentdConnection';
+import type { CapabilitiesResponse } from '../../bridge/agentd-routes.generated';
+import type { WireDiagItem } from './wire';
+import { agentdUp } from '../../data/agentdUp';
+import { useAgentdConnection } from '../../data/runtimeSnapshot';
 
 const opts = { staleTime: Number.POSITIVE_INFINITY } as const;
 
@@ -25,8 +27,8 @@ export function useDiagSnap(enabled: boolean) {
 /** Bridge-side readings the page needs besides `/diag/state`. The user changes a permission in the system's settings: coming back to the window reads them again. */
 export function useSideReads(enabled: boolean) {
   const bridge = getBridge();
-  const connection = useAgentdConnection(enabled);
-  const caps = useQuery({ queryKey: ['diag', 'capabilities'], queryFn: () => get<WireCapabilities>('/capabilities'), enabled, ...opts });
+  const connection = useAgentdConnection();
+  const caps = useQuery({ queryKey: ['diag', 'capabilities'], queryFn: () => get<CapabilitiesResponse>('/capabilities'), enabled, ...opts });
   const avatar = useQuery({ queryKey: ['diag', 'avatar'], queryFn: () => bridge.avatar.details(), enabled: enabled && bridge.capabilities.avatar, ...opts });
   const runtime = useRuntimePublic({ enabled });
   const perms = useQuery({ queryKey: ['diag', 'permissions'], queryFn: () => bridge.permissions.status(), enabled, ...opts, refetchOnMount: 'always' });
@@ -48,7 +50,7 @@ export function useAgentdRuntime(enabled: boolean, live: boolean) {
     if (!enabled) return;
     let up = true;
     return getBridge().app.onRuntime((s) => {
-      const now = s.processes.agentd.state === 'running';
+      const now = agentdUp(s);
       if (now && !up) void qc.invalidateQueries({ queryKey: ['diag'] });
       else if (live) void qc.invalidateQueries({ queryKey: ['diag', 'avatar'] });
       up = now;
@@ -67,7 +69,6 @@ export function useDiagStream(live: boolean, onItem: (kind: 'trace' | 'decision'
     if (!live) return;
     const reset = () => {
       void qc.invalidateQueries({ queryKey: ['diag'] });
-      void qc.invalidateQueries({ queryKey: AGENTD_CONNECTION_KEY });
       void qc.invalidateQueries({ queryKey: ['trace-exact'] });
       reload.current?.();
     };

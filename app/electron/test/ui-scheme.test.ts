@@ -5,15 +5,15 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { uiServer } from '../src/main/ui-scheme.ts';
 
-// <tmp>/dist is the served root and <tmp>/pictures its art; <tmp>/secret.js sits beside them.
-const tmp = mkdtempSync(join(tmpdir(), 'ui-scheme-')), root = join(tmp, 'dist'), art = join(tmp, 'pictures');
+// <tmp>/dist is the served root and <tmp>/pictures its art; <tmp>/secret.js and the folder assets/escape leads to sit beside them.
+const tmp = mkdtempSync(join(tmpdir(), 'ui-scheme-')), root = join(tmp, 'dist'), art = join(tmp, 'pictures'), outside = join(tmp, 'outside');
 after(() => rmSync(tmp, { recursive: true, force: true }));
-for (const dir of [join(root, 'assets'), join(root, 'characters/si'), art]) mkdirSync(dir, { recursive: true });
+for (const dir of [join(root, 'assets'), join(root, 'characters/si'), art, outside]) mkdirSync(dir, { recursive: true });
 const FONT = Buffer.alloc(3 * 1024 * 1024 + 17, 'font');
 for (const [file, content] of [[join(root, 'main.html'), '<!doctype html>'], [join(root, 'assets/app.js'), 'export {}'], [join(root, 'assets/f.ttf'), FONT],
   [join(root, 'assets/notes.unknownext'), 'x'], [join(root, 'characters/si/head.png'), 'png'], [join(art, 'a.png'), 'picture'],
-  [join(tmp, 'secret.js'), 'secret']] as const) writeFileSync(file, content);
-symlinkSync(join(tmp, 'secret.js'), join(root, 'assets/escape.js'));
+  [join(tmp, 'secret.js'), 'secret'], [join(outside, 'secret.js'), 'secret']] as const) writeFileSync(file, content);
+symlinkSync(outside, join(root, 'assets/escape'), 'junction');
 const get = uiServer(root, art);
 
 test('the pages get their own files whole, under a policy that lets no other script run and nothing be sent out', async () => {
@@ -28,9 +28,24 @@ test('the pages get their own files whole, under a policy that lets no other scr
   }
 });
 
+test('a page is marked for the game sprites its origin carries, from their own directory or its own, and not without them', async () => {
+  const pages = (name: string, dirs: string[]) => {
+    const at = join(tmp, name);
+    for (const dir of ['', ...dirs]) mkdirSync(join(at, dir), { recursive: true });
+    writeFileSync(join(at, 'stack.html'), '<!doctype html>\n<html lang="zh-CN"><title>页</title></html>');
+    return at;
+  };
+  for (const [serve, marks] of [[uiServer(pages('bare', [])), ''], [uiServer(pages('packaged', ['art', 'game-ui'])), ' data-kit=""'],
+    [uiServer(pages('repo', []), null, null, art), ' data-kit=""'], [uiServer(pages('gone', []), join(tmp, 'none'), null, join(tmp, 'none')), '']] as const) {
+    const r = await serve('agentic-complex-ui://app/stack.html'), body = Buffer.from(await r.arrayBuffer());
+    assert.equal(body.toString(), `<!doctype html>\n<html${marks} lang="zh-CN"><title>页</title></html>`);
+    assert.deepEqual([r.headers.get('Content-Length'), r.headers.get('Cache-Control')], [String(body.length), 'no-cache']);
+  }
+});
+
 test('no address reads a file outside the pages', async () => {
   for (const path of ['app/..%2Fsecret.js', 'app/assets%2F..%2F..%2Fsecret.js', 'app/art/..%2Fsecret.js', 'app/..%5Csecret.js', 'app/assets/app.js%00.html',
-    'app/%E0%A4%A', 'app/assets/escape.js', 'app/assets/notes.unknownext', 'app/characters/si/head.png', 'app/assets', 'app/', 'app/missing.js', 'other/main.html']) {
+    'app/%E0%A4%A', 'app/assets/escape/secret.js', 'app/assets/notes.unknownext', 'app/characters/si/head.png', 'app/assets', 'app/', 'app/missing.js', 'other/main.html']) {
     const r = await get(`agentic-complex-ui://${path}`);
     assert.deepEqual([r.status, await r.text()], [404, ''], path);
   }

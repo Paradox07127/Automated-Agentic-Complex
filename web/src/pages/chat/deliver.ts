@@ -1,7 +1,7 @@
-import { getBridge } from '../../bridge';
 import { AgentdCallError, get, isConflict, post, seg } from '../../bridge/agentd';
 import type { ConversationsResponse } from '../../bridge/agentd-routes.generated';
 import { appNow } from '../../bridge/clock';
+import { switchCharacter } from '../../features/character/switchCharacter';
 import i18next from '../../i18n';
 import { conversationCreate, conversationDelete, fromConversation, type Conversation, type WireConversation } from '../../domain';
 import { lookTarget } from '../../shell/desktopOps';
@@ -25,10 +25,6 @@ interface SayReply {
 /** Ids of lines shown before their 202; a command reply keeps its id, as it brings no line_id. */
 let localIds = 0;
 
-/** How long a swap may take before the line gives up, and how often /state is read meanwhile, in ms. */
-const SWAP_WAIT_MS = 10_000;
-const SWAP_POLL_MS = 250;
-
 /** `POST /conversations/{id}/activate` with the revision of `row`. */
 export const postActivate = (row: Conversation) => post(`/conversations/${seg(row.id)}/activate`, conversationDelete(row));
 
@@ -40,18 +36,6 @@ async function activate(id: string, character: string | null) {
 
 /** Refusals after which the page's list of topics is wrong. */
 const STALE_LIST = new Set(['archived', 'conversation_not_active']);
-
-/** character.switchTo, then /state until it names her: agentd answers only the character on the desktop. */
-export async function bringOut(id: string) {
-  const r = await getBridge().character.switchTo(id);
-  if (!r.ok) throw { code: 'switch_refused' };
-  // performance.now: the page's tests freeze Date.
-  const end = performance.now() + SWAP_WAIT_MS;
-  while ((await get<{ character: string }>('/state')).character !== id) {
-    if (performance.now() >= end) throw { code: 'switch_timeout' };
-    await new Promise((done) => setTimeout(done, SWAP_POLL_MS));
-  }
-}
 
 /** Sends `text` to `to` (the topic on screen); the swap card first when her character is not on the desktop. */
 export const createDeliver = (d: ChatDeps) => async (text: string, options: Partial<SendOptions>, to: SendTarget = { conv: d.conv?.id ?? null, character: d.character }): Promise<SendResult> => {
@@ -90,7 +74,8 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
       for (let swap = away; ; swap = true) {
         try {
           if (swap && who) {
-            await bringOut(who);
+            const refused = await switchCharacter(who);
+            if (refused) throw { said: refused.reason };
             swapped = true;
             d.settleReply(local, { side: false });
             d.reload.present();

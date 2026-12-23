@@ -54,9 +54,9 @@ it('ends 免打扰 on a click', async () => {
   const h = mount();
   const put = vi.spyOn(h.bridge.agentd, 'request');
   await h.push.presence({});
-  await h.push.state(state({ quietUntil: Date.now() + 3_600_000 }));
+  await h.push.state(state({ quiet: true }));
   await press('免打扰中');
-  expect(put).toHaveBeenCalledWith('PUT', '/observation/quiet', { until: null }, undefined);
+  expect(put).toHaveBeenCalledWith('PUT', '/observation/quiet', { on: false }, undefined);
 });
 
 it('counts only the approvals her bubble does not show', async () => {

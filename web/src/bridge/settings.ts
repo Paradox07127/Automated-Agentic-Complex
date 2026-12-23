@@ -44,7 +44,7 @@ export interface SettingsChange {
 export type HotkeyCheck = { ok: true } | { ok: false; conflictWith: string };
 
 /** What turning a destructive setting off would delete now, by agentd category; `total` sums `counts`. */
-export interface DeletionPreview {
+interface DeletionPreview {
   total: number;
   counts: Record<string, number>;
 }

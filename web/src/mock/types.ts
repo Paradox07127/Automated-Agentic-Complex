@@ -1,6 +1,6 @@
 import type { BridgeError, HttpMethod } from '../bridge/protocol';
 
-export interface MockRequest {
+interface MockRequest {
   method: HttpMethod;
   /** Path without the query string. */
   path: string;

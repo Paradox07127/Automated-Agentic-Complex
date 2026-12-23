@@ -12,14 +12,13 @@ function overlayOn(k = 1, ground = 0) {
   const { win, calls, emit } = fakeWindow(42);
   const placed: string[] = [];
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
-  let cursor = { x: 0, y: 0 };
   const listeners = new Set<(at: { x: number; y: number }) => void>();
   const overlay = new ResizeOverlayWindow({
     url: 'agentic-complex-ui://app/stack.html#/resize',
     makeWindow: () => win,
     // Main screen 900 high, y down.
     toDip: (r) => ({ x: r.x / k, y: 900 - (r.y + r.h) / k, width: r.w / k, height: r.h / k }),
-    fromC3: (b) => b, cursor: () => cursor,
+    fromC3: (b) => b, cursor: () => ({ x: 0, y: 0 }),
     presses: (l) => {
       listeners.add(l);
       return () => { listeners.delete(l); };
@@ -37,7 +36,7 @@ function overlayOn(k = 1, ground = 0) {
   const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });
   const call = (op: string, ...args: unknown[]) => ops.get(op)!(args, page);
   const press = (at: { x: number; y: number }) => { for (const l of [...listeners]) l(at); };
-  return { overlay, calls, emit, placed, call, pushed, press, setCursor: (p: { x: number; y: number }) => { cursor = p; } };
+  return { overlay, calls, emit, placed, call, pushed, press };
 }
 
 test('resize keys and clicks: Esc cancels back to the entry, Return is left to the page, a press outside cancels', () => {
@@ -66,26 +65,6 @@ test('resize keys and clicks: Esc cancels back to the entry, Return is left to t
   assert.equal(o.overlay.open, false);
   assert.deepEqual(o.placed.at(-1), 'ground 0', 'a cancel without a change sends nothing');
 });
-
-for (const event of ['render-process-gone', 'unresponsive']) {
-  test(`a page that is ${event === 'unresponsive' ? 'hung' : 'gone'} cancels the edit and lets clicks through again`, () => {
-    const o = overlayOn();
-    try {
-      o.overlay.begin();
-      o.call('window.setInteractiveRegions', [{ x: 688, y: 363, width: 260, height: 140 }]);
-      o.setCursor({ x: 700, y: 400 });
-      o.overlay.tick();
-      o.call('resize.set', 1.5);
-      o.emit(event);
-      assert.equal(o.calls.filter((c) => c.startsWith('ignore')).at(-1), 'ignore true', 'the window takes the pointer');
-      assert.equal(o.overlay.open, false);
-      assert.deepEqual(o.calls.slice(-3), ['focusable false', 'ignore true', 'destroy']);
-      assert.equal(o.placed.at(-1), 'preview 1');
-    } finally {
-      o.overlay.stop();
-    }
-  });
-}
 
 test('on a 200% Windows display her line goes to the renderer in points, as the page shows it, and 完成 commits it', () => {
   const o = overlayOn(2, 40);

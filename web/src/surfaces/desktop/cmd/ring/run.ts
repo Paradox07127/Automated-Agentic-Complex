@@ -1,19 +1,18 @@
 // Carries out one wheel item through the bridge.
 import { getBridge, type DesktopState } from '../../../../bridge';
-import { setMeeting, setQuiet } from '../../../../bridge/agentd';
+import { setQuiet } from '../../../../bridge/agentd';
 import { nextMorning } from '../../../../domain';
 import { formatClock } from '../../../../../../protocol/ui-bridge/time.mts';
-import { bridgeFailure } from '../../../../domain/errorText';
 import i18next from '../../../../i18n';
 import { navRoute } from '../../../../shell/nav';
 import { readTable, startGame } from '../../cards/api';
 import { reasonOrOff } from '../../reason';
-import { endQuiet, quietHeld, type CmdActionId, type CmdItem, type CmdLevel } from '../actions';
+import type { CmdActionId, CmdItem, CmdLevel } from '../actions';
 
 /** A wheel item that runs; the others open a level or 自定义时长's card. */
 export type RunItem = Pick<CmdItem, 'label' | 'to' | 'start' | 'play' | 'pose' | 'minutes'> & { id: Exclude<CmdActionId, CmdLevel | 'quietCustom'> };
 
-type RunState = Pick<DesktopState, 'live' | 'freeRoam' | 'framing' | 'quietUntil' | 'meeting' | 'pausedUntil' | 'plugins'> | null;
+type RunState = Pick<DesktopState, 'live' | 'freeRoam' | 'framing'> | null;
 
 const MINUTE = 60_000;
 
@@ -53,31 +52,12 @@ export async function runCmdAction(item: RunItem, state: RunState): Promise<stri
         return null;
       case 'quietFor': {
         const until = item.minutes == null ? nextMorning(Date.now()) : Date.now() + item.minutes * MINUTE;
-        const kept = await setQuiet(until);
-        return t('surfaces:ring.receipt.quietOn', { time: formatClock(kept ?? until) });
+        await setQuiet(until);
+        return until === Infinity ? t('surfaces:ring.receipt.quietOnUntilEnded') : t('surfaces:ring.receipt.quietOn', { time: formatClock(until) });
       }
-      case 'meeting':
-        await setMeeting(true);
-        return t('surfaces:ring.receipt.meetingOn');
-      case 'pauseObserve': {
-        // agentd counts the hour from when it takes the request, not from when the shell has read its state again.
-        const from = Date.now();
-        await desktop.action('pauseObservation');
-        return t('surfaces:ring.receipt.observePaused', { time: formatClock(from + 60 * MINUTE) });
-      }
-      case 'quietEnd': {
-        const held = quietHeld(state, Date.now());
-        // Native fails a resume `unconfirmed` when agentd's reply still holds a pause: not ended, as quiet or 开会 left on.
-        const resume = () => desktop.action('resumeObservation').then(
-          () => true,
-          (e: unknown) => {
-            if (bridgeFailure(e).code === 'unconfirmed') return false;
-            throw e;
-          },
-        );
-        if (!(await endQuiet(state?.plugins.includes('screen_awareness') ? resume : null))) return t('surfaces:ring.receipt.quietEndUnconfirmed');
-        return t(held.paused && !held.quiet && !held.meeting ? 'surfaces:ring.receipt.observeResumed' : 'surfaces:ring.receipt.quietEnd');
-      }
+      case 'quietEnd':
+        await setQuiet(null);
+        return t('surfaces:ring.receipt.quietEnd');
       case 'home':
         await desktop.action('resetPosition');
         await desktop.action('resetBoxes');

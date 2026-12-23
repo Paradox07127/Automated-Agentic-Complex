@@ -7,6 +7,7 @@ from pathlib import Path
 import sqlite3
 import sys
 import threading
+import time
 import types
 import unittest
 from unittest.mock import patch
@@ -77,18 +78,14 @@ class StackViewTest(unittest.TestCase):
     def cards(self):
         return {c["id"]: c for c in self.view.view()["cards"]}
 
-    def test_a_card_is_silent_in_the_fixed_quiet_hours_and_sounds_again_after_them(self):
-        now = datetime.datetime.now()
-        minute = now.hour * 60 + now.minute
+    def test_a_card_is_silent_under_do_not_disturb_and_sounds_again_after_it(self):
         gate = Gate()
-        server = types.SimpleNamespace(gate=gate, privacy_config=None, quiet_until=None, avatar={"visible": True})
+        server = types.SimpleNamespace(gate=gate, privacy_config=None, avatar={"visible": True})
         view = StackView(lambda *_: None, self.sources, lambda: notify(server), self.inbox, clock=lambda: self.now)
         self.sources.rows["approvals"] = [approval()]
         saved = {**dict.fromkeys(NOTIFY_KEYS.values(), "sound"), "system_notifications": True}
         with patch("api.stack.saved_settings", return_value=saved):
-            for quiet, mode in ((((minute - 60) % 1440, (minute + 60) % 1440), "card"),
-                                (((minute + 120) % 1440, (minute + 180) % 1440), "sound")):
-                gate.set_quiet(True, [list(quiet)])
+            for gate.dnd, mode in ((True, "card"), (False, "sound")):
                 view.refresh()
                 self.assertEqual([c["presentation"]["mode"] for c in view.view()["cards"]], [mode])
                 self.assertEqual(notify(server), {"modes": dict.fromkeys(NOTIFY_KEYS, mode), "system": True, "hidden": False})
@@ -232,6 +229,42 @@ class StackViewTest(unittest.TestCase):
         self.assertEqual((cut["content_preview"], cut["content_truncated"], cut["content_len"]), ("+" * 10, True, 5000))
         self.assertEqual((whole["content_preview"], "content_truncated" in whole, "content_len" in whole), ("+a", False, False))
 
+    def test_a_card_leaves_at_its_end_and_one_without_an_end_wakes_nothing(self):
+        stopped = threading.Event()
+
+        class CountedFeed(Feed):
+            waits = 0
+
+            def wait(self, seq, timeout):
+                self.waits += 1
+                super().wait(seq, timeout)
+        feed = CountedFeed()
+        view = StackView(feed.publish, self.sources, lambda: self.settings, Inbox(feed.publish))
+        thread = threading.Thread(target=view.follow, args=(feed, stopped), daemon=True)
+        self.addCleanup(thread.join, support.HANG)
+        self.addCleanup(feed.publish, "wake", {})
+        self.addCleanup(stopped.set)
+        ends = time.time() + 1.0
+        self.sources.rows["approvals"] = [approval()]
+        self.sources.rows["questions"] = [{"request_id": "q" * 32, "kind": "question", "state": "pending", "revision": 1,
+                                           "created_at": 990.0, "expires_at": ends, "data": {}}]
+        with patch("daemon.stack_view.BRIEF_LIFE", 1.5):
+            thread.start()
+            feed.publish("announce", announce(1))
+            support.until(self, lambda: "announce-1" in {c["id"] for c in view.view()["cards"]})
+        card = lambda ident: next((c for c in view.view()["cards"] if c["id"] == ident), None)  # noqa: E731
+        support.until(self, lambda: card("q" * 32).get("receipt") is not None)
+        self.assertLess(time.time() - ends, 0.2)
+        support.until(self, lambda: card("announce-1") is None)
+        self.assertLess(time.time() - ends, 0.7)
+        with view._lock:
+            view._entries = {ident: e for ident, e in view._entries.items() if ident == "a1"}
+            view._changed()
+        time.sleep(0.1)
+        waits = feed.waits
+        time.sleep(1.2)
+        self.assertEqual(feed.waits, waits, "an approval alone waits for an event or the 30 s read")
+
     def test_a_due_reminder_placed_while_its_store_cannot_be_read_still_shows_and_the_follow_goes_on(self):
         feed, stopped = Feed(), threading.Event()
         view = StackView(feed.publish, self.sources, lambda: self.settings, Inbox(feed.publish), clock=lambda: self.now)
@@ -239,6 +272,7 @@ class StackViewTest(unittest.TestCase):
         thread = threading.Thread(target=view.follow, args=(feed, stopped), daemon=True)
         thread.start()
         self.addCleanup(thread.join, support.HANG)
+        self.addCleanup(feed.publish, "wake", {})
         self.addCleanup(stopped.set)
         with self.assertLogs("daemon.stack_view", "WARNING") as logged:
             feed.publish("announce", announce(5, kind="reminder_due", origin="c1", commitment_revisions={"c1": 2}))

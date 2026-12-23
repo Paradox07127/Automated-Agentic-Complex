@@ -32,7 +32,7 @@ export const rowId = (r: TalkRow) => (r.kind === 'her' ? r.bar.id : r.id);
 
 /** Her finished line or thought where no reducer bar carries it. */
 export const saidBar = (id: string, text: string): Bar => ({
-  id, kind: 'main', text, phase: 'linger', reason: null, error: null, held: false, left: 0, total: 0,
+  id, kind: 'main', text, phase: 'linger', reason: null, error: null, held: false, left: 0,
 });
 
 const same = (a: Bar, b: Bar) => a === b || (a.text === b.text && a.phase === b.phase && a.error === b.error);

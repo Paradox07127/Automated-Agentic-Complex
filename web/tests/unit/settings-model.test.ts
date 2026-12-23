@@ -1,10 +1,15 @@
+import { createElement, type ReactNode } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import { runtimeBody } from '../../src/pages/settings/fields';
 import { useSettingsModel } from '../../src/pages/settings/model';
+
+const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: createQueryClient() }, children);
 
 afterEach(() => {
   cleanup();
@@ -13,14 +18,9 @@ afterEach(() => {
 });
 
 describe('the runtime write a kernel switch makes, as agentd accepts it', () => {
-  const pi = { ...WIRE_RUNTIME, backend: 'pi' as const, runtime_source: 'bundled' as const, auth_source: 'api_key' as const, provider: 'anthropic' };
-
-  it('gives the picked kernel its own source, account and provider', () => {
-    expect(runtimeBody(pi, { kernel: 'codex' })).toMatchObject({ backend: 'codex', runtime_source: 'local', provider: '' });
-    expect(runtimeBody({ ...pi, auth_source: 'local_no_auth' }, { kernel: 'codex' })).toMatchObject({ auth_source: 'existing_login' });
-    expect(runtimeBody({ ...WIRE_RUNTIME, backend: 'codex', auth_source: 'product_login' }, { kernel: 'pi' })).toMatchObject({ backend: 'pi', runtime_source: 'bundled', auth_source: 'api_key' });
-    expect(runtimeBody(pi, { kernel: 'acp', acpAgent: 'claude-acp', acpLauncher: 'npx' }))
-      .toEqual({ backend: 'acp', runtime_source: 'local', auth_source: 'existing_login', provider: '', acp_agent: 'claude-acp', acp_launcher: 'npx' });
+  it('is sent whole with another ACP agent, as agentd starts that one from its own defaults', () => {
+    const acp = { ...WIRE_RUNTIME, backend: 'acp' as const, acp_agent: 'goose', acp_launcher: 'npx' as const };
+    expect(runtimeBody(acp, { kernel: 'acp', acpAgent: 'opencode', acpLauncher: 'npx' })).toEqual({ backend: 'acp', acp_agent: 'opencode', acp_launcher: 'npx' });
   });
 
   it('does not send a saved executable back with other changes', () => {
@@ -37,7 +37,7 @@ it('saves a move back to the saved value made while the move before it is still 
   const held: Array<() => void> = [];
   const save = vi.spyOn(bridge.settings, 'save').mockImplementation(() => new Promise((done) => held.push(() => done({ restart: 'none', notApplied: [] }))));
   const native = await demoNative();
-  const { result } = renderHook(() => useSettingsModel({}, { native, runtime: null, models: null }));
+  const { result } = renderHook(() => useSettingsModel({ native, runtime: null, models: null }), { wrapper });
   await waitFor(() => expect(result.current.value('glassAlpha')).toBe(55));
   act(() => void result.current.set('glassAlpha', 70));
   act(() => void result.current.set('glassAlpha', 55));
@@ -51,7 +51,7 @@ it('one value saved shows on its row alone; several offer 撤销, which puts all
   const bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
   const native = await demoNative();
-  const { result } = renderHook(() => useSettingsModel({}, { native, runtime: null, models: null }));
+  const { result } = renderHook(() => useSettingsModel({ native, runtime: null, models: null }), { wrapper });
   await act(async () => void (await result.current.set('capHide', false)));
   expect(result.current.ok).toBe('capHide');
   expect(result.current.toast).toBeNull();
@@ -61,12 +61,32 @@ it('one value saved shows on its row alone; several offer 撤销, which puts all
   expect(save.mock.calls).toEqual([[{ n_done: 'card', n_err: 'sound' }]]);
 });
 
+it('her voice output going on asks first where it would be slow, 语音 itself does not', async () => {
+  const bridge = createFakeBridge({ surface: 'main', still: true });
+  window.agenticComplex = bridge;
+  const request = bridge.agentd.request.bind(bridge.agentd);
+  vi.spyOn(bridge.agentd, 'request').mockImplementation(((method: 'GET', path: string, body: unknown) =>
+    path === '/capabilities?voice_speed=1' ? Promise.resolve({ status: 200, body: { voice_slow: true } }) : request(method, path, body)) as typeof request);
+  await bridge.settings.save({ mute: true, 'plugins.voice': false });
+  const save = vi.spyOn(bridge.settings, 'save');
+  const native = { ...await demoNative(), ...await bridge.settings.read() };
+  const { result } = renderHook(() => useSettingsModel({ native, runtime: null, models: null }), { wrapper });
+  await waitFor(() => expect(result.current.value('mute')).toBe(true));
+  await act(async () => void result.current.set('plugins.voice', true));
+  await waitFor(() => expect(save).toHaveBeenCalledWith({ 'plugins.voice': true }));
+  await act(async () => void result.current.set('mute', false));
+  await waitFor(() => expect(result.current.confirm).not.toBeNull());
+  expect(save).toHaveBeenCalledTimes(1);
+  await act(async () => void result.current.confirm!.onConfirm());
+  await waitFor(() => expect(save).toHaveBeenLastCalledWith({ mute: false }));
+});
+
 it('a change the shell refuses keeps the old value and says it was not saved', async () => {
   const bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
   vi.spyOn(bridge.settings, 'save').mockResolvedValue({ restart: 'none', notApplied: [], error: 'config_unreadable' });
   const native = await demoNative();
-  const { result } = renderHook(() => useSettingsModel({}, { native, runtime: null, models: null }));
+  const { result } = renderHook(() => useSettingsModel({ native, runtime: null, models: null }), { wrapper });
   await waitFor(() => expect(result.current.value('glassAlpha')).toBe(55));
   await act(async () => void result.current.set('glassAlpha', 70));
   expect(result.current.value('glassAlpha')).toBe(55);

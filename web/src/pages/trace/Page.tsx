@@ -11,7 +11,7 @@ import type { VisualStateKey } from '../../domain/states';
 import type { WireTraceTurn } from '../../domain/wire';
 import { intlLocale } from '../../i18n';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
-import { navigate as jump } from '../../shell/nav';
+import { navigate as jump, useParam } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { Btn, isTyping, Kbd, type KbdItem, overlayOpen, pageKeysOff, Sheet } from '../../ui';
@@ -20,7 +20,7 @@ import { shellFailure } from '../character/labels';
 import { useTurnDemo, useTraceRows, useTurnFacts } from '../chat/useTurnData';
 import { useDiagStream } from '../diag/useDiag';
 import type { WireDiagItem } from '../diag/wire';
-import { useMaxWidth, useParam } from '../../shell/pageHooks';
+import { useMaxWidth } from '../../shell/pageHooks';
 import { type ResFilter, shapeOf, type SrcGroup, useConvTitles, useTraceRow, useTurnEvents, useTurnItems } from './data';
 import { dayRange, DEFAULT_LEVELS, filledSources, type LogFilters, LogView, shownLines } from './LogView';
 import { buildTurn } from './steps';
@@ -44,11 +44,11 @@ export interface TraceViewProps {
 
 export function TraceView({ tab, tabs }: TraceViewProps) {
   const { t: tr } = useTranslation(['trace', 'common']);
-  const { state, still, live, src } = useTurnDemo();
+  const { state, still, live } = useTurnDemo();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const plugins = usePlugins();
-  const rows = useTraceRows(live, src);
+  const rows = useTraceRows(live);
   const all = useMemo(() => (state === 'empty' ? [] : [...(rows.data?.values() ?? [])].sort(newestFirst)), [rows.data, state]);
   const noOf = useMemo(() => new Map(all.map((r, i) => [r.turn_id, all.length - i])), [all]);
   const turnParam = useParam('turn');
@@ -58,8 +58,8 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const narrow = useMaxWidth(1199);
   const [drawer, setDrawer] = useState(() => turnParam != null);
   const showsTurnDetail = tab === 'turns' && (!narrow || drawer);
-  const facts = useTurnFacts(live && showsTurnDetail, src);
-  const convs = useConvTitles(live && showsTurnDetail && src == null);
+  const facts = useTurnFacts(live && showsTurnDetail);
+  const convs = useConvTitles(live && showsTurnDetail);
   const [q, setQ] = useState('');
   const [group, setGroup] = useState<SrcGroup>('all');
   const [res, setRes] = useState<ResFilter>('all');
@@ -71,18 +71,18 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const listed = turnParam ? all.find((r) => r.turn_id === turnParam || r.trace_id === turnParam) : undefined;
   const selId = listed?.turn_id ?? turnParam ?? (all.find((r) => shapeOf(r) !== 'run') ?? all[0])?.turn_id ?? null;
   const recent = selId ? (rows.data?.get(selId) ?? null) : null;
-  const ask = showsTurnDetail && live && src == null && rows.isSuccess && !recent;
+  const ask = showsTurnDetail && live && rows.isSuccess && !recent;
   const byTurn = useTraceRow(selId, 'turn_id', ask);
   const byTrace = useTraceRow(selId, 'trace_id', ask && byTurn.isSuccess && byTurn.data == null);
   const exact = byTurn.isSuccess && byTurn.data == null ? byTrace : byTurn;
   const selRow = recent ?? exact.data ?? null;
   const selTurn = selRow?.turn_id ?? selId;
   const no = selTurn ? (noOf.get(selTurn) ?? null) : null;
-  const ev = useTurnEvents(showsTurnDetail ? selRow : null, src);
-  const items = useTurnItems(selRow, live && showsTurnDetail && src == null && plugins.personal_agent);
+  const ev = useTurnEvents(showsTurnDetail ? selRow : null);
+  const items = useTurnItems(selRow, live && showsTurnDetail && plugins.personal_agent);
   const turn = useMemo(
     () => (selRow && ev.data ? buildTurn({ row: selRow, events: ev.data.events, skew: ev.data.skew_ms ?? {}, items: items.data ?? [], mems: facts.data?.get(selRow.turn_id) ?? [] }) : null),
-    [selRow, ev.data, items.data, facts.data, src],
+    [selRow, ev.data, items.data, facts.data],
   );
 
   const onItem = useCallback((kind: 'trace' | 'decision', it: WireDiagItem) => {
@@ -93,7 +93,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
       if (it.kind === 'turn.settled') void qc.invalidateQueries({ queryKey: ['chat-run-items', selTurn] });
     }
   }, [qc, selTurn]);
-  useDiagStream(live && src == null, onItem, () => {
+  useDiagStream(live, onItem, () => {
     void qc.invalidateQueries({ queryKey: ['chat-trace-rows'] });
     void qc.invalidateQueries({ queryKey: ['trace-turn-text'] });
   });

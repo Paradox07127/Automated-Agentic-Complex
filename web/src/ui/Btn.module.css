@@ -65,25 +65,16 @@
   border-radius: 0 var(--ef-r-key-lg) var(--ef-r-key-lg) 0;
 }
 
-:global(html[data-art]) .contour {
-  background-color: var(--btn-contour);
-  mask: url('/art/common/btn-contour.png') right center / auto 100% no-repeat;
-}
-
 :global(html[data-kit]) .contour {
   background-color: var(--btn-contour);
   mask: url('/game-ui/kit/deco_btn_contour_lines.png') right center / 172px 36px no-repeat;
 }
 
-/* Short line: takes the spare width left of the words. Without the sprite a 1 px line with a node at each end. */
+/* Short line: takes the spare width left of the words. */
 .line {
   flex: 1;
   min-width: var(--ef-sp-12);
   height: 6px;
-  background:
-    radial-gradient(circle, var(--btn-line) 1.5px, transparent 1.6px) left center / 4px 4px no-repeat,
-    radial-gradient(circle, var(--btn-line) 1.5px, transparent 1.6px) right center / 4px 4px no-repeat,
-    linear-gradient(var(--btn-line), var(--btn-line)) center / 100% 1px no-repeat;
 }
 
 :global(html[data-kit]) .line {
@@ -118,25 +109,26 @@
   padding: var(--ef-sp-4);
 }
 
+.btn[data-tail='check'] {
+  --tail: url('/game-ui/kit/icon_suffix_confirm.png');
+}
+
+.btn[data-tail='close'] {
+  --tail: url('/game-ui/kit/icon_suffix_cancel.png');
+}
+
+.btn[data-tail='chev'] {
+  --tail: url('/game-ui/kit/icon_suffix_interactive.png');
+}
+
 :global(html[data-kit]) .btn:is([data-tail='check'], [data-tail='close'], [data-tail='chev']) .sfx {
   padding: 0;
   border-radius: 0;
+  mask: var(--tail) center / 100% 100% no-repeat;
 }
 
 :global(html[data-kit]) .btn:is([data-tail='check'], [data-tail='close'], [data-tail='chev']) .sfx > svg {
   visibility: hidden;
-}
-
-:global(html[data-kit]) .btn[data-tail='check'] .sfx {
-  mask: url('/game-ui/kit/icon_suffix_confirm.png') center / 100% 100% no-repeat;
-}
-
-:global(html[data-kit]) .btn[data-tail='close'] .sfx {
-  mask: url('/game-ui/kit/icon_suffix_cancel.png') center / 100% 100% no-repeat;
-}
-
-:global(html[data-kit]) .btn[data-tail='chev'] .sfx {
-  mask: url('/game-ui/kit/icon_suffix_interactive.png') center / 100% 100% no-repeat;
 }
 
 .kbd {

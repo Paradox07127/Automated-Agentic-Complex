@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { getBridge, type AgentdConnection } from '../../bridge';
+import { getBridge } from '../../bridge';
 import type { CharacterEntry } from '../../bridge/character';
 import { AgentdCallError, get, seg } from '../../bridge/agentd';
 import type { ConversationsResponse } from '../../bridge/agentd-routes.generated';
@@ -22,7 +22,6 @@ import {
   type Question,
   type Task,
   type WireInteraction,
-  type WireLedgerTask,
   type WireRun,
   type WireRuntimePublic,
   type WireTaskRow,
@@ -35,10 +34,10 @@ import i18next from '../../i18n';
 import { readModels } from '../settings/api';
 import { providerName } from '../settings/groups/KernelSteps';
 
-/** A failed read: `offline` (or an offline agentd) is a disconnect, anything else says why in words. */
-function loadError(e: unknown, conn: AgentdConnection, what: string): TasksLoadError {
+/** A failed read: `offline` is a disconnect, anything else says why in words. */
+function loadError(e: unknown, what: string): TasksLoadError {
   const code = e instanceof AgentdCallError ? e.code : null;
-  if (conn === 'offline' || code === 'offline') return new TasksLoadError('disconnected', i18next.t('chat:load.offline', { what }));
+  if (code === 'offline') return new TasksLoadError('disconnected', i18next.t('chat:load.offline', { what }));
   const f = e instanceof AgentdCallError ? failureText(e) : { text: i18next.t('chat:load.noResponse'), code: null };
   return new TasksLoadError(e instanceof AgentdCallError && e.status === 404 ? 'not_found' : 'other', i18next.t('chat:load.withReason', { what, reason: f.text }), f.code);
 }
@@ -49,8 +48,6 @@ interface ConvIndex {
   archived: Conversation[];
   /** agentd is running a turn or a line somewhere (control_panel `_busy`). */
   busy: boolean;
-  /** agentd reported offline although the bridge still served this data. */
-  offline: boolean;
 }
 
 /** Her conversations. */
@@ -58,9 +55,8 @@ export function useConversations(character: string | null, enabled: boolean) {
   return useQuery({
     queryKey: [...CONVERSATIONS_KEY, character],
     queryFn: async (): Promise<ConvIndex> => {
-      const conn = await getBridge().agentd.connection();
       const body = await get<ConversationsResponse>(`/conversations?character=${encodeURIComponent(character ?? '')}`).catch((e: unknown) => {
-        throw loadError(e, conn, i18next.t('chat:load.conversations'));
+        throw loadError(e, i18next.t('chat:load.conversations'));
       });
       const now = appNow();
       const rows = body.conversations.map((w) => fromConversation(w, now));
@@ -68,7 +64,6 @@ export function useConversations(character: string | null, enabled: boolean) {
         conversations: rows.filter((c) => !c.archived).map((c) => (c.active ? { ...c, busy: body.busy } : c)),
         archived: rows.filter((c) => c.archived),
         busy: body.busy,
-        offline: conn === 'offline',
       };
     },
     enabled: enabled && character != null,
@@ -88,9 +83,8 @@ export function useTurns(id: string | null) {
   const q = useInfiniteQuery({
     queryKey: ['chat-turns', id],
     queryFn: async ({ pageParam }) => {
-      const conn = await getBridge().agentd.connection();
       return get<TurnsPage>(`/conversations/${seg(id ?? '')}/turns${pageParam != null ? `?before=${pageParam}` : ''}`).catch((e: unknown) => {
-        throw loadError(e, conn, i18next.t('chat:load.turns'));
+        throw loadError(e, i18next.t('chat:load.turns'));
       });
     },
     initialPageParam: null as number | null,
@@ -127,70 +121,82 @@ export function useTurns(id: string | null) {
 }
 
 export interface ChatTasks {
-  tasks: Task[];
   questions: Question[];
-  activeRuns: Record<string, ActiveRun>;
+  /** The topic's role task whose run goes now, a foreground one first, and that run: 停止 asks before it stops that run, and a side reply names it. */
+  task: Task | null;
+  run: ActiveRun | null;
   /** A foreground run (not `bg-`) is running anywhere: agentd answers a new line in a side session. */
   frontRunning: boolean;
+  /** A run of the topic, or a foreground one anywhere, is running. */
+  running: boolean;
   /** The selected conversation's current model run, even when it has no task card. */
   activeTurn?: Pick<WireRun, 'run_id' | 'generation'>;
-}
-
-/** Every page of the conversation's `/agent/tasks` (deliveries.py `_page`, at most 100 rows a page). */
-async function conversationTasks(conv: string): Promise<WireTaskRow[]> {
-  const rows: WireTaskRow[] = [];
-  let cursor: string | null = null;
-  do {
-    const q = new URLSearchParams({ conversation_id: conv, limit: '100', ...(cursor ? { cursor } : {}) });
-    const page: { tasks: WireTaskRow[]; next_cursor: string | null } = await get(`/agent/tasks?${q.toString()}`);
-    rows.push(...page.tasks);
-    cursor = page.next_cursor;
-  } while (cursor);
-  return rows;
 }
 
 /** A foreground run is going; `bg-` jobs and the observation `semantic-` runs (services/semantic.py) have their own sessions. */
 const inFront = (r: WireRun) => r.state === 'running' && !r.run_id.startsWith('bg-') && !r.run_id.startsWith('semantic-');
 
+/** The role task that one of `runs`, a topic's live runs, works on. */
+async function taskOf(runs: readonly WireRun[]): Promise<Pick<ChatTasks, 'task' | 'run'>> {
+  const ids = runs.filter((r) => r.task_id != null || r.run_id.startsWith('bg-')).map((r) => r.run_id);
+  if (ids.length === 0) return { task: null, run: null };
+  const { tasks } = await get<{ tasks: WireTaskRow[] }>(`/agent/tasks?${ids.map((id) => `run_id=${encodeURIComponent(id)}`).join('&')}`);
+  const rows = tasks.map((r) => fromTaskRow(r, undefined, runs.find((x) => x.run_id === r.run_id)));
+  const live = indexActiveRuns(runs, rows);
+  const mine = rows.filter((t) => t.source === 'role' && live[t.id]);
+  const task = mine.find((t) => !t.run_id?.startsWith('bg-')) ?? mine[0] ?? null;
+  return { task, run: (task && live[task.id]) ?? null };
+}
+
 /**
- * The three reads behind the inline task, its panel and the conversation's requests (`/agent/runs` gives the live run).
- * The tasks and runs are 派发任务与定时任务's: with it off only the requests are read. Nothing is read while disabled, `refetch`
- * included (a query's own refetch reads even while disabled).
+ * The conversation's requests, and the task it runs now (`/agent/runs` gives the live run). The runs and the task are
+ * 派发任务与定时任务's: with it off only the requests are read. Nothing is read while disabled, `refetch` included
+ * (a query's own refetch reads even while disabled).
  */
 export function useChatTasks(conv: string | null, enabled: boolean) {
+  const qc = useQueryClient();
   const agent = usePlugins().personal_agent;
+  const queryKey = ['chat-tasks', conv, agent];
   const query = useQuery({
-    queryKey: ['chat-tasks', conv, agent],
+    queryKey,
     queryFn: async (): Promise<ChatTasks> => {
-      const conn = await getBridge().agentd.connection();
-      const [tasks, interactions, runs, ledger] = await Promise.all([
-        agent ? conversationTasks(conv ?? '') : [],
-        get<{ requests: WireInteraction[] }>('/agent/interactions'),
-        agent ? get<{ runs: WireRun[] }>('/agent/runs') : { runs: [] },
-        agent ? get<{ tasks: WireLedgerTask[] }>('/tasks') : { tasks: [] },
-      ]).catch((e: unknown) => {
-        throw loadError(e, conn, i18next.t('chat:load.tasks'));
-      });
-      const now = appNow();
-      const ledgerOf = new Map(ledger.tasks.map((l) => [l.task_id, l]));
-      const runOf = new Map(runs.runs.map((r) => [r.run_id, r]));
-      const rows = tasks.map((r) => fromTaskRow(r, ledgerOf.get(r.task_id ?? ''), runOf.get(r.run_id ?? '')));
-      return {
-        tasks: rows,
-        questions: interactions.requests.map((w) => fromInteraction(w, now)),
-        activeRuns: indexActiveRuns(runs.runs, rows),
-        frontRunning: runs.runs.some(inFront),
-        activeTurn: runs.runs.find((r) => r.conversation_id === conv && inFront(r)),
-      };
+      try {
+        const [interactions, { runs }] = await Promise.all([
+          get<{ requests: WireInteraction[] }>('/agent/interactions'),
+          agent ? get<{ runs: WireRun[] }>('/agent/runs') : { runs: [] },
+        ]);
+        const now = appNow();
+        const here = runs.filter((r) => r.conversation_id === conv && (r.state === 'running' || r.state === 'waiting_user'));
+        return {
+          ...(await taskOf(here)),
+          questions: interactions.requests.map((w) => fromInteraction(w, now)),
+          frontRunning: runs.some(inFront),
+          running: runs.some(inFront) || here.some((r) => r.state === 'running'),
+          activeTurn: here.find(inFront),
+        };
+      } catch (e) {
+        throw loadError(e, i18next.t('chat:load.tasks'));
+      }
     },
     enabled: enabled && conv != null,
     staleTime: 5_000,
     refetchOnMount: 'always',
     // A run waiting for the user moves on only through feed events (agent_run, agent_interaction), which read these again.
-    refetchInterval: (query) => (document.hidden ? false
-      : query.state.data?.frontRunning || Object.values(query.state.data?.activeRuns ?? {}).some((r) => r.state === 'running') ? 30_000 : false),
+    refetchInterval: (query) => (!document.hidden && query.state.data?.running ? 30_000 : false),
   });
-  return { query, refetch: () => void (enabled && conv != null && query.refetch()) };
+  const waiting = useRef<string | null>(null);
+  /** Events that come while a read is out share one read after it. */
+  const refetch = () => {
+    if (!enabled || conv == null || waiting.current === conv) return;
+    if (qc.isFetching({ queryKey, exact: true }) === 0) return void query.refetch();
+    waiting.current = conv;
+    void query.refetch({ cancelRefetch: false }).then(() => {
+      if (waiting.current !== conv) return;
+      waiting.current = null;
+      void qc.refetchQueries({ queryKey, exact: true, type: 'active' });
+    });
+  };
+  return { query, refetch };
 }
 
 export interface ChatRuntime {

@@ -282,9 +282,6 @@
   "commit": {
     "offline": "角色未运行",
     "readOnly": "只读",
-    "changed_other": "已修改 <num>{{count}}</num> 项",
-    "toOn": "关→开",
-    "toOff": "开→关",
     "preview": "桌面预览",
     "showAndPreview": "显示角色并预览",
     "speed": "播放速度",
@@ -301,7 +298,7 @@
   },
   "importPane": {
     "busy": "上一项更改尚未完成",
-    "running": "导入中…",
+    "running": "导入\u200b中…",
     "start": "导入动作…",
     "hint": "选择动作文件，可选配一首背景音乐",
     "drop": "也可直接将动作文件拖放到桌面角色上",
@@ -328,8 +325,8 @@
     "nothing": "没有要导入的角色包",
     "install_other": "导入 {{count}} 个",
     "list": "角色包",
+    "left": "「{{name}}」搬不到新版本，需要原来的模组文件夹",
     "own": "会换掉你自己的模型，留着用来重做的原文件也会删除",
-    "chainsLost": "动作编排里重建过的改动会丢失",
     "noteJoin": "；",
     "repair": "修复已安装角色包",
     "replace": "覆盖已安装版本",
@@ -341,7 +338,7 @@
       "text": "成功 {{installed}}、跳过 {{skipped}}、失败 {{failed}}{{pending}}{{details}}{{lost}}",
       "pending": "、同步待确认 {{count}}",
       "detail": "；{{name}}：{{reason}}",
-      "lost": "；「{{name}}」未能迁移至新版本",
+      "lost": "；「{{name}}」未能迁移至新版本，已为你保留",
       "chains_other": "；有 {{count}} 条动作编排的修改没能带到新版本，可在「角色 › 动作编排」里重新调整"
     },
     "canceled": "已取消导入"
@@ -425,7 +422,6 @@
       "camera": "相机",
       "bgm": "背景音乐"
     },
-    "unsaved": "未保存",
     "missing": "缺少资源",
     "required": "必需",
     "all": "全部动作",
@@ -478,7 +474,7 @@
     "layers": "服装分层",
     "allShown": "已全部显示",
     "showAll": "全部显示",
-    "importMod": "导入外观模组",
+    "importMod": "导入\u200b外观\u200b模组",
     "removeTitle": "删除「{{name}}」",
     "removeNote": "将永久删除此外观及其模组设置，并将角色包恢复至导入前状态；完成后角色将重新加载",
     "wardrobe": "{{ta}}的衣柜",
@@ -487,7 +483,10 @@
     "actions": "外观操作",
     "wardrobeCount_other": "{{count}} 套",
     "importKey": "导入外观模组…",
-    "importedOn": "{{date}} 导入"
+    "importedOn": "{{date}} 导入",
+    "needsFolder": "需要原来的模组文件夹",
+    "notThisVersion": "当前版本用不了这套外观，换到能用的版本会自动恢复",
+    "chooseFolder": "选择文件夹…"
   },
   "name": {
     "version": "版本",
@@ -534,11 +533,7 @@
     "wear": "切换外观",
     "requesting": "正在请求实时预览",
     "leave": {
-      "title": "放弃未保存的动作开关？",
-      "note_other": "有 {{count}} 项动作开关尚未保存，前往舞蹈页将丢失这些更改。",
-      "confirm": "放弃并前往",
-      "toChain_other": "有 {{count}} 项动作开关尚未保存，打开动作编排将丢失这些更改。",
-      "toFeatures_other": "有 {{count}} 项动作开关尚未保存，前往功能页将丢失这些更改。"
+      "confirm": "放弃并前往"
     },
     "tab": {
       "outfits": "服装",
@@ -547,10 +542,6 @@
       "chain": "动作编排",
       "library": "动作库",
       "switches": "开关"
-    },
-    "noAvatar": {
-      "dev": "当前运行环境未接入角色画面，动作、编排与导入功能暂不可用",
-      "user": "当前运行环境未接入角色画面，动作与导入功能暂不可用"
     },
     "readFailed": "读取动作失败：{{error}}",
     "switches": "动作开关",
@@ -568,8 +559,7 @@
     "failed": "保存失败：{{reason}}",
     "backItem": "{{label}}（{{reason}}）",
     "join": "、",
-    "restored": "动作开关已保存 │ 以下项目已自动恢复：{{items}}",
-    "saved_other": "动作开关已保存 │ {{count}} 项"
+    "restored": "动作开关已保存 │ 以下项目已自动恢复：{{items}}"
   },
   "preview": {
     "noPick": "未选中动作",
@@ -990,7 +980,7 @@
       "in_between": "形态键的中间帧：没有带进来，表情变化途中的样子可能和原模型不同",
       "texture_layer": "叠了多层的贴图：只用了第一层"
     },
-    "lost": "「{{name}}」没能带过来",
+    "lost": "「{{name}}」没能带过来，已为你保留",
     "chains_other": "有 {{count}} 条动作编排的修改没能带过来，可在「角色 › 动作编排」里重新调整"
   }
 }

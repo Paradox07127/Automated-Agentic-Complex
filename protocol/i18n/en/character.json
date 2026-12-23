@@ -285,10 +285,6 @@
   "commit": {
     "offline": "Operator Not Running",
     "readOnly": "Read-Only",
-    "changed_one": "<num>{{count}}</num> change",
-    "changed_other": "<num>{{count}}</num> changes",
-    "toOn": "Off→On",
-    "toOff": "On→Off",
     "preview": "Desktop Preview",
     "showAndPreview": "Show & Preview",
     "speed": "Playback Speed",
@@ -335,8 +331,8 @@
     "install_one": "Import {{count}}",
     "install_other": "Import {{count}}",
     "list": "Operator packs",
+    "left": "“{{name}}” can’t carry over to the new version without its original mod folder",
     "own": "This replaces your own model and also deletes the original file kept to rebuild it",
-    "chainsLost": "Your rebuilt motion chain changes will be lost",
     "noteJoin": "; ",
     "repair": "Repair Installed Pack",
     "replace": "Replace Installed Version",
@@ -348,7 +344,7 @@
       "text": "Installed {{installed}}, skipped {{skipped}}, failed {{failed}}{{pending}}{{details}}{{lost}}",
       "pending": ", awaiting sync confirmation {{count}}",
       "detail": "; {{name}}: {{reason}}",
-      "lost": "; “{{name}}” could not be carried over to the new version",
+      "lost": "; “{{name}}” could not be carried over to the new version and is kept for you",
       "chains_one": "; {{count}} Motion editor change could not be carried over to the new version; you can redo it in Operator › Motion editor",
       "chains_other": "; {{count}} Motion editor changes could not be carried over to the new version; you can redo them in Operator › Motion editor"
     },
@@ -435,7 +431,6 @@
       "camera": "Camera",
       "bgm": "Music"
     },
-    "unsaved": "Unsaved",
     "missing": "Missing Files",
     "required": "Required",
     "all": "All motions",
@@ -503,7 +498,10 @@
     "wardrobeCount_one": "{{count}} outfit",
     "wardrobeCount_other": "{{count}} outfits",
     "importKey": "Import Mod…",
-    "importedOn": "Imported {{date}}"
+    "importedOn": "Imported {{date}}",
+    "needsFolder": "Needs the original mod folder",
+    "notThisVersion": "Not usable with this version; it returns with a version that supports it",
+    "chooseFolder": "Choose Folder…"
   },
   "name": {
     "version": "Version",
@@ -550,14 +548,7 @@
     "wear": "Switching the appearance",
     "requesting": "Requesting the live preview",
     "leave": {
-      "title": "Discard Unsaved Motion Switches?",
-      "note_one": "{{count}} motion switch hasn’t been saved; going to the Dance page discards this change.",
-      "note_other": "{{count}} motion switches haven’t been saved; going to the Dance page discards these changes.",
-      "confirm": "Discard and Go",
-      "toChain_one": "{{count}} motion switch hasn’t been saved; opening the motion editor discards this change.",
-      "toChain_other": "{{count}} motion switches haven’t been saved; opening the motion editor discards these changes.",
-      "toFeatures_other": "{{count}} motion switches haven’t been saved; going to the Features page discards these changes.",
-      "toFeatures_one": "{{count}} motion switch hasn’t been saved; going to the Features page discards this change."
+      "confirm": "Discard and Go"
     },
     "tab": {
       "outfits": "Outfits",
@@ -566,10 +557,6 @@
       "chain": "Motion editor",
       "library": "Library",
       "switches": "On / Off"
-    },
-    "noAvatar": {
-      "dev": "The Operator view isn’t connected here, so Motions, Motion editor and Import are unavailable for now",
-      "user": "The Operator view isn’t connected here, so Motions and Import are unavailable for now"
     },
     "readFailed": "Couldn’t read the motions: {{error}}",
     "switches": "Motion switches",
@@ -587,9 +574,7 @@
     "failed": "Couldn’t save: {{reason}}",
     "backItem": "{{label}} ({{reason}})",
     "join": ", ",
-    "restored": "Motion switches saved │ These were turned back automatically: {{items}}",
-    "saved_one": "Motion switches saved │ {{count}} item",
-    "saved_other": "Motion switches saved │ {{count}} items"
+    "restored": "Motion switches saved │ These were turned back automatically: {{items}}"
   },
   "preview": {
     "noPick": "No motion selected",
@@ -1020,7 +1005,7 @@
       "in_between": "In-between shapes of shape keys: not carried over, so expressions may look different partway through",
       "texture_layer": "Layered textures: only the first layer is used"
     },
-    "lost": "“{{name}}” couldn’t be carried over",
+    "lost": "“{{name}}” couldn’t be carried over and is kept for you",
     "chains_one": "{{count}} Motion editor change couldn’t be carried over; you can redo it in Operator › Motion editor",
     "chains_other": "{{count}} Motion editor changes couldn’t be carried over; you can redo them in Operator › Motion editor"
   }

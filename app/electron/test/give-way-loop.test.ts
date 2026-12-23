@@ -2,12 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { appKitY, helperY } from '../src/common/attention.ts';
 import type { KeepClearRect } from '../src/common/keepclear.ts';
-import { attentionSample as sample, type FakeAnswer } from './fake-helper.ts';
+import { attentionSample as sample, type FakeAnswer, ok } from './fake-helper.ts';
 import { GiveWay } from '../src/main/give-way/loop.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { settle } from './wait.ts';
 
-const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
 const r = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
 
 const FIELD = { pid: 702, role: 'AXTextField', subrole: null, frame: r(100, 100, 300, 24), caret: null, editable: true };

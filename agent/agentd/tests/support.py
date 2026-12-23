@@ -349,13 +349,20 @@ def link_dir(link, target):
         os.symlink(target, link, target_is_directory=True)
 
 
-def link_file(case, link, target):
-    """Makes link a symlink to the file target; skips the test where this Windows account may not make one."""
+def linked_file(link, target):
+    """Whether link is now a symlink to the file target: this Windows account may not make one."""
     try:
         os.symlink(target, link)
     except OSError as error:
         if getattr(error, "winerror", None) != 1314:  # ERROR_PRIVILEGE_NOT_HELD
             raise
+        return False
+    return True
+
+
+def link_file(case, link, target):
+    """Makes link a symlink to the file target; skips the test where this Windows account may not make one."""
+    if not linked_file(link, target):
         case.skipTest("this Windows account may not create symlinks")
 
 

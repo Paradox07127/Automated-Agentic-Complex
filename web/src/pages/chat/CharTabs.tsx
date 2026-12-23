@@ -13,7 +13,7 @@ interface CharTabsProps {
 }
 
 /** The characters' heads in the header, as the board draws them: no formation mark and no add slot (this row picks whose topics show, not
- * who is on the desktop); screen readers hear which one is on the desktop. Q / E step through them, a right click opens her menu. */
+ * who is on the desktop); screen readers hear which one is on the desktop. A right click opens her menu. */
 export function CharTabs({ chars, selected, present, onPick, menuFor }: CharTabsProps) {
   const { t } = useTranslation('chat');
   const [ctx, setCtx] = useState<{ id: string; at: { x: number; y: number } } | null>(null);
@@ -28,7 +28,6 @@ export function CharTabs({ chars, selected, present, onPick, menuFor }: CharTabs
       <HeadStrip
         label={t('charTabs.label')}
         tabs
-        keys
         current={selected}
         onPick={onPick}
         onMenu={(id, at) => setCtx({ id, at })}

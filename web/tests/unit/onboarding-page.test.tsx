@@ -1,7 +1,9 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
 import type { AgenticComplexBridge, HttpMethod } from '../../src/bridge/protocol';
 import { CHATGPT, MODELS } from '../../src/mock/fixtures/modelSettings';
 import { runtime } from '../../src/mock/runtime';
@@ -29,7 +31,7 @@ function open(over: Record<string, Answer> = {}, patch: (fake: Fake) => Partial<
   }) as Fake['agentd']['request'];
   shell = window.agenticComplex = { ...fake, agentd: { ...fake.agentd, request }, ...patch(fake) };
   const router = createRouter({ routeTree: createRootRoute({ component: OnboardingPage }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
-  render(<RouterProvider router={router} />);
+  render(<QueryClientProvider client={createQueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
 }
 
 const guide = () => document.querySelector('[data-page="onboarding"]') as HTMLElement;
@@ -58,7 +60,7 @@ const KERNELS = [
   { backend: 'acp', acp_agent: 'deepseek-harness', name: 'DeepSeek Harness', version: null, state: 'ready' },
 ];
 const localKernels = { 'GET /character/local-kernels': () => ({ status: 200, body: { kernels: KERNELS } }) };
-const PI = { provider: '', model: '', effort: null, backend: 'pi', runtime_source: 'bundled', auth_source: 'existing_login' };
+const PI = { backend: 'pi', auth_source: 'existing_login' };
 
 async function pick(select: string, option: string) {
   fireEvent.click(await screen.findByRole('button', { name: select }));
@@ -185,7 +187,7 @@ describe('首次设置', () => {
     await choose(/^Pi/);
     await waitFor(async () => expect(await harnessBridge()).toBe(false));
     expect(bodies('PUT /character/runtime')).toEqual([
-      { ...PI, backend: 'acp', runtime_source: 'local', acp_agent: 'deepseek-harness', acp_launcher: 'local' },
+      { ...PI, backend: 'acp', acp_agent: 'deepseek-harness' },
       PI,
     ]);
   });
