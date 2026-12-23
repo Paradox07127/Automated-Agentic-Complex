@@ -180,6 +180,21 @@ class ObservationTests(unittest.TestCase):
                     self.assertEqual([e['id'] for e in self.o.events()],[event['id']])
                     self.assertEqual(self.c.observation_briefs.get(report['id'])['id'],report['id'])
 
+    def test_a_brief_reads_a_work_event_again_with_its_quotes_and_state(self):
+        self.ready();self.reply=self.finding(self.source());self.o.run_once();[event]=self.o.events()
+        read=[]
+        def factory(definitions):
+            def script(session,prompt,options):
+                read.append((yield from session.use(options,'knowledge_read',{'source':'observations','id':event['id']})))
+                yield {'type':'result','success':True,'model':'fixture','final_text':dump({'observed_details':[{'detail':'编译失败',
+                    'evidence':[{'source_id':'work_event:'+event['id'],'quote':'Compile failed'}]}],'recurring_problems':[],'next_steps':[],'unknowns':[]})}
+            return FakeSession(script)
+        self.c.engine.session_factory_override=factory
+        briefs=self.c.observation_briefs;briefs.clock=lambda:time.time()+86400
+        self.assertEqual(briefs.run_once('daily',datetime.date.fromtimestamp(event['at']).isoformat())['state'],'completed')
+        body=json.loads(read[0]['text'])
+        self.assertEqual((body['state'],body['evidence'][0]['quote']),('blocked','Compile failed'))
+
     def test_a_background_screenshot_is_kept_only_while_background_screenshots_is_on(self):
         self.ready();png=b'\x89PNG\r\n\x1a\n'+b'\x00\x00\x00\rIHDR'+(640).to_bytes(4,'big')+(480).to_bytes(4,'big')+b'fake-test-pixels'
         ingest=lambda:self.o.ingest_image(7,'request-one',png,{'app':'Canvas'},consent='background_screenshots')

@@ -60,6 +60,18 @@ class JobTests(unittest.TestCase):
         self.wait(lambda: self.store.get(next_job['job_id'])['state'] == 'succeeded')
         self.assertFalse(self.db.in_transaction)
 
+    def test_a_job_whose_end_could_not_be_written_is_interrupted_and_can_go_on(self):
+        job, settle, failures = self.job(), self.store.settle, iter(range(2))
+        def flaky_settle(*args, **options):
+            if next(failures, None) is not None: raise sqlite3.OperationalError('disk I/O error')
+            return settle(*args, **options)
+        self.store.settle = flaky_settle
+        c = self.coordinator = JobCoordinator(self.store, lambda *_: {'job_state': 'succeeded'}, lambda _: None, concurrency=1)
+        c.start()
+        self.wait(lambda: self.store.get(job['job_id'])['state'] == 'interrupted')
+        self.store.resume(job['job_id'])
+        self.wait(lambda: self.store.get(job['job_id'])['state'] == 'succeeded')
+
     def test_a_job_event_the_page_could_not_take_is_sent_again(self):
         sent, refused = [], []
         def emit(event):

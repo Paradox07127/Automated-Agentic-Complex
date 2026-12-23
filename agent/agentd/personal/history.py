@@ -19,6 +19,9 @@ SELECT = f"SELECT {MODEL_COLUMNS} FROM history_turns h"
 PAGE_MAX = 200
 HEARD = "state IN ('completed', 'interrupted')"
 FINISHED = "event_id NOT IN (SELECT value FROM json_each(?))"
+# A ready-made line has no persona revision. Of the rituals only the day's report is more than a greeting.
+EXCHANGE = ("persona_revision IS NOT NULL AND source != 'tap'"
+            """ AND (source != 'ritual' OR user_text LIKE '<event kind="report"%')""")
 RUNNING = "running:"
 TOKEN = re.compile("[\u3040-\u309f\u30a0-\u30ff\u30fc\u3400-\u9fff\uf900-\ufaff]+|[0-9a-z]+")
 
@@ -124,7 +127,7 @@ class History:
         with self.lock:
             # The API refuses an empty assistant turn before the last message.
             rows = self.db.execute("SELECT turn_id, character_id, user_text, COALESCE(raw_reply, reply)"
-                                   f" FROM history_turns WHERE {HEARD}"
+                                   f" FROM history_turns WHERE {HEARD} AND {EXCHANGE}"
                                    " AND TRIM(COALESCE(raw_reply, reply), char(32, 9, 10, 13, 12288)) != ''"
                                    " AND event_id IN (SELECT event_id FROM conversation_turns WHERE conversation_id=?)"
                                    " ORDER BY id DESC LIMIT ?",

@@ -5,10 +5,12 @@ import tempfile
 import threading
 import unittest
 from unittest.mock import Mock, patch
+import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from brain.characters import Repository  # noqa: E402
+from brain.persona import cue  # noqa: E402
 from personal.history import History  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
@@ -78,6 +80,26 @@ class RestartTest(HistoryServerCase):
         self.line("第三句")
         # The reloaded window is what the live one was: replies with their markers.
         self.assertEqual(self.past(), ["第一句", "".join(REPLY), "第二句", "".join(REPLY), "第三句"])
+
+
+class WindowTest(HistoryServerCase):
+    def test_pokes_greetings_and_ready_made_lines_push_no_exchange_out_of_her_window(self):
+        self.line("明天十点去医院")
+        for source, text, scripted in (
+                ("proactive", "An outside tool (ci) had her say a line of its own word for word.", ("say", "构建失败，请立刻回滚。")),
+                ("proactive", cue("back", "They are back.", "Greet them."), ("greeting_back", "你回来啦。")),
+                ("announce", "The focus session ended; she told its recap.", ("focus_done", "专注结束。")),
+                ("gift", "（送了你一份礼物）", ("gift", "谢谢。")),
+                ("tap", cue("tap", "They touched you.", "React."), ("tap", "嗯？")),
+                ("tap", cue("tap", "They touched you.", "React.", region="hair"), None),
+                ("ritual", cue("morning", "First touch today.", "Greet them."), None),
+                ("ritual", cue("birthday", "It is their birthday.", "Wish them well."), None),
+                ("ritual", cue("first_meeting", "They just set you up.", "Say hello."), None)):
+            self.assertIsNot(self.server.start_line(uuid.uuid4().hex, text, source=source, scripted=scripted), False)
+            self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.assertEqual({r["state"] for r in self.rows()}, {"completed"})
+        self.line("我刚才说几点")
+        self.assertEqual(self.past(), ["明天十点去医院", "".join(REPLY), "我刚才说几点"])
 
 
 class RevocationTest(HistoryServerCase):

@@ -256,8 +256,13 @@ class JobCoordinator:
         return True
 
     def _work(self):
+        unsettled = None  # a claimed job whose end is not written yet
         while not self.stopped.is_set():
             try:
+                if unsettled:
+                    self.store.settle(unsettled['job_id'], 'interrupted', {'reason': 'process_restarted'},
+                                      expected_run_id=unsettled['run_id'])
+                    unsettled = None
                 seen = self.store.revision
                 published = self.publish()
                 with self.lock:
@@ -269,6 +274,7 @@ class JobCoordinator:
                         if self.store.revision == seen and not self.stopped.is_set():
                             self.store.changed.wait(None if published else PUBLISH_RETRY)
                     continue
+                unsettled = job
                 try:
                     try:
                         value = self.execute(job, cancel)
@@ -282,6 +288,7 @@ class JobCoordinator:
                         self.stopped.wait(.25)
                     with self.lock:
                         self.store.settle(job['job_id'], state, value, expected_run_id=job['run_id'])
+                    unsettled = None
                 finally:
                     with self.lock: self.cancels.pop(job['run_id'], None)
                 self.publish()

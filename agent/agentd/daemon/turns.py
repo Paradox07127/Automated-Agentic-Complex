@@ -292,6 +292,7 @@ class TurnsMixin:
                 self.voice.wake()
             if scripted is not None:
                 event, reply = scripted
+                trace["ready_made"] = True
                 self._last_scripted[self.character, event] = reply
                 threading.Thread(target=self._run_line, args=(line_id, text, cancel, generation),
                                  kwargs=dict(source=source, trace=trace, recheck=recheck, reason=reason, scripted=reply,
@@ -853,7 +854,7 @@ class TurnsMixin:
                 return
             try:
                 character = trace["character_id"]
-                revision = self.characters.revision(character)
+                revision = None if trace.get("ready_made") else self.characters.revision(character)
                 if "history_event" in trace:
                     self.history.finish(trace.pop("history_event"), persona_revision=revision, reply=reply,
                                         state=state, raw_reply=raw_reply)

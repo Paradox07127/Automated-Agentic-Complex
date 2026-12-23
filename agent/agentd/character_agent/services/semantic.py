@@ -269,7 +269,7 @@ class SemanticService:
             def call(name, args, **_):
                 nonlocal tool_count
                 tool_count += 1
-                if tool_count > policy['max_turns']:
+                if row.calls is not None and tool_count > row.calls:
                     tool_errors.append('semantic_tool_limit')
                     return {'error':{'code':'semantic_tool_limit'}}
                 if not current(): return {'error':{'code':'semantic_cancelled'}}
@@ -291,12 +291,13 @@ class SemanticService:
                 if not current(): raise ValueError('semantic_cancelled')
                 if validation_attempt:
                     remaining = semantic_deadline-time.monotonic()
-                    if remaining <= 0 or tool_count >= policy['max_turns']: raise ValueError('semantic_repair_budget')
+                    calls_left = None if row.calls is None else row.calls-tool_count
+                    if remaining <= 0 or calls_left is not None and calls_left <= 0: raise ValueError('semantic_repair_budget')
                     journal.record('repair_request',{'prompt':attempt_prompt,'timeout_seconds':remaining,
-                        'max_turns':policy['max_turns']-tool_count})
+                        'max_turns':calls_left})
                     session.close()
                     session = c.engine._session_factory(tools, {**config, '_semantic_effort':policy['effort']},
-                        actor_id=ident+'-repair', native_tools=False, max_turns=policy['max_turns']-tool_count)
+                        actor_id=ident+'-repair', native_tools=False, max_turns=calls_left)
                     with self.lock: self.sessions[ident] = session
                 output_parts.clear()
                 prior_output_chars = output_chars
@@ -316,7 +317,7 @@ class SemanticService:
                     if kind == 'text_delta':
                         chunk = event.get('text','')
                         output_chars += len(chunk)
-                        if output_chars > row.output: raise ValueError('semantic_output_limit')
+                        if row.output is not None and output_chars > row.output: raise ValueError('semantic_output_limit')
                         output_parts.append(chunk); trace_parts.append(chunk)
                         continue
                     flush_text()
@@ -350,7 +351,7 @@ class SemanticService:
                 if not sdk_result.get('success'): raise ValueError(failure_code(sdk_result,sdk_result.get('error') or 'semantic_incomplete'))
                 output = sdk_result.get('final_text') or sdk_result.get('text') or ''.join(output_parts)
                 output_chars = prior_output_chars + max(output_chars-prior_output_chars,len(output))
-                if output_chars > row.output: raise ValueError('semantic_output_limit')
+                if row.output is not None and output_chars > row.output: raise ValueError('semantic_output_limit')
                 if not output_parts: journal.record('assistant_text',{'text':output})
                 try:
                     result = structured(output)

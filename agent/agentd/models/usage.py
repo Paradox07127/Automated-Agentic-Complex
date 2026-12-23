@@ -24,8 +24,8 @@ class Purpose(NamedTuple):
     route: str
     effort: str
     seconds: int = 120
-    calls: int = 8  # tool calls
-    output: int = 16_000  # characters
+    calls: int | None = 8  # tool calls; None: no limit
+    output: int | None = 16_000  # characters; None: no limit
     tools: tuple[str, ...] = ()
     shown: bool = True  # its text reaches the user, so it follows the reply language
     priority: int = 4  # lower runs first
@@ -41,8 +41,8 @@ PURPOSES = {
     "repeat": Purpose("judge", "low", seconds=30, calls=4, day=1, hour=1),
     "observation_interpret": Purpose("understand", "low", calls=16, output=64_000,
                                      tools=("observation_read", "observation_changes", "observation_image"), day=240, hour=30),
-    "observation_vision": Purpose("understand", "low", day=20),
-    "user_vision": Purpose("understand", "low", priority=0),
+    "observation_vision": Purpose("understand", "low", calls=None, output=None, day=20),
+    "user_vision": Purpose("understand", "low", calls=None, output=None, priority=0),
     "observation_brief": Purpose("understand", "medium", calls=12, tools=("knowledge_search", "knowledge_read"), day=3, day_tokens=160_000),
     "observation_summary": Purpose("understand", "low", calls=4, shown=False, day=144, hour=12),
     "memory_extract": Purpose("memory", "medium", output=64_000, priority=2, day=40),

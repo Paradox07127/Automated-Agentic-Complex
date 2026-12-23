@@ -8,6 +8,7 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -177,6 +178,14 @@ class PerformerTest(MotionCase):
         performer.start([("waves her right hand happily", 3.0)], 4, "trace-2", True, True)  # the library's
         performer.start([("waves her right hand happily", 3.0)], 4, "trace-3")
         self.assertEqual([spec.get("asked") for spec in offered], [True, True, None])
+
+    def test_a_motion_she_does_is_recorded_as_done_when_the_library_cannot_be_trimmed(self):
+        performer = self.performer()
+        performer.tried.trim = Mock(side_effect=OSError("disk full"))
+        performer.start([("waves her right hand happily", 3.0)], 4, "trace-1", True, True)
+        self.assertTrue(wait_for(lambda: self.traced))
+        performer.tried.trim.assert_called_once()
+        self.assertEqual(([kind for kind, _, _ in self.traced], len(self.behaviors())), (["motion.published"], 1))
 
     def test_a_failure_and_a_replaced_motion_not_remembered_carry_no_prompt(self):
         gate = threading.Event()

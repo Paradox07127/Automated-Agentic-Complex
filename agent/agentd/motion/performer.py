@@ -675,10 +675,14 @@ class Performer:
             if not kept:
                 self._keep(cleared, clip)
             admitted, reason = self.offer(spec)
-            if kept and admitted:
-                self.tried.trim(package)
-            elif kept:
-                self.tried.delete(package, clip.id)
+            if kept:
+                try:
+                    if admitted:
+                        self.tried.trim(package)
+                    else:
+                        self.tried.delete(package, clip.id)
+                except OSError as error:
+                    LOG.warning("motion library cleanup failed: %r", error)
         except Exception as error:
             admitted, reason = False, _reason(error, f"{stage}_failed")
         if not admitted:

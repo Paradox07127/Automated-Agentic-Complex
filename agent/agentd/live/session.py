@@ -1119,17 +1119,19 @@ class LiveSessions:
                         backlog = backlog[stop + 1:]
                         live.drop_queue()
                         self._notice(live, "interrupted")
-                live.backlog = refused = None
+                live.backlog = None
                 for data, egress in backlog:
                     try:
                         status, body = self._input(data, egress)
+                        refused = body["error"] if status != 200 and data["phase"] == "text" else None
                     except ProviderError as error:
-                        self._notice(live, error.code)
-                        continue
-                    if status != 200 and data["phase"] == "text":
-                        refused = body["error"]
-                if refused and not live.notice:  # a pending notice carries the token that watches for the user's input
-                    self._notice(live, refused)
+                        refused = error.code
+                    if refused:
+                        shown = live.notice
+                        self._notice(live, refused)
+                        if live.turn and shown and shown["code"] == "acting":
+                            # The shell watches for the user's own input only through an acting notice with its token.
+                            self._notice(live, **shown)
                 if lost is not None:
                     self._dequeue(live)
                     if not live.turn and not live.waiting:

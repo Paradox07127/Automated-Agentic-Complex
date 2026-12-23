@@ -328,8 +328,7 @@ class KnowledgeService:
 
     def _observation(self, row):
         meta = row["metadata"]
-        text = "\n".join(filter(None, (meta["title"], meta["summary"]))) if row["origin"] == "work_event" else row["text"]
-        return self._record("observations", row["id"], text, version=row["revision"], at=row["at"],
+        return self._record("observations", row["id"], row["text"], version=row["revision"], at=row["at"],
                             window=" — ".join(filter(None, (meta.get("app"), meta.get("title") or meta.get("window")))) or None
                             if row["origin"] != "work_event" else None,
                             image=True if row["origin"] == "screen_keyframe" else None)

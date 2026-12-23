@@ -249,3 +249,15 @@ class SemanticTests(unittest.TestCase):
         detail=self.c.memory_journal.get(run['run_id'])['detail']
         self.assertIn('image_read',str(detail['trace']))
         self.assertNotIn('c3ludGhldGljLXBpeGVsLXByaXZhdGU=',str(detail))
+
+    def test_a_look_at_a_picture_has_no_limit_on_its_answer_or_its_tool_calls(self):
+        for purpose in ('user_vision','observation_vision'):
+            for calls, answer in ((1,'长'*20_000),(12,'短')):
+                with self.subTest(purpose=purpose,calls=calls):
+                    def factory(definitions):
+                        def script(session,prompt,options):
+                            for _ in range(calls): yield from session.use(options,'observation_image',{})
+                            yield {'type':'result','success':True,'final_text':json.dumps({'text':answer},ensure_ascii=False)}
+                        return FakeSession(script)
+                    self.c.engine.session_factory_override=factory
+                    self.assertEqual(self.c.semantic.run(purpose,'读取图片',{},image=b'synthetic-pixel-private')['value'],{'text':answer})

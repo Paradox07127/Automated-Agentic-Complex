@@ -16,7 +16,7 @@ from character.guide import Guide  # noqa: E402
 from live import provider  # noqa: E402
 from live.commands import Command, Lines  # noqa: E402
 from live.provider import Ended, Say  # noqa: E402
-from live.session import IDLE_SECONDS, LiveSessions  # noqa: E402
+from live.session import IDLE_SECONDS, LiveSessions, QUEUE  # noqa: E402
 
 BOUNDS = {"x": 10, "y": 20, "width": 1280, "height": 800}  # points; the frames are 640 by 400 pixels: 2 points a pixel
 
@@ -691,6 +691,15 @@ class ReconnectTest(unittest.TestCase):
                 with s.live._lock:
                     codes = [d["code"] for e, d in s.events[since:] if e == "live.notice"]
                 self.assertEqual("stale_draft" in codes, told)
+
+    def test_a_message_refused_after_the_reconnect_leaves_the_users_takeover_watched(self):
+        s = self.stream()
+        self.reconnected_after(s, [f"标题{n}是什么" for n in range(QUEUE + 1)])
+        notices = [d for e, d in s.events if e == "live.notice"]
+        self.assertIn("queue_full", [d["code"] for d in notices])
+        # The shell watches the user's mouse and keyboard only while the last notice is an acting one with this token.
+        self.assertEqual((notices[-1]["code"], notices[-1].get("token")), ("acting", s.live._live.turn.input_id))
+        self.assertEqual(s.live.state()["phase"], "acting")
 
     def test_a_cut_form_fill_or_unasked_act_is_not_sent_again_and_its_capture_ends(self):
         # A form's private value and window picture leave the device only on its own form request.
