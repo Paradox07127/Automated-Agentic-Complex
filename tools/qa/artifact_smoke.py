@@ -220,7 +220,7 @@ def smoke(app, fingerprint, package=None, port=PORT, label=None, status_s=90, he
             if ready and ready.group().startswith('ERROR config'): raise SmokeFailure('companion.log: ' + ready.group())
             if not ready: raise SmokeFailure('no STATUS agentd=running within %d s' % status_s)
             hello = wait_log(log, r'HOSTLINK hello character=(\S+)', max(0, t0 + hello_s - time.monotonic()), proc) if package else None
-            errors = [line for line in log.read_text(errors='replace', encoding='utf-8').splitlines() if 'ERROR config' in line or 'dev_resources' in line]
+            errors = [line for line in log.read_text(errors='replace', encoding='utf-8').splitlines() if 'ERROR config' in line]
             if errors: raise SmokeFailure('companion.log: ' + errors[0])
             if package and not hello: raise SmokeFailure('no HOSTLINK hello character= within %d s' % hello_s)
             if hello: result['renderer'] = hello.group()

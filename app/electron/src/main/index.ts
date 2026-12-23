@@ -72,7 +72,6 @@ import { HOST_KEYS, regExe, removeHostKeysSync, syncBrowserHost } from './browse
 import { DesktopAssembly } from './desktop/assembly.ts';
 import { type GroupPorts, PanelGroup } from './desktop/group.ts';
 import { trayClick } from './desktop/tray.ts';
-import { devReload } from './dev-reload.ts';
 import { devWebResponse } from './dev-web.ts';
 import { DropHandover, opsDance } from './handover/drop.ts';
 import { dragRelease } from './handover/window.ts';
@@ -1125,7 +1124,7 @@ const dictationOps: [string, Handler<PageSession>][] = pushToTalk ? [['desktop.d
 function opsContext(surface: Surface): OpsContext {
   return {
     surface, routes, platform: shellPlatform(), glassSupported: glassOnSystem,
-    config: { path: configPath, supportDir: config.supportDir, devResources: config.devResources, paths: composition?.paths, agentdStateDir: config.agentdStateDir },
+    config: { path: configPath, supportDir: config.supportDir, paths: composition?.paths, agentdStateDir: config.agentdStateDir },
     agentd: agentdClient, feedSource: store,
     diag: diagSource,
     components: () => composition?.inUse ?? null,
@@ -1246,7 +1245,7 @@ function opsContext(surface: Surface): OpsContext {
 
 /** What a page has where config.json did not load. */
 const NO_PARTS = {
-  config: { path: configPath, supportDir: null, devResources: null }, agentd: null, feedSource: null, diag: null, supervisor: null, services: null, avatar: null,
+  config: { path: configPath, supportDir: null }, agentd: null, feedSource: null, diag: null, supervisor: null, services: null, avatar: null,
   lookThumbs: null, looks: null, switcher: null, mmdSync: null, placement: null, preview: null, helper: null, dropped: null, turnMarks: null,
   library: null, adjustCamera: null, openQuickInput: null, look: null, lookTarget: null, computerUse: null,
 } satisfies Partial<OpsContext>;
@@ -1255,7 +1254,7 @@ function makeServe(): UiServe | null {
   try {
     const packagedPages = bootstrapError === null ? webRoot(RESOURCES, packaged) : null;
     const { root, art } = pagesRoot({ devWeb: DEV_WEB, webSrc: WEB_SRC, packaged: packagedPages, webDist: CONTENTS === null ? WEB_DIST : null,
-      uiArt: UI_ART, devResources: config.devResources });
+      uiArt: UI_ART });
     if (root === null) {
       log(`no web UI: ${bootstrapError !== null ? 'the packaged launch failed' : 'the app has no web-ui component'}; showing the error page`);
       return null;
@@ -1570,7 +1569,6 @@ function syncHotkeys(): void {
 
 let childrenStopped = false;
 let stopping = false;
-let devReloader: { stop(): void } | null = null;
 // The renderer (C3 quit first), then agentd; the platform helper last. A stop that fails holds up neither the others nor the quit.
 app.on('will-quit', (e) => {
   if (childrenStopped) return;
@@ -1593,7 +1591,6 @@ app.on('will-quit', (e) => {
   media.dispose();
   const controlStopped = stop('computer control', () => control?.stop());
   looks.stop();
-  devReloader?.stop();
   stopCharacterTools();
   const dropMmd = () => stop('mmd scans', async () => dropMmdScans(supportDir));
   e.preventDefault();
@@ -1710,15 +1707,6 @@ void app.whenReady().then(async () => {
   mainCtx = opsContext('main');
   ops = new Map([...registry(mainCtx), ['desktop.onState', watchDesktopState], ...dictationOps,
     ['desktop.action', mainDesktopAction(configError === null ? (op) => collaborate(op) : undefined)]]);
-  devReloader = devReload({
-    devResources: config.devResources,
-    reloadWeb: () => {
-      serve = makeServe();
-      for (const [id, p] of pages) if (p.surface !== 'onboarding') webContents.fromId(id)?.reload();
-    },
-    restartBackend: () => { void supervisor.restart(); },
-    log: companionLog,
-  });
   store.subscribe(looksCommands({ looks, link: hostLink, post: (path, body) => agentdClient.request('POST', path, body), log: companionLog }));
   store.subscribe(settingsCommands(mainCtx, { speaking: () => hostLink.speaking, post: (path, body) => agentdClient.request('POST', path, body), log: companionLog }));
   const table = cardTable = new CardTable({ link: hostLink, overlay: () => overlays.cards,

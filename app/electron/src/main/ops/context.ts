@@ -48,7 +48,6 @@ export interface OpsContext {
     path: string;
     /** null when config.json did not load. */
     supportDir: string | null;
-    devResources: string | null;
     /** loadConfig's. */
     paths?: ConfigPaths;
     /** agentd's `--state-dir` (config.ts `agentdStateDir`); there whenever `supportDir` is. */

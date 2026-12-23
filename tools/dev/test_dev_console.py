@@ -98,13 +98,13 @@ class GateTest(unittest.TestCase):
 
     def test_a_red_run_whose_receipt_is_pruned_still_names_its_suites(self):
         gone = dc.GATE_DAEMON_LOGS / 'abc-rerun'
-        red = {'sha': 'abc', 'suites': ['web-unit'], 'receipt': str(gone / 'receipt.json'), 'logs': {'web-unit': str(gone / 'web-unit.log')}}
+        red = {'sha': 'abc', 'result': 'FAIL', 'red': ['web-unit'], 'receipt': str(gone / 'receipt.json'), 'logs': {'web-unit': str(gone / 'web-unit.log')}}
         status = self.gate_logs / 'status.json'
-        status.write_text(json.dumps({'last_red': red, 'last_mac_red': red}), encoding='utf-8')
+        status.write_text(json.dumps({'daily': red, 'mac': red}), encoding='utf-8')
         with mock.patch.object(dc, 'GATE_STATUS', status), mock.patch.object(dc, 'LAND_LOGS', self.gate_logs):
             runs = dc.gate_state()['daemon_runs']
         self.assertEqual([(r['key'], [(s['id'], s['status'], s['log']) for s in r['suites']]) for r in runs],
-                         [(key, [('web-unit', 'FAIL', str(gone / 'web-unit.log'))]) for key in ('last_red', 'last_mac_red')])
+                         [(key, [('web-unit', 'FAIL', str(gone / 'web-unit.log'))]) for key in ('daily', 'mac')])
 
 
 class ShellTest(unittest.TestCase):

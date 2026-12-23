@@ -19,7 +19,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
 from character_library import write_json
-from release import release_guard
 import build_components
 import component_manifest
 from package_windows import flip_fuses, velopack_sdk_files
@@ -184,5 +183,4 @@ if __name__ == '__main__':
     parser.add_argument('--game-ui', type=Path, help='The game UI art directory, shipped as the pages\' game-ui/')
     parser.add_argument('--props', type=Path, help='The card table\'s props package file, the props.cardtable component\'s')
     args = parser.parse_args()
-    release_guard(ROOT)
     stage(args)

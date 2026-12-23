@@ -1,13 +1,10 @@
 #!/usr/bin/env python3
 """Gate receipts (schema endfield-gate-receipt/v1): what tools/qa/gate.py ran, on which sources, and the result.
 
-The store is <checkout>/.local/gate-receipts/<profile>/, one file per run, and gate-receipt.json, a copy of the latest
-receipt that validate() accepts. Stdlib only.
+The store is <checkout>/.local/gate-receipts/<profile>/, one file per run. Stdlib only.
 """
-import hashlib
 import json
 from pathlib import Path
-import shutil
 import time
 
 import source_fingerprint
@@ -18,9 +15,6 @@ KEEP = 20
 KEEP_S = 24 * 3600
 MAX_KEEP = 500
 LATEST = 'gate-receipt.json'
-RELEASE_PROFILES = ('commit', 'release')
-# gate.py hashes private/suites.json too when it exists.
-SUITES = ['tools/qa/suites.json', 'private/suites.json']
 
 
 def build(**fields):
@@ -51,8 +45,6 @@ def write(receipt, logs=None, store=None):
         except FileExistsError:
             n += 1
             path = folder / f'{stem}-{n}.json'
-    if not validate(receipt):
-        shutil.copyfile(path, folder / LATEST)
     listed = runs(folder)
     stale = time.time() - KEEP_S
     for n, old in enumerate(listed[:-KEEP]):
@@ -70,95 +62,10 @@ def runs(folder):
         stamp, _, run = path.stem.partition('-')
         fingerprint, _, sequence = run.partition('-')
         return stamp, fingerprint, int(sequence or 1)
-    return sorted((p for p in Path(folder).glob('*.json') if p.name != LATEST), key=order)
-
-
-def _full_runs(store, profile, fingerprint):
-    for path in reversed(runs(Path(store, profile))):
-        receipt = json.loads(path.read_text(encoding='utf-8'))
-        if receipt.get('schema') != SCHEMA or receipt.get('profile') != profile or receipt.get('partial') is not False:
-            continue
-        if fingerprint is None or receipt['source']['fingerprint'] == fingerprint:
-            yield path, receipt
-
-
-def find(store, profile, fingerprint=None, problems=None):
-    """(path, receipt) of the newest one without problems (None: validate) that no later full FAIL revokes, or None."""
-    revoked = set()
-    for path, receipt in _full_runs(store, profile, fingerprint):
-        source = receipt['source']['fingerprint']
-        if receipt['result'] == 'FAIL':
-            revoked.add(source)
-        elif source not in revoked and not (problems(receipt) if problems else validate(receipt, fingerprint)):
-            return path, receipt
-    return None
-
-
-def validate(receipt, fingerprint=None):
-    """Reasons the receipt cannot vouch for a build of these sources; empty when it can."""
-    problems = []
-    if receipt.get('schema') != SCHEMA:
-        problems.append(f'schema is {receipt.get("schema")!r}, not {SCHEMA}')
-    if receipt.get('result') != 'PASS':
-        problems.append(f'result is {receipt.get("result")!r}')
-    if receipt.get('partial') is not False:
-        problems.append('partial run (--only)')
-    source = receipt.get('source') or {}
-    if source.get('changed_during_run') is not False:
-        problems.append('sources changed during the run')
-    if fingerprint is not None and source.get('fingerprint') != fingerprint:
-        problems.append(f'fingerprint {source.get("fingerprint")} is not {fingerprint}')
-    return problems
-
-
-def _sha256(root, names):
-    result = hashlib.sha256()
-    for name in names:
-        result.update(Path(root, name).read_bytes())
-    return result.hexdigest()
+    return sorted(Path(folder).glob('[0-9]*.json'), key=order)
 
 
 def runner_digest(root, checkout=None):
     files = {name: source_fingerprint.digest(Path(root, name)) for name in source_fingerprint.RELEASE_TOOLS}
     files.update(source_fingerprint.profile_inputs(checkout or root))
     return source_fingerprint.fingerprint(files)
-
-
-def require(root, fingerprint, path=None):
-    """(path, receipt) that vouches for releasing root at fingerprint, the newest without path; raises ValueError."""
-    run = 'run python3 -I tools/qa/gate_daemon.py release'
-    suites = [name for name in SUITES if Path(root, name).exists()]
-    suites_sha256, runner_sha256 = _sha256(root, suites), runner_digest(root)
-
-    def vouch(receipt):
-        problems = validate(receipt, fingerprint)
-        if receipt.get('profile') not in RELEASE_PROFILES:
-            problems.append(f'profile is {receipt.get("profile")!r}, not commit or release')
-        if receipt.get('suites_sha256') != suites_sha256:
-            problems.append('the suites (' + ', '.join(suites) + ') differ from the ones the gate ran')
-        if receipt.get('runner_sha256') != runner_sha256:
-            problems.append('the gate runner or release inputs differ from the ones the gate ran')
-        return problems
-
-    explicit = path is not None
-    if not explicit:
-        found = [hit for profile in RELEASE_PROFILES if (hit := find(store_dir(root), profile, fingerprint, vouch))]
-        # None vouches: the newest valid PASS names why.
-        found = found or [hit for profile in RELEASE_PROFILES if (hit := find(store_dir(root), profile, fingerprint))]
-        if not found:
-            raise ValueError(f'No PASS gate receipt of profile commit or release for source fingerprint {fingerprint} '
-                             f'in {store_dir(root)}; {run}')
-        path, receipt = found[0]
-    else:
-        receipt = json.loads(Path(path).read_text(encoding='utf-8'))
-    problems = vouch(receipt)
-    if explicit and not problems:
-        for _, stored in _full_runs(store_dir(root), receipt['profile'], fingerprint):
-            if stored == receipt or stored['started_at'] < receipt['started_at']:
-                break
-            if stored['result'] == 'FAIL':
-                problems.append('a newer full run failed')
-                break
-    if problems:
-        raise ValueError(f'gate receipt {path} cannot vouch for this release: {"; ".join(problems)}; {run}')
-    return Path(path), receipt

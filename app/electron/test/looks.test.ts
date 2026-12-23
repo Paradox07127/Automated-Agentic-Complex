@@ -111,7 +111,7 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
   link.on((e) => { if (e.kind === 'character') switcher.avatar(e.event); });
   await link.start();
   link.rendererStarted();
-  const ctx = { surface: 'main', routes, config: { path: configPath, supportDir: support, devResources: null }, agentd: null,
+  const ctx = { surface: 'main', routes, config: { path: configPath, supportDir: support }, agentd: null,
     supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restart: () => {}, avatar: () => ({ kind: 'running' }) },
     avatar: link, looks, switcher, library: { launched: 'aster', catalog: null }, log } as unknown as OpsContext;
   const ops = new Map([...Object.entries(avatarOps(ctx)), ...Object.entries(characterOps(ctx))]), page = new PageSession(() => {});

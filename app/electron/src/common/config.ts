@@ -170,7 +170,6 @@ export interface Config extends ConfigPaths {
   agentdStateDir: string;
   /** `services`, each id it leaves out at its default. */
   services: Record<ServiceId, ServiceRecord>;
-  devResources: string | null;
   /** agentd's `--component-index`; null leaves the launch's default. */
   componentsIndex: string | null;
   /** The keys read at their defaults because their values did not hold, and a library that could not be read. */
@@ -310,15 +309,9 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     gsvVariant: optional(o, 'gsv_variant', choice('gsv_variant', 'gsvVariant'), warnings) ?? defaults.gsv_variant as GsvVariant,
     agentdStateDir: optional(o, 'agentd_state_dir', str, warnings) ?? ctx.agentdStateDir,
     services: optional(o, 'services', services(warnings), warnings) ?? SERVICE_DEFAULTS,
-    devResources: optional(o, 'dev_resources', str, warnings) ?? null,
     componentsIndex: optional(o, 'components_index', indexUrl, warnings) ?? null,
     warnings,
   };
-}
-
-/** The agentd the supervisor starts: the dev directory's with `dev_resources`, else `agentd_dir`. */
-export function launchAgentdDir(config: Config): string {
-  return config.devResources === null ? config.agentdDir : `${config.devResources}/runtime/agentd`;
 }
 
 /**
