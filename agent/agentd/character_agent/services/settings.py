@@ -19,10 +19,11 @@ DEFAULTS = {"backend": "pi", "runtime_source": "bundled", "executable": None,
             "auth_source": "existing_login", "provider": "",
             "model": "", "effort": None, "max_budget_usd": 10.0,
             "scope_id": None, "interactive_tools": True, "history_retention": "keep", "web_access": "search",
-            "routes": {}, "acp_agent": None, "acp_launcher": "local", "workspace_dir": None,
+            "routes": {}, "models_by_backend": {}, "acp_agent": None, "acp_launcher": "local", "workspace_dir": None,
             "reply_language": "auto", "pi_tool_approval": True,
             # Daily caps over every kernel's calls (None: none) and the USD per million tokens of an unpriced call.
             **NO_LIMITS}
+BACKENDS = ("codex", "pi", "acp", "claude")
 # Purposes `routes` may give their own kernel; a purpose without an entry runs on the main config.
 ROUTES = ("chat", "background", "judge", "understand", "memory", "computer")
 EFFORTS = (None, "inherit", "low", "medium", "high", "xhigh", "max")
@@ -94,7 +95,7 @@ class RuntimeSettings:
         result = {**DEFAULTS, **data}
         if result['web_access'] not in ('off', 'search', 'search_and_fetch'):
             raise ValueError('invalid_web_access')
-        if result["backend"] not in ("codex", "pi", "acp", "claude"):
+        if result["backend"] not in BACKENDS:
             raise ValueError("invalid_runtime_backend")
         if result["runtime_source"] not in ("bundled", "local"):
             raise ValueError("invalid_runtime_source")
@@ -136,7 +137,7 @@ class RuntimeSettings:
         for purpose, entry in routes.items():
             if not isinstance(entry, dict) or set(entry) != {"backend", "acp_agent", "model", "effort"}:
                 raise ValueError("invalid_routes")
-            if entry["backend"] not in ("codex", "pi", "acp", "claude"):
+            if entry["backend"] not in BACKENDS:
                 raise ValueError("invalid_route_backend")
             if (entry["acp_agent"] is not None or entry["backend"] == "acp") and (
                     not isinstance(entry["acp_agent"], str) or entry["acp_agent"] not in _acp_registry_ids()):
@@ -162,9 +163,13 @@ class RuntimeSettings:
         # product default (low for her own lines, else the harness's own); 'inherit': always the harness's own.
         if result["effort"] not in EFFORTS:
             raise ValueError("invalid_runtime_effort")
-        if not isinstance(result["model"], str) or \
-                len(result["model"]) > 128 or any(c.isspace() for c in result["model"]):
-            raise ValueError("invalid_runtime_model")
+        # models_by_backend: the model last picked on each other kernel, back in model when the user switches to it.
+        kept = result["models_by_backend"]
+        if not isinstance(kept, dict) or set(kept) - set(BACKENDS):
+            raise ValueError("invalid_models_by_backend")
+        for model in (result["model"], *kept.values()):
+            if not isinstance(model, str) or len(model) > 128 or any(c.isspace() for c in model):
+                raise ValueError("invalid_runtime_model")
         if result["scope_id"] is not None and (not isinstance(result["scope_id"], str) or
                                                not 1 <= len(result["scope_id"]) <= 128):
             raise ValueError("invalid_scope_id")

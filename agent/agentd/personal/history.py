@@ -181,15 +181,18 @@ class History:
             turns.append((turn_id, turn) if with_ids else turn)
         return turns
 
-    def page(self, before=None, limit=50, stored=False):
+    def page(self, before=None, limit=50, stored=False, model=False):
         """(rows newest first with id < before, next before); next before is None when nothing older is left.
         Each row has its conversation_id, None for a turn linked to no conversation.
-        stored: a resumed row keeps its user_text; otherwise it is '', as the UI shows it."""
+        stored: a resumed row keeps its user_text; otherwise it is '', as the UI shows it.
+        model: reply is MODEL_REPLY, what her model reads of it."""
         if not 1 <= limit <= PAGE_MAX:
             raise ValueError(f"limit must be 1-{PAGE_MAX}")
         where, args = ("", ()) if before is None else (" AND h.id < ?", (before,))
         with self.lock:
             columns = ", ".join("h." + c for c in COLUMNS) if stored else SHOWN
+            if model:
+                columns = columns.replace("h.reply", MODEL_REPLY)
             rows = self.db.execute(f"SELECT {columns}, t.conversation_id FROM history_turns h"
                                    f" LEFT JOIN conversation_turns t ON t.event_id = h.event_id WHERE h.{FINISHED}{where}"
                                    " ORDER BY h.id DESC LIMIT ?", (self._running(), *args, limit + 1)).fetchall()
@@ -368,11 +371,13 @@ class Conversations:
                 "ORDER BY h.id", turn_ids).fetchall()
         return dict(rows)
 
-    def turns(self, ident, before=None, limit=100):
+    def turns(self, ident, before=None, limit=100, model=False):
+        """model: reply is MODEL_REPLY, what her model reads of it."""
         if not self.get(ident): raise ValueError('unknown_conversation')
         if not 1 <= limit <= 200 or before is not None and before < 1: raise ValueError('invalid_cursor')
+        columns = SHOWN.replace("h.reply", MODEL_REPLY) if model else SHOWN
         with self.lock:
-            cursor = self.db.execute("SELECT " + SHOWN + " FROM history_turns h JOIN conversation_turns t ON t.event_id=h.event_id WHERE t.conversation_id=? AND h." + FINISHED + " AND (? IS NULL OR h.id<?) ORDER BY h.id DESC LIMIT ?", (ident, self.history._running(), before, before, limit + 1))
+            cursor = self.db.execute("SELECT " + columns + " FROM history_turns h JOIN conversation_turns t ON t.event_id=h.event_id WHERE t.conversation_id=? AND h." + FINISHED + " AND (? IS NULL OR h.id<?) ORDER BY h.id DESC LIMIT ?", (ident, self.history._running(), before, before, limit + 1))
             rows = [dict(zip(COLUMNS, row)) for row in cursor.fetchall()]
         return {'turns': list(reversed(rows[:limit])), 'before': rows[limit - 1]['id'] if len(rows) > limit else None}
 

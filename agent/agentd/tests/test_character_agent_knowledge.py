@@ -141,6 +141,14 @@ class KnowledgeTests(unittest.TestCase):
         self.assertFalse(self.service.valid())
         self.assertEqual(self.service.call("knowledge_read", {"source": "history", "id": ident})["error"]["code"], "source_unavailable")
 
+    def test_history_listed_without_a_query_gives_only_the_heard_part_of_an_interrupted_reply(self):
+        self.history.record(turn_id="cut", source="text", character_id="birch", persona_revision="v1",
+                            user_text="读书会定在哪", reply="青禾更近，松间更安静", state="interrupted",
+                            started_at=self.now, raw_reply="青禾更近")
+        [item] = self.service.call("knowledge_search", {"sources": ["history"]})["items"]
+        self.assertIn("青禾更近", item["text"])
+        self.assertNotIn("松间更安静", item["text"])
+
     def test_sensitive_material_and_metadata_pass_egress_and_policy_changes_invalidate(self):
         secret = "sk-" + "a" * 28
         ident = self.fact("请用 private@example.com，测试 " + secret, evidence=["contact private@example.com"])

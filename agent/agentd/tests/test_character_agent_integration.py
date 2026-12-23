@@ -804,6 +804,20 @@ class IntegrationTests(IntegrationFixture):
         self.assertNotIn('reply-7@example.com', prompt); self.assertNotIn('sk-abcdefghijklmnopqrstu', prompt)
         self.assertNotIn('第7问', system)
 
+    def test_background_job_reads_only_the_heard_part_of_an_interrupted_reply(self):
+        seen = []
+        def script(session, prompt, options):
+            seen.append(prompt)
+            yield {'type': 'result', 'success': True, 'final_text': '已核对'}
+        self.script = script
+        self.server.history.record(turn_id='cut', source='text', character_id='aster', persona_revision='v1',
+            user_text='读书会定在哪', reply='青禾更近，松间更安静', state='interrupted', started_at=time.time(),
+            raw_reply='青禾更近')
+        job = self.controller.submit_job('核对', '核对资料', '核对资料', self.scope_id())
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and self.controller.jobs.store.get(job['job_id'])['state'] in ('running', 'queued'): time.sleep(.01)
+        self.assertIn('青禾更近', seen[0]); self.assertNotIn('松间更安静', seen[0])
+
     def test_the_users_own_words_keep_contacts_but_not_keys(self):
         from datetime import datetime, timedelta, timezone
         from personal.commitments import Commitments
@@ -852,6 +866,10 @@ class IntegrationTests(IntegrationFixture):
         put({'backend': 'codex', 'runtime_source': 'local'})
         self.assertEqual(self.controller._ensure_runtime().model, 'default')
         put({'model': 'codex-picked'})
+        self.assertEqual(self.controller._ensure_runtime().model, 'codex-picked')
+        put({'backend': 'pi', 'runtime_source': 'bundled'})
+        self.assertEqual(self.controller._ensure_runtime().model, 'pi-picked')
+        put({'backend': 'codex', 'runtime_source': 'local'})
         self.assertEqual(self.controller._ensure_runtime().model, 'codex-picked')
         put({'backend': 'pi', 'runtime_source': 'bundled', 'model': 'pi-again'})
         self.assertEqual(self.controller._ensure_runtime().model, 'pi-again')
@@ -1846,6 +1864,33 @@ class JobReportTests(IntegrationFixture):
         self.assertEqual(submit('job-1'), first)
         self.assertEqual(sorted(j['job_id'] for j in self.controller.jobs.store.list()),
                          sorted([first[1]['job_id'], other[1]['job_id']]))
+
+    def test_a_resent_goal_or_scope_with_its_idempotency_key_is_made_once(self):
+        import http.client
+        def post(path, body, key=None):
+            conn = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=5)
+            headers = {'Authorization': f'Bearer {test_server.UI}', 'Content-Type': 'application/json'}
+            conn.request('POST', path, json.dumps(body).encode(), {**headers, **({'Idempotency-Key': key} if key else {})})
+            response = conn.getresponse()
+            try: return response.status, json.loads(response.read())
+            finally: conn.close()
+        (self.root / 'other').mkdir()
+        for path, body, other, made in (
+                ('/agent/goals', {'title': '持续目标', 'objective': '核对资料'}, {'title': '另一个', 'objective': '核对资料'},
+                 lambda: self.controller.jobs.store.goals()),
+                ('/agent/scopes', {'roots': [str(self.inputs)], 'output_root': str(self.root / 'out')},
+                 {'roots': [str(self.root / 'other')], 'output_root': str(self.root / 'out')},
+                 lambda: self.controller.workspace.list_scopes())):
+            with self.subTest(path):
+                before = len(made())
+                first = post(path, body, path + '-1')
+                self.assertEqual(first[0], 201, first)
+                self.assertEqual(post(path, body, path + '-1'), first)
+                self.assertEqual(len(made()), before + 1)
+                self.assertEqual(post(path, other, path + '-1')[0], 409)
+                self.assertEqual(len(made()), before + 1)
+                self.assertEqual(post(path, body)[0], 201); self.assertEqual(post(path, body)[0], 201)
+                self.assertEqual(len(made()), before + 3)
 
     def test_only_a_job_given_no_folder_works_in_an_empty_folder_of_its_own(self):
         opened, factory = [], self.controller._session_factory

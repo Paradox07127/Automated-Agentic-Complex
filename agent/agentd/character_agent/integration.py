@@ -464,7 +464,7 @@ class CharacterAgentController:
         conversations = s.history.conversations if s.history else None
         if conversations and conversations.get(job['conversation_id']):
             context['recent_conversation'] = [{'user': s.egress.user_text(turn['user_text']), 'reply': s.egress.observed(turn['reply'])}
-                                              for turn in conversations.turns(job['conversation_id'], limit=6)['turns']]
+                                              for turn in conversations.turns(job['conversation_id'], limit=6, model=True)['turns']]
         knowledge = self.knowledge(character_id=cid)
         runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
             self._session_factory_bound(config, job['run_id'], private_workspace=private),
@@ -1064,8 +1064,12 @@ class CharacterAgentController:
         if not isinstance(data, dict):
             raise ValueError("invalid_runtime_settings")
         def merged(base):
-            # The executable and model belong to the kernel they were picked for, as in RuntimeSettings.route.
-            carried = {"executable": None, "model": ""} if data.get("backend", base["backend"]) != base["backend"] else {}
+            # The executable and model belong to the kernel they were picked for, as in RuntimeSettings.route; the model
+            # waits in models_by_backend until the user comes back to its kernel.
+            backend = data.get("backend", base["backend"])
+            carried = {"executable": None, "model": base["models_by_backend"].get(backend, ""),
+                       "models_by_backend": {**base["models_by_backend"], base["backend"]: base["model"]}} \
+                if backend != base["backend"] else {}
             return RuntimeSettings.validate({**base, **carried, **data})
         with self._lock:
             old = self.settings.snapshot()

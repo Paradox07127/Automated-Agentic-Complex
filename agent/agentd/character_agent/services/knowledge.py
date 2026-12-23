@@ -299,7 +299,7 @@ class KnowledgeService:
                 return
             before, seen = None, 0
             while seen < MAX_SCAN:
-                rows, before = self.history.page(before=before, limit=min(200, MAX_SCAN - seen), stored=True)
+                rows, before = self.history.page(before=before, limit=min(200, MAX_SCAN - seen), stored=True, model=True)
                 seen += len(rows)
                 for row in rows:
                     if self._allowed(source, row):

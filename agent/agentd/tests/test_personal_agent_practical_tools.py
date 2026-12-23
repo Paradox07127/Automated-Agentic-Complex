@@ -151,6 +151,23 @@ class ReminderToolsTests(unittest.TestCase):
         self.store.due()
         self.assertEqual(self.store.fulfill(item['id'], None)['due_at'], occurrence(item['due_at'], 'daily', self.now))
 
+    def test_snooze_and_reschedule_take_a_time_from_now_as_create_does(self):
+        for action in ('snooze', 'reschedule'):
+            with self.subTest(action):
+                item = self.store.add('喝水', self.now + 600)
+                self.now += 7
+                result = self.update(item, action, due_in_seconds=900)
+                self.assertEqual(result.get('reminder', {}).get('due_at'), self.now + 900, result)
+        item = self.store.add('喝水', self.now + 600)
+        created = self.turn().call('reminder_create', {'text': '喝水', 'due_in_seconds': 0})['error']['code']
+        for action, args, code in (('snooze', {'due_in_seconds': 0}, created),
+                                   ('reschedule', {'due_in_seconds': 366 * 86400 + 1}, created),
+                                   ('snooze', {'due_in_seconds': 900, 'due_at': self.iso()}, 'invalid_reminder_time'),
+                                   ('cancel', {'due_in_seconds': 900}, 'unexpected_reminder_time')):
+            with self.subTest(args=args):
+                self.assertEqual(self.update(item, action, **args)['error']['code'], code)
+        self.assertEqual(self.store._get(item['id'])['due_at'], self.now + 600)
+
     def test_rescheduling_a_repeating_reminder_moves_the_series(self):
         item = self.store.add('喝水', self.now + 600, repeat='daily')
         result = self.update(item, 'reschedule', due_at=self.iso(1800))

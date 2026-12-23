@@ -32,6 +32,15 @@ class SettingsTests(unittest.TestCase):
         assert_private(self, self.settings.path)
         self.assertFalse(any(key in self.settings.snapshot() for key in ('persona', 'memory', 'api_key')))
 
+    def test_models_by_backend_takes_known_kernels_with_models_as_model_takes_them(self):
+        kept = {'codex': 'gpt-5', 'claude': '', 'acp': 'opus', 'pi': 'deepseek-chat'}
+        self.assertEqual(RuntimeSettings.validate({'models_by_backend': kept})['models_by_backend'], kept)
+        for value, code in (({'gemini': 'x'}, 'invalid_models_by_backend'), ([], 'invalid_models_by_backend'),
+                            ({'codex': 'gpt 5'}, 'invalid_runtime_model'), ({'codex': None}, 'invalid_runtime_model'),
+                            ({'codex': 'm' * 129}, 'invalid_runtime_model')):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, code):
+                RuntimeSettings.validate({'models_by_backend': value})
+
     def test_route_applies_its_kernel_model_and_effort_to_the_main_config(self):
         main = RuntimeSettings.validate({'backend': 'pi', 'runtime_source': 'local', 'executable': '/usr/local/bin/node',
                                          'auth_source': 'api_key', 'provider': 'deepseek', 'model': 'deepseek-chat'})

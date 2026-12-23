@@ -434,6 +434,24 @@
       ],
       "additionalProperties": false
     },
+    "models_by_backend": {
+      "type": "object",
+      "properties": {
+        "codex": {
+          "type": "string"
+        },
+        "pi": {
+          "type": "string"
+        },
+        "acp": {
+          "type": "string"
+        },
+        "claude": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
     "acp_agent": {
       "type": [
         "string",

@@ -220,7 +220,8 @@ def route(handler, method, path):
         if method == 'POST' and (path in ('/agent/goals', '/agent/jobs') or goal or job):
             _jobs(controller)  # 503 without a job store
             if path == '/agent/goals':
-                return reply(201, controller.jobs.store.create_goal(body['title'], body['objective']))
+                h._idempotent(lambda: (201, controller.jobs.store.create_goal(body['title'], body['objective'])), body)
+                return True
             if goal:
                 return reply(200, controller.update_goal(goal[1], body['expected_version'], body['state']))
             if path == '/agent/jobs':
@@ -249,11 +250,13 @@ def route(handler, method, path):
             except ModelError:
                 return reply(503, {"error": "secret_store_unavailable"})
         if path == "/agent/scopes" and method == "POST":
-            with server._write_lock:
-                if server.resetting or server.closing:
-                    return reply(503, {"error": "resetting" if server.resetting else "shutting_down"})
-                value = controller.workspace.create_scope(**body)
-            return reply(201, value)
+            def create():
+                with server._write_lock:
+                    if server.resetting or server.closing:
+                        return 503, {"error": "resetting" if server.resetting else "shutting_down"}
+                    return 201, controller.workspace.create_scope(**body)
+            h._idempotent(create, body)
+            return True
         if path == "/agent/artifacts/revert" and method == "POST":
             artifact = next((a for a in controller.workspace.run_artifacts(body["run_id"]) if a["path"] == body["path"]), None)
             if artifact is None:
