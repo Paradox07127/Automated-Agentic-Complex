@@ -17,7 +17,7 @@
 | `characters/` | 角色包工具：导入（`agentic_complex_build/`，入口 `build.py`）、原生包打包（`packaging/`）；角色包由外部工具生成，见[角色包工具与动作生成](characters.md) |
 | `motion/` | 动作生成服务：按文字描述生成动作的 HTTP 服务，见[角色包工具与动作生成](characters.md#动作生成服务) |
 | `mocap/` | 视频动捕服务（默认关闭；代码随 app 打包，运行环境和模型是可下载组件 `service.mocap`）：实时屏幕/窗口跟跳与视频动作、手部和表情捕捉的 HTTP 服务，见[角色包工具与动作生成](characters.md#视频动捕服务可选扩展) |
-| `voice/` | TTS 服务代码（`tts-service/`，部署在 TTS 主机上），见[语音合成服务](voice.md)和[部署语音服务](../guides/tts-deploy.md) |
+| `voice/` | 随包的语音引擎的补丁和构建脚本（`gsv/`、`breeze/`）和 MLX 版 gsv 服务（`mlx/`），见[语音合成服务](voice.md) |
 | `protocol/` | 组件之间的接口：进程协议 C1、C2、C3、C6、C8、C9、C12，共享文件 C10，`ui-bridge`（应用宿主 ↔ 网页），以及角色库的文件格式；目录内含登记表、校验器与测试夹具 |
 | `tools/` | `dev/`（开发控制台）、`qa/`（门禁、路径检查）、`release/`（发行、打包、开发部署、门禁回执）、`platform/`（GPU 锁、签名），命令见 [development.md](../development.md) |
 | `docs/` | 本目录：现行架构、开发和设计文档 |
@@ -46,12 +46,13 @@ flowchart LR
   C <-->|C3 宿主 IPC| H[metal-avatar-host]
   C <-->|PreviewTransport 预览帧| P[角色页预览]
   A -->|C1 表演意图| H
-  A <-->|C2 语音流，127.0.0.1:9888| T[TTS 服务]
+  A -->|C2 语音流| H
+  A <-->|语音请求和音频| T[TTS 服务]
 ```
 
 - 网页 UI 经 preload 装的 `window.agenticComplex` 调主进程的 op，直接请求 agentd 路由只能走 `agentd.request`，按 `protocol/ui-bridge/routes.json` 放行。
 - agentd 由 Electron 外壳经 `agentd_launcher.py` 启动；角色页预览也由桌面 `metal-avatar-host` 进程画。
-- TTS、动作生成服务、动捕服务和兼容 OpenAI 的模型 API 不在 app 里，config.json 的 `services.<id>`（`tts`、`motion`、`mocap`、`llm`）各描述一个，设置的「功能」和「AI 引擎」页改写它。每个服务有三种接法：关闭、直连地址、本机命令。本机命令下 Electron 外壳用 `parent_watch.py` 运行 `command`；动捕服务另有默认的「应用内置」（`app`），由 agentd 运行装好的组件 `service.mocap`；应用退出时这些进程一起退出。新装的发行版里 TTS、动作生成与视频动捕均默认关闭。字段和校验见[外壳](shell.md#外置服务)。
+- TTS、动作生成服务、动捕服务和兼容 OpenAI 的模型 API 不在 app 里，config.json 的 `services.<id>`（`tts_api`、`tts_openai`、`tts_breeze`、`motion`、`mocap`、`llm`）各描述一个，设置的「功能」和「AI 引擎」页改写它。每个服务有三种接法：关闭、直连地址、本机命令。本机命令下 Electron 外壳用 `parent_watch.py` 运行 `command`；动捕服务另有默认的「应用内置」（`app`），由 agentd 运行装好的组件 `service.mocap`；应用退出时这些进程一起退出。新装的发行版里 TTS、动作生成与视频动捕均默认关闭。字段和校验见[外壳](shell.md#外置服务)。
 
 agentd 的代码分三层：入口 `agent/agentd/server.py` → `daemon/`（`AgentdServer` 与启动顺序）和 `api/`（HTTP `Handler`，按 `route_registry.py` 的登记检查令牌并分派）→ 领域包（`sessions/`、`observation/`、`personal/`、`character/`、`voice/`、`models/`、`traces/`、`tool_gateway/`、`brain/`、`character_agent/`）→ `infra/`（SQLite 存储、令牌文件、状态路径）。各包和留在根目录的文件见 [agentd 代码结构](agentd.md#代码结构)。
 

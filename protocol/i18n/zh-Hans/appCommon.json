@@ -29,7 +29,6 @@
     "notHttp": "字段 {{path}} 不是 http(s) 地址",
     "notHttps": "字段 {{path}} 须为 https 地址或本机 http 地址",
     "voiceProvider": "已保存的「语音接口」不是可选的选项。请在「功能」重新选择「语音接口」",
-    "gsvVariant": "字段 {{path}} 不是 v5turbo 或 v5dev",
     "missingField": "缺少字段 {{key}}",
     "badJson": "JSON 无效",
     "catalogNeedsHost": "找不到角色画面程序，所以无法读取配置、无法显示角色。请重新安装应用后重试",
@@ -46,7 +45,6 @@
   },
   "desktopAction": {
     "quickInputArgs": "quickInput 的参数应是 {scopeId, files}",
-    "talkArg": "talk 的参数应是 start 或 stop",
     "ritual": {
       "working": "{{ta}}正在处理上一轮对话，请稍候",
       "speaking": "{{ta}}正在说话，请稍后再试",
@@ -191,6 +189,7 @@
     "base": {
       "ask": "需要下载语音合成模型",
       "askText": "约 {{size}}（来源：{{sources}}），下载完成前{{ta}}将仅以文字回复。",
+      "askTextRetired": "「细腻」档已移除，由这个模型代替：约 {{size}}（来源：{{sources}}），下载完成前{{ta}}将仅以文字回复。",
       "downloading": "正在下载语音合成模型",
       "downloadingText": "下载完成前以文字回复",
       "failed": "语音合成模型下载失败",
@@ -204,6 +203,9 @@
     }
   },
   "stack": {
+    "voiceChanged": "口型同步接口已移除，语音已改用应用内置的 Breeze",
+    "voiceUnspoken": "当前语音不会说日语，日语回复只显示文字",
+    "voiceUnspokenText": "想听到声音，可在「设置 › 通用 › {{ta}}回复用的语言」换一种语言，或在「功能 › 语音」换一种语音",
     "lookReceipt": "正在识读：{{title}}",
     "drop": "拖给{{ta}}",
     "dropItems_other": "{{count}} 项",

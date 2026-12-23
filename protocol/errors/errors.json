@@ -103,7 +103,6 @@
     {"code": "http_4xx", "component": "agentd", "severity": "error", "actions": ["copy_diagnostics"]},
     {"code": "http_5xx", "component": "agentd", "severity": "error", "retry": true, "actions": ["open_diag", "copy_diagnostics"]},
     {"code": "speech_failed", "component": "agentd", "severity": "error", "actions": ["retest_voice", "open_voice_settings"]},
-    {"code": "tts_token_missing", "component": "agentd", "severity": "error", "actions": ["open_voice_settings"]},
     {"code": "blacklist_pattern_invalid", "component": "agentd", "severity": "warning", "actions": ["open_exclude_list"]},
     {"code": "blacklist_unreadable", "component": "agentd", "severity": "error", "actions": ["open_exclude_list"]},
     {"code": "timeout", "component": "agentd", "severity": "error", "retry": true, "actions": ["retest_model"]},

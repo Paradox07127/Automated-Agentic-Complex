@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { SystemNote } from '../src/common/notify.ts';
+import { i18n } from '../src/common/i18n.ts';
 import type { Cancel, EventSource, StreamEvent } from '../src/common/page.ts';
 import { remindersRoute } from '../src/common/stack-cards.ts';
 import { StackSource } from '../src/common/stack-source.ts';
@@ -211,4 +212,13 @@ test('the recognition model ask stays until 下载 or 以后再说; its result l
   h.source.setVoiceHint({ kind: 'downloadAsk', bytes: null, source: 'apple' });
   h.source.collapse('voice-hint');
   assert.equal(phase(), undefined);
+});
+
+test('the ask for the voice model says once that it replaces the tier no longer offered', () => {
+  const h = new Harness(), ask = { reason: 'base_absent', bytes_total: 790_000_000, sources: ['huggingface.co'] };
+  const words = { size: '790 MB', sources: 'Hugging Face' };
+  h.source.setVoiceBase({ ...ask, retired: true });
+  assert.equal(h.card('voice-base')?.text, i18n.t('appCommon:cards.base.askTextRetired', words));
+  h.source.setVoiceBase({ ...ask, retired: false });
+  assert.equal(h.card('voice-base')?.text, i18n.t('appCommon:cards.base.askText', words));
 });

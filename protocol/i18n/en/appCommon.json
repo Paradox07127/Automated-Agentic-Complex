@@ -30,7 +30,6 @@
     "notHttp": "Field {{path}} is not an http(s) address",
     "notHttps": "Field {{path}} is not an https address or an http address on this computer",
     "voiceProvider": "The saved Voice interface isn’t one of the available options. Choose the Voice interface again in Features",
-    "gsvVariant": "Field {{path}} is not v5turbo or v5dev",
     "missingField": "Missing field {{key}}",
     "badJson": "Invalid JSON",
     "catalogNeedsHost": "The Operator view program can’t be found, so the settings couldn’t be loaded and no Operator can be shown. Reinstall the app, then try again",
@@ -47,7 +46,6 @@
   },
   "desktopAction": {
     "quickInputArgs": "quickInput takes {scopeId, files}",
-    "talkArg": "talk takes start or stop",
     "ritual": {
       "working": "The Operator is still working on the last message; please wait",
       "speaking": "The Operator is speaking; try again later",
@@ -192,6 +190,7 @@
     "base": {
       "ask": "Download Voice Synthesis Model",
       "askText": "About {{size}}, from {{sources}}. Until then the Operator replies in text only.",
+      "askTextRetired": "The “Detailed” tier was removed, and this model replaces it: about {{size}}, from {{sources}}. Until then the Operator replies in text only.",
       "downloading": "Downloading Voice Synthesis Model",
       "downloadingText": "Replies in text until the download finishes",
       "failed": "Voice Synthesis Model Download Failed",
@@ -206,6 +205,9 @@
     }
   },
   "stack": {
+    "voiceChanged": "The Lip Sync Interface was removed; the voice now uses the built-in Breeze",
+    "voiceUnspoken": "This voice cannot speak Japanese, so Japanese replies are text only",
+    "voiceUnspokenText": "To hear a voice, pick another language in Settings › General › Reply Language, or another voice in Features › Voice",
     "lookReceipt": "Reading: {{title}}",
     "drop": "Handed to Operator",
     "dropItems_one": "{{count}} item",

@@ -43,7 +43,7 @@
 
 - **Desktop Companionship & 3D Presentation**: Borderless transparent overlay (full-body or bust framing) with pats, pinches, gifts, mouse gaze tracking, and idle routines; window occlusion & peeking, climbing/sitting on window tops, edge leaning, automatic step-aside, fullscreen & screen-recording protection, transparent-background Photo Mode, and live quality/AA/lighting/DOF/camera/weather tuning.
 - **Characters, Appearances, Motion & MMD**: Self-contained character packages with import, export, and batch management; EFMI appearance mods with live part/color switches; **VMD, BVH, glTF, GLB, VRMA, FBX**, and complete **MMD project** import (body/facial/camera/audio with `[fN]` sync) into a shared dance library; optional text-to-motion generation and video motion capture.
-- **Local-First Voice**: Local push-to-talk (Apple Speech on macOS / local SenseVoice on Windows) with barge-in; built-in local **Breeze** synthesis by default, cloning the voice from the character's reference clip (downloads a speech model in Features › Voice on first use, or imports one from a local folder); the built-in local **GPT-SoVITS (`gsv.cpp`)** engine is a choice, synthesizing from package voice models (downloads the shared base model on first use after consent, or imports from a local folder); plus standard GPT-SoVITS, OpenAI TTS, and self-hosted lip-sync TTS services. Never falls back silently to OS speech.
+- **Local-First Voice**: Local push-to-talk (Apple Speech on macOS / local SenseVoice on Windows) with barge-in; built-in local **Breeze** synthesis by default, cloning the voice from the character's reference clip (downloads a speech model in Features › Voice on first use, or imports one from a local folder); the built-in local **GPT-SoVITS (`gsv.cpp`)** engine is a choice, synthesizing from package voice models (downloads the shared base model on first use after consent, or imports from a local folder); plus standard GPT-SoVITS and OpenAI TTS services. Never falls back silently to OS speech.
 - **Personal Agent with Switchable AI Engines**: 3D watch-face Home and full control panel; bundled **Pi** AI Engine (Anthropic, OpenAI, DeepSeek, Grok/xAI, ChatGPT subscription, compatible/local loopback APIs) plus optional local **Claude Code / Codex / ACP** bridge and per-purpose routing; web search/fetch, user-confirmed memory, reminders, scoped background tasks & schedules, and per-run/daily usage caps.
 - **Opt-In Awareness, Collaboration & Privacy**: Optional screen awareness & daily/weekly briefs, on-demand screen/selection reading, Chrome MV3 extension, Claude Code/Codex session tracking & desktop approvals, per-window authorized computer use, and MCP/CLI external access. An exclusion list is the default (password managers, chat and banking apps and sites built in); an allow-list mode is available; incognito windows and secure inputs are never read; secrets live in macOS Keychain / Windows DPAPI.
 
@@ -116,7 +116,7 @@ flowchart LR
 
 Full user guides, architecture references, service deployment, and developer workflows live in [`docs/`](docs/README.en.md):
 
-- **Using the App**: [Product guide](docs/product.en.md) · [Release components & installation](docs/components.en.md) · [Importing external motion](docs/guides/motion-import.en.md) · [Deploying the voice service](docs/guides/tts-deploy.en.md) · [Browser extension](docs/guides/browser-extension.en.md)
+- **Using the App**: [Product guide](docs/product.en.md) · [Release components & installation](docs/components.en.md) · [Importing external motion](docs/guides/motion-import.en.md) · [Browser extension](docs/guides/browser-extension.en.md)
 - **Architecture**: [Repository & runtime architecture](docs/architecture/overview.en.md) · [Electron shell & helper](docs/architecture/shell.en.md) · [agentd daemon](docs/architecture/agentd.en.md) · [Web UI](docs/architecture/web-ui.en.md) · [Tool gateway](docs/architecture/tool-gateway.en.md) · [Characters, motion & mocap](docs/architecture/characters.en.md) · [Speech synthesis service](docs/architecture/voice.en.md)
 - **Development**: Prerequisites, component builds, public verification (`python3 -I tools/qa/gate.py --profile public`), and standalone Fake Bridge UI development are in [Development](docs/development.en.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -138,13 +138,12 @@ This project builds on, integrates, or takes inspiration from the following open
 
 ### Voice (TTS & Speech Recognition)
 
-- **[GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS)**: Foundation for character voice synthesis and the optional self-hosted lip-sync TTS service (no model weights ship with the repo).
+- **[GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS)**: Foundation for character voice synthesis (no model weights ship with the repo).
 - **[Breeze-TTS-2.cpp](https://github.com/HoppouAI/Breeze-TTS-2.cpp)**: Foundation of the built-in local Breeze voice engine (Metal / Vulkan).
 - **[gsv.cpp](https://github.com/KakaruHayate/gsv.cpp)** & **[llama.cpp / ggml](https://github.com/ggml-org/llama.cpp)**: Local built-in GPT-SoVITS inference engine (Metal / Vulkan) and shared base-model runtime.
 - **[GPT-SoVITS-mlx](https://github.com/baicai-1145/GPT-SoVITS-mlx)** & **[MLX](https://github.com/ml-explore/mlx)**: Source of the model code and the runtime of the optional Apple silicon voice engine (`voice/mlx/`).
 - **[SenseVoice](https://github.com/FunAudioLLM/SenseVoice)** & **[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)**: Local push-to-talk speech recognition on Windows (downloaded on first use after consent) and its ONNX runtime.
 - **[Silero VAD](https://github.com/snakers4/silero-vad)**: Speech segmentation for push-to-talk on Windows.
-- **[Montreal Forced Aligner (MFA)](https://github.com/MontrealCorpusTools/Montreal-Forced-Aligner)**: Phoneme forced alignment for lip-sync cue generation in the external voice service.
 
 ### Motion, 3D Import & Video Mocap
 

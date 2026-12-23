@@ -553,10 +553,6 @@
       "title": "ローカルモデルと外部AIエンジンの接続",
       "subtitle": "Ollama / LM Studio のワンクリックプリセット、または Claude Code / Codex をそのまま利用"
     },
-    "ttsDeploy": {
-      "title": "音声サービスのデプロイとボイスパック",
-      "subtitle": "セルフホストの GPT-SoVITS リップシンクサービス、ボイスパックのアップロード、接続方法"
-    },
     "motionImport": {
       "title": "外部モーション・ダンスプロジェクトと MMD の取り込み",
       "subtitle": "VMD / BVH / glTF / VRMA / FBX のリターゲットと MMD ダンスステージの丸ごと再生"

@@ -144,7 +144,7 @@ const oldTitle = (o: WireVoiceBaseModel['old'][number]): string =>
 function BaseRows({ v, base: x, estimate, disabled }: { v: VoiceBase; base: WireVoiceBaseModel; estimate: string | null; disabled: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const off = t('shared.cantOperate');
-  const meta = [x.version, x.variant && t(`services.variant.${x.variant}`), downloadSize(x.bytes_total), estimate].filter(Boolean).join(t('breeze.sep'));
+  const meta = [x.version, downloadSize(x.bytes_total), estimate].filter(Boolean).join(t('breeze.sep'));
   const [tone, label]: [VisualStateKey, string] = x.state === 'verifying' ? ['waiting', t('services.baseModel.verifying')]
     : x.state === 'ready' ? ['ok', x.in_use ? t('breeze.inUse') : t('breeze.installed')]
     : x.state === 'absent' ? ['stopped', t('breeze.notInstalled')]
@@ -223,8 +223,8 @@ function BaseRows({ v, base: x, estimate, disabled }: { v: VoiceBase; base: Wire
   );
 }
 
-/** `voiceOn`: while the voice feature is off nothing is read and there is no fold; `sounds`: 句中声音 shows. */
-export function BreezeRows({ b, v, breeze, sounds, voiceOn, gsvEstimate, disabled }: { b: BreezeModels; v: VoiceBase; breeze: boolean; sounds: boolean; voiceOn: boolean; gsvEstimate: string | null; disabled: boolean }) {
+/** `voiceOn`: while the voice feature is off nothing is read and there is no fold; `local`: the engine runs in the app; `sounds`: 句中声音 shows. */
+export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, disabled }: { b: BreezeModels; v: VoiceBase; breeze: boolean; local: boolean; sounds: boolean; voiceOn: boolean; gsvEstimate: string | null; disabled: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, sel } = useSettings();
   const c = useControls();
@@ -408,6 +408,7 @@ export function BreezeRows({ b, v, breeze, sounds, voiceOn, gsvEstimate, disable
           }
         />
       )}
+      {local && <SetRow id="voiceUnload" title={labelOf('voiceUnload')} desc={t('breeze.unloadDesc')} info={t('breeze.unloadInfo')} control={c.select('voiceUnload')} />}
       {sounds && <SetRow id="voiceInlineSounds" title={labelOf('voiceInlineSounds')} desc={t('breeze.soundsDesc')} info={t('breeze.soundsInfo')} control={c.toggle('voiceInlineSounds')} />}
     </div>
   );

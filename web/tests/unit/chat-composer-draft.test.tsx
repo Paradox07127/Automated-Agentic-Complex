@@ -162,24 +162,48 @@ describe('语音输入', () => {
   const down = () => fireEvent.pointerDown(mic(), { button: 0, pointerId: 1 });
   const up = () => fireEvent.pointerUp(mic(), { button: 0, pointerId: 1 });
 
-  it.each<[string, () => void, (unmount: () => void) => void]>([
+  it.each<[string, () => void, (unmount: () => void) => void, string]>([
     ['the pointer', down, () => {
       up();
       fireEvent.lostPointerCapture(mic(), { pointerId: 1 });
-    }],
+      fireEvent.click(mic(), { detail: 1 });
+    }, 'up'],
+    ['a pointer whose window loses the focus', down, () => {
+      fireEvent.blur(window);
+      up();
+    }, 'end'],
     ['Space, let go after focus moved on', () => {
       fireEvent.keyDown(mic(), { key: ' ' });
       fireEvent.keyDown(mic(), { key: ' ', repeat: true });
-    }, () => fireEvent.keyUp(box(), { key: ' ' })],
-    ['a press while the page goes', down, (unmount) => unmount()],
-  ])('records only while it is held by %s', async (_name, press, release) => {
+    }, () => fireEvent.keyUp(box(), { key: ' ' }), 'up'],
+    ['a press while the page goes', down, (unmount) => unmount(), 'end'],
+  ])('tells the press and the end of it, once each: %s', async (_name, press, release, told) => {
     const dictate = shell();
     const { unmount } = render(composer());
     await ready();
     press();
-    expect(dictate.mock.calls).toEqual([['start']]);
+    expect(dictate.mock.calls).toEqual([['down']]);
     release(unmount);
-    expect(dictate.mock.calls).toEqual([['start'], ['stop']]);
+    expect(dictate.mock.calls).toEqual([['down'], [told]]);
+  });
+
+  it('takes a press again after Space ended the take that listened on', async () => {
+    const dictate = shell();
+    let heard = (_: string) => {};
+    dictate.mockImplementation((phase) => (phase === 'down' ? new Promise((resolve) => (heard = resolve)) : Promise.resolve('')));
+    render(composer({ topicId: 'space' }));
+    await ready();
+    const space = () => {
+      fireEvent.keyDown(mic(), { key: ' ' });
+      fireEvent.keyUp(mic(), { key: ' ' });
+    };
+    space();
+    const words = heard;
+    space();
+    await act(async () => words('你好'));
+    expect([box().value, mic().getAttribute('aria-pressed')]).toEqual(['你好', 'false']);
+    space();
+    expect(dictate.mock.calls.flat()).toEqual(['down', 'up', 'down', 'up', 'down', 'up']);
   });
 
   it('puts the words at the cursor; Enter waits for them and sends them with the text, the file, the quote and the look flag', async () => {

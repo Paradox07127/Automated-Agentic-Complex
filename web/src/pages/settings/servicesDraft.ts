@@ -47,7 +47,7 @@ function quoteArg(a: string): string {
     .join('');
 }
 
-export const serviceName = (id: ServiceId): string => (id === 'tts' ? i18next.t('settingsItems:options.voice_provider.gsv_remote') : labelOf(serviceRow(id)));
+export const serviceName = (id: ServiceId): string => labelOf(serviceRow(id));
 
 /** The card's row id. */
 export const serviceRow = (id: ServiceId) => `svc_${id}`;
@@ -105,7 +105,7 @@ export function useSaveService(): (id: ServiceId, draft: ServiceDraft) => Promis
     const r = await applyService(id, draft);
     if (r.ok) {
       await reread(qc, { queryKey: ['settings', 'services'] });
-      if (r.tokenCleared) model.notify({ message: r.record.mode === 'off' ? i18next.t('settings:services.tokenRemoved', { name: serviceName(id) }) : i18next.t('settings:services.tokenCleared'), severity: 'warning' });
+      if (r.tokenCleared) model.notify({ message: i18next.t(r.record.mode === 'off' ? 'settings:services.tokenRemoved' : 'settings:services.tokenCleared', { name: serviceName(id) }), severity: 'warning' });
     } else if (r.message) model.notify({ message: r.message, severity: 'danger' });
     return r;
   };

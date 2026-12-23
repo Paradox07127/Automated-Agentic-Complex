@@ -52,7 +52,7 @@ class SpeechTransportTest(unittest.TestCase):
 
     def relay(self):
         return SpeechRelay(f'https://127.0.0.1:{self.tts.server_port}/tts', 'epoch', 'voice_b', 'zh',
-                           token='synthetic-bearer')
+                           token='synthetic-bearer', engine=fixture.ServiceEngine)
 
     def test_trusted_https_stream_carries_audio_and_authentication(self):
         relay = self.relay()

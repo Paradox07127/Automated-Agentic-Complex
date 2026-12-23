@@ -6,7 +6,6 @@
       "properties": {
         "provider": {
           "enum": [
-            "remote-ws",
             "local-gsv",
             "local-breeze",
             "breeze-api",

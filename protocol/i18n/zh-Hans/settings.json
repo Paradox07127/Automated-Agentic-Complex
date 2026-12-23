@@ -2,7 +2,7 @@
   "general": {
     "uiLang": {
       "desc": "控制主窗口、桌面气泡与菜单的显示语言",
-      "info": "跟随系统：自动选用系统首选列表中首个受支持的语言，若均不支持则使用 English。当回复语言设为「跟随对话」且尚未启用语音或发起对话时，{{ta}}亦将优先使用此语言。"
+      "info": "跟随系统：自动选用系统首选列表中首个受支持的语言，若均不支持则使用 English。当回复语言设为「跟随对话」且尚未发起对话时，{{ta}}亦将使用此语言。"
     }
   },
   "listSep": "、",
@@ -245,7 +245,7 @@
       "token_not_cleared": "未能清除旧的语音令牌，服务地址未更改",
       "unknown_service": "应用未识别该服务"
     },
-    "tokenCleared": "口型同步接口地址已更改，原有令牌已清除，请在「功能 › 语音」中重新保存令牌",
+    "tokenCleared": "{{name}}地址已更改，原有令牌已清除，请在「功能 › 语音」中重新保存令牌",
     "tokenRemoved": "已移除{{name}}的地址，保存的令牌或 API Key 也已清除",
     "notSaved": "未能保存{{name}}：{{why}}",
     "noReply": "客户端无响应",
@@ -569,7 +569,7 @@
     },
     "mute": "静音 只显示文字 仅文字 语音 语音播报",
     "voice_volume": "音量 声音大小 响度 大声 小声 语音",
-    "tts": "tts TTS 语音服务 GPT-SoVITS 接口 OpenAI 兼容接口 口型同步接口 应用内置 本机引擎 提供方 令牌 测试 无法连接 重新连接",
+    "tts": "tts TTS 语音服务 GPT-SoVITS 接口 OpenAI 兼容接口 应用内置 本机引擎 提供方 令牌 测试 无法连接 重新连接",
     "uiLang": "界面 语言 显示语言 中文 英文 日文 English 日本語 ui_language",
     "replyLang": "回答 语言 中文 英文 日文 English 日本語 reply_language 内核 识别语言 语音识别 按住语音输入 语音语言",
     "speakWhen": "主动发言 主动提示 仅响应对话 主动程度 均衡 高频 静默",
@@ -640,11 +640,11 @@
     "unpricedOut": "估价 单价 价格 用量 unpriced_usd_per_mtok",
     "workspace": "workspace 工作目录 文件夹 AgenticComplex",
     "exe": "路径",
-    "voiceProvider": "语音服务 TTS GPT-SoVITS 接口 OpenAI 兼容接口 口型同步接口 应用内置 引擎 本机引擎 提供方 运行方式 声音模型 底模",
-    "gsvVariant": "快速 细腻 v5turbo v5dev 应用内置 底模 步数 语音合成",
+    "voiceProvider": "语音服务 TTS GPT-SoVITS 接口 OpenAI 兼容接口 应用内置 引擎 本机引擎 提供方 运行方式 声音模型 底模",
     "voiceModelSource": "下载来源 镜像 hf-mirror Hugging Face Breeze 语音模型 下载",
+    "voiceUnload": "语音模型 自动卸载 释放 内存 显存 常驻 空闲 闲置 Breeze GPT-SoVITS",
     "voiceInlineSounds": "句中声音 笑 叹气 咳嗽 Breeze 语音",
-    "svc_tts": "tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 口型同步接口 地址 本机 命令 高级 日志 令牌 API Key 测试",
+    "svc_tts": "tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 地址 本机 命令 高级 日志 令牌 API Key 测试",
     "svc_motion": "Kimodo 动作 地址 本机 命令 高级 日志",
     "motionBackend": "动作 生成 对话 motion generated",
     "motionAmbient": "动作 空闲 自己 新动作 生成 电源",

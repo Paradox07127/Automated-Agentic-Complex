@@ -6,7 +6,7 @@ import type { WireRuntimePublic } from '../../../../domain';
 import { useAgentdConnection, useBackendRecovering, useRuntimeSnapshot } from '../../../../data/runtimeSnapshot';
 import { bridgeFailure, codeText } from '../../../../domain/errorText';
 import { lookTarget } from '../../../../shell/desktopOps';
-import { append, typeInto } from '../../../../shell/dictation';
+import { append, typeInto, useDictation } from '../../../../shell/dictation';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
 import { pluginActions, usePluginTableRead, type PluginAction } from '../../../../shell/pluginTable';
 import { usePlugins } from '../../../../shell/plugins';
@@ -108,10 +108,6 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
   const clearError = () => {
     if (!pristine) useSend.setState({ failure: null });
   };
-  /** Until the words are in the box. */
-  const [talking, setTalking] = useState(false);
-  const talkingRef = useRef(false);
-  talkingRef.current = talking;
   const offline = usePresence()?.offline === true;
   // 「/」: the actions of the user's plug-ins that are on (shell/pluginTable.ts, the list ⌘K shows too).
   const slash = text.startsWith('/');
@@ -144,34 +140,26 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
 
   const noMic = useNoMicrophone();
   const field = useRef<HTMLTextAreaElement>(null);
-  const stopTalk = () => void (talkingRef.current && bridge.desktop.dictate('stop'));
-  // Closed while it records: the words join the kept text.
-  useEffect(() => stopTalk, []);
-  const talk = async () => {
-    if (talking) return stopTalk();
-    if (sending) return;
+  // Closed while it records, the box is gone: the words join the kept text.
+  const mic = useDictation((said) => {
+    if (field.current) typeInto(field.current, said);
+    else edit(append(useSend.getState().draft, said));
+  }, (e) => {
+    const { code, detail } = bridgeFailure(e);
+    setMissing(noMic ? t('chat:actions.voiceNoMic') : t('quickInput.voiceFailed', { reason: code === 'declined' && detail ? detail : reasonText(e) }));
+  });
+  useEffect(() => {
+    if (mic.state !== 'held') return;
     clearError();
     setMissing(null);
-    if (noMic) return setMissing(t('chat:actions.voiceNoMic'));
-    setTalking(true);
-    try {
-      const said = await bridge.desktop.dictate('start');
-      if (field.current) typeInto(field.current, said);
-      else edit(append(useSend.getState().draft, said));
-    } catch (e) {
-      const { code, detail } = bridgeFailure(e);
-      setMissing(t('quickInput.voiceFailed', { reason: code === 'declined' && detail ? detail : reasonText(e) }));
-    } finally {
-      setTalking(false);
-    }
-  };
+  }, [mic.state]);
 
   useEffect(() => forgetRequest, [attachment, attach, look]);
 
   /** Sends the box by `go`; it stays with its reason when that fails. `said`: the line for the log. */
   const deliver = async (said: string, go: () => Promise<SayResult>, request?: SayRequest) => {
     if (useSend.getState().sending) return;
-    if (talking) return stopTalk();
+    if (mic.live.current) return mic.end();
     if (pristine) setText(text);
     const since = Date.now();
     const out = await send(go, request);
@@ -298,7 +286,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
       menu={menu || unread || undefined}
       notice={missing}
       prefix={prefill}
-      voice={voice ? { live: talking, onToggle: () => void talk() } : undefined}
+      voice={voice ? { state: mic.state, keys: mic.keys } : undefined}
       attachment={attachment && <Attached attachment={attachment} typed={text} sending={sending != null} onDrop={onDrop} onSend={say} />}
       blank={blank}
       attach={attachOn}

@@ -54,14 +54,14 @@ async function freePort(): Promise<number> {
 /** Service `id` over a config whose `services.<id>` is a local command on a free port of its own, changed by `record`; stopped when the test ends. */
 async function service(t: TestContext, record: Record<string, unknown>, o: Partial<ServiceOptions> & { mode?: string; on?: (c: Config) => void } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'services-')), watcherScript = join(dir, 'parent_watch.cjs'), args = join(dir, 'args.jsonl');
-  const { mode, on, ...options } = o, id: ServiceId = o.id ?? 'tts', path = join(dir, 'config.json'), port = await freePort();
+  const { mode, on, ...options } = o, id: ServiceId = o.id ?? 'tts_api', path = join(dir, 'config.json'), port = await freePort();
   const local = { mode: 'local', url: `http://127.0.0.1:${port}`, command: ['/opt/tts/serve', '--port', String(port)] };
   writeFileSync(watcherScript, WATCHER);
   Object.assign(process.env, { SERVICE_ARGS: args, SERVICE_MODE: mode ?? 'up' });
   /** The config with `record` changed by `over`, then by `change`. */
   const config = (over: object = {}, change = on): Config => {
     writeFileSync(path, JSON.stringify({ characters: [], agentd_dir: dir, python: process.execPath, agentd_port: 48810, support_dir: dir,
-      agentd_state_dir: join(dir, 'state'), voice_provider: 'gsv_remote', services: { [id]: { ...local, ...record, ...over } } }));
+      agentd_state_dir: join(dir, 'state'), voice_provider: 'gsv_api', services: { [id]: { ...local, ...record, ...over } } }));
     const c = loadConfig(path);
     change?.(c);
     return c;

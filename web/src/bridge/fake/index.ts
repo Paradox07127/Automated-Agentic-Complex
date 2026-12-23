@@ -38,7 +38,7 @@ import { fakeCharacterImport } from './characterImport';
 import { createFakeDesktop, demoThought, inboxRoutes } from './desktop';
 import { playOnce, replyScript } from './feed';
 import { createFakeGuide } from './guide';
-import { busyFailure, busyReply, fakeImports } from './imports';
+import { busyFailure, fakeImports } from './imports';
 import { fakeLogs } from './logs';
 import { fakeHistory, fakeUsage } from './processHistory';
 import { fakeMotion, guardCharacter } from './motion';
@@ -466,11 +466,6 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         tries += 1;
         return { ok: true, id: `gm-${tries.toString(16).padStart(16, '0')}`, seconds: 4 };
       },
-    },
-    voice: {
-      importPack: () => imports.progressed('voice', 'si-20261130.1', still ? 0 : 4000, () => ({
-        ok: true as const, voiceId: 'si', version: '20261130.1', languages: ['ja', 'zh'], bound: { voiceId: 'si', language: 'zh' },
-      })).catch(busyReply),
     },
     mocap: {
       captureVideo: async (options) => {

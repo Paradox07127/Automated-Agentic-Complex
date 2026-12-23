@@ -29,11 +29,8 @@ test('DesktopPlay: a play from its `started` until a final receipt of it or the 
 
 test('the words of a dictation reach its box, and a take without words says why', async () => {
   let heard: Heard = { text: '明天开会' };
-  let ended = 0;
-  const run = dictation({ dictate: async () => heard, endDictation: () => { ended += 1; } });
-  assert.equal(await run(['start'], null), '明天开会');
-  await run(['stop'], null);
-  assert.equal(ended, 1);
+  const run = dictation(async () => heard);
+  assert.equal(await run(['down'], null), '明天开会');
   heard = { why: '没听清' };
-  await assert.rejects(async () => run(['start'], null), { code: 'declined', detail: '没听清' });
+  await assert.rejects(async () => run(['down'], null), { code: 'declined', detail: '没听清' });
 });

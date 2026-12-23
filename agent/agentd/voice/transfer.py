@@ -42,6 +42,12 @@ def enough_space(directory, needed, free_space=lambda path: shutil.disk_usage(pa
     return free_space(directory) >= needed + SPACE_MARGIN
 
 
+def _open(opener, request, timeout):
+    """opener None: one of this moment, as an opener keeps the proxies it was built with and they change while agentd
+    runs."""
+    return (opener or urllib.request.build_opener()).open(request, timeout=timeout)
+
+
 def _range_start(content_range):
     """The first byte of a Content-Range "bytes <first>-<last>/<total>"; None when it is not one."""
     match = re.fullmatch(r"bytes (\d+)-\d+/(\d+|\*)", content_range or "")
@@ -132,7 +138,7 @@ def fetch(opener, url, partial, total, stop, on_bytes):
             raise Cancelled
         request = urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {})
         try:
-            with opener.open(request, timeout=TIMEOUT_S) as response:
+            with _open(opener, request, TIMEOUT_S) as response:
                 # A server that ignores Range answers 200 with the whole file; a 206 that does not start at the
                 # partial's end cannot be appended, so the partial starts over.
                 resumed = response.status == 206
@@ -167,8 +173,7 @@ def pick_hf_host(opener, choice, path):
     if choice in HF_HOSTS:
         return choice
     try:
-        with opener.open(urllib.request.Request(f"{HF_HOSTS['huggingface']}/{path}", method="HEAD"),
-                         timeout=HEAD_TIMEOUT_S):
+        with _open(opener, urllib.request.Request(f"{HF_HOSTS['huggingface']}/{path}", method="HEAD"), HEAD_TIMEOUT_S):
             pass
     except urllib.error.HTTPError as e:
         e.close()  # an answer all the same

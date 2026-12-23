@@ -37,19 +37,19 @@ class SpeechGainTest(unittest.TestCase):
         server.character = "aster"
         server.voice_tuning = VoiceTuning(tmp.name)
         server.breeze_models = server.vram_handoff = None
-        server.bindings = SimpleNamespace(voice_provider="gsv_remote")
-        server.tts_credentials = {"tts": SimpleNamespace(get=lambda: "tts-token")}
+        server.bindings = SimpleNamespace(voice_provider="gsv_api")
+        server.tts_credentials = {"tts_api": SimpleNamespace(get=lambda: "tts-token")}
 
     def start(self):
         """main's voice wiring for the on-screen character on a relay to the fake service."""
         url = f"http://127.0.0.1:{self.tts.server_port}"
 
         def provider(args, bindings, cid, epoch, token, **kwargs):
-            relay = SpeechRelay(url, epoch, "voice_a", "zh", token=token)
-            return SimpleNamespace(relay=lambda: relay, ensurer=None, set_muted=lambda muted: None,
-                                   on_speech=lambda kind, attrs: None, close=lambda: None)
+            relay = SpeechRelay(url, epoch, "voice_a", "zh", token=token, engine=speech_helpers.ServiceEngine)
+            return SimpleNamespace(relay=lambda: relay, ensurer=None, close=lambda: None,
+                                   on_speech=lambda kind, attrs: None)
         with mock.patch.object(start_voice, "make_provider", provider):
-            start_voice.use_voice(self.server, SimpleNamespace(tts_url=url), "aster")
+            start_voice.use_voice(self.server, SimpleNamespace(tts_api_url=url), "aster")
 
     def begin(self):
         """The speech.begin GET /speech serves for one line spoken now."""

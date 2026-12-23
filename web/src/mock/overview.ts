@@ -37,6 +37,7 @@ function state(demo: string | null) {
     switching: null,
     turn_generation: 42,
     reply_language: 'zh-Hans',
+    listen_language: 'zh-Hans',
     observation: {
       ...WIRE_OBSERVATION,
       quiet: demo === 'quiet',

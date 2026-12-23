@@ -327,10 +327,6 @@
     "reason": "This reply couldn’t be turned into speech",
     "next": "Test the voice service again; if it still fails, check Voice Synthesis in Features"
   },
-  "tts_token_missing": {
-    "reason": "The voice service has an address but no token yet",
-    "next": "Enter the voice service token in Features"
-  },
   "blacklist_pattern_invalid": {
     "reason": "A window-title rule in the exclude list is invalid or written in a form the app can’t read; until it is fixed, the Operator cannot see any titled window",
     "next": "Fix this rule in Features › Screen Awareness (remove a leading flag such as (?i)); the error details name the rule"

@@ -415,6 +415,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                                 "switching": switch and {"to": switch["to"]},
                                 "turn_generation": self.server.turn_generation,
                                 "reply_language": self.server.reply_language_now(),
+                                "listen_language": self.server.listen_language_now(),
                                 "observation": self.server.observation_state(),
                                 "avatar": dict(self.server.avatar)})
 

@@ -10,7 +10,6 @@ import i18next from '../../i18n';
 import { Confirm, type Toast } from '../../shell/feedback';
 import { navigate } from '../../shell/nav';
 import { Btn, Empty, ErrBar, Field, Fold, IconBtn, Pill, PresetField, SecHead, Skel, Slider, SRow } from '../../ui';
-import { GameSeg } from '../../ui/game';
 import { failure } from './api';
 import { useAppTheme } from './useAppTheme';
 import { SETTLE_MS, useAutosave } from './useAutosave';
@@ -25,7 +24,6 @@ interface BreezeVoiceProps {
 }
 
 type Lang = 'zh' | 'en';
-export const EMOTIONS = ['happy', 'sad', 'angry', 'surprised', 'afraid', 'shy', 'worried', 'puzzled', 'serious', 'confident', 'sulky', 'disdain', 'hurt', 'sleepy'] as const;
 const REFUSALS = ['too_short', 'too_long', 'no_text'] as const;
 /** The clip length agentd takes, in seconds (voice/references.py SHORTEST_S, LONGEST_S). */
 const CLIP_S = { min: 2, max: 30 };
@@ -93,8 +91,6 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
   const [refused, setRefused] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [advanced, setAdvanced] = useState(false);
-  const [instructionsOpen, setInstructionsOpen] = useState(false);
-  const [table, setTable] = useState<Lang>(lang);
 
   const rereadClips = () => void qc.invalidateQueries({ queryKey: refsKey(characterId, lang) });
   const { cur, set: save } = useAutosave(voice.data?.tuning, {
@@ -134,7 +130,7 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
     }
     setError(null);
     setLoadingClip(clip.id);
-    readVoiceReference(characterId, '', clip.id).then(
+    readVoiceReference(characterId, clip.id).then(
       (r) => {
         if (n !== asked.current) return;
         setLoadingClip(null);
@@ -240,9 +236,9 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
   const resetAdvanced = (
     <Btn
       size="sm"
-      disabled={cur.temperature == null && cur.top_k == null && cur.seed == null && cur.instructions == null}
+      disabled={cur.temperature == null && cur.top_k == null && cur.seed == null}
       disabledReason={t('breeze.allDefault')}
-      onClick={() => save({ temperature: null, top_k: null, seed: null, instructions: null })}
+      onClick={() => save({ temperature: null, top_k: null, seed: null })}
     >
       {t('breeze.reset')}
     </Btn>
@@ -264,15 +260,6 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
         }}
       />
     );
-  };
-  const setInstruction = (emotion: string, text: string) => {
-    const tables = { ...cur.instructions };
-    const one: Record<string, string> = { ...tables[table] };
-    if (text) one[emotion] = text;
-    else delete one[emotion];
-    if (Object.keys(one).length > 0) tables[table] = one;
-    else delete tables[table];
-    save({ instructions: Object.keys(tables).length > 0 ? tables : null }, SETTLE_MS);
   };
   const strength = cur.emotion_strength ?? defaults.emotion_strength;
   const packaged = clips.filter((c) => c.source === 'package');
@@ -383,45 +370,6 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
             <SRow id="breeze_top_k" title={t('breeze.topK')} desc={t('breeze.topKDesc')} className={rowStyles.row} control={preset('top_k', 1, 100, 1, t('breeze.default'))} />
             <SRow id="breeze_seed" title={t('breeze.seed')} desc={t('breeze.seedDesc')} className={rowStyles.row} control={preset('seed', 0, 2 ** 31 - 1, 1, t('breeze.seedRandom'))} />
           </div>
-          <Fold
-            label={t('breeze.instructions')}
-            open={instructionsOpen}
-            onToggle={setInstructionsOpen}
-            right={
-              <GameSeg
-                label={t('breeze.instructions')}
-                value={table}
-                options={(['zh', 'en'] as const).map((l) => ({ value: l, label: t(`breeze.instructionLang.${l}`) }))}
-                onChange={(v) => setTable(v as Lang)}
-              />
-            }
-          >
-            <div className={rowStyles.plate} data-theme={theme}>
-              {EMOTIONS.map((emotion) => {
-                const name = t(`breeze.emotion.${emotion}`);
-                return (
-                  <SRow
-                    key={`${table}:${emotion}`}
-                    id={`breeze_instruction_${emotion}`}
-                    title={name}
-                    desc={defaults.instructions[table][emotion] || t('breeze.noInstruction')}
-                    className={`${rowStyles.row} ${styles.lead}`}
-                    control={
-                      <span className={styles.input}>
-                        <Field
-                          label={`${t('breeze.instructions')} ${name}`}
-                          placeholder={defaults.instructions[table][emotion] || t('breeze.noInstruction')}
-                          value={cur.instructions?.[table]?.[emotion] ?? ''}
-                          maxLength={200}
-                          onChange={(v) => setInstruction(emotion, v)}
-                        />
-                      </span>
-                    }
-                  />
-                );
-              })}
-            </div>
-          </Fold>
         </Fold>
       </div>
       {asking && (

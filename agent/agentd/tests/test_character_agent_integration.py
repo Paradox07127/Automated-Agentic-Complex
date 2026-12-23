@@ -513,6 +513,19 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.sessions[1].calls[0]['history'][0][0]['content'], '第一轮')
         self.assertEqual(len(history_rows(self.server.history)), 2)
 
+    def test_a_chinese_message_after_a_japanese_one_starts_breeze_before_she_answers(self):
+        self.server.speech = test_server.FakeRelay()
+        self.server.speech.engine = SimpleNamespace(provider='breeze_cpp', wire_provider='local-breeze')
+        self.line('ありがとうございます')
+        with patch.object(self.server.voice, 'wake') as wake:
+            answer, woken = self.script, []
+            def script(session, prompt, options):
+                woken.append(wake.call_count)
+                yield from answer(session, prompt, options)
+            self.script = script
+            self.line('今天天气怎么样')
+        self.assertEqual(woken, [1])
+
     def test_a_model_stays_with_the_kernel_it_was_picked_for(self):
         put = lambda body: self.assertEqual(self.request('PUT', '/character/runtime', body)[0], 200)  # noqa: E731
         put({'model': 'pi-picked'})
