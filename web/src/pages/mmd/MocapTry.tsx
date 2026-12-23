@@ -78,6 +78,13 @@ const unreachable = (reason: string) => mocapReason(known(reason) ? reason : 'un
 /** The engine a clip was made with, as 识别方式 names it; one it does not name reads as 自动. */
 const ENGINE_LABEL: Record<string, 'mocap.instant' | 'mocap.gpu'> = { instant: 'mocap.instant', gemx_fah: 'mocap.gpu' };
 
+// agentd's ALLOWED_VIDEO_EXTS; it reads a name without an extension as an MP4.
+const VIDEO_EXTS = ['mp4', 'mov', 'webm', 'mkv', 'avi'];
+const videoTypeOk = (name: string) => {
+  const dot = name.lastIndexOf('.');
+  return dot <= 0 || VIDEO_EXTS.includes(name.slice(dot + 1).toLowerCase());
+};
+
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code ?? '';
 
 /** A failed call's toast: `key` is the whole sentence, the renderer's answer its reason. */
@@ -300,7 +307,12 @@ export function MocapTry(p: MocapTryProps) {
       .files.pickFile({ purpose: 'mocap_video' })
       .then(
         (picked) => {
-          if (live.current && picked) setVideo(picked);
+          if (!live.current || !picked) return;
+          if (!videoTypeOk(picked.displayName)) {
+            p.toast(t('mocap.pickFailed', { reason: mocapReason('unsupported_video_format') }), { severity: 'danger' });
+            return;
+          }
+          setVideo(picked);
         },
         failed('pickFailed', p.toast),
       );

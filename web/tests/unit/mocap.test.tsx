@@ -160,6 +160,19 @@ describe('视频动捕', () => {
     expect(screen.queryByRole('group', { name: '提取的动作' })).toBeNull();
   });
 
+  it('does not take a picked file of a format the service refuses, and says which formats it takes', async () => {
+    mocapService('url');
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
+    const srcGroup = await screen.findByRole('radiogroup', { name: '视频来源' });
+    await click(within(srcGroup).getByRole('radio', { name: '本地视频' }));
+    vi.spyOn(bridge.files, 'pickFile').mockResolvedValue({ handle: 'h-notes', displayName: 'notes.txt' });
+    await click(screen.getByRole('button', { name: '选择视频…' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('选择视频文件失败：不支持该视频格式，请使用 MP4、MOV、WebM、MKV 或 AVI', { severity: 'danger' }));
+    expect(screen.queryByText('notes.txt')).toBeNull();
+    expect(screen.getByText('未选择视频')).toBeTruthy();
+    expect(isDisabled(screen.getByRole('button', { name: /开始提取/ }))).toBe(true);
+  });
+
   it('greys 播放 and 再提取 of a made clip once the plug-in is turned off', async () => {
     mocapService('url');
     vi.spyOn(bridge.mocap, 'captureVideo').mockResolvedValue(CLIP);
