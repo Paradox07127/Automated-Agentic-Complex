@@ -17,6 +17,8 @@ struct Handler {
     let run: ([String: Any], Request) -> Outcome
     /// Runs under the session's lock right after a success answer is written, so that events can follow it.
     var answered: (([String: Any]) -> Void)?
+    /// Runs under the session's lock when a success answer could not be written and `internal` went instead.
+    var undelivered: (([String: Any]) -> Void)?
     /// The serial queue of ops that run in request order, each one's answer and `answered` before the next one runs.
     var queue: DispatchQueue?
 
@@ -37,10 +39,11 @@ struct Handler {
 
     /// An op that commits right before its side effect, or takes back what it opened when its commit finds it cancelled.
     init(onMain: Bool, committing: @escaping ([String: Any], Request) -> Outcome, answered: (([String: Any]) -> Void)? = nil,
-         queue: DispatchQueue? = nil) {
+         undelivered: (([String: Any]) -> Void)? = nil, queue: DispatchQueue? = nil) {
         self.onMain = onMain
         run = committing
         self.answered = answered
+        self.undelivered = undelivered
         self.queue = queue
     }
 }
@@ -70,7 +73,8 @@ enum Ops {
             "ax.window_tree": Handler(onMain: false, cancellable: WindowTree.read),
             "ax.selected_text": Handler(onMain: false, run: AXOps.selectedText),
             "ax.video_rect": Handler(onMain: false, cancellable: AXOps.videoRect),
-            "ax.watch": Handler(onMain: false, committing: AXWatch.watch, answered: AXWatch.answered, queue: axWatch),
+            "ax.watch": Handler(onMain: false, committing: AXWatch.watch, answered: AXWatch.answered,
+                                undelivered: AXWatch.undelivered, queue: axWatch),
             "capture.window": Handler(onMain: false, cancellable: Capture.window),
             "ocr.recognize": Handler(onMain: false, cancellable: OCR.recognize),
             "stream.start": Handler(onMain: false, committing: { WindowStream.shared.start($0, $1) },

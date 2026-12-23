@@ -58,7 +58,7 @@ def build_library(directory):
     else:
         library = directory / 'liblzfse-decode.dylib'
         command = ['bash', str(NATIVE / 'build_lzfse.sh'), str(library)]
-    built = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    built = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if built.returncode: raise AssertionError('building the LZFSE decoder failed: ' + built.stdout + built.stderr)
     return library
 

@@ -166,6 +166,19 @@ test('an abandoned describe cannot displace a newer lease', { timeout: 5000 }, a
   assert.equal(preview.changes.length, 1)
 })
 
+test('an expired lease is dropped, not only refused', { timeout: 5000 }, async t => {
+  simulate(t)
+  const now = Date.now()
+  const clock = t.mock.method(Date, 'now', () => now)
+  const { id } = await send({ method: 'describe' }).reply
+  const patch = { 'editor.fontSize': 15 }
+  assert.equal((await send({ method: 'preview', id, patch }).reply).error, undefined)
+  clock.mock.mockImplementation(() => now + 90001)
+  assert.equal((await send({ method: 'preview', id, patch }).reply).error, true)
+  clock.mock.mockImplementation(() => now)
+  assert.equal((await send({ method: 'preview', id, patch }).reply).error, true, 'the expired lease was kept')
+})
+
 test('an apply abandoned during the editor transaction cannot save settings', { timeout: 5000 }, async t => {
   simulate(t)
   const { id } = await send({ method: 'describe' }).reply

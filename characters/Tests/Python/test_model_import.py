@@ -413,6 +413,13 @@ class ModelImport(unittest.TestCase):
         path, wanted = ((p[foot]@[*points[1][1], 1])[:, [0, 2]] for p, points in ((pose, after), (old, before))); self.assertGreater(np.abs(pose[foot][1, 2, 3]-still[foot][1, 2, 3]), .005)
         np.testing.assert_allclose(path-path[0], fit.scale*(wanted-wanted[0]), atol=1e-3)
 
+    def test_a_clip_whose_legs_come_out_not_finite_is_a_model_the_import_refuses(self):
+        nodes, slots = base_rig(); fit = skeleton.Fit(nodes, slots, self.model())
+        soles = [(slots[s+'Foot'], p) for s in skeleton.SIDES for p in ((0, -.12, -.03), (0, -.12, .1))]
+        # A turn of length nought, which no rotation is.
+        raw = self.clip([(slots[s+b], 'rotation', c, [0.]*3) for s in skeleton.SIDES for b in clips.LEG for c in range(4)])
+        with np.errstate(invalid='ignore'), self.assertRaisesRegex(ValueError, '^unsupported_model:clip_not_finite$'): clips.moved(raw, fit, fit.kept(), soles, soles)
+
 
 if __name__ == '__main__':
     unittest.main()

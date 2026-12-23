@@ -51,6 +51,7 @@ function activate(context) {
         entries: [...entries.values()].map(({ key, kind, description, values }) => [key, kind, description, values.slice(0, 32)]) }
     }
     const origin = lease
+    if (origin && Date.now() > origin.until) lease = preview = undefined
     if (!origin || origin.id !== request.id || Date.now() > origin.until) throw Error('stale')
     check(editor, origin)
     if (request.method === 'preview') {

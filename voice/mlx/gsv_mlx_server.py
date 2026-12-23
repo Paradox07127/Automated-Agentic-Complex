@@ -20,6 +20,8 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I leaves the script's directory off sys.path
 from engine import SR, Engine  # noqa: E402
 
+LOG_ROTATE_BYTES = 20 * 1024 * 1024  # the shell's limit for each log under logs/: past it, the log moves to .1 at start
+
 
 def wav_header(n_bytes=0xFFFFFFFF):
     riff = 0xFFFFFFFF if n_bytes == 0xFFFFFFFF else 36 + n_bytes
@@ -80,8 +82,13 @@ def main():
         print(f"  #0 iGPU {info['device_name']} Metal ({gib:.1f}/{gib:.1f} GiB free)")
         return
     mx.set_cache_limit(a.cache_mb << 20)
-    log_file = open(os.path.join(a.log_dir, "gsv_mlx_server.log"), "a", encoding="utf-8") if a.log_dir and os.makedirs(
-        a.log_dir, exist_ok=True) is None else None
+    log_file = None
+    if a.log_dir:
+        os.makedirs(a.log_dir, exist_ok=True)
+        log_path = os.path.join(a.log_dir, "gsv_mlx_server.log")
+        if os.path.isfile(log_path) and os.path.getsize(log_path) > LOG_ROTATE_BYTES:
+            os.replace(log_path, log_path + ".1")
+        log_file = open(log_path, "a", encoding="utf-8")
 
     def log(msg):
         line = f"[gsv_mlx {time.strftime('%H:%M:%S')}] {msg}"

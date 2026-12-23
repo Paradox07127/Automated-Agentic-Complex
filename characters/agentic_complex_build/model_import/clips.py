@@ -172,7 +172,7 @@ def moved(raw, fit, keep, base_soles, soles, wrap=(0, 0)):
     if not legs:return result, len(rows)
     # All four components of a leg bone, for a clip leaves out one that keeps its rest value.
     other = [k for k, row in enumerate(rows) if row['attribute'] != 1 or int(row['node']) not in legs]; n = frames(header)
-    keys_v2._need(all(np.isfinite(q).all() for q in legs.values()), 'clip_not_finite')
+    keys_v2._need(all(np.isfinite(q).all() for q in legs.values()), 'unsupported_model:clip_not_finite')
     # Past the frames the header counts, which its other curves of a key a frame keep, the keys go by their times.
     times = moments(header); kind = keys_v2.CONST if n == 1 else keys_v2.UNIFORM if header[2] in (0, n) and times[-1] == np.float32((n-1)/header[3]) else keys_v2.EXPLICIT; at = times.astype('<f4').tobytes() if kind == keys_v2.EXPLICIT else b''
     added = np.array([(i, 1, c, kind, b'', len(q), 0) for i, q in legs.items() for c in range(4)], keys_v2.ENTRY_DTYPE)

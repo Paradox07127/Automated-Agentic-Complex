@@ -2,6 +2,7 @@
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -22,6 +23,19 @@ class CommandLineTest(unittest.TestCase):
         result = run("--device", "cpu")
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn("--device", result.stderr)
+
+    def test_a_log_past_its_limit_moves_aside_as_it_starts(self):
+        for size, moved in [(20 * 1024 * 1024 + 1, True), (1024, False)]:
+            with tempfile.TemporaryDirectory() as logs:
+                path = os.path.join(logs, "gsv_mlx_server.log")
+                with open(path, "wb") as f:
+                    f.truncate(size)
+                result = run("--log-dir", logs, "--models", os.path.join(logs, "missing"), "--idle-unload", "0")
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertEqual(os.path.exists(path + ".1"), moved, size)
+                self.assertEqual(os.path.getsize(path + ".1") if moved else os.path.getsize(path), size)
+                if moved:
+                    self.assertLess(os.path.getsize(path), 1024 * 1024)
 
 
 if __name__ == "__main__":

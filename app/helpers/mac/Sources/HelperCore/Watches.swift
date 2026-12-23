@@ -516,6 +516,9 @@ enum AXWatch {
 
     static func answered(_ params: [String: Any]) { state(watchId(params)).answered(params) }
 
+    /// The start's answer did not go, so the page saw a failure: the watch stops rather than hold its events forever.
+    static func undelivered(_ params: [String: Any]) { stop(watchId(params)) }
+
     static func watch(_ params: [String: Any], _ request: Request) -> Outcome {
         replacing.withLock { replace(params, request) }
     }

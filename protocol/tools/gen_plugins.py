@@ -26,7 +26,7 @@ PLACES = ("chat", "memory", "home", "tasks", "dailyReport", "operator", "setting
 # "activity": the scene, today's active time and most used apps that go to the model with each turn; "actions": the latest
 # actions' time, kind and keys that go with it while the action timeline is on.
 OUTBOUND = ("collaboration", "kernel", "activity", "actions", "memory", "wintext", "web", "typing", "shot", "bgshot", "agent_sessions",
-            "tts", "motion", "mocap")
+            "tts", "motion", "mocap", "voice_audio")
 
 
 def shape(entry, schema, prefix, name, out):

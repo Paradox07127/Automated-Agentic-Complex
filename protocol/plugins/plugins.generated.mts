@@ -71,7 +71,8 @@ export const PLUGINS = [
     "requires": [],
     "cost": "local_or_service",
     "outbound": [
-      "tts"
+      "tts",
+      "voice_audio"
     ],
     "agentd": {
       "routes": [

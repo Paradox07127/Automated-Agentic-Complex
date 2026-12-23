@@ -172,7 +172,9 @@ public final class Session: @unchecked Sendable {
             committed.remove(id)
             stopped.remove(id)
             guard running.removeValue(forKey: id) != nil else { return }
-            if delivered(id, outcome), case .success = outcome { handler.answered?(params) }
+            let wrote = delivered(id, outcome)
+            guard case .success = outcome else { return }
+            if wrote { handler.answered?(params) } else { handler.undelivered?(params) }
         }
         if handler.onMain { DispatchQueue.main.async(execute: job) } else { (handler.queue ?? work).async(execute: job) }
     }

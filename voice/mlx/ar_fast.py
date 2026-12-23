@@ -1,12 +1,15 @@
 """Batch-1 AR decode for the vendored Text2SemanticDecoder with the whole step (24 blocks + sampling) compiled,
 the KV cache preallocated head-major, and the next step queued before the host reads the current token.
 Same maths and stopping rule as Text2SemanticDecoder.infer; the random stream differs (GPU categorical)."""
+from collections import OrderedDict
+
 import mlx.core as mx
 
 from gsvmlx.gpt.mixed_gemv import _launch as gemv
 
 NEG = -1e9
 CAP_STEP = 256  # KV capacity granularity; one compiled step per capacity
+STEPS_KEPT = 4  # compiled steps kept, newest used first; two capacities for two sampling settings
 STOP_LAG = 4  # steps queued ahead of the stop flag the host reads; up to this many are computed and dropped
 
 # One simdgroup per head: writes the new key and value into the cache at pos, then online-softmax attention of the new
@@ -72,7 +75,7 @@ class FastAR:
         self.predict = gpt.ar_predict_layer_w
         self.predict32 = self.predict.astype(mx.float32)
         self.pe = gpt.ar_audio_position.pe[0]  # [4096, D] float32
-        self._steps = {}
+        self._steps = OrderedDict()
 
     def _block(self, blk, x, kv, pos):
         """kv: [2, H, cap, hd] float32 (K then V) for this block, row-contiguous and its own buffer: the attention
@@ -120,6 +123,9 @@ class FastAR:
                 seen = seen + (mx.arange(seen.shape[0]) == nxt[0]).astype(seen.dtype)
                 return nxt, stop, seen, key
             self._steps[key_] = mx.compile(step)
+            if len(self._steps) > STEPS_KEPT:
+                self._steps.popitem(last=False)
+        self._steps.move_to_end(key_)
         return self._steps[key_]
 
     def warm(self, cfg, caps=(1792, 2048)):

@@ -181,6 +181,25 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(recorded.names, ["start", "start answered", "stop"])
     }
 
+    /// A watch whose start answer is too long to write answers `internal` and stops, so its events are not held forever.
+    func testAWatchWhoseStartAnswerCannotBeWrittenStops() {
+        let ax = Ops.handler("ax.watch")!
+        for (size, watching) in [(C12Ops.maxLineBytes, false), (16, true)] {
+            let id = "undelivered-\(size)"
+            let state = AXWatch.state(id)
+            let (session, lines) = started(["ax.watch": Handler(onMain: false, committing: { _, _ in
+                _ = state.start()
+                return .success(["watching": true, "pid": 1, "watch_id": id, "element": String(repeating: "a", count: size)])
+            }, answered: ax.answered, undelivered: ax.undelivered, queue: ax.queue)])
+            send(session, ["v": 1, "id": 2, "op": "ax.watch", "params": ["pid": 1, "notifications": ["focus"], "watch_id": id]])
+            let answer = object(lines.next())
+            ax.queue!.sync {}
+            XCTAssertEqual(code(answer), watching ? nil : "internal", id)
+            XCTAssertEqual(state.on, watching, id)
+            state.stop()
+        }
+    }
+
     func testWaitForCancelsItsTaskWhenCancelledOrPastItsTime() {
         for (seconds, cancelled) in [(5.0, true), (0.2, false)] {
             let stopped = DispatchSemaphore(value: 0)
