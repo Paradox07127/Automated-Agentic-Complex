@@ -1,12 +1,10 @@
-"""Import and remove EFMI mod appearances: import publishes the overlay of one installed character with the mod's textures and geometry
-as a new imported appearance, remove publishes it without one; Companion's outfit import runs it by script path.
+"""Import and remove EFMI mod appearances of an installed character; the shell runs it by script path.
 
-On success stdout ends with one JSON result line, after import's progress lines; on failure the last stderr line is {"ok": false, "reason", "detail"}.
-The mod's files are never kept: the library records only its folder name, name and time.
+On success stdout ends with one JSON result line, after import's progress lines; on failure the last stderr line is
+{"ok": false, "reason", "detail"}. The mod's files are never kept: the library records only its folder name, name and
+time.
 """
 import argparse
-import datetime
-import importlib
 import json
 from pathlib import Path
 import shutil
@@ -20,11 +18,12 @@ from character.outfit_reasons_generated import IMPORT_REASONS
 from character_library import Library, PackageError, read_json, relative, write_json
 from infra.platform import lock_file, plain_path
 from motion.zip_import import Failure, fail
-from motion_tool import Progress, content_module
+from motion_tool import Progress, content_module, now, on_stage
 
-# Each stage's share of the import's progress bar, in order: roughly its share of a timed outfit import.
+# Each stage's share of the import's progress bar.
 STAGES = (("read", .2), ("compose", .25), ("write", .25), ("publish", .3))
-# The importer's ValueError messages start with one of these reasons; any other message is a mod it cannot import.
+
+
 def find(library, character):
     package = library.package(character)
     if package is None: fail("internal", "unknown_character: " + character)
@@ -52,7 +51,7 @@ def inside(folder, name):
 
 
 def documents(package):
-    """The documents package's appearances live in, by their entry names, read from package (its overlay over its file)."""
+    """The documents package's appearances live in, with their entry names."""
     root = package.root
     d = SimpleNamespace(entry=package.native_entry)
     d.source_name, d.graph_name, d.pack_name = (d.entry[k]["file"] for k in ("source", "graph", "presentation"))
@@ -67,10 +66,10 @@ def documents(package):
 
 
 def extend_frame(d, package):
-    """Carry the appearances d's documents gained and lost into package's Windows frame table, the gained as import_outfit
-    does, writing it into package's overlay stage, where the entries under vulkan/ the table no longer names are deleted.
-    Without imported appearances left the package's own table holds: the stage keeps no table and nothing under vulkan/."""
-    vulkan_outfit = importlib.import_module("vulkan_outfit")
+    """Carry the appearances d's documents gained and lost into package's Windows frame table, writing it into package's
+    overlay stage, where the entries under vulkan/ the table no longer names are deleted. Without imported appearances
+    left the package's own table holds: the stage keeps no table and nothing under vulkan/."""
+    import vulkan_outfit
     root, stage, name = package.root, package.overlay, d.entry["vulkan_frame"]["file"]
     named = set()
     if any(a.get("kind") == "imported" for a in d.pack["appearances"]):
@@ -95,8 +94,8 @@ def finish(d, package):
 
 
 def unimport(package, appearances):
-    """Write into package's overlay stage its documents without the imported appearances, their draws and import reports, and
-    delete there the entries only they used."""
+    """Write package's documents without the imported appearances into its overlay stage, and delete there what only
+    they used."""
     compose = content_module("outfit_compose")
     d, stage = documents(package), package.overlay
     before = named_files([d.source, d.graph])
@@ -113,16 +112,16 @@ def unimport(package, appearances):
 
 
 def strip(package, output, appearances):
-    """package read with the NEW directory output as its overlay: a copy of package's overlay without the imported appearances
-    (unimport)."""
+    """package read with the NEW directory output as its overlay: a copy of package's without the imported
+    appearances."""
     staged = content_module("package_copy").overlay_stage(package, output)
     unimport(staged, appearances)
     return staged
 
 
 def graft(package, donor, overlay, appearances):
-    """Write into overlay, the overlay stage package reads, the imported appearances of donor (a package of the same character
-    built from another base), their draws, the entries they name that package lacks and their import reports."""
+    """Write into overlay, the overlay stage package reads, the imported appearances of donor, a package of the same
+    character built from another base, with what they name that package lacks."""
     compose = content_module("outfit_compose")
     d, old = documents(package), documents(donor)
     before = named_files([d.source, d.graph])
@@ -141,25 +140,22 @@ def graft(package, donor, overlay, appearances):
 
 
 def locked(library, package, build, progress=lambda stage, fraction: None, record=lambda published: None):
-    """Under the library's outfit lock: build(staged) writes into the overlay stage of staged, package read with a new stage holding
-    a copy of its overlay as its overlay; the stage is published as package's overlay and always removed, and
-    record(published) writes the import records. Returns the published package."""
+    """Under the library's outfit lock: build(staged) writes into the overlay stage of staged, a copy of package's
+    overlay; the stage is published, and record(published) writes the import records. Returns the published package."""
     stages = library.root / ".outfit-stage"; stages.mkdir(exist_ok=True)
     with (stages / ".lock").open("a", encoding="utf-8") as lock:
         try: lock_file(lock, blocking=False)
         except BlockingIOError: fail("busy", "another outfit import is running in " + plain_path(library.root))
         stage = stages / package.id
-        shutil.rmtree(stage, ignore_errors=True)  # left by a killed import
         # key_text reads the live overlay, so it is taken before the build.
         built_from = package.key_text
         try:
-            build(content_module("package_copy").overlay_stage(package, stage))
+            build(on_stage(package, stage))
             progress("publish", 0)
             published = library.publish_overlay(package.id, stage, built_from=built_from)
             record(published)
             return published
-        finally:
-            shutil.rmtree(stage, ignore_errors=True)
+        finally: shutil.rmtree(stage, ignore_errors=True)
 
 
 def run_import(args):
@@ -192,9 +188,8 @@ def run_remove(args):
         index = library.import_index(package.id, "outfit")
         if index.exists():
             imports = read_json(index)
-            now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
             for entry in imports["imports"]:
-                if entry["appearance"] == args.appearance and entry["removed_at"] is None: entry["removed_at"] = now
+                if entry["appearance"] == args.appearance and entry["removed_at"] is None: entry["removed_at"] = now()
             write_json(index, imports)
     published = locked(library, package, lambda staged: unimport(staged, [args.appearance]), record=record)
     return dict(ok=True, character=package.id, version=published.version, appearance=dict(id=args.appearance))

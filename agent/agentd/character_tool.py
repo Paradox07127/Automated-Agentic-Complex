@@ -1,4 +1,4 @@
-"""Local data-only character package CLI, also used by Companion's import action."""
+"""The character package CLI the shell and the release tools run."""
 import argparse
 import json
 from pathlib import Path
@@ -10,26 +10,23 @@ import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's folder off the path
 from character import pack_rows
-from character_library import Library, Package, need, package_failure, package_sources, read_json, version_key
+from character_library import SUFFIX, Library, Package, export_package, need, package_failure, read_json, version_key
 
-# What a malformed package or archive raises: ValueError (PackageError among them) for what the library checks, the
-# rest for a character.json or zip member the checks do not reach.
+# What a malformed package or archive raises.
 BAD_PACKAGE = (OSError, ValueError, zipfile.BadZipFile, zlib.error, KeyError, TypeError, AttributeError)
-# The prefix of the directories the import tools make in the scratch directory the shell gives them.
-WORK = "character-import-"
-# The most bytes of a picture the import window shows; a larger one counts as none.
-MAX_PICTURE = 8 * 1024**2
+WORK = "character-import-"  # the prefix of the import tools' directories in the scratch directory
+MAX_PICTURE = 8 * 1024**2  # bytes of a picture the import window shows; a larger one counts as none
 
 
 def reason(error, where):
-    """`<code>: <detail>` on one line (package_failure); where, the path the command read, is the detail of a bare code."""
+    """`<code>: <detail>` on one line; where, the path the command read, is the detail of a bare code."""
     code, detail = package_failure(error)
     return f"{code}: {detail or where}"
 
 
 def contents(package, scratch):
-    """What the import window shows of package beside Library.check's row. Its pictures are written into a new directory in scratch,
-    which model_tool clean deletes; one that is missing or too large is null."""
+    """What the import window shows of package beside Library.check's row. Its pictures are written into a new directory
+    in scratch, which model_tool clean deletes; one that is missing or too large is null."""
     components, root = package.components, package.root
     pack = read_json(package.resolve(package.native_entry["presentation"])) if package.render_enabled else {}
     def rows(section, name, key):
@@ -51,6 +48,13 @@ def contents(package, scratch):
                 expressions=sum(pose.get("adaptable") is True for pose in rows("animation", "expression-availability.json", "poses")),
                 voice_languages=sorted(voice["model"]["languages"]) if "model" in voice else [voice["language"]] if voice else [],
                 persona=package.card()["identity"], bytes=package.path.stat().st_size, origin=package.document.get("origin"))
+
+
+def package_files(path):
+    """path itself; for a folder each .acchar directly in it, by name."""
+    if not path.is_dir(): return [path]
+    return [child for child in sorted(path.iterdir(), key=lambda child: child.name)
+            if child.suffix.lower() == SUFFIX and child.is_file() and not child.is_symlink()]
 
 
 def compose(sources, default, output):
@@ -93,7 +97,7 @@ def main():
     sub = commands.add_parser("remove"); sub.add_argument("character"); sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--cleanup", nargs=2, metavar=("STATE_DIR", "INTENT"))
     sub.add_argument('--damaged', action='store_true', help='remove the damaged package of character')
-    sub = commands.add_parser("check", help="what install would do with each package among the sources (package_sources)")
+    sub = commands.add_parser("check", help="what install would do with each package among the sources, files or folders")
     sub.add_argument("sources", type=Path, nargs="+"); sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--scratch", type=Path, help="also tell what each package holds, its pictures written here")
     sub = commands.add_parser("unpacked", help="keep (on) or delete and stop writing (off) the .unpacked directories beside the package files")
@@ -121,22 +125,20 @@ def main():
             result = {'status': Library.prune(args.catalog, lambda line: print(line, file=sys.stderr))}
         elif args.command == 'startup':
             from brain.characters import Repository
-            repository = Repository(args.catalog)
-            result = {'character': repository.startup(args.character)}
+            result = {'character': Repository(args.catalog).startup(args.character)}
         elif args.command == "remove":
             doc = Library(args.library).remove(args.character, args.cleanup, damaged=args.damaged)
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
         elif args.command == "check":
             library, result, seen = Library(args.library), [], set()
             for picked in args.sources:
-                try: sources = package_sources([picked])
+                try: sources = package_files(picked)
                 except OSError as error: sources = []; result.append(dict(source=str(picked), error=reason(error, picked)))
                 for source in [s for s in sources if s not in seen]:
                     seen.add(source)
                     try: result.append(dict(source=str(source), **library.check(source), **(contents(Package(source), args.scratch) if args.scratch else {})))
                     except BAD_PACKAGE as error: result.append(dict(source=str(source), error=reason(error, source)))
-            # One install per character: of the versions picked, the highest, a copy of the installed one last; the rest are refused
-            # here, not by the install after it.
+            # One install per character: of the versions picked, the highest, a copy of the installed one last.
             highest = {}
             rank = lambda row: (version_key(row["incoming_version"]), row["relation"] != "same")
             for row in result:
@@ -145,11 +147,10 @@ def main():
             result = [row if "id" not in row or highest[row["id"]] is row else
                       dict(source=row["source"], error="duplicate_character_in_selection: " + row["id"] + " " + row["incoming_version"]) for row in result]
         elif args.command == "export":
-            from character_library import export_package
             from outfit_tool import imported, strip
             package = Library(args.library).package(args.character)
             need(package is not None, "unknown_character: " + args.character)
-            # A mod's appearance stays on this machine: the export is a stripped copy.
+            # A mod's appearance stays on this machine.
             stripped = imported(package)
             if stripped:
                 with tempfile.TemporaryDirectory(prefix="endfield-export-") as temporary:

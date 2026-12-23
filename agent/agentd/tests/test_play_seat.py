@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 import support
-import c1
+import c1_files
 from api import play as play_api
 from daemon.agentd_server import AgentdServer
 from infra.store import open_store
@@ -110,7 +110,7 @@ class SeatRouteTest(unittest.TestCase):
             drawn += [(e["type"], e["side"], e["card"]) for e in game["events"] if e["type"] in ("draw", "discard")]
         sent = self.cards()
         for item in sent:
-            self.assertEqual(c1.check_message(item), [], item)
+            self.assertEqual(c1_files.check_message(item), [], item)
             self.assertLessEqual(len(item["cards"]), 64)
             self.assertIsNone(item["deal"])
         self.assertEqual(len(sent), len(drawn) + 2 * game["round"])  # each draw or discard, and each round's start and end

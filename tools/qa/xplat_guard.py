@@ -22,7 +22,7 @@ OS_TEST = re.compile(r'\bsys\.platform\b|\bos\.name\b|\bplatform\.system\(\)')
 # Operating-system tests per agentd source file outside infra/platform/: only a script that runs without agentd's
 # imports keeps its own. Lower a limit when a test goes, never raise one.
 AGENTD_PLATFORM_LIMITS = {
-    'agent/agentd/codex_hook_forward.py': 2,
+    'agent/agentd/codex_hook_forward.py': 1,
 }
 PYTHON_DIRS = ('agent/', 'protocol/', 'tools/release/', 'tools/platform/', 'tools/dev/', 'tools/qa/', 'app/helpers/')
 SUBPROCESS_TEXT = {'run', 'Popen', 'check_output', 'check_call', 'call'}

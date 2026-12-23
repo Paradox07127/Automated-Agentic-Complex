@@ -1,16 +1,15 @@
-"""Turn a user's own 3D model into a character: inspect tells what a file holds and which characters can lend it their motions and
-light; build converts it into a package file and leaves the library alone; rebuild converts the source the library keeps of an
-installed one again; clean deletes the directories earlier runs left. Companion's import runs it by script path and installs the
-result with character_tool install --model.
+"""Turn a user's own 3D model into a character: inspect tells what a file holds and which characters can lend it their
+motions and light; build converts it into a package file and leaves the library alone; rebuild converts the source the
+library keeps of an installed one again; clean deletes the directories earlier runs left. The shell runs it by script
+path and installs the result with character_tool install --model.
 
-On success stdout ends with one JSON result line, after build's and rebuild's progress lines; on failure the last stderr line is
-{"ok": false, "reason", "detail"}. A reason is a code of protocol/errors, with what exactly is wrong after a colon where there are
-several (unsupported_model:missing_bone).
+On success stdout ends with one JSON result line, after build's and rebuild's progress lines; on failure the last stderr
+line is {"ok": false, "reason", "detail"}, reason a code of protocol/errors, with what exactly is wrong after a colon
+where there are several (unsupported_model:missing_bone).
 """
 import argparse
 from collections import namedtuple
 from contextlib import contextmanager
-import datetime
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -31,19 +30,18 @@ from character_library import ID, SUFFIX, VERSION, Library, Package, PackageErro
 from character_tool import BAD_PACKAGE, MAX_PICTURE, WORK
 from infra.platform import lock_file, long_path, machine_memory, own_memory, plain_path
 from motion.zip_import import AUDIO, Failure, fail
-from motion_tool import Progress, content_module
+from motion_tool import Progress, content_module, now
 
-# Each stage's share of the progress bar, in order: roughly its share of a timed conversion.
+# Each stage's share of the progress bar.
 STAGES = (("read", .15), ("textures", .25), ("motions", .4), ("package", .2))
 SCHEMA = "endfield-model-import/v1"
 SOURCE = "source.zip"
 MODELS = (".pmx", ".vrm", ".glb", ".gltf", ".fbx")
 SINGLE = {SUFFIX: "package", **dict.fromkeys(MODELS, "model"), ".vmd": "dance", **dict.fromkeys(AUDIO, "dance"), ".bvh": "motion", ".vrma": "motion"}
 ARCHIVES = (".rar", ".7z", ".lzh", ".tar", ".gz")
-# How long a command may take, in seconds, and how much memory it may hold, in bytes: this much or 3/4 of the machine's.
-SECONDS = dict(inspect=300, build=1800, rebuild=1800)
-MAX_MEMORY = 12 * 1024**3
-# How much of the model's own text a report carries: characters of a name and of a longer text, items of a list.
+SECONDS = dict(inspect=300, build=1800, rebuild=1800)  # how long a command may take
+MAX_MEMORY = 12 * 1024**3  # bytes; at most 3/4 of the machine's
+# The model's own text in a report: characters of a name and of a longer text, items of a list.
 NAME, TEXT, ITEMS = 200, 2000, 200
 # The importer's codes about a picture; their detail names it.
 TEXTURE = ("image", "image_format", "external_image", "images_too_large")
@@ -51,13 +49,11 @@ TEXTURE = ("image", "image_format", "external_image", "images_too_large")
 BAD_FILE = (ValueError, LookupError, TypeError, AttributeError, ArithmeticError)
 # Names Windows keeps for devices, which no directory can have.
 DEVICES = re.compile("con|prn|aux|nul|com[0-9]|lpt[0-9]")
-# A persona card that says nothing.
 CARD = dict(identity="", personality="", relationship="", knowledge=dict(knows="", does_not_know=""), tone_rules=[], catchphrases=[], do_dont=[], examples=[],
             post_history_instructions="")
 
 
 def failure(error):
-    """(reason, detail) of an error."""
     if isinstance(error, Failure): return error.reason, str(error)
     code, _, rest = str(error).partition(":")
     if isinstance(error, ValueError) and code in ("unsupported_model", "unsupported_base"):
@@ -68,12 +64,10 @@ def failure(error):
 
 
 def opened(path):
-    """The model_import.source.Source of a file, a folder or a ZIP."""
     return content_module("model_import.formats").opened(path)
 
 
 def load(files, member):
-    """The Model of the file member of a Source."""
     try: return content_module("model_import.formats").taken(files, member)
     except BAD_FILE as error:
         if isinstance(error, ValueError) and str(error).startswith("unsupported_model:"): raise
@@ -84,7 +78,7 @@ Held = namedtuple("Held", "kind models member also bytes", defaults=([], None, [
 
 
 def inventory(path):
-    """{name: bytes} of the files in a folder or ZIP but for the hidden ones and links, as model_import.source reads them."""
+    """{name: bytes} of the files in a folder or ZIP model_import.source reads: no hidden ones, no links."""
     source = content_module("model_import.source"); found = {}
     if path.is_dir():
         for top, folders, names in os.walk(path):
@@ -99,7 +93,8 @@ def inventory(path):
 
 
 def contained(path, names):
-    """The kinds of import whose tool finds its files among names, those of the folder or ZIP path; the first is what it is imported as."""
+    """The kinds of import whose tool finds its files among names, those of the folder or ZIP path, the preferred
+    first."""
     suffixes, folder, mod = {PurePosixPath(name).suffix.lower() for name in names}, path.is_dir(), content_module("efmi_mod")
     # character_tool takes the packages right in a folder, outfit_tool a folder with a mod in it; neither opens a ZIP.
     package = folder and any("/" not in name and name.lower().endswith(SUFFIX) for name in names)
@@ -108,8 +103,8 @@ def contained(path, names):
 
 
 def holds(path, member=None):
-    """What path is imported as (kind, None for nothing known); for a model the model files in it, the one to import, which is member or else the
-    first that has a body, what that can be imported as besides, and the bytes of all files."""
+    """What path is imported as (kind, None for nothing known); for a model also the model files in it, the one to
+    import (member, or else the first with a body), what else that can be imported as, and the bytes of all files."""
     suffix = path.suffix.lower()
     if suffix in ARCHIVES: fail("unsupported_archive", path.name)
     if path.is_dir() or suffix == ".zip":
@@ -140,7 +135,7 @@ def carries(files, member):
 
 
 def about(files, member):
-    """(vrm1 or vrm0, the Info) of a VRM file whose bones, meshes and textures need not read."""
+    """(vrm1 or vrm0, the Info) of a VRM file, which may have bad bones, meshes and textures."""
     vrm = content_module("model_import.vrm"); source = content_module("model_import.glb").document(files, member); doc = source["json"]; found = doc.get("extensions", {}); modern = "VRMC_vrm" in found
     bare = dict(source, json=dict({key: doc[key] for key in ("images", "textures", "bufferViews") if key in doc}, nodes=[], extensions={}))
     meta = found["VRMC_vrm" if modern else "VRM"].get("meta", {})
@@ -166,8 +161,8 @@ def lent(package):
 
 
 def bases(library, wanted, current):
-    """(a row for each installed character as the base of a model with the kinds of piece wanted, the id of the one to start with: current, else the
-    usable one with the most motions, else None)."""
+    """(a row for each installed character as the base of a model with the kinds of piece wanted, the id of the one to
+    start with: current, else the library's default, else the usable one with the most motions, else None)."""
     snapshot = library.snapshot(); rows, motions = [], {}
     for entry in snapshot["characters"]:
         name, lacks = entry["id"], []
@@ -187,8 +182,8 @@ MADE, ENDING = [], threading.Lock()
 
 @contextmanager
 def working(scratch):
-    """A new directory in scratch, which also takes every temporary file of the block. It stays when the block succeeds, for the
-    shell to read, and goes when it fails; clean leaves it alone while the block runs."""
+    """A new directory in scratch, which also takes every temporary file of the block; a failed block deletes it. clean
+    leaves it alone while the block runs."""
     scratch = Path(long_path(scratch.resolve())); scratch.mkdir(parents=True, exist_ok=True)
     folder, before = Path(tempfile.mkdtemp(prefix=WORK, dir=scratch)), tempfile.tempdir; MADE.append(folder)
     try:
@@ -207,8 +202,8 @@ def told(reason, detail):
 
 
 def watch(seconds, done):
-    """Until the event done, end this process as a failed run once it takes longer than seconds or holds too much memory. It may be in a native call,
-    which no exception interrupts."""
+    """Until the event done, end this process as a failed run once it takes longer than seconds or holds too much
+    memory: it may be in a native call, which no exception interrupts."""
     end, most = time.monotonic() + seconds, min(MAX_MEMORY, machine_memory() * 3 // 4)
     while not done.wait(1):
         if time.monotonic() > end: why = "timeout", "%d s" % seconds
@@ -224,12 +219,10 @@ def watch(seconds, done):
 
 
 def short(value, length=NAME):
-    """The model's own text as a report carries it."""
     return value[:length] if isinstance(value, str) else value
 
 
 def listed(values):
-    """The list of the model's own texts as a report carries it, each once."""
     return list(dict.fromkeys(map(short, values)))[:ITEMS]
 
 
@@ -288,15 +281,15 @@ def new_id(library, name):
 
 
 def taken(library):
-    """Every id a new character cannot have: those of the catalog with their aliases, and those whose imports the library still keeps."""
+    """Every id a new character cannot have; the library still keeps the imports of some uninstalled ones."""
     snapshot = library.snapshot(); installed, _ = library._survivors(snapshot, None)
     return {name for package in installed for name in (package.id, *package.aliases)} | {row["id"] for row in snapshot["unread"] if isinstance(row, dict) and isinstance(row.get("id"), str)} | \
         {path.name for top in ("packages", "user") if (library.root / top).is_dir() for path in (library.root / top).iterdir()}
 
 
 def convert(library, args, folder, source, member, name, base, character, version, replaces=None):
-    """Write the package of the model file member of source to args.out, and in the run's directory folder a copy of what it was made from with the
-    index install keeps with it; replaces: the installed package file (its catalog name) this one is made to replace."""
+    """Write the package of the model file member of source to args.out, and in the run's directory folder what it was
+    made from with the index install keeps; replaces: the catalog name of the package file this one is to replace."""
     progress = Progress().span(STAGES); progress("read", 0)
     if args.out.exists(): fail("output_already_exists", args.out)
     installed = library.package(base)
@@ -317,7 +310,7 @@ def convert(library, args, folder, source, member, name, base, character, versio
     Package(part)
     write_json(keep / "imports.json", dict(schema=SCHEMA, name=name, member=member, base=dict(id=package.id, version=package.version),
                                            author=model.info.author, license=model.info.license, may_change=model.info.may_change, version=version, replaces=replaces,
-                                           created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")))
+                                           created_at=now()))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     # Another run may have written it since.
     try: args.out.open("xb").close()
@@ -355,7 +348,6 @@ def run_rebuild(args):
 
 
 def run_clean(args):
-    """Delete the directories the import tools left in the scratch directory, but for one a run still works in."""
     removed = 0
     for folder in args.scratch.glob(WORK + "*"):
         if not _plain_entry(folder, stat.S_ISDIR): continue

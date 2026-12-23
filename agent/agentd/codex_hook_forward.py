@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Command hook handler for Claude Code: forward the hook JSON on stdin to agentd.
 
-It adds `agentd_origin` (where the session runs, for the jump to it) from this process's env and tty, and
-`agentd_started_at`, the time it started: hooks can arrive out of order.
-It prints agentd's reply, which holds the approval card's decision, and exits 0; when agentd cannot be reached
-it prints nothing, so the agent goes on as without the hook.
+It adds `agentd_origin`, where the session runs, for the jump to it, and `agentd_started_at`, the time it started: hooks
+can arrive out of order. It prints agentd's reply, which holds the approval card's decision, and exits 0; when agentd
+cannot be reached it prints nothing, so the agent goes on as without the hook.
 """
 import argparse
 import json
@@ -16,26 +15,20 @@ import urllib.request
 
 
 def _tty():
-    """The terminal device the agent runs in, e.g. /dev/ttys004, or None. Not for Windows, which has no tty devices,
-    os.ttyname or ps: origin does not call it there."""
-    # Hooks get the JSON on a pipe, so the std fds are usually not the terminal; the agent's
-    # controlling tty comes from ps. ttyname of /dev/tty itself only returns "/dev/tty".
+    """The terminal device the agent runs in, e.g. /dev/ttys004, or None; not for Windows."""
     for fd in (0, 1, 2):
         try:
-            if os.isatty(fd):
-                return _device(os.ttyname(fd))
+            path = os.ttyname(fd)
         except OSError:
-            pass
+            continue
+        return None if path == "/dev/tty" else path
+    # A hook's std fds are usually pipes; ps knows the agent's controlling tty.
     try:
         name = subprocess.run(["ps", "-o", "tty=", "-p", str(os.getppid())], capture_output=True, text=True,
                               timeout=0.2, encoding="utf-8").stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return None
-    return _device("/dev/" + name) if name and name.strip("?") else None
-
-
-def _device(path):
-    return None if path == "/dev/tty" else path
+    return "/dev/" + name if name.strip("?") else None
 
 
 # origin field <- environment variable; bundle_id tells apart apps that all report TERM_PROGRAM=vscode.
@@ -43,13 +36,14 @@ ENV_FIELDS = (("entrypoint", "CLAUDE_CODE_ENTRYPOINT"), ("bundle_id", "__CFBundl
               ("wezterm_pane", "WEZTERM_PANE"), ("kitty_window_id", "KITTY_WINDOW_ID"),
               ("kitty_listen_on", "KITTY_LISTEN_ON"))
 
-
 # What the agent runs a hook command through on Windows; they exit with the hook, before any jump.
 WINDOWS_SHELLS = frozenset(("cmd.exe", "conhost.exe", "powershell.exe", "pwsh.exe"))
+# Apps a Windows session's window belongs to; the session's term_program names the one it runs in.
+WINDOWS_HOSTS = frozenset(("code.exe", "code - insiders.exe", "cursor.exe", "windowsterminal.exe"))
 
 
 def _windows_processes():
-    """{pid: (parent pid, lower-case exe name)} of every process, from a Toolhelp32 snapshot."""
+    """{pid: (parent pid, lower-case exe name)} of every process."""
     import ctypes
     from ctypes import wintypes
 
@@ -82,31 +76,6 @@ def _windows_processes():
     return processes
 
 
-def _agent_pid(processes=None):
-    """The pid the jump starts from: the parent, on Windows its first ancestor that is none of WINDOWS_SHELLS (the agent
-    CLI); the parent when the walk finds none."""
-    parent = os.getppid()
-    if os.name != "nt":
-        return parent
-    try:
-        processes = _windows_processes() if processes is None else processes
-    except OSError:
-        return parent
-    pid = parent
-    for _ in range(64):  # a reused pid can make the parent links a loop
-        if pid not in processes:
-            break
-        up, exe = processes[pid]
-        if exe not in WINDOWS_SHELLS:
-            return pid
-        pid = up
-    return parent
-
-
-# Apps a Windows session's window belongs to, by exe name; the session's term_program names the one it runs in.
-WINDOWS_HOSTS = frozenset(("code.exe", "code - insiders.exe", "cursor.exe", "windowsterminal.exe"))
-
-
 def _windows_started(pid):
     """When process pid started, in FILETIME units, or None when it cannot be opened."""
     import ctypes
@@ -130,42 +99,48 @@ def _windows_started(pid):
     return times[0].dwHighDateTime << 32 | times[0].dwLowDateTime
 
 
-def _windows_host(pid, processes=None, started=_windows_started):
-    """The WINDOWS_HOSTS exe the agent pid runs in: its nearest ancestor past WINDOWS_SHELLS, else None. A parent that
-    started after its child holds a reused pid, so the walk ends there without a host."""
+def _windows_origin(parent):
+    """(the pid the jump starts from, the WINDOWS_HOSTS exe it runs in or None). The pid is the agent CLI's: the first
+    from parent up that is none of WINDOWS_SHELLS, parent when the walk finds none."""
     try:
-        processes = _windows_processes() if processes is None else processes
+        processes = _windows_processes()
     except OSError:
-        return None
-    born = started(pid)
+        return parent, None
+    agent = parent
+    for _ in range(64):  # a reused pid can make the parent links a loop
+        if agent not in processes or processes[agent][1] not in WINDOWS_SHELLS:
+            break
+        agent = processes[agent][0]
+    if agent not in processes or processes[agent][1] in WINDOWS_SHELLS:
+        agent = parent
+    pid, born = agent, _windows_started(agent)
     for _ in range(64):
-        if pid not in processes or born is None:
-            return None
-        up = processes[pid][0]
-        up_born = started(up) if up in processes else None
-        if up_born is None or up_born > born:
-            return None
+        up = processes[pid][0] if pid in processes else None
+        up_born = _windows_started(up) if up in processes else None
+        # A parent that started after its child holds a reused pid.
+        if born is None or up_born is None or up_born > born:
+            break
         exe = processes[up][1]
         if exe not in WINDOWS_SHELLS:
-            return exe if exe in WINDOWS_HOSTS else None
+            return agent, exe if exe in WINDOWS_HOSTS else None
         pid, born = up, up_born
-    return None
+    return agent, None
 
 
-def origin(env=None):
-    env = os.environ if env is None else env
+def origin():
+    env, tmux = os.environ, os.environ.get("TMUX")
     # This hook script runs without agentd's imports, so it tests the OS itself instead of asking infra.platform.
-    windows = os.name == "nt"
-    tty, tmux, pid = None if windows else _tty(), env.get("TMUX") or None, _agent_pid()
-    # TERM_PROGRAM is "vscode" in VS Code and Cursor alike and unset in Windows Terminal; the process tree tells them apart.
-    host = _windows_host(pid) if windows else None
+    if os.name == "nt":
+        tty, (pid, host) = None, _windows_origin(os.getppid())
+    else:
+        tty, pid, host = _tty(), os.getppid(), None
     if tmux:
         kind = "tmux"
     elif env.get("CLAUDE_CODE_ENTRYPOINT") == "claude-desktop":
         kind = "desktop"
     else:
         kind = "terminal" if tty or host else "unknown"
-    # Inside tmux TERM_PROGRAM is "tmux"; finding the outer terminal is left to the shell.
+    # TERM_PROGRAM is "vscode" in VS Code and Cursor alike, unset in Windows Terminal and "tmux" inside tmux.
     return {"kind": kind, "term_program": host or env.get("TERM_PROGRAM") or None, "tty": tty,
             "tmux_pane": env.get("TMUX_PANE") or None, "tmux_socket": tmux.split(",")[0] if tmux else None,
             "pid": pid, **{field: env.get(var) or None for field, var in ENV_FIELDS}}
@@ -181,9 +156,9 @@ def with_origin(raw, started):
     return json.dumps({**payload, "agentd_origin": origin(), "agentd_started_at": started}).encode()
 
 
-def forward(raw, url, token, timeout, endpoint="/hook/claude"):
+def forward(raw, url, token, timeout):
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}
-    request = urllib.request.Request(url.rstrip("/") + endpoint, data=raw, method="POST", headers=headers)
+    request = urllib.request.Request(url.rstrip("/") + "/hook/claude", data=raw, method="POST", headers=headers)
     # agentd is on this machine: a proxy of the environment must never see the hook's payload.
     with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=timeout) as response:
         return response.read()
@@ -194,7 +169,7 @@ def main(argv=None, stdin=None, stdout=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:48800")
     parser.add_argument("--token-file", required=True)
-    parser.add_argument("--endpoint", default="/hook/claude", choices=("/hook/claude",))
+    parser.add_argument("--endpoint", choices=("/hook/claude",))  # every installed hook command carries it
     parser.add_argument("--timeout", type=float, default=3.0,
                         help="HTTP wait; keep below the hook's timeout in the Claude settings")
     args = parser.parse_args(argv)
@@ -204,7 +179,7 @@ def main(argv=None, stdin=None, stdout=None):
         raw = stdin.read()
         with open(args.token_file, encoding="utf-8") as stream:
             token = stream.read().strip()
-        stdout.write(forward(with_origin(raw, started), args.url, token, args.timeout, args.endpoint))
+        stdout.write(forward(with_origin(raw, started), args.url, token, args.timeout))
         stdout.flush()
     except Exception:  # any failure leaves the agent as without the hook
         pass

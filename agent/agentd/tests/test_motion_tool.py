@@ -241,7 +241,8 @@ class MotionToolTests(unittest.TestCase):
         motion_fixture(newer); definition = json.loads((newer / "character.json").read_bytes())
         (newer / "character.json").write_text(json.dumps(dict(definition, version="9.0.0")), encoding="utf-8")
         newer, same = pack(newer), library.package("fixture").path
-        flags = lambda: (library.package("fixture").chains_edited(), library.check(newer)["chains_lost"], library.check(same)["chains_lost"])  # noqa: E731
+        flags = lambda: (bool(library.package("fixture").chain_edits()), library.check(newer)["chains_lost"],  # noqa: E731
+                         library.check(same)["chains_lost"])
         self.assertEqual(flags(), (False, False, False))
         chain(dict(op="set", clip="idle", next=clip))
         self.assertEqual(flags(), (True, True, False))

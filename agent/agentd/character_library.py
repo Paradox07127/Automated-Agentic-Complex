@@ -1,19 +1,13 @@
 """Character packages, one file each read in place, and one atomic catalog for UI, persona and the renderers.
 
-Library layout:
-  current.json                                    the catalog: characters [{id, version, package}], default_character,
-                                                  unpacked false in a library that keeps no .unpacked directories
+  current.json                                    characters [{id, version, package}], default_character,
+                                                  unpacked (false: no .unpacked directories are kept)
   packages/<id>/<version>[-N].acchar              the package file as imported
   packages/<id>/<version>[-N].unpacked/<entry>    the entries an external process opens by path (UNPACKED)
   user/<id>/<version>/<entry>                     overlay: entries the user's imports changed or added; they win
-  user/<id>/imports/<kind>/                       the user's import records and kept sources (outfit, motion); kind model: the
-                                                  file and choices a character of the user's own model was made from
-
-Only data is installed. Native resource/ABI/GPU checks remain the renderer's job;
-an installed package is not a claim of visual or hardware acceptance.
+  user/<id>/imports/<kind>/                       import records and kept sources of kind outfit, motion or model
 """
 from contextlib import contextmanager, suppress
-import copy
 import datetime
 import errno
 import filecmp
@@ -36,12 +30,9 @@ import fsutil
 from infra.errors_generated import DETAIL_MAX, ERRORS
 from infra.platform import lock_file, long_path, open_private_file, plain_path, plain_text, sync_directory
 
-# The package file format: characters/packaging in a checkout, the app's runtime/content beside agentd in a release.
+# The package file format: beside agentd in a release, else the checkout's.
 _AGENTD = Path(__file__).resolve().parent
-for _root in (_AGENTD.parent / "content", _AGENTD.parents[1] / "characters" / "packaging"):
-    if (_root / "container.py").is_file():
-        if str(_root) not in sys.path: sys.path.append(str(_root))
-        break
+sys.path += [str(_AGENTD.parent / "content"), str(_AGENTD.parents[1] / "characters" / "packaging")]
 import container
 
 ID = re.compile(r"^[a-z0-9_]+$")
@@ -50,40 +41,31 @@ VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 CURRENT_CATALOG = "current.json"
 SCHEMA = "endfield-character-library/v2"
 SUFFIX = ".acchar"
-# A package file's name in packages/<id>/: its version, and -2, -3 ... for a re-import of that version with other bytes.
+# Its version, and -2, -3 ... for a re-import of that version with other bytes.
 PACKAGE_NAME = re.compile(r"([0-9]+\.[0-9]+\.[0-9]+)(?:-([2-9]|[1-9][0-9]+))?" + re.escape(SUFFIX))
-# The entries written as files beside the package: the voice model and reference audio gsv_server opens by path.
-UNPACKED = ("voice/",)
-# Windows errors of a delete whose file another process holds open; prune tries again next time.
+UNPACKED = "voice/"  # the entries also written as files beside the package, which the voice engine opens by path
+# Windows errors of a delete whose file another process holds open.
 IN_USE = (5, 32)
 EXECUTABLES = {".py", ".pyc", ".sh", ".command", ".dylib", ".so", ".exe", ".dll"}
 NATIVE_FIELDS = ("presentation", "actor_archive", "source", "library", "graph", "lighting")
-# The largest character.json check reads; the release packages' are under 1 MiB.
 MAX_DEFINITION_BYTES = 16 * 1024 * 1024
-# A voice component's optional model: gsv.cpp's AR GGUF of one generation, whose shared base set is not in the package.
 VOICE_ENGINES = ("gsv-gguf",)
 VOICE_VARIANTS = ("v5dev", "v5turbo")
 VOICE_LANGUAGES = ("ja", "zh")
 
 
 def file_manager_file(name):
-    """Whether name is a file Finder or Explorer drops into a folder the user browses (AppleDouble ._ files included); never a
-    package file. Any case: Windows matches names without it."""
+    """Whether Finder or Explorer drops the file name into a folder the user browses (AppleDouble ._ files included)."""
     return name.casefold() in (".ds_store", "thumbs.db", "desktop.ini") or name.startswith("._")
 
 
 def skip_file_manager_files(directory, names):
-    """shutil.copytree's ignore: the names file_manager_file accepts."""
+    """shutil.copytree's ignore."""
     return {name for name in names if file_manager_file(name)}
 
 
-def unpacked(name):
-    """Whether the package entry name is also written as a file in the package's .unpacked directory."""
-    return name.startswith(UNPACKED)
-
-
 MOTION_MAP = "animation/intent-motion-map.json"
-# The fields of a clip's row there that a structure edit (chain_edit) rewrites: what follows it and how long a loop holds.
+# The fields of a clip's row there that chain_edit rewrites.
 CHAIN_LINKS = ("next", "exit", "hold_seconds")
 
 
@@ -92,8 +74,7 @@ class PackageError(ValueError):
 
 
 class CatalogSyncUnconfirmed(OSError):
-    """The catalog was replaced but its directory sync failed: the change shows and may not be on disk. `character` is the ID
-    the install or removal published. An OSError, so agentd's callers keep treating it as the failed sync it is."""
+    """The catalog shows the install or removal of `character`, but may not be on disk: its directory sync failed."""
     def __init__(self, character, error):
         super().__init__(error.errno, error.strerror)
         self.character = character
@@ -105,8 +86,7 @@ def need(value, reason):
 
 
 def package_failure(error):
-    """(code, detail) of a failed package check on one line: the errors.json code its message starts with and what follows
-    it (None for a bare code); else invalid_package with the message, prefixed with its class when it is no PackageError."""
+    """(errors.json code, one-line detail or None) of a failed package check; invalid_package where it has no code."""
     if isinstance(error, CatalogSyncUnconfirmed): return "catalog_sync_unconfirmed", error.character
     message = " ".join(plain_text(str(error)).split())
     code, _, rest = message.partition(":")
@@ -120,19 +100,9 @@ def version_key(version):
 
 
 def own_model(document):
-    """Whether the character.json document is of a character made from a model of the user's own."""
+    """Whether the character.json document is of a character made from the user's own model."""
     origin = document.get("origin")
     return isinstance(origin, dict) and origin.get("kind") == "model"
-
-
-def package_sources(paths):
-    """The package files among paths: a file itself; in a folder each .acchar directly in it, by name."""
-    found = []
-    for path in map(Path, paths):
-        if not path.is_dir(): found.append(path); continue
-        for child in sorted(path.iterdir(), key=lambda p: p.name):
-            if not child.is_symlink() and child.is_file() and child.suffix.lower() == SUFFIX: found.append(child)
-    return list(dict.fromkeys(found))
 
 
 def json_bytes(value):
@@ -150,23 +120,18 @@ def unique_pairs(items):
 def nonfinite(_): need(False, "nonfinite_json")
 
 
-def _shown(path):
-    return str(path) if isinstance(path, PackagePath) else plain_path(path)
-
-
 def read_json(path):
     """The JSON document at path, a file or a PackagePath."""
     try:
-        data = path.read_bytes() if isinstance(path, PackagePath) else Path(path).read_bytes()
+        data = (Path(path) if isinstance(path, str) else path).read_bytes()
         return json.loads(data, object_pairs_hook=unique_pairs, parse_constant=nonfinite)
     except (FileNotFoundError, NotADirectoryError) as error:
-        raise PackageError("missing_or_escaping_file: " + _shown(path)) from error
+        raise PackageError("missing_or_escaping_file: " + plain_path(str(path))) from error
     except (OSError, json.JSONDecodeError, TypeError) as error:
-        raise PackageError("invalid_json: " + _shown(path)) from error
+        raise PackageError("invalid_json: " + plain_path(str(path))) from error
 
 
 def write_json(path, value):
-    """Atomic replace in the same directory; readers see an entire snapshot."""
     path = Path(path); path.parent.mkdir(parents=True, exist_ok=True)
     fsutil.atomic_write_text(path, json_bytes(value).decode())
     sync_directory(path.parent)
@@ -182,8 +147,8 @@ def relative(value):
 
 
 def extract_zip(source: Path, stage: Path, *, decode_cp932: bool = False, skip=None, extracted=None) -> list[Path]:
-    """The files of the archive at source extracted under stage, leaving out names skip(name) accepts; extracted(item) after
-    each member. Nothing is written for an encrypted member or two files a volume that ignores case would merge."""
+    """The files of the archive at source extracted under stage but those skip(name) accepts; extracted(item) after each
+    member. Nothing is written for an encrypted member or two files a volume that ignores case would merge."""
     items, seen, files = [], set(), []
     with zipfile.ZipFile(source) as archive:
         for item in archive.infolist():
@@ -211,7 +176,7 @@ def referenced(root, ref):
 
 
 def _glob(pattern):
-    """A regex of the entry names pathlib's glob pattern matches: * and ? within a name, ** for any directories."""
+    """A regex of the entry names a pathlib glob pattern matches."""
     text = ""
     for segment in pattern.split("/"):
         if segment == "**": text += "(?:[^/]+/)*"
@@ -221,10 +186,10 @@ def _glob(pattern):
 
 class PackagePath(Traversable):
     """A file or directory of a package as its readers see it: the overlay directory's file when it has one, else the package
-    file's entry. Its parts are entry names; it is no filesystem path (see Package.unpacked_path for one)."""
+    file's entry. It is no filesystem path (see Package.unpacked_path for one)."""
 
     def __init__(self, archive, overlay, at=""):
-        # archive: the container.Package; overlay: the overlay directory, which need not exist.
+        # archive: the container.Package; overlay: a directory that need not exist, or None.
         self._archive, self._overlay, self._at = archive, overlay, at
 
     def __repr__(self): return f"PackagePath({str(self)!r})"
@@ -248,13 +213,10 @@ class PackagePath(Traversable):
                 elif name not in ("", "."): names.append(name)
         return PackagePath(self._archive, self._overlay, "/".join(names))
 
-    def __truediv__(self, other): return self.joinpath(other)
-
     def _file(self):
         """The overlay's file of this path, or None."""
-        if self._overlay is None or not self._at: return None
-        path = self._overlay.joinpath(*self._at.split("/"))
-        return path if path.is_file() else None
+        path = self._overlay and self._overlay / self._at
+        return path if path and path.is_file() else None
 
     def _names(self):
         """The names of every file and directory under this path, relative to it."""
@@ -264,8 +226,8 @@ class PackagePath(Traversable):
             if entry.startswith(prefix):
                 parts = entry[len(prefix):].split("/")
                 names.update("/".join(parts[:n]) for n in range(1, len(parts) + 1))
-        folder = self._overlay.joinpath(*self._at.split("/")) if self._overlay is not None and self._at else self._overlay
-        if folder is not None and folder.is_dir():
+        folder = self._overlay and self._overlay / self._at
+        if folder and folder.is_dir():
             for directory, dirs, files in os.walk(folder):
                 base = Path(directory).relative_to(folder).as_posix()
                 names.update(n if base == "." else base + "/" + n for n in dirs + [f for f in files if not file_manager_file(f)])
@@ -277,7 +239,7 @@ class PackagePath(Traversable):
         if not self._at: return True
         prefix = self._at + "/"
         if any(entry.startswith(prefix) for entry in self._archive.entries): return True
-        return self._overlay is not None and self._overlay.joinpath(*self._at.split("/")).is_dir()
+        return self._overlay is not None and (self._overlay / self._at).is_dir()
 
     def exists(self): return self.is_file() or self.is_dir()
 
@@ -302,44 +264,12 @@ class PackagePath(Traversable):
     def open(self, mode="r", *, encoding="utf-8", errors=None):
         """For reading only: mode r or rb."""
         if mode not in ("r", "rb"): raise ValueError(f"package entries open for reading only, not {mode!r}")
-        path = self._file()
-        if mode == "rb": return path.open("rb") if path is not None else io.BytesIO(self.read_bytes())
-        if path is not None: return path.open("r", encoding=encoding, errors=errors)
-        return io.TextIOWrapper(io.BytesIO(self.read_bytes()), encoding=encoding, errors=errors)
-
-
-def _aliases(doc, cid):
-    aliases = doc.get("aliases", [])
-    need(isinstance(aliases, list) and all(isinstance(x, str) and ID.fullmatch(x) and x != cid for x in aliases)
-         and len(set(aliases)) == len(aliases), "invalid_alias")
-    return aliases
-
-
-def _check_aliases(packages):
-    used = set()
-    for package in packages:
-        names = {package.id, *package.aliases}
-        need(not used.intersection(names), "alias_collision")
-        used.update(names)
-
-
-def _native_entry(native, cid):
-    entries = native.get("characters") if isinstance(native, dict) else None
-    need(isinstance(entries, list) and len(entries) == 1 and isinstance(entries[0], dict) and entries[0].get("id") == cid,
-         "native_character_identity_mismatch")
-    return entries[0]
-
-
-def _check_native_entry(entry):
-    """The fields the Mac renderer decodes for every character of the published bundle, which one missing field fails whole."""
-    for field in NATIVE_FIELDS:
-        need(isinstance(entry.get(field), dict) and isinstance(entry[field].get("file"), str), "invalid_native_entry: " + field)
-    for field in ("default_clip", "default_appearance"):
-        need(isinstance(entry.get(field), str), "invalid_native_entry: " + field)
+        data = io.BytesIO(self.read_bytes())
+        return data if mode == "rb" else io.TextIOWrapper(data, encoding=encoding, errors=errors)
 
 
 def _scene_bytes(package):
-    """The bytes of the shared scene objects file package's native bundle names, or None."""
+    """The shared scene objects file package's native bundle names, or None."""
     scene = package.native.get("scene") if package.render_enabled else None
     if scene is None: return None
     folder = PurePosixPath(package.native_ref["file"]).parent
@@ -347,17 +277,17 @@ def _scene_bytes(package):
 
 
 def _check_scene(old, package):
-    """The published bundle carries one scene for every character: package's must be the one the others carry."""
+    """The published bundle carries one scene for every character."""
     scene = _scene_bytes(package)
     for other in old if scene is not None else ():
         if other.id == package.id: continue
         try: theirs = _scene_bytes(other)
-        except (OSError, ValueError): continue  # a damaged survivor's scene is not compared
+        except (OSError, ValueError): continue  # damaged
         need(theirs in (None, scene), "shared_scene_identity_mismatch")
 
 
 def _identity(d):
-    """(id, version, display name) of the character.json document d, checked; the name is the zh-Hans one, else the first."""
+    """(id, version, display name: the zh-Hans one, else the first) of the character.json document d, checked."""
     need(isinstance(d, dict) and isinstance(d.get("id"), str) and ID.fullmatch(d["id"]), "invalid_character_id")
     need(isinstance(d.get("version"), str) and VERSION.fullmatch(d["version"]), "invalid_character_version")
     display = d.get("display")
@@ -368,7 +298,7 @@ def _identity(d):
 
 class Package:
     """One package file read in place, with the overlay directory whose files take the place of its entries of the same name.
-    overlay and unpacked are directories that need not exist; a package outside a library has neither."""
+    overlay and unpacked need not exist; a package outside a library has neither."""
 
     def __init__(self, path, overlay=None, unpacked=None):
         self.path = Path(path)
@@ -379,20 +309,21 @@ class Package:
         self.root = PackagePath(archive, self.overlay)
         need(archive.entries.get("character.json", (0, 0))[1] <= MAX_DEFINITION_BYTES, "character_definition_too_large")
         self.document = d = read_json(self.root / "character.json")
-        self.render_enabled = isinstance(d, dict) and isinstance(d.get("components"), dict) and "render" in d["components"]
         self.id, self.version, self.name = _identity(d)
-        self.aliases = _aliases(d, self.id)
+        self.aliases = aliases = d.get("aliases", [])
+        need(isinstance(aliases, list) and all(isinstance(x, str) and ID.fullmatch(x) and x != self.id for x in aliases)
+             and len(set(aliases)) == len(aliases), "invalid_alias")
         capabilities = d.get("capabilities")
         self.capabilities = [x for x in capabilities if isinstance(x, str)] if isinstance(capabilities, list) else []
         self.components = c = d.get("components", {})
         need(isinstance(c, dict), "missing_components")
-        # Every package may omit game_data and ui; whatever it includes is checked.
+        self.render_enabled = "render" in c
+        # A package may omit render, game_data, ui and voice.
+        need(isinstance(c.get("ui", {}), dict), "missing_base_component")
+        self.game_ref = c.get("game_data")
         try:
             self.native_ref = c["render"]["native_bundle"] if self.render_enabled else None
             self.card_ref, self.lore_ref = c["persona"]["card"], c["persona"]["lore"]
-            ui = c["ui"] if "ui" in c else {}
-            need(isinstance(ui, dict), "missing_base_component")
-            self.game_ref = c["game_data"] if "game_data" in c else None
         except (KeyError, TypeError) as error:
             raise PackageError("missing_base_component") from error
         card, game = self.card(), self.game_data() if self.game_ref is not None else None
@@ -412,10 +343,8 @@ class Package:
                  isinstance(x.get("source"), str) and x["source"] for x in game["fields"]), "invalid_game_data_provenance")
             need(len({x['key'] for x in game['fields']}) == len(game['fields']), "duplicate_game_data_key")
         self.voice_enabled = c.get("voice") is not None
-        # The files of the voice model; export and the distribution seed leave them out.
-        self.voice_files = set()
-        # Whether gsv.cpp can speak the voice model; a variant it does not know leaves only the local voice off.
-        self.voice_model_usable = False
+        self.voice_files = set()  # the voice model's, which an export leaves out
+        self.voice_model_usable = False  # a variant gsv.cpp does not know leaves only the local voice off
         if self.voice_enabled:
             need(isinstance(c["voice"], dict) and all(isinstance(c["voice"].get(k), str) and c["voice"][k]
                  for k in ("character", "language")), "invalid_voice_profile")
@@ -424,9 +353,17 @@ class Package:
                 self.voice_model_usable = c["voice"]["model"].get("variant") in VOICE_VARIANTS
         self.native = self.native_entry = None
         if not self.render_enabled: return
-        self.native = n = read_json(self.resolve(self.native_ref))
-        self.native_entry = _native_entry(n, self.id)
-        _check_native_entry(self.native_entry)
+        self.native = read_json(self.resolve(self.native_ref))
+        entries = self.native.get("characters") if isinstance(self.native, dict) else None
+        need(isinstance(entries, list) and len(entries) == 1 and isinstance(entries[0], dict)
+             and entries[0].get("id") == self.id, "native_character_identity_mismatch")
+        self.native_entry = entry = entries[0]
+        # The Mac renderer decodes these for every character of the published bundle: one missing field fails it whole.
+        for field in NATIVE_FIELDS:
+            need(isinstance(entry.get(field), dict) and isinstance(entry[field].get("file"), str),
+                 "invalid_native_entry: " + field)
+        for field in ("default_clip", "default_appearance"):
+            need(isinstance(entry.get(field), str), "invalid_native_entry: " + field)
 
     def _voice_model(self, model, language):
         """The files of a voice component's model part; none is read."""
@@ -437,9 +374,7 @@ class Package:
         need(language in languages, "voice_language_not_in_model")
         files = set()
         for code, entry in languages.items():
-            # references: the clips the voice can be prompted with, the first its default
-            # emotions: the emotion markers a reference prompts, optional
-            # default_for: the voice providers that take the reference as their default, optional
+            # references: the first is the default; emotions, default_for (voice providers): optional.
             need(isinstance(entry, dict) and isinstance(entry.get("ar"), dict) and isinstance(entry.get("references"), list)
                  and entry["references"] and all(isinstance(r, dict) and "file" in r for r in entry["references"])
                  and all(isinstance(r.get(key, []), list) and all(isinstance(e, str) for e in r.get(key, []))
@@ -454,25 +389,26 @@ class Package:
 
     @property
     def key(self):
-        """What a cache of the package's content compares: id, version, package file name and the overlay's modification time."""
+        """What a cache of the package's content compares; the last item is the overlay's mtime in ns or None."""
         try: overlay = self.overlay.stat().st_mtime_ns if self.overlay is not None else None
         except FileNotFoundError: overlay = None
         return (self.id, self.version, self.path.name, overlay)
 
     @property
     def key_text(self):
-        """The package key the wire carries: <id>@<version>#<overlay revision>, the overlay's mtime in ns, 0 without one."""
+        """The package key the wire carries."""
         return f"{self.id}@{self.version}#{self.key[3] or 0}"
 
     def shipped(self, name):
-        """The JSON document name as the package file holds it, without the overlay's."""
+        """The JSON document name without the overlay's."""
         return read_json(PackagePath(self.root._archive, None) / name)
 
-    def chains_edited(self):
-        """Whether the user's structure edits changed a clip's CHAIN_LINKS; an import adds its clips without any."""
-        if self.overlay is None or not self.overlay.joinpath(*MOTION_MAP.split("/")).is_file(): return False
+    def chain_edits(self):
+        """[(clip, field, value)] of the CHAIN_LINKS the user's edits changed; an import adds its clips without any."""
+        if not (self.root / MOTION_MAP)._file(): return []
         rows, shipped = read_json(self.root / MOTION_MAP)["clips"], self.shipped(MOTION_MAP)["clips"]
-        return any(row.get(field) != shipped.get(clip, {}).get(field) for clip, row in rows.items() for field in CHAIN_LINKS)
+        return [(clip, field, row.get(field)) for clip, row in rows.items() for field in CHAIN_LINKS
+                if row.get(field) != shipped.get(clip, {}).get(field)]
 
     def has_overlay(self): return self.overlay is not None and self.overlay.is_dir()
 
@@ -480,18 +416,16 @@ class Package:
         return referenced(self.root, ref)
 
     def named(self, folder, name):
-        """The package file name in folder, the name a pack row gives."""
         return self.root / folder / relative(name)
 
     def unpacked_path(self, ref):
         """The filesystem path of an UNPACKED entry, for another process to open: the overlay's file, else the unpacked copy."""
         name = relative(ref["file"])
-        need(unpacked(name) and self.unpacked is not None, "not_unpacked: " + name)
-        changed = self.overlay.joinpath(*name.split("/")) if self.overlay is not None else None
-        return changed if changed is not None and changed.is_file() else self.unpacked.joinpath(*name.split("/"))
+        need(name.startswith(UNPACKED) and self.unpacked is not None, "not_unpacked: " + name)
+        return (self.root / name)._file() or self.unpacked / name
 
     def files(self):
-        """Every file of the package but character.json, by its entry name; what Finder or Explorer adds is left out."""
+        """The entry name of every file but character.json and file_manager_file ones."""
         return sorted(name for name in self.root._names() if name != "character.json" and
                       not file_manager_file(name.rpartition("/")[2]) and self.root.joinpath(name).is_file())
 
@@ -501,8 +435,8 @@ class Package:
 
 @contextmanager
 def merged_entries(package, names):
-    """{name: data} of package's entries names, for container.write: an overlay file by its path, a package entry as a view of
-    the mapped package file, valid inside the block."""
+    """{name: data} for container.write: an overlay file by its path, a package entry as a view of the mapped package
+    file, valid inside the block."""
     with open(package.path, "rb") as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as mapped:
         views, entries = [], {}
         try:
@@ -527,7 +461,7 @@ def _plain_entry(path, kind):
 
 
 def _same_entry(path, entry):
-    """Whether the file path reads as the PackagePath entry: the same bytes, or a JSON document the same once written as write_json does."""
+    """Whether the file path has the PackagePath entry's bytes, or the same JSON document."""
     if not entry.is_file(): return False
     data, theirs = path.read_bytes(), entry.read_bytes()
     return data == theirs or path.suffix == ".json" and json_bytes(read_json(path)) == json_bytes(read_json(entry))
@@ -535,12 +469,10 @@ def _same_entry(path, entry):
 
 class Library:
     def __init__(self, root, catalog_name=CURRENT_CATALOG):
-        # On Windows the \\?\ form: an overlay's deepest files pass MAX_PATH, which only it opens without the system's long-path switch.
+        # On Windows the \\?\ form: an overlay's deepest files pass MAX_PATH.
         self.root = Path(long_path(Path(root).resolve()))
-        relative(catalog_name)
-        need("/" not in catalog_name, "invalid_catalog_name")
         self.catalog_name = catalog_name
-        # Whether this object holds the library lock: an install's reapply publishes through it while the install holds it.
+        # Whether this object holds the library lock: an install publishes overlays while it does.
         self._held = False
 
     @contextmanager
@@ -560,8 +492,7 @@ class Library:
             need(self.catalog_name == CURRENT_CATALOG, "missing_catalog")
             return dict(schema=SCHEMA, revision=0, characters=[], unread=[])
         doc = read_json(path)
-        # Writers must not overwrite a catalog they cannot read; a bad entry is skipped, kept in unread for the writers to
-        # write back as it is. unread never reaches current.json as a key.
+        # Writers must not overwrite a catalog they cannot read; they write the bad entries (unread) back as they are.
         need(isinstance(doc, dict) and isinstance(doc.get('characters'), list), 'unsupported_catalog_schema')
         kept, doc['unread'] = {}, []
         for entry in doc['characters']:
@@ -580,22 +511,20 @@ class Library:
     def overlay_dir(self, character, version): return self.root / "user" / character / version
 
     def imports_dir(self, character):
-        """The user's import records and kept sources of character: <kind>/imports.json for kind outfit and motion."""
+        """The user's import records and kept sources of character."""
         return self.root / "user" / character / "imports"
 
     def import_index(self, character, kind):
-        """The path of character's import records of kind, outfit or motion."""
         return self.imports_dir(character) / kind / "imports.json"
 
     def read_imports(self, character, kind, schema=None):
-        """character's import records of kind, outfit or motion; none read as a new index, of schema when given."""
+        """character's import records of kind; none read as a new index, of schema when given."""
         path = self.import_index(character, kind)
         return read_json(path) if path.exists() else dict(**({"schema": schema} if schema else {}), imports=[])
 
     @staticmethod
     def unpacked_dir(package_file):
-        package_file = Path(package_file)
-        return package_file.with_name(package_file.name.removesuffix(SUFFIX) + ".unpacked")
+        return Path(str(package_file).removesuffix(SUFFIX) + ".unpacked")
 
     @classmethod
     def prune(cls, catalog, report):
@@ -615,21 +544,20 @@ class Library:
             return "busy"
 
     def _prune_locked(self, report):
-        """Delete every package file, unpacked directory, overlay and leftover .import-*.tmp of packages/ and user/ the catalog
-        does not name; user/<id>/imports stays, but for the kept model source of an uninstalled character. A file another process holds open
-        on Windows stays until the next prune, and so does the model source set aside that could not come back for it."""
+        """Delete what the catalog does not name in packages/ and user/, but for the outfit and motion imports of an
+        uninstalled character. A file another process holds open on Windows stays until the next prune."""
         if not _plain_entry(self.root / self.catalog_name, stat.S_ISREG):
             return "skipped"
         current = self.snapshot()
-        # snapshot leaves out a row it cannot read; that row's package and overlay are not to be deleted.
         if current["unread"]:
             report("library prune skipped: the catalog holds a row it cannot read")
             return "skipped"
-        named = {entry["package"].casefold() for entry in current["characters"]}
+        installed = {entry["id"]: entry for entry in current["characters"]}
+        named = {entry["package"].casefold() for entry in installed.values()}
         if current.get("unpacked", True):
-            named |= {f"packages/{entry['id']}/{self.unpacked_dir(entry['package']).name}".casefold() for entry in current["characters"]}
-        overlays = {f"user/{entry['id']}/{entry['version']}".casefold() for entry in current["characters"]}
-        # A failed publication sync can leave a readable pointer to the new package; keep the one before it until the sync works.
+            named |= {str(PurePosixPath(package).with_suffix(".unpacked")) for package in named}
+        overlays = {f"user/{cid}/{entry['version']}".casefold() for cid, entry in installed.items()}
+        # Until the catalog is on disk, a crash can bring back the one before it, which names other files.
         try:
             sync_directory(self.root)
         except OSError as error:
@@ -647,18 +575,15 @@ class Library:
             if not _plain_entry(self.root / top, stat.S_ISDIR): continue
             for role in (self.root / top).iterdir():
                 if not _plain_entry(role, stat.S_ISDIR): remove(role); continue
-                waiting = ()
+                waiting, entry = (), installed.get(role.name)
                 if keep_imports and (_plain_entry(role / "imports", stat.S_ISDIR) or not os.path.lexists(role / "imports")):
-                    package = next((entry["package"] for entry in current["characters"] if entry["id"] == role.name), None)
-                    # The model source of an uninstalled character goes; the motions and outfits the user added to it stay.
-                    if package is None and (role / "imports" / "model").exists():
+                    if entry is not None: waiting = self._settle_model(role, entry["package"], remove)
+                    elif (role / "imports" / "model").exists():
                         remove(role / "imports" / "model")
                         with suppress(OSError): (role / "imports").rmdir()
-                    if package is not None: waiting = self._settle_model(role, package, remove)
                 # A publish_overlay stopped between its two renames left the overlay in .import-*.tmp/overlay.
-                for aside in role.glob(".import-*.tmp/overlay") if keep_imports else ():
-                    overlay = next((role / entry["version"] for entry in current["characters"] if entry["id"] == role.name), None)
-                    if overlay is not None and not overlay.exists(): os.rename(aside, overlay)
+                for aside in role.glob(".import-*.tmp/overlay") if keep_imports and entry is not None else ():
+                    if not (role / entry["version"]).exists(): os.rename(aside, role / entry["version"])
                 for child in role.iterdir():
                     if keep_imports and child.name == "imports" or child in waiting: continue
                     if f"{top}/{role.name}/{child.name}".casefold() not in kept: remove(child)
@@ -685,7 +610,7 @@ class Library:
         return [self.load_entry(entry, snapshot) for entry in snapshot["characters"]]
 
     def package(self, character):
-        """The installed package of character, or None; no other character's package is loaded."""
+        """The installed package of character, or None."""
         snapshot = self.snapshot()
         entry = next((e for e in snapshot["characters"] if e["id"] == character), None)
         return None if entry is None else self.load_entry(entry, snapshot)
@@ -710,8 +635,7 @@ class Library:
         return self.root / entry["package"]
 
     def load_or_damage(self, entry, snapshot):
-        """Return a usable package, or the package file that can be replaced or removed: usable when it opens as a package and
-        its character.json parses and names the catalog's id and version."""
+        """(the usable package, None) or (None, the package file that can be replaced or removed)."""
         try: return self.load_entry(entry, snapshot), None
         except (ValueError, FileNotFoundError, NotADirectoryError, KeyError, TypeError, AttributeError, IndexError) as error:
             if isinstance(error.__cause__, OSError) and not isinstance(error.__cause__, (FileNotFoundError, NotADirectoryError)):
@@ -719,12 +643,10 @@ class Library:
             return None, self.damaged_root(entry)
 
     def _survivors(self, before, target):
-        """Every catalog entry but target, loaded; a damaged one is carried forward with its row, its package unread.
-        Returns the survivors and the retained catalog rows by ID."""
+        """(every package but target's, the catalog rows by ID of the damaged ones, carried forward unread)."""
         survivors, retained = [], {}
         for entry in before["characters"]:
-            if entry is target:
-                continue
+            if entry is target: continue
             try:
                 survivors.append(self.load_entry(entry, before))
             except (ValueError, OSError, KeyError, TypeError, AttributeError, IndexError):
@@ -746,11 +668,10 @@ class Library:
         return result
 
     def check(self, source):
-        """What installing the package file at source would do, read from its character.json alone; nothing is written.
-        relation is new, newer, older, same, same_version_different_content or damaged to the installed package;
-        installed_imports holds its import_counts, none for no or a damaged package; chains_lost: the installed package's
-        chains_edited would not come along, since another version starts from its own chains; own_model: the installed character is of
-        the user's own model or has its source kept, which goes with the package, damaged or not."""
+        """What installing the package file at source would do, read from its character.json alone. relation is new,
+        newer, older, same, same_version_different_content or damaged to the installed package; chains_lost: the
+        installed package's chain_edits would not come along; own_model: the installed character is of the user's own
+        model or has its source kept."""
         source = Path(source)
         need(source.is_file() and source.suffix.lower() == SUFFIX, "unsupported_package_file")
         try: archive = container.Package(source)
@@ -772,51 +693,60 @@ class Library:
         outfits, motions = self.import_counts(installed) if installed is not None else (0, 0)
         return dict(id=character, name=name, incoming_version=incoming,
                     installed_version=installed_version, relation=relation, installed_imports=dict(outfits=outfits, motions=motions),
-                    chains_lost=installed is not None and installed.version != incoming and installed.chains_edited(),
+                    chains_lost=bool(installed is not None and installed.version != incoming and installed.chain_edits()),
                     own_model=installed is not None and own_model(installed.document) or (self.imports_dir(character) / "model").exists())
 
     def import_counts(self, package):
-        """(outfits, motions): the user's live imports of package's character in this library; a shared MMD dance counts once
-        package has it baked."""
+        """(outfits, motions): the user's live imports of package's character, with the shared MMD dances it has
+        baked."""
         def live(path, key):
             return [entry for entry in read_json(path).get(key, []) if isinstance(entry, dict) and entry.get("removed_at") is None] \
                 if path.exists() else []
-        outfit_index, motion_index = (self.import_index(package.id, kind) for kind in ("outfit", "motion"))
-        outfits, takes = live(outfit_index, "imports"), live(motion_index, "imports")
+        outfits, takes = (live(self.import_index(package.id, kind), "imports") for kind in ("outfit", "motion"))
         baked = {read_json(path)["action"] for path in (package.root / "provenance").glob("vmd-*.json")}
         dances = [entry for entry in live(self.root / "mmd-library" / "index.json", "entries") if entry.get("id") in baked]
         return len(outfits), len(takes) + len(dances)
 
+    def _read_indexes(self, character):
+        """{kind: character's import records, {} for none}."""
+        paths = {kind: self.import_index(character, kind) for kind in ("outfit", "motion")}
+        return {kind: read_json(path) if path.exists() else {} for kind, path in paths.items()}
+
+    def _record_lost(self, character, indexes, failures):
+        """Write character's import records with each failure's ((kind, record), reason) marked not carried over: a
+        motion take's record itself, an outfit's live records of its appearance, which keep the reason."""
+        when = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+        for (kind, record), reason in failures:
+            if kind == "motion": record["removed_at"] = when; continue
+            for entry in indexes["outfit"].get("imports", []):
+                if isinstance(entry, dict) and entry.get("appearance") == record and entry.get("removed_at") is None:
+                    entry.update(removed_at=when, migration_failure=reason)
+        for kind, index in indexes.items():
+            if index: write_json(self.import_index(character, kind), index)
+
     def _not_carried_over(self, character):
-        """Mark each live outfit and motion take import record of character not carried over, as reapply marks one
-        it cannot rebuild; returns them as its failures. MMD motions are left to mmd-sync."""
+        """Mark character's live outfit and motion take imports not carried over; returns them as reapply's failures."""
         reason = "damaged_package: the package these imports were made on cannot be read"
-        outfits, motions = self.import_index(character, "outfit"), self.import_index(character, "motion")
-        outfit_index = read_json(outfits) if outfits.exists() else None
-        motion_index = read_json(motions) if motions.exists() else None
-        failures = [(("outfit", entry["appearance"]), reason) for entry in (outfit_index or {}).get("imports", [])
-                    if isinstance(entry, dict) and "appearance" in entry and entry.get("removed_at") is None]
-        failures += [(("motion", entry), reason) for entry in (motion_index or {}).get("imports", [])
-                     if isinstance(entry, dict) and entry.get("format") != "vmd" and entry.get("removed_at") is None
-                     and entry.get("action") is not None]
-        _mark_not_carried(outfit_index, failures)
-        if outfit_index is not None: write_json(outfits, outfit_index)
-        if motion_index is not None: write_json(motions, motion_index)
+        indexes = self._read_indexes(character)
+        live = {kind: [entry for entry in index.get("imports", [])
+                       if isinstance(entry, dict) and entry.get("removed_at") is None] for kind, index in indexes.items()}
+        failures = [(("outfit", entry["appearance"]), reason) for entry in live["outfit"] if "appearance" in entry]
+        failures += [(("motion", entry), reason) for entry in live["motion"]
+                     if entry.get("format") != "vmd" and entry.get("action") is not None]
+        self._record_lost(character, indexes, failures)
         return failures
 
-    def install(self, source, progress=None, replace=False, repair=False, model=None, expect=None):
-        # progress(stage, fraction): called as each stage begins; fraction is its share of the whole import.
-        # replace: the installed package of the same ID gives way to this one, whatever its version; without it that ID is refused.
-        # model: the directory model_tool made with this package; the library keeps a copy as its imports/model, both or neither.
-        # expect: the ID the user confirmed; a source that names another is refused.
-        # Returns the catalog snapshot, the names of the replaced package's imports that could not be carried to this one and
-        # the number of its chain edits that could not.
-        progress = progress or (lambda stage, fraction: None)
+    def install(self, source, progress=lambda stage, fraction: None, replace=False, repair=False, model=None,
+                expect=None):
+        """progress(stage, fraction): the fraction of the whole import at which the stage is; replace: the installed
+        package of the same ID gives way, whatever its version; repair: only a damaged one does; model: the directory
+        model_tool made with this package, kept as its imports/model, both or neither; expect: the ID the user
+        confirmed. Returns the catalog snapshot, the names of the replaced package's imports that could not be carried
+        over and the number of its chain edits that could not."""
         source = Path(source)
         need(source.is_file() and source.suffix.lower() == SUFFIX, "unsupported_package_file")
         progress("read", 0.0)
         package = Package(source)
-        # _place copies the file and checks the copy against package.
         need(expect is None or package.id == expect, "invalid_package: the source changed after it was checked")
         kept = read_json(Path(model) / "imports.json") if model is not None else None
         with self._locked(), self._model_undone(kept):
@@ -830,48 +760,42 @@ class Library:
                 need(any(entry["id"] == kept["base"]["id"] for entry in before["characters"]), "missing_base: " + kept["base"]["id"])
                 need(kept["replaces"] is None or target is not None and target["package"] == kept["replaces"], "upgrade_base_changed")
             current, damaged = self.load_or_damage(target, before) if target is not None else (None, None)
-            if repair:
-                need(damaged is not None, 'invalid_package: the selected package is no longer damaged')
-                need(replace, 'character_installed_requires_replace')
+            need(not repair or damaged is not None, 'invalid_package: the selected package is no longer damaged')
             old, retained = self._survivors(before, target)
-            _check_aliases(old + [package])
+            names = {name for other in old for name in (other.id, *other.aliases)}
+            need(names.isdisjoint((package.id, *package.aliases)), "alias_collision")
             _check_scene(old, package)
             if current is not None:
                 if not replace and filecmp.cmp(current.path, source, shallow=False): return before, [], 0
                 need(replace or current.version != package.version, "same_version_different_content")
-                need(replace, "character_installed_requires_replace")
-            if damaged is not None:
-                need(replace, 'character_installed_requires_replace')
+            need(replace or target is None, "character_installed_requires_replace")
             installed = self._place(package, progress, before)
             if kept is not None: self._keep_model(installed, model, kept)
-            # Another version's overlay is rebuilt from the package its imports were made on, which is damaged here.
-            unbuilt = damaged is not None and target["version"] != installed.version
             progress("publish", 0.95)
             snapshot = self.publish(old + [installed], before=before, retained=retained, character=package.id)
-            # The installed entry fences off old cleanup even if its receipt cannot be discarded here.
-            with suppress(OSError):
-                self.discard_uninstall(package.id)
+            # The installed entry fences off an old cleanup whose receipt stays here.
+            with suppress(OSError): self.discard_uninstall(package.id)
             failures, chains_left = [], 0
             try:
                 # The overlay is per version: another version's is rebuilt from the import records and the chain edits.
                 rebuilt = current is not None and current.version != installed.version
-                imported, chained = rebuilt and any(self.import_counts(current)), rebuilt and current.chains_edited()
+                imported, chained = rebuilt and any(self.import_counts(current)), rebuilt and current.chain_edits()
                 if imported or chained:
                     (self.root / "user").mkdir(exist_ok=True)
                     work = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=self.root / "user"))
                     try:
                         if imported: failures = reapply(self, installed, current, work)
-                        if chained: chains_left = carry_chains(self, current, work / "chains")
+                        if chained: chains_left = carry_chains(self, current, chained, work / "chains")
                     finally: shutil.rmtree(work, ignore_errors=True)
                     snapshot = self.snapshot()
-                elif unbuilt: failures = self._not_carried_over(package.id)
+                elif damaged is not None and target["version"] != installed.version:
+                    failures = self._not_carried_over(package.id)
             except BaseException:
                 # The catalog this install read comes back, its row of the replaced package as it was.
                 back = old + ([SimpleNamespace(id=target["id"])] if target is not None else [])
                 self.publish(back, before=dict(before, revision=self.snapshot()["revision"]),
                              retained={**retained, **({target["id"]: target} if target is not None else {})})
                 raise
-            # What a running process still holds open stays until the shell prunes the library at the next launch.
             self._prune_locked(lambda line: None)
         index = self.import_index(package.id, "outfit")
         outfits = {entry["appearance"]: entry["name"] for entry in read_json(index)["imports"]} if failures and index.exists() else {}
@@ -887,8 +811,8 @@ class Library:
             raise
 
     def _keep_model(self, installed, model, kept):
-        """Put a copy of the directory model at installed's imports/model, its index kept naming the package file it belongs to; the
-        one there before is set aside in .import-*.tmp/model, where _settle_model finds it until the next prune."""
+        """Copy the directory model to installed's imports/model, its index kept naming the package file it belongs to;
+        the one there before is set aside in .import-*.tmp/model, where _settle_model finds it until the next prune."""
         role, held = self.root / "user" / installed.id, self.imports_dir(installed.id) / "model"
         held.parent.mkdir(parents=True, exist_ok=True)
         stage, aside = (Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=role)) / "model" for _ in range(2))
@@ -903,9 +827,9 @@ class Library:
 
     @staticmethod
     def _settle_model(role, package, remove):
-        """Leave at the user directory role's imports/model the source kept with package, the package file the catalog names: one
-        an unfinished install set aside comes back, one of another package goes. All stay while none is known to be package's and one does not tell. Returns every .import-*.tmp
-        to leave there."""
+        """Leave at the user directory role's imports/model the source kept with package, the package file the catalog
+        names: one an unfinished install set aside comes back, one of another package goes. All stay while none is known
+        to be package's and one does not tell. Returns every .import-*.tmp to leave there."""
         held = role / "imports" / "model"; asides = [*role.glob(".import-*.tmp/model")]; owners = {}
         for path in (held, *asides):
             if not path.exists(): continue
@@ -922,8 +846,8 @@ class Library:
         return ()
 
     def _place(self, package, progress, snapshot):
-        """Copy package's file to packages/<id>/<version>[-N].acchar beside its unpacked entries, under the held
-        lock; returns it installed. -N: the first name no file or directory has, so nothing a reader may hold changes."""
+        """Copy package's file into packages/<id>/ beside its unpacked entries; returns it installed. -N: the first name
+        no file or directory has, so nothing a reader may hold changes."""
         parent = self.root / "packages" / package.id
         parent.mkdir(parents=True, exist_ok=True)
         stem, n = package.version, 1
@@ -948,24 +872,22 @@ class Library:
             if snapshot.get("unpacked", True): self._unpack(copied, self.unpacked_dir(destination))
             os.rename(temporary, destination)
             sync_directory(parent)
-        finally:
-            if os.path.exists(temporary): os.unlink(temporary)
+        finally: Path(temporary).unlink(missing_ok=True)
         return Package(destination, self.overlay_dir(package.id, package.version), self.unpacked_dir(destination))
 
     @staticmethod
     def _unpack(package, target):
-        """Write package's unpacked entries as files into the new directory target; nothing for a package without any."""
-        names = [name for name in package.root._archive.entries if unpacked(name)]
+        """Write package's UNPACKED entries as files into the new directory target; without any, nothing."""
+        names = [name for name in package.root._archive.entries if name.startswith(UNPACKED)]
         if not names: return
         stage = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=target.parent))
         try:
             for name in names:
-                path = stage.joinpath(*name.split("/")); path.parent.mkdir(parents=True, exist_ok=True)
+                path = stage / name; path.parent.mkdir(parents=True, exist_ok=True)
                 with path.open("wb") as out:
                     out.write(package.root._archive.read(name)); out.flush(); os.fsync(out.fileno())
             os.rename(stage, target)
-        finally:
-            if stage.exists(): shutil.rmtree(stage, ignore_errors=True)
+        finally: shutil.rmtree(stage, ignore_errors=True)
 
     def keep_unpacked(self, keep):
         """Write every package's missing .unpacked directory and keep them (keep), or delete them all and keep none from now on."""
@@ -994,29 +916,25 @@ class Library:
                 need(cleanup is None, 'invalid_payload')
                 _, root = self.load_or_damage(target, before)
                 need(root is not None, 'invalid_package: the selected package is no longer damaged')
-            else:
-                self.load_entry(target, before)
+            else: self.load_entry(target, before)
             remaining, retained = self._survivors(before, target)
-            # Authorization must survive the catalog publication. A still-installed ID is never eligible for cleanup.
-            # Every later removal replaces or discards this record before making the ID absent again.
-            if cleanup is None:
-                self.discard_uninstall(character)
+            # The authorization to delete the character's data is on disk before the catalog lacks it; an ID still in the
+            # catalog is never cleaned up, and each removal replaces or discards the record of the one before.
+            if cleanup is None: self.discard_uninstall(character)
             else:
                 state_dir, intent = cleanup
                 need(UNINSTALL_INTENT.fullmatch(intent) is not None, "invalid_payload")
                 write_json(self.uninstall_path(character), {"intent": intent, "stage": "facts",
                            "state_dir": os.path.normcase(str(Path(state_dir).resolve()))})
             snapshot = self.publish(remaining, before=before, retained=retained, character=character)
-            # What a running process still holds open stays until the shell prunes the library at the next launch.
             self._prune_locked(lambda line: None)
             return snapshot
 
     def publish_overlay(self, character, stage, built_from=None):
-        """Make a copy of the directory stage the overlay of character's installed package: its files take the place of the
-        package's entries of the same name, what the overlay held before is gone. A file that reads as the package's entry
-        (_same_entry) and a directory left empty are left out; with nothing left the package has no overlay. built_from: the
-        key_text of the package stage was built from; a change published since then refuses this one. Returns the package with
-        its new overlay."""
+        """Make a copy of the directory stage the overlay of character's installed package, in place of the one before.
+        Files that read as the package's entry and empty directories are left out; with nothing left the package has no
+        overlay. built_from: the key_text of the package stage was built from; a change published since then refuses
+        this one. Returns the package with its new overlay."""
         stage = Path(stage)
         # Within install the old package stays until its import records are written; install prunes after them.
         nested = self._held
@@ -1058,17 +976,17 @@ class Library:
                 sync_directory(overlay.parent)
             finally: shutil.rmtree(copied, ignore_errors=True)
             old, retained = self._survivors(before, target)
-            # Each publication counts the catalog's revision up: readers that watch it see the overlay change.
+            # Readers watch the catalog's revision, which each publication counts up.
             self.publish(old + [current], before=before, retained=retained)
             if not nested: self._prune_locked(lambda line: None)
             return self.load_entry(target, before)
 
     def publish(self, packages, default=None, *, before=None, retained=None, character=None):
-        # before: the catalog this locked operation read; retained: the rows of carried-forward roles by ID; character: the ID
-        # an install or removal publishes, named by catalog_sync_unconfirmed when only the sync after the replace fails.
+        """before: the catalog this locked operation read; retained: the rows of carried-forward roles by ID; character:
+        the ID an install or removal publishes, named by catalog_sync_unconfirmed when only the sync after the replace
+        fails."""
         if default is not None: need(default in {p.id for p in packages}, "unknown_default_character")
-        before = before if before is not None else self.snapshot()
-        retained = retained or {}
+        before, retained = before or self.snapshot(), retained or {}
         entries = [retained.get(package.id) or dict(id=package.id, version=package.version,
                                                     package=package.path.relative_to(self.root).as_posix())
                    for package in sorted(packages, key=lambda x: x.id)]
@@ -1076,9 +994,9 @@ class Library:
             previous_default = before.get('default_character')
             default = previous_default if previous_default in {p.id for p in packages} else packages[0].id
         # An empty library has no default_character.
-        payload = dict(schema=SCHEMA, characters=entries, **(dict(default_character=default) if default is not None else {}),
-                       **({"unpacked": False} if before.get("unpacked") is False else {}))
-        snapshot = dict(payload, revision=before["revision"] + 1)
+        snapshot = dict(schema=SCHEMA, revision=before["revision"] + 1, characters=entries,
+                        **(dict(default_character=default) if default is not None else {}),
+                        **({"unpacked": False} if before.get("unpacked") is False else {}))
         fsutil.atomic_write_text(self.root / CURRENT_CATALOG, json_bytes(dict(snapshot, characters=entries + before["unread"])).decode())
         try: sync_directory(self.root)
         except OSError as error:
@@ -1087,41 +1005,23 @@ class Library:
         return snapshot
 
 
-def _mark_not_carried(outfit_index, failures):
-    """Mark the import record of each failure ((kind, record), reason) not carried over: a motion take's record itself, an
-    outfit's live records of its appearance in outfit_index, which keep the reason."""
-    when = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
-    for (kind, record), reason in failures:
-        if kind == "outfit":
-            for entry in (outfit_index or {}).get("imports", []):
-                if isinstance(entry, dict) and entry.get("appearance") == record and entry.get("removed_at") is None:
-                    entry.update(removed_at=when, migration_failure=reason)
-        else: record["removed_at"] = when
-
-
 def reapply(target, base, previous, work):
-    """Publish the overlay of base, the package installed in target (the one Library.install replaced previous with),
-    rebuilt from the live imports of previous, the user's package of its character; returns their failures as
-    (record, reason). Each import writes into a copy of the overlay the ones before it wrote: graft(package, donor, overlay,
-    appearances) and import_file(package, source, format, overlay, ...) see package as base with that overlay. An import that
-    cannot be rebuilt is left out and its record marked; an overlay that cannot be published marks every record. Only a
-    verdict on the import's data (import_errors) marks a record: any other error (disk full) aborts the install. MMD motions
-    are left to mmd-sync, which bakes them again later."""
-    outfits, motions = target.import_index(base.id, "outfit"), target.import_index(base.id, "motion")
-    if not outfits.exists() and not motions.exists(): return []
+    """Publish the overlay of base, the package Library.install put in target in place of previous, rebuilt from
+    previous's live imports; returns the failures as ((kind, record), reason). Each import writes into a copy of the
+    overlay the ones before it wrote. Only a verdict on the import's data (import_errors) marks a record: any other
+    error (disk full) aborts the install. MMD motions are left to mmd-sync, which bakes them again later."""
+    indexes = target._read_indexes(base.id)
+    if not any(indexes.values()): return []
     # Imported only here: a library without imports needs none of the importers.
     import motion_tool
     import outfit_tool
     from motion.zip_import import Failure
     # What a malformed import or a file missing from it raises.
     import_errors = (Failure, ValueError, LookupError, TypeError, FileNotFoundError)
-    outfit_index = read_json(outfits) if outfits.exists() else None
-    motion_index = read_json(motions) if motions.exists() else None
-    take = motion_tool.motion_import(".take") if motion_index is not None else None
     # An import base already holds (a file sealed with previous's overlay) stays as it is: importing it again is refused.
     held = set(outfit_tool.imported(base))
     appearances = [a for a in outfit_tool.imported(previous) if a not in held]
-    takes = [e for e in (motion_index or {}).get("imports", [])
+    takes = [e for e in indexes["motion"].get("imports", [])
              if e["format"] != "vmd" and e["removed_at"] is None and e["action"] is not None]
     if takes:
         held = {row["id"] for row in read_json(motion_tool.pack_folder(base)[1] / "animation/actions.json")["actions"]}
@@ -1143,8 +1043,8 @@ def reapply(target, base, previous, work):
             shutil.rmtree(work / ("outfit-%d" % n), ignore_errors=True)
             failures.append((("outfit", appearance), "%s: %s" % (type(error).__name__, plain_text(str(error)))))
         else: overlay = output; applied.append(("outfit", appearance))
+    sources = target.import_index(base.id, "motion").parent
     for n, entry in enumerate(takes):
-        sources = motions.parent
         try:
             output, current = stage("motion-%d" % n)
             report = previous.root / "provenance" / (entry["format"] + "-" + entry["action"][len(entry["format"]) + 1:] + ".json")
@@ -1167,22 +1067,19 @@ def reapply(target, base, previous, work):
             failures += [(record, "publish_failed: %s" % plain_text(str(error))) for record in applied]
     for (kind, record), reason in failures:
         print("%s: %s import %s not carried over: %s" % (base.id, kind, record if kind == "outfit" else record["title"], reason), file=sys.stderr)
-    _mark_not_carried(outfit_index, failures)
-    if outfit_index is not None: write_json(outfits, outfit_index)
-    if motion_index is not None: take.check_index(motion_index); write_json(motions, motion_index)
+    if indexes["motion"]: motion_tool.motion_import(".take").check_index(indexes["motion"])
+    target._record_lost(base.id, indexes, failures)
     return failures
 
 
-def carry_chains(target, previous, stage):
-    """Publish the overlay of the package installed in target in place of previous with the CHAIN_LINKS previous's overlay
-    changed set again, as motion_tool chain sets them, built in the new directory stage. An edit the new package refuses by
-    itself (a clip it lacks) is left out; a refusal of their chains leaves them all out. Returns how many edits were left out."""
+def carry_chains(target, previous, changed, stage):
+    """Publish the overlay of the package installed in target in place of previous with previous's chain_edits changed
+    set again, built in the new directory stage. An edit the new package refuses by itself (a clip it lacks) is left
+    out; a refusal of their chains leaves them all out. Returns how many edits were left out."""
     import motion_tool
     chain_edit = motion_tool.motion_import(".chain_edit")
-    rows, shipped = read_json(previous.root / MOTION_MAP)["clips"], previous.shipped(MOTION_MAP)["clips"]
     names = {field: key for key, field in chain_edit.SET_FIELDS.items()}
-    edits = [{"op": "set", "clip": clip, names[field]: row.get(field)} for clip, row in rows.items() for field in CHAIN_LINKS
-             if row.get(field) != shipped.get(clip, {}).get(field)]
+    edits = [{"op": "set", "clip": clip, names[field]: value} for clip, field, value in changed]
     base = target.package(previous.id)
     staged = motion_tool.on_stage(base, stage)
     proposal = dict(schema=chain_edit.SCHEMA, character=base.id, package_key=staged.key_text)
@@ -1201,36 +1098,21 @@ def carry_chains(target, previous, stage):
     return len(edits) - len(carried)
 
 
-def without_voice_model(package):
-    """(character.json bytes, package files) of package as it leaves its owner's devices: one with a voice model loses its
-    voice component and the model's files, its character.json rewritten; one without keeps its own (bytes None)."""
-    if not package.voice_files: return None, package.files()
-    document = copy.deepcopy(package.document)
-    del document["components"]["voice"]
-    return json_bytes(document), [name for name in package.files() if name not in package.voice_files]
-
-
-def write_package(package, output, definition=None, names=None):
-    """Write the merged entries names (default all) of package to the new file output, character.json as definition when
-    given. The caller places output."""
-    names = ["character.json", *(package.files() if names is None else names)]
-    with merged_entries(package, names) as entries:
-        if definition is not None: entries["character.json"] = definition
-        container.write(output, entries)
-
-
 def export_package(package, output):
-    """The new file output: a copy of package's file when it has no overlay and no voice model to leave out, else a new
-    file of its merged entries without the voice model."""
+    """Write the new file output: package with its overlay merged in, without a voice component that has a model."""
     output = Path(output)
     need(output.suffix == SUFFIX, "unsupported_package_file")
     need(not output.exists(), "output_already_exists")
     output.parent.mkdir(parents=True, exist_ok=True)
-    definition, files = without_voice_model(package)
     fd, temporary = tempfile.mkstemp(prefix=".export-", suffix=".tmp", dir=output.parent); os.close(fd)
     try:
-        if definition is None and not package.has_overlay(): shutil.copyfile(package.path, temporary)
-        else: write_package(package, temporary, definition, files)
+        if not package.voice_files and not package.has_overlay(): shutil.copyfile(package.path, temporary)
+        else:
+            names = [name for name in package.files() if name not in package.voice_files]
+            with merged_entries(package, ["character.json", *names]) as entries:
+                if package.voice_files:
+                    components = {key: value for key, value in package.components.items() if key != "voice"}
+                    entries["character.json"] = json_bytes(dict(package.document, components=components))
+                container.write(temporary, entries)
         os.rename(temporary, output)
-    finally:
-        if os.path.exists(temporary): os.unlink(temporary)
+    finally: Path(temporary).unlink(missing_ok=True)

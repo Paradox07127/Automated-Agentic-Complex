@@ -11,7 +11,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import c1  # noqa: E402
+import c1_files  # noqa: E402
 from infra.secrets import MemorySecrets
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from motion.performer import Performer, ServiceError  # noqa: E402
@@ -158,7 +158,7 @@ class PerformerTest(MotionCase):
         self.assertIn("total_ms", attrs)
         self.assertEqual(self.client.calls, [(SERVICE_URL, "service-secret", [("A person waves her right hand happily.", 3.0)])])
         [behavior] = self.behaviors()
-        self.assertEqual(c1.check_message(behavior), [])
+        self.assertEqual(c1_files.check_message(behavior), [])
         self.assertEqual((behavior["type"], behavior["trigger"]["source"], behavior["turn_generation"],
                           behavior["trace_id"]), ("perform", "agent", 4, "trace-1"))
         motion = behavior["motion"]

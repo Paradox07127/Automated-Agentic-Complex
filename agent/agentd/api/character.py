@@ -104,7 +104,9 @@ class CharacterMixin:
         self.json(200, {"affects_behavior": self.server.state_affects})
 
     def _behavior_receipt(self, body):
-        if c1.check_message({**body, "event": "receipt"}):
+        phase, reason = body["phase"], body.get("reason")
+        if "" in (reason, body.get("detail")) or phase in c1.PHASE_REASONS and reason not in c1.PHASE_REASONS[phase] \
+                or reason in ("connection_lost", "user_play") and phase != "cancelled":
             return self.json(400, {"error": "invalid_receipt"})
         applied, why = self.server.spatial.receipt(body)
         if applied:

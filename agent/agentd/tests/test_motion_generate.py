@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import c1  # noqa: E402
+import c1_files  # noqa: E402
 from motion.performer import request_trace  # noqa: E402
 import test_motion_performer as base  # noqa: E402
 from support import wait_for  # noqa: E402
@@ -65,7 +65,7 @@ class GenerateRouteTest(base.MotionCase):
         self.assertEqual(self.traced[0][:2], ("motion.published", request_trace("mr-0123456789abcdef")))
         self.assertTrue(UUID.fullmatch(self.traced[0][1]), "trace events need a UUID trace_id")
         [event] = self.motions()
-        self.assertEqual(c1.check_message(event), [])
+        self.assertEqual(c1_files.check_message(event), [])
         self.assertEqual((event["request_id"], event["behavior_id"], event["ok"]),
                          ("mr-0123456789abcdef", "b-walk-1", True))
         motion = event["motion"]
