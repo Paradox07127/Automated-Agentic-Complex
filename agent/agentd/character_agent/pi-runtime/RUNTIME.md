@@ -11,9 +11,13 @@ install helper (`agent/agentd/character_agent/harness/pi_install_runtime.py`, wh
 takes an absolute `--npm` path) runs `npm ci --ignore-scripts --no-audit --no-fund`,
 validates the installed package versions, and writes a manifest with the lock hash
 and the original license file hashes. It then bundles the tree with the locked
-build-only esbuild into `node_modules/@earendil-works/pi-coding-agent/dist/`, keeps
-Pi's package.json, README.md, CHANGELOG.md, docs/ and examples/ beside it, and
-removes the rest of `node_modules` except the files Node resolves by package name
+build-only esbuild into `node_modules/@earendil-works/pi-coding-agent/dist/`, with
+whitespace and syntax minified and names kept. `dist/index.js` exports only the names
+`pi_runner.mjs` uses (`EXPORTS`); Pi's command line and interactive mode, undici, and
+what loads a TypeScript extension file (jiti) are left out, so loading one fails with
+`ERR_MODULE_NOT_FOUND`. Beside `dist/` stay
+Pi's package.json and docs/codemode.md, which its codemode tool points the model to;
+the rest of `node_modules` goes except the files Node resolves by package name
 (quickjs-wasi's wasm, photon-node). Every dependency's license and notice files are
 joined, under its name and version, into `THIRD-PARTY-LICENSES.txt`.
 
@@ -23,8 +27,8 @@ LICENSE is kept. `pi_runner.mjs` ships with the Python adapter.
 
 The adapter uses the official `createAgentSession`, `ModelRuntime`,
 `SessionManager.inMemory`, `SettingsManager.inMemory`, and custom tool APIs.
-The version-pinned internal `core/auth-storage.js` module provides Pi's own
-credential store because the pinned SDK does not re-export AuthStorage from its root entry.
+Pi's own credential store (`AuthStorage`) and a few other names come from its internal
+modules, because the pinned SDK's root entry does not export them.
 Only the selected Pi auth file is used; Claude and Codex auth files are not read.
 
 Global and project extensions, context files and prompt templates are absent from

@@ -317,16 +317,15 @@ function modelRequest(event) {
   return messages === event.messages ? undefined : { messages };
 }
 // Pi's own tools this machine can run, found the way Pi finds them; with the shells and what is left out.
-async function builtinTools(sdk, packageDir) {
+function builtinTools(sdk) {
   const shell = { bash: null, powershell: null }, unavailable = {};
   try { shell.bash = sdk.getShellConfig().shell; } catch { unavailable.bash = "bash_not_found"; }
   if (process.platform === "win32") {
     try { shell.powershell = sdk.getPowerShellConfig().shell; } catch { unavailable.powershell = "powershell_not_found"; }
   }
   // With PI_OFFLINE Pi does not download rg and fd; grep and find fail without them.
-  const { getToolPath } = await import(pathToFileURL(path.join(packageDir, "dist/tools-manager.js")).href);
-  if (!getToolPath("rg")) unavailable.grep = "rg_not_found";
-  if (!getToolPath("fd")) unavailable.find = "fd_not_found";
+  if (!sdk.getToolPath("rg")) unavailable.grep = "rg_not_found";
+  if (!sdk.getToolPath("fd")) unavailable.find = "fd_not_found";
   const names = ["read", "bash", "powershell", "edit", "write", "grep", "find", "ls"]
     .filter(name => !(name in unavailable) && (name !== "powershell" || shell.powershell));
   return { names, shell, unavailable };
@@ -337,13 +336,11 @@ async function loadSdk(runtimeDir) {
   const packageDir = path.join(runtimeDir, "node_modules/@earendil-works/pi-coding-agent");
   const pkg = JSON.parse(fs.readFileSync(path.join(packageDir, "package.json"), "utf8"));
   const sdk = await import(pathToFileURL(path.join(packageDir, "dist/index.js")).href);
-  // The pinned SDK does not export AuthStorage from its root entry.
-  const { AuthStorage } = await import(pathToFileURL(path.join(packageDir, "dist/auth-storage.js")).href);
   // Only the key Agentic Complex sends; never Pi's own login file.
-  const credentials = AuthStorage.inMemory();
+  const credentials = sdk.AuthStorage.inMemory();
   const runtime = await sdk.ModelRuntime.create({ credentials, modelsPath: null,
     allowModelNetwork: false, refreshOnCreate: false });
-  return { sdk, pkg, credentials, runtime, packageDir };
+  return { sdk, pkg, credentials, runtime };
 }
 // A runner started with its runtime directory (argv[2]) imports the SDK while it waits for init.
 const preload = process.argv[2] ? { dir: process.argv[2], sdk: loadSdk(process.argv[2]) } : null;
@@ -352,14 +349,13 @@ preload?.sdk.catch(() => {});
 // Their SDKs are pruned from the bundle (pi_install_runtime.PRUNED_SCOPES).
 const PRUNED_APIS = new Set(["bedrock-converse-stream", "google-generative-ai", "google-vertex"]);
 async function listModels(message) {
-  const { runtime, packageDir } = await loadSdk(message.runtime_dir);
-  const ai = await import(pathToFileURL(path.join(packageDir, "dist/pi-ai.js")).href);
+  const { sdk, runtime } = await loadSdk(message.runtime_dir);
   const runnable = id => runtime.getModels(id).filter(model => !PRUNED_APIS.has(model.api));
   const providers = runtime.getProviders().filter(provider => provider.auth?.apiKey && runnable(provider.id).length)
     .map(provider => ({ id: provider.id, name: provider.name || provider.id }));
   const models = message.provider ? runnable(message.provider).map(model => ({ id: model.id, name: model.name || model.id,
     context_window: model.contextWindow, max_tokens: model.maxTokens, input: model.input, reasoning: !!model.reasoning,
-    thinking_levels: ai.getSupportedThinkingLevels(model),
+    thinking_levels: sdk.getSupportedThinkingLevels(model),
     priced: Object.values(model.cost ?? {}).some(value => typeof value === "number" && value > 0) })) : [];
   emit("models", { providers, models });
 }
@@ -368,7 +364,7 @@ async function init(message) {
   const rules = message.no_retry;
   noRetry = rules ? { local: new RegExp(rules.local[1], "g"), localCode: rules.local[0], localPort: rules.local_port ?? null,
     classes: rules.classes, codes: rules.codes } : null;
-  const { sdk, pkg, credentials, runtime, packageDir } =
+  const { sdk, pkg, credentials, runtime } =
     await (preload?.dir === config.runtime_dir ? preload.sdk : loadSdk(config.runtime_dir));
   modelRuntime = runtime;
   const key = config.auth_source === "none" ? "agentic-complex-loopback" : config.api_key;
@@ -399,7 +395,7 @@ async function init(message) {
   const customTools = definitions.map(tool => ({ name: tool.name, label: tool.name,
     description: tool.description, parameters: tool.input_schema,
     executionMode: "sequential", execute: (id, args, signal) => callTool(tool.name, id, args, signal) }));
-  const builtin = config.native_tools ? await builtinTools(sdk, packageDir)
+  const builtin = config.native_tools ? builtinTools(sdk)
     : { names: [], shell: { bash: null, powershell: null }, unavailable: {} };
   const approval = config.native_tools && config.tool_approval;
   const cwd = config.workspace_dir || path.join(config.state_dir, "workspace");
@@ -417,14 +413,11 @@ async function init(message) {
   const extensionRuntime = sdk.createExtensionRuntime();
   let skills = [];
   if (config.native_tools) {
-    const internal = name => import(pathToFileURL(path.join(packageDir, name)).href);
-    const [{ loadExtensionFromFactory }, { loadMcpConfig }] = await Promise.all([
-      internal("dist/extension-loader.js"), internal("dist/mcp-config.js")]);
     const eventBus = sdk.createEventBus();
     const factories = { codemode: sdk.createCodemodeExtension({ models: false }), tool_search: sdk.createToolSearchExtension(),
-      mcp: sdk.createMcpExtension({ loadConfig: () => loadMcpConfig({ agentDir: config.user_agent_dir, cwd, projectTrusted: false }) }) };
+      mcp: sdk.createMcpExtension({ loadConfig: () => sdk.loadMcpConfig({ agentDir: config.user_agent_dir, cwd, projectTrusted: false }) }) };
     for (const [name, factory] of Object.entries(factories)) {
-      own.push(await loadExtensionFromFactory(factory, cwd, eventBus, extensionRuntime, `<inline:${name}>`));
+      own.push(await sdk.loadExtensionFromFactory(factory, cwd, eventBus, extensionRuntime, `<inline:${name}>`));
     }
     ({ skills } = sdk.loadSkills({ cwd, agentDir: config.user_agent_dir, skillPaths: config.skill_dirs, includeDefaults: false }));
   }

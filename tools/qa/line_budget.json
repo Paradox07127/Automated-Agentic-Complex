@@ -1,7 +1,7 @@
 {
  "agent/agentd": {
   "generated": 3000,
-  "product": 82070,
+  "product": 82082,
   "test": 43726
  },
  "app/electron": {
@@ -252,6 +252,13 @@
    "from": 43725,
    "to": 43726,
    "why": "Breeze starts without its warm-up; GPT-SoVITS notes align in one more rule"
+  },
+  {
+   "area": "agent/agentd",
+   "kind": "product",
+   "from": 82070,
+   "to": 82082,
+   "why": "Pi's bundle names what it exports and what it leaves out"
   }
  ]
 }

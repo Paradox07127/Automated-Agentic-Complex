@@ -20,12 +20,25 @@ PRUNED_SCOPES = ('@aws-sdk', '@smithy', '@google')
 PI = 'node_modules/@earendil-works/pi-coding-agent'
 AI = 'node_modules/@earendil-works/pi-ai'
 # What Pi reads from its package directory, which its dist/config.js finds by the package.json above dist/: the
-# version, README.md, CHANGELOG.md and docs/, and the examples/ its system prompt points the model to.
-PI_OWN = ('package.json', 'README.md', 'CHANGELOG.md', 'docs', 'examples')
-# What pi_runner.mjs imports, by bundle entry name.
-ENTRIES = {'index': PI + '/dist/index.js', 'auth-storage': PI + '/dist/core/auth-storage.js',
-           'tools-manager': PI + '/dist/utils/tools-manager.js', 'extension-loader': PI + '/dist/core/extensions/loader.js',
-           'mcp-config': PI + '/dist/extensions/mcp/config.js', 'pi-ai': AI + '/dist/index.js'}
+# version, and the script reference its codemode tool's description points the model to.
+PI_OWN = ('package.json', 'docs/codemode.md')
+# The names pi_runner.mjs uses, by the module that has them: dist/index.js exports these and nothing else.
+EXPORTS = {PI + '/dist/core/auth-storage.js': 'AuthStorage',
+           PI + '/dist/core/event-bus.js': 'createEventBus',
+           PI + '/dist/core/extensions/loader.js': 'createExtensionRuntime, loadExtensionFromFactory',
+           PI + '/dist/core/model-runtime.js': 'ModelRuntime',
+           PI + '/dist/core/sdk.js': 'createAgentSession',
+           PI + '/dist/core/session-manager.js': 'SessionManager',
+           PI + '/dist/core/settings-manager.js': 'SettingsManager',
+           PI + '/dist/core/skills.js': 'loadSkills',
+           PI + '/dist/core/source-info.js': 'createSyntheticSourceInfo',
+           PI + '/dist/extensions/codemode/index.js': 'createCodemodeExtension',
+           PI + '/dist/extensions/mcp/config.js': 'loadMcpConfig',
+           PI + '/dist/extensions/mcp/index.js': 'createMcpExtension',
+           PI + '/dist/extensions/tool-search/index.js': 'createToolSearchExtension',
+           PI + '/dist/utils/shell.js': 'getPowerShellConfig, getShellConfig',
+           PI + '/dist/utils/tools-manager.js': 'getToolPath',
+           AI + '/dist/index.js': 'getSupportedThinkingLevels'}
 # Modules Pi loads by a URL relative to the importing module; every bundle file sits in one directory.
 RELATIVE = {**{name: AI + '/dist/auth/oauth/' + name + '.js' for name in ('anthropic', 'openai-codex', 'openai-chatgpt',
                'github-copilot', 'google-ai-ultra', 'openrouter', 'kimi-coding', 'meta', 'xai', 'radius')},
@@ -38,6 +51,11 @@ CODEMODE_WORKER = PI + '/dist/extensions/codemode/worker.js'
 PHOTON = 'node_modules/@silvia-odwyer/photon-node'
 KEPT = ('node_modules/quickjs-wasi/package.json', 'node_modules/quickjs-wasi/quickjs.wasm',
         *(PHOTON + '/' + name for name in ('package.json', 'photon_rs.js', 'photon_rs_bg.wasm')))
+# Modules Pi imports only to load an extension file, which pi_runner.mjs never does (such an import fails with
+# ERR_MODULE_NOT_FOUND), and the highlighting grammars only its interactive mode loads.
+UNUSED = ('./jiti-*', './virtual-modules.js', 'highlight.js/lib/index.js')
+# Only Pi's command line calls into undici, which would also take the place of Node's own fetch dispatcher on import.
+NO_UNDICI = '--alias:undici=data:text/javascript,module.exports={}'
 ESBUILD = {'darwin-arm64': 'node_modules/@esbuild/darwin-arm64/bin/esbuild', 'win32-x64': 'node_modules/@esbuild/win32-x64/esbuild.exe'}
 # CommonJS dependencies call require() inside the ESM bundle.
 BANNER = 'import { createRequire as __endfieldRequire } from "node:module"; const require = __endfieldRequire(import.meta.url);'
@@ -107,23 +125,24 @@ def bundle_runtime(destination, platform):
     """Bundle the installed tree into Pi's package directory's dist/ and remove the rest of node_modules."""
     modules = destination / 'node_modules'
     out, kept = destination / '.bundle', destination / '.kept'
-    # What an interrupted run left: esbuild adds to an existing outdir, and copytree refuses one.
+    # What an interrupted run left: esbuild adds to an existing outdir.
     for scratch in (out, kept):
         if scratch.exists():
             shutil.rmtree(scratch)
     esbuild = str(destination / ESBUILD[platform])
     common = ['--bundle', '--format=esm', '--platform=node', '--target=node22', '--log-level=warning', '--outdir=' + str(out),
+              '--minify-whitespace', '--minify-syntax',
               # The pruned SDKs fail on import, as they do unbundled.
               *('--external:' + scope + '/*' for scope in PRUNED_SCOPES), '--external:' + PHOTON[len('node_modules/'):]]
-    entries = [name + '=' + relative for name, relative in {**ENTRIES, **RELATIVE}.items()]
-    # PI_BUNDLED_NODE is Pi's own bundled-Node build: the codemode worker beside config.js, embedded extension modules.
+    # Inside node_modules, which goes below.
+    entry = modules / 'entry.mjs'
+    entry.write_text(''.join(f'export {{ {names} }} from "../{module}";\n' for module, names in EXPORTS.items()), encoding='utf-8')
+    entries = [name + '=' + relative for name, relative in {'index': 'node_modules/entry.mjs', **RELATIVE}.items()]
+    # PI_BUNDLED_NODE is Pi's own bundled-Node build: the codemode worker beside config.js.
     subprocess.run([esbuild, *entries, *common, '--splitting', '--entry-names=[name]', '--chunk-names=chunk-[hash]',
-                    '--define:PI_BUNDLED_NODE=true', '--banner:js=' + BANNER], cwd=destination, check=True, timeout=180)
+                    '--define:PI_BUNDLED_NODE=true', '--banner:js=' + BANNER, NO_UNDICI,
+                    *('--external:' + module for module in UNUSED)], cwd=destination, check=True, timeout=180)
     subprocess.run([esbuild, 'codemode-worker=' + CODEMODE_WORKER, *common], cwd=destination, check=True, timeout=180)
-    # pi-tui's native helpers, where its native-module-path.js looks beside the bundle.
-    tui = modules / '@earendil-works/pi-tui'
-    for prebuilt in tui.glob('native/*/prebuilds/' + platform):
-        shutil.copytree(prebuilt, out / prebuilt.relative_to(tui))
     for relative in [*(PI + '/' + name for name in PI_OWN), *KEPT]:
         (kept / relative).parent.mkdir(parents=True, exist_ok=True)
         shutil.move(destination / relative, kept / relative)

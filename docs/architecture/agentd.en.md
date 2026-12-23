@@ -373,6 +373,8 @@ python3 agent/agentd/character_agent/harness/pi_install_runtime.py \
   --destination .local/pi-runtime --npm /absolute/path/to/npm --platform darwin-arm64
 ```
 
+`dist/index.js` exports only the names `pi_runner.mjs` uses; to use another name from Pi, add it to `EXPORTS` in `pi_install_runtime.py` and install the runtime again. Pi's command line, interactive mode and loading of TypeScript extension files are not in the bundle.
+
 A release puts a standalone Node distribution and Pi, bundled by esbuild from this locked npm tree, into the `harness.pi` component (`node/bin/node`, `pi-runtime/node_modules/@earendil-works/pi-coding-agent/dist/`, third-party notices merged in `pi-runtime/THIRD-PARTY-LICENSES.txt`); release packaging locks the Node version and archive SHA256, keeps Node's original LICENSE, and checks its dynamic libraries. When an explicit runtime root is given, the resolver never falls back to developer paths. Claude and Codex use the CLIs installed on the user's machine.
 
 ## Tests
