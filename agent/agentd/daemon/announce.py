@@ -266,7 +266,10 @@ class AnnounceMixin:
                 continue
 
             def build(delivery, job=job, source=source):
-                turn = self.history and self.history.conversations.turn(job['conversation_id'], source, model=True)
+                conversations = self.history and self.history.conversations
+                if conversations and not conversations.exists(job['conversation_id']):
+                    return None  # a job outlives the history the user cleared
+                turn = conversations and conversations.turn(job['conversation_id'], source, model=True)
                 return dispatch_report.build_job(job, turn and turn['reply'] or None, delivery, self.user_title())
 
             untold |= self._tell_job('job-report-' + job['job_id'], job,

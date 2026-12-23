@@ -180,7 +180,7 @@ class UnfinishedTurnTest(HistoryServerCase):
         old, thread = self.server, self.thread
 
         def drop():
-            old.history, old.closing = None, True  # the old line writes nothing more, as in a killed process
+            old.history = None  # the old line writes nothing more, as in a killed process
             release.set()
             wait_for(lambda: not old._live_lines)
             old.shutdown()

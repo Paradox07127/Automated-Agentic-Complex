@@ -172,15 +172,15 @@ class ServerTest(unittest.TestCase):
         server._ticker = SimpleNamespace(join=lambda s: (ticker.join(s), stopped.append("ticker")))
         server.attention, server.timeline = part("attention", "close"), part("timeline", "close")
         server.voice, server.mocap = part("voice", "close"), part("mocap", "close")
-        server.errors = part("errors", "flush")
+        server.errors, server.models = part("errors", "flush"), SimpleNamespace(auth=part("sign-in", "cancel"))
         with self.assertLogs("daemon.lifecycle", "ERROR") as logged:
             began = time.monotonic()
             server.server_close()  # it never served
             server.server_close()
             self.assertLess(time.monotonic() - began, 2)
-        # attention closes after the threads that read it, the timeline after the threads that write it
+        # attention closes after the threads that read it, the timeline after the threads that write it; sign-in can hang
         self.assertEqual(stopped, ["live", "sessions", "agent", "state", "log reader", "log thread", "spatial", "ticker",
-                                   "attention", "summaries", "timeline", "voice", "mocap", "errors"])
+                                   "attention", "summaries", "timeline", "voice", "mocap", "errors", "sign-in"])
         self.assertIn("sessions failed", logged.output[0])
 
     def test_shutdown_writes_her_state(self):

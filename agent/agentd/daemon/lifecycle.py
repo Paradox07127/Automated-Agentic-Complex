@@ -149,9 +149,9 @@ class LifecycleMixin:
                 ("timeline", lambda: self.timeline and self.timeline.close()),
                 ("voice", lambda: self.voice.close()),
                 ("motion capture", lambda: self.mocap and self.mocap.close()),
-                # its lock can be held for a token refresh over the network
-                ("sign-in", lambda: self.models and self.models.auth.cancel()),
-                ("error log", lambda: self.errors.flush(everything=True))):
+                ("error log", lambda: self.errors.flush(everything=True)),
+                # last: its lock can be held for a token refresh over the network, longer than the shell waits
+                ("sign-in", lambda: self.models and self.models.auth.cancel())):
             began = time.monotonic()
             try:
                 stop()

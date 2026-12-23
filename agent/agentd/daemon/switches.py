@@ -47,6 +47,7 @@ class SwitchesMixin:
         except (OSError, ValueError, TypeError):
             scope = self._stored_scope
         if revoked or scope != self._stored_scope:
+            self._forget_narrowed_thoughts()
             forget_rescoped(self.memory, None if revoked else scope, self._stopped)
             self._stored_scope = scope
 
@@ -62,9 +63,15 @@ class SwitchesMixin:
             return None
         return {kind for kind in granted if not now.get(kind)} | ({"window_text"} if kept_level == "window" != level else set())
 
+    def _forget_narrowed_thoughts(self):
+        """Her thoughts can quote what a switch now off let her see."""
+        if self.narrowed_since_stored() and (proactive_log := self.stored_proactive_log()) is not None:
+            proactive_log.forget_texts("thought")
+
     def forget_switched_off(self, permissions, wait=True):
         self.forget_rescoped_observations()
         before = None if self.memory is None else self.memory.db.total_changes
+        self._forget_narrowed_thoughts()
         self._forget_kinds({kind for kind, on in permissions.items() if not on}, wait)
         if self.memory is not None and self.memory.db.total_changes != before:
             checkpoint(self.memory)

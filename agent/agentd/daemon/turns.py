@@ -426,14 +426,7 @@ class TurnsMixin:
                 trace['guide_actions'] = list(prepared.guide_actions)
                 speech = self.speech
                 if side and speech is not None:
-                    deadline = time.monotonic() + SIDE_SPEECH_WAIT
-                    step = LOOK_POLL_MIN
-                    while speech.busy() and not self._stale(cancel, generation):
-                        remaining = deadline - time.monotonic()
-                        if remaining <= 0:
-                            break
-                        cancel.wait(min(step, remaining))
-                        step = min(step * 2, LOOK_POLL_MAX)
+                    self._wait_while(speech.busy, cancel, generation, time.monotonic() + SIDE_SPEECH_WAIT)
                 self._run_line(line_id, text, cancel, generation, source, trace,
                                prepared=prepared, recheck=recheck, reason=reason, on_voiced=on_voiced)
             except Exception:
@@ -514,20 +507,16 @@ class TurnsMixin:
             raise streamed.failure
         return streamed.reply, None
 
+    def _wait_while(self, pending, cancel, generation, deadline):
+        step = LOOK_POLL_MIN
+        while not self._stale(cancel, generation) and (left := deadline - time.monotonic()) > 0 and pending():
+            cancel.wait(min(step, left))
+            step = min(step * 2, LOOK_POLL_MAX)
+
     def _await_look(self, wait, cancel, generation):
         deadline = time.monotonic() + LOOK_WAIT
         while True:
-            step = LOOK_POLL_MIN
-            stale = self._stale(cancel, generation)
-            while not stale:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0 or self.capture.result(wait) != "pending":
-                    break
-                cancel.wait(min(step, remaining))
-                step = min(step * 2, LOOK_POLL_MAX)
-                stale = self._stale(cancel, generation)
-            if stale or time.monotonic() >= deadline:
-                return wait
+            self._wait_while(lambda: self.capture.result(wait) == "pending", cancel, generation, deadline)
             seen = self.capture.observation(wait)
             if self._stale(cancel, generation) or time.monotonic() >= deadline or seen is None \
                     or seen["mode"] != "text" or seen["reason"] not in ("ax_empty", "ax_unavailable"):

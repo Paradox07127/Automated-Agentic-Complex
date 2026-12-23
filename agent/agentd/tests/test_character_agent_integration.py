@@ -1047,9 +1047,12 @@ class JobReportTests(IntegrationFixture):
     def settled(self):
         until(self, lambda: not self.server._live_lines, HANG)
 
-    def handed_off(self):
+    def handed_off(self, meanwhile=lambda: None):
+        told = threading.Event()
+
         def work(session, prompt, options):
             if 'background_assignment' in prompt:
+                told.wait(HANG)
                 yield {'type': 'result', 'success': True, 'final_text': '资料整理好了，写在 notes.md。', 'usage': {}}
             elif '<event kind="job_report">' in prompt:
                 yield from chat(session, prompt, options)
@@ -1059,6 +1062,8 @@ class JobReportTests(IntegrationFixture):
         self.script = work
         conversation = self.server.history.conversations.active
         body, _ = self.line('帮我在后台整理一下资料')
+        meanwhile()
+        told.set()
         [job] = until(self, lambda: [j for j in self.controller.jobs.store.list(private=True)
                                      if j['state'] not in ('queued', 'running')], 3)
         self.assertIn(job['state'], ('succeeded', 'needs_review'))
@@ -1096,6 +1101,14 @@ class JobReportTests(IntegrationFixture):
         with patch.object(self.server, 'claim_line', return_value=True) as claim:
             self.server._schedules_due(None)
         claim.assert_not_called()
+
+    def test_a_job_whose_conversation_was_cleared_meanwhile_starts_no_report(self):
+        self.handed_off(self.server.clear_history)
+        for _ in range(3):
+            self.server._schedules_due(None)
+            self.settled()
+        self.assertEqual([item['data'] for item in self.server.feed.since(0)
+                          if item['event'] == 'line' and item['data']['line_id'].startswith('job-report-')], [])
 
     def test_a_finished_job_is_shown_not_said_with_proactive_speech_off(self):
         published = []
