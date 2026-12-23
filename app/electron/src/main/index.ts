@@ -568,8 +568,8 @@ const switcher = (() => {
       if (byAgentd) unloadable?.record(id, failure);
       launched = childCharacter(config);
       companionLog(`character ${id} did not load at a start: ${failure.code}: ${failure.detail ?? ''}; next ${launched || 'none'}`);
-      if (launched === '' && byAgentd) openMainAt('/character');
-      else if (launched !== '' && launched !== id) saysStandIn(id);
+      if (launched === '') openMainAt('/character');
+      else if (launched !== id) saysStandIn(id);
       return launched;
     },
     renderable: (id) => !hostLink.hidden && config.characters.find((c) => c.id === id)?.renderEnabled !== false,
