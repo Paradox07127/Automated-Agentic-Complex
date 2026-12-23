@@ -11,6 +11,7 @@ import { AgentdSupervisor, type SupervisorOptions } from '../src/main/agentd/sup
 import { loadConfig } from '../src/main/config.ts';
 import { flushLogs, logPath } from '../src/main/log.ts';
 import { settle, sleep, until } from './wait.ts';
+import { coalescedRestart } from '../src/main/ops/supervisor.ts';
 
 /** Appends its arguments to `launches`, answers /health with `health` on `--port`, and exits when its stdin ends (Windows' stop). */
 const fakeAgentd = (launches: string, health: unknown) => String.raw`
@@ -250,4 +251,17 @@ test('on Windows, where agentd is stopped by closing its stdin, a stdin that bre
   } finally {
     Object.defineProperty(process, 'platform', real);
   }
+});
+
+test('switches turned one after another restart the backend once, 0.3 s after the last', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const runs: boolean[] = [];
+  const { restartSoon } = coalescedRestart((full) => runs.push(full));
+  for (let i = 0; i < 3; i++) {
+    restartSoon();
+    t.mock.timers.tick(250);
+  }
+  assert.deepEqual(runs, []);
+  t.mock.timers.tick(50);
+  assert.deepEqual(runs, [false]);
 });
