@@ -256,6 +256,12 @@ final class ControlTests: XCTestCase {
         }
     }
 
+    func testKeysDoNotGoIntoAnElementThatTurnedIntoAPasswordFieldOnFocus() {
+        let field = Probe(["AXSecureTextField", nil, "Name", nil]), refused = keyboard("key", field, moved: field)
+        XCTAssertEqual(refused.code, "secure_element")
+        XCTAssertEqual(refused.went, ["forward"])
+    }
+
     /// A typed line break is a Return key, which can send a message.
     func testMultiLineTextThatCannotGoInAsTheValueIsRefusedNotTyped() {
         let field = Probe(["AXTextField", nil, "Name", nil])

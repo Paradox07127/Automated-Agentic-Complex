@@ -376,6 +376,14 @@ final class StreamTests: XCTestCase {
         XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, false)
     }
 
+    func testAStartThatFailsItsChecksLeavesNoCapture() {
+        let stream = desktop()
+        XCTAssertNotNil(started(stream, ["displays": [1]]))
+        XCTAssertEqual(code { try stream.start(["displays": [1], "max_fps": 1000], request) }, "bad_request")
+        XCTAssertTrue(eventually(1) { captures[0].stopCount == 1 }, "the capture of the earlier start still records")
+        XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, false)
+    }
+
     func testAStartThatAnswersTimeoutStopsTheCapturesThatStartAfterIt() {
         let stream = desktop(startLimit: 0.2) { $0.delay = 0.5 }
         XCTAssertEqual(code { try stream.start(["displays": [1, 2]], request) }, "timeout")
