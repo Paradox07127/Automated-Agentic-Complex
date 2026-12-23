@@ -1,0 +1,239 @@
+"""What a package of an installed character does to the outfits, motions and switches the user added to the one before."""
+import contextlib
+import errno
+import io
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import outfit_tool
+from character_library import Library, read_json, write_json
+from motion_tool import content_module
+from support import pack
+from test_character_library import fixture, tool_command, tree
+
+AGENTD = Path(__file__).resolve().parents[1]
+
+
+def draw(mesh, file): return dict(mesh=mesh, pass_name="ForwardLit", queue=2000, resources=[dict(names=["_BaseMap"], file=file)])
+
+
+def drawable(root, version, bones=2, looks=()):
+    """The package file at version of a character with one mesh, body, of so many bones; looks: more rows of its appearances."""
+    fixture(root, weapon=True)
+    definition = read_json(root / "character.json")
+    write_json(root / "character.json", dict(definition, version=version))
+    write_json(root / "source/manifest.json", {"schema": "endfield-native-character-manifest-v1", "draws": [draw("body", "source/body.tex")]})
+    write_json(root / "graph/frame-graph.json", {"schema": "metal-frame-graph-v1", "passes": [dict(id="ForwardLit", draws=[0])], "sampler_overrides": {},
+                                                 "frame_inputs": dict(visible_draws=[0], state_overrides=[], overrides=[])})
+    write_json(root / "animation/palette.json", {"meshes": [dict(mesh="body", bones=list(range(bones))), dict(mesh="weapon", appearances=["armed"])]})
+    (root / "source/body.tex").write_bytes(b"body")
+    shown = read_json(root / "presentation.json")
+    write_json(root / "presentation.json", dict(shown, appearances=[*shown["appearances"], *looks]))
+    return pack(root)
+
+
+def wear(package, appearance="mod_a", name="雨衣", texture=b"cloth"):
+    """What import_outfit writes into package's overlay."""
+    d = outfit_tool.documents(package)
+    clone, file, n = "outfit:%s/body" % appearance, "outfits/%s/cloth.tex" % appearance, len(d.source["draws"])
+    d.source["draws"].append(draw(clone, file)); d.graph["passes"][0]["draws"].append(n); d.graph["frame_inputs"]["visible_draws"].append(n)
+    d.palette["meshes"].append(dict(d.palette["meshes"][0], mesh=clone, appearances=[appearance]))
+    d.pack["appearances"].append(dict(id=appearance, name=name, kind="imported", source=dict(format="efmi", folder="Rain", imported_at="2026-12-01")))
+    (package.overlay / file).parent.mkdir(parents=True, exist_ok=True); (package.overlay / file).write_bytes(texture)
+    write_json(package.overlay / ("provenance/outfit-%s.json" % appearance), dict(warnings=[]))
+    outfit_tool.finish(d, package)
+
+
+class CharacterUpdateTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(); self.addCleanup(temp.cleanup)
+        # The importer makes any mod folder the outfit wear writes.
+        importer = SimpleNamespace(is_eff=lambda source: False, efmi_mod=SimpleNamespace(load_mod=lambda source: SimpleNamespace(root=source, name=None)),
+                                   import_outfit=self.imported)
+        modules = mock.patch.object(outfit_tool, "content_module", lambda name: importer if name == "import_outfit" else content_module(name))
+        modules.start(); self.addCleanup(modules.stop)
+        # As the app's folder may be named.
+        self.root = Path(temp.name) / "应用 数据"; self.root.mkdir()
+        self.library = Library(self.root / "character-libraries" / "main")
+        self.library.install(self.package("1.0.0"))
+        self.index = self.library.import_index("fixture", "outfit")
+
+    def package(self, version, **options):
+        return drawable(self.root / ("source-%d" % len(list(self.root.iterdir()))), version, **options)
+
+    def worn(self):
+        """The imported appearances of the installed package, each read whole."""
+        package = self.library.package("fixture")
+        for file in outfit_tool.file_names(outfit_tool.documents(package).source): (package.root / file).read_bytes()
+        return outfit_tool.imported(package)
+
+    def records(self): return [(e["appearance"], e["name"], e["removed_at"]) for e in read_json(self.index)["imports"]]
+
+    def dress(self, appearance="mod_a", folder="Rain"):
+        with outfit_tool.locked(self.library) as stages, \
+                outfit_tool.publishing(self.library, self.library.package("fixture"), stages) as (staged, _): wear(staged, appearance)
+        write_json(self.index, dict(imports=[dict(appearance=appearance, name="雨衣", folder=folder, created_at="2026-12-01", removed_at=None)]))
+
+    def update(self, version, **options):
+        _, left, _ = self.library.install(self.package(version, **options), replace=True)
+        return left
+
+    def test_an_update_and_a_package_of_the_same_version_with_other_content_keep_the_outfit(self):
+        self.dress()
+        for version in ("1.0.1", "1.0.1", "1.0.0"):
+            self.assertEqual((self.update(version), self.worn(), self.records()), ([], ["mod_a"], [("mod_a", "雨衣", None)]))
+        self.assertEqual([p for p in tree(self.library.root / "user/fixture") if "/" not in p], ["1.0.0", "imports"])
+
+    def looks(self): return [row["id"] for row in read_json(self.library.package("fixture").root / "presentation.json")["appearances"]]
+
+    def test_a_package_of_the_same_version_is_taken_in_whole_under_the_outfit(self):
+        self.dress()
+        self.assertEqual((self.update("1.0.0", looks=[dict(id="new")]), self.looks()), ([], ["default", "armed", "new", "mod_a"]))
+        self.assertEqual(self.update("1.0.0", bones=3), ["雨衣"])
+        self.assertEqual(len(read_json(self.library.package("fixture").root / "animation/palette.json")["meshes"][0]["bones"]), 3)
+
+    def test_an_outfit_a_version_cannot_take_waits_and_the_next_that_can_has_it_again(self):
+        self.dress()
+        self.assertEqual((self.update("1.0.1", bones=3), self.worn(), self.records()), (["雨衣"], [], [("mod_a", "雨衣", None)]))
+        self.assertEqual((self.update("1.0.2", bones=4), self.worn(), self.records()), ([], [], [("mod_a", "雨衣", None)]))
+        self.assertEqual((self.update("1.0.3"), self.worn(), self.records()), ([], ["mod_a"], [("mod_a", "雨衣", None)]))
+        self.assertEqual(tree(self.index.parent), ["imports.json"])
+
+    def test_a_package_in_place_of_a_damaged_one_keeps_the_outfit(self):
+        self.dress()
+        for version in ("1.0.0", "1.0.1"):
+            with self.subTest(version):
+                [entry] = self.library.snapshot()["characters"]
+                (self.library.root / entry["package"]).write_bytes(b"cut off")
+                self.library.install(self.package(version, looks=[dict(id="new")]), replace=True, repair=True)
+                self.assertEqual((self.looks(), self.worn(), self.records()), (["default", "armed", "new", "mod_a"], ["mod_a"], [("mod_a", "雨衣", None)]))
+
+    def test_what_earlier_releases_marked_not_carried_over_comes_back(self):
+        lost = dict(appearance="mod_a", name="雨衣", folder="Rain", created_at="2026-12-01", removed_at="2026-12-02", migration_failure="template_changed:body")
+        deleted = {key: value for key, value in lost.items() if key != "migration_failure"}
+        write_json(self.index, dict(imports=[lost, dict(deleted, appearance="mod_b")]))
+        motions = self.library.import_index("fixture", "motion")
+        take = dict(format="bvh", action="walk", clip="walk", title="walk", created_at="2026-12-01", removed_at="2026-12-02")
+        write_json(motions, dict(imports=[dict(take, source=dict(file="kept.bvh")), dict(take, source=dict(file="deleted.bvh"))]))
+        (motions.parent / "kept.bvh").write_bytes(b"")
+        self.assertEqual(Library.prune(self.library.root / "current.json", self.fail), "pruned")
+        self.assertEqual(self.records(), [("mod_a", "雨衣", None)])
+        self.assertEqual([(e["source"]["file"], e["removed_at"]) for e in read_json(motions)["imports"]], [("kept.bvh", None)])
+
+    def test_an_update_without_room_or_stopped_anywhere_leaves_the_version_before_whole(self):
+        self.dress()
+        kept = tree(self.library.root)
+        for version, where, step in ((v, *at) for v in ("1.0.0", "1.0.1") for at in ((outfit_tool, "carry"), (Library, "publish"))):
+            with self.subTest(version, step=step):
+                with mock.patch.object(where, step, side_effect=OSError(errno.ENOSPC, "No space left on device")), self.assertRaises(OSError):
+                    self.update(version, looks=[dict(id="new")])
+                self.assertEqual((self.looks(), self.worn(), tree(self.library.root)), (["default", "armed", "mod_a"], ["mod_a"], kept))
+        before = {name: (self.library.root / name).read_bytes() for name in tree(self.library.root / "user") if (self.library.root / name).is_file()}
+        # The process ends at each rename and catalog write in turn, for a newer package and for one of the same version.
+        for version in ("1.0.0", "1.0.1"):
+            source, ended = self.package(version, bones=2), 0
+            for n in range(1, 20):
+                result = subprocess.run([sys.executable, "-I", "-c", STOPPED, str(AGENTD), str(self.library.root), str(source), str(n)],
+                                        capture_output=True, text=True, encoding="utf-8")
+                self.assertIn(result.returncode, (0, 9), result.stderr)
+                self.assertEqual(Library.prune(self.library.root / "current.json", self.fail), "pruned")
+                self.assertEqual(self.worn(), ["mod_a"])
+                if result.returncode == 0: break
+                ended += 1
+            self.assertGreater(ended, 3)
+        self.assertEqual({name: data for name, data in before.items() if "imports/" in name and data != (self.library.root / name).read_bytes()}, {})
+
+    def run_tool(self, command, *args):
+        argv = ["outfit_tool.py", command, "--library", str(self.library.root), "--character", "fixture", *map(str, args)]
+        with mock.patch.object(sys, "argv", argv), \
+                contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as errors:
+            code = outfit_tool.main()
+        return json.loads((errors if code else out).getvalue().splitlines()[-1])
+
+    @staticmethod
+    def imported(package, source, name=None, progress=None):
+        appearance = "mod_" + source.name
+        wear(package, appearance, name, (source / "cloth.dds").read_bytes())
+        return dict(appearance=dict(id=appearance, name=name), source=dict(folder=source.name), warnings=[])
+
+    def mod(self, folder, texture=b"cloth"):
+        path = self.root / "下载" / folder; path.mkdir(parents=True); (path / "cloth.dds").write_bytes(texture)
+        return path
+
+    def test_an_outfit_is_made_again_from_the_folder_kept_with_it_and_deleting_it_deletes_the_folder(self):
+        for folder in ("雨衣", "Rain Coat"): self.assertTrue(self.run_tool("import", "--source", self.mod(folder))["ok"])
+        shutil.rmtree(self.root / "下载")
+        self.assertEqual((self.update("1.0.1", bones=3), self.worn()), ([], ["mod_outfit", "mod_rain_coat"]))
+        self.assertEqual([(a, n) for a, n, _ in self.records()], [("mod_outfit", "雨衣"), ("mod_rain_coat", "Rain Coat")])
+        self.assertTrue(self.run_tool("remove", "--appearance", "mod_outfit")["ok"])
+        self.assertEqual(tree(self.index.parent), ["imports.json", "rain_coat", "rain_coat/cloth.dds"])
+
+    def test_an_outfit_without_its_folder_is_made_when_the_user_chooses_it_and_no_other_takes_its_place(self):
+        self.dress("mod_outfit", folder="雨衣")
+        self.assertEqual(self.library.check(self.package("1.0.1"))["outfits_left"], [])
+        before = tree(self.library.root)
+        self.assertEqual(self.library.check(self.package("1.0.1", bones=3))["outfits_left"], [dict(id="mod_outfit", name="雨衣")])
+        self.assertEqual(tree(self.library.root), before)
+        self.assertEqual((self.update("1.0.1", bones=3), self.worn()), (["雨衣"], []))
+        self.assertTrue(self.run_tool("import", "--source", self.mod("新衣", b"new"))["ok"])
+        self.assertEqual(self.worn(), ["mod_outfit-2"])
+        self.assertEqual(self.run_tool("import", "--appearance", "mod_outfit", "--source", self.root / "下载/新衣")["reason"], "duplicate_appearance")
+        self.assertTrue(self.run_tool("import", "--appearance", "mod_outfit", "--source", self.mod("雨衣"))["ok"])
+        self.assertEqual((self.worn(), self.records()[0]), (["mod_outfit-2", "mod_outfit"], ("mod_outfit", "雨衣", None)))
+        self.assertEqual(tree(self.index.parent), ["imports.json", "outfit", "outfit-2", "outfit-2/cloth.dds", "outfit/cloth.dds"])
+
+    def test_the_folder_chosen_before_an_update_carries_the_outfit_over(self):
+        self.dress("mod_outfit", folder="雨衣")
+        self.assertEqual(self.run_tool("import", "--appearance", "mod_outfit", "--source", self.mod("雨衣"))["made"], False)
+        self.assertEqual(self.library.check(self.package("1.0.1", bones=3))["outfits_left"], [])
+        self.assertEqual((self.update("1.0.1", bones=3), self.worn()), ([], ["mod_outfit"]))
+
+    def test_a_folder_that_does_not_fit_on_the_disk_is_refused_with_what_is_missing(self):
+        with mock.patch("character_library.shutil.disk_usage", return_value=SimpleNamespace(free=0)):
+            result = self.run_tool("import", "--source", self.mod("雨衣"))
+        self.assertEqual((result["reason"], result["detail"], self.worn()), ("disk_full", "disk_full: needs 1 MB, 0 MB free", []))
+
+    def test_an_appearance_a_package_names_like_a_path_is_no_outfit_and_nothing_there_is_deleted(self):
+        mine = self.root / "mine"; mine.mkdir(); (mine / "a.txt").write_text("a", encoding="utf-8")
+        for id in ("mod_" + mine.as_posix().removeprefix(mine.drive), "mod_../../../mine", "mod_"):
+            with self.subTest(id):
+                self.update("1.0.1", looks=[dict(id=id, name="x", kind="imported")])
+                self.assertEqual(self.worn(), [])
+                with self.assertRaisesRegex(outfit_tool.Failure, "no imported appearance"):
+                    outfit_tool.run_remove(SimpleNamespace(library=self.library.root, character="fixture", appearance=id))
+                self.assertTrue((mine / "a.txt").exists())
+
+    def test_an_outfit_her_package_lacks_can_be_deleted(self):
+        self.dress(); self.update("1.0.1", bones=3)
+        done = tool_command("outfit_tool.py", "remove", "--library", self.library.root, "--character", "fixture", "--appearance", "mod_a")
+        self.assertTrue(json.loads(done.stdout)["ok"], done.stderr)
+        self.assertEqual((self.records(), tree(self.index.parent)), ([], ["imports.json"]))
+
+
+# Install argv[3] into the library argv[2], ending the process before the argv[4]th rename.
+STOPPED = """
+import os, sys
+sys.path[:0] = [sys.argv[1]]
+from character_library import Library
+left = int(sys.argv[4])
+def ending(original):
+    def run(*args, **kwargs):
+        global left
+        left -= 1
+        if left == 0: os._exit(9)
+        return original(*args, **kwargs)
+    return run
+os.rename, os.replace = ending(os.rename), ending(os.replace)
+Library(sys.argv[2]).install(sys.argv[3], replace=True)
+"""
+
+
+if __name__ == "__main__": unittest.main()

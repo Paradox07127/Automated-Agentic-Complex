@@ -24,8 +24,8 @@ export function characterGender(gameData: Json): CharacterGender | undefined {
 }
 
 /** character_library.py `import_counts` from the parsed `user/<id>/imports/{outfit,motion}/imports.json` and
- *  `mmd-library/index.json` (undefined for a missing file): the live records, a shared dance counted when `baked(id)`.
- *  Null for a document of another shape. */
+ *  `mmd-library/index.json` (undefined for a missing file): the live records, an outfit imported again counted once and a shared
+ *  dance when `baked(id)`. Null for a document of another shape. */
 export function importCounts(outfits: unknown, motions: unknown, mmd: unknown, baked: (id: string) => boolean): { outfits: number; motions: number } | null {
   const live = (doc: unknown, key: string): Json[] | null => {
     if (doc === undefined) return [];
@@ -35,7 +35,7 @@ export function importCounts(outfits: unknown, motions: unknown, mmd: unknown, b
   };
   const [o, m, d] = [live(outfits, 'imports'), live(motions, 'imports'), live(mmd, 'entries')];
   if (o === null || m === null || d === null) return null;
-  return { outfits: o.length, motions: m.length + d.filter((e) => typeof e.id === 'string' && baked(e.id)).length };
+  return { outfits: new Set(o.map((e) => e.appearance)).size, motions: m.length + d.filter((e) => typeof e.id === 'string' && baked(e.id)).length };
 }
 
 /** An action, appearance or character id of 1–64 UTF-8 bytes, else null. */

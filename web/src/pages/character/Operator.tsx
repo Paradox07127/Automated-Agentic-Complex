@@ -353,6 +353,7 @@ export function Operator(p: OperatorProps) {
           tab={lt}
           character={p.current}
           appearances={appearances}
+          missing={ch?.missingOutfits ?? []}
           lookId={lookId}
           onWear={(l) => void wear(l)}
           layers={layers}
@@ -364,9 +365,9 @@ export function Operator(p: OperatorProps) {
           ro={p.offline ? t('commit.offline') : switching ? t('operator.switching') : null}
           outfit={{
             ...outfit,
-            run: () => {
+            run: (waiting) => {
               importedFrom.current = place.current;
-              outfit.run();
+              outfit.run(waiting);
             },
           }}
           importing={importState}

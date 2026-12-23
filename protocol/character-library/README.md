@@ -8,10 +8,12 @@
 
 - 库布局：`current.json`；`packages/<id>/<version>.acchar`；同一版本换了字节再导入时是 `<version>-2.acchar`（再有 `-3`…）；`packages/<id>/<包文件名去扩展名>.unpacked/<条目名>` 是 `gsv_server` 按路径打开的参考音（`voice/` 下全部），安装时写好，复制来的库缺它时第一次用到再补；`user/<id>/<version>/<条目名>` 是覆盖层，读条目时先看它；`user/<id>/imports/<kind>/` 是用户导入的记录和保留的源文件。
 - 目录 `current.json`：`schema = endfield-character-library/v2`，`characters[] = {id, version, package}`（`package` 是库内相对路径），`default_character`，`revision`（整数，每次发布加 1，覆盖层的改动也经发布，所以也加 1；新库首次发布为 1，没有目录时读作 0；不是整数时读作 0）。读取端跳过不是对象、`id` 不合规、`package` 不是该 id 和版本的包文件名或与前面重复的条目；`default_character` 不在留下的条目里时不用它。`schema` 不对或 `characters` 不是数组时整个目录读不了。
+- 换包时，新包的覆盖层在 `user/<id>/.import-*.tmp` 里做好，再写 `current.json`；中途停下，旧包和旧覆盖层不变。同一版本换包要占用同一个覆盖层目录：旧的先移到 `.import-*.tmp/overlay`，旁边的 `package` 写它属于哪个包文件，启动时 `current.json` 仍写着那个包就移回去。
+- `imports/outfit/imports.json`、`imports/motion/imports.json` 里 `removed_at` 为 `null` 的记录是用户还要的外观和动作。包里没有的就是等着的：每次换包都再试，用户删除时才去掉记录。`imports/outfit/<外观 ID 去掉 mod_>/` 是导入时复制的模组文件夹，换包时搬不过去的外观用它重做，随外观一起删；重做出来的 ID 由这个目录名决定，所以目录名不能改。没有这个目录的外观搬不过去时，已经做好的文件留在同名的 `.made/` 里，外观回到包里后删掉。
 - 目录没写的包文件、unpacked 目录、覆盖层和 `.import-*.tmp`，启动时和每次发布后删掉；Windows 上被别的进程打开着删不掉的，下次再删。
 - `character.json` 没有文件清单。组件引用（`render.native_bundle`、`persona.card`/`lore`、`ui.head`/`portrait`、`game_data`、声线的 `references`）只有 `{file}`，是包内条目名。
 - native bundle（包内的 `bundle.json`）没有 `files[]`；条目引用（`presentation`、`actor_archive`、`source`、`library`、`graph`、`lighting`、`library_ssaa1`、`vulkan_frame`、`scene.objects`）只有 `{file}`，相对 bundle 所在目录。
-- 包的身份是 id + 版本 + 包文件名；缓存另加覆盖层的修改时间（agentd 的 `Package.key`）。`check` 判断 `same` 比的是包文件字节。
+- 包的身份是 id + 版本 + 包文件名；缓存另加覆盖层的修改时间（agentd 的 `Package.key`）。`check` 判断 `same` 比的是包文件字节；`outfits_left` 是新包搬不过去、又没有模组文件夹的外观，逐件在用完即删的目录里真做一遍得出，用户可先用 `outfit_tool.py import --appearance <外观 ID>` 补上文件夹再更新。
 - 线上的 `package_key`（mod 设置、动作图返回体、动作衔接提案）是字符串 `<id>@<version>#<覆盖层修订>`，覆盖层修订是覆盖目录的 mtime 纳秒，没有覆盖层为 0（`Package.key_text`）；发布覆盖层时 `built_from` 与它不同就拒绝（`upgrade_base_changed`）。
 
 ## 声线组件

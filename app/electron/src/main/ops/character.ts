@@ -24,6 +24,7 @@ import {
   motionImportTitle, scannedMmd,
 } from '../../common/imports.ts';
 import { PushSource } from '../../common/push.ts';
+import { storedModSettings, withModSettings } from '../../common/looks.ts';
 import { sleep } from '../../common/sleep.ts';
 import type { CharacterHold } from '../../common/switch.ts';
 import { HOST, SCHEME } from '../../common/ui.ts';
@@ -225,21 +226,32 @@ async function onOutfit<T>(...args: Parameters<typeof editing<T>>): Promise<T> {
   }
 }
 
+/** `reload`: after an import that changed her package. */
+async function outfitFrom(ctx: OpsContext, library: string, character: string, source: string, more: string[], reload: () => Promise<void>): Promise<Json> {
+  const name = basename(source);
+  let made = false;
+  const line = await imports(ctx).tracker.run('outfit', name, async (progress) => {
+    try {
+      const result = await run(ctx, 'outfit_tool', ['import', ...forHer(library, character), '--source', source, ...more], progress, quitting.signal);
+      made = result.made === true;
+      return result;
+    } catch (e) {
+      // outfit_tool does not say which folder failed.
+      const { reason, detail } = motionFailure(e);
+      throw fail(reason, `${name}: ${detail}`);
+    }
+  }, () => (made ? reload() : Promise.resolve()));
+  const appearance = line.appearance as { id: string; name: string };
+  return { ok: true, appearance: { id: appearance.id, name: appearance.name }, warnings: line.warnings ?? [] };
+}
+
 /** outfit_tool's import of the mod folder `choose` answers (null: cancelled) into the current character (`expected`: editing). */
-function importOutfit(ctx: OpsContext, choose: () => Promise<string | null>, expected: string | null = null): Promise<Json> {
+function importOutfit(ctx: OpsContext, choose: () => Promise<string | null>, expected: string | null = null, more: string[] = []): Promise<Json> {
   return onOutfit(ctx, expected, async (library, character, link) => {
     needComponents(ctx);
     const source = await choose();
     if (source === null) return { ok: false, reason: 'cancelled' };
-    const name = basename(source);
-    const line = await imports(ctx).tracker.run('outfit', name, (progress) => run(ctx, 'outfit_tool',
-      ['import', ...forHer(library, character), '--source', source], progress, quitting.signal).catch((e: unknown) => {
-      // outfit_tool does not say which folder failed.
-      const { reason, detail } = motionFailure(e);
-      throw fail(reason, `${name}: ${detail}`);
-    }), () => reloadAvatar(ctx, link));
-    const appearance = line.appearance as { id: string; name: string };
-    return { ok: true, appearance: { id: appearance.id, name: appearance.name }, warnings: line.warnings ?? [] };
+    return outfitFrom(ctx, library, character, source, more, () => reloadAvatar(ctx, link));
   });
 }
 
@@ -282,7 +294,7 @@ function readDoc(...parts: string[]): unknown {
 
 /** The appearances and layers the renderer reported of `id`; nothing while it shows another character. `outfits`: her outfit
  *  imports.json. */
-function looksOf(ctx: OpsContext, id: string, pkg: CharacterPackage, outfits: unknown): Json {
+function looksOf(ctx: OpsContext, root: string, id: string, pkg: CharacterPackage, outfits: unknown): Json {
   const avatar = ctx.avatar;
   if (!avatar || avatar.currentCharacter !== id) return {};
   const worn = avatar.currentAppearance;
@@ -290,23 +302,26 @@ function looksOf(ctx: OpsContext, id: string, pkg: CharacterPackage, outfits: un
     .map((l) => ({ id: l.id, name: l.name, visible: !avatar.hiddenLayers.includes(l.id) }));
   const thumbs = ctx.lookThumbs?.urls({ character: id, package: pkg.path, overlay: pkg.overlayDir, looks: avatar.appearances.map((a) => ({ id: a.id, kind: a.kind })),
     hiddenLayers: avatar.hiddenLayers, modSettings: ctx.looks?.modSettings(id) ?? {} }) ?? {};
-  const imported = importTimes(outfits);
+  const records = outfitRecords(outfits), imported = importTimes(records);
+  const missing = avatar.appearances.length === 0 ? [] : records.filter((r) => !avatar.appearances.some((a) => a.id === r.appearance));
   const appearances = avatar.appearances.map((a) => ({ id: a.id, name: a.name, desc: a.desc ?? '', ...(a.kind && { kind: a.kind }),
     ...(a.kind === 'imported' && { warnings: importWarnings(pkg, a.id) }), ...(thumbs[a.id] && { thumb: thumbs[a.id] }),
     ...(a.kind === 'imported' && imported.has(a.id) && { importedAt: imported.get(a.id) }) }));
-  return { appearances, ...(layers.length > 0 && { layers }) };
+  // outfit_tool source_dir.
+  const folder = (appearance: string) => existsSync(join(root, 'user', id, 'imports', 'outfit', appearance.replace(/^mod_/, '')));
+  return { appearances, ...(layers.length > 0 && { layers }),
+    ...(missing.length > 0 && { missingOutfits: missing.map((r) => ({ id: r.appearance, name: r.name, folder: folder(r.appearance) })) }) };
 }
 
-/** When each live import of outfit_tool's imports.json was made, by appearance. */
-function importTimes(outfits: unknown): Map<string, number> {
-  const times = new Map<string, number>();
-  for (const r of isObject(outfits) && Array.isArray(outfits.imports) ? outfits.imports : []) {
-    if (!isObject(r) || r.removed_at != null) continue;
-    const at = Date.parse(String(r.created_at));
-    if (!Number.isNaN(at)) times.set(r.appearance as string, at);
-  }
-  return times;
-}
+interface OutfitRecord { appearance: string; name: string; created_at: string }
+
+/** The live imports of outfit_tool's imports.json. */
+const outfitRecords = (outfits: unknown): OutfitRecord[] =>
+  (isObject(outfits) && Array.isArray(outfits.imports) ? outfits.imports : [])
+    .filter((r): r is Json => isObject(r) && r.removed_at == null && motionID(r.appearance) !== null) as unknown as OutfitRecord[];
+
+const importTimes = (records: OutfitRecord[]) =>
+  new Map(records.map((r) => [r.appearance, Date.parse(r.created_at)] as const).filter(([, at]) => !Number.isNaN(at)));
 
 /** `warnings` of import_outfit's report on appearance `id`; none when it cannot be read. */
 function importWarnings(pkg: CharacterPackage, id: string): string[] {
@@ -431,14 +446,14 @@ const mocapFlags = (o: Json) => ({ include_hands: o.includeHands, include_face: 
 /** One package found by `character_tool check`; web/src/bridge/character.ts says what its fields mean. */
 type PackageCandidate = { index: number; source: string; file: string } & ({ id: string; name: string; incomingVersion: string;
   installedVersion: string | null; relation: 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content' | 'damaged';
-  installedImports: { outfits: number; motions: number }; chainsLost: boolean; ownModel: boolean } | { error: string });
+  installedImports: { outfits: number; motions: number }; outfitsLeft: { id: string; name: string }[]; ownModel: boolean } | { error: string });
 
 function checkedPackages(rows: Json[]): PackageCandidate[] {
   return rows.map((row, index) => {
     const at = { index, source: row.source as string, file: basename(row.source as string) };
     return ('error' in row ? { ...at, error: row.error }
       : { ...at, id: row.id, name: row.name, incomingVersion: row.incoming_version, installedVersion: row.installed_version, relation: row.relation,
-        installedImports: row.installed_imports, chainsLost: row.chains_lost, ownModel: row.own_model }) as PackageCandidate;
+        installedImports: row.installed_imports, outfitsLeft: row.outfits_left, ownModel: row.own_model }) as PackageCandidate;
   });
 }
 
@@ -870,9 +885,14 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     const now = checkedPackages(await run(ctx, 'character_tool', ['check', ...replacing.map((c) => c.source), '--library', library],
       undefined, quitting.signal) as unknown as Json[]);
     const shown = (c: PackageCandidate | undefined) => (c === undefined || 'error' in c ? null
-      : JSON.stringify([c.id, c.name, c.incomingVersion, c.relation, c.installedVersion, c.ownModel, c.chainsLost, c.installedImports.outfits,
+      : JSON.stringify([c.id, c.name, c.incomingVersion, c.relation, c.installedVersion, c.ownModel, c.installedImports.outfits,
         c.installedImports.motions]));
-    return replacing.every((c) => shown(now.find((n) => n.source === c.source)) === shown(c));
+    const left = (c: PackageCandidate) => ('error' in c ? [] : c.outfitsLeft.map((o) => o.id));
+    return replacing.every((c) => {
+      const n = now.find((x) => x.source === c.source);
+      // The user may have chosen the folder of one the check named.
+      return n !== undefined && shown(n) === shown(c) && left(n).every((id) => left(c).includes(id));
+    });
   }
 
   /** `asked`: whether to replace an installed package, by the chosen candidates' index. */
@@ -1054,7 +1074,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         const loadFailure = ctx.library?.unloadable?.(entry.id, entry.package);
         return { ...characterEntry(json, entry.id, active), version: json.version ?? '', stage, ...Object.fromEntries(art), bytes: pkg.bytes(),
           ...(at !== undefined && { installedAt: at }), ...(imported && { imports: imported }), ...(gender && { gender }),
-          ...(isObject(json.origin) && { origin: json.origin }), ...(loadFailure && { loadFailure }), ...(active && looksOf(ctx, entry.id, pkg, outfits)) };
+          ...(isObject(json.origin) && { origin: json.origin }), ...(loadFailure && { loadFailure }), ...(active && looksOf(ctx, doc.root, entry.id, pkg, outfits)) };
       });
     },
     'character.switchTo': async ([id]) => {
@@ -1155,6 +1175,26 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     },
     'character.importOutfit': () => importOutfit(ctx, () => picker.folder({ title: i18n.t('appMain:character.importOutfit'),
       message: i18n.t('appMain:character.importOutfitMessage') })),
+    'character.outfitFolder': async ([of, id]) => {
+      const character = motionID(of), appearance = motionID(id), catalog = ctx.library?.catalog;
+      if (character === null || appearance === null || !catalog) throw new BridgeFailure('bad_args', 'character.outfitFolder');
+      const choose = () => picker.folder({ title: i18n.t('appMain:character.outfitFolder'), message: i18n.t('appMain:character.importOutfitMessage') });
+      const more = ['--appearance', appearance];
+      if (ctx.avatar?.currentCharacter === character) return importOutfit(ctx, choose, character, more);
+      const hold = ctx.switcher?.hold();
+      if (!hold) throw new BridgeFailure('busy', BUSY());
+      try {
+        needComponents(ctx);
+        const source = await choose();
+        return source === null ? { ok: false, reason: 'cancelled' }
+          : await outfitFrom(ctx, dirname(catalog), character, source, more, () => Promise.resolve());
+      } catch (e) {
+        const { reason, detail } = motionFailure(e);
+        throw new BridgeFailure(reason, detail);
+      } finally {
+        hold.release();
+      }
+    },
     'character.removeOutfit': ([of, id]) => {
       const expected = motionID(of), appearance = motionID(id);
       if (expected === null || appearance === null) throw new BridgeFailure('bad_args', 'character.removeOutfit');
@@ -1165,6 +1205,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (supportDir !== null && original !== undefined && lastAppearance(supportDir, character) === appearance) {
           saveLastAppearance(supportDir, character, original);
         }
+        configStore.update(ctx.config.path, (config) => {
+          const { [appearance]: gone, ...kept } = storedModSettings(config, character);
+          return gone === undefined ? null : withModSettings(config, character, kept);
+        });
         await reloadAvatar(ctx, link);
         return { ok: true, appearance: { id: appearance } };
       });

@@ -38,6 +38,8 @@ export interface CharacterEntry {
   head?: string;
   /** `agentic-complex-ui://app/characters/<id>/portrait.png` (the package's own file); absent when the package has no portrait. */
   portrait?: string;
+  /** The current character only: the user's outfits her package lacks; `folder`: their mod folder is kept, and this version cannot take it. */
+  missingOutfits?: { id: string; name: string; folder: boolean }[];
   /** The current character only, and only when her appearance has outfit layers. */
   layers?: CharacterLayer[];
   /** Bytes of every file in her package: what uninstalling her frees. */
@@ -84,12 +86,12 @@ export interface PackageAbout {
 }
 
 /** One package a check found; `error` (character_tool's reason) when it could not be read. `file` is the picked path's name.
- *  `installedImports` counts the user's live outfit and motion imports in the installed package of its id; `chainsLost`: the
- *  user changed that package's motion chains, and this version starts from its own; `ownModel`: it is a model of the user's own,
- *  whose kept source goes with it. */
+ *  `installedImports` counts the user's live outfit and motion imports in the installed package of its id; `ownModel`: it is
+ *  a model of the user's own, whose kept source goes with it;
+ *  `outfitsLeft`: her outfits this version can take only from their mod folder, which is not kept. */
 export type PackageCandidate = { index: number; source: string; file: string } & (
   | { id: string; name: string; incomingVersion: string; installedVersion: string | null; relation: PackageRelation;
-    installedImports: { outfits: number; motions: number }; chainsLost: boolean; ownModel: boolean;
+    installedImports: { outfits: number; motions: number }; outfitsLeft: { id: string; name: string }[]; ownModel: boolean;
     /** `character.import` only. */
     about?: PackageAbout }
   | { error: string }
@@ -207,6 +209,8 @@ export type CharacterOps = ImportStateOps & {
   /** Her library motion `id` (agentd's `/motions/library`) joins `character`'s motion table; `title` names it while it runs. Resolves once the avatar is back with it; `already_imported` when it is there. */
   addHerMotion(character: string, id: string, title: string): Promise<MotionImportResult>;
   importOutfit(): Promise<OutfitImportResult>;
+  /** The user picks the mod folder `appearanceId` was imported from: kept for her next versions, and she gets the outfit if her package lacks it. */
+  outfitFolder(character: string, appearanceId: string): Promise<OutfitImportResult>;
   removeOutfit(character: string, appearanceId: string): Promise<OutfitRemoveResult>;
   /** `character` is the one the page shows; another current character answers `{ok: false, reason: 'character_changed'}`, as renameMotion and removeMotion do. */
   listImportedMotions(character: string): Promise<ImportedMotionsResult>;
