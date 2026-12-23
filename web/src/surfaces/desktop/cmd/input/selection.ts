@@ -82,10 +82,10 @@ export type SelectionAction = (typeof ACTIONS)[number];
 export const REMIND_AT = ['minutes10', 'hour1', 'tomorrow9'] as const;
 export type RemindAt = (typeof REMIND_AT)[number];
 
-/** The `/say` request of `action` on `text` in the display language; 提醒 takes `when`. */
-export function selectionSay(action: SelectionAction, text: string, when?: RemindAt): SayRequest {
+/** The `/say` request of `action` on `text`, read in `app`, in the display language; 提醒 takes `when`. The others quote the text. */
+export function selectionSay(action: SelectionAction, text: string, app: string | null, when?: RemindAt): SayRequest {
   const t = i18next.t;
   if (action === 'remember') return { text: t('surfaces:quickInput.say.remember', { text }) };
   if (action === 'remind') return { text: t('surfaces:quickInput.say.remind', { when: t(`surfaces:quickInput.remindSpoken.${when!}`), text }) };
-  return { text: `${t(`surfaces:quickInput.instruction.${action}`)}\n\n${text}` };
+  return { text: t(`surfaces:quickInput.instruction.${action}`), quote: { text: [...text].slice(0, MAX_MESSAGE).join(''), app } };
 }

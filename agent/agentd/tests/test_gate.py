@@ -38,7 +38,7 @@ class GateTest(unittest.TestCase):
     def test_focus_blocks_all_but_p0_and_p1(self):
         g = self.gate()
         g.focus = True
-        for kind in ("comment", "alert", "break", "back", "stuck", "dispatch_review"):
+        for kind in ("comment", "alert", "break", "back", "stuck", "dispatch_done"):
             self.assertEqual(g.admit(kind, "P2", NOON), (False, "focus"), kind)
         self.assertEqual(g.check("comment", NOON), "focus")
         self.assertEqual(g.check("comment", NOON, level="P1"), None)

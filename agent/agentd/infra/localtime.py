@@ -27,6 +27,11 @@ def midnight(t=None):
     return day.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
 
 
+def day_span(date):
+    """(start, end) of a local day, which is 23 or 25 hours long when the clock changes."""
+    return tuple(datetime.datetime.combine(date + datetime.timedelta(days=n), datetime.time()).timestamp() for n in (0, 1))
+
+
 def zone_offset(now):
     """The UTC offset at now; follows a change of the system's time zone within ZONE_CHECK."""
     global _zoned

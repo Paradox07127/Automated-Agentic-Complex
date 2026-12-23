@@ -4,7 +4,7 @@ import { getBridge } from '../bridge';
 import { get } from '../bridge/agentd';
 import type { AgentSnapshotResponse } from '../bridge/agentd-routes.generated';
 import { appNow } from '../bridge/clock';
-import { dayKey, fromApproval, fromDelivery, fromInteraction, reviewsOf, secToMs, taskList, type Delivery, type PendingItem, type Task } from '../domain';
+import { dayKey, fromApproval, fromDelivery, fromInteraction, secToMs, taskList, type Delivery, type PendingItem, type Task } from '../domain';
 import { DIAG_STATE_KEY } from './diag';
 import { useKeptError } from './keptError';
 
@@ -37,7 +37,6 @@ export function overviewOf(read: SnapshotRead | undefined): OverviewSnapshot {
     pending: [
       ...(s?.interactions?.requests ?? []).map((q) => fromInteraction(q, now)),
       ...(s?.approvals?.approvals ?? []).map((a) => fromApproval(a, now)),
-      ...reviewsOf(tasks),
     ],
     tasks,
     deliveries: (s?.deliveries?.deliveries ?? []).map(fromDelivery),

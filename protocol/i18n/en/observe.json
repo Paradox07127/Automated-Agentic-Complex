@@ -35,8 +35,7 @@
     "brief_disabled": "Reports are off, or Screen Awareness is off or paused. Check the switches in Features.",
     "brief_period_incomplete": "The current period hasn’t ended yet",
     "brief_period_expired": "The observation records for this period were cleared",
-    "brief_not_found": "This report no longer exists",
-    "observation_briefs_unavailable": "The background report module isn’t running"
+    "worklog_unavailable": "The background report module isn’t running"
   },
   "briefs": {
     "period": {
@@ -44,79 +43,48 @@
       "weekly": "Weekly Report"
     },
     "state": {
-      "completed": "Ready",
-      "queued": "Queued",
       "running": "Writing",
-      "scheduled": "Scheduled",
       "empty": "Nothing to report for this period",
-      "interrupted": "Interrupted",
       "dismissed": "Hidden",
-      "disabled": "Already written, but its source is hidden now",
-      "invalidated": "Withdrawn: the records it cites or your permissions changed"
+      "disabled": "Already written, but its source is hidden now"
     },
-    "source": {
-      "timeline_summary": "Task Segment",
-      "episode": "Activity Segment",
-      "work_event": "Work Record"
-    },
-    "sourceOther": "Source",
-    "quote": "“{{quote}}”",
     "date": "{{month}}/{{day}}",
     "week": "Week of {{month}}/{{day}}",
     "report": "Report",
-    "caption_one": "{{period}} │ {{date}} │ Sampled <num>{{count}}</num> record (not a full usage log)",
-    "caption_other": "{{period}} │ {{date}} │ Sampled <num>{{count}}</num> records (not a full usage log)",
-    "details": "Observed Details",
-    "problems": "Recurring Problems",
-    "fix": "Improvement: {{text}}",
-    "steps": "Suggested Next Steps",
-    "why": "Based on: {{text}}",
-    "unknowns": "Uncertain Points",
-    "disclaimer": "Suggestions are for reference only; nothing runs automatically or is written to memory.",
+    "disclaimer": "Suggestions are for reference only; nothing runs automatically.",
     "hidden": "Report hidden",
     "actionFailed": "Didn’t finish: {{reason}}",
     "dismiss": "Don’t Show Again",
     "written": "Yesterday’s daily report is written",
-    "nothingToWrite": "No daily report for yesterday: nothing worth writing was kept yesterday. Keep AI Chat on and memory recording unpaused, or turn on Screen Awareness; what is kept today becomes a daily report tomorrow at {{hour}}",
+    "nothingToWrite": "No daily report for yesterday: nothing worth writing was kept yesterday. Turn on reading text in Screen Awareness, or chat more with her",
     "started": "Started writing yesterday’s daily report; it appears here when done",
     "generateFailed": "Couldn’t write the report: {{reason}}",
     "generate": "Write Now",
-    "empty": "No reports yet. One is generated daily from {{hour}} from the previous day’s chats and tasks, plus your computer activity when Screen Awareness is on, or click “Write Now”.",
-    "emptyOn": "No reports yet. One is generated daily from {{hour}} based on the previous day’s records, or click “Write Now”.",
-    "otherState": "Unknown status"
+    "empty": "No reports yet. Each day from {{hour}} the day before is written up from your chats and agent sessions, plus what you did on the computer when Screen Awareness is on, or click “Write Now”.",
+    "emptyOn": "No reports yet. Each day from {{hour}} the day before is written up, or click “Write Now”.",
+    "otherState": "Unknown status",
+    "open": "Still Open",
+    "suggestions": "Suggested Next Steps"
   },
   "health": {
-    "state": {
-      "completed": "Ready",
-      "empty": "No usable material",
-      "queued": "Queued",
-      "running": "Writing",
-      "failed": "Failed to write",
-      "interrupted": "Interrupted",
-      "invalidated": "Withdrawn: the records it cites or your permissions changed"
-    },
     "error": {
       "invalid_brief_shape": "The output didn’t have the required structure",
-      "invalid_brief_evidence": "Quotes didn’t match the sources word for word",
-      "unsupported_brief_recurrence": "Not enough evidence that it recurs",
       "usage_cap": "Usage limit reached",
       "timeout": "Writing timed out",
-      "brief_sources_changed": "Sources or permissions changed while writing",
       "invalid_semantic_json": "The model’s reply couldn’t be understood",
       "semantic_repair_budget": "Structure repairs reached this run’s limit",
       "semantic_output_limit": "The output was too long"
     },
     "errorOther": "Unknown cause",
-    "empty": "No usable records for this day, so no report was written",
     "label": "Report status",
-    "failedField": "Failed output field: {{path}}",
     "attempts_one": "Tried {{count}} time",
     "attempts_other": "Tried {{count}} times",
     "retryAt": "Retries automatically after {{time}}",
     "retryStopped": "Automatic retries stopped",
     "retryRequested": "Asked to write it again; the usage limit still applies",
     "retryFailed": "Couldn’t retry: {{reason}}",
-    "retry": "Retry This One"
+    "retry": "Retry This One",
+    "failed": "Failed to write"
   },
   "episode": {
     "plate": "Selected Segment",
@@ -149,7 +117,6 @@
     "result": "Result: {{text}}",
     "taskDone": "task completed",
     "taskNotDone": "task not completed",
-    "taskReview": "task produced a result, awaiting review",
     "user": "User: {{text}}",
     "reply": "Reply: {{text}}",
     "nothing": "Nothing to show for this item",

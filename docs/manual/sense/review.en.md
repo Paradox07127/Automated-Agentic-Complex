@@ -79,8 +79,8 @@ For how long other records are kept, see [Local Data](../privacy/local-data.md).
 | --- | --- | --- |
 | [Clear Recent Observations](app:features/delrecent), choosing 15 minutes, 1 hour or today | Segments and observations of that period, memories taken from them, and the daily and weekly reports that used them. Other daily and weekly reports stay | Kept |
 | [Clear Activity Records](app:features/delact) | All segments and observations, memories taken from them, and every daily and weekly report | Kept |
-| Turning off [Agent Sessions](app:features/plugins.coding_sessions) | Session content, all segments and observations, and every daily and weekly report | Those organized from sessions are deleted |
-| Turning off a reading option of Screen Awareness, such as [Read Window Text](app:features/wintext) | All segments and observations, and every daily and weekly report | Those that used that content are deleted |
+| Turning off [Agent Sessions](app:features/plugins.coding_sessions) | Session content, all segments and observations, and the daily and weekly reports that used them | Those organized from sessions are deleted |
+| Turning off a reading option of Screen Awareness, such as [Read Window Text](app:features/wintext) | All segments and observations, and the daily and weekly reports that used that content | Those that used that content are deleted |
 | [Delete All Local Data](app:settings/privacy/delall) | Everything, conversations and memories included | Deleted |
 
 Clearing activity records also takes back the replies that read observations. The words in the chat bubbles stay. But their step text on the Tasks and diagnostics pages, and the titles, instructions and results of the background tasks they sent, are emptied. Unfinished tasks stop, and what they delivered is marked “withdrawn”. Clearing recent observations takes back only replies of that period that are still running and read observations.

@@ -12,6 +12,7 @@ import { dropDraft } from '../../src/pages/chat/Composer';
 import { ChatPage } from '../../src/pages/chat/Page';
 import { forgetFailures } from '../../src/pages/chat/useSendState';
 import { ToastHost } from '../../src/shell/toast';
+import { setDevMode } from '../../src/shell/devMode';
 import { pluginsOn, pluginsReset } from './plugins';
 
 /** Importing this file sets up and cleans up the chat page around each test. */
@@ -30,7 +31,7 @@ afterEach(() => {
   forgetFailures(C1);
   delete window.agenticComplex;
   window.location.hash = '';
-  localStorage.removeItem('ef.devMode');
+  setDevMode(true);
 });
 
 /** The fake bridge over `routes` at the fixtures' time; `of` gives the bodies sent to a path, `emit` plays a feed event. */

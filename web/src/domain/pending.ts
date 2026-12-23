@@ -12,7 +12,7 @@ export interface PendingSortable {
   since: number;
 }
 
-const KIND_RANK: Record<PendingKind, number> = { approval: 0, question: 1, review: 2 };
+const KIND_RANK: Record<PendingKind, number> = { approval: 0, question: 1 };
 
 function pendingKind(x: Pick<PendingSortable, 'kind' | 'interaction_kind'>): PendingKind | undefined {
   return x.kind === 'question' && x.interaction_kind === 'approval' ? 'approval' : x.kind;
@@ -29,7 +29,7 @@ function urgentApproval(x: PendingSortable): boolean {
 
 function rank(x: PendingSortable): number {
   const kind = pendingKind(x);
-  return kind == null ? KIND_RANK.review + 1 : KIND_RANK[kind];
+  return kind == null ? KIND_RANK.question + 1 : KIND_RANK[kind];
 }
 
 export function sortPending<T extends PendingSortable>(items: readonly T[]): T[] {

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { GameSeg, GameTabs, GameWheel, LoadBar, MailNote, OptionStack, Stepper, type GameWheelItem, type GameWheelProps, type WheelPress } from '../../src/ui/game';
+import { Select } from '../../src/ui';
 import { PkgRow } from '../../src/pages/character/PkgRow';
 
 afterEach(() => {
@@ -48,7 +49,7 @@ it('Stepper steps, by 10 with Shift, from a typed number too, and keeps the valu
 });
 
 it('a list of values closes when its setting is locked while it is open', () => {
-  const list = (disabled: boolean) => <Stepper label="音色" options={['1', '2', '3', '4', '5', '6', '7'].map((v) => ({ value: v, label: v }))} value="1" disabled={disabled} onChange={() => {}} />;
+  const list = (disabled: boolean) => <Select label="音色" options={['1', '2'].map((v) => ({ value: v, label: v }))} value="1" disabled={disabled} onChange={() => {}} />;
   const { rerender } = render(list(false));
   fireEvent.click(screen.getByRole('button', { name: /^音色/, expanded: false }));
   expect(screen.getByRole('listbox')).toBeTruthy();

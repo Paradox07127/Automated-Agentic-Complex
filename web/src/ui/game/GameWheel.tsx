@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { WHEEL_BOX } from '../../../../protocol/ui-bridge/desktop.mts';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
@@ -220,7 +220,7 @@ export function GameWheel({ items, center, origin, press, label, level, onRun, o
       setSel(s === 'outside' ? null : s);
     };
     const onDown = (e: PointerEvent) => {
-      // The press would take the focus, and with it the keys, from the wheel or from what the pick puts in its place.
+      // The press would take the focus from what the pick puts in the wheel's place.
       e.preventDefault();
       if (e.button === 2) {
         live.current.onClose();
@@ -253,7 +253,13 @@ export function GameWheel({ items, center, origin, press, label, level, onRun, o
     }
     return s;
   };
-  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+  // On the window: its panel turns key after the wheel took the focus, which may then sit on the page. Captured: the Esc that
+  // brings the wheel back from what stood in its place is not taken twice.
+  useLayoutEffect(() => {
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  });
+  const onKey = (e: KeyboardEvent) => {
     const k = Number(e.key);
     if (e.repeat && (e.key === 'Enter' || (k >= 1 && k <= n))) return;
     if (e.key === 'Escape' || (e.key === 'Backspace' && onBack)) back();
@@ -268,7 +274,7 @@ export function GameWheel({ items, center, origin, press, label, level, onRun, o
   const cur = typeof sel === 'number' ? items[sel] : undefined;
   const place: CSSProperties | undefined = c ? { position: 'absolute', left: c.x - HALF, top: c.y - HALF } : undefined;
   return (
-    <div ref={root} className={styles.wheel} style={place} data-stub="GameWheel" role="menu" aria-label={label} tabIndex={-1} onKeyDown={onKey}>
+    <div ref={root} className={styles.wheel} style={place} data-stub="GameWheel" role="menu" aria-label={label} tabIndex={-1}>
       <WheelIn>
         <svg className={styles.svg} viewBox={`0 0 ${WHEEL_BOX} ${WHEEL_BOX}`} width={WHEEL_BOX} height={WHEEL_BOX} aria-hidden="true">
           <defs>

@@ -26,6 +26,7 @@ A change of the account or the model takes effect at once.
 | No model selected, or the model service can’t find the selected model | Click “Refresh List”, then choose a model again |
 | The model account is out of balance or has used up its quota | Top up with the provider, or switch to another account |
 | Too many messages were sent to the model, or the model service is too busy right now | Wait a while, then click “Retry” |
+| The network is down; reconnecting | Nothing. She goes on with the answer once the network is back, so do not send again. To give up, press stop |
 | Unable to connect to the required network service | Check your network. With Ollama or LM Studio, check that it is running |
 | This request is too long for the model to read | Start a new topic. With a local model, raise its context length |
 | The model service didn’t accept the content or settings of this request | The model most likely does not support tool calls. Switch to one that does |

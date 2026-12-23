@@ -154,7 +154,7 @@
     "ask": {
       "descOff": "关闭后，{{ta}}将不再弹出提问卡片",
       "descOn": "当缺少关键信息时，{{ta}}可弹出提问卡片向您确认",
-      "info": "仅控制{{ta}}的提问卡片；关闭时将取消未完成的后台提问任务。工具审批与智能体会话审批卡片不受此开关影响，已授权工作区内的文件操作按授权范围正常执行。"
+      "info": "仅控制{{ta}}的提问卡片；关闭前已弹出的问题仍可回答。工具审批与智能体会话审批卡片不受此开关影响，已授权工作区内的文件操作按授权范围正常执行。"
     },
     "perm": {
       "section": "系统权限",
@@ -591,7 +591,7 @@
       "domain_tools": "资料与产物工具",
       "memory_write_and_journal": "长期记忆与生成记录",
       "automatic_memory_observation_proactive": "自动记忆与现场理解",
-      "goal_and_job_interaction": "目标与后台任务交互",
+      "goal_and_job_interaction": "后台任务交互",
       "parallel_background_tasks": "后台任务并行",
       "clarification_and_approval": "澄清与操作审批",
       "native_shell": "AI 引擎原生执行工具",

@@ -195,7 +195,6 @@ The Fix column lists the actions the interface offers for the code. `cli_exit_<n
 | `agentd_exit` | agentd | The background service quit unexpectedly | Check the log; the app usually restarts it by itself, and if it never comes back, copy the diagnostics | Open log folder, Copy diagnostics |
 | `local_data_newer_version` | agentd | Local data comes from a newer version of the app, which this version can’t read | Use Delete All Local Data in Settings › Privacy & Data, or reinstall the newer version of the app | Open data settings |
 | `no_disk_space` | agentd | The disk is full, so the background service can’t start | Free up some space, then restart the background service | Open Diagnostics |
-| `task_already_accepted` | agentd | This task has already been accepted and can’t continue | Ask again in the conversation | Open tasks |
 | `delete_incomplete` | agentd | Some model files couldn’t be deleted; another program may have them open | Delete again in a moment; if it still fails, restart the app and delete again | — |
 | `http_4xx` | agentd | The background service didn’t accept this request | Check what you entered and try again; if it keeps happening, copy the diagnostics | Copy diagnostics |
 | `http_5xx` | agentd | The background service hit an error with this request | Try again later; if it keeps happening, restart the background service | Open Diagnostics, Copy diagnostics |

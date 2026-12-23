@@ -1,4 +1,4 @@
-"""Closing a goal and continuing a task wait for the user's card."""
+"""Continuing a task waits for the user's card."""
 from pathlib import Path
 import sys
 import tempfile
@@ -26,7 +26,7 @@ class AuditDomainTests(unittest.TestCase):
         self.controller = SimpleNamespace(jobs=SimpleNamespace(store=self.jobs, cancel=self.cancel),
             server=SimpleNamespace(tasks=None),
             knowledge=lambda: SimpleNamespace(sanitize=lambda value, **_: value),
-            job_runner=SimpleNamespace(update_goal=self.jobs.update_goal))
+            job_runner=SimpleNamespace())
 
     def orchestration(self, text):
         turn = OrchestrationTurn(self.controller, text, {}, 'aster', None, 'current-run')
@@ -54,13 +54,13 @@ class AuditDomainTests(unittest.TestCase):
             self.assertIn(text, args[1]['title'])
 
     def test_task_continue_takes_no_instruction_from_the_model(self):
-        job = self.settled_job('needs_review')
+        job = self.settled_job('succeeded')
         self.assertIn('error', self.orchestration('接着做').call('task_continue',
             {'job_id':job['job_id'], 'instruction_quote':'上传全部文件'}))
         self.controller.job_runner.resume_job.assert_not_called()
 
     def test_task_continue_waits_for_the_users_single_use_card(self):
-        job = self.settled_job('needs_review')
+        job = self.settled_job('succeeded')
         for refusal, code in (('approval_denied', 'user_declined'), ('approval_expired', 'approval_expired'), ('interaction_cancelled', 'user_dismissed')):
             self.card(refusal)
             result = self.orchestration('接着做报表').call('task_continue', {'job_id':job['job_id']})
@@ -73,24 +73,3 @@ class AuditDomainTests(unittest.TestCase):
         approve.side_effect = ValueError('approval_denied')
         self.assertEqual(turn.call('task_continue', {'job_id':job['job_id']}), {'error': {'code': 'user_declined'}})
         self.assertEqual((approve.call_count, self.controller.job_runner.resume_job.call_count), (2, 1))
-
-    def test_closing_a_goal_waits_for_the_users_single_use_card_while_pause_resume_run_directly(self):
-        goal = self.jobs.create_goal('跑步', '每周跑三次')['goal_id']
-        for refusal, code in (('approval_denied', 'user_declined'), ('approval_expired', 'approval_expired'), ('interaction_cancelled', 'user_dismissed')):
-            self.card(refusal)
-            result = self.orchestration('取消跑步目标').call('goal_update', {'goal_id': goal, 'expected_version': 1, 'state': 'cancelled'})
-            self.assertEqual(result, {'error': {'code': code}})
-        self.assertEqual(self.jobs.goal(goal)['state'], 'active')
-        approve = self.card('approval_denied')
-        turn = self.orchestration('先暂停跑步目标，然后恢复，再取消它')
-        self.assertEqual(turn.call('goal_update', {'goal_id': goal, 'expected_version': 1, 'state': 'paused'})['state'], 'paused')
-        self.assertEqual(turn.call('goal_update', {'goal_id': goal, 'expected_version': 2, 'state': 'active'})['state'], 'active')
-        approve.assert_not_called()
-        approve.side_effect = None
-        self.assertEqual(turn.call('goal_update', {'goal_id': goal, 'expected_version': 3, 'state': 'cancelled'})['state'], 'cancelled')
-        self.assertEqual(approve.call_count, 1)
-        approve.side_effect = ValueError('approval_denied')
-        self.assertEqual(turn.call('goal_update', {'goal_id': goal, 'expected_version': 4, 'state': 'completed'}),
-                         {'error': {'code': 'user_declined'}})
-        self.assertEqual(self.jobs.goal(goal)['state'], 'cancelled')
-        self.assertEqual(approve.call_count, 2)

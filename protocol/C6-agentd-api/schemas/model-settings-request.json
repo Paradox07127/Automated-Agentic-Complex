@@ -21,9 +21,6 @@
     "api_key": {
       "type": "string"
     },
-    "max_output_tokens": {
-      "type": "integer"
-    },
     "reasoning_effort": {
       "enum": [
         "",

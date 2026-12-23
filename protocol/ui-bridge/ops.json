@@ -5,7 +5,6 @@
     "app.look": {"on": ["main"]},
     "app.lookTarget": {"on": ["main", "stack"]},
     "app.openQuickInput": {"on": ["main"]},
-    "app.setDevMode": {"on": ["main"]},
     "app.runtime": {"on": ["main", "stack"]},
     "app.onRuntime": {"on": ["main", "stack", "onboarding"], "kind": "watch"},
     "agentd.request": {"on": ["main", "stack", "onboarding"]},

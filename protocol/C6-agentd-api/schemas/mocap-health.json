@@ -1,5 +1,5 @@
 {
-  "type": "object",
+  "$ref": "mocap-settings.json",
   "properties": {
     "ok": {
       "type": "boolean"
@@ -15,37 +15,12 @@
     "device": {},
     "busy": {
       "type": "boolean"
-    },
-    "engine": {
-      "enum": [
-        "auto",
-        "instant",
-        "gemx_fah"
-      ]
-    },
-    "anime_style": {
-      "type": "boolean"
-    },
-    "include_hands": {
-      "type": "boolean"
-    },
-    "include_face": {
-      "type": "boolean"
-    },
-    "token_set": {
-      "type": "boolean"
     }
   },
   "required": [
     "ok",
-    "configured",
-    "engine",
-    "anime_style",
-    "include_hands",
-    "include_face",
-    "token_set"
+    "configured"
   ],
-  "additionalProperties": false,
   "examples": [
     {
       "ok": false,

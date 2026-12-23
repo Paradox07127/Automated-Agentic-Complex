@@ -92,7 +92,7 @@ describe('useLivePreview', () => {
     const set = vi.fn(async ({ values }: { values: Record<string, number> }) => ({ values, adjusted: [] }));
     const bridge = window.agenticComplex!;
     window.agenticComplex = { ...bridge, avatar: { ...bridge.avatar, modSettings: { ...bridge.avatar.modSettings, set } } };
-    const settings: ModSettingRow[] = [{ id: 'coat', name: '外套', category: 'clothing', default: 1, values: [{ value: 0, name: '隐藏' }, { value: 1, name: '显示' }] }];
+    const settings: ModSettingRow[] = [{ id: 'coat', name: '外套', category: 'clothing', default: 1, values: [{ value: 0, hidden: true }, { value: 1 }] }];
     const { findByRole } = render(<><Probe /><ModSettings character="si" appearance={{ id: 'summer', name: '夏装' }} settings={settings} ro={null} toast={() => {}} /></>, { wrapper: WithQuery });
     await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
     const coat = await findByRole('switch', { name: '外套' });

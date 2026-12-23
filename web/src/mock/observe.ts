@@ -1,11 +1,10 @@
-// 持续观察几条路由（character_agent/routes/observation_http.py、observation_briefs_http.py）的回包；观察页的「简报」区块和设置 › 隐私读写简报这几条。
+// 持续观察几条路由（character_agent/routes/observation_http.py、worklog_http.py）的回包；观察页的「简报」区块和设置 › 隐私读写简报这几条。
 import type {
   ObservationBriefsResponse,
   ObservationBriefsSettingsResponse,
   ObservationSourcesResponse,
 } from '../bridge/agentd-routes.generated';
 import { atS } from './fixtures';
-import { CHARACTER } from './fixtures/ids';
 import type { MockRoute } from './types';
 import { ok } from './respond';
 import { hashQuery } from '../ui/pageQuery';
@@ -36,72 +35,36 @@ const WORK_SOURCE = {
   total_chars: JSON.stringify(WORK).length, excerpt: JSON.stringify(WORK),
 };
 
-/** observation_briefs.py DEFAULTS. */
-const SETTINGS: ObservationBriefsSettingsResponse = { weekly: true, minute: 9 * 60, timezone: 'America/New_York' };
+/** services/worklog.py SETTINGS. */
+const SETTINGS: ObservationBriefsSettingsResponse = { weekly: true, minute: 9 * 60 };
 
-const SEGMENTS = ['timeline_summary:1793196000', 'timeline_summary:1792765200'];
-const refs = SEGMENTS.map((source_id) => ({ source_id, quote: '预算报告' }));
-
-/** Yesterday's daily brief (2026-10-28 in America/New_York) and last week's (from Monday 2026-10-19). */
+/** Yesterday's report (2026-10-28) and last week's (from Monday 2026-10-19). */
 const BRIEFS: ObservationBriefsResponse = {
   settings: SETTINGS,
   attempts: [],
   reports: [
     {
-      id: 'brief-060021117a99a52a5f7164e80ab20970',
-      state: 'completed',
+      id: 'daily-2026-10-28',
       period: 'daily',
       date: '2026-10-28',
-      timezone: 'America/New_York',
-      start: 1793160000,
-      end: 1793246400,
-      character_id: CHARACTER,
       generated_at: atS(9, 0, 4),
-      run_id: 'semantic-acc0d51512d4474db9a487ae24726a9f',
-      backend: 'codex',
-      model: 'gpt-5-mini',
-      authority: 'observed_analysis',
-      next_steps_are_suggestions: true,
-      coverage: {
-        sampled: true,
-        source_count: 2,
-        candidate_rows_examined: 2,
-        work_event_index: [],
-        input_char_limit: 12000,
-        scope: 'retained authorized Agentic Complex summaries and activity keywords; not complete computer history',
-      },
-      observed_details: [{ detail: '在改预算报告', evidence: refs.slice(0, 1) }],
-      recurring_problems: [{ problem: '预算报告反复返工', optimization: '先定模板', evidence: refs }],
-      next_steps: [{ action: '核对来源', reason: '数据待核验', evidence: refs.slice(0, 1) }],
-      unknowns: ['覆盖不全'],
+      headline: '预算报告改到第二版，构建失败查清了',
+      projects: [
+        { project: '预算报告', summary: '第二版换了表格模板，数字还没核对' },
+        { project: '', summary: '订了周末去海边的民宿' },
+      ],
+      open_loops: ['预算报告的数字还没核对'],
+      suggestions: ['先定预算报告的模板，再改数字'],
     },
     {
-      id: 'brief-7b1d1f6f52c64a8f9e0d3c2b1a090807',
-      state: 'completed',
+      id: 'weekly-2026-10-19',
       period: 'weekly',
       date: '2026-10-19',
-      timezone: 'America/New_York',
-      start: 1792382400,
-      end: 1792987200,
-      character_id: CHARACTER,
       generated_at: 1792998000,
-      run_id: 'semantic-5e2a9c7d1b3f4e6a8c0d2f4b6a8e0c1d',
-      backend: 'codex',
-      model: 'gpt-5-mini',
-      authority: 'observed_analysis',
-      next_steps_are_suggestions: true,
-      coverage: {
-        sampled: true,
-        source_count: 2,
-        candidate_rows_examined: 9,
-        work_event_index: [],
-        input_char_limit: 22000,
-        scope: 'retained authorized Agentic Complex summaries and activity keywords; not complete computer history',
-      },
-      observed_details: [{ detail: '这周大半时间在排查 HostLink 断线', evidence: [{ source_id: SEGMENTS[1]!, quote: 'HostLink' }] }],
-      recurring_problems: [],
-      next_steps: [{ action: '给断线重连补一条测试', reason: '同一问题出现了两次', evidence: [{ source_id: SEGMENTS[1]!, quote: 'HostLink' }] }],
-      unknowns: ['周末没有记录'],
+      headline: '这周大半时间在排查 HostLink 断线',
+      projects: [{ project: 'HostLink', summary: '断线重连修好了' }],
+      open_loops: [],
+      suggestions: ['给断线重连补一条测试'],
     },
   ],
 };
@@ -123,17 +86,8 @@ export const routes: MockRoute[] = [
     },
   },
   { method: 'GET', path: '/observation/briefs', handler: () => ok(BRIEFS) },
-  // Before /settings: the later of two matching patterns wins.
-  {
-    method: 'GET',
-    path: '/observation/briefs/:id',
-    handler: ({ params }) => {
-      const r = BRIEFS.reports.find((x) => x.id === params.id);
-      return r ? ok(r) : { status: 404, body: { error: 'brief_not_found' } };
-    },
-  },
   { method: 'GET', path: '/observation/briefs/settings', handler: () => ok(SETTINGS) },
   { method: 'POST', path: '/observation/briefs/settings', handler: ({ body }) => ok({ ...SETTINGS, ...(body as object) }) },
-  { method: 'POST', path: '/observation/briefs', handler: () => ({ status: 202, body: { id: 'brief-9d8c7b6a5f4e3d2c1b0a998877665544', state: 'scheduled' } }) },
+  { method: 'POST', path: '/observation/briefs', handler: () => ({ status: 202, body: { id: 'daily-2026-10-28', state: 'completed' } }) },
   { method: 'DELETE', path: '/observation/briefs/:id', handler: ({ params }) => ok({ id: params.id, state: 'dismissed' }) },
 ];

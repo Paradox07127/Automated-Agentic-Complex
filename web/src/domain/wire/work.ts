@@ -1,4 +1,4 @@
-// agentd wire shapes for tasks, pending items, deliveries, sessions, goals and runs (see index.ts).
+// agentd wire shapes for tasks, pending items, deliveries, sessions and runs (see index.ts).
 import type {
   AgentDeliveriesResponse, AgentInteractionsResponse, AgentRunItemsResponse, AgentRunsResponse, AgentTaskDetailResponse, AgentTasksResponse,
   ApprovalsResponse, SessionsResponse, TasksResponse,

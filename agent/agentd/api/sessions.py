@@ -107,21 +107,6 @@ class SessionsMixin:
         lines, cursor = found
         self.json(200, {"lines": lines, "next": cursor})
 
-    def _task_review(self, task_id, verdict, body):
-        tasks = self.server.tasks
-        if tasks is None:
-            return self.json(503, {"error": "no_tasks"})
-        task = tasks.get(task_id)
-        if task is None:
-            return self.json(404, {"error": "unknown_task"})
-        if task["target"] == "character":
-            return self.json(409, {"error": "delivery_receipt_required"})
-        if task["state"] != "needs_review":
-            return self.json(409, {"error": "invalid_state"})
-        delivery = (task["result"] or {}).get("delivery_id")
-        return self.json(200, {"task": tasks.transition(task_id, "succeeded" if verdict == "accept" else "failed",
-                                                         source="user", delivery_id=delivery)})
-
     def _commitment_action(self, commitment_id, action, body):
         commitments = self.server.commitments
         if commitments is None:

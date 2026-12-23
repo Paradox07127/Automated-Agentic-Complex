@@ -16,9 +16,6 @@
             "base_url": {
               "type": "string"
             },
-            "max_output_tokens": {
-              "type": "number"
-            },
             "reasoning_effort": {
               "type": "string"
             },
@@ -29,7 +26,6 @@
           "required": [
             "model",
             "base_url",
-            "max_output_tokens",
             "reasoning_effort",
             "has_key"
           ],
@@ -44,9 +40,6 @@
             "base_url": {
               "type": "string"
             },
-            "max_output_tokens": {
-              "type": "number"
-            },
             "reasoning_effort": {
               "type": "string"
             },
@@ -57,7 +50,6 @@
           "required": [
             "model",
             "base_url",
-            "max_output_tokens",
             "reasoning_effort",
             "has_key"
           ],
@@ -72,9 +64,6 @@
             "base_url": {
               "type": "string"
             },
-            "max_output_tokens": {
-              "type": "number"
-            },
             "reasoning_effort": {
               "type": "string"
             },
@@ -85,7 +74,6 @@
           "required": [
             "model",
             "base_url",
-            "max_output_tokens",
             "reasoning_effort",
             "has_key"
           ],
@@ -100,9 +88,6 @@
             "base_url": {
               "type": "string"
             },
-            "max_output_tokens": {
-              "type": "number"
-            },
             "reasoning_effort": {
               "type": "string"
             },
@@ -113,7 +98,6 @@
           "required": [
             "model",
             "base_url",
-            "max_output_tokens",
             "reasoning_effort",
             "has_key"
           ],
@@ -124,9 +108,6 @@
           "properties": {
             "model": {
               "type": "string"
-            },
-            "max_output_tokens": {
-              "type": "number"
             },
             "reasoning_effort": {
               "type": "string"
@@ -146,7 +127,6 @@
           },
           "required": [
             "model",
-            "max_output_tokens",
             "reasoning_effort",
             "supports_images",
             "context_window",
@@ -167,9 +147,6 @@
             "pi_provider": {
               "type": "string"
             },
-            "max_output_tokens": {
-              "type": "number"
-            },
             "reasoning_effort": {
               "type": "string"
             },
@@ -184,7 +161,6 @@
             "model",
             "base_url",
             "pi_provider",
-            "max_output_tokens",
             "reasoning_effort",
             "has_key",
             "user_key"
@@ -200,9 +176,6 @@
             "base_url": {
               "type": "string"
             },
-            "max_output_tokens": {
-              "type": "number"
-            },
             "reasoning_effort": {
               "type": "string"
             },
@@ -213,7 +186,6 @@
           "required": [
             "model",
             "base_url",
-            "max_output_tokens",
             "reasoning_effort",
             "has_key"
           ],
@@ -302,34 +274,29 @@
         "anthropic": {
           "model": "claude-haiku-5-5",
           "base_url": "https://api.anthropic.com",
-          "max_output_tokens": 4096,
           "reasoning_effort": "",
           "has_key": true
         },
         "deepseek": {
           "model": "deepseek-flash",
           "base_url": "https://api.deepseek.com",
-          "max_output_tokens": 4096,
           "reasoning_effort": "",
           "has_key": false
         },
         "xai": {
           "model": "",
           "base_url": "https://api.x.ai/v1",
-          "max_output_tokens": 4096,
           "reasoning_effort": "",
           "has_key": false
         },
         "openai": {
           "model": "",
           "base_url": "https://api.openai.com/v1",
-          "max_output_tokens": 4096,
           "reasoning_effort": "",
           "has_key": false
         },
         "compatible": {
           "model": "",
-          "max_output_tokens": 4096,
           "reasoning_effort": "",
           "supports_images": false,
           "context_window": 128000,
@@ -340,7 +307,6 @@
           "model": "",
           "base_url": "",
           "pi_provider": "",
-          "max_output_tokens": 4096,
           "reasoning_effort": "",
           "has_key": false,
           "user_key": false
@@ -348,7 +314,6 @@
         "chatgpt": {
           "model": "",
           "base_url": "https://api.openai.com/v1",
-          "max_output_tokens": 4096,
           "reasoning_effort": "",
           "has_key": false
         }

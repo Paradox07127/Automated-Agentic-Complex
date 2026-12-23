@@ -1,6 +1,7 @@
 // `settings.*` over config.json: the rows the web pages edit, by web id, with the items behind them. Reading and writing the file is
 // the caller's.
 import { isObject, oneOf } from './json.ts';
+import { SETTING_ROWS } from './looks.ts';
 import { itemKey, optionKey } from '../../../../protocol/i18n/settings-keys.mts';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { tierOf, withQuality } from '../../../../protocol/settings/quality.mts';
@@ -9,6 +10,7 @@ import { UNSURE } from './push-to-talk.ts';
 import { contextPolicy, revokedKinds } from './screen-context.ts';
 import { i18n, tKey } from './i18n.ts';
 import type { OpAnswer } from './op-types.ts';
+import { hotkeyLabel } from '../../../../protocol/ui-bridge/hotkey.mts';
 import { KEYED_PAGES, PAGES, WINDOW_KEYS } from '../../../../protocol/ui-bridge/pages.mts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
@@ -79,7 +81,7 @@ export const allowsRightOption = (row: Setting) => row.id === 'hk_ptt';
 // MARK: hot keys
 
 export const HOTKEY_KEYS: ReadonlySet<string> = new Set(['space', ...'abcdefghijklmnopqrstuvwxyz', ...'0123456789', ...Array.from({ length: 12 }, (_, i) => `f${i + 1}`)]);
-const MODIFIER_CAPS: [string, string][] = [['⌃', 'control'], ['⌥', 'option'], ['⇧', 'shift'], ['⌘', 'command']];
+const CAP_NAMES: Readonly<Record<string, string>> = { '⌃': 'control', '⌥': 'option', '⇧': 'shift', '⌘': 'command' };
 
 /** Lower case, full modifier names in a fixed order, each once; null for a name it refuses. `right_control` is Windows's
  *  only: the macOS helper does not know it. */
@@ -108,14 +110,9 @@ export function webHotkey(name: string, platform: ShellPlatform): string | null 
   return caps.join('');
 }
 
-const WINDOWS_CAPS: Readonly<Record<string, string>> = { '⌃': 'Ctrl', '⌥': 'Alt', '⇧': 'Shift', '⌘': 'Win' };
-
-/** web/src/bridge/platformText.ts `hotkeyText`: `Ctrl+Alt+H`, `右Alt`, `带 Ctrl、Alt 或 Win 的`. */
-const windowsCaps = (caps: string) => caps.replace(/[⌃⌥⇧⌘]/g, (cap, at: number) => WINDOWS_CAPS[cap] + (/^[^\s、，。）)]/.test(caps.slice(at + 1)) ? '+' : ''));
-
-/** A config.json name as the page shows it: key caps, in words on Windows; the name itself when it is no hot key. */
+/** A config.json name as the page shows it; the name itself when it is no hot key. */
 export const hotkeyCaps = (name: string, platform: ShellPlatform): string =>
-  (platform === 'windows' ? windowsCaps(webHotkey(name, platform) ?? name) : webHotkey(name, platform) ?? name).replace('右', i18n.t('appCommon:hotkey.right'));
+  hotkeyLabel(webHotkey(name, platform) ?? name, platform, i18n.t('appCommon:hotkey.right'));
 
 /** `desktop.onState`'s `hotkeys`: these rows' key caps by web id, in words on Windows; a name that is no hot key is left out. */
 export function desktopHotkeys(saved: Record<string, unknown>, platform: ShellPlatform): Record<string, string> {
@@ -134,31 +131,20 @@ export function desktopBubble(saved: Record<string, unknown>, platform: ShellPla
     bubbleOpacity: current(settingValues(saved), null, platform).values.desktop_bubble_opacity as number };
 }
 
-/** The config.json name for the page's `combo`: modifiers (each once) and Space, a letter, a digit or F1–F12, with ⌃, ⌥ or
- *  ⌘ unless the key is a function key; `右⌥` alone, and on Windows `右⌃`, only with `rightOption`. */
-function hotkeyName(combo: string, rightOption: boolean, platform: ShellPlatform): string | null {
-  if (combo === '右⌥') return rightOption ? 'right_option' : null;
-  if (combo === '右⌃') return rightOption && platform === 'windows' ? 'right_control' : null;
-  const held = new Set<string>();
-  let rest = [...combo];
-  for (let m = MODIFIER_CAPS.find(([cap]) => cap === rest[0]); m; m = MODIFIER_CAPS.find(([cap]) => cap === rest[0])) {
-    if (held.has(m[1])) return null;
-    held.add(m[1]);
-    rest = rest.slice(1);
-  }
-  const key = rest.join('').toLowerCase();
-  const fn = /^f([1-9]|1[0-2])$/.test(key);
-  if (!HOTKEY_KEYS.has(key)) return null;
-  if (!fn && !['control', 'option', 'command'].some((m) => held.has(m))) return null;
+/** `name` in canonical form when it can be a hot key: with ⌃, ⌥ or ⌘ unless the key is a function key; `right_option` and
+ *  `right_control` only with `rightOption`. */
+function storedHotkey(name: string, rightOption: boolean, platform: ShellPlatform): string | null {
+  const canonical = canonicalHotkey(name, platform);
+  if (canonical === null || canonical.startsWith('right_')) return rightOption ? canonical : null;
+  const held = canonical.split('+'), key = held.pop()!;
   // The Windows helper refuses the Win key: the system keeps it.
-  if (platform === 'windows' && held.has('command')) return null;
-  return canonicalHotkey([...MODIFIER_CAPS.map(([, n]) => n).filter((n) => held.has(n)), key].join('+'), platform);
+  if (platform === 'windows' && held.includes('command')) return null;
+  return /^f\d/.test(key) || held.some((m) => m !== 'shift') ? canonical : null;
 }
 
-const storedHotkey = (name: string, rightOption: boolean, platform: ShellPlatform) => {
-  const web = webHotkey(name, platform);
-  return web === null ? null : hotkeyName(web, rightOption, platform);
-};
+/** The config.json name for the page's `combo` (`⌃⌥H`, `右⌥`). */
+const hotkeyName = (combo: string, rightOption: boolean, platform: ShellPlatform) =>
+  storedHotkey(combo.replace(/^右⌥$/, 'right_option').replace(/^右⌃$/, 'right_control').replace(/[⌃⌥⇧⌘]/g, (cap) => `${CAP_NAMES[cap]}+`), rightOption, platform);
 
 // MARK: rows
 
@@ -199,10 +185,11 @@ export interface Current {
 }
 
 /** Every row's value by config key: a stored value the row accepts, else its default; the login item's system state when
- *  there is one; 更新渠道 never saved, `packed`, the channel the build was packed with. An empty hot key is no hot key, and so
+ *  there is one; 更新渠道 never saved, `packed`, the channel the build was packed with (null: run from the repository, where
+ *  开发者模式 is on until saved). An empty hot key is no hot key, and so
  *  is one in `refused` (the names that did not register, by config key), stored or the default. */
 export function current(saved: Record<string, SettingValue>, login: boolean | null, platform: ShellPlatform,
-  refused: Record<string, string> = {}, packed: 'stable' | 'beta' = 'stable'): Current {
+  refused: Record<string, string> = {}, packed: 'stable' | 'beta' | null = 'stable'): Current {
   const values: Record<string, SettingValue> = {}, broken: Record<string, string> = {}, unregistered: Record<string, string> = {};
   const kept: Record<string, string> = {};
   for (const row of ROWS) {
@@ -228,7 +215,8 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
   if (saved.render_quality === undefined || !accepts(rowByKey('render_quality')!, saved.render_quality)
     || (values.render_quality !== 'custom' && tierOf(values) !== values.render_quality)) values.render_quality = tierOf(values);
   if (login !== null) values.launch_at_login = login;
-  if (saved.update_channel === undefined) values.update_channel = packed;
+  if (saved.update_channel === undefined) values.update_channel = packed ?? 'stable';
+  if (saved.dev_mode === undefined) values.dev_mode = packed === null;
   return { values, broken, unregistered, kept, loginFromSystem: login !== null };
 }
 
@@ -236,7 +224,7 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
  *  code for names in `refused`, by config key: a `permission_denied` row says so and gets `statusActions`, errors.json action
  *  ids, which the snapshot holds only when some row has one. */
 export function snapshot(saved: Record<string, SettingValue>, login: boolean | null, cameraBust: boolean,
-  platform: ShellPlatform, refused: Record<string, string> = {}, glass = true, packed: 'stable' | 'beta' = 'stable',
+  platform: ShellPlatform, refused: Record<string, string> = {}, glass = true, packed: 'stable' | 'beta' | null = 'stable',
   refusedCodes: Record<string, string> = {}): OpAnswer<'settings.read'> {
   const state = current(saved, login, platform, refused, packed);
   const statuses: Record<string, string> = {}, statusActions: Record<string, string[]> = {};
@@ -310,7 +298,7 @@ function parseValue(raw: unknown, row: Setting, platform: ShellPlatform): Settin
   else if (row.kind === 'slider') allowed = i18n.t('settingsItems:messages.range', { min: row.min.toFixed(1), max: row.max.toFixed(1) });
   else if (row.kind === 'text') allowed = i18n.t('appCommon:config.textRule');
   else allowed = i18n.t('settingsItems:messages.boolRule');
-  const shown = row.kind === 'hotkey' && platform === 'windows' ? windowsCaps : (s: string) => s;
+  const shown = (s: string) => (row.kind === 'hotkey' ? hotkeyLabel(s, platform, i18n.t('appCommon:hotkey.right')) : s);
   throw new Rejection(i18n.t('settingsItems:messages.cannotSet', { label: itemLabel(row.key), value: shown(describe(raw)), allowed: shown(allowed) }));
 }
 
@@ -352,7 +340,7 @@ export const isHotkeyRow = (id: string) => {
 type SaveEffect =
   | { kind: 'revoke'; revoke: string; key: string }
   | { kind: 'loginItem'; on: boolean }
-  /** `drag_inertia` or `look_at_cursor` changed; `id` is the action switch it sets. */
+  /** A setting among her motions changed; `id` is its row there. */
   | { kind: 'actionSwitch'; id: string; on: boolean }
   | { kind: 'stateAffectsBehavior'; on: boolean }
   | { kind: 'behaviorSwitches'; keys: string[] }
@@ -391,7 +379,7 @@ interface SavePlan {
 /** Merges `changes` into the current values of `saved`. A broken stored hot key stays the old value, so saving the default
  *  writes over it; a refused one is its name when it is cleared, so the clear is written. */
 export function planSave(saved: Record<string, SettingValue>, login: boolean | null, changes: Record<string, SettingValue>,
-  platform: ShellPlatform, refused: Record<string, string> = {}, packed: 'stable' | 'beta' = 'stable'): SavePlan {
+  platform: ShellPlatform, refused: Record<string, string> = {}, packed: 'stable' | 'beta' | null = 'stable'): SavePlan {
   const state = current(saved, login, platform, refused, packed);
   const old = { ...state.values };
   for (const row of ROWS) if (state.broken[row.id] !== undefined) old[row.key] = saved[row.key]!;
@@ -423,8 +411,8 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
     effects.push({ kind: 'revoke', revoke, key });
   }
   if (changed.includes('launch_at_login')) effects.push({ kind: 'loginItem', on: next.launch_at_login as boolean });
-  for (const [key, id] of [['drag_inertia', 'drag_sway'], ['look_at_cursor', 'look_cursor']]) {
-    if (changed.includes(key!)) effects.push({ kind: 'actionSwitch', id: id!, on: next[key!] as boolean });
+  for (const [id, key] of Object.entries(SETTING_ROWS)) {
+    if (changed.includes(key)) effects.push({ kind: 'actionSwitch', id, on: next[key] as boolean });
   }
   if (changed.includes('state_affects_behavior')) effects.push({ kind: 'stateAffectsBehavior', on: next.state_affects_behavior as boolean });
   const behavior = ['stay_mode', 'framing', 'sit_on_windows', 'lean_on_edges', 'allow_window_push', 'reduce_motion'].filter((k) => changed.includes(k));

@@ -17,10 +17,12 @@ LOG = logging.getLogger(__name__)
 
 
 class Reactor:
-    def __init__(self, voice, guide, publish, language, dismissed, revision, page_text, measure, recording):
+    def __init__(self, voice, guide, publish, language, dismissed, revision, page_text, measure, recording,
+                 speech_cancelled):
         self.page_text = page_text
         self._recording = recording
         self._measure = measure
+        self._speech_cancelled = speech_cancelled  # (speech_id or not a string, reason): the renderer stops playing
         self._voice, self._guide, self._publish = voice, guide, publish
         self._dismissed, self._revision = dismissed, revision
         self._language = language if language in MIN_CLAUSE else "zh"
@@ -305,9 +307,11 @@ class Reactor:
         if self._spoken is not None:
             relay, utterance = self._spoken
             self._spoken = None
-            # Asked after the cut: only then is the clause playing marked interrupted, with its played share.
-            if relay.cancel_utterance(utterance, "client_cancel", immediate=True) and heard is None:
-                heard = relay.heard_utterance(utterance)
+            if cut := relay.cancel_utterance(utterance, "client_cancel", immediate=True):
+                # Asked after the cut: only then is the clause playing marked interrupted, with its played share.
+                if heard is None:
+                    heard = relay.heard_utterance(utterance)
+                self._speech_cancelled(cut, "client_cancel")
         return heard
 
     def close(self, *, keep_notes=False):

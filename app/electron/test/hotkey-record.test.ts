@@ -10,7 +10,7 @@ test('while a hot key is recorded our own hot keys reach the recording, and work
   mock.timers.enable({ apis: ['setTimeout'] });
   const system = new Map<string, () => void>(), fired: string[] = [], talk: boolean[] = [];
   const keys = new GlobalHotkeys({ register: (accel, fn) => !!system.set(accel, fn), unregister: (accel) => { system.delete(accel); },
-    log: () => {}, notify: () => {}, platform: 'mac' });
+    log: () => {}, notify: () => {}, kept: () => {}, platform: 'mac' });
   keys.register('hotkey_selection', 'control+option+s', () => fired.push('selection'));
   const contents = Object.assign(new EventEmitter(), { destroyed: false, isDestroyed() { return this.destroyed; } });
   const recorder = new HotkeyRecorder({ helper: null, platform: 'mac', pause: (on) => talk.push(on) });

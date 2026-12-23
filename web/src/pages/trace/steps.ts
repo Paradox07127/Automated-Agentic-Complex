@@ -243,7 +243,7 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [] }: Tur
     steps.push(...subs);
   }
 
-  const said = of('line.parsed', 'ui.first_text');
+  const said = of('line.parsed');
   if (said.length) {
     const s = span(said)!;
     const text = said.map((x) => textOf(x.e)).find((t) => t !== null) ?? null;

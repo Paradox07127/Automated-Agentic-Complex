@@ -10,7 +10,7 @@ import { RawFold } from '../../features/trace';
 import { ErrBar, KV, Pill, Sheet, Skel } from '../../ui';
 import { KERNEL_LABEL } from '../settings/fields';
 import { errorText } from '../../features/observe/data';
-import s from './Panels.module.css';
+import s from './Timeline.module.css';
 
 const OUTCOME = {
   committed: 'observe:evidence.outcome.committed',
@@ -40,7 +40,7 @@ function contentText(item: Record<string, unknown>): string | null {
   if (typeof c === 'string') return i18next.t('observe:evidence.content', { text: c });
   if (!isObj(c)) return null;
   if (item.kind === 'role_task') {
-    const result = item.verified === true ? 'observe:evidence.taskDone' : c.error != null || c.reason != null ? 'observe:evidence.taskNotDone' : 'observe:evidence.taskReview';
+    const result = item.verified === true || (c.ok !== false && c.error == null && c.reason == null) ? 'observe:evidence.taskDone' : 'observe:evidence.taskNotDone';
     return i18next.t('observe:evidence.result', { text: i18next.t(result) });
   }
   return textOf(c.text) || null;

@@ -33,7 +33,7 @@ To let her know more, turn on these options. They are all off by default, and a 
 | [Record Action Timeline](app:features/actions) | The order of actions such as clicks and window switches, and the app you use now |
 
 > [!WARNING]
-> When you turn off one of the first three options, the app asks you first. Once you confirm, what that option collected is deleted. All segments in [Recap](review.md) and every daily and weekly report already written are deleted too. This cannot be undone.
+> When you turn off one of the first three options, the app asks you first. Once you confirm, what that option collected is deleted. All segments in [Recap](review.md) and the daily and weekly reports that used it are deleted too. This cannot be undone.
 >
 > Turning off “Record Action Timeline” does not ask and deletes nothing. It only stops recording. What it already recorded expires after 24 hours. To delete it at once, use “Clear Activity Records” below.
 
@@ -45,7 +45,7 @@ On Windows, apps installed from the Microsoft Store (such as Notepad) are record
 
 - It adds model usage. Together with the screenshots of Read My Screen, the limit is 1500 screenshots in 24 hours.
 - Screenshots stay on your computer for 2 hours. **Text in screenshots is not masked.**
-- Turning it off asks you first. Once you confirm, the summaries and memories made from these screenshots are deleted, and all segments, daily reports and weekly reports are deleted too.
+- Turning it off asks you first. Once you confirm, the summaries and memories made from these screenshots are deleted, and all segments and the daily and weekly reports that used them are deleted too.
 
 It does not affect “Attach Screenshots” of Read My Screen, which only covers the times you ask her to look.
 

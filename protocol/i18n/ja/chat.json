@@ -150,12 +150,6 @@
       "gift": "ギフト",
       "tap": "タップ"
     },
-    "outcome": {
-      "succeeded": "合格",
-      "failed": "不合格",
-      "needs_review": "要確認"
-    },
-    "completedWith": "完了 │ {{outcome}}",
     "failedUnknown": "返答が完了しませんでした。モデルサービスから、このアプリで判別できる理由も返されませんでした。もう一度送信してください。繰り返す場合は「設定 › AIエンジン」でモデルを切り替えてください。"
   },
   "message": {

@@ -1,6 +1,6 @@
 // Finds and reads config.json and the character library it names; the decoding is src/common/config.ts.
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, unwatchFile, watchFile } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { i18n } from '../common/i18n.ts';
 import {
   type Catalog, CatalogError, characterDefinitionFromObject, type Config, ConfigError, type ConfigPaths, parseConfig, parseVulkanFrame,
@@ -19,7 +19,7 @@ export const DEFAULT_WEB_LOGS_DIR = defaultDirs().webLogsDir;
 /** The value after `--config`, else the installed app's `<support dir>/config.json`. */
 export function configPathFromArgs(argv: readonly string[]): string {
   const i = argv.indexOf('--config');
-  return i >= 0 && i + 1 < argv.length ? argv[i + 1]! : join(DEFAULT_SUPPORT_DIR, 'config.json');
+  return i >= 0 && i + 1 < argv.length ? resolve(argv[i + 1]!) : join(DEFAULT_SUPPORT_DIR, 'config.json');
 }
 
 /** The seconds after `--quit-after` (1–600) for a test run that quits by itself, else null. */
@@ -31,11 +31,11 @@ export function quitAfterFromArgs(argv: readonly string[]): number | null {
 
 /**
  * The support dir the config.json at `configPath` runs with, for the instance lock and the runtime config alike: its
- * `support_dir`, also when it does not load; without one, `fallback`.
+ * `support_dir`, also when it does not load; without one, its own folder.
  */
-export function supportDirOf(configPath: string, fallback: string): string {
+export function supportDirOf(configPath: string): string {
   const value = configStore.read(configPath)?.support_dir;
-  return typeof value === 'string' ? value : fallback;
+  return typeof value === 'string' ? value : dirname(configPath);
 }
 
 /**
@@ -75,10 +75,24 @@ export function loadConfig(path: string, platform: ShellPlatform = shellPlatform
   } catch {
     throw new ConfigError(i18n.t('appMain:config.notFound', { path }));
   }
-  const config = parseConfig(text, { supportDir: DEFAULT_SUPPORT_DIR, agentdStateDir: DEFAULT_AGENTD_STATE_DIR,
+  const dir = dirname(path);
+  const config = parseConfig(text, { supportDir: dir, agentdStateDir: dir === DEFAULT_SUPPORT_DIR ? DEFAULT_AGENTD_STATE_DIR : join(dir, 'agentd'),
     catalog: (p) => readCatalog(p, platform), platform, paths });
   for (const warning of config.warnings) appendLog(config.supportDir, 'companion', `WARN config ${warning}`);
   return config;
+}
+
+/** Calls `healed` once, after the first change to the file at `path` with which `load` no longer throws. */
+export function onceConfigLoads(path: string, load: () => unknown, healed: () => void, interval = 1000): void {
+  watchFile(path, { interval }, function check() {
+    try {
+      load();
+    } catch {
+      return; // Still damaged, or half written: the next change is read again.
+    }
+    unwatchFile(path, check);
+    healed();
+  });
 }
 
 /** What stands in for a config.json that does not load: the defaults, no character and no program to start. */

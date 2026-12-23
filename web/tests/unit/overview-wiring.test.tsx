@@ -9,7 +9,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { fromInteraction, sortPending, type Approval, type Question } from '../../src/domain';
 import { mockRoutes, type MockRoute } from '../../src/mock';
 import { NOW, WIRE_CHARACTER_STATE, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_INTERACTIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
-import { A1, A2, A3, DLV_T1_V2, Q1 } from '../../src/mock/fixtures/ids';
+import { A1, A2, A3, Q1 } from '../../src/mock/fixtures/ids';
 import { overviewOf, readSnapshot, type OverviewSnapshot } from '../../src/data/overview';
 import { useOverview } from '../../src/data/overview';
 import { useOverviewActions } from '../../src/features/approval/useOverviewActions';
@@ -50,10 +50,10 @@ afterEach(() => {
 });
 
 describe('overview reads', () => {
-  it('shows pending from the snapshot parts: approvals, the open question and the unreviewed delivery', async () => {
+  it('shows pending from the snapshot parts: approvals and the open question; a delivery is not one', async () => {
     serve();
     const s = overviewOf(await readSnapshot());
-    expect(sortPending(s.pending).map((p) => p.id)).toEqual([A1, A2, A3, Q1, `r-${DLV_T1_V2}`]);
+    expect(sortPending(s.pending).map((p) => p.id)).toEqual([A1, A2, A3, Q1]);
     const a2 = s.pending.find((p) => p.id === A2) as Approval;
     // seconds_left 23 of a 55 s window, read at NOW: it opened 32 s ago.
     expect(a2.since).toBe(NOW - 32_000);

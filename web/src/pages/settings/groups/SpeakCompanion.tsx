@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { settled } from '../../../shell/toast';
 import { Btn, IconBtn, Switch, TimeField } from '../../../ui';
 import { failure, readProactiveSettings, saveProactiveSettings, type ProactiveSettings, type QuietRange } from '../api';
 import { useSettings } from '../ctx';
@@ -35,7 +36,7 @@ export function QuietHoursRow({ saved, save, disabled }: { saved: ProactiveSetti
   const put = (body: Partial<ProactiveSettings>) => {
     setSaving(true);
     void save(body)
-      .catch((e) => model.notify({ message: t('quiet.saveFailed', { error: failure(e).text }), severity: 'danger' }))
+      .then(() => settled(['quiet_hours']), (e) => model.notify({ message: t('quiet.saveFailed', { error: failure(e).text }), severity: 'danger', about: ['quiet_hours'] }))
       .finally(() => setSaving(false));
   };
   const setRange = (i: number, next: QuietRange) => put({ quiet_ranges: ranges.map((r, j) => (j === i ? next : r)) });

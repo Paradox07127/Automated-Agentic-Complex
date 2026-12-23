@@ -48,8 +48,8 @@ type UsagePorts = Pick<OpsContext, 'supervisor' | 'services' | 'voicePids' | 'he
 
 /** The pids of agentd, the renderer, the services' processes and the voice engine's processes agentd names. */
 async function supervised(ctx: UsagePorts): Promise<[ProcessChild, number | null | undefined][]> {
-  const voice = await ctx.voicePids?.();
-  return [['agentd', ctx.supervisor?.pid()], ['avatar', ctx.supervisor?.avatarPid?.()],
+  const voice = await ctx.voicePids();
+  return [['agentd', ctx.supervisor?.pid()], ['avatar', ctx.supervisor?.avatarPid()],
     ...SERVICE_IDS.map((id): [ProcessChild, number | null | undefined] => [id, ctx.services?.view(id).pid]),
     ['voice', voice?.server], ['voiceText', voice?.sidecar]];
 }
@@ -150,13 +150,12 @@ export function supervisorOps(ctx: OpsContext): PageOps {
       const s = ctx.supervisor;
       if (!s) throw new BridgeFailure('failed', i18n.t('appMain:shared.noSupportDir'));
       if (target === 'agentd') return back(s.state, s.pid, () => s.restart());
-      if (!s.restartAvatar) throw new BridgeFailure('not_implemented', 'avatar');
       // Stopped, she has nothing to draw: she is hidden, or has no picture.
       if (s.avatar().kind === 'stopped') {
         s.restartAvatar();
         return null;
       }
-      return back(s.avatar, () => s.avatarPid?.(), () => s.restartAvatar!());
+      return back(s.avatar, s.avatarPid, () => s.restartAvatar());
     },
   };
 }

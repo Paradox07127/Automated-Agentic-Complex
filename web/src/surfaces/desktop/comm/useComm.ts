@@ -2,7 +2,7 @@ import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { getBridge, type StreamEvent } from '../../../bridge';
 import { type CommAction, commReducer, INITIAL } from './commReducer';
 
-/** The bars from `/feed` `turn_accepted`, `agent_run` waiting_user, `line` and `conversation` deleted events, with exact-deadline phase transitions. */
+/** The bars from `/feed` `turn_accepted`, `agent_run`, `line` and `conversation` deleted events, with exact-deadline phase transitions. */
 export function useComm(still: boolean) {
   const [state, apply] = useReducer(commReducer, INITIAL);
   // Every action first moves the bars' clocks to now, so a word that starts a clock over counts from when it came.
@@ -35,6 +35,7 @@ export function useComm(still: boolean) {
         case 'agent_run': {
           const d = data();
           if (d.phase === 'waiting_user' && d.work_kind === 'foreground') dispatch({ type: 'asking', id: d.run_id });
+          if (d.phase === 'reconnecting' || d.phase === 'reconnected') dispatch({ type: 'network', id: d.run_id, offline: d.phase === 'reconnecting' });
           return;
         }
         case 'conversation': {

@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.job_runner import JobRunner
-from character_agent.services.deliveries import DeliveryError, DeliveryService, awaits_review, forget_index
+from character_agent.services.deliveries import DeliveryError, DeliveryService, forget_index
 from character_agent.services.jobs import JobStore
 from character_agent.services.store import RunStore
 from personal.memory import Memory
@@ -21,7 +21,7 @@ class DeliveryTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(); self.root = Path(self.tmp.name)
         self.db = open_store(self.root / 'domain.sqlite')
         self.task_db = open_store(self.root / 'domain.sqlite')  # Production uses separate connections.
-        self.memory = Memory(self.db)  # A non-reentrant lock must also work.
+        self.memory = Memory(self.db)
         self.tasks = TaskLedger(self.task_db)
         self.jobs = JobStore(self.memory)
         self.runs = RunStore(self.root / 'runs.sqlite')
@@ -32,23 +32,21 @@ class DeliveryTests(unittest.TestCase):
     def tearDown(self):
         self.runs.close(); self.task_db.close(); self.db.close(); self.tmp.cleanup()
 
-    def produce_job(self, *, goal=None, conversation='conversation'):
+    def produce_job(self, *, conversation='conversation'):
         self.now += 1
         job = self.jobs.submit('Report', {'character_id': 'aster', 'source_run_id': 'parent-run',
-            'user_request': 'PRIVATE USER INPUT', 'scope_id': 'scope'}, goal,
+            'user_request': 'PRIVATE USER INPUT', 'instruction': 'x', 'scope_id': 'scope'},
             conversation_id=conversation, source_turn_id='parent-run')
         self.jobs.claim()
         task_id = 'character-' + job['run_id']
         self.tasks.create(task_id, 'character', str(self.root), 'Report', 'workspace_write')
         self.tasks.transition(task_id, 'approved'); self.tasks.transition(task_id, 'running')
         self.runs.begin(job['run_id'], conversation, 'aster', job['generation'], 'scope', delivery_eligible=True)
-        checks = {'ok': True, 'self_checked': False, 'checks': [{'name': 'structure', 'ok': True}],
-                  'artifacts': [{'artifact_id': 'artifact', 'path': 'report.md', 'absolute_path': str(self.root / 'report.md'),
-                                 'version': 1, 'sha256': 'digest', 'self_checked': False}]}
-        self.tasks.transition(task_id, 'returned'); self.tasks.transition(task_id, 'verifying')
-        self.tasks.transition(task_id, 'needs_review', result=checks)
-        self.runs.finish(job['run_id'], 'completed', task_id=task_id, result=checks)
-        self.jobs.settle(job['job_id'], 'needs_review', {'task_id': task_id, 'reply': 'The report is ready.', 'validation': checks},
+        result = {'ok': True, 'artifacts': [{'artifact_id': 'artifact', 'path': 'report.md',
+                                             'absolute_path': str(self.root / 'report.md'), 'version': 1}]}
+        self.tasks.transition(task_id, 'succeeded', result=result)
+        self.runs.finish(job['run_id'], 'completed', task_id=task_id, result=result)
+        self.jobs.settle(job['job_id'], 'succeeded', {'task_id': task_id, 'reply': 'The report is ready.'},
                          expected_run_id=job['run_id'])
         result = self.service.produce(job['run_id'])
         return {**job, 'task_id': task_id}, result
@@ -57,42 +55,29 @@ class DeliveryTests(unittest.TestCase):
     def version(delivery):
         return {'expected_revision': delivery['revision'], 'generation': delivery['generation']}
 
-    def test_the_newest_page_lists_every_older_result_that_waits_and_no_superseded_or_decided_one(self):
-        old, _ = self.produce_job()
-        _, accepted = self.produce_job()
-        self.service.decide(accepted['canonical_task_id'], accepted['delivery_id'], 'accept', **self.version(accepted))
-        rerun, _ = self.produce_job()
-        self.jobs.resume(rerun['job_id'])
-        for state in ('needs_review', 'proposed'):  # one coding task waits, then sixty newer ones change after it
-            for n in range(1 if state == 'needs_review' else 60):
-                self.tasks.create(f'{state}-{n}', 'claude', str(self.root), 'Newer', 'read_only')
-                if state == 'needs_review':
-                    for step in ('approved', 'running', 'returned', 'verifying', state): self.tasks.transition(f'{state}-{n}', step)
-        page = self.service.tasks_page(limit=50, waiting=True)['tasks']
-        self.assertEqual([row['job_id'] for row in page if awaits_review(row)], [old['job_id']])
-        self.assertEqual([row['task_id'] for row in self.tasks.list() if row['state'] == 'needs_review'
-                          and row['target'] != 'character'], ['needs_review-0'])
+    def test_finished_work_is_done_when_it_ends(self):
+        job, delivery = self.produce_job()
+        self.assertEqual((delivery['state'], delivery['outcome']), ('produced', 'succeeded'))
+        self.assertEqual([a['path'] for a in delivery['artifacts']], ['report.md'])
+        self.assertEqual(self.service.tasks_page(limit=50)['tasks'][0]['state'], 'succeeded')
+        self.assertEqual(self.jobs.resume(job['job_id'], text='Add a page')['state'], 'queued')
 
     def test_a_page_of_named_runs_holds_only_their_tasks_and_who_works_on_them(self):
         (first, _), (_second, _) = self.produce_job(), self.produce_job()
         rows = self.service.tasks_page(run_ids=[first['run_id'], 'unknown'])['tasks']
         self.assertEqual([(row['job_id'], row['target']) for row in rows], [(first['job_id'], 'character')])
 
-    def test_accept_is_one_transaction_and_preserves_verification_evidence(self):
-        goal = self.jobs.create_goal('Goal', 'Finish the report')
-        job, delivery = self.produce_job(goal=goal['goal_id'])
-        result = self.service.decide(delivery['canonical_task_id'], delivery['delivery_id'], 'accept', **self.version(delivery))
-        self.assertEqual(result['delivery']['state'], 'accepted')
-        self.assertEqual(result['delivery']['decision_source'], 'user')
-        self.assertEqual(result['delivery']['verification_source'], 'unverified')
-        task = self.tasks.get(job['task_id']); stored_job = self.jobs.get(job['job_id'])
-        self.assertEqual((task['state'], stored_job['state']), ('accepted', 'accepted'))
-        self.assertEqual(task['result']['checks'], [{'name': 'structure', 'ok': True}])
-        self.assertFalse(task['result']['self_checked'])
-        self.assertEqual(stored_job['result']['validation']['checks'], task['result']['checks'])
-        current_goal = self.jobs.goal(goal['goal_id'])
-        self.assertEqual(current_goal['state'], 'active')
-        self.assertEqual(self.jobs.update_goal(goal['goal_id'], current_goal['revision'], 'completed')['state'], 'completed')
+    def test_results_of_an_earlier_version_read_as_done(self):
+        job, delivery = self.produce_job()
+        for old in ('needs_review', 'accepted', 'rejected'):
+            with self.subTest(old):
+                with self.db:
+                    self.db.execute('UPDATE personal_deliveries SET outcome=?,state=?',
+                                    (old, 'presented' if old == 'needs_review' else old))
+                    self.db.execute('UPDATE personal_jobs SET state=?', (old,))
+                row = self.service.tasks_page(limit=50)['tasks'][0]
+                self.assertEqual((row['state'], row['delivery']['state'], row['delivery']['outcome']),
+                                 ('succeeded', 'presented', 'succeeded'))
 
     def test_temporary_turn_or_revoked_scope_prevents_late_delivery(self):
         job, _ = self.produce_job()
@@ -110,7 +95,7 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual((revoked['summary'], revoked['title'], revoked['artifacts']), ('', '', []))
         self.assertEqual(self.service.produce(job['run_id'], summary='LEAK'), revoked)
         with self.assertRaisesRegex(DeliveryError, 'delivery_revoked'):
-            self.service.decide(delivery['canonical_task_id'], delivery['delivery_id'], 'accept', **self.version(revoked))
+            self.service.presented(delivery['delivery_id'], **self.version(revoked))
 
     def test_conversation_forget_preserves_other_delivery_and_removes_owned_steps_mapping(self):
         one, first = self.produce_job(conversation='one')
@@ -149,13 +134,13 @@ class DeliveryTests(unittest.TestCase):
     def test_a_restart_delivers_only_what_ended_since_the_last_start(self):
         def ended(ident, state):
             self.tasks.create('character-' + ident, 'character', str(self.root), ident, 'workspace_write')
-            for step in ('approved', 'running', 'returned', 'verifying', state): self.tasks.transition('character-' + ident, step)
+            for step in ('approved', 'running', state): self.tasks.transition('character-' + ident, step)
             self.runs.begin(ident, 'conversation', 'aster', 0, delivery_eligible=True)
             self.runs.finish(ident, 'completed', task_id='character-' + ident, result={})
         for number in range(3): ended(f'old-{number}', 'interrupted')
         self.runs.db.execute('UPDATE character_runs SET ended_at=50'); self.runs.db.commit()
         self.memory.set_setting('personal_agent_started_at', '60.0')
-        ended('last', 'needs_review')
+        ended('last', 'succeeded')
         runner = JobRunner.__new__(JobRunner)
         runner.store = self.runs
         runner.server = SimpleNamespace(memory=self.memory)

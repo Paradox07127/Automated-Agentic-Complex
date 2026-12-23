@@ -144,15 +144,12 @@ class RitualsGlueMixin:
             self.feed.publish("pending", {"kinds": kinds, "since": wall(self._ritual_since)})
 
     def day_session_summary(self, day):
-        def read(root):
-            return day_summary.summarize(root, day, named_sessions(self) if root is not None else {"sessions": []}, own)
-
         own = [] if self.sessions is None else [s.to_dict() for s in list(self.sessions.sessions.values())]
         if self.external_session_activity_allowed():
-            result = read(self.ledger_root)
+            result = day_summary.summarize(day, named_sessions(self), own)
             if self.external_session_activity_allowed():
                 return result
-        return read(None)
+        return day_summary.summarize(day, {"sessions": []}, own)
 
     def day_arc(self, day):
         summary = self.worklog.day(day) if self.worklog is not None and self.character_agent else None

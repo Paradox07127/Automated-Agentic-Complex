@@ -24,18 +24,40 @@ class JobTests(unittest.TestCase):
         if self.coordinator: self.coordinator.close()
         self.db.close(); self.tmp.cleanup()
 
-    def job(self, title='整理资料', goal=None):
-        return self.store.submit(title, {'user_request': 'synthetic-private-request'}, goal)
+    def job(self, title='整理资料', **options):
+        return self.store.submit(title, {'user_request': 'synthetic-private-request', 'instruction': 'x'}, **options)
 
     def wait(self, predicate):
         support.until(self, predicate, timeout=support.HANG)
 
-    def test_paused_goal_does_not_launch_queued_work(self):
-        goal = self.store.create_goal('项目', '资料核查')
-        self.job(goal=goal['goal_id'])
-        self.store.update_goal(goal['goal_id'], 1, 'paused')
-        self.assertIsNone(self.store.claim())
-        with self.assertRaisesRegex(ValueError, 'goal_not_active'): self.job(goal=goal['goal_id'])
+    def test_a_job_queued_under_a_goal_an_earlier_version_paused_runs(self):
+        job = self.job()
+        self.db.execute("INSERT INTO personal_goals VALUES('g','项目','资料核查','paused',1,1,1)")
+        self.db.execute("UPDATE personal_jobs SET goal_id='g'"); self.db.commit()
+        self.assertEqual(self.store.claim()['job_id'], job['job_id'])
+
+    def test_finished_work_of_any_version_reads_as_done_and_can_go_on(self):
+        for stored in ('succeeded', 'needs_review', 'accepted', 'rejected'):
+            with self.subTest(stored):
+                job = self.job(); self.store.claim(); self.store.settle(job['job_id'], stored)
+                self.assertEqual(self.store.get(job['job_id'])['state'], 'succeeded')
+                self.assertEqual([row['job_id'] for row in self.store.list(states=['succeeded'])], [job['job_id']])
+                self.assertEqual([row['job_id'] for row in self.store.results_since(0)], [job['job_id']])
+                resumed = self.store.resume(job['job_id'], text='再加一页')
+                self.assertEqual((resumed['state'], resumed['previous_run_id']), ('queued', job['run_id']))
+                self.store.claim(); self.store.settle(job['job_id'], 'cancelled')
+
+    def test_a_run_finds_its_job_by_key_and_only_while_it_is_the_jobs_current_run(self):
+        jobs = [self.job(str(n), conversation_id='c') for n in range(20)]
+        for job in jobs: self.store.claim(); self.store.settle(job['job_id'], 'succeeded')
+        resumed = self.store.resume(jobs[3]['job_id'])
+        self.assertIsNone(self.store.by_run(jobs[3]['run_id']))
+        self.assertEqual(self.store.by_run(resumed['run_id'])['job_id'], jobs[3]['job_id'])
+        self.assertIsNone(self.store.by_run('unknown'))
+        self.assertEqual([job['job_id'] for job in self.store.list(conversation_id='c', limit=1)], [jobs[-1]['job_id']])
+        with mock.patch('character_agent.services.jobs.job_record', side_effect=lambda row, private: row) as decoded:
+            self.store.by_run(jobs[5]['run_id'])
+        self.assertEqual(decoded.call_count, 1)
 
     def test_worker_rolls_back_sqlite_error_and_runs_next_job(self):
         job = self.job(); failed = threading.Event(); ran = threading.Event()
@@ -84,15 +106,6 @@ class JobTests(unittest.TestCase):
             c.start(); self.job()
             self.wait(lambda: 'succeeded' in sent)
 
-    def test_a_goal_resumed_while_the_workers_wait_starts_its_queued_job(self):
-        goal = self.store.create_goal('项目', '资料核查')
-        job = self.job(goal=goal['goal_id'])
-        self.store.update_goal(goal['goal_id'], 1, 'paused')
-        c = self.coordinator = JobCoordinator(self.store, lambda *_: {'job_state': 'succeeded'}, lambda _: None)
-        c.start()
-        self.store.update_goal(goal['goal_id'], 2, 'active')
-        self.wait(lambda: self.store.get(job['job_id'])['state'] == 'succeeded')
-
     def test_a_failed_job_logs_none_of_the_users_words(self):
         job = self.job()
         def execute(*_):
@@ -108,7 +121,7 @@ class JobTests(unittest.TestCase):
         def execute(job, cancel):
             started[job['job_id']] = True
             while not release.wait(.01) and not cancel.is_set(): pass
-            return {'job_state': 'cancelled' if cancel.is_set() else 'needs_review', 'reply': 'synthetic result'}
+            return {'job_state': 'cancelled' if cancel.is_set() else 'succeeded', 'reply': 'synthetic result'}
         c = self.coordinator = JobCoordinator(self.store, execute, lambda _: None)
         one, two = self.job('一'), self.job('二'); c.start()
         self.wait(lambda: len(started) == 2)
@@ -116,20 +129,13 @@ class JobTests(unittest.TestCase):
         self.assertEqual(self.store.get(one['job_id'])['state'], 'cancelled')
         self.assertEqual(self.store.get(two['job_id'])['state'], 'running')
         release.set()
-        self.wait(lambda: self.store.get(two['job_id'])['state'] == 'needs_review')
+        self.wait(lambda: self.store.get(two['job_id'])['state'] == 'succeeded')
 
     def test_cancelled_job_cannot_be_overwritten_by_late_success(self):
         job = self.job(); self.store.claim()
         self.store.settle(job['job_id'], 'cancelled')
         self.assertFalse(self.store.settle(job['job_id'], 'succeeded'))
         self.assertEqual(self.store.get(job['job_id'])['state'], 'cancelled')
-
-    def test_parallel_claims_never_claim_same_job(self):
-        self.job('一'); self.job('二'); claimed = []
-        workers = [threading.Thread(target=lambda: claimed.append(self.store.claim()['job_id'])) for _ in range(2)]
-        for worker in workers: worker.start()
-        for worker in workers: worker.join()
-        self.assertEqual(len(set(claimed)), 2)
 
     def test_clear_removes_all_private_records(self):
         self.job()

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
+import { settled } from '../../../shell/toast';
 import { Btn, Field } from '../../../ui';
 import { failure, saveModels } from '../api';
 import { useSettings } from '../ctx';
@@ -9,6 +10,7 @@ import { Masked } from '../kit';
 import type { ToastSpec } from '../model';
 import { labelOf } from '../registry';
 import type { ModelProvider, WireModelSettings } from '../wire';
+import { keySaved } from './useModelTest';
 
 /** agentd dropped this provider's key with its old address, and none is saved since. */
 export const keyCleared = (models: WireModelSettings | null, provider: ModelProvider) =>
@@ -17,7 +19,7 @@ export const keyCleared = (models: WireModelSettings | null, provider: ModelProv
 export const keyNote = (models: WireModelSettings | null, provider: ModelProvider) =>
   models?.backends[provider]?.user_key ? i18next.t('settingsGroups:apiKey.fromPi') : models?.backends[provider]?.has_key ? i18next.t('settingsGroups:apiKey.stored') : keyCleared(models, provider) ? i18next.t('settings:model.keyCleared') : i18next.t('settingsGroups:apiKey.notSaved');
 
-/** `address`: a new API address typed beside the key, saved with it. `onSaved` runs after each save: `has_key` stays true when one key replaces another. */
+/** `address`: a new API address typed beside the key, saved with it. */
 export function ApiKeyControl({ provider, label = 'API Key', disabled, pending, address, onSaved }: { provider: ModelProvider; label?: string; disabled?: boolean; pending?: boolean; address?: string; onSaved?: (r: WireModelSettings) => void }) {
   const { t } = useTranslation(['settingsGroups', 'settings', 'common']);
   const { ro, agentdOff, models, reload } = useSettings();
@@ -31,6 +33,7 @@ export function ApiKeyControl({ provider, label = 'API Key', disabled, pending, 
       saved={saved} locked={ro || pending === true} disabled={disabled} offReason={offReason} removeNote={t('apiKey.removeNote')} min={8} beside={address === undefined ? undefined : labelOf('apiBase')}
       update={async (key) => {
         const r = await saveModels({ ...slot, ...(address !== undefined && { base_url: address }), ...(key === '' ? { clear_key: true } : key !== null && { api_key: key }) });
+        keySaved();
         onSaved?.(r);
         reload('models');
         return keyCleared(r, provider) && !keyCleared(models, provider) ? { message: t('settings:model.keyCleared'), severity: 'warning' } : undefined;
@@ -62,7 +65,7 @@ export function KeyEditor({ kind = 'apiKey', label, name, saved, locked, disable
   const setKey = (typed: string) => { setTyped(typed); onType?.(typed); };
   const [replacing, setReplacing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const fail = (message: (error: string) => string) => (e: unknown) => model.notify({ message: message(failure(e).text), severity: 'danger' });
+  const fail = (message: (error: string) => string) => (e: unknown) => model.notify({ message: message(failure(e).text), severity: 'danger', about: [name] });
 
   const save = () => {
     const typed = key.trim();
@@ -72,6 +75,7 @@ export function KeyEditor({ kind = 'apiKey', label, name, saved, locked, disable
       setKey('');
       setReplacing(false);
       onEdit?.(false);
+      settled([name]);
       model.notify(said ?? { message: typed || !beside ? t(`${kind}.saved`) : t('settings:model.changed', { label: beside }), severity: 'success' });
     }, fail((error) => (beside ? t('settings:model.notSaved', { what: beside, reason: error }) : t(`${kind}.saveFailed`, { error })))).finally(() => setSaving(false));
   };
@@ -84,6 +88,7 @@ export function KeyEditor({ kind = 'apiKey', label, name, saved, locked, disable
       confirmLabel: t('common:actions.remove'),
       onConfirm: () =>
         update('').then(() => {
+          settled([name]);
           model.notify({ message: t(`${kind}.removed`) });
         }, fail((error) => t(`${kind}.removeFailed`, { error }))),
     });

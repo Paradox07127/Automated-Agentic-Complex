@@ -22,12 +22,10 @@ SCHEDULE_ACTIONS = {
     'ja': {'enable': 'スケジュールを有効にする：{}', 'disable': 'スケジュールを無効にする：{}', 'edit': 'スケジュールを編集：{}',
            'delete': 'スケジュールを削除：{}', 'run_now': 'スケジュールを今すぐ実行：{}'},
 }
-WORK_CARD = {
-    'zh-Hans': {'continue': '继续任务：{}（{}）', 'completed': '完成目标：{}', 'cancelled': '取消目标：{}'},
-    'en': {'continue': 'Continue task: {} ({})', 'completed': 'Complete goal: {}', 'cancelled': 'Cancel goal: {}'},
-    'ja': {'continue': 'タスクを続ける：{}（{}）', 'completed': '目標を完了する：{}', 'cancelled': '目標を取り消す：{}'},
+CONTINUE_CARD = {
+    'zh-Hans': '继续任务：{}（{}）', 'en': 'Continue task: {} ({})', 'ja': 'タスクを続ける：{}（{}）',
 }
-CREATES = ('background_start', 'goal_create', 'schedule_propose')
+CREATES = ('background_start', 'schedule_propose')
 # The schedule fields a card's action relies on; a change to any while it waits voids the approval.
 SCHEDULE_SHOWN = ('title', 'instruction', 'trigger', 'enabled', 'conversation_id', 'scope_id')
 
@@ -104,7 +102,7 @@ class OrchestrationTurn:
                  'Applies directly and returns the new settings.', settings),
             tool('schedule_propose', 'Propose a recurring background task that you will run on your own at a set local time (daily or weekly) '
                  'or each time a Claude/Codex session finishes, e.g. "every weekday at 9:00 summarise yesterday\'s commits". '
-                 'To notify the user at a time use reminder_create, and for a long-term objective without a timetable use goal_create. '
+                 'To notify the user at a time use reminder_create; a long-term wish without a timetable is a memory of kind agreement. '
                  'Saved disabled by default; set enabled=true to ask the user immediately to confirm enabling it via an approval card.',
                  {**schedule, 'enabled': {'type': 'boolean', 'description': 'If true, opens an approval card to enable immediately.'}},
                  ('title', 'instruction', 'trigger')),
@@ -118,33 +116,16 @@ class OrchestrationTurn:
                  {'schedule_id': {**ident, 'description': 'The schedule\'s schedule_id.'},
                   'action': {'type': 'string', 'enum': ['enable', 'disable', 'edit', 'delete', 'run_now']}, **schedule},
                  ('schedule_id', 'action')),
-            tool('goals_list', 'Read a bounded page of the user\'s durable goals with goal_id, title, current version and status '
-                 '(active, paused, completed, cancelled). Use it when the user asks about their goals, and before goal_update, '
-                 'which needs the goal_id and current version. Follow next_offset for more.', page),
-            tool('goal_create', 'Create a durable personal goal that you keep following over days or weeks, e.g. "create a goal to run three times a week". '
-                 'Use it only when the current message explicitly asks for a goal or ongoing follow-up; a one-off task, '
-                 'a timed reminder (reminder_create) or a recurring automatic job (schedule_propose) is not a goal. '
-                 'objective_quote is saved as the goal\'s objective. Returns the goal with its goal_id.',
-                 {'title': {'type': 'string', 'maxLength': 200, 'description': 'Short name for the goal.'},
-                  'objective_quote': {**text, 'description': 'The user\'s words that state the goal.'}}, ('title', 'objective_quote')),
-            tool('goal_update', 'Change a goal\'s status when the current user message asks for that change and names the goal by title or id: '
-                 'active resumes it, paused pauses it, completed or cancelled closes it. expected_version is its current version from goals_list; '
-                 'a stale one is refused. Completion requires all associated work to have verified results. '
-                 'Closing shows the user a confirmation card and changes nothing until they allow it; '
-                 'it returns error user_declined when they refused, approval_expired when they did not answer the card in time (nothing was done), or user_dismissed when they dismissed it without deciding.',
-                 {'goal_id': ident, 'expected_version': {'type': 'integer', 'minimum': 1, 'description': 'The goal\'s current version from goals_list.'},
-                  'state': {'type': 'string', 'enum': ['active', 'paused', 'completed', 'cancelled']}}, ('goal_id', 'expected_version', 'state')),
             tool('background_start', 'Run an authorized part of the current request in the background while you keep talking with the user: '
                  'work that writes files, takes several tool steps or more than about 20 seconds. The same character and kernel own it. '
                  'It inherits the current file scope and cannot widen permission or start nested jobs. '
-                 'Returns the job id with state queued, which is not completed; check background_status before reporting a result.',
+                 'Returns the job id with state queued: it has not run yet, so check background_status before reporting a result.',
                  {'title': {'type': 'string', 'maxLength': 200, 'description': 'Short name the user sees in the task list.'},
-                  'instruction': {**text, 'description': 'Self-contained instructions: what to do, which material to use, and the expected output.'},
-                  'goal_id': {**ident, 'description': 'Optional goal this job serves.'}}, ('title', 'instruction')),
-            tool('background_status', 'Read a bounded page of background jobs with state, verification status and result summaries, '
+                  'instruction': {**text, 'description': 'Self-contained instructions: what to do, which material to use, and the expected output.'}}, ('title', 'instruction')),
+            tool('background_status', 'Read a bounded page of background jobs with state, result summary and files, '
                  'when the user asks how a job is going or to find the job_id or task_id to continue or cancel. '
-                 'Filter states (e.g. queued and running) to find older active work. A result is done only when verified is true.',
-                 {**page,'states':{'type':'array','items':{'type':'string','enum':['queued','running','succeeded','needs_review','failed','cancelled','interrupted']},'maxItems':7,
+                 'Filter states (e.g. queued and running) to find older active work. succeeded means the job is finished.',
+                 {**page,'states':{'type':'array','items':{'type':'string','enum':['queued','running','succeeded','failed','cancelled','interrupted']},'maxItems':6,
                   'description':'Only jobs in these states; omit for all.'}}),
             tool('background_cancel', 'Cancel only the background job the user names in the current message (by its title or id, '
                  'or a plain "stop it" when exactly one job is active); take job_id from background_start or background_status. '
@@ -209,37 +190,20 @@ class OrchestrationTurn:
                     return self._schedule_update(store, args)
                 page, after = paged(store.list(), args)
                 return {'schedules': page, 'next_offset': after}
-            if name in ('goals_list', 'background_status'):
-                page, after = paged(c.jobs.store.goals() if name == 'goals_list' else c.jobs.store.list(states=args.get('states') or None), args)
+            if name == 'background_status':
+                page, after = paged(c.jobs.store.list(states=args.get('states') or None), args)
                 for record in page:
-                    if 'objective' in record and len(record['objective']) > 4000:
-                        record['objective'] = record['objective'][:4000]; record['objective_truncated'] = True
                     result = record.get('result')
                     if result:
-                        validation = result.get('validation') or {}
                         record['result'] = {'reply': (result.get('reply') or '')[:4000],
                             'reply_truncated': len(result.get('reply') or '') > 4000, 'error': result.get('error'),
-                            'task_id': result.get('task_id'), 'verified': validation.get('ok'),
-                            'artifacts': [{k: a.get(k) for k in ('path', 'absolute_path', 'sha256', 'version')} for a in validation.get('artifacts', [])[:12]]}
-                return {'goals' if name == 'goals_list' else 'jobs': page, 'next_offset': after}
-            if name == 'goal_create':
-                quote = args['objective_quote']
-                if not args['title'].strip() or not quote.strip():
-                    raise ValueError('explicit_goal_instruction_required')
-                return c.jobs.store.create_goal(args['title'], quote)
-            if name == 'goal_update':
-                if args['state'] in ('completed', 'cancelled'):
-                    goal = c.jobs.store.goal(args['goal_id'])
-                    if goal is None:
-                        raise ValueError('unknown_goal')
-                    if goal['revision'] != args['expected_version']:
-                        raise ValueError('goal_version_changed')
-                    if (outcome := self._approved_work(args['state'], args, goal['title'])) != 'allowed':
-                        return {'error': {'code': REFUSED[outcome]}}
-                return c.job_runner.update_goal(args['goal_id'], args['expected_version'], args['state'])
+                            'task_id': result.get('task_id'),
+                            'artifacts': [{k: a.get(k) for k in ('path', 'absolute_path', 'version')}
+                                          for a in (result.get('validation') or {}).get('artifacts', [])[:12]]}
+                return {'jobs': page, 'next_offset': after}
             if name == 'background_start':
                 job = c.submit_job(args['title'], self.text, args['instruction'], self.scope_id,
-                    goal_id=args.get('goal_id'), config=self.config, character_id=self.character_id, source_run_id=self.source_run_id,
+                    config=self.config, character_id=self.character_id, source_run_id=self.source_run_id,
                     valid=self.current)
                 self.spawned.append(job['job_id'])
                 return job
@@ -260,7 +224,8 @@ class OrchestrationTurn:
                     target = c.server.tasks.get(args['task_id']) if c.server.tasks else None
                     if target is None:
                         raise ValueError('unknown_task')
-                if (outcome := self._approved_work('continue', args, target['title'], self.text)) != 'allowed':
+                language = c.semantic.reply()
+                if (outcome := self._approved(localized(CONTINUE_CARD, language).format(target['title'], self.text), args, language)) != 'allowed':
                     return {'error': {'code': REFUSED[outcome]}}
                 job = c.job_runner.resume_job(job_id, text=self.text) if job_id else c.job_runner.adopt_task(
                     args['task_id'], self.text, self.text,
@@ -273,10 +238,6 @@ class OrchestrationTurn:
     def _approved(self, title, args, language):
         return approved(self.controller.interactions, self.source_run_id, title, dict(args), valid=self.current,
                         character_id=self.character_id, scope_id=self.scope_id, language=language)
-
-    def _approved_work(self, action, args, *names):
-        language = self.controller.semantic.reply()
-        return self._approved(localized(WORK_CARD, language)[action].format(*names), args, language)
 
     def _schedule_update(self, store, args):
         c, ident, action = self.controller, args['schedule_id'], args['action']

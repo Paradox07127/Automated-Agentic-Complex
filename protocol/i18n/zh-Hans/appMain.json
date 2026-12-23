@@ -7,7 +7,6 @@
     "copy": "复制",
     "copied": "已复制，请粘贴",
     "selected": "已选中，请按复制键",
-    "practice": "轮到你，我来核对",
     "computer_use_off": "请在「功能」页开启电脑操作",
     "frame_timeout": "画面超时，请重新显示",
     "transcription_failed": "未能识别，请重新说明",
@@ -206,6 +205,10 @@
     "plugin": "选择插件包（.acplugin）或插件文件夹",
     "pluginType": "插件包"
   },
+  "look": {
+    "unanswered": "「$t(plugins:screen_reading)」现在没法回答",
+    "unansweredWhy": "点这里去功能页，打开「$t(plugins:light_ai)」或「$t(plugins:harness_bridge)」"
+  },
   "capture": {
     "saved": "已保存截图"
   },
@@ -365,8 +368,7 @@
     "observed_other": "已返回 {{count}} 个控件；只对这次观察执行操作",
     "executing": "正在执行 {{action}}（输入操作可随时接管中止）",
     "actConfirmed": "已读回确认结果，后续操作需重新观察",
-    "actSent": "操作已发送，结果待验证，请重新观察确认",
-    "sameWindows": "有两个一样的窗口，需要你说明用哪一个"
+    "actSent": "操作已发送，结果待验证，请重新观察确认"
   },
   "controlError": {
     "compositionActive": "请先完成输入法选词后再继续操作",
@@ -404,7 +406,6 @@
     "targetRequired": "请指定应用bundle_id或pid",
     "targetAmbiguous": "应用不唯一或尚未运行",
     "targetNotFound": "没有找到正在运行的「{{app}}」",
-    "windowLookalike": "另有应用和标题都相同的窗口：window_id {{windows}}。请先问用户要操作哪一个，再重新观察那个窗口",
     "windowAmbiguous": "需要指定唯一的可见window_id；不会替你选择其它窗口",
     "targetChangedGeometry": "目标进程、窗口或几何已改变，请重新观察",
     "userTookInput": "检测到用户操作键盘或鼠标，当前操作已停止；请先重新观察，确认用户停止输入后再继续",

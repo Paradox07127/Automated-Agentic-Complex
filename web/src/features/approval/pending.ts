@@ -2,7 +2,7 @@ import type { PendingItem } from '../../domain';
 import { labelTable } from '../labelTable';
 import i18next from '../../i18n';
 
-export const KIND_LABEL: Record<PendingItem['kind'], string> = labelTable(['approval', 'question', 'review'] as const, (k) => i18next.t(`overview:pending.kind.${k}`));
+export const KIND_LABEL: Record<PendingItem['kind'], string> = labelTable(['approval', 'question'] as const, (k) => i18next.t(`overview:pending.kind.${k}`));
 
 export const requestKey = (item: PendingItem) => `${item.kind}:${item.id}:${item.generation}`;
 

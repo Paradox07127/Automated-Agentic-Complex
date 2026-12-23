@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import Mock, patch
 import uuid
@@ -221,6 +222,15 @@ class UnfinishedTurnTest(HistoryServerCase):
         entries = [{k: c[k] for k in ("id", "turn_count", "preview", "updated_at")}
                    for c in self.request("GET", "/conversations")[1]["conversations"]]
         return (self.request("GET", f"/conversations/{active}/turns")[1], entries)
+
+    def test_a_long_reply_is_written_at_most_once_a_second_while_it_streams(self):
+        self.fake.chunks = ["一句话。"] * 200
+        history = self.server.history
+        started = time.monotonic()
+        with patch.object(history, "progress", wraps=history.progress) as progress:
+            self.line("说长一点")
+        self.assertLessEqual(progress.call_count, 1 + time.monotonic() - started)
+        self.assertEqual([r["reply"] for r in self.rows()], ["一句话。" * 200])
 
     def test_a_turn_in_progress_changes_nothing_the_page_lists(self):
         self.line("第一句")

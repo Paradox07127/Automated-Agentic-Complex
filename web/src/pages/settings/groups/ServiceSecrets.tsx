@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { AgentdCallError } from '../../../bridge/agentd';
 import i18next from '../../../i18n';
 import { usePlugins } from '../../../shell/plugins';
+import { settled } from '../../../shell/toast';
 import { Btn, NumberField, StatusTag, Switch } from '../../../ui';
 import { failure, readMocap, readMotion, saveMocap, saveMotion, testMocap, testMotion, type MocapSource, type MotionParameter, type MotionSource } from '../api';
 import { useSettings } from '../ctx';
@@ -12,7 +13,6 @@ import { SetRow } from '../SetRow';
 import { ApiKeyControl, KeyEditor, keyNote } from './ApiKey';
 import { testFailure, testFailureNote, TestRow } from './SpeakService';
 import { useConnectionTest, useModelTest } from './useModelTest';
-import type { ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
 
 const PARAMETERS = [
   { id: 'motionSteps', key: 'steps', text: 'steps', int: true },
@@ -129,15 +129,17 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
     const timer = setInterval(() => void readMotion().then(({ ranges }) => Object.keys(ranges).length > 0 && setSrc((s) => s && { ...s, ranges }), (e) => console.error('reading motion ranges failed', e)), 3000);
     return () => clearInterval(timer);
   }, [awaiting, setSrc]);
-  const saveFailed = (e: unknown) => model.notify({ message: t('secrets.motionSaveFailed', { error: failure(e).text }), severity: 'danger' });
+  const saveFailed = (row: string) => (e: unknown) => model.notify({ message: t('secrets.motionSaveFailed', { error: failure(e).text }), severity: 'danger', about: [row] });
   const flip = (body: Pick<MotionSource, 'backend'> | Pick<MotionSource, 'ambient'>, done: string) => {
-    const busy = (on: boolean) => setSaving((s) => ({ ...s, ['backend' in body ? 'backend' : 'ambient']: on }));
+    const row = 'backend' in body ? 'backend' : 'ambient';
+    const busy = (on: boolean) => setSaving((s) => ({ ...s, [row]: on }));
     busy(true);
     void saveMotion(body)
       .then(({ ranges }) => {
         setSrc((s) => s && { ...s, ...body, ranges });
+        settled([row]);
         model.notify({ message: done, severity: 'success' });
-      }, saveFailed)
+      }, saveFailed(row))
       .finally(() => busy(false));
   };
   const saveParameters = (parameters: MotionSource['parameters'], done: string) => {
@@ -145,10 +147,13 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
     latest.current = parameters;
     setSrc({ ...src, parameters });
     void saveMotion({ parameters }).then(
-      () => model.notify({ message: done, severity: 'success' }),
+      () => {
+        settled(['parameters']);
+        model.notify({ message: done, severity: 'success' });
+      },
       (e) => {
         if (latest.current === parameters) void readMotion().then((r) => setSrc((s) => s && { ...s, parameters: r.parameters }), (err) => console.error('reading motion settings failed', err));
-        saveFailed(e);
+        saveFailed('parameters')(e);
       },
     );
   };
@@ -313,22 +318,18 @@ export function MocapTokenRow({ pending, app, unpublished = false }: { pending: 
 }
 
 /** The test runs Pi's own connection, so it works only while Pi uses the compatible API. */
-export function LlmSecretRows({ pending, record }: { pending: boolean; record: ServiceRecord }) {
+export function LlmSecretRows({ pending }: { pending: boolean }) {
   const { t } = useTranslation('settingsGroups');
   const { model, ro, agentdOff, models } = useSettings();
   const inUse = model.vals.kernel === 'pi' && models?.provider === 'compatible';
-  // agentd's --llm-url, the address the key belongs to; none while the service is off.
-  const endpoint = record.mode === 'off' ? '' : record.url;
-  const saved = models?.backends.compatible;
-  const [keySaves, setKeySaves] = useState(0);
-  const { test, testing, runTest } = useModelTest([models?.provider, saved?.has_key, saved?.model, saved?.base_url, endpoint, keySaves].join('\n'));
+  const { test, testing, runTest } = useModelTest();
   return (
     <>
       <SetRow
         id="svc_llm_key"
         title="API Key"
         desc={keyNote(models, 'compatible')}
-        control={<ApiKeyControl provider="compatible" label={t('secrets.llmKeyLabel')} pending={pending} onSaved={() => setKeySaves((n) => n + 1)} />}
+        control={<ApiKeyControl provider="compatible" label={t('secrets.llmKeyLabel')} pending={pending} />}
       />
       <TestRow id="svc_llm_test" desc={inUse ? (pending ? t('shared.pendingTest') : undefined) : t('secrets.llmNeedPi')} testing={testing} test={test}>
         <Btn loading={testing} disabled={ro || agentdOff || !inUse || pending} disabledReason={!inUse ? t('secrets.llmNotUsed') : pending ? t('shared.pendingSave') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => void runTest()}>

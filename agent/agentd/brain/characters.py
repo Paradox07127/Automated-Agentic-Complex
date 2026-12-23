@@ -122,6 +122,11 @@ class Repository:
         self._refresh()
         return cid in self._packages or cid in self._unavailable
 
+    def motion_titles(self, cid):
+        """{action id: the name the user gave it} of cid's motions."""
+        from character_library import Library
+        return Library(self.catalog.parent, catalog_name=self.catalog.name).motion_titles(cid) if self.catalog is not None else {}
+
     def startup(self, requested=None):
         self._refresh()
         cid = self.default() if requested is None else requested or None

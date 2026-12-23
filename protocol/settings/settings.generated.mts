@@ -367,6 +367,15 @@ const TABLE = [
     "restart": "none"
   },
   {
+    "key": "dev_mode",
+    "id": "dev",
+    "page": "about/troubleshooting",
+    "kind": "toggle",
+    "default": false,
+    "restart": "none",
+    "keep": true
+  },
+  {
     "key": "live_appearance",
     "id": "liveAppearance",
     "page": "features/act",

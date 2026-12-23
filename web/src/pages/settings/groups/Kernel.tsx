@@ -198,7 +198,7 @@ function KernelPick({ acp }: { acp: AcpState }) {
   const scanning = i18next.t('settings:runtimeError.runtime_discovery_pending');
   const curReady = cur ? (cur.id === runtime!.selected ? runtime!.ready : readyOf(cur)) : false;
   const othersOn = model.value(OTHERS) === true;
-  // A kernel agentd turned away for its plug-in: picking it also turns the plug-in on; it runs after the backend restart.
+  // A kernel agentd turned away for its plug-in: picking it also turns the plug-in on, ACP's before its agent, whose list needs it; it runs after the backend restart.
   const gated = (r: RuntimeInfo) => !usable(r) && r.reason === 'plugin_off' && r.id !== 'pi';
   // Why a usable kernel is not ready, null when it is: its discovery row knows nothing of Pi's connection or the ACP agent; agentd judges the saved one.
   const notReady = (r: RuntimeInfo): string | null => {
@@ -216,7 +216,8 @@ function KernelPick({ acp }: { acp: AcpState }) {
     // agentd takes ACP only with an agent.
     else if (id === 'acp' && !model.vals.acpAgent) {
       setHeld(id);
-      void acp.reload();
+      if (othersOn) void acp.reload();
+      else void model.save({ [OTHERS]: true }, labelOf(OTHERS)).then((ok) => ok || setHeld(null));
     }
     else void switchTo(id);
   };

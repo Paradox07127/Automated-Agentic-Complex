@@ -14,7 +14,7 @@ import { trackKeyboardFocus } from './design/keyboardFocus';
 import { followReducedMotion } from './design/reduceMotion';
 import { RootErrorBoundary } from './shell/ErrorPage';
 import { LanguageRoot } from './shell/LanguageRoot';
-import { isDevMode } from './shell/devMode';
+import { followDevMode } from './shell/devMode';
 import { watchPageInUse } from './shell/pageInUse';
 import { createAppRouter } from './shell/router';
 import { applyInitialTheme } from './shell/useSystemTheme';
@@ -32,7 +32,8 @@ applyInitialTheme();
 followReducedMotion();
 trackKeyboardFocus();
 watchPageInUse();
-if (getBridge().surface === 'main') void getBridge().app.setDevMode(isDevMode());
+// A plain browser's demo bridge saves nothing: the mode stays on there.
+if (window.agenticComplex) await followDevMode();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -4,6 +4,7 @@ import { messageBlocks } from '../../../features/message';
 import type { NavTarget } from '../../../shell/nav';
 import { Btn } from '../../../ui/Btn';
 import { failOf, isLive, type Bar } from '../comm/commReducer';
+import { sayOrWhy } from './why';
 import styles from './Bubble.module.css';
 
 /** Her line's words, or 思考中 for the screen reader while she thinks; the squares while she thinks or streams. */
@@ -25,9 +26,9 @@ function LineText({ bar }: { bar: Bar }) {
   );
 }
 
-/** What follows her line: why it failed, 重试 or its next step through `go`, and 查看详情, or that it was cut off. */
+/** What follows her line: that the network is lost, why it failed, 重试 or its next step through `go`, and 查看详情, or that it was cut off. */
 function LineEnd({ bar, go, retry, onRead }: { bar: Bar; go: (to: NavTarget) => void; retry: (() => void) | undefined; onRead: (() => void) | undefined }) {
-  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
+  const { t } = useTranslation(['surfaces', 'common', 'domain', 'plugins']);
   const fail = bar.phase === 'error' ? failOf(bar) : null;
   const next = retry ? null : fail?.next;
   return (
@@ -40,7 +41,33 @@ function LineEnd({ bar, go, retry, onRead }: { bar: Bar; go: (to: NavTarget) => 
           {onRead && <Btn variant="text" size="sm" onClick={onRead}>{t('common:actions.viewDetails')}</Btn>}
         </span>
       )}
+      {bar.offline && isLive(bar) && <p className={styles.note}>{t('domain:reply.reconnecting')}</p>}
       {bar.phase === 'interrupted' && <p className={styles.note}>{t('bubble.interrupted')}</p>}
+    </>
+  );
+}
+
+/** The offer of her thought, sent as the user's words (`reply`) through `desktop.say`. */
+function Offer({ id, offer, reply }: { id: string; offer: string; reply: string }) {
+  const { t } = useTranslation('surfaces');
+  const [sent, setSent] = useState<'idle' | 'busy' | 'sent' | { failed: string }>('idle');
+  const send = async () => {
+    setSent('busy');
+    const failed = await sayOrWhy({ text: reply, surface: 'thought_offer', reply_to: { kind: 'thought', id } });
+    setSent(failed == null ? 'sent' : { failed });
+  };
+  return (
+    <>
+      <div className={styles.btns}>
+        {sent === 'sent' ? (
+          <span className={styles.note}>{t('bubble.sentToOperator')}</span>
+        ) : (
+          <Btn variant="primary" size="sm" loading={sent === 'busy'} onClick={() => void send()}>
+            {offer}
+          </Btn>
+        )}
+      </div>
+      {typeof sent === 'object' && <p className={styles.err}>{sent.failed}</p>}
     </>
   );
 }
@@ -48,9 +75,9 @@ function LineEnd({ bar, go, retry, onRead }: { bar: Bar; go: (to: NavTarget) => 
 /**
  * Her line as radio chatter, five lines at most but in the talk window. Streaming, the view follows the newest words; once
  * finished it stays at the end, scrolls, and `onOpen` shows it whole.
- * An error says why, with 重试 or its next step through `go` and, through `onRead`, 查看详情.
+ * An error says why, with 重试 or its next step through `go` and, through `onRead`, 查看详情. `thinks`: the thought she has now, with its offer.
  */
-export function Speech({ bar, onOpen, go, retry, onRead }: { bar: Bar; onOpen?: () => void; go: (to: NavTarget) => void; retry: (() => void) | undefined; onRead?: () => void }) {
+export function Speech({ bar, thinks, onOpen, go, retry, onRead }: { bar: Bar; thinks?: boolean; onOpen?: () => void; go: (to: NavTarget) => void; retry: (() => void) | undefined; onRead?: () => void }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const body = useRef<HTMLDivElement>(null);
   const [clamped, setClamped] = useState(false);
@@ -69,7 +96,7 @@ export function Speech({ bar, onOpen, go, retry, onRead }: { bar: Bar; onOpen?: 
   }, [bar.id, bar.phase, bar.text]);
 
   return (
-    <div className={styles.main} data-kind="speech" data-phase={bar.phase} role="status" aria-live="polite">
+    <div className={styles.main} data-kind={thinks ? 'thought' : 'speech'} data-phase={bar.phase} role="status" aria-live="polite">
       <div
         ref={body}
         key={bar.id}
@@ -81,6 +108,7 @@ export function Speech({ bar, onOpen, go, retry, onRead }: { bar: Bar; onOpen?: 
         <LineText bar={bar} />
       </div>
       <LineEnd bar={bar} go={go} retry={retry} onRead={onRead} />
+      {thinks && bar.offer && bar.reply && <Offer id={bar.id} offer={bar.offer} reply={bar.reply} />}
       {onOpen && clamped && !live && (
         <button type="button" className={styles.more} data-region="" onClick={onOpen}>
           {t('bubble.expand')}

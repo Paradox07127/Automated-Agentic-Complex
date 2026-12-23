@@ -125,8 +125,7 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
       .avatar.setActionSwitches(o.character, { [a.id]: on })
       .then(
         (r) => {
-          if (r.error) return failed(r.error, failureLine({ code: r.error }, 'renderer'));
-          // The host's table is the truth: it may keep required, missing or last-in-section actions on.
+          // agentd's table is the truth: it may keep a required or missing action as it was.
           setSaved((x) => ({ ...x, ...Object.fromEntries(Object.entries(r.switches).filter(([id]) => id !== a.id || latest())) }));
           setSavedOver(o.actions);
           settle();

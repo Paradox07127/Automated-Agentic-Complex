@@ -139,6 +139,7 @@ def main(secret_store=None):
     from brain.provider import Mouth
     models = ModelSettings(state_dir, secret_store, llm_url=args.llm_url,
                            llm_ensurer=ensurer(args, "llm")) if needs_runtime else None
+    from motion.edits import MotionEdits
     from motion.settings import MotionSettings
     from mocap.settings import MocapSettings
     motion_settings = MotionSettings(state_dir, secret_store)
@@ -180,7 +181,8 @@ def main(secret_store=None):
                                     db_lock=store_lock),
                           mouth=mouth, events_token=events_token, integration_token=integration_token,
                           attention=attention, share_page_text=awareness and args.share_page_text,
-                          interaction=interaction, repository=repository, character=args.character)
+                          interaction=interaction, repository=repository, character=args.character,
+                          motion_edits=MotionEdits(paths.motion_edits(state_dir), args.privacy_config))
     # bound: /health answers from here while the rest starts
     server.state_dir = state_dir
     server.user_plugins = UserPlugins(state_dir / "plugins", lambda: plugin_state.account(server))

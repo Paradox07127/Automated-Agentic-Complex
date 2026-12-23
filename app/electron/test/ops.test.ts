@@ -19,7 +19,7 @@ import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { localPath, shellPlatform } from '../src/main/platform/index.ts';
-import { opsContext } from './ops-context.ts';
+import { opsContext, saved, supervisor } from './ops-context.ts';
 
 function scratch(t: TestContext, config: unknown = {}): string {
   const dir = mkdtempSync(join(tmpdir(), 'ops-'));
@@ -158,8 +158,8 @@ test('复制诊断信息 holds states and error codes, no title, path or message
   writeFileSync(join(dir, 'logs', 'agentd-error.jsonl'), `${JSON.stringify({ t: '2026-12-03T09:00:00.000+08:00', component: 'memory', code: 'store_failed',
     message: '秘密', detail: '/Users/u/秘密.txt' })}\n`);
   let copied = '';
-  await caller(opsContext(dir, { clipboard: { writeText: (text) => { copied = text; } }, supervisor: { state: () => ({ kind: 'running' }), pid: () => 1,
-    restartSoon: () => {}, restart: () => {}, avatar: () => ({ kind: 'failed', reason: '打开 秘密.txt 失败', code: 'host_exit', detail: '秘密' }) } }))('app.action', 'copy_diagnostics');
+  await caller(opsContext(dir, { clipboard: { writeText: (text) => { copied = text; } }, supervisor: supervisor({
+    avatar: () => ({ kind: 'failed', reason: '打开 秘密.txt 失败', code: 'host_exit', detail: '秘密' }) }) }))('app.action', 'copy_diagnostics');
   assert.match(copied, /failed\(host_exit\)[^]*host host_exit ×2[^]*memory store_failed ×1[^]*\n7f3a\.dmp$/);
   assert.doesNotMatch(copied, /秘密|Uncaught|\/Users/);
 });
@@ -169,7 +169,7 @@ test('settings.save writes only what changed, says what was not applied, and a f
   const hotkeys: string[][] = [], chosen: string[][] = [];
   let login = false;
   const save = ((call) => (changes: unknown) => call('settings.save', changes))(caller(opsContext(dir, {
-    saved: { fps: () => {}, hotkey: (...a) => { hotkeys.push(a); }, touch: () => { throw new Error('touch port broke'); } },
+    saved: saved({ hotkey: (...a) => { hotkeys.push(a); }, touch: () => { throw new Error('touch port broke'); } }),
     loginItem: { enabled: () => login, set: (on) => { if (on) login = on; } }, installs: { chosen: (keys: string[]) => { chosen.push(keys); } } as unknown as Installs })));
   assert.equal(await save({ 'beh.pat': false }), 'op_failed');
   assert.deepEqual(await save({ mute: true, login: true, 'plugins.daily_brief': true, hk_quick: '⌃⌥K' }),
@@ -215,9 +215,8 @@ test('each saved switch reaches the running agentd and renderer, or the save say
     const save = async (v: unknown) => {
       heard.length = 0;
       return await caller(opsContext(dir, { platform, agentd: fakeAgentd((_m, path) => { heard.push(path); return { status }; }),
-        saved: { fps: () => {}, hotkey: () => {}, renderLive: () => { heard.push('render'); } },
-        supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, avatar: () => ({ kind: 'running' }), restart: () => {},
-          restartSoon: () => { heard.push('agentd'); }, restartAvatar: () => { heard.push('render'); } } }))('settings.save', { [row.id]: v }) as { notApplied: string[] };
+        saved: saved({ renderLive: () => { heard.push('render'); } }),
+        supervisor: supervisor({ restartSoon: () => { heard.push('agentd'); }, restartAvatar: () => { heard.push('render'); } }) }))('settings.save', { [row.id]: v }) as { notApplied: string[] };
     };
     const drawn = JSON.stringify(liveRenderPayload({}, shellPlatform()));
     assert.deepEqual((await save(value)).notApplied, [], row.id);
@@ -237,7 +236,7 @@ test('each saved switch reaches the running agentd and renderer, or the save say
 
 test('the renderer hears a saved sound output at once', async (t) => {
   let told = 0;
-  const call = caller(opsContext(scratch(t), { saved: { fps: () => {}, hotkey: () => {}, soundOutput: () => { told += 1; } } }));
+  const call = caller(opsContext(scratch(t), { saved: saved({ soundOutput: () => { told += 1; } }) }));
   await call('settings.save', { soundOutput: 'pods' });
   assert.equal(told, 1);
 });
@@ -311,7 +310,7 @@ test('settings.wipeLocalData empties the logs and pasted files once agentd reset
     }
     const reply = await caller(opsContext(dir, {
       agentd: fakeAgentd((method, path) => { calls.push(`${method} ${path}`); return ok ? { status: 200 } : { status: 500, body: { error: 'reset_failed' } }; }),
-      supervisor: { state: () => ({ kind }) as never, pid: () => undefined, restart: () => {}, restartSoon: () => {}, avatar: () => ({ kind: 'stopped' }),
+      supervisor: supervisor({ state: () => ({ kind }) as never,
         whileStopped: async (work) => {
           calls.push('stop');
           try {
@@ -320,7 +319,7 @@ test('settings.wipeLocalData empties the logs and pasted files once agentd reset
             calls.push(`start log=${statSync(log).size}`);
           }
         },
-        resetLocalData: async () => { calls.push('reset'); return ok ? { status: 0, last: '{}', stderr: '' } : { status: 1, last: '{"error":"reset_failed"}', stderr: '' }; } },
+        resetLocalData: async () => { calls.push('reset'); return ok ? { status: 0, last: '{}', stderr: '' } : { status: 1, last: '{"error":"reset_failed"}', stderr: '' }; } }),
     }))('settings.wipeLocalData');
     assert.deepEqual([reply, calls], [ok ? null : 'reset_failed', expected], kind);
     assert.deepEqual([statSync(log).size, existsSync(pasted), existsSync(dump), configOf(dir)], [ok ? 0 : 6, !ok, !ok, { mute: true }], kind);
@@ -333,7 +332,7 @@ test('settings.wipeLocalData empties no file a link in the logs folder points to
   mkdirSync(join(dir, 'logs'));
   symlinkSync(kept, join(dir, 'logs', 'link.log'));
   assert.equal(await caller(opsContext(dir, { agentd: fakeAgentd(() => ({ status: 200 })),
-    supervisor: { state: () => ({ kind: 'running' }) as never, pid: () => undefined, restart: () => {}, restartSoon: () => {}, avatar: () => ({ kind: 'stopped' }) } }))('settings.wipeLocalData'), null);
+    supervisor: supervisor() }))('settings.wipeLocalData'), null);
   assert.equal(readFileSync(kept, 'utf8'), 'mine');
 });
 
@@ -411,4 +410,14 @@ test('open.artifact opens a document, never a program, an alias or, on Windows, 
   assert.equal(opened.length, 1);
   assert.ok(localPath('/Users/a/out.md', 'mac') && localPath('C:\\Users\\a\\out.md', 'windows'));
   for (const bad of ['\\\\server\\share\\a.md', '//server/share/a.md', '\\\\?\\UNC\\server\\share\\a.md', 'C:a.md', 'C:\\a\\..\\b.md']) assert.ok(!localPath(bad, 'windows'), bad);
+});
+
+test('开发者模式 is off in the shipped app and on in a launch from the repository, until the user saves one', async (t) => {
+  for (const [updateChannel, on] of [['stable', false], [null, true]] as const) {
+    const call = caller(opsContext(scratch(t), { app: { version: '0', os: 'test', updateChannel } }));
+    const mode = async () => (await call('settings.read') as { saved: Record<string, unknown> }).saved.dev;
+    assert.equal(await mode(), on);
+    await call('settings.save', { dev: !on });
+    assert.equal(await mode(), !on);
+  }
 });

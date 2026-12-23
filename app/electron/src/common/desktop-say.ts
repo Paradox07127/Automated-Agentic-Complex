@@ -1,6 +1,5 @@
 import type { AgentdApi } from './c6.ts';
 import { parseJson } from './json.ts';
-import { markNow, type TurnMarks } from './turn-marks.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 
 type SayResult = { ok: true; line?: string } | { ok: false; reason: 'agentd' } | { ok: false; reason: 'rejected'; detail: string } | { ok: false; reason: 'kernel' | 'rejected'; status: number; code?: string };
@@ -23,10 +22,8 @@ export async function postSay(request: AgentdApi['text'], body: Record<string, u
 }
 
 /** Sends a page's `/say` request; agentd checks it. */
-export async function say(line: Record<string, unknown>, request: AgentdApi['text'], log: (line: string) => void, marks?: TurnMarks): Promise<SayResult> {
-  const submitted = markNow();
+export async function say(line: Record<string, unknown>, request: AgentdApi['text'], log: (line: string) => void): Promise<SayResult> {
   const { status, body } = await postSay(request, { ...line, source: 'text' });
-  marks?.acceptedBody(status, body, submitted);
   log(`QUICKINPUT web say look=${line.look === true} status=${status}`);
   if (status === 0) return { ok: false, reason: 'agentd' };
   if (status === 202 && typeof body?.line_id === 'string') return { ok: true, line: body.line_id };

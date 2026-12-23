@@ -85,11 +85,6 @@ export async function readGraph(character: string): Promise<MotionGraph | null> 
   }
 }
 
-/** Uses that make a clip part of the base stances: the avatar answers `required` when such a chain is turned off. */
-const REQUIRED_USES = new Set(['base', 'bridge', 'binding']);
-
-export const isRequired = (ix: GraphIndex, chain: string) => !!ix.clips.get(chain)?.uses.some((u) => REQUIRED_USES.has(u.type));
-
 const GROUP: Record<string, string> = labelTable(
   [
     'base',

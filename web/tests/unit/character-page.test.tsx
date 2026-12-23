@@ -215,12 +215,12 @@ it('shows a character package import with its stage and percent, and holds the h
 });
 
 it('keeps a motion switch the host turned back on, and says why', async () => {
-  const set = vi.spyOn(bridge.avatar, 'setActionSwitches').mockResolvedValue({ switches: { nod: true }, adjusted: [{ id: 'nod', reason: 'last_in_section' }] });
+  const set = vi.spyOn(bridge.avatar, 'setActionSwitches').mockResolvedValue({ switches: { nod: true }, adjusted: [{ id: 'nod', reason: 'required' }] });
   await mount('&pane=motion');
   await click(await screen.findByRole('tab', { name: /开关/ }));
   await click(await screen.findByRole('switch', { name: '点头附和' }));
   expect(set).toHaveBeenCalledWith('si', { nod: false });
-  expect(await screen.findByText(/分区内至少保留一项/)).toBeTruthy();
+  expect(await screen.findByText(/核心必需动作/)).toBeTruthy();
   expect(within(switchRow('nod')!).getByRole('switch').getAttribute('aria-checked')).toBe('true');
 });
 

@@ -166,6 +166,7 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
   const ov: OverviewProps = {
     dev,
     loading,
+    configError: runtime?.config_error ?? null,
     health,
     staleAt,
     unreadAt,
@@ -200,7 +201,7 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
       live,
       base,
       uptime: health?.agentd.up && health.agentd.started_at ? { agentd: formatDuration(now - health.agentd.started_at) } : {},
-      agentdGone: staleAt != null,
+      agentdGone: staleAt != null && !runtime?.config_error,
       actions: act.actions,
     },
   };

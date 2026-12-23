@@ -9,7 +9,6 @@ export interface MmdSyncResult {
   character: string;
   version: string;
   baked: string[];
-  renamed: string[];
   /** Dances whose music alone was swapped for the library's. */
   music: string[];
   removed: string[];
@@ -85,7 +84,7 @@ export class MmdSync {
         if (result === null) return;
         failed = result.failed.length;
         const shown = this.ports.current() === current;
-        if (shown && result.baked.length + result.renamed.length + result.music.length + result.removed.length > 0) this.unloaded = current;
+        if (shown && result.baked.length + result.music.length + result.removed.length > 0) this.unloaded = current;
         if (shown && this.unloaded !== null) {
           await this.ports.reload(abort.signal);
           if (!abort.signal.aborted) this.unloaded = null;

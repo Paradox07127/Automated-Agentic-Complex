@@ -50,14 +50,11 @@ When she wears a mod with switches, there is a "Mod Switches" tab. The options a
 | To do this | Do this |
 | --- | --- |
 | Show or hide a part | Click its switch |
-| Change a color or style | Click the arrows on either side, or click the middle and choose from the list |
-| Compare with the last value | Click "Compare", then click it again to switch back |
+| Change a color or style | Click the one you want, or choose it from the list when there are many |
 | Reset a group | Click "Reset to default" on the right of that group |
 | Reset everything | Click "Reset All" at the bottom |
 
-You can also use the keyboard: ↑↓ choose a row, ←→ change the value, X compares with the last value.
-
-There is no save button; changes are saved as you make them. When a change fails, the reason is shown and the old value comes back. Click "Retry" to try again.
+There is no save button; changes are saved as you make them. When a change fails, the reason is shown and the old value comes back.
 
 ## Delete a mod
 

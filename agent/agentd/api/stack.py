@@ -45,11 +45,6 @@ class ServerSources:
             return None
         return self.server.broker.pending()
 
-    def coding(self):
-        if not plugins.on("personal_agent") or self.server.tasks is None:
-            return None
-        return self.server.tasks.list()
-
     def questions(self):
         if not any(map(plugins.on, ("light_ai", "harness_bridge"))):
             return None

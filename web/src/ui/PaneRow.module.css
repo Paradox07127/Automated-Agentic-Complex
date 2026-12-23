@@ -9,16 +9,6 @@
   grid-template-columns: minmax(140px, 1fr) minmax(0, var(--cw));
 }
 
-/* 模组设置: the keyboard frame and a failed save's edge. */
-.row[data-focused] {
-  outline: 2px solid var(--ef-accent);
-  outline-offset: -2px;
-}
-
-.row[data-state='fail'] {
-  box-shadow: inset 3px 0 0 var(--ef-danger-text), inset 0 0 0 1px var(--ef-slab-rim);
-}
-
 /* 声线: a group's rows on one plate on the window's theme, split by hairlines; the stripes and contour once, at its top. */
 .plate {
   display: flex;

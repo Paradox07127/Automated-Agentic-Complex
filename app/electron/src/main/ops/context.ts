@@ -18,7 +18,6 @@ import type { ServiceActionResult } from '../services/supervisor.ts';
 import type { GrantGuide } from '../grant/guide.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
 import type { CharacterHold, CharacterSwitch } from '../../common/switch.ts';
-import type { TurnMarks } from '../../common/turn-marks.ts';
 import type { Updater } from '../updater.ts';
 import type { AvatarPlacer } from '../placement/controller.ts';
 import type { PreviewController } from '../preview/controller.ts';
@@ -42,8 +41,8 @@ export type PageOps = { [N in OpName]?: (args: OpArgs<N>, page: PageSession) => 
 export interface OpsContext {
   surface: Surface;
   platform: ShellPlatform;
-  /** The system draws window glass (common/appearance.ts glassSupported); absent is true. */
-  glassSupported?: boolean;
+  /** The system draws window glass (common/appearance.ts glassSupported). */
+  glassSupported: boolean;
   routes: Route[];
   config: {
     path: string;
@@ -63,11 +62,10 @@ export interface OpsContext {
   components: () => ComponentInUse[] | null;
   /** The component downloads (common/start-installs.ts); null without agentd. */
   installs?: Installs | null;
-  /** `avatar` is the renderer's state; `restartAvatar` and `avatarPid` are there once the renderer is supervised.
-   *  `restart` and `restartSoon`: supervisor.ts coalescedRestart's. `whileStopped` and `resetLocalData`: AgentdSupervisor's. */
+  /** `avatar` is the renderer's state. `restart` and `restartSoon`: supervisor.ts coalescedRestart's. `whileStopped` and `resetLocalData`: AgentdSupervisor's. */
   supervisor: {
-    state(): ChildState; pid(): number | undefined; restart(): void; restartSoon(what: string[], now?: boolean): void; avatar(): ChildState; restartAvatar?(): void;
-    avatarPid?(): number | undefined; whileStopped?<T>(work: () => Promise<T>): Promise<T>; resetLocalData?(): Promise<ToolResult>;
+    state(): ChildState; pid(): number | undefined; restart(): void; restartSoon(what: string[], now?: boolean): void; avatar(): ChildState; restartAvatar(): void;
+    avatarPid(): number | undefined; whileStopped<T>(work: () => Promise<T>): Promise<T>; resetLocalData(): Promise<ToolResult>;
   } | null;
   /** The `services` supervisors (services/supervisor.ts). */
   services?: {
@@ -85,11 +83,11 @@ export interface OpsContext {
   /** The pictures of the current character's looks (renderer/look-thumbs.ts). */
   lookThumbs?: (Pick<LookThumbs, 'urls'> & { events: EventSource }) | null;
   /** agentd's local voice engine's pids, read from `/diag/state` at each call. */
-  voicePids?: (() => Promise<VoicePids | null>) | null;
+  voicePids(): Promise<VoicePids | null>;
   /** The shell's ProcessHistory, one for every surface. */
   processHistory: ProcessHistory;
-  /** Her appearance, layers, action switches and mod settings. */
-  looks?: Pick<AvatarLooks, 'setAppearance' | 'setLayers' | 'saveSwitches' | 'modSettings' | 'saveModSettings'> | null;
+  /** Her appearance, layers and mod settings. */
+  looks?: Pick<AvatarLooks, 'setAppearance' | 'setLayers' | 'modSettings' | 'saveModSettings'> | null;
   /** The character switch and its package reservation. */
   switcher?: Pick<CharacterSwitch, 'busy' | 'held' | 'current' | 'hold' | 'switchOutcome'> &
     Partial<Pick<CharacterSwitch, 'emptied'>> | null;
@@ -100,17 +98,15 @@ export interface OpsContext {
   /** The character page's live preview. */
   preview?: Pick<PreviewController, keyof PreviewController> | null;
   /** Real-time screen/window capture sources and C3 `live_pose` streaming for live mocap imitation. */
-  mocapLive?: Pick<MocapLive, 'listSources' | 'start' | 'frame' | 'preview' | 'stop' | 'sendLivePose' | 'setActive'> | null;
+  mocapLive: Pick<MocapLive, 'listSources' | 'start' | 'frame' | 'preview' | 'stop' | 'sendLivePose' | 'setActive'>;
   /** The C12 platform helper (`HelperSupervisor.request`): `helper_exited` while none runs. */
   helper?: HelperPort | null;
   /** The files dropped on her by their card handles (DropHandover.dropped). */
   dropped?: ReadonlyMap<string, string> | null;
-  /** The T1 marks of the main window's conversation messages. */
-  turnMarks?: Pick<TurnMarks, 'acceptedBody'> | null;
   /** Her hover buttons are open. */
-  dockOpen?(): boolean;
+  dockOpen(): boolean;
   /** The system asks for less motion. */
-  reducedMotion?(): boolean;
+  reducedMotion(): boolean;
   /** The programs `open.runInTerminal` runs; absent runs them for real. */
   commands?: Commands;
   /** The character library and agentd's tools; null when config.json did not load. */
@@ -127,9 +123,9 @@ export interface OpsContext {
     /** The library's characters changed: reads again the roster the renderer launches from. */
     rosterChanged(): void;
     /** Starts a deliberately empty runtime as the chosen, revalidated role. Null for an ordinary switch. */
-    recoverRole?(id: string, repaired?: boolean, hold?: CharacterHold): Promise<RoleRecovery | null>;
-    /** Why the renderer did not load `id` from the package file `pkg` (UnloadablePackages.of); absent without a renderer. */
-    unloadable?(id: string, pkg: string): Failure | null;
+    recoverRole(id: string, repaired?: boolean, hold?: CharacterHold): Promise<RoleRecovery | null>;
+    /** Why the renderer did not load `id` from the package file `pkg` (UnloadablePackages.of). */
+    unloadable(id: string, pkg: string): Failure | null;
   } | null;
   /** Asks the user natively; true to go on. */
   confirm(text: string): Promise<boolean>;
@@ -148,24 +144,24 @@ export interface OpsContext {
     saveFile(data: Buffer, suggestedName: string): Promise<boolean>;
   };
   /** `buildGit` for `app.info`; absent is empty. `updateChannel`: 更新渠道 never saved, the channel the build was packed with;
-   *  absent is stable. */
-  app: { version: string; os: string; buildGit?: string; build?: string; updateChannel?: 'stable' | 'beta' };
+   *  null when it runs from the repository, absent is stable. */
+  app: { version: string; os: string; buildGit?: string; build?: string; updateChannel?: 'stable' | 'beta' | null };
   /** The system login item; null on an instance that must not touch it. */
   loginItem: { enabled(): boolean | null; set(on: boolean): void };
   desktopShortcut?: (enabled?: boolean) => boolean;
   /** A saved setting the running shell takes at once (`fpsSettingsSaved`, `hotkeySaved`, `touchSettingsSaved`,
    *  `renderLiveSaved`: renderer/saved.ts; `appearance`: the 外观 rows onto the main window; `weather`: renderer/weather.ts;
-   *  `language`: 界面语言 onto the menus and every page); absent without one. */
-  saved?: { fps(): void; hotkey(key: string, name: string): void; touch?(): void; renderLive?(keys: string[]): void; appearance?(): void;
-    weather?(): void; language?(): void; soundOutput?(): void } | null;
-  /** The display language config.json's `ui_language` resolves to now; absent is zh-Hans. */
-  uiLanguage?(): UiLanguage;
+   *  `language`: 界面语言 onto the menus and every page). */
+  saved: { fps(): void; hotkey(key: string, name: string): void; touch(): void; renderLive(keys: string[]): void; appearance(): void;
+    weather(): void; language(): void; soundOutput(): void };
+  /** The display language config.json's `ui_language` resolves to now. */
+  uiLanguage(): UiLanguage;
   /** Native changes to saved settings (`settings.onChange`). */
   settingsChanges: EventSource;
   /** Tells `settingsChanges` which config keys a save wrote. */
-  settingsChanged?: ((keys: string[]) => void) | null;
+  settingsChanged(keys: string[]): void;
   /** `app.runtime`'s wire and `app.onRuntime`'s source. */
-  runtime?: { snapshot(): OpAnswer<'app.runtime'>; events: EventSource } | null;
+  runtime: { snapshot(): OpAnswer<'app.runtime'>; events: EventSource };
   look?: (() => Promise<LookResult>) | null;
   lookTarget?: (() => Promise<LookTarget>) | null;
   computerUse?: ComputerUseHost | null;
@@ -187,9 +183,9 @@ export interface OpsContext {
   openQuickInput?: (() => void) | null;
   log(line: string): void;
   /** The hot keys the system refused or that are no hot key, by config.json key. */
-  unregisteredHotkeys?: (() => Record<string, string>) | null;
+  unregisteredHotkeys(): Record<string, string>;
   /** The helper's error code for a refused hot key, by config.json key. */
-  hotkeyRefusalCodes?: (() => Record<string, string>) | null;
+  hotkeyRefusalCodes(): Record<string, string>;
   /** Records the next hot key pressed in the calling window (true allows right Option alone). */
   recordHotkey?: ((rightOption: boolean, page?: PageSession) => Promise<string | null>) | null;
 }

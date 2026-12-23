@@ -11,7 +11,6 @@ import threading
 import time
 
 from sessions.events import command_text, tool_summary
-from sessions.tasks import delivery_id
 from infra.platform import cli_command, new_group_options, release_group, signal_group, track_group
 from infra.tokens import write_secret
 from tool_gateway.computer_use import ComputerUseError, SERVER_NAME, validate as validate_desktop
@@ -45,17 +44,17 @@ TEXT = {
     "zh-Hans": {"turn_failed": "codex 回合启动失败（{error}）", "start_failed": "{target} 启动失败（{error}）",
                 "missing": "这台电脑上没有找到 {target}，装好它的命令行程序后再试",
                 "dispatch_failed": "{target} 的任务失败了", "session_failed": "{target} 的会话出错了",
-                "exited": "{target} 意外退出了（代码 {code}）", "needs_review": "{target} 回话了，结果待你确认"},
+                "exited": "{target} 意外退出了（代码 {code}）", "dispatch_done": "{target} 做完了"},
     "en": {"turn_failed": "codex turn failed to start ({error})", "start_failed": "{target} failed to start ({error})",
            "missing": "{target} was not found on this computer. Install its command line program, then try again",
            "dispatch_failed": "{target}'s task failed", "session_failed": "{target}'s session hit an error",
            "exited": "{target} exited unexpectedly (code {code})",
-           "needs_review": "{target} replied; the result needs your review"},
+           "dispatch_done": "{target} finished the task"},
     "ja": {"turn_failed": "codex のターンを開始できませんでした（{error}）", "start_failed": "{target} を起動できませんでした（{error}）",
            "missing": "このコンピューターに {target} が見つかりません。コマンドラインプログラムをインストールしてから、もう一度お試しください",
            "dispatch_failed": "{target} のタスクが失敗しました", "session_failed": "{target} のセッションでエラーが起きました",
            "exited": "{target} が予期せず終了しました（コード {code}）",
-           "needs_review": "{target} から返事がありました。結果を確認してください"}}
+           "dispatch_done": "{target} の作業が終わりました"}}
 
 log = logging.getLogger(__name__)
 
@@ -627,12 +626,15 @@ class SessionManager:
                 return "busy"
             session.busy = True
             session.run = run = SessionRun()
+            goes_on = session.origin is not None and not session.dispatch_turn
             backend = session.backend
             if backend is not None and not backend.alive():
                 # A delayed reader-exit callback belongs to the old process, not this new turn.
                 backend = session.backend = None
         created = False
         try:
+            if goes_on:
+                session.dispatch_turn = self.move_task(session.origin, "running", result=None)
             if backend is None:
                 backend = (ClaudeProcess if session.target == "claude" else CodexProcess)(self, session)
                 created = True
@@ -797,8 +799,8 @@ class SessionManager:
         if status == "interrupted":
             return
         if status == "completed":
-            if dispatched and self.move_task(session.origin, "needs_review", result={"delivery_id": delivery_id(session.origin)}):
-                self._tell(session, "P2", "dispatch_review", "needs_review", text)
+            if dispatched and self.move_task(session.origin, "succeeded"):
+                self._tell(session, "P2", "dispatch_done", "dispatch_done", text)
             if session.target == "codex":  # a Claude turn's end arrives through its hooks
                 self.on_codex_done(session.session_id)
             return

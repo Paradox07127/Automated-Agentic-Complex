@@ -47,20 +47,20 @@ A yellow mark on a tab means something is waiting for you. Click a task, and the
 
 - **Waiting for your answer**: click an option to answer, and she goes on at once; or write your own, then click “Submit Answer”. Questions do not expire. If you do not want her to show question cards, turn off [Allow the Operator to Ask You via Question Cards](app:settings/kernel/k_ask).
 - **Waiting for your approval**: check the command to run or the files to change, then click “Approve” or “Deny”. Her own requests are dropped if nobody answers within 3 minutes, and they do not run. Risky actions take two presses to approve.
-- **Waiting for your review**: look over the delivered files, then click “Accept version 1”, or click “Reject” and write what needs changing. She goes on with the next version.
 
 ### Add notes, stop and continue
 
-- **Add Notes**: when a task stops to wait for your answer or review, click “Add Notes” (or press F) to add a line. She goes on with that line in mind. While she is working, the button is not there. To change direction, wait until she stops, then tell her.
+- **Done, but not right**: a finished task goes straight to “History” and needs no confirmation from you. Open it, click “Add Notes and Continue” and write what needs changing. She goes on with the next version. For work handed to Claude Code or Codex, the note goes to its own session, and she tells you again when it is done.
+- **Add Notes**: when a task stops to wait for your answer, click “Add Notes” (or press F) to add a line. She goes on with that line in mind. While she is working, the button is not there. To change direction, wait until she stops, then tell her.
 - **Stop Task**: files already written are kept. A task she does on the spot in chat, not moved to the background, can still go on after you stop it: click “Add Notes and Continue” in its details. Tasks run in the background (moved there by her in chat, assigned from Search, or started by a schedule) and tasks handed to Claude Code or Codex cannot go on after you stop them.
-- **Add Notes and Continue**: a task that failed, was interrupted or was rejected goes on from where it stopped.
+- **Add Notes and Continue**: a task that is done, failed or was interrupted goes on with the note you write. If she was controlling the computer and one step was not confirmed, she looks at the screen before she goes on. When a file you asked for by its file name, such as report.md, was not written, the task counts as failed.
 - **Manage sessions**: for work handed to Claude Code or Codex, click “⋯” to rename, archive or delete it. Deleting removes only the record in the app. Files in the working folder stay. A session that is running must be stopped first.
 
 ## Where the delivered files are
 
 At the bottom of the task details is a strip, “What it delivered”. Click a file to open it. Right-click to show it in Finder (File Explorer on Windows), copy its path, or restore the previous version. Restoring writes a new version, and the old version stays.
 
-Material you dragged in is never changed. The files she writes are saved in the app’s own folder. Files of tasks without a chosen folder are there too. Files redone after a rejection go into a new subfolder, and the version number counts on from the last one.
+Material you dragged in is never changed. The files she writes are saved in the app’s own folder. Files of tasks without a chosen folder are there too. Files she redoes at your request go into a new subfolder, and the version number counts on from the last one.
 
 ## Scheduled tasks
 

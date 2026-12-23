@@ -88,7 +88,7 @@ const sample = (rel) => /(^|\/)(mock|fake)\//.test(rel) || /demo/i.test(basename
 const LITERAL_EXCEPTIONS = [
   ['src/pages/character/profileLabels.ts', ['代号', '性别', '生日', '种族', '身份认证'], 'the profile labels a character package writes'],
   ['src/pages/character/ImportWindow.tsx', ['性别', '女', '男', '英文名'], 'profile labels and values a character package writes'],
-  ['src/pages/character/modSettingsTable.ts', ['显示', '隐藏'], 'the value names the importer gives a part that can be hidden'],
+  ['src/pages/character/modSettingsTable.ts', ['显示', '隐藏', '选项 '], 'the value names an older importer wrote'],
   ['src/domain/markers.ts', ['[笑]', '[叹气]', '[咳嗽]', '[清嗓子]'], 'the inline sounds a voice reads in her reply'],
   ['src/pages/overview/DayTimeline.tsx', ['其他'], 'agentd\'s rest bucket in /attention/summary'],
   ['src/domain/adapt/context.ts', ['新对话'], 'the title agentd stores for a topic nobody named'],

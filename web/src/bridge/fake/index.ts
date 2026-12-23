@@ -271,8 +271,11 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const mine = guardCharacter(() => character);
   const imports = fakeImports(() => character);
   const outfit = fakeOutfit(() => character, avatar, hashQuery().get('outfit') === 'waiting');
+  const motionSwitches: Record<string, Record<string, boolean>> = {};
+  const switchRoute: MockRoute = { method: 'GET', path: '/behavior/action_switches', handler: () => ({ status: 200, body: { switches: motionSwitches[character] ?? {}, adjusted: [],
+    clips: Object.fromEntries(MOTIONS.map((a) => [a.id, a.clips ?? []])), titles: {} } }) };
   const importing = fakeCharacterImport(imports.progressed, still, hashQuery);
-  const request = createDispatcher([...mockRoutes, ...chat, ...motionGroupRoutes, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes((inbox) => listeners.forEach((l) => l({ event: 'inbox', id: null, data: JSON.stringify(inbox) }))), ...importing.routes, ...(opts.routes ?? [])], () => character);
+  const request = createDispatcher([...mockRoutes, ...chat, ...motionGroupRoutes, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes((inbox) => listeners.forEach((l) => l({ event: 'inbox', id: null, data: JSON.stringify(inbox) }))), switchRoute, ...importing.routes, ...(opts.routes ?? [])], () => character);
   // One list for every character, as native's `motion_playlist`.
   let playlist: MotionPlaylist = { items: [], loop: 'off', speed: 1 };
   let playing: number | null = null;
@@ -308,7 +311,6 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       look: async () => ({ line_id: 'fake-look', title: 'TextEdit' }),
       lookTarget: async () => ({ window_id: 7, pid: 70, app: 'TextEdit', bundle_id: 'com.apple.TextEdit', title: 'notes.txt' }),
       openQuickInput: done,
-      setDevMode: done,
       runtime: async () => runtimeNow(),
       onRuntime: (cb) => {
         runtimeListeners.add(cb);
@@ -418,9 +420,13 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       setScale: async (s) => void (avatar.scale = s),
       keepClearOfMain: async () => {},
       stopSpeech: async () => void (avatar.speaking = false),
-      actions: async () => [...MOTIONS.map((a) => ({ ...a })), ...imports.actions()],
+      actions: async () => [...MOTIONS, ...imports.actions()].map((a) => ({ ...a, enabled: motionSwitches[character]?.[a.id] ?? a.enabled })),
       playAction: done, stopAction: done, controlAction: done, onActionProgress: () => none, ...fakeMotion(() => character),
-      setActionSwitches: async (c, switches) => (mine(c), { switches, adjusted: [] }),
+      setActionSwitches: async (c, changes) => {
+        mine(c);
+        const switches = motionSwitches[c] = { ...motionSwitches[c], ...changes };
+        return { switches, adjusted: [] };
+      },
       setAppearance: async (id) => {
         avatar.appearance = id;
         publish();

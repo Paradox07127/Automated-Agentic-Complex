@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tool_gateway import computer_toolset
 
 TARGET = {'pid': 123, 'window_id': 7}
-CONFIG = {'backend': 'codex', 'auth_source': 'existing_login', 'timeout_seconds': 900, 'max_turns': 24}
+CONFIG = {'backend': 'codex', 'auth_source': 'existing_login', 'timeout_seconds': 900}
 ELEMENTS = [{'element_id': 'e0', 'role': 'AXButton', 'enabled': True,
              'bounds': {'x': 10, 'y': 20, 'width': 100, 'height': 30}, 'actions': ['AXPress']},
             {'element_id': 'e1', 'role': 'AXTextField', 'enabled': True,
@@ -166,10 +166,9 @@ class DesktopTaskTests(unittest.TestCase):
                 config = {'backend': backend, 'auth_source': 'existing_login', 'runtime_source': 'local', 'web_access': 'off'}
                 with enable, patch.dict('character_agent.engine.HARNESSES', {backend: harness}):
                     Engine._session_factory(engine, ['tool'], config, 'desktop-task-x',
-                                                              native_tools=False, private_workspace=True, max_turns=9)
+                                                              native_tools=False, private_workspace=True)
                 common = harness.session.call_args.args[2]
                 self.assertFalse(common['native_tools'])
-                self.assertEqual(common.get('max_turns'), 9 if backend == 'pi' else None)
                 if check is not None:
                     check(**common, cli_path=str(Path(tmp.name, backend)), auth_mode='existing_login')
                 workspace = Path(common['workspace_dir'])

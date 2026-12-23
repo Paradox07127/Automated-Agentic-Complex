@@ -1,8 +1,8 @@
 import { useId, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import '../i18n';
+import { formatClock } from '../../../protocol/ui-bridge/time.mts';
 import { clamp } from '../../../protocol/ui-bridge/values.mts';
-import { ChartState, type ChartStateProps } from './ChartState';
 import { linePath, niceTicks, rulerTicks } from './scale';
 import { useWidth } from './useWidth';
 import s from './LineChart.module.css';
@@ -36,7 +36,7 @@ export interface LineChartProps {
   fmtT: (t: number) => string;
   area?: boolean;
   limits: readonly LineLimit[];
-  st: ChartStateProps['state'];
+  st: 'ok' | 'empty' | 'disconnected';
   empty: ReactNode;
   /** 断开时，旧数据的时间（epoch ms） */
   stoppedAt?: number;
@@ -48,7 +48,7 @@ const known = (p: Pt): p is Full => p[1] != null;
 const zh = (text: string) => (/[^\x00-\x7F]/.test(text) ? s.zh : undefined);
 
 export function LineChart({ series: raw, t0, t1, yMin, yMax, h, fmtY, fmtT, area, label, st: asked, empty, stoppedAt, limits }: LineChartProps) {
-  const { t } = useTranslation('charts');
+  const { t } = useTranslation(['charts', 'common']);
   const [ref, W] = useWidth<HTMLDivElement>(480);
   const [tip, setTip] = useState<{ x: number; y: number; text: string } | null>(null);
   const [hv, setHv] = useState<number | null>(null);
@@ -125,75 +125,100 @@ export function LineChart({ series: raw, t0, t1, yMin, yMax, h, fmtY, fmtT, area
   };
   return (
     <div ref={ref} data-stub="LineChart" data-empty={!drawn || undefined} className={s.box} onMouseLeave={() => setTip(null)}>
-      <ChartState state={st} emptyText={empty} stoppedAt={stoppedAt}>
-        <svg width={W} height={h} viewBox={`0 0 ${W} ${h}`} role="img" aria-label={d.aria} onMouseMove={move} onMouseLeave={() => setHv(null)}>
-          <defs>
-            <pattern id={uid} width="6.5" height="6.5" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
-              <rect width="1.5" height="6.5" className={s.hatchP} />
-            </pattern>
-          </defs>
-          {/* Values outside yMin..yMax stop at the plot edge; the margin keeps in-range strokes and dots whole. */}
-          <clipPath id={clip}>
-            <rect x={L - 5} y={T - 5} width={PW + 10} height={PH + 10} />
-          </clipPath>
-          {d.yt.map((v) => (
-            <g key={v}>
-              <line x1={L} x2={L + PW} y1={Y(v)} y2={Y(v)} className={s.grid} />
-              {!narrow && (
-                <text x={L - 6} y={Y(v) + 4} textAnchor="end" className={zh(fmtY(v))}>
-                  {fmtY(v)}
-                </text>
-              )}
-            </g>
-          ))}
-          {d.gaps.map((g, i) => (
-            <rect key={i} x={X(g[0])} width={Math.max(1, X(g[1]) - X(g[0]))} y={T} height={PH} fill={`url(#${uid})`} />
-          ))}
-          <line x1={L} x2={L + PW} y1={T + PH} y2={T + PH} className={s.ax} />
-          <Ruler t0={t0} t1={t1} X={X} y={T + PH} PW={PW} fmtT={fmtT} />
-          {limits.map((l) => (
-            <g key={l.v} data-limit={l.tone ?? ''} className={l.tone && s[l.tone]}>
-              <line x1={L} x2={L + PW} y1={Y(l.v)} y2={Y(l.v)} className={s.lim} />
-              <text x={L + 4} y={Y(l.v) - 4} className={`${zh(l.label) ?? ''} ${s.limT} ${s.halo}`}>
-                {l.label}
-              </text>
-            </g>
-          ))}
-          <g clipPath={`url(#${clip})`}>
-            {d.areaD && <path d={d.areaD} fill={INK[0]} opacity=".1" />}
-            {series.map((x, i) => (
-              <path key={x.id} d={d.paths[i]} fill="none" stroke={INK[i]} strokeWidth={i === 0 ? 2 : 1.5} strokeLinejoin="miter" strokeLinecap="square" data-series={x.id} />
+      {drawn ? (
+        <>
+          {st === 'disconnected' && (
+            <p role="status" className={s.offline}>
+              <svg className={s.glyph} width={10} height={10} viewBox="0 0 10 10" aria-hidden="true">
+                <rect x="1.5" y="1.5" width="7" height="7" fill="none" stroke="currentColor" strokeWidth="1.2" />
+              </svg>
+              <span>
+                {t('common:status.disconnected')}
+                {stoppedAt != null && (
+                  <>
+                    {' │ '}
+                    <Trans t={t} i18nKey="state.dataAt" values={{ time: formatClock(stoppedAt) }} components={{ num: <span className={s.num} /> }} />
+                  </>
+                )}
+              </span>
+            </p>
+          )}
+          <svg width={W} height={h} viewBox={`0 0 ${W} ${h}`} role="img" aria-label={d.aria} onMouseMove={move} onMouseLeave={() => setHv(null)}>
+            <defs>
+              <pattern id={uid} width="6.5" height="6.5" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+                <rect width="1.5" height="6.5" className={s.hatchP} />
+              </pattern>
+            </defs>
+            {/* Values outside yMin..yMax stop at the plot edge; the margin keeps in-range strokes and dots whole. */}
+            <clipPath id={clip}>
+              <rect x={L - 5} y={T - 5} width={PW + 10} height={PH + 10} />
+            </clipPath>
+            {d.yt.map((v) => (
+              <g key={v}>
+                <line x1={L} x2={L + PW} y1={Y(v)} y2={Y(v)} className={s.grid} />
+                {!narrow && (
+                  <text x={L - 6} y={Y(v) + 4} textAnchor="end" className={zh(fmtY(v))}>
+                    {fmtY(v)}
+                  </text>
+                )}
+              </g>
             ))}
-          </g>
-          {d.ends.map((e) => (
-            <g key={e.i}>
-              <circle cx={e.x} cy={e.y} r={e.i === 0 ? 3 : 2.25} fill={INK[e.i]} clipPath={`url(#${clip})`} />
-              {!narrow && (
-                <text x={e.x + 6} y={e.ly + 4} className={e.i === 0 ? `${s.end} ${s.key}` : s.end}>
-                  {fmtY(e.v)}
+            {d.gaps.map((g, i) => (
+              <rect key={i} x={X(g[0])} width={Math.max(1, X(g[1]) - X(g[0]))} y={T} height={PH} fill={`url(#${uid})`} />
+            ))}
+            <line x1={L} x2={L + PW} y1={T + PH} y2={T + PH} className={s.ax} />
+            <Ruler t0={t0} t1={t1} X={X} y={T + PH} PW={PW} fmtT={fmtT} />
+            {limits.map((l) => (
+              <g key={l.v} data-limit={l.tone ?? ''} className={l.tone && s[l.tone]}>
+                <line x1={L} x2={L + PW} y1={Y(l.v)} y2={Y(l.v)} className={s.lim} />
+                <text x={L + 4} y={Y(l.v) - 4} className={`${zh(l.label) ?? ''} ${s.limT} ${s.halo}`}>
+                  {l.label}
                 </text>
-              )}
+              </g>
+            ))}
+            <g clipPath={`url(#${clip})`}>
+              {d.areaD && <path d={d.areaD} fill={INK[0]} opacity=".1" />}
+              {series.map((x, i) => (
+                <path key={x.id} d={d.paths[i]} fill="none" stroke={INK[i]} strokeWidth={i === 0 ? 2 : 1.5} strokeLinejoin="miter" strokeLinecap="square" data-series={x.id} />
+              ))}
             </g>
-          ))}
-          {showPeak && (
-            <g>
-              <circle cx={X(showPeak[0])} cy={Y(showPeak[1])} r="2.25" fill="none" stroke={INK[0]} strokeWidth="1.25" clipPath={`url(#${clip})`} />
-              <text x={X(showPeak[0])} y={clamp(Y(showPeak[1]), T, T + PH) - 6} textAnchor="middle" className={s.ext}>
-                {fmtY(showPeak[1])}
-              </text>
-            </g>
-          )}
-          {hv != null && (
-            <g>
-              <line x1={X(hv)} x2={X(hv)} y1={T} y2={T + PH} className={s.hair} />
-              {series.map((x, i) => {
-                const v = valAt(i, hv);
-                return v != null && <circle key={x.id} cx={X(hv)} cy={Y(v)} r="3.5" fill="var(--v3-bg)" stroke={INK[i]} strokeWidth="1.5" clipPath={`url(#${clip})`} />;
-              })}
-            </g>
-          )}
-        </svg>
-      </ChartState>
+            {d.ends.map((e) => (
+              <g key={e.i}>
+                <circle cx={e.x} cy={e.y} r={e.i === 0 ? 3 : 2.25} fill={INK[e.i]} clipPath={`url(#${clip})`} />
+                {!narrow && (
+                  <text x={e.x + 6} y={e.ly + 4} className={e.i === 0 ? `${s.end} ${s.key}` : s.end}>
+                    {fmtY(e.v)}
+                  </text>
+                )}
+              </g>
+            ))}
+            {showPeak && (
+              <g>
+                <circle cx={X(showPeak[0])} cy={Y(showPeak[1])} r="2.25" fill="none" stroke={INK[0]} strokeWidth="1.25" clipPath={`url(#${clip})`} />
+                <text x={X(showPeak[0])} y={clamp(Y(showPeak[1]), T, T + PH) - 6} textAnchor="middle" className={s.ext}>
+                  {fmtY(showPeak[1])}
+                </text>
+              </g>
+            )}
+            {hv != null && (
+              <g>
+                <line x1={X(hv)} x2={X(hv)} y1={T} y2={T + PH} className={s.hair} />
+                {series.map((x, i) => {
+                  const v = valAt(i, hv);
+                  return v != null && <circle key={x.id} cx={X(hv)} cy={Y(v)} r="3.5" fill="var(--v3-bg)" stroke={INK[i]} strokeWidth="1.5" clipPath={`url(#${clip})`} />;
+                })}
+              </g>
+            )}
+          </svg>
+        </>
+      ) : (
+        <p className={s.empty}>
+          <svg className={s.glyph} width={10} height={10} viewBox="0 0 10 10" aria-hidden="true">
+            <circle cx="5" cy="5" r="2" fill="currentColor" />
+          </svg>
+          {empty}
+        </p>
+      )}
       {drawn && series.length > 1 && (
         <div className={s.lg}>
           {series.map((x, i) => (

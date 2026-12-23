@@ -214,6 +214,20 @@ describe('home character card', () => {
   });
 });
 
+it('names a config.json that could not be read, with the key that opens it, in place of 语音检查中', async () => {
+  const { app } = getBridge();
+  const snap = await app.runtime();
+  vi.spyOn(app, 'onRuntime').mockImplementation((cb) => (cb({ ...snap, config_error: 'JSON 无效', tts: { ...snap.tts, state: 'unknown', reason: null } }), () => {}));
+  const action = vi.spyOn(app, 'action').mockResolvedValue(undefined as never);
+  await mountRead();
+  const bar = screen.getByRole('alert');
+  expect(bar.textContent).toContain('配置文件读取失败');
+  expect(bar.textContent).toContain('JSON 无效');
+  fireEvent.click(within(bar).getByRole('button', { name: '打开配置文件' }));
+  expect(action).toHaveBeenCalledWith('open_config');
+  expect(screen.getByRole('group', { name: '组件状态' }).textContent).toMatch(/语音[^\u4e00-\u9fff]*未运行/);
+});
+
 describe('home status row', () => {
   it('says at once that agentd refused the shell or was lost, and that it is back', async () => {
     const { app } = getBridge();

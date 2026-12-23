@@ -1,6 +1,6 @@
 import { createElement, type ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -9,6 +9,8 @@ import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { runtimeBody } from '../../src/pages/settings/fields';
 import { useSettingsModel } from '../../src/pages/settings/model';
 import { labelOf } from '../../src/pages/settings/registry';
+import { SettingsOverlays } from '../../src/pages/settings/SettingsOverlays';
+import { ToastHost } from '../../src/shell/toast';
 
 /** The model over the bridge's saved settings, read. */
 async function savedModel(client = createQueryClient()) {
@@ -118,4 +120,23 @@ it('a change the shell refuses keeps the old value and says it was not saved', a
   await act(async () => void result.current.set('glassAlpha', 70));
   expect(result.current.value('glassAlpha')).toBe(55);
   expect(result.current.toast).toMatchObject({ severity: 'danger' });
+});
+
+it('the notice of a failed save stays until that row is saved, and no other save takes it down', async () => {
+  const bridge = createFakeBridge({ surface: 'main', still: true });
+  window.agenticComplex = bridge;
+  let model!: ReturnType<typeof useSettingsModel>;
+  function Page() {
+    model = useSettingsModel({ native: useNative().data ?? null });
+    return createElement(SettingsOverlays, { model });
+  }
+  render(createElement(QueryClientProvider, { client: createQueryClient() }, createElement(Page), createElement(ToastHost)));
+  await waitFor(() => expect(model.value('glassAlpha')).toBe(55));
+  vi.spyOn(bridge.settings, 'save').mockResolvedValueOnce({ restart: 'none', values: {}, notApplied: [], error: 'write_failed' });
+  await act(async () => void (await model.set('glassAlpha', 70)));
+  expect(screen.getByRole('alert').textContent).toContain('磨砂强度');
+  await act(async () => void (await model.set('capHide', false)));
+  expect(screen.queryByRole('alert')).not.toBeNull();
+  await act(async () => void (await model.set('glassAlpha', 60)));
+  expect(screen.queryByRole('alert')).toBeNull();
 });

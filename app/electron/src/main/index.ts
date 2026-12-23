@@ -20,11 +20,12 @@ import { DesktopPlay, dictation, mainDesktopAction } from '../common/desktop-act
 import { avatarHovered } from '../common/desktop-hover.ts';
 import { remindersRoute } from '../common/stack-cards.ts';
 import type { KeepClearRect } from '../common/keepclear.ts';
+import { foldSettingRows } from '../common/looks.ts';
 import type { Point } from '../common/placement.ts';
 import {
   componentStoreDir, type Config, IDS, launchCharacter, leavesService, startupCharacter, statusTitle,
 } from '../common/config.ts';
-import { SharedSource } from '../common/feed.ts';
+import { SharedSource } from '../common/push.ts';
 import { Inbox, MENU_ROUTES, processStatus } from '../common/menus.ts';
 import { hookCommand } from '../common/onboarding.ts';
 import { configStore } from './config-store.ts';
@@ -36,7 +37,6 @@ import { type LookWindow, PushToTalk, replyLocale, voiceFrontWindow } from '../c
 import { afterSeconds, sleep } from '../common/sleep.ts';
 import { startInstalls } from '../common/start-installs.ts';
 import { wishFile } from './component-wishes.ts';
-import { TurnMarks } from '../common/turn-marks.ts';
 import { agentdTts, diagTts, diagVoicePids, RuntimeState, type ServiceView } from '../common/runtime.ts';
 import { current, desktopBubble, desktopHotkeys, settingValues, stayInPlace } from '../common/settings.ts';
 import { type CharacterHold, CharacterSwitch } from '../common/switch.ts';
@@ -57,7 +57,7 @@ import { settingsCommands } from './commands/settings.ts';
 import { CardTable, propsPackage } from './commands/table.ts';
 import { compose, type Composition } from './components.ts';
 import {
-  configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, quitAfterFromArgs, supportDirOf, unloadedConfig,
+  configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, onceConfigLoads, quitAfterFromArgs, supportDirOf, unloadedConfig,
 } from './config.ts';
 import { agentdPost, lookReceipt, shellContext } from './context/shell.ts';
 import { FrameHub, focusClear } from './stream/frames.ts';
@@ -110,7 +110,7 @@ import {
   nodePorts, type PackagedLaunch, packagedConfigPath, packagedContents, preparePackaged, type PreparingView, webRoot,
 } from './packaged.ts';
 import { AvatarPlacer } from './placement/controller.ts';
-import { lastCharacter, nextTraceEpoch, savedDevMode, savedDisplayKeys, saveUpdateTold, updateTold } from './placement/store.ts';
+import { lastCharacter, nextTraceEpoch, savedDisplayKeys, saveUpdateTold, updateTold } from './placement/store.ts';
 import {
   c3Dip, c3Space, captureBounds, fileFilter, filesOrFolderProperties, forgetLoginItem, helperExecutable, makeOverlay, openAtLogin, type Overlay,
   overlayOptions, picturesFolder, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays, setNotificationId, shellPlatform, singletonLockHeld, takesVoice,
@@ -121,9 +121,9 @@ import { displayCache, DisplayKeys, placementScale } from './platform/screens.ts
 import { PreviewController, opFailureRecord } from './preview/controller.ts';
 import { loadMotionLibrary } from './preview/library.ts';
 import { activeDevice, PipeTransport } from './preview/pipe.ts';
-import { macTransport, type PreviewAddon, WindowPreview } from './preview/window.ts';
+import { macTransport, WindowPreview } from './preview/window.ts';
 import { LookThumbs } from './renderer/look-thumbs.ts';
-import { HostLink, hostPipePath, hostSocketPath, previewPipePath } from './renderer/link.ts';
+import { HostLink, hostPipePath, hostSocketPath } from './renderer/link.ts';
 import { AvatarLooks, linkSwitchPorts, rememberedLooks } from './renderer/looks.ts';
 import { rendererReports } from './renderer/reports.ts';
 import { sendLiveRender } from './renderer/saved.ts';
@@ -181,14 +181,14 @@ const APP_DIR = resolve(import.meta.dirname, '../..');
 /** For the polls that only look at a few flags: the cached object itself, frozen (ConfigStore.peek). */
 const peekObject = () => configStore.peek(configPath) ?? {};
 const readObject = () => configStore.read(configPath) ?? {};
-/** The settings as they resolve now; `packed` is the update channel this build was packed for. */
-const settingsNow = (packed: UpdateChannel = 'stable') => current(settingValues(readObject()), null, shellPlatform(), {}, packed).values;
+/** The settings as they resolve now; `packed` is PACKED_UPDATE_CHANNEL. */
+const settingsNow = (packed: UpdateChannel | null = 'stable') => current(settingValues(readObject()), null, shellPlatform(), {}, packed).values;
 
 const RESOURCES = process.resourcesPath;
 const CONTENTS = packagedContents(RESOURCES);
 const PACKED = packedRelease(dirname(process.execPath));
-/** 更新渠道 while none is saved. */
-const PACKED_UPDATE_CHANNEL: UpdateChannel = PACKED?.channel.endsWith('-beta') ? 'beta' : 'stable';
+/** 更新渠道 while none is saved; null for a launch from the repository. */
+const PACKED_UPDATE_CHANNEL: UpdateChannel | null = CONTENTS === null ? null : PACKED?.channel.endsWith('-beta') ? 'beta' : 'stable';
 const propsFile = () => (composition === null ? propsPackage(resolve(import.meta.dirname, '../../..'), process.env.AAC_PROPS) : composition.cardTable);
 const after = (ms: number, fn: () => void) => afterSeconds(ms / 1000, fn);
 /** Off with `--no-attention` (test and host runs): no window, input or screen of the user's is read, no hot key taken. */
@@ -215,7 +215,7 @@ const configPath = (() => {
   return configPathFromArgs(process.argv);
 })();
 // A packaged config.json sits in its support dir, also before preparePackaged first writes it.
-const supportDir = supportDirOf(configPath, explicitConfig ? DEFAULT_SUPPORT_DIR : dirname(configPath));
+const supportDir = supportDirOf(configPath);
 const companionLog = (line: string): void => appendLog(supportDir, 'companion', line);
 const hostlinkLog = (line: string): void => appendLog(supportDir, 'hostlink', `HOSTLINK ${line}`);
 const log = (line: string): void => appendLog(supportDir, 'web-main', line);
@@ -306,6 +306,11 @@ function childCharacter(c: Config): string {
 const config = ((): Config => {
   try {
     if (bootstrapError !== null) throw bootstrapError;
+    try {
+      configStore.update(configPath, foldSettingRows);
+    } catch (e) {
+      companionLog(`WARN config: her two settings stay with her motions: ${errorText(e)}`);
+    }
     const loaded = readConfig(), selected = startupCharacter(loaded, lastCharacter(supportDir));
     if (loaded.damagedCharacters?.includes(selected)) blockedStartup = selected;
     startupCheck = blockedStartupRole(loaded, selected, startupTool(loaded), companionLog);
@@ -318,6 +323,15 @@ const config = ((): Config => {
 })();
 /** Why config.json did not load: every part below is there, none starts, and the pages have none of them. */
 const configError = runtime.snapshot().config_error;
+/** Opens the main window, as it was open before the restart below. */
+const SHOW_MAIN = '--show-main';
+// Every part takes the config it was made with, so a config.json put right starts the app again; nothing of it runs yet.
+if (configError !== null && bootstrapError === null) onceConfigLoads(configPath, readConfig, () => {
+  companionLog('config.json loads again: restarting');
+  const args = process.argv.slice(1).filter((arg) => arg !== SHOW_MAIN);
+  app.relaunch({ args: mainWindow.window?.isVisible() ? [...args, SHOW_MAIN] : args });
+  app.quit();
+});
 let agentdState: ChildState = { kind: 'stopped' };
 let helperState: ChildState = { kind: 'stopped' };
 let rendererState: ChildState = { kind: 'stopped' };
@@ -330,7 +344,6 @@ const runningClient = new AgentdClient(runtimePath, 5);
 const forwarding = agentdForwarding({
   epoch: Date.now(), post: agentdPost(agentdClient), log: hostlinkLog, agentdRunning: () => agentdState.kind === 'running',
 });
-const turnMarks = new TurnMarks(forwarding.mark);
 const space = c3Space(screen), toDip = c3Dip(screen);
 /** The pointer, in the placement space and in C3. */
 const pointer = (): Point => {
@@ -368,6 +381,9 @@ const reports = rendererReports({
   log: hostlinkLog,
   companionLog,
   playbackChanged: () => desktop?.pushState(),
+  motionSwitches: (character, switches) => {
+    if (hostLink) hostLink.saveSwitches(character, switches).catch((e: unknown) => hostlinkLog(`switches of ${character} not sent: ${errorText(e)}`));
+  },
   withBodyState: forwarding.withBodyState,
 });
 const drops = new DropHandover({
@@ -440,7 +456,7 @@ const renderer = new RendererSupervisor({
   config, reload: readConfig, settings: readObject, state: () => configStore.read(join(supportDir, 'state.json')) ?? {},
   character: () => childCharacter(config),
   placement: (character) => placer?.launchPlacement(character) ?? null, link: hostLink,
-  captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => addon?.rendezvous() ?? undefined, props: propsFile,
+  captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => macAddon?.rendezvous(), props: propsFile,
   onStatus: (state) => {
     rendererState = state;
     helper.ownPidsChanged();
@@ -555,12 +571,12 @@ const installs = startInstalls({
 const pluginsNow = () => pluginsInUse(supervisor.plugins, asObject(peekObject().plugins));
 const plan = (): ReadonlySet<Subsystem> => shellPlan(pluginsNow());
 /** The platform addon: on macOS the preview's Mach rendezvous with the renderer and the desktop panels' `setPreventsActivation`,
- *  on Windows the preview's named pipe and the foreground our windows give back. */
+ *  on Windows the preview's shared textures and the foreground our windows give back. */
 const nativeAddon = previewAddon(join(import.meta.dirname, 'native/preview.node'));
 const macAddon = nativeAddon && 'mac' in nativeAddon ? nativeAddon.mac : null;
 watchForeground(nativeAddon);
-const addon: PreviewAddon | null = nativeAddon === null ? null : 'mac' in nativeAddon ? macTransport(nativeAddon.mac) : new PipeTransport({
-  addon: nativeAddon.pipe, name: previewPipePath(supportDir, process.pid), log,
+const previewTransport = nativeAddon && ('mac' in nativeAddon ? macTransport(nativeAddon.mac) : new PipeTransport({
+  addon: nativeAddon.win, link: hostLink, pid: () => renderer.pid, log,
   gpu: async () => {
     // Shorter than the session's first-frame timeout, so a GPU process that never reports fails the adapter check first.
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -571,9 +587,9 @@ const addon: PreviewAddon | null = nativeAddon === null ? null : 'mac' in native
       clearTimeout(timer);
     }
   },
-});
-const preview = addon && addon.rendezvous() !== null ? new PreviewController({
-  view: new WindowPreview({ addon, window: () => mainWindow.window, log }),
+}));
+const preview = previewTransport ? new PreviewController({
+  view: new WindowPreview({ transport: previewTransport, window: () => mainWindow.window, log }),
   avatar: () => ({ character: shownCharacter() || null, appearance: hostLink.currentAppearance,
     hiddenLayers: hostLink.hiddenLayers }),
   library: async (id) => (config.characterCatalog ? loadMotionLibrary(config.characterCatalog, id, shellPlatform()) : null),
@@ -693,7 +709,6 @@ async function seedTts(run: ChildState): Promise<void> {
   desktop?.source.setVoiceBase((body as { connections: { tts: unknown } }).connections.tts);
 }
 store.subscribe((e) => { if (e.event === 'components_changed') installs.ended(e.data); });
-store.subscribe((e) => turnMarks.feed(e));
 store.subscribe((e) => void handleNudge(e, hostLink, helper, { helperY: traits().helperY, mainHeight: () => screen.getPrimaryDisplay().bounds.height },
   companionLog));
 store.subscribe(annotations.receive);
@@ -757,6 +772,17 @@ function savedVoiceHotkey(): string {
   const key = readObject().voice_hotkey;
   return typeof key === 'string' ? key : current({}, null, shellPlatform()).values.voice_hotkey as string;
 }
+/** The system refused a saved name of hot key `key`: config.json goes back to `kept`, the one still held. */
+function hotkeyRefused(key: string, kept: string | null): void {
+  if (kept !== null) {
+    try {
+      saveSettings(configPath, { [key]: kept });
+    } catch (e) {
+      companionLog(`HOTKEY kept ${key} not saved: ${errorText(e)}`);
+    }
+  }
+  settingsChanges.changed([key]);
+}
 const pushToTalk = !process.argv.includes('--no-push-to-talk') ? new PushToTalk(savedVoiceHotkey(), {
   helper,
   platform: shellPlatform(),
@@ -764,7 +790,6 @@ const pushToTalk = !process.argv.includes('--no-push-to-talk') ? new PushToTalk(
   onDockEnd: () => desktop?.endDockTalk(),
   onAvailability: () => collaboration.syncVoice(),
   agentd: agentdClient.text.bind(agentdClient),
-  marks: turnMarks,
   stopSpeech: (generation) => { hostLink.stopSpeech(generation); },
   onHint: (hint) => {
     desktop?.source.setVoiceHint(hint);
@@ -786,16 +811,7 @@ const pushToTalk = !process.argv.includes('--no-push-to-talk') ? new PushToTalk(
   after,
   log: companionLog,
   notify: (title, body) => new Notification({ title, body }).show(),
-  refused: (kept) => {
-    if (kept !== null) {
-      try {
-        saveSettings(configPath, { voice_hotkey: kept });
-      } catch (e) {
-        companionLog(`VOICE kept hotkey not saved: ${errorText(e)}`);
-      }
-    }
-    settingsChanges.changed(['voice_hotkey']);
-  },
+  refused: (kept) => { hotkeyRefused('voice_hotkey', kept); },
   savedHotkey: savedVoiceHotkey,
 }) : null;
 let collaborating = false;
@@ -1012,7 +1028,7 @@ let mainCtx: OpsContext | null = null;
 /** 屏幕识读, 显示 / 隐藏角色 and 读取选中文字; registered once the app is ready and re-synced when `plan()` changes. */
 let hotkeys: ShellHotkeys | null = null;
 /** null until the keys were first registered. */
-let hotkeysReading: boolean | null = null;
+let hotkeysReading: 'off' | 'unanswered' | 'on' | null = null;
 /** `settings.onChange`: config.json keys something other than a settings page changed. */
 const settingsChanges = new SettingsChanges();
 settingsChanges.subscribe(() => {
@@ -1164,7 +1180,6 @@ function opsContext(surface: Surface): OpsContext {
     mocapLive: mocap,
     helper,
     dropped: drops.dropped,
-    turnMarks: surface === 'main' ? turnMarks : null,
     dockOpen: () => desktop?.holdsWalks ?? false, reducedMotion: () => systemPreferences.getAnimationSettings().prefersReducedMotion,
     library: {
       catalog: config.characterCatalog, get launched() { return launched; },
@@ -1259,7 +1274,7 @@ function opsContext(surface: Surface): OpsContext {
 /** What a page has where config.json did not load. */
 const NO_PARTS = {
   config: { path: configPath, supportDir: null }, agentd: null, feedSource: null, diag: null, supervisor: null, services: null, avatar: null,
-  lookThumbs: null, looks: null, switcher: null, mmdSync: null, placement: null, preview: null, helper: null, dropped: null, turnMarks: null,
+  lookThumbs: null, looks: null, switcher: null, mmdSync: null, placement: null, preview: null, helper: null, dropped: null,
   library: null, adjustCamera: null, openQuickInput: null, look: null, lookTarget: null, computerUse: null,
 } satisfies Partial<OpsContext>;
 
@@ -1307,7 +1322,7 @@ function desktopState(): Record<string, unknown> {
     freeRoam: !stayInPlace(s),
     framing: s.framing === 'bust' ? 'bust' : 'full',
     quiet: observation.state.quiet, quietUntil: observation.state.quietUntil,
-    showPresence: s.desktop_presence !== false, showHoverHints: s.desktop_hover_hints !== false, ...desktopBubble(s, shellPlatform()),
+    showPresence: s.desktop_presence !== false, showHoverHints: s.desktop_hover_hints !== false, devMode: settingsNow(PACKED_UPDATE_CHANNEL).dev_mode, ...desktopBubble(s, shellPlatform()),
     characters: config.characters.map((c) => ({ id: c.id, name: c.name })), hotkeys: desktopHotkeys(s, shellPlatform()),
     pips: { voice: pushToTalk?.voice ?? 'off' },
     ...(live && { live: { ...live.status(), voice: collaboration.voiceSelected() === true } }),
@@ -1383,7 +1398,7 @@ const menus = shellMenus({
 });
 const updatesOn = CONTENTS !== null && !explicitConfig && typeof AAC_UPDATE_REPO === 'string' && PACKED !== null;
 /** A beta build without a saved channel saves its own, or a stable release from the beta feed would move the user to 稳定版. */
-const preserveBetaChannel = (channel: UpdateChannel): void => {
+const preserveBetaChannel = (channel: UpdateChannel | null): void => {
   if (channel !== 'beta' || readObject().update_channel !== undefined) return;
   try {
     saveSettings(configPath, { update_channel: 'beta' });
@@ -1455,7 +1470,6 @@ function startDesktop(): void {
       if (!context) throw new BridgeFailure('offline', i18n.t('appMain:app.lookUnavailable'));
       return context.lookTarget();
     },
-    marks: turnMarks,
     feed: store,
     mouseDowns: presses,
     notifier: new SystemNotifier({ supported: () => Notification.isSupported(), create: (c) => new Notification(c),
@@ -1558,14 +1572,19 @@ function setAppMenu(): void {
 
 function syncHotkeys(): void {
   if (configError !== null || !readsUser) return;
-  const reading = plan().has('reading');
+  const reading = plan().has('reading') ? 'on' : pluginsNow().screen_reading ? 'unanswered' : 'off';
   if (hotkeysReading === reading) return;
   hotkeys?.stop();
   hotkeysReading = reading;
   hotkeys = shellHotkeys({
     shortcut: { register: (accelerator, pressed) => globalShortcut.register(accelerator, pressed),
       unregister: (accelerator) => globalShortcut.unregister(accelerator) },
-    settings: readObject, context: reading ? context : null,
+    kept: hotkeyRefused, settings: readObject, context: reading === 'on' ? context : null,
+    ...(reading === 'unanswered' && { unanswered: () => {
+      const said = new Notification({ title: i18n.t('appMain:look.unanswered'), body: i18n.t('appMain:look.unansweredWhy') });
+      said.on('click', () => openMainAt('#/features'));
+      said.show();
+    } }),
     avatarHidden: () => hostLink.hidden, setHidden: (hidden, reason) => { setAvatarHidden(hidden, reason); },
     quickInput: () => desktop && ((first) => desktop!.openQuickInput(first)),
     toggleClickThrough: () => {
@@ -1740,7 +1759,7 @@ void app.whenReady().then(async () => {
     trayClick(right, bounds, {
       desktop, toPlacement: (b) => space.fromDip(b),
       popUpMenu: () => tray?.popUpContextMenu(Menu.buildFromTemplate(trayContextMenu(shellPlatform(),
-        { ...menus.state(), devMode: savedDevMode(supportDir) ?? CONTENTS === null }, { ...menus.ports(), checkUpdates }))),
+        { ...menus.state(), devMode: settingsNow(PACKED_UPDATE_CHANNEL).dev_mode as boolean }, { ...menus.ports(), checkUpdates }))),
       log: companionLog,
     });
   };
@@ -1767,6 +1786,7 @@ void app.whenReady().then(async () => {
   // A config error takes the front, an empty roster does not.
   if (start.open === 'main') openMainAt(start.route, configError !== null);
   else if (start.open === 'onboarding') guide.begin();
+  else if (process.argv.includes(SHOW_MAIN)) openMainAt('/home', false);
   void startupCheck.then((damaged) => {
     if (damaged === null) return;
     companionLog(`character ${damaged} unavailable at startup`);

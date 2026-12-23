@@ -440,9 +440,10 @@ def face_clip(package,title,sources,slots):
                 mapping='package' if inputs[2] is not None else 'default'),False
 
 
-def load_media(root):
-    path=root/'animation/motion-media.json'
-    return read_json(path) if path.is_file() else dict(schema='endfield-motion-media/v1',tracks=[])
+def load_media(root,pack):
+    # A package whose last track was removed still ships the old document; pack no longer lists it.
+    return read_json(root/'animation/motion-media.json') if pack_rows.listed(pack,'animation','motion-media.json') else \
+        dict(schema='endfield-motion-media/v1',tracks=[])
 
 
 def set_audio(track,file):
@@ -493,7 +494,7 @@ def install_clips(package,stage,clips,report_name,report):
         if camera:
             camera_name='animation/camera/'+name+'.json';write_json(stage/camera_name,camera)
         if bgm or face or camera or clip.get('dance'):
-            media=load_media(root)
+            media=load_media(root,pack)
             track=dict(action=action,clip=name,length=metadata['length'])
             if bgm:
                 music='animation/music/'+bgm['file']

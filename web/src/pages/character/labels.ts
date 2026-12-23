@@ -16,7 +16,7 @@ export const voiceLanguage = (code: string): string => (LANGS.has(code) ? i18nex
 const MB = 1024 ** 2;
 export const sizeText = (bytes: number) => (bytes >= 1024 * MB ? `${(bytes / 1024 / MB).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / MB))} MB`);
 
-export const ADJUSTED: Record<string, string> = labelTable(['required', 'missing', 'last_in_section'] as const, (id) => i18next.t(`features:character.adjusted.${id}`));
+export const ADJUSTED: Record<string, string> = labelTable(['required', 'missing'] as const, (id) => i18next.t(`features:character.adjusted.${id}`));
 
 /** outfit_tool's reason codes (IMPORT_REASONS and its own) for an EFMI mod it did not import or an appearance it did not remove. */
 const OUTFIT_IMPORT_REASON: Record<string, string> = labelTable(

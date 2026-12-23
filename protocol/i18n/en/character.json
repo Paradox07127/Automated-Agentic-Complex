@@ -392,26 +392,17 @@
     "fail": "Couldn’t change “{{name}}”: {{reason}}. Restored to “{{value}}”",
     "resetDone": "Reset “{{title}}” to default",
     "resetFail": "Couldn’t reset “{{title}}” to default: {{reason}}",
-    "retry": "Retry",
-    "sync": {
-      "unread": "Can’t read the saved settings (read-only for now)",
-      "applying": "Applying “{{what}}”…",
-      "failed": "The last change didn’t take effect; the previous value is back",
-      "ok": "Settings match the live view"
-    },
     "label": "Mod settings",
     "resetAll": "Reset All",
     "atDefault": "Already at default",
     "allSwitches": "All Switches",
     "readFailed": "Couldn’t read the mod settings: {{error}}",
     "jump": "Jump to category",
-    "keys": {
-      "row": "Select row",
-      "value": "Change value",
-      "compare": "Compare with last value"
-    },
-    "applying": "Applying",
-    "compare": "Compare “{{value}}”"
+    "value": {
+      "shown": "Shown",
+      "hidden": "Hidden",
+      "option": "Option {{n}}"
+    }
   },
   "motionTable": {
     "noPlay": "Triggered by behavior │ Can’t be previewed alone",
@@ -640,7 +631,7 @@
     "exported": "Exported to {{file}}",
     "exportedNoVoice": "Exported to {{file}}, without the voice",
     "export": {
-      "note": "This is what you added. Clear anything you don’t want to export. The Operator’s own appearances and motions are always exported.",
+      "note": "These were imported. Clear anything you don’t want to export. The Operator’s own appearances and motions are always exported.",
       "outfit": "Appearances",
       "motion": "Motions",
       "dance": "Dances",

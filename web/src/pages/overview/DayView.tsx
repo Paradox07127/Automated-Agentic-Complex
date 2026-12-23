@@ -7,6 +7,7 @@ import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { Btn, Region, Sheet } from '../../ui';
 import { secToMs } from '../../domain/units';
 import i18next, { tKey } from '../../i18n';
+import { unmasked } from '../../i18n/unmask';
 import { STANCES, type BriefDay } from './briefDay';
 import { StatPanel } from '../../ui/game';
 import { BriefHealth } from './BriefHealth';
@@ -161,10 +162,10 @@ const WHY_GROUP: Record<string, string> = {
   comment: 'chat',
   stuck: 'care',
   dispatch_done: 'result',
-  dispatch_review: 'result',
   dispatch_failed: 'result',
-  succeeded: 'result',
+  dispatch_review: 'result',
   needs_review: 'result',
+  succeeded: 'result',
   failed: 'result',
 };
 const WHY_ORDER = ['remind', 'greet', 'chat', 'care', 'result'];
@@ -223,19 +224,19 @@ function EventRow({ e, go, day0 }: { e: DayEvent; go: Go; day0: number }) {
   return own && e.land ? <div data-nav-target={e.land}>{row}</div> : row;
 }
 
-/** Her daily observation brief of the shown day, or of yesterday on today, which agentd writes the next day at the brief time. */
+/** The report of the shown day, or of yesterday on today, which agentd writes the next day at the brief time. */
 function ObsBrief({ date, isToday }: { date: string; isToday: boolean }) {
   const b = useBriefs();
   const [all, setAll] = useState(false);
   const of = isToday ? shift(date, -1) : date;
-  const r = b.reports.find((x) => x.period === 'daily' && x.date === of && x.state === 'completed');
+  const r = b.reports.find((x) => x.period === 'daily' && x.date === of);
   const minute = b.list.data?.settings.minute ?? 9 * 60;
   const due = new Date(dayStart(shift(of, 1))).setMinutes(minute);
   const ot = (key: string, opts?: Record<string, unknown>) => tKey(`overview:obs.${key}`, opts);
   const parts = r && ([
-    ['details', r.observed_details.map((x) => x.detail)],
-    ['problems', r.recurring_problems.map((x) => x.problem)],
-    ['steps', r.next_steps.map((x) => x.action)],
+    [null, [r.headline, ...r.projects.map((p) => (p.project ? `${p.project} │ ${p.summary}` : p.summary))]],
+    ['open', r.open_loops],
+    ['suggestions', r.suggestions],
   ] as const);
   return (
     <StatPanel
@@ -261,11 +262,11 @@ function ObsBrief({ date, isToday }: { date: string; isToday: boolean }) {
                 ([key, lines]) =>
                   lines.length > 0 && (
                     <div key={key} className={s.obs}>
-                      <h4>{ot(key)}</h4>
+                      {key && <h4>{ot(key)}</h4>}
                       <ul>
                         {lines.map((line, i) => (
                           <li key={i} data-selectable="">
-                            {line}
+                            {unmasked(line)}
                           </li>
                         ))}
                       </ul>

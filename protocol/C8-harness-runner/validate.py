@@ -30,6 +30,9 @@ FROM_RUNNER = {
         options={"type": "array", "items": fields(option_id=STR, name=STR, kind=STR)}),
     "result": fields(run_id=STR, success=BOOL, subtype=STR, optional={"session_id": STR, "steers_dropped": STRINGS}),
     "error": fields(code=STR, optional={"run_id": STR, "message": STR, "failure": OBJECT}),
+    # ok false: the engine retries without a network; true: it is back.
+    "network": fields(run_id=STR, ok=BOOL),
+    "extra_tools": fields(names=STRINGS),
     "steer_result": fields(run_id=STR, steer_id=STR, accepted=BOOL, code=STR_OR_NULL),
     "models": fields(providers=ARRAY, models=ARRAY),
 }
@@ -47,7 +50,7 @@ def check(lines):
             return f"line {n}: unknown type {kind!r}"
         if frame["v"] != 1 or frame["seq"] <= last_seq:
             return f"line {n}: v must be 1 and seq must increase"
-        if not ready and kind not in ("ready", "error"):
+        if not ready and kind not in ("ready", "error", "extra_tools"):
             return f"line {n}: {kind} before ready"
         problem = next(schema.problems(FROM_RUNNER[kind], frame), None)
         if problem:

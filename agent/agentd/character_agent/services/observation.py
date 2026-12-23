@@ -26,7 +26,9 @@ IMAGE_KEEP_S = 2*3600
 TEXT_KEEP_S = 24*3600
 FRAME_KEEP_S = 30*86400
 # Metadata a frame keeps past TEXT_KEEP_S: what SQL, the worklog's grouping and the blacklist read.
-KEPT_METADATA = ('app','bundle_id','url_host','title','window','kind','label','doc','role','subrole','ts')
+# id keeps two equal events in a row apart
+KEPT_METADATA = ('app','bundle_id','url_host','title','window','kind','label','doc','role','subrole','ts','id','prompt_origin')
+INPUT_COUNTS = ('value_len','shrink','edits','input_near')
 # Frames of older versions hold a window's control tree too; no model reads it.
 UNREAD_METADATA = ('nodes','text_blocks','coverage')
 HOOK_CHARS = 4096
@@ -344,7 +346,7 @@ class ObservationService:
         for event in events:
             if event.get('value'):
                 self.ingest('selection' if event['kind']=='selection' else 'input_event',event['value'],
-                    metadata={k:v for k,v in event.items() if k!='value'},at=event['ts'],capture_valid=capture_valid,
+                    metadata={k:v for k,v in event.items() if k!='value' and k not in INPUT_COUNTS},at=event['ts'],capture_valid=capture_valid,
                     source_key=digest(['input',event.get('bundle_id'),event.get('doc') or event.get('window'),event.get('role')]))
 
     def ingest_hook(self, event, body, *, origin=None, typed_generation=None, title=None):
@@ -353,7 +355,7 @@ class ObservationService:
         if attention is None or not self.allowed(('agent_sessions',)): return None
         metadata={'app':event.source,'window':title,'doc':event.cwd,'label':event.session_id,'kind':'live_hook',
             'bundle_id':(event.origin or {}).get('bundle_id'),
-            'role':event.kind,'subrole':event.tool_name,'prompt_origin':origin,
+            'role':event.kind,'subrole':event.tool_name,**({'prompt_origin':origin} if origin else {}),
             'id':digest([event.source,event.session_id,event.ts,event.seq]),'ts':event.ts}
         fields=('prompt','tool_input','tool_response','tool_output','result','last_assistant_message')
         content={key:clip(body[key]) if key in ('tool_response','tool_output','result') else body[key] for key in fields if key in body and body[key] is not None}
@@ -798,7 +800,6 @@ class ObservationService:
             knowledge.observations=self
             if character!=self.server.character:
                 knowledge.task_understanding=self.task_understanding_context
-                knowledge.observation_briefs=None
                 knowledge.behavior_context=None
             self._owner._processing_character=character
             checked=[]

@@ -8,7 +8,7 @@ import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { coalescedRestart } from '../src/main/ops/supervisor.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
-import { opsContext } from './ops-context.ts';
+import { opsContext, supervisor } from './ops-context.ts';
 
 const sender = { mainFrame: true, origin: ORIGIN };
 
@@ -34,7 +34,7 @@ function closing(dir: string, config: Record<string, unknown>) {
       assert.equal(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')).onboarding_done, true, 'marked before it ends');
       ends.push(completed);
     },
-    supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, ...coalescedRestart(() => { restarts += 1; }, async () => ['task'], () => {}), avatar: () => ({ kind: 'stopped' }) },
+    supervisor: supervisor(coalescedRestart(() => { restarts += 1; }, async () => ['task'], () => {})),
   }));
   return { ops, ends, told, restarts: () => restarts, config: () => JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')) };
 }
