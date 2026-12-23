@@ -327,7 +327,7 @@
                   "type": "string"
                 },
                 "reason": {},
-                "requires_unmet": {
+                "unmet": {
                   "type": "array",
                   "items": {
                     "type": "string"
@@ -354,7 +354,7 @@
                 "actions",
                 "state",
                 "reason",
-                "requires_unmet"
+                "unmet"
               ],
               "additionalProperties": false
             },
@@ -413,7 +413,7 @@
                     "null"
                   ]
                 },
-                "requires_unmet": {
+                "unmet": {
                   "type": "array"
                 }
               },
@@ -437,7 +437,7 @@
                 "actions",
                 "state",
                 "reason",
-                "requires_unmet"
+                "unmet"
               ],
               "additionalProperties": false
             }
@@ -524,7 +524,7 @@
         ],
         "state": "missing_prerequisite",
         "reason": null,
-        "requires_unmet": [
+        "unmet": [
           "screen_reading"
         ]
       }

@@ -94,8 +94,6 @@ def main():
     sub = commands.add_parser("check", help="what install would do with each package among the sources, files or folders")
     sub.add_argument("sources", type=Path, nargs="+"); sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--scratch", type=Path, help="also tell what each package holds, its pictures written here")
-    sub = commands.add_parser("unpacked", help="keep (on) or delete and stop writing (off) the .unpacked directories beside the package files")
-    sub.add_argument("--library", type=Path, required=True); sub.add_argument("state", choices=("on", "off"))
     sub = commands.add_parser("compose")
     sub.add_argument("--package", type=Path, action="append", default=[])
     sub.add_argument("--default")
@@ -111,9 +109,6 @@ def main():
         elif args.command == "compose":
             doc = compose(args.package, args.default, args.output)
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
-        elif args.command == "unpacked":
-            doc = Library(args.library).keep_unpacked(args.state == "on")
-            result = dict(revision=doc["revision"], unpacked=args.state)
         elif args.command == 'damage': result = Library(args.library).damaged_entries()
         elif args.command == 'prune':
             result = {'status': Library.prune(args.catalog, lambda line: print(line, file=sys.stderr))}

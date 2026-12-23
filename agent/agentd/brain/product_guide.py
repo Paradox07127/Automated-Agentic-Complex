@@ -155,7 +155,7 @@ def _plugin_reason(row):
     if state == "usable":
         return None
     if state == "missing_prerequisite":
-        return "missing_prerequisite:" + ",".join(row["requires_unmet"])
+        return "missing_prerequisite:" + ",".join(row["unmet"])
     if state == "missing_account":
         return (row.get("account") or {}).get("error") or state
     if state == "missing_service":
@@ -172,7 +172,7 @@ def read_capabilities(server):
         row = plugin_state.plugin(server, entry)
         plugin_rows.append({
             "id": entry["id"],
-            "on": plugins.switched(entry["id"]),
+            "on": row["on"],
             "state": row["state"],
             "reason": _plugin_reason(row),
             "requires": list(entry["requires"]),
@@ -403,11 +403,11 @@ def _expand_plugin_prereqs(changes):
     expanded = dict(changes)
     pending = [key.removeprefix("plugins.") for key, value in changes.items() if key.startswith("plugins.") and value]
     for plugin_id in pending:
-        for required in plugins.REQUIRES.get(plugin_id, ()):
-            options = required.split("|")
-            if not any(expanded.get(f"plugins.{option}", plugins.switched(option)) for option in options):
-                expanded[f"plugins.{options[0]}"] = True
-                pending.append(options[0])
+        for item in plugins.unmet(plugins.REQUIRES.get(plugin_id, ()),
+                                  lambda part: expanded.get(f"plugins.{part}", plugins.switched(part))):
+            first = item.split("|")[0]
+            expanded[f"plugins.{first}"] = True
+            pending.append(first)
     return expanded
 
 

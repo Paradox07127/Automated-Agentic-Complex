@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import httpx
 
@@ -138,6 +139,19 @@ class SearchSettingsTests(unittest.TestCase):
         reloaded.update({'key': ''})
         self.assertIsNone(reloaded.backend())
         self.assertEqual(self.secrets._values, {})
+
+    def test_a_damaged_file_is_kept_aside_and_a_refused_read_never_costs_the_saved_key(self):
+        path = Path(self.tmp.name, 'web-search.json')
+        self.settings.update({'provider': 'brave', 'key': 'secret-brave-key'})
+        with patch.object(Path, 'read_bytes', side_effect=PermissionError(13, 'in use')), self.assertLogs('tool_gateway.web', 'WARNING'):
+            refused = web.WebSearchSettings(self.tmp.name, self.secrets)
+            self.assertRaises(PermissionError, refused.update, {'provider': 'tavily'})
+        refused.update({'provider': 'brave'})
+        self.assertEqual(refused.backend(), web.SearchBackend('brave', None, 'secret-brave-key'))
+        path.write_bytes(b'{"provider": "br')
+        with self.assertLogs('tool_gateway.web', 'WARNING'):
+            self.assertIsNone(web.WebSearchSettings(self.tmp.name, self.secrets).backend())
+        self.assertEqual(path.with_name('web-search.json.unreadable').read_bytes(), b'{"provider": "br')
 
     def test_a_new_provider_does_not_get_the_old_providers_key(self):
         self.settings.update({'provider': 'brave', 'key': 'secret-brave-key'})

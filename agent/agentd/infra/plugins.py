@@ -9,15 +9,19 @@ resolved = DEFAULTS.copy()
 def resolve(enabled, disabled):
     switches.update({key: key not in disabled and (key in enabled or default) for key, default in DEFAULTS.items()})
     resolved.update(switches)
-    unmet = True
-    while unmet:
-        unmet = [key for key, items in REQUIRES.items() if resolved[key]
-                 and not all(any(resolved[part] for part in item.split("|")) for item in items)]
-        resolved.update(dict.fromkeys(unmet, False))
+    held = True
+    while held:
+        held = [key for key, items in REQUIRES.items() if resolved[key] and unmet(items)]
+        resolved.update(dict.fromkeys(held, False))
 
 
 def on(plugin_id: str) -> bool:
     return resolved[plugin_id]
+
+
+def unmet(requires, on=on):
+    """The items of requires none of whose a|b parts is on."""
+    return [item for item in requires if not any(map(on, item.split("|")))]
 
 
 def switched(plugin_id: str) -> bool:

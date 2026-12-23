@@ -2,22 +2,21 @@ import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { unmetRequires } from '../shell/switches';
 import type { UserPlugin } from '../shell/pluginTable';
 
-/** agentd's reading of each built-in: `on` are the running plug-ins. `feature=service` in the page address: each plug-in's first service is not set up. */
+/** agentd's reading of each built-in: `on` are the switches. `feature=service` in the page address: each plug-in's first service is not set up. */
 function builtinState(on: Readonly<Record<string, boolean>>, demo: string | null, liveKey: boolean) {
   const live = { ready: liveKey, error: liveKey ? null : 'missing_api_key' };
   const kernel = { ready: true, error: null };
   const useLive = on.computer_use && on.screen_live && !(on.light_ai || on.harness_bridge);
   return Object.fromEntries(PLUGINS.map((p) => {
-    const running = on[p.id] === true;
-    const unmet = unmetRequires(p.id, on);
-    const account = p.id === 'screen_live' ? (running ? live : null)
+    const [switched, unmet] = [on[p.id] === true, unmetRequires(p.id, on)];
+    const account = p.id === 'screen_live' ? (switched ? live : null)
       : p.id === 'computer_use' ? (useLive ? { ...live, source: 'screen_live' } : { ...kernel, source: 'kernel' })
         : ['model', 'model_high', 'own_account'].includes(p.cost) ? kernel : null;
     const services = Object.fromEntries((p.required_services as readonly string[]).map((id, i) => [id,
-      !running ? { state: 'off', reason: null } : i > 0 ? { state: 'unused', reason: null } : demo === 'service' ? { state: 'unavailable', reason: 'no_service' } : { state: 'ready', reason: null }]));
-    const state = !running ? 'off' : unmet.length ? 'missing_prerequisite' : account?.ready === false ? 'missing_account'
+      !switched ? { state: 'off', reason: null } : i > 0 ? { state: 'unused', reason: null } : demo === 'service' ? { state: 'unavailable', reason: 'no_service' } : { state: 'ready', reason: null }]));
+    const state = !switched ? 'off' : unmet.length ? 'missing_prerequisite' : account?.ready === false ? 'missing_account'
       : Object.values(services).some((s) => s.state === 'unavailable') ? 'missing_service' : 'usable';
-    return [p.id, { running, state, requires_unmet: unmet, account, services }];
+    return [p.id, { on: switched, runs: switched && unmet.length === 0, unmet, state, account, services }];
   }));
 }
 
@@ -35,7 +34,7 @@ export const USER_PLUGIN: UserPlugin = {
     { id: 'japanese', title: { 'zh-Hans': '日语翻译', en: 'Into Japanese', ja: '日本語に翻訳' }, inputs: ['selection'] },
     { id: 'phrase', title: { 'zh-Hans': '翻一句话', en: 'Translate a line', ja: '一文を翻訳' }, inputs: ['typed'] },
   ],
-  state: 'usable', reason: null, requires_unmet: [],
+  state: 'usable', reason: null, unmet: [],
 };
 
 export const PLUGIN_ICON = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZD0iTTQgNGgxNmExIDEgMCAwIDEgMSAxdjExYTEgMSAwIDAgMS0xIDFoLTlsLTUgNHYtNEg0YTEgMSAwIDAgMS0xLTFWNWExIDEgMCAwIDEgMS0xem0zIDR2MmgxMFY4em0wIDR2Mmg3di0yeiIgZmlsbD0iIzAwMCIgZmlsbC1ydWxlPSJldmVub2RkIi8+PC9zdmc+';
@@ -85,14 +84,5 @@ export function userPluginStore(initial: readonly UserPlugin[]) {
   };
 }
 
-/** GET /plugins as agentd answers it: the built-ins in plugins.json order with agentd's reading of each, then the user's. */
-export function pluginsBody(on: Readonly<Record<string, boolean>>, demo: string | null, liveKey: boolean, users: readonly UserPlugin[]) {
-  const state = builtinState(on, demo, liveKey);
-  const builtins = PLUGINS.map((p) => ({
-    id: p.id, icon: p.icon, section: p.section, entries: p.entries, default: p.default, requires: p.requires, permissions: p.permissions,
-    outbound: p.outbound, cost: p.cost, kind: 'builtin', on: on[p.id] === true, ...state[p.id],
-  }));
-  return {
-    plugins: [...builtins, ...users],
-  };
-}
+export const pluginsBody = (on: Readonly<Record<string, boolean>>, demo: string | null, liveKey: boolean, users: readonly UserPlugin[]) =>
+  ({ builtin: builtinState(on, demo, liveKey), user: users });

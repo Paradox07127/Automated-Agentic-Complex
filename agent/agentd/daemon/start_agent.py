@@ -38,7 +38,7 @@ def start(server, args, store_db, secret_store):
         server.runtime_notice = RuntimeNotice(server.character_agent.engine.runtime_snapshot, server.feed.publish)
         server.models.auth.on_change = server.runtime_notice.poke
     else:
-        conversation_deletion.recover(store_db, store_db._idle_lock, paths.runs_db(server.state_dir))
+        conversation_deletion.recover(store_db, store_db.lock, paths.runs_db(server.state_dir))
     if plugins.on("harness_bridge"):
         server.character_agent.engine.discovery.warm()  # the runtime probes take seconds; the main window reads them first
     if server.capture is not None and server.capture.vision is not None:

@@ -133,9 +133,7 @@
       ]
     },
     "shell": {
-      "subsystems": [
-        "approvals"
-      ]
+      "subsystems": []
     },
     "web": {
       "pages": [
@@ -175,9 +173,7 @@
       "routes": []
     },
     "shell": {
-      "subsystems": [
-        "control"
-      ]
+      "subsystems": []
     },
     "web": {
       "pages": [],
@@ -387,9 +383,7 @@
     },
     "shell": {
       "subsystems": [
-        "hooks",
-        "sessions",
-        "approvals"
+        "hooks"
       ]
     },
     "web": {
@@ -432,9 +426,7 @@
       ]
     },
     "shell": {
-      "subsystems": [
-        "approvals"
-      ]
+      "subsystems": []
     },
     "web": {
       "pages": [],

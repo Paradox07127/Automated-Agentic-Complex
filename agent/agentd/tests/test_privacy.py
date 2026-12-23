@@ -188,8 +188,8 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         self.server.privacy_config=str(self.config)
         self.server.capture=CaptureManager(self.server.feed,black,lambda:None,self.root/'capture.log',budget_store(self),share_text=False)
         db=in_memory(open_store(self.root/'domain.sqlite'));self.addCleanup(db.close)  # one connection, as main gives them
-        self.server.episodes,self.server.memory=Episodes(db,lock=db._idle_lock),Memory(db,lock=db._idle_lock)
-        self.work=WorkLog(db,lambda:'c',lock=db._idle_lock)
+        self.server.episodes,self.server.memory=Episodes(db,lock=db.lock),Memory(db,lock=db.lock)
+        self.work=WorkLog(db,lambda:'c',lock=db.lock)
         # parse_args's character library is no part of these steps.
         repository=patch('daemon.arguments.characters.Repository',lambda catalog:NS(startup=lambda character:None));repository.start()
         self.addCleanup(repository.stop)

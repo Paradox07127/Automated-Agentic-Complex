@@ -54,7 +54,7 @@ class KeptTest(unittest.TestCase):
     def test_a_file_that_cannot_be_opened_is_not_written_over_and_reset_still_deletes_it(self):
         self.run_once("launch-1").add_unread({"kind": "line", "id": "l1", "text": "第一句。"})
         saved = self.path.read_bytes()
-        with patch("daemon.inbox.read_json", side_effect=PermissionError(13, "in use")):
+        with patch("infra.set_aside.read_json", side_effect=PermissionError(13, "in use")):
             held = self.run_once("launch-1")
         self.assertEqual(held.view(), {"unread": None, "recent": []})
         held.add_unread({"kind": "line", "id": "l2", "text": "第二句。"})

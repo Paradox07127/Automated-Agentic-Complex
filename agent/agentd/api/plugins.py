@@ -1,12 +1,9 @@
 import os
 
-from infra import plugins
-from infra.plugins_generated import PLUGINS
 from models import plugin_state
 from plugins import actions
 from plugins.manifest import PluginError, text
 
-BUILTIN_FIELDS = ("id", "icon", "section", "entries", "default", "requires", "permissions", "outbound", "cost")
 REFUSED = {"invalid_package: archive": "plugin_not_archive", "invalid_package: kind": "plugin_unsupported_kind",
            "invalid_package: bytes": "plugin_too_large", "invalid_package: files": "plugin_too_many_files",
            "invalid_package: link": "plugin_has_link", "invalid_manifest: plugin.json": "plugin_manifest_missing",
@@ -14,12 +11,9 @@ REFUSED = {"invalid_package: archive": "plugin_not_archive", "invalid_package: k
 
 
 def table(server):
-    state = plugin_state.collect(server)
-    builtins = [{**{key: entry[key] for key in BUILTIN_FIELDS}, "kind": "builtin", "on": plugins.switched(entry["id"]),
-                 **state[entry["id"]]} for entry in PLUGINS]
     language = server.reply_language_now()
     users = sorted(server.user_plugins.entries(), key=lambda entry: (text(entry["name"], language).casefold(), entry["id"]))
-    return {"plugins": builtins + users}
+    return {"builtin": plugin_state.collect(server), "user": users}
 
 
 def refused(error):

@@ -1,410 +1,89 @@
 {
   "type": "object",
   "properties": {
-    "plugins": {
+    "builtin": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "boolean"
+          },
+          "runs": {
+            "type": "boolean"
+          },
+          "unmet": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "type": "string"
+          },
+          "account": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "ready": {
+                "type": "boolean"
+              },
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ready",
+              "error"
+            ],
+            "additionalProperties": false
+          },
+          "services": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "state",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "on",
+          "runs",
+          "unmet",
+          "state",
+          "account",
+          "services"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "user": {
       "type": "array",
       "items": {
         "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "icon": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "section": {
-                "type": "string"
-              },
-              "entries": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "default": {
-                "type": "boolean"
-              },
-              "requires": {
-                "type": "array"
-              },
-              "permissions": {
-                "type": "array"
-              },
-              "outbound": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "cost": {
-                "type": "string"
-              },
-              "kind": {
-                "const": "builtin"
-              },
-              "on": {
-                "type": "boolean"
-              },
-              "running": {
-                "type": "boolean"
-              },
-              "state": {
-                "type": "string"
-              },
-              "requires_unmet": {
-                "type": "array"
-              },
-              "account": {
-                "type": [
-                  "object",
-                  "null"
-                ],
-                "properties": {
-                  "ready": {
-                    "type": "boolean"
-                  },
-                  "error": {}
-                },
-                "required": [
-                  "ready",
-                  "error"
-                ],
-                "additionalProperties": false
-              },
-              "services": {
-                "type": "object",
-                "additionalProperties": {}
-              }
-            },
-            "required": [
-              "id",
-              "icon",
-              "section",
-              "entries",
-              "default",
-              "requires",
-              "permissions",
-              "outbound",
-              "cost",
-              "kind",
-              "on",
-              "running",
-              "state",
-              "requires_unmet",
-              "account",
-              "services"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "icon": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "section": {
-                "type": "string"
-              },
-              "entries": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "default": {
-                "type": "boolean"
-              },
-              "requires": {
-                "type": "array"
-              },
-              "permissions": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "outbound": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "cost": {
-                "type": "string"
-              },
-              "kind": {
-                "const": "builtin"
-              },
-              "on": {
-                "type": "boolean"
-              },
-              "running": {
-                "type": "boolean"
-              },
-              "state": {
-                "type": "string"
-              },
-              "requires_unmet": {
-                "type": "array"
-              },
-              "account": {},
-              "services": {
-                "type": "object",
-                "additionalProperties": {
-                  "type": "object",
-                  "properties": {
-                    "state": {
-                      "type": "string"
-                    },
-                    "reason": {}
-                  },
-                  "required": [
-                    "state",
-                    "reason"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            },
-            "required": [
-              "id",
-              "icon",
-              "section",
-              "entries",
-              "default",
-              "requires",
-              "permissions",
-              "outbound",
-              "cost",
-              "kind",
-              "on",
-              "running",
-              "state",
-              "requires_unmet",
-              "account",
-              "services"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "icon": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "section": {
-                "type": "string"
-              },
-              "entries": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "default": {
-                "type": "boolean"
-              },
-              "requires": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "permissions": {
-                "type": "array"
-              },
-              "outbound": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "cost": {
-                "type": "string"
-              },
-              "kind": {
-                "const": "builtin"
-              },
-              "on": {
-                "type": "boolean"
-              },
-              "running": {
-                "type": "boolean"
-              },
-              "state": {
-                "type": "string"
-              },
-              "requires_unmet": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "account": {
-                "type": [
-                  "object",
-                  "null"
-                ],
-                "properties": {
-                  "ready": {
-                    "type": "boolean"
-                  },
-                  "error": {}
-                },
-                "required": [
-                  "ready",
-                  "error"
-                ],
-                "additionalProperties": false
-              },
-              "services": {
-                "type": "object",
-                "additionalProperties": {}
-              }
-            },
-            "required": [
-              "id",
-              "icon",
-              "section",
-              "entries",
-              "default",
-              "requires",
-              "permissions",
-              "outbound",
-              "cost",
-              "kind",
-              "on",
-              "running",
-              "state",
-              "requires_unmet",
-              "account",
-              "services"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "icon": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "section": {
-                "type": "string"
-              },
-              "entries": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "default": {
-                "type": "boolean"
-              },
-              "requires": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "permissions": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "outbound": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "cost": {
-                "type": "string"
-              },
-              "kind": {
-                "const": "builtin"
-              },
-              "on": {
-                "type": "boolean"
-              },
-              "running": {
-                "type": "boolean"
-              },
-              "state": {
-                "type": "string"
-              },
-              "requires_unmet": {
-                "type": "array"
-              },
-              "account": {
-                "type": [
-                  "object",
-                  "null"
-                ],
-                "properties": {
-                  "ready": {
-                    "type": "boolean"
-                  },
-                  "error": {},
-                  "source": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "ready",
-                  "error",
-                  "source"
-                ],
-                "additionalProperties": false
-              },
-              "services": {
-                "type": "object",
-                "additionalProperties": {}
-              }
-            },
-            "required": [
-              "id",
-              "icon",
-              "section",
-              "entries",
-              "default",
-              "requires",
-              "permissions",
-              "outbound",
-              "cost",
-              "kind",
-              "on",
-              "running",
-              "state",
-              "requires_unmet",
-              "account",
-              "services"
-            ],
-            "additionalProperties": false
-          },
           {
             "type": "object",
             "properties": {
@@ -715,7 +394,7 @@
                 "type": "string"
               },
               "reason": {},
-              "requires_unmet": {
+              "unmet": {
                 "type": "array",
                 "items": {
                   "type": "string"
@@ -742,7 +421,7 @@
               "actions",
               "state",
               "reason",
-              "requires_unmet"
+              "unmet"
             ],
             "additionalProperties": false
           },
@@ -801,7 +480,7 @@
                   "null"
                 ]
               },
-              "requires_unmet": {
+              "unmet": {
                 "type": "array"
               }
             },
@@ -825,7 +504,7 @@
               "actions",
               "state",
               "reason",
-              "requires_unmet"
+              "unmet"
             ],
             "additionalProperties": false
           }
@@ -834,67 +513,32 @@
     }
   },
   "required": [
-    "plugins"
+    "builtin",
+    "user"
   ],
   "additionalProperties": false,
   "examples": [
     {
-      "plugins": [
-        {
-          "id": "light_ai",
-          "icon": "g-chat",
-          "section": "chat",
-          "entries": [
-            "chat.page",
-            "memory.profile",
-            "home.keys",
-            "ring.ring",
-            "palette.palette"
-          ],
-          "default": true,
-          "requires": [],
-          "permissions": [],
-          "outbound": [
-            "kernel"
-          ],
-          "cost": "model",
-          "kind": "builtin",
+      "builtin": {
+        "computer_use": {
           "on": true,
-          "running": true,
-          "state": "usable",
-          "requires_unmet": [],
+          "runs": false,
+          "unmet": [
+            "light_ai|harness_bridge|screen_live"
+          ],
+          "state": "missing_prerequisite",
           "account": {
-            "ready": true,
-            "error": null
+            "ready": false,
+            "error": "character_runtime_unavailable",
+            "source": "kernel"
           },
           "services": {}
         },
-        {
-          "id": "voice",
-          "icon": "voice",
-          "section": "chat",
-          "entries": [
-            "chat.mic",
-            "operator.pane",
-            "quick.quick",
-            "dock.dock",
-            "home.stop",
-            "hotkey.hotkey"
-          ],
-          "default": true,
-          "requires": [],
-          "permissions": [
-            "microphone"
-          ],
-          "outbound": [
-            "tts"
-          ],
-          "cost": "local",
-          "kind": "builtin",
+        "voice": {
           "on": true,
-          "running": true,
+          "runs": true,
+          "unmet": [],
           "state": "usable",
-          "requires_unmet": [],
           "account": null,
           "services": {
             "tts": {
@@ -902,65 +546,9 @@
               "reason": null
             }
           }
-        },
-        {
-          "id": "daily_brief",
-          "icon": "history",
-          "section": "screen",
-          "entries": [
-            "dailyReport.page",
-            "home.keys",
-            "memory.projects"
-          ],
-          "default": true,
-          "requires": [],
-          "permissions": [],
-          "outbound": [
-            "kernel"
-          ],
-          "cost": "model",
-          "kind": "builtin",
-          "on": true,
-          "running": true,
-          "state": "usable",
-          "requires_unmet": [],
-          "account": {
-            "ready": true,
-            "error": null
-          },
-          "services": {}
-        },
-        {
-          "id": "computer_use",
-          "icon": "hand",
-          "section": "tasks",
-          "entries": [
-            "topbar.banner",
-            "elsewhere.none"
-          ],
-          "default": true,
-          "requires": [
-            "light_ai|harness_bridge|screen_live"
-          ],
-          "permissions": [
-            "accessibility"
-          ],
-          "outbound": [
-            "shot"
-          ],
-          "cost": "model",
-          "kind": "builtin",
-          "on": false,
-          "running": false,
-          "state": "off",
-          "requires_unmet": [],
-          "account": {
-            "ready": true,
-            "error": null,
-            "source": "kernel"
-          },
-          "services": {}
-        },
+        }
+      },
+      "user": [
         {
           "id": "alice.screenshot-translate",
           "kind": "user",
@@ -1065,7 +653,7 @@
           ],
           "state": "missing_prerequisite",
           "reason": null,
-          "requires_unmet": [
+          "unmet": [
             "screen_reading"
           ]
         },
@@ -1089,7 +677,7 @@
           "actions": [],
           "state": "broken",
           "reason": "invalid_manifest: plugin.json",
-          "requires_unmet": []
+          "unmet": []
         }
       ]
     }

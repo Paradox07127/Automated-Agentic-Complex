@@ -137,7 +137,7 @@ def main(secret_store=None):
         store_db = open_store(db)
     except NewerStoreError as error:
         refuse(error.code, error)
-    store_lock = store_db._idle_lock
+    store_lock = store_db.lock
     carry_over_silence(args, store_db)
     memory = Memory(store_db, lock=store_lock)
     from models.model_backends import ModelSettings

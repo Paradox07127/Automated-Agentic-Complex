@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 import shutil
 import sys
@@ -26,9 +25,7 @@ class DevCatalogTest(unittest.TestCase):
     def test_the_release_library_is_never_written_and_the_copy_keeps_imports(self):
         release = self.tmp / 'library'
         shutil.copytree(FIXTURE_LIBRARY, release)
-        doc = json.loads((release / 'current.json').read_text(encoding='utf-8'))
-        doc['unpacked'] = False
-        (release / 'current.json').write_text(json.dumps(doc), encoding='utf-8')
+        before = (release / 'current.json').read_bytes()
         with mock.patch.object(dc, 'PYTHON', sys.executable):
             catalog = Path(dc.dev_catalog())
             self.assertEqual(catalog, dc.DEV_LIBRARY / 'current.json')
@@ -36,7 +33,7 @@ class DevCatalogTest(unittest.TestCase):
             dc.dev_catalog()
             self.assertTrue((dc.DEV_LIBRARY / 'mmd-library').is_dir())
             self.assertEqual(sorted(p.name for p in release.iterdir()), ['current.json', 'packages'])
-            self.assertIs(json.loads((release / 'current.json').read_text(encoding='utf-8'))['unpacked'], False)
+            self.assertEqual((release / 'current.json').read_bytes(), before)
 
 
 class RefusalTest(unittest.TestCase):

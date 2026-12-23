@@ -87,7 +87,6 @@ class TuningTest(unittest.TestCase):
     def test_an_unreadable_file_is_moved_aside_with_its_bytes_and_a_save_writes_a_new_one(self):
         with tempfile.TemporaryDirectory() as tmp:
             path, aside = Path(tmp) / "voice-tuning.json", Path(tmp) / "voice-tuning.json.unreadable"
-            aside.write_bytes(b"an older unreadable file")
             damaged = b'{"characters": {"aster": {"profile": "tur'
             path.write_bytes(damaged)
             with self.assertLogs("voice.tuning", "WARNING"):
@@ -96,7 +95,23 @@ class TuningTest(unittest.TestCase):
             self.assertFalse(path.exists())
             store.put("aster", FULL)
             self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"characters": {"aster": FULL}, "breeze": {}})
-            self.assertEqual(aside.read_bytes(), damaged)
+            path.write_bytes(b"{}")
+            with self.assertLogs("voice.tuning", "WARNING"):
+                VoiceTuning(tmp)
+            self.assertEqual((aside.read_bytes(), aside.with_name(aside.name + "-2").read_bytes()), (damaged, b"{}"))
+
+    def test_a_save_after_a_refused_read_keeps_every_character(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            VoiceTuning(tmp).put("birch", FULL)
+            whole = (Path(tmp) / "voice-tuning.json").read_bytes()
+            with mock.patch.object(Path, "read_bytes", side_effect=PermissionError(13, "in use")), \
+                    self.assertLogs("voice.tuning", "WARNING"):
+                store = VoiceTuning(tmp)
+                self.assertRaises(PermissionError, store.put, "aster", FULL)
+            self.assertEqual([(p.name, p.read_bytes()) for p in Path(tmp).iterdir()], [("voice-tuning.json", whole)])
+            store.put("aster", FULL)
+            again = VoiceTuning(tmp)
+            self.assertEqual((again.get("aster"), again.get("birch")), (FULL, FULL))
 
 
 class BreezeTuningTest(unittest.TestCase):

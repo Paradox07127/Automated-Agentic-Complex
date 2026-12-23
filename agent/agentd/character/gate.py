@@ -202,7 +202,7 @@ class Gate:
                 self.spawn(retry)
 
     def refresh(self, speaking=None, now=None):
-        if not self._in_quiet_hours(now or datetime.datetime.now()):
+        if not self.in_quiet_hours(now):
             self.wake("quiet_hours_end")
         if speaking is not None:
             ended, self._speaking = self._speaking and not speaking, speaking
@@ -244,7 +244,7 @@ class Gate:
             waiting = {}
             for (category, _), (event, _) in self._waiting.items():
                 waiting.setdefault(category, []).append(event)
-        return {"enabled": self.enabled, "quiet_hours": self.quiet, "quiet_now": self._in_quiet_hours(now),
+        return {"enabled": self.enabled, "quiet_hours": self.quiet, "quiet_now": self.in_quiet_hours(now),
                 "meeting": self.meeting or self.meeting_manual, "focus": self.focus, "typing": self.typing,
                 "stage": self.stage, "fullscreen": self.fullscreen, "user_speaking": self.user_speaking,
                 "threshold": self.interaction.threshold, "waiting": waiting,
@@ -272,11 +272,12 @@ class Gate:
             reason = self.user_reason(level)
             if reason is not None:
                 return reason
-            if self._in_quiet_hours(now or datetime.datetime.now()):
+            if self.in_quiet_hours(now):
                 return "quiet_hours"
             return self.own_reason(category, level, subject, value)
 
-    def _in_quiet_hours(self, now):
+    def in_quiet_hours(self, now=None):
+        now = now or datetime.datetime.now()
         minute = now.hour * 60 + now.minute
         return any((start <= minute or minute < end) if start > end else start <= minute < end
                    for start, end in self.quiet)

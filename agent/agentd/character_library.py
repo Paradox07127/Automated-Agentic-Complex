@@ -1,7 +1,6 @@
 """Character packages, one file each read in place, and one atomic catalog for UI, persona and the renderers.
 
-  current.json                                    characters [{id, version, package}], default_character,
-                                                  unpacked (false: no .unpacked directories are kept)
+  current.json                                    characters [{id, version, package}], default_character
   packages/<id>/<version>[-N].acchar              the package file as imported
   packages/<id>/<version>[-N].unpacked/<entry>    the reference clips gsv_server opens by path (UNPACKED)
   user/<id>/<version>/<entry>                     overlay: entries the user's imports changed or added; they win
@@ -308,9 +307,6 @@ class Package:
         need(archive.entries.get("character.json", (0, 0))[1] <= MAX_DEFINITION_BYTES, "character_definition_too_large")
         self.document = d = read_json(self.root / "character.json")
         self.id, self.version, self.name = _identity(d)
-        self.aliases = aliases = d.get("aliases", [])
-        need(isinstance(aliases, list) and all(isinstance(x, str) and ID.fullmatch(x) and x != self.id for x in aliases)
-             and len(set(aliases)) == len(aliases), "invalid_alias")
         capabilities = d.get("capabilities")
         self.capabilities = [x for x in capabilities if isinstance(x, str)] if isinstance(capabilities, list) else []
         self.components = c = d.get("components", {})
@@ -414,10 +410,14 @@ class Package:
         return self.root / folder / relative(name)
 
     def unpacked_path(self, ref):
-        """The filesystem path of a reference clip, for another process to open: the overlay's file, else the unpacked copy."""
+        """The filesystem path of a reference clip of a library's package, for another process to open: the overlay's file, else
+        the unpacked copy, written now in a library copied without them."""
         name = ref["file"]
-        need(self.unpacked is not None, "not_unpacked: " + name)
-        return (self.root / name)._file() or self.unpacked / name
+        changed = (self.root / name)._file()
+        if changed is None and not self.unpacked.exists():
+            with Library(self.unpacked.parents[2])._locked():
+                if not self.unpacked.exists(): Library._unpack(self, self.unpacked)
+        return changed or self.unpacked / name
 
     def files(self):
         """The entry name of every file but character.json and file_manager_file ones."""
@@ -549,8 +549,7 @@ class Library:
             return "skipped"
         installed = {entry["id"]: entry for entry in current["characters"]}
         named = {entry["package"].casefold() for entry in installed.values()}
-        if current.get("unpacked", True):
-            named |= {str(PurePosixPath(package).with_suffix(".unpacked")) for package in named}
+        named |= {str(PurePosixPath(package).with_suffix(".unpacked")) for package in named}
         overlays = {f"user/{cid}/{entry['version']}".casefold() for cid, entry in installed.items()}
         # Until the catalog is on disk, a crash can bring back the one before it, which names other files.
         try:
@@ -576,6 +575,7 @@ class Library:
                     elif (role / "imports" / "model").exists():
                         remove(role / "imports" / "model")
                         with suppress(OSError): (role / "imports").rmdir()
+                if keep_imports and entry is not None: self._put_overlay_back(entry)
                 # A publish_overlay stopped between its two renames left the overlay in .import-*.tmp/overlay.
                 for aside in role.glob(".import-*.tmp/overlay") if keep_imports and entry is not None else ():
                     if not (role / entry["version"]).exists(): os.rename(aside, role / entry["version"])
@@ -613,8 +613,7 @@ class Library:
     def load_entry(self, entry, snapshot):
         """Open the package the entry of the catalog snapshot names, with its overlay."""
         path = self.root / entry["package"]
-        unpacked = self.unpacked_dir(path) if snapshot.get("unpacked", True) else None
-        package = Package(path, self.overlay_dir(entry["id"], entry["version"]), unpacked)
+        package = Package(path, self.overlay_dir(entry["id"], entry["version"]), self.unpacked_dir(path))
         need(package.id == entry["id"] and package.version == entry["version"],
              f"catalog_character_identity_mismatch: entry {entry['id']} {entry['version']} holds {package.id} {package.version}")
         return package
@@ -646,7 +645,7 @@ class Library:
                 survivors.append(self.load_entry(entry, before))
             except (ValueError, OSError, KeyError, TypeError, AttributeError, IndexError):
                 self.damaged_root(entry)
-                survivors.append(SimpleNamespace(id=entry["id"], aliases=[], render_enabled=False))
+                survivors.append(SimpleNamespace(id=entry["id"], render_enabled=False))
                 retained[entry["id"]] = entry
         return survivors, retained
 
@@ -744,7 +743,7 @@ class Library:
         package = Package(source)
         need(expect is None or package.id == expect, "invalid_package: the source changed after it was checked")
         kept = read_json(Path(model) / "imports.json") if model is not None else None
-        with self._locked(), self._model_undone(kept):
+        with self._locked(), self._undone(kept):
             before = self.snapshot()
             target = next((entry for entry in before['characters'] if entry['id'] == package.id), None)
             if kept is not None:
@@ -757,14 +756,19 @@ class Library:
             current, damaged = self.load_or_damage(target, before) if target is not None else (None, None)
             need(not repair or damaged is not None, 'invalid_package: the selected package is no longer damaged')
             old, retained = self._survivors(before, target)
-            names = {name for other in old for name in (other.id, *other.aliases)}
-            need(names.isdisjoint((package.id, *package.aliases)), "alias_collision")
             _check_scene(old, package)
-            if current is not None:
-                if not replace and filecmp.cmp(current.path, source, shallow=False): return before, [], 0
-                need(replace or current.version != package.version, "same_version_different_content")
+            # The overlay is per package: another one's is rebuilt from the import records and the chain edits.
+            rebuilt = current is not None and not filecmp.cmp(current.path, source, shallow=False)
+            if current is not None and not replace:
+                if not rebuilt: return before, [], 0
+                need(current.version != package.version, "same_version_different_content")
             need(replace or target is None, "character_installed_requires_replace")
-            installed = self._place(package, progress, before)
+            destination = self._place(package, progress)
+            if rebuilt and current.version == package.version and current.has_overlay():
+                aside = self._replaced_overlay(target)
+                os.rename(current.overlay, aside)
+                current = Package(current.path, aside, current.unpacked)
+            installed = Package(destination, self.overlay_dir(package.id, package.version), self.unpacked_dir(destination))
             if kept is not None: self._keep_model(installed, model, kept)
             progress("publish", 0.95)
             snapshot = self.publish(old + [installed], before=before, retained=retained, character=package.id)
@@ -772,8 +776,6 @@ class Library:
             with suppress(OSError): self.discard_uninstall(package.id)
             failures, chains_left = [], 0
             try:
-                # The overlay is per version: another version's is rebuilt from the import records and the chain edits.
-                rebuilt = current is not None and current.version != installed.version
                 imported, chained = rebuilt and any(self.import_counts(current)), rebuilt and current.chain_edits()
                 if imported or chained:
                     (self.root / "user").mkdir(exist_ok=True)
@@ -786,6 +788,8 @@ class Library:
                 elif damaged is not None and target["version"] != installed.version:
                     failures = self._not_carried_over(package.id)
             except BaseException:
+                if rebuilt and installed.has_overlay() and current.version == installed.version:
+                    os.rename(installed.overlay, Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=installed.overlay.parent)) / "cleared")
                 # The catalog this install read comes back, its row of the replaced package as it was.
                 back = old + ([SimpleNamespace(id=target["id"])] if target is not None else [])
                 self.publish(back, before=dict(before, revision=self.snapshot()["revision"]),
@@ -797,13 +801,23 @@ class Library:
         return snapshot, [outfits.get(record, record) if kind == "outfit" else record["title"] for (kind, record), _ in failures], chains_left
 
     @contextmanager
-    def _model_undone(self, kept):
-        """When the block fails with the model source kept: what it placed goes and what it set aside comes back."""
+    def _undone(self, kept):
+        """When the block fails: the overlay it set aside comes back, and with a model source kept what it placed goes and
+        what it set aside comes back."""
         try: yield
         except BaseException:
-            if kept is not None:
-                with suppress(OSError, ValueError): self._prune_locked(lambda line: None)
+            with suppress(OSError, ValueError):
+                for entry in self.snapshot()["characters"]: self._put_overlay_back(entry)
+                if kept is not None: self._prune_locked(lambda line: None)
             raise
+
+    def _replaced_overlay(self, entry):
+        """Where install sets aside the overlay of the package entry names while other bytes of its version take its place."""
+        return self.root / "user" / entry["id"] / (".replaced-" + PurePosixPath(entry["package"]).stem)
+
+    def _put_overlay_back(self, entry):
+        aside, overlay = self._replaced_overlay(entry), self.overlay_dir(entry["id"], entry["version"])
+        if aside.exists() and not overlay.exists(): os.rename(aside, overlay)
 
     def _keep_model(self, installed, model, kept):
         """Copy the directory model to installed's imports/model, its index kept naming the package file it belongs to;
@@ -840,8 +854,8 @@ class Library:
         os.rename(kept, held)
         return ()
 
-    def _place(self, package, progress, snapshot):
-        """Copy package's file into packages/<id>/ beside its unpacked entries; returns it installed. -N: the first name
+    def _place(self, package, progress):
+        """Copy package's file into packages/<id>/ beside its unpacked entries; returns its path. -N: the first name
         no file or directory has, so nothing a reader may hold changes."""
         parent = self.root / "packages" / package.id
         parent.mkdir(parents=True, exist_ok=True)
@@ -863,12 +877,11 @@ class Library:
             # Read back from the copy: the source may change after it was checked.
             copied = Package(temporary)
             need((copied.id, copied.version) == (package.id, package.version), "invalid_package: the source changed while it was copied")
-            # In a library that keeps them, a package file never stands without its unpacked entries.
-            if snapshot.get("unpacked", True): self._unpack(copied, self.unpacked_dir(destination))
+            self._unpack(copied, self.unpacked_dir(destination))
             os.rename(temporary, destination)
             sync_directory(parent)
         finally: Path(temporary).unlink(missing_ok=True)
-        return Package(destination, self.overlay_dir(package.id, package.version), self.unpacked_dir(destination))
+        return destination
 
     @staticmethod
     def _unpack(package, target):
@@ -883,22 +896,6 @@ class Library:
                     out.write(package.root._archive.read(name)); out.flush(); os.fsync(out.fileno())
             os.rename(stage, target)
         finally: shutil.rmtree(stage, ignore_errors=True)
-
-    def keep_unpacked(self, keep):
-        """Write every package's missing .unpacked directory and keep them (keep), or delete them all and keep none from now on."""
-        with self._locked():
-            doc = self.snapshot()
-            if keep:
-                for entry in doc["characters"]:
-                    target = self.unpacked_dir(self.root / entry["package"])
-                    if not target.exists(): self._unpack(Package(self.root / entry["package"]), target)
-                doc.pop("unpacked", None)
-            else: doc["unpacked"] = False
-            doc["revision"] += 1
-            unread = doc.pop("unread")
-            write_json(self.root / CURRENT_CATALOG, dict(doc, characters=doc["characters"] + unread))
-            self._prune_locked(lambda line: None)
-            return doc
 
     def remove(self, character, cleanup=None, *, damaged=False):
         """Publish the catalog without character and delete its package; the default moves to another character."""
@@ -990,8 +987,7 @@ class Library:
             default = previous_default if previous_default in {p.id for p in packages} else packages[0].id
         # An empty library has no default_character.
         snapshot = dict(schema=SCHEMA, revision=before["revision"] + 1, characters=entries,
-                        **(dict(default_character=default) if default is not None else {}),
-                        **({"unpacked": False} if before.get("unpacked") is False else {}))
+                        **(dict(default_character=default) if default is not None else {}))
         fsutil.atomic_write_text(self.root / CURRENT_CATALOG, json_bytes(dict(snapshot, characters=entries + before["unread"])).decode())
         try: sync_directory(self.root)
         except OSError as error:

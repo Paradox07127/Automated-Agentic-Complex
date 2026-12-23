@@ -1,4 +1,4 @@
-// GET /plugins: the built-ins with agentd's reading of each, then the user's own plug-ins (agent/agentd/api/plugins.py), and the
+// GET /plugins: agentd's reading of each built-in, and the user's own plug-ins (agent/agentd/api/plugins.py), and the
 // actions of the user's plug-ins as 快速输入's 「/」 list and ⌘K's 插件 group both offer them.
 import { useEffect, useState } from 'react';
 import { get } from '../bridge/agentd';
@@ -31,17 +31,12 @@ export type UserPluginSetting = { key: string; title: Localized; description: Lo
   | { kind: 'text'; default: string; value: string }
 );
 
-export interface BuiltinPlugin {
-  kind: 'builtin';
-  id: PluginId;
-  icon: string;
-  section: string;
-  /** `<place>.<key>`: what it adds where while on. */
-  entries: readonly string[];
-  requires: readonly string[];
-  running: boolean;
+interface BuiltinPlugin {
+  /** Its switch, and whether it runs: on with one part of each of its `requires` running. */
+  on: boolean;
+  runs: boolean;
   state: 'off' | 'missing_prerequisite' | 'missing_account' | 'missing_service' | 'usable';
-  requires_unmet: readonly string[];
+  unmet: readonly string[];
   /** The kernel's readiness, for a plug-in that spends model quota. */
   account: { ready: boolean; error: string | null; source?: 'screen_live' | 'kernel' } | null;
   services: Record<string, { state: string; reason: string | null }>;
@@ -69,20 +64,18 @@ export interface UserPlugin {
   state: 'off' | 'missing_prerequisite' | 'missing_account' | 'usable' | 'broken';
   /** Why a broken one did not load. */
   reason: string | null;
-  requires_unmet: readonly string[];
+  unmet: readonly string[];
 }
 
 export interface PluginTable {
-  plugins: ReadonlyArray<BuiltinPlugin | UserPlugin>;
+  builtin: Readonly<Record<PluginId, BuiltinPlugin>>;
+  user: readonly UserPlugin[];
 }
 
 /** Every read of the table starts with this key; a change of a user plug-in invalidates it. */
 export const PLUGIN_TABLE_KEY = ['plugins', 'table'] as const;
 
 export const readPluginTable = () => get<PluginTable>('/plugins');
-
-export const userPlugins = (table: PluginTable | undefined): UserPlugin[] =>
-  (table?.plugins ?? []).filter((p): p is UserPlugin => p.kind === 'user');
 
 /** One action of a user plug-in in 快速输入's 「/」 list and ⌘K's 插件 group. */
 export interface PluginAction {
@@ -105,7 +98,7 @@ export interface PluginAction {
 export function offWhy(p: UserPlugin): string | null {
   const name = localized(p.name);
   if (p.state === 'usable') return null;
-  if (p.state === 'missing_prerequisite') return prerequisiteReason(p.requires_unmet);
+  if (p.state === 'missing_prerequisite') return prerequisiteReason(p.unmet);
   if (p.state === 'missing_account') return i18next.t('userPlugins:why.account');
   if (p.state === 'broken') return i18next.t('userPlugins:why.broken', { name });
   return i18next.t('userPlugins:why.off', { name });
@@ -113,7 +106,7 @@ export function offWhy(p: UserPlugin): string | null {
 
 /** Every action of every user plug-in that loaded, in the table's order; a broken one has none. */
 export function pluginActions(table: PluginTable | undefined): PluginAction[] {
-  return userPlugins(table).flatMap((p) => {
+  return (table?.user ?? []).flatMap((p) => {
     const pluginName = localized(p.name);
     const off = offWhy(p);
     return p.actions.map((a) => {

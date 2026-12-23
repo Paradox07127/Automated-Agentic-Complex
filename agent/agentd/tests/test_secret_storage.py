@@ -83,7 +83,7 @@ class CredentialStorageTest(unittest.TestCase):
         self.assertEqual(motion.update({"backend": "generated", "ambient": False})[0], 200)
         kept = path.read_text(encoding="utf-8")
         self.assertEqual(json.loads(kept)["ambient"], False)
-        with patch.object(Path, "read_text", side_effect=PermissionError(13, "in use")):
+        with patch.object(Path, "read_bytes", side_effect=PermissionError(13, "in use")):
             refused = MotionSettings(self.state, self.store)
             refused_mocap = MocapSettings(self.state, self.store)
         unreadable = (409, {"error": "settings_unreadable"})
@@ -112,7 +112,7 @@ class CredentialStorageTest(unittest.TestCase):
                     clear_moved_credentials(self.state, {name: (a, same.clear_token)})
                 self.assertEqual(same.token(), key)
                 # Moved while the settings file cannot be opened: the token is neither sent nor deleted.
-                with patch.object(Path, "read_text", side_effect=PermissionError(13, "in use")):
+                with patch.object(Path, "read_bytes", side_effect=PermissionError(13, "in use")):
                     refused = settings(self.state, self.store)
                 with self.assertLogs("daemon.main"):
                     clear_moved_credentials(self.state, {name: (b, refused.clear_token)})

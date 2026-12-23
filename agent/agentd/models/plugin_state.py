@@ -58,12 +58,11 @@ def service(server, name):
 
 
 def plugin(server, entry):
-    running = plugins.switched(entry["id"])
-    unmet = [item for item in entry["requires"] if not any(plugins.on(part) for part in item.split("|"))]
+    on, unmet = plugins.switched(entry["id"]), plugins.unmet(entry["requires"])
     if entry["id"] == "screen_live":
-        kernel = _live_account(server) if running else None
+        kernel = _live_account(server) if on else None
     elif entry["id"] == "computer_use":
-        live = running and plugins.on("screen_live")
+        live = on and plugins.on("screen_live")
         kernel = account(server) if not live or plugins.on("light_ai") or plugins.on("harness_bridge") else None
         if live and (not kernel or not kernel["ready"]):
             kernel = {**_live_account(server), "source": "screen_live"}
@@ -72,7 +71,7 @@ def plugin(server, entry):
     else:
         kernel = account(server) if entry["cost"] in ACCOUNT_COSTS else None
     services = {name: service(server, name) for name in entry["required_services"]}
-    if not running:
+    if not on:
         state = "off"
     elif unmet:
         state = "missing_prerequisite"
@@ -82,7 +81,7 @@ def plugin(server, entry):
         state = "missing_service"
     else:
         state = "usable"
-    return {"running": running, "state": state, "requires_unmet": unmet, "account": kernel, "services": services}
+    return {"on": on, "runs": plugins.on(entry["id"]), "unmet": unmet, "state": state, "account": kernel, "services": services}
 
 
 def collect(server):

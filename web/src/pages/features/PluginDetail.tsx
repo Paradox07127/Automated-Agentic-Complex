@@ -6,6 +6,7 @@ import { codeText } from '../../domain/errorText';
 import { errText } from '../../features/error/errText';
 import { localized, offWhy, PLUGIN_TABLE_KEY, type UserPlugin, type UserPluginSetting } from '../../shell/pluginTable';
 import { Confirm } from '../../shell/feedback';
+import { unmet } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { Btn, Field, KV, Pill, Select, SRow, StatusTag, Switch } from '../../ui';
 import { FeatureIcon } from '../../ui/game';
@@ -13,7 +14,7 @@ import { useSettings } from '../settings/ctx';
 import { permMissingText } from '../settings/perms';
 import { SettleSlider } from '../settings/SettleSlider';
 import { costText, entriesOf, iconOf, nameOf, outboundOf, type FeatureEntry } from './entries';
-import { TAG_TONE, unmet, type FeatureGraph, type FeatureItem } from './graph';
+import { TAG_TONE, type FeatureGraph, type FeatureItem } from './graph';
 import styles from './board.module.css';
 
 /**
@@ -155,7 +156,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
             <h3 className={styles.dname}>
               {name}
               <Pill tone={TAG_TONE[state]}>{broken ? t('detail.brokenTag') : t(`settings:featureBoard.tagState.${state}`)}</Pill>
-              {blocked && <StatusTag state="blocked" label={t(`settings:feature.state.${p.state as 'missing_account' | 'missing_prerequisite'}`, { n: p.requires_unmet.length })} />}
+              {blocked && <StatusTag state="blocked" label={t(`settings:feature.state.${p.state as 'missing_account' | 'missing_prerequisite'}`, { n: p.unmet.length })} />}
             </h3>
             <p className={styles.what}>{broken ? t('detail.broken', { reason: p.reason ?? '' }) : (p.reason === 'state_unreadable' && codeText(p.reason)) || localized(p.description)}</p>
           </div>

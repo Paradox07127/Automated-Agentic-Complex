@@ -239,7 +239,6 @@ class C6SchemaTest(unittest.TestCase):
         "observation-briefs.json": ("reports", "attempts"),
         "observation-sources.json": ("items",),
         "observation-state.json": ("tasks", "observed_facts"),
-        "plugins-table.json": ("plugins",),
         "schedules.json": ("schedules",),
         "session-lines.json": ("lines",),
         "sessions.json": ("sessions",),

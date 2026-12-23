@@ -78,7 +78,7 @@ Do Not Disturb only covers her coming to you. When you ask her something, she an
 During these hours she doesn't start conversations with you. The switch is off by default.
 
 > [!NOTE]
-> Quiet hours only cover her starting conversations. Cards, sounds and reminders work as usual. If you don't want sounds at night, set the types above to "Card Only".
+> Cards still appear during these hours, without the alert sound. Reminders are still delivered.
 
 How often she starts a conversation is set in [AI Chat](../talk/ai-chat.md).
 
@@ -91,7 +91,7 @@ With the default settings:
 | Normal | Card; sound on Error | Card, with sound | Yes |
 | Temporary Do Not Disturb | Card, no sound | Card, no sound | No |
 | In a Meeting | Card; sound on Error | Card, with sound | No |
-| Daily Do Not Disturb Hours | Card; sound on Error | Card, with sound | No |
+| Daily Do Not Disturb Hours | Card, no sound | Card, no sound | No |
 | A full-screen app is in front | System notification | Card at the top of the screen | Only for important things, such as a failed task |
 | She is hidden | System notification | Card at the top of the screen | No |
 

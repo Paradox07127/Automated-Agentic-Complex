@@ -3,6 +3,7 @@ import time
 
 from infra import plugins
 from infra.loop_failures import LoopFailures
+from infra.store import truncate_owed
 from brain.language import localized
 from character import dispatch_report
 from daemon.turns import TEXT_HOLD_MAX_MS, TEXT_HOLD_MS
@@ -84,10 +85,12 @@ class AnnounceMixin:
                     marker = self._schedules_waiting() if plugins.on("personal_agent") else None
                     if marker is not None:
                         self._schedules_due(marker)
-                if self.timeline is not None and now >= expiry:
+                if now >= expiry:
                     expiry = now + EXPIRE_EVERY
-                    with FAILURES("timeline.expire"):
-                        self.timeline.expire(self.clock())
+                    truncate_owed()
+                    if self.timeline is not None:
+                        with FAILURES("timeline.expire"):
+                            self.timeline.expire(self.clock())
                 if summaries is not None:
                     with FAILURES("summaries.tick"):
                         summaries.tick()

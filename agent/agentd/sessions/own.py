@@ -578,7 +578,7 @@ class SessionManager:
         # A session stop_all forgot may still report its end; its row stays deleted.
         if self.sessions.get(session.session_id) is not session:
             return
-        with self.lock, self.store._idle_lock:
+        with self.lock, self.store.lock:
             self.store.execute(f"INSERT OR REPLACE INTO own_sessions ({', '.join(COLUMNS)})"
                                f" VALUES ({', '.join('?' * len(COLUMNS))})",
                                tuple(getattr(session, column) for column in COLUMNS))
@@ -604,7 +604,7 @@ class SessionManager:
                 return 200, session.to_dict()
             self.sessions.pop(session_id)
             backend, session.backend = session.backend, None
-            with self.store._idle_lock:
+            with self.store.lock:
                 for table in ("own_session_lines", "own_sessions", "session_management"):
                     self.store.execute(f"DELETE FROM {table} WHERE session_id=?", (session_id,))
                 self.store.commit()
@@ -754,7 +754,7 @@ class SessionManager:
         with self.lock:
             session.seq += 1
             if self.sessions.get(session.session_id) is session:
-                with self.store._idle_lock:
+                with self.store.lock:
                     self.store.execute("INSERT INTO own_session_lines (session_id, seq, role, text, ts)"
                                        " VALUES (?, ?, ?, ?, ?)",
                                        (session.session_id, session.seq, role, text, time.time()))
@@ -908,7 +908,7 @@ class SessionManager:
                 self.resetting = False
 
     def clear(self):
-        with self.lock, self.store._idle_lock:
+        with self.lock, self.store.lock:
             deleted = self.store.execute("DELETE FROM own_sessions").rowcount
             self.store.execute("DELETE FROM own_session_lines")
             self.store.execute("DELETE FROM session_management")

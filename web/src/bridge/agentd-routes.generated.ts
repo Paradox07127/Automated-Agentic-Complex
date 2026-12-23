@@ -1335,75 +1335,15 @@ export interface CapabilitiesResponse {
 
 /** protocol/C6-agentd-api/schemas/plugins-table.json */
 export interface PluginsTableResponse {
-  plugins: Array<{
-    id: string;
-    icon: string | null;
-    section: string;
-    entries: string[];
-    default: boolean;
-    requires: unknown[];
-    permissions: unknown[];
-    outbound: string[];
-    cost: string;
-    kind: 'builtin';
+  builtin: Record<string, {
     on: boolean;
-    running: boolean;
+    runs: boolean;
+    unmet: string[];
     state: string;
-    requires_unmet: unknown[];
-    account: { ready: boolean; error: unknown } | null;
-    services: Record<string, unknown>;
-  } | {
-    id: string;
-    icon: string | null;
-    section: string;
-    entries: string[];
-    default: boolean;
-    requires: unknown[];
-    permissions: string[];
-    outbound: string[];
-    cost: string;
-    kind: 'builtin';
-    on: boolean;
-    running: boolean;
-    state: string;
-    requires_unmet: unknown[];
-    account: unknown;
-    services: Record<string, { state: string; reason: unknown }>;
-  } | {
-    id: string;
-    icon: string | null;
-    section: string;
-    entries: string[];
-    default: boolean;
-    requires: string[];
-    permissions: unknown[];
-    outbound: string[];
-    cost: string;
-    kind: 'builtin';
-    on: boolean;
-    running: boolean;
-    state: string;
-    requires_unmet: string[];
-    account: { ready: boolean; error: unknown } | null;
-    services: Record<string, unknown>;
-  } | {
-    id: string;
-    icon: string | null;
-    section: string;
-    entries: string[];
-    default: boolean;
-    requires: string[];
-    permissions: string[];
-    outbound: string[];
-    cost: string;
-    kind: 'builtin';
-    on: boolean;
-    running: boolean;
-    state: string;
-    requires_unmet: unknown[];
-    account: { ready: boolean; error: unknown; source: string } | null;
-    services: Record<string, unknown>;
-  } | {
+    account: { ready: boolean; error: string | null; source?: string } | null;
+    services: Record<string, { state: string; reason: string | null }>;
+  }>;
+  user: Array<{
     id: string;
     kind: 'user';
     icon: string | null;
@@ -1455,7 +1395,7 @@ export interface PluginsTableResponse {
     actions: Array<{ id: string; title: Record<string, string>; inputs: string[] }>;
     state: string;
     reason: unknown;
-    requires_unmet: string[];
+    unmet: string[];
   } | {
     id: string;
     kind: 'user';
@@ -1476,7 +1416,7 @@ export interface PluginsTableResponse {
     actions: unknown[];
     state: string;
     reason: string | null;
-    requires_unmet: unknown[];
+    unmet: unknown[];
   }>;
 }
 
@@ -1535,7 +1475,7 @@ export interface PluginsInstallResponse {
     actions: Array<{ id: string; title: Record<string, string>; inputs: string[] }>;
     state: string;
     reason: unknown;
-    requires_unmet: unknown[];
+    unmet: unknown[];
     replaces: { version: string | null; added: { requires: string[]; outbound: string[]; permissions: string[] } } | null;
   };
 }
@@ -1594,7 +1534,7 @@ export type PluginsInstallDoneResponse = { cancelled: true } | {
     actions: Array<{ id: string; title: Record<string, string>; inputs: string[] }>;
     state: string;
     reason: unknown;
-    requires_unmet: string[];
+    unmet: string[];
   } | {
     id: string;
     kind: 'user';
@@ -1615,7 +1555,7 @@ export type PluginsInstallDoneResponse = { cancelled: true } | {
     actions: unknown[];
     state: string;
     reason: string | null;
-    requires_unmet: unknown[];
+    unmet: unknown[];
   };
 };
 
@@ -1672,7 +1612,7 @@ export type PluginUserResponse = {
   actions: Array<{ id: string; title: Record<string, string>; inputs: string[] }>;
   state: string;
   reason: unknown;
-  requires_unmet: string[];
+  unmet: string[];
 } | {
   id: string;
   kind: 'user';
@@ -1693,7 +1633,7 @@ export type PluginUserResponse = {
   actions: unknown[];
   state: string;
   reason: string | null;
-  requires_unmet: unknown[];
+  unmet: unknown[];
 };
 
 /** protocol/C6-agentd-api/schemas/plugins-removed.json */

@@ -115,7 +115,7 @@ class CommitmentServerTest(unittest.TestCase):
     def test_a_due_reminder_and_a_decision_trace_on_one_store_lock_both_finish(self):
         """The reminder tick and a decision trace share the store's lock; neither may wait on the other's."""
         db = self.server.commitments.db
-        store_lock = db._idle_lock
+        store_lock = db.lock
         self.server.commitments = Commitments(db, lock=store_lock, clock=lambda: self.now)
         self.server.trace = TraceStore(db, self.server.registry.epoch, lock=store_lock)
         self.server.commitments.add("喝水", self.now)

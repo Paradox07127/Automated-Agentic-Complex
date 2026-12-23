@@ -134,9 +134,7 @@ export const PLUGINS = [
       ]
     },
     "shell": {
-      "subsystems": [
-        "approvals"
-      ]
+      "subsystems": []
     },
     "web": {
       "pages": [
@@ -176,9 +174,7 @@ export const PLUGINS = [
       "routes": []
     },
     "shell": {
-      "subsystems": [
-        "control"
-      ]
+      "subsystems": []
     },
     "web": {
       "pages": [],
@@ -388,9 +384,7 @@ export const PLUGINS = [
     },
     "shell": {
       "subsystems": [
-        "hooks",
-        "sessions",
-        "approvals"
+        "hooks"
       ]
     },
     "web": {
@@ -433,9 +427,7 @@ export const PLUGINS = [
       ]
     },
     "shell": {
-      "subsystems": [
-        "approvals"
-      ]
+      "subsystems": []
     },
     "web": {
       "pages": [],

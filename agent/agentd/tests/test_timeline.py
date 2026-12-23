@@ -10,6 +10,7 @@ import unittest
 
 import support
 from support import UI, deny_blacklist
+from infra.store import truncate_owed  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.timeline import SCHEMA_VERSION, Timeline  # noqa: E402
@@ -114,7 +115,7 @@ class TimelineTest(unittest.TestCase):
                 wal = Path(f"{path}-wal")
                 self.assertTrue(marker.encode() in wal.read_bytes(), "the reader did not block the checkpoint")
                 reader.close()
-                timeline.db._idle_checkpoint()  # what the checkpoint thread runs once the retry falls due
+                truncate_owed()  # as the daemon does each minute
                 self.assertFalse(marker.encode() in (wal.read_bytes() if wal.exists() else b""), "left in the -wal")
                 self.assertFalse(marker.encode() in path.read_bytes(), "left in the main file")
 

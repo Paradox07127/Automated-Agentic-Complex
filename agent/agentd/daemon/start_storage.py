@@ -14,7 +14,7 @@ from traces.trace_store import TraceStore
 
 
 def start(server, args, store_db, memory, models, mouth_factory, secret_store):
-    store_lock, state_dir, errors, attention = store_db._idle_lock, server.state_dir, server.errors, server.attention
+    store_lock, state_dir, errors, attention = store_db.lock, server.state_dir, server.errors, server.attention
     light, awareness = plugins.on("light_ai"), plugins.on("screen_awareness")
     if awareness:
         server.timeline = Timeline(paths.timeline_db(state_dir), attention.blacklist)

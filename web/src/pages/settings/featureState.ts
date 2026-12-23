@@ -4,7 +4,7 @@ import { PLUGINS, type PluginId } from '../../../../protocol/plugins/plugins.gen
 import type { RuntimeService } from '../../bridge/runtimeSnapshot';
 import { codeText } from '../../domain/errorText';
 import i18next from '../../i18n';
-import { PLUGIN_TABLE_KEY, readPluginTable, type BuiltinPlugin } from '../../shell/pluginTable';
+import { PLUGIN_TABLE_KEY, readPluginTable } from '../../shell/pluginTable';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { prerequisiteReason, unmetRequires } from '../../shell/switches';
 import { useSettings } from './ctx';
@@ -64,7 +64,7 @@ export function useFeature(plugin: PluginId): Feature {
   });
   if (need.length) return state('missing_permission', need);
   if (agentdOff || q.isError) return state('unknown', [], i18next.t('settings:feature.why.offline'));
-  const agentd = q.data?.plugins.find((p): p is BuiltinPlugin => p.kind === 'builtin' && p.id === plugin);
+  const agentd = q.data?.builtin[plugin];
   if (!agentd) return state('unknown', [], i18next.t('settings:feature.why.reading'));
   const unmet = unmetRequires(plugin, plugins);
   if (unmet.length) return state('missing_prerequisite', unmet, prerequisiteReason(unmet));

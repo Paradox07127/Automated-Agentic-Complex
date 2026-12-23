@@ -56,7 +56,7 @@ class CharacterState:
     def __init__(self, db, profiles, clock=time.time):
         """profiles(character_id) -> the card's state_profile or None."""
         self.db, self.profiles, self.clock = db, profiles, clock
-        self._lock = db._idle_lock
+        self._lock = db.lock
         self.character = None
         self.retention = lambda: None  # -> seconds a character_state_log row is kept, None to keep every row
         self._purged = None  # clock time

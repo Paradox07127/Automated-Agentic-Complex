@@ -69,10 +69,6 @@ def _values(rows, saved):
             for row in rows}
 
 
-def _unmet(manifest):
-    return [item for item in manifest.requires if not any(plugins.on(part) for part in item.split("|"))]
-
-
 class UserPlugins:
     def __init__(self, root: Path, account):
         self.root, self.account = Path(root), account
@@ -254,7 +250,7 @@ class UserPlugins:
     def on(self, plugin_id):
         with self._lock:
             found, record = self._installed.get(plugin_id), self._state.get(plugin_id)
-        return found is not None and found.manifest is not None and record["on"] and not _unmet(found.manifest)
+        return found is not None and found.manifest is not None and record["on"] and not plugins.unmet(found.manifest.requires)
 
     def entry(self, plugin_id):
         with self._lock:
@@ -271,10 +267,10 @@ class UserPlugins:
         entry = {"id": plugin_id, "kind": "user", "icon": found.icon, "section": "custom", "default": True,
                  "requires": [], "permissions": [], "outbound": [], "cost": "model", "on": record["on"],
                  "name": plugin_id, "description": None, "author": None, "version": None, "source": "file",
-                 "settings": [], "actions": [], "state": "broken", "reason": found.reason, "requires_unmet": []}
+                 "settings": [], "actions": [], "state": "broken", "reason": found.reason, "unmet": []}
         if manifest is None:
             return entry
-        unmet = _unmet(manifest)
+        unmet = plugins.unmet(manifest.requires)
         state = "off" if not record["on"] else "missing_prerequisite" if unmet \
             else "missing_account" if not self.account()["ready"] else "usable"
         return {**entry, "requires": manifest.requires, "permissions": manifest.permissions,
@@ -282,4 +278,4 @@ class UserPlugins:
                 "description": manifest.description, "author": manifest.author, "version": manifest.version,
                 "settings": [{**row, "value": record["settings"][row["key"]]} for row in manifest.settings],
                 "actions": [{key: action[key] for key in ("id", "title", "inputs")} for action in manifest.actions],
-                "state": state, "reason": "state_unreadable" if self._unreadable else None, "requires_unmet": unmet}
+                "state": state, "reason": "state_unreadable" if self._unreadable else None, "unmet": unmet}

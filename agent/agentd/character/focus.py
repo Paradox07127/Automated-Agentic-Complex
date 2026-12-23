@@ -1,11 +1,11 @@
 import contextlib
-import os
 import threading
 import time
 
 from brain.language import localized
 from character.behavior import CATEGORY_NAMES
 from fsutil import atomic_write_json, read_json
+from infra.set_aside import move_aside
 
 MINUTES = range(1, 481)
 COUNTS = ("sessions", "approvals", "reminders")
@@ -60,12 +60,8 @@ class Focus:
                 saved = None
             self._unread = False
             if not isinstance(saved, dict):
-                aside, n = self.path.with_name(self.path.name + ".unreadable"), 1
-                while aside.exists():
-                    n += 1
-                    aside = self.path.with_name(f"{self.path.name}.unreadable-{n}")
                 with contextlib.suppress(OSError):
-                    os.replace(self.path, aside)
+                    move_aside(self.path)
             elif self.session is None and isinstance(saved.get("end"), (int, float)) and self.clock() < saved["end"]:
                 self.session = saved
 

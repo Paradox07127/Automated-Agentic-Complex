@@ -55,9 +55,11 @@ const eitherText = (item: string) =>
 export const prerequisiteReason = (unmet: readonly string[]) =>
   i18next.t('settings:feature.why.prerequisite', { names: unmet.map(eitherText).join(i18next.t('settings:listSep')) });
 
-/** A plug-in's `requires` items none of whose `a|b` parts runs: agentd's `requires_unmet` (models/plugin_state.py). */
+/** The `requires` items none of whose `a|b` parts is on. */
+export const unmet = (requires: readonly string[], on: (id: string) => boolean): string[] => requires.filter((item) => !item.split('|').some(on));
+
 export const unmetRequires = (id: PluginId, plugins: PluginState): string[] =>
-  (PLUGINS.find((p) => p.id === id)!.requires as readonly string[]).filter((item) => !item.split('|').some((p) => plugins[p as PluginId]));
+  unmet(PLUGINS.find((p) => p.id === id)!.requires, (p) => plugins[p as PluginId]);
 
 /** Why a place cannot be used and the card that fixes it: the plug-in's own while it is off, else its first missing prerequisite's. */
 export interface Blocked {
@@ -68,8 +70,8 @@ export interface Blocked {
 
 function block(id: PluginId, on: boolean, plugins: PluginState): Blocked | undefined {
   if (!on) return { reason: offReason(id), to: switchRoute(id), prerequisite: false };
-  const unmet = unmetRequires(id, plugins);
-  return unmet.length > 0 ? { reason: prerequisiteReason(unmet), to: switchRoute(unmet[0]!.split('|')[0] as PluginId), prerequisite: true } : undefined;
+  const lacks = unmetRequires(id, plugins);
+  return lacks.length > 0 ? { reason: prerequisiteReason(lacks), to: switchRoute(lacks[0]!.split('|')[0] as PluginId), prerequisite: true } : undefined;
 }
 
 export const pluginBlock = (id: PluginId, plugins: PluginState): Blocked | undefined => block(id, openable(id, plugins), plugins);

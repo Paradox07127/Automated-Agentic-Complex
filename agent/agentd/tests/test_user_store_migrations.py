@@ -124,7 +124,7 @@ class UserStoreMigrationsTest(unittest.TestCase):
                 reader.execute("SELECT COUNT(*) FROM memory_settings").fetchone()  # its snapshot holds the marker
                 db.execute("DELETE FROM memory_settings")
                 db.commit()
-                self.assertFalse(store.checkpoint(types.SimpleNamespace(db=db, lock=db._idle_lock)))
+                self.assertFalse(store.checkpoint(types.SimpleNamespace(db=db, lock=db.lock)))
                 self.assertTrue(marker.encode() in wal.read_bytes(), "the reader did not block the checkpoint")
                 reader.close()
                 path = self.path
@@ -134,8 +134,9 @@ class UserStoreMigrationsTest(unittest.TestCase):
                         shutil.copy(f"{self.path}{suffix}", f"{path}{suffix}")
                     db.close()
                     db = open_store(path)
+                elif retry == "idle":
+                    store.truncate_owed()  # as the daemon does each minute
                 if retry != "close":
-                    db._idle_checkpoint()  # what the checkpoint thread runs once the retry falls due
                     other = None
                 else:
                     other = sqlite3.connect(self.path)  # db is not the last connection, so SQLite keeps the -wal

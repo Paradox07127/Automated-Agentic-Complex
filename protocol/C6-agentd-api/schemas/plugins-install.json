@@ -314,7 +314,7 @@
           "type": "string"
         },
         "reason": {},
-        "requires_unmet": {
+        "unmet": {
           "type": "array"
         },
         "replaces": {
@@ -386,7 +386,7 @@
         "actions",
         "state",
         "reason",
-        "requires_unmet",
+        "unmet",
         "replaces"
       ],
       "additionalProperties": false
@@ -504,7 +504,7 @@
         ],
         "state": "usable",
         "reason": null,
-        "requires_unmet": [],
+        "unmet": [],
         "replaces": {
           "version": "0.9.0",
           "added": {

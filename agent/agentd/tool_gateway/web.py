@@ -1,6 +1,7 @@
 """What a model sends and what comes back pass egress."""
 from collections import namedtuple
 import json
+import logging
 from pathlib import Path
 import tempfile
 import threading
@@ -15,9 +16,12 @@ from character_agent.services import documents
 from character_agent.services.interactions import REFUSED
 from fsutil import atomic_write_json
 from infra.secrets import setting_secret
+from infra.set_aside import load_json
 from tool_gateway import net_guard
 from tool_gateway.policy import POLICY
 from tool_gateway.registry import tool, tool_error
+
+LOG = logging.getLogger(__name__)
 
 
 def _trafilatura():
@@ -94,11 +98,11 @@ class WebSearchSettings:
     def __init__(self, state_dir, secrets):
         self.secrets, self.path = secrets, Path(state_dir) / "web-search.json"
         self._lock = threading.RLock()
-        try:
-            saved = json.loads(self.path.read_text(encoding="utf-8"))
-        except (FileNotFoundError, ValueError):
-            saved = {}
-        saved = saved if isinstance(saved, dict) else {}
+        self._load()
+
+    def _load(self):
+        saved, self._refused = load_json(self.path, LOG)
+        saved = saved or {}
         self.provider = saved.get("provider") if saved.get("provider") in PROVIDERS else None
         self.url = saved.get("url") if isinstance(saved.get("url"), str) else None
         self.key_ref = saved.get("key_ref") if isinstance(saved.get("key_ref"), str) else None
@@ -117,6 +121,10 @@ class WebSearchSettings:
         if "key" in body and len(key) > MAX_KEY:
             raise ValueError("invalid_search_key")
         with self._lock:
+            if self._refused:
+                self._load()
+                if self._refused:
+                    raise PermissionError("web_search_settings_unreadable")
             saved = {"provider": body.get("provider", self.provider), "url": body.get("url", self.url)}
             if key is None and saved["provider"] != self.provider:
                 key = ""  # a key is for the provider that issued it

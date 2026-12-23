@@ -65,7 +65,7 @@ def image_size(data):
 class Budget:
     def __init__(self, db, clock=time.time, per_day=PER_DAY):
         self.db, self.clock, self.per_day = db, clock, per_day
-        self._lock = db._idle_lock
+        self._lock = db.lock
         now = clock()
         with self._lock:
             # Request ids live only in the process that made them: one still reserved here can never settle.

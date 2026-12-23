@@ -1,11 +1,10 @@
-import json
 import logging
 from pathlib import Path
 import threading
 
 from fsutil import atomic_write_json
 from infra.secrets import setting_secret
-from infra.set_aside import set_aside
+from infra.set_aside import load_json
 
 LOG = logging.getLogger(__name__)
 MAX_TOKEN = 4096
@@ -18,25 +17,8 @@ class TokenSettings:
         self.path = Path(state_dir) / f"{name}-settings.json"
         self._lock = threading.RLock()
         self._token = _UNREAD
-        self._refused = False
-        try:
-            saved = json.loads(self.path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            saved = {}
-        except OSError as error:
-            LOG.warning("%s settings could not be opened; not written this run: %r", name, error)
-            saved, self._refused = {}, True
-        except ValueError:
-            saved = None
-        if not isinstance(saved, dict):
-            try:
-                set_aside(self.path)
-                self.path.unlink()
-                LOG.warning("%s settings unreadable; moved aside", name)
-            except OSError as error:
-                LOG.warning("%s settings unreadable and not moved aside; not written this run: %r", name, error)
-                self._refused = True
-            saved = {}
+        saved, self._refused = load_json(self.path, LOG)
+        saved = saved or {}
         # a bad field keeps the token reference: the next save must still be able to delete that secret
         self.token_ref = saved.get("token_ref") if isinstance(saved.get("token_ref"), str) else None
         return saved

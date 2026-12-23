@@ -5,7 +5,8 @@ import secrets
 import threading
 import time
 
-from fsutil import atomic_write_json, read_json
+from fsutil import atomic_write_json
+from infra.set_aside import load_json, move_aside
 
 LOG = logging.getLogger(__name__)
 UNREAD_LIMIT = 5
@@ -48,37 +49,19 @@ class Inbox:
 
     def keep(self, path, launch):
         """launch: None for an agentd the shell did not start."""
-        damaged = False
-        try:
-            saved = read_json(path)
-        except FileNotFoundError:
-            saved = {}
-        except OSError:
-            LOG.warning("inbox file could not be opened; taken as empty and not written this run")
-            saved, self._held = {}, True
-        except ValueError:
-            saved = None
+        saved, self._held = load_json(path, LOG)
         with self._lock:
             self._path, self._launch = path, launch
-            if not isinstance(saved, dict):
-                damaged = True
-            elif launch is not None and saved.get("launch") == launch:
+            if saved and launch is not None and saved.get("launch") == launch:
                 try:
                     self._restore(saved)
                 except (KeyError, TypeError, AttributeError):
-                    damaged = True
                     self._unread, self._recent, self._progress = [], [], {}
-            if damaged:
-                aside, n = path.with_name(path.name + ".unreadable"), 1
-                while aside.exists():
-                    n += 1
-                    aside = path.with_name(f"{path.name}.unreadable-{n}")
-                try:
-                    os.replace(path, aside)
-                    LOG.warning("inbox file unreadable; moved to %s, taken as empty", aside.name)
-                except OSError:
-                    LOG.warning("inbox file unreadable and not moved aside; taken as empty and not written this run")
-                    self._held = True
+                    try:
+                        LOG.warning("inbox file unreadable; moved to %s, taken as empty", move_aside(path).name)
+                    except OSError:
+                        LOG.warning("inbox file unreadable and not moved aside; taken as empty and not written this run")
+                        self._held = True
             self._save()
 
     def view(self):

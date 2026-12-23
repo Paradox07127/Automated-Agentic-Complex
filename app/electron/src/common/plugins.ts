@@ -16,15 +16,18 @@ export const DEFAULT_PLUGINS: Plugins = Object.fromEntries(PLUGINS.map((p) => [p
 export const isPluginId = (id: string): id is PluginId => Object.hasOwn(DEFAULT_PLUGINS, id);
 
 /**
- * What this shell starts. The core's `surfaces` (sitting on and leaning on windows) and `giveWay` always start; the rest
- * are the registry's `shell.subsystems` of the plug-ins that are on:
+ * What this shell starts, the registry's `shell.subsystems` of the plug-ins that run:
  * `pushToTalk` 按住说话's key; `attention` each attention sample sent to agentd (the sampler itself runs for give-way);
- * `activity` and `timeline` the recorders; `context` the screen context capturer; `reading` the 屏幕识读 entry; `control` the
- * computer control host; `hooks` the session hook script in `<support>/bin`; `sessions` the 会话面板 menu item; `approvals` the 待处理 menu items.
+ * `activity` and `timeline` the recorders; `context` the screen context capturer; `reading` the 屏幕识读 entry; `hooks` the session
+ * hook script in `<support>/bin`.
  */
-export type Subsystem = 'surfaces' | 'giveWay' | typeof PLUGINS[number]['shell']['subsystems'][number];
+export type Subsystem = typeof PLUGINS[number]['shell']['subsystems'][number];
+
+/** Whether a plug-in that is on runs: one part of each of its `requires` runs too (agentd infra/plugins.py `resolve`). */
+const runs = (id: PluginId, plugins: Plugins): boolean =>
+  plugins[id] && PLUGINS.find((p) => p.id === id)!.requires.every((item) => item.split('|').some((part) => runs(part as PluginId, plugins)));
 
 /** The same on every platform: what the helper cannot do, its hello's ops say. */
 export function shellPlan(plugins: Plugins): ReadonlySet<Subsystem> {
-  return new Set<Subsystem>(['surfaces', 'giveWay', ...PLUGINS.filter((p) => plugins[p.id]).flatMap((p): readonly Subsystem[] => p.shell.subsystems)]);
+  return new Set(PLUGINS.filter((p) => runs(p.id, plugins)).flatMap((p): readonly Subsystem[] => p.shell.subsystems));
 }

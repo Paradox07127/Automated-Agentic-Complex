@@ -13,6 +13,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from infra import plugins  # noqa: E402
+from infra.store import truncate_owed  # noqa: E402
 from observation.attention import AFK_AFTER, AttentionStore  # noqa: E402
 from observation.blacklist import DEFAULTS, Blacklist  # noqa: E402
 from observation.summary import summarize  # noqa: E402
@@ -221,7 +222,7 @@ class AttentionTest(unittest.TestCase):
                 wal = Path(f"{self.path}-wal")
                 self.assertTrue(marker.encode() in wal.read_bytes(), "the reader did not block the checkpoint")
                 reader.close()
-                self.store.db._idle_checkpoint()  # what the checkpoint thread runs once the retry falls due
+                truncate_owed()  # as the daemon does each minute
                 on_disk = b"".join(f.read_bytes() for f in (self.path, wal) if f.exists())
                 self.assertFalse(marker.encode() in on_disk, "left in the -wal or the main file")
 

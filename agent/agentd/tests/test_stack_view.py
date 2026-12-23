@@ -1,18 +1,22 @@
 """The desktop stack's cards (daemon.stack_view, api.stack): no approval or reminder is lost, and nothing cleared stays in
 the stack, its history or the feed."""
+import datetime
 import io
 import json
 from pathlib import Path
 import sqlite3
 import sys
 import threading
+import types
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from api.handler import Handler  # noqa: E402
+from api.stack import NOTIFY_KEYS, notify  # noqa: E402
 from character.feed import Feed  # noqa: E402
+from character.gate import Gate  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.inbox import Inbox  # noqa: E402
 from daemon.stack_view import StackView, Unavailable  # noqa: E402
@@ -72,6 +76,22 @@ class StackViewTest(unittest.TestCase):
 
     def cards(self):
         return {c["id"]: c for c in self.view.view()["cards"]}
+
+    def test_a_card_is_silent_in_the_fixed_quiet_hours_and_sounds_again_after_them(self):
+        now = datetime.datetime.now()
+        minute = now.hour * 60 + now.minute
+        gate = Gate()
+        server = types.SimpleNamespace(gate=gate, privacy_config=None, quiet_until=None, avatar={"visible": True})
+        view = StackView(lambda *_: None, self.sources, lambda: notify(server), self.inbox, clock=lambda: self.now)
+        self.sources.rows["approvals"] = [approval()]
+        saved = {**dict.fromkeys(NOTIFY_KEYS.values(), "sound"), "system_notifications": True}
+        with patch("api.stack.saved_settings", return_value=saved):
+            for quiet, mode in ((((minute - 60) % 1440, (minute + 60) % 1440), "card"),
+                                (((minute + 120) % 1440, (minute + 180) % 1440), "sound")):
+                gate.set_quiet(True, [list(quiet)])
+                view.refresh()
+                self.assertEqual([c["presentation"]["mode"] for c in view.view()["cards"]], [mode])
+                self.assertEqual(notify(server), {"modes": dict.fromkeys(NOTIFY_KEYS, mode), "system": True, "hidden": False})
 
     def test_an_approval_past_its_deadline_reads_expired_and_a_failed_read_keeps_the_cards(self):
         self.sources.rows["approvals"] = [approval(seconds_left=2.0)]

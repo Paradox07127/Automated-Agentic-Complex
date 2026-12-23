@@ -8,7 +8,7 @@ import secrets
 import shutil
 import wave
 
-from character_library import Library, PackageError
+from character_library import Library
 from voice.providers.gsv_cpp import reference_id
 
 PROVIDER = "breeze_cpp"
@@ -95,10 +95,7 @@ class References:
     def _file(clip):
         if clip["source"] == "user":
             return clip["path"], clip["text"]
-        try:
-            return clip["package"].unpacked_path(clip["reference"]), clip["text"]
-        except PackageError:  # not_unpacked: a library kept without unpacked entries
-            return None
+        return clip["package"].unpacked_path(clip["reference"]), clip["text"]
 
     def current(self, cid, package, language):
         """(wav path, text) of cid's current clip, None without one."""
