@@ -250,10 +250,10 @@ class CharacterAgentController:
                     self.server.tasks.transition(original['task_id'], job['state'])
         for runtime in runtimes: runtime.cancel(reason, interrupted=interrupted)
 
-    def _web_turn(self, web_access, native, run_id, character_id, scope_id, current, egress, job_id=None, read_url=None):
+    def _web_turn(self, web_access, native, run_id, character_id, scope_id, current, egress, job_id=None, read_url=None, said=""):
         language = self.semantic.reply()
         return WebTurn(web_access, self.web_search.backend(), observed=egress.observed, language=language, native=native,
-                       consented=read_url and page_host(read_url),
+                       consented=read_url and page_host(read_url), said=said,
                        approve=lambda title, raw_input: approved(self.interactions, run_id, title, raw_input, valid=current,
                            character_id=character_id, scope_id=scope_id, language=language, job_id=job_id))
 
@@ -1410,7 +1410,8 @@ class CharacterAgentController:
                     product_guide_session=product_guide,
                     web_session=self._web_turn(snapshot['web_access'],
                                                native_web(route_config) if native else frozenset(), line_id,
-                                               server.character, scope_id, current, egress, read_url=read_url)
+                                               server.character, scope_id, current, egress, read_url=read_url,
+                                               said=text if source in ("text", "voice") else "")
                         if trace.get("remember", True) and (main_session or read_url) else None,
                     conversation_id=trace.get("conversation_id") or (server.history.conversations.active if server.history else None),
                     on_first_token=first_token,

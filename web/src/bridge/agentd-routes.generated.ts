@@ -2085,6 +2085,7 @@ export interface CharacterAcpAgentsResponse {
     command: string[];
     probe: { ok: boolean; auth_methods: unknown[] | null; error: string | null } | null;
     native_backend: string | null;
+    lockable: boolean;
   }>;
   npx: boolean;
   uvx: boolean;
@@ -2161,7 +2162,7 @@ export interface MemoryRunsResponse {
     prompt_version: string;
     redacted_reason: string | null;
   }>;
-  paused: 'usage_cap' | null;
+  paused: 'usage_cap' | 'day_cap' | null;
 }
 
 /** protocol/C6-agentd-api/schemas/memory-run.json */

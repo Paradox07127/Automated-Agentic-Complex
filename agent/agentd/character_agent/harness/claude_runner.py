@@ -25,6 +25,8 @@ TOOL_INVENTORY_UNREPORTED = "tool_inventory_unreported"
 # The CLI's own tools that can act; one in a restricted run's list means its start arguments did not work.
 ACTING_TOOLS = {"Bash", "PowerShell", "Monitor", "REPL", "Read", "Glob", "Grep", "LSP", "Write", "Edit", "NotebookEdit",
                 "Task", "Agent", "Workflow", "RemoteTrigger", "WebFetch", "WebSearch", "Artifact", "SendUserFile"}
+# The CLI's own tool that takes the answer --json-schema asks for.
+OUTPUT_TOOL = "StructuredOutput"
 PERMISSION_TOOL = "agentic_complex_permission"
 # --permission-prompt-tool is called with {tool_name, input, tool_use_id} and answers one text block of
 # {"behavior": "allow"} or {"behavior": "deny", "message": ...}.
@@ -53,6 +55,8 @@ def cli_argv(cli, config):
         argv.append("--model=" + config["model"])
     if config.get("effort"):
         argv += ["--effort", config["effort"]]
+    if config.get("output_schema"):
+        argv += ["--json-schema", json.dumps(config["output_schema"], ensure_ascii=False)]
     return argv
 
 
@@ -200,6 +204,8 @@ class ClaudeRunner(BridgedRunner):
                 self.abort_turn("tool_inventory_mismatch")
                 return
             expected = {TOOL_PREFIX + name for name in self.allowed_names}
+            if self.config.get("output_schema"):
+                expected.add(OUTPUT_TOOL)
             self.inventory_verified = set(tools) == expected
             extra = sorted({*tools, *(message.get("slash_commands") or ()), *(message.get("skills") or ())} - expected)
             if extra != self.extra_tools:
@@ -337,7 +343,7 @@ class ClaudeRunner(BridgedRunner):
             if total is not None:
                 cost, self.total_cost_usd = total - self.total_cost_usd, total
             # Every message streams as the final answer, so the reply is all of them; result.result is only the last.
-            text = "".join(run["text"]) or (said if success else "")
+            text = (said if self.config.get("output_schema") else "".join(run["text"]) or said) if success else "".join(run["text"])
             errors = [*run["errors"], *(result.get("errors") or []), *([said] if result.get("is_error") else [])]
             outcome = "success" if success else "cancelled" if run["cancelled"] else \
                 subtype if subtype != "success" else "failed"

@@ -2408,7 +2408,8 @@ export interface Resources {
       "catalogSyncWarning": "角色库已更新，但没能确认写入磁盘。重启应用后若这次变更不见了，请再导入或删除一次",
       "code": {
         "state_unreadable": "插件状态文件读不出，已全部按关处理。重新打开要用的插件即可，原文件会另存一份；如果文件暂时打不开，请稍后再试",
-        "usage_cap": "已达到用量上限，请稍后重试或在「设置 › AI 引擎」调整用量限制",
+        "usage_cap": "今天的用量已到你设的上限，明天继续；也可以在「设置 › AI 引擎」调整用量限制",
+        "day_cap": "这类后台工作今天的次数已用完，明天继续",
         "native_login_required": "当前 AI 引擎尚未登录，请在终端运行 codex login 或 claude auth login，完成后在「设置 › AI 引擎」重新检测",
         "bundled_runtime_missing": "应用未内置该 AI 引擎，请在「设置 › AI 引擎」切换运行来源",
         "runtime_protocol_unavailable": "AI 引擎入口不可用，请更新工具后在「设置 › AI 引擎」重新检测",
@@ -2422,6 +2423,7 @@ export interface Resources {
         "pi_provider_model_required": "尚未选择模型，请前往「设置 › AI 引擎」选择服务提供方和模型",
         "character_context_unavailable": "还没有加载角色：请在「角色」页导入角色包；若那里已列出角色，请稍候",
         "acp_agent_missing": "未选择 ACP 智能体，或所选智能体已失效",
+        "acp_agent_unlockable": "所选 ACP 智能体关不掉自带的工具，后台工作不会交给它：请给内置的 Pi 配置连接，或为这项用途另选 AI 引擎",
         "local_runtime_missing": "未找到可用的 Claude Code、Codex 或 ACP 智能体，安装并登录后请在「设置 › AI 引擎」重新检测",
         "no_character": "当前角色库为空，请前往「角色」页导入角色",
         "output_truncated": "回复长度超出模型输出上限已被截断，请分段生成或更换输出上限更高的模型",
@@ -4109,6 +4111,8 @@ export interface Resources {
       "resume": "继续记录",
       "cappedTitle": "可在「设置 › AI 引擎 › 用量上限」中调整",
       "capped": "因用量上限暂停",
+      "dayCappedTitle": "明天继续整理",
+      "dayCapped": "今天的整理次数已用完",
       "lastRun": "上次整理 {{time}}",
       "neverRun": "尚未整理",
       "lastRunFailed": "未能读取上次整理时间：{{reason}}",
@@ -5282,11 +5286,10 @@ export interface Resources {
     "health": {
       "error": {
         "invalid_brief_shape": "输出结构不符合要求",
-        "usage_cap": "已达用量上限",
+        "usage_cap": "今天的用量已到你设的上限",
+        "day_cap": "今天的次数已用完，明天继续",
         "timeout": "生成超时",
-        "invalid_semantic_json": "模型返回的内容无法识别",
-        "semantic_repair_budget": "结构修复已达到本次限额",
-        "semantic_output_limit": "输出超过长度上限"
+        "invalid_semantic_json": "模型返回的内容无法识别"
       },
       "errorOther": "原因未知",
       "label": "简报生成状态",
@@ -7915,6 +7918,8 @@ export interface Resources {
         "memory": "记忆与日志",
         "computer": "电脑操作"
       },
+      "withheld": "{{names}} 关不掉自带的工具，只能用于对话和电脑操作",
+      "nameJoin": "、",
       "followMain": "跟随主 AI 引擎",
       "label": "按用途指定",
       "purposeHead": "用途",

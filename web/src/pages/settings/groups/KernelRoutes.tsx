@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { runtimeError } from '../../../domain/runtimeError';
 import type { WireKernelModel, WireRoutePurpose } from '../../../domain/wire';
 import { Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { failure, readKernelModels, type AcpAgent } from '../api';
@@ -14,6 +15,10 @@ import styles from '../groups.module.css';
 
 /** Purposes that take the main effort on 跟随主内核; the others keep their own app default. */
 const MAIN_EFFORT: ReadonlySet<WireRoutePurpose> = new Set(['chat', 'background', 'computer']);
+
+/** Purposes that take an agent whose own tools stay on (engine.py `route`). */
+const OPEN: ReadonlySet<WireRoutePurpose> = new Set(['chat', 'computer']);
+const UNLOCKABLE = 'acp_agent_unlockable';
 
 export interface KernelModels {
   lists: Readonly<Record<string, WireKernelModel[]>>;
@@ -58,13 +63,18 @@ export function KernelRoutes({ agents, models }: { agents: AcpAgent[]; models: K
   const { model, runtime } = useSettings();
   const c = useControls();
   // ACP agents with their own kernel are offered as that kernel.
-  const kernels: Opt[] = [
+  const local = agents.filter((a) => a.source === 'local' && !a.native_backend);
+  const withheld = local.filter((a) => !a.lockable).map((a) => a.name);
+  const kernels = (p: WireRoutePurpose): Opt[] => [
     { value: '', label: t('kernelRoutes.followMain') },
     ...runtime!.runtimes.filter((r) => r.id !== 'acp' && usable(r)).map((r) => ({ value: r.id, label: KERNEL_LABEL[r.id] ?? r.name })),
-    ...agents.filter((a) => a.source === 'local' && !a.native_backend).map((a) => ({ value: `acp:${a.id}`, label: a.name })),
+    ...local.filter((a) => a.lockable || OPEN.has(p)).map((a) => ({ value: `acp:${a.id}`, label: a.name })),
   ];
   // A saved kernel that is no longer offered still shows as itself.
-  const optionsFor = (v: string): Opt[] => (kernels.some((o) => o.value === v) ? kernels : [...kernels, { value: v, label: v.startsWith('acp:') ? v.slice(4) : (KERNEL_LABEL[v] ?? v) }]);
+  const optionsFor = (p: WireRoutePurpose, v: string): Opt[] => {
+    const offered = kernels(p);
+    return offered.some((o) => o.value === v) ? offered : [...offered, { value: v, label: v.startsWith('acp:') ? v.slice(4) : (KERNEL_LABEL[v] ?? v) }];
+  };
   return (
     <Slab id="routes" indent title={labelOf('routes')}>
         <Table
@@ -102,7 +112,10 @@ export function KernelRoutes({ agents, models }: { agents: AcpAgent[]; models: K
             return (
               <TableRow key={p} id={p}>
                 <TableCell>{purpose}</TableCell>
-                <TableCell>{c.select(id.kernel, optionsFor(kernel), false, t('kernelRoutes.kernelOf', { purpose }), pickKernel)}</TableCell>
+                <TableCell>
+                  {c.select(id.kernel, optionsFor(p, kernel), false, t('kernelRoutes.kernelOf', { purpose }), pickKernel)}
+                  {runtime!.wire.routes[p].error === UNLOCKABLE && <div className={styles.t3}>{runtimeError(UNLOCKABLE)!.label}</div>}
+                </TableCell>
                 <TableCell>{kernel ? modelCell : follow}</TableCell>
                 <TableCell>
                   {kernel ? (
@@ -117,6 +130,7 @@ export function KernelRoutes({ agents, models }: { agents: AcpAgent[]; models: K
             );
           })}
         </Table>
+        {withheld.length > 0 && <p className={styles.note}>{t('kernelRoutes.withheld', { names: withheld.join(t('kernelRoutes.nameJoin')) })}</p>}
     </Slab>
   );
 }

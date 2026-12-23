@@ -665,6 +665,8 @@
       "memory": "Memory and Logs",
       "computer": "Computer Control"
     },
+    "withheld": "{{names}}: their own tools can’t be turned off, so they only do chat and computer control",
+    "nameJoin": ", ",
     "followMain": "Same as Main Engine",
     "label": "By Purpose",
     "purposeHead": "Purpose",

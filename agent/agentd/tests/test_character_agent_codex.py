@@ -404,6 +404,17 @@ class CodexLocalProtocolTests(unittest.TestCase):
                 self.assertTrue(self.run_fixture(binary, fixture, Path(tmp))[-1]['success'])
                 self.assertIn('checked', json.dumps(fixture.requests[1]['input']))
 
+    def test_an_answer_schema_is_sent_with_the_request(self):
+        schema = {"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"], "additionalProperties": False}
+        for binary in binaries():
+            with self.subTest(binary=binary), tempfile.TemporaryDirectory() as tmp, ResponsesFixture() as fixture:
+                config = CodexConfig(Path(tmp) / "state", "gpt-6.1-sol", "synthetic-fixture-key", cli_path=binary,
+                                     base_url=fixture.url, output_schema=schema, **WORK)
+                with closing(ManagedCodexSession(config, [])) as session:
+                    self.assertTrue(list(session.stream("Title it.", system_prompt="Synthetic."))[-1]["success"])
+                self.assertEqual((fixture.requests[0]["text"]["format"]["type"], fixture.requests[0]["text"]["format"]["schema"]),
+                                 ("json_schema", schema))
+
     def test_interrupt_does_not_wait_for_domain_tool_callback(self):
         for binary in binaries():
             with self.subTest(binary=binary), tempfile.TemporaryDirectory() as tmp, ResponsesFixture({

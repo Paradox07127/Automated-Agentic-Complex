@@ -10,6 +10,7 @@ from personal.episodes import _body
 from personal.memory import TRUSTED, WINDOWS, normalized_text
 from infra.canonical_json import digest
 from infra.localtime import day_span
+from infra.schema import TEXT, array_of, closed, nullable
 from infra.loop_failures import LoopFailures
 from observation.timeline import SEGMENT_S
 from personal.history import COLUMNS, SELECT
@@ -68,6 +69,19 @@ Return JSON: {"memories":[{"scope":"shared|character","kind":"fact|preference|ex
 "evidence":[{"source_id":"source id","quote":"verbatim text"}]}],
 "episodes":[{"title":"concrete matter","summary":"what came of it","sources":["source id"]}],"no_new_knowledge":false}.
 When the day holds nothing worth remembering, return {"memories":[],"episodes":[],"no_new_knowledge":true}.'''
+
+SCHEMA = closed(title=TEXT, summary=TEXT,
+                projects=array_of(closed(subject=TEXT, goal=TEXT, constraints=array_of(TEXT),
+                                     decisions=array_of(closed(decision=TEXT, reason=TEXT)), outcome=TEXT, unresolved=array_of(TEXT),
+                                     next_steps=array_of(TEXT), evidence=array_of(TEXT))),
+                no_new_knowledge={'type': 'boolean'})
+DAY_SCHEMA = closed(memories=array_of(closed(scope={'type': 'string', 'enum': ['shared', 'character']},
+                                         kind={'type': 'string', 'enum': ['fact', 'preference', 'experience', 'agreement', 'name']},
+                                         text=TEXT, evidence=array_of(closed(source_id=TEXT, quote=TEXT)),
+                                         same_as=nullable(TEXT), supersedes=nullable(TEXT))),
+                    episodes=array_of(closed(title=TEXT, summary=TEXT, sources=array_of(TEXT))),
+                    no_new_knowledge={'type': 'boolean'})
+
 
 def text_values(value):
     if isinstance(value, str):
@@ -227,7 +241,7 @@ class MemoryPipeline:
             return None
         shown = [{k:v for k,v in source.items() if k!='version'} for source in sources]
         try:
-            run = c.semantic.run('memory_extract', INSTRUCTIONS, {'sources':shown},
+            run = c.semantic.run('memory_extract', INSTRUCTIONS, {'sources':shown}, schema=SCHEMA,
                                  valid=valid, validate_output=validate_output, character_id=character_id)
         except ValueError as exc:
             if str(exc) not in ('invalid_semantic_json', 'semantic_object_required'): raise
@@ -323,7 +337,7 @@ class MemoryPipeline:
         run = None
         try:
             run = c.semantic.run('memory_extract', DAY_INSTRUCTIONS, {'day':day.isoformat(), 'sources':shown, 'existing':existing},
-                                 valid=valid, validate_output=validate_output, character_id=s.character)
+                                 schema=DAY_SCHEMA, valid=valid, validate_output=validate_output, character_id=s.character)
             if isinstance(findings, ValueError): raise findings
             if not valid() or digest([(r['source_id'], r['version']) for r in self.day_sources(day)]) != mark[1]:
                 raise ValueError('memory_sources_changed')

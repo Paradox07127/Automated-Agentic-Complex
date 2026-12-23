@@ -14,6 +14,8 @@
     "resume": "記録を再開",
     "cappedTitle": "「設定 › AIエンジン › 利用上限」で調整できます",
     "capped": "利用上限により一時停止中",
+    "dayCappedTitle": "明日再開します",
+    "dayCapped": "本日の整理回数を使い切りました",
     "lastRun": "前回の整理 {{time}}",
     "neverRun": "未整理",
     "lastRunFailed": "前回の整理時刻を読み込めませんでした：{{reason}}",

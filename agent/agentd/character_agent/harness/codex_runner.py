@@ -743,7 +743,8 @@ class CodexRunner(Runner):
             if run["cancelled"]:
                 raise asyncio.CancelledError
             result = await self.client.request("turn/start", {"threadId": self.thread_id,
-                "input": [] if pending else [{"type": "text", "text": message["prompt"]}]})
+                "input": [] if pending else [{"type": "text", "text": message["prompt"]}],
+                **({"outputSchema": self.config["output_schema"]} if self.config.get("output_schema") else {})})
             self.turn_id = result["turn"]["id"]
             if run["cancelled"]:
                 # The cancel came while the turn started, when interrupt() had no turn id to send.

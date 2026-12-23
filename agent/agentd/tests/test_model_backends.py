@@ -429,10 +429,11 @@ class ModelEndpointsTest(unittest.TestCase):
                 server.shutdown(); server.server_close(); server.models.auth.cancel()
                 thread.join(2)
 
-    def test_connection_tests_count_toward_the_daily_caps_and_leave_the_background_hourly_cap_alone(self):
+    def test_connection_tests_count_toward_the_daily_caps_and_leave_the_runs_of_background_work_alone(self):
         from api.settings import SettingsMixin
         from infra.store import open_store
-        from models.usage import HOUR_CAP, NO_LIMITS, UsageMeter
+        from models.usage import NO_LIMITS, PURPOSES, UsageMeter
+        tests = PURPOSES["memory_extract"].day
         main = {"backend": "pi", "provider": "", "model": "", "effort": None, "auth_source": "api_key", "routes": {}}
 
         class Session:
@@ -449,17 +450,17 @@ class ModelEndpointsTest(unittest.TestCase):
                 settings=NS(snapshot=lambda: main), engine=NS(route_error=lambda config: None,
                 _pi_connection=lambda config: {"provider": "deepseek", "auth_source": "api_key"},
                 _session_factory=lambda definitions, config, actor_id, native_tools, retry: Session())))
-            for _ in range(HOUR_CAP):
+            for _ in range(tests):
                 self.assertTrue(handler._model_test()["ok"])
-            self.assertTrue(meter.admit("memory_extract"))
+            self.assertIsNone(meter.refusal("memory_extract"))
             today = meter.today()
-            self.assertEqual(today["by_call"]["model_test"]["calls"], HOUR_CAP)
-            self.assertAlmostEqual(today["cost_usd"], 0.01 * HOUR_CAP)
+            self.assertEqual(today["by_call"]["model_test"]["calls"], tests)
+            self.assertAlmostEqual(today["cost_usd"], 0.01 * tests)
             capped = UsageMeter(db, limits=lambda: {**NO_LIMITS, "daily_budget_usd": 0.1})
-            self.assertEqual((capped.today()["over_daily_cap"], capped.admit("memory_extract")), (True, False))
-            for _ in range(HOUR_CAP):
+            self.assertEqual((capped.today()["over_daily_cap"], capped.refusal("memory_extract")), (True, "usage_cap"))
+            for _ in range(tests):
                 meter.attempt("memory_extract", "admitted")
-            self.assertFalse(meter.admit("memory_extract"))
+            self.assertEqual(meter.refusal("memory_extract"), "day_cap")
 
 
 if __name__ == "__main__":

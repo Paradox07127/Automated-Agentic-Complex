@@ -19,7 +19,8 @@
     "catalogSyncWarning": "角色库已更新，但没能确认写入磁盘。重启应用后若这次变更不见了，请再导入或删除一次",
     "code": {
       "state_unreadable": "插件状态文件读不出，已全部按关处理。重新打开要用的插件即可，原文件会另存一份；如果文件暂时打不开，请稍后再试",
-      "usage_cap": "已达到用量上限，请稍后重试或在「设置 › AI 引擎」调整用量限制",
+      "usage_cap": "今天的用量已到你设的上限，明天继续；也可以在「设置 › AI 引擎」调整用量限制",
+      "day_cap": "这类后台工作今天的次数已用完，明天继续",
       "native_login_required": "当前 AI 引擎尚未登录，请在终端运行 codex login 或 claude auth login，完成后在「设置 › AI 引擎」重新检测",
       "bundled_runtime_missing": "应用未内置该 AI 引擎，请在「设置 › AI 引擎」切换运行来源",
       "runtime_protocol_unavailable": "AI 引擎入口不可用，请更新工具后在「设置 › AI 引擎」重新检测",
@@ -33,6 +34,7 @@
       "pi_provider_model_required": "尚未选择模型，请前往「设置 › AI 引擎」选择服务提供方和模型",
       "character_context_unavailable": "还没有加载角色：请在「角色」页导入角色包；若那里已列出角色，请稍候",
       "acp_agent_missing": "未选择 ACP 智能体，或所选智能体已失效",
+      "acp_agent_unlockable": "所选 ACP 智能体关不掉自带的工具，后台工作不会交给它：请给内置的 Pi 配置连接，或为这项用途另选 AI 引擎",
       "local_runtime_missing": "未找到可用的 Claude Code、Codex 或 ACP 智能体，安装并登录后请在「设置 › AI 引擎」重新检测",
       "no_character": "当前角色库为空，请前往「角色」页导入角色",
       "output_truncated": "回复长度超出模型输出上限已被截断，请分段生成或更换输出上限更高的模型",

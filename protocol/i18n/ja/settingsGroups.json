@@ -662,6 +662,8 @@
       "memory": "記憶とログ",
       "computer": "PC操作"
     },
+    "withheld": "{{names}} は自前のツールをオフにできないため、会話と PC操作にだけ使えます",
+    "nameJoin": "、",
     "followMain": "メインエンジンに合わせる",
     "label": "用途ごとの指定",
     "purposeHead": "用途",

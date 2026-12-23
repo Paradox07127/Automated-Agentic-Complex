@@ -7,6 +7,7 @@ system/init again, as the real CLI's does. FAKE_CLAUDE_SCRIPT picks the turn:
 normal  streams "Hello ", calls the first MCP tool as toolu_1, streams "world", then a result with usage and cost;
 own_tools  runs its own Bash, then a Read that fails, and answers;
 permission  asks the --permission-prompt-tool about a Bash call and answers with the behavior it returned;
+structured  says a word, then hands the answer for its --json-schema to its own StructuredOutput tool;
 offline  ten retries of a request that got no answer, then answers; busy  ten of a 529, then answers.
 FAKE_CLAUDE_LOG names a JSON-lines file that records the permission tool's replies.
 """
@@ -86,7 +87,7 @@ def result(**fields):
 
 def init():
     send({"type": "system", "subtype": "init", "cwd": os.getcwd(), "model": "claude-fake-1", "permissionMode": "dontAsk",
-          "tools": ["mcp__agentic_complex__" + t["name"] for t in state["tools"]],
+          "tools": ["mcp__agentic_complex__" + t["name"] for t in state["tools"]] + ["StructuredOutput"] * ("--json-schema" in sys.argv),
           "mcp_servers": [{"name": "agentic_complex", "status": "connected"}], "apiKeySource": "none",
           "slash_commands": [], "skills": [], "agents": ["general-purpose", "Explore"],
           "plugins": [{"name": "cc-plugin-agents-md", "path": "builtin", "source": "cc-plugin-agents-md@builtin"}]})
@@ -120,6 +121,12 @@ def turn():
                 "parent_tool_use_id": None})
         text_message("msg_2", "Done")
         result(result="Done")
+    elif SCRIPT == "structured":
+        schema = json.loads(sys.argv[sys.argv.index("--json-schema") + 1])
+        text_message("msg_1", "Here it is.")
+        answer = {key: "x" for key in schema["required"]}
+        assistant("msg_2", [{"type": "tool_use", "id": "toolu_1", "name": "StructuredOutput", "input": answer}])
+        result(result=json.dumps(answer), structured_output=answer, stop_reason="tool_use")
     elif SCRIPT == "permission":
         tool = sys.argv[sys.argv.index("--permission-prompt-tool") + 1].removeprefix("mcp__agentic_complex__")
         reply = state["mcp"].call("tools/call", {"name": tool, "arguments": {

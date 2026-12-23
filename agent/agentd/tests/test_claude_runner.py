@@ -153,6 +153,17 @@ class ClaudeRunnerTest(unittest.TestCase):
         runner.close()
         self.assertIsNone(c8.check(runner.lines))
 
+    def test_an_answer_held_to_a_schema_is_the_object_alone(self):
+        schema = {"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"], "additionalProperties": False}
+        runner = RunnerProcess(self, "structured", output_schema=schema)
+        runner.next("ready")
+        runner.query("run-1")
+        result, before = runner.next("result")
+        self.assertEqual((result["success"], json.loads(result["text"])), (True, {"title": "x"}))
+        self.assertFalse([f for f in before if f["type"] == "extra_tools"])
+        runner.close()
+        self.assertIsNone(c8.check(runner.lines))
+
     def test_a_turn_without_a_network_says_so_once_and_goes_on_when_it_is_back(self):
         for script, network in (("offline", [False, True]), ("busy", [])):
             with self.subTest(script=script):

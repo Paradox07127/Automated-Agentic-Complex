@@ -256,12 +256,27 @@ class SemanticTests(unittest.TestCase):
         self.assertIn('image_read',str(detail['trace']))
         self.assertNotIn('c3ludGhldGljLXBpeGVsLXByaXZhdGU=',str(detail))
 
-    def test_a_look_at_a_picture_has_no_limit_on_its_answer_or_its_tool_calls(self):
+    def test_the_engine_or_else_the_instructions_carry_the_answers_schema(self):
+        from infra.schema import TEXT, closed
+        schema = closed(title=TEXT)
+        for backend, provider, told in (('codex', '', False), ('pi', 'deepseek', True)):
+            with self.subTest(backend=backend):
+                self.c.settings.save({'backend': backend, 'runtime_source': 'local', 'provider': provider})
+                self.reply, configs = {'title': 'x'}, []
+                build = self.c.engine._session_factory
+                with patch.object(self.c.engine, '_session_factory',
+                                  lambda tools, config, **kw: configs.append(config) or build(tools, config, **kw)):
+                    run = self.c.semantic.run('worklog_deep', '返回标题', {}, schema=schema)
+                self.assertEqual(configs[0].get('_output_schema'), None if told else schema)
+                self.assertEqual('follows this JSON Schema' in str(self.c.memory_journal.get(run['run_id'])['detail']), told)
+
+    def test_a_background_run_has_no_limit_on_its_answer_or_its_tool_calls(self):
         for purpose in ('user_vision','observation_vision'):
-            for calls, answer in ((1,'长'*20_000),(12,'短')):
+            for calls, answer in ((1,'长'*70_000),(20,'短')):
                 with self.subTest(purpose=purpose,calls=calls):
                     def factory(definitions):
                         def script(session,prompt,options):
+                            self.assertIsNone(options['timeout'])
                             for _ in range(calls): yield from session.use(options,'observation_image',{})
                             yield {'type':'result','success':True,'text':json.dumps({'text':answer},ensure_ascii=False)}
                         return FakeSession(script)
