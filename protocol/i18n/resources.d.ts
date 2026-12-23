@@ -11064,7 +11064,6 @@ export interface Resources {
         "toolsCalled_other": "调用工具 {{count}} 次",
         "reply": "生成回复",
         "asks_other": "{{count}} 次请求用户确认",
-        "noTools": "未调用工具",
         "stopLead": "结束原因：",
         "tokens": "入 {{in}} │ 出 {{out}}",
         "cache": "缓存 {{n}}"

@@ -135,7 +135,6 @@
       "toolsCalled_other": "ツールを {{count}} 回呼び出し",
       "reply": "返答を生成",
       "asks_other": "ユーザー確認を {{count}} 回要求",
-      "noTools": "ツール呼び出しなし",
       "stopLead": "終了理由：",
       "tokens": "入力 {{in}} │ 出力 {{out}}",
       "cache": "キャッシュ {{n}}"

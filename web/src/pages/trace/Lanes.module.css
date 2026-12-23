@@ -154,15 +154,17 @@
   --cat: var(--ef-text-1);
 }
 
+/* Up to two lines: a single-row lane is 30 high. */
 .name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   align-self: center;
   padding: 0 8px 0 10px;
   overflow: hidden;
   color: var(--ef-text-2);
   font-size: 12px;
-  line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 14px;
 }
 
 .track {
@@ -185,7 +187,7 @@
   position: absolute;
   width: 10px;
   height: 14px;
-  margin: 2px 0 0 -5px;
+  margin: 5px 0 0 -5px;
   padding: 0;
   border: 0;
   border-radius: 1px;
@@ -195,16 +197,11 @@
   transition: opacity var(--ef-dur-g-btn), transform var(--ef-dur-g-btn);
 }
 
-/* Hit area: up to 8 px each side, never past halfway to the next mark. 24 high: 5 px above and below; where a mark of the
-   sub-row above or below is within 10 px (their areas share columns) the two meet half-way in the 4 px between the rows,
-   and the other side takes 8 px. */
+/* Hit area: up to 8 px each side, never past halfway to the next mark; 24 high, its whole sub-row. */
 .mark::before {
-  --far-up: clamp(0px, (var(--above) * 100cqw - 10px) * 1000, 6px);
-  --far-down: clamp(0px, (var(--below) * 100cqw - 10px) * 1000, 6px);
-
   content: '';
   position: absolute;
-  inset: calc(-2px - min(var(--far-up), 6px - var(--far-down) / 2)) calc(5px - clamp(5px, var(--after) * 100cqw, 13px)) calc(-2px - min(var(--far-down), 6px - var(--far-up) / 2)) calc(5px - clamp(5px, var(--before) * 100cqw, 13px));
+  inset: -5px calc(5px - clamp(5px, var(--after) * 100cqw, 13px)) -5px calc(5px - clamp(5px, var(--before) * 100cqw, 13px));
 }
 
 .mark[data-tone='bad'] {

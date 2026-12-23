@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { causesOf, effectsOf, walkOf, type LaneEvent } from '../../src/pages/trace/lanes';
+import { causesOf, effectsOf, pack, walkOf, type LaneEvent } from '../../src/pages/trace/lanes';
 
 const ids = (list: LaneEvent[]) => list.map((e) => e.event_id);
 
@@ -12,5 +12,11 @@ describe('the causation walk', () => {
     expect(ids(causesOf(loop, 'a'))).toEqual(['b']);
     expect(ids(effectsOf(loop, 'a'))).toEqual(['b']);
     expect(causesOf(loop, 'c')).toEqual([]);
+  });
+});
+
+describe('sub-rows of a lane', () => {
+  it('puts a mark with no free sub-row in the one whose last mark is farthest from it', () => {
+    expect(pack([0, 0.003, 0.006], 0.01, 2)).toEqual([0, 1, 0]);
   });
 });

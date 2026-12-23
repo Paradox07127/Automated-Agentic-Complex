@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import type { ChartStatus } from '../../charts';
 import { isoToMs } from '../../domain';
@@ -12,11 +12,12 @@ import { isOffline } from './TurnList';
 import l from './Lanes.module.css';
 import t from './Trace.module.css';
 
-const ROW = 18;
-const PAD = 6;
+/** A sub-row is as high as a mark's hit area. */
+const ROW = 24;
+const PAD = 3;
 const ROWS_MAX = 3;
-/** Marks closer than this fraction of the width go to the next sub-row. */
-const GAP = 0.012;
+/** Marks closer than this many px go to the next sub-row: a mark is 10 wide with a 1 px ring. */
+const GAP_PX = 12;
 const TICK_MIN: Readonly<Record<Range, number>> = { 5: 1, 15: 3, 60: 10 };
 type EventStatus = 'ok' | 'blocked' | 'failed' | 'cancelled' | 'expired' | 'unknown';
 const STATUS: Readonly<Record<EventStatus, Shape>> = { ok: 'ok', blocked: 'skip', failed: 'fail', cancelled: 'cut', expired: 'cut', unknown: 'unk' };
@@ -39,16 +40,6 @@ interface Mark {
   row: number;
   /** Half the distance to the nearest mark of the lane before and after it, any sub-row, as a fraction of the width. */
   room: [number, number];
-  /** Distance to the nearest mark in the sub-row above and below it, as a fraction of the width; 1 when there is none. */
-  near: [number, number];
-}
-
-/** Distance from mark `i` to the nearest mark in sub-row `row`; `xs` is sorted. */
-function nearestIn(xs: readonly number[], rows: readonly number[], i: number, row: number): number {
-  let d = 1;
-  for (let j = i - 1; j >= 0 && xs[i]! - xs[j]! < d; j--) if (rows[j] === row) d = xs[i]! - xs[j]!;
-  for (let j = i + 1; j < xs.length && xs[j]! - xs[i]! < d; j++) if (rows[j] === row) d = xs[j]! - xs[i]!;
-  return d;
 }
 
 export interface LaneViewProps {
@@ -66,6 +57,23 @@ export function LaneView({ events, st, error, now, onRetry }: LaneViewProps) {
   const [hidden, setHidden] = useState<ReadonlySet<LaneId>>(new Set());
   const [sel, setSel] = useState<string | null>(null);
   const board = useRef<HTMLDivElement>(null);
+  // The axis is as wide as every track.
+  const [trackPx, setTrackPx] = useState(0);
+  const axis = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const measure = () => setTrackPx(el.clientWidth);
+    measure();
+    let frame = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    });
+    ro.observe(el);
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+    };
+  }, []);
   const t1 = now;
   const t0 = now - range * 60_000;
   const all = useMemo(() => inWindow(events, t0, t1).sort((a, b) => isoToMs(a.t_wall) - isoToMs(b.t_wall)), [events, t0, t1]);
@@ -77,17 +85,16 @@ export function LaneView({ events, st, error, now, onRetry }: LaneViewProps) {
     for (const id of lanes) {
       const list = all.filter((e) => laneOf(e) === id);
       const xs = list.map((e) => Math.min(1, Math.max(0, (isoToMs(e.t_wall) - t0) / (t1 - t0))));
-      const rows = pack(xs, GAP, ROWS_MAX);
+      const rows = pack(xs, GAP_PX / trackPx, ROWS_MAX);
       by.set(id, list.map((e, i) => ({
         e,
         x: xs[i]!,
         row: rows[i]!,
         room: [i > 0 ? (xs[i]! - xs[i - 1]!) / 2 : 1, i < xs.length - 1 ? (xs[i + 1]! - xs[i]!) / 2 : 1],
-        near: [nearestIn(xs, rows, i, rows[i]! - 1), nearestIn(xs, rows, i, rows[i]! + 1)],
       })));
     }
     return by;
-  }, [all, lanes, t0, t1]);
+  }, [all, lanes, t0, t1, trackPx]);
   const picked = sel ? (walk.byId.get(sel) ?? null) : null;
   const causes = useMemo(() => (picked ? causesOf(walk, picked.event_id) : []), [walk, picked]);
   const effects = useMemo(() => (picked ? effectsOf(walk, picked.event_id) : []), [walk, picked]);
@@ -188,7 +195,7 @@ export function LaneView({ events, st, error, now, onRetry }: LaneViewProps) {
           />
         ) : (
           <div className={l.scroll}>
-            <div className={l.axis} aria-hidden="true">
+            <div ref={axis} className={l.axis} aria-hidden="true">
               {ticks.map((tk) => (
                 <span key={tk} style={{ left: `${((tk - t0) / (t1 - t0)) * 100}%` }}>{clockOf(tk)}</span>
               ))}
@@ -215,7 +222,7 @@ export function LaneView({ events, st, error, now, onRetry }: LaneViewProps) {
                         aria-pressed={sel === m.e.event_id}
                         aria-label={`${clockOf(isoToMs(m.e.t_wall))} ${labelOf(m.e)}`}
                         title={labelOf(m.e)}
-                        style={{ left: `${m.x * 100}%`, top: PAD + m.row * ROW, '--before': m.room[0], '--after': m.room[1], '--above': m.near[0], '--below': m.near[1] } as CSSProperties}
+                        style={{ left: `${m.x * 100}%`, top: PAD + m.row * ROW, '--before': m.room[0], '--after': m.room[1] } as CSSProperties}
                         onClick={() => setSel(sel === m.e.event_id ? null : m.e.event_id)}
                       />
                     ))}

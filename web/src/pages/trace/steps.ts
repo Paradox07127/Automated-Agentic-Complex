@@ -254,7 +254,7 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
       : open && !fin
         ? [{ t: i18next.t('trace:steps.model.reasoning') }, ...(toolN ? [d(` │ ${i18next.t('trace:steps.model.toolsCalledSoFar', { count: toolN })}`)] : [])]
         : [{ t: toolN ? i18next.t('trace:steps.model.toolsCalled', { count: toolN }) : i18next.t('trace:steps.model.reply') },
-          ...(askN ? [d(` │ ${i18next.t('trace:steps.model.asks', { count: askN })}`)] : toolN ? [] : [d(` │ ${i18next.t('trace:steps.model.noTools')}`)]),
+          ...(askN ? [d(` │ ${i18next.t('trace:steps.model.asks', { count: askN })}`)] : []),
           ...(stop ? [d(` │ ${i18next.t('trace:steps.model.stopLead')}`), m(stop)] : [])];
     const n = (v: number) => v.toLocaleString(intlLocale());
     const kv: Step['kv'] = [];

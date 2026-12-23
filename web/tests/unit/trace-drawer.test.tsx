@@ -155,6 +155,17 @@ describe(' 运行记录 经过', () => {
     expect(failed).toContain('没有读到屏幕');
   });
 
+  it('模型 that called no tool says it replied and why it stopped, with no line that no tool was called', () => {
+    const t1 = (seq: number) => ({ v: 1, event_id: `e${seq}`, trace_id: 't1', turn_id: 'u1', turn_generation: null, span_id: `s${seq}`, parent_span_id: null,
+      causation_id: null, producer: 'agentd', producer_epoch: 1, seq, t_mono_ms: seq });
+    const events = [
+      { ...t1(1), kind: 'model.started', status: 'ok', t_wall: '2026-11-24T10:00:00.100Z', attrs: { model: 'm' } },
+      { ...t1(2), kind: 'model.finished', status: 'ok', t_wall: '2026-11-24T10:00:00.800Z', attrs: { model: 'm', stop_reason: 'end_turn' } },
+    ];
+    const model = buildTurn({ row: ROW, events }).steps.find((s) => s.id === 'model')!;
+    expect(model.sum.map((p) => p.t).join('')).toBe('生成回复 │ 结束原因：end_turn');
+  });
+
   it('判断 decided before the turn\'s input keeps its length at the start of the axis', () => {
     const t1 = (seq: number) => ({ v: 1, event_id: `e${seq}`, trace_id: 't1', turn_id: 'u1', turn_generation: null, span_id: `s${seq}`, parent_span_id: null,
       causation_id: null, producer: 'agentd', producer_epoch: 1, seq, t_mono_ms: seq });

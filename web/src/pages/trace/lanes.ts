@@ -153,12 +153,13 @@ export function toneOf(e: LaneEvent): Tone {
   return 'ok';
 }
 
-/** Sub-rows within one lane so marks closer than `gap` (fraction of the width) do not cover each other. */
+/** Sub-rows within one lane so marks closer than `gap` (fraction of the width) do not cover each other; with every
+ *  sub-row taken, a mark goes where the last mark is farthest away. `xs` is sorted. */
 export function pack(xs: readonly number[], gap: number, rows: number): number[] {
   const last: number[] = [];
   return xs.map((x) => {
     let r = last.findIndex((l) => x - l >= gap);
-    if (r < 0) r = last.length < rows ? last.length : rows - 1;
+    if (r < 0) r = last.length < rows ? last.length : last.indexOf(Math.min(...last));
     last[r] = x;
     return r;
   });

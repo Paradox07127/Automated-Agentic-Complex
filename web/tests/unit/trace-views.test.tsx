@@ -134,6 +134,21 @@ describe('对话轮次 turn list', () => {
     expect(screen.queryByText(/<event/)).toBeNull();
     expect(screen.getByTitle('触碰交互')).toBeTruthy();
   });
+
+  const plainTurn: Turn = { steps: [], total: 0, ttft: null, tokens: null, cost: null, model: null, stop: null, code: null, input: null, events: [] };
+  const detail = (row: WireTraceTurn) => <TurnDetail row={row} no={1} turn={plainTurn} st="ok" emptyText="" convTitle={null} related={[]} onRetry={() => {}} onOpenChat={null} onLogs={() => {}} onCopy={() => {}} />;
+
+  it('names the whole trace id in the detail head; only the column\'s end cuts it', () => {
+    render(detail({ ...turnRow(1), trace_id: 'tr-0123456789' }));
+    expect(screen.getByTitle('trace tr-0123456789').textContent).toBe('trace tr-0123456789');
+  });
+
+  it('keeps the head band\'s small print clear of the band\'s end block', () => {
+    const { container } = render(detail(turnRow(1)));
+    const small = [...container.querySelectorAll('svg text')].find((x) => x.textContent?.includes('RUN RECORD'))!;
+    // The band's grey end block starts at x = 296.
+    expect(Number(small.getAttribute('x')) + Number(small.getAttribute('textLength') ?? Infinity)).toBeLessThanOrEqual(296);
+  });
 });
 
 describe('事件线 drawn alone', () => {
@@ -145,6 +160,28 @@ describe('事件线 drawn alone', () => {
     expect(screen.getByText(errText(busy))).toBeTruthy();
     r.rerender(lanes(new AgentdCallError(0, 'offline', undefined, null, 'offline')));
     expect(screen.getByText(/请在「诊断 › 总览」重启/)).toBeTruthy();
+  });
+
+  const pointer = (id: string, msBack: number) => ({ event_id: id, trace_id: 't', causation_id: null, kind: 'signal.changed', status: 'ok', producer: 'agentd',
+    t_wall: new Date(AT - msBack).toISOString(), attrs: { source: 'pointer' } });
+  const tops = () => [...document.querySelectorAll<HTMLElement>('[data-id]')].map((x) => x.style.top);
+
+  it('stacks marks less than 12 px apart on the drawn track, whatever its width', () => {
+    // 6 s of the 5-minute range on a 500 px track: 10 px.
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(500);
+    try {
+      render(<LaneView events={[pointer('a', 100_000), pointer('b', 94_000)]} st="ok" now={AT} onRetry={() => {}} />);
+      const [a, b] = tops();
+      expect(a).not.toBe(b);
+    } finally {
+      width.mockRestore();
+    }
+  });
+
+  it('puts stacked sub-rows 24 px apart, the height of a mark\'s hit area', () => {
+    render(<LaneView events={[pointer('a', 100_000), pointer('b', 100_000)]} st="ok" now={AT} onRetry={() => {}} />);
+    const [a, b] = tops().map(parseFloat);
+    expect(b! - a!).toBe(24);
   });
 });
 

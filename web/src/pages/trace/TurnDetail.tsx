@@ -32,7 +32,8 @@ function Band({ no, trace }: { no: number | null; trace: string | null }) {
       <text x="126" y="20" fill="var(--ef-on-accent)" fontSize="9" fontWeight="600" letterSpacing="1.4" fontFamily="'HarmonyOS Sans SC', sans-serif">
         TRACE // {trace ? `${trace.slice(0, 4).toUpperCase()}-${no != null ? String(no).padStart(4, '0') : '----'}` : '----'}
       </text>
-      <text x="126" y="33" fill="var(--ef-on-accent)" opacity=".6" fontSize="9" letterSpacing="1.2" fontFamily="'HarmonyOS Sans SC', sans-serif">AIC // RUN RECORD // LOCAL ONLY</text>
+      {/* Ends 6 short of the end block at x = 296. */}
+      <text x="126" y="33" textLength="164" fill="var(--ef-on-accent)" opacity=".6" fontSize="9" letterSpacing="1.2" fontFamily="'HarmonyOS Sans SC', sans-serif">AIC // RUN RECORD // LOCAL ONLY</text>
       <g fill="var(--ef-on-accent)">
         {Array.from({ length: 18 }, (_, i) => (
           <rect key={i} x={126 + i * 6 + (i % 3)} y="40" width={1 + ((i * 7) % 3)} height="11" />
@@ -165,7 +166,7 @@ export function TurnDetail({ row, no, turn, st, error, emptyText, convTitle, rel
   return (
     <GameFrame label={tr('detail.label')}>
       <div className={d.dt}>
-        <Head row={row} no={no} shape={shape} title={title} sub={`${convTitle ? `${tr('detail.conv', { title: convTitle })} │ ` : ''}trace ${row.trace_id.slice(0, 8)}…`} />
+        <Head row={row} no={no} shape={shape} title={title} sub={`${convTitle ? `${tr('detail.conv', { title: convTitle })} │ ` : ''}trace ${row.trace_id}`} />
         <div className={d.scroll} key={row.turn_id}>
           <div className={d.metar}>
             <span className={d.ctag}>{srcLabel(row.source)}</span>

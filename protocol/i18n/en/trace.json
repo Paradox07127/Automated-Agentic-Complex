@@ -142,7 +142,6 @@
       "reply": "Generated a reply",
       "asks_one": "{{count}} confirmation request",
       "asks_other": "{{count}} confirmation requests",
-      "noTools": "No tools called",
       "stopLead": "Stop reason: ",
       "tokens": "In {{in}} │ Out {{out}}",
       "cache": "Cache {{n}}"
