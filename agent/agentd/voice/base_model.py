@@ -13,7 +13,6 @@ import shutil
 import stat
 import tarfile
 import threading
-import urllib.request
 
 from fsutil import atomic_write_json
 from infra import paths
@@ -181,7 +180,7 @@ class BaseModel:
         self.root = Path(root)
         self.manifest = manifest
         self._hf_source = hf_source
-        self._opener = opener or urllib.request.build_opener()
+        self._opener = opener
         self._space = {} if free_space is None else {"free_space": free_space}
         self._total = sum(f.bytes for f in manifest.files)
         self._lock = threading.Lock()

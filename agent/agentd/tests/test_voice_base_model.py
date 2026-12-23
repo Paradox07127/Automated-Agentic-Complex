@@ -2,6 +2,7 @@ import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -11,6 +12,7 @@ import unittest
 from unittest import mock
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 import urllib.response
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -51,7 +53,7 @@ class FileServer:
                 pass
 
             def do_GET(self):
-                name = self.path.lstrip("/")
+                name = urlsplit(self.path).path.lstrip("/")  # a proxy is asked for a whole URL
                 wanted = self.headers.get("Range")
                 outer.requests.append((name, wanted))
                 data = (outer.directory / name).read_bytes()
@@ -185,6 +187,16 @@ class BaseModelTest(unittest.TestCase):
         self.assert_files(model)
         self.assertIn(("model.bin", f"bytes={kept}-"), self.server.requests)
 
+    def test_a_proxy_set_while_agentd_runs_serves_the_next_download(self):
+        manifest = load_manifest({"version": "v1", "files": [
+            {"name": name, "url": f"http://files.test/{name}", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+            for name, data in self.blobs.items()]})
+        model = BaseModel(base_model.root_for(self.support, manifest), manifest)
+        with mock.patch.dict(os.environ, {"http_proxy": self.server.url(""), "no_proxy": ""}):
+            model.start()
+            self.assertEqual(self.finish(model).name, "ready")
+        self.assert_files(model)
+
     def test_the_recognizers_download_goes_on_where_it_broke_off_from_the_mirror_when_hugging_face_does_not_answer(self):
         self.blobs = {"model.int8.onnx": bytes(range(256)) * 400, "tokens.txt": b"a 0"}
         doc = {"version": "sensevoice-1", "files": [
@@ -197,10 +209,9 @@ class BaseModelTest(unittest.TestCase):
         with mock.patch.object(base_model, "RECOGNIZER_MANIFEST", manifest), \
                 mock.patch.object(urllib.request, "build_opener", return_value=OnlyTheMirror(self.server)):
             model = base_model.recognizer_model(lambda: "auto", self.support)
+            model.start()
+            self.assertEqual(self.finish(model).name, "ready")
 
-        model.start()
-
-        self.assertEqual(self.finish(model).name, "ready")
         self.assertEqual(model.root, self.support / "sensevoice-1")
         self.assert_files(model)
         kept = len(self.blobs["model.int8.onnx"]) * 9 // 10
