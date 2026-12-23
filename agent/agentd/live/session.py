@@ -21,15 +21,14 @@ from live.journal import Journal
 from brain.request_bounds import forbids_live, outside
 from live.metrics import Timings
 from live.record import REFUSED, UNKNOWN
-from live.turn import HERS, Turn, message
+from live.turn import HERS, VIEW_WAIT, Turn, message
 from live.provider import CLOUD, Config, Ended, FATAL, Interrupted, ProviderError, Say, open_session
 from live.reactor import Reactor
 from live.router import BUDGET
 
 LOG = logging.getLogger(__name__)
 IDLE_SECONDS = 60
-DESKTOP_SIDE = 2560
-FRAME_SIDE = 1280  # long side, in pixels, of the frames the shell sends at most
+FRAME_SIDE = 2560  # long side, in pixels, of the frames the shell sends at most
 FRAMES_KEPT = 64
 OPENING = 5  # seconds after a step of hers in which a window that comes to the front counts as opened by it
 PROMPT = ("The user started an explicit session to work together on {scope}. Only respond to their requests. "
@@ -70,7 +69,7 @@ def _decision(answer, ms):
         return Decision("ask", True, "fallback", ms)
     route = answer["route"]
     if route not in ("act", "handoff"):
-        return Decision(route, True, "model", ms)
+        return Decision(route, route != "ask" or answer["view"], "model", ms)
     target = answer.get("target") if route == "act" else None
     return Decision("act", route == "act" and not target, "model", ms, handoff=route == "handoff",
                     many=answer.get("steps") == "many", target=target, asks=tuple(answer.get("asks", ())),
@@ -88,7 +87,7 @@ def _routed(router, text, state):
 
 
 class _Live:
-    def __init__(self, session, reactor, now, scope, fps, video, config, model, router):
+    def __init__(self, session, reactor, now, scope, config, model, router):
         self.config, self.timings, self.model = config, config.timings, model
         self.receipts = []
         self.takeover = []
@@ -97,11 +96,14 @@ class _Live:
         self.notice = None
         self.view_epoch = 0
         self.capture_id = self.capture_source = None
+        self.source = None  # the one app or site a lookup reads; None: the whole of scope
+        self.display = None  # the bounds of the display the model chose as the large view; None: the pointer's
         self.waiting = None
+        self.consulting = None  # the waiting journal while the router decides
         self.quiet_until = 0
         self.panel_reply = self.request_id = None
         self.requests = set()  # IDs only. A late delivery must not become a fresh turn during this session.
-        self.scope, self.fps, self.video = scope, fps, video
+        self.scope = scope
         self.drafting = False  # the user is speaking a draft
         self.voice_anchor = None
         self.draft_id = self.draft_target = None
@@ -113,9 +115,9 @@ class _Live:
         self.capture_error = None
         self.started = self.active = now
         self.dormant = self.offline = False
-        self.backlog = None  # inputs held, in order, while a new provider connection opens
-        # While a connection lost during her work reopens: (the turn it cut, capture_id, character) at the loss.
-        self.lost = None
+        self.reopening = False
+        self.held = None  # the user's last (words, egress) while a new provider connection opens
+        self.lost = None  # while a connection lost during the session reopens: [the turn it cut, character] at the loss
         self.retried = None
         self.queued = deque()
         self.routing = []
@@ -293,7 +295,7 @@ class LiveSessions:
 
     def _dequeue(self, live):
         while live.queued and not (live.turn or live.waiting or live.drafting or live.draft_id or live.notice or
-                                   live.dormant or live.backlog is not None or live.done.is_set() or self._paused()):
+                                   live.dormant or live.reopening or live.done.is_set() or self._paused()):
             goal, request, answer, route_ms, spoken, anchor = live.queued.popleft()
             self._renew(live)
             live.request_id, live.voice_anchor = request, anchor
@@ -312,7 +314,6 @@ class LiveSessions:
 
     def _abandon(self, live, journal, outcome, reason, notice):
         """Under _lock."""
-        self._release_view(live)
         live.voice_anchor = None
         live.session.finish(live.revision)
         live.reactor.end()
@@ -411,10 +412,10 @@ class LiveSessions:
                 if self._opening is ticket:
                     self._opening = None
 
-    def start(self, scope="window", fps=30, video=False):
+    def start(self, scope="display"):
         with self._lock:
             if self._live is not None:
-                if self._live.scope != scope or self._live.fps != fps or self._live.video != video:
+                if self._live.scope != scope:
                     return 409, {"error": "already_sharing"}
                 return 200, self._state()
             if self._opening is not None:
@@ -428,7 +429,7 @@ class LiveSessions:
             name = self._provider()
             key = self._api_key() if name in CLOUD else ""
             prompt = PROMPT.format(language=language, scope="the large display under the cursor and smaller read-only previews"
-                                   if scope == "desktop" else "the display under the cursor" if scope == "display" else "the front window")
+                                   if scope == "display" else "the front window; the rest of its display is black")
             prompt += f" Use {SHORTCUT_MODIFIER} for primary keyboard shortcuts on this computer."
             character = self._character()
             if character:
@@ -450,7 +451,7 @@ class LiveSessions:
             live = _Live(session, Reactor(self._voice, self._guide, self._publish, language,
                                           lambda revision: self._dismissed(live, revision), lambda: live.revision,
                                           config.page_text, measure, lambda: live.drafting, self._speech_cancelled),
-                         self._clock(), scope, fps, video, config, name, self._router(key))
+                         self._clock(), scope, config, name, self._router(key))
             with self._lock:
                 if self._opening is not ticket or self._paused():
                     failure = "paused"
@@ -461,6 +462,7 @@ class LiveSessions:
                 self._live, self._ended = live, None
                 self._opening = None
                 self._starting_scope = None
+                self._acquire_view(live)
                 state = self._announce()
             threading.Thread(target=self._read, args=(live,), name="live-events", daemon=True).start()
             threading.Thread(target=self._watch, args=(live,), name="live-watch", daemon=True).start()
@@ -487,23 +489,38 @@ class LiveSessions:
             live = self._live
         return live is not None and self._end(live, "stopped", cause=cause)
 
-    def _acquire_view(self, live, *, source=None):
-        if not live.capture_id:
-            live.capture_error = None
-            live.capture_id = secrets.token_hex(12)
-            # The shared feed must not contain an installed app name, domain or query.
-            live.capture_source = hashlib.sha256((live.capture_id + source).encode()).hexdigest() if source else None
+    def _acquire_view(self, live, source=None):
+        """Under _lock: the capture of the whole scope, or of source alone. It stays on until the session goes idle or ends."""
+        if live.dormant:
+            return
+        if live.display:
+            self._show_display(live, None)
+        if live.capture_id and live.source == source:
+            return
+        self._release_view(live)
+        live.capture_error = None
+        live.capture_id, live.source = secrets.token_hex(12), source
+        # The shared feed must not contain an installed app name, domain or query.
+        live.capture_source = hashlib.sha256((live.capture_id + source).encode()).hexdigest() if source else None
 
-    def _release_view(self, live, reason="revoked"):
-        live.active = self._clock()
-        if live.waiting:
-            live.waiting.step("end", "cancelled", reason=reason)
-            live.waiting = None
+    def _show_display(self, live, bounds):
+        """Under _lock: the next picture has the display at bounds (None: the pointer's) as its large view."""
+        live.display = bounds
+        live.drop_view()
+        live.session.invalidate()
+        self._announce()
+
+    def _release_view(self, live):
         if live.capture_id:
-            live.capture_id = live.capture_source = None
+            live.capture_id = live.capture_source = live.source = live.display = None
             live.drop_view()
             live.session.invalidate()
             self._frames.notify_all()
+
+    def _end_waiting(self, live, reason):
+        if live.waiting:
+            live.waiting.step("end", "cancelled", reason=reason)
+            live.waiting = None
 
     def invalidate(self, session_id=None, seq=None, error=None, capture_id=None):
         with self._lock:
@@ -516,58 +533,54 @@ class LiveSessions:
                 if seq <= live.high_water:
                     return False
                 live.high_water = seq
-            if error == "permission_denied" or error == "capture_failed" and live.scope != "window" and not live.capture_source:
+            turn = live.turn
+            landing = turn and (turn.landing or turn.issued or turn.reading_launch) and not error and not turn.review_id
+            # Never let the new window silently fulfil a request meant for the old one.
+            interrupted = turn is not None and (turn.frame is not None or live.source is not None) and not landing or \
+                live.waiting is not None and live.waiting is not live.consulting
+            if error == "permission_denied" or \
+                    error == "capture_failed" and interrupted and not live.source:
                 return self._end(live, error)
             if error and error != "blocked":
                 live.capture_error = error
             live.drop_view()
             live.browser = None
-            live.takeover = []
-            landing = live.turn and (live.turn.landing or live.turn.issued or live.turn.reading_launch) and not error and not live.turn.review_id
-            # Never let the new window silently fulfil a request meant for the old one.
-            interrupted = (live.turn is not None and not landing) or live.waiting
-            recording = not error and live.draft_id is not None
-            if recording:
-                turn = live.turn
+            recording = live.draft_id is not None and (turn is not None or live.opening())
+            if recording and error:
+                interrupted, recording = True, False
+                live.drafting = False
+                live.drop_draft()
+            elif recording:
                 hers = turn.aside is None and (turn.sent or bool(landing) or live.opening()) if turn else live.opening()
                 live.voice_anchor = HERS if hers else None
                 if hers:
                     live.draft_target = None
-            else:
-                interrupted = interrupted or live.drafting or live.draft_id is not None
-                live.drafting = False
-                live.drop_draft()
             if interrupted:
                 self._interrupt(live, keep_notes=False, reason=error or "view_changed")
-                if live.voice_anchor == HERS:
-                    self._acquire_view(live)
+                live.takeover = []
                 self._notice(live, "ready" if recording else error or "interrupted")
-            elif not landing:
-                live.reactor.close()
-                if live.notice:
-                    self._notice(live, "ready")
+            elif live.notice and "transfer" in live.notice:
+                self._notice(live, "ready")
             live.session.invalidate()
             self._announce()
             self._frames.notify_all()
             return True
 
-    def frame(self, seq, jpeg, width, height, window_id, bounds, captured_at, pid=None, session_id=None,
-              screens=None, focus=None, views=None, regions=None, gap=False, capture_id=None):
+    def frame(self, seq, jpeg, width, height, window_id, captured_at, screens, views, focus=None, pid=None, session_id=None,
+              regions=None, gap=False, capture_id=None, chosen=False):
         with self._lock:
             live = self._live
             if live is None or session_id is not None and live.session_id != session_id:
                 return 409, {"error": "no_session"}
-            if (live.scope != "window" and not live.capture_source) != bool(screens):
-                return 409, {"error": "scope_changed"}
-            if live.dormant or live.backlog is not None or \
-                    (capture_id is not None and capture_id != live.capture_id):
+            if live.dormant or capture_id is not None and capture_id != live.capture_id or \
+                    (screens[0] if chosen else None) != live.display:
                 return 200, {"taken": False, "reason": "stale_capture"}
             reason = self._refused(live, seq, window_id)
             if reason is not None:
                 return 200, {"taken": False, "reason": reason}
             live.high_water = seq
             live.capture_error = None
-            geometry = (pid, window_id, width, height, bounds, screens, focus, views)
+            geometry = (pid, window_id, width, height, screens, focus, views)
             if live.last and live.frames[live.last[0]]["geometry"] != geometry:
                 self.invalidate(session_id)
                 if capture_id is not None and capture_id != live.capture_id:
@@ -578,14 +591,14 @@ class LiveSessions:
             live.pixels = jpeg
             live.frames[seq] = {"seq": seq, "changes": changes(previous, regions, seq, same),
                                 "picture": picture, "pid": pid, "window_id": window_id, "width": width, "height": height,
-                                "bounds": dict(bounds), "screens": screens, "focus": focus, "views": views,
+                                "screens": screens, "focus": focus, "views": views,
                                 "captured_at": captured_at, "geometry": geometry}
             while len(live.frames) > FRAMES_KEPT:
                 live.frames.popitem(last=False)
             live.last = (seq, (pid, window_id))
             live.timings.count(turn=live.revision, frames_received=1)
             self._frames.notify_all()
-            live.session.frame(seq, jpeg, width, height, 0 if screens else window_id, captured_at, views)
+            live.session.frame(seq, jpeg, width, height, captured_at, views)
             if not previous:
                 if live.drafting and pid:
                     self._follow_opened(live, seq)
@@ -716,9 +729,19 @@ class LiveSessions:
                 self._wake(live)
             if phase == "presence":
                 return 200, {"ok": True}
-            if live.backlog is not None and phase != "end":
-                live.backlog.append((data, egress))
-                return 200, {"ok": True}
+            if live.reopening and (phase == "text" or phase == "interrupt" and "input" not in data):
+                if phase == "text" and not stops(data["text"].strip()):
+                    live.held = data, egress
+                    return 200, {"ok": True}
+                if live.held or live.queued or live.routing or live.lost and live.lost[0]:
+                    if live.lost:
+                        live.lost[0] = None
+                    live.held = None
+                    live.drop_queue()
+                    self._notice(live, "interrupted")
+                    return 200, {"ok": True}
+                if phase == "interrupt":
+                    return 200, {"ok": True}
             if phase in ("nudge", "interrupt") and live.waiting:
                 if not live.notice or live.notice.get("token") != data["token"]:
                     return 409, {"error": "stale_turn"}
@@ -815,8 +838,6 @@ class LiveSessions:
                 if phase == "draft_discard":
                     live.reactor.rest()
                     live.drop_draft()
-                    if not live.turn and not live.waiting:
-                        self._release_view(live)
                 self._report_jobs(live)
                 return accepted()
             if phase == "text":
@@ -865,7 +886,8 @@ class LiveSessions:
             elif phase != "end":
                 if live.drafting:
                     return 409, {"error": "recording"}
-                was_acting = live.turn and live.turn.mode == "act"
+                turn = live.turn or live.lost and live.lost[0]
+                was_acting = turn and turn.mode == "act"
                 live.voice_cut = bool(live.turn or live.waiting) or self._speaking()
                 if was_acting:
                     live.reactor.interrupt()
@@ -875,9 +897,9 @@ class LiveSessions:
                 live.voice_anchor, live.draft_id, live.draft_target = None, draft, data.get("target")
                 live.moves = []
                 live.drafting = True
-                if live.opening():
-                    self._acquire_view(live)
-                frame = live.frames.get(live.last[0]) if live.last else data.get("target")
+                target = data.get("target")
+                frame = live.frames[live.last[0]] if was_acting and live.last else \
+                    target and {**target, "focus": target["bounds"]}
                 if data.get("unbound"):
                     frame = None
                 live.reactor.listen(frame, lambda: not was_acting and not live.done.is_set() and not self._paused())
@@ -929,7 +951,10 @@ class LiveSessions:
         live.notice = None
         live.panel_reply = live.request_id = None
         live.cancel_turn(reason)
-        self._release_view(live, reason)
+        if live.lost:
+            live.lost[0] = None
+        self._end_waiting(live, reason)
+        self._acquire_view(live)
         live.quiet_until = 0
         heard = live.reactor.close(keep_notes=keep_notes)
         live.revision += 1
@@ -950,7 +975,6 @@ class LiveSessions:
         try:
             self._route(live, text, mode, spoken, journal, decided, moved, carry)
         except ProviderError as exc:
-            self._release_view(live)
             self._announce()
             journal.step("end", "blocked", reason=exc.code)
             raise
@@ -964,7 +988,7 @@ class LiveSessions:
             if decided is None:
                 self._consult(live, text, spoken, journal, moved)
                 return
-            research = (decided.mode != "act" or bool(decided.target) and decided.target.kind == "search") and lookup.requested(text)
+            research = (decided.mode != "act" or bool(decided.target) and decided.target.kind == "search") and lookup.requested(text, self.egress())
         mode, target = ("ask", None) if research else (decided.mode, decided.target)
         if mode == "act" and not target and not automatic and not live.last:
             raise ProviderError("no_live_window")
@@ -973,22 +997,23 @@ class LiveSessions:
         visual = decided.view and not research
         if visual and not live.last:
             live.waiting = journal
-            token = live.notice["token"] if live.notice and live.notice["code"] == "readingView" else secrets.token_hex(12)
+            token = live.notice["token"] if live.notice else secrets.token_hex(12)
+            if live.capture_error:
+                self._release_view(live)
             self._acquire_view(live)
             self._notice(live, "readingView", token=token, monitor=mode == "act")
             threading.Thread(target=self._await_view, args=(live, text, spoken, journal, decided), name="live-view",
                              daemon=True).start()
             return
-        if decided.by != "local" and not visual:
-            self._release_view(live)
-        frame = live.frames.get(live.last[0]) if live.last else None
+        frame = live.frames[live.last[0]] if live.last and (visual or not automatic) else None
         journal.step("route", mode=mode, destination="lookup" if research else target.kind if target else None,
                      has_view=bool(frame), has_target=bool(frame and frame["pid"]), by=decided.by,
                      **({"route_ms": decided.ms} if decided.ms is not None else {}))
         if mode == "act" and not target:
             if not decided.handoff and (
-                    not frame or not frame["pid"] or frame.get("screens") and
-                    not (frame.get("focus") and overlaps(frame["screens"][0], frame["focus"]))):
+                    not frame or not frame["pid"] or
+                    # The model can turn to another display it was shown.
+                    len(frame["screens"]) == 1 and not overlaps(frame["screens"][0], frame["focus"])):
                 raise ProviderError("no_live_window")
         live.turn = Turn(self, live, mode, frame, text, destination=target, spoken=spoken, journal=journal,
                          handoff=decided.handoff, many=decided.many, asks=decided.asks, bans=decided.bans, form=decided.form)
@@ -996,10 +1021,11 @@ class LiveSessions:
             live.turn.carry(carry)
         live.turns += 1
         live.turn.may_lookup = automatic and mode == "ask"
+        live.turn.may_look = live.turn.may_lookup and decided.by == "model" and not visual
         if research:
             live.turn.context = "lookup"
         live.voice_anchor = None
-        if live.notice and live.notice["code"] == "readingView":
+        if live.notice:
             # A stop in flight must still apply after the first image.
             live.turn.input_id = live.notice["token"]
             live.turn.quiet_until = live.quiet_until
@@ -1008,7 +1034,7 @@ class LiveSessions:
         if mode == "act":
             self._notice(live, "acting", token=live.turn.input_id)
         if not target and not live.turn.context and mode != "act":
-            live.session.text(text, "plain" if automatic and not visual else mode)
+            live.session.text(text, mode if visual or not automatic else "plain" if live.turn.may_look else "blind")
         if mode != "act" and not live.turn.context:
             self._notice(live, "responding")
         self._announce()
@@ -1016,19 +1042,17 @@ class LiveSessions:
 
     def _consult(self, live, text, spoken, journal, moved):
         """Under _lock: the router decides off the lock, and a stop or newer request wins."""
-        live.waiting = journal
-        if not live.last:
-            self._acquire_view(live)
-        self._notice(live, "readingView", token=secrets.token_hex(12), monitor=False)
-        threading.Thread(target=self._decide, args=(live, text, spoken, journal, moved),
+        live.waiting = live.consulting = journal
+        self._notice(live, "responding", token=secrets.token_hex(12), monitor=False)
+        threading.Thread(target=self._decide, args=(live, text, spoken, journal, moved, live.view_epoch),
                          name="live-route", daemon=True).start()
 
-    def _decide(self, live, text, spoken, journal, moved):
+    def _decide(self, live, text, spoken, journal, moved, epoch):
         answer, route_ms = _routed(live.router, text, "idle")
         with self._lock:
             if self._live is not live or live.waiting is not journal or live.done.is_set():
                 return
-            live.waiting = None
+            live.waiting = live.consulting = None
             if answer and answer["route"] == "stop":
                 journal.step("route", mode="stop", by="model", route_ms=route_ms)
                 live.drop_queue()
@@ -1040,6 +1064,9 @@ class LiveSessions:
                 # The draft was spoken over another focused control: no write or answer may take this one for it.
                 self._abandon(live, journal, "blocked", "stale_draft", "stale_draft")
                 return
+            if decided.view and live.view_epoch != epoch:
+                self._abandon(live, journal, "cancelled", "view_changed", "interrupted")
+                return
             try:
                 self._request(live, text, "auto", spoken=spoken, journal=journal, decided=decided)
             except ProviderError as error:
@@ -1050,7 +1077,7 @@ class LiveSessions:
             def current():
                 return self._live is live and live.waiting is journal and not live.done.is_set()
 
-            self._frames.wait_for(lambda: not current() or live.last or live.capture_error, 2.5)
+            self._frames.wait_for(lambda: not current() or live.last or live.capture_error, VIEW_WAIT)
             if not current():
                 return
             live.waiting = None
@@ -1086,9 +1113,9 @@ class LiveSessions:
             if live is None:
                 return None
             now = self._clock()
-            if live.dormant or live.backlog is not None:
+            if live.dormant or live.reopening:
                 return IDLE_SECONDS
-            if live.turn or live.waiting or live.drafting or None in live.jobs.values():
+            if live.turn or live.waiting or live.drafting:
                 live.active = now
                 return 1
             left = live.active + IDLE_SECONDS - now
@@ -1098,10 +1125,7 @@ class LiveSessions:
             live.dormant = True
             live.dormancies += 1
             live.drop_queue()
-            self._release_view(live, "idle")
-            live.drop_view()
-            live.session.invalidate()
-            self._frames.notify_all()
+            self._release_view(live)
             self._announce()
         LOG.info("live session dormant")
         return IDLE_SECONDS
@@ -1109,9 +1133,9 @@ class LiveSessions:
     def _wake(self, live):
         """Under _lock."""
         live.dormant = False
+        self._acquire_view(live)
         if live.offline:
-            live.offline = False
-            live.backlog = []
+            live.offline, live.reopening = False, True
             threading.Thread(target=self._reconnect, args=(live,), name="live-wake", daemon=True).start()
         self._announce()
 
@@ -1128,33 +1152,25 @@ class LiveSessions:
                 session.close()
                 return
             lost, live.lost = live.lost, None
-            changed = lost is not None and (self._paused() or live.capture_id != lost[1] or self._character() != lost[2])
+            changed = lost is not None and (self._paused() or self._character() != lost[1])
             if not changed:
                 session.align(live.revision, () if lost is None else live.session.history())
                 live.session = session
                 if lost is not None:
                     live.retried = session
-                    if live.last and live.pixels:
-                        view = live.frames[live.last[0]]
-                        session.frame(view["seq"], live.pixels, view["width"], view["height"],
-                                      0 if view["screens"] else view["window_id"], view["captured_at"], view["views"])
+                if live.last and live.pixels:
+                    view = live.frames[live.last[0]]
+                    session.frame(view["seq"], live.pixels, view["width"], view["height"],
+                                  view["captured_at"], view["views"])
                 threading.Thread(target=self._read, args=(live,), name="live-events", daemon=True).start()
-                backlog = live.backlog
-                stop = next((i for i in reversed(range(len(backlog))) if backlog[i][0]["phase"] == "text" and
-                             stops(backlog[i][0]["text"].strip()) or
-                             backlog[i][0]["phase"] == "interrupt" and "input" not in backlog[i][0]), None)
-                if lost is not None and lost[0] is not None:
-                    if stop is None:
-                        self._take_up(live, lost[0])
-                    else:
-                        backlog = backlog[stop + 1:]
-                        live.drop_queue()
-                        self._notice(live, "interrupted")
-                live.backlog = None
-                for data, egress in backlog:
+                live.reopening = False
+                if lost and lost[0]:
+                    self._take_up(live, lost[0])
+                held, live.held = live.held, None
+                if held:
                     try:
-                        status, body = self._input(data, egress)
-                        refused = body["error"] if status != 200 and data["phase"] == "text" else None
+                        status, body = self._input(*held)
+                        refused = body["error"] if status != 200 else None
                     except ProviderError as error:
                         refused = error.code
                     if refused:
@@ -1163,10 +1179,7 @@ class LiveSessions:
                         if live.turn and shown and shown["code"] == "acting":
                             # The shell watches for the user's own input only through an acting notice with its token.
                             self._notice(live, **shown)
-                if lost is not None:
-                    self._dequeue(live)
-                    if not live.turn and not live.waiting:
-                        self._release_view(live, "connection_lost")
+                self._dequeue(live)
                 self._announce()
                 if live.waiting or live.turn:
                     journal = live.waiting or live.turn.journal
@@ -1213,7 +1226,7 @@ class LiveSessions:
         reason = "paused" if self._paused() else None
         receiving = not reason and bool(live.frames)
         notice = live.notice and live.notice["code"]
-        phase = reason or notice or ("reconnecting" if live.lost is not None else "waking" if live.backlog is not None
+        phase = reason or notice or ("reconnecting" if live.lost is not None else "waking" if live.reopening
                                      else "dormant" if live.dormant
                                      else "listening" if live.drafting else "responding" if live.turn or live.waiting else "sharing" if receiving else "waiting")
         return {"on": True, "wanted": reason is None, "reason": reason, "ended": None,
@@ -1221,9 +1234,10 @@ class LiveSessions:
                 **({"dormant": True} if live.dormant else {}),
                 **({"capture_id": live.capture_id} if live.capture_id and not reason else {}),
                 **({"capture_source": live.capture_source} if live.capture_source and not reason else {}),
+                **({"display": live.display} if live.display and not reason else {}),
                 **({"capture_error": live.capture_error} if live.capture_error else {}),
-                "frame_side": DESKTOP_SIDE if live.scope != "window" and not live.capture_source else FRAME_SIDE, "scope": live.scope,
-                "fps": live.fps, "video": live.video, "session_id": live.session_id,
+                "frame_side": FRAME_SIDE, "scope": live.scope,
+                "session_id": live.session_id,
                 **({"watch_input": True} if plugins.on("computer_use") else {}),
                 **({"page_text": True} if live.reactor.page_text else {})}
 
@@ -1268,12 +1282,10 @@ class LiveSessions:
 
     def _hold(self, live):
         """Under _lock: nothing more is dispatched; the turn the loss cut is kept to take up on the next connection."""
-        live.lost = (live.turn, live.capture_id, self._character())
-        live.backlog = []
+        live.lost = [live.turn, self._character()]
+        live.reopening = True
         live.notice = None
-        if live.waiting:
-            live.waiting.step("end", "cancelled", reason="connection_lost")
-            live.waiting = None
+        self._end_waiting(live, "connection_lost")
         live.cancel_turn("connection_lost")
         live.reactor.rest()
         live.reactor.end()
@@ -1336,7 +1348,8 @@ class LiveSessions:
             live.drop_view()
             live.done.set()
             live.cancel_turn(reason)
-            self._release_view(live, reason)
+            self._end_waiting(live, reason)
+            self._release_view(live)
             self._frames.notify_all()
             live.reactor.close()
             self._announce()

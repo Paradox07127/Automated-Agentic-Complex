@@ -38,7 +38,7 @@ const TARGET = { pid: 702, window_id: 640 };
 const PRESS = { action: 'press', element_id: 'e1' };
 
 async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boolean; act: boolean; images: boolean }; blacklist?: BlacklistRules;
-  sharedCrop?: (target: ControlTarget) => Promise<string | null> } = {}) {
+  sharedCrop?: (target: ControlTarget) => Promise<string | null>; behind?: () => boolean } = {}) {
   const support = mkdtempSync(join(tmpdir(), 'cc-'));
   const endpoint = controlEndpoint(support, 'mac', process.getuid?.() ?? 0);
   let clock = 1_763_539_200_000;
@@ -110,7 +110,7 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
       hooks.onSleep(ms);
     },
     newId: () => `id-${++ids}`,
-    log: () => {}, onState: () => {}, sharedCrop: o.sharedCrop,
+    log: () => {}, onState: () => {}, sharedCrop: o.sharedCrop, behind: o.behind,
   });
   host.helper(true);
   await settle(40);
@@ -331,6 +331,16 @@ test('a held Shift cannot change live Save into Save As, and no key state crosse
     assert.equal(JSON.stringify(r).includes('shift'), false);
     assert.deepEqual(h.sent('control.act'), []);
   } finally { await h.host.stop(); }
+});
+
+test('a live act goes only to the window in front, but may bring forward the one she works on at another display', async () => {
+  for (const behind of [false, true]) {
+    const h = await setup({ behind: () => behind });
+    try {
+      await h.ask('desktop_act', { snapshot_id: await h.observe({ ...TARGET, streaming: true }), ...PRESS });
+      assert.deepEqual(h.sent('control.act').map(([, params]) => params.streaming), [behind ? undefined : true]);
+    } finally { await h.host.stop(); }
+  }
 });
 
 test('a live writer excludes another session until release, without blocking its new reads', async () => {

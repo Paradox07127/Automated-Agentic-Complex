@@ -178,9 +178,7 @@ final class SessionTests: XCTestCase {
                 return .success(["stopped": true])
             }, queue: stop.queue),
         ])
-        for (a, b) in [("stream.start", "stream.stop"), ("ax.watch", "ax.watch")] {
-            XCTAssertTrue(Ops.handler(a)?.queue != nil && Ops.handler(a)?.queue === Ops.handler(b)?.queue, a)
-        }
+        XCTAssertNotNil(Ops.handler("ax.watch")?.queue)
         send(session, ["v": 1, "id": 2, "op": "desktop.start", "params": ["displays": [1]]])
         send(session, ["v": 1, "id": 3, "op": "desktop.stop", "params": [:]])
         XCTAssertEqual([lines.next(), lines.next()].map { object($0)["id"] as? Int }, [2, 3])

@@ -4,31 +4,17 @@
     "scope": {
       "enum": [
         "display",
-        "desktop",
         "window"
       ]
-    },
-    "fps": {
-      "enum": [
-        30,
-        60
-      ]
-    },
-    "video": {
-      "type": "boolean"
     }
   },
   "required": [
-    "scope",
-    "fps",
-    "video"
+    "scope"
   ],
   "additionalProperties": false,
   "examples": [
     {
-      "scope": "window",
-      "fps": 30,
-      "video": false
+      "scope": "display"
     }
   ]
 }

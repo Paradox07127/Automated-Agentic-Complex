@@ -189,6 +189,9 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         server.context(text, wait, refused, used, now=turn_started, directives=directives, quoted=quoted))
     if trace.get('controls'):
         context += controls_material(card, trace['controls'])
+    if trace.get('window_in_front'):
+        context += ('\nThe window in front when the user spoke, not read: pid {pid}, window_id {window_id}. If the message is '
+                    'about what is on the screen after all, call desktop_observe on it first.').format(**trace['window_in_front'])
     if not side and not resume_run_id and server.history and plugins.on('personal_agent'):
         asked = controller.interactions.pending_questions(server.history.conversations.active)
         if asked:

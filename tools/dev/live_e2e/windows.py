@@ -8,7 +8,7 @@ PRIVACY = {'sense_input_counts': False, 'share_page_text': False, 'share_window_
            'share_screenshots': False, 'proactive_speech': False, 'system_notifications': False}
 PLUGINS = {'screen_live': True, 'screen_reading': True, 'computer_use': True, 'screen_awareness': True}
 # The shell's own record that the user accepted 协作's first-start notice (app/electron/src/main/ops/guide.ts).
-CONSENT = 'live_consent'
+CONSENT = 'live_consent_displays'
 # The settings section that saves collaboration's own model key (settingsGroups.json's screen_live keyName).
 KEY_SETTING = '实时桌面协作'
 

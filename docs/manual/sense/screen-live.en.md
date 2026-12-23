@@ -22,7 +22,7 @@ When you start a collaboration, the Operator can watch your screen while she ans
 2. Enter your key in the “OpenAI API Key” row and click “Save”.
 3. Click “Test Connection”. When you see “Connected successfully. Collaboration not started.”, it is ready. The test sends no picture or sound.
 4. Put away anything on the screen you do not want her to see, and click “Start collaborating”.
-5. The first time, it explains which screen she sees and how you are charged. Click “Start collaborating” again.
+5. The first time, it explains what she sees and how you are charged. Click “Start collaborating” again.
 6. A collaboration bar appears at the bottom of the screen. Type “Sum up the current screen in one sentence” in it and press Return. When she answers, you are set.
 
 From then on, right-click her and choose “Play › Collaborate” to start; while it runs, the same slot is “Stop collaborating”.
@@ -74,11 +74,13 @@ You can drag the collaboration bar away. It never appears in the picture she see
 > [!NOTE]
 > While the cursor is in the collaboration bar, Esc first cancels the card or recording in front of you. With nothing to cancel, it takes two presses within 2 seconds. While she is acting, the first shows “Esc again to stop” and the second stops just this step. When she is not, the first shows “Esc again to end” and the second ends the collaboration.
 
-Hiding her, DND, switching characters, and connecting or unplugging a display also end the collaboration.
+Hiding her, switching characters, and connecting or unplugging a display also end the collaboration.
+
+In DND and in a meeting, the collaboration goes on: she does not come to you on her own, but she answers what you ask aloud. If others in the meeting should not hear her, turn off [Operator Voice Output](app:features/mute) first.
 
 ## Standby and reconnecting
 
-After a minute with nothing happening, she goes on standby and stops watching the screen. Text you half typed stays. Typing, clicking the collaboration bar or holding to talk wakes her.
+After a minute with nothing happening, she goes on standby: no more pictures are taken and the system’s screen recording mark goes off. Text you half typed stays. Typing, clicking the collaboration bar or holding to talk wakes her.
 
 If the network drops, she reconnects once by herself and goes on with unfinished work. What she has done is not done again. If she cannot reconnect, it shows “Ended automatically”. Click “Start again” or “Close”.
 
@@ -86,7 +88,7 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 
 | Setting | Options |
 | --- | --- |
-| [Collaboration Scope](app:features/liveScope) | “Pointer display” (default); “Current window” sees only the front window; “All displays”. Takes effect the next time you start |
+| [Collaboration Scope](app:features/liveScope) | “Whole screen” (default); “Current window” sees only the front window. Takes effect the next time you start |
 | [Collaboration Model](app:features/liveModel) | “Realtime 2.1” (default); “Realtime 2.1 Mini” costs less |
 | [Desktop Annotation Style](app:features/liveAppearance) | “Game” (default); “Match page” makes the font and colors close to the content around them. Choose before you start |
 
@@ -95,14 +97,14 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 > [!WARNING]
 > The text you send and the screen pictures needed are sent to OpenAI and charged by API usage. Text in the pictures is **not masked**. The [daily limit](../basics/usage-cap.md) cannot stop a collaboration, so end it when you are done.
 
-- She looks at the screen only when needed. If you ask nothing, no picture is uploaded.
+- While a collaboration runs, your computer keeps one picture ready and the system’s screen recording mark stays on until standby. If you ask nothing, or your question does not need the screen, no picture is uploaded.
 - What you say is turned into text on your computer. Sound is not uploaded.
 - Apps on the [Exclude List](../privacy/filters.md) and private windows are blacked out. Capture stops while you type a password.
 - Changing or removing the key ends a running collaboration.
 
 ## Common questions
 
-**I clicked start and nothing happened**: read the message. If a permission is missing, grant it in [System Permissions](app:settings/privacy/perms). If she is hidden, or in DND, bring her back first.
+**I clicked start and nothing happened**: read the message. If a permission is missing, grant it in [System Permissions](app:settings/privacy/perms). If she is hidden, show her first.
 
 **She will not click buttons on a web page**: in a browser window she can only point things out to you. She cannot click or fill in for you.
 
@@ -132,7 +134,7 @@ When she can recognize these fields and buttons, the quoted values stay on your 
 
 ### Fill in a field across windows
 
-1. Set “Collaboration Scope” to “All displays” or “Pointer display”, so that both windows are fully visible.
+1. Set “Collaboration Scope” to “Whole screen”, and keep both windows fully visible on the same display.
 2. Bring the window you want filled in to the front.
 3. Say “Copy the title from the left window into the right one”, or “Put the left window’s title into the right window’s draft. Don’t send it”.
 
@@ -151,12 +153,13 @@ In VS Code, VSCodium and Cursor, the editor easily changes text that has bracket
 
 ### Control a web page
 
-On a web page she can only go back, go forward, reload and scroll, and only when four conditions are met:
+On a web page she can only go back, go forward, reload and scroll, and only when five conditions are met:
 
 1. [Screen Awareness](app:features/plugins.screen_awareness) and [Computer Control](app:features/plugins.computer_use) are on.
 2. The [browser extension](../../guides/browser-extension.md) is installed in Chrome.
 3. The target page is in front and is not in a private window.
-4. You say “Go back a page”, “Reload the page” or “Scroll the page down”.
+4. DND is off.
+5. You say “Go back a page”, “Reload the page” or “Scroll the page down”.
 
 ### Hand work to the background
 
@@ -200,8 +203,9 @@ Only user settings can be changed, not workspace settings. She stops if the file
 
 | Scope | What she sees | Where she acts |
 | --- | --- | --- |
-| Pointer display | Whichever display the pointer is on | The front window on that display |
-| Current window | Only the front window | That same window |
-| All displays | The display with the pointer as a large picture, the others as thumbnails | The front window on the display with the pointer |
+| Whole screen | The display with the pointer as a large picture, the others as small ones beside it. When your question is about another display, she turns that one into the large picture herself | The front window on the display shown large. After she turns to another display, she first brings the window there to the front |
+| Current window | Only the front window; the rest of the screen is black | That same window |
 
-When she sees a whole display, every browser window except the one in use is blacked out.
+If you move the pointer to another display while she answers or acts, she stays with the one she was looking at.
+
+When she sees the whole screen, every browser window except the one in use is blacked out.

@@ -59,7 +59,7 @@ def _local(frame, x, y):
         raise Refused("outside_target")
     ox, oy, sx, sy = transform
     x, y = ox + x * sx, oy + y * sy
-    focus = frame.get("focus") or frame["bounds"]
+    focus = frame["focus"]
     if not contains(focus, x, y):
         raise Refused("outside_target")
     return x - focus["x"], y - focus["y"]
@@ -587,7 +587,7 @@ class Desktop:
         self.controller, self.current = controller, current
         self.key = SessionKey("live-" + secrets.token_hex(10), None)
         self.target = {k: frame[k] for k in ("pid", "window_id")}
-        self.bounds = frame.get("focus") or frame["bounds"]
+        self.bounds = frame["focus"]
         self.view = None
         self._session = None
 

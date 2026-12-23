@@ -1,4 +1,4 @@
-"""The Director: what a guide act or an asked perform waits for while she is seated, and when she glances at computer use."""
+"""The Director: what an asked perform waits for while she is seated, how she gets to the place of an act, and when she glances at computer use."""
 import json
 from pathlib import Path
 import shutil
@@ -161,48 +161,52 @@ class GuideRiseTest(DirectedCase):
     def guided(self):
         return [m for m in self.sent if m["trigger"] == {"source": "user", "event": "guide"}]
 
-    def wait(self, event, seconds):
-        """Guide's wait on the test clock: the motion clock's wakes and a poll each second run meanwhile, and the renderer
-        ends her guide walk once it walked WALK_S."""
-        if event.is_set():
-            return True
-        self.now = round(self.now + seconds, 3)
-        self.spatial.motion_step()
-        self.flush()
-        if self.now - self.polled >= 1.0 - 1e-9:
-            self.polled = self.now
-            self.step(0)
-        walk = next((m for m in self.guided() if m["type"] == "short_walk"), None)
-        if walk is not None and walk["behavior_id"] in self.unity:
-            self.walked = self.walked if self.walked is not None else self.now
-            if self.now - self.walked >= WALK_S:
-                self.receipt(walk["behavior_id"], "completed")
-        return event.is_set()
+    def pass_time(self, seconds):
+        """The motion clock's wakes and a poll each second or wake run meanwhile, and the renderer ends her guide walk once it
+        walked WALK_S."""
+        end = self.now + seconds
+        while self.now < end - 1e-9:
+            self.now = round(min(self.now + 0.05, end), 3)
+            self.spatial.motion_step()
+            self.flush()
+            if self.now - self.polled >= 1.0 - 1e-9 or self.spatial._wake.is_set():
+                self.spatial._wake.clear()
+                self.polled = self.now
+                self.step(0)
+            walk = next((m for m in self.guided() if m["type"] == "short_walk"), None)
+            if walk is not None and walk["behavior_id"] in self.unity:
+                self.walked = self.walked if self.walked is not None else self.now
+                if self.now - self.walked >= WALK_S:
+                    self.receipt(walk["behavior_id"], "completed")
 
     def act(self):
         """Guide's act on window 101's control 3, wired to her Director as agentd wires it: seconds it waited."""
         FakeTimer.made = []
-        guide = Guide(lambda event, data: None, timer=FakeTimer, clock=lambda: self.now, wait=self.wait)
+        guide = self.guide = Guide(lambda event, data: None, timer=FakeTimer, clock=lambda: self.now, sleep=self.pass_time)
         guide.client = FakeClient(observed(window_id=101))
         guide.observe({"pid": 4, "window_id": 101})
         guide.on_change(self.spatial.director.guided)
         self.spatial.director.arrived = guide.arrived
-        guide.attend(lambda: True)
         self.polled, self.walked, start = self.now, None, self.now
-        self.assertTrue(guide.before_act("snap-1", "3"))
+        guide.before_act("snap-1", "3")
         return self.now - start
 
-    def test_an_act_waits_while_she_stands_up_and_walks_but_no_longer_than_its_longer_wait(self):
+    def test_an_act_does_not_wait_for_her_and_she_still_gets_to_its_place_after_it(self):
         self.seat()
         with unittest.mock.patch.object(director, "POINTS", ("absent", "point")):
-            waited = self.act()
+            self.assertLess(self.act(), 0.5)
+            self.guide.after_act()
+            self.pass_time(0.6)
+            FakeTimer.made[-1].fn()  # the act's place is taken down while she stands up
+            self.pass_time(6)
             self.assertEqual([m["type"] for m in self.guided()], ["observe", "short_walk", "perform"])
-        self.assertTrue(1.5 < waited < 6.0, waited)
+            self.assertIsNotNone(self.spatial.director._asked)
+            FakeTimer.made[-1].fn()  # a moment after she got there
+            self.assertIsNone(self.spatial.director._asked)
         self.setUp()
         self.seat()
         self.spatial.body_state.update(body("seat", rev=2))  # the renderer never stands her up
-        self.assertAlmostEqual(self.act(), 6.0, places=3)
-        self.assertEqual([m["type"] for m in self.guided()], ["observe"])
+        self.assertLess(self.act(), 0.5)
 
 
 class AskedRiseTest(DirectedCase):

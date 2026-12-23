@@ -406,8 +406,7 @@ const TABLE = [
     "kind": "choice",
     "options": [
       "display",
-      "window",
-      "desktop"
+      "window"
     ],
     "default": "display",
     "restart": "none"

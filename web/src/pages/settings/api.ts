@@ -35,7 +35,7 @@ export interface LocalKernel {
 /** PUT /character/runtime preserves omitted settings (bodies.runtimeSettings). */
 export const saveRuntime = (body: Partial<WireRuntimeSettings>) => put<WireRuntimePublic>('/character/runtime', body);
 
-export type LiveScope = 'display' | 'window' | 'desktop';
+export type LiveScope = 'display' | 'window';
 export type LiveState = { phase?: string; scope?: LiveScope; fps?: number; video?: boolean; on: boolean; receiving: boolean; ended: string | null; capture_error?: string };
 export const liveKey = () => get<LiveKeyResponse>('/live/key');
 export const saveLiveKey = (body: { api_key: string } | { clear_key: true }) => post<LiveKeyResponse>('/live/key', body);

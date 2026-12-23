@@ -5,7 +5,7 @@ import type { AgentdApi } from '../../common/c6.ts';
 import type { CollaborationAction } from '../../common/desktop-action.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 
-export type Scope = 'display' | 'window' | 'desktop';
+export type Scope = 'display' | 'window';
 type SharingIssue = 'disabled' | 'paused' | 'grants' | 'key' | 'connection' | 'limit' | 'busy' | 'ended' | 'denied';
 interface Ports {
   client: Pick<AgentdApi, 'json'>;
@@ -79,8 +79,7 @@ export function collaborationEntry(p: Ports) {
         p.consent();
         if (!await ready()) return;
       }
-      // agentd's schema requires both.
-      const result = await p.client.json('POST', '/live/start', { scope, fps: 30, video: false });
+      const result = await p.client.json('POST', '/live/start', { scope });
       if (request === ticket && result.status !== 200 && result.body?.error !== 'stopped') p.inform(problem(result.body?.error));
     } catch {
       if (request === ticket) p.inform('connection');

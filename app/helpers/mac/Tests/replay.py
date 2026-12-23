@@ -164,7 +164,7 @@ def aim(request, helper):
         params['app_id'] = ABSENT_APP
     elif op in ('capture.window', 'ocr.recognize') and 'window_id' in params:
         params['window_id'] = ABSENT_WINDOW
-    elif op in ('stream.start', 'control.observe'):
+    elif op == 'control.observe':
         params.update(pid=os.getpid(), window_id=ABSENT_WINDOW)
     elif op == 'desktop.start':
         params['displays'] = [ABSENT_WINDOW]  # no display has this id: nothing of the screen is captured
@@ -203,8 +203,7 @@ def replay_ok(exe, checks):
             if not checks.expect(got is not None, name, 'no answer'):
                 break
             result = got.get('result', {})
-            # The Windows helper's fixtures ask for more frames a second than macOS gives.
-            allowed = win.SPEC['ops'][op].get('errors', []) + ['bad_request'] * (op == 'stream.start')
+            allowed = win.SPEC['ops'][op].get('errors', [])
             checks.expect(got['ok'] or code(got) in (allowed if op in IMPLEMENTED else ['unsupported']), f'{name} answers',
                           f'error {got.get("error")!r:.300}')
             if op == 'hello':
@@ -263,47 +262,20 @@ def media_checks(exe, checks):
         checks.expect(silences == [{'session': 's', 'heard': True}], 'one mic.silence once the tone has stopped', f'events {silences}')
 
 
-def stream_checks(exe, checks):
-    """capture.window as a fresh helper's first request, which must not crash it, and stream.start and stream.stop on the
-    replay's own window: frames after the answer, one of a change, none after the stop, stream.ended once the window closes.
-    Frames are checked for their size only and dropped."""
+def capture_checks(exe, checks):
+    """capture.window of the replay's own window as a fresh helper's first request, which must not crash it."""
     if not granted('screenRecording'):
         return checks.skip('no Screen Recording grant; the captures are not checked')
-    with test_window() as (window, pid, wid, tell), session(exe, checks, 'stream session') as helper:
-        def listed(op, params):
-            for _ in range(20):
-                got = helper.ask(op, params)
-                if code(got) != 'window_gone':
-                    break
-                time.sleep(0.1)  # the window server lists the panel a moment after it shows
-            return got
-
-        got = listed('capture.window', {'window_id': wid, 'max_long_side': 64})
+    with test_window() as (_, _, wid, _), session(exe, checks, 'capture session') as helper:
+        for _ in range(20):
+            got = helper.ask('capture.window', {'window_id': wid, 'max_long_side': 64})
+            if code(got) != 'window_gone':
+                break
+            time.sleep(0.1)  # the window server lists the panel a moment after it shows
         image = got.get('result', {}).get('image', {})
         size = win.image_size(base64.b64decode(image.get('data', '')), 'png')
         checks.expect(size == (image.get('width'), image.get('height')) and max(size) == 64, 'capture.window as the first request',
                       f'answer {shape(got)!r:.200}')
-        got = helper.ask('stream.start', {'pid': os.getpid(), 'window_id': wid})
-        checks.expect(code(got) == 'window_gone', 'stream.start of a window another process owns', f'answer {got!r:.200}')
-        got = listed('stream.start', {'pid': pid, 'window_id': wid, 'max_side': 160})
-        checks.expect(got.get('result') == {'window_id': wid, 'replaced': False},
-                      'stream.start of the replay window', f'answer {got!r:.200}')
-        frames = helper.events_named('stream.frame', 2.5)
-        frame = frames[0] if frames else {}
-        size = win.image_size(base64.b64decode(frame.get('jpeg', '')), 'jpeg')
-        checks.expect(size == (frame.get('width'), frame.get('height')) and max(size) <= 160,
-                      'the first stream.frame is a whole JPEG within max_side', f'{len(frames)} frames, first {shape(frame)!r:.300}')
-        tell(f'value c12 stream {time.monotonic()}')
-        checks.expect(helper.events_named('stream.frame', 2.5), 'a new text in the window gives another stream.frame', '')
-        got = helper.ask('stream.stop', {})
-        tell('value c12 stopped')
-        checks.expect(got.get('result') == {'stopped': True} and helper.events_named('stream.frame', 1.5) == [],
-                      'nothing follows stream.stop', f'answer {got!r:.200}')
-        helper.ask('stream.start', {'pid': pid, 'window_id': wid, 'max_fps': 0.5, 'max_side': 160})
-        window.stdin.close()
-        window.wait(10)
-        ended = helper.events_named('stream.ended', 3)
-        checks.expect(ended == [{'window_id': wid, 'reason': 'window_gone'}], 'the window closing gives stream.ended', f'events {ended}')
 
 
 DENIED = ('AC_HELPER_AX_DENIED', 'AC_HELPER_SCREEN_DENIED', 'AC_HELPER_MIC_DENIED', 'AC_HELPER_INPUT_DENIED')
@@ -322,7 +294,7 @@ def denied_checks(exe, checks):
                 ('ax.window_tree', {'pid': me}), ('ax.selected_text', {'pid': me}), ('ax.video_rect', {'pid': me}),
                 ('ax.watch', {'pid': me, 'notifications': ['focus']}), ('input.watch', {'enabled': True}), ('input.actions', {'enabled': True}),
                 ('capture.window', {'window_id': ABSENT_WINDOW}), ('ocr.recognize', {'window_id': ABSENT_WINDOW}),
-                ('stream.start', {'pid': me, 'window_id': ABSENT_WINDOW}), ('desktop.start', {'displays': [ABSENT_WINDOW]}),
+                ('desktop.start', {'displays': [ABSENT_WINDOW]}),
                 ('mic.start', {'session': 'denied', 'locale': 'en-US'}), ('ptt.register', {'combo': 'right_option'}),
                 ('control.observe', {'pid': me, 'window_id': ABSENT_WINDOW, 'lifetime_ms': 60000}),
                 ('control.act', {'snapshot_id': 'o-none-1', 'action': 'click', 'x': 1, 'y': 1})]:
@@ -813,7 +785,7 @@ def main(argv=None):
         win.replay_bad(args.exe, checks)
         win.edge_cases(args.exe, checks)
         media_checks(args.exe, checks)
-        stream_checks(args.exe, checks)
+        capture_checks(args.exe, checks)
         denied_checks(args.exe, checks)
         control_checks(args.exe, checks)
         own_input_checks(args.exe, checks, trusted)

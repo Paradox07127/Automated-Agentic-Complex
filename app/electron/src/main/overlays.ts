@@ -10,7 +10,6 @@ import type { HelperOp } from '../common/ops.generated.ts';
 import type { PageSession } from '../common/page.ts';
 import type { ScreenInfo } from '../common/placement.ts';
 import type { HelperPort } from '../common/push-to-talk.ts';
-import type { RawWindow } from '../common/surfaces.ts';
 import { ORIGIN } from '../common/ui.ts';
 import { AnnotationOverlayWindow, type GoneReason } from './annotation-overlay.ts';
 import { type CameraTarget, CameraOverlayWindow } from './camera/overlay.ts';
@@ -87,7 +86,6 @@ export class Overlays {
       }, (e: unknown) => p.log(`ANNOTATIONS ${event} ${text} failed: ${errorText(e)}`));
     };
     this.annotation = new AnnotationOverlayWindow(this.ports('annotate', 'annotate', {
-      mayPlace: (w: RawWindow) => p.live()?.mayPlace(w.id, w.pid, { x: w.bounds.x, y: w.bounds.y, width: w.bounds.w, height: w.bounds.h }) ?? true,
       matchPage: (list: Annotation[], previous: Annotation[]) => matchPage(list, previous, p.live()?.pageSurface() ?? null, nativeImage, at => p.live()?.takeLayout(at)),
       makeWindow: () => {
         const win = this.o.makeWindow('annotate');

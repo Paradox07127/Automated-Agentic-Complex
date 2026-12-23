@@ -1,5 +1,5 @@
 {"v":1,"id":1,"op":"hello","params":{"protocol":1,"client":"electron","client_version":"0.1.0"}}
-{"v":1,"id":1,"ok":true,"result":{"protocol":1,"platform":"macos","pid":4242,"ops":["hello","cancel","shutdown","windows.list","capture.window","stream.start","stream.stop"],"events":["stream.frame","stream.ended"]}}
+{"v":1,"id":1,"ok":true,"result":{"protocol":1,"platform":"windows","pid":4242,"ops":["hello","cancel","shutdown","windows.list","capture.window","stream.start","stream.stop"],"events":["stream.frame","stream.ended"]}}
 {"v":1,"id":2,"op":"stream.start","params":{"pid":512,"window_id":640,"max_fps":1,"max_side":1280,"quality":0.7}}
 {"v":1,"id":2,"ok":true,"result":{"window_id":640,"replaced":false}}
 {"v":1,"event":"stream.frame","seq":1,"data":{"seq":1,"window_id":640,"width":1280,"height":853,"bounds":{"x":120,"y":80,"width":1440,"height":960},"captured_at":1797325200.25,"jpeg":"/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA=="}}

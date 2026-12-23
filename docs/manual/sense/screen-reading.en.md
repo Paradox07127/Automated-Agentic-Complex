@@ -49,7 +49,7 @@ Each press sends one request to your model. When a window cannot be read, the re
 
 ### Hold to talk and ask directly
 
-While you hold {key:hk_ptt} and talk, she sees your front window by herself. You do not need to say “look at the screen”. When she mentions a button, she draws a box around it. The box disappears about 6 seconds after she finishes.
+Hold {key:hk_ptt} and ask about something on the screen, such as “What does this button do?” or “How do I export this as a PDF?”. She reads your front window; you do not need to say “look at the screen”. For “What time is it?” or “Tell me a joke” she answers at once and reads no window. If she misses that you mean the screen, she looks by herself, and that answer takes a little longer. When she mentions a button, she draws a box around it. The box disappears about 6 seconds after she finishes.
 
 ### Ask about selected text
 
@@ -100,7 +100,7 @@ The model you chose must be able to see pictures. With a compatible API, also tu
 
 ## When she looks
 
-- She does not look by herself. She looks once only when you use one of the ways above. Hold to talk counts too: **each time you hold to talk, she reads the front window**, even while she is hidden.
+- She does not look by herself. She looks once only when you use one of the ways above. When you hold to talk, **she reads the front window only if what you say is about the screen**, even while she is hidden.
 - Content copied from a password manager is not read.
 - Email addresses, phone numbers and keys in the window are masked before they are sent to the model. **Text in screenshots is not masked**, and text you select and send yourself has only keys masked.
 - Screenshots are stored on your computer. Pictures stay 2 hours, and the text recognized from them stays 24 hours.
