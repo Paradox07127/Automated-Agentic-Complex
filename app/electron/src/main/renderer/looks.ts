@@ -11,7 +11,6 @@ import { configStore } from '../config-store.ts';
 import { recordError } from '../log.ts';
 import { readState, saveHiddenLayers, saveLastAppearance, saveLastCharacter } from '../placement/store.ts';
 import { ActionFailure, type HostLink, type LinkEvent, type Remembered } from './link.ts';
-import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 type LooksLink = Pick<HostLink, 'on' | 'currentCharacter' | 'currentAppearance' | 'appearances' | 'layers' | 'hiddenLayers'
   | 'appearanceSwitching' | 'layersSwitching' | 'sendSetAppearance' | 'sendSetLayers' | 'saveSwitches' | 'setModSettings'>;
@@ -81,14 +80,6 @@ export class AvatarLooks {
     if (e.kind === 'appearance') {
       const a = e.event;
       if (a.kind === 'list') {
-        // An imported appearance deleted from her package takes its mod settings with it.
-        if (a.options.length > 0) {
-          try {
-            this.prune(a.character, a.options.map((x) => x.id));
-          } catch (error) {
-            this.o.log(`AVATAR mod settings of ${a.character} not stored: ${errorText(error)}`);
-          }
-        }
         const remembered = lastAppearance(supportDir, a.character);
         if (a.atHello && remembered !== null && remembered !== a.current && a.options.some((x) => x.id === remembered)) {
           this.o.log(`AVATAR hello appearance=${a.current ?? '-'} differs from remembered ${remembered}`);
@@ -181,16 +172,5 @@ export class AvatarLooks {
       return modArgument(all) === null ? null : withModSettings(doc, receipt.character, all);
     });
     return receipt;
-  }
-
-  private prune(character: string, keeping: string[]): void {
-    const dropped = (stored: Record<string, ModValues>) => Object.keys(stored).some((a) => !keeping.includes(a));
-    if (!dropped(this.modSettings(character))) return;
-    configStore.update(this.o.configPath, (doc) => {
-      const stored = storedModSettings(doc, character);
-      return dropped(stored)
-        ? withModSettings(doc, character, Object.fromEntries(Object.entries(stored).filter(([a]) => keeping.includes(a))))
-        : null;
-    });
   }
 }

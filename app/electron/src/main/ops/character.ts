@@ -24,6 +24,7 @@ import {
   motionImportTitle, scannedMmd,
 } from '../../common/imports.ts';
 import { PushSource } from '../../common/push.ts';
+import { storedModSettings, withModSettings } from '../../common/looks.ts';
 import { sleep } from '../../common/sleep.ts';
 import type { CharacterHold } from '../../common/switch.ts';
 import { HOST, SCHEME } from '../../common/ui.ts';
@@ -1168,6 +1169,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (supportDir !== null && original !== undefined && lastAppearance(supportDir, character) === appearance) {
           saveLastAppearance(supportDir, character, original);
         }
+        configStore.update(ctx.config.path, (config) => {
+          const { [appearance]: gone, ...kept } = storedModSettings(config, character);
+          return gone === undefined ? null : withModSettings(config, character, kept);
+        });
         await reloadAvatar(ctx, link);
         return { ok: true, appearance: { id: appearance } };
       });

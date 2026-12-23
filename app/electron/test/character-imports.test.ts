@@ -220,11 +220,13 @@ over('mmd.scan of a drop reads only the files the shell handed over, once', asyn
   assert.deepEqual(f.asked, [], 'no panel opens');
 });
 
-over('character.removeOutfit moves a remembered look on it to her first appearance and keeps another character\'s', async (f) => {
+over('character.removeOutfit moves a remembered look on it to her first appearance, drops its switches and keeps all others', async (f) => {
   writeFileSync(join(f.dir, 'state.json'), JSON.stringify({ last_appearance: { si: 'mod_1', cedar: 'mod_1' } }));
   f.tool = () => done({ ok: true });
+  writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ mod_settings: { si: { mod_1: { a: 1 }, mod_2: { a: 1 } }, cedar: { mod_1: { a: 1 } } } }));
   assert.deepEqual(await f.call('character.removeOutfit', 'si', 'mod_1'), { ok: true, appearance: { id: 'mod_1' } });
   assert.deepEqual(JSON.parse(readFileSync(join(f.dir, 'state.json'), 'utf8')).last_appearance, { si: 'default', cedar: 'mod_1' });
+  assert.deepEqual(JSON.parse(readFileSync(join(f.dir, 'config.json'), 'utf8')), { mod_settings: { si: { mod_2: { a: 1 } }, cedar: { mod_1: { a: 1 } } } });
   assert.equal(f.restarts.length, 1);
 });
 
