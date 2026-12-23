@@ -235,9 +235,30 @@ describe('what the user writes', () => {
     await click('重试');
     expect(say).toHaveBeenCalledTimes(3);
     for (const [request] of say.mock.calls) expect(request).toMatchObject({ text: '看一下', scopeId: 's1' });
+    // agentd may still be at work on a line the panel gave up on, and another window may be in front of one that took it.
+    await h.push.command({ kind: 'open', mode: 'input' });
+    await send('提醒我关灯');
+    await h.push.accepted('u4');
+    await h.push.event('gap');
+    expect(comm()!.querySelector('[data-phase="error"]')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
     // A line sent elsewhere has no words here to send again.
     await h.push.accepted('v1');
     await fail('v1');
+    expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
+  });
+
+  it('is not sent again with the window in front, which may be another one by then', async () => {
+    const h = mount();
+    const say = vi.spyOn(h.bridge.desktop, 'say').mockResolvedValue({ ok: true, line: 'u1' });
+    await h.push.state(state({ plugins: ['light_ai', 'screen_reading'] }));
+    await h.push.command({ kind: 'open', mode: 'input' });
+    await click('附上当前窗口');
+    await send('这是什么');
+    await h.push.accepted('u1');
+    await h.push.line('u1', '', { final: true, error: 'timeout' });
+    expect(say.mock.lastCall![0]).toMatchObject({ attachWindow: true });
+    expect(comm()!.querySelector('[data-phase="error"]')).not.toBeNull();
     expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
   });
 

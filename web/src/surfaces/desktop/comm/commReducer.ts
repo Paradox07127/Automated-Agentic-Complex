@@ -104,6 +104,9 @@ export const INITIAL: CommState = { bars: [], run: null, closed: [], before: [],
 /** How many replaced lines `before` keeps. */
 const BEFORE_KEEP = 12;
 
+/** agentd ended her line with an error; it may still be at work on one the panel gave up on. */
+export const failedThere = (b: Bar) => b.phase === 'error' && !(b.error! in ENDED);
+
 /** What an error bar says, and the one next step its code offers. */
 export function failOf(bar: Bar): { reason: string; next: { label: string; to: NavTarget } | null } {
   const code = bar.error ?? '';

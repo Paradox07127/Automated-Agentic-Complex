@@ -38,7 +38,7 @@ import { useCollapse } from './bubble/useCollapse';
 import { saidBar, useQuickInput, type SentLine } from './bubble/useQuickInput';
 import { useHold, useSpeech } from './bubble/useSpeech';
 import { rowId, useTalkLog, type Heard, type TalkRow } from './bubble/useTalkLog';
-import { asksFeedback, ERROR_MS, failOf, isLive, lingerMs, type Bar } from './comm/commReducer';
+import { asksFeedback, ERROR_MS, failedThere, failOf, isLive, lingerMs, type Bar } from './comm/commReducer';
 import { Subtitle } from './comm/Subtitle';
 import { useAnchor } from './hooks/useAnchor';
 import { NOTICE_MS, useCommands } from './hooks/useCommands';
@@ -255,7 +255,8 @@ export function BubbleRoot() {
   /** 重试 on her failed answer to a 快速输入 line still in the log: the same request again. */
   const retryOf = (b: Bar) => {
     const request = input.log.flatMap((e) => (e.kind === 'you' && e.sent?.line === b.id ? [e.sent.request] : []))[0];
-    if (b.phase !== 'error' || !request || retried.has(b.id)) return undefined;
+    // Another window may be in front by now, so a line that took the one in front is not sent again.
+    if (!failedThere(b) || !request || request.attachWindow || retried.has(b.id)) return undefined;
     return () => {
       const since = Date.now();
       setRetried((s) => new Set([...s, b.id]));

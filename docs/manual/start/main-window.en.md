@@ -104,7 +104,7 @@ Press {key:hk_cmdk} anywhere in the main window.
 | Your own content | Tasks, chats, memories, delivered files; up to 5 of each |
 | Features | Turn On or Turn Off directly |
 | Settings and the manual | Type a name or a related word |
-| Actions | Quick Input, Do Not Disturb for 30 Min, Assign Task, Stop Voice Output |
+| Actions | Quick Input, Do Not Disturb for 30 Min (End DND while it is on), Assign Task, Stop Voice Output |
 | Ask her directly | Sends what you typed to her, or assigns it as a task |
 
 How to choose and run them, see [Search and restore defaults](../basics/settings-search.md).

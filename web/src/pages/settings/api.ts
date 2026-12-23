@@ -1,7 +1,7 @@
 import { AgentdCallError, del, get, isConflict, post, put, seg } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import { bridgeFailure, codeText, conflictText, serverFaultText } from '../../domain/errorText';
-import { getBridge, type PickedHandle } from '../../bridge';
+import { getBridge } from '../../bridge';
 import type {
   AgentScopeRevokedResponse, AgentScopesResponse, AttentionDeleteResponse, BlacklistAddResponse, BlacklistDefaultsResponse, BlacklistRemoveResponse,
   CharacterAcpInstallResponse, ChatgptLogoutResponse, HooksDisconnectResponse, LiveKeyResponse, LiveStateResponse, LiveTestResponse, MocapSettingsResponse,
@@ -148,8 +148,6 @@ export const disconnectHooks = (target: 'claude') => post<HooksDisconnectRespons
 export const readLocalKernels = () => get<{ kernels: LocalKernel[] }>('/character/local-kernels');
 
 export const readScopes = () => get<AgentScopesResponse>('/agent/scopes');
-/** The bridge swaps each picked handle for its path; a path string is refused. */
-const createScope = (root: PickedHandle, output: PickedHandle) => post<WireScope>('/agent/scopes', { roots: [root], output_root: output });
 /** Asks for a folder she may read and one for her output, then grants both; null when that did not happen, said through `say`. */
 export async function addFolder(say: (message: string, opts?: Pick<ToastOptions, 'severity'>) => void): Promise<WireScope | null> {
   const pick = async (purpose: 'scope_root' | 'scope_output', none: string) => {
@@ -166,7 +164,7 @@ export async function addFolder(say: (message: string, opts?: Pick<ToastOptions,
   const out = root && (await pick('scope_output', i18next.t('settings:scope.noOutput')));
   if (!out) return null;
   try {
-    const scope = await createScope(root, out);
+    const scope = await post<WireScope>('/agent/scopes', { roots: [root], output_root: out });
     say(i18next.t('settings:scope.granted', { name: root.displayName }), { severity: 'success' });
     return scope;
   } catch (e) {

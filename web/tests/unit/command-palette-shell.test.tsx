@@ -148,13 +148,14 @@ it.each([
   expect(posts(spy, path)).toHaveLength(1);
 });
 
-it('while quiet time runs, 免打扰 ends it', async () => {
+it('while quiet time runs, 免打扰 ends it and resumes 观察, as her wheel does', async () => {
+  vi.spyOn(getBridge().desktop, 'action').mockRejectedValue({ code: 'not_implemented' });
   vi.spyOn(getBridge().desktop, 'onState').mockImplementation((cb) => (cb(state({ quietUntil: Date.now() + 60_000 })), () => {}));
   const spy = serve();
   mount('免打扰');
   await choose(/^结束免打扰/);
   await waitFor(() => expect(lastToast()?.[0]).toBe('免打扰已结束'));
-  expect(spy.mock.calls.filter(([, p]) => p === '/observation/quiet').map((c) => c[2])).toEqual([{ until: null }]);
+  expect(spy.mock.calls.flatMap(([, p, body]) => (p.startsWith('/observation/') ? [[p, body]] : []))).toEqual([['/observation/quiet', { until: null }], ['/observation/meeting', { on: false }], ['/observation/paused', { minutes: 0 }]]);
 });
 
 it('a topic nobody named has its name in the display language in every list', async () => {

@@ -4,13 +4,14 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState, type SettingValue } from '../bridge';
 import { saveRefused } from '../bridge/settings';
 import { openHelp } from '../features/help';
-import { AgentdCallError, get, post, postJob, seg, setQuiet } from '../bridge/agentd';
+import { AgentdCallError, get, post, postJob, put, seg, setMeeting, setQuiet } from '../bridge/agentd';
+import type { ObservationPausedResponse } from '../bridge/agentd-routes.generated';
 import { appNow } from '../bridge/clock';
 import { keyText } from '../bridge/platformText';
 import { refreshRuntime, RUNTIME_KEY, useRuntimePublic } from '../data/runtime';
 import { gameClips } from '../design/gameClips.generated';
 import i18next from '../i18n';
-import { ellipsize, fromRuntimePublic, runCancel, splitCanonical, type Task, type WireRuntimePublic } from '../domain';
+import { ellipsize, fromRuntimePublic, paused, runCancel, splitCanonical, type Task, type WireRuntimePublic } from '../domain';
 import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN } from '../domain/runtimeError';
 import { useHotkeyLabels, useSavedSettingsRead } from './hotkeys';
 import { canContinue, notStopped, StopConfirm } from '../features/task';
@@ -22,7 +23,6 @@ import { paletteItems, usePaletteIndex, type PaletteItem, type PaletteRun } from
 import { PLUGIN_TABLE_KEY, pluginActions, readPluginTable } from './pluginTable';
 import { look, lookTarget, openQuickInput, stopSpeech, useDesktopOff } from './desktopOps';
 import { quietHeld } from '../surfaces/desktop/cmd/actions';
-import { runCmdAction } from '../surfaces/desktop/cmd/ring/run';
 import { dailyOnAfter } from '../pages/settings/flip';
 import { labelOf } from '../pages/settings/registry';
 import { useDevMode } from './devMode';
@@ -34,6 +34,19 @@ import { toast } from './toast';
 import type { PageRoute } from './types';
 import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import styles from './CmdPalette.module.css';
+
+/** Ends all her wheel's 结束免打扰 does. The wheel resumes 观察 through the shell, which takes that from the desktop panels only. */
+async function endQuiet(name: string, observing: boolean) {
+  try {
+    // In this order: ending quiet gives 开会 back as it was before it.
+    const quiet = await setQuiet(null);
+    const meeting = await setMeeting(false);
+    const held = observing && (await put<ObservationPausedResponse>('/observation/paused', paused(0))).paused_until !== null;
+    toast(i18next.t(quiet !== null || meeting || held ? 'surfaces:ring.receipt.quietEndUnconfirmed' : 'surfaces:ring.receipt.quietEnd'));
+  } catch (e) {
+    toast(i18next.t('surfaces:ring.receipt.failed', { name, reason: errText(e) }), { severity: 'danger' });
+  }
+}
 
 async function quiet() {
   try {
@@ -272,7 +285,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
     if (r.kind === 'nav') navigate(r.target);
     else if (r.kind === 'desktop') void (r.op === 'look' ? look() : r.op === 'stopSpeech' ? stopSpeech() : openQuickInput());
     else if (r.kind === 'quiet') void quiet();
-    else if (r.kind === 'quietEnd') void runCmdAction({ id: 'quietEnd', label: item.label }, desk).then((text) => text && toast(text));
+    else if (r.kind === 'quietEnd') void endQuiet(item.label, plugins.screen_awareness);
     else if (r.kind === 'plugin') void flipPlugin(qc, r.id, r.on, r.with, saved?.kernel as SettingValue | undefined);
     else if (r.kind === 'ask') void ask(r.text);
     else if (r.kind === 'dispatch') void dispatch(qc, r.text);
