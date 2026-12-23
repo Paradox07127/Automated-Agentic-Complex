@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { HostLink, type LinkOptions } from '../src/main/renderer/link.ts';
+import { playChain } from '../src/main/renderer/play-chain.ts';
 import { rendererReports } from '../src/main/renderer/reports.ts';
 import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
@@ -351,5 +352,27 @@ test('a button held since off her never hits her; one held since a hit goes past
     assert.equal(await hit(), true, 'let through, held since a hit');
     link.setHitExclusions({ above: rect, passThrough: [] });
     assert.equal(await hit(), false, 'covered, held since a hit');
+  });
+});
+
+test('a chain she answers busy, getting up from a sit, is asked again with its id until she starts it; a refused one is not', async () => {
+  const userPlays: boolean[] = [];
+  await withLink({ onUserPlay: (playing) => userPlays.push(playing) }, async (link) => {
+    const a = await attach(link, { capabilities: ['actions', 'ack'] });
+    const answers = [{ phase: 'rejected', reason: 'busy' }, { phase: 'started', reason: null }];
+    a.onReceive = (m) => {
+      if (m.type !== 'play_chain') return;
+      if (m.start === 'gone') return a.send({ type: 'ack', req: m.req, ok: false, error: 'invalid' });
+      a.send({ type: 'ack', req: m.req, ok: true });
+      a.send({ type: 'action_played', play_id: m.play_id, id: m.start, chain: m.start, ...answers.shift() });
+    };
+    const end = await playChain(link, 'aster', 'wave', 1, () => true);
+    assert.equal(end.kind === 'played' && end.played.phase, 'started');
+    const asked = a.got.filter((m) => m.type === 'play_chain');
+    assert.deepEqual([asked.length, new Set(asked.map((m) => m.play_id)).size], [2, 1]);
+    assert.deepEqual([link.playingAction, userPlays], ['wave', [true]]);
+    assert.deepEqual(await playChain(link, 'aster', 'gone', 1, () => true), { kind: 'refused', reason: 'invalid' });
+    assert.deepEqual([a.got.filter((m) => m.type === 'play_chain').length, link.playingAction], [3, 'wave']);
+    a.close();
   });
 });
