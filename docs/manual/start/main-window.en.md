@@ -111,4 +111,4 @@ How to choose and run them, see [Search and restore defaults](../basics/settings
 
 ## What closing the window does
 
-Clicking ✕ only puts the main window away. She stays on your desktop, and reminders and tasks go on as usual. Open it again from the app's icon.
+Clicking ✕ only puts the main window away. She stays on your desktop, reminders and tasks go on as usual, and text you have not sent is kept. Open it again from the app's icon.

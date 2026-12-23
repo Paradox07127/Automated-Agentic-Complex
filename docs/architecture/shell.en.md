@@ -7,6 +7,7 @@
 ## What the shell does
 
 - Pages are served over the custom scheme `agentic-complex-ui://app/`; the CSP is in `src/common/ui.ts`. The main window loads `main.html` and the desktop panels load `stack.html`. When the page files are missing, the main window shows the 界面文件缺失 (UI files missing) page and the tray keeps working.
+- The main window is made on its first open. A close only hides it, and 2 minutes later it is released; while its page holds unsent text, an open dialog or a running import (`web/src/shell/pageInUse.ts`), it is asked again every 2 minutes.
 - The tray menu lists the state of each child process; the row texts are in [release components §3](../components.en.md#3-missing-components).
 - `window.agenticComplex` in a page sends each op to the main process over IPC. The main process checks the surface and op name against `protocol/ui-bridge/ops.json` and hands the op to its handler in `src/main/ops/`. An op the surface may not use answers `op_not_allowed`; an op without a handler answers `not_implemented`.
 

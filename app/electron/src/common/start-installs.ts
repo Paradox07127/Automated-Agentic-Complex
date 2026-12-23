@@ -1,0 +1,64 @@
+// What a choice that is on needs and the app has no copy of, downloaded at the app's start without asking.
+import type { AgentdApi } from './c6.ts';
+import type { SettingValue } from './settings.ts';
+import { CARD_TABLE, offerOf, RUNNING, type StartInstalls, VOICE_ENGINE, type WireComponents } from '../../../../protocol/ui-bridge/components.mts';
+
+const POLL_MS = 1000;
+
+export function startInstalls(o: {
+  agentd: Pick<AgentdApi, 'json'>;
+  /** The components agentd launches with; null outside a packaged app. */
+  used(): readonly { id: string }[] | null;
+  /** config.json's values by key. */
+  saved(): Record<string, SettingValue>;
+  wait(ms: number): Promise<void>;
+  changed(installs: StartInstalls): void;
+  /** Starts agentd again with what was installed. */
+  restart(): void;
+}): { run(live: () => boolean): Promise<void>; told(): void } {
+  /** Not begun again in this launch: why, null once canceled or told. */
+  const ended = new Map<string, StartInstalls[string] | null>();
+  const tell = (under: StartInstalls = {}) =>
+    o.changed({ ...Object.fromEntries([...ended].filter((e): e is [string, StartInstalls[string]] => e[1] !== null)), ...under });
+  const ask = async (method: string, path: string, json?: unknown) => (await o.agentd.json(method, path, json)).body as unknown as WireComponents;
+  return {
+    /** Once an agentd runs; `live` is false when that one has ended, whose downloads the next run begins again. */
+    async run(live) {
+      const used = o.used(), saved = o.saved();
+      if (used === null) return;
+      for (const { id } of used) ended.delete(id);
+      const needed = [...(saved['plugins.voice'] === true && saved.voice_provider === 'gsv_cpp' ? [VOICE_ENGINE] : []),
+        ...(saved['plugins.card_game'] === true ? [CARD_TABLE] : [])].filter((id) => !used.some((c) => c.id === id) && !ended.has(id));
+      if (needed.length === 0) return tell();
+      let body = await ask('GET', '/components');
+      // A stored copy the app does not launch with does not fit it: the same one would come again.
+      const wanted = needed.filter((id) => !body.store.installed.some((c) => c.id === id && !c.broken));
+      if (body.index.url_set && wanted.some((id) => !offerOf(body, id))) body = await ask('POST', '/components/refresh');
+      for (const id of wanted) {
+        const offer = offerOf(body, id);
+        if (offer) await ask('POST', '/components/install', { id, version: offer.version });
+        else ended.set(id, body.index);
+      }
+      for (;;) {
+        body = await ask('GET', '/components');
+        if (!live()) return;
+        const under: StartInstalls = {};
+        for (const id of wanted.filter((x) => !ended.has(x))) {
+          const job = body.jobs.find((j) => j.id === id);
+          if (!job || job.state === 'failed') ended.set(id, job ?? null);
+          else under[id] = job.state === 'done' ? { ...job, state: 'installing', fraction: null } : job;
+        }
+        tell(under);
+        if (Object.keys(under).length === 0) return;
+        // A restart ends every download.
+        if (!body.jobs.some((j) => RUNNING.has(j.state))) return o.restart();
+        await o.wait(POLL_MS);
+      }
+    },
+    /** The window that showed the failures is gone. */
+    told() {
+      for (const id of ended.keys()) ended.set(id, null);
+      tell();
+    },
+  };
+}

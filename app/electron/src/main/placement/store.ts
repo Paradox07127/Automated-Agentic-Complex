@@ -55,6 +55,13 @@ export function savedDisplayKeys(supportDir: string): { read(): DisplayKey[]; wr
   };
 }
 
+/** 开发者模式 as the main window last told it; undefined before it has. */
+export const savedDevMode = (supportDir: string) => readState(supportDir).dev_mode as boolean | undefined;
+
+export function saveDevMode(supportDir: string, on: boolean): void {
+  if (savedDevMode(supportDir) !== on) writeState(supportDir, { ...readState(supportDir), dev_mode: on });
+}
+
 export function lastCharacter(supportDir: string): string | undefined {
   const last = readState(supportDir).last_character;
   return typeof last === 'string' ? last : undefined;

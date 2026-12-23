@@ -77,7 +77,7 @@ export function ApplyBar({ group = null, features = false }: { group?: GroupId |
     </>
   );
   const bar = (
-    <div role={waits ? 'region' : undefined} aria-label={waits ? t('applyBar.regionDrafts') : undefined} className={styles.bar}>
+    <div role={waits ? 'region' : undefined} aria-label={waits ? t('applyBar.regionDrafts') : undefined} className={styles.bar} data-unsaved={drafts > 0 || undefined}>
       {status}
       {actions}
     </div>

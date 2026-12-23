@@ -172,6 +172,7 @@ function runtimeSnapshot(
     avatar: { ...avatar },
     tts: { state: 'off', reason: 'not_configured', retry_after_s: null },
     services,
+    installs: {},
   };
 }
 
@@ -292,6 +293,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       look: async () => ({ line_id: 'fake-look', title: 'TextEdit' }),
       lookTarget: async () => ({ window_id: 7, pid: 70, app: 'TextEdit', bundle_id: 'com.apple.TextEdit', title: 'notes.txt' }),
       openQuickInput: done,
+      setDevMode: done,
       runtime: async () => runtimeNow(),
       onRuntime: (cb) => {
         runtimeListeners.add(cb);

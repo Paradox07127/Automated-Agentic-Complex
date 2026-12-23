@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { secToMs, type WireTurn } from '../../domain';
+import { keepsPage } from '../../shell/pageInUse';
 import type { Failed } from './actions';
 import { DEMO_FAILED_LINE } from './demo';
 import type { Quote } from './Composer';
@@ -8,6 +9,7 @@ import type { LiveReply } from './useChatFeed';
 
 /** Lines that failed to send, by topic (`newTopic` for none yet), for the life of the page; an entry goes only when its resend went or the user dropped it. */
 const failures = new Map<string, Failed[]>();
+keepsPage(() => failures.size > 0);
 const DEMO_FAILED = 'demo-sendfail';
 const put = (k: string, list: Failed[]) => (list.length > 0 ? failures.set(k, list) : failures.delete(k));
 

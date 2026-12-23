@@ -4,7 +4,9 @@ import type { ReactNode } from 'react';
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ComponentInUse, WireComponentEntry, WireComponentJob, WireComponents } from '../../src/bridge/components';
+import type { ComponentInUse } from '../../src/bridge/components';
+import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
+import type { StartInstalls, WireComponentEntry, WireComponentJob, WireComponents } from '../../../protocol/ui-bridge/components.mts';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { MockRoute } from '../../src/mock/types';
 import { demoNative } from '../../src/mock/settings';
@@ -232,20 +234,16 @@ describe('和角色打牌', () => {
   });
 });
 
-it('at the start, what is on and not in the app downloads by itself with no page of it open, and is not started again once canceled', async () => {
+it('shows the shell\'s own downloads on their cards with 取消, tells how each ended, and restarts nothing itself', async () => {
   stubMatchMedia();
-  const fake = window.agenticComplex!, { read } = fake.settings;
-  fake.settings.read = async () => {
-    const snap = await read();
-    return { ...snap, saved: { ...snap.saved, 'plugins.voice': true, voiceProvider: 'gsv_cpp', 'plugins.card_game': true } };
-  };
-  let restarted = () => {};
+  const fake = window.agenticComplex!;
+  let tell: (installs: StartInstalls) => Promise<void> = async () => {};
   const { onRuntime } = fake.app;
-  fake.app.onRuntime = (cb) => onRuntime((s) => {
+  fake.app.onRuntime = (cb) => onRuntime((s: RuntimeSnapshot) => {
+    const before = tell;
+    tell = async (installs) => (await before(installs), act(async () => cb({ ...s, installs })));
     cb(s);
-    restarted = () => cb({ ...s, processes: { ...s.processes, agentd: { ...s.processes.agentd, pid: 2 } } });
   });
-  app.body = { ...app.body, available: app.body.available.slice(0, 1) };
   const root = createRootRoute({ component: Layout });
   const router = createRouter({
     routeTree: root.addChildren([createRoute({ getParentRoute: () => root, path: '/chat', component: () => <p>chat</p> }), createRoute({ getParentRoute: () => root, path: '/features', component: FeaturesPage })]),
@@ -256,17 +254,20 @@ it('at the start, what is on and not in the app downloads by itself with no page
   sent = [];
   render(<RouterProvider router={router} />, { wrapper: WithQuery });
   await screen.findByText('chat');
-  await vi.waitFor(() => expect(sent).toContainEqual(['install', 'voice.gsv']));
-  await pass();
-  expect(screen.queryByRole('dialog')).toBeNull();
+  const at = (id: string, state: WireComponentJob['state'], reason: string | null = null): WireComponentJob => ({ id, version: '1.0.0', op: 'install', state, fraction: 0.42, reason });
+  await tell({ 'props.cardtable': at('props.cardtable', 'downloading'), 'voice.gsv': at('voice.gsv', 'failed', 'sha256') });
+  expect(await screen.findByText(/GPT-SoVITS 引擎.*校验不符/)).toBeTruthy();
   await act(async () => void (await router.navigate({ to: '/features', search: { still: '1', view: 'list' } as never })));
-  const card = async (name: string) => screen.findByRole('group', { name });
-  expect((await card('语音')).textContent).toContain('42%');
-  expect((await card('和角色打牌')).textContent).toContain('现在下载不了：还没有适合这台电脑的版本');
-  expect(within(await card('和角色打牌')).getByRole('button', { name: '重试' })).toBeTruthy();
-  await click(within(await card('语音')).getByRole('button', { name: '取消下载GPT-SoVITS 引擎' }));
-  await act(async () => restarted());
+  const card = await screen.findByRole('group', { name: '和角色打牌' });
+  expect(card.textContent).toContain('42%');
+  expect(within(card).getByRole('button', { name: '取消下载牌桌素材' })).toBeTruthy();
+  app.body = { ...app.body, jobs: [at('props.cardtable', 'done')] };
+  await tell({ 'props.cardtable': at('props.cardtable', 'installing') });
   await pass(3000);
-  expect(sent.filter(([what]) => what !== 'refresh')).toEqual([['install', 'voice.gsv'], ['cancel']]);
-  expect((await card('语音')).textContent).toContain('需要先下载');
+  app.used = [{ id: 'props.cardtable', version: '1.0.0', bytes: 1, source: 'store' }];
+  await tell({});
+  await pass(0);
+  expect(card.textContent).not.toMatch(/42%|正在安装/);
+  expect(screen.getByText(/牌桌素材.*已/)).toBeTruthy();
+  expect(sent).toEqual([]);
 });

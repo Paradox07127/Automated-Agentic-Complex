@@ -4,12 +4,11 @@ import { join } from 'node:path';
 import { type Annotation, parseAnnotations } from '../common/annotations.ts';
 import type { HelperY } from '../common/attention.ts';
 import type { Box } from '../common/c3.ts';
-import { DEV_MODE_KEY, devModeOn } from '../common/menus.ts';
 import { parseJson } from '../common/json.ts';
 import type { StreamEvent } from '../common/page.ts';
 import { readWindows } from '../common/surfaces.ts';
 import type { HelperPort } from '../common/push-to-talk.ts';
-import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
+import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 import type { AnnotationStyle } from '../../../../protocol/ui-bridge/annotations.mts';
 
 /** For a `/feed` event: an `alert` has her point at its `target` window's bounds from
@@ -63,29 +62,6 @@ export function handleSettingsChanged(e: StreamEvent, changed: (keys: string[]) 
   if (e.event !== 'settings_changed') return;
   const { keys } = JSON.parse(e.data) as { keys: string[] };
   if (keys.length > 0) changed(keys);
-}
-
-/** How long the tray waits for a page to say 开发者模式 before it opens its menu with the last value read. */
-const DEV_MODE_READ_MS = 300;
-
-/** 开发者模式 as the pages saved it, read from a live page of ours (they share one localStorage). A page that does not
- *  answer in time leaves the last value read; before any read, the build's default. */
-export function savedDevModeReader(o: { pages(): { isCrashed(): boolean; executeJavaScript(code: string): Promise<unknown> }[];
-  wait(ms: number): Promise<void>; packaged: boolean; log(line: string): void; }): () => Promise<boolean> {
-  let last: boolean | null = null;
-  return async () => {
-    const page = o.pages().find((p) => !p.isCrashed());
-    if (page) {
-      const late = Symbol('late');
-      const saved = await Promise.race([page.executeJavaScript(`localStorage.getItem(${JSON.stringify(DEV_MODE_KEY)})`),
-        o.wait(DEV_MODE_READ_MS).then(() => late)]).catch((e: unknown) => {
-        o.log(`dev mode not read from the page: ${errorText(e)}`);
-        return late;
-      });
-      if (saved !== late) last = devModeOn(saved, o.packaged);
-    }
-    return last ?? devModeOn(null, o.packaged);
-  };
 }
 
 /** CharacterView.current, which `desktop.onState` and the preview show; null for none. */

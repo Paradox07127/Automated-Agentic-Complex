@@ -1,16 +1,16 @@
 // The components downloaded when a choice first needs them: asked with the size where the choice is made and saved once installed,
-// or started by the window at the app's start for a choice that is on. A download goes on, and shows again, whatever page is open.
+// or started by the shell at the app's start for a choice that is on. A download goes on, and shows again, whatever page is open.
 import { useEffect, type ReactNode } from 'react';
 import { getBridge } from '../../bridge';
 import { AgentdCallError, get, post } from '../../bridge/agentd';
-import { CARD_TABLE, type WireComponentEntry, type WireComponents } from '../../bridge/components';
+import { CARD_TABLE, offerOf, RUNNING, type StartInstalls, VOICE_ENGINE, type WireComponentEntry, type WireComponentIndex, type WireComponents } from '../../../../protocol/ui-bridge/components.mts';
 import { saveRefused } from '../../bridge/settings';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
 import { Btn } from '../../ui';
 import { failure } from './api';
 import type { Vals } from './fields';
-import { type FirstUse, JobCtl, nameOf, offerOf, POLL_MS, readInUse, reasonText, RUNNING, setFirstUse, sizeText, takeBody, useFirstUses, VOICE_ENGINE } from './groups/Components';
+import { type FirstUse, JobCtl, nameOf, POLL_MS, readInUse, reasonText, setFirstUse, sizeText, takeBody, useFirstUses } from './groups/Components';
 import type { ConfirmSpec } from './model';
 import { SetRow } from './SetRow';
 import styles from './groups/Components.module.css';
@@ -25,15 +25,24 @@ const shown = new Set<string>();
 
 const unavailable = (reason: string, final = false): FirstUse => ({ job: null, note: i18next.t('settingsGroups:components.firstUse.unavailable', { reason }), final });
 
+const notOffered = ({ url_set, state, reason }: WireComponentIndex) => unavailable(!url_set ? i18next.t('settingsGroups:components.firstUse.noIndex')
+  : state === 'failed' && reason !== 'unpublished' ? reasonText('indexReason', reason ?? '').text
+  : i18next.t('settingsGroups:components.firstUse.noVersion'), !url_set);
+const failedInstall = (reason: string): FirstUse => ({ job: null, note: i18next.t('settingsGroups:components.installFailed', { reason }) });
+
+function end(id: string, at: FirstUse): void {
+  setFirstUse(id, at);
+  if (!shown.has(id)) toast(`${nameOf(id)!} │ ${at.note}`, { severity: 'danger', persistent: true });
+}
+const installedNotice = (ids: string[]) =>
+  toast(i18next.t('settingsGroups:components.firstUse.installed', { title: ids.map(nameOf).join(i18next.t('settings:listSep')) }), { severity: 'success' });
+
 /** What to download of `id`, the index read again when it lists none; else why there is nothing. */
 async function find(id: FirstUseId): Promise<WireComponentEntry | FirstUse> {
   try {
     let body = await get<WireComponents>('/components');
     if (!offerOf(body, id) && body.index.url_set) body = await post<WireComponents>('/components/refresh');
-    const { url_set, state, reason } = body.index;
-    return offerOf(body, id) ?? unavailable(!url_set ? i18next.t('settingsGroups:components.firstUse.noIndex')
-      : state === 'failed' && reason !== 'unpublished' ? reasonText('indexReason', reason ?? '').text
-      : i18next.t('settingsGroups:components.firstUse.noVersion'), !url_set);
+    return offerOf(body, id) ?? notOffered(body.index);
   } catch (e) {
     return unavailable(failure(e).text);
   }
@@ -41,11 +50,7 @@ async function find(id: FirstUseId): Promise<WireComponentEntry | FirstUse> {
 
 /** Installs `id`, then `save`s the choice and restarts the backend, once for all that were on their way. */
 async function install(id: FirstUseId, save: () => Promise<unknown>): Promise<void> {
-  const end = (at: FirstUse) => {
-    setFirstUse(id, at);
-    if (!shown.has(id)) toast(`${titleOf(id)} │ ${at.note}`, { severity: 'danger', persistent: true });
-  };
-  const failed = (reason: string) => end({ job: null, note: i18next.t('settingsGroups:components.installFailed', { reason }) });
+  const failed = (reason: string) => end(id, failedInstall(reason));
   const show = (state: 'downloading' | 'installing') => ({ job: { id, version: '', op: 'install' as const, state, fraction: null, reason: null } });
   let body: WireComponents | null = null;
   for (;;) {
@@ -62,7 +67,7 @@ async function install(id: FirstUseId, save: () => Promise<unknown>): Promise<vo
     } else {
       // Not begun, or ended by a restart of the backend.
       const found = await find(id);
-      if ('job' in found) return end(found);
+      if ('job' in found) return end(id, found);
       try {
         body = takeBody(await post<WireComponents>('/components/install', { id, version: found.version }));
       } catch (e) {
@@ -78,22 +83,35 @@ async function install(id: FirstUseId, save: () => Promise<unknown>): Promise<vo
   installed.clear();
   for (const [x] of ready) setFirstUse(x, show('installing'));
   for (const [, saved] of ready) await saved();
-  const title = ready.map(([x]) => titleOf(x)).join(i18next.t('settings:listSep'));
   await getBridge().supervisor.restart('agentd').then(
-    () => toast(i18next.t('settingsGroups:components.firstUse.installed', { title }), { severity: 'success' }),
+    () => installedNotice(ready.map(([x]) => x)),
     () => toast(i18next.t('settings:model.restartFailed'), { severity: 'danger', persistent: true }),
   );
   await readInUse();
   for (const [x] of ready) setFirstUse(x, null);
 }
 
-/** At the app's start: downloads what a choice that is on needs and the app has no copy of, without asking. */
-export async function installMissing(): Promise<void> {
-  const used = await readInUse();
-  if (!used) return;
-  const { saved } = await getBridge().settings.read();
-  const on = { [VOICE_ENGINE]: saved['plugins.voice'] === true && saved.voiceProvider === 'gsv_cpp', [CARD_TABLE]: saved['plugins.card_game'] === true };
-  for (const id of [VOICE_ENGINE, CARD_TABLE] as const) if (on[id] && !used.some((c) => c.id === id)) void install(id, async () => {});
+/** Shows what the shell downloads since the app's start. */
+export function followInstalls(): void {
+  let last: StartInstalls = {};
+  getBridge().app.onRuntime(({ installs }) => {
+    const before = last;
+    last = installs;
+    for (const [id, at] of Object.entries(installs)) {
+      if (JSON.stringify(at) === JSON.stringify(before[id])) continue;
+      if (!('id' in at)) end(id, notOffered(at));
+      else if (at.state === 'failed') end(id, failedInstall(reasonText('jobReason', at.reason ?? '').text));
+      else setFirstUse(id, { job: at });
+    }
+    const gone = Object.entries(before).filter(([id, at]) => !(id in installs) && 'id' in at && at.state !== 'failed').map(([id]) => id);
+    if (gone.length === 0) return;
+    // Before the state clears: a page that still read them as missing would restart the backend again.
+    void readInUse().then((used) => {
+      const ready = gone.filter((id) => used?.some((c) => c.id === id));
+      if (ready.length > 0) installedNotice(ready);
+      for (const id of gone) setFirstUse(id, null);
+    });
+  });
 }
 
 function cancel(id: FirstUseId): void {

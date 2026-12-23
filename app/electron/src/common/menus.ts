@@ -92,14 +92,6 @@ export const MENU_STATE_DEFAULTS: MenuState = {
   configError: null, devMode: false,
 };
 
-/** The pages' localStorage key (web/src/shell/devMode.ts). */
-export const DEV_MODE_KEY = 'ef.devMode';
-
-/** Unset, it follows the pages' build: off in the packaged app's, on in a repo launch's. */
-export function devModeOn(saved: unknown, packaged: boolean): boolean {
-  return saved === '1' || (saved !== '0' && !packaged);
-}
-
 export const MENU_ROUTES = {
   home: '/home', conversation: '/chat', diag: '/diag', turns: '/diag?tab=turns', character: '/character', settings: '/settings',
 } as const;

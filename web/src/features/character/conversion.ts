@@ -1,8 +1,10 @@
 import { create } from 'zustand';
 import { getBridge } from '../../bridge';
+import { keepsPage } from '../../shell/pageInUse';
 import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
 
 export const importFlow = { busy: false };
+keepsPage(() => importFlow.busy);
 
 export const useConversion = create<{ task: string | null; stopping: boolean; run: number }>(() => ({ task: null, stopping: false, run: 0 }));
 

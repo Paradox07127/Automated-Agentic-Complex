@@ -4,7 +4,7 @@ import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.gen
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { getBridge } from '../../bridge';
 import { put } from '../../bridge/agentd';
-import { CARD_TABLE } from '../../bridge/components';
+import { CARD_TABLE } from '../../../../protocol/ui-bridge/components.mts';
 import type { ObservationPausedResponse } from '../../bridge/agentd-routes.generated';
 import { appNow } from '../../bridge/clock';
 import { shellPlatform } from '../../bridge/platformText';

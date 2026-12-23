@@ -14,6 +14,8 @@ import { followReducedMotion } from './design/reduceMotion';
 import { resetOnAccessChange } from './data/accessReset';
 import { RootErrorBoundary } from './shell/ErrorPage';
 import { LanguageRoot } from './shell/LanguageRoot';
+import { isDevMode } from './shell/devMode';
+import { watchPageInUse } from './shell/pageInUse';
 import { createAppRouter } from './shell/router';
 import { applyInitialTheme } from './shell/useSystemTheme';
 import { loadKit } from './ui/kit/sprites';
@@ -31,6 +33,8 @@ applyInitialTheme();
 followReducedMotion();
 void loadKit();
 trackKeyboardFocus();
+watchPageInUse();
+if (getBridge().surface === 'main') void getBridge().app.setDevMode(isDevMode());
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

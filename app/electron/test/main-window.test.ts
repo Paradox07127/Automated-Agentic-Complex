@@ -3,37 +3,31 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test, type TestContext } from 'node:test';
 import type { BrowserWindow } from 'electron';
-import { closesOnceGone, hideOnClose, mainWindowOpener, mainWindowSize, reloadOnceGone } from '../src/main/main-window.ts';
+import { closesOnceGone, hideOnClose, keptBounds, mainWindowOpener, mainWindowSize, reloadOnceGone } from '../src/main/main-window.ts';
 import { settle } from './wait.ts';
 
-/** `calls` has what a user would see of it: shown, hidden, clear, gone, its page loaded again. */
-function fakeWindow() {
+/** `calls` has what a user would see of it: shown, hidden, gone, its page loaded again or sent to a route. */
+function fakeWindow(route: string) {
   const calls: string[] = [];
   let destroyed = false, crashed = false;
   const webContents = Object.assign(new EventEmitter(), {
-    /** Resolves the page's frame that waits, if one does. */
-    frame: () => {},
-    isCrashed: () => crashed, getURL: () => 'main.html#/settings',
+    /** What the page answers when it is asked whether it is in use. */
+    inUse: false,
+    isCrashed: () => crashed, getURL: () => `app://ui/main.html#${win.route}`,
     reload() {
       crashed = false;
       calls.push('reload');
       webContents.emit('did-start-loading');
     },
-    loadURL: async () => {}, executeJavaScript: async () => {}, setBackgroundThrottling() {},
-    capturePage: () => new Promise<void>((resolve) => { webContents.frame = resolve; }),
+    loadURL: async () => {}, executeJavaScript: async () => webContents.inUse,
   });
   const win = Object.assign(new EventEmitter(), {
-    calls, webContents,
+    calls, webContents, route,
     crash() {
       crashed = true;
       webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 11 });
     },
-    setOpacity: (opacity: number) => { calls.push(`opacity ${opacity}`); },
-    hide() {
-      calls.push('hide');
-      win.emit('hide');
-    },
-    show: () => { calls.push('show'); }, showInactive: () => { calls.push('show'); },
+    hide: () => { calls.push('hide'); }, show: () => { calls.push('show'); }, showInactive: () => { calls.push('show'); },
     restore() {}, isMinimized: () => false, isDestroyed: () => destroyed,
     destroy() {
       destroyed = true;
@@ -49,26 +43,29 @@ function fakeWindow() {
   return win;
 }
 
-/** A shown window as index.ts wires it. */
+/** The opener as index.ts wires it, and its first window, shown. */
 function shown(t: TestContext) {
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
   const made: ReturnType<typeof fakeWindow>[] = [], app = { quitting: false };
   let current: ReturnType<typeof fakeWindow> | null = null;
-  const o = mainWindowOpener(() => current, () => {
-    const win = current = fakeWindow();
+  const o = mainWindowOpener({ current: () => current, make: (route) => {
+    const win = current = fakeWindow(route);
     made.push(win);
-    hideOnClose(win as unknown as BrowserWindow, closesOnceGone(win.webContents, () => app.quitting));
+    hideOnClose(win as unknown as BrowserWindow, closesOnceGone(win.webContents, () => app.quitting), () => o.closed());
     reloadOnceGone(win, 'main.html', () => {});
     win.on('closed', () => { current = null; });
     return win;
-  }, true);
-  o.prepare();
+  }, go: (win, route) => { win.route = route; }, firstActivates: true });
+  o.open(true, '/home');
   const win = made[0]!;
-  o.open(true);
-  assert.deepEqual(win.calls, [], 'not shown before its page has loaded');
-  win.webContents.emit('did-stop-loading');
+  assert.deepEqual(win.calls, [], 'not shown before its page has drawn');
+  win.emit('ready-to-show');
   assert.deepEqual(win.calls.splice(0), ['show']);
-  return { app, made, win, open: () => o.open(true), tick: (ms: number) => t.mock.timers.tick(ms) };
+  return { app, made, win, open: (route?: string) => o.open(true, route),
+    tick: async (ms: number) => {
+      t.mock.timers.tick(ms);
+      await settle();
+    } };
 }
 
 test('a close hides the main window and keeps its page; the quit closes it', (t) => {
@@ -79,14 +76,48 @@ test('a close hides the main window and keeps its page; the quit closes it', (t)
   assert.deepEqual(win.calls, ['hide', 'gone']);
 });
 
-test('a page whose process ended loads again in place; one that keeps ending, or was closed meanwhile, gives way to a new window', (t) => {
+test('opened again within two minutes it is the same window; two minutes after its last close it is gone, and the next opens on the page it was on', async (t) => {
+  const { made, win, open, tick } = shown(t);
+  win.close();
+  await tick(119_000);
+  open('/character?import=used&pane=look');
+  await tick(600_000);
+  assert.deepEqual(win.calls.splice(0), ['hide', 'show']);
+  win.close();
+  await tick(119_000);
+  assert.deepEqual(win.calls, ['hide']);
+  await tick(1000);
+  assert.deepEqual(win.calls, ['hide', 'gone']);
+  open();
+  assert.equal(made[1]!.route, '/character?pane=look');
+  made[1]!.close();
+  await tick(120_000);
+  open('/chat');
+  assert.equal(made[2]!.route, '/chat');
+});
+
+test('a closed window whose page holds unsent text stays until the page has none', async (t) => {
+  const { win, open, tick } = shown(t);
+  win.webContents.inUse = true;
+  win.close();
+  await tick(600_000);
+  open();
+  win.close();
+  win.webContents.inUse = false;
+  await tick(119_000);
+  assert.deepEqual(win.calls, ['hide', 'show', 'hide']);
+  await tick(1000);
+  assert.equal(win.calls.at(-1), 'gone');
+});
+
+test('a page whose process ended loads again in place; one that keeps ending, or was closed meanwhile, gives way to a new window', async (t) => {
   const { made, win, open, tick } = shown(t);
   win.crash();
-  tick(1000);
+  await tick(1000);
   assert.deepEqual(win.calls.splice(0), ['reload']);
   for (const seconds of [2, 4, 8, 60]) {
     win.crash();
-    tick(seconds * 1000);
+    await tick(seconds * 1000);
   }
   assert.deepEqual(win.calls, ['reload', 'reload', 'reload', 'gone']);
   open();
@@ -96,26 +127,13 @@ test('a page whose process ended loads again in place; one that keeps ending, or
   assert.equal(made.length, 3);
 });
 
-test('a window long hidden stays clear until its page has drawn, for 1 s at most', async (t) => {
-  const { win, open, tick } = shown(t);
-  for (const draws of [true, false]) {
-    win.hide();
-    tick(10_000);
-    await settle();
-    win.webContents.frame();
-    await settle();
-    win.calls.length = 0;
-    open();
-    await settle();
-    assert.deepEqual(win.calls, ['opacity 0', 'show']);
-    if (draws) win.webContents.frame();
-    else tick(1000);
-    await settle();
-    assert.deepEqual(win.calls, ['opacity 0', 'show', 'opacity 1']);
-  }
-});
-
 test('the main window keeps its size on a roomy screen and fits a small one, its least size too', () => {
   assert.deepEqual(mainWindowSize({ width: 1920, height: 1055 }), mainWindowSize({ width: 3840, height: 2100 }));
   assert.deepEqual(mainWindowSize({ width: 800, height: 450 }), { width: 800, height: 450, minWidth: 800, minHeight: 450 });
+});
+
+test('a window made again takes the place and size it was closed at, but not a place on a display that went', () => {
+  const left = { x: 2000, y: 80, width: 1000, height: 700 }, main = { x: 0, y: 25, width: 1728, height: 1000 };
+  assert.deepEqual(keptBounds(left, [main, { x: 1728, y: 0, width: 1920, height: 1080 }]), left);
+  assert.deepEqual(keptBounds(left, [main]), { width: 1000, height: 700 });
 });

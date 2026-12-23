@@ -119,8 +119,8 @@ export function useGameClip(clip: GameClip, rootRef: RefObject<Element | null>, 
   }, [clip, rootRef]);
 
   useEffect(() => {
-    // The shell loads the main window before its first open: an entry clip that ran in the hidden document would be over
-    // before anyone saw it, so it holds its first frame until the document shows.
+    // The closed main window goes to its next page while hidden: an entry clip that ran then would be over before anyone
+    // saw it, so it holds its first frame until the document shows.
     const again = opts.autoplay && !clip.loop && entered.current === undelayed(clip);
     const wait = opts.autoplay && !clip.loop && !again && document.hidden && !fxCalm();
     if (opts.autoplay) void controls.play();

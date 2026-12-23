@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import i18next from '../i18n';
 import { Toast, type ToastProps } from '../ui';
+import { keepsPage } from './pageInUse';
 import styles from './Toast.module.css';
 
 export type ToastOptions = Omit<ToastProps, 'message' | 'onClose'>;
@@ -17,6 +18,7 @@ const MAX = 3;
 let seq = 0;
 
 const useQueue = create<{ items: Item[] }>(() => ({ items: [] }));
+keepsPage(() => useQueue.getState().items.length > 0);
 // A toast's text is in the language it was pushed in.
 i18next.on('languageChanged', () => useQueue.setState({ items: [] }));
 

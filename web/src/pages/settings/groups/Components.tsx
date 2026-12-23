@@ -5,7 +5,8 @@ import i18next, { tKey } from '../../../i18n';
 import { getBridge } from '../../../bridge';
 import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
 import { AgentdCallError, get, post } from '../../../bridge/agentd';
-import { CARD_TABLE, type ComponentInUse, MOCAP_SERVICE, type WireComponentEntry, type WireComponentJob, type WireComponents } from '../../../bridge/components';
+import { type ComponentInUse, MOCAP_SERVICE } from '../../../bridge/components';
+import { CARD_TABLE, compareVersions, offerOf, RUNNING, VOICE_ENGINE, type WireComponentEntry, type WireComponentJob, type WireComponents } from '../../../../../protocol/ui-bridge/components.mts';
 import { mocapNeedsText } from '../../../bridge/platformText';
 import { Btn } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
@@ -16,9 +17,9 @@ import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import styles from './Components.module.css';
 import { LoadPanel } from '../../../features/usage/ComponentsLoad';
+import { keepsPage } from '../../../shell/pageInUse';
 
 type Running = 'downloading' | 'verifying' | 'installing';
-export const RUNNING: ReadonlySet<string> = new Set<Running>(['downloading', 'verifying', 'installing']);
 export const POLL_MS = 1000;
 const MB = 1024 ** 2;
 export const sizeText = (bytes: number) => (bytes < 1000 * MB ? `${Math.max(1, Math.round(bytes / MB))} MB` : `${(bytes / 1024 ** 3).toFixed(1)} GB`);
@@ -35,15 +36,6 @@ export const reasonText = (of: 'jobReason' | 'brokenReason' | 'indexReason', rea
   return { text, info: i18next.t('settingsGroups:components.reasonInfo', { detail: reason.replace(/^error:/, '') }) };
 };
 
-function compareVersions(a: string, b: string): number {
-  const x = a.split('.').map(Number), y = b.split('.').map(Number);
-  for (let i = 0; i < Math.max(x.length, y.length); i++) {
-    const d = (x[i] ?? 0) - (y[i] ?? 0);
-    if (d !== 0) return Math.sign(d);
-  }
-  return 0;
-}
-
 type ComponentAction = { kind: 'install' | 'update'; version: string } | { kind: 'remove' };
 
 interface ComponentRow {
@@ -58,16 +50,9 @@ interface ComponentRow {
   note: { text: string; bad: boolean; info?: string } | null;
 }
 
-/** The built-in voice engine: also shown on the voice card, under GPT-SoVITS 接口's 应用内置. */
-export const VOICE_ENGINE = 'voice.gsv';
-
 /** The components named in the page's language; the index's title names the rest. */
 const NAMES: Readonly<Record<string, 'harnessPi' | 'voiceGsv' | 'serviceMocap' | 'cardTable'>> = { 'harness.pi': 'harnessPi', [VOICE_ENGINE]: 'voiceGsv', [MOCAP_SERVICE]: 'serviceMocap', [CARD_TABLE]: 'cardTable' };
 export const nameOf = (id: string) => (Object.hasOwn(NAMES, id) ? i18next.t(`settingsGroups:components.names.${NAMES[id]!}`) : undefined);
-
-/** The newest version of `id` this computer can install. */
-export const offerOf = (body: WireComponents | null, id: string): WireComponentEntry | null =>
-  body?.available.filter((e) => e.id === id && e.installable).sort((a, b) => compareVersions(b.version, a.version))[0] ?? null;
 
 /** One row per id of `components.list`, the index and the store, in that order. */
 function componentRows(used: readonly ComponentInUse[], body: WireComponents | null): ComponentRow[] {
@@ -131,6 +116,7 @@ export function useMissing(id: string | null): boolean {
 /** The first uses this window is on (firstUse.tsx), by component: `job` null while the index is read, `note` why there is none, `final` when another read cannot change it. */
 export interface FirstUse { job: WireComponentJob | null; note?: string; final?: boolean }
 export const useFirstUses = create<Record<string, FirstUse>>(() => ({}));
+keepsPage(() => Object.values(useFirstUses.getState()).some((u) => u.job));
 export const setFirstUse = (id: string, at: FirstUse | null) =>
   useFirstUses.setState(({ [id]: _old, ...rest }) => (at ? { ...rest, [id]: at } : rest), true);
 

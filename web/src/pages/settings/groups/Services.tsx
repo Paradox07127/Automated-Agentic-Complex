@@ -4,6 +4,7 @@ import { type PluginId, PLUGINS } from '../../../../../protocol/plugins/plugins.
 import i18next from '../../../i18n';
 import { knowsGsvMemory, memoryGibText } from '../../../bridge/platformText';
 import { MOCAP_SERVICE } from '../../../bridge/components';
+import { VOICE_ENGINE } from '../../../../../protocol/ui-bridge/components.mts';
 import { SHOWCASE_ITEMS } from '../../../features/codex/showcase';
 import { openHelp } from '../../../features/help';
 import type { RuntimeChildState, RuntimeService } from '../../../bridge/runtimeSnapshot';
@@ -18,7 +19,7 @@ import { FirstUseLine, firstUse, saveChoice } from '../firstUse';
 import { groupLabel, groupOf, labelOf, usePluginsOn } from '../registry';
 import { SetRow } from '../SetRow';
 import { BreezeRows, breezeEstimate, useBreezeModels, useVoiceBase } from './BreezeModels';
-import { ComponentLine, MocapServiceLine, noMocapVersion, setFirstUse, useFirstUses, useMissing, VOICE_ENGINE, type Components } from './Components';
+import { ComponentLine, MocapServiceLine, noMocapVersion, setFirstUse, useFirstUses, useMissing, type Components } from './Components';
 import { LlmSecretRows, MocapTokenRow, MotionTokenRow } from './ServiceSecrets';
 import { TtsSecretRows } from './SpeakService';
 import type { ServiceId, ServiceMode, ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';

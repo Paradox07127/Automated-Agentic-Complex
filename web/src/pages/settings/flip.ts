@@ -1,6 +1,6 @@
 import { createElement, Fragment } from 'react';
 import { AgentdCallError } from '../../bridge/agentd';
-import { CARD_TABLE } from '../../bridge/components';
+import { CARD_TABLE } from '../../../../protocol/ui-bridge/components.mts';
 import i18next from '../../i18n';
 import { pluginKey } from '../../shell/plugins';
 import { Btn } from '../../ui';

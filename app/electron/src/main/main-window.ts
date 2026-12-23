@@ -1,15 +1,15 @@
-// The main window: made hidden ahead of the first open, so an open only shows it; its close hides it, so the next open shows
-// the same page (its route, scroll and drafts) at once. The same on macOS and Windows: the tray keeps the app running with no
-// window shown.
+// The main window: made by the first open. Its close hides it, so an open soon after shows the same page at once; later it is
+// released. The same on macOS and Windows: the tray keeps the app running with no window shown.
 import type { BrowserWindow, Rectangle } from 'electron';
 import { Backoff } from '../common/agentd.ts';
 
-/** A close of `win` hides it unless `closes()`, as while the app quits. */
-export function hideOnClose(win: Pick<BrowserWindow, 'on' | 'hide'>, closes: () => boolean): void {
+/** A close of `win` hides it and calls `hidden`, unless `closes()`, as while the app quits. */
+export function hideOnClose(win: Pick<BrowserWindow, 'on' | 'hide'>, closes: () => boolean, hidden: () => void): void {
   win.on('close', (e) => {
     if (closes()) return;
     e.preventDefault();
     win.hide();
+    hidden();
   });
 }
 
@@ -58,115 +58,77 @@ export function reloadOnceGone(win: ReloadedWindow, home: string, log: (line: st
   win.on('closed', () => clearTimeout(timer));
 }
 
-interface OpenedWindow extends Pick<BrowserWindow, 'show' | 'showInactive' | 'restore' | 'isMinimized' | 'setOpacity' | 'isDestroyed' | 'destroy'> {
+interface OpenedWindow extends Pick<BrowserWindow, 'show' | 'showInactive' | 'restore' | 'isMinimized' | 'destroy'> {
   once(event: 'ready-to-show', listener: () => void): unknown;
-  on(event: 'hide' | 'closed', listener: () => void): unknown;
-  webContents: {
-    isCrashed(): boolean;
-    once(event: 'did-stop-loading', listener: () => void): unknown;
-    executeJavaScript(code: string): Promise<unknown>;
-    capturePage(rect: Rectangle, options: { stayHidden: boolean }): Promise<unknown>;
-    setBackgroundThrottling(allowed: boolean): void;
-  };
+  on(event: 'closed', listener: () => void): unknown;
+  webContents: { isCrashed(): boolean; getURL(): string; executeJavaScript(code: string): Promise<unknown> };
 }
 
-/** A window hidden this long gives up what its last frame holds in the GPU process. */
-const RELEASE_AFTER_MS = 10_000;
-/** How long a released window waits, clear, for its page's first frame before it shows whatever it has. */
-const DRAWN_WAIT_MS = 1000;
-const ONE_PIXEL: Rectangle = { x: 0, y: 0, width: 1, height: 1 };
-const DROP = `document.body.style.contentVisibility = 'hidden'`, RESTORE = `document.body.style.contentVisibility = ''`;
-// The page's fourth frame begins only after the compositor took its first one whole, so a frame drawn after it has the content.
-const FOUR_FRAMES = `new Promise((done) => { let left = 4; const next = () => (--left ? requestAnimationFrame(next) : done()); requestAnimationFrame(next); })`;
+/** How long a closed window keeps its page. */
+const KEPT_MS = 120_000;
 
-/** `current()` is the main window while it lasts, made by `make(prepared)`; `prepared` makes it ahead of an open, painting
- *  nothing while hidden (`paintWhenInitiallyHidden: false`), so its page is throttled as a hidden one. `firstActivates: false`
- *  shows each window first without taking the front app. */
-export function mainWindowOpener<W extends OpenedWindow>(current: () => W | null, make: (prepared: boolean) => W,
-  firstActivates: boolean): { prepare(): void; open(activate: boolean): void } {
+/** The route in `url`'s hash without its one-use tokens, which are spent. */
+function routeOf(url: string): string {
+  const route = new URL(new URL(url).hash.slice(1), 'http://page');
+  for (const token of ['import', 'drop']) route.searchParams.delete(token);
+  return route.pathname + route.search;
+}
+
+/** `current()` is the main window while it lasts, made on `route` by `make`; `go` takes a made one there. `firstActivates:
+ *  false` shows each window first without taking the front app. */
+export function mainWindowOpener<W extends OpenedWindow>(o: { current: () => W | null; make: (route: string) => W;
+  go: (win: W, route: string) => void; firstActivates: boolean }): { open(activate: boolean, route?: string): void; closed(): void } {
   const opens = new WeakMap<W, (activate: boolean) => void>();
-  const made = (prepared: boolean): W => {
-    const win = make(prepared);
-    let ready = false, first = true, asked: boolean | null = null;
-    // The GPU process keeps all that the last frame of a hidden window drew. Hidden for RELEASE_AFTER_MS, the page draws one
-    // frame with no content (`stayHidden`: its document sees no visibility change) and takes the content back undrawn.
-    let timer: ReturnType<typeof setTimeout> | null = null, releasing: Promise<void> | null = null, released = false;
-    const page = win.webContents;
-    if (prepared) page.setBackgroundThrottling(true);
-    win.on('hide', () => {
-      page.setBackgroundThrottling(true);
-      if (released || releasing !== null) return;
-      if (timer !== null) clearTimeout(timer);
-      timer = setTimeout(() => {
-        timer = null;
-        released = true;
-        releasing = (async () => {
-          try {
-            await page.executeJavaScript(DROP);
-            await page.capturePage(ONE_PIXEL, { stayHidden: true });
-          } finally {
-            if (!win.isDestroyed()) await page.executeJavaScript(RESTORE);
-          }
-          // A window closed or a page gone on the way has nothing left to restore.
-        })().catch(() => {}).then(() => { releasing = null; });
-      }, RELEASE_AFTER_MS);
-    });
-    win.on('closed', () => {
-      if (timer !== null) clearTimeout(timer);
-      timer = null;
-    });
-    const show = (activate: boolean) => {
-      if (timer !== null) clearTimeout(timer);
-      timer = null;
-      // Shown between the two steps, the window would show the page with no content.
-      if (releasing) return void releasing.then(() => { if (!win.isDestroyed()) show(activate); });
-      const front = activate && (firstActivates || !first);
+  let last = '/', release: ReturnType<typeof setInterval> | undefined;
+  const made = (route: string): W => {
+    const win = o.make(route);
+    let ready = false, first = true, asked = false;
+    const show = () => {
+      const front = asked && (o.firstActivates || !first);
       first = false;
-      // A released window's last frame is the empty one: it stays clear until the page has drawn its content again.
-      const clear = released;
-      released = false;
-      if (clear) win.setOpacity(0);
       // show() leaves a minimized window in the Dock (the Windows taskbar).
       if (front && win.isMinimized()) win.restore();
       if (front) win.show();
       else win.showInactive();
-      if (clear) {
-        // An inactive window under others is throttled and draws no frames: unthrottled until its content is back.
-        page.setBackgroundThrottling(false);
-        const drawn = page.executeJavaScript(FOUR_FRAMES).then(() => page.capturePage(ONE_PIXEL, { stayHidden: false })).catch(() => {});
-        void Promise.race([drawn, new Promise((r) => setTimeout(r, DRAWN_WAIT_MS))]).then(() => {
-          if (win.isDestroyed()) return;
-          win.setOpacity(1);
-          page.setBackgroundThrottling(true);
-        });
-      }
     };
-    const loaded = () => {
+    win.once('ready-to-show', () => {
       ready = true;
-      if (asked !== null) show(asked);
-    };
-    // A window that paints nothing while hidden has no ready-to-show.
-    if (prepared) win.webContents.once('did-stop-loading', loaded);
-    else win.once('ready-to-show', loaded);
+      show();
+    });
+    win.on('closed', () => clearInterval(release));
     opens.set(win, (activate) => {
-      if (ready) show(activate);
-      else asked = activate;
+      asked = activate;
+      if (ready) show();
     });
     return win;
   };
   return {
-    prepare() {
-      if (current() === null) made(true);
-    },
-    open(activate) {
-      let win = current();
+    /** Without a `route`, on the page the last window was released on. */
+    open(activate, route) {
+      clearInterval(release);
+      release = undefined;
+      let win = o.current();
       // A window whose page process is gone would show it dead.
       if (win?.webContents.isCrashed()) {
         win.destroy();
         win = null;
       }
-      win ??= made(false);
+      if (win === null) win = made(route ?? last);
+      else if (route !== undefined) o.go(win, route);
       opens.get(win)!(activate);
+    },
+    /** The window was closed and is hidden: released after KEPT_MS, or as much later as its page is done with what it would lose. */
+    closed() {
+      const win = o.current()!;
+      clearInterval(release);
+      const mine = release = setInterval(() => {
+        // web/src/shell/pageInUse.ts; a page that cannot answer is asked again.
+        void win.webContents.executeJavaScript('window.pageInUse?.()').catch(() => true).then((inUse) => {
+          if (inUse || release !== mine) return;
+          last = routeOf(win.webContents.getURL());
+          win.destroy();
+        });
+      }, KEPT_MS);
     },
   };
 }
@@ -178,6 +140,12 @@ interface WindowSize { width: number; height: number; minWidth: number; minHeigh
 export function fitArea(size: WindowSize, area: { width: number; height: number }): WindowSize {
   return { width: Math.min(size.width, area.width), height: Math.min(size.height, area.height),
     minWidth: Math.min(size.minWidth, area.width), minHeight: Math.min(size.minHeight, area.height) };
+}
+
+/** `bounds` for a new window; without the place when its title bar is on none of the displays' work `areas` any more. */
+export function keptBounds(bounds: Rectangle, areas: Rectangle[]): Partial<Rectangle> {
+  const x = bounds.x + bounds.width / 2, { y, width, height } = bounds;
+  return areas.some((a) => x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height) ? bounds : { width, height };
 }
 
 /** The main window's size and least size, its frame included, on a display whose work area is `area`. */

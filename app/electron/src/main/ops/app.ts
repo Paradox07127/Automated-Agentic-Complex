@@ -10,6 +10,7 @@ import { ERROR_FILES } from '../../common/log-line.ts';
 import { configStore } from '../config-store.ts';
 import { supportDirOf } from '../config.ts';
 import { logPath } from '../log.ts';
+import { saveDevMode } from '../placement/store.ts';
 import { buildRecord } from '../platform/index.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { watch } from './events.ts';
@@ -123,6 +124,11 @@ export function appOps(ctx: OpsContext): Ops {
           return null;
       }
       throw new BridgeFailure('not_implemented', String(name));
+    },
+    'app.setDevMode': ([on]) => {
+      if (typeof on !== 'boolean') throw new BridgeFailure('invalid_args', 'on must be a boolean');
+      saveDevMode(supportDir(), on);
+      return null;
     },
     'app.openQuickInput': () => {
       if (!ctx.openQuickInput) throw new BridgeFailure('failed', i18n.t('appMain:app.quickInputUnavailable'));

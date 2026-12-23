@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { ComponentInUse, WireComponents } from '../../src/bridge/components';
+import type { ComponentInUse } from '../../src/bridge/components';
+import type { WireComponents } from '../../../protocol/ui-bridge/components.mts';
 import { componentsBody } from '../../src/mock/components';
 import type { MockRoute } from '../../src/mock/types';
 import { demoNative } from '../../src/mock/settings';

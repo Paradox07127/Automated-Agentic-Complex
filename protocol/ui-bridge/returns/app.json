@@ -94,6 +94,7 @@
         "switching": false,
         "gender": "female"
       },
+      "installs": {},
       "visibility": {
         "hidden": false
       },

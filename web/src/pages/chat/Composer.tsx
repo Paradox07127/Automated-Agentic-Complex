@@ -9,6 +9,7 @@ import { bridgeFailure, codeText } from '../../domain/errorText';
 import { FixActions, OPS } from '../../features/fix';
 import { navigate } from '../../shell/nav';
 import { append, typeInto } from '../../shell/dictation';
+import { keepsPage } from '../../shell/pageInUse';
 import { usePlugins } from '../../shell/plugins';
 import { offReason, switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
@@ -98,6 +99,7 @@ const EMPTY: Draft = { text: '', files: [], look: false };
 
 /** Unsent drafts by topic id, for the life of the page. */
 const drafts = new Map<string, Draft>();
+keepsPage(() => drafts.size > 0);
 /** Keys whose draft went on to another key: a character's no-topic-yet key to the topic her first line opened. */
 const moved = new Map<string, string>();
 const at = (k: string) => moved.get(k) ?? k;

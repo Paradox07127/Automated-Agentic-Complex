@@ -37,6 +37,7 @@ import { allowsOCR, contextPolicy } from '../common/screen-context.ts';
 import { DEV_WEB_FLAG, devWebServer } from '../common/dev-web.ts';
 import { type LookWindow, PushToTalk, replyLocale, voiceFrontWindow } from '../common/push-to-talk.ts';
 import { afterSeconds, sleep } from '../common/sleep.ts';
+import { startInstalls } from '../common/start-installs.ts';
 import { startupWindow } from '../common/startup.ts';
 import { TurnMarks } from '../common/turn-marks.ts';
 import { agentdTts, diagTts, diagVoicePids, RuntimeState, type ServiceView, type VoicePids } from '../common/runtime.ts';
@@ -83,7 +84,7 @@ import { HotkeyRecorder } from './hotkeys/record.ts';
 import { type ShellHotkeys, shellHotkeys, unregisteredHotkeys } from './hotkeys/shell.ts';
 import { interactionShell } from './interaction/shell.ts';
 import { appendLog, flushErrors, flushLogs, logPath, recordError } from './log.ts';
-import { closesOnceGone, hideOnClose, mainWindowOpener, mainWindowSize, reloadOnceGone } from './main-window.ts';
+import { closesOnceGone, hideOnClose, keptBounds, mainWindowOpener, mainWindowSize, reloadOnceGone } from './main-window.ts';
 import { appMenu, closeShortcut, pageShortcut } from './menus/app.ts';
 import { SettingsChanges } from './menus/items.ts';
 import { type IconBitmap, iconBitmap, whiteIcon } from './menus/icon.ts';
@@ -113,7 +114,7 @@ import {
   nodePorts, type PackagedLaunch, packagedConfigPath, packagedContents, preparePackaged, type PreparingView, webRoot,
 } from './packaged.ts';
 import { AvatarPlacer } from './placement/controller.ts';
-import { lastCharacter, nextTraceEpoch, savedDisplayKeys } from './placement/store.ts';
+import { lastCharacter, nextTraceEpoch, savedDevMode, savedDisplayKeys } from './placement/store.ts';
 import {
   c3Dip, c3Space, c3Transport, captureBounds, grantPrompts, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays, type Overlay,
   chromiumSwitches, fileFilter, filesOrFolderProperties, forgetLoginItem, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
@@ -144,7 +145,7 @@ import { velopackStartup } from './velopack.ts';
 import { installedWindowsLauncher, windowsDesktopShortcut } from './platform/windows-installation.ts';
 import { portableWindowsCopy, registerNotifications } from './platform/windows-notifications.ts';
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
-import { currentCharacterOf, handleNudge, handleSettingsChanged, pagesRoot, savedDevModeReader } from './wiring.ts';
+import { currentCharacterOf, handleNudge, handleSettingsChanged, pagesRoot } from './wiring.ts';
 import { uiLanguage, type UiLanguage } from '../../../../protocol/i18n/language.mts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { SERVICE_IDS, type ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
@@ -225,12 +226,6 @@ const log = (line: string): void => appendLog(supportDir, 'web-main', line);
 const CAPTURE_DIR = join(picturesFolder(app), 'Agentic Complex');
 // Chromium's profile stays with the support dir, so a `--config` run touches nothing of the installed app.
 app.setPath('userData', join(supportDir, 'electron'));
-const savedDevMode = savedDevModeReader({
-  pages: () => webContents.getAllWebContents().filter((w) => !w.isDestroyed() && w.session === session.defaultSession && w.getURL().startsWith(`${ORIGIN}/`)),
-  wait: sleep,
-  packaged: CONTENTS !== null,
-  log: companionLog,
-});
 for (const name of chromiumSwitches()) app.commandLine.appendSwitch(name);
 let started = () => {};
 const shellStarted = new Promise<void>((resolve) => { started = resolve; });
@@ -526,7 +521,7 @@ const supervisor = config && new AgentdSupervisor({
         if (agentdState !== state) return;
         pushToTalk?.refreshLocale();
       });
-      void Promise.all([ready, shellStarted]).then(() => mainOpener.prepare());
+      installs?.run(() => agentdState === state).catch((e: unknown) => companionLog(`components a choice needs not downloaded: ${errorText(e)}`));
       void observation?.load().then(() => menus.refreshIcon());
       reports?.agentdReady();
       if (hotkeysReading !== null) syncHotkeys();
@@ -553,6 +548,10 @@ const supervisor = config && new AgentdSupervisor({
   },
 });
 const agentdRestart = supervisor && coalescedRestart((full) => { void supervisor.restart(); restartServices('backend', full ? undefined : 'changed'); });
+const installs = agentdClient && agentdRestart && startInstalls({
+  agentd: agentdClient, used: () => composition?.inUse ?? null, saved: () => settingValues(readObject()), wait: sleep,
+  changed: (list) => runtime.set({ installs: list }), restart: () => agentdRestart.restart(),
+});
 /** shellPlan of the plug-ins agentd runs with: a 重启后台 after a plug-in changed applies it to what starts with agentd. */
 const plan = (): ReadonlySet<Subsystem> => shellPlan(supervisor?.plugins ?? DEFAULT_PLUGINS);
 /** The platform addon: on macOS the preview's Mach rendezvous with the renderer and the desktop panels' `setPreventsActivation`,
@@ -1021,6 +1020,8 @@ const pages = new Map<number, { surface: Surface; page: PageSession; ops?: Reado
 const pageContents = new WeakMap<PageSession, WebContents>();
 let desktop: DesktopAssembly | null = null;
 let mainWindow: BrowserWindow | null = null;
+/** Where the user left the main window at its last close; null before one. */
+let mainPlace: { bounds: Rectangle; maximized: boolean } | null = null;
 /** Every quit (the menus' 退出, Cmd+Q, a signal, an update, the system's shutdown on macOS) passes `before-quit` before it
  *  closes the windows: the main window then closes instead of hiding. */
 let quitting = false;
@@ -1107,11 +1108,10 @@ const applyLanguageNow = () => {
   for (const contents of webContents.getAllWebContents()) contents.send(LANGUAGE_CHANNEL, language);
 };
 
-/** The main window, hidden; `prepared`: made ahead of an open, painting nothing until shown. */
-function makeMainWindow(prepared: boolean): BrowserWindow {
+/** The main window on `route`, hidden. */
+function makeMainWindow(route: string): BrowserWindow {
   const win = new BrowserWindow({
-    ...mainWindowSize(screen.getPrimaryDisplay().workAreaSize), show: false, title: 'Agentic Complex',
-    ...(prepared && { paintWhenInitiallyHidden: false }),
+    ...mainWindowSize(screen.getPrimaryDisplay().workAreaSize), ...(mainPlace && keptBounds(mainPlace.bounds, screen.getAllDisplays().map((d) => d.workArea))), show: false, title: 'Agentic Complex',
     ...pageWindowOptions(),
     ...mainWindowGround(shellPlatform(), appearanceNow().glass),
     webPreferences: { ...pagePreferences(), backgroundThrottling: true },
@@ -1140,20 +1140,27 @@ function makeMainWindow(prepared: boolean): BrowserWindow {
   reloadOnceGone(win, serve ? `${ORIGIN}/main.html` : webMissingPage(), (line) => companionLog(`main window ${line}`));
   win.on('unresponsive', () => companionLog('main window page unresponsive'));
   // A hidden page would keep its live capture of the screen running; macOS leaves a hidden fullscreen window's Space black.
-  hideOnClose(win, closesOnceGone(contents, () => quitting || mocap.active || win.isFullScreen()));
+  hideOnClose(win, closesOnceGone(contents, () => quitting || mocap.active || win.isFullScreen()), () => {
+    mainPlace = { bounds: win.getNormalBounds(), maximized: win.isMaximized() };
+    mainOpener.closed();
+  });
+  // maximize() shows a hidden window.
+  if (mainPlace?.maximized) win.once('show', () => win.maximize());
   // Windows ends the session without `before-quit` (Electron's note on the event): a hide must not hold up its closes.
   win.on('query-session-end', () => { quitting = true; });
   win.on('closed', () => {
     pages.delete(id);
     if (mainWindow === win) mainWindow = null;
+    installs?.told();
   });
-  void win.loadURL(serve ? `${ORIGIN}/main.html` : webMissingPage());
+  void win.loadURL(serve ? `${ORIGIN}/main.html#${route}` : webMissingPage());
   mainWindow = win;
   camera?.mainWindow(win);
   return win;
 }
 
-const mainOpener = mainWindowOpener(() => mainWindow, makeMainWindow, supportDir === DEFAULT_SUPPORT_DIR);
+const mainOpener = mainWindowOpener({ current: () => mainWindow, make: makeMainWindow,
+  go: (win, route) => pages.get(win.webContents.id)?.page.pushRoute(route), firstActivates: supportDir === DEFAULT_SUPPORT_DIR });
 
 function trayIcon(icon: IconBitmap): NativeImage {
   const b = themedTrayIcon() && nativeTheme.shouldUseDarkColorsForSystemIntegratedUI ? whiteIcon(icon) : icon;
@@ -1406,8 +1413,7 @@ function setAvatarHidden(hidden: boolean, reason = 'user'): boolean {
 
 function openMainAt(route: string, activate = true): void {
   if (!activate && mainWindow?.isFocused()) return;
-  mainOpener.open(activate);
-  if (mainWindow) pages.get(mainWindow.webContents.id)?.page.pushRoute(route.replace(/^#/, ''));
+  mainOpener.open(activate, route.replace(/^#/, ''));
 }
 
 function notifyCaptureSaved(file: string): void {
@@ -1822,8 +1828,8 @@ void app.whenReady().then(async () => {
   const click = (right: boolean, keys: { altKey?: boolean }, bounds: Rectangle) => {
     trayClick(trayClickOf(shellPlatform(), right, keys, bounds), {
       desktop, toPlacement: (b) => space.fromDip(b),
-      popUpMenu: () => void savedDevMode().then((devMode) => tray?.popUpContextMenu(Menu.buildFromTemplate(trayContextMenu(shellPlatform(),
-        { ...menus.state(), devMode }, { ...menus.ports(), checkUpdates })))),
+      popUpMenu: () => tray?.popUpContextMenu(Menu.buildFromTemplate(trayContextMenu(shellPlatform(),
+        { ...menus.state(), devMode: savedDevMode(supportDir) ?? CONTENTS === null }, { ...menus.ports(), checkUpdates }))),
       log: companionLog,
     });
   };

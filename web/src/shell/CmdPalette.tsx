@@ -7,7 +7,7 @@ import { openHelp } from '../features/help';
 import { AgentdCallError, get, post, postJob, put, seg, setMeeting, setQuiet } from '../bridge/agentd';
 import type { ObservationPausedResponse } from '../bridge/agentd-routes.generated';
 import { appNow } from '../bridge/clock';
-import { CARD_TABLE } from '../bridge/components';
+import { CARD_TABLE } from '../../../protocol/ui-bridge/components.mts';
 import { keyText } from '../bridge/platformText';
 import { refreshRuntime, RUNTIME_KEY, useRuntimePublic } from '../data/runtime';
 import { gameClips } from '../design/gameClips.generated';

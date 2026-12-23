@@ -1,6 +1,7 @@
 // agentd's component catalog for the fake bridge (GET /components and its POSTs), and the shell's `components.list`: a bundled
 // voice engine with a newer version downloading, an engine whose install failed, and a revoked runtime.
-import type { ComponentInUse, WireComponentEntry, WireComponents } from '../bridge/components';
+import type { ComponentInUse } from '../bridge/components';
+import type { WireComponentEntry, WireComponents } from '../../../protocol/ui-bridge/components.mts';
 import type { MockRoute } from './types';
 
 const IN_USE: readonly ComponentInUse[] = [
