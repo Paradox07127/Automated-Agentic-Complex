@@ -26,6 +26,14 @@
   overflow: hidden;
 }
 
+/* On the light page the result filter takes the paper look a light SRow hands GameSeg. */
+:global([data-theme='light']) .fil {
+  --plate-seg-track: var(--ef-kit-seg-paper-track);
+  --plate-seg-knob: var(--ef-kit-seg-paper-knob);
+  --plate-seg-knob-ink: var(--ef-kit-seg-paper-knob-ink);
+  --plate-seg-ink: var(--ef-kit-seg-paper-ink);
+}
+
 .fil[hidden] {
   display: none;
 }
