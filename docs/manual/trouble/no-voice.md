@@ -15,7 +15,7 @@ related: voice, breeze-voice, model-offline, copy-diagnostics
 
 ## 有文字，没声音
 
-1. 打开[功能 › 语音](app:features/plugins.voice)，看「语音」和[角色语音输出](app:features/mute)都开着，[语音音量](app:features/voice_volume)不是 0。电脑较慢时，应用第一次启动会自动关掉语音。
+1. 打开[功能 › 语音](app:features/plugins.voice)，看「语音」和[角色语音输出](app:features/mute)都开着，[语音音量](app:features/voice_volume)不是 0。电脑较慢时，应用第一次启动会自动关掉「角色语音输出」。
 2. 看[语音状态](app:features/tts)写着什么，照下面的表做。
 3. 到[角色 › 语音](app:character/voice)，在「语音记录」点「试听」。听得到，就说明语音没问题。
 4. 试听听得到、她在桌面上说话听不到，看[声音输出设备](app:features/soundOutput)选对了没有。
@@ -34,7 +34,7 @@ related: voice, breeze-voice, model-offline, copy-diagnostics
 这些情况下只有文字，是正常的：
 
 - 她被隐藏时，主动说的话和提醒不出声。你问她，她照样出声。
-- 开着「开会」时，问候和点她的反应不出声。
+- 开着免打扰，或你在开会时，问候和点她的反应不出声。
 - 很久没说话后的第一句，要先载入模型，会慢一些。
 
 只有某个角色声音偏小，在[角色 › 语音](app:character/voice)的「声线」里调「响度补偿」。

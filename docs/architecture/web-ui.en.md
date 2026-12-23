@@ -22,12 +22,10 @@ The main window uses hash routes: `main.html#/<page id>?state=loading|empty|erro
 
 ## Interface rules
 
-- The theme follows the system's light or dark setting; there is no default dark theme. Each theme has only four surface levels `canvas / base / raised / overlay`, each with one `-fg`.
-- Type sizes come only from role tokens (`font: var(--ef-t-…)`): H1 18/26/600 (page header, one per page), H2 15/22/600, H3 13/20/600 followed by [n], body 14/22, row title 14/20/500, table 13/20 (numbers tnum, right aligned), meta 12/18 text-2, numbers and keycaps 11/14 (digits or Latin letters only), monospace 12/18, and large numbers in the number font (`--ef-font-num`, at most two per page). Chinese text is never under 12px and no text is under 11px; text-3 is for disabled and placeholder text only.
-- English labels use Title Case; only module root titles (such as `// SETTINGS`) are all caps; Chinese letter spacing is 0.
-- Spacing uses only 4 / 8 / 12 / 16 / 24 / 32 / 48: page margin 24, between sections 32, inside a section 16, within a row 12, between controls 8; 2, 6, 20, 40 and 64 are only for strokes and chart internals.
-- Panels have square corners and a 1px `line-subtle` stroke, and do not nest. Shadows are only for overlays (dialogs, menus, tooltips, dropdowns, desktop panels); in-page elements use strokes.
-- `#FFF100` (`--ef-accent`) is only for primary buttons and the selected tab. The keyboard focus ring is the one double line in `base.css` (`--ef-focus`: yellow on dark, ink on light); a part whose ground is the same in both themes sets only that variable. Each view has at most one yellow primary button. Buttons are pill shaped; other panels have square corners.
+- The look follows the game and the approved design boards. Sizes, colours, spacing, corners and shadows come from the tokens in `src/design/tokens.css` (change them in `tokens.json`) and parts from `src/ui`; a value measured on a board is used as it is, not rounded to a fixed scale.
+- The theme follows the system's light or dark setting; there is no default dark theme.
+- English labels use Title Case.
+- The keyboard focus ring is the one double line in `base.css` (`--ef-focus`: yellow on dark, ink on light); a part whose ground is the same in both themes sets only that variable.
 - Art: a part has one look, the game sprites'. Shape, size and colour go in the base rule; a declaration that names `url('/game-ui/kit/<name>.png')` goes under `:global(html[data-kit])`, an attribute of `<html>` in a build that carries the sprites. In a build without them (the public one included) a part is a flat box, and `KitGlyph` draws a line icon in the sprite's place. Single-colour images that need tinting use `mask` with a colour token.
 - Game sprites: white templates sit under `game-ui/kit/` of the page's origin. The shell adds `data-kit` to `<html>` as it serves a page whose origin has `game-ui/`; `vite.config.ts` does for a preview in a browser. Only `src/ui/**` may name `html[data-kit]` and `/game-ui/kit/`; pages reach the sprites only through ui pieces, and without sprites a piece is a flat box.
 
@@ -259,7 +257,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: all plug-ins on one canvas, in sections, with wires for prerequisites and the details beside it. Moved blocks keep their places in localStorage `ef.features.places`.
 - Entry: `main.html#/features`; `order` 75, hotkey `⌘6`.
-- Data: agentd `/observation/paused`, `POST /plugins`, `POST /plugins/install`, `POST /plugins/install/:token`, `PUT /plugins/:id`, `DELETE /plugins/:id`; `/character/runtime` through `pages/settings` (`SettingsBody`, `useSettings`); the plug-in table reads `/plugins` through `shell/pluginTable.ts`; bridge `desktop.onState`, `logs.sources`, `files.pickFile`, `files.pickFolder`.
+- Data: agentd `POST /plugins`, `POST /plugins/install`, `POST /plugins/install/:token`, `PUT /plugins/:id`, `DELETE /plugins/:id`; `/character/runtime` through `pages/settings` (`SettingsBody`, `useSettings`); the plug-in table reads `/plugins` through `shell/pluginTable.ts`; bridge `desktop.onState`, `logs.sources`, `files.pickFile`, `files.pickFolder`.
 - Tests: unit `features-canvas`, `features-detail`, `features-user-plugins`, `plugins-gating`, `power-pages`; e2e `keyboard`; `e2e:smoke`.
 
 ### `pages/home/` (Home)
@@ -308,7 +306,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: a stats page like Screen Time, for one day, 7 days or 30 days. The URL holds `range=` and `date=`. The page shows observation briefs and the episode timeline.
 - Entry: `main.html#/overview`; `order` 10, hotkey `⌘1`. `plugin` is `daily_brief`; `OverviewGate` in `Gate.tsx` opens it.
-- Data: agentd `/brief/day`, `/brief/range`, `/memory/sessions`, `/agent/snapshot`, `/agent/runs`, `/sessions`, `/diag/state`, `/attention/summary`, `/conversations/:id/turns` (`loadBrief.ts`); bridge `feed.subscribe`; `data/conversations`, `data/diag`, `data/episodes`, `data/memory`, `data/roster`, `data/runTools`, `data/runtime`, `data/runtimeSnapshot`.
+- Data: agentd `/brief/day`, `/brief/range`, `/memory/sessions`, `/agent/snapshot`, `/agent/runs`, `/sessions`, `/diag/state`, `/attention/summary`; bridge `feed.subscribe`; `data/conversations`, `data/diag`, `data/episodes`, `data/memory`, `data/roster`, `data/runTools`, `data/runtime`, `data/runtimeSnapshot`.
 - Tests: unit `overview-page`, `overview-wiring`, `episode-sheet`, `today`; e2e `overview`, `today`, `command-palette`, `computer-use-banner`, `nav`, `shell-appearance`; `e2e:smoke`.
 
 ### `pages/settings/` (Settings)
@@ -336,7 +334,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: the main-window frame: layout, command bar, bottom bar, ⌘K palette, hash router (TanStack Router), page registry, navigation and page titles, the demo flags `useDemo`, toasts, hotkeys, plug-in gating, developer mode, system theme, `LanguageRoot`, `ErrorPage` and `ComputerUseBanner`.
 - Entry: `main.html` loads `main.tsx`, which calls `createAppRouter()` from `shell/router.ts`. `shell/registry.ts` collects `pages/*/route.ts` with `import.meta.glob`.
-- Data: agentd `/agent/tasks`, `/tasks`, `/sessions`, `/memory`, `/conversations` (⌘K search), `/observation/quiet`, `/character/runtime`, `/capabilities`, `/say`, `/agent/jobs`, `/agent/jobs/:id/cancel`, `/agent/runs/:id/cancel`, `/tasks/:id/cancel`, `POST /plugins/:id/actions/:action` (⌘K actions), `/capabilities` (`Layout.tsx`, which gives the result to `plugins.ts`; when quiet, meeting or pause changes, it makes the home page read `/diag/state` again), `/plugins` (`pluginTable.ts`); bridge `window.onRoute`, `desktop.onState`, `app.look`, `app.lookTarget`, `app.openQuickInput`, `app.setDevMode`, `app.onRuntime`, `computerUse.stop`, `avatar.stopSpeech`, `clipboard.writeText`; localStorage `ef.devMode` (`shell/devMode.ts`); for the URL flags see "URL state".
+- Data: agentd `/agent/tasks`, `/tasks`, `/sessions`, `/memory`, `/conversations` (⌘K search), `/observation/quiet`, `/character/runtime`, `/capabilities`, `/say`, `/agent/jobs`, `/agent/jobs/:id/cancel`, `/agent/runs/:id/cancel`, `/tasks/:id/cancel`, `POST /plugins/:id/actions/:action` (⌘K actions), `/capabilities` (`Layout.tsx`, which gives the result to `plugins.ts`; when mute or Do Not Disturb changes, it makes the home page read `/diag/state` again), `/plugins` (`pluginTable.ts`); bridge `window.onRoute`, `desktop.onState`, `app.look`, `app.lookTarget`, `app.openQuickInput`, `app.setDevMode`, `app.onRuntime`, `computerUse.stop`, `avatar.stopSpeech`, `clipboard.writeText`; localStorage `ef.devMode` (`shell/devMode.ts`); for the URL flags see "URL state".
 - Tests: unit `shell-chrome`, `shell-live-state`, `command-palette-shell`, `cmdpalette-keys`, `layout-capabilities`, `layout-lazy`, `layout-observation`, `error-page`, `toast-undo`, `native-route`, `computer-use-banner`, `plugins-gating`; e2e `nav`, `command-palette`, `shell-appearance`, `computer-use-banner`.
 
 ### `surfaces/desktop/`: the panels
@@ -354,7 +352,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 - Does: the bubble beside her head: the approval paper card, her line or thought, and the notice strip (reminder, failure, result, usage, voice hint). It shows one thing at a time, by rank. One component, `bubble/Talk.tsx`, draws what she says: a short line is the small bubble, and a passage, a second line or a reply opens the same element out into the chat panel; the talk's record is `bubble/useTalkLog.ts`, and the panel's parts are `ui/game/CommFloat`. Quick input opens in the same place.
 - Entry: `stack.html#/bubble`, `BubbleRoot.tsx`; subdirectory `bubble/`.
-- Data: agentd `/desktop/inbox/unread`, `/feed`, `/turn/cancel`, `/feedback`, `/say`, `/agent/scopes`, `/character/runtime`, `POST /commitments/:id/seen` (when a reminder card closes); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`); bridge `desktop.onCommand`, `desktop.say`, `desktop.action`, `feed.subscribe`, `stack.collapse`, `window.releaseKey`, `window.openMain`, `avatar.stopSpeech`, `character.list`; `data/reminders`.
+- Data: agentd `/desktop/inbox/unread`, `/feed`, `/turn/cancel`, `/feedback`, `/say`, `/agent/scopes`, `/character/runtime`, `POST /commitments/:id/seen` (when a reminder card shows); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`); bridge `desktop.onCommand`, `desktop.say`, `desktop.action`, `feed.subscribe`, `stack.collapse`, `window.releaseKey`, `window.openMain`, `avatar.stopSpeech`, `character.list`; `data/reminders`.
 - Tests: unit `bubble`, `quick-input-voice`, `selection-actions`; e2e `bubble`, `command-ring`, `shell-appearance`, `desktop-panels`.
 
 #### `camera`
@@ -375,14 +373,14 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 - Does: the status column beside her. It marks what she does: do not disturb, muted, recording, thinking or acting, watching the desktop, focus, background tasks, high GPU load, done. When agentd is not connected, it shows a plug; a click on the plug restarts agentd. `TaskTrack` is beside it.
 - Entry: `stack.html#/chip`, `ChipRoot.tsx`.
-- Data: bridge `window.onPointer`, `window.setContentSize`, `window.openMain`, `desktop.action`, `desktop.notice`, `desktop.onState` (`useDesktopState`), `supervisor.restart`; `watchStack` (`bridge/stackWatch.ts`) reads agentd `/stack?watched=1` and bridge `stack.onCards` and `feed.subscribe`, and gives the count of waiting approvals and the recording and look marks; `useComm`, `useRitual` and `TaskTrack` also use `feed.subscribe`; the shared hook `usePresence` takes bridge `desktop.onPresence`; the plug-in switches come from `usePlugins` in `shell/plugins`.
+- Data: bridge `window.onPointer`, `window.setContentSize`, `window.openMain`, `desktop.action`, `desktop.notice`, `desktop.onState` (`useDesktopState`), `supervisor.restart`; `watchStack` (`bridge/stackWatch.ts`) reads agentd `/stack` and bridge `stack.onCards` and `feed.subscribe`, and gives the count of waiting approvals and the recording and look marks; `useComm`, `useRitual` and `TaskTrack` also use `feed.subscribe`; the shared hook `usePresence` takes bridge `desktop.onPresence`; the plug-in switches come from `usePlugins` in `shell/plugins`.
 - Tests: unit `status-chip`, `task-track`; e2e `desktop-panels`.
 
 #### `cmd`
 
-- Does: her command wheel. Native commands open and close it. Subdirectories are `cmd/ring` (`CommandRing`, `RingSlot`) and `cmd/input` (`QuickInput`, attachments, selection), plus `cmd/actions.ts`. The console is a different panel.
+- Does: her command wheel. Native commands open and close it. Subdirectories are `cmd/ring` (`RingSlot`, `QuietCustom`) and `cmd/input` (`QuickInput`, attachments, selection), plus `cmd/actions.ts`. The console is a different panel.
 - Entry: `stack.html#/cmd`, `CmdRoot.tsx`.
-- Data: agentd `/character/runtime`, `POST /plugins/:id/actions/:action` (`cmd/input/QuickInput.tsx`, which sends typed text through bridge `desktop.say`), `PUT /observation/quiet` and `PUT /observation/meeting` (`cmd/ring/run.ts`); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`, called in `CmdRoot.tsx` and `cmd/input/QuickInput.tsx`); bridge `desktop.onCommand`, `desktop.action`, `desktop.say`, `desktop.dictate`, `desktop.notice`, `avatar.actions`, `avatar.playAction`, `avatar.playPlaylist`, `character.getPlaylist`, `window.close`, `window.onVisibility`, `window.openMain`, `supervisor.restart`.
+- Data: agentd `/character/runtime`, `POST /plugins/:id/actions/:action` (`cmd/input/QuickInput.tsx`, which sends typed text through bridge `desktop.say`), `PUT /observation/quiet` (`cmd/ring/run.ts`); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`, called in `CmdRoot.tsx` and `cmd/input/QuickInput.tsx`); bridge `desktop.onCommand`, `desktop.action`, `desktop.say`, `desktop.dictate`, `desktop.notice`, `avatar.actions`, `avatar.playAction`, `avatar.playPlaylist`, `character.getPlaylist`, `window.close`, `window.onVisibility`, `window.openMain`.
 - Tests: unit `command-ring`, `quick-input-plugins`, `window-attachment`; e2e `command-ring`.
 
 #### `console`

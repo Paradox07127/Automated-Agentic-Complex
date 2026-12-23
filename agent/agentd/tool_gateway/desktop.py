@@ -34,10 +34,8 @@ def status(config, session_id, *, switches_only=False):
 
 
 def recent_input(now):
-    """None when no beat came lately or observation is paused."""
-    if now["presence"] == "unknown" or now["paused"]:
-        return None
-    return now["input_active"]
+    """None when no beat came lately."""
+    return None if now["presence"] == "unknown" else now["input_active"]
 
 
 def _lease(key):

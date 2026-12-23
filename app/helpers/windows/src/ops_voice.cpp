@@ -293,6 +293,8 @@ public:
 
     size_t fed() const { return fed_; }
     bool heard() const { return heard_; }
+    // The sample at which the speech heard first starts.
+    size_t began() const { return began_; }
     // The samples of silence since the speech heard last; 0 while speech goes on.
     size_t quiet() const { return quiet_; }
 
@@ -305,6 +307,7 @@ public:
             pending_.insert(pending_.end(), samples + at, samples + at + n);
             bool was = speaking_;
             speaking_ = api_.vad_detected(vad_) != 0;
+            if (speaking_ && !heard_) began_ = fed_ - std::min(fed_, kSpeechLead);
             heard_ = heard_ || speaking_;
             // The VAD ends speech kMinSilenceSeconds into the silence after it.
             if (speaking_) quiet_ = 0;
@@ -356,6 +359,7 @@ private:
     const SherpaOnnxVoiceActivityDetector* vad_;
     size_t fed_ = 0;
     size_t quiet_ = 0;
+    size_t began_ = 0;
     bool heard_ = false;          // the VAD has found speech
     bool speaking_ = false;       // the VAD is inside speech
     std::vector<float> pending_;  // the speech going on, else the last kSpeechLead samples
@@ -412,16 +416,16 @@ struct Session {
     std::string device;  // mic.start's device param; empty while it follows the default input
     std::shared_ptr<Request> request;  // mic.start's
     std::atomic<bool> committed{false};  // mic.start passed its commit point
-    bool transcribe = true, levels = false;
+    bool transcribe = true, levels = false, preview = false;  // preview: mic.start's live_preview
     size_t end_silence = 0, no_speech = 0;  // mic.start's end_silence_ms and no_speech_ms in samples, 0 without
-    bool silence_sent = false;              // partial_sender's: mic.silence went out
+    bool silence_sent = false;              // hearer's: mic.silence went out
     std::atomic<bool> live{false};  // mic.start has answered; its events go out until mic.stop
     std::atomic<bool> stop{false};
     std::atomic<bool> stream_lost{false};  // capture_thread could not recover the audio device
     Handle go{CreateEventW(nullptr, TRUE, FALSE, nullptr)};    // set when it may record, or with stop to end
     Handle done{CreateEventW(nullptr, TRUE, FALSE, nullptr)};  // set with stop
-    std::thread capture, level_sender, partial_sender;
-    std::unique_ptr<Segments> segments;  // with transcribe: partial_sender's, then mic.stop's once it has ended
+    std::thread capture, level_sender, hearer;
+    std::unique_ptr<Segments> segments;  // with transcribe: hearer's, then mic.stop's once it has ended
     std::mutex lock;  // the fields below
     std::vector<float> audio;  // with transcribe: the samples recorded since the VAD was last given them
     double squares = 0;        // since the last mic.level
@@ -518,10 +522,15 @@ HRESULT open_capture(IMMDeviceEnumerator* devices, const std::string& asked, HAN
     return hr;
 }
 
+std::wstring test_wav() {
+    std::wstring path(32768, L'\0');
+    path.resize(GetEnvironmentVariableW(L"AC_HELPER_MIC_WAV", path.data(), static_cast<DWORD>(path.size())));
+    return path;
+}
+
 // Reopens the input after a change or a loss. All WASAPI calls stay on this thread.
 void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
-    std::wstring wav(32768, L'\0');
-    wav.resize(GetEnvironmentVariableW(L"AC_HELPER_MIC_WAV", wav.data(), static_cast<DWORD>(wav.size())));
+    std::wstring wav = test_wav();
     if (!wav.empty()) return play_wav(std::move(s), std::move(opened), wav);
     Com com;
     ComPtr<IMMDeviceEnumerator> devices;
@@ -665,10 +674,12 @@ void send_silence(Session& s, const Segments& segments) {
     send_event("mic.silence", json::object({{"session", json::str(s.id)}, {"heard", json::boolean(heard)}}), s.live);
 }
 
-// SenseVoice does not stream: the speech going on is decoded again.
-void send_partials(std::shared_ptr<Session> s) {
+// The voice activity, each closed segment's text and, with live_preview, the speech going on decoded again for a partial:
+// SenseVoice does not stream.
+void hear(std::shared_ptr<Session> s) {
     Segments& segments = *s->segments;
     std::string said;
+    bool started = false;  // speech.started went out
     ULONGLONG decoded = 0, sampled = GetTickCount64();  // sampled: when samples last came
     std::vector<float> audio;  // swapped with the session's, so both keep their capacity
     while (WaitForSingleObject(s->done.Get(), kVadMs) == WAIT_TIMEOUT) {
@@ -678,9 +689,11 @@ void send_partials(std::shared_ptr<Session> s) {
         }
         if (s->stream_lost) break;  // mic.stop decodes what is left in audio
         audio.clear();
+        FILETIME taken{};
         {
             std::lock_guard<std::mutex> hold(s->lock);
             audio.swap(s->audio);
+            GetSystemTimePreciseAsFileTime(&taken);
         }
         if (!audio.empty()) {
             sampled = GetTickCount64();
@@ -689,9 +702,15 @@ void send_partials(std::shared_ptr<Session> s) {
         }
         if (!audio.empty()) {
             segments.feed(audio.data(), audio.size());
+            if (segments.heard() && !started) {
+                started = true;
+                const double ago = static_cast<double>(segments.fed() - segments.began()) / kSampleRate;
+                send_event("speech.started", json::object({{"session", json::str(s->id)},
+                                                           {"began_at", json::number(win32::unix_seconds(taken) - ago)}}), s->live);
+            }
             send_silence(*s, segments);
         }
-        if (audio.empty()) continue;
+        if (audio.empty() || !s->preview) continue;
         ULONGLONG now = GetTickCount64();
         if (now - decoded < kPartialMs) continue;
         decoded = now;
@@ -708,7 +727,7 @@ void finish(const std::shared_ptr<Session>& s) {
     s->stop = true;
     SetEvent(s->done.Get());
     SetEvent(s->go.Get());
-    for (std::thread* t : {&s->capture, &s->level_sender, &s->partial_sender}) {
+    for (std::thread* t : {&s->capture, &s->level_sender, &s->hearer}) {
         if (t->joinable()) t->join();
     }
 }
@@ -899,6 +918,7 @@ Outcome mic_start(const json::Value& params) {
     s->id = params.get("session")->s;
     s->transcribe = !transcribe_param || transcribe_param->b;
     s->levels = flag(params, "level_events");
+    s->preview = flag(params, "live_preview");
     if (const json::Value* device = params.get("device")) s->device = device->s;
     if (const json::Value* ms = params.get("end_silence_ms")) s->end_silence = static_cast<size_t>(ms->i * kSampleRate / 1000);
     if (const json::Value* ms = params.get("no_speech_ms")) s->no_speech = static_cast<size_t>(ms->i * kSampleRate / 1000);
@@ -943,7 +963,7 @@ Outcome mic_start(const json::Value& params) {
                                                                        : "sherpa-onnx could not load the SenseVoice model"));
             }
             s->segments = std::make_unique<Segments>(*api, std::move(recognizer), vad);
-            s->partial_sender = std::thread(send_partials, s);
+            s->hearer = std::thread(hear, s);
         }
         if (s->levels) s->level_sender = std::thread(send_levels, s);
     } catch (const std::exception& e) {
@@ -1002,7 +1022,13 @@ static Outcome audio_devices(EDataFlow flow) {
     return success(std::move(result));
 }
 
-Outcome mic_devices(const json::Value&) { return audio_devices(eCapture); }
+Outcome mic_devices(const json::Value&) {
+    if (test_wav().empty()) return audio_devices(eCapture);
+    json::Value wav = json::object({{"id", json::str("wav")}, {"name", json::str("AC_HELPER_MIC_WAV")}, {"default", json::boolean(true)}});
+    json::Value list = json::array();
+    list.push(std::move(wav));
+    return success(json::object({{"devices", std::move(list)}}));
+}
 
 Outcome audio_outputs(const json::Value&) { return audio_devices(eRender); }
 

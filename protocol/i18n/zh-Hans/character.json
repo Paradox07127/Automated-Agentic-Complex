@@ -55,7 +55,6 @@
   },
   "settings": {
     "configUnreadable": "设置文件无法读取，可能已损坏或正被其他程序改动。请稍后再改一次；仍不行请在「设置 › 关于」复制诊断信息",
-    "noResponse": "应用设置服务无响应",
     "restart": {
       "none": "立即生效",
       "avatar": "正在重载角色画面",
@@ -388,8 +387,6 @@
       "defaulted": "当前角色包未包含该配置值，已按默认值渲染",
       "unsupported": "当前角色模型不支持该开关"
     },
-    "refused": "角色不接受这项设置（这套外观可能不支持这个组合）",
-    "notSupported": "当前版本暂不支持此功能",
     "group": {
       "clothing": "衣服",
       "accessory": "道具",

@@ -12,7 +12,7 @@ import { SERVICE_IDS, type ServiceId } from '../../../../../protocol/ui-bridge/s
  *  `full` is false for a settings save's restart (`restartSoon`, `restart(false)`), which leaves unchanged services running.
  *  `shown` gets what `restartSoon` was asked for, the saved rows or a component, until `over`: agentd runs again or cannot. */
 export function coalescedRestart(run: (full: boolean) => void, shown: (what: string[]) => void, ms = 300):
-{ restart(full?: boolean): void; restartSoon(what: string[]): void; over(): void } {
+{ restart(full?: boolean): void; restartSoon(what: string[]): void; over(kind: string): void } {
   let timer: ReturnType<typeof setTimeout> | undefined, asked: string[] = [];
   const restart = (full = true) => { clearTimeout(timer); timer = undefined; run(full); };
   return { restart,
@@ -22,8 +22,8 @@ export function coalescedRestart(run: (full: boolean) => void, shown: (what: str
       clearTimeout(timer);
       timer = setTimeout(() => restart(false), ms);
     },
-    over: () => {
-      if (timer === undefined) shown(asked = []);
+    over: (kind) => {
+      if (timer === undefined && ['running', 'failed', 'portInUse'].includes(kind)) shown(asked = []);
     },
   };
 }

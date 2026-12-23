@@ -76,7 +76,7 @@ Imported motions play only when you click them; she won't do them on her own. To
 | Total motions of one Operator | 192, built-in ones included |
 | Background music | 256 MB per file, at most 128 per Operator |
 
-Motions need a standard humanoid skeleton. The body follows the motion; expressions in the file aren't used, and fingers that don't match stay still.
+Motions need a standard humanoid skeleton. The body follows the motion; expressions in the file move her face where it has a match, and the rest are left out, and fingers that don't match stay still.
 
 ## Rename and delete
 

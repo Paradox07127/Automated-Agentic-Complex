@@ -611,6 +611,11 @@ class Performer:
         package = None if found else self._current()
         return found or package and self.tried.get(package, motion_id)
 
+    def files(self, motion_id):
+        """The paths of a library motion's files, or None."""
+        package = self._current()
+        return package and self.tried.files(package, motion_id)
+
     def try_motion(self, prompt, seconds):
         """POST /motions/try: the user's own words generated, retargeted and stored, on the caller's thread;
         {id, package, length_s}. ServiceError with its reason, or generate_failed / retarget_failed."""
@@ -930,6 +935,15 @@ class TriedStore:
                     tracks, row["created"]
             except OSError:
                 return None
+
+    def files(self, package, motion_id):
+        with self._lock:
+            try:
+                known = any(row["id"] == motion_id for row in self._index(package))
+            except OSError:
+                return None
+            clip = self._dir(package).absolute() / motion_id
+            return {"meta": str(clip / "meta.json"), "keys": str(clip / "keys.bin")} if known else None
 
     def clear(self):
         with self._lock:

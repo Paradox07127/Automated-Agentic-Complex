@@ -1,5 +1,7 @@
+import math
 import datetime
 from pathlib import Path
+import math
 import sys
 import unittest
 
@@ -70,18 +72,12 @@ class UserNowTest(unittest.TestCase):
         self.now.set_overrides(dnd_until=None)
         self.assertEqual(self.now.snapshot()["stage"], "normal")
 
-    def test_pause_freezes_the_observed_state_but_presence(self):
-        self.beat(mic_active=True)
-        self.now.pause(self.ts + 60)
-        frozen = dict(self.now.snapshot())
-        self.assertTrue(frozen.pop("paused"))
-        state = self.beat(1, edge="lock", screen_captured=True)
-        self.assertEqual((state["presence"], state["stage"], state["doing"]), ("locked", "offstage", "meeting"))
+    def test_dnd_takes_no_conclusion_read_before_it_and_still_sees_a_call(self):
+        self.beat()
+        self.now.set_overrides(dnd_until=math.inf)
         self.now.activity(self.ts, "reading")
-        self.assertEqual(self.now.snapshot()["doing"], "meeting")
-        self.assertEqual(self.tick(10)["presence"], "locked")  # a gap after the lock edge
-        ended = self.tick(50)
-        self.assertEqual((ended["paused"], ended["presence"], ended["doing"]), (False, "locked", "idle"))
+        self.assertEqual([self.beat(1)["doing"] for _ in range(4)], ["idle"] * 4)
+        self.assertEqual(self.beat(1, mic_active=True)["doing"], "meeting")
 
 
 if __name__ == "__main__":

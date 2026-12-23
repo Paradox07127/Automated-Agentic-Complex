@@ -47,7 +47,7 @@ export const monthDay = (ms: number) => {
 const otherThan = (roster: readonly CharacterEntry[], id: string) => roster.find((c) => c.id !== id && !c.damaged && !c.loadFailure);
 
 /** What the packages take on disk, a damaged one counting nothing; null when no size is known. */
-export function bytesOf(cs: readonly CharacterProfile[]): number | null {
+function bytesOf(cs: readonly CharacterProfile[]): number | null {
   const known = cs.filter((c) => !c.damaged && c.bytes !== undefined);
   return known.length === 0 ? null : known.reduce((n, c) => n + c.bytes!, 0);
 }

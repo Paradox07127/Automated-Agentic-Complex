@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BrowserWindow } from 'electron';
 import { Inbox, MENU_STATE_DEFAULTS } from '../src/common/menus.ts';
-import { PLUGIN_IDS, type Plugins } from '../src/common/plugins.ts';
 import { appMenu, pageShortcut } from '../src/main/menus/app.ts';
 import { makeOverlay } from '../src/main/platform/index.ts';
 import type { MenuItem, MenuPorts } from '../src/main/menus/items.ts';
@@ -10,7 +9,6 @@ import { openAnnouncement, shellMenus } from '../src/main/menus/shell.ts';
 import { trayContextMenu } from '../src/main/menus/tray.ts';
 import { settle } from './wait.ts';
 
-const ON = Object.fromEntries(PLUGIN_IDS.map((id) => [id, true])) as Plugins;
 const ports = (calls: string[] = []): MenuPorts => ({ openMain: (route) => calls.push(route), quit: () => calls.push('quit') });
 function find(menu: MenuItem[], label: string): MenuItem {
   const found = menu.find((i) => i.label === label);
@@ -52,7 +50,7 @@ test('the tray menu brings her back while hidden and hides her while she is ther
 });
 
 test('menus: ⌘W closes the focused window, never a desktop overlay', () => {
-  const close = (appMenu(ports(), ON)[1]!.submenu as MenuItem[])[0]!;
+  const close = (appMenu(ports())[1]!.submenu as MenuItem[])[0]!;
   const closed: string[] = [];
   const win = (name: string) => ({ close: () => closed.push(name), setAlwaysOnTop() {}, setVisibleOnAllWorkspaces() {}, setIgnoreMouseEvents() {},
     setHiddenInMissionControl() {} }) as unknown as BrowserWindow;
@@ -67,9 +65,9 @@ test('menus: ⌘W closes the focused window, never a desktop overlay', () => {
 
 test('menus: on Windows Ctrl and the key opens a page as ⌘ does on the Mac, not with another modifier', () => {
   const key = (k: string, mods: object = { control: true }) => ({ type: 'keyDown', key: k, control: false, alt: false, shift: false, meta: false, ...mods });
-  assert.deepEqual(['1', '2', ',', '9'].map((k) => pageShortcut('windows', key(k), ON)), ['/overview', '/chat', '/settings', null]);
-  assert.deepEqual([{}, { control: true, shift: true }, { control: true, alt: true }].map((mods) => pageShortcut('windows', key('2', mods), ON)), [null, null, null]);
-  assert.equal(pageShortcut('mac', key('2'), ON), null);
+  assert.deepEqual(['1', '5', ',', '9'].map((k) => pageShortcut('windows', key(k))), ['/overview', '/tasks', '/settings', null]);
+  assert.deepEqual([{}, { control: true, shift: true }, { control: true, alt: true }].map((mods) => pageShortcut('windows', key('2', mods))), [null, null, null]);
+  assert.equal(pageShortcut('mac', key('2')), null);
 });
 
 test('切换角色: a switch that fails says whose and why', async () => {

@@ -5,6 +5,7 @@ import { dayKey } from '../domain/time';
 import type { WireBriefError } from '../domain/wire';
 import type { BriefClip, BriefDay, BriefRange, BriefRangeDay, BriefSwitch, Stance } from '../pages/overview/briefDay';
 import { seeded } from './fixtures';
+import { C2, C3, T4 } from './fixtures/ids';
 import type { MockRoute } from './types';
 import { hashQuery } from '../ui/pageQuery';
 
@@ -31,6 +32,8 @@ const FAILED: Array<Omit<WireBriefError, 'at'>> = [
 ];
 // The day's reminders by hour.
 const REMINDERS: Array<[number, string]> = [[15, '交报销单'], [21, '给绿萝浇水']];
+const DONE: Array<[string, string[]]> = [['生成 Metal 渲染基准报告', ['渲染基准报告.md']], ['统计 10 月开销', ['10 月开销.xlsx']], ['修 HostLink 断线重连', []], ['核对引用来源', ['引用清单.md', '原文.pdf']], ['整理会议纪要', ['会议纪要.md']], ['清理下载目录', []], ['翻译发布说明', ['发布说明.md']], ['更新依赖清单', []], ['归类发票', ['发票汇总.xlsx']]];
+const TALKS: Array<[number, string, string, number]> = [[9.17, C3, '十月开销', 4], [11.63, C2, 'HostLink 断线', 6]];
 const AVG = { done: 5.1, mem: 3.4, cost: 1.12 };
 
 const APPS: Array<[string, number]> = [['Visual Studio Code', 150], ['Terminal', 80], ['Chrome', 70], ['飞书', 40], ['Finder', 20], ['其他', 20]];
@@ -63,8 +66,10 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
   const count = (shape: number[]) => hourly(shape).reduce((a, b) => a + b, 0);
   const errHours = hourly(SHAPE.err);
   const self = count(SHAPE.say);
+  const done = (on.agent || on.code ? hourly(SHAPE.done) : z(24)).flatMap((n, h) => Array.from({ length: n }, (_, i) => day0 + h * 3600 + (12 + 9 * i) * 60))
+    .map((at, i) => ({ id: i ? `task:mock-done-${i}` : T4, title: DONE[i % DONE.length]![0], at, files: DONE[i % DONE.length]![1] }));
   const items: BriefDay['items'] = {
-    done: { enabled: on.agent || on.code, today: on.agent || on.code ? count(SHAPE.done) : 0, avg7: AVG.done, yesterday: Math.round(AVG.done * 1.1) },
+    done: { enabled: on.agent || on.code, today: done.length, avg7: AVG.done, yesterday: Math.round(AVG.done * 1.1) },
     err: { today: errHours.reduce((a, b) => a + b, 0) },
     fg: { hours: on.scr ? hourly(SHAPE.fg) : z(24) },
     voice: { enabled: on.voice, today: on.voice ? count(SHAPE.voice) : 0 },
@@ -76,12 +81,12 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
   const share = today ? Math.min(1, nowHour / 22) : k;
   const quiet = (
     [
-      ['meeting', 10.5, 11],
-      ['pause', 14.5, 15.5],
-      ['meeting', 16.5, 17.33],
+      [10.5, 11],
+      [14.5, 15.5],
+      [16.5, 17.33],
     ] as const
   )
-    .map(([kind, a, b]) => ({ kind, start: day0 + a * 3600, end: Math.min(end, day0 + b * 3600) }))
+    .map(([a, b]) => ({ start: day0 + a * 3600, end: Math.min(end, day0 + b * 3600) }))
     .filter((q) => q.end > q.start);
   const maskTotal = items.mask.today;
   // She is out the hours the user is at the computer: most of the hour in one stance, a little in the next.
@@ -128,6 +133,8 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
       state_hours: stanceHours,
       seats: [{ start: day0 + 13.37 * 3600, end: Math.min(end, day0 + 14.1 * 3600) }].filter((x) => x.start < end),
     },
+    done,
+    talks: TALKS.map(([h, id, title, turns]) => ({ id, title, at: day0 + h * 3600, turns })).filter((x) => x.at <= end),
     errors: errHours.flatMap((count, h) => Array.from({ length: count }, () => h)).map((h, i) => ({ ...FAILED[i % FAILED.length]!, at: day0 + h * 3600 + 17 * 60 })),
     memories: [
       { at: day0 + 11.4 * 3600, text: '周报按项目分组，不按日期', pending: false },
@@ -158,7 +165,7 @@ function day(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
       said: none(d.her.said), lines: [], touch: none(d.her.touch), why: [], give_way: 0, on_desk_min: 0, clips: [],
       states: d.her.states && none(d.her.states), state_hours: d.her.state_hours && (Object.fromEntries(STANCE_NAMES.map((st) => [st, z(24)])) as Record<Stance, number[]>), seats: [],
     },
-    errors: [], masked: [], reminders: [], memories: [],
+    done: [], talks: [], errors: [], masked: [], reminders: [], memories: [],
   };
 }
 

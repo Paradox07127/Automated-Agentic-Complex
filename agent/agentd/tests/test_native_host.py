@@ -241,7 +241,7 @@ class NativeHostTest(unittest.TestCase):
         self.assertEqual(attention_context(self.server.attention), [])
 
     def test_policy_refresh_respects_pause_and_title_blacklist(self):
-        self.server.paused_until = self.server.clock() + 60
+        self.server.quiet_until = self.server.clock() + 60
         configs = self.run_host([{"type": "policy"}])
         self.assertEqual(len(configs), 2)
         self.assertTrue(all(not c["enabled"] for c in configs))

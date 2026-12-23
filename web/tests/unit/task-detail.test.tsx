@@ -16,13 +16,13 @@ const OWN = { id: S_C07A, task_id: T2, kind: 'code' as const, own: true, target:
 
 it('one ⏎ approves a role call, never a dangerous one', async () => {
   const onDecide = vi.fn(() => Promise.resolve());
-  const ask = { ...pick(QUESTIONS, Q1), interaction_kind: 'approval' as const, approval_answers: ['allow', 'deny'] as Array<'allow' | 'deny'>, preview_text: '{"tool": "read_file"}' };
+  const ask = { ...pick(QUESTIONS, Q1), interaction_kind: 'approval' as const, approval_answers: ['allow', 'deny'] as Array<'allow' | 'deny'>, preview: { source: 'agentd', title: null, kind: 'other', raw_input: { path: 'plan.md' } } };
   const { container, rerender } = render(<AskPaper item={{ ...ask, id: 'q-danger', dangerous: true }} onDecide={onDecide} />);
   const enter = () => act(async () => void fireEvent.keyDown(container.querySelector('[data-stub="ApprovalCard"]')!, { key: 'Enter' }));
   await enter();
   expect(onDecide).not.toHaveBeenCalled();
   rerender(<AskPaper item={ask} onDecide={onDecide} />);
-  expect(screen.getByText(ask.preview_text)).toBeTruthy();
+  expect(screen.getByText('path：plan.md')).toBeTruthy();
   await enter();
   expect(onDecide).toHaveBeenCalledTimes(1);
 });

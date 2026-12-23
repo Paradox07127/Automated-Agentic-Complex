@@ -6,12 +6,11 @@ import { agentdPost } from '../context/shell.ts';
 import type { BlacklistFile } from './blacklist.ts';
 import { type AttentionPorts, AttentionSampler } from './sampler.ts';
 
-interface ShellAttentionOptions extends Omit<AttentionPorts, 'post' | 'postCoarse' | 'aware' | 'blacklist' | 'sensing' | 'now' | 'every' | 'after'> {
+interface ShellAttentionOptions extends Omit<AttentionPorts, 'post' | 'aware' | 'blacklist' | 'sensing' | 'now' | 'every' | 'after'> {
   agentd: Pick<AgentdApi, 'json'>;
   blacklist: BlacklistFile;
   settings(): Record<string, unknown>;
-  /** shellPlan of the plug-ins agentd runs with: without `attention` the samples feed only this shell (give-way, surfaces)
-   *  and agentd's `/user/coarse`. */
+  /** shellPlan of the plug-ins agentd runs with: without `attention` no beat names a window. */
   plan(): ReadonlySet<Subsystem>;
 }
 
@@ -20,8 +19,7 @@ export function shellAttention(o: ShellAttentionOptions): AttentionSampler {
   const post = agentdPost(o.agentd);
   return new AttentionSampler({
     ...o,
-    post: async (body) => (await post('/context/attention', body)).status,
-    postCoarse: (body) => post('/user/coarse', body),
+    post: (body) => post('/user/coarse', body),
     aware: () => o.plan().has('attention'),
     blacklist: () => o.blacklist.rules(),
     // Anything but a saved `false` is on.

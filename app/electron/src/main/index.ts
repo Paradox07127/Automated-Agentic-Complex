@@ -6,7 +6,7 @@ import {
   type NativeImage, type Rectangle, type WebContents,
 } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { release } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import routes from '../../../../protocol/ui-bridge/routes.json' with { type: 'json' };
@@ -21,7 +21,6 @@ import { avatarHovered } from '../common/desktop-hover.ts';
 import { remindersRoute } from '../common/stack-cards.ts';
 import type { KeepClearRect } from '../common/keepclear.ts';
 import type { Point } from '../common/placement.ts';
-import { rendererPreflight } from '../common/components.ts';
 import {
   componentStoreDir, type Config, IDS, launchCharacter, startupCharacter, statusTitle,
 } from '../common/config.ts';
@@ -42,7 +41,6 @@ import { agentdTts, diagTts, diagVoicePids, RuntimeState, type ServiceView } fro
 import { current, desktopBubble, desktopHotkeys, settingValues, stayInPlace } from '../common/settings.ts';
 import { CharacterSwitch } from '../common/switch.ts';
 import { ORIGIN, SCHEME } from '../common/ui.ts';
-import { AvatarVisibility } from '../common/visibility-reason.ts';
 import { AgentdClient, FeedClient } from './agentd/client.ts';
 import { agentdForwarding } from './agentd/forward.ts';
 import { AgentStore } from './agentd/store.ts';
@@ -56,7 +54,7 @@ import { desktopPoses } from './camera/pose.ts';
 import { shellCamera } from './camera/shell.ts';
 import { looksCommands } from './commands/looks.ts';
 import { CardTable, propsPackage } from './commands/table.ts';
-import { composedConfig, type Composition, prepareComponents } from './components.ts';
+import { compose, type Composition } from './components.ts';
 import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, quitAfterFromArgs, supportDirOf, unloadedConfig,
 } from './config.ts';
@@ -86,16 +84,15 @@ import { appendLog, flushErrors, flushLogs, logPath, recordError } from './log.t
 import { closesOnceGone, hideOnClose, keptBounds, mainWindowOpener, mainWindowSize, reloadOnceGone, startupWindow } from './main-window.ts';
 import { appMenu, closeShortcut, pageShortcut } from './menus/app.ts';
 import { SettingsChanges } from './menus/items.ts';
-import { type IconBitmap, iconBitmap, whiteIcon } from './menus/icon.ts';
+import { iconFile } from './menus/icon.ts';
 import { shellMenus } from './menus/shell.ts';
 import { trayContextMenu } from './menus/tray.ts';
 import { SystemNotifier } from './notify/system.ts';
-import { greetOnDesktop, onboardingWindow } from './onboarding/window.ts';
+import { onboardingWindow } from './onboarding/window.ts';
 import { adoptPasted, adoptPaths, dropOldPasted, filePage, SCOPE_FILE_TYPES } from './ops/adopt.ts';
 import { bundleBuild } from './ops/app.ts';
-import { processUsageReader, resendOverrides } from './ops/avatar.ts';
+import { resendOverrides } from './ops/avatar.ts';
 import { catalogGender, characterArt, danceOn, dropMmdScans, endLiveFollows, importMotion, shellMmdSync, stopTools as stopCharacterTools } from './ops/character.ts';
-import { generatedClipDir } from './ops/preview.ts';
 import { reloadAvatar } from './ops/holding.ts';
 import { watch } from './ops/events.ts';
 import { markSeen, seenIn } from './ops/guide.ts';
@@ -121,7 +118,7 @@ import {
 } from './platform/index.ts';
 import { browserHostPlaces } from './platform/browser.ts';
 import { displayCache, DisplayKeys, placementScale } from './platform/screens.ts';
-import { PreviewController, previewFailureRecord } from './preview/controller.ts';
+import { PreviewController, opFailureRecord } from './preview/controller.ts';
 import { loadMotionLibrary } from './preview/library.ts';
 import { activeDevice, PipeTransport } from './preview/pipe.ts';
 import { macTransport, type PreviewAddon, WindowPreview } from './preview/window.ts';
@@ -175,7 +172,7 @@ const PRELOAD = join(import.meta.dirname, 'preload.cjs');
 /** A new object each time: Electron keeps a window.open page's contents on the one it was given, and a second window built on
  *  the same object would take that page over. */
 const pagePreferences = () => ({ preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false });
-/** Without a composition lock there is no agentd component to take the launcher from. */
+/** The launcher of a run that is no packaged app's. */
 const LAUNCHER = resolve(import.meta.dirname, '../../Resources/agentd_launcher.py');
 const APP_DIR = resolve(import.meta.dirname, '../..');
 
@@ -285,23 +282,19 @@ if (!explicitConfig && bootstrapError === null) {
 }
 let composition: Composition | null = packaged?.composition ?? null;
 function recompose(c: Config): Config {
-  if (packaged === null) return c;
-  const platform = shellPlatform(), table = composition?.cardTable;
-  try {
-    composition = prepareComponents({ resources: RESOURCES, platform, store: componentStoreDir(c.agentdStateDir, platform), log: companionLog });
-  } catch (e) {
-    companionLog(`components not resolved again: ${errorText(e)}`);
-    return c;
-  }
+  if (composition === null) return c;
+  const platform = shellPlatform(), table = composition.cardTable;
+  composition = compose({ resources: RESOURCES, platform, store: componentStoreDir(c.agentdStateDir, platform), log: companionLog });
   // The renderer has the card table it was launched with.
   if (composition.cardTable !== table) void renderer.restart();
-  return composedConfig(c, composition);
+  return { ...c, ...composition.paths };
 }
+const readConfig = () => loadConfig(configPath, shellPlatform(), composition?.paths);
 const runtime = new RuntimeState();
 const config = ((): Config => {
   try {
     if (bootstrapError !== null) throw bootstrapError;
-    return loadConfig(configPath);
+    return readConfig();
   } catch (e) {
     companionLog(`ERROR config ${errorText(e)}`);
     runtime.set({ configError: errorText(e) });
@@ -315,7 +308,7 @@ const unloadable = config.characterCatalog ? new UnloadablePackages(catalogPacka
 const childCharacter = (c: Config) => launchCharacter(c, lastCharacter(c.supportDir), (id) => unloadable?.has(id) === true);
 let agentdState: ChildState = { kind: 'stopped' };
 let helperState: ChildState = { kind: 'stopped' };
-let rendererState: ChildState = (configError === null ? rendererPreflight(config) : null) ?? { kind: 'stopped' };
+let rendererState: ChildState = { kind: 'stopped' };
 let launched = childCharacter(config);
 
 const transport = c3Transport();
@@ -362,7 +355,7 @@ const reports = rendererReports({
   log: hostlinkLog,
   companionLog,
   playbackChanged: () => desktop?.pushState(),
-  capabilitiesDelivered: () => forwarding.bodyStateAgain(),
+  withBodyState: forwarding.withBodyState,
 });
 const drops = new DropHandover({
   desktop: () => desktop && { addDrop: (items, truncated) => desktop!.source.addDrop(items, truncated), notice: (text) => desktop!.notice(text) },
@@ -431,7 +424,7 @@ let cardTable: CardTable | null = null;
 const annotations = annotationFeed({ hidden: () => hostLink.hidden, overlay: () => overlays.annotation,
   point: (ids) => watchers?.point(ids), log: companionLog });
 const renderer = new RendererSupervisor({
-  config, reload: () => loadConfig(configPath), settings: readObject, state: () => configStore.read(join(supportDir, 'state.json')) ?? {},
+  config, reload: readConfig, settings: readObject, state: () => configStore.read(join(supportDir, 'state.json')) ?? {},
   character: () => childCharacter(config),
   placement: (character) => placer?.launchPlacement(character) ?? null, link: hostLink,
   captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => addon?.rendezvous() ?? undefined, props: propsFile,
@@ -456,7 +449,7 @@ const services = new Map(SERVICE_IDS.map((id) => [id, new ServiceSupervisor({
 function restartServices(what: string, only?: ServiceId | 'changed'): void {
   let fresh: Config;
   try {
-    fresh = loadConfig(configPath);
+    fresh = readConfig();
   } catch (e) {
     companionLog(`restart ${what}: config.json unreadable: ${errorText(e)}`);
     return;
@@ -468,20 +461,19 @@ function restartServices(what: string, only?: ServiceId | 'changed'): void {
 }
 let voiceAsked = false;
 const supervisor = new AgentdSupervisor({
-  config, reload: () => recompose(loadConfig(configPath)), launcherScript: config.agentdLauncher ?? LAUNCHER, pythonFlags: PYTHON_FLAGS,
-  ...(packaged?.composition.hostRequires.C6 !== undefined && { c6Contract: packaged.composition.hostRequires.C6 }),
+  config, reload: () => recompose(readConfig()), launcherScript: config.agentdLauncher ?? LAUNCHER, pythonFlags: PYTHON_FLAGS,
   // This build's own release: a newer one's engines can need a newer bundled Python, and releases/latest skips prereleases.
   ...(typeof AAC_UPDATE_REPO === 'string' && PACKED !== null
     && { componentIndex: `${AAC_UPDATE_REPO}/releases/download/v${PACKED.version}/components-index.json` }),
   character: childCharacter,
-  privacyConfigPath: configPath, uiLanguage: uiLanguageNow, resolveProxy: (url) => session.defaultSession.resolveProxy(url), onStatus: (state) => {
+  privacyConfigPath: configPath, uiLanguage: uiLanguageNow, resolveProxy: (url) => session.defaultSession.resolveProxy(url),
+  putProxies: (proxies) => agentdClient.request('PUT', '/network/proxies', proxies).then((r) => r.status === 204, () => false), onStatus: (state) => {
     agentdState = state;
     runtimeChanged();
     // After the state: a page that waits for the end reads there how it ended.
-    if (state.kind === 'running' || state.kind === 'failed') agentdRestart.over();
+    agentdRestart.over(state.kind);
     // Before agentd first runs there is no ui-runtime.json; connecting earlier only grows the reconnect backoff.
     if (state.kind === 'running') {
-      setAppMenu();
       // A `--config` run may point the browsers at itself (its pages need them) and never removes the installed app's registration.
       if (!explicitConfig || supervisor.plugins.screen_awareness) void syncBrowserHost(supervisor.plugins.screen_awareness, { supportDir, agentdStateDir: config.agentdStateDir,
         python: config.python, pythonFlags: PYTHON_FLAGS, script: resolve(config.agentdDir, '..', 'browser', 'native_host.py'),
@@ -497,14 +489,13 @@ const supervisor = new AgentdSupervisor({
       void observation.load().then(() => menus.refreshIcon());
       reports.agentdReady();
       if (hotkeysReading !== null) syncHotkeys();
-      // A first launch: 语音 by whether her voice would be slow on this machine, asked once per app run; a change restarts agentd and its services.
+      // A first launch: her voice by whether it would be slow on this machine, asked once per app run.
       if (!voiceAsked) {
         voiceAsked = true;
         void firstVoiceLaunch({ agentd: agentdClient, read: readObject, save: (values) => saveSettings(configPath, values) }).then((on) => {
           if (on === null) return;
-          log(`first launch voice ${on ? 'on' : 'off: her voice would be slow on this machine'}`);
-          settingsChanges.changed(['plugins.voice']);
-          if (on !== supervisor.plugins.voice) agentdRestart.restart(false);
+          log(`first launch voice ${on ? 'on' : 'muted: it would be slow on this machine'}`);
+          settingsChanges.changed(['mute', 'plugins.voice']);
         }, (e) => log(`first launch voice not set: ${errorText(e)}`));
       }
     }
@@ -702,7 +693,6 @@ const screenKeys = new DisplayKeys((op) => helper.request(op), (line) => appendL
   savedDisplayKeys(supportDir));
 axWatch = readsUser ? new AxWatchMux(helper) : null;
 workspaceWatch = readsUser ? new WorkspaceWatch(helper) : null;
-const cpuSeconds = processUsageReader(helper);
 const processHistory = new ProcessHistory();
 
 const noPushToTalk = process.argv.includes('--no-push-to-talk');
@@ -780,8 +770,8 @@ function attentionMediaNeeded(): boolean {
 }
 
 function syncAttentionDemand(): void {
-  const recovering = visibility.reason === 'capture';
-  // Collaboration and live mocap need the lock and focus signals even during renderer startup. It never enables /context/attention.
+  const recovering = hideReason === 'capture';
+  // Collaboration and live mocap need the lock and focus signals even during renderer startup. It never puts a window in a beat.
   const needed = collaborating || mocap.active || attentionMediaNeeded() || recovering || plan().has('context');
   attention?.agentd(agentdState.kind === 'running' && needed);
 }
@@ -930,15 +920,12 @@ const live = sharedBlacklist && attention ? new LiveStream({
  *  with `--no-attention` unless `--control` is given (sharedBlacklist). */
 const control = sharedBlacklist ? shellControl({
   helper, blacklist: sharedBlacklist, supportDir, configPath,
-  saved: (path) => loadConfig(path),
+  saved: readConfig,
   sharedCrop: target => frames?.control(target) ?? Promise.resolve(null),
   ownPids,
   panelFocused: () => collaboration.holdingFocus(),
   log: companionLog,
-  onState: (state) => {
-    desktop?.source.setComputerUse(state);
-    desktop?.pushState();
-  },
+  onState: () => desktop?.pushState(),
 }) : null;
 if (control) store.subscribe((e) => control.feed(e));
 const observation = new ObservationControl({
@@ -985,10 +972,7 @@ settingsChanges.subscribe(() => {
   protectOverlays(avatarExcluded);
 });
 const hotkeyRecorder = new HotkeyRecorder({ helper, platform: shellPlatform(), pause: (on) => pushToTalk?.pause(on) });
-const visibility = new AvatarVisibility({
-  after,
-  expired: () => { setAvatarHidden(false, 'hide_expired'); },
-});
+let hideReason: string | null = null;
 const webGuard: WebGuardPorts = {
   origin: ORIGIN,
   openExternal: (url) => { void shell.openExternal(url); },
@@ -1066,7 +1050,7 @@ function makeMainWindow(route: string): BrowserWindow {
       win.close();
       return;
     }
-    const route = pageShortcut(shellPlatform(), input, supervisor.plugins ?? DEFAULT_PLUGINS);
+    const route = pageShortcut(shellPlatform(), input);
     if (route === null) return;
     e.preventDefault();
     openMainAt(route);
@@ -1102,9 +1086,20 @@ function makeMainWindow(route: string): BrowserWindow {
 const mainOpener = mainWindowOpener({ current: () => mainWindow, make: makeMainWindow,
   go: (win, route) => pages.get(win.webContents.id)?.page.pushRoute(route), firstActivates: supportDir === DEFAULT_SUPPORT_DIR });
 
-function trayIcon(icon: IconBitmap): NativeImage {
-  const b = themedTrayIcon() && nativeTheme.shouldUseDarkColorsForSystemIntegratedUI ? whiteIcon(icon) : icon;
-  return trayImage(nativeImage.createFromBitmap(Buffer.from(b.pixels), { width: b.width, height: b.height, scaleFactor: 2 }));
+const trayImages = new Map<string, NativeImage>();
+/** The picture `file` of menus/icon.ts, white on a dark Windows task bar. */
+function trayIcon(file: string): NativeImage {
+  const white = themedTrayIcon() && nativeTheme.shouldUseDarkColorsForSystemIntegratedUI, key = `${white} ${file}`;
+  let image = trayImages.get(key);
+  if (!image) {
+    image = nativeImage.createFromBuffer(readFileSync(join(import.meta.dirname, '../tray', file)), { scaleFactor: 2 });
+    if (white) {
+      const { width, height } = image.getSize(), pixels = image.toBitmap({ scaleFactor: 2 });
+      image = nativeImage.createFromBitmap(pixels.map((_, i) => pixels[i | 3]!) as Buffer, { width: width * 2, height: height * 2, scaleFactor: 2 });
+    }
+    trayImages.set(key, image = trayImage(image));
+  }
+  return image;
 }
 
 async function confirm(text: string): Promise<boolean> {
@@ -1133,7 +1128,7 @@ const dictationOps: [string, Handler<PageSession>][] = pushToTalk ? [['desktop.d
 function opsContext(surface: Surface): OpsContext {
   return {
     surface, routes, platform: shellPlatform(), glassSupported: glassOnSystem,
-    config: { path: configPath, supportDir: config.supportDir, devResources: config.devResources, agentdStateDir: config.agentdStateDir },
+    config: { path: configPath, supportDir: config.supportDir, devResources: config.devResources, paths: composition?.paths, agentdStateDir: config.agentdStateDir },
     agentd: agentdClient, feedSource: store,
     diag: diagSource,
     components: () => composition?.inUse ?? null,
@@ -1153,7 +1148,7 @@ function opsContext(surface: Surface): OpsContext {
     avatar: hostLink, setAvatarHidden,
     lookThumbs,
     // agentd sends no voice_state when its voice engine restarts: each read asks it for the pids again.
-    cpuSeconds, processHistory, voicePids: async () => (agentdState.kind === 'running' ? diagVoicePids(await readConnections()) : null),
+    processHistory, voicePids: async () => (agentdState.kind === 'running' ? diagVoicePids(await readConnections()) : null),
     looks, switcher, mmdSync,
     placement: placer,
     preview,
@@ -1164,14 +1159,13 @@ function opsContext(surface: Surface): OpsContext {
     dockOpen: () => desktop?.holdsWalks ?? false, reducedMotion: () => systemPreferences.getAnimationSettings().prefersReducedMotion,
     library: {
       catalog: config.characterCatalog, get launched() { return launched; },
-      characterName: config.characters.find((c) => c.id === config.character)?.name ?? '',
       hookCommand: hookCommand(config.python, config.agentdDir, supportDir,
         { port: config.agentdPort, stateDir: config.agentdStateDir }, shellPlatform(), PYTHON_FLAGS),
       runTool: (script, args, progress, signal) => runAgentdTool(config.python, PYTHON_FLAGS, config.agentdDir, script, args, progress, signal),
       unloadable: (id, pkg) => unloadable?.of(id, pkg) ?? null,
       rosterChanged: () => {
         try {
-          const fresh = loadConfig(configPath);
+          const fresh = readConfig();
           config.characters = fresh.characters;
           config.character = fresh.character;
           config.damagedCharacters = fresh.damagedCharacters;
@@ -1215,7 +1209,7 @@ function opsContext(surface: Surface): OpsContext {
       hotkey: (key, name) => {
         if (key === 'voice_hotkey') pushToTalk?.hotkeySaved(name);
         hotkeys?.saved(key, name);
-        desktop?.hotkeySaved(key, name);
+        desktop?.pushState();
       },
       appearance: applyAppearanceNow,
       language: applyLanguageNow,
@@ -1232,11 +1226,10 @@ function opsContext(surface: Surface): OpsContext {
     quit: () => app.quit(),
     adjustCamera: () => camera.camera.begin(),
     ...(updatesOn && { updater }),
-    endOnboarding: (destination) => guide.end(destination),
+    endOnboarding: (completed) => guide.end(completed),
     openQuickInput: () => { desktop?.openQuickInput(); },
-    greet: (destination) => void greetOnDesktop(hostLink, agentdClient, companionLog, destination),
     openMain: openMainAt,
-    unregisteredHotkeys: () => unregisteredHotkeys(hotkeys, desktop?.quickInputFailed ?? null, pushToTalk?.failedHotkey ?? null),
+    unregisteredHotkeys: () => unregisteredHotkeys(hotkeys, pushToTalk?.failedHotkey ?? null),
     hotkeyRefusalCodes: (): Record<string, string> => (pushToTalk?.failedCode ? { voice_hotkey: pushToTalk.failedCode } : {}),
     recordHotkey: surface !== 'stack' ? (rightOption, page) => {
       const sender = page && pageContents.get(page);
@@ -1256,8 +1249,8 @@ function opsContext(surface: Surface): OpsContext {
 /** What a page has where config.json did not load. */
 const NO_PARTS = {
   config: { path: configPath, supportDir: null, devResources: null }, agentd: null, feedSource: null, diag: null, supervisor: null, services: null, avatar: null,
-  lookThumbs: null, cpuSeconds: null, looks: null, switcher: null, mmdSync: null, placement: null, preview: null, helper: null, dropped: null, turnMarks: null,
-  library: null, adjustCamera: null, openQuickInput: null, greet: null, look: null, lookTarget: null, computerUse: null,
+  lookThumbs: null, looks: null, switcher: null, mmdSync: null, placement: null, preview: null, helper: null, dropped: null, turnMarks: null,
+  library: null, adjustCamera: null, openQuickInput: null, look: null, lookTarget: null, computerUse: null,
 } satisfies Partial<OpsContext>;
 
 function makeServe(): UiServe | null {
@@ -1294,6 +1287,8 @@ const guide = onboardingWindow({
   register: (contents, page, guideOps) => pages.set(contents.id, { surface: 'onboarding', page, ops: guideOps }),
   unregister: (id) => pages.delete(id),
   openMain: openMainAt,
+  greet: () => void agentdClient.text('POST', '/character/greeting', {}).then((r) => { if (r.status !== 200) log(`ONBOARDING no greeting: ${r.status} ${r.body}`); },
+    (e: unknown) => log(`ONBOARDING no greeting: ${errorText(e)}`)),
   activate: supportDir === DEFAULT_SUPPORT_DIR,
   guard: webGuard,
   log, companionLog,
@@ -1305,7 +1300,7 @@ function desktopState(): Record<string, unknown> {
     hidden: r.visibility.hidden, gpuLoad: r.avatar.gpu_load, tts: r.tts.state, character: id === null ? null : { id, name: characterName(id) },
     freeRoam: !stayInPlace(s),
     framing: s.framing === 'bust' ? 'bust' : 'full',
-    quietUntil: observation.quietUntil(), meeting: observation.meeting(), pausedUntil: observation.pausedUntil(),
+    quiet: observation.state.quiet, quietUntil: observation.state.quietUntil,
     showPresence: s.desktop_presence !== false, showHoverHints: s.desktop_hover_hints !== false, ...desktopBubble(s, shellPlatform()),
     characters: config.characters.map((c) => ({ id: c.id, name: c.name })), hotkeys: desktopHotkeys(s, shellPlatform()),
     pips: { voice: pushToTalk?.voice ?? 'off' },
@@ -1340,7 +1335,7 @@ function toggleClickThrough(): void {
 function setAvatarHidden(hidden: boolean, reason = 'user'): void {
   const wasHidden = hostLink.hidden;
   hostLink.setVisible(!hidden, hidden || !wasHidden);
-  visibility.set(hidden, reason);
+  hideReason = reason;
   reports.visibility(hidden, reason);
   if (!['capture', 'capture_end'].includes(reason)) watchers?.userSetHidden();
   renderer.setEnabled(!hidden);
@@ -1392,7 +1387,7 @@ const menus = shellMenus({
   },
   openMain: openMainAt, quit: () => app.quit(),
   notice: (id, title) => desktop?.source.addFailure(id, title),
-  setIcon: (icon: IconBitmap) => tray?.setImage(trayIcon(icon)),
+  setIcon: (file) => tray?.setImage(trayIcon(file)),
 });
 const updatesOn = CONTENTS !== null && !explicitConfig && typeof AAC_UPDATE_REPO === 'string' && PACKED !== null;
 /** A beta build without a saved channel saves its own, or a stable release from the beta feed would move the user to 稳定版. */
@@ -1505,8 +1500,6 @@ function startDesktop(): void {
       collaborate,
       look: () => { void context?.look(); },
       setHidden: (hidden) => { setAvatarHidden(hidden); },
-      pauseObservation: async () => { await observation.pause(60); },
-      resumeObservation: async () => { await observation.resume(); },
       // 半身 stands on the bottom of her screen again as well.
       resetPosition: () => {
         placer?.resetPosition();
@@ -1560,21 +1553,15 @@ ipcMain.handle(BRIDGE_INVOKE, (e, message: unknown): Reply | Promise<Reply> => {
   if (!entry || !frame) return { ok: false, error: { code: 'forbidden_frame', detail: 'no bridge surface' } };
   const win = BrowserWindow.fromWebContents(e.sender);
   if (win) pageContents.set(entry.page, win.webContents);
-  const reply = handle(entry.surface, { mainFrame: frame === e.sender.mainFrame, origin: frame.origin }, message, entry.ops ?? ops, entry.page,
-    (op, code) => recordError(supportDir, { component: 'bridge', code: 'op_failed', message: `${op} ${code}`, req: op }));
-  void Promise.resolve(reply).then((r) => {
-    const record = previewFailureRecord((message as { op?: unknown } | null)?.op, r, currentCharacterOf(switcher, hostLink, launched));
-    if (record !== null) recordError(supportDir, record);
-  });
-  return reply;
+  return handle(entry.surface, { mainFrame: frame === e.sender.mainFrame, origin: frame.origin }, message, entry.ops ?? ops, entry.page,
+    (op, error) => recordError(supportDir, opFailureRecord(op, error, currentCharacterOf(switcher, hostLink, launched))));
 });
 
-/** The Mac's app menu, its 前往 by the plug-ins agentd runs with; set again at each start of agentd. Windows gets none, not
+/** The Mac's app menu. Windows gets none, not
  *  Electron's default menu bar: its page keys are the main window's `pageShortcut`. */
 function setAppMenu(): void {
   if (!menuBarKeys()) return Menu.setApplicationMenu(null);
-  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenu({ openMain: openMainAt, quit: () => app.quit(), checkUpdates },
-    supervisor.plugins ?? DEFAULT_PLUGINS)));
+  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenu({ openMain: openMainAt, quit: () => app.quit(), checkUpdates })));
 }
 
 function syncHotkeys(): void {
@@ -1592,7 +1579,7 @@ function syncHotkeys(): void {
     toggleClickThrough,
     commandRing: () => desktop,
     talk: () => (pushToTalk ? pushToTalk.tap() : companionLog('VOICE tap no_push_to_talk')),
-    log: companionLog,
+    log: companionLog, notify: (title, body) => new Notification({ title, body }).show(),
   });
   hotkeys?.talk(agentdState.kind === 'running' && plan().has('pushToTalk') && pushToTalk !== null);
 }
@@ -1625,8 +1612,6 @@ app.on('will-quit', (e) => {
   devReloader?.stop();
   stopCharacterTools();
   const dropMmd = () => stop('mmd scans', async () => dropMmdScans(supportDir));
-  // After the renderer and agentd: Windows refuses to delete a clip the renderer still has open.
-  const dropClips = () => stop('generated clips', async () => rmSync(generatedClipDir(supportDir), { recursive: true, force: true }));
   e.preventDefault();
   stopping = true;
   // Stop active CLI tools in parallel with child shutdown, then clear scan files once no tool holds them open.
@@ -1637,7 +1622,6 @@ app.on('will-quit', (e) => {
     await stop('agentd', () => supervisor.stop());
     await toolsStopped;
     await dropMmd();
-    await dropClips();
     await Promise.all([...services].map(([id, s]) => stop(`service ${id}`, () => s.stop())));
     await controlStopped;
     await stop('helper', () => helper.stop());
@@ -1649,7 +1633,7 @@ app.on('will-quit', (e) => {
 
 void app.whenReady().then(async () => {
   dropOldPasted(supportDir);
-  setInterval(() => dropOldPasted(supportDir), 3600_000);
+  setInterval(() => dropOldPasted(supportDir), 24 * 3600_000);
   try {
     dropMmdScans(supportDir);
   } catch (e) {
@@ -1759,7 +1743,7 @@ void app.whenReady().then(async () => {
   store.subscribe(table.feed);
   store.onReload(() => void table.reload());
   store.subscribe((e) => inbox.receive(e));
-  tray = new Tray(trayIcon(iconBitmap('normal')));
+  tray = new Tray(trayIcon(iconFile('normal', 0, themedTrayIcon())));
   tray.setToolTip(statusTitle(supportDir, DEFAULT_SUPPORT_DIR));
   // Windows has no title beside the icon; the tooltip (statusTitle) says 测试 there.
   setTrayTitle(tray, () => (configError === null && supportDir !== DEFAULT_SUPPORT_DIR ? i18n.t('appCommon:test') : ''));

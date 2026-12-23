@@ -5,8 +5,8 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import type { ErrorInput } from '../src/common/error-record.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
-import { type AttentionSample, attentionPayload, type BlacklistRules, browserState, coarseBeat, composeSample, EMPTY_BLACKLIST, hides,
-  parseBlacklist, type RawAttention, redactText } from '../src/common/attention.ts';
+import { appKitY, type AttentionSample, type BlacklistRules, browserState, coarseBeat, composeSample, EMPTY_BLACKLIST, hides,
+  parseBlacklist, type RawAttention, redactText, Reflex, windowPart } from '../src/common/attention.ts';
 
 const OWN = [4000];
 
@@ -53,7 +53,7 @@ const sample = (r: Record<string, unknown>, o: Partial<Parameters<typeof compose
 // Deny mode unless `json` says otherwise; `rules({})` reads every window but our own.
 const rules = (json: Record<string, unknown>): BlacklistRules => parseBlacklist({ mode: 'deny', ...json });
 
-const payload = (s: AttentionSample, bl: BlacklistRules = rules({}), redact = true) => attentionPayload(s, bl, OWN, redact);
+const payload = (s: AttentionSample, bl: BlacklistRules = rules({}), redact = true) => windowPart(s, bl, OWN, redact);
 
 // ---- The front title
 
@@ -135,15 +135,13 @@ test('blacklist: a rule list that is not a list of strings hides every window, a
 test('allow list: no file and a file without mode are the empty allow list, which hides every window', () => {
   for (const bl of [EMPTY_BLACKLIST, parseBlacklist({}), parseBlacklist({ mode: 'other', bundle_ids: ['com.secret'] })]) {
     assert.equal(bl.mode, 'allow');
-    assert.equal(bl.incognito, true);
     assert.equal(hides(bl, { app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 1, windowId: 1, title: null, urlHost: null }, OWN), true);
     assert.equal(hides(bl, { app: 'Safari', bundleId: 'com.apple.Safari', pid: 1, windowId: 1, title: null, urlHost: 'github.com' }, OWN), true);
   }
   assert.deepEqual(parseBlacklist({}), EMPTY_BLACKLIST);
   // Our own process and the Companion are hidden even when listed.
-  const own = rules({ mode: 'allow', incognito: false, allow: { bundle_ids: ['a.b', 'local.agenticcomplex.companion'] } });
+  const own = rules({ mode: 'allow', allow: { bundle_ids: ['a.b', 'local.agenticcomplex.companion'] } });
   const w = { app: 'x', bundleId: 'a.b', pid: 1, windowId: 1, title: null, urlHost: null };
-  assert.equal(own.incognito, true);
   assert.deepEqual([{ pid: 4000 }, { bundleId: 'local.agenticcomplex.companion' }, {}].map((o) => hides(own, { ...w, ...o }, OWN)), [true, true, false]);
 });
 
@@ -219,10 +217,13 @@ test('redactText: a label over the next line and a PuTTY key stay linear on 200 
 
 // ---- The coarse beat
 
-test('coarseBeat: names no app, window, title or text', () => {
+test('coarseBeat without a window part: names no app, window, title or text, and has only these keys', () => {
   const s = sample(reply({ front: { ...reply().front as object, focused_window_title: 'Bank — Statement' } }), { browser: { host: 'bank.com', incognito: false } });
-  const sent = JSON.stringify(coarseBeat({ ...s, input: { idles: { key: 1.4, pointer: 0.2, scroll: 12, click: 3.5 }, keys10s: 3, keys60s: 9, clicks10s: 2,
-    scrolls30s: 1, moves10s: 5, switches60s: 1 } }, true, 'lock'));
+  const body = coarseBeat({ ...s, input: { idles: { key: 1.4, pointer: 0.2, scroll: 12, click: 3.5 }, keys10s: 3, keys60s: 9, switches60s: 1 } }, true, 'lock', null);
+  const sent = JSON.stringify(body);
+  assert.deepEqual(Object.keys(body), ['ts', 'idle_s', 'locked', 'asleep', 'edge', 'fullscreen', 'front_video', 'front_audio_out', 'front_gpu', 'camera_active',
+    'mic_active', 'screen_captured', 'screen_mode', 'user_speaking', 'input']);
+  assert.deepEqual(Object.keys(body.input as object), ['key_idle_s', 'keys_10s', 'keys_60s', 'switches_60s']);
   for (const word of ['Safari', 'Release notes', 'Bank', 'bank.com', 'TextEdit', 'notes.txt', '812', '611', 'productivity']) assert.ok(!sent.includes(word), word);
 });
 
@@ -244,4 +245,18 @@ test('payload: a blacklisted front window is sent as app <hidden> only, and focu
   const p = payload(s, rules({ bundle_ids: ['com.apple.TextEdit'] }));
   assert.deepEqual(p.front, { app: '<hidden>' });
   assert.equal(p.focus_window, null);
+});
+
+test('a fullscreen app is a game while 3 of the last 5 beats were busy, one idle beat between them or not, and not once it leaves fullscreen', () => {
+  const run = (beats: [gpu: number, full?: boolean][]) => {
+    const reflex = new Reflex(appKitY);
+    const screen = { x: 0, y: 0, width: 1440, height: 900 };
+    return beats.map(([gpu, full = true]) => {
+      const bounds = full ? screen : { ...screen, width: 800 };
+      const front = { ...reply().front as Record<string, unknown>, window: { window_id: 1, pid: 702, bounds, title: null, app_name: 'x', app_id: 'x' } };
+      return reflex.update(sample(reply({ front, front_gpu_busy: gpu, video_pids: [] })), 900, null)?.kind ?? null;
+    });
+  };
+  assert.deepEqual(run([[0.4], [0], [0.4], [0.4], [0], [0], [0]]), [null, null, null, 'game', 'game', null, null]);
+  assert.deepEqual(run([[0.4], [0.4], [0.4], [0.4, false], [0.4]]), [null, null, 'game', null, 'game']);
 });

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent, t
 import { useTranslation } from 'react-i18next';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge, type ActionProgress } from '../../bridge';
-import { bridgeFailure } from '../../domain/errorText';
+import { bridgeFailure, shellReason } from '../../domain/errorText';
 import { Icon } from '../../ui';
 import type { Toast } from '../../shell/feedback';
 import styles from './Transport.module.css';
@@ -31,13 +31,11 @@ export function useActionTransport(toast: Toast, still?: { readonly current: boo
   );
   const control = (op: TransportOp, at?: number) => {
     if (at !== undefined) setSeek({ at, taken: false });
-    void (op === 'seek' ? getBridge().avatar.controlAction(op, at) : getBridge().avatar.controlAction(op)).then(
+    void getBridge().avatar.controlAction(op, at).then(
       () => setSeek((s) => (s && s.at === at ? { ...s, taken: true } : s)),
       (e: unknown) => {
         setSeek(null);
-        const code = bridgeFailure(e).code;
-        const reason = code === 'busy' ? 'character.transport.dragging' : code === 'not_implemented' ? 'character.notSupported' : 'character.rendererNoResponse';
-        if (code !== 'not_playing') toast(t(`character.transport.failed.${op}`, { reason: t(reason) }), { severity: 'danger' });
+        if (bridgeFailure(e).code !== 'not_playing') toast(t(`character.transport.failed.${op}`, { reason: shellReason(e) }), { severity: 'danger' });
       },
     );
   };

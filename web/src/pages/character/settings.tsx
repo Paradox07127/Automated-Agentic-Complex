@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { getBridge, type SettingValue } from '../../bridge';
 import { mergeSaved, useNative } from '../../data/settings';
-import { bridgeFailure, saveRefused } from '../../domain/errorText';
+import { bridgeFailure, saveRefused, shellReason } from '../../domain/errorText';
 import i18next from '../../i18n';
 import type { ToastOptions } from '../../shell/toast';
 import { Select, Switch } from '../../ui';
@@ -10,10 +10,8 @@ import { GameSeg } from '../../ui/game';
 import type { SchemaRow } from '../settings/native';
 import { SettleSlider } from '../settings/SettleSlider';
 
-export const readFail = (e: unknown): string => {
-  const code = bridgeFailure(e).code;
-  return i18next.t(code === 'config_unreadable' ? 'character:settings.configUnreadable' : code === 'not_implemented' ? 'features:character.notSupported' : 'character:settings.noResponse');
-};
+export const readFail = (e: unknown): string =>
+  bridgeFailure(e).code === 'config_unreadable' ? i18next.t('character:settings.configUnreadable') : shellReason(e);
 
 export function useCharSettings() {
   const qc = useQueryClient();
@@ -29,8 +27,8 @@ export async function saveSettings(
   let res;
   try {
     res = await getBridge().settings.save(changes);
-  } catch {
-    toast(i18next.t('character:settings.failed', { fail: text.fail, reason: i18next.t('character:settings.noResponse') }), { severity: 'danger' });
+  } catch (e) {
+    toast(i18next.t('character:settings.failed', { fail: text.fail, reason: shellReason(e) }), { severity: 'danger' });
     return false;
   }
   if (res.error) {

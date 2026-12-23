@@ -10,7 +10,7 @@ type BlockReason = 'blacklisted' | 'incognito' | 'browser_unknown' | 'secure_inp
 export function captureBlockReason(w: CaptureWindow, rules: BlacklistRules, ownPids: readonly number[]): BlockReason | null {
   if (hides(rules, w.window, ownPids)) return 'blacklisted';
   if (rules.titles.length > 0 && w.window.title === null) return 'blacklisted';
-  if (w.incognito === true && rules.incognito) return 'incognito';
+  if (w.incognito === true) return 'incognito';
   // Unknown means the URL host is unknown too, so the domain blacklist can't be checked either.
   if (w.incognito === null) return 'browser_unknown';
   if (w.secureInput) return 'secure_input';

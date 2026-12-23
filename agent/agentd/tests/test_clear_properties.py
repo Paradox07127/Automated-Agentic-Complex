@@ -246,12 +246,12 @@ class Run:
     def observe(self, title, page, typed, record, app, age):
         """A window, its page, what was typed in it and its timeline record, as the shell and the browser send them."""
         world, ts = self.world, time.time() - age
-        beat = {"ts": ts, "idle_s": 0, "front": {"app": app, "window_id": 7, "title": f"窗口{title}"}}
+        beat = {"ts": ts, "idle_s": 0, "window": {"front": {"app": app, "window_id": 7, "title": f"窗口{title}"}}}
         page_body = {"type": "page", "ts": ts, "url_host": "example.com", "title": "Docs", "text": f"正文{page}",
                      "browser_session": "s", "tab_id": 1}
         typed_body = {"events": [{"ts": ts, "kind": "value", "app": app, "value": f"输入{typed}"}]}
         record_body = {"records": [{"ts": ts, "kind": "window", "app": app, "window_title": f"标题{record}"}]}
-        for path, body, token in (("/context/attention", beat, UI), ("/context/browser", page_body, HOOK),
+        for path, body, token in (("/user/coarse", beat, UI), ("/context/browser", page_body, HOOK),
                                   ("/context/events", typed_body, UI), ("/context/timeline", record_body, UI)):
             status, answer = world.request("POST", path, body, token)
             assert status == 200, (path, status, answer)

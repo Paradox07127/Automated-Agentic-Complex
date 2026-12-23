@@ -8,9 +8,7 @@
   },
   "agentd": {
     "unreachable": "Can't reach the background service",
-    "noResponse": "The background service isn't responding",
-    "kernelNotReady": "The AI engine isn't ready",
-    "restartFailed": "Couldn't restart the background service: {{reason}}"
+    "kernelNotReady": "The AI engine isn't ready"
   },
   "bubble": {
     "kind": {
@@ -19,6 +17,7 @@
       "brief": "Message"
     },
     "failed": "{{title}}: {{reason}}",
+    "speechFailed": "Could not speak this reply: {{why}}",
     "justNow": "Just now",
     "adjustLimit": "Adjust Limit",
     "snooze15": "Snooze 15 Min",
@@ -66,7 +65,6 @@
     "more_one": "{{count}} more",
     "more_other": "{{count}} more",
     "fold": "Collapse",
-    "runIn": "{{who}} wants to run this in “{{where}}”",
     "secondsLeft": "{{s}} s"
   },
   "chip": {
@@ -91,10 +89,6 @@
     "load": "High GPU load",
     "quiet": "Do Not Disturb",
     "quietTip": "Click to end Do Not Disturb",
-    "meeting": "In a Meeting",
-    "meetingTip": "Click to end meeting Do Not Disturb",
-    "observePaused": "Observing Paused",
-    "observePausedTip": "Click to resume desktop observation",
     "muted": "Muted",
     "mutedTip": "Muted: click to turn on Operator Voice Output in Features",
     "loadBackground": "Other apps are using the GPU heavily; motion may stutter",
@@ -204,9 +198,7 @@
     "quit": "Quit",
     "keys": "Quick Access",
     "waiting": {
-      "reviews": "Awaiting Review",
-      "total_one": "{{count}} item pending",
-      "total_other": "{{count}} items pending"
+      "reviews": "Awaiting Review"
     },
     "process": {
       "running": "Running",
@@ -233,15 +225,13 @@
     "resizeDesc": "Drag or type a scale to set the size and ground height",
     "quietEnd": "End DND",
     "quietEndDesc": "Ends Do Not Disturb and resumes Proactive Interaction",
-    "observeResumeDesc": "Resumes desktop observation",
     "quiet": "DND",
     "halfHour": "30 min",
     "hour": "1 hour",
     "morning": "Until 7 AM",
     "custom": "Custom",
-    "meeting": "In a Meeting",
-    "meetingDesc": "Until you end it",
-    "pauseObserve": "Pause Observing",
+    "untilEnded": "Until I End It",
+    "untilEndedDesc": "Stays on until you end it",
     "until": "Ends at {{time}}",
     "customTitle": "Do Not Disturb Duration",
     "customBox": "Do Not Disturb duration (minutes)",
@@ -268,11 +258,8 @@
     "giftDesc": "Play the Operator's gift-receiving motion",
     "receipt": {
       "quietOn": "Do Not Disturb on │ Ends at {{time}}",
-      "meetingOn": "Do Not Disturb on │ In a meeting, until you end it",
-      "observePaused": "Observing paused │ Resumes at {{time}}",
+      "quietOnUntilEnded": "Do Not Disturb on │ Until you end it",
       "quietEnd": "Do Not Disturb ended",
-      "quietEndUnconfirmed": "Do Not Disturb didn't end │ Please try again",
-      "observeResumed": "Observing resumed",
       "roamOff": "Free Roam off",
       "roamOn": "Free Roam on",
       "fullBody": "Switched to Full Body",
@@ -300,7 +287,7 @@
     "collaborate": "Collaborate",
     "stopShare": "Stop collaborating",
     "shareHint": "Uses saved scope │ Billed separately",
-    "sharePaused": "End Do Not Disturb, meeting, or pause first",
+    "sharePaused": "End Do Not Disturb first",
     "shareHidden": "Show the desktop Operator first",
     "actionsUnread": "Couldn't read the Operator's motion list, so gifts are off for now. Close the wheel and open it again to read it again"
   },
@@ -314,10 +301,26 @@
       "compacting": "Tidying Context",
       "subagent": "Assigning Subtasks",
       "background": "Working in Background",
-      "stale": "Waiting for Response",
       "unknown": "Unknown State"
     },
-    "backgroundTask": "Background Task"
+    "backgroundTask": "Background Task",
+    "approval": "An Action Needs Your Approval",
+    "tool": {
+      "command": "Running a Command",
+      "read": "Reading a File",
+      "write": "Editing a File",
+      "search": "Looking Things Up"
+    },
+    "activity": {
+      "wait": "Waiting for a Reply",
+      "sleep": "Resting",
+      "read": "Reading",
+      "sit": "Sitting with You",
+      "observe": "Looking Around",
+      "walk": "Taking a Walk",
+      "climb": "Sitting on the Window Edge",
+      "lean": "Leaning on the Window"
+    }
   },
   "quickInput": {
     "source": {
@@ -366,6 +369,7 @@
     },
     "noModel": "Go to Settings › AI Engine to sign in or enter a model API Key",
     "notSentKept": "Nothing was sent; your text is kept in the box",
+    "sendsWhenBack": "Your line is sent once it is back",
     "noModelTitle": "No Model Set Up",
     "runtimeUnreadTitle": "Couldn't Check the Model",
     "runtimeUnread": "Reason: {{reason}}. You can still send; choose Retry to check again.",
@@ -381,8 +385,6 @@
     "attachWindow": "Attach Current Window",
     "end": "End",
     "voiceFailed": "Voice input failed: {{reason}}",
-    "restarting": "Restarting the background service…",
-    "restartNoAnswer": "it still can't be reached 30 seconds after the restart, for an unknown reason",
     "sendMessage": "Send Message",
     "say": {
       "remember": "Remember this: {{text}}",

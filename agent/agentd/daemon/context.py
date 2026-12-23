@@ -77,7 +77,7 @@ class ContextMixin:
         if trace is not None and not trace["done"] and self._traced(trace):
             situation["turn_trace"] = (trace["trace_id"], trace["turn_id"], self._trace_epoch())
         situation["may_turn"] = not self.closing and not self.resetting and not situation["fullscreen"] \
-            and self.quiet_until is None and user["stage"] in ("normal", "engaged") and user["presence"] not in ABSENT \
+            and not self.gate.dnd and user["stage"] in ("normal", "engaged") and user["presence"] not in ABSENT \
             and user["doing"] not in ("meeting", "sharing") \
             and saved_value(self.privacy_config, 'render_facing_mode') == 'auto'
         return situation

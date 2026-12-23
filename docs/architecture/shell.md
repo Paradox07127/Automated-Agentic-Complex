@@ -53,7 +53,7 @@
 
 1. config.json 在支持目录里。
 2. 第一次启动写一个空角色库 `character-libraries/seed-<构建号>/current.json`，构建号取自 `distribution.json` 的 `buildVersion`。以后每次启动，agentd 就绪后在后台删掉角色库里没有角色用到的文件；上次有导入中途停下时，外壳先用 `character_tool.py prune` 把它收拾好再启动别的。
-3. config.json 新建时只写托管的路径，设置都用默认值；已有时保留用户设置。每次启动重算 `avatar_app`、组件路径和 `missing_components`，整份先按 `parseConfig` 校验，变了才原子替换（权限 0600）。
+3. config.json 新建时设置都用默认值；已有时保留用户设置。app 自带部分的路径不写进去，每次启动由 `src/main/components.ts` 给出；早先版本写下的删掉。整份先按 `parseConfig` 校验，变了才原子替换（权限 0600）。
 4. 页面从 web-ui 组件的 `ui/` 提供，helper 是 `Contents/MacOS/ac-helper`。
 
 ## 桌面浮层
@@ -71,7 +71,7 @@
 - macOS 上面板是 `type: 'panel'` 加 `setPreventsActivation`，显示在所有 Space 和全屏 app 之上（`platform/index.ts` 的 `overlayOptions`、`makeOverlay`）。
 - 面板平时点穿（`setIgnoreMouseEvents(true, {forward: true})`）。主进程每 1/30 s 查一次指针，指针在页面报的交互区里才接点击。页面经 `window.setInteractiveRegions`、`window.setContentSize` 报交互区和内容大小。
 - 位置跟着她走：身体框来自 C3 的 `hit_capsules` 和 `placement`，规则在 `common/desktop-follow.ts` 和 `common/desktop-layout.ts`，算出的锚点推给页面的 `window.onAnchor`。
-- 卡片由 agentd 出（`daemon/stack_view.py`：审批、编码验收、问题、交付、提醒和各类提示），页面读 `GET /stack?watched=1`，之后跟 feed 的 `stack` 事件；带 `watched=1` 的读取把交付记为已显示。外壳的 `common/stack-source.ts` 读不带参数的 `GET /stack`，只管菜单栏计数、提示音和系统通知，并自己发几种卡（按住说话的提示、拖给她的东西、通知）。读取期间来了 `stack` 事件时，读到的旧结果丢弃。
+- 卡片由 agentd 出（`daemon/stack_view.py`：审批、提醒和各类提示），页面读 `GET /stack`，之后跟 feed 的 `stack` 事件；普通问题和待验收的结果只计数，在任务页处理，新完成的结果另给外壳一行标题，用于提示音和系统通知。feed 里只留最新一份 `stack`。外壳的 `common/stack-source.ts` 也读 `GET /stack`，只管菜单栏计数、提示音和系统通知，并自己发几种卡（按住说话的提示、拖给她的东西、通知）。读取期间来了 `stack` 事件时，读到的旧结果丢弃。
 - 键盘：面板平时不取焦点；打开命令层时面板直接成为 key。成为 key 用面板窗口的 `focus()`，不激活本 app，前台 app 不变。`window.releaseKey` 交还键盘。
 - 拖动：页面报 `drag: true` 的交互区可以拖动面板。松手时离默认位置不到 12 pt 回到默认位置；离她的身体框超过 400 pt 就钉在那里；否则记下相对她的一侧和间距（最多 96 pt），之后跟着她走都保持这个偏移。偏移跨启动保留，按 `desktopPanelOffset.v3.<面板>` 存在支持目录的 `desktop-offsets.json`。
 
@@ -152,16 +152,17 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 | `hotkey_talk` | 空 | 点按语音输入：按一下开始，再按一下发送（按住说话可用时才注册） |
 | `voice_hotkey` | macOS `right_option`，Windows `right_control` | 按住说话（经 helper 注册） |
 
-空值不注册。注册失败（被别的程序占用或不是热键）的名字在设置页标出。带 `--no-attention` 时一个都不注册。
+空值不注册。注册失败（被别的程序占用或不是热键）的名字在设置页标出，启动时合成一条系统通知，同一次运行不重复；保存一个注册不了的键时再通知一次。带 `--no-attention` 时一个都不注册。
 
 ## 按住说话
 
 `src/common/push-to-talk.ts` 组合 helper 的 op：
 
 - agentd 在运行、helper 握过手时用 `voice_hotkey` 注册。单键（`right_option`，Windows 上还有 `right_control`）按满 0.15 s 才开始；组合键立即开始。
-- 开始时先打断她：发 C3 `stop_speech`，再 `POST /turn/cancel`（`reason: "barge_in"`）。麦克风已允许就开始录音，没决定时先弹系统框、这次不录。
+- 麦克风已允许就开始录音，没决定时先弹系统框、这次不录。权限、识别模型和输入设备都在时，`mic.start` 前先 `POST /speech/hold`（`on: true`，每 4 s 再发一次；agentd 过 10 s 没收到就自己放开），再发 C3 `stop_speech`：她不出声，这一回合照常进行。agentd 没有接受 hold 时，被切断的那一句不会再说，所以这次按下就和短按一样打断她。
+- helper 报 `speech.started`（Mac 上认出字、Windows 上语音检测听到人声；`began_at` 不早于发出 `stop_speech` 的时刻；更早的可能是录进去的她自己的声音，只留在录音里）、松开后识别出文字、短按（不到 0.3 s）或按 Esc 时打断她：C3 `stop_speech` 加 `POST /turn/cancel`（`reason: "barge_in"`），每次按下最多一次。其他结束方式发 `on: false`，她从被打断的那一句重新说起。
 - 松开后按住不到 0.3 s 或没有识别出文字就不发，否则 `POST /say`（`source: "voice"`）。每次发送带一个新的 `Idempotency-Key`，连接断了用同一个键再发一次。
-- 按下那一刻（按一下说话是第一次按下）记下前台窗口，发送时作为 `look_window` 带上，她就读这个窗口的文字和控件来回答：观察开着时取最近一次注意力采样的前台窗口；观察暂停（勿扰、会议模式、她被隐藏，或 agentd 还没回过）时当场向助手读一次，这一窗只给这一轮用。「屏幕识读」关着、前台是外壳自己的窗口、或读不到窗口号或 pid 时不带。黑名单、无痕窗口和安全输入由 agentd 和读屏路径拒绝，这一回合照常回答，只是没有屏幕内容。
+- 按下那一刻（按一下说话是第一次按下）记下前台窗口，发送时作为 `look_window` 带上，她就读这个窗口的文字和控件来回答：观察开着时取最近一次注意力采样的前台窗口；观察暂停（免打扰、她被隐藏，或 agentd 还没回过）时当场向助手读一次，这一窗只给这一轮用。「屏幕识读」关着、前台是外壳自己的窗口、或读不到窗口号或 pid 时不带。黑名单、无痕窗口和安全输入由 agentd 和读屏路径拒绝，这一回合照常回答，只是没有屏幕内容。
 - 对话页和快速输入里的麦克风走桥 `desktop.dictate`：同一套录音，识别出的文字或失败原因只回给那个输入框，不发 `/say`、不记前台窗口、不进协作栏；她旁边只出带按钮的卡片（下载识别模型、没有麦克风权限）。
 
 ## 屏幕识读
@@ -217,7 +218,7 @@ TTS（`tts` 口型同步接口、`tts_api` GPT-SoVITS 接口、`tts_openai` Open
 | `blacklist_pattern_invalid` | shell：排除名单里一条窗口标题规则外壳读不成 agentd 那样（Python `re` 的写法它不翻译，或写法不对），于是挡住所有窗口，有没有标题都挡；每条规则只记一次 | `blacklist.json title pattern not read: <原因>`，`detail` 是这条规则和文件 |
 
 - 降噪：同一连接上的 `rejected type=… why=…` 和 `heartbeat stale` 每种每分钟至多一行，跳过的条数记在下一行的 `(+N more)`；只有记下的 stale 才记它的 `heartbeat resumed`。`desk: <面板> frame` 每个面板每分钟至多一行（最新的位置），角色页预览的帧率行每次加载第一条之后每分钟至多一行。
-- 复制诊断信息只给结构化摘要：版本、构建、平台、各子进程状态码、`error.jsonl` 里每个错误码的次数和最近一次时间、companion.log 与 agentd.log 的错误行数、崩溃转储的文件名；不含日志原文和错误 detail。
+- 复制诊断信息只给结构化摘要：版本、构建、平台、各子进程状态码、`error.jsonl` 和 `agentd-error.jsonl` 里每个错误码的次数和最近一次时间、崩溃转储的文件名；不含日志原文和错误 detail。
 - 崩溃转储（`src/main/crash.ts`）：Electron 的 crashReporter 把主进程、页面、GPU 和 utility 进程的转储写到 `logs/crashes`，不上传，只留最新 3 份；「删除所有本地数据」也删它们。
 
 ## 退出

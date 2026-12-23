@@ -55,7 +55,9 @@ Before anything is sent, keys, email addresses and phone numbers are masked. See
 
 ## Pause for a while
 
-Right-click her and choose “DND › Pause Observing”. It resumes after 1 hour. Hiding her also stops observing.
+Right-click her, choose “DND” and a length. It resumes when the time is up; until then she also does not start conversations. Hiding her also stops observing.
+
+To stop her watching the screen while she still talks, turn off [Screen Awareness](app:features/plugins.screen_awareness).
 
 ## Delete what is already recorded
 

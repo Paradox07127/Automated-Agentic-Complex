@@ -4,7 +4,6 @@ import type { AgentdApi } from './c6.ts';
 import type { ErrorInput } from './error-record.ts';
 import { i18n } from './i18n.ts';
 import type { CharacterView } from './runtime.ts';
-import { sleep } from './sleep.ts';
 import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 
 /** A hello's character (with its `fallback` when it did not load the one it was launched with),
@@ -35,7 +34,7 @@ export interface SwitchPorts {
    *  takes, '' for no one, `id` itself when the failure is not her package's. */
   passOver(id: string, failure: Failure, byAgentd: boolean): string;
   /** The next renderer and agentd launch as `id`. */
-  persist(id: string): void;
+  persist(id: string): boolean;
   /** False for a text-only character: no renderer runs for it. */
   renderable(id: string): boolean;
   known(id: string): boolean;
@@ -94,8 +93,6 @@ const text = (r: { kind: string; reason?: string; status?: number; detail?: stri
 const failureText = (f: Failure) => `${f.code}${f.detail !== undefined ? `: ${f.detail}` : ''}`;
 const failureFrom = ({ reason, detail }: { reason: string; detail?: string }): Failure => ({ code: reason, ...(detail !== undefined && { detail }) });
 const reasonFrom = ({ code, detail }: Failure) => ({ reason: code, ...(detail !== undefined && { detail }) });
-/** GET /state fails until agentd writes ui-runtime.json; ms between tries. */
-const READ_STATE = { retry: 500, attempts: 20 };
 /** ms before a refused `POST /character` is tried again, doubled per refusal up to `max`. */
 const AGENTD_RETRY = { first: 1000, max: 30_000 };
 
@@ -107,14 +104,15 @@ export class CharacterSwitch {
   /** While true, external choices are dropped during a package change or motion import. */
   get held(): boolean { return this.toolHold || this.packageHold !== null; }
   set held(value: boolean) { this.toolHold = value; }
-  /** Told `view` at every set of current, failure, busy, shown, pending and agentd. */
+  /** Told `view` once after the sets of one tick. */
   onChange: (view: CharacterView) => void = () => {};
   private readonly ports: SwitchPorts;
   private readonly values: CharacterView = { current: null, shown: null, agentd: null, pending: null, switching: false, failure: null };
   private waiter: { id: string; resolve(r: Reply): void } | null = null;
   private helloWaiter: { id: string; resolve(hello: Hello): void; timer: ReturnType<typeof setTimeout> } | null = null;
   private idle: (() => void)[] = [];
-  /** Set while agentd's character is unknown after a refused POST: `next` posts `current` again once `timer` has run. */
+  private telling = false;
+  /** Set while agentd's character is unknown after a refused POST or a failed read: `next` posts `current` again once `timer` has run. */
   private reconcile: { refusals: number; timer: ReturnType<typeof setTimeout> | null } | null = null;
 
   constructor(ports: SwitchPorts) {
@@ -136,7 +134,12 @@ export class CharacterSwitch {
 
   private change(set: Partial<CharacterView>): void {
     Object.assign(this.values, set);
-    this.onChange(this.view);
+    if (this.telling) return;
+    this.telling = true;
+    queueMicrotask(() => {
+      this.telling = false;
+      this.onChange(this.view);
+    });
   }
 
   /** The library's last character was uninstalled: none is current, shown or agentd's until a new one says hello. */
@@ -190,7 +193,7 @@ export class CharacterSwitch {
    *  hello makes it current and brings agentd onto it; a text-only one is current at once. */
   private unlinked(id: string): SwitchOutcome {
     if (!this.ports.known(id)) return { kind: 'noAvatar' };
-    this.ports.persist(id);
+    if (!this.ports.persist(id)) return { kind: 'failed', stage: 'avatar', reason: 'role_not_saved' };
     this.ports.restartAvatar(id);
     if (!this.ports.renderable(id)) {
       this.change({ current: id });
@@ -200,15 +203,16 @@ export class CharacterSwitch {
   }
 
   async agentdReady(): Promise<void> {
-    for (let attempt = 0; attempt < READ_STATE.attempts; attempt++) {
-      if (attempt > 0) await sleep(READ_STATE.retry);
-      const read = await this.ports.readAgentd();
-      if (read === null) continue;
-      if (read.notLoaded === undefined) return this.agentdReported(read.character);
-      const { id, ...failure } = read.notLoaded;
-      return this.standIn(id, failure, true);
+    const read = await this.ports.readAgentd();
+    if (read === null) {
+      this.ports.log('agentd character unknown: GET /state failed');
+      this.setAgentd(null);
+      this.reconcile = { refusals: 0, timer: null };
+      return this.next();
     }
-    this.ports.log('agentd character unknown: GET /state failed for 10 s');
+    if (read.notLoaded === undefined) return this.agentdReported(read.character);
+    const { id, ...failure } = read.notLoaded;
+    this.standIn(id, failure, true);
   }
 
   /** agentd speaks as `id` (null: unknown); a switch made while it was down only changed the picture. */
@@ -306,7 +310,7 @@ export class CharacterSwitch {
     if (failure !== null) {
       this.ports.log(`character switch ${o} -> ${x} failed on the avatar: ${failureText(failure)}`);
       this.failed(o, x, 'avatar', failure);
-      if (relaunched) this.goBack(o);
+      if (relaunched && failure.code !== 'role_not_saved') this.goBack(o);
       return;
     }
     if (this.ports.agentdRunning()) {
@@ -323,7 +327,7 @@ export class CharacterSwitch {
 
   /** The renderer restarts as X, and its hello stands for the reply; null once X shows. */
   private async relaunch(x: string): Promise<Failure | null> {
-    this.ports.persist(x);
+    if (!this.ports.persist(x)) return { code: 'role_not_saved' };
     if (!this.ports.renderable(x)) {
       this.ports.restartAvatar(x);
       return null;

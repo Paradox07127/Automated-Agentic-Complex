@@ -2,6 +2,7 @@ import base64
 import binascii
 import datetime
 import logging
+import sqlite3
 import time
 from urllib.parse import parse_qs, urlparse
 
@@ -90,16 +91,21 @@ def _timeline_record(record, now):
 
 def _without_input(server, body):
     config = server.privacy_config  # None: no saved settings, the startup flags alone decide
-    if "input" in body and not saved_switch(config, "sense_input_counts"):
-        return {k: v for k, v in body.items() if k != "input"}
-    return body
+    drop = "input" in body and not saved_switch(config, "sense_input_counts")
+    return {k: v for k, v in body.items() if not (drop and k == "input")}
 
 
 class ContextInputMixin:
     def _user_coarse(self, body):
-        body = _without_input(self.server, body)
+        beat = _without_input(self.server, body)
+        window = beat.pop("window", None)
         user_now = self.server.user_now
-        user_now.coarse(body)
+        user_now.coarse(beat)
+        if window is not None and plugins.on("screen_awareness") and not self.server.screen_paused():
+            try:
+                self._window_beat({**beat, **window})
+            except sqlite3.Error as error:  # a full disk: the shell still hears who is there
+                LOG.warning("/user/coarse window not stored: %s", error)
         now = user_now.snapshot()
         logged = (now["presence"], now["stage"], now["doing"])
         if logged != self.server.coarse_logged:
@@ -110,24 +116,24 @@ class ContextInputMixin:
                          "absence": now["absence"] and dict(now["absence"]), "revision": now["revision"],
                          "typing": now["typing"], "paused": self.server.screen_paused()})
 
-    def _attention_beat(self, body):
+    def _window_beat(self, beat):
+        """The beat's window part, after user_now took the rest."""
         store = self.server.attention
         if store is None:
-            return self.json(503, {"error": "no_attention"})
-        if not all(_url_host(at.get("url_host")) for at in (body["front"], body.get("mouse") or {})):
-            return self.json(400, {"error": "invalid_attention"})
-        body = _without_input(self.server, body)
-        if not store.ingest(body, absent=self.server.user_now.snapshot()["presence"] in ABSENT):
-            return self.json(200, {})
-        self.server.focus.beat(category(body["front"]), body["ts"],
-                               self.server.user_now.snapshot()["presence"] == "present")
+            return
+        if not all(_url_host(at.get("url_host")) for at in (beat["front"], beat.get("mouse") or {})):
+            LOG.warning("/user/coarse window dropped: url_host is not a bare host")
+            return
+        presence = self.server.user_now.snapshot()["presence"]
+        if not store.ingest(beat, absent=presence in ABSENT):
+            return
+        self.server.focus.beat(category(beat["front"]), beat["ts"], presence == "present")
         if self.server.proactive is not None:
-            self.server.proactive.beat(body)
+            self.server.proactive.beat(beat)
         if self.server.capture is not None:
-            self.server.capture.secure_input(body.get("secure_input") is True)
-        kind = category(store.blacklist.scrub(body["front"]))
-        self.server.user_now.content(body["ts"], kind if kind in CONTENT_KINDS else None)
-        self.json(200, {})
+            self.server.capture.secure_input(beat.get("secure_input") is True)
+        kind = category(store.blacklist.scrub(beat["front"]))
+        self.server.user_now.content(beat["ts"], kind if kind in CONTENT_KINDS else None)
 
     def _attention_events(self, body):
         store = self.server.attention

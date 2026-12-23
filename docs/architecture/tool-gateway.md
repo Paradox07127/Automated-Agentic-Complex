@@ -25,7 +25,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | Codex 的 `desktop_act` 审批表单（own 会话） | `own.py` 的 `mcpServer/elicitation/request` | `POLICY.desktop_elicitation` | `native_panel`, `card` | Companion 报告电脑操作已开启时直接接受、由 Companion 把关；否则 broker 卡片 | `tool.verdict` |
 | 角色的 `desktop_*` | `integration.py` 的原生处理 → `tools.desktop.call` | — | `none`, `native_panel` | Companion 执行端 | `desktop.lease_*`；`desktop_act` / `desktop_task` 进账本 |
 | 角色的 `schedule_update`（启用、停用、修改、删除、立即运行计划任务） | `orchestration.py` `OrchestrationTurn._schedule_update` → `interactions.approve` | 无；每次调用都发卡 | `card` | 逐次审批收件箱 | 收件箱条目 |
-| 角色的 `settings_update`（主动发言与免打扰时段、静音的主动类型、暂停观察、回复语言；凭据、内核、隐私黑名单和文件夹范围不在其中） | `orchestration.py` `OrchestrationTurn._settings_update` | 无；直接生效，不发卡 | `none` | 无 | 无 |
+| 角色的 `settings_update`（主动发言与免打扰时段、静音的主动类型、开关免打扰、回复语言；凭据、内核、隐私黑名单和文件夹范围不在其中） | `orchestration.py` `OrchestrationTurn._settings_update` | 无；直接生效，不发卡 | `none` | 无 | 无 |
 | 内核自带工具（含用户自己的 MCP 服务）的审批 | 内核 runner 的权限请求 → `integration.py` `_harness_permission` → `interactions.approve` | 无；Pi 自带工具只在「派发任务与定时任务」（`personal_agent`）开着时进对话，此时开审批则 `bash`、`powershell`、`write`、`edit` 和每个 `mcp__*` 调用都发请求，codex、claude、acp 按各自 CLI 的请求 | `exact_call` | 逐次审批收件箱 | 收件箱条目 |
 | own 会话的 `desktop_*`（MCP facade） | `tools/computer_use_mcp.py` | 无；Companion 决定 | `native_panel` | Companion 执行端 | — |
 | 角色的其它内置工具 | `runtime.py` → `registry.offer(mode, ...)` | 无；传入的定义都提供，调用时按模式拒绝（`tool_not_allowed_in_mode`）；记忆、编排、提问工具只在有对应会话的 run 里传入 | `none`, `run_actions`, `scope` | 无 | 无 |
@@ -182,15 +182,3 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 `app/electron/src/common/computer-control.ts` 与 `app/electron/src/main/control/{host,shell}.ts` 管理插件开关、拒绝规则、快照与打断；macOS 执行端在 `app/helpers/mac/Sources/HelperCore/{Control,ControlListen}.swift`，Windows 执行端在 `app/helpers/windows/src/{ops_control,ops_control_ui}.cpp`。agentd 没给 `--computer-control-socket` 就不注入 MCP。Codex 用每进程的 `mcp_servers.agentic_complex_desktop`，Claude 用临时 0600 的 `--mcp-config`。会话原有的权限模式不变。
 
 关闭：在设置里关掉开关，执行端下一次请求起就拒绝；要立即停，用顶栏的「停止」。不需要撤销系统权限；要完全撤销，可以在系统设置里关掉 Agentic Complex 对应的权限。
-
-### 合成窗口验收
-
-`agent/computer-control/ControlFixture.swift` 是独立的 AppKit 窗口，只有测试文字、输入框、按钮和结果标签，不打开用户文件或账号。先用 `swiftc -framework AppKit` 把它编译成独立的 `.app`（bundle ID 必须是 `local.agenticcomplex.controlfixture`）并启动，再运行：
-
-```sh
-python3 agent/computer-control/acceptance.py \
-  --support-dir /absolute/test/support \
-  --exercise-fixture
-```
-
-先在设置里打开「电脑操作」。脚本即时返回，被拒绝时以 2 退出，不会循环等待：写入合成文字 → 完整读回 → 拒绝旧快照 → AXPress 测试按钮 → 新观察验证结果 → 取消任务。去掉 `--exercise-fixture` 只做只读检查。脚本只选这个固定窗口，不碰任何用户应用。

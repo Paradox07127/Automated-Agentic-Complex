@@ -4,90 +4,13 @@ import time
 
 from sessions.events import tool_category
 from sessions.registry import DESKTOP_DONE_SECONDS, agent_state, own_app_wait
-from brain.language import localized
-from infra import plugins
 from infra.loop_failures import LoopFailures
 
 LOG = logging.getLogger(__name__)
-
-
-ACTIVE = frozenset(('thinking', 'running_tool', 'awaiting_approval', 'awaiting_input', 'compacting', 'subagent',
-                    'background'))
-LABELS = {
-    'zh-Hans': {'thinking': '思考中', 'running_tool': '工具执行中', 'awaiting_approval': '待批准',
-                'awaiting_input': '待回答', 'compacting': '整理上下文中', 'subagent': '派发子任务中',
-                'done': '已完成', 'background': '后台执行中', 'error': '出错', 'stale': '可能在等待', 'idle': '空闲'},
-    'en': {'thinking': 'Thinking', 'running_tool': 'Running', 'awaiting_approval': 'Needs approval',
-           'awaiting_input': 'Needs an answer', 'compacting': 'Tidying context', 'subagent': 'Delegating a sub-task',
-           'done': 'Done', 'background': 'Working in the background', 'error': 'Error', 'stale': 'May be waiting',
-           'idle': 'Idle'},
-    'ja': {'thinking': '考え中', 'running_tool': '実行中', 'awaiting_approval': '承認待ち',
-           'awaiting_input': '回答待ち', 'compacting': 'コンテキスト整理中', 'subagent': 'サブタスクを依頼中',
-           'done': '完了', 'background': 'バックグラウンドで作業中', 'error': 'エラー', 'stale': '待っているかも', 'idle': '待機中'}}
-ACTIVITIES = {
-    'zh-Hans': {'think': '思考中', 'wait': '等待回应', 'sleep': '休息中', 'relax': '空闲',
-                'read': '阅读中', 'reading': '阅读中', 'sit': '伴随待机', 'observe': '观察周围',
-                'short_walk': '短距移动', 'climb_window_top': '停靠窗口顶部', 'lean': '倚靠窗口边缘'},
-    'en': {'think': 'Thinking', 'wait': 'Waiting for a reply', 'sleep': 'Resting', 'relax': 'Idle',
-           'read': 'Reading', 'reading': 'Reading', 'sit': 'Sitting with you', 'observe': 'Looking around',
-           'short_walk': 'Taking a walk', 'climb_window_top': 'Sitting on the window edge',
-           'lean': 'Leaning on the window'},
-    'ja': {'think': '考え中', 'wait': '返事待ち', 'sleep': '休憩中', 'relax': '待機中',
-           'read': '読書中', 'reading': '読書中', 'sit': 'そばに座っている', 'observe': '周りを見ている',
-           'short_walk': '散歩中', 'climb_window_top': 'ウィンドウの縁に座っている', 'lean': 'ウィンドウにもたれている'}}
-INTENTIONS = {
-    'zh-Hans': {'running': '正在整理当前请求。', 'capabilities_checked': '正在整理当前请求。',
-                'first_token': '正在组织回复。', 'tool_started': '正在处理任务所需资料与操作。',
-                'tool_finished': '正在检查工具返回结果。', 'task_started': '正在执行当前任务。',
-                'verified': '结果已通过验证，正在整理交付。', 'needs_review': '结果尚待确认。',
-                'background_pending': '后台任务仍在运行。', 'verifying': '正在核验实际结果。',
-                'verification_failed': '结果未通过验证。', 'waiting_user': '等待用户回复。',
-                'resume_required': '已收到回复，等待继续任务。', 'awaiting_approval': '此步骤需要确认。',
-                'completed': '本轮已结束。'},
-    'en': {'running': "I'm sorting out this request.", 'capabilities_checked': "I'm sorting out this request.",
-           'first_token': "I'm putting the answer together.",
-           'tool_started': "I'm working on the material and steps the task needs.",
-           'tool_finished': "I'm checking what the tool returned.", 'task_started': "I'm working on this task.",
-           'verified': 'The result passed its check; I am preparing the delivery.',
-           'needs_review': 'The result still needs confirming.',
-           'background_pending': 'The background task is still going.', 'verifying': "I'm verifying the actual result.",
-           'verification_failed': 'The result did not pass its check.', 'waiting_user': "I'm waiting for your answer.",
-           'resume_required': 'Got your answer; waiting to continue the task.',
-           'awaiting_approval': 'This step needs your approval.', 'completed': 'This round is over.'},
-    'ja': {'running': 'この依頼を整理しています。', 'capabilities_checked': 'この依頼を整理しています。',
-           'first_token': '答えをまとめています。', 'tool_started': 'タスクに必要な資料と操作を進めています。',
-           'tool_finished': 'ツールの結果を確認しています。', 'task_started': 'このタスクに取り組んでいます。',
-           'verified': '結果は確認を通りました。仕上げています。', 'needs_review': '結果はまだ確認が必要です。',
-           'background_pending': 'バックグラウンドのタスクは続いています。', 'verifying': '実際の結果を検証しています。',
-           'verification_failed': '結果は確認を通りませんでした。', 'waiting_user': 'あなたの答えを待っています。',
-           'resume_required': '答えを受け取りました。タスクの再開を待っています。',
-           'awaiting_approval': 'この手順にはあなたの承認が必要です。', 'completed': 'このラウンドは終わりました。'}}
-TOOL_INTENTIONS = {
-    'zh-Hans': {'knowledge_search': '正在检索相关记录。', 'knowledge_read': '正在核对检索到的资料。',
-                'artifact_verify': '正在检查产物是否符合要求。',
-                'memory_propose': '正在整理待记录内容。',
-                'desktop_observe': '正在读取已授权窗口。', 'desktop_act': '正在操作已授权窗口。'},
-    'en': {'knowledge_search': "I'm checking the records about you first.", 'knowledge_read': "I'm checking what I found.",
-           'artifact_verify': "I'm checking whether the result meets the requirements.",
-           'memory_propose': "I'm sorting out what is worth remembering.",
-           'desktop_observe': "I'm looking at the window you authorized first.",
-           'desktop_act': "I'm operating the window you authorized."},
-    'ja': {'knowledge_search': 'まずあなたに関する記録を調べます。', 'knowledge_read': '見つけた資料を確かめています。',
-           'artifact_verify': '結果が要件を満たすか確認しています。',
-           'memory_propose': '覚えておくべきことを整理しています。',
-           'desktop_observe': 'まず許可されたウィンドウを見てみます。', 'desktop_act': '許可されたウィンドウを操作しています。'}}
-ROLE_DOING = {
-    'zh-Hans': {'command': '执行命令中', 'read': '读取文件中', 'write': '编辑文件中', 'search': '检索资料中'},
-    'en': {'command': 'Running a command', 'read': 'Reading a file', 'write': 'Editing a file', 'search': 'Looking things up'},
-    'ja': {'command': 'コマンド実行中', 'read': 'ファイルを読んでいる', 'write': 'ファイルを編集中', 'search': '調べ物中'}}
-PHRASES = {
-    'zh-Hans': {'unknown': '状态未知', 'background': '后台任务', 'working': '正在处理当前请求。',
-                'passed': '结果已通过验证。', 'approval': '操作需要确认'},
-    'en': {'unknown': 'Unknown state', 'background': 'Background task', 'working': "I'm working on this request.",
-           'passed': 'The result passed its check.', 'approval': 'An action needs your approval'},
-    'ja': {'unknown': '状態不明', 'background': 'バックグラウンドタスク', 'working': 'この依頼に取り組んでいます。',
-           'passed': '結果は確認を通りました。', 'approval': '操作の承認が必要です'}}
-STATUSES = ('needs_you', 'error', 'done', 'running', 'stale')
+# character tools TOOL_CATEGORIES does not know
+CHARACTER_TOOLS = {'knowledge_read': 'read', 'knowledge_search': 'search'}
+# what waits on the user or is unseen; the desktop shows no other session
+STATUSES = ('needs_you', 'error', 'done')
 SESSIONS_SHOWN = 8
 REMINDERS_SHOWN = 5
 
@@ -101,21 +24,10 @@ def _reminders(commitments, now):
             if c['due_at'] is not None and c['due_at'] < tomorrow and (c['due_at'] >= today or c['state'] == 'triggered')]
 
 
-def _role_doing(state, tool, language):
-    labels = localized(LABELS, language)
-    if state == 'running_tool':
-        category = tool_category(tool)
-        doing = localized(ROLE_DOING, language)
-        return doing.get(category, doing.get({'knowledge_read': 'read', 'knowledge_search': 'search'}.get(tool), labels[state]))
-    return labels.get(state, localized(PHRASES, language)['unknown'])
-
-
-def _status(row):
-    if row['approvals'] or row['state'] in ('awaiting_approval', 'awaiting_input'):
-        return 'needs_you'
-    if row['state'] in ('error', 'stale'):
-        return row['state']
-    return 'done' if row['state'] == 'done' else 'running'
+def _titled(rows):
+    """The newest 3 rows' titles, null for one the page words, and how many more there are."""
+    rows = sorted(rows, key=lambda row: -row['since'])
+    return [{'title': row['title'] and ' '.join(row['title'].split())[:80]} for row in rows[:3]], max(0, len(rows) - 3)
 
 
 def _session_rows(server):
@@ -166,18 +78,10 @@ def acknowledge(server, session_id, updated_at=None):
 
 def snapshot(server, now=None):
     now = time.time() if now is None else now
-    language = server.ui_language
-    labels, intentions, phrases = localized(LABELS, language), localized(INTENTIONS, language), localized(PHRASES, language)
     sessions, observed_waiting = _session_rows(server)
-    seen = server.registry.desktop_seen
     work = [{'effective_state': s['state'], 'since': s['updated_at']} for s in sessions]
-    sessions = [s for s in sessions if s['state'] in ACTIVE or seen.get(s['id']) != s['updated_at'] and (
-                s['state'] == 'stale'
-                or s['state'] in ('done', 'error') and now - s['updated_at'] < DESKTOP_DONE_SECONDS)]
     character_id = server.character_state().get('character_id') or server.character
-    activities = localized(ACTIVITIES, language)
-    role = {'state': 'idle', 'doing': activities.get(server.registry.activity, labels['idle']),
-            'intention': None, 'background_runs': 0, 'background': [],
+    role = {'state': 'idle', 'tool': None, 'run_id': None, 'since': None, 'background': [],
             'body': {'activity': server.registry.activity, 'mood': server.registry.mood}}
     controller = server.character_agent
     from character_agent.services.embodiment import project
@@ -185,58 +89,44 @@ def snapshot(server, now=None):
     jobs = getattr(controller, 'jobs', None)
     if run:
         titles = {job['run_id']: job['title'] for job in jobs.store.list(states=('running',), limit=None)} if jobs else {}
-        role['background'] = [{**r, 'title': ' '.join(titles.get(r['run_id'], phrases['background']).split())[:80]} for r in run['background']]
-        role.update(state=run['state'], doing=_role_doing(run['state'], run['tool_name'], language),
-                    intention=intentions.get(run['phase'], phrases['working']),
-                    run_id=run['run_id'], background_runs=run['background_runs'], since=run['since'])
+        tool = run['tool_name'] if run['state'] == 'running_tool' else None
+        role.update(state=run['state'], tool=CHARACTER_TOOLS.get(tool) or tool_category(tool), run_id=run['run_id'], since=run['since'],
+                    background=[{'run_id': r['run_id'], 'title': ' '.join(titles.get(r['run_id'], '').split())[:80] or None}
+                                for r in run['background']])
         ended_at = controller.store.get(run['run_id'])['ended_at'] if run['state'] in ('done', 'error') else None
         work.append({'effective_state': run['state'], 'since': ended_at or run['since']})
-        if run['phase'] == 'tool_started':
-            role['intention'] = localized(TOOL_INTENTIONS, language).get(run['tool_name'], intentions['tool_started'])
-        if run['outcome'] == 'needs_review':
-            role['intention'] = intentions['needs_review']
-        elif run['outcome'] == 'failed':
-            role['intention'] = intentions['verification_failed']
-        elif run['outcome'] == 'succeeded':
-            role['intention'] = phrases['passed']
     elif server._mouth_lock.locked() or server._streaming_lines > 0:
-        role.update(state='thinking', doing=labels['thinking'], intention=intentions['running'])
-    pending = {kind: [] for kind in ('questions', 'approvals', 'results')}
+        role['state'] = 'thinking'
+    questions, approvals = [], []
     interactions = getattr(controller, 'interactions', None)
     if interactions:
         for row in interactions.list():
             if row['kind'] == 'question' and row['state'] == 'pending':
-                pending['questions'].append({'id': row['request_id'], 'generation': row['generation'],
-                    'title': row['data']['questions'][0]['question'], 'since': row['created_at']})
+                questions.append({'title': row['data']['questions'][0]['question'], 'since': row['created_at']})
             elif row['kind'] == 'approval' and row['state'] == 'pending':
-                pending['approvals'].append({'id': row['request_id'], 'generation': row['generation'],
-                    'title': phrases['approval'], 'since': row['created_at']})
-    broker = server.broker
-    approvals = {}
-    with broker.cv:
-        for row in broker.pending():
-            pending['approvals'].append({'id': row['request_id'], 'generation': row['generation'],
-                'title': (row['tool_name'] or row['kind']) + ': ' + (row['tool_summary'] or ''),
-                'since': row['created_at']})
-            approvals.setdefault(row['display_session'], []).append(row['request_id'])
+                approvals.append({'title': None, 'since': row['created_at']})
+    asking = set()
+    with server.broker.cv:
+        for row in server.broker.pending():
+            approvals.append({'title': (row['tool_name'] or row['kind']) + ': ' + (row['tool_summary'] or ''),
+                              'since': row['created_at']})
+            asking.add(row['display_session'])
+    seen, shown = server.registry.desktop_seen, []
     for row in sessions:
-        row['approvals'] = approvals.get(row['id'], [])
-        row['status'] = _status(row)
-    sessions.sort(key=lambda s: (STATUSES.index(s['status']), -s['updated_at'], s['id']))
+        status = 'needs_you' if row['id'] in asking or row['state'] in ('awaiting_approval', 'awaiting_input') else row['state']
+        if status == 'needs_you' or status in ('done', 'error') and seen.get(row['id']) != row['updated_at'] \
+                and now - row['updated_at'] < DESKTOP_DONE_SECONDS:
+            shown.append({'id': row['id'], 'status': status, 'own_app': row['own_app'], 'updated_at': row['updated_at']})
+    shown.sort(key=lambda s: (STATUSES.index(s['status']), -s['updated_at'], s['id']))
     deliveries = getattr(controller, 'deliveries', None)
-    for row in deliveries.pending(character_id=character_id) if deliveries else ():
-        pending['results'].append({'id':row['delivery_id'], 'generation':row['generation'],
-            'revision':row['revision'], 'title':row['title'], 'since':row['produced_at'],
-            'state':row['state'], 'canonical_task_id':row['canonical_task_id']})
-    waiting = [row['since'] for row in pending['questions'] + pending['approvals']]
-    for kind, rows in list(pending.items()):
-        rows.sort(key=lambda row: -row['since'])
-        for row in rows: row['title'] = ' '.join(row['title'].split())[:80]
-        pending[kind] = rows[:3]
-        pending[kind + '_more'] = max(0, len(rows) - 3)
+    results = [{'title': row['title'], 'since': row['produced_at']}
+               for row in (deliveries.pending(character_id=character_id) if deliveries else ())]
+    waiting = [row['since'] for row in questions + approvals]
+    pending = {}
+    for kind, rows in (('questions', questions), ('approvals', approvals), ('results', results)):
+        pending[kind], pending[kind + '_more'] = _titled(rows)
     reminders = _reminders(server.commitments, now) if server.commitments is not None else []
     pending['reminders'] = reminders[:REMINDERS_SHOWN]
-    pending['reminders_more'] = max(0, len(reminders) - REMINDERS_SHOWN)
     pending['observed_waiting'] = observed_waiting
     ritual = None
     if server.rituals is not None:
@@ -245,12 +135,12 @@ def snapshot(server, now=None):
             if server._ritual_kinds:
                 ritual = {'kind': server._ritual_kinds[0], 'since': server._ritual_since}
     ended = [(row['effective_state'], row['since']) for row in work if row['effective_state'] in ('done', 'error')]
-    proactive = plugins.on('light_ai') and server.gate.enabled
-    return {'sampled_at': now, 'character_id': character_id, 'role': role,
-            'sessions': sessions[:SESSIONS_SHOWN],
-            'pending': pending, 'ritual': ritual, 'agent': agent_state({'sessions': work}, waiting, ended, now),
-            'focus': server.focus.presence(), 'proactive_speech': proactive,
-            'voice': {'muted': server.muted},
+    agent = agent_state({'sessions': work}, waiting, ended, now)
+    focus = server.focus.presence()
+    return {'sampled_at': now, 'role': role, 'sessions': shown[:SESSIONS_SHOWN], 'pending': pending, 'ritual': ritual,
+            # The page tells one failure or end from the next by its time; another state's moves with every tool.
+            'agent': {'state': agent['state'], 'since': agent['since'] if agent['state'] in ('failed', 'done') else None},
+            'focus': focus and {'until': focus['until']}, 'voice': {'muted': server.muted},
             'observation': {'active': server.attention is not None and not server.observation_paused()}}
 
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { shellReason } from '../../domain/errorText';
 import { useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
@@ -16,7 +17,6 @@ import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { Btn, isTyping, Kbd, type KbdItem, overlayOpen, pageKeysOff, Sheet } from '../../ui';
 import { StatusLamp } from '../../ui/game';
-import { shellFailure } from '../character/labels';
 import { useTurnDemo, useTraceRows, useTurnFacts } from '../chat/useTurnData';
 import { useDiagStream } from '../diag/useDiag';
 import type { WireDiagItem } from '../diag/wire';
@@ -111,10 +111,10 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const now = appNow();
 
   const copy = useCallback((text: string, done: string) => {
-    getBridge().clipboard.writeText(text).then(() => toast(done)).catch((e: unknown) => toast(tr('page.copyFailed', { reason: shellFailure(e) }), { severity: 'danger' }));
+    getBridge().clipboard.writeText(text).then(() => toast(done)).catch((e: unknown) => toast(tr('page.copyFailed', { reason: shellReason(e) }), { severity: 'danger' }));
   }, [tr]);
   const reveal = () => {
-    getBridge().app.action('reveal_logs').then(() => toast(revealText(tr('page.revealed')))).catch((e: unknown) => toast(revealText(tr('page.revealFailed', { reason: shellFailure(e) })), { severity: 'danger' }));
+    getBridge().app.action('reveal_logs').then(() => toast(revealText(tr('page.revealed')))).catch((e: unknown) => toast(revealText(tr('page.revealFailed', { reason: shellReason(e) })), { severity: 'danger' }));
   };
   const copySel = () => sel.size > 0 && copy(logReport(logs.lines.filter((l) => sel.has(l.key)), app.data ?? null), tr('page.copiedLines', { count: sel.size }));
 

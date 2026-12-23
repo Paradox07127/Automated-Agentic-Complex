@@ -174,7 +174,7 @@ class AttentionStore:
         pointed = min(counts.get("scroll_idle_s", math.inf), counts.get("click_idle_s", math.inf))
         gaze_moved = mouse is not None and pointed < GAZE_INPUT and pointed < counts.get("key_idle_s", math.inf) \
             and front.get("app") != HIDDEN["app"] and mouse.get("window_id") != front.get("window_id")
-        sensed = {k: beat[k] for k in SENSED if k in beat}
+        sensed = {k: beat[k] for k in SENSED if beat.get(k) is not None}
         if category is not None:
             sensed["category"] = category
         idles = [v for k, v in counts.items()
@@ -679,7 +679,7 @@ class AttentionStore:
             if dry:
                 return self.db.execute("SELECT COUNT(*) FROM events_raw WHERE value IS NOT NULL").fetchone()[0]
             self.typed_generation += 1
-            self.db.execute("UPDATE events_raw SET value = NULL")
+            self.db.execute("UPDATE events_raw SET value = NULL WHERE value IS NOT NULL")
             self.db.commit()
             self.db.truncate_wal()
 

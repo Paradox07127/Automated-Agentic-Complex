@@ -1,4 +1,4 @@
-import { bridgeFailure, failureLine, parseFailure } from '../../domain/errorText';
+import { failureLine, parseFailure, shellReason } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { labelTable } from '../labelTable';
 
@@ -29,8 +29,7 @@ const BEHAVIOR: Record<string, string> = labelTable(
 
 export const hostReason = (reason: string | undefined): string => failureLine(parseFailure(reason), 'renderer');
 
-export const hostText = (e: unknown): string =>
-  i18next.t(bridgeFailure(e).code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse');
+export const hostText = shellReason;
 
 /** motion_tool's reason codes for a VMD it did not import. */
 const MOTION_IMPORT_REASON: Record<string, string> = labelTable(

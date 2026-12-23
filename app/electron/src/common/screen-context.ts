@@ -297,14 +297,13 @@ interface SelectionRead { source: 'selection' | 'clipboard'; text: string; trunc
 /** `refused` says why nothing was read; `empty`: no selected text and no usable clipboard text. */
 export type SelectionDecision = { kind: 'read'; read: SelectionRead } | { kind: 'refused'; message: string } | { kind: 'empty' };
 
-/** captureBlockReason for the front window, except that an incognito window refuses whatever the blacklist says. The
- *  selection is read from the controls, as lookRefusal reads them: only a browser's window can be of unknown private state,
+/** captureBlockReason for the front window. The selection is read from the controls, as lookRefusal reads them: only a browser's window can be of unknown private state,
  *  and a packaged app's while its program file is unknown. */
 export function selectionBlockReason(front: CaptureWindow | null, rules: BlacklistRules, ownPids: readonly number[]): string | null {
   if (!front) return 'no_window';
   const id = front.window.bundleId;
   const w = isBrowser(id) || (front.window.exe == null && mayBePrivate(id)) ? front : { ...front, incognito: front.incognito ?? false };
-  return captureBlockReason(w, rules, ownPids) ?? (w.incognito === true ? 'incognito' : null);
+  return captureBlockReason(w, rules, ownPids);
 }
 
 function selectionMessage(reason: string): string {

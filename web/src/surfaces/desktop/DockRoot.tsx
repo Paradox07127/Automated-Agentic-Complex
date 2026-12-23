@@ -11,7 +11,6 @@ import { useMountedLog } from './hooks/useMountedLog';
 import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
 import { reasonOrOff } from './reason';
-import { readPresence } from './tags/presence';
 import styles from './DockRoot.module.css';
 
 /** A press of 说话 released sooner than this, in ms, starts a recording that the next click sends. */
@@ -19,7 +18,7 @@ const TAP_MS = 200;
 
 /** What the buttons read of the desktop state. */
 const dockState = (s: DesktopState | null) =>
-  s && { dock: s.dock, live: s.live, voice: s.pips.voice, plugins: s.plugins, showHoverHints: s.showHoverHints, hidden: s.hidden, quietUntil: s.quietUntil };
+  s && { dock: s.dock, live: s.live, voice: s.pips.voice, plugins: s.plugins, showHoverHints: s.showHoverHints, hidden: s.hidden, quiet: s.quiet, quietUntil: s.quietUntil };
 
 /** The rows of the left column when the buttons flank her (`dock.side` `split`); the others go right. */
 const LEFT_ROWS = ['quickInput', 'talk'];
@@ -30,7 +29,7 @@ export function DockRoot() {
   useDeskPage();
 
   const state = useDesktopState(dockState);
-  const { offline } = readPresence(usePresence());
+  const offline = usePresence()?.offline === true;
   /** 说话's recording: `hold` ends at the release, `tap` at the next click. */
   const [talk, setTalk] = useState<'hold' | 'tap' | null>(null);
   /** The recording goes to the shared panel as a draft. */
@@ -121,8 +120,7 @@ export function DockRoot() {
   // Closed, the column stays up until its rows have left.
   const [up, setUp] = useState(open);
   if (open && !up) setUp(true);
-  const quietUntil = state?.quietUntil ?? 0;
-  const note = quietUntil > Date.now() && !talk ? t('dock.quietUntil', { time: formatClock(quietUntil) }) : undefined;
+  const note = !state?.quiet || talk ? undefined : state.quietUntil === null ? t('chip.quiet') : t('dock.quietUntil', { time: formatClock(state.quietUntil) });
   const column = (rows: OptionStackItem[], side: 'left' | 'right', withNote: boolean) =>
     rows.length > 0 && (
       <div key={side} className={styles.column} data-region="" data-col={side}>

@@ -19,8 +19,10 @@ export type StopFailure = 'recognition_failed' | 'nothing_heard';
 export interface TakeSink {
   /** 0–1; the helper sends levels only to a take that draws them. */
   level?(level: number): void;
-  /** The settled words and those still changing together. */
-  partial(text: string): void;
+  /** The settled words and those still changing together, only to a take with `preview`. */
+  partial?(text: string): void;
+  /** The first speech in the take, at most once; `began`: about when, Unix ms. */
+  heard?(began: number): void;
   /** A tap's end by silence, after speech or without any. */
   silence(heard: boolean): void;
   /** The microphone went. */
@@ -31,12 +33,14 @@ interface TakeOptions {
   locale(): Promise<string>;
   /** The helper ends the take on silence. */
   tap: boolean;
-  /** Fast partial results. */
+  /** Partial results while the user speaks. */
   preview?: boolean;
   /** False once the take was let go before its microphone opened. */
   wanted?(): boolean;
   /** The system asks for the microphone: this take ends, and another may start meanwhile. */
   prompting?(): void;
+  /** Everything a take needs is there: `mic.start` goes out next. */
+  opening?(): void;
 }
 
 export interface SpeechModel { bytes: number | null; source: string }
@@ -96,10 +100,11 @@ export class Recorder {
     const t = this.take;
     if (t === null || data.session !== t.session) return;
     if (name === 'mic.level') t.sink.level?.(voiceLevel(data.rms as number));
-    else if (name === 'speech.partial') {
-      t.said = (data.text as string).trim() !== '';
-      t.sink.partial(data.text as string);
-    // The first words may come while the helper's `heard` false is on its way.
+    else if (name === 'speech.partial') t.sink.partial?.(data.text as string);
+    else if (name === 'speech.started') {
+      t.said = true;
+      t.sink.heard?.((data.began_at as number) * 1000);
+    // The first speech may come while the helper's `heard` false is on its way.
     } else if (name === 'mic.silence') t.sink.silence(data.heard as boolean || t.said);
     else if (name === 'mic.lost') t.sink.lost();
   }
@@ -143,13 +148,15 @@ export class Recorder {
       if (this.mic !== 'granted') return 'permission_denied';
     }
     if (this.ports.downloading()) return 'model_downloading';
-    const locale = await o.locale();
+    const [locale, inputs] = await Promise.all([o.locale(), o.opening && helper.request('mic.devices')]);
     if (gone()) return 'cancelled';
     if (this.readyLocale !== locale) {
       const why = await this.model(t, locale);
       if (why !== null) return why;
       if (gone()) return 'cancelled';
     }
+    if (inputs?.ok && inputs.result.devices.length === 0) return this.failed('mic.devices', 'no_audio_device');
+    o.opening?.();
     const device = this.ports.device();
     const reply = await helper.request('mic.start', { session: t.session, locale, ...(t.sink.level && { level_events: true }),
       ...(o.preview && { live_preview: true }), ...(device && { device }), ...(o.tap && { end_silence_ms: END_SILENCE_MS, no_speech_ms: NO_SPEECH_MS }) },

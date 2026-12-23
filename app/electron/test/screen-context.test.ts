@@ -13,7 +13,7 @@ const win = (over: Partial<AttentionWindow> = {}): AttentionWindow => ({
 });
 const cw = (over: Partial<AttentionWindow> = {}, incognito: boolean | null = false, secureInput = false): CaptureWindow =>
   ({ window: win(over), incognito, secureInput });
-const rules = parseBlacklist({ mode: 'deny', incognito: true, bundle_ids: ['com.secret'], app_names: ['Vault'], domains: ['bank.com'], title_patterns: ['^Private'] });
+const rules = parseBlacklist({ mode: 'deny', bundle_ids: ['com.secret'], app_names: ['Vault'], domains: ['bank.com'], title_patterns: ['^Private'] });
 const policy = (over: Partial<ContextPolicy> = {}) => ({ ...contextPolicy({}), ...over });
 
 // ---- Consent

@@ -166,9 +166,8 @@ class ObservationBriefs:
         return self.settings()
 
     def allowed(self):
-        # The pure pause read: valid() runs this under memory.lock.
         return not self.stopped.is_set() and not self.server.closing and not self.server.resetting \
-            and not self.server.observation_paused_now()
+            and not self.server.observation_paused()
 
     def _source(self, kind, ident):
         with self.lock: before = self._stored_hash(kind,ident)
@@ -311,7 +310,7 @@ class ObservationBriefs:
         config = self.settings()
         paused = self.memory.paused()
         now = self.clock()
-        current = self._current_periods(dt.datetime.fromtimestamp(now, ZoneInfo(config['timezone'])))
+        current = self._due(config)
         with self.lock:
             rows = self.db.execute('SELECT b.id,b.state,b.period,b.date,b.timezone,b.start,b.end,b.updated_at,b.attempts,'
                 'f.code,f.validation_path FROM observation_briefs b LEFT JOIN observation_brief_failures f ON f.brief_id=b.id '
@@ -547,11 +546,12 @@ class ObservationBriefs:
             self.db.commit()
         return settled
 
-    @staticmethod
-    def _current_periods(local):
-        day = local.date()
+    def _due(self, config):
+        """The periods whose set time came last; they stay due until it comes again."""
+        local = dt.datetime.fromtimestamp(self.clock(),ZoneInfo(config['timezone']))
+        day = (local-dt.timedelta(minutes=config['minute'])).date()
         return (('daily', (day-dt.timedelta(days=1)).isoformat()),
-                ('weekly', (day-dt.timedelta(days=local.weekday()+7)).isoformat()))
+                ('weekly', (day-dt.timedelta(days=day.weekday()+7)).isoformat()))
 
     def tick(self):
         now = self.clock()
@@ -561,10 +561,8 @@ class ObservationBriefs:
         config = self.settings()
         if not self.allowed() or self.server.screen_paused() or self.memory.paused() or self.controller.busy() \
                 or self.server.character is None: return
-        local = dt.datetime.fromtimestamp(now,ZoneInfo(config['timezone']))
         character, epoch = self.server.character, self.epoch
-        if local.hour*60+local.minute<config['minute']: return
-        current = self._current_periods(local)
+        current = self._due(config)
         meter = self.controller.semantic.usage
         admitted = meter is None or meter.admit('observation_brief')
         periods = []

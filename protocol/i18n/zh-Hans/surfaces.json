@@ -8,9 +8,7 @@
   },
   "agentd": {
     "unreachable": "无法连接后台服务",
-    "noResponse": "后台服务无响应",
-    "kernelNotReady": "AI 引擎未就绪",
-    "restartFailed": "重启后台服务失败：{{reason}}"
+    "kernelNotReady": "AI 引擎未就绪"
   },
   "bubble": {
     "kind": {
@@ -19,6 +17,7 @@
       "brief": "消息"
     },
     "failed": "{{title}}：{{reason}}",
+    "speechFailed": "语音播报失败：{{why}}",
     "justNow": "刚刚",
     "adjustLimit": "调整上限",
     "snooze15": "15 分钟后再提醒",
@@ -65,7 +64,6 @@
     "label": "待批准：{{title}}",
     "more_other": "另有 {{count}} 项",
     "fold": "收起",
-    "runIn": "{{who}} 想在「{{where}}」里运行",
     "secondsLeft": "{{s}} 秒"
   },
   "chip": {
@@ -86,10 +84,6 @@
     "load": "显卡负载高",
     "quiet": "免打扰中",
     "quietTip": "点击结束免打扰",
-    "meeting": "开会中",
-    "meetingTip": "点击结束开会免打扰",
-    "observePaused": "观察已暂停",
-    "observePausedTip": "点击恢复桌面观察",
     "muted": "已静音",
     "mutedTip": "已静音：点击前往「功能」开启「角色语音输出」",
     "loadBackground": "其他程序显卡占用较高，画面可能卡顿",
@@ -198,8 +192,7 @@
     "quit": "退出",
     "keys": "常用入口",
     "waiting": {
-      "reviews": "待复核",
-      "total_other": "{{count}} 项待处理"
+      "reviews": "待复核"
     },
     "process": {
       "running": "运行中",
@@ -226,15 +219,13 @@
     "resizeDesc": "拖动或输入比例，调整大小与地面高度",
     "quietEnd": "结束免打扰",
     "quietEndDesc": "恢复主动交互",
-    "observeResumeDesc": "恢复桌面观察",
     "quiet": "免打扰",
     "halfHour": "30 分钟",
     "hour": "1 小时",
     "morning": "至明早 7 点",
     "custom": "自定义时长",
-    "meeting": "开会",
-    "meetingDesc": "直至手动结束",
-    "pauseObserve": "暂停观察",
+    "untilEnded": "直到我结束",
+    "untilEndedDesc": "一直免打扰，由你结束",
     "until": "{{time}} 恢复",
     "customTitle": "免打扰时长",
     "customBox": "免打扰时长（分钟）",
@@ -261,11 +252,8 @@
     "giftDesc": "播放{{ta}}收礼动作",
     "receipt": {
       "quietOn": "免打扰已开启 │ {{time}} 恢复",
-      "meetingOn": "免打扰已开启 │ 开会中，直至手动结束",
-      "observePaused": "已暂停观察 │ {{time}} 恢复",
+      "quietOnUntilEnded": "免打扰已开启 │ 直到你结束",
       "quietEnd": "免打扰已结束",
-      "quietEndUnconfirmed": "免打扰未能结束 │ 请重试",
-      "observeResumed": "已恢复观察",
       "roamOff": "已关闭自由活动",
       "roamOn": "已开启自由活动",
       "fullBody": "已切换为全身",
@@ -293,7 +281,7 @@
     "collaborate": "协作",
     "stopShare": "结束协作",
     "shareHint": "按已设范围开始 │ 单独按量计费",
-    "sharePaused": "请先结束免打扰、开会或暂停",
+    "sharePaused": "请先结束免打扰",
     "shareHidden": "请先显示桌面角色",
     "actionsUnread": "没有读到{{ta}}的动作列表，暂时不能送礼物。关掉轮盘再打开会重新读取"
   },
@@ -307,10 +295,26 @@
       "compacting": "整理上下文中",
       "subagent": "派发子任务中",
       "background": "后台执行中",
-      "stale": "等待响应中",
       "unknown": "状态未知"
     },
-    "backgroundTask": "后台任务"
+    "backgroundTask": "后台任务",
+    "approval": "操作需要确认",
+    "tool": {
+      "command": "执行命令中",
+      "read": "读取文件中",
+      "write": "编辑文件中",
+      "search": "检索资料中"
+    },
+    "activity": {
+      "wait": "等待回应",
+      "sleep": "休息中",
+      "read": "阅读中",
+      "sit": "伴随待机",
+      "observe": "观察周围",
+      "walk": "短距移动",
+      "climb": "停靠窗口顶部",
+      "lean": "倚靠窗口边缘"
+    }
   },
   "quickInput": {
     "source": {
@@ -356,6 +360,7 @@
     },
     "noModel": "请前往「设置 › AI 引擎」登录账号或填写模型 API Key",
     "notSentKept": "当前内容尚未发送，已保留在输入框中",
+    "sendsWhenBack": "恢复后会自动发送",
     "noModelTitle": "未配置可用模型",
     "runtimeUnreadTitle": "未能检查模型状态",
     "runtimeUnread": "原因：{{reason}}。消息仍可发送；点「重试」可再检查一次",
@@ -370,8 +375,6 @@
     "attachWindow": "附上当前窗口",
     "end": "结束",
     "voiceFailed": "语音输入失败：{{reason}}",
-    "restarting": "正在重启后台服务…",
-    "restartNoAnswer": "重启 30 秒后仍连不上，原因未知",
     "sendMessage": "发送消息",
     "say": {
       "remember": "记住 {{text}}",

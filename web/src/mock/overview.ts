@@ -39,7 +39,7 @@ function state(demo: string | null) {
     reply_language: 'zh-Hans',
     observation: {
       ...WIRE_OBSERVATION,
-      paused_until: null,
+      quiet: demo === 'quiet',
       quiet_until: demo === 'quiet' ? isoWithOffset(NOW + 58 * MINUTE) : null,
     },
     avatar: { visible: true, reason: null, since: isoWithOffset(NOW - 90 * MINUTE) },

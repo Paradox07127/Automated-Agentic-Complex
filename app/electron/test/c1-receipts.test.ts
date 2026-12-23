@@ -67,3 +67,25 @@ test('body_state and body_action lines reach their routes unchanged and in order
     assert.deepEqual(posted, sent.map(({ v: _v, type, ...body }) => [route[type as string], body]));
   });
 });
+
+test('her capabilities go after the states she sent before, with the latest; a lost renderer\'s state goes nowhere', async () => {
+  const posted: unknown[] = [];
+  let running = false;
+  const f = agentdForwarding({ epoch: 1, agentdRunning: () => running, log: () => {}, post: async (_path, body) => {
+    posted.push((body as { rev: number }).rev);
+    return { status: 204, body: null };
+  } });
+  const state = (rev: number) => f.onBodyState({ rev, at_ms: rev, holder: null, blocks: [], places: { floor_seat: true, window_tops: [], edges: [], walk: null } } as never);
+  const put = () => f.withBodyState(async (s) => { posted.push(['put', s?.rev ?? null]); });
+  state(1);
+  await put();
+  running = true;
+  state(2);
+  state(3);
+  await put();
+  state(4);
+  f.linkLost();
+  await put();
+  assert.deepEqual(posted, [['put', 1], 2, 3, ['put', 3], ['put', null]]);
+  f.stop();
+});

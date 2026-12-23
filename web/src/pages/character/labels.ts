@@ -1,5 +1,5 @@
 import type { ImportedMotion } from '../../bridge';
-import { bridgeFailure, failureEntry, failureWords } from '../../domain/errorText';
+import { failureEntry } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { hostReason, motionFormatLabel, motionWarnings, quoted } from '../../features/character/labels';
 import { labelTable } from '../../features/labelTable';
@@ -31,17 +31,6 @@ const OUTFIT_IMPORT_REASON: Record<string, string> = labelTable(
   (id) => i18next.t(`features:character.outfitImport.${id}`),
 );
 
-/** A rejected shell op in words: 当前版本暂不支持 for `not_implemented`, the shared table's reason for a code it has, the shell's own
- *  sentence (written in the UI's language) for `failed`; anything else reads as not finished and goes to the console as it came. */
-export function shellFailure(e: unknown): string {
-  const { code, detail } = bridgeFailure(e);
-  if (code === 'not_implemented') return i18next.t('features:character.notSupported');
-  if (code && failureEntry(code)) return failureWords({ code }).reason;
-  if (code === 'failed' && detail) return detail;
-  console.warn('shell op failed', e);
-  return i18next.t('domain:errorText.unfinished.any');
-}
-
 /** Codes whose detail names the mod's file or section after the code: `n` is that name. */
 const OUTFIT_IMPORT_NAMED: Record<string, (n: string) => string> = labelTable(
   ['unmapped_component', 'texture_mismatch', 'ambiguous_ini'] as const,
@@ -58,7 +47,7 @@ const OUTFIT_GEOMETRY: Record<string, (n: string) => string> = {
 };
 
 /** An outfit import failure in words. The detail holds `<reason>:<parts>` (the app puts the mod folder in front);
- * `internal` shows the detail itself, the only place it says the cause. */
+ * `internal` and `failed` show the detail itself, the only place that says the cause. */
 export const outfitImportReason = (reason: string, detail: string | undefined): string => {
   const at = detail?.indexOf(`${reason}:`) ?? -1;
   const [first = '', second = ''] = at < 0 ? [] : detail!.slice(at + reason.length + 1).split(':').map((p) => p.trim());
@@ -67,7 +56,7 @@ export const outfitImportReason = (reason: string, detail: string | undefined): 
   const name = geometry || reason === 'texture_mismatch' ? second : first;
   if (named && name) return named(name);
   if (reason === 'unsupported_mod' && first === 'nothing_to_import') return OUTFIT_IMPORT_REASON.nothing_to_import!;
-  const own = OUTFIT_IMPORT_REASON[reason] ?? (reason === 'internal' && detail ? detail : null);
+  const own = OUTFIT_IMPORT_REASON[reason] ?? ((reason === 'internal' || reason === 'failed') && detail ? detail : null);
   return own ?? (failureEntry(reason) ? hostReason(reason) : i18next.t('features:character.outfitImportUnknown'));
 };
 

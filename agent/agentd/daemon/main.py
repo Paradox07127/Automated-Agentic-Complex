@@ -18,7 +18,7 @@ from daemon import (start_agent, start_behavior, start_character, start_motion, 
                     start_storage, start_voice)
 from daemon.agentd_server import AgentdServer
 from daemon.arguments import carry_over_silence, parse_args
-from daemon.error_record import FILE as ERROR_FILE, WINDOW_S, ErrorLog, appender
+from daemon.error_record import FILE as ERROR_FILE, ErrorLog, appender
 from daemon.optional import start_optional
 from daemon.remote_services import clear_moved_credentials, ensurer, record_endpoint, service_endpoint
 from traces.trace_store import TURN_TRACE
@@ -30,15 +30,10 @@ from plugins.store import UserPlugins
 from infra import paths, plugins
 from infra.localtime import wall
 from infra.platform import lock_file, make_private_tree, watch_parent as watch_parent_process
-from infra.store import NewerStoreError, open_store
+from infra.store import NewerStoreError, check_derived, open_store, path_of
 from infra.tokens import ensure_state_dir, read_token, write_secret
 
 LOG = logging.getLogger(__name__)
-
-
-def flush_errors(server):
-    while not server._stopped.wait(WINDOW_S):
-        server.errors.flush()
 
 
 class TimestampedStderr:
@@ -191,9 +186,8 @@ def main(secret_store=None):
     server.user_plugins = UserPlugins(state_dir / "plugins", lambda: plugin_state.account(server))
     server.user_plugins.scan()
     server.errors = errors
-    threading.Thread(target=flush_errors, args=(server,), daemon=True).start()
     server.inbox.keep(state_dir / "inbox.json", os.environ.get("AGENTD_SHELL_LAUNCH"))
-    threading.Thread(target=server.stack_view.follow, args=(server.feed, server._stopped), name="stack", daemon=True).start()
+    threading.Thread(target=server.stack_view.follow, args=(server._stopped,), name="stack", daemon=True).start()
     enter("init")
     # a previous run's files would hand clients its tokens
     runtime_files = (paths.ui_runtime(state_dir), paths.events_runtime(state_dir), paths.integration_runtime(state_dir))
@@ -213,7 +207,7 @@ def main(secret_store=None):
         "session_id": None, "detail": None, "origin": None})
     start_observation.start_capture(server, args, store_db)
     enter("character_agent")
-    start_agent.start(server, args, store_db, secret_store)
+    start_agent.start(server, args, store_db, secret_store, enter)
     enter("observation")
     start_observation.start(server)
     enter("sessions")
@@ -254,11 +248,14 @@ def main(secret_store=None):
             path.unlink(missing_ok=True)
     enter("ready")
     LOG.info("STARTUP total=%d %s", round((stages[-1][1] - stages[0][1]) * 1000),
-             " ".join(f"{name}={round((end - start) * 1000)}" for (name, start), (_, end) in zip(stages, stages[1:])))
+             " ".join(f"{name}={round((next(t for n, t in stages[i:] if not n.startswith(name)) - start) * 1000)}"
+                      for i, (name, start) in enumerate(stages[:-1])))
     print(f"agentd listening on 127.0.0.1:{server.server_port}; hook token: {hook_path.resolve()}; "
           f"ui runtime: {runtime.resolve()}; character: {args.character}; "
           f"mouth: {'on' if mouth else f'off ({mouth_off})'}",
           flush=True)
+    derived = [path_of(store.db) for store in (server.tally, server.timeline) if store is not None]
+    threading.Thread(target=check_derived, args=(derived,), name="derived-check", daemon=True).start()
     if args.character_catalog is not None:
         threading.Thread(target=Library.prune, args=(args.character_catalog, LOG.info), name="library-prune", daemon=True).start()
     try:
@@ -269,12 +266,5 @@ def main(secret_store=None):
     finally:
         for published in runtime_files:
             published.unlink(missing_ok=True)
-        if models is not None:
-            models.auth.cancel()
-        server.shutdown_cleanly()
-        server.voice.close()
-        if server.mocap is not None:
-            server.mocap.close()
         server.server_close()
-        server.errors.flush(everything=True)
     print("agentd: shut down cleanly", file=sys.stderr, flush=True)

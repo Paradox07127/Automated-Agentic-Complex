@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from 'node:fs';
+import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -52,15 +52,11 @@ test('the logs are the user\'s alone, those a version before left open too', { s
   assert.deepEqual([dir, logs, join(logs, 'old.log'), join(logs, 'companion.log')].map(mode), [0o700, 0o700, 0o600, 0o600]);
 });
 
-for (const [what, spoil] of [['deleted', () => {}], ['made unreadable', (logs: string) => mkdirSync(logs, { mode: 0 })],
-  ['replaced by a file', (logs: string) => writeFileSync(logs, '')]] as const) {
-  test(`a log line after the logs folder was ${what} does not stop the app`, async (t) => {
+for (const [what, spoil] of [['deleted', () => {}], ['made unreadable', (logs: string) => mkdirSync(logs, { mode: 0 })]] as const) {
+  test(`a minute after the logs folder was ${what} the app logs again`, async (t) => {
     t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
     const dir = mkdtempSync(join(tmpdir(), 'gone-')), logs = join(dir, 'logs');
-    t.after(() => {
-      if (existsSync(logs)) chmodSync(logs, 0o700);
-      rmSync(dir, { recursive: true, force: true });
-    });
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
     appendLog(dir, 'companion', 'x');
     await flushLogs();
     rmSync(logs, { recursive: true });
@@ -68,6 +64,7 @@ for (const [what, spoil] of [['deleted', () => {}], ['made unreadable', (logs: s
     t.mock.timers.tick(61_000);
     appendLog(dir, 'companion', 'y');
     await flushLogs();
+    assert.match(readFileSync(join(logs, 'companion.log'), 'utf8'), /: y\n$/);
   });
 }
 

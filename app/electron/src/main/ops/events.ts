@@ -1,9 +1,11 @@
 // The streams a page subscribes to: agentd's `/feed` and `/diag/stream`, the watch ops (the shim's `on<Name>`), and the routes the
 // shell sends the page.
-import ops from '../../../../../protocol/ui-bridge/ops.json' with { type: 'json' };
+import { opsOfKind } from '../../../../../protocol/ui-bridge/ops.mts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { EventSource, PageSession } from '../../common/page.ts';
 import type { PageOps, OpsContext } from './context.ts';
+
+const WATCHES = opsOfKind('watch');
 
 /** The shim's subscription id; invalid_args otherwise. */
 export function subscriptionId(id: unknown): number {
@@ -38,7 +40,7 @@ export function eventsOps(ctx: OpsContext): PageOps {
     },
     'events.unsubscribe': ([id], page) => {
       const n = subscriptionId(id);
-      for (const op of ops.kinds.watch) page.unsubscribe(page.generation, op, n);
+      for (const op of WATCHES) page.unsubscribe(page.generation, op, n);
       page.offRoute(page.generation, n);
       return null;
     },

@@ -9,12 +9,9 @@ export function chainArgs(library: string, character: string, proposal: string, 
   return ['chain', '--library', library, '--character', character, '--proposal', proposal, ...(check ? ['--check'] : [])];
 }
 
-/** The failure reasons `chain` prints; any other failure is `internal`. */
-const CHAIN_REASONS = new Set(['stale', 'bad_proposal', 'chain_refused', 'validate_failed', 'busy', 'internal']);
-
 /** The tool's stderr, whose last line is the failure JSON except after a usage error or a crash. */
 export function chainFailure(stderr: string): BridgeFailure {
-  const failure = toolFailure(stderr, CHAIN_REASONS);
+  const failure = toolFailure(stderr);
   return new BridgeFailure(failure.reason, failure.detail);
 }
 
@@ -38,10 +35,10 @@ export function playChainArg(value: unknown): { start: string; speed: number } {
 /** The `play_chain` rejections with a text of their own. */
 const PLAYED_REJECTED = ['missing', 'unknown_action', 'not_playable', 'busy'] as const;
 
-/** `action_played` `rejected` takes its reason as the code. */
+/** `failed` is the code whose words the pages show as they are; `unknown_action` has its own there. */
 export const chainRejected = (reason: string) => {
   const own = PLAYED_REJECTED.find((r) => r === reason);
-  return new BridgeFailure(reason, i18n.t(own ? `appCommon:motionChain.rejected.${own}` : 'appCommon:motionChain.switching'));
+  return new BridgeFailure(own === 'unknown_action' ? own : 'failed', i18n.t(own ? `appCommon:motionChain.rejected.${own}` : 'appCommon:motionChain.switching'));
 };
 
 /** `play_chain`'s `ack` error: `timeout` and other refusals are `failed`, `unsupported` is `not_implemented`. */

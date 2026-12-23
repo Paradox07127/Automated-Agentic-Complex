@@ -9,7 +9,7 @@ import type { ObservationControl } from '../ops/observation.ts';
 import type { AvatarPlacer } from '../placement/controller.ts';
 import type { HostLink } from '../renderer/link.ts';
 import { themedTrayIcon } from '../platform/index.ts';
-import { type IconBitmap, iconBitmap } from './icon.ts';
+import { iconFile } from './icon.ts';
 import type { MenuPorts } from './items.ts';
 import { UPDATE_MESSAGE } from '../../../../../protocol/ui-bridge/shell.mts';
 
@@ -20,7 +20,7 @@ interface ShellMenusOptions {
   link: Pick<HostLink, 'hidden' | 'connected' | 'clickThroughAll'>;
   setHidden(hidden: boolean): void;
   switcher: Pick<CharacterSwitch, 'busy' | 'switchOutcome'>;
-  observation: Pick<ObservationControl, 'state' | 'quietUntil' | 'load'>;
+  observation: Pick<ObservationControl, 'state' | 'load'>;
   pushToTalk: Pick<PushToTalk, 'speaking'> | null;
   desktop(): Pick<DesktopAssembly, 'resetOffsets'> | null;
   placer(): Pick<AvatarPlacer, 'resetPosition'> | null;
@@ -28,7 +28,8 @@ interface ShellMenusOptions {
   openMain(route: string): void;
   quit(): void;
   notice(id: string, title: string): void;
-  setIcon(icon: IconBitmap): void;
+  /** `file`: a picture of icon.ts. */
+  setIcon(file: string): void;
   recent: Pick<Inbox, 'rows' | 'open' | 'markAllRead'>;
 }
 
@@ -61,12 +62,11 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
   let pending = 0;
 
   const refreshIcon = () => {
-    o.setIcon(iconBitmap(iconState({
+    o.setIcon(iconFile(iconState({
       ...o.processes(),
       pendingApprovals: pending, recording: o.pushToTalk?.speaking ?? false, avatarHidden: link.hidden,
       switching: switcher.busy,
-      observationPaused: observation.state.pausedUntil != null, meetingMode: observation.state.meeting,
-      clickThroughAll: link.clickThroughAll, quietUntil: observation.quietUntil(),
+      clickThroughAll: link.clickThroughAll, quiet: observation.state.quiet,
     }), pending, themedTrayIcon()));
   };
 

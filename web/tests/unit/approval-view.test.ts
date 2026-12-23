@@ -10,9 +10,9 @@ it.each([
   ['a command', { source: 'codex', agent: 'Codex', title: 'Bash', kind: 'execute', locations: null, raw_input: { command: ['rm', '-rf', 'build'] } }, 'Codex', ['rm -rf build']],
   ['a file it writes', { source: 'pi', agent: 'Pi', title: 'write', kind: 'edit', locations: ['/w/plan.md'], raw_input: { path: 'plan.md', content: 'draft' } }, 'Pi', ['"content": "draft"', '/w/plan.md']],
   ["agentd's own tool", { source: 'agentd', title: '取消提醒', kind: 'other', raw_input: { reminder_id: 'rem-3', when: { at: '15:00' } } }, '', ['reminder_id：rem-3', 'when：{"at":"15:00"}']],
-  ['any other call', { server: 'mail', tool: 'send', to: 'a@b.c' }, '', ['"tool":"send"', '"to":"a@b.c"']],
+  ['a harness this page does not know', { source: 'gemini', agent: 'Gemini', title: 'Shell', kind: 'execute', locations: ['/w'], raw_input: { command: 'make' } }, 'Gemini', ['make\n/w']],
 ])('an approval shows all of what it allows: %s', (_name, preview, agent, shown) => {
-  const v = view({ preview, preview_text: JSON.stringify(preview) });
+  const v = view({ preview });
   expect(v.source).toContain(agent);
   for (const text of shown) expect(v.previewText).toContain(text);
 });

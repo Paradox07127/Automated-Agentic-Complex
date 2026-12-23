@@ -74,7 +74,7 @@ At the top is her mood. Below it come the things waiting for you, then the thing
 
 | Icon | Meaning | Click it to |
 | --- | --- | --- |
-| Moon | Do Not Disturb, in a meeting, or Observing Paused | End it |
+| Moon | Do Not Disturb is on | End it |
 | Crossed-out speaker | Muted | Turn the sound on |
 | Microphone | Recording what you say | |
 | Spinner | Thinking or working | Open the Tasks page |

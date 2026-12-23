@@ -47,7 +47,7 @@ class SpeechGainTest(unittest.TestCase):
         def provider(args, bindings, cid, epoch, token, **kwargs):
             relay = SpeechRelay(url, epoch, "voice_a", "zh", token=token)
             return SimpleNamespace(relay=lambda: relay, ensurer=None, set_muted=lambda muted: None,
-                                   on_speech=lambda kind, attrs: None)
+                                   on_speech=lambda kind, attrs: None, close=lambda: None)
         with mock.patch.object(start_voice, "make_provider", provider):
             start_voice.use_voice(self.server, SimpleNamespace(tts_url=url), "aster")
 
@@ -60,9 +60,9 @@ class SpeechGainTest(unittest.TestCase):
         self.assertEqual(json.loads(response.fp.readline())["event"], "stream.hello")
         self.server.speech.speak("line", "你好")
         while True:
-            line = json.loads(response.fp.readline())
-            if line["event"] == "speech.begin":
-                return line
+            line = response.fp.readline()  # blank while nothing is said
+            if line.strip() and json.loads(line)["event"] == "speech.begin":
+                return json.loads(line)
 
     def test_a_live_volume_change_applies_from_the_next_line(self):
         self.start()

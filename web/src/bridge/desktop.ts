@@ -84,11 +84,10 @@ export interface DesktopState {
   freeRoam: boolean;
   /** config.json `framing`; 自由活动 is for full only. */
   framing?: 'full' | 'bust';
+  /** 免打扰, by hand or by 免打扰时段: she neither speaks up nor looks at the screen. */
+  quiet: boolean;
+  /** Epoch ms it ends; null while it is off or lasts until it is ended. */
   quietUntil: number | null;
-  /** agentd's 开会 switch, on too while quiet lasts. */
-  meeting?: boolean;
-  /** Epoch ms observation's pause ends, quiet's too; null while observation goes on. */
-  pausedUntil?: number | null;
   /** Her hover buttons: open after a rest on her, on the side native placed them; compact while she is under 200 px tall. */
   dock: DesktopDock;
   showPresence?: boolean;

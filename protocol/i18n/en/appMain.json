@@ -107,7 +107,6 @@
     "switchingOrImporting": "The Operator is switching, or another import is still running",
     "noSupportDir": "No data folder (config error)",
     "noSupportDirConfig": "No data folder set up (config error)",
-    "missingComponent": "Missing component {{id}}",
     "noLibraryDir": "No Operator folder set up",
     "staleScan": "The scan result has expired; import again",
     "danceOff": "Dance is off: turn on “Dance” in Features"
@@ -141,9 +140,6 @@
   },
   "child": {
     "logUnopened": "Can’t open the log {{path}}"
-  },
-  "components": {
-    "unusable": "Component can’t be used: {{component}} {{reason}}"
   },
   "config": {
     "notFound": "Config file not found: {{path}}"
@@ -241,7 +237,6 @@
     "cleanupUnconfirmed": "The background service isn’t running or didn’t confirm the cleanup",
     "packProgress": "{{index}} of {{total}}: {{name}}",
     "confirmRemoveDamaged": "Remove the damaged Operator Pack {{id}}?\nOnly this Operator Pack is removed; memory, state and sessions are kept. You can also cancel and import it again.",
-    "exportFailed": "Operator Pack export failed: {{error}}",
     "exportPack": "Export Operator Pack",
     "motionFiles": "Choose a BVH, glTF/GLB, VRMA or FBX motion file. Import MMD dances on the Dance page",
     "outfitFolder": "Choose the original mod folder",
@@ -307,7 +302,7 @@
   "packaged": {
     "invalidDistribution": "Invalid distribution config",
     "configNotJson": "The config file is not valid JSON and was left unchanged: {{path}}",
-    "webUiUnusable": "The interface component can’t be used: web-ui {{reason}}. Download the full installer again; for the portable version, extract all of it before opening."
+    "webUiUnusable": "The interface component can’t be used. Download the full installer again; for the portable version, extract all of it before opening."
   },
   "link": {
     "missing": "This motion is missing its resource files",
@@ -372,8 +367,6 @@
     "executing": "Running {{action}} (your own input can take over and stop it at any time)",
     "actConfirmed": "Result read back and confirmed; observe again before the next action",
     "actSent": "Action sent; the result is unverified, so observe again to check",
-    "chipWindow": "Window {{id}}",
-    "chipSession": "Session {{id}}",
     "sameWindows": "Two windows look the same. Say which one to use"
   },
   "controlError": {
@@ -430,7 +423,7 @@
     "cost": "Images from this scope are sent to your real-time model only when needed and incur separate API charges. Change the scope under Features › Live Desktop Collaboration › Collaboration Scope, and end anytime from the Quick Wheel or collaboration bar.",
     "start": "Start Collaborating",
     "disabled": "Enable Live Desktop Collaboration on the Features page first.",
-    "paused": "Screen reading is paused. Show the Operator and exit meeting mode or resume reading first.",
+    "paused": "Screen reading is paused. Show the Operator and end Do Not Disturb first.",
     "grants": "Couldn’t confirm screen access, so private fields can’t be checked and collaboration didn’t start. Try again shortly; on macOS, also allow screen recording and accessibility in system settings.",
     "key": "Check the separate API Key for live collaboration in Settings.",
     "connection": "Could not connect. Check your network and collaboration settings.",

@@ -176,7 +176,7 @@ export type ModelImportResult = { ok: true; id: string; name: string; leftOut: s
  *  character, or another model file of an inspected one. */
 export type InspectRequest = { step: 'inspect' } & ({ folder: boolean } | { drop: string } | { rebuild: string } | { task: string; index: number; member: string });
 
-interface LibraryChange { id: string; until: number; bytes: number; characters: { id: string; name: string; kind: 'imported' | 'updated' | 'removed' | 'edited' }[] }
+export interface LibraryChange { id: string; until: number; bytes: number; characters: { id: string; name: string; kind: 'imported' | 'updated' | 'removed' | 'edited' }[] }
 
 export interface PackageCleanup {
   id: string;
@@ -317,7 +317,8 @@ type MocapLiveFrameResult =
   | {
       ok: true;
       streamId: string;
-      preview: string;
+      /** A picture of the followed window; absent between two of them. */
+      preview?: string;
       dt: number;
       /** From taking the picture until its pose went to the desktop host. */
       latencyMs: number;

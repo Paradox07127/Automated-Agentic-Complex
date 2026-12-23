@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DesktopFollow, type FollowPanel, type OffsetStore } from '../src/common/desktop-follow.ts';
 import { type AnchorPayload, anchorPayload, cardIn, fallbackInsets, inside, inset, overlaps,
-  type PanelKind, type PanelRequest, place, placementToCss, type UserOffset } from '../src/common/desktop-layout.ts';
+  type PanelKind, type PanelRequest, place, placementToCss, type SideMemory, type UserOffset } from '../src/common/desktop-layout.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
 
 /** A 1512 × 982 main display with a 25 pt menu bar. */
@@ -20,14 +20,36 @@ function memoryStore(): OffsetStore {
 }
 
 function layout(body: Rect, requests: PanelRequest[], screen = main, hx = body.x + body.w / 2) {
+  return laid(body, requests, null, screen, hx).placements;
+}
+
+function laid(body: Rect, requests: PanelRequest[], memory: SideMemory | null, screen = main, hx = body.x + body.w / 2) {
   return place({ body, head: r(hx, body.y + body.h, 0, 0), screen: null, lastScreen: null, screens: [screen], docked: null, mouse: { x: 700, y: 400 },
-    requests, memory: null, now: 0, reserved: [], scale: 1, bust: null, face: null, holdSides: false, pixelsPerDip: () => 1 }).placements;
+    requests, memory, now: 0, reserved: [], scale: 1, bust: null, face: null, holdSides: false, pixelsPerDip: () => 1 });
 }
 
 test('her left and right screen edges flip the bubble', () => {
   const at = (body: Rect) => layout(body, [bubble]).bubble;
   assert.deepEqual([at(r(40, 400, 200, 400))?.frame, at(r(40, 400, 200, 400))?.side], [r(208, 600, 380, 200), 'right']);
   assert.deepEqual([at(r(1272, 100, 200, 400))?.frame, at(r(1272, 100, 200, 400))?.side], [r(924, 300, 380, 200), 'left']);
+});
+
+test('walking to one edge and back to the other, she has the bubble change side once each way, and it leaves a side without room for the status', () => {
+  const walk = (requests: PanelRequest[]) => {
+    let memory: SideMemory | null = null;
+    const turns: [string, number][] = [];
+    const steps = Array.from({ length: 1313 }, (_, x) => x);
+    for (const x of [...steps, ...steps.toReversed()]) {
+      const next = laid(r(x, 100, 200, 400), requests, memory), side = next.placements.bubble!.side;
+      if (turns.at(-1)?.[0] !== side) turns.push([side, x]);
+      memory = next.memory;
+    }
+    return turns;
+  };
+  const alone = walk([bubble]), withStatus = walk([{ ...bubble, size: { w: 200, h: 200 } }, request('chip', 708, 246)]);
+  assert.deepEqual([alone, withStatus].map((turns) => turns.map(([side]) => side)), [['right', 'left', 'right'], ['right', 'left', 'right']]);
+  // The bubble alone, 200 wide, still fits there.
+  assert.ok(withStatus[1]![1] < 1512 - 8 - 8 - 200 - 168, `left the right side at ${withStatus[1]![1]}`);
 });
 
 test('with no room for the chip opposite the bubble or above her, it stands under the bubble\'s card, both on screen', () => {

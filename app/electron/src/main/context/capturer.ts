@@ -115,11 +115,6 @@ export class ContextCapturer {
     this.policy = ports.policy();
   }
 
-  /** blacklist.json's rules now, an incognito window refused whatever the file says. */
-  private rules(): BlacklistRules {
-    return { ...this.ports.blacklist(), incognito: true };
-  }
-
   update(sample: AttentionSample, freshWorkspace = true): void {
     this.sample = sample;
     if (freshWorkspace) for (const w of this.waiters) w(sample);
@@ -264,7 +259,7 @@ export class ContextCapturer {
     // Everything below is read after the last wait: a stop, the plug-in or the screen turned off, or rules saved during it hold.
     if (generation !== this.generation) return { why: 'paused' };
     if (w === undefined || w.window.pid !== listed.pid) return { why: 'no_focus' };
-    const why = lookRefusal(w, { rules: this.rules(), ownPids: own, axTrusted, allowImages: this.ports.policy().allowImages,
+    const why = lookRefusal(w, { rules: this.ports.blacklist(), ownPids: own, axTrusted, allowImages: this.ports.policy().allowImages,
       readPlugin: this.ports.reading(), screenOff: this.screenOff() });
     if (why !== null) return { why };
     const { app, bundleId, title } = w.window;
@@ -278,7 +273,7 @@ export class ContextCapturer {
     const { secureInput, front } = await this.frontNow();
     const pid = front?.window.pid ?? null;
     const decision = await decideSelection(
-      secureInput ? 'secure_input' : selectionBlockReason(front, this.rules(), this.ports.ownPids()),
+      secureInput ? 'secure_input' : selectionBlockReason(front, this.ports.blacklist(), this.ports.ownPids()),
       async () => {
         if (pid === null) return null;
         const r = await this.ports.helper.request('ax.selected_text', { pid });
@@ -288,7 +283,7 @@ export class ContextCapturer {
         const again = await this.frontNow();
         if (again.secureInput) return 'secure_input';
         if (again.front?.window.windowId !== front?.window.windowId || again.front?.window.pid !== pid) return 'no_window';
-        return selectionBlockReason(again.front, this.rules(), this.ports.ownPids());
+        return selectionBlockReason(again.front, this.ports.blacklist(), this.ports.ownPids());
       },
       async () => {
         const r = await this.ports.helper.request('clipboard.read', { first_only: true });
@@ -450,7 +445,7 @@ export class ContextCapturer {
     // The wait is this shell's own: a stop or a consent change during it drops the text.
     if (!s || s.locked || s.asleep || generation !== this.generation) return null;
     const now = frontWindow(s);
-    if (captureTargetChange(window, now, this.rules(), this.ports.ownPids()) !== null) {
+    if (captureTargetChange(window, now, this.ports.blacklist(), this.ports.ownPids()) !== null) {
       this.ports.log(`CAPTURE text_dropped id=${id} window=${window.window.windowId ?? 0} reason=window_changed`);
       return null;
     }
@@ -527,7 +522,7 @@ export class ContextCapturer {
   /** capture-rules' readGate for perception, with the settings and the screen as they are now. */
   private readGate(window: CaptureWindow, request: FeedRequest | null): ReturnType<typeof readGate> {
     const p = this.policy;
-    return readGate(window, { purpose: 'perception', rules: this.rules(), ownPids: this.ports.ownPids(),
+    return readGate(window, { purpose: 'perception', rules: this.ports.blacklist(), ownPids: this.ports.ownPids(),
       shareWindowText: p.allowText, paused: this.paused(request), screenOff: this.screenOff(), redact: p.redact });
   }
 
@@ -565,7 +560,7 @@ export class ContextCapturer {
     send: () => Promise<ContextResult | null>): void {
     this.serially(async () => {
       const now = await this.windowNow(window.window.windowId!);
-      const change = captureTargetChange(window, now?.window ?? null, this.rules(), this.ports.ownPids());
+      const change = captureTargetChange(window, now?.window ?? null, this.ports.blacklist(), this.ports.ownPids());
       // Consent saved during that wait holds.
       this.refreshPolicy();
       if (this.pausedSince(request)) return;
@@ -593,7 +588,7 @@ export class ContextCapturer {
     if (!found) return this.refuse(request, 'request_dropped', 'no_window', image ? 'window_gone' : null);
     const window = found.window;
     // An image is not window text: it has its own consent.
-    const reason = image ? captureBlockReason(window, this.rules(), this.ports.ownPids()) : this.readGate(window, request).refusal;
+    const reason = image ? captureBlockReason(window, this.ports.blacklist(), this.ports.ownPids()) : this.readGate(window, request).refusal;
     if (reason !== null) return this.refuse(request, 'request_blocked', reason, image ? 'permission_denied' : null);
     if (image) return this.answerWithImage(request, window);
     const isFront = this.sample?.front?.windowId === request.windowId, wide = this.policy.level === 'window';
@@ -627,7 +622,7 @@ export class ContextCapturer {
     if (this.pausedSince(request)) return;
     if (!shot.ok) return this.refuse(request, 'request_failed', `image ${shot.error.code}`, captureFailure(shot.error.code));
     this.sendChecked(request, window, generation, (why) => this.refuse(request, 'image_dropped', why, why), async () => {
-      const body = contextImageBody(window, request.requestId, shot.result.image.data, this.rules(), this.ports.ownPids());
+      const body = contextImageBody(window, request.requestId, shot.result.image.data, this.ports.blacklist(), this.ports.ownPids());
       return body === null ? null : imageResult(await this.ports.post('/context/image', body), 202);
     });
   }
@@ -685,7 +680,7 @@ export class ContextCapturer {
 
   /** The automatic read's text, as `w` would send it, is the window's last accepted text. */
   private sentBefore(w: CaptureWindow, text: string): boolean {
-    const built = contextTextBody(w, 'ax', null, text, this.policy.redact, this.rules(), this.ports.ownPids());
+    const built = contextTextBody(w, 'ax', null, text, this.policy.redact, this.ports.blacklist(), this.ports.ownPids());
     return built !== null && this.lastSent.get(w.window.windowId!) === digest(built.signature);
   }
 
@@ -693,7 +688,7 @@ export class ContextCapturer {
    *  read began under. */
   private async sendText(w: CaptureWindow, source: 'ax' | 'ocr', request: FeedRequest | null, text: string, generation: number,
     area: Record<string, number> = {}): Promise<ContextResult | null> {
-    const built = contextTextBody(w, source, request?.requestId ?? null, text, this.policy.redact, this.rules(), this.ports.ownPids());
+    const built = contextTextBody(w, source, request?.requestId ?? null, text, this.policy.redact, this.ports.blacklist(), this.ports.ownPids());
     if (built === null) return null;
     const windowId = w.window.windowId!, signature = digest(built.signature);
     if (request === null && this.lastSent.get(windowId) === signature) return null;

@@ -110,6 +110,27 @@ class UserStoreMigrationsTest(unittest.TestCase):
                     db.execute("INSERT INTO probe VALUES ('next')")
                     db.commit()
 
+    def test_damage_in_a_derived_file_after_a_clean_end_empties_it_at_the_next_start_and_a_sound_one_stays(self):
+        paths = [Path(self.tmp.name) / f"{name}.sqlite" for name in ("damaged", "sound")]
+        for path in paths:
+            with closing(store.open_derived(path, 3)) as db, db:
+                db.execute("CREATE TABLE probe (x TEXT)")
+                db.executemany("INSERT INTO probe VALUES (?)", [(f"{n}" * 300,) for n in range(400)])
+        page = 4096
+        data = paths[0].read_bytes()
+        paths[0].write_bytes(data[:5 * page] + b"\xff" * page + data[6 * page:])
+        opened = [store.open_derived(path, 3) for path in paths]
+        with self.assertLogs("infra.store", "WARNING"):
+            store.check_derived(paths)
+        for db in opened:
+            db.close()
+        rows = []
+        for path in paths:
+            with closing(store.open_derived(path, 3)) as db:
+                self.assertEqual(db.execute("PRAGMA quick_check").fetchone()[0], "ok")
+                rows.append(db.execute("SELECT COUNT(*) FROM sqlite_master WHERE name = 'probe'").fetchone()[0])
+        self.assertEqual(rows, [0, 1])
+
     def test_a_checkpoint_a_reader_blocks_is_retried_until_the_deleted_text_is_off_disk(self):
         marker = "wal-marker-" + "5e17c0" * 8
         wal = Path(f"{self.path}-wal")

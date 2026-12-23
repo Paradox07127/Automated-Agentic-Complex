@@ -23,11 +23,11 @@ export function ProactiveRows() {
   const speakUp = model.value('speakUp');
   const read = speakUp !== undefined;
   const chosen = speakUp ? String(level) : ASKED;
-  // Once the choice is read, a link to 免打扰时段 while it is not shown lands on this row.
-  const childrenGone = read && (chosen === ASKED || ps.failed || agentdOff);
+  // A link to 免打扰时段 lands on this row while the hours cannot be read and their row is not drawn.
+  const hoursGone = ps.failed || agentdOff;
   useEffect(() => {
-    if (hl === 'quiet_hours' && childrenGone) goRow('speakWhen');
-  }, [hl, childrenGone, goRow]);
+    if (hl === 'quiet_hours' && hoursGone) goRow('speakWhen');
+  }, [hl, hoursGone, goRow]);
 
   // One pick at a time. The control stays on meanwhile: turning it off would drop the keyboard's focus.
   const saving = useRef(false);
@@ -67,7 +67,7 @@ export function ProactiveRows() {
           )
         }
       />
-      {ps.saved && chosen !== ASKED && <QuietHoursRow saved={ps.saved} save={ps.save} disabled={disabled} />}
+      {ps.saved && <QuietHoursRow saved={ps.saved} save={ps.save} disabled={disabled} />}
     </>
   );
 }

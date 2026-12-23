@@ -3,7 +3,7 @@ import type { FilePurpose, FolderPurpose } from './files.ts';
 import type { ChildState } from '../../common/agentd.ts';
 import type { Handler, Surface } from '../../common/bridge.ts';
 import type { Failure } from '../../common/c3.ts';
-import type { OpAnswer, OpName } from '../../common/op-types.ts';
+import type { OpAnswer, OpArgs, OpName } from '../../common/op-types.ts';
 import type { EventSource, PageSession } from '../../common/page.ts';
 import type { ImportProgress } from '../../common/import-state.ts';
 import type { MmdSync } from '../../common/mmd-sync.ts';
@@ -11,6 +11,7 @@ import type { Route } from '../../common/routes.ts';
 import type { ServiceView, VoicePids } from '../../common/runtime.ts';
 import type { LookResult, LookTarget } from '../../common/screen-context.ts';
 import type { AgentdClient } from '../agentd/client.ts';
+import type { ConfigPaths } from '../../common/config.ts';
 import type { ComponentInUse } from '../components.ts';
 import type { ServiceActionResult } from '../services/supervisor.ts';
 import type { GrantGuide } from '../grant/guide.ts';
@@ -33,10 +34,9 @@ import type { ServiceId, ShellPlatform } from '../../../../../protocol/ui-bridge
 export type Op = Handler<PageSession>;
 /** A tool's last stdout line that is not progress, its exit status and, when that is not 0, the end of its stderr. */
 export interface ToolResult { last: string; status: number; stderr: string }
-/** ops/character.ts's handlers; every other file's are `PageOps`. */
-export type Ops = Record<string, Op>;
-/** Handlers by op name, each answering what the page's bridge type says. */
-export type PageOps = { [N in OpName]?: (args: unknown[], page: PageSession) => OpAnswer<N> | Promise<OpAnswer<N>> };
+/** Handlers by op name, each given and answering what the page's bridge type says. The arguments still come from a page: what names a
+ *  file, a path or a setting is checked where it is used. */
+export type PageOps = { [N in OpName]?: (args: OpArgs<N>, page: PageSession) => OpAnswer<N> | Promise<OpAnswer<N>> };
 
 export interface OpsContext {
   surface: Surface;
@@ -49,6 +49,8 @@ export interface OpsContext {
     /** null when config.json did not load. */
     supportDir: string | null;
     devResources: string | null;
+    /** loadConfig's. */
+    paths?: ConfigPaths;
     /** agentd's `--state-dir` (config.ts `agentdStateDir`); there whenever `supportDir` is. */
     agentdStateDir?: string | null;
   };
@@ -80,8 +82,6 @@ export interface OpsContext {
   setAvatarHidden(hidden: boolean): void;
   /** The pictures of the current character's looks (renderer/look-thumbs.ts). */
   lookThumbs?: (Pick<LookThumbs, 'urls'> & { events: EventSource }) | null;
-  /** A process's user + system CPU seconds, null when unreadable. */
-  cpuSeconds?: ((pid: number) => number | null) | null;
   /** agentd's local voice engine's pids, read from `/diag/state` at each call. */
   voicePids?: (() => Promise<VoicePids | null>) | null;
   /** The shell's ProcessHistory, one for every surface. */
@@ -117,8 +117,6 @@ export interface OpsContext {
     catalog: string | null;
     /** The character agentd was started with; empty for none. */
     launched: string;
-    /** The configured character's name, for the onboarding guide. */
-    characterName: string;
     /** The command that installs session hooks. */
     hookCommand: string;
     /** Runs `<python> <agentd_dir>/<script> <args>` in the agentd directory; `progress` gets each progress line as it comes;
@@ -176,16 +174,13 @@ export interface OpsContext {
   adjustCamera?: (() => boolean) | null;
   /** Absent where this run checks for no updates. */
   updater?: Pick<Updater, 'check' | 'download' | 'install'>;
-  /** Closes the guide's window and opens the main window at `destination`'s route, when it has one (onboarding/window.ts). */
-  endOnboarding?: ((destination: 'home' | 'talk' | null) => void) | null;
+  /** Closes the guide's window; one that was `completed` opens 主页 and has her greet. */
+  endOnboarding(completed: boolean): void;
   /** Opens the main window at a hash route without `#` and brings it front.
    *  `activate: false` is the agent's entry: shown without taking the focus, and a focused main window keeps its page. */
   openMain(route: string, activate?: boolean): void;
   /** The desktop panels' 快速输入 (`app.openQuickInput`); null when config.json did not load. */
   openQuickInput?: (() => void) | null;
-  /** Her greeting on the desktop when the guide completes toward `destination` (onboarding/window.ts greetOnDesktop); null
-   *  without her link or agentd. */
-  greet?: ((destination: 'home' | 'talk' | null) => void) | null;
   log(line: string): void;
   /** The hot keys the system refused or that are no hot key, by config.json key. */
   unregisteredHotkeys?: (() => Record<string, string>) | null;

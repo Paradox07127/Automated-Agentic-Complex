@@ -9,7 +9,7 @@ from character_agent.services.focus_tool import FocusTurn
 from character_agent.services.interactions import REFUSED, approved
 from character_agent.services.reminders import ReminderTurn
 from character_agent.services.workspace import _validate_arguments
-from observation.privacy import PAUSE_MAX
+from observation.privacy import QUIET_MAX
 from personal.schedules import validate_trigger
 from tool_gateway.registry import paged, tool
 
@@ -70,14 +70,15 @@ class OrchestrationTurn:
         page = {'offset': {'type': 'integer', 'minimum': 0, 'maximum': 90}, 'limit': {'type': 'integer', 'minimum': 1, 'maximum': 10}}
         minute = {'type': 'integer', 'minimum': 0, 'maximum': 1439}
         settings = {'proactive_speech': {'type': 'boolean', 'description': 'Whether you may speak on your own at all; reminders still come.'},
-                    'quiet_enabled': {'type': 'boolean', 'description': 'Whether quiet hours hold your own lines.'},
+                    'quiet_enabled': {'type': 'boolean', 'description': 'Whether do not disturb turns on by itself in quiet_ranges.'},
                     'quiet_ranges': {'type': 'array', 'maxItems': 8, 'description': 'The whole list of quiet hours as [start, end] '
                         'local minutes of the day, e.g. [[1350, 435]] for 22:30 to 07:15; start and end differ.',
                         'items': {'type': 'array', 'minItems': 2, 'maxItems': 2, 'items': minute}},
                     'muted': {'type': 'array', 'maxItems': len(MUTABLE), 'description': 'The whole list of line kinds you do not say on your own; break: a rest or a drink of water.',
                         'items': {'type': 'string', 'enum': list(MUTABLE)}},
-                    'observation_pause_minutes': {'type': 'integer', 'minimum': 0, 'maximum': PAUSE_MAX,
-                        'description': 'Pause watching the screen for this many minutes from now; 0 resumes.'},
+                    'quiet_minutes': {'type': 'integer', 'minimum': 0, 'maximum': QUIET_MAX,
+                        'description': 'Do not disturb for this many minutes from now: you neither speak on your own nor watch the '
+                        'screen, and reminders come as silent cards; 0 ends it.'},
                     'reply_language': {'type': 'string', 'enum': list(reply_language.SETTINGS),
                         'description': 'auto follows the user\'s language; harness leaves it to the kernel.'}}
         schedule = {'title': {'type': 'string', 'minLength': 1, 'maxLength': 200, 'description': 'Short name shown on the schedules page.'},
@@ -97,7 +98,7 @@ class OrchestrationTurn:
             return base
         return [*base,
             tool('settings_read', 'Read the settings you may change with settings_update: whether you may speak on your own, '
-                 'quiet hours, muted line kinds with the kinds allowed, the observation pause and quiet ends, and the reply language '
+                 'quiet hours, muted line kinds with the kinds allowed, whether do not disturb is on and when it ends, and the reply language '
                  'with the values allowed. Other settings are not readable or changeable here.'),
             tool('settings_update', 'Change one or more of the settings settings_read returns when the user asks; give only those to change. '
                  'Applies directly and returns the new settings.', settings),
@@ -317,7 +318,7 @@ class OrchestrationTurn:
         gate, observed = c.server.gate, c.server.observation_state()
         on, ranges = gate.quiet_settings
         return {'proactive_speech': gate.enabled, 'quiet_enabled': on, 'quiet_ranges': ranges, 'muted': sorted(gate.muted),
-                'mutable_kinds': list(MUTABLE), 'paused_until': observed['paused_until'], 'quiet_until': observed['quiet_until'],
+                'mutable_kinds': list(MUTABLE), 'quiet': observed['quiet'], 'quiet_until': observed['quiet_until'],
                 'reply_language': c.settings.snapshot()['reply_language'], 'reply_languages': list(reply_language.SETTINGS)}
 
     def _settings_update(self, args):
@@ -332,12 +333,12 @@ class OrchestrationTurn:
             apply_config_changes(c, {'proactive_speech': args['proactive_speech']})
         if 'quiet_enabled' in args or 'quiet_ranges' in args:
             on, ranges = gate.quiet_settings
-            gate.set_quiet(args.get('quiet_enabled', on), args.get('quiet_ranges', ranges))
+            server.set_quiet_hours(args.get('quiet_enabled', on), args.get('quiet_ranges', ranges))
         if 'muted' in args:
             gate.set_muted(args['muted'])
-        if 'observation_pause_minutes' in args:
-            minutes = args['observation_pause_minutes']
-            server.set_paused_until(server.clock() + minutes * 60 if minutes else None)
+        if 'quiet_minutes' in args:
+            minutes = args['quiet_minutes']
+            server.set_quiet_until(server.clock() + minutes * 60 if minutes else None)
         if 'reply_language' in args:
             c.configure({'reply_language': args['reply_language']})
         return self._settings_read()

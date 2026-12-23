@@ -40,8 +40,6 @@ export interface Sources {
   models?: WireModelSettings | null;
   merge?: (target: Target, reply: unknown) => void;
   reload?: (target: Target) => void;
-  /** When the running agentd started (epoch ms). */
-  agentdStartedAt?: number | null;
   /** No row shows the saved mark: each change says so with 撤销. */
   everyUndo?: boolean;
 }
@@ -60,8 +58,6 @@ function deleteConfirm(id: string, onConfirm: ConfirmSpec['onConfirm'], count?: 
     onConfirm,
   };
 }
-
-const VOICE_PLUGIN = 'plugins.voice';
 
 export function useSettingsModel(src: Sources) {
   const bridge = getBridge();
@@ -83,22 +79,6 @@ export function useSettingsModel(src: Sources) {
   useEffect(() => void (src.native && setVals((v) => ({ ...v, ...src.native?.saved }))), [src.native]);
   useEffect(() => void (src.runtime && setVals((v) => ({ ...v, ...runtimeVals(src.runtime as WireRuntimePublic) }))), [src.runtime]);
   useEffect(() => void (src.models && setVals((v) => ({ ...v, ...modelVals(src.models as WireModelSettings) }))), [src.models]);
-
-  // The compatible API's address last shown and, once it moved while agentd held the key, that agentd start, or 'gone' once a read says the key was dropped.
-  const [llmKey, setLlmKey] = useState<{ endpoint: string; moved: { at: number | null } | 'gone' | null } | null>(null);
-  const llmEndpoint = useCallback((endpoint: string) => {
-    const held = s.current.models?.backends.compatible?.has_key === true;
-    setLlmKey((k) => (k?.endpoint === endpoint ? k : { endpoint, moved: k && held ? { at: s.current.agentdStartedAt ?? null } : null }));
-  }, []);
-  useEffect(() => {
-    const held = src.models?.backends.compatible?.has_key === true;
-    setLlmKey((k) => (k && (k.moved === 'gone' ? held : k.moved && !held) ? { ...k, moved: held ? null : 'gone' } : k));
-  }, [src.models]);
-  // agentd drops the key at its first start after the move, so the key is read again once a newer agentd runs.
-  const llmMoved = llmKey?.moved;
-  useEffect(() => {
-    if (llmMoved && llmMoved !== 'gone' && src.agentdStartedAt !== llmMoved.at) s.current.reload?.('models');
-  }, [llmMoved, src.agentdStartedAt]);
 
   const value = useCallback((id: string): SettingValue | undefined => vals[id], [vals]);
 
@@ -218,7 +198,7 @@ export function useSettingsModel(src: Sources) {
         return;
       }
       // agentd lists the GPUs at the first such ask, and says so first where her voice would be slow.
-      if (all[VOICE_PLUGIN] === true && at[VOICE_PLUGIN] !== true) {
+      if (all.mute === false && at.mute === true) {
         return bridge.agentd.request<CapabilitiesResponse>('GET', '/capabilities?voice_speed=1').then(
           (r) => r.status === 200 && r.body?.voice_slow === true,
           () => false,
@@ -260,8 +240,6 @@ export function useSettingsModel(src: Sources) {
     setHandle,
     save,
     resetTo,
-    llmKeyCleared: llmMoved === 'gone',
-    llmEndpoint,
     setVals,
     ask: setConfirm,
     notify: setToast,

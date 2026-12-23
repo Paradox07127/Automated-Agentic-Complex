@@ -53,7 +53,7 @@ def _title_of(user_text):
 class History:
     def __init__(self, db, lock=None, clock=time.time, *, character_id):
         self.db, self.clock = db, clock
-        self.lock = threading.Lock() if lock is None else lock
+        self.lock = threading.RLock() if lock is None else lock
         self.unfinished = set()
         self.conversations = Conversations(self, character_id)
 
@@ -305,11 +305,14 @@ class Conversations:
     def get(self, ident):
         return next(iter(self._rows('c.id=?', ident)), None)
 
+    def exists(self, ident):
+        with self.lock:
+            return self.db.execute('SELECT 1 FROM conversations WHERE id=?', (ident,)).fetchone() is not None
+
     def accepts_run(self, ident):
         """False once the conversation is deleted; a job that a history clear kept still runs."""
         with self.lock:
-            return not is_conversation_id(ident) or self.has_live_job(ident) or \
-                self.db.execute('SELECT 1 FROM conversations WHERE id=?', (ident,)).fetchone() is not None
+            return not is_conversation_id(ident) or self.has_live_job(ident) or self.exists(ident)
 
     def owners_of_turns(self, turn_ids):
         turn_ids = list(turn_ids)
@@ -323,9 +326,9 @@ class Conversations:
         if not 1 <= limit <= 200 or before is not None and before < 1: raise ValueError('invalid_cursor')
         columns = SHOWN.replace("h.reply", MODEL_REPLY) if model else SHOWN
         with self.lock:
-            if self.db.execute("SELECT 1 FROM conversations WHERE id=?", (ident,)).fetchone() is None:
+            if not self.exists(ident):
                 raise ValueError('unknown_conversation')
-            cursor = self.db.execute("SELECT " + columns + " FROM history_turns h JOIN conversation_turns t ON t.event_id=h.event_id WHERE t.conversation_id=? AND h." + FINISHED + " AND (? IS NULL OR h.id<?) ORDER BY h.id DESC LIMIT ?", (ident, self.history._running(), before, before, limit + 1))
+            cursor = self.db.execute("SELECT " + columns + " FROM history_turns h CROSS JOIN conversation_turns t ON t.event_id=h.event_id WHERE t.conversation_id=? AND h." + FINISHED + " AND (? IS NULL OR h.id<?) ORDER BY h.id DESC LIMIT ?", (ident, self.history._running(), before, before, limit + 1))
             rows = [dict(zip(COLUMNS, row)) for row in cursor.fetchall()]
         return {'turns': list(reversed(rows[:limit])), 'before': rows[limit - 1]['id'] if len(rows) > limit else None}
 

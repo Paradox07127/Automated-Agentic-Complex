@@ -50,7 +50,7 @@ class BlacklistTest(unittest.TestCase):
     def test_control_panel_is_always_excluded_even_when_the_file_lists_nothing(self):
         # Every default was offered and the user removed them all.
         offered = {field: DEFAULTS[field] for field in ("bundle_ids", "app_names", "domains")}
-        self.path.write_text(json.dumps({"schema": 1, "bundle_ids": [], "app_names": [], "domains": [], "incognito": False,
+        self.path.write_text(json.dumps({"schema": 1, "bundle_ids": [], "app_names": [], "domains": [],
                                          "mode": "deny", "defaults_offered": offered}), encoding="utf-8")
         before = self.path.read_bytes()
         blacklist = Blacklist(self.path)

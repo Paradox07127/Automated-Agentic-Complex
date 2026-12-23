@@ -6,7 +6,7 @@ from brain import persona
 from brain.persona import BASE_LANGUAGE, cue
 from character.thoughts import THOUGHTS
 from daemon.named_sessions import named_sessions
-from personal.rituals import GREETING, TAP, TAPS, TEMPLATES, pick_line
+from personal.rituals import TAP, TAPS, TEMPLATES, pick_line
 from sessions import day_summary, threads
 from infra.localtime import wall
 
@@ -48,7 +48,7 @@ class RitualsGlueMixin:
 
     def tap(self, count=1, region=None):
         lane = self._line_lane()
-        with self._slot_lock, self._switch_lock:
+        with self._switch_lock:
             if self.spatial.dancing():
                 self.gate.report("tap", "P1", "dancing")
                 return 200, {"kind": None}
@@ -96,24 +96,8 @@ class RitualsGlueMixin:
                 return 409, {"error": "busy", "while": "dancing"}
         return 202, {"line_id": line_id, "kind": kind}
 
-    def greet(self):
-        lane = self._line_lane()
-        with self._slot_lock, self._switch_lock:
-            scripted = self._scripted_line("greeting_morning")
-            if scripted is None and (self.mouth is None or not lane):
-                return (503, {"error": "no_llm"}) if self.mouth is None else (200, {"line_id": None})
-            if self.spatial.dancing() or self._occupied():
-                return 409, {"error": "busy"}
-            facts, aim = GREETING
-            line_id = secrets.token_hex(6)
-            if self.start_line(line_id, cue("first_meeting", facts.format(user_title=self.user_title()), aim),
-                               reason={"code": "ritual", "kind": "greeting"}, source="ritual",
-                               scripted=scripted) is False:
-                return 409, {"error": "busy", "while": "dancing"}
-        return 202, {"line_id": line_id}
-
     def gift(self, body):
-        with self._slot_lock:
+        with self._switch_lock:
             if self._gift_pending is None:
                 self._gift_pending = {"gift_id": secrets.token_hex(6), "count": 0, "action_ids": []}
             gift = self._gift_pending
@@ -128,22 +112,20 @@ class RitualsGlueMixin:
         if self._gift_pending is None:
             return
         lane = self._line_lane()
-        with self._slot_lock:
-            with self._switch_lock:
-                with self._turn_lock:
-                    if self._gift_pending is None or self.closing or self._occupied():
-                        return
-                    scripted = None
-                    if self.mouth is None or not lane:
-                        scripted = self._scripted_line("gift")
-                        if scripted is None:
-                            self._gift_pending = None
-                            return
-                    gift = self._gift_pending
-                    one, many = localized(GIFT_TEXT, self.word_language())
-                    text = one if gift["count"] == 1 else many.format(count=gift["count"])
-                    if self.start_line(secrets.token_hex(6), text, source="gift", gift=gift, scripted=scripted) is not False:
-                        self._gift_pending = None
+        with self._switch_lock, self._turn_lock:
+            if self._gift_pending is None or self.closing or self._occupied():
+                return
+            scripted = None
+            if self.mouth is None or not lane:
+                scripted = self._scripted_line("gift")
+                if scripted is None:
+                    self._gift_pending = None
+                    return
+            gift = self._gift_pending
+            one, many = localized(GIFT_TEXT, self.word_language())
+            text = one if gift["count"] == 1 else many.format(count=gift["count"])
+            if self.start_line(secrets.token_hex(6), text, source="gift", gift=gift, scripted=scripted) is not False:
+                self._gift_pending = None
 
     def ritual_check(self):
         if self.rituals is None:
@@ -243,13 +225,11 @@ class RitualsGlueMixin:
             return True
 
     def polls_paused(self):
-        self._quiet_due()
         return self.resetting
 
     def _text_only(self, source):
-        self._quiet_due()
         return not self.character_voice_enabled or self.muted or not self.avatar["visible"] and source not in ("text", "voice", "gift") \
-            or source in ("ritual", "tap") and (self.gate.meeting or self.gate.meeting_manual)
+            or source in ("ritual", "tap") and (self.gate.meeting or self.gate.dnd)
 
     def busy(self):
         return self._mouth_lock.locked() or self._streaming_lines > 0 or (self.speech is not None and self.speech.busy()) or \

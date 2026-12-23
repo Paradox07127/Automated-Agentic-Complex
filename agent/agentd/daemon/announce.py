@@ -6,6 +6,7 @@ from infra.loop_failures import LoopFailures
 from infra.store import truncate_owed
 from brain.language import localized
 from character import dispatch_report
+from daemon.error_record import WINDOW_S
 from daemon.turns import TEXT_HOLD_MAX_MS, TEXT_HOLD_MS
 from observation.privacy import saved_value
 from observation.summary import Summarizer
@@ -57,15 +58,14 @@ class AnnounceMixin:
         return localized(HEADLINES, self.word_language())
 
     def _tick_loop(self, interval):
-        second = expiry = 0.0  # time.monotonic() when each is due
+        second = expiry = errors = 0.0  # time.monotonic() when each is due
         ritual, purge = time.monotonic() + RITUAL_EVERY, time.monotonic() + PURGE_EVERY
         summaries = self.summarizer = Summarizer(self) if plugins.on("screen_awareness") else None
-        while not self._stopped.wait(interval if self.avatar["visible"] or self.quiet_until is not None
-                                     or self._announce_slots else 2 * interval):
+        while not self._stopped.wait(interval if self.avatar["visible"] or self._announce_slots else 2 * interval):
             now, controller = time.monotonic(), self.character_agent
-            self._quiet_due()
             if now >= second:
                 second = now + 1.0
+                self.quiet_tick()
                 self.sync_privacy()  # each second: a lost notification would leave a revoked permission in force
                 if controller is not None and controller.observation_briefs is not None:
                     with FAILURES("observation_briefs.tick"):
@@ -96,6 +96,10 @@ class AnnounceMixin:
                     if self.timeline is not None:
                         with FAILURES("timeline.expire"):
                             self.timeline.expire(self.clock())
+                if now >= errors:
+                    errors = now + WINDOW_S
+                    with FAILURES("errors.flush"):
+                        self.errors.flush()
                 if summaries is not None:
                     with FAILURES("summaries.tick"):
                         summaries.tick()
@@ -265,15 +269,11 @@ class AnnounceMixin:
                 continue
 
             def build(delivery, job=job, source=source):
-                handoff = None
-                if self.history is not None:
-                    try:
-                        turns = self.history.conversations.turns(job['conversation_id'], limit=200, model=True)['turns']
-                    except ValueError:
-                        return None
-                    handoff = next((turn['reply'] for turn in reversed(turns)
-                                    if turn['turn_id'] == source and turn['reply']), None)
-                return dispatch_report.build_job(job, handoff, delivery, self.user_title())
+                conversations = self.history and self.history.conversations
+                if conversations and not conversations.exists(job['conversation_id']):
+                    return None  # a job outlives the history the user cleared
+                turn = conversations and conversations.turn(job['conversation_id'], source, model=True)
+                return dispatch_report.build_job(job, turn and turn['reply'] or None, delivery, self.user_title())
 
             untold |= self._tell_job('job-report-' + job['job_id'], job,
                                      lambda ident=job['job_id']: jobs.get(ident) is not None, build) is False
@@ -296,7 +296,7 @@ class AnnounceMixin:
         def recheck():
             _, current_epoch = self.sync_privacy()
             return current_epoch == epoch and character == self.character and not self.resetting \
-                and not self.closing and self.quiet_until is None and not self._text_only('announce') \
+                and not self.closing and not self._text_only('announce') \
                 and self.character_agent is controller \
                 and self.gate.check('job_report', level='P1') in (None, *COUNTED) and valid()
 
@@ -346,7 +346,6 @@ class AnnounceMixin:
         return self.user_now.snapshot()["presence"] in ("locked", "asleep")
 
     def announce(self, announcement, held=None):
-        self._quiet_due()
         danced = announcement["level"] == "P0" and self.spatial.dancing() and self.speech is not None \
             and not self._text_only("announce") and not self.closing
         if announcement.get("silent"):
@@ -380,7 +379,7 @@ class AnnounceMixin:
             with FAILURES("schedules_session_done"):
                 self._schedules_session_done(announcement)
         if speak and announcement["kind"] == "focus_done":
-            with self._slot_lock, self._switch_lock:
+            with self._switch_lock:
                 if not self._occupied() \
                         and self.start_line(f"announce-{item['seq']}", "The focus session ended; she told its recap.",
                                             source="announce", scripted=("focus_done", announcement["headline"])) is not False:
@@ -438,7 +437,7 @@ class AnnounceMixin:
         def recheck():
             permissions, current_epoch = self.sync_privacy()
             return permissions['agent_sessions'] and current_epoch == epoch and eligible(self.tasks.get(task_id)) \
-                and not self.closing and not self.resetting and self.quiet_until is None \
+                and not self.closing and not self.resetting and not self.gate.dnd \
                 and not self._text_only('announce') and (not self._absent() if announcement['level'] == 'P0' else
                     self.gate.check(announcement['kind'], level=announcement['level']) in (None, *COUNTED))
 
@@ -495,12 +494,11 @@ class AnnounceMixin:
     _danced = ()
 
     def _commitments_due(self):
-        self._quiet_due()
         dancing = self.spatial.dancing()
         if self._danced and not dancing:
             self._say_danced()
         off = self._reminders_off()
-        silent = off or self.quiet_until is not None
+        silent = off or self.gate.dnd
         waits = [a["window_s"] - a["seconds_left"] for a in self.broker.pending()]
         if waits:
             self.commitments.fire("approval_waiting", {"minutes": max(waits) / 60})
@@ -582,7 +580,7 @@ class AnnounceMixin:
         revisions = {c: revision for _, due in danced for c, revision in due.items()}
         items = [c for c in self.commitments.list() if c["id"] in revisions and c["handled_at"] is None
                  and (c["state"], c["revision"] - revisions[c["id"]]) in (("triggered", 0), ("fulfilled", 1), ("armed", 1))]
-        if not items or self._reminders_off() or self.quiet_until is not None or self._absent() or self.speech is None \
+        if not items or self._reminders_off() or self.gate.dnd or self._absent() or self.speech is None \
                 or self._text_only("announce") or self.closing:
             return
         words = self._headlines()

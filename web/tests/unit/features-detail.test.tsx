@@ -2,7 +2,6 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatClock } from '../../../protocol/ui-bridge/time.mts';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import i18n from '../../src/i18n';
@@ -87,28 +86,6 @@ describe('Screen Awareness\'s records while it is off', () => {
   it('says a clear that did not finish failed, why, and what to do', async () => {
     await clearOff(true);
     expect(await screen.findByText(i18n.t('settingsGroups:data.deleteFailed', { error: i18n.t('settingsGroups:data.incomplete') }))).toBeTruthy();
-  });
-});
-
-describe('Screen Awareness\'s pause in its details', () => {
-  it('pauses observing for an hour beside 关闭, then says until when and resumes it', async () => {
-    const end = Date.now() + 60 * 60_000;
-    const real = window.agenticComplex!.agentd.request;
-    const sent = vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation((method, path, body) =>
-      path === '/observation/paused'
-        ? Promise.resolve({ status: 200, body: { paused_until: (body as { minutes: number }).minutes ? new Date(end).toISOString() : null } })
-        : real(method, path, body),
-    );
-    pluginsOn('screen_awareness');
-    await mount('&item=plugins.screen_awareness');
-    const panel = await screen.findByRole('complementary');
-    within(panel).getByRole('button', { name: '关闭' });
-    await act(async () => void fireEvent.click(await within(panel).findByRole('button', { name: i18n.t('settings:featureBoard.observePause') })));
-    expect(sent).toHaveBeenCalledWith('PUT', '/observation/paused', { minutes: 60 }, undefined);
-    const resume = await within(panel).findByRole('button', { name: i18n.t('settings:featureBoard.observeResume', { time: formatClock(end) }) });
-    await act(async () => void fireEvent.click(resume));
-    expect(sent).toHaveBeenCalledWith('PUT', '/observation/paused', { minutes: 0 }, undefined);
-    await within(panel).findByRole('button', { name: i18n.t('settings:featureBoard.observePause') });
   });
 });
 

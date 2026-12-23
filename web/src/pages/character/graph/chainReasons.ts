@@ -1,6 +1,6 @@
 import type { ChainProblem } from '../../../bridge';
 import i18next from '../../../i18n';
-import { shellFailure } from '../labels';
+import { shellReason } from '../../../domain/errorText';
 import { shortName } from './graph';
 
 const REASON_CODES = [
@@ -57,5 +57,5 @@ export function chainFailure(e: unknown): { text: string; problems: ChainProblem
       // Not JSON: an unreadable proposal's detail is plain text.
     }
   }
-  return { text: failureOf(code) ?? shellFailure(e), problems };
+  return { text: failureOf(code) ?? shellReason(e), problems };
 }

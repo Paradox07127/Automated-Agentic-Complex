@@ -57,8 +57,8 @@ class CommitmentServerTest(unittest.TestCase):
 
     def test_a_due_reminder_is_said_past_the_usual_give_way_conditions_and_fulfilled(self):
         gate = self.server.gate
-        gate.meeting_manual = gate.focus = True
-        gate.user = lambda: user(typing=True, fullscreen=True)
+        gate.focus = True
+        gate.user = lambda: user("meeting", typing=True, fullscreen=True)
         item = self.server.commitments.add("喝水", self.now + 600)
         self.server._commitments_due()
         self.assertEqual(self.feed("announce"), [])
@@ -164,7 +164,7 @@ class CommitmentServerTest(unittest.TestCase):
 
     def test_quiet_mode_delivers_due_reminder_as_silent_card(self):
         item = self.server.commitments.add("喝水", self.now + 600)
-        self.assertEqual(self.request("PUT", "/observation/quiet", {"until": self.now + 1800})[0], 200)
+        self.assertEqual(self.request("PUT", "/observation/quiet", {"on": True, "until": self.now + 1800})[0], 200)
         self.now += 600
         self.server._commitments_due()
         self.server._commitments_due()
@@ -175,7 +175,7 @@ class CommitmentServerTest(unittest.TestCase):
         [done] = self.server.commitments.list()
         self.assertEqual((done["state"], done["delivered_line"]), ("fulfilled", "silent_card"))
         self.assertEqual(self.changes(), [{"action": "fulfilled", "commitment": done}])
-        self.assertEqual(self.request("PUT", "/observation/quiet", {"until": None}), (200, {"quiet_until": None}))
+        self.assertEqual(self.request("PUT", "/observation/quiet", {"on": False}), (200, {"quiet": False, "quiet_until": None}))
         self.server._commitments_due()
         self.assertEqual(len(self.feed("announce")), 1)
 

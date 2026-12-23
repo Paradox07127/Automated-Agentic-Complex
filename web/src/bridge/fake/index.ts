@@ -32,8 +32,7 @@ import { pluginsBody, USER_PLUGIN, userPluginStore } from '../../mock/plugins';
 import { pluginState } from '../../shell/plugins';
 import { pinClock } from '../clock';
 import { hashQuery } from '../../ui/pageQuery';
-import ops from '../../../../protocol/ui-bridge/ops.json' with { type: 'json' };
-import onboardingOps from '../../../../protocol/ui-bridge/onboarding-ops.json' with { type: 'json' };
+import { BRIDGE_OPS, opsOfKind, opsOn, SURFACE_CAPABILITIES } from '../../../../protocol/ui-bridge/ops.mts';
 import { createDispatcher } from './agentd';
 import { fakeCharacterImport } from './characterImport';
 import { createFakeDesktop, demoThought, inboxRoutes } from './desktop';
@@ -44,7 +43,6 @@ import { fakeLogs } from './logs';
 import { fakeHistory, fakeUsage } from './processHistory';
 import { fakeMotion, guardCharacter } from './motion';
 import { motionGroupRoutes } from './motionGroups';
-import { createFakeOnboarding } from './onboarding';
 import { fakeOutfit } from './outfit';
 import { FAKE_RUNNING, releaseMailRoutes } from './releaseMail';
 import { fakeServices } from './services';
@@ -56,11 +54,7 @@ import { isUiLanguage, systemLanguage } from '../../../../protocol/i18n/language
 
 pinClock(NOW);
 
-const BRIDGE_OPS: readonly string[] = [...ops.ops, ...onboardingOps.ops];
-const SURFACE_OPS: Readonly<Record<Surface, readonly string[]>> = ops.surfaces;
-const SYNC_OPS: readonly string[] = ops.kinds.sync;
-/** A `'host:…'` bit is on only when the native host has what it names. */
-const SURFACE_CAPABILITIES: Readonly<Record<Surface, Readonly<Record<string, boolean | string>>>> = ops.capabilities;
+const SYNC_OPS = opsOfKind('sync');
 
 export interface FakeBridgeOptions {
   surface: Surface;
@@ -90,9 +84,9 @@ function refused(op: string): (...args: unknown[]) => unknown {
   return () => Promise.reject(Object.assign(new Error(`op_not_allowed: ${op}`), { code: 'op_not_allowed', detail: op }));
 }
 
-/** Replaces every op outside `SURFACE_OPS[surface]` with its `refused` stub. */
+/** Replaces every op `surface` may not call with its `refused` stub. */
 function gate(bridge: AgenticComplexBridge, surface: Surface): AgenticComplexBridge {
-  const allowed = new Set(SURFACE_OPS[surface]);
+  const allowed = opsOn(surface);
   const gated: Record<string, unknown> = { ...bridge };
   for (const op of BRIDGE_OPS) {
     if (allowed.has(op)) continue;
@@ -125,7 +119,7 @@ const none: Unsubscribe = () => {};
 /** The host's render stats over the fixture minute; it sends none for the suspended seconds. */
 const FAKE_STATS: AvatarStats[] = RENDER_STATS.flatMap((s) => {
   if (s.fps == null) return [];
-  const stats: AvatarStats = { at: s.at, fps: s.fps, frameMs: Math.round((1000 / s.fps) * 10) / 10, cpuPercent: 18, gpuLoad: null };
+  const stats: AvatarStats = { at: s.at, fps: s.fps, gpuLoad: null };
   if (s.p95_ms != null) stats.frameMsP95 = s.p95_ms;
   if (s.gpu_ms != null) stats.gpuMs = s.gpu_ms;
   return [stats];
@@ -171,8 +165,8 @@ function runtimeSnapshot(
 ): RuntimeSnapshot {
   return {
     config_error: null,
-    // `demo=disconnected` or `agentdoff`: agentd is gone while the bridge still serves the last data it read.
-    agentd_connection: ['disconnected', 'agentdoff'].includes(hashQuery().get('demo') ?? '') ? 'offline' : 'connected',
+    // `demo=disconnected`: agentd is gone while the bridge still serves the last data it read.
+    agentd_connection: hashQuery().get('demo') === 'disconnected' ? 'offline' : 'connected',
     processes: { ...processes, helper: null },
     character: { current: character, shown: character, switching: false, gender: GENDERS[character] ?? null },
     visibility: { hidden },
@@ -252,7 +246,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       (users.remove(params.id ?? '') ? { status: 200, body: { removed: params.id } } : { status: 404, body: { error: 'unknown_plugin' } }) },
     { method: 'POST', path: '/plugins/:id/actions/:action', handler: ({ params }) => ({ status: 202, body: { line_id: `plugin-${params.action}`, generation: 1, trace_id: 'demo-plugin' } }) },
   ];
-  let hidden = hashQuery().get('demo') === 'hidden';
+  let hidden = false;
   const avatar: RuntimeSnapshot['avatar'] = { character: 'voice_a', appearance: 'default', scale: 1, speaking: false, gpu_load: null };
   const gpu = hashQuery().get('gpu');
   if (gpu === 'background' || gpu === 'settings') avatar.gpu_load = gpu;
@@ -383,7 +377,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         return (permissions[kind] = 'granted');
       },
     },
-    onboarding: createFakeOnboarding(),
+    onboarding: { finish: async () => null },
     guide: createFakeGuide(hashQuery),
     avatar: {
       details: async () => fakeDetails(),
@@ -563,7 +557,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     stack: {
       onCards: (cb) => {
         let live = true;
-        queueMicrotask(() => live && cb({ now: NOW, cards: [], history: [] }));
+        queueMicrotask(() => live && cb({ now: NOW, cards: [] }));
         return () => void (live = false);
       },
       decide: done,

@@ -9,7 +9,7 @@ import { UNSURE } from './push-to-talk.ts';
 import { contextPolicy, revokedKinds } from './screen-context.ts';
 import { i18n, tKey } from './i18n.ts';
 import type { OpAnswer } from './op-types.ts';
-import { KEYED_PAGES, PAGES } from '../../../../protocol/ui-bridge/pages.mts';
+import { KEYED_PAGES, PAGES, WINDOW_KEYS } from '../../../../protocol/ui-bridge/pages.mts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** A config.json value a setting stores. */
@@ -66,10 +66,10 @@ const tierOf = (values: Record<string, SettingValue>): string =>
 /** Whether config.json has never held 语音 (`plugins.voice`), which a first launch then sets by the machine. */
 export const voiceUnset = (saved: Record<string, unknown>): boolean => !(isObject(saved.plugins) && Object.hasOwn(saved.plugins, 'voice'));
 
-/** What a first launch writes for 语音 from agentd's `voice_slow`: off where her voice would be slow, else on; nothing once
- *  config.json holds it or while `slow` is unknown. */
+/** What a first launch writes from agentd's `voice_slow`: 语音 on, and her voice muted where it would be slow; nothing once
+ *  config.json holds 语音 or while `slow` is unknown. */
 export function firstVoice(saved: Record<string, unknown>, slow: unknown): Record<string, SettingValue> {
-  return voiceUnset(saved) && typeof slow === 'boolean' ? { 'plugins.voice': !slow } : {};
+  return voiceUnset(saved) && typeof slow === 'boolean' ? { ...(slow && { mute: true }), 'plugins.voice': true } : {};
 }
 
 export const rowById = (id: string) => ROWS.find((r) => r.id === id);
@@ -77,10 +77,6 @@ const rowByKey = (key: string) => ROWS.find((r) => r.key === key);
 const isHotkey = (row: Setting) => row.kind === 'hotkey';
 /** Only push-to-talk may be right Option (or, on Windows, right Ctrl) alone. */
 export const allowsRightOption = (row: Setting) => row.id === 'hk_ptt';
-
-/** config.json keys that start the app's processes: only the file may change them. */
-const LAUNCH_KEYS: ReadonlySet<string> = new Set(['avatar_app', 'avatar_executable', 'python', 'agentd_dir', 'avatar_args', 'support_dir',
-  'agentd_state_dir', 'character_catalog']);
 
 // MARK: hot keys
 
@@ -121,15 +117,15 @@ const windowsCaps = (caps: string) => caps.replace(/[⌃⌥⇧⌘]/g, (cap, at: 
 
 /** A config.json name as the page shows it: key caps, in words on Windows; the name itself when it is no hot key. */
 export const hotkeyCaps = (name: string, platform: ShellPlatform): string =>
-  (platform === 'windows' ? windowsCaps(webHotkey(name, platform) ?? name) : webHotkey(name, platform) ?? name);
+  (platform === 'windows' ? windowsCaps(webHotkey(name, platform) ?? name) : webHotkey(name, platform) ?? name).replace('右', i18n.t('appCommon:hotkey.right'));
 
 /** `desktop.onState`'s `hotkeys`: these rows' key caps by web id, in words on Windows; a name that is no hot key is left out. */
 export function desktopHotkeys(saved: Record<string, unknown>, platform: ShellPlatform): Record<string, string> {
   const caps: Record<string, string> = {};
   for (const id of ['hk_ptt', 'hk_quick', 'hk_look', 'hk_hide', 'hk_pass', 'hk_wheel']) {
     const row = rowById(id)!, stored = saved[row.key];
-    const web = webHotkey(typeof stored === 'string' ? stored : String(defaultOf(row, platform)), platform);
-    if (web !== null) caps[id] = platform === 'windows' ? windowsCaps(web) : web;
+    const name = typeof stored === 'string' ? stored : String(defaultOf(row, platform));
+    if (canonicalHotkey(name, platform) !== null) caps[id] = hotkeyCaps(name, platform);
   }
   return caps;
 }
@@ -281,21 +277,14 @@ function describe(raw: unknown): string {
 /** A refused save batch; `message` is the page's `error`. */
 export class Rejection extends Error {}
 
-/** `changes` by config key; refuses launch keys, ids outside the schema and values a row does not take. null is the row's
+/** `changes` by config key; refuses ids outside the schema and values a row does not take. null is the row's
  *  default; "" clears a hot key. */
-export function parseChanges(changes: Record<string, unknown>, log: (line: string) => void,
-  platform: ShellPlatform): Record<string, SettingValue> {
-  const ids = Object.keys(changes).sort();
-  const launch = ids.find((id) => LAUNCH_KEYS.has(id));
-  if (launch !== undefined) {
-    log(`settings save refused launch key ${launch}`);
-    throw new Rejection(i18n.t('settingsItems:messages.launchKey', { key: launch }));
-  }
+export function parseChanges(changes: Record<string, unknown>, platform: ShellPlatform): Record<string, SettingValue> {
   const values: Record<string, SettingValue> = {};
-  for (const id of ids) {
+  for (const [id, value] of Object.entries(changes)) {
     const row = rowById(id);
     if (!row) throw new Rejection(i18n.t('settingsItems:messages.notHere', { id }));
-    values[row.key] = parseValue(changes[id], row, platform);
+    values[row.key] = parseValue(value, row, platform);
   }
   return values;
 }
@@ -327,16 +316,16 @@ function parseValue(raw: unknown, row: Setting, platform: ShellPlatform): Settin
   throw new Rejection(i18n.t('settingsItems:messages.cannotSet', { label: itemLabel(row.key), value: shown(describe(raw)), allowed: shown(allowed) }));
 }
 
-/** The main window's fixed keys after ⌘, with what each does there. */
-const MAIN_WINDOW_KEYS: readonly [key: string, label: () => string][] = [
-  ...KEYED_PAGES.map((id): [string, () => string] => [PAGES[id].hotkey.slice(1), () => i18n.t(`menus:app.${id}`)]),
-  ['k', () => i18n.t('settingsItems:messages.palette')], ['n', () => i18n.t('menus:app.chat')], ['f', () => i18n.t('settingsItems:messages.palette')],
+/** The main window's fixed keys with the key of each one's name. */
+const MAIN_WINDOW_KEYS = [
+  ...KEYED_PAGES.map((id) => ({ key: PAGES[id].hotkey, label: `common:nav.${PAGES[id].name}` })), ...Object.values(WINDOW_KEYS),
 ];
 
 /** What the main window's fixed key `name` does there, ⌘ read as Ctrl on Windows as the page does; undefined for any other. */
 function mainWindowKey(name: string, platform: ShellPlatform): string | undefined {
   const modifier = platform === 'windows' ? 'control+' : 'command+';
-  return MAIN_WINDOW_KEYS.find(([key]) => name === modifier + key)?.[1]();
+  const fixed = MAIN_WINDOW_KEYS.find(({ key }) => name === modifier + key.slice(1).toLowerCase());
+  return fixed && tKey(fixed.label);
 }
 
 /** protocol.ts `HotkeyCheck` of `combo` for row `id` against the other hot keys in `saved` and the main window's fixed keys. */

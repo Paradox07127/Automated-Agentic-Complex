@@ -47,9 +47,9 @@ class IngestRacesTest(test_server.FeedServerCase):
 
     def test_events_from_a_cancelled_pause_are_not_stored(self):
         start = self.now
-        self.assertEqual(self.request("PUT", "/observation/paused", {"minutes": 1})[0], 200)
+        self.assertEqual(self.request("PUT", "/observation/quiet", {"on": True})[0], 200)
         self.now += 20
-        self.assertEqual(self.request("PUT", "/observation/paused", {"minutes": 0})[0], 200)
+        self.assertEqual(self.request("PUT", "/observation/quiet", {"on": False})[0], 200)
         self.now += 5
         self.assertEqual(self.post(self.event(30), self.event(15), self.event(10), self.event(1)),
                          (200, {"stored": 2, "dropped": 2}))
@@ -124,8 +124,8 @@ class IngestRacesTest(test_server.FeedServerCase):
                 ("listed app", lambda: lists.add("app_names", "claude"), lambda: lists.remove("app_names", "claude")),
                 ("unreadable lists", lambda: path.write_text("{", encoding="utf-8"),
                  lambda: path.write_text(readable, encoding="utf-8")),
-                ("paused", lambda: self.request("PUT", "/observation/paused", {"minutes": 5}),
-                 lambda: self.request("PUT", "/observation/paused", {"minutes": 0})),
+                ("paused", lambda: self.request("PUT", "/observation/quiet", {"on": True}),
+                 lambda: self.request("PUT", "/observation/quiet", {"on": False})),
                 ("sharing off", lambda: setattr(self.server, "share_agent_sessions", False),
                  lambda: setattr(self.server, "share_agent_sessions", True))):
             with self.subTest(case):

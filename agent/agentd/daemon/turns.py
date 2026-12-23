@@ -136,7 +136,7 @@ class TurnsMixin:
                         generation = self._cut("supersede")[1]
                         cancel = self._line_cancel = threading.Event()
                     self.guide.own(cancel)
-                line_id, body, wait, refused = secrets.token_hex(6), {}, None, None
+                line_id, body, wait, refused = secrets.token_hex(6), {"side": side}, None, None
                 cancel.line_id = line_id
                 if scope_warning:
                     body["scope_warning"] = scope_warning
@@ -184,7 +184,7 @@ class TurnsMixin:
                 threading.Thread(target=self._run_character_line,
                                  args=(line_id, text, cancel, generation, wait, refused, source, trace),
                                  kwargs=options, daemon=True).start()
-            # outside _switch_lock: user_now's subscribers claim lines, which take _slot_lock before it
+            # outside _switch_lock: user_now's subscribers claim lines, which takes it
             self.user_now.user_turn(lambda: cancel in self._live_lines)
             return 202, {"line_id": line_id, "generation": generation, "trace_id": trace["trace_id"], **body}
         with self._switch_lock:
@@ -343,7 +343,7 @@ class TurnsMixin:
     def claim_line(self, line_id, text, recheck=None, reason=None, material=None, conversation_id=None,
                    resume_run_id=None, on_voiced=None, scripted=None):
         lane = self._line_lane()
-        with self._slot_lock, self._switch_lock:
+        with self._switch_lock:
             if self._occupied():
                 return False
             if scripted is None and not lane:
@@ -420,14 +420,7 @@ class TurnsMixin:
                 trace['guide_actions'] = list(prepared.guide_actions)
                 speech = self.speech
                 if side and speech is not None:
-                    deadline = time.monotonic() + SIDE_SPEECH_WAIT
-                    step = LOOK_POLL_MIN
-                    while speech.busy() and not self._stale(cancel, generation):
-                        remaining = deadline - time.monotonic()
-                        if remaining <= 0:
-                            break
-                        cancel.wait(min(step, remaining))
-                        step = min(step * 2, LOOK_POLL_MAX)
+                    self._wait_while(speech.busy, cancel, generation, time.monotonic() + SIDE_SPEECH_WAIT)
                 self._run_line(line_id, text, cancel, generation, source, trace,
                                prepared=prepared, recheck=recheck, reason=reason, on_voiced=on_voiced)
             except Exception:
@@ -508,20 +501,16 @@ class TurnsMixin:
             raise streamed.failure
         return streamed.reply, None
 
+    def _wait_while(self, pending, cancel, generation, deadline):
+        step = LOOK_POLL_MIN
+        while not self._stale(cancel, generation) and (left := deadline - time.monotonic()) > 0 and pending():
+            cancel.wait(min(step, left))
+            step = min(step * 2, LOOK_POLL_MAX)
+
     def _await_look(self, wait, cancel, generation):
         deadline = time.monotonic() + LOOK_WAIT
         while True:
-            step = LOOK_POLL_MIN
-            stale = self._stale(cancel, generation)
-            while not stale:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0 or self.capture.result(wait) != "pending":
-                    break
-                cancel.wait(min(step, remaining))
-                step = min(step * 2, LOOK_POLL_MAX)
-                stale = self._stale(cancel, generation)
-            if stale or time.monotonic() >= deadline:
-                return wait
+            self._wait_while(lambda: self.capture.result(wait) == "pending", cancel, generation, deadline)
             seen = self.capture.observation(wait)
             if self._stale(cancel, generation) or time.monotonic() >= deadline or seen is None \
                     or seen["mode"] != "text" or seen["reason"] not in ("ax_empty", "ax_unavailable"):

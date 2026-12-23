@@ -9,7 +9,7 @@ import { savedAppearance, savedHiddenLayers } from '../../common/placement.ts';
 import { agentdSwitchPorts, type SwitchPorts } from '../../common/switch.ts';
 import { configStore } from '../config-store.ts';
 import { recordError } from '../log.ts';
-import { readState, saveHiddenLayers, saveLastAppearance, saveLastCharacter } from '../placement/store.ts';
+import { lastCharacter, readState, saveHiddenLayers, saveLastAppearance, saveLastCharacter } from '../placement/store.ts';
 import { ActionFailure, type HostLink, type LinkEvent, type Remembered } from './link.ts';
 
 type LooksLink = Pick<HostLink, 'on' | 'currentCharacter' | 'currentAppearance' | 'appearances' | 'layers' | 'hiddenLayers'
@@ -47,7 +47,10 @@ export function linkSwitchPorts(o: {
     ...agentd, agentdRunning: o.agentdRunning, restartAvatar: o.restartAvatar, restartAgentd: o.restartAgentd, passOver: o.passOver,
     renderable: o.renderable, known: o.known,
     setCharacter: (id) => o.link.sendSetCharacter(id, lastAppearance(o.supportDir, id)),
-    persist: (id) => saveLastCharacter(o.supportDir, id),
+    persist: (id) => {
+      saveLastCharacter(o.supportDir, id);
+      return lastCharacter(o.supportDir) === id;
+    },
     log: (line) => o.log(`AVATAR ${line}`),
     record: (e) => recordError(o.supportDir, e),
   };

@@ -41,7 +41,6 @@ DEFAULTS = {
                 "bankcomm.com", "cmbchina.com", "paypal.com", "alipay.com", "web.whatsapp.com",
                 "web.telegram.org", "wx.qq.com"],
     "title_patterns": [],
-    "incognito": True,
     "mode": "deny",
     "allow": {"bundle_ids": [], "app_names": [], "domains": []},
 }

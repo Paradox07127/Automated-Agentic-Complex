@@ -4,9 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
-import { type ChildState, failedState, failureReason, sameState } from '../../common/agentd.ts';
+import { type ChildState, failedState, failureReason, sameState, rendererExit } from '../../common/agentd.ts';
 import { detailOf, type Failure, failureOf } from '../../common/c3.ts';
-import { rendererExit, rendererPreflight } from '../../common/components.ts';
 import { savedCamera } from '../../common/camera-model.ts';
 import type { Config } from '../../common/config.ts';
 import { modArgument, storedModSettings } from '../../common/looks.ts';
@@ -243,8 +242,6 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
 
   protected startChild(): void {
     if (this.ended || !this.launchable || !this.enabled || this.stopping || this.child) return;
-    const failure = rendererPreflight(this.config);
-    if (failure !== null) return this.setState(failure);
     const character = this.options.character();
     // A text-only character, or none, has nothing to show; stopped hides the loading panel without an error.
     if (character === '' || this.config.characters.find((c) => c.id === character)?.renderEnabled === false) {

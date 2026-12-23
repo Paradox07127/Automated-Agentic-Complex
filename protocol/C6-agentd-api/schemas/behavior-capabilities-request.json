@@ -202,11 +202,19 @@
         }
       },
       "additionalProperties": false
+    },
+    "body_state": {
+      "$ref": "behavior-body-state-request.json",
+      "type": [
+        "object",
+        "null"
+      ]
     }
   },
   "required": [
     "character_id",
-    "capabilities"
+    "capabilities",
+    "body_state"
   ],
   "examples": [
     {
@@ -214,7 +222,8 @@
       "capabilities": {
         "sit": null,
         "climb_window_top": "motion_missing"
-      }
+      },
+      "body_state": null
     }
   ]
 }

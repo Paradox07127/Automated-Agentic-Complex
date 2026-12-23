@@ -192,6 +192,27 @@ test('Windows: she names the window she is on and follows it by herself; agentd 
   assert.equal(s.scenes.at(-1)?.scene?.her, 'free');
 });
 
+test('the window she sits on is read at 30 Hz while it keeps still and at every tick while it moves', async () => {
+  const s = setup();
+  playing(s);
+  await s.step(17);
+  s.source.track({ kind: 'track', trackId: 'a', windowId: 640, generation: null });
+  await s.step(17);
+  s.source.track({ kind: 'attach', trackId: 'a', windowId: 640 });
+  await s.step(17);
+  const reads = async (move: number) => {
+    s.clear();
+    for (let i = 0; i < 60; i += 1) {
+      s.setWindows([{ id: 640, x: 200 + i * move, y: 120, w: 900, h: 600 }]);
+      await s.step(17);
+    }
+    return s.ops().filter((op) => op === 'windows.list').length;
+  };
+  assert.equal(await reads(0), 30);
+  const moving = await reads(3);
+  assert.ok(moving >= 59, `${moving} reads`);
+});
+
 test('a lost renderer ends its tracks and reads; a new hello starts over with generation 1 and seq 0', async () => {
   const s = setup();
   s.source.helper(true);

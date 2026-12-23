@@ -7,11 +7,12 @@ from infra.plugins_generated import PLUGINS
 DECISION_PATH = re.compile(r"^/approvals/([0-9a-f]{1,64})/decision$")
 FACT_PATH = re.compile(r"^/memory/facts/([^/]{1,64})$")
 MOTION_FILE_PATH = re.compile(r"^/motions/(gm-[0-9a-f]{16})/(meta|keys)$")
+MOTION_FILES_PATH = re.compile(r"^/motions/(gm-[0-9a-f]{16})/files$")
 MOTION_TRACKS_PATH = re.compile(r"^/motions/(gm-[0-9a-f]{16})/tracks$")
 MOTION_LIBRARY_PATH = re.compile(r"^/motions/library/(gm-[0-9a-f]{16})$")
 MOTION_LIBRARY_PLAY_PATH = re.compile(r"^/motions/library/(gm-[0-9a-f]{16})/play$")
 MOTION_LIBRARY_TABLE_PATH = re.compile(r"^/motions/library/(gm-[0-9a-f]{16})/table$")
-MOCAP_CLIP_PATH = re.compile(r"^/mocap/clips/(mc-[0-9a-f]{16})/(meta|keys)$")
+MOCAP_FILES_PATH = re.compile(r"^/mocap/clips/(mc-[0-9a-f]{16})/files$")
 CHARACTER_BINDING_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/binding$")
 CHARACTER_VOICE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice$")
 CHARACTER_VOICE_BREEZE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice/breeze$")
@@ -193,6 +194,7 @@ REGISTRY = (
     Route("GET", "/motion/settings", UI, ("main",), owner=MOTION, response="motion-settings.json"),
     Route("GET", MOTION_FILE_PATH, UI_EVENTS, (),
           templates=("/motions/:motion_id/meta", "/motions/:motion_id/keys"), owner=MOTION),
+    Route("GET", MOTION_FILES_PATH, UI, (), templates=("/motions/:motion_id/files",), owner=MOTION),
     Route("GET", MOTION_TRACKS_PATH, UI_EVENTS, (), templates=("/motions/:motion_id/tracks",),
           owner=MOTION),
     Route("GET", "/motions/library", UI, ("main",), owner=MOTION, response="motions-library.json",
@@ -200,8 +202,7 @@ REGISTRY = (
     Route("GET", "/mocap/settings", UI, ("main",), owner=MOCAP, response="mocap-settings.json"),
     Route("GET", "/mocap/health", UI, ("main",), owner=MOCAP, response="mocap-health.json"),
     Route("GET", "/mocap/live/stream", UI, (), owner=MOCAP),
-    Route("GET", MOCAP_CLIP_PATH, UI_EVENTS, (),
-          templates=("/mocap/clips/:clip_id/meta", "/mocap/clips/:clip_id/keys"), owner=MOCAP),
+    Route("GET", MOCAP_FILES_PATH, UI, (), templates=("/mocap/clips/:clip_id/files",), owner=MOCAP),
     Route("GET", "/tasks", UI, ("main",), action="_tasks_get", response="tasks.json"),
     Route("GET", "/capabilities", UI, ("main", "onboarding"), action="_capabilities",
           response="capabilities.json"),
@@ -333,6 +334,7 @@ REGISTRY = (
           needs_character=True),
     Route("POST", "/speech/cancel", UI, (), action="_speech_cancel", request="speech-cancel-request.json",
           response="ok.json"),
+    Route("POST", "/speech/hold", UI, (), action="_speech_hold", request="speech-hold-request.json", response="ok.json"),
     Route("POST", "/speech/playback", UI, (), action="_speech_playback",
           request="speech-playback-request.json", response="speech-playback.json", neutral=True),
     Route("POST", "/voice/reset", UI, ("main", "onboarding"), action="_voice_reset",
@@ -389,8 +391,6 @@ REGISTRY = (
           response="character-set.json", needs_character=True),
     Route("POST", "/user/coarse", UI, (), action="_user_coarse", request="user-coarse-request.json",
           response="user-coarse.json", neutral=True),
-    Route("POST", "/context/attention", UI, (), action="_attention_beat",
-          request="context-attention-request.json", response="context-attention.json", observes=True),
     Route("POST", "/context/events", UI, (), action="_attention_events",
           request="context-events-request.json", response="context-batch.json", observes=True),
     Route("POST", "/context/panel", UI, (), action="_context_panel", request="context-panel-request.json",
@@ -468,9 +468,9 @@ REGISTRY = (
           response="gift.json", needs_character=True),
     Route("POST", "/interaction/record", UI, (), action="_record", request="interaction-record.json"),
     Route("POST", "/character/greeting", UI, (), action="_greeting", request="empty-request.json",
-          response="character-greeting.json"),
+          response="ok.json"),
     Route("POST", "/model/settings", UI, ("main", "onboarding"), action="_models_post",
-          request="model-settings-request.json", response="model-settings-saved.json"),
+          request="model-settings-request.json", response="model-settings.json"),
     Route("POST", "/model/catalog", UI, ("main", "onboarding"), action="_models_post",
           request="model-catalog-request.json"),
     Route("POST", "/model/test", UI, ("main", "onboarding"), action="_models_post",
@@ -546,10 +546,6 @@ REGISTRY = (
           templates=("/agent/jobs/:job_id/cancel", "/agent/jobs/:job_id/resume"), owner=AGENT_HTTP,
           request="agent-job-action-request.json", response="agent-job-action.json"),
     Route("POST", "/mocap/capture", UI, (), owner=MOCAP, request="mocap-capture-request.json"),
-    Route("PUT", "/observation/paused", UI, ("main",), action="_observation_put",
-          request="observation-paused-request.json", response="observation-paused.json"),
-    Route("PUT", "/observation/meeting", UI, ("main", "stack"), action="_observation_put",
-          request="observation-meeting.json", response="observation-meeting-state.json"),
     Route("PUT", "/observation/quiet", UI, ("main", "stack"), action="_observation_put",
           request="observation-quiet-request.json", response="observation-quiet.json"),
     Route("PUT", "/proactive/settings", UI, ("main", "onboarding"), action="_proactive_settings_put",
@@ -572,6 +568,7 @@ REGISTRY = (
     Route("POST", "/settings/reset", UI, ("main",), action="_settings_reset_post", response="settings-reset.json"),
     Route("POST", "/settings/changed", UI, (), action="_settings_changed_post",
           request="settings-changed-request.json", response="settings-changed.json"),
+    Route("PUT", "/network/proxies", UI, (), action="_proxies_put", request="network-proxies-request.json"),
     Route("PUT", "/avatar/visibility", UI, (), action="_avatar_put",
           request="avatar-visibility-request.json", response="avatar-visibility.json"),
     Route("PUT", "/character/state/switch", UI, (), action="_state_switch_put",

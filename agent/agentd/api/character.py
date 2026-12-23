@@ -166,7 +166,5 @@ class CharacterMixin:
         self._no_content()
 
     def _greeting(self, body):
-        status, reply = self.server.greet()
-        if status == 202 and self.server.desk is not None:
-            self.server.desk.count("greet")
-        self.json(status, reply)
+        self.server.spatial.motion({"kind": "event", "key": "user.greet"})
+        self.json(200, {"ok": True})

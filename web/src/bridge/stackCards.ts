@@ -1,5 +1,5 @@
 // Desktop stack card types the shell adds beside the domain cards (protocol.ts re-exports them).
-import type { StackCard as DomainStackCard, StackHistoryEntry as DomainStackHistoryEntry, StackPayload as DomainStackPayload } from '../domain/stack';
+import type { StackCard as DomainStackCard } from '../domain/stack';
 
 interface DesktopCardBase {
   id: string;
@@ -17,16 +17,12 @@ interface DesktopCardBase {
 /** One thing dropped on her (C3 `drop`): a file's absolute path, name and the handle a scope reads it by, a link, or a text; never a file's contents. */
 export type DropItem = { kind: 'file'; path: string; name: string; handle: string } | { kind: 'url'; url: string } | { kind: 'text'; text: string };
 
-/** The notice cards native raises itself (StackSource `setComputerUse`, `setVoiceHint`, `addDrop`); 屏幕识读 is the domain `look` notice. */
+/** The notice cards native raises itself (StackSource `setVoiceHint`, `addDrop`, `addFailure`); 屏幕识读 is the domain `look` notice. */
 export type DesktopStackCard =
   | (DesktopCardBase & {
-      variant: 'computer';
-      /** `failed`: a step was refused while the task goes on. */
-      phase: 'observing' | 'executing' | 'verifying' | 'paused' | 'failed';
-      target_app: string | null;
-      target_title: string | null;
-      action: string;
-      scopes: string[];
+      variant: 'failed';
+      /** Why her voice failed (`ttsText`); the title is empty then. */
+      code?: string;
     })
   | (DesktopCardBase & {
       variant: 'voice';
@@ -35,7 +31,7 @@ export type DesktopStackCard =
       phase: 'listening' | 'sent' | 'discarded' | 'downloading' | 'download_ask' | 'downloaded' | 'download_failed' | 'mic_denied';
       /** `voice-base`'s ask under Breeze without a model, whose models are on 功能 › 语音. */
       engine?: 'breeze';
-      /** Transcript, sent text, why it was not sent, the 麦克风 notice, a model download's size and source, its line, that it
+      /** Sent text, why it was not sent, the 麦克风 notice, a model download's size and source, its line, that it
        *  is done or why it failed. */
       text?: string;
       fraction?: number;
@@ -49,13 +45,11 @@ export type DesktopStackCard =
       truncated: boolean;
     });
 
-/** A history row whose card may be a native one. */
-type StackHistoryEntry = Omit<DomainStackHistoryEntry, 'card'> & { card: DomainStackCard | DesktopStackCard };
-
 /** Card set the stack receives: the domain cards and the native ones. */
-export type StackPayload = Omit<DomainStackPayload, 'cards' | 'history'> & {
+export type StackPayload = {
+  /** Aligns the stack clock with the data. */
+  now: number;
   cards: (DomainStackCard | DesktopStackCard)[];
-  history: StackHistoryEntry[];
   /** The shell has lost agentd: the cards are the ones it raised itself. */
   offline?: boolean;
 };

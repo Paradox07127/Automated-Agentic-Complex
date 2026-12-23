@@ -12,8 +12,6 @@ export interface Resources {
     "downloadError": "下载出错",
     "child": {
       "crashLoop_other": "{{window}} 秒内崩溃 {{count}} 次",
-      "contractMismatch": "后台服务与当前应用的版本不一致，请重新安装应用",
-      "missingComponent": "缺少 {{id}} 组件",
       "notFound": "未找到可执行程序：{{path}}",
       "noPermission": "缺少运行权限：{{path}}",
       "cannotRun": "无法启动程序：{{path}}",
@@ -60,19 +58,18 @@ export interface Resources {
       "cannotStop": "当前版本角色暂不支持停止动作"
     },
     "hotkey": {
-      "title": "快速输入快捷键注册失败",
+      "right": "右",
+      "title": "快捷键注册失败",
       "voiceTitle": "按住语音输入快捷键注册失败",
-      "invalid": "{{name}} 不是有效的快捷键格式，请前往「设置 › 快捷键」修改",
       "taken": "{{name}} 可能已被其他应用占用，请前往「设置 › 快捷键」更换",
       "pending": "系统组件无响应，未确认「{{keys}}」可用；按住试试，不行请重启应用"
     },
     "diagnostics": {
       "platform": "平台 {{os}}",
       "children": "子进程",
-      "codes": "错误码（error.jsonl：{{fields}}）",
+      "codes": "错误码（{{fields}}）",
       "count": "次数",
       "latest": "最近一次",
-      "errorLines": "错误行数：companion.log {{companion}}，agentd.log {{agentd}}",
       "dumps": "崩溃转储（logs/crashes）"
     },
     "handover": {
@@ -102,12 +99,6 @@ export interface Resources {
       "reminder": "提醒"
     },
     "onboarding": {
-      "steps": {
-        "operator": "角色",
-        "chat": "对话",
-        "voice": "声音",
-        "finish": "完成"
-      },
       "notSaved": "配置未能保存，请检查配置文件写入权限后重试"
     },
     "pushToTalk": {
@@ -179,10 +170,6 @@ export interface Resources {
       }
     },
     "cards": {
-      "approvalSource": "角色 │ 请求批准",
-      "operator": "角色",
-      "taskSource": "角色任务 │ {{title}}",
-      "coding": "请人工复核结果。",
       "voice": {
         "listening": "正在录音",
         "sent": "已发送",
@@ -217,19 +204,6 @@ export interface Resources {
       }
     },
     "stack": {
-      "computerUse": {
-        "observing": "正在查看",
-        "executing": "正在操作",
-        "verifying": "正在检查结果",
-        "paused": "已暂停",
-        "failed": "操作未完成"
-      },
-      "speech": {
-        "http_401": "语音服务令牌无效",
-        "http_503": "语音服务暂不可用",
-        "unreachable": "语音服务连接失败"
-      },
-      "speechFailed": "语音播报失败：{{why}}",
       "lookReceipt": "正在识读：{{title}}",
       "drop": "拖给{{ta}}",
       "dropItems_other": "{{count}} 项",
@@ -355,7 +329,6 @@ export interface Resources {
       "switchingOrImporting": "正在切换角色，或另一项导入尚未完成",
       "noSupportDir": "缺少数据目录（配置异常）",
       "noSupportDirConfig": "未配置数据目录（配置异常）",
-      "missingComponent": "缺少 {{id}} 组件",
       "noLibraryDir": "未配置角色库目录",
       "staleScan": "识别结果已失效，请重新导入",
       "danceOff": "舞蹈已关闭：请在「功能」开启「舞蹈」"
@@ -389,9 +362,6 @@ export interface Resources {
     },
     "child": {
       "logUnopened": "无法打开日志 {{path}}"
-    },
-    "components": {
-      "unusable": "组件无法使用：{{component}} {{reason}}"
     },
     "config": {
       "notFound": "找不到配置文件 {{path}}"
@@ -489,7 +459,6 @@ export interface Resources {
       "cleanupUnconfirmed": "后台服务未运行或未确认清理结果",
       "packProgress": "第 {{index}}/{{total}} 个：{{name}}",
       "confirmRemoveDamaged": "确认移除损坏的角色包 {{id}}？\n仅移除此角色包文件，保留记忆、状态与会话记录；您也可以取消并重新导入该角色包。",
-      "exportFailed": "角色包导出失败：{{error}}",
       "exportPack": "导出角色包",
       "motionFiles": "选择 BVH、glTF/GLB、VRMA 或 FBX 动作文件。MMD 舞蹈请在「舞蹈」页导入",
       "outfitFolder": "选择原来的模组文件夹",
@@ -555,7 +524,7 @@ export interface Resources {
     "packaged": {
       "invalidDistribution": "无效的发行配置",
       "configNotJson": "配置文件不是有效的 JSON 格式，未作修改：{{path}}",
-      "webUiUnusable": "界面组件无法加载（web-ui {{reason}}）。请重新下载完整安装包；若使用便携版，请完整解压后再启动。"
+      "webUiUnusable": "界面组件无法加载。请重新下载完整安装包；若使用便携版，请完整解压后再启动。"
     },
     "link": {
       "missing": "该动作缺少资源文件",
@@ -619,8 +588,6 @@ export interface Resources {
       "executing": "正在执行 {{action}}（输入操作可随时接管中止）",
       "actConfirmed": "已读回确认结果，后续操作需重新观察",
       "actSent": "操作已发送，结果待验证，请重新观察确认",
-      "chipWindow": "窗口 {{id}}",
-      "chipSession": "会话 {{id}}",
       "sameWindows": "有两个一样的窗口，需要你说明用哪一个"
     },
     "controlError": {
@@ -677,7 +644,7 @@ export interface Resources {
       "cost": "仅在需要查看时，才会将上述范围的画面发送至所选实时模型，画面与请求按 API 用量单独计费。可在「功能 › 实时桌面协作 › 协作范围」更改范围，并随时通过快捷轮盘或协作栏结束协作。",
       "start": "开始协作",
       "disabled": "请先在「功能」页开启实时桌面协作。",
-      "paused": "屏幕读取已暂停。请先显示角色，并关闭会议模式或恢复读取后再试。",
+      "paused": "屏幕读取已暂停。请先显示角色并结束免打扰，再试一次。",
       "grants": "无法确认能否读取屏幕，因此无法核对隐私区域，协作未开始。请稍后重试；macOS 上还请在系统设置中允许录屏和辅助功能。",
       "key": "请在设置的实时桌面协作中检查独立的 API 密钥。",
       "connection": "无法连接桌面协作，请检查网络和协作设置。",
@@ -744,7 +711,6 @@ export interface Resources {
     },
     "settings": {
       "configUnreadable": "设置文件无法读取，可能已损坏或正被其他程序改动。请稍后再改一次；仍不行请在「设置 › 关于」复制诊断信息",
-      "noResponse": "应用设置服务无响应",
       "restart": {
         "none": "立即生效",
         "avatar": "正在重载角色画面",
@@ -1077,8 +1043,6 @@ export interface Resources {
         "defaulted": "当前角色包未包含该配置值，已按默认值渲染",
         "unsupported": "当前角色模型不支持该开关"
       },
-      "refused": "角色不接受这项设置（这套外观可能不支持这个组合）",
-      "notSupported": "当前版本暂不支持此功能",
       "group": {
         "clothing": "衣服",
         "accessory": "道具",
@@ -2035,6 +1999,7 @@ export interface Resources {
       "pause": "暂停",
       "play": "播放",
       "assignTask": "派发任务",
+      "findSettings": "搜索设置",
       "restartBackgroundService": "重启后台服务",
       "quitAgenticComplex": "退出 Agentic Complex"
     },
@@ -2340,7 +2305,7 @@ export interface Resources {
         "speaking": "用户正在语音输入",
         "typing": "用户正在输入，仅播报重要提醒",
         "fullscreen": "前台处于全屏状态，仅播报重要提醒",
-        "quietHours": "免打扰时段中"
+        "dnd": "免打扰中"
       },
       "waitsFor": "等待{{what}}",
       "today": "今天主动发言",
@@ -2458,15 +2423,15 @@ export interface Resources {
         "bundled_runtime_missing": "应用未内置该 AI 引擎，请在「设置 › AI 引擎」切换运行来源",
         "runtime_protocol_unavailable": "AI 引擎入口不可用，请更新工具后在「设置 › AI 引擎」重新检测",
         "api_error": "AI 引擎调用失败，请在「设置 › AI 引擎」重新检测",
-        "pi_connection_missing": "尚未配置模型连接，请前往「设置 › AI 引擎」填写 API Key",
+        "pi_connection_missing": "Pi 缺少可用连接：请填写服务提供方，或在 设置 › AI 引擎 中配置 ChatGPT 订阅或 API Key",
         "pi_models_unreadable": "无法读取 Pi 的 models.json，请检查文件格式",
-        "product_login_required": "AI 引擎尚未在应用内登录，请前往「设置 › AI 引擎」登录后重试",
+        "product_login_required": "尚未在应用内登录该 AI 引擎，或登录已过期",
         "acp_auth_required": "ACP 智能体尚未登录，请登录后在「设置 › AI 引擎」重新检测",
         "missing_provider_api_key": "尚未填写模型服务的 API Key，请前往「设置 › AI 引擎」填写",
         "local_node_missing": "未找到本地 Node.js，请安装后在「设置 › AI 引擎」重新检测",
         "pi_provider_model_required": "尚未选择模型，请前往「设置 › AI 引擎」选择服务提供方和模型",
-        "character_context_unavailable": "角色资料尚未就绪，请稍后重试",
-        "acp_agent_missing": "尚未选择 ACP 智能体，请前往「设置 › AI 引擎」选择",
+        "character_context_unavailable": "还没有加载角色：请在「角色」页导入角色包；若那里已列出角色，请稍候",
+        "acp_agent_missing": "未选择 ACP 智能体，或所选智能体已失效",
         "local_runtime_missing": "未找到可用的 Claude Code、Codex 或 ACP 智能体，安装并登录后请在「设置 › AI 引擎」重新检测",
         "no_character": "当前角色库为空，请前往「角色」页导入角色",
         "output_truncated": "回复长度超出模型输出上限已被截断，请分段生成或更换输出上限更高的模型",
@@ -2508,7 +2473,7 @@ export interface Resources {
         "invalid_method": "请求被应用拦下，请重试；仍失败时请重启应用，并在「诊断」复制诊断信息",
         "invalid_path": "请求被应用拦下，请重试；仍失败时请重启应用，并在「诊断」复制诊断信息",
         "invalid_body": "请求被应用拦下，请重试；仍失败时请重启应用，并在「诊断」复制诊断信息",
-        "handle_required": "请求被应用拦下，请重试；仍失败时请重启应用，并在「诊断」复制诊断信息",
+        "handle_required": "刚才选的文件或文件夹已失效，请重新选择",
         "not_implemented": "当前平台暂不支持此操作",
         "no_reminder_time": "未识别到提醒时间或内容，请明确说明时间与事项后重试",
         "no_commitments": "提醒暂时不可用：后台服务仍在启动，或提醒记录未能加载。请稍后重试；仍不行时在「诊断」重启后台服务",
@@ -2523,7 +2488,79 @@ export interface Resources {
         "cancelled": "已取消",
         "feed_lost": "后台服务已重启，本轮回复未完成。可点「重试」再发一次",
         "not_stopped": "后台服务没能及时停下这一轮回复，请再点一次「停止」",
-        "backend_stopped": "后台服务已停止，本轮回复未完成。等它重新运行后，可点「重试」再发一次"
+        "backend_stopped": "后台服务已停止，本轮回复未完成。等它重新运行后，可点「重试」再发一次",
+        "invalid_runtime_settings": "设置参数无效",
+        "provider_not_supported_by_harness": "当前 AI 引擎不支持所选服务提供方",
+        "invalid_base_url": "API 地址须以 https:// 开头（本机地址可使用 http://）",
+        "invalid_output_budget": "最大输出长度须在 128–32768 之间",
+        "invalid_pattern": "窗口标题匹配规则不是有效的正则表达式",
+        "invalid_payload": "请求内容无效",
+        "model_access_denied": "无权访问所选模型",
+        "provider_unreachable": "无法连接模型服务",
+        "provider_request_failed": "模型服务返回了错误。请稍后再试；一直失败时请检查所选模型和 API Key",
+        "sign_in_pending": "已有登录流程进行中",
+        "hook_file_unavailable": "后台服务未找到该工具的配置文件，请重启后台服务后重试",
+        "hook_settings_unreadable_or_changed": "配置文件无法解析，或正被其他程序修改。请检查该文件后重试",
+        "hook_settings_write_failed": "无法读取或写入配置文件，请检查文件权限后重试",
+        "invalid_scope": "所选文件夹不可用",
+        "scope_expired": "该目录授权已过期",
+        "no_attention": "后台观察模块未运行",
+        "acp_install_unsupported": "该智能体无可用安装包",
+        "acp_installer_missing": "本机未安装 npm 或 uv",
+        "runtime_unavailable": "AI 引擎暂不可用",
+        "auth_required": "AI 引擎尚未登录",
+        "models_unavailable": "当前 AI 引擎未提供模型列表",
+        "account_mismatch": "当前登录的账号与所选登录配置不匹配",
+        "auth_unavailable": "暂时无法连接登录服务",
+        "invalid_api_key": "API Key 格式无效或超出长度限制",
+        "invalid_context_window": "上下文长度须在 1,024 至 10,000,000 之间",
+        "invalid_identity": "登录服务的回答无法识别，请稍后重新登录",
+        "invalid_model": "模型 ID 格式无效或超出长度限制",
+        "invalid_pi_provider": "Pi 目录提供方名称仅支持字母、数字、- 与 _",
+        "invalid_provider": "不支持所选模型服务",
+        "invalid_reasoning": "「思考」仅支持开启或关闭",
+        "invalid_acp_agent": "还没有选 ACP 智能体，或选的智能体已不在列表里；请在「ACP 智能体」里选一个",
+        "invalid_registration": "登录服务的回答无法识别，请稍后重新登录",
+        "invalid_supports_images": "「图像输入」仅支持开启或关闭",
+        "invalid_token_response": "登录服务的回答无法识别，请稍后重新登录",
+        "llm_service_off": "尚未填写自建模型接口（兼容 API）的服务地址",
+        "sign_in_denied": "登录请求已被拒绝",
+        "sign_in_expired": "登录超时已失效，请重新发起登录",
+        "unknown_profile": "未找到对应的登录配置",
+        "semantic_incomplete": "模型未返回完整响应",
+        "model_error": "模型服务的回复格式不对或中途断了，请换个模型再试",
+        "missing_api_key": "尚未保存该服务的 API Key",
+        "subscription_sharing_usage_limit_exceeded": "订阅共享额度已用尽",
+        "subscription_sharing_usage_unavailable": "订阅共享额度暂不可用",
+        "sign_in_required": "请先登录 ChatGPT",
+        "plan_usage_not_enabled": "ChatGPT 尚未授权订阅用量",
+        "codex_model_catalog_unavailable": "无法读取 AI 引擎模型目录，请前往 设置 › AI 引擎 点击「重新检测」",
+        "provider_profile_requires_api_key": "所选模型服务需要配置 API Key",
+        "product_login_checking": "正在检查登录状态…",
+        "product_login_not_selected": "当前账号来源未设置为「在应用内登录」",
+        "login_pending": "已有登录流程进行中，请先完成或取消",
+        "login_denied": "登录未完成：已在浏览器取消或未授权",
+        "login_timeout": "登录超时（5 分钟内未在浏览器完成），请重试",
+        "login_rejected": "AI 引擎拒绝发起登录，请更新该工具后重试",
+        "login_failed": "登录进程异常退出，请重试；若仍失败，可在终端登录后改用「复用本机 CLI 登录」",
+        "browser_unavailable": "无法打开系统浏览器，请先设置默认浏览器",
+        "deepseek_desktop_missing": "未检测到 DeepSeek 客户端，请先前往 deepseek.com 下载安装",
+        "logout_failed": "登出超时（30 秒内未完成），请重试",
+        "logout_unsupported": "该 ACP 智能体不支持在应用内登出，请使用其原生方式登出",
+        "unknown_auth_method": "该 ACP 智能体未提供此登录方式，请点击「重新检测」后重试",
+        "missing_anthropic_api_key": "尚未保存 Anthropic API Key",
+        "unsupported_anthropic_endpoint": "API 凭据仅支持 Anthropic 官方地址",
+        "secret_store_unavailable": "系统凭据存储无法访问",
+        "credential_permissions": "无法读取本地凭据文件",
+        "runtime_settings_unreadable": "无法读取 AI 引擎配置文件",
+        "model_no_tools": "这个模型不能用工具：{{ta}}只能聊天，去 AI 引擎换一个模型",
+        "local_no_auth_requires_compatible": "「本地无需密钥」仅支持兼容 API",
+        "unauthenticated_provider_requires_loopback": "无密钥连接仅支持本地回环地址",
+        "native_login_requires_native_provider": "兼容 API 不支持复用本机 CLI 登录",
+        "credentials_missing": "该连接尚未配置 API Key",
+        "pi_model_unavailable": "Pi 未找到所选模型",
+        "pi_runner_error": "Pi 运行异常，请重新检测",
+        "pi_node_version_mismatch": "Node 版本过低，Pi 需要 22.19 或更高版本"
       },
       "byStatus": {
         "notSent": "应用未能完成该请求",
@@ -2760,7 +2797,7 @@ export interface Resources {
         "meeting_ends": "会议结束",
         "fullscreen_ends": "退出全屏",
         "focus_ends": "专注结束",
-        "quiet_hours_end": "免打扰时段结束",
+        "dnd_ends": "免打扰结束",
         "user_turn": "下次发起对话",
         "subject_changes": "出现新话题",
         "scene_changes": "当前画面可以打断",
@@ -3030,6 +3067,10 @@ export interface Resources {
       "reason": "角色没有切换成功",
       "next": "换回之前的角色，或重新导入这个角色包后再切换"
     },
+    "role_not_saved": {
+      "reason": "没能保存所选的角色，这次没有切换",
+      "next": "检查磁盘空间后再试一次"
+    },
     "import_failed": {
       "reason": "角色包没有导入成功",
       "next": "检查文件是否完整后再导入一次；仍失败时打开详情复制诊断信息"
@@ -3186,6 +3227,10 @@ export interface Resources {
       "reason": "本机的模型服务没有运行",
       "next": "先启动它（如 Ollama、LM Studio），再到设置的「AI 引擎」页重新测试连接"
     },
+    "llm_ensure_failed": {
+      "reason": "未能启动自建模型接口",
+      "next": "在设置的「AI 引擎」页检查自建服务后再试"
+    },
     "context_window_too_small": {
       "reason": "这个模型一次能读的内容太少，角色设定和工具说明没有送全",
       "next": "在 Ollama 的设置里把上下文长度（Context length）调到 16384 或更大，再到设置的「AI 引擎」页重新测试连接"
@@ -3229,10 +3274,6 @@ export interface Resources {
     "pi_runtime_unavailable": {
       "reason": "内置的对话程序没能启动",
       "next": "在设置的「AI 引擎」页重新检测后再试"
-    },
-    "tool_unavailable": {
-      "reason": "角色想用的工具现在用不了",
-      "next": "再发一次；反复出现时复制诊断信息"
     },
     "unknown_tool": {
       "reason": "角色想用一个不存在的工具",
@@ -3472,7 +3513,6 @@ export interface Resources {
       "quoteJoin": "」「",
       "notSupported": "当前版本暂不支持",
       "rendererNoResponse": "角色没有回应，请确认角色在桌面上运行后重试",
-      "notOnDesktop": "角色还没在桌面上运行，请先启动角色再试",
       "doing": {
         "sit": "坐着待机",
         "observe": "观察屏幕",
@@ -3764,7 +3804,6 @@ export interface Resources {
       "transport": {
         "label": "播放器",
         "progress": "播放进度",
-        "dragging": "{{ta}}正在被拖动",
         "failed": {
           "pause": "无法暂停：{{reason}}",
           "resume": "无法继续：{{reason}}",
@@ -4186,7 +4225,7 @@ export interface Resources {
       "unquieted": "已恢复提及：{{text}}",
       "reinforced": "已存在该条记忆，已强化权重",
       "added": "已新增 1 条记忆 │ 来源「用户陈述」",
-      "paused": "已暂停记录新记忆，既有记忆仍正常使用。屏幕观察不受影响；要暂停观察，右键点{{ta}}，选「免打扰 › 暂停观察」",
+      "paused": "已暂停记录新记忆，既有记忆仍正常使用。屏幕观察不受影响；不想让{{ta}}看屏幕，请到「功能」关闭「屏幕感知」",
       "resumed": "已恢复记忆记录",
       "exportedOne": "已导出 {{who}} 的记忆",
       "exportedAll": "已导出全部记忆",
@@ -4585,7 +4624,6 @@ export interface Resources {
       "playFailed": "播放失败：角色没有确认开始播放。请确认角色已显示在桌面后重试",
       "stopFailed": "停止失败：{{reason}}",
       "previewControlFailed": "预览控制失败：{{reason}}",
-      "unknownReason": "原因未知，请重试；反复出现时复制诊断信息反馈",
       "rosterFailedCached": "读取角色列表失败：角色目录不可用，以下为上次缓存的数据",
       "rosterFailed": "读取角色列表失败：角色目录不可用",
       "importBusy": "导入中…",
@@ -4800,7 +4838,6 @@ export interface Resources {
   };
   "motions": {
     "shared": {
-      "rendererNoResponse": "角色没有回应，请确认角色在桌面上运行后重试",
       "processNotRunning": "角色未在桌面上运行，请先启动角色",
       "switching": "角色切换中",
       "unmeasured": "未测",
@@ -5448,7 +5485,6 @@ export interface Resources {
     "listSep": "、",
     "page": {
       "finished": "首次设置已完成",
-      "loading": "正在加载首次设置…",
       "region": "首次设置 │ {{step}}",
       "steps": "首次设置的步骤",
       "skipGuide": "跳过引导",
@@ -5537,6 +5573,7 @@ export interface Resources {
       "hidden": "已隐藏"
     },
     "chat": {
+      "localCommand": "现在由本机命令启动。填写地址并保存后改用该地址，不再启动它。",
       "modelId": "模型 ID",
       "keyTooShort": "API Key 长度过短，未保存",
       "keySaved": "API Key 已保存",
@@ -5654,9 +5691,6 @@ export interface Resources {
       "goConfigure": "前往配置"
     },
     "op": {
-      "busy": "上一步操作仍在处理，请稍候重试",
-      "invalid_state": "当前步骤无法执行该操作，请重新打开首次设置",
-      "offline": "这一步未能完成：本窗口暂时连不上应用。请重试；仍失败时请退出并重新打开应用。",
       "switchFailed": "切换角色失败：{{reason}}"
     }
   };
@@ -5850,11 +5884,8 @@ export interface Resources {
         "lane": "这一天的事在每小时柱下的标记"
       },
       "quiet": {
-        "band": "观察状态：暂停观察和会议免打扰的时段",
-        "sum": {
-          "pause": "暂停观察 {{count}} 次 · {{time}}",
-          "meeting": "会议免打扰 {{count}} 次 · {{time}}"
-        }
+        "band": "免打扰的时段",
+        "sum_other": "免打扰 {{count}} 次 · {{time}}"
       },
       "masked": {
         "total": "发送前脱敏 {{count}} 处",
@@ -5874,8 +5905,7 @@ export interface Resources {
         "open": "{{who}}：{{title}}，{{note}}",
         "emptyToday": "今日尚无事件记录。",
         "emptyDay": "当日无事件记录。",
-        "unavailable": "未能读取任务与待处理请求，部分事件可能未显示。",
-        "talkUnavailable": "未能读取对话记录，这一天的对话可能未显示。"
+        "unavailable": "未能读取待处理请求，部分事件可能未显示。"
       },
       "weekday": {
         "0": "日",
@@ -5974,9 +6004,7 @@ export interface Resources {
         },
         "confirm": "等你确认"
       },
-      "quiet": {
-        "pause": "暂停观察 {{time}}"
-      },
+      "quiet": "免打扰 {{time}}",
       "seat": "坐到窗口顶上",
       "away": "离开电脑 {{time}}"
     }
@@ -6319,53 +6347,6 @@ export interface Resources {
       "modelDefault": "模型默认"
     },
     "api": {
-      "reason": {
-        "invalid_runtime_settings": "设置参数无效",
-        "provider_not_supported_by_harness": "当前 AI 引擎不支持所选服务提供方",
-        "handle_required": "请点击「选择」重新指定可执行文件",
-        "invalid_base_url": "API 地址须以 https:// 开头（本机地址可使用 http://）",
-        "invalid_output_budget": "最大输出长度须在 128–32768 之间",
-        "invalid_pattern": "窗口标题匹配规则不是有效的正则表达式",
-        "invalid_payload": "请求内容无效",
-        "credentials_rejected": "服务端拒绝当前凭据，请重新登录或更新 API Key",
-        "model_access_denied": "无权访问所选模型",
-        "provider_unreachable": "无法连接模型服务",
-        "provider_request_failed": "模型服务返回了错误。请稍后再试；一直失败时请检查所选模型和 API Key",
-        "sign_in_pending": "已有登录流程进行中",
-        "hook_file_unavailable": "后台服务未找到该工具的配置文件，请重启后台服务后重试",
-        "hook_settings_unreadable_or_changed": "配置文件无法解析，或正被其他程序修改。请检查该文件后重试",
-        "hook_settings_write_failed": "无法读取或写入配置文件，请检查文件权限后重试",
-        "invalid_scope": "所选文件夹不可用",
-        "scope_expired": "该目录授权已过期",
-        "no_attention": "后台观察模块未运行",
-        "acp_install_unsupported": "该智能体无可用安装包",
-        "acp_installer_missing": "本机未安装 npm 或 uv",
-        "runtime_unavailable": "AI 引擎暂不可用",
-        "auth_required": "AI 引擎尚未登录",
-        "models_unavailable": "当前 AI 引擎未提供模型列表",
-        "account_mismatch": "当前登录的账号与所选登录配置不匹配",
-        "auth_unavailable": "暂时无法连接登录服务",
-        "invalid_api_key": "API Key 格式无效或超出长度限制",
-        "invalid_context_window": "上下文长度须在 1,024 至 10,000,000 之间",
-        "invalid_identity": "无法解析登录服务返回的账号信息",
-        "invalid_model": "模型 ID 格式无效或超出长度限制",
-        "invalid_pi_provider": "Pi 目录提供方名称仅支持字母、数字、- 与 _",
-        "invalid_provider": "不支持所选模型服务",
-        "invalid_reasoning": "「思考」仅支持开启或关闭",
-        "invalid_acp_agent": "还没有选 ACP 智能体，或选的智能体已不在列表里；请在「ACP 智能体」里选一个",
-        "invalid_registration": "无法解析登录服务返回的注册信息",
-        "invalid_revocation_endpoint": "登录服务返回的登出地址无效",
-        "invalid_supports_images": "「图像输入」仅支持开启或关闭",
-        "invalid_token_response": "无法解析登录服务返回的凭据",
-        "llm_ensure_failed": "未能启动自建模型接口",
-        "llm_service_off": "尚未填写自建模型接口（兼容 API）的服务地址",
-        "sign_in_denied": "登录请求已被拒绝",
-        "sign_in_expired": "登录超时已失效，请重新发起登录",
-        "unknown_profile": "未找到对应的登录配置",
-        "model_list_unavailable": "当前模型服务未提供可用模型列表，请手动填写模型 ID",
-        "semantic_incomplete": "模型未返回完整响应",
-        "model_error": "模型服务的回复格式不对或中途断了，请换个模型再试"
-      },
       "noNative": "设置服务无响应",
       "offline": "后台服务未运行",
       "refused": "后台服务未接受此项修改",
@@ -6485,7 +6466,7 @@ export interface Resources {
       "confirm": "关闭并删除"
     },
     "voiceSlow": {
-      "title": "仍要开启语音？",
+      "title": "仍要开启角色语音输出？",
       "note": "当前设备未检测到合适的独立显卡，语音合成速度可能较慢，每句话预计需等待 5–6 秒方可开始播放。",
       "confirm": "仍然开启"
     },
@@ -7020,58 +7001,9 @@ export interface Resources {
       "about-you": "档案"
     },
     "runtimeError": {
-      "native_login_required": "尚未登录该 AI 引擎",
-      "missing_api_key": "尚未保存该服务的 API Key",
-      "credentials_rejected": "服务端拒绝当前凭据，请重新登录或更新 API Key",
-      "subscription_sharing_usage_limit_exceeded": "订阅共享额度已用尽",
-      "subscription_sharing_usage_unavailable": "订阅共享额度暂不可用",
-      "sign_in_required": "请先登录 ChatGPT",
-      "plan_usage_not_enabled": "ChatGPT 尚未授权订阅用量",
-      "runtime_protocol_unavailable": "AI 引擎通信入口不可用，请前往 设置 › AI 引擎 点击「重新检测」",
-      "codex_model_catalog_unavailable": "无法读取 AI 引擎模型目录，请前往 设置 › AI 引擎 点击「重新检测」",
-      "provider_profile_requires_api_key": "所选模型服务需要配置 API Key",
-      "local_runtime_missing": "未找到本机可执行文件",
-      "bundled_runtime_missing": "应用未内置该 AI 引擎",
       "runtime_missing": "未安装",
       "plugin_off": "需重启后台服务后生效",
       "runtime_discovery_pending": "正在检测本地 AI 引擎…",
-      "character_context_unavailable": "还没有加载角色：请在「角色」页导入角色包；若那里已列出角色，请稍候",
-      "product_login_required": "尚未在应用内登录该 AI 引擎，或登录已过期",
-      "product_login_checking": "正在检查登录状态…",
-      "product_login_not_selected": "当前账号来源未设置为「在应用内登录」",
-      "login_pending": "已有登录流程进行中，请先完成或取消",
-      "login_denied": "登录未完成：已在浏览器取消或未授权",
-      "login_timeout": "登录超时（5 分钟内未在浏览器完成），请重试",
-      "login_rejected": "AI 引擎拒绝发起登录，请更新该工具后重试",
-      "login_failed": "登录进程异常退出，请重试；若仍失败，可在终端登录后改用「复用本机 CLI 登录」",
-      "browser_unavailable": "无法打开系统浏览器，请先设置默认浏览器",
-      "deepseek_desktop_missing": "未检测到 DeepSeek 客户端，请先前往 deepseek.com 下载安装",
-      "logout_failed": "登出超时（30 秒内未完成），请重试",
-      "logout_unsupported": "该 ACP 智能体不支持在应用内登出，请使用其原生方式登出",
-      "unknown_auth_method": "该 ACP 智能体未提供此登录方式，请点击「重新检测」后重试",
-      "local_node_missing": "未找到本机 Node 可执行文件",
-      "pi_provider_model_required": "Pi 需要同时指定服务提供方与模型",
-      "pi_connection_missing": "Pi 缺少可用连接：请填写服务提供方，或在 设置 › AI 引擎 中配置 ChatGPT 订阅或 API Key",
-      "pi_models_unreadable": "无法读取 Pi 的 models.json，请检查文件格式",
-      "acp_agent_missing": "未选择 ACP 智能体，或所选智能体已失效",
-      "acp_auth_required": "该 ACP 智能体尚未登录",
-      "missing_anthropic_api_key": "尚未保存 Anthropic API Key",
-      "missing_provider_api_key": "尚未保存该服务的 API Key",
-      "unsupported_anthropic_endpoint": "API 凭据仅支持 Anthropic 官方地址",
-      "secret_store_unavailable": "系统凭据存储无法访问",
-      "credential_permissions": "无法读取本地凭据文件",
-      "runtime_settings_unreadable": "无法读取 AI 引擎配置文件",
-      "model_no_tools": "这个模型不能用工具：{{ta}}只能聊天，去 AI 引擎换一个模型",
-      "local_no_auth_requires_compatible": "「本地无需密钥」仅支持兼容 API",
-      "unauthenticated_provider_requires_loopback": "无密钥连接仅支持本地回环地址",
-      "native_login_requires_native_provider": "兼容 API 不支持复用本机 CLI 登录",
-      "select_model": "尚未选择模型",
-      "credentials_missing": "该连接尚未配置 API Key",
-      "pi_model_unavailable": "Pi 未找到所选模型",
-      "pi_runtime_unavailable": "Pi 启动失败，请重新检测",
-      "sdk_startup_timeout": "AI 引擎启动超时，请重新检测",
-      "pi_runner_error": "Pi 运行异常，请重新检测",
-      "pi_node_version_mismatch": "Node 版本过低，Pi 需要 22.19 或更高版本",
       "unknown": "AI 引擎暂不可用，原因未知。请点「重新检测」；仍不行请在「设置 › 关于」复制诊断信息"
     },
     "runtimeFix": {
@@ -7185,7 +7117,7 @@ export interface Resources {
       "webSearchKey": "所选搜索服务的 API 密钥；填好后按回车或点别处即保存",
       "voiceMode": "选择该语音合成服务的运行方式",
       "lookScale": "调节桌面角色在屏幕上的显示大小",
-      "quietRange": "该时段内{{ta}}不会主动发起交互"
+      "quietRange": "这段时间自动免打扰"
     },
     "feature": {
       "liveKey": "需要密钥",
@@ -7324,7 +7256,7 @@ export interface Resources {
         "screen_awareness": {
           "tabs": "「回顾」「项目」页签",
           "key": "「回顾」键",
-          "ring": "「免打扰 › 暂停观察」（暂停 1 小时）",
+          "ring": "「免打扰」（期间不看屏幕）",
           "brief": "「时间」页签与排除名单"
         },
         "screen_reading": {
@@ -7393,11 +7325,6 @@ export interface Resources {
       "stops": "关闭后，{{names}}也将同步停用。",
       "turnOn": "开启",
       "turnOff": "关闭",
-      "observePause": "暂停观察 1 小时",
-      "observeResume": "继续观察（暂停到 {{time}}）",
-      "observePauseFailed": "没有暂停观察：{{reason}}。请稍后再试",
-      "observeResumeFailed": "没有继续观察：{{reason}}。请稍后再试",
-      "observeHeld": "观察仍暂停到 {{time}}：免打扰开着。要现在就观察，右键点她，选「结束免打扰」",
       "cliPath": "命令行程序路径",
       "turnOnWith": "连同{{names}}一起开启",
       "pickKernel": "前往 AI 引擎选择",
@@ -7449,7 +7376,7 @@ export interface Resources {
       "waiting": "已连接，需要时才会查看画面。请在浮窗中提问。",
       "capture": "无法获取屏幕画面，可能是共享的窗口已关闭或最小化，或显卡出错。请重新开始协作；macOS 上还请检查屏幕录制权限。",
       "off": "请先开启实时桌面协作并应用设置。",
-      "paused": "请先显示角色并恢复屏幕观察。",
+      "paused": "请先显示角色并结束免打扰。",
       "ended": "会话已结束。需要时可重新开始。",
       "key": "请检查协作专用的 OpenAI API Key。",
       "needKey": "请先在这里保存协作专用的 OpenAI API Key。",
@@ -8121,7 +8048,6 @@ export interface Resources {
       "noKey": "未检测到有效按键，「{{label}}」保持不变",
       "cantRecord": "无法录制「{{label}}」快捷键，请重试",
       "noInputMonitoring": "右⌥ 未生效：系统没有允许本应用使用「输入监控」。点此前往授权，或改用组合键",
-      "findSettings": "搜索设置",
       "backHome": "返回主页",
       "globalSection": "全局快捷键",
       "globalInfo": "在任意应用中均可全局触发，无需切回主窗口。轮盘、菜单及悬浮提示中的快捷键均与此处保持一致。",
@@ -8255,7 +8181,6 @@ export interface Resources {
       "mocapOff": "视频动捕未开启",
       "mocapSaveFirst": "测试只用已保存的令牌，请先保存输入的令牌再测试",
       "llmKeyLabel": "自建模型接口 API Key",
-      "llmKeyCleared": "地址已更改，原有 API Key 已清除，不会发往新地址；请重新填写并保存",
       "llmNeedPi": "需将 AI 引擎设为 Pi 且模型提供方选择「兼容 API」后方可测试",
       "llmNotUsed": "Pi 当前未使用该接口"
     },
@@ -8446,7 +8371,7 @@ export interface Resources {
     },
     "quiet": {
       "saveFailed": "未能保存免打扰时段：{{error}}",
-      "desc": "在以下时段内不主动发起交互",
+      "desc": "到时自动开启免打扰：不主动说话、不看屏幕，提醒只出卡片",
       "add": "添加时段",
       "range": "时段 {{n}}",
       "rangeStart": "时段 {{n}} 开始",
@@ -8810,7 +8735,6 @@ export interface Resources {
       "hotkeyNeedsPermission": "快捷键「{{keys}}」需要在系统设置里打开「输入监控」权限才能用",
       "loginDev": "Windows 免安装版和开发版不能设置开机启动；要使用，请打开用安装包安装的应用",
       "noBust": "当前版本角色暂不支持半身固定模式",
-      "launchKey": "「{{key}}」属于启动参数，须在配置文件中修改",
       "notHere": "「{{id}}」不支持在此处修改",
       "choices": "可选值：{{list}}",
       "choice": "{{value}}（{{label}}）",
@@ -8821,7 +8745,6 @@ export interface Resources {
       "proxyRule": "须以 http://、https://、socks5:// 或 socks5h:// 开头，仅包含主机与端口，不含凭据，或留空",
       "boolRule": "可选值：true / false",
       "cannotSet": "「{{label}}」不可设为 {{value}}：{{allowed}}",
-      "palette": "搜索",
       "hotkeyTaken": "{{keys}} 已被「{{other}}」占用"
     }
   };
@@ -9003,9 +8926,7 @@ export interface Resources {
     },
     "agentd": {
       "unreachable": "无法连接后台服务",
-      "noResponse": "后台服务无响应",
-      "kernelNotReady": "AI 引擎未就绪",
-      "restartFailed": "重启后台服务失败：{{reason}}"
+      "kernelNotReady": "AI 引擎未就绪"
     },
     "bubble": {
       "kind": {
@@ -9014,6 +8935,7 @@ export interface Resources {
         "brief": "消息"
       },
       "failed": "{{title}}：{{reason}}",
+      "speechFailed": "语音播报失败：{{why}}",
       "justNow": "刚刚",
       "adjustLimit": "调整上限",
       "snooze15": "15 分钟后再提醒",
@@ -9060,7 +8982,6 @@ export interface Resources {
       "label": "待批准：{{title}}",
       "more_other": "另有 {{count}} 项",
       "fold": "收起",
-      "runIn": "{{who}} 想在「{{where}}」里运行",
       "secondsLeft": "{{s}} 秒"
     },
     "chip": {
@@ -9081,10 +9002,6 @@ export interface Resources {
       "load": "显卡负载高",
       "quiet": "免打扰中",
       "quietTip": "点击结束免打扰",
-      "meeting": "开会中",
-      "meetingTip": "点击结束开会免打扰",
-      "observePaused": "观察已暂停",
-      "observePausedTip": "点击恢复桌面观察",
       "muted": "已静音",
       "mutedTip": "已静音：点击前往「功能」开启「角色语音输出」",
       "loadBackground": "其他程序显卡占用较高，画面可能卡顿",
@@ -9193,8 +9110,7 @@ export interface Resources {
       "quit": "退出",
       "keys": "常用入口",
       "waiting": {
-        "reviews": "待复核",
-        "total_other": "{{count}} 项待处理"
+        "reviews": "待复核"
       },
       "process": {
         "running": "运行中",
@@ -9221,15 +9137,13 @@ export interface Resources {
       "resizeDesc": "拖动或输入比例，调整大小与地面高度",
       "quietEnd": "结束免打扰",
       "quietEndDesc": "恢复主动交互",
-      "observeResumeDesc": "恢复桌面观察",
       "quiet": "免打扰",
       "halfHour": "30 分钟",
       "hour": "1 小时",
       "morning": "至明早 7 点",
       "custom": "自定义时长",
-      "meeting": "开会",
-      "meetingDesc": "直至手动结束",
-      "pauseObserve": "暂停观察",
+      "untilEnded": "直到我结束",
+      "untilEndedDesc": "一直免打扰，由你结束",
       "until": "{{time}} 恢复",
       "customTitle": "免打扰时长",
       "customBox": "免打扰时长（分钟）",
@@ -9256,11 +9170,8 @@ export interface Resources {
       "giftDesc": "播放{{ta}}收礼动作",
       "receipt": {
         "quietOn": "免打扰已开启 │ {{time}} 恢复",
-        "meetingOn": "免打扰已开启 │ 开会中，直至手动结束",
-        "observePaused": "已暂停观察 │ {{time}} 恢复",
+        "quietOnUntilEnded": "免打扰已开启 │ 直到你结束",
         "quietEnd": "免打扰已结束",
-        "quietEndUnconfirmed": "免打扰未能结束 │ 请重试",
-        "observeResumed": "已恢复观察",
         "roamOff": "已关闭自由活动",
         "roamOn": "已开启自由活动",
         "fullBody": "已切换为全身",
@@ -9288,7 +9199,7 @@ export interface Resources {
       "collaborate": "协作",
       "stopShare": "结束协作",
       "shareHint": "按已设范围开始 │ 单独按量计费",
-      "sharePaused": "请先结束免打扰、开会或暂停",
+      "sharePaused": "请先结束免打扰",
       "shareHidden": "请先显示桌面角色",
       "actionsUnread": "没有读到{{ta}}的动作列表，暂时不能送礼物。关掉轮盘再打开会重新读取"
     },
@@ -9302,10 +9213,26 @@ export interface Resources {
         "compacting": "整理上下文中",
         "subagent": "派发子任务中",
         "background": "后台执行中",
-        "stale": "等待响应中",
         "unknown": "状态未知"
       },
-      "backgroundTask": "后台任务"
+      "backgroundTask": "后台任务",
+      "approval": "操作需要确认",
+      "tool": {
+        "command": "执行命令中",
+        "read": "读取文件中",
+        "write": "编辑文件中",
+        "search": "检索资料中"
+      },
+      "activity": {
+        "wait": "等待回应",
+        "sleep": "休息中",
+        "read": "阅读中",
+        "sit": "伴随待机",
+        "observe": "观察周围",
+        "walk": "短距移动",
+        "climb": "停靠窗口顶部",
+        "lean": "倚靠窗口边缘"
+      }
     },
     "quickInput": {
       "source": {
@@ -9351,6 +9278,7 @@ export interface Resources {
       },
       "noModel": "请前往「设置 › AI 引擎」登录账号或填写模型 API Key",
       "notSentKept": "当前内容尚未发送，已保留在输入框中",
+      "sendsWhenBack": "恢复后会自动发送",
       "noModelTitle": "未配置可用模型",
       "runtimeUnreadTitle": "未能检查模型状态",
       "runtimeUnread": "原因：{{reason}}。消息仍可发送；点「重试」可再检查一次",
@@ -9365,8 +9293,6 @@ export interface Resources {
       "attachWindow": "附上当前窗口",
       "end": "结束",
       "voiceFailed": "语音输入失败：{{reason}}",
-      "restarting": "正在重启后台服务…",
-      "restartNoAnswer": "重启 30 秒后仍连不上，原因未知",
       "sendMessage": "发送消息",
       "say": {
         "remember": "记住 {{text}}",

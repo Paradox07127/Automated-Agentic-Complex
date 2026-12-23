@@ -57,7 +57,6 @@
   },
   "settings": {
     "configUnreadable": "The settings file can’t be read; it may be damaged or being changed by another program. Try the change again later; if it keeps failing, copy diagnostic info in Settings › About",
-    "noResponse": "The app’s settings service is not responding",
     "restart": {
       "none": "Takes effect now",
       "avatar": "Reloading the Operator view",
@@ -397,8 +396,6 @@
       "defaulted": "The current Operator pack doesn’t include this value, so the default is shown",
       "unsupported": "The current Operator model doesn’t support this switch"
     },
-    "refused": "The Operator did not accept this setting (this appearance may not support this combination)",
-    "notSupported": "This feature isn’t supported in this version yet",
     "group": {
       "clothing": "Clothing",
       "accessory": "Accessories",

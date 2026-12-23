@@ -11,7 +11,7 @@ import threading
 import time
 import uuid
 
-from infra.store import compact, path_of
+from infra.store import checkpoint, compact, path_of
 from observation.capture import image_size
 from character_agent.services.worklog_digest import _content as hook_content, _line as hook_line
 from observation.privacy import GONE, GONE_ROWID, PRUNE_BATCH, delete_gone, delete_stored, delete_stored_since, same_scope, scope_signature, stored_grants
@@ -314,7 +314,8 @@ class ObservationService:
             return
         with self.lock:
             self.db.execute("DELETE FROM memory_settings WHERE key='observation_held_signatures'")
-            if not all(same_scope(signature,permissions,self.server.consent.level) for signature in [old,*held]):
+            rescoped=not all(same_scope(signature,permissions,self.server.consent.level) for signature in [old,*held])
+            if rescoped:
                 delete_stored(self.db)
             else:
                 granted,level=stored_grants(old)
@@ -323,6 +324,7 @@ class ObservationService:
                 self.db.execute("INSERT OR REPLACE INTO memory_settings(key,value) VALUES('observation_permission_signature',?)",
                                 (scope_signature(dict.fromkeys(granted,True),level),))
             self.db.commit()
+        if rescoped: checkpoint(self.memory)
 
     def consented(self, requires=()):
         """Whatever the pauses: whether the switches let these permissions, or without any one of them all, be read."""
@@ -331,7 +333,7 @@ class ObservationService:
         return all(permissions.get(p,False) for p in requires) if requires else any(permissions.get(p,False) for p in ('window_text','page_text','typed_text','agent_sessions','screenshots','background_screenshots'))
 
     def allowed(self, requires=()):
-        return not (self.stopped.is_set() or self.server.resetting or self.server.closing or self.server.observation_paused_now()) and self.consented(requires)
+        return not (self.stopped.is_set() or self.server.resetting or self.server.closing or self.server.observation_paused()) and self.consented(requires)
 
     def ingest_text(self, body):
         return self.ingest('local_ocr' if body['source']=='ocr' else 'native_ax',body['text'],

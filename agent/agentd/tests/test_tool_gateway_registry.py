@@ -40,5 +40,5 @@ class RegistryOfferTests(integration.IntegrationFixture):
             self.assertEqual(offered(), plain)
             permissions['window_text'] = True
             self.assertEqual(offered(), plain | screen)
-            self.server.paused_until = time.time() + 3600
+            self.server.quiet_until = time.time() + 3600
             self.assertEqual(offered(), plain | screen)

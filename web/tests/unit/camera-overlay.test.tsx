@@ -34,6 +34,18 @@ it('取消 leaves without saving, also before any edit, and a failure shows', as
   expect((await screen.findByRole('alert')).textContent).toBe('镜头调整失败：角色画面忙');
 });
 
+it('Esc in a box with a typed angle puts the angle back; the next one leaves', () => {
+  const calls = mount(FULL);
+  const box = screen.getByRole<HTMLInputElement>('spinbutton', { name: '水平角' });
+  fireEvent.change(box, { target: { value: '90' } });
+  fireEvent.keyDown(box, { key: 'Escape' });
+  expect(box.value).toBe('12.0');
+  expect(calls.act).not.toHaveBeenCalled();
+  fireEvent.keyDown(box, { key: 'Escape' });
+  expect(calls.act.mock.calls).toEqual([['cancel']]);
+  expect(calls.set).not.toHaveBeenCalled();
+});
+
 it('a drag over her turns the camera until the button is up, a wheel zooms, a pinch magnifies', () => {
   const calls = mount(FULL);
   const area = screen.getByRole('application', { name: '镜头' });

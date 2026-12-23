@@ -10,8 +10,6 @@
   "downloadError": "ダウンロードエラー",
   "child": {
     "crashLoop_other": "{{window}} 秒以内に {{count}} 回クラッシュしました",
-    "contractMismatch": "バックグラウンドサービスとアプリのバージョンが合っていません。アプリを再インストールしてください",
-    "missingComponent": "{{id}} コンポーネントがありません",
     "notFound": "プログラムが見つかりません：{{path}}",
     "noPermission": "{{path}} を実行する権限がありません",
     "cannotRun": "{{path}} を実行できません",
@@ -58,19 +56,18 @@
     "cannotStop": "このバージョンのオペレーターはモーションの停止に対応していません"
   },
   "hotkey": {
-    "title": "クイック入力のショートカットを登録できませんでした",
+    "right": "右",
+    "title": "ショートカットを登録できませんでした",
     "voiceTitle": "長押し音声入力のショートカットを登録できませんでした",
-    "invalid": "{{name}} は有効なショートカットの形式ではありません。「設定 › ショートカット」で変更してください",
     "taken": "{{name}} は別のアプリが使用している可能性があります。「設定 › ショートカット」で変更してください",
     "pending": "システム無応答で「{{keys}}」未確認。長押しで試し、だめならアプリ再起動"
   },
   "diagnostics": {
     "platform": "プラットフォーム {{os}}",
     "children": "子プロセス",
-    "codes": "エラーコード（error.jsonl：{{fields}}）",
+    "codes": "エラーコード（{{fields}}）",
     "count": "回数",
     "latest": "最終発生",
-    "errorLines": "エラー行数：companion.log {{companion}}、agentd.log {{agentd}}",
     "dumps": "クラッシュダンプ（logs/crashes）"
   },
   "handover": {
@@ -100,12 +97,6 @@
     "reminder": "リマインダー"
   },
   "onboarding": {
-    "steps": {
-      "operator": "オペレーター",
-      "chat": "会話",
-      "voice": "ボイス",
-      "finish": "完了"
-    },
     "notSaved": "設定を保存できませんでした。設定ファイルへの書き込み権限を確認して、もう一度お試しください"
   },
   "pushToTalk": {
@@ -177,10 +168,6 @@
     }
   },
   "cards": {
-    "approvalSource": "オペレーター │ 承認リクエスト",
-    "operator": "オペレーター",
-    "taskSource": "オペレータータスク │ {{title}}",
-    "coding": "結果を手動で確認してください。",
     "voice": {
       "listening": "録音中",
       "sent": "送信済み",
@@ -215,19 +202,6 @@
     }
   },
   "stack": {
-    "computerUse": {
-      "observing": "確認中",
-      "executing": "操作中",
-      "verifying": "結果を確認中",
-      "paused": "一時停止中",
-      "failed": "操作が完了しませんでした"
-    },
-    "speech": {
-      "http_401": "ボイスサービスのトークンが無効です",
-      "http_503": "ボイスサービスは一時的に利用できません",
-      "unreachable": "ボイスサービスに接続できませんでした"
-    },
-    "speechFailed": "音声を読み上げられませんでした：{{why}}",
     "lookReceipt": "読み取り中：{{title}}",
     "drop": "オペレーターへ渡す",
     "dropItems_other": "{{count}} 件",

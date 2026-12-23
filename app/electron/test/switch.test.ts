@@ -9,7 +9,7 @@ function setup(over: Partial<SwitchPorts> = {}) {
   const sw = new CharacterSwitch({
     agentdRunning: () => true,
     setAgentdCharacter: async (id) => { now.agentd = id; return { kind: 'changed', changed: true }; },
-    readAgentd: async () => null, setCharacter: () => false, restartAvatar: (id) => { now.renderer = id; }, persist: (id) => { now.saved = id; },
+    readAgentd: async () => null, setCharacter: () => false, restartAvatar: (id) => { now.renderer = id; }, persist: (id) => { now.saved = id; return true; },
     restartAgentd: () => {}, passOver: (id) => id, renderable: () => true, known: () => true, log: () => {}, record: () => {}, ...over,
   });
   return { sw, now };
@@ -41,6 +41,15 @@ test('with no renderer linked a choice is saved and started, and agentd follows 
   const text = setup({ renderable: () => false });
   await text.sw.switchOutcome('t');
   assert.equal(text.sw.current, 't');
+});
+
+test('a choice that cannot be remembered starts nothing and says so', async () => {
+  let started = 0;
+  const { sw } = setup({ persist: () => false, restartAvatar: () => { started++; } });
+  assert.deepEqual(await sw.switchOutcome('b'), { kind: 'failed', stage: 'avatar', reason: 'role_not_saved' });
+  sw.avatar({ kind: 'current', id: 'a' });
+  assert.deepEqual(await sw.switchOutcome('b'), { kind: 'failed', stage: 'avatar', reason: 'role_not_saved' });
+  assert.deepEqual([sw.current, started], ['a', 0]);
 });
 
 test('a package operation keeps every other choice out until it ends, and a character agentd does not load goes back to the one before', async () => {
@@ -107,4 +116,23 @@ test('a start character that does not load gives way to one that does, whoever f
     sw.avatar({ kind: 'current', id: 'a' });
     assert.deepEqual([await back, now.agentd, now.saved], [{ kind: 'switched' }, 'a', 'a']);
   }
+});
+
+test('one switch tells its view a few times, switching first and settled last', async () => {
+  const { sw } = setup({ renderable: () => false });
+  sw.agentdReported('a');
+  await settle(20);
+  const told: boolean[] = [];
+  sw.onChange = (view) => { told.push(view.switching); };
+  assert.deepEqual(await sw.switchOutcome('b'), { kind: 'switched' });
+  await settle(20);
+  assert.deepEqual([told[0], told.at(-1), told.length <= 4], [true, false, true], String(told));
+});
+
+test('an agentd whose character could not be read is brought onto the current one', async () => {
+  const { sw, now } = setup();
+  sw.avatar({ kind: 'current', id: 'a' });
+  await sw.agentdReady();
+  await settle(20);
+  assert.equal(now.agentd, 'a');
 });

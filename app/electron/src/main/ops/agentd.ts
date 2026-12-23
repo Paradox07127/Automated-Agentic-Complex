@@ -1,5 +1,4 @@
 // `agentd.request`: requests to agentd on the page's behalf.
-import { utimesSync } from 'node:fs';
 import { checkRequest, type HandleRequired, rejected, RouteTable, swapHandles } from '../../common/routes.ts';
 import { parseJson } from '../../common/json.ts';
 import { markNow } from '../../common/turn-marks.ts';
@@ -41,18 +40,8 @@ export function agentdOps(ctx: OpsContext): PageOps {
       // Out of `picked` while the request is out, so no other request sends them too; one sent meanwhile went already.
       if ([...swapped.used].some((handle) => !page.picked.has(handle))) return rejected('handle_required', '');
       const taken = [...swapped.used].map((handle) => [handle, page.picked.get(handle)!] as const);
-      const generation = page.generation, now = new Date();
-      for (const [handle, entry] of taken) {
-        page.picked.delete(handle);
-        if (!entry.discard) continue;
-        // A pasted copy (the only entry with `discard`) is read until the scope this request may make expires: dropOldPasted
-        // counts its age from now. Not renewed, it still goes; agentd answers for a file that is gone.
-        try {
-          utimesSync(entry.path, now, now);
-        } catch (e) {
-          ctx.log(`pasted file age not renewed: ${(e as NodeJS.ErrnoException).code}`);
-        }
-      }
+      const generation = page.generation;
+      for (const [handle] of taken) page.picked.delete(handle);
       /** The page may send them again, unless its document ended meanwhile. */
       const giveBack = () => {
         for (const [handle, entry] of taken) {

@@ -25,11 +25,12 @@ class DesktopPresenceTests(unittest.TestCase):
         self.log('UserPromptSubmit', session='a', prompt='private prompt')
         self.codex_log('UserPromptSubmit', 'b', prompt='private prompt')
         self.codex_log('PreToolUse', 'b', tool_name='Bash', tool_input={'command': 'make SECRET_COMMAND'})
+        self.log('UserPromptSubmit', session='c', prompt='private prompt')
+        self.log('Stop', session='c', last_assistant_message='private prompt')
         status, value = self.request('GET', '/desktop/presence')
         self.assertEqual(status, 200)
-        sessions = {s['id']: s for s in value['sessions']}
-        self.assertEqual(sessions['claude:a']['state'], 'thinking')
-        self.assertEqual(sessions['codex:b']['state'], 'running_tool')
+        self.assertEqual({s['id']: s['status'] for s in value['sessions']}, {'claude:c': 'done'})
+        self.assertEqual(value['agent']['state'], 'working')
         encoded = json.dumps(value)
         for private in ('private prompt', 'SECRET_COMMAND', 'tool_input', 'last_line'):
             self.assertNotIn(private, encoded)
@@ -42,24 +43,27 @@ class DesktopPresenceTests(unittest.TestCase):
         events = [item['data'] for item in self.server.feed.since(0) if item['event'] == 'presence']
         volatile = lambda value: {k: v for k, v in value.items() if k not in ('seq', 'sampled_at')}  # noqa: E731
         self.assertEqual(volatile(events[-1]), volatile(self.request('GET', '/desktop/presence')[1]))
-        self.assertIn(card.request_id, {r['id'] for r in events[-1]['pending']['approvals']})
+        self.assertEqual([r['title'] for r in events[-1]['pending']['approvals']], ['Bash: Bash titled', 'Edit: Edit titled'])
         self.assertNotIn('titled', json.dumps(events[:-1]))
+
+    def test_a_coding_session_that_goes_on_to_its_next_tool_publishes_nothing(self):
+        self.codex_log('UserPromptSubmit', 'b', prompt='x')
+        self.server.presence_feed.check()
+        for tool in ('Bash', 'apply_patch'):
+            self.codex_log('PreToolUse', 'b', tool_name=tool, tool_input={})
+            self.assertIsNone(self.server.presence_feed.check())
 
     def test_a_session_with_a_pending_approval_needs_you_and_shows_only_a_clipped_summary(self):
         for session in ('a', 'b'):
             self.log('UserPromptSubmit', session=session, prompt='x')
         broker = self.server.broker
         self.addCleanup(broker.cancel_all)
-        card = broker.open('claude', 'a', 'Edit', tool_summary='  safe\n ' + 's' * 100, window=90,
+        broker.open('claude', 'a', 'Edit', tool_summary='  safe\n ' + 's' * 100, window=90,
                            content_preview='PRIVATE_FILE_CONTENTS', cwd='/PRIVATE_PATH')
-        other = broker.open('codex', 'a', 'Bash', window=90)
+        broker.open('codex', 'a', 'Bash', window=90)
         value = self.request('GET', '/desktop/presence')[1]
-        sessions = {s['id']: s for s in value['sessions']}
-        self.assertEqual((sessions['claude:a']['approvals'], sessions['claude:a']['status']), ([card.request_id], 'needs_you'))
-        self.assertEqual((sessions['claude:b']['approvals'], sessions['claude:b']['status']), ([], 'running'))
-        titles = {r['id']: r['title'] for r in value['pending']['approvals']}
-        self.assertEqual(titles[card.request_id], ('Edit: safe ' + 's' * 100)[:80])
-        self.assertIn(other.request_id, titles)
+        self.assertEqual({s['id']: s['status'] for s in value['sessions']}, {'claude:a': 'needs_you'})
+        self.assertEqual({r['title'] for r in value['pending']['approvals']}, {('Edit: safe ' + 's' * 100)[:80], 'Bash:'})
         self.assertNotIn('PRIVATE_', json.dumps(value['pending']))
 
 

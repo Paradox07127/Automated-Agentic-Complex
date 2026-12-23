@@ -77,6 +77,7 @@ class ModelsTest(unittest.TestCase):
                     clear_moved_credentials(self.tmp.name, {"llm": (last, clear)})
                 with self.assertNoLogs("daemon.main") if kept else self.assertLogs("daemon.main") as logs:
                     clear_moved_credentials(self.tmp.name, {"llm": (now, clear)})
+                self.assertEqual(self.settings.public().get("key_cleared"), None if kept else ["compatible"])
                 loaded = self.reload()
                 self.assertEqual(loaded.public()["backends"]["compatible"]["has_key"], kept)
                 self.assertEqual(self.settings.secrets.get(ref) is not None, kept)
@@ -110,16 +111,17 @@ class ModelsTest(unittest.TestCase):
         self.assertEqual(self.settings.connection()[2], "")
 
     def test_base_url_host_change_drops_stored_key(self):
-        self.assertFalse(self.config()["key_cleared"])
-        self.assertFalse(self.settings.save({"provider": "openai", "base_url": "https://api.openai.com/v1/"})["key_cleared"])
+        cleared = lambda **fields: self.settings.save({"provider": "openai", **fields}).get("key_cleared")  # noqa: E731
+        self.config()
+        self.assertIsNone(cleared(base_url="https://api.openai.com/v1/"))
         self.assertTrue(self.settings.public()["backends"]["openai"]["has_key"])
         # The save says so, so the page can ask for the key again.
-        self.assertTrue(self.settings.save({"provider": "openai", "base_url": "https://other.example/v1"})["key_cleared"])
+        self.assertEqual(cleared(base_url="https://other.example/v1"), ["openai"])
         self.assertFalse(self.settings.public()["backends"]["openai"]["has_key"])
         with self.assertRaisesRegex(ModelError, "missing_api_key"):
             self.settings.connection()
-        self.assertFalse(self.settings.save({"provider": "openai", "base_url": "https://fourth.example/v1"})["key_cleared"])
-        self.assertFalse(self.settings.save({"provider": "openai", "base_url": "https://third.example/v1", "api_key": "new-key"})["key_cleared"])
+        self.assertEqual(cleared(base_url="https://fourth.example/v1"), ["openai"])
+        self.assertIsNone(cleared(base_url="https://third.example/v1", api_key="new-key"))
         self.assertEqual(self.settings.connection()[2], "new-key")
 
     def test_a_settings_file_of_the_wrong_shape_reads_as_unreadable_and_stays(self):

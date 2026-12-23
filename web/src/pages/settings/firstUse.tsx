@@ -5,7 +5,6 @@ import type { QueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
 import { AgentdCallError, get, post } from '../../bridge/agentd';
 import { CARD_TABLE, offerOf, RUNNING, type StartInstalls, VOICE_ENGINE, type WireComponentEntry, type WireComponentIndex, type WireComponents } from '../../../../protocol/ui-bridge/components.mts';
-import { agentdUp } from '../../data/agentdUp';
 import { writeSettings } from '../../data/settings';
 import { saveRefused } from '../../domain/errorText';
 import i18next from '../../i18n';
@@ -61,7 +60,7 @@ const restarted = () => new Promise<boolean>((resolve) => {
   const off = getBridge().app.onRuntime((s) => {
     if (s.restarting.length > 0) return;
     queueMicrotask(() => off());
-    resolve(agentdUp(s));
+    resolve(s.processes.agentd.state === 'running');
   });
 });
 

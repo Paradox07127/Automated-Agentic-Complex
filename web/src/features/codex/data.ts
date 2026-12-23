@@ -6,19 +6,6 @@ import i18next, { language } from '../../i18n';
 import type { NavTarget } from '../../shell/nav';
 import type { CodexEntry, CodexEntryText, CodexGroup } from './types';
 
-const GROUP_EN: Record<string, string> = {
-  start: 'First Steps',
-  her: 'Meet Her',
-  basics: 'Basics',
-  talk: 'Chat & Voice',
-  character: 'Character & Looks',
-  sense: 'Screen & Briefs',
-  tasks: 'Tasks & Agents',
-  look: 'Visuals & Behavior',
-  privacy: 'Privacy & Data',
-  trouble: 'Troubleshooting',
-};
-
 interface ManualSource {
   head: Record<string, string>;
   body: string;
@@ -29,10 +16,7 @@ function parseManual(text: string): ManualSource {
   return { head: Object.fromEntries(head!.split('\n').map((line) => line.split(/: (.*)/, 2))) as Record<string, string>, body: body! };
 }
 
-export const CODEX_GROUPS: readonly CodexGroup[] = manualIndex.groups.map((g) => ({
-  ...g,
-  labelEn: GROUP_EN[g.id] ?? g.label,
-}));
+export const CODEX_GROUPS: readonly CodexGroup[] = manualIndex.groups;
 
 const manualFiles = import.meta.glob<string>('../../../../docs/manual/*/*.md', { query: '?raw', import: 'default', eager: true });
 
@@ -63,7 +47,7 @@ function entryOf(zh: ManualSource, en: ManualSource | undefined): CodexEntry {
 }
 
 /** A group's name in the interface's language; Japanese reads the English one. */
-export const groupLabel = (g: CodexGroup): string => (language() !== 'zh-Hans' && g.labelEn) || g.label;
+export const groupLabel = (g: CodexGroup): string => (language() === 'zh-Hans' ? g.label : g.labelEn);
 
 const groupAt = (id: string) => CODEX_GROUPS.findIndex((g) => g.id === id);
 

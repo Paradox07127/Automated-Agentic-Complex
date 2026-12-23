@@ -8,6 +8,7 @@ import threading
 import time
 from infra.canonical_json import digest, dump
 from infra.settings_generated import SETTINGS
+from infra.store import checkpoint
 
 SPECS = {entry["key"]: entry for entry in SETTINGS}
 _KINDS = ("window_text", "page_text", "screenshots", "typed_text", "agent_sessions")
@@ -15,7 +16,7 @@ SIGNED_KINDS = (_KINDS, (*_KINDS, "background_screenshots"))
 PRUNE_BATCH = 500  # rows one transaction deletes, so other writers wait at most one batch
 GONE = "observation_gone_rowid"  # memory_settings key: every stored frame up to this rowid is deleted, its row may be left
 GONE_ROWID = f"(SELECT COALESCE(MAX(CAST(value AS INTEGER)),0) FROM memory_settings WHERE key='{GONE}')"
-PAUSE_MAX = 1440  # minutes the user's observation pause may last
+QUIET_MAX = 1440  # minutes do not disturb may last with an end
 SETTLED_NS = 3 * 10**9  # a write this long after the file's last one always moves its mtime, on FAT32 too (2 s)
 _PARSED = {}  # path -> (bytes, body, _stamp or None) of its last good read; callers only read the body
 
@@ -162,6 +163,7 @@ def forget_rescoped(memory, scope, stopped):
         with memory.lock:
             delete_stored(memory.db)
             memory.db.commit()
+        checkpoint(memory)
     if memory.setting(GONE) is not None:
         threading.Thread(target=delete_gone, args=(memory, stopped), name="observation-delete", daemon=True).start()
 

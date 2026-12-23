@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
-import { type BrowserWindow, globalShortcut, Notification, type Rectangle, type WebContents } from 'electron';
+import type { BrowserWindow, Rectangle, WebContents } from 'electron';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
 import type { AgentdApi } from '../../common/c6.ts';
@@ -8,8 +8,6 @@ import { desktopAction, type DesktopActionPorts } from '../../common/desktop-act
 import { placementBox } from '../../common/desktop-anchor.ts';
 import { type DesktopCommand, DesktopFollow } from '../../common/desktop-follow.ts';
 import { DOCK_IDLE, dockOpen, type DockState, dockStep, ENTER_GROW, KEEP_GROW } from '../../common/desktop-hover.ts';
-import { GlobalHotkeys, HOTKEY_IDS } from '../../common/desktop-hotkey.ts';
-import { current } from '../../common/settings.ts';
 import { type Bust, CHEST, type PanelKind } from '../../common/desktop-layout.ts';
 import { say } from '../../common/desktop-say.ts';
 import type { LookTarget } from '../../common/screen-context.ts';
@@ -23,13 +21,11 @@ import { PushSource } from '../../common/push.ts';
 import { VOICE_HINT_ID } from '../../common/stack-cards.ts';
 import { StackSource } from '../../common/stack-source.ts';
 import type { TurnMarks } from '../../common/turn-marks.ts';
-import { configStore } from '../config-store.ts';
 import { supportDirOf } from '../config.ts';
 import { subscriptionId, watch } from '../ops/events.ts';
 import type { WebGuardPorts } from '../web-guard.ts';
 import { OffsetFile } from './offsets.ts';
 import { MAX_REGIONS, parseRegions } from '../interactive-overlay.ts';
-import { shellPlatform } from '../platform/index.ts';
 import { placementScale } from '../platform/screens.ts';
 import type { PanelGroup } from './group.ts';
 import { DesktopPanel, type Region } from './panel.ts';
@@ -143,14 +139,10 @@ export class DesktopAssembly {
   private moving = false;
   private ringPress: number | null = null;
   private failingSince: number | null = null;
-  private readonly hotkey: GlobalHotkeys;
-  private readonly hotkeyOn: boolean;
-  private stackCards = 0;
   private statusItem: Rect | null = null;
   private unlisten: Cancel | null = null;
   private stopOutsideClicks: Cancel | null = null;
   private presenceWanted = false;
-  private wokenThought: unknown = null;
   private presenceShown: boolean | null = null;
   private openCards = new Set<string>();
 
@@ -193,14 +185,6 @@ export class DesktopAssembly {
     this.panels.console.onBlur = () => {
       if (!this.follow.wheelOpen) this.closeConsole();
     };
-    this.hotkey = new GlobalHotkeys({
-      register: (accelerator, pressed) => globalShortcut.register(accelerator, pressed),
-      unregister: (accelerator) => globalShortcut.unregister(accelerator),
-      log: options.log,
-      notify: (title, body) => new Notification({ title, body }).show(),
-      platform: shellPlatform(),
-    });
-    this.hotkeyOn = !options.argv.includes('--no-attention');
     this.follow.onPresent = (token, side, open) => options.present(token, side, open ? 'open' : 'close');
     this.source.onPush = (ids) => this.pushed(ids);
   }
@@ -230,8 +214,6 @@ export class DesktopAssembly {
 
   get wheelOpen(): boolean { return this.follow.wheelOpen; }
 
-  get quickInputFailed(): string | null { return this.hotkey.failed.get(HOTKEY_IDS.quickInput) ?? null; }
-
   start(): void {
     const test = this.o.argv.map((a) => TEST_COMMAND.exec(a)).find((m) => m !== null);
     if (test) {
@@ -242,7 +224,6 @@ export class DesktopAssembly {
         else this.open();
       }, Number(test[2] ?? 1) * 1000);
     }
-    if (this.hotkeyOn) this.hotkey.register(quickInputHotkey(this.o.configPath, this.o.log), HOTKEY_IDS.quickInput, () => this.openQuickInput());
     this.started = true;
     this.pushState();
     this.unlisten = this.o.feed?.subscribe((e) => {
@@ -253,11 +234,6 @@ export class DesktopAssembly {
       else if (e.event === 'presence') this.presenceEvent(e.data);
       else if (e.event === 'reset' || e.event === 'gap') this.openingFeed = {};
     }, () => { void this.pollPresence(); }) ?? null;
-  }
-
-  hotkeySaved(key: string, name: string): void {
-    if (key === 'hotkey_quick_input' && this.hotkeyOn) this.hotkey.update(name, HOTKEY_IDS.quickInput);
-    this.pushState();
   }
 
   pushState(dock = this.dockView(this.o.sample().body)): void {
@@ -289,7 +265,6 @@ export class DesktopAssembly {
 
   bringToFront(): void {
     this.tellBubble({ kind: 'expandStack' });
-    this.source.focusNow();
     this.kick();
   }
 
@@ -307,7 +282,6 @@ export class DesktopAssembly {
     this.timer = this.presenceTimer = null;
     this.unlisten?.();
     this.unlisten = null;
-    this.hotkey.stop();
     this.source.stop();
     for (const p of Object.values(this.panels)) p.stop();
     this.openingFeed = {};
@@ -415,7 +389,6 @@ export class DesktopAssembly {
   }
 
   private pushed(ids: string[]): void {
-    this.stackCards = ids.length;
     // A push comes at each change of any card: only a card that was not up at the last one wakes a reaped bubble.
     const away = new Set(this.source.snapshot().cards.filter((c) => c.collapsed === true).map((c) => c.id));
     const open = ids.filter((id) => !away.has(id));
@@ -450,7 +423,7 @@ export class DesktopAssembly {
   /** A reminder, a failure, and what the talk key has to say, show in a bubble not loaded yet too. */
   private wakeForNotice(): void {
     if (!this.panels.bubble.loaded && !this.o.avatarHidden()
-      && this.source.snapshot().cards.some((c) => (c.variant === 'reminder' || c.variant === 'brief' || c.id === VOICE_HINT_ID) && c.collapsed !== true)) this.wakeBubble();
+      && this.source.snapshot().cards.some((c) => (c.variant === 'reminder' || c.variant === 'failed' || c.id === VOICE_HINT_ID) && c.collapsed !== true)) this.wakeBubble();
   }
 
   private wakeForLine(): void {
@@ -579,16 +552,6 @@ export class DesktopAssembly {
   private takePresence(presence: Record<string, unknown>): void {
     this.failingSince = null;
     this.presence.send(presence);
-    this.presentPresence(presence);
-  }
-
-  private presentPresence(p: Record<string, unknown>): void {
-    // agentd keeps the same thought for minutes, and the page shows each once.
-    const thought = p.thought && p.proactive_speech !== false ? (p.thought as { id?: unknown }).id : null;
-    if (thought != null && thought !== this.wokenThought) {
-      this.wokenThought = thought;
-      this.wakeBubble();
-    }
     if (!this.panels.chip.loaded && this.chipWanted()) this.startPanel('chip');
   }
 
@@ -642,7 +605,7 @@ export class DesktopAssembly {
       ...this.o.actions,
       quickInput: (scope) => this.openQuickInput(scope ? { kind: 'scope', ...scope } : undefined),
       resetBoxes: () => this.resetOffsets(),
-      openStack: () => (this.stackCards === 0 ? this.notice(i18n.t('appMain:desktop.nothingPending')) : this.bringToFront()),
+      openStack: () => (this.source.pendingCount === 0 ? this.notice(i18n.t('appMain:desktop.nothingPending')) : this.bringToFront()),
       openUnread: () => {
         void this.o.request('POST', '/desktop/inbox/unread/open').then((reply) => {
           const item = reply.status === 200 ? unreadItem(asObject(parseJson(reply.body))?.item) : null;
@@ -759,16 +722,5 @@ export class DesktopAssembly {
       ['stack.collapse', ([id]) => { this.source.collapse(cardId(id)); return null; }],
     ];
     return new Map([...this.o.baseOps, ...own]);
-  }
-}
-
-function quickInputHotkey(configPath: string, log: (line: string) => void): string {
-  const fallback = current({}, null, shellPlatform()).values.hotkey_quick_input as string;
-  try {
-    const v = configStore.readStrict(configPath).hotkey_quick_input;
-    return typeof v === 'string' ? v : fallback;
-  } catch (e) {
-    log(`desk: quick input hotkey not read from ${configPath}, default ${fallback}: ${errorText(e)}`);
-    return fallback;
   }
 }

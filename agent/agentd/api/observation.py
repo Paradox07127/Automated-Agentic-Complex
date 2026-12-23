@@ -1,11 +1,12 @@
 from contextlib import ExitStack
+import math
 import re
 from urllib.parse import parse_qs, urlparse
 
 import idna
 
 from observation.blacklist import bare_host, entry_hides, normal_host
-from observation.privacy import PAUSE_MAX, delete_stored_since
+from observation.privacy import QUIET_MAX, delete_stored_since
 from observation.timeline import SEGMENT_S
 from daemon.constants import CLEARABLE, SEEN
 from daemon.lifecycle import derived_stores
@@ -42,22 +43,12 @@ def _stored(values, field, value):
 
 class ObservationMixin:
     def _observation_put(self):
-        path = urlparse(self.path).path
-        body = self.body()
-        if path == "/observation/quiet":
-            until = body["until"]
-            now = self.server.clock()
-            if until is not None and not now < until <= now + PAUSE_MAX * 60:
-                return self.json(400, {"error": "invalid_payload"})
-            self.server.set_quiet_until(until)
-            return self.json(200, {"quiet_until": self.server.observation_state()["quiet_until"]})
-        if path == "/observation/meeting":
-            on = body["on"]
-            self.server.set_meeting(on)
-            return self.json(200, {"meeting": on})
-        minutes = body["minutes"]
-        self.server.set_paused_until(self.server.clock() + minutes * 60 if minutes else None)
-        self.json(200, {"paused_until": self.server.observation_state()["paused_until"]})
+        body, now = self.body(), self.server.clock()
+        if "until" in body and not now < body["until"] <= now + QUIET_MAX * 60:
+            return self.json(400, {"error": "invalid_payload"})
+        self.server.set_quiet_until(body.get("until", math.inf) if body["on"] else None)
+        state = self.server.observation_state()
+        self.json(200, {"quiet": state["quiet"], "quiet_until": state["quiet_until"]})
 
     def _activity_put(self):
         body = self.body()

@@ -12,7 +12,6 @@
     "playFailed": "Couldn’t play: the Operator didn’t confirm. Make sure the Operator is shown on the desktop, then try again",
     "stopFailed": "Couldn’t stop: {{reason}}",
     "previewControlFailed": "Preview control failed: {{reason}}",
-    "unknownReason": "the cause is unknown. Try again; if it keeps happening, copy the diagnostics and report it",
     "rosterFailedCached": "Couldn’t read the Operator list: the Operator folder is unavailable. Showing the last cached data",
     "rosterFailed": "Couldn’t read the Operator list: the Operator folder is unavailable",
     "importBusy": "Importing…",

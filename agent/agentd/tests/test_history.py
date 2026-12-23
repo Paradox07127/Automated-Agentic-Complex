@@ -80,6 +80,20 @@ class HistoryTest(unittest.TestCase):
                          [("t-late", second), ("t-帮我部署一下服务", first)])
         self.assertEqual(self.history.find("!?", "aster"), [])
 
+    def test_a_page_holds_the_last_finished_turns_of_its_own_conversation(self):
+        first = self.history.conversations.active
+        second = self.history.conversations.create()["id"]
+        for n in range(6):
+            self.history.record(turn_id=f"t{n}", source="text", character_id="aster", persona_revision="abc", user_text="q",
+                                reply="a", state="completed", started_at=self.now, conversation_id=(first, second)[n % 2])
+        self.begin("t-live", "q")  # in second, the active one
+        page = self.history.conversations.turns
+        ids = lambda *args, **more: [t["turn_id"] for t in page(*args, **more)["turns"]]  # noqa: E731
+        self.assertEqual(ids(first, limit=2), ["t2", "t4"])
+        self.assertEqual(ids(first, before=page(first, limit=2)["before"]), ["t0"])
+        self.assertEqual((ids(second), page(second)["before"]), (["t1", "t3", "t5"], None))
+        self.assertRaisesRegex(ValueError, "unknown_conversation", page, "0" * 32)
+
     def test_find_leaves_out_the_words_of_events_and_resumed_turns_that_the_user_did_not_type(self):
         def turn(ident, source, words, reply, **more):
             self.history.record(turn_id=ident, source=source, character_id="aster", persona_revision="abc", user_text=words,
