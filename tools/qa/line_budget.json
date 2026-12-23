@@ -2,7 +2,7 @@
  "agent/agentd": {
   "generated": 2989,
   "product": 84843,
-  "test": 47313
+  "test": 47315
  },
  "app/electron": {
   "generated": 1036,
@@ -147,6 +147,13 @@
    "from": 47235,
    "to": 47313,
    "why": "ends a turn without a network at once, records the files a task wrote with the engine's own tools, and stores no trace during a reset"
+  },
+  {
+   "area": "agent/agentd",
+   "kind": "test",
+   "from": 47313,
+   "to": 47315,
+   "why": "the gift route's shape test no longer starts a kernel Windows then keeps the folder of"
   }
  ]
 }

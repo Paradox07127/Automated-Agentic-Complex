@@ -131,7 +131,9 @@ class IP1bSchemaTest(unittest.TestCase):
         self.answer("feedback.json", "POST", "/feedback", {"line_id": "line-1", "value": "useful"})
 
     def test_interaction_turn_trace_and_annotation_routes(self):
-        self.answer("gift.json", "POST", "/interaction/gift", {"action_id": "flower"}, status=202)
+        # Her answer would start a kernel, whose folder Windows does not delete while the process ends.
+        with patch.object(self.server, "_run_character_line"):
+            self.answer("gift.json", "POST", "/interaction/gift", {"action_id": "flower"}, status=202)
         with patch.object(self.server.spatial, "dancing", return_value=True):
             self.answer("tap.json", "POST", "/interaction/tap", {"count": 2})
         self.answer("turn-cancel.json", "POST", "/turn/cancel", {"reason": "client_cancel"}, status=202)
