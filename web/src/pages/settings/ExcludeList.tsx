@@ -57,7 +57,7 @@ export function ExcludeList() {
     model.ask({
       title: t('exclude.purgeTitle', { value: v }),
       danger: true,
-      warning: t('exclude.purgeWarning'),
+      alarm: t('exclude.purgeWarning'),
       note: t('exclude.purgeNote'),
       confirmLabel: t('exclude.purgeConfirm'),
       onConfirm: send,

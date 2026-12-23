@@ -484,14 +484,12 @@ class TurnTest(test_server.FeedServerCase):
         leases.release("run-1", "run_end")
         key = SessionKey("run-2", "conv-1")
         leases.enter(key)
-        going = threading.Event()
+        going, stopped = threading.Event(), threading.Event()
 
         class Going:
-            def before_act(self, snapshot_id, element_id=None, client=None, point=None, is_current=lambda: True):
+            def before_act(self, snapshot_id, element_id=None, client=None, point=None):
                 going.set()
-                deadline = time.monotonic() + 3
-                while is_current() and time.monotonic() < deadline:
-                    time.sleep(0.01)
+                stopped.wait(3)
 
             def after_act(self, ran=True):
                 pass
@@ -502,6 +500,7 @@ class TurnTest(test_server.FeedServerCase):
         self.assertTrue(going.wait(2))
         shell.log = []
         self.assertEqual(self.say("等一下，我自己来")[0], 202)
+        stopped.set()
         acting.join(1)
         self.assertEqual(done[-1]["error"]["code"], "stopped")
         self.assertNotIn("desktop_act", shell.log)

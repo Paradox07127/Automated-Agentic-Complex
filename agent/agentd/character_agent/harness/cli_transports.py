@@ -28,6 +28,8 @@ class ClaudeConfig(LocalConfig):
     backend = "claude"
     _: KW_ONLY
     cli_path: str
+    # JSON Schema of the final answer; None: text.
+    output_schema: dict | None = None
 
 
 class ManagedClaudeCodeSession(ManagedRunnerSession):
@@ -43,6 +45,8 @@ class CodexConfig(LocalConfig):
     auth_mode: str = "api_key"
     # What every run's app-server shares; None: state_dir.
     shared_dir: str | None = None
+    # As in ClaudeConfig.
+    output_schema: dict | None = None
 
 
 class ManagedCodexSession(ManagedRunnerSession):

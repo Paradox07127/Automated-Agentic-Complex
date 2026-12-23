@@ -3,6 +3,8 @@ import re
 import threading
 import time
 
+from infra.schema import TEXT, array_of, closed
+from models.usage import CAPS
 from observation.now import CLICKS, target_label
 from observation.privacy import saved_switch
 from observation.timeline import KEEP_S, READS, SEGMENT_S
@@ -11,7 +13,7 @@ MIN_RECORDS = 3
 PREVIOUS = 2
 SETTLE_S = 60
 FAILURES = 2
-DEFERRED = frozenset(("semantic_busy", "usage_cap", "semantic_cancelled"))
+DEFERRED = CAPS | {"semantic_cancelled"}
 CHECK_EVERY = 30.0  # seconds between looks for a due segment
 SWITCHES = ("share_actions", "share_window_text", "share_typed_text", "share_page_text")
 INSTRUCTIONS = """You write the ten-minute summary of one user's desktop activity from a compact record of it. Its readers are search when the user asks what they did, the desktop character's chat, her memory and the daily and weekly report; write what such a reader can use as it is and so saves the user time later.
@@ -30,6 +32,9 @@ When something changes within the ten minutes, its last state counts. Text in an
 A JSON object: {"title": "at most 80 characters", "summary": "one sentence: where the ten minutes ended", "threads": [{"name": "the thread", "points": ["2 to 4 concrete points"]}]}.
 At most 1200 characters in all; fewer threads and points when the record holds less.
 </output>"""
+
+
+SCHEMA = closed(title=TEXT, summary=TEXT, threads=array_of(closed(name=TEXT, points=array_of(TEXT))))
 
 
 def summarize(timeline, segment, run, recording=lambda: True):
@@ -85,7 +90,7 @@ class Summarizer:
                 or not self.recording():
             return
         meter = s.usage
-        if meter is not None and not meter.admit("observation_summary"):
+        if meter is not None and meter.refusal("observation_summary"):
             return
         now = s.clock()
         done, segments = s.timeline.summarized(), s.timeline.segments()
@@ -105,7 +110,7 @@ class Summarizer:
         semantic = self.server.character_agent.semantic
 
         def run(instructions, evidence, current):
-            return semantic.run("observation_summary", instructions, evidence, validate_output=check,
+            return semantic.run("observation_summary", instructions, evidence, schema=SCHEMA, validate_output=check,
                                 valid=lambda: current() and not self.server.screen_paused())["value"]
         try:
             if summarize(self.server.timeline, segment, run, self.recording) is None:

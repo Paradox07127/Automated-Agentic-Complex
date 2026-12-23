@@ -13,8 +13,7 @@ SENSED_DOING = ("sharing", "meeting", "gaming", "watching")
 CONTENT_KINDS = ("game",)
 ABSENT = ("asleep", "locked", "away")
 # (enter, leave) seconds: a move up PRESENCE or DOING waits the new value's enter, one down the old value's leave
-HOLD = {"default": (3, 5), "sharing": (0, 0), "meeting": (0, 0), "locked": (0, 0), "asleep": (0, 0),
-        "focused": (600, 60)}
+HOLD = {"default": (3, 5), "sharing": (0, 0), "meeting": (0, 0), "locked": (0, 0), "asleep": (0, 0)}
 AWAY_AFTER = 180.0  # HID idle seconds
 TURN_PRESENT = 60.0  # seconds past the end of a turn the user started in which HID idle alone is not away
 GAP = 5.0  # beats further apart than this leave presence unknown, unless a lock or sleep edge came first
@@ -24,9 +23,8 @@ TYPING_KEYS, TYPING_IDLE, TYPING_REST = 8, 2.0, 5.0
 SUSTAINED = 60.0  # without key counts, a run of input this long is typing
 # seconds a new stage holds before it takes effect, and out of quiet; an immediate one takes effect at once
 STAGE_ENTER, QUIET_LEAVE = 3.0, 5.0
-FOCUS_SWITCHES = 1
 TICK = 1.0
-FLAGS = ("fullscreen", "music", "user_speaking", "focused")
+FLAGS = ("fullscreen", "music", "user_speaking")
 SET = ("dnd", "hidden")
 
 
@@ -62,12 +60,11 @@ class UserNow:
         self._input_since = None
         self._typing = False
         self._stage_hard = False
-        self._focus_doing = None
         self._turn = None  # [live() of the latest turn the user started, ts it was first seen over or None]
         self._turned_at = float("-inf")
         self._overrides = {"dnd_until": None, "hidden": False}
         self._state = {"revision": 0, "presence": "unknown", "doing": "idle", "input_active": False, "typing": False,
-                       "flags": {"fullscreen": False, "music": False, "user_speaking": False, "focused": None},
+                       "flags": {"fullscreen": False, "music": False, "user_speaking": False},
                        "overrides": dict(self._overrides),
                        "stage": "normal", "absence": None}
         self._snapshot = _freeze(self._state)
@@ -169,11 +166,11 @@ class UserNow:
         self._beat = None
         self._gpu.clear()
         self._pending.clear()
-        self._input_since, self._typing, self._focus_doing = None, False, None
+        self._input_since, self._typing = None, False
         if not (state["presence"] in ("locked", "asleep") and (self._lock_edge or self._sleep_edge)):
             state["presence"] = "unknown"
         state.update(doing="idle", input_active=False, typing=False)
-        state["flags"].update(fullscreen=False, music=False, user_speaking=False, focused=None)
+        state["flags"].update(fullscreen=False, music=False, user_speaking=False)
 
     def _hold(self, name, current, target, ts, delay):
         """current until target has differed from it for delay seconds."""
@@ -251,18 +248,7 @@ class UserNow:
                    and not flag("front_video") and concluded not in ("watching", "browsing", "reading"),
                    "watching": flag("front_video")}
         target = next((name for name in SENSED_DOING if signals[name]), concluded)
-        doing = state["doing"] = self._move("doing", DOING, state["doing"], target, ts)
-        switches = (beat.get("input") or {}).get("switches_60s") if beat is not None else None
-        if switches is None:
-            self._pending.pop("focused", None)
-            self._focus_doing, state["flags"]["focused"] = None, None
-            return
-        held = state["flags"]["focused"] is True
-        if not held and doing != self._focus_doing:
-            self._focus_doing = doing
-            self._pending.pop("focused", None)
-        signal = state["presence"] == "present" and switches < FOCUS_SWITCHES and doing == self._focus_doing
-        state["flags"]["focused"] = self._hold("focused", held, signal, ts, HOLD["focused"][0 if signal else 1])
+        state["doing"] = self._move("doing", DOING, state["doing"], target, ts)
 
     def _stage(self, state):
         flags, doing, overrides = state["flags"], state["doing"], state["overrides"]
@@ -270,7 +256,7 @@ class UserNow:
             return "offstage", True
         if doing == "meeting":
             return "quiet", True
-        if flags["focused"] or doing == "watching" or flags["fullscreen"] and doing == "gaming":
+        if doing == "watching" or flags["fullscreen"] and doing == "gaming":
             return "quiet", False
         return "normal", False
 
@@ -298,8 +284,8 @@ class UserNow:
             changes.append(("user.return", {"absence_id": absence["id"], "away_s": ts - absence["since"]}))
         if state["typing"] and not before["typing"]:
             changes.append(("user.typing", {}))
-        was, now = {**before["flags"], "typing": before["typing"]}, {**state["flags"], "typing": state["typing"]}
-        changes += [(f"user.{key}_ended", {}) for key in ("typing", "fullscreen", "user_speaking") if was[key] and not now[key]]
+        changes += [(f"user.{key}_ended", {}) for key in ("fullscreen", "user_speaking")
+                    if before["flags"][key] and not state["flags"][key]]
         if state["stage"] != before["stage"]:
             changes.append((f"stage.{state['stage']}", {}))
         events = [{"revision": revision, "ts": ts, "name": name, "data": data} for name, data in changes]

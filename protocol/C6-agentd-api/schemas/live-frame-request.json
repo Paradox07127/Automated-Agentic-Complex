@@ -35,32 +35,6 @@
       "type": "integer",
       "minimum": 0
     },
-    "window": {
-      "type": "object",
-      "properties": {
-        "x": {
-          "type": "number"
-        },
-        "y": {
-          "type": "number"
-        },
-        "width": {
-          "type": "number",
-          "exclusiveMinimum": 0
-        },
-        "height": {
-          "type": "number",
-          "exclusiveMinimum": 0
-        }
-      },
-      "required": [
-        "x",
-        "y",
-        "width",
-        "height"
-      ],
-      "additionalProperties": false
-    },
     "captured_at": {
       "type": "number"
     },
@@ -175,6 +149,9 @@
         ],
         "additionalProperties": false
       }
+    },
+    "chosen": {
+      "const": true
     }
   },
   "required": [
@@ -186,8 +163,10 @@
     "width",
     "height",
     "window_id",
-    "window",
-    "captured_at"
+    "captured_at",
+    "screens",
+    "views",
+    "focus"
   ],
   "additionalProperties": false,
   "examples": [
@@ -200,13 +179,29 @@
       "width": 640,
       "height": 400,
       "window_id": 7,
-      "window": {
+      "captured_at": 1765800000.5,
+      "screens": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 800
+        }
+      ],
+      "views": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 640,
+          "height": 400
+        }
+      ],
+      "focus": {
         "x": 0,
         "y": 25,
         "width": 1280,
         "height": 800
-      },
-      "captured_at": 1765800000.5
+      }
     }
   ]
 }

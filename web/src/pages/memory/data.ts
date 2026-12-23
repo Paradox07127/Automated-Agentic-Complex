@@ -21,8 +21,8 @@ const RUN_KEY = ['memory', 'run'] as const;
 export const EVIDENCE_KEYS = [RUN_KEY, EPISODES_KEY] as const;
 
 /**
- * When the last consolidation batch finished; `pending` until the runs are read. `capped` while a daily usage cap
- * holds back the next batch (GET /memory/runs `paused`).
+ * When the last consolidation batch finished; `pending` until the runs are read. `capped`: which daily limit
+ * holds back the next batch (GET /memory/runs `paused`), the user's own (usage_cap) or the runs a day (day_cap).
  */
 export function useLastConsolidation(enabled: boolean) {
   const runs = useQuery({
@@ -31,7 +31,7 @@ export function useLastConsolidation(enabled: boolean) {
     enabled,
   });
   const last = runs.data?.runs.find((r) => r.state === 'committed' || r.state === 'no_new_knowledge');
-  return { lastAt: last ? (last.finished_at ?? last.started_at) * 1000 : null, capped: runs.data?.paused === 'usage_cap', pending: runs.isPending, error: runs.error };
+  return { lastAt: last ? (last.finished_at ?? last.started_at) * 1000 : null, capped: runs.data?.paused ?? null, pending: runs.isPending, error: runs.error };
 }
 
 /** What a fact or candidate was read from: a chat line (agent_run ref) or an activity episode. */

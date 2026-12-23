@@ -8,7 +8,6 @@
     "switching": "オペレーター切り替え中",
     "editBusy": "前の変更がまだ完了していません",
     "importing": "インポート中",
-    "saveFailed": "「{{label}}」を保存できませんでした",
     "playFailed": "再生できませんでした：オペレーターが再生開始を確認しませんでした。オペレーターがデスクトップに表示されていることを確認してから再試行してください",
     "stopFailed": "停止できませんでした：{{reason}}",
     "previewControlFailed": "プレビュー操作に失敗しました：{{reason}}",

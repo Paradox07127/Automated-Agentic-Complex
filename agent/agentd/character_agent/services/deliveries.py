@@ -113,7 +113,7 @@ class DeliveryService:
         from sessions.tasks import SELECT, _row
         runs = {row['run_id']: dict(row) for row in self.runs.db.execute(
             'SELECT run_id,task_id,conversation_id,character_id,generation,state,scope_id,started_at,ended_at,delivery_revoked '
-            'FROM character_runs')}
+            'FROM character_runs ORDER BY started_at,rowid')}
         jobs = [job_record(row, private=True) for row in self.db.execute('SELECT * FROM personal_jobs')]
         attempts = {}
         for job_id, run_id in self.db.execute('SELECT job_id,run_id FROM personal_job_runs'):
@@ -139,7 +139,7 @@ class DeliveryService:
         for task in task_rows:
             if task['task_id'] in job_tasks: continue
             owned = task_runs.get(task['task_id'])
-            run = max(owned, key=lambda r: (r['started_at'], r['run_id'])) if owned else None
+            run = owned[-1] if owned else None
             values.append({'canonical_task_id': 'task:' + task['task_id'], 'task_id': task['task_id'], 'job_id': None,
                 'run_id': run['run_id'] if run else None, 'source_run_id': None, 'parent_run_id': None,
                 'conversation_id': run['conversation_id'] if run else None, 'character_id': run['character_id'] if run else None,
@@ -206,7 +206,7 @@ class DeliveryService:
             else:
                 runs = [row[0] for row in self.runs.db.execute(
                     'SELECT run_id FROM character_runs WHERE task_id=? '
-                    'ORDER BY started_at DESC,run_id DESC', (run['task_id'],))]
+                    'ORDER BY started_at DESC,rowid DESC', (run['task_id'],))]
                 row = self.db.execute('SELECT title,state FROM tasks WHERE task_id=?', (run['task_id'],)).fetchone()
                 if row is None or runs[0] != run_id or self.db.execute('SELECT 1 FROM personal_job_runs WHERE run_id IN (' +
                         ','.join('?' for _ in runs) + ')', runs).fetchone(): return None
@@ -230,26 +230,6 @@ class DeliveryService:
                  run['generation'], 'produced', state, 'unverified',
                  title, _json(payload), at, version))
             self.db.execute('INSERT INTO personal_delivery_events VALUES(?,1,?,?,?)', (ident, 'produced', at, 'product'))
-            self.db.commit()
-            value = self._row(ident)
-        self._emit(value)
-        return value
-
-    @staticmethod
-    def _version(value, revision, generation):
-        if value['revision'] != revision or value['generation'] != generation:
-            raise DeliveryError('delivery_version_changed')
-        if value['redacted']: raise DeliveryError('delivery_revoked')
-
-    def presented(self, ident, *, expected_revision, generation):
-        with self.lock:
-            value = self._row(ident)
-            if value is None: raise DeliveryError('unknown_delivery', 404)
-            self._version(value, expected_revision, generation)
-            if value['presented_at'] is not None: return value
-            now = self.clock()
-            self.db.execute("UPDATE personal_deliveries SET presented_at=?,state='presented',revision=revision+1 WHERE delivery_id=?", (now, ident))
-            self.db.execute('INSERT INTO personal_delivery_events VALUES(?,?,?,?,?)', (ident, value['revision'] + 1, 'presented', now, 'ui_presented'))
             self.db.commit()
             value = self._row(ident)
         self._emit(value)
@@ -308,15 +288,17 @@ class DeliveryService:
             else:
                 raise DeliveryError('unknown_task', 404)
             runs = self.runs.db.execute('SELECT run_id,state,result FROM character_runs WHERE ' + owned +
-                ' ORDER BY started_at DESC,run_id DESC', ids).fetchall()
+                ' ORDER BY started_at DESC,rowid DESC', ids).fetchall()
             steps = failed = None
             if runs and not self._continues_taken_back(runs[0]['run_id']):
                 steps = self.runs.db.execute("SELECT steps FROM character_run_items JOIN character_runs USING(run_id) WHERE " + owned +
                     " AND kind='plan' AND steps IS NOT NULL "
-                    "ORDER BY started_at DESC,run_id DESC,updated_at DESC LIMIT 1", ids).fetchone()
+                    "ORDER BY started_at DESC,character_runs.rowid DESC,updated_at DESC LIMIT 1", ids).fetchone()
                 result = json.loads(runs[0]['result'] or 'null')
                 if runs[0]['state'] == 'failed' and result:
                     failed = {'error': result.get('error'), 'failure': result.get('failure')}
+            if job and job['state'] == 'failed' and job['run_id'] not in [run['run_id'] for run in runs] and (job['result'] or {}).get('error'):
+                failed = {'error': job['result']['error'], 'failure': None}  # it ended before its run began
         return {'run_ids': [run['run_id'] for run in runs], 'steps': json.loads(steps[0]) if steps else [], 'failed': failed,
                 'interrupted_reason': (job['result'] or {}).get('reason') if job and job['state'] == 'interrupted' else None}
 

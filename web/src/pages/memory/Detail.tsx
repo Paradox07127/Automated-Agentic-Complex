@@ -7,7 +7,7 @@ import { DAY } from '../../domain/units';
 import { Btn, Fold, KV, Menu, Pill, TextArea, useGameClip } from '../../ui';
 import { useDevMode } from '../../shell/devMode';
 import { useEvidence, type Evidence } from './data';
-import { errorText } from './errors';
+import { errorText } from '../../features/error/recordError';
 import { unmasked } from '../../i18n/unmask';
 import { byText, catLabel, catOf, CATS, factText, howText, isDormant, recentText, SRC, stamp, sum, usesPerDay, ymd } from './model';
 import { Block, DetailHead, Lnk, Quote, SrcMark } from './parts';

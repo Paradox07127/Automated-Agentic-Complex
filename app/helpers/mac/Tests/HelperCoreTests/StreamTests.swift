@@ -1,4 +1,4 @@
-// stream.start, stream.stop, desktop.start and desktop.stop over a fake capture and encoder. No screen is captured.
+// desktop.start and desktop.stop over a fake capture and encoder. No screen is captured.
 import CoreGraphics
 import CoreVideo
 @testable import HelperCore
@@ -9,7 +9,7 @@ import XCTest
 final class FakeCapture: StreamCapture, @unchecked Sendable {
     private struct State {
         var targets: [Int] = [], stops = 0, ended = 0, recording = false, excluded: [Int] = []
-        var queue: DispatchQueue?, frame: ((WindowSample) -> Void)?, lastFrame: ((WindowSample) -> Void)?, stopped: (() -> Void)?
+        var queue: DispatchQueue?, frame: ((DisplaySample) -> Void)?, lastFrame: ((DisplaySample) -> Void)?, stopped: (() -> Void)?
         var delay: TimeInterval = 0, stopHangs = false
     }
 
@@ -26,7 +26,7 @@ final class FakeCapture: StreamCapture, @unchecked Sendable {
     var isRecording: Bool { lock.withLock { state.recording } }
     var endedCaptures: Int { lock.withLock { state.ended } }
 
-    func capture(_ target: CaptureTarget, queue: DispatchQueue, frame: @escaping (WindowSample) -> Void,
+    func capture(_ target: CaptureTarget, queue: DispatchQueue, frame: @escaping (DisplaySample) -> Void,
                  stopped: @escaping () -> Void) async throws -> [Int] {
         let delay = lock.withLock {
             state.targets.append(target.id)
@@ -39,7 +39,7 @@ final class FakeCapture: StreamCapture, @unchecked Sendable {
         return lock.withLock {
             state.ended += 1
             (state.frame, state.lastFrame, state.stopped, state.recording) = (frame, frame, stopped, true)
-            state.excluded = (target.exclude ?? []).filter(onScreen.contains)
+            state.excluded = target.exclude.filter(onScreen.contains)
             return state.excluded
         }
     }
@@ -54,9 +54,9 @@ final class FakeCapture: StreamCapture, @unchecked Sendable {
 
     /// Hands `sample` on as ScreenCaptureKit would, on the stream's queue, and returns once it is taken; `late` goes even
     /// after the capture's stop, as a frame already under way would.
-    func show(_ sample: WindowSample, late: Bool = false) {
+    func show(_ sample: DisplaySample, late: Bool = false) {
         let state = lock.withLock { self.state }
-        state.queue?.sync { (late ? state.lastFrame : state.frame)?(WindowSample(pixels: sample.pixels, excluded: state.excluded)) }
+        state.queue?.sync { (late ? state.lastFrame : state.frame)?(DisplaySample(pixels: sample.pixels, excluded: state.excluded)) }
     }
 
     func stopByItself() { lock.withLock { state.stopped }?() }
@@ -109,159 +109,23 @@ func eventually(_ seconds: TimeInterval, _ condition: () -> Bool) -> Bool {
 }
 
 /// A sample of width x height pixels.
-func sample(_ width: Int = 64, _ height: Int = 40) throws -> WindowSample {
+func sample(_ width: Int = 64, _ height: Int = 40) throws -> DisplaySample {
     var pixels: CVPixelBuffer?
     XCTAssertEqual(CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &pixels), kCVReturnSuccess)
-    return WindowSample(pixels: try XCTUnwrap(pixels))
-}
-
-final class KnownWindows: @unchecked Sendable {
-    private let lock = NSLock()
-    private var known: [Int: WindowStream.Window] = [:]
-
-    subscript(id: Int) -> WindowStream.Window? {
-        get { lock.withLock { known[id] } }
-        set { lock.withLock { known[id] = newValue } }
-    }
+    return DisplaySample(pixels: try XCTUnwrap(pixels))
 }
 
 final class StreamTests: XCTestCase {
     private let request = Request(cancelled: { false }, commit: { true })
     private var events = SentEvents()
-    private var windows = KnownWindows()
-    private let lock = NSLock()
-    private var makes = 0
-    private var made: Int { lock.withLock { makes } }
 
     override func setUp() {
         events = SentEvents()
-        windows = KnownWindows()
-        windows[11] = WindowStream.Window(pid: 501, bounds: CGRect(x: 10, y: 20, width: 640, height: 400))
-        windows[12] = WindowStream.Window(pid: 502, bounds: CGRect(x: 0, y: 0, width: 300, height: 600))
-        makes = 0
         let sent = events
         Events.connect { name, data, live in if live() { sent.add(name, data) } }
     }
 
     override func tearDown() { Events.connect { _, _, _ in } }
-
-    private func stream(_ capture: FakeCapture, startLimit: TimeInterval = 2, tick: TimeInterval = 1) -> WindowStream {
-        let windows = windows
-        return WindowStream(make: { [unowned self] in lock.withLock { makes += 1 }; return capture },
-                            lookup: { windows[$0] }, granted: { true }, startLimit: startLimit, tick: tick)
-    }
-
-    private func started(_ stream: WindowStream, _ params: [String: Any]) -> [String: Any]? {
-        guard case let .success(result)? = try? stream.start(params, request) else { return nil }
-        stream.state.answered()
-        return result
-    }
-
-    func testAFrameOverTheByteLimitIsEncodedAgainLowerThenSmaller() throws {
-        var random = SystemRandomNumberGenerator()
-        let context = try XCTUnwrap(CGContext(data: nil, width: 1280, height: 800, bitsPerComponent: 8, bytesPerRow: 1280 * 4,
-                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
-        for k in 0..<1280 * 800 * 4 { context.data!.storeBytes(of: UInt8.random(in: 0...255, using: &random), toByteOffset: k, as: UInt8.self) }
-        let noise = try XCTUnwrap(context.makeImage())
-        let full = try XCTUnwrap(FrameEncoding.jpeg(noise, maxSide: 1280, quality: 0.9))
-        XCTAssertTrue(full.width == 1280 && full.height == 800)
-        let lower = try XCTUnwrap(FrameEncoding.jpeg(noise, maxSide: 1280, quality: 0.9, maxBytes: full.data.count * 2 / 3))
-        XCTAssertTrue(lower.width == 1280 && lower.data.count <= full.data.count * 2 / 3)
-        let smaller = try XCTUnwrap(FrameEncoding.jpeg(noise, maxSide: 1280, quality: 0.9, maxBytes: full.data.count / 8))
-        XCTAssertTrue(smaller.width < 1280 && smaller.data.count <= full.data.count / 8)
-        XCTAssertNil(FrameEncoding.jpeg(noise, maxSide: 1280, quality: 0.9, maxBytes: 100))
-    }
-
-    func testFramesFollowTheAnswerAtMostOncePerInterval() throws {
-        let capture = FakeCapture()
-        let stream = stream(capture)
-        XCTAssertNil(code { try stream.start(["pid": 501, "window_id": 11, "max_fps": 2], request) })
-        capture.show(try sample())
-        XCTAssertTrue(events.all.isEmpty, "nothing before the answer")
-        stream.state.answered()
-        XCTAssertTrue(events.wait(for: 1, 1))
-        let first = try XCTUnwrap(events.all.first?.data)
-        XCTAssertTrue(first["width"] as? Int == 64 && first["height"] as? Int == 40)
-        XCTAssertEqual(first["bounds"] as? [String: Double], ["x": 10, "y": 20, "width": 640, "height": 400])
-        let sentAt = Date()
-        capture.show(try sample())
-        XCTAssertTrue(events.wait(for: 2, 2), "the picture was not sent once the interval had passed")
-        XCTAssertGreaterThan(Date().timeIntervalSince(sentAt), 0.3)
-        XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, true)
-    }
-
-    func testStopEndsTheStreamAndNothingFollows() throws {
-        let capture = FakeCapture()
-        let stream = stream(capture)
-        XCTAssertNotNil(started(stream, ["pid": 501, "window_id": 11]))
-        XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, true)
-        XCTAssertEqual(capture.stopCount, 1)
-        capture.show(try sample(), late: true)
-        XCTAssertFalse(events.wait(for: 1, 0.3))
-        XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, false)
-        XCTAssertEqual(capture.stopCount, 1)
-    }
-
-    func testAnotherProcesssWindowIsNotCaptured() {
-        let capture = FakeCapture()
-        let stream = stream(capture)
-        for id in [12, 99] { XCTAssertEqual(code { try stream.start(["pid": 501, "window_id": id], request) }, "window_gone") }
-        XCTAssertEqual(capture.targets, [])
-    }
-
-    func testTheWindowGoingEndsTheStreamWithStreamEnded() throws {
-        let capture = FakeCapture()
-        let stream = stream(capture, tick: 0.05)
-        XCTAssertNotNil(started(stream, ["pid": 501, "window_id": 11]))
-        windows[11] = nil
-        XCTAssertTrue(events.wait(for: 1, 1))
-        XCTAssertEqual(events.all.first?.name, "stream.ended")
-        XCTAssertEqual(events.all.first?.data["reason"] as? String, "window_gone")
-        XCTAssertEqual(events.all.first?.data["window_id"] as? Int, 11)
-        XCTAssertTrue(eventually(1) { capture.stopCount == 1 })
-        XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, false)
-    }
-
-    func testAStartThatAnswersTimeoutStopsTheCaptureThatStartsAfterIt() {
-        let capture = FakeCapture()
-        capture.delay = 0.5
-        let stream = stream(capture, startLimit: 0.2)
-        XCTAssertEqual(code { try stream.start(["pid": 501, "window_id": 11], request) }, "timeout")
-        XCTAssertTrue(eventually(2) { capture.endedCaptures == 1 && !capture.isRecording }, "the late capture still records")
-    }
-
-    private func resize(_ id: Int) {
-        let old = windows[id]!
-        windows[id] = WindowStream.Window(pid: old.pid, bounds: CGRect(origin: old.bounds.origin,
-                                                                      size: CGSize(width: old.bounds.width + 100, height: old.bounds.height)))
-    }
-
-    func testAResizeUnderWayWhenTheStreamStopsLeavesNoCaptureRecording() {
-        let capture = FakeCapture()
-        let stream = stream(capture, tick: 0.05)
-        XCTAssertNotNil(started(stream, ["pid": 501, "window_id": 11]))
-        capture.delay = 0.5
-        resize(11)
-        XCTAssertTrue(eventually(2) { capture.targets.count == 2 }, "the resize reached the capture")
-        XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, true)
-        XCTAssertTrue(eventually(2) { capture.endedCaptures == 2 && !capture.isRecording }, "the resized capture still records")
-    }
-
-    func testAResizeUnderWayWhenAStartMovesTheStreamLeavesTheNewWindowItsFrames() throws {
-        let capture = FakeCapture()
-        let stream = stream(capture, tick: 0.05)
-        XCTAssertNotNil(started(stream, ["pid": 501, "window_id": 11]))
-        capture.delay = 0.5
-        resize(11)
-        XCTAssertTrue(eventually(2) { capture.targets.count == 2 }, "the resize reached the capture")
-        capture.delay = 0
-        XCTAssertNotNil(started(stream, ["pid": 502, "window_id": 12]))
-        XCTAssertTrue(eventually(2) { capture.endedCaptures == 3 })
-        capture.show(try sample())
-        XCTAssertTrue(events.wait(for: 1, 1), "the new window's frame went nowhere")
-        XCTAssertEqual(events.all.last?.data["window_id"] as? Int, 12)
-        _ = stream.stop([:])
-    }
 
     private var captures: [FakeCapture] = []
 
@@ -293,6 +157,22 @@ final class StreamTests: XCTestCase {
         XCTAssertTrue(frame["width"] as? Int == 64 && frame["height"] as? Int == 40)
         XCTAssertEqual(frame["avc"] as? String, Data("w".utf8).base64EncodedString())
         XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, true)
+    }
+
+    func testFramesFollowTheAnswerAtMostOncePerInterval() throws {
+        let stream = desktop()
+        XCTAssertNil(code { try stream.start(["displays": [1], "max_fps": 2], request) })
+        captures[0].show(try sample())
+        XCTAssertTrue(events.all.isEmpty, "nothing before the answer")
+        stream.state.answered()
+        XCTAssertTrue(events.wait(for: 1, 1))
+        let sentAt = Date()
+        captures[0].show(try sample())
+        XCTAssertTrue(events.wait(for: 2, 2), "the picture was not sent once the interval had passed")
+        XCTAssertGreaterThan(Date().timeIntervalSince(sentAt), 0.3)
+        XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, true)
+        captures[0].show(try sample(), late: true)
+        XCTAssertFalse(events.wait(for: 3, 0.3), "a frame follows the stop")
     }
 
     func testEachDisplayHasItsOwnCaptureAndADroppedOneStops() throws {

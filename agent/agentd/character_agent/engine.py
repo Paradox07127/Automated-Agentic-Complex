@@ -11,7 +11,7 @@ from character_agent.harness.registry import HARNESSES, acp_agent, native_web
 from character_agent.services.capabilities import describe as describe_capabilities
 from character_agent.services.kernel_login import KernelLogin
 from character_agent.services.providers import PROFILES, catalog, connection
-from character_agent.services.settings import ROUTES, RuntimeSettings
+from character_agent.services.settings import ROUTES, RuntimeSettings, engine_defaults
 from infra import paths, plugins
 from infra.platform import shell_quote
 from infra.secrets import ModelError
@@ -180,13 +180,21 @@ class Engine:
         routes = {}
         for purpose in ROUTES:
             entry = config["routes"].get(purpose)
+            route, failure = config, error
+            try:
+                route = self.route(config, purpose)
+                if entry is not None:
+                    failure = self._readiness(route, available, pending, wait)[0]
+                elif route["backend"] != config["backend"]:
+                    failure = None
+            except ValueError as refused:
+                failure = str(refused)
             if entry is None:
-                routes[purpose] = {"backend": config["backend"],
-                                   "acp_agent": config["acp_agent"] if config["backend"] == "acp" else None,
-                                   "model": None, "effort": None, "follows_main": True, "ready": error is None, "error": error}
+                entry = {"backend": route["backend"], "acp_agent": route["acp_agent"] if route["backend"] == "acp" else None,
+                         "model": None, "effort": None, "follows_main": True}
             else:
-                failure = self._readiness(RuntimeSettings.route(config, purpose), available, pending, wait)[0]
-                routes[purpose] = {**entry, "follows_main": False, "ready": failure is None, "error": failure}
+                entry = {**entry, "follows_main": False}
+            routes[purpose] = {**entry, "ready": failure is None, "error": failure}
         if error is None and self._broken:
             self.mended_at = time.time()
         # A probe still running says nothing yet.
@@ -218,6 +226,19 @@ class Engine:
     def _runtime_changed(self):
         if self.server.runtime_notice is not None:
             self.server.runtime_notice.poke()
+
+    def route(self, config, purpose):
+        """What runs purpose. Work nobody watches takes no ACP agent whose own tools stay on: when the main one is such an
+        agent the built-in Pi takes its place, and without a connection there this raises."""
+        value = RuntimeSettings.route(config, purpose)
+        if purpose in ("chat", "computer") or value["backend"] != "acp" or value["acp_agent"] is None \
+                or acp_agents.lockable(value["acp_agent"]):
+            return value
+        if purpose not in config["routes"]:
+            own = {**value, **engine_defaults("pi"), "backend": "pi", "_turn_effort": None}
+            if self.route_error(own) is None:
+                return own
+        raise ValueError("acp_agent_unlockable")
 
     def route_error(self, config):
         """The readiness error of a run that keeps the harness's own tools off and needs no character, else None."""
@@ -350,7 +371,8 @@ class Engine:
                          "source": agent["source"], "command": agent["command"],
                          "probe": {key: probe[key] for key in ("ok", "auth_methods", "error")}
                          if probe else None,
-                         "native_backend": acp_agents.NATIVE_BACKENDS.get(agent["id"])})
+                         "native_backend": acp_agents.NATIVE_BACKENDS.get(agent["id"]),
+                         "lockable": acp_agents.lockable(agent["id"])})
         path = acp_agents.search_path()
         return {"agents": rows, "npx": bool(shutil.which("npx", path=path)), "uvx": bool(shutil.which("uvx", path=path))}
 

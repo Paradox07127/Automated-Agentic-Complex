@@ -67,7 +67,7 @@ src/
   data/     agentd queries shared across pages
   ui/       base components
   charts/   charts
-  features/ composites shared across pages: approval character codex error fix help kernel message task trace usage
+  features/ composites shared across pages: approval character codex error fix help kernel message observe task trace usage
   domain/   state unions, entity types, time formats and the like
   mock/fixtures/  shared mock data
 tests/      unit/ (vitest)  e2e/ (Playwright)
@@ -123,7 +123,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 ### `features/approval/`
 
 - Does: approval and question cards: `ApprovalCard`, `DiffPreview`, `QuestionBox` and the text of the danger rules.
-- Entry: library, imported from `features/approval/index.ts`. `decide.ts` sends the requests; it is not in `index.ts`, so import it on its own; `pages/tasks/actions.ts` and `pages/overview/useOverviewActions.ts` import it. The desktop card stack, the bubble, the Tasks page, the Daily brief and `Disc.tsx` of Home use this block.
+- Entry: library, imported from `features/approval/index.ts`. `decide.ts` sends the requests; it is not in `index.ts`, so import it on its own; `pages/tasks/actions.ts` and `useOverviewActions.ts` import it. The desktop card stack, the bubble, the Tasks page, the Daily brief and `Disc.tsx` of Home use this block.
 - Data: `decide.ts` sends `POST /approvals/:id/decision` and `POST /agent/interactions/:id/answer`. When an answer must continue, it reads `GET /agent/interactions` and then sends `POST /agent/interactions/:id/continue`.
 - Tests: unit `approval-view`, `approval-session`, `dangerous-approve`, `question-one-tap`, `features-decision`; e2e `today`, `task-detail`.
 
@@ -182,6 +182,13 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Entry: library. `features/message/index.ts` exports only `MessageText` and `messageBlocks`; import `GuideActions`, and `LinkCard` and `MessageImage` from `LinkConfirm`, by path.
 - Data: agentd `/say` (`GuideActions.tsx`); bridge `clipboard.writeText`, `open.url`.
 - Tests: unit `chat-messages-rich`, `help-panel`.
+
+### `features/observe/`
+
+- Does: the actions on what was observed: delete an episode, exclude an app, correct the current activity, reject a task guess, clear context items.
+- Entry: library, imported by path. `pages/overview` (`DayTimeline.tsx`) and `pages/memory` (`NowGuess.tsx`) use it.
+- Data: agentd `/task-understanding`, `POST /task-understanding/:id/correct`, `/blacklist`, `/context/activity`, `DELETE /context/items/:type`, `DELETE /episodes/:id`; `data/accessReset`, `data/blacklist`, `data/diag`, `data/memory`.
+- Tests: unit `observe-actions`.
 
 ### `features/task/`
 
@@ -257,7 +264,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: the game-style watch menu: her status, the first approval, pending counts, big keys to the main pages, action and page keys, the clock strip and the banner.
 - Entry: `main.html#/home`; `order` 5, hotkey `⌘0`.
-- Data: agentd `/health`; the first approval and the pending counts come from `pages/overview/useOverview` (`/agent/snapshot`), and `useOverviewActions` decides the approval; `/character/state` through `data/characterState`; bridge `desktop.onState`, `capabilities.avatar`; `data/diag`, `data/memory`, `data/releaseMail`, `data/roster`, `data/runtimeSnapshot`, `data/settings`.
+- Data: the first approval and the pending counts come from `data/overview` (`/agent/snapshot`), and `features/approval/useOverviewActions` decides the approval; the app in front, what she does and her mood come from `/diag/state` (`data/diag`), read once a minute; bridge `desktop.onState`, `capabilities.avatar`; `data/diag`, `data/memory`, `data/releaseMail`, `data/roster`, `data/runtimeSnapshot`, `data/settings`.
 - Tests: unit `home`, `home-list`, `home-onboarding-fixes`, `fx-idle`; e2e `home`, `today`, `inbox`; `e2e:smoke`.
 
 ### `pages/inbox/` (Inbox)
@@ -281,13 +288,6 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Data: bridge `mmd.list`, `mmd.detail`, `mmd.dropScan`, `mmd.scan`, `mmd.importScan`, `mmd.setMedia`, `mmd.pickScanAudio`, `avatar.playAction`, `avatar.stopAction`, `avatar.playPlaylist`, `avatar.stopPlaylist`, `avatar.playlistState`, `avatar.onActionProgress`, `avatar.preview`, `avatar.actions`, `avatar.details`, `character.getPlaylist`, `character.setPlaylist`, `files.pickFile`, `mocap.startLive`, `mocap.stopLive`, `mocap.pushFrame`, `mocap.captureVideo`, `mocap.listSources`; agentd `/components` (`MocapTry.tsx`); `data/roster`.
 - Tests: unit `mmd-page`, `mmd-import`, `mocap`, `character-playlist`, `action-transport`; e2e that open it with `character?pane=mmd`: , `light-text`, `overflow-guard`.
 
-### `pages/observe/`
-
-- Does: observation parts: the list, one item, hide and generate of daily and weekly reports; episode detail and evidence; brief health. It has no page of its own.
-- Entry: no `route.ts`. `pages/overview` (`DayView.tsx`, `DayTimeline.tsx`) and `pages/memory` (`NowGuess` in `Review.tsx`) import it.
-- Data: agentd `/task-understanding`, `POST /task-understanding/:id/correct`, `/blacklist`, `/context/activity`, `DELETE /context/items/:type`, `/observation/briefs`, `DELETE /observation/briefs/:id`, `GET /episodes/:id/evidence`, `DELETE /episodes/:id`; bridge `feed.subscribe`; `data/accessReset`, `data/blacklist`, `data/diag`, `data/memory`.
-- Tests: unit `observe-actions`, `briefs`; no direct e2e.
-
 ### `pages/onboarding/` (First setup)
 
 - Does: the page that the native guide window opens. Each row saves the same value as the Settings page.
@@ -299,15 +299,15 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: a stats page like Screen Time, for one day, 7 days or 30 days. The URL holds `range=` and `date=`. The page shows the daily report and the episode timeline.
 - Entry: `main.html#/overview`; `order` 10, hotkey `⌘1`. `plugin` is `daily_brief`; `OverviewGate` in `Gate.tsx` opens it.
-- Data: agentd `/brief/day`, `/brief/range`, `/memory/sessions`, `/agent/snapshot`, `/agent/runs`, `/sessions`, `/diag/state`, `/attention/summary`; bridge `feed.subscribe`; `data/conversations`, `data/diag`, `data/episodes`, `data/memory`, `data/roster`, `data/runTools`, `data/runtime`, `data/runtimeSnapshot`.
-- Tests: unit `overview-page`, `overview-wiring`, `episode-sheet`, `today`; e2e `overview`, `today`, `command-palette`, `computer-use-banner`, `nav`, `shell-appearance`; `e2e:smoke`.
+- Data: agentd `/brief/day`, `/brief/range`, `/memory/sessions`, `/agent/snapshot`, `/agent/runs`, `/sessions`, `/diag/state`, `/attention/summary`, `/observation/briefs`, `GET`/`DELETE /observation/briefs/:id` (`useBriefs.ts`), `GET /episodes/:id/evidence`; bridge `feed.subscribe`; `data/conversations`, `data/diag`, `data/episodes`, `data/memory`, `data/roster`, `data/runTools`, `data/runtime`, `data/runtimeSnapshot`.
+- Tests: unit `overview-page`, `overview-wiring`, `observe-briefs-feed`, `briefs`, `episode-sheet`, `today`; e2e `overview`, `today`, `command-palette`, `computer-use-banner`, `nav`, `shell-appearance`; `e2e:smoke`.
 
 ### `pages/settings/` (Settings)
 
 - Does: grouped settings rows; each group is one file in `groups/` (such as `General`, `Model`, `Kernel`, `Speak`, `Services`, `Keys`, `Components`, `Data`, `About`). The page has search, a foot bar and a game-style arrow-key cursor; each row is saved as it changes.
 - Entry: `main.html#/settings`; `order` 80, hotkey `⌘,`.
-- Data: most agentd requests go through `pages/settings/api.ts`, such as `/character/runtime`, `/live/*`, `/model/settings`, `/model/catalog`, `/motion/settings`, `/mocap/settings`; `groups/Components.tsx`, `groups/BreezeModels.tsx`, `groups/WebAccess.tsx`, `groups/SpeakService.tsx` and `useSettingsData.ts` send the rest themselves; the load readings come through `features/usage` (bridge `supervisor.usage`); bridge `services.read`, `services.save`, `components.list`, `files.pickFile`, `files.pickFolder`, `desktop.action`, `capabilities.*`; localStorage `ef.settings.pendingRestart` (`pendingRestart.ts`) and `ef.settings.voiceRunMode` (`groups/Services.tsx`); `data/accessReset`, `data/blacklist`, `data/diag`, `data/runtime`, `data/runtimeSnapshot`, `data/settings`.
-- Tests: unit `settings-*` (except `settings-controls`, which tests `ui/`), `char-settings-*`, `speak-when`, `kernel-routes`, `pi-settings`, `model-hooks`; e2e `settings`; `e2e:smoke`.
+- Data: most agentd requests go through `pages/settings/api.ts`, such as `/character/runtime`, `/live/*`, `/model/settings`, `/model/catalog`, `/motion/settings`, `/mocap/settings`; `groups/Components.tsx`, `groups/BreezeModels.tsx`, `groups/WebAccess.tsx`, `groups/SpeakService.tsx` and `useSettingsData.ts` send the rest themselves; the load readings come through `features/usage` (bridge `supervisor.usage`); bridge `services.read`, `services.save`, `components.*`, `files.pickFile`, `files.pickFolder`, `desktop.action`, `capabilities.*`; localStorage `ef.settings.pendingRestart` (`pendingRestart.ts`) and `ef.settings.voiceRunMode` (`groups/Services.tsx`); `data/accessReset`, `data/blacklist`, `data/diag`, `data/runtime`, `data/runtimeSnapshot`, `data/settings`.
+- Tests: unit `settings-*` (except `settings-controls`, which tests `ui/`), `char-settings-*`, `speak-when`, `kernel-routes`, `kernel-steps`, `pi-settings`, `model-hooks`; e2e `settings`; `e2e:smoke`.
 
 ### `pages/tasks/` (Tasks)
 

@@ -1,6 +1,6 @@
 // Each plug-in's manual page, guide and tour.
 import { PLUGINS, type PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
-import { voiceInterface } from '../../domain/voiceState';
+import { voiceInterface } from '../../../../protocol/ui-bridge/services.mts';
 import type { CodexOpenDetail, CodexShowcaseItem } from './types';
 
 type ShowcaseMeta = Omit<CodexShowcaseItem, 'id'>;

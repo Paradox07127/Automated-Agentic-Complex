@@ -32,6 +32,8 @@ STILL = {"move": 1.0, "key": 1.5, "click": 1.5, "drag": 1.5, "wheel": 1.5}  # s 
 HANDOVER = 20  # s of the user's own input in a row after which the request is theirs
 AFTER_INPUT = ("Earlier commands may already have taken effect. Use this picture to decide what to do next. "
                "Do not repeat those actions blindly.")
+VIEW_WAIT = 2.5  # seconds a request waits for the first picture of a capture
+FRAME_WAIT = 0.2  # seconds a read-back waits for the picture after an act
 _ASIDE = object()
 HERS = "hers"  # the voice anchor after a step of hers opened another window under a recording
 # Speak only a local observation: the model may predict the outcome before the app gets any input.
@@ -176,7 +178,7 @@ class Turn:
         self.browser = None
         self.browser_done = threading.Event()
         self.issued = False
-        self.reading_launch = self.may_lookup = False
+        self.reading_launch = self.may_lookup = self.may_look = self._turned = False
         self.readback_source = None
         self.browser_ok = self.browser_sent = None
         self.browser_changed = False
@@ -545,7 +547,7 @@ class Turn:
         if action.toggle:
             receipt["format"], receipt["on"] = action.toggle
         if action.rect:
-            self._show(lambda r: r.target(frame, action.rect, action.title, pointing=action.review or action.already))
+            self._show(lambda r: r.target(frame, action.rect, pointing=action.review or action.already))
         if action.already:
             self._record(receipt, verified=True, reason="already")
             self.result = "sent" if self.sent else "already"
@@ -732,7 +734,7 @@ class Turn:
         """Read again after a paint, within timeout s. Never repeat the input."""
         started, before = time.monotonic(), self.desktop.view
         try:
-            fresh = self.owner._new_picture(self, self._last_action, min(timeout, 2 / self.live.fps))
+            fresh = self.owner._new_picture(self, self._last_action, min(timeout, FRAME_WAIT))
             if not self.current():
                 raise Refused("interrupted")
             self.live.timings.note(self.revision, "retries")
@@ -836,7 +838,7 @@ class Turn:
                     self._marked = True
                     if op == "locate":
                         self.journal.step("native_match", reason="recovered_title")
-                    self._show(lambda r: r.target(frame, match[0].rect, match[0].label))
+                    self._show(lambda r: r.target(frame, match[0].rect))
                     return
             if op == "locate":
                 self._missed_mark = True
@@ -1303,12 +1305,19 @@ class Turn:
             elif isinstance(event, Command):
                 lines, last = lines + 1, event.op
                 if event.op == "lookup":
-                    if not self.may_lookup or self.context or self._spoken or self._marked or not lookup.eligible(self.goal):
+                    if not self.may_lookup or self.context or self._spoken or self._marked or not lookup.eligible(self.goal, self.owner.egress()):
                         raise Refused("read_only")
-                    end = self.queue.get(timeout=35)
-                    if not isinstance(end, Say) or not end.final:
-                        raise Refused("invalid")
+                    self._ended()
                     return lookup.run(self)
+                if event.op == "look" and not event.args:
+                    self._look()
+                    lines, last = self._reply()
+                    continue
+                if event.op == "display":
+                    self._turn_to(event)
+                    lines, last = self._reply()
+                    continue
+                self._turned = False
                 self._handle(event)
                 if self.corrected or self.result == "background":
                     return
@@ -1328,6 +1337,57 @@ class Turn:
             if self.result == "sent" and out and all(r["verified"] for r in out):
                 self.result = "verified"
             return
+
+    def _look(self):
+        """The model needs the screen for a request the router sent without it: once more, with the picture."""
+        if not self.may_look:
+            raise Refused("invalid")
+        self.may_look = False
+        self._ended()
+        with self.held():
+            self._first_picture()
+            self.live.session.text(self.goal, "ask")
+
+    def _turn_to(self, command):
+        """The model works on another display: until the request ends that one is the large view."""
+        screens = (self.live.frames.get(command.seq) or self.frame or {}).get("screens", ())
+        n = command.args[0]
+        # Two in a row without a step between them would only cost pictures.
+        if self._turned or not 2 <= n <= len(screens):
+            raise Refused("invalid")
+        self._turned = True
+        self._ended()
+        with self.held():
+            self.owner._show_display(self.live, screens[n - 1])
+            self._first_picture()
+        self.journal.step("display", count=len(screens))
+        if self.mode != "act":
+            with self.held():
+                self.live.session.text(self.goal, self.mode)
+            return
+        if not self.frame["pid"]:
+            raise Refused("no_live_window")
+        if self.desktop:
+            self.desktop.close()
+        self._prepare()
+        if self.voice:
+            self._anchor = edit_anchor(self._initial)
+        self._ask_again()
+
+    def _ended(self):
+        end = self.queue.get(timeout=35)
+        if not isinstance(end, Say) or not end.final:
+            raise Refused("invalid")
+
+    def _first_picture(self):
+        """Under the owner's lock."""
+        live = self.live
+        self.owner._frames.wait_for(lambda: not self.current() or live.last or live.capture_error, VIEW_WAIT)
+        if not self.current():
+            raise Refused("interrupted")
+        if not live.last:
+            raise Refused(live.capture_error or "no_live_window")
+        self.frame, self.first_seq = live.frames[live.last[0]], live.last[0]
 
     def _reply(self):
         """A reply of the model begins: (its lines so far, the last one's op)."""
@@ -1397,10 +1457,7 @@ class Turn:
                               verified=sum(r.get("verified") is True for r in self.receipts))
             self.live.reactor.rest()
             self.live.turn = None
-            if self.live.drafting and self.live.opening():
-                self.owner._acquire_view(self.live)  # her step may still open a window under the recording
-            else:
-                self.owner._release_view(self.live)
+            self.owner._acquire_view(self.live)
             if self.live.request_id and not self.destination and not self.manual:
                 reply = text if self.result else self._answer or "".join(self._parts)
                 if reply:

@@ -60,7 +60,6 @@
       "productLogin": "Sign In Within the App"
     },
     "defaultAccount": "Default Account",
-    "inherit": "Use AI Engine’s Settings",
     "archive": {
       "7d": "7 days",
       "30d": "30 days",
@@ -95,8 +94,7 @@
       "thinking": "Thinking",
       "priced": "Catalog price",
       "unpriced": "Not priced"
-    },
-    "modelDefault": "Model Default"
+    }
   },
   "api": {
     "noNative": "The settings service isn’t responding",
@@ -193,8 +191,7 @@
     "voiceNeedsMacos": "Voice input needs macOS 26 or later"
   },
   "overlays": {
-    "failed": "Couldn’t finish “{{action}}”: {{reason}}. Try again; if it keeps happening, copy the diagnostics",
-    "busy": "Working…"
+    "failed": "Couldn’t finish “{{action}}”: {{reason}}. Try again; if it keeps happening, copy the diagnostics"
   },
   "page": {
     "nativeRo": "Couldn’t read the settings, so this group can’t be changed for now",
@@ -236,7 +233,7 @@
     "notSaved": "“{{what}}” wasn’t saved: {{reason}}",
     "savedNeedsRestart": "Saved. {{list}} takes effect after Agentic Complex restarts",
     "changed": "Changed “{{label}}”",
-    "restartFailed": "Couldn’t restart the background service: the desktop app isn’t responding",
+    "changedAgain": "“{{label}}” has changed again, so it wasn’t undone",
     "keyCleared": "The model service URL changed and the API Key saved for the old one was cleared. Enter the key again in the API Key row.",
     "defaults": "Default settings"
   },
@@ -288,7 +285,6 @@
     "switchOff": "turn off “{{name}}”",
     "switchRow": "change “{{name}}”",
     "resetPage": "Restore This Page’s Defaults",
-    "saving": "Saving changes",
     "regionPage": "This page’s settings",
     "back": "Back",
     "resetNone": "This page already uses the defaults",
@@ -562,7 +558,7 @@
   "keywords": {
     "liveAppearance": "desktop notes labels font size game match page",
     "liveModel": "Realtime 2.1 Mini desktop collaboration voice cost",
-    "liveScope": "collaboration scope screen window display all screens pointer",
+    "liveScope": "collaboration scope screen window display monitor pointer",
     "plugins": {
       "voice": "voice plug-in read replies aloud speak hold to talk microphone TTS",
       "computer_use": "computer use computer control click",
@@ -796,7 +792,7 @@
     },
     "screen_reading": {
       "desc": "Press the shortcut or the hover key “Let the character see the screen”, and the Operator reads the front window once and answers. Selected text and the clipboard work too.",
-      "tip": "Reads the front window, selected text or clipboard only when you press the shortcut or a button, or hold to talk; nothing is collected continuously. Each read uses the model at least once, and once more to look at a screenshot when one is attached. On macOS, reading text and buttons needs Accessibility permission; without it, window text can’t be read. With “Attach Screenshots” on, a window without readable text is sent as a screenshot: that needs Screen Recording permission and uses 1 of the daily screenshots. Takes effect after the background service restarts."
+      "tip": "Reads the front window, selected text or clipboard only when you press the shortcut or a button, or ask about the screen while holding to talk; nothing is collected continuously. Each read uses the model at least once, and once more to look at a screenshot when one is attached. On macOS, reading text and buttons needs Accessibility permission; without it, window text can’t be read. With “Attach Screenshots” on, a window without readable text is sent as a screenshot: that needs Screen Recording permission and uses 1 of the daily screenshots. Takes effect after the background service restarts."
     },
     "coding_sessions": {
       "desc": "Reads local Claude Code and Codex sessions so you can track progress on Tasks and approve requests on the desktop. Installing Claude Code Desktop Approvals adds one rule to Claude Code’s user settings; uninstalling it or turning this off removes only that rule.",

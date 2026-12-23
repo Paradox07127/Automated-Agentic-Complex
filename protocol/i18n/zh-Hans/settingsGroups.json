@@ -7,14 +7,13 @@
     "connection": "协作连接",
     "start": "开始协作",
     "stop": "结束协作",
-    "idle": "需要时会将所有显示器的可见画面发给 OpenAI，按用量计费。",
     "starting": "正在连接，可以随时停止。",
     "watching": "已连接，请在浮窗中输入文字或发起语音。",
     "stopping": "正在结束协作。",
     "waiting": "已连接，需要时才会查看画面。请在浮窗中提问。",
     "capture": "无法获取屏幕画面，可能是共享的窗口已关闭或最小化，或显卡出错。请重新开始协作；macOS 上还请检查屏幕录制权限。",
     "off": "请先开启实时桌面协作并应用设置。",
-    "paused": "请先显示角色并结束免打扰。",
+    "paused": "请先显示角色。",
     "ended": "会话已结束。需要时可重新开始。",
     "key": "请检查协作专用的 OpenAI API Key。",
     "needKey": "请先在这里保存协作专用的 OpenAI API Key。",
@@ -32,8 +31,8 @@
     "limit": "额度不足或请求过快，请检查用量。",
     "denied": "当前密钥无法使用此模型。",
     "failed": "连接失败，请检查网络和密钥后重试。",
-    "windowCost": "需要时会将前台窗口画面发给 OpenAI，按用量计费。",
-    "displayCost": "需要时会将鼠标所在屏幕的画面发给 OpenAI，按用量计费。",
+    "windowCost": "需要时会将当前窗口的画面发给 OpenAI，屏幕上的其他地方涂黑。按用量计费。",
+    "displayCost": "需要时会将屏幕画面发给 OpenAI，有多块屏幕时以鼠标所在的为主。按用量计费。",
     "scopeDesc": "下次开始协作时生效。显示器配置变化会结束协作。"
   },
   "shared": {
@@ -72,10 +71,6 @@
     "signedIn": "已登录",
     "notSignedIn": "未登录",
     "token": "令牌",
-    "pasteToken": "粘贴令牌",
-    "tokenSaved": "令牌已保存",
-    "tokenSaveFailed": "未能保存令牌：{{error}}",
-    "tokenDeleteFailed": "未能删除令牌：{{error}}",
     "notReadBackend": "尚未读取后台服务配置",
     "readBackendFailed": "未能读取后台服务配置：{{error}}。离开此页再回来即可重试",
     "readBackendNoService": "未能读取后台服务配置：后台服务尚未启用这项服务，通常是插件刚开启、后台服务还没重启。后台服务重启后会自动重新读取",
@@ -129,9 +124,7 @@
     },
     "fonts": {
       "desc": "HarmonyOS Sans SC │ HarmonyOS Sans 字体许可协议；Material Symbols │ Apache 2.0",
-      "title": "字体许可",
-      "note": "本应用使用 HarmonyOS Sans SC 字体（Copyright 2021 Huawei Device Co., Ltd.），按 HarmonyOS Sans Fonts License Agreement 原样随应用打包，许可原文随应用附在 licenses/HarmonyOS-Sans-LICENSE.txt；Material Symbols 按 Apache License 2.0。",
-      "ok": "知道了"
+      "note": "本应用使用 HarmonyOS Sans SC 字体（Copyright 2021 Huawei Device Co., Ltd.），按 HarmonyOS Sans Fonts License Agreement 原样随应用打包，许可原文随应用附在 licenses/HarmonyOS-Sans-LICENSE.txt；Material Symbols 按 Apache License 2.0。"
     },
     "dev": {
       "desc": "显示诊断页与开发者设置项",
@@ -207,9 +200,6 @@
     "none": "当前无可用设置项",
     "restarting": "正在重启角色画面…",
     "restartFailed": "未能重启角色画面：角色没有响应。请稍后再试；仍不行请在「设置 › 关于」复制诊断信息",
-    "saveFailed": "未能保存「{{label}}」",
-    "changedAgain": "「{{label}}」已被再次修改，未执行撤销",
-    "resetFailed": "未能恢复这一页的默认值",
     "desktopOperator": "桌面角色",
     "offline": "角色画面未运行，修改将在重启角色画面后生效",
     "restartProcess": "重启角色画面"
@@ -663,6 +653,8 @@
       "memory": "记忆与日志",
       "computer": "电脑操作"
     },
+    "withheld": "{{names}} 关不掉自带的工具，只能用于对话和电脑操作",
+    "nameJoin": "、",
     "followMain": "跟随主 AI 引擎",
     "label": "按用途指定",
     "purposeHead": "用途",
@@ -707,7 +699,7 @@
     "noKeyNeeded": "本机连接无需配置密钥",
     "keySavedIn": "密钥已保存于「设置 › AI 引擎 › 自建模型接口」",
     "fillIn": "请在「设置 › AI 引擎 › 自建模型接口」填写地址与 API Key",
-    "thinkInfo": "等级越高，模型推理越充分，复杂问题回答更准确，但响应耗时与 Token 用量也会相应增加。",
+    "thinkInfo": "等级越高，模型推理越充分，复杂问题回答更准确，但响应耗时与 Token 用量也会相应增加。「应用默认」在内置引擎上不做额外思考，直接回答。",
     "servedWindow": "这个模型现在一次能读 {{n}} 个 token",
     "servedWindowSmall": "太少，角色设定会送不全：在 Ollama 的设置里把上下文长度调到 16384 或更大"
   },
@@ -784,8 +776,6 @@
       "invalid_motion_format": "返回值非有效动作数据",
       "retarget_failed": "未能重定向到当前角色"
     },
-    "motionTokenDeleted": "已删除动作生成服务令牌",
-    "mocapTokenDeleted": "已删除动捕服务令牌",
     "motionOn": "已开启对话实时动作生成",
     "motionOff": "已切换为仅使用角色动作",
     "motionSaveFailed": "未能更新动作生成设置：{{error}}",
@@ -1028,17 +1018,12 @@
   },
   "ttsSecret": {
     "token": {
-      "saved": "令牌已保存",
-      "saveFailed": "未能保存令牌：{{error}}",
       "stored": "令牌仅保存于后台服务，不予回显",
       "info": "令牌仅保存于后台服务；更改{{service}}地址后将自动清除旧令牌。"
     },
     "apiKey": {
-      "saved": "API Key 已保存",
-      "saveFailed": "未能保存 API Key：{{error}}",
       "stored": "API Key 仅保存于后台服务，不予回显",
-      "info": "API Key 仅保存于后台服务；更改{{service}}地址后将自动清除旧 API Key。",
-      "paste": "粘贴 API Key"
+      "info": "API Key 仅保存于后台服务；更改{{service}}地址后将自动清除旧 API Key。"
     }
   },
   "speakWhen": {
@@ -1064,8 +1049,7 @@
     "fetchVia": "读网页：{{via}}",
     "readFailed": "读取失败：{{error}}",
     "url": "服务地址",
-    "key": "API 密钥",
-    "pasteKey": "粘贴密钥"
+    "key": "API 密钥"
   },
   "soundOutput": {
     "desc": "{{ta}}说话、脚步声和舞蹈音乐从这个设备播放",
@@ -1082,5 +1066,16 @@
     "noPermission": "未授予麦克风权限，请先前往开启",
     "readFailed": "没能读取麦克风列表。请确认麦克风已连接，再打开此列表重试",
     "none": "没有找到麦克风，按住说话无法录音。请接上麦克风，接好后这里会自动更新"
+  },
+  "token": {
+    "saved": "令牌已保存",
+    "saveFailed": "未能保存令牌：{{error}}",
+    "removeTitle": "确认移除{{name}}的令牌？",
+    "removeWarning": "此操作将立即删除令牌且不可撤销",
+    "removeNote": "若该服务要求验证，移除后将无法使用，直至重新填写。",
+    "removed": "已移除令牌",
+    "removeFailed": "未能移除令牌：{{error}}",
+    "placeholderReplace": "输入新令牌以替换",
+    "placeholderPaste": "粘贴令牌"
   }
 }

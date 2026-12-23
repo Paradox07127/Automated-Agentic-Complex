@@ -1,4 +1,4 @@
-/* 角色页「外观」: the tab's rows scroll above the pane's foot bar. The layer rows are the character pane's settings row (SettingRows.module.css). */
+/* 角色页「外观」: the tab's rows scroll above the pane's foot bar. The layer rows are the character pane's settings row (PaneRow.module.css). */
 .look {
   --lk-amber: #ffd36b;
 

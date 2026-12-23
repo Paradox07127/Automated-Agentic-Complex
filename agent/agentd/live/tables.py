@@ -49,13 +49,12 @@ def _words(lines, frame):
         b = line["bounds"]
         x, y, w, h = (b[k] * frame[dimension] for k, dimension in (
             ("x", "width"), ("y", "height"), ("width", "width"), ("height", "height")))
-        if frame.get("screens"):
-            transform = projection(frame, x, y, w, h, input_point=True)
-            if not transform:
-                continue
-            ox, oy, sx, sy = transform
-            if not contains(frame.get("focus"), ox + x * sx, oy + y * sy, w * sx, h * sy):
-                continue
+        transform = projection(frame, x, y, w, h, input_point=True)
+        if not transform:
+            continue
+        ox, oy, sx, sy = transform
+        if not contains(frame["focus"], ox + x * sx, oy + y * sy, w * sx, h * sy):
+            continue
         text = line["text"]
         if not text or redact(text)[0] != text:
             continue
@@ -172,7 +171,7 @@ def corroborate(data, positions, controls, frame):
     if len(boxes) != sum(map(len, data)) or len(positions) != len(data):
         return None
     words = [c for c in controls if c.role in ("AXStaticText", "AXButton") and c.rect and (c.label or c.value)]
-    bounds = frame.get("focus") or frame["bounds"]
+    bounds = frame["focus"]
     def within(box, rect):
         return contains(box, rect["x"] + rect["width"] / 2, rect["y"] + rect["height"] / 2)
     used = set()

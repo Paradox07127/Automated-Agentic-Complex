@@ -454,11 +454,11 @@ class QuietTest(unittest.TestCase):
         self.server.set_quiet_hours(False,ranges)
         self.assertIsNone(self.shown())
 
-    def test_the_quiet_hours_wait_for_a_shared_screen_to_end(self):
+    def test_the_quiet_hours_start_during_a_collaboration_and_leave_it_on(self):
         self.server.set_quiet_hours(True,[[22*60,8*60]])
-        with patch.object(self.server.live,'active',return_value=True):
-            self.assertIsNone(self.shown(self.at(22)))
-        self.assertEqual(self.shown(),wall(self.at(8,day=21)))
+        with patch.object(self.server.live,'active',return_value=True),patch.object(self.server.live,'stop') as stop:
+            self.assertEqual(self.shown(self.at(22)),wall(self.at(8,day=21)))
+        stop.assert_not_called()
 
 
 class ConsentPolicyTest(unittest.TestCase):

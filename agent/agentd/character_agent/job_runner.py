@@ -10,7 +10,6 @@ from character_agent.harness.registry import native_web
 from character_agent.runtime import PersonalAgentRuntime
 from character_agent.services.interactions import QuestionTurn
 from character_agent.services.jobs import JobStore
-from character_agent.services.settings import RuntimeSettings
 from infra import paths, plugins
 from infra.localtime import local_time
 from traces.trace_store import TURN_TRACE, new_span_id
@@ -146,7 +145,10 @@ class JobRunner:
     def _run_job(self, job, cancel, trace):
         s, p = self.server, job['payload']
         config, cid = p['config'], p['character_id']
-        config = RuntimeSettings.route(config, 'background')
+        try:
+            config = self.engine.route(config, 'background')
+        except ValueError as refused:  # the engine or its connection changed while the job was queued
+            return {'job_state': 'failed', 'run_id': job['run_id'], 'error': str(refused), 'reason': None}
         current = lambda: not cancel.is_set() and not s.resetting and not s.closing and s.consent.snapshot()[1] == p['consent_epoch'] \
             and self.controller.jobs.store.get(job['job_id']) is not None
         card, motion = bound(s.characters.load_card(cid), effective(s, cid),
@@ -193,6 +195,13 @@ class JobRunner:
             self.workspace, tasks=s.tasks, backend=config['backend'], model=self.engine._model(config),
             event_sink=lambda event: self.controller._event(event, work_kind='background', job_id=job['job_id']),
             run_store=self.store, tools=self.tools, effort=config['_turn_effort'], egress=s.egress)
+        offer = runtime.offer('background', knowledge,
+            QuestionTurn(self.interactions, config['interactive_tools'], job["run_id"], cid, p["user_request"], p["scope_id"],
+                         job["job_id"]),
+            self.controller._web_turn(config['web_access'], native_web(config), job['run_id'], cid, p['scope_id'], current,
+                                      s.egress, job_id=job['job_id'],
+                                      # Of a job a chat turn started: the user's words there. A schedule's may be hers.
+                                      said=p['user_request'] if p['source_run_id'] else ''))
         with self._lock: self.controller._background_runtimes[job['run_id']] = (job['job_id'], runtime)
         span, started = new_span_id(), time.monotonic()
         s._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent", "kernel": config["backend"]})
@@ -205,11 +214,7 @@ class JobRunner:
                 before_input=self.controller.reply_language.tag(setting), language=self.controller.semantic.reply(),
                 character_id=cid, generation=job['generation'], conversation_id=job['conversation_id'], scope_id=p['scope_id'], cancelled=cancel, is_current=current,
                 expected_outputs=p.get('expected_outputs'), resume_run_id=None if p.get('start_fresh') else resume_id,
-                knowledge=knowledge, mode='background',
-                question_session=QuestionTurn(self.interactions, config['interactive_tools'], job["run_id"], cid,
-                                              p["user_request"], p["scope_id"], job["job_id"]),
-                web_session=self.controller._web_turn(config['web_access'], native_web(config),
-                                           job['run_id'], cid, p['scope_id'], current, s.egress, job_id=job['job_id']),
+                knowledge=knowledge, offer=offer,
                 on_first_token=lambda: s._step(trace, "model.first_token", span),
                 on_tool=lambda *event: s._trace_tool(trace, *event))
             s._step(trace, "model.finished", span, status="failed" if answer.error else "ok",
@@ -237,6 +242,7 @@ class JobRunner:
         if job['payload']['scope_id']: self.workspace.validate_scope(job['payload']['scope_id'])
         if use_current_backend: self.engine._auto_select()
         config = self.settings.snapshot() if use_current_backend else None
+        self.engine.route(config or job['payload']['config'], 'background')  # raises when nothing may run it
         _, epoch = self.server.sync_privacy()
         value = jobs.store.resume(ident, text=text, config=config, consent_epoch=epoch, start_fresh=start_fresh)
         # The job goes on without the answers its earlier runs still wait for; a worker may have started its new run already.

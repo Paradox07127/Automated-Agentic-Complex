@@ -14,7 +14,8 @@ export function usePageParams(): URLSearchParams {
 /** What a confirm asks: `alarm` is the dialog's red strip over it, `warning` a bar under it. */
 interface Question {
   title: string;
-  note?: string;
+  list?: readonly string[];
+  note?: ReactNode;
   children?: ReactNode;
   warning?: string;
   danger?: boolean;
@@ -24,7 +25,8 @@ interface Question {
 }
 
 export interface ConfirmSpec extends Question {
-  onConfirm: () => void;
+  onConfirm: () => void | Promise<void>;
+  onCancel?: () => void;
 }
 
 interface ConfirmProps extends Question {
@@ -42,7 +44,7 @@ interface ConfirmProps extends Question {
 }
 
 /** The confirm dialog; its page says when it is there. */
-export function Confirm({ title, note, children, warning, danger, alarm, confirmLabel, cancelLabel, tail, kbd, busy, off, extra, onCancel, onConfirm }: ConfirmProps) {
+export function Confirm({ title, list, note, children, warning, danger, alarm, confirmLabel, cancelLabel, tail, kbd, busy, off, extra, onCancel, onConfirm }: ConfirmProps) {
   const { t } = useTranslation();
   return (
     <Dialog
@@ -63,6 +65,13 @@ export function Confirm({ title, note, children, warning, danger, alarm, confirm
         </>
       }
     >
+      {list && list.length > 0 && (
+        <ul>
+          {list.map((x) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ul>
+      )}
       {note && <p>{note}</p>}
       {children}
       {warning && <ErrBar tone="warning" message={warning} />}
@@ -76,6 +85,6 @@ export type Toast = PushToast;
 export function useFeedback(): { toast: Toast; ask: (spec: ConfirmSpec) => void; node: ReactNode } {
   const [spec, setSpec] = useState<ConfirmSpec | null>(null);
   const close = () => setSpec(null);
-  const node = spec && <Confirm {...spec} kbd="esc" onCancel={close} onConfirm={() => (close(), spec.onConfirm())} />;
+  const node = spec && <Confirm {...spec} kbd="esc" onCancel={() => (close(), spec.onCancel?.())} onConfirm={() => (close(), void spec.onConfirm())} />;
   return { toast, ask: setSpec, node };
 }

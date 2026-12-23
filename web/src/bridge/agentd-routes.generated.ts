@@ -805,13 +805,7 @@ export interface DiagStateResponse {
   gate: {
     enabled: boolean;
     quiet_hours: Array<number[]>;
-    dnd: boolean;
-    meeting: boolean;
-    focus: boolean;
-    typing: boolean;
-    stage: string;
-    fullscreen: boolean;
-    user_speaking: boolean;
+    why: Array<'dnd' | 'meeting' | 'offstage' | 'quiet' | 'focus' | 'user_speaking' | 'fullscreen'>;
     threshold: number;
     waiting: Record<string, string[]>;
     today: number;
@@ -1813,7 +1807,7 @@ export interface ConversationsTurnsResponse {
     raw_reply: string | null;
     failure?: { code: string; detail: string | null } | null;
     guide_actions?: Array<{
-      kind: 'open_page' | 'start_tour' | 'open_codex' | 'ask_followup';
+      kind: 'open_page' | 'start_tour' | 'open_codex' | 'ask_followup' | 'undo_settings';
       label: string;
       target?: Record<string, unknown>;
       tour_id?: string;
@@ -1821,6 +1815,7 @@ export interface ConversationsTurnsResponse {
       guide_id?: string;
       tab?: string;
       prompt?: string;
+      changes?: Record<string, unknown>;
     }>;
     learned?: Array<{ id: string; text: string }>;
     quote?: null | { text: string; app: string | null };
@@ -2011,6 +2006,7 @@ export interface CharacterAcpAgentsResponse {
     command: string[];
     probe: { ok: boolean; auth_methods: unknown[] | null; error: string | null } | null;
     native_backend: string | null;
+    lockable: boolean;
   }>;
   npx: boolean;
   uvx: boolean;
@@ -2087,7 +2083,7 @@ export interface MemoryRunsResponse {
     prompt_version: string;
     redacted_reason: string | null;
   }>;
-  paused: 'usage_cap' | null;
+  paused: 'usage_cap' | 'day_cap' | null;
 }
 
 /** protocol/C6-agentd-api/schemas/memory-run.json */
@@ -2534,13 +2530,12 @@ export interface LiveStateResponse {
   receiving: boolean;
   phase: string;
   pending: number;
-  scope?: 'display' | 'desktop' | 'window';
-  fps?: number;
-  video?: boolean;
+  scope?: 'display' | 'window';
   session_id?: string;
   dormant?: true;
   capture_id?: string;
   capture_source?: string;
+  display?: { x: number; y: number; width: number; height: number };
   capture_error?: string;
   watch_input?: true;
   page_text?: true;
@@ -3558,7 +3553,7 @@ export interface AnnotationPressedRequestRequest { id: string }
 export type LiveKeyRequestRequest = { api_key: string } | { clear_key: true };
 
 /** protocol/C6-agentd-api/schemas/live-start-request.json */
-export interface LiveStartRequestRequest { scope: 'display' | 'desktop' | 'window'; fps: 30 | 60; video: boolean }
+export interface LiveStartRequestRequest { scope: 'display' | 'window' }
 
 /** protocol/C6-agentd-api/schemas/live-input-request.json */
 export interface LiveInputRequestRequest {
@@ -3600,13 +3595,13 @@ export interface LiveFrameRequestRequest {
   width: number;
   height: number;
   window_id: number;
-  window: { x: number; y: number; width: number; height: number };
   captured_at: number;
   regions?: { base_seq: number; changed: string };
   gap?: true;
-  screens?: Array<{ x: number; y: number; width: number; height: number }>;
-  focus?: null | { x: number; y: number; width: number; height: number };
-  views?: Array<{ x: number; y: number; width: number; height: number }>;
+  screens: Array<{ x: number; y: number; width: number; height: number }>;
+  focus: null | { x: number; y: number; width: number; height: number };
+  views: Array<{ x: number; y: number; width: number; height: number }>;
+  chosen?: true;
 }
 
 /** protocol/C6-agentd-api/schemas/context-timeline-request.json */
@@ -4001,6 +3996,21 @@ export interface BehaviorSwitchesRequest {
 /** protocol/C6-agentd-api/schemas/settings-changed-request.json */
 export interface SettingsChangedRequestRequest { ui_language: 'zh-Hans' | 'en' | 'ja' }
 
+/** protocol/C6-agentd-api/schemas/settings-undo-request.json */
+export interface SettingsUndoRequestRequest {
+  changes: {
+    plugins?: Record<string, boolean>;
+    proactive_speech?: boolean;
+    muted?: string[];
+    quiet_until?: number | null;
+    quiet_enabled?: boolean;
+    quiet_ranges?: Array<number[]>;
+    mute?: boolean;
+    voice_provider?: string;
+    reply_language?: string;
+  };
+}
+
 /** protocol/C6-agentd-api/schemas/settings-saved-request.json */
 export interface SettingsSavedRequestRequest { request_id: string; error?: string }
 
@@ -4274,6 +4284,7 @@ export interface AgentdRequests {
   'PUT /behavior/action_switches': BehaviorActionSwitchesRequestRequest;
   'PUT /behavior/switches': BehaviorSwitchesRequest;
   'POST /settings/changed': SettingsChangedRequestRequest;
+  'POST /settings/undo': SettingsUndoRequestRequest;
   'POST /settings/saved': SettingsSavedRequestRequest;
   'PUT /network/proxies': NetworkProxiesRequestRequest;
   'PUT /avatar/visibility': AvatarVisibilityRequestRequest;

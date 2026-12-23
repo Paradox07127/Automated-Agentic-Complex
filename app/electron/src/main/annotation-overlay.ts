@@ -13,6 +13,7 @@ import { type RawWindow, readWindows } from '../common/surfaces.ts';
 import type { HelperAnswer, HelperPort } from '../common/push-to-talk.ts';
 import { InteractiveOverlay, type OverlayOptions, within } from './interactive-overlay.ts';
 import { watch } from './ops/events.ts';
+import { sourceWindowId } from './stream/frames.ts';
 import { handleAnnotations } from './wiring.ts';
 import type { AnnotationStyle } from '../../../../protocol/ui-bridge/annotations.mts';
 import type { PageOps } from './ops/context.ts';
@@ -22,7 +23,6 @@ export type GoneReason = 'user' | 'window_gone' | 'overlay_lost';
 interface AnnotationOverlayOptions extends OverlayOptions {
   /** Match new inline text to a shared surface once, never on the window poll. */
   matchPage?(list: Annotation[], previous: Annotation[]): Annotation[];
-  mayPlace?(window: RawWindow): boolean;
   screens(): ScreenInfo[];
   /** Her figure in C3 global points; null while she has none. It picks the screen and starts a pointer without `from`. */
   figure(): Box | null;
@@ -79,9 +79,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
    * The compositor may still hold an earlier label after the list changes. */
   get drawingWindow(): number | null {
     if (!this.open || this.hadText || !this.win || this.win.isDestroyed()) return null;
-    const match = /^window:(\d+):\d+$/.exec(this.win.getMediaSourceId());
-    const id = Number(match?.[1]);
-    return Number.isSafeInteger(id) && id > 0 ? id : null;
+    return sourceWindowId(this.win.getMediaSourceId()) || null;
   }
 
   /** Load the transparent page while a visual action is being planned. Until a mark actually
@@ -157,7 +155,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     const p = { x: at.x, y: this.o.helperY(at.y, 0, this.o.mainHeight()) }, v = this.visible;
     const page = v && globalToPage({ ...p, w: 0, h: 0 }, this.space(v));
     if (page && this.regions.some((r) => within(r, page.x, page.y))) return;
-    const box = boxAt(placeAnnotations(this.visibleMarks(), this.windows).placed, p);
+    const box = boxAt(placeAnnotations(this.list, this.windows).placed, p);
     if (box) this.o.onPressed(box.id);
   }
 
@@ -203,17 +201,9 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     }
   }
 
-  private visibleMarks(): Annotation[] {
-    if (!this.o.mayPlace || !this.windows) return this.list;
-    return this.list.filter(a => {
-      const owner = this.windows!.find(w => w.id === a.window_id);
-      return !owner || this.o.mayPlace!(owner);
-    });
-  }
-
   /** The display of the first annotation placed, else the one under her foot. */
   private screen(): ScreenInfo | undefined {
-    const screens = this.o.screens(), first = placeAnnotations(this.visibleMarks(), this.windows).placed[0];
+    const screens = this.o.screens(), first = placeAnnotations(this.list, this.windows).placed[0];
     const on = first && screenFor(this.placement(first.rect), screens);
     if (on) return on;
     return this.underFoot(this.o.figure(), screens);
@@ -240,7 +230,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     if (!v) return;
     const space = this.space(v);
     const figure = this.o.figure(), start = figure && pointerStart(figure, space.helperY, space.mainHeight);
-    const placed = placeAnnotations(this.visibleMarks(), this.windows, start).placed;
+    const placed = placeAnnotations(this.list, this.windows, start).placed;
     this.targets = placed.filter(a => !a.fading && ['box', 'sketch', 'pointer'].includes(a.kind)).map(a => this.placement(a.rect));
     if (!placed.some(a => a.text)) this.textBoxes = [];
     this.states.send({ annotations: placed.map((a) => pageAnnotation(a, space)), ...(this.style && { style: this.style }) });

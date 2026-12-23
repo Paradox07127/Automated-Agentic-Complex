@@ -33,7 +33,7 @@ export function ScopeList() {
     model.ask({
       title: t('scope.revokeTitle', { name: granted(s).map(baseName).join(t('listSep')) }),
       danger: true,
-      warning: t('scope.revokeWarning'),
+      alarm: t('scope.revokeWarning'),
       // agentd's revoke cancels the runs that use this scope and takes its quotes out of the memory records.
       list: [t('scope.revokeList.runs'), t('scope.revokeList.memory')],
       note: t('scope.revokeNote'),

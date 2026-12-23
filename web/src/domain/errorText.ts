@@ -188,3 +188,7 @@ export function saveRefused({ error, message }: { error?: string; message?: stri
   console.warn('settings.save refused', error, message);
   return message ?? codeText(error) ?? i18next.t('shell:saveRefused');
 }
+
+/** Why `settings.read` or `settings.schema` failed. */
+export const settingsReadFail = (e: unknown): string =>
+  bridgeFailure(e).code === 'config_unreadable' ? i18next.t('character:settings.configUnreadable') : shellReason(e);

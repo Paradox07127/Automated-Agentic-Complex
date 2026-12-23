@@ -1,6 +1,5 @@
 from pathlib import Path
 
-from character_agent.services.workspace import _validate_arguments
 from sessions.danger import secret_path
 
 
@@ -17,14 +16,13 @@ class DispatchTurn:
     def tool_definitions():
         return [
             {'name': 'dispatch_session',
-             'description': 'Start a Claude Code or Codex session in a project folder on the user\'s computer to change code, run commands or do long engineering work. '
-                 'It only shows the user a confirmation card and the session starts once they allow it, so until then say you asked for confirmation, not that work began; '
-                 'you are called to report when the session ends. It is refused while this conversation already has a dispatch card awaiting confirmation. '
-                 'Returns task_id with state awaiting_confirmation.',
+             'description': 'Start a Claude Code or Codex session in a project folder on the user\'s computer, for code changes, commands or long engineering work. '
+                 'It shows the user a confirmation card and starts once they allow it: until then say you asked, not that work began. '
+                 'You are called to report when the session ends. One card at a time in a conversation.',
              'input_schema': {'type': 'object', 'additionalProperties': False, 'required': ['backend', 'prompt'],
                  'properties': {
                      'backend': {'type': 'string', 'enum': ['claude', 'codex'], 'description': 'claude for Claude Code or codex for Codex, as the user asked.'},
-                     'project': {'type': 'string', 'maxLength': 200, 'description': 'Project folder name, matched against known sessions\' directories; with no match and no cwd, the focused session\'s directory, else the workspace.'},
+                     'project': {'type': 'string', 'maxLength': 200, 'description': 'Project folder name; without it or cwd, the focused session\'s folder, else the workspace.'},
                      'cwd': {'type': 'string', 'maxLength': 1024, 'description': 'Absolute project path; only when the user gave an exact path.'},
                      'prompt': {'type': 'string', 'minLength': 1, 'maxLength': 8000, 'description': 'The complete task for the session: goal, background, constraints and done criteria, readable without this chat.'},
                      'title': {'type': 'string', 'maxLength': 80, 'description': 'Short title on the confirmation card; defaults to the first line of prompt.'}}}},
@@ -88,7 +86,6 @@ class DispatchTurn:
 
     def call(self, name, args):
         try:
-            _validate_arguments(args, {t['name']: t['input_schema'] for t in self.tool_definitions()}[name])
             server = self.controller.server
             if name == 'dispatch_status':
                 if not self.current():

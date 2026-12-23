@@ -135,7 +135,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         from live.router import Router
         from live.session import LiveSessions
         return LiveSessions(self.guide, self.feed.publish, trace=self._trace, egress=lambda: self.egress,
-                            paused=self.screen_paused, user_turn=self.user_now.user_turn, speech_cancelled=self._speech_cancelled,
+                            paused=self.hidden, user_turn=self.user_now.user_turn, speech_cancelled=self._speech_cancelled,
                             secure_input=lambda: (self.attention is not None and self.attention.secure_input())
                             or (self.capture is not None and self.capture.readable(None) == "secure_input"),
                             window_blocked=lambda wid: (self.capture.readable(wid) if self.capture is not None else None)
@@ -290,7 +290,6 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.body_state = self.spatial.body_state
         self.guide.on_change(self.spatial.director.guided)
         self.spatial.director.arrived = self.guide.arrived
-        self.guide.attend(lambda: self.spatial.stage() != "offstage")
         self.guide.dress(lambda: chooser.pack.annotate if (chooser := self.spatial.chooser) is not None else None)
         self.registry.consumed = self.spatial.consumed
         self.registry.on_intent = self.spatial.motion_intent

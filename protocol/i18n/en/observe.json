@@ -69,11 +69,10 @@
   "health": {
     "error": {
       "invalid_brief_shape": "The output didn’t have the required structure",
-      "usage_cap": "Usage limit reached",
+      "usage_cap": "Today’s use reached the limit you set",
+      "day_cap": "No runs left today; it goes on tomorrow",
       "timeout": "Writing timed out",
-      "invalid_semantic_json": "The model’s reply couldn’t be understood",
-      "semantic_repair_budget": "Structure repairs reached this run’s limit",
-      "semantic_output_limit": "The output was too long"
+      "invalid_semantic_json": "The model’s reply couldn’t be understood"
     },
     "errorOther": "Unknown cause",
     "label": "Report status",

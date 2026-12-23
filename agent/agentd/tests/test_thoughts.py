@@ -73,12 +73,11 @@ class ThoughtsTest(unittest.TestCase):
         self.rows = [session("claude:A", "thinking", "/work/SECRET-PROJECT")]
         self.allowed = True
         self.contexts = []
-        self.presence = "present"
         self.t = Thoughts(self.gate, lambda event, data: self.published.append((event, data)), self.client,
                           scene=lambda: self.scene, context=self.context,
                           sessions=lambda: {"sessions": self.rows}, consent=lambda: self.allowed,
                           egress=EgressPolicy(), log=NO_LOG,
-                          clock=lambda: self.now, spawn=lambda f: f(), presence=lambda: self.presence)
+                          clock=lambda: self.now, spawn=lambda f: f())
 
     def context(self):
         self.contexts.append(self.now)
@@ -106,11 +105,11 @@ class ThoughtsTest(unittest.TestCase):
         held(lambda: setattr(self.gate, "dnd", True))
         held(lambda: setattr(self.gate, "focus", True))
         held(lambda: self.gate.set_muted({"thought"}))
+        held(lambda: setattr(self.gate, "user", lambda: user(stage="offstage", presence="away")))
 
     def test_a_thought_shows_while_the_user_types(self):
-        self.gate.user = lambda: {**user(), "typing": True}
+        self.gate.user = lambda: user(typing=True)
         self.assertTrue(self.notice(0))
-        self.assertEqual(self.gate.check("comment", level="P2"), "typing")
 
     def test_a_trigger_held_by_the_gate_is_dropped_by_a_forget_before_its_event(self):
         self.gate.user = lambda: user('meeting')

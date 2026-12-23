@@ -21,7 +21,7 @@ from brain.request_bounds import wants_confirmation  # noqa: E402
 from live.session import LiveSessions
 from live import turn as turns
 from live.turn import message
-from test_live_session import ACT, FakeRouter, ScriptedSession, arm, opens
+from test_live_session import ACT, FakeRouter, ScriptedSession, arm, opens, window_view
 from tool_gateway.gateway import ToolGateway
 
 BOUNDS = dict(x=-800, y=45, width=800, height=520)
@@ -48,7 +48,7 @@ class StreamParsing(unittest.TestCase):
 
     def test_offset_and_scale_follow_the_large_view_and_never_click_a_thumbnail(self):
         main = dict(x=-1920, y=260, width=1920, height=1080)
-        frame = dict(width=2400, height=1080, screens=[main, BOUNDS], bounds=BOUNDS, pid=88, window_id=123,
+        frame = dict(width=2400, height=1080, screens=[main, BOUNDS], pid=88, window_id=123,
                      views=[dict(x=0, y=0, width=1920, height=1080), dict(x=1920, y=390, width=480, height=300)],
                      focus=dict(x=-1820, y=300, width=1720, height=900))
         def action(x, y):
@@ -104,7 +104,7 @@ class DesktopStream(unittest.TestCase):
         self.after = lambda _: {}
 
     def frame(self, n, bounds=BOUNDS):
-        self.live.frame(n, "dGVzdA==", 1600, 1040, 123, bounds, n, pid=88)
+        self.live.frame(n, "dGVzdA==", 1600, 1040, 123, n, pid=88, **window_view(bounds, 1600, 1040))
 
     def open(self, config):
         self.provider = ScriptedSession(config)
@@ -763,7 +763,7 @@ class StepLoop(unittest.TestCase):
         def advance(_):
             s.state = f"Step {min(int(s.state.split()[1]) + 1, last)} of {last}"
             self.seq += 1
-            s.live.frame(self.seq, "dGVzdA==", 1600, 1040, 123, BOUNDS, time.time(), pid=88)
+            s.live.frame(self.seq, "dGVzdA==", 1600, 1040, 123, time.time(), pid=88, **window_view(BOUNDS, 1600, 1040))
             return {}
         s.after = advance
 
@@ -943,7 +943,7 @@ class StepLoop(unittest.TestCase):
     def picture(self):
         """A new picture of the window, taken now."""
         self.seq += 1
-        self.s.live.frame(self.seq, "dGVzdA==", 1600, 1040, 123, BOUNDS, time.time(), pid=88)
+        self.s.live.frame(self.seq, "dGVzdA==", 1600, 1040, 123, time.time(), pid=88, **window_view(BOUNDS, 1600, 1040))
 
     @patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .2))
     def test_a_dictated_insert_does_not_follow_focus_the_user_moved_while_she_waited(self):
@@ -961,10 +961,10 @@ class StepLoop(unittest.TestCase):
         s.client.call = read
         results = s.results()
         req = dict(mode="auto", session_id=s.session, draft_id="dictated")
-        self.assertEqual(s.live.input(dict(req, phase="draft_begin"), None)[0], 200)
+        self.assertEqual(s.live.input(dict(req, phase="draft_begin", target=TARGET), None)[0], 200)
         self.assertTrue(support.wait_for(lambda: s.live._live.voice_anchor is not None))
         self.assertEqual(s.live.input(dict(req, phase="draft_ready"), None)[0], 200)
-        self.assertEqual(s.live.input(dict(req, phase="text", text="输入「周三」", request_id="dictated"), None)[0], 200)
+        self.assertEqual(s.live.input(dict(req, phase="text", text="输入「周三」", request_id="dictated", target=TARGET), None)[0], 200)
         self.assertTrue(support.wait_for(lambda: s.live._live.turn))
         turn = s.live._live.turn
         self.assertTrue(support.wait_for(lambda: turn.yields))
@@ -977,6 +977,35 @@ class StepLoop(unittest.TestCase):
             s.provider.emit(provider.Say("", True, self.seq, turn.revision))
         self.assertTrue(support.wait_for(lambda: results))
         self.assertEqual((s.dispatches, results), ([], ["target_changed"]))
+
+    def test_a_step_on_another_display_goes_to_the_window_there(self):
+        s = self.s
+        far = dict(x=1000, y=0, width=1600, height=1040)
+        window = dict(BOUNDS, x=1100)
+        views = [dict(x=0, y=0, width=1600, height=1040), dict(x=1600, y=0, width=400, height=260)]
+        plain = s.client.call
+
+        def call(method, args, **kw):
+            view = plain(method, args, **kw)
+            pid = args.get("target", {}).get("pid")
+            return dict(view, target=dict(pid=99, window_id=456, bounds=window)) if pid == 99 else view
+        s.client.call = call
+        s.live.frame(2, "dGVzdA==", 2000, 1040, 123, time.time(), pid=88, screens=[BOUNDS, far], views=views, focus=BOUNDS)
+        results = s.results()
+        s.request("click Review on the other display")
+        s.provider.emit(Command("display", (2,), 2, s.revision))
+        s.provider.emit(provider.Say("", True, 2, s.revision))
+        self.assertTrue(support.wait_for(lambda: s.live.state().get("display") == far))
+        s.live.frame(3, "dGVzdA==", 2000, 1040, 456, time.time(), pid=99, screens=[far, BOUNDS], views=views, focus=window,
+                     chosen=True)
+        self.assertTrue(support.wait_for(lambda: self.asked))
+        s.provider.emit(Command("click", ("审核",), 3, s.revision))
+        s.provider.emit(provider.Say("", True, 3, s.revision))
+        self.assertTrue(support.wait_for(lambda: s.dispatches))
+        acted = next(args for method, args in s.calls if method == "desktop_act")
+        self.assertEqual(acted["element_id"], "3")
+        self.assertEqual([args["target"]["pid"] for method, args in s.calls if method == "desktop_observe" and "target" in args][-1], 99)
+        s.live.stop()
 
     @patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .2))
     def test_a_save_after_a_verified_edit_does_not_go_to_the_document_the_user_switched_to(self):

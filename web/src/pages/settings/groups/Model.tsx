@@ -19,44 +19,13 @@ import type { ModelProvider, WireCatalog } from '../wire';
 import { ApiKeyControl, keyCleared, keyNote } from './ApiKey';
 import { StepFold } from './KernelSteps';
 import steps from './KernelSteps.module.css';
-import groups from '../groups.module.css';
-import services from './Services.module.css';
 import { ChatgptRow } from './ModelChatgpt';
+import { TestRow } from './SpeakService';
 import { useModelTest } from './useModelTest';
 
 const MORE = ['ctxWindow', 'images', 'reasoning'];
 
 const PI = 'pi:';
-
-/** Tokens below which the character notes and tool descriptions no longer fit, so a local server cuts them off unasked. */
-const ENOUGH_WINDOW = 16_384;
-
-type ModelTest = ReturnType<typeof useModelTest>;
-
-export function ModelTestTag({ testing, test }: Pick<ModelTest, 'testing' | 'test'>) {
-  const { t } = useTranslation('settingsGroups');
-  return testing ? <StatusTag state="waiting" label={t('shared.testing')} /> : test && <StatusTag state={test.ok ? 'ok' : 'broken'} label={test.text} />;
-}
-
-/** The service's own text of a failed test, folded, and the window the local model's server holds the model with now. */
-export function ModelTestNote({ test }: Pick<ModelTest, 'test'>) {
-  const { t } = useTranslation(['settingsGroups', 'common']);
-  return (
-    <>
-      {test?.note && (
-        <Fold label={t('common:actions.details')}>
-          <p className={services.stateNote}>{test.note}</p>
-        </Fold>
-      )}
-      {test?.served != null && (
-        <p className={groups.note}>
-          {t('model.servedWindow', { n: test.served })}
-          {test.served < ENOUGH_WINDOW && <span className={groups.att}> {t('model.servedWindowSmall')}</span>}
-        </p>
-      )}
-    </>
-  );
-}
 
 /** The key of the saved provider and, where it has one of its own, its API address: the address goes with the key, by one 保存. */
 function ApiAccount({ svc, disabled }: { svc: ModelProvider; disabled: boolean }) {
@@ -255,7 +224,7 @@ export function PiSections({ provider, routes, llm: llmCard }: { provider?: Reac
             descTone={!noKey && !cfg?.has_key ? 'attention' : undefined}
             control={
               <>
-                {keyless && c.seg('acct', keyOptions(model.value('acct')), false, 'API Key')}
+                {keyless && c.choice('acct', keyOptions(model.value('acct')), false, 'API Key')}
                 <Btn go onClick={() => goRow('svc_llm')}>
                   {t('shared.goConfigure')}
                 </Btn>
@@ -286,21 +255,11 @@ export function PiSections({ provider, routes, llm: llmCard }: { provider?: Reac
         {levels && (
           <SetRow id="think" title={labelOf('think')} desc={i18next.t('settings:rowDesc.think')} info={t('model.thinkInfo')} control={c.select('think', thinkOptions(levels))} />
         )}
-        <SetRow
-          id="mtest"
-          title={labelOf('mtest')}
-          desc={i18next.t('settings:rowDesc.mtest')}
-          control={
-            <>
-              <ModelTestTag testing={testing} test={test} />
-              <Btn loading={testing} disabled={ro} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => void runTest()}>
-                {t('shared.test')}
-              </Btn>
-            </>
-          }
-        >
-          <ModelTestNote test={test} />
-        </SetRow>
+        <TestRow id="mtest" title={labelOf('mtest')} desc={i18next.t('settings:rowDesc.mtest')} testing={testing} test={test}>
+          <Btn loading={testing} disabled={ro} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => void runTest()}>
+            {t('shared.test')}
+          </Btn>
+        </TestRow>
         {svc === 'compatible' && (
           <Fold label={t('engineSteps.more')} autoOpen={item !== null && MORE.includes(item)}>
             <SetRow

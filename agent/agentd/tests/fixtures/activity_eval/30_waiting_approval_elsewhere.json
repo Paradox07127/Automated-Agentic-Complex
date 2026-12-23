@@ -10,6 +10,6 @@
   ],
   "checks": [
     {"t": 20, "activity": "waiting_approval"},
-    {"t": 58, "activity": "waiting_approval", "can_interrupt": false}
+    {"t": 58, "activity": "waiting_approval"}
   ]
 }

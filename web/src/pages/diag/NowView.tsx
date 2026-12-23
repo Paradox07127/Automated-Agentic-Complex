@@ -20,7 +20,7 @@ import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { toast } from '../../shell/toast';
 import { navigate as go, useParam } from '../../shell/nav';
 import { useNow } from '../../shell/clock';
-import { useOverview } from '../overview/useOverview';
+import { useOverview } from '../../data/overview';
 import { Overview, rowsOf, type OverviewProps } from './Overview';
 import { renderWhy } from './renderWhy';
 import { issuesOf, processesOf } from './status';

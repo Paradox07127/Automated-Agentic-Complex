@@ -117,7 +117,7 @@ An enhanced card has a different back from a normal card.
 When she buys certain blessings that raise the point cap, she makes a passing remark.
 
 > [!NOTE]
-> The game is worked out on your computer and is not sent anywhere. Only that remark is written by the model you chose, which uses a little of your quota; the model only knows she bought that kind of thing. Without a model, or while she is muted or in Do Not Disturb, she says nothing.
+> The game is worked out on your computer and is not sent anywhere. Only that remark is written by the model you chose, which uses a little of your quota; the model only knows she bought that kind of thing. Without a model, or while she is muted, in Do Not Disturb, or you are in a meeting, she says nothing.
 
 ## Leave or play again
 

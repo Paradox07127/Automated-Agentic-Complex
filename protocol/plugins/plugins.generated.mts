@@ -134,8 +134,7 @@ export const PLUGINS = [
     },
     "web": {
       "settings": [
-        "features.scope",
-        "keys.hk_new"
+        "features.scope"
       ]
     }
   },
@@ -598,8 +597,7 @@ export const PLUGINS = [
     "web": {
       "settings": [
         "features.brief_weekly",
-        "features.briefHour",
-        "keys.hk_page_overview"
+        "features.briefHour"
       ]
     }
   }

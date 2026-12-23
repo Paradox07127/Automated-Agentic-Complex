@@ -312,7 +312,7 @@ describe('首次设置', () => {
   });
 
   it('gives 对话 back to Pi when the picked kernel’s switch is refused', async () => {
-    open(localKernels, (fake) => ({ settings: { ...fake.settings, save: async () => ({ error: 'not_allowed', restart: 'none', notApplied: [] }) } }));
+    open(localKernels, (fake) => ({ settings: { ...fake.settings, save: async () => ({ error: 'not_allowed', restart: 'none', values: {}, notApplied: [] }) } }));
     await toStep(2);
     await choose(/^DeepSeek Harness/);
     await waitFor(() => expect(bodies('PUT /character/runtime').at(-1)).toEqual(PI));

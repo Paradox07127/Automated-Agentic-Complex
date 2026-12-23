@@ -247,8 +247,7 @@ export interface Resources {
       "yielding": "等待您操作完成后继续",
       "micHint": "按住说话，或点击开始",
       "onWindow": "协作中·当前窗口",
-      "onDisplay": "协作中·当前屏幕",
-      "onDesktop": "协作中·所有屏幕",
+      "onDisplay": "协作中·整个屏幕",
       "prompt": "请说明需要协助的内容",
       "send": "发送",
       "mic": "按住说话",
@@ -640,12 +639,11 @@ export interface Resources {
     },
     "liveEntry": {
       "window": "协作期间，{{ta}}仅查看并操作当前活动窗口。",
-      "desktop": "协作期间，{{ta}}可查看所有屏幕画面。",
-      "display": "协作期间，{{ta}}仅查看并操作指针所在的屏幕。",
-      "cost": "仅在需要查看时，才会将上述范围的画面发送至所选实时模型，画面与请求按 API 用量单独计费。可在「功能 › 实时桌面协作 › 协作范围」更改范围，并随时通过快捷轮盘或协作栏结束协作。",
+      "display": "协作期间，{{ta}}查看并操作整个屏幕。有多块屏幕时，以鼠标所在的那块为主，其他屏幕缩小附上；你的要求和另一块屏幕有关时，{{ta}}会自己换过去。",
+      "cost": "开始后，本机会一直备好画面，系统的录屏标记会亮着；仅在需要查看时，才会将上述范围的画面发送至所选实时模型，画面与请求按 API 用量单独计费。可在「功能 › 实时桌面协作 › 协作范围」更改范围，并随时通过快捷轮盘或协作栏结束协作。",
       "start": "开始协作",
       "disabled": "请先在「功能」页开启实时桌面协作。",
-      "paused": "屏幕读取已暂停。请先显示角色并结束免打扰，再试一次。",
+      "paused": "角色正隐藏着，无法开始协作。请先显示角色，再试一次。",
       "grants": "无法确认能否读取屏幕，因此无法核对隐私区域，协作未开始。请稍后重试；macOS 上还请在系统设置中允许录屏和辅助功能。",
       "key": "请在设置的实时桌面协作中检查独立的 API 密钥。",
       "connection": "无法连接桌面协作，请检查网络和协作设置。",
@@ -712,14 +710,7 @@ export interface Resources {
     },
     "settings": {
       "configUnreadable": "设置文件无法读取，可能已损坏或正被其他程序改动。请稍后再改一次；仍不行请在「设置 › 关于」复制诊断信息",
-      "restart": {
-        "none": "立即生效",
-        "avatar": "正在重载角色画面",
-        "backend": "重启后台服务后生效"
-      },
-      "failed": "{{fail}}：{{reason}}",
-      "saved": "{{ok}} │ {{restart}}",
-      "notApplied_other": "{{names}}须重启 Agentic Complex 后生效"
+      "noResponse": "应用设置服务无响应"
     },
     "rows": {
       "light": {
@@ -2257,10 +2248,9 @@ export interface Resources {
         "off": "主动发言已关闭",
         "meeting": "会议中",
         "offstage": "用户不在或角色已隐藏",
-        "busy": "用户正忙",
+        "quiet": "用户正忙",
         "focus": "专注模式中，仅播报重要提醒",
-        "speaking": "用户正在语音输入",
-        "typing": "用户正在输入，仅播报重要提醒",
+        "user_speaking": "用户正在语音输入",
         "fullscreen": "前台处于全屏状态，仅播报重要提醒",
         "dnd": "免打扰中"
       },
@@ -2374,7 +2364,8 @@ export interface Resources {
       "catalogSyncWarning": "角色库已更新，但没能确认写入磁盘。重启应用后若这次变更不见了，请再导入或删除一次",
       "code": {
         "state_unreadable": "插件状态文件读不出，已全部按关处理。重新打开要用的插件即可，原文件会另存一份；如果文件暂时打不开，请稍后再试",
-        "usage_cap": "已达到用量上限，请稍后重试或在「设置 › AI 引擎」调整用量限制",
+        "usage_cap": "今天的用量已到你设的上限，明天继续；也可以在「设置 › AI 引擎」调整用量限制",
+        "day_cap": "这类后台工作今天的次数已用完，明天继续",
         "native_login_required": "当前 AI 引擎尚未登录，请在终端运行 codex login 或 claude auth login，完成后在「设置 › AI 引擎」重新检测",
         "bundled_runtime_missing": "应用未内置该 AI 引擎，请在「设置 › AI 引擎」切换运行来源",
         "runtime_protocol_unavailable": "AI 引擎入口不可用，请更新工具后在「设置 › AI 引擎」重新检测",
@@ -2388,6 +2379,7 @@ export interface Resources {
         "pi_provider_model_required": "尚未选择模型，请前往「设置 › AI 引擎」选择服务提供方和模型",
         "character_context_unavailable": "还没有加载角色：请在「角色」页导入角色包；若那里已列出角色，请稍候",
         "acp_agent_missing": "未选择 ACP 智能体，或所选智能体已失效",
+        "acp_agent_unlockable": "所选 ACP 智能体关不掉自带的工具，后台工作不会交给它：请给内置的 Pi 配置连接，或为这项用途另选 AI 引擎",
         "local_runtime_missing": "未找到可用的 Claude Code、Codex 或 ACP 智能体，安装并登录后请在「设置 › AI 引擎」重新检测",
         "no_character": "当前角色库为空，请前往「角色」页导入角色",
         "output_truncated": "回复长度超出模型输出上限已被截断，请分段生成或更换输出上限更高的模型",
@@ -2504,6 +2496,7 @@ export interface Resources {
         "unsupported_anthropic_endpoint": "API 凭据仅支持 Anthropic 官方地址",
         "secret_store_unavailable": "系统凭据存储无法访问",
         "credential_permissions": "无法读取本地凭据文件",
+        "setting_not_saved": "没能写进设置文件，请重试",
         "runtime_settings_unreadable": "无法读取 AI 引擎配置文件",
         "model_no_tools": "这个模型不能用工具：{{ta}}只能聊天，去 AI 引擎换一个模型",
         "local_no_auth_requires_compatible": "「本地无需密钥」仅支持兼容 API",
@@ -2562,8 +2555,6 @@ export interface Resources {
       "denied": "已拒绝",
       "expired": "已过期",
       "produced": "已产出",
-      "presented": "已送达",
-      "viewed": "已查看",
       "warning": "注意",
       "blocked": "已阻塞",
       "accepted": "已接受",
@@ -2737,17 +2728,17 @@ export interface Resources {
         "repeat": "重复事项"
       },
       "until": {
-        "typing_stops": "停止打字",
+        "user_returns": "您回来",
         "stage_normal": "不再忙碌",
         "user_speech_ends": "语音输入结束",
         "speech_ends": "{{ta}}播报结束",
         "meeting_ends": "会议结束",
         "fullscreen_ends": "退出全屏",
+        "screen_readable": "离开密码框或已排除的窗口",
         "focus_ends": "专注结束",
         "dnd_ends": "免打扰结束",
         "user_turn": "下次发起对话",
         "subject_changes": "出现新话题",
-        "scene_changes": "当前画面可以打断",
         "unmuted": "取消静音",
         "proactive_on": "开启主动发言"
       }
@@ -3784,6 +3775,8 @@ export interface Resources {
       "setUpMessage": "帮我配置「{{title}}」：先看手册里的这一篇和现在的状态，再一步一步带我设好。",
       "noEngine": "先在 AI 引擎里连上模型，才能让{{ta}}帮忙",
       "quickActions": "快捷操作",
+      "undone": "已撤销",
+      "undoFailed": "没能撤销：{{reason}}",
       "moreOnWeb": "在文档网站看全文",
       "troubleLink": "看排障说明",
       "manualLanguages": "使用手册暂时只有中文和英文，这里显示的是英文版",
@@ -4072,6 +4065,8 @@ export interface Resources {
       "resume": "继续记录",
       "cappedTitle": "可在「设置 › AI 引擎 › 用量上限」中调整",
       "capped": "因用量上限暂停",
+      "dayCappedTitle": "明天继续整理",
+      "dayCapped": "今天的整理次数已用完",
       "lastRun": "上次整理 {{time}}",
       "neverRun": "尚未整理",
       "lastRunFailed": "未能读取上次整理时间：{{reason}}",
@@ -4373,7 +4368,7 @@ export interface Resources {
       "sourceGone": "该来源已过期、已被排除或无读取权限",
       "imageGone": "该截图已过期或无读取权限",
       "back": "返回片段",
-      "briefNote": "每日完整经过可在「每日简报」中查看",
+      "briefNote": "每个应用当天用了多久，可在「每日简报」中查看",
       "toBrief": "前往简报 ›",
       "evidenceTitle": "观察证据",
       "time": "时间",
@@ -4511,7 +4506,6 @@ export interface Resources {
       "switching": "角色切换中",
       "editBusy": "上一项修改尚未完成",
       "importing": "导入中",
-      "saveFailed": "未能保存「{{label}}」",
       "playFailed": "播放失败：角色没有确认开始播放。请确认角色已显示在桌面后重试",
       "stopFailed": "停止失败：{{reason}}",
       "previewControlFailed": "预览控制失败：{{reason}}",
@@ -5245,11 +5239,10 @@ export interface Resources {
     "health": {
       "error": {
         "invalid_brief_shape": "输出结构不符合要求",
-        "usage_cap": "已达用量上限",
+        "usage_cap": "今天的用量已到你设的上限",
+        "day_cap": "今天的次数已用完，明天继续",
         "timeout": "生成超时",
-        "invalid_semantic_json": "模型返回的内容无法识别",
-        "semantic_repair_budget": "结构修复已达到本次限额",
-        "semantic_output_limit": "输出超过长度上限"
+        "invalid_semantic_json": "模型返回的内容无法识别"
       },
       "errorOther": "原因未知",
       "label": "简报生成状态",
@@ -6158,7 +6151,6 @@ export interface Resources {
         "productLogin": "在应用内登录"
       },
       "defaultAccount": "默认账号",
-      "inherit": "沿用 AI 引擎配置",
       "archive": {
         "7d": "7 天",
         "30d": "30 天",
@@ -6193,8 +6185,7 @@ export interface Resources {
         "thinking": "思考",
         "priced": "有目录价格",
         "unpriced": "不计价"
-      },
-      "modelDefault": "模型默认"
+      }
     },
     "api": {
       "noNative": "设置服务无响应",
@@ -6289,8 +6280,7 @@ export interface Resources {
       "voiceNeedsMacos": "语音输入需要 macOS 26 或更新"
     },
     "overlays": {
-      "failed": "未能完成「{{action}}」：{{reason}}。请再试一次；反复出现时复制诊断信息",
-      "busy": "正在处理…"
+      "failed": "未能完成「{{action}}」：{{reason}}。请再试一次；反复出现时复制诊断信息"
     },
     "page": {
       "nativeRo": "读取设置失败，这一组暂不能修改",
@@ -6331,7 +6321,7 @@ export interface Resources {
       "notSaved": "未能保存「{{what}}」：{{reason}}",
       "savedNeedsRestart": "已保存，{{list}}须重启 Agentic Complex 后生效",
       "changed": "已更改「{{label}}」",
-      "restartFailed": "未能重启后台服务：桌面端无响应",
+      "changedAgain": "「{{label}}」已被再次修改，未执行撤销",
       "keyCleared": "模型服务地址已更改，原来的 API Key 已清除，请在「API Key」一行重新填写",
       "defaults": "默认设置"
     },
@@ -6383,7 +6373,6 @@ export interface Resources {
       "switchOff": "关闭「{{name}}」",
       "switchRow": "更改「{{name}}」",
       "resetPage": "恢复这一页的默认值",
-      "saving": "正在保存更改",
       "regionPage": "本页设置",
       "back": "返回",
       "resetNone": "这一页已经是默认值",
@@ -6653,7 +6642,7 @@ export interface Resources {
     "keywords": {
       "liveAppearance": "桌面 便签 文字 字号 游戏风格 融入页面",
       "liveModel": "Realtime 2.1 Mini 桌面 协作 语音 费用",
-      "liveScope": "协作 范围 屏幕 窗口 显示器 所有屏幕 鼠标",
+      "liveScope": "协作 范围 屏幕 窗口 显示器 多屏 鼠标",
       "plugins": {
         "voice": "语音插件 角色语音输出 朗读 按住语音输入 麦克风 TTS",
         "computer_use": "computer use 电脑操作 控制 点击",
@@ -6887,7 +6876,7 @@ export interface Resources {
       },
       "screen_reading": {
         "desc": "按快捷键或悬停键「让{{ta}}看屏幕」，{{ta}}读一次前台窗口并回答；也可读取选中文本或剪贴板。",
-        "tip": "仅在按快捷键、点按钮或按住说话时读取前台窗口、选中文本或剪贴板，日常不持续采集。每次识读至少用一次模型；带截图时还要多用一次来看图。macOS 上读取文字和按钮需要辅助功能权限，没有这项权限时读不了窗口文字。开启「附带截图」后，读不到文字的窗口改用截图：需要屏幕录制权限，每次消耗 1 张每日截图配额。修改后须重启后台服务生效。"
+        "tip": "仅在按快捷键、点按钮，或按住说话问到屏幕上的东西时读取前台窗口、选中文本或剪贴板，日常不持续采集。每次识读至少用一次模型；带截图时还要多用一次来看图。macOS 上读取文字和按钮需要辅助功能权限，没有这项权限时读不了窗口文字。开启「附带截图」后，读不到文字的窗口改用截图：需要屏幕录制权限，每次消耗 1 张每日截图配额。修改后须重启后台服务生效。"
       },
       "coding_sessions": {
         "desc": "让{{ta}}读取本机 Claude Code 与 Codex 的会话记录，在「任务」页跟进进度并在桌面审批请求。安装「Claude Code 桌面审批」会在 Claude Code 的用户设置里加一条规则；卸载它或关闭本功能只删除这一条。",
@@ -7222,14 +7211,13 @@ export interface Resources {
       "connection": "协作连接",
       "start": "开始协作",
       "stop": "结束协作",
-      "idle": "需要时会将所有显示器的可见画面发给 OpenAI，按用量计费。",
       "starting": "正在连接，可以随时停止。",
       "watching": "已连接，请在浮窗中输入文字或发起语音。",
       "stopping": "正在结束协作。",
       "waiting": "已连接，需要时才会查看画面。请在浮窗中提问。",
       "capture": "无法获取屏幕画面，可能是共享的窗口已关闭或最小化，或显卡出错。请重新开始协作；macOS 上还请检查屏幕录制权限。",
       "off": "请先开启实时桌面协作并应用设置。",
-      "paused": "请先显示角色并结束免打扰。",
+      "paused": "请先显示角色。",
       "ended": "会话已结束。需要时可重新开始。",
       "key": "请检查协作专用的 OpenAI API Key。",
       "needKey": "请先在这里保存协作专用的 OpenAI API Key。",
@@ -7247,8 +7235,8 @@ export interface Resources {
       "limit": "额度不足或请求过快，请检查用量。",
       "denied": "当前密钥无法使用此模型。",
       "failed": "连接失败，请检查网络和密钥后重试。",
-      "windowCost": "需要时会将前台窗口画面发给 OpenAI，按用量计费。",
-      "displayCost": "需要时会将鼠标所在屏幕的画面发给 OpenAI，按用量计费。",
+      "windowCost": "需要时会将当前窗口的画面发给 OpenAI，屏幕上的其他地方涂黑。按用量计费。",
+      "displayCost": "需要时会将屏幕画面发给 OpenAI，有多块屏幕时以鼠标所在的为主。按用量计费。",
       "scopeDesc": "下次开始协作时生效。显示器配置变化会结束协作。"
     },
     "shared": {
@@ -7287,10 +7275,6 @@ export interface Resources {
       "signedIn": "已登录",
       "notSignedIn": "未登录",
       "token": "令牌",
-      "pasteToken": "粘贴令牌",
-      "tokenSaved": "令牌已保存",
-      "tokenSaveFailed": "未能保存令牌：{{error}}",
-      "tokenDeleteFailed": "未能删除令牌：{{error}}",
       "notReadBackend": "尚未读取后台服务配置",
       "readBackendFailed": "未能读取后台服务配置：{{error}}。离开此页再回来即可重试",
       "readBackendNoService": "未能读取后台服务配置：后台服务尚未启用这项服务，通常是插件刚开启、后台服务还没重启。后台服务重启后会自动重新读取",
@@ -7344,9 +7328,7 @@ export interface Resources {
       },
       "fonts": {
         "desc": "HarmonyOS Sans SC │ HarmonyOS Sans 字体许可协议；Material Symbols │ Apache 2.0",
-        "title": "字体许可",
-        "note": "本应用使用 HarmonyOS Sans SC 字体（Copyright 2021 Huawei Device Co., Ltd.），按 HarmonyOS Sans Fonts License Agreement 原样随应用打包，许可原文随应用附在 licenses/HarmonyOS-Sans-LICENSE.txt；Material Symbols 按 Apache License 2.0。",
-        "ok": "知道了"
+        "note": "本应用使用 HarmonyOS Sans SC 字体（Copyright 2021 Huawei Device Co., Ltd.），按 HarmonyOS Sans Fonts License Agreement 原样随应用打包，许可原文随应用附在 licenses/HarmonyOS-Sans-LICENSE.txt；Material Symbols 按 Apache License 2.0。"
       },
       "dev": {
         "desc": "显示诊断页与开发者设置项",
@@ -7422,9 +7404,6 @@ export interface Resources {
       "none": "当前无可用设置项",
       "restarting": "正在重启角色画面…",
       "restartFailed": "未能重启角色画面：角色没有响应。请稍后再试；仍不行请在「设置 › 关于」复制诊断信息",
-      "saveFailed": "未能保存「{{label}}」",
-      "changedAgain": "「{{label}}」已被再次修改，未执行撤销",
-      "resetFailed": "未能恢复这一页的默认值",
       "desktopOperator": "桌面角色",
       "offline": "角色画面未运行，修改将在重启角色画面后生效",
       "restartProcess": "重启角色画面"
@@ -7878,6 +7857,8 @@ export interface Resources {
         "memory": "记忆与日志",
         "computer": "电脑操作"
       },
+      "withheld": "{{names}} 关不掉自带的工具，只能用于对话和电脑操作",
+      "nameJoin": "、",
       "followMain": "跟随主 AI 引擎",
       "label": "按用途指定",
       "purposeHead": "用途",
@@ -7922,7 +7903,7 @@ export interface Resources {
       "noKeyNeeded": "本机连接无需配置密钥",
       "keySavedIn": "密钥已保存于「设置 › AI 引擎 › 自建模型接口」",
       "fillIn": "请在「设置 › AI 引擎 › 自建模型接口」填写地址与 API Key",
-      "thinkInfo": "等级越高，模型推理越充分，复杂问题回答更准确，但响应耗时与 Token 用量也会相应增加。",
+      "thinkInfo": "等级越高，模型推理越充分，复杂问题回答更准确，但响应耗时与 Token 用量也会相应增加。「应用默认」在内置引擎上不做额外思考，直接回答。",
       "servedWindow": "这个模型现在一次能读 {{n}} 个 token",
       "servedWindowSmall": "太少，角色设定会送不全：在 Ollama 的设置里把上下文长度调到 16384 或更大"
     },
@@ -7999,8 +7980,6 @@ export interface Resources {
         "invalid_motion_format": "返回值非有效动作数据",
         "retarget_failed": "未能重定向到当前角色"
       },
-      "motionTokenDeleted": "已删除动作生成服务令牌",
-      "mocapTokenDeleted": "已删除动捕服务令牌",
       "motionOn": "已开启对话实时动作生成",
       "motionOff": "已切换为仅使用角色动作",
       "motionSaveFailed": "未能更新动作生成设置：{{error}}",
@@ -8243,17 +8222,12 @@ export interface Resources {
     },
     "ttsSecret": {
       "token": {
-        "saved": "令牌已保存",
-        "saveFailed": "未能保存令牌：{{error}}",
         "stored": "令牌仅保存于后台服务，不予回显",
         "info": "令牌仅保存于后台服务；更改{{service}}地址后将自动清除旧令牌。"
       },
       "apiKey": {
-        "saved": "API Key 已保存",
-        "saveFailed": "未能保存 API Key：{{error}}",
         "stored": "API Key 仅保存于后台服务，不予回显",
-        "info": "API Key 仅保存于后台服务；更改{{service}}地址后将自动清除旧 API Key。",
-        "paste": "粘贴 API Key"
+        "info": "API Key 仅保存于后台服务；更改{{service}}地址后将自动清除旧 API Key。"
       }
     },
     "speakWhen": {
@@ -8279,8 +8253,7 @@ export interface Resources {
       "fetchVia": "读网页：{{via}}",
       "readFailed": "读取失败：{{error}}",
       "url": "服务地址",
-      "key": "API 密钥",
-      "pasteKey": "粘贴密钥"
+      "key": "API 密钥"
     },
     "soundOutput": {
       "desc": "{{ta}}说话、脚步声和舞蹈音乐从这个设备播放",
@@ -8297,6 +8270,17 @@ export interface Resources {
       "noPermission": "未授予麦克风权限，请先前往开启",
       "readFailed": "没能读取麦克风列表。请确认麦克风已连接，再打开此列表重试",
       "none": "没有找到麦克风，按住说话无法录音。请接上麦克风，接好后这里会自动更新"
+    },
+    "token": {
+      "saved": "令牌已保存",
+      "saveFailed": "未能保存令牌：{{error}}",
+      "removeTitle": "确认移除{{name}}的令牌？",
+      "removeWarning": "此操作将立即删除令牌且不可撤销",
+      "removeNote": "若该服务要求验证，移除后将无法使用，直至重新填写。",
+      "removed": "已移除令牌",
+      "removeFailed": "未能移除令牌：{{error}}",
+      "placeholderReplace": "输入新令牌以替换",
+      "placeholderPaste": "粘贴令牌"
     }
   };
   "settingsItems": {
@@ -8424,9 +8408,8 @@ export interface Resources {
         "gpt-realtime-2.1": "Realtime 2.1"
       },
       "live_scope": {
-        "display": "鼠标所在的屏幕",
-        "window": "当前窗口",
-        "desktop": "所有屏幕"
+        "display": "整个屏幕",
+        "window": "当前窗口"
       },
       "stay_mode": {
         "stay": "原地停驻",
@@ -9046,7 +9029,6 @@ export interface Resources {
       "collaborate": "协作",
       "stopShare": "结束协作",
       "shareHint": "按已设范围开始 │ 单独按量计费",
-      "sharePaused": "请先结束免打扰",
       "shareHidden": "请先显示桌面角色",
       "actionsUnread": "没有读到{{ta}}的动作列表，暂时不能送礼物。关掉轮盘再打开会重新读取"
     },
@@ -9179,8 +9161,7 @@ export interface Resources {
     },
     "live": {
       "window": "当前窗口",
-      "desktop": "所有屏幕",
-      "display": "鼠标所在的屏幕",
+      "display": "整个屏幕",
       "waiting": "已连接，按需查看",
       "sharing": "正在协作",
       "dormant": "待命",

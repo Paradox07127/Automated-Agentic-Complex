@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type UIEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AgentdConnection } from '../../bridge';
-import { useCharacterState } from '../../data/characterState';
 import { useDiagState } from '../../data/diag';
 import { useMemory } from '../../data/memory';
 import { useMessages } from '../../data/messages';
@@ -14,7 +13,7 @@ import { gameClips } from '../../design/gameClips.generated';
 import { localMidnight, sortPending, unhidden, type WireDiagState } from '../../domain';
 import { DAY, isoToMs } from '../../domain/units';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { doing as doingOr, doingWord, stateWord } from '../../features/character/labels';
+import { doingWord, stateWord } from '../../features/character/labels';
 import { noticeText, openHelp } from '../../features/help';
 import i18next, { language } from '../../i18n';
 import { useDemo } from '../../shell/demo';
@@ -30,11 +29,10 @@ import { Btn, Dialog, fxCalm, useGameClip } from '../../ui';
 import { CharCard, CloseKey, NewsBanner, TopIcon, WatchKey, type NewsItem } from '../../ui/game';
 import { useNow } from '../../shell/clock';
 import { isExpired } from '../../features/approval';
-import type { Reminder } from '../overview/load';
-import { useOverview } from '../overview/useOverview';
-import { useOverviewActions } from '../overview/useOverviewActions';
+import { useOverview, type OverviewSnapshot } from '../../data/overview';
+import { useOverviewActions } from '../../features/approval/useOverviewActions';
 import { failed } from '../character/operatorScene';
-import { useLook } from '../character/useLook';
+import { useLook } from '../../features/character/useLook';
 import { noteTitle } from '../inbox/notes';
 import { dayText } from '../inbox/when';
 import { isCandidate } from '../memory/model';
@@ -85,9 +83,9 @@ const ACTS: Record<ActId, () => void> = {
 
 /** What a read and the shell's connection say of 后台, for the status row. */
 function connOf(connection: AgentdConnection | null, { data, isError }: { data: unknown; isError: boolean }): Conn {
-  if (data === undefined) return isError ? 'failed' : 'loading';
   if (connection === 'unauthorized') return 'refused';
   if (connection === 'offline') return 'lost';
+  if (data === undefined) return isError ? 'failed' : 'loading';
   return isError ? 'stale' : 'ok';
 }
 
@@ -99,11 +97,11 @@ function reminderTime(due: number, now: number): string {
   return `${d.getMonth() + 1}/${d.getDate()} ${formatClock(due)}`;
 }
 
-const nextReminder = (rs: readonly Reminder[], now: number): Reminder | null =>
+const nextReminder = (rs: OverviewSnapshot['reminders'], now: number): OverviewSnapshot['reminders'][number] | null =>
   rs.filter((r) => r.due_at > now).sort((a, b) => a.due_at - b.due_at)[0] ?? null;
 
-/** The foreground app she reads and what her body does. */
-const doingOf = (s: WireDiagState) => ({ app: s.context?.window?.app ?? null, activity: s.behavior?.running[0]?.type ?? s.body?.activity });
+/** The foreground app she reads, what her body does, and her mood. */
+const doingOf = (s: WireDiagState) => ({ app: s.context?.window?.app ?? null, activity: s.behavior?.running[0]?.type ?? s.body?.activity, mood: s.character_state?.labels?.mood });
 
 export function HomePage() {
   const { t } = useTranslation(['home', 'common', 'character']);
@@ -133,6 +131,8 @@ export function HomePage() {
   const deliveriesOn = plugins.personal_agent;
   const snapshotOn = pendingOn || todayOn;
   const { q, data: snap } = useOverview(snapshotOn);
+  // The shell reads it again when quiet, 开会 or the pause changes.
+  const nowQ = useDiagState({ refetchInterval: 60_000, select: doingOf });
   const now = useNow();
   const act = useOverviewActions(() => void q.refetch());
   const [quitting, setQuitting] = useState(false);
@@ -275,10 +275,10 @@ export function HomePage() {
   }, [lookForUpdates, sync, syncNotices]);
   // agentd keeps her body's state while the shell hides her.
   const hidden = shell?.visibility.hidden === true;
-  const role = useDiagState({ select: doingOf }).data;
-  const doing = [role?.app ? t('page.currentApp', { app: unhidden(role.app) }) : null, hidden ? t('status.process.hidden') : doingWord(role?.activity)].filter(Boolean).join(' │ ');
-  const her = useCharacterState({ refetchInterval: 60_000 }).data;
-  const herNow = her ? [doingOr(her.activity), her.labels.mood ? t('page.mood', { mood: stateWord('mood', her.labels.mood) }) : null].filter(Boolean).join(' │ ') || null : null;
+  const { app, activity, mood } = nowQ.data ?? {};
+  const acting = hidden ? t('status.process.hidden') : doingWord(activity);
+  const doing = [app ? t('page.currentApp', { app: unhidden(app) }) : null, acting].filter(Boolean).join(' │ ');
+  const herNow = [acting, mood ? t('page.mood', { mood: stateWord('mood', mood) }) : null].filter(Boolean).join(' │ ') || null;
   const card = useMemo(
     () =>
       character && (

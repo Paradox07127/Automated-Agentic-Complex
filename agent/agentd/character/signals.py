@@ -9,6 +9,7 @@ from brain.language import mismatch
 from character.reminder_offer import offer as reminder_offer
 from character.repeat_finder import find as find_repeat
 from character.thoughts import _thread, session_names
+from observation.user_now import ABSENT
 from personal.rituals import REPORT_TIME
 from sessions.check_result import parse
 from sessions.events import computer_use_app
@@ -19,7 +20,7 @@ EVERY = 5.0
 DAILY_CAP = 12
 TASK_EVERY = 60
 REPEAT_RECHECK = 300  # seconds between evidence counts once a day is short of the three days a repeat needs
-HOLD = 120  # seconds a signal held for typing waits for the pause; then it is dropped
+RECHECKED = ('approval_wait', 'run_quiet')  # each tick finds these again while they hold; the others are told of once
 RUNNING = ('running_tool', 'thinking', 'compacting', 'subagent')
 CATEGORIES = {'task_stalled': 'task', 'repeat': 'repeat'}
 VALUES = {'approval_wait': .8, 'own_approval': .8, 'check_failed': .7, 'session_error': .7, 'run_quiet': .6, 'turn_done': .5,
@@ -85,15 +86,14 @@ class Signals:
     def __init__(self, gate, thoughts, registry, *, sessions=None, presence=lambda: "unknown",
                  allowed=lambda row: True, pending=lambda: [], clock=time.time, worklog=None,
                  semantic, report_time=REPORT_TIME, egress, spawn=_thread,
-                 work_allowed=lambda row: True, absent=lambda: False, look=lambda app: None):
+                 work_allowed=lambda row: True, look=lambda app: None):
         self.gate, self.thoughts, self.registry = gate, thoughts, registry
         self.sessions, self.presence, self.allowed, self.pending, self.clock = sessions, presence, allowed, pending, clock
-        self.absent, self.look = absent, look
+        self.look = look
         self._lock = threading.RLock()
         self._turns = {}
         self._seen = collections.OrderedDict()
-        self._held = None
-        self._held_at = None  # clock time _held was held for typing; None when held for an absence
+        self._told = ()  # the sessions her latest welcome line named
         self._day, self._count, self._tick_at = None, 0, None
         self.worklog, self.semantic, self.report_time = worklog, semantic, report_time
         self.egress = egress
@@ -115,7 +115,6 @@ class Signals:
             self._generation += 1
             self._turns.clear()
             self._seen.clear()
-            self._held = self._held_at = None
             self._day, self._count = None, 0
             self._category_days.clear()
 
@@ -127,7 +126,7 @@ class Signals:
                                                  'work': None, 'ended': False, 'message': '', 'error': ''})
 
     def on_hook(self, event, body):
-        if event.kind == 'tool_start' and not self._own(event.session_id) and not self.registry.quiet:
+        if event.kind == 'tool_start' and not self._own(event.session_id) and self.gate.moment().look:
             app = computer_use_app(event.tool_name, body.get('tool_input'))
             if app is not None:
                 self.look(app)
@@ -136,8 +135,6 @@ class Signals:
         with self._lock:
             if event.kind == 'prompt_submit':
                 self._turns.pop(event.key, None)
-                if self._held is not None and self._held[1]['display_session'] == f'{event.source}:{event.session_id}':
-                    self._held = None
             turn = self._turn(event)
             if turn['ended'] and event.kind != 'prompt_submit':
                 return
@@ -204,12 +201,7 @@ class Signals:
             rows = self.registry.snapshot(now)['sessions']
             live = {(r['source'], r['session_id']): r for r in rows}
             pending = {r['request_id'] for r in self.pending()}
-            if self._held_at is not None and now - self._held_at >= HOLD:
-                self._held = self._held_at = None
-            if self._held is not None and self._held_at is not None and not self.gate.typing and not self.absent():
-                self._release(now, rows, pending)
-            held_key = None if self._held is None else (self._held[1]['source'], self._held[1]['session_id'])
-            self._turns = {key: turn for key, turn in self._turns.items() if key in live or key == held_key}
+            self._turns = {key: turn for key, turn in self._turns.items() if key in live}
             lines = self._lines()
             for row in rows:
                 if self._own(row['session_id']) or not self.allowed(row):
@@ -238,45 +230,24 @@ class Signals:
     def returned(self, told=()):
         """told: the display_session ids her welcome line already names."""
         with self._lock:
-            if self._held is None or self._held_at is not None:
-                return
-            if self._held[1]['display_session'] in told:
-                self._held = None
-                return
-            now = self.clock()
-            if self.gate.typing:
-                self._held_at = now
-                return
-            self._release(now, self.registry.snapshot(now)['sessions'], {r['request_id'] for r in self.pending()})
+            self._told = told
+            for (source, sid), turn in self._turns.items():
+                if f'{source}:{sid}' in told:
+                    turn['sent'].update(RECHECKED)
+        self.gate.wake('user_returns')
 
-    def _release(self, now, rows, pending):
-        """The held signal goes out if it still holds; the caller holds the lock."""
-        args = self._held
-        self._held = self._held_at = None
-        reason, held_row = args[:2]
-        key = (held_row['source'], held_row['session_id'])
-        turn = self._turns.get(key)
-        if turn is not None:
-            turn['sent'].discard(reason)
-        current = next((r for r in rows if (r['source'], r['session_id']) == key), None)
-        valid = reason not in ('approval_wait', 'run_quiet')
-        if reason == 'approval_wait':
-            valid = current is not None and current['effective_state'] == 'awaiting_approval' \
-                and now - current['since'] >= 90 \
-                and not pending.intersection(current['pending_approvals'])
-            if valid:
-                args = (reason, current, self._approval_text(current, now)) + args[3:]
-        elif reason == 'run_quiet':
-            valid = current is not None and current['effective_state'] == 'stale' \
-                and current['observed_at'] == held_row['observed_at']
-        if valid:
-            self._emit(*args, now=now)
+    def _back(self, generation, turn, reason, row, *said):
+        """Tells what ended while the user was away, unless the session began another turn or the welcome line told it."""
+        with self._lock:
+            if generation == self._generation and row['display_session'] not in self._told \
+                    and self._turns.setdefault((row['source'], row['session_id']), turn) is turn:
+                self._emit(reason, row, *said)
 
     def own_approval(self, request_id, title):
         moment = datetime.datetime.fromtimestamp(self.clock())
         candidate = repr(('own_approval', request_id))
         with self._lock:
-            refused = self._refused('session', 'own_approval', candidate, moment)
+            refused = self._refused('session', 'own_approval', candidate)
             if refused is not None:
                 self.gate.refuse('session', 'P2', refused, subject=candidate)
                 return
@@ -284,9 +255,8 @@ class Signals:
             text = lines['own_approval'].format(title=title if isinstance(title, str) and title else lines['task'])
             self._post('session', 'own_approval', candidate, moment, text=text)
 
-    def _refused(self, category, reason, candidate, moment):
-        return self.gate.check(category, moment, 'P2', subject=candidate, value=VALUES[reason]) \
-            or self.gate.check('thought', moment, 'P2')
+    def _refused(self, category, reason, candidate):
+        return self.gate.check(category, subject=candidate, value=VALUES[reason]) or self.gate.check('thought')
 
     def _post(self, category, reason, candidate, moment, **data):
         thought_id = secrets.token_hex(6)
@@ -354,8 +324,7 @@ class Signals:
                 or (moment.hour, moment.minute) < self.report_time \
                 or self._repeat_checked is not None and now - self._repeat_checked < REPEAT_RECHECK:
             return
-        if any(self.gate.check(category, moment, 'P2', value=VALUES.get(category, 1.0)) is not None
-               for category in ('repeat', 'thought')):
+        if self._refused('repeat', 'repeat', None) is not None:
             return
         version, generation = self._version(), self._generation
         summaries = [s for n in range(7)
@@ -413,12 +382,13 @@ class Signals:
         if key in self._seen or self.gate.waiting(category, candidate):
             return False
         moment = datetime.datetime.fromtimestamp(now)
-        away = self.absent()
-        typing = not away and self.gate.typing
-        held = ('offstage',) if away else ('typing', 'quiet') if typing else ()
-        refused = self._refused(category, reason, candidate, moment)
-        if refused in held:
-            refused = self.gate.own_reason(category, 'P2', candidate, VALUES[reason])
+        refused = self._refused(category, reason, candidate)
+        if refused == 'offstage' and self.presence() in ABSENT and category == 'session' and reason not in RECHECKED:
+            generation = self._generation
+            # one subject for all: she tells the newest one when the user is back
+            self.gate.refuse(category, 'P2', 'away', subject='return',
+                             retry=lambda: self._back(generation, turn, reason, row, text, offer, reply, subject))
+            return True
         if refused is not None:
             self.gate.refuse(category, 'P2', refused, subject=candidate)
             return False
@@ -428,13 +398,6 @@ class Signals:
             return False
         if category in ('task', 'repeat') and self._category_days.get(category) == moment.date():
             return False
-        if held:
-            if turn is not None:
-                turn['sent'].add(reason)
-            if self._held is None or row['observed_at'] >= self._held[1]['observed_at']:
-                self._held = (reason, row, text, offer, reply, subject)
-                self._held_at = None if away else now
-            return True
         if not self._post(category, reason, candidate, moment, text=text, offer=offer, reply=reply,
                           session_id=row['display_session'] if category == 'session' else None):
             return False

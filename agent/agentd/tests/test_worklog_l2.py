@@ -99,8 +99,8 @@ class WorkLogCase(unittest.TestCase):
 
         def run(purpose, *args, **kwargs):
             client = self.service.client if purpose == "worklog_fast" else self.service.deep
-            if client is None:  # the kernel is busy: the work log asks nothing more this tick
-                raise ValueError("semantic_busy")
+            if client is None:  # the engine is away: the work log asks nothing more this tick
+                raise ValueError("runtime_unavailable")
             return client.run(purpose, *args, **kwargs)
         controller = NS(semantic=NS(run=run, reply=lambda: "zh-Hans"), server=self.server, observations=self.obs,
                         knowledge=lambda: NS(sanitize=lambda value, part="knowledge", observed=None: value),

@@ -4,21 +4,20 @@ import time
 import uuid
 
 from tool_gateway.policy import WINDOWS
+from tool_gateway.registry import ToolSource
 from brain.language import localized
 from infra.canonical_json import dump
 
 
-ASK_TOOL = {'name':'ask_user','description':'Show the user a question card and end this turn; their answers arrive in a later turn '
-    'and also appear in the main window\'s questions list. Use it when a tool call or task cannot go ahead without a fact only the user knows '
-    '(a missing reminder date or time, which of several files or projects they mean, a choice between clearly different outcomes); in ordinary chat just ask in your reply. '
-    'A tool that raises its own approval card needs no permission question first. Until the answer arrives, nothing is answered or approved.',
+ASK_TOOL = {'name':'ask_user','description':'Show the user a question card and end this turn; the answers arrive in a later turn. '
+    'Use it when a tool call or task cannot go ahead without a fact only the user knows; in ordinary chat just ask in your reply. '
+    'A tool with its own approval card needs no question first.',
     'input_schema':{'type':'object','properties':{'questions':{'type':'array','minItems':1,'maxItems':3,
-        'description':'One to three questions shown together on one card.',
-        'items':{'type':'object','properties':{'id':{'type':'string','maxLength':100,'description':'Short key unique within this call, e.g. "date".'},
-            'question':{'type':'string','maxLength':2000,'description':'The full question, written to the user in your own voice.'},
-            'options':{'type':'array','maxItems':8,'description':'Optional quick answers the user can tap; they can still type their own.',
-                'items':{'type':'object','properties':{'label':{'type':'string','maxLength':200,'description':'Short answer text.'},
-                    'description':{'type':'string','maxLength':500,'description':'Optional one-line explanation of this option.'}},'required':['label'],'additionalProperties':False}}},
+        'items':{'type':'object','properties':{'id':{'type':'string','maxLength':100,'description':'Short key, e.g. "date".'},
+            'question':{'type':'string','maxLength':2000,'description':'In your own voice.'},
+            'options':{'type':'array','maxItems':8,'description':'Quick answers to tap; the user can still type.',
+                'items':{'type':'object','properties':{'label':{'type':'string','maxLength':200},
+                    'description':{'type':'string','maxLength':500}},'required':['label'],'additionalProperties':False}}},
             'required':['id','question'],'additionalProperties':False}}},'required':['questions'],'additionalProperties':False}}
 APPROVAL_QUESTION = {'zh-Hans': '是否允许这一次操作？', 'en': 'Allow this operation this time?', 'ja': '今回のこの操作を許可しますか？'}
 APPROVAL_OPTIONS = {
@@ -243,7 +242,7 @@ def approved(interactions, run_id, title, raw_input, **context):
     return 'allowed'
 
 
-class QuestionTurn:
+class QuestionTurn(ToolSource):
     def __init__(self, interactions, interactive, run_id, character_id, text, scope_id, job_id=None):
         self.interactions, self.interactive, self.run_id = interactions, interactive, run_id
         self.context = dict(character_id=character_id, user_text=text, scope_id=scope_id, job_id=job_id)

@@ -3,12 +3,13 @@ import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { AgentdCallError, post, testVoice } from '../../../bridge/agentd';
 import type { OkResponse } from '../../../bridge/agentd-routes.generated';
-import { settled } from '../../../shell/toast';
-import { Btn, Field, StatusTag } from '../../../ui';
+import { Btn, Fold, StatusTag } from '../../../ui';
 import { failure } from '../api';
 import { useSettings } from '../ctx';
 import { serviceName } from '../servicesDraft';
 import { SetRow } from '../SetRow';
+import groups from '../groups.module.css';
+import { KeyEditor } from './ApiKey';
 import styles from './Services.module.css';
 import { useConnectionTest, type TestResult } from './useModelTest';
 
@@ -58,22 +59,37 @@ function openaiTestFailure(reason: string | null, keyGiven: boolean, unvoiced: b
   return null;
 }
 
-/** 测试连接 of a service: how its last test went beside `children`, its key. */
-export function TestRow({ id, desc, test, children }: { id: string; desc?: string | undefined; test: TestResult | null; children: ReactNode }) {
-  const { t } = useTranslation('settingsGroups');
+/** Tokens below which the character notes and tool descriptions no longer fit, so a local server cuts them off unasked. */
+const ENOUGH_WINDOW = 16_384;
+
+/** 测试连接 of a service: how its last test went beside `children`, its key. Under it what to do, the service's own words folded, and the
+ *  window a local model's server holds the model with now. */
+export function TestRow({ id, title, desc, testing, test, children }: { id: string; title?: string; desc?: string | undefined; testing: boolean; test: TestResult | null; children: ReactNode }) {
+  const { t } = useTranslation(['settingsGroups', 'common']);
   return (
     <SetRow
       id={id}
-      title={t('shared.testConnection')}
+      title={title ?? t('shared.testConnection')}
       desc={desc}
       control={
         <>
-          {test && <StatusTag state={test.ok ? 'ok' : 'broken'} label={test.text} />}
+          {testing ? <StatusTag state="waiting" label={t('shared.testing')} /> : test && <StatusTag state={test.ok ? 'ok' : 'broken'} label={test.text} />}
           {children}
         </>
       }
     >
       {test?.note && <p className={styles.stateNote}>{test.note}</p>}
+      {test?.raw && (
+        <Fold label={t('common:actions.details')}>
+          <p className={styles.stateNote}>{test.raw}</p>
+        </Fold>
+      )}
+      {test?.served != null && (
+        <p className={groups.note}>
+          {t('model.servedWindow', { n: test.served })}
+          {test.served < ENOUGH_WINDOW && <span className={groups.att}> {t('model.servedWindowSmall')}</span>}
+        </p>
+      )}
     </SetRow>
   );
 }
@@ -95,7 +111,7 @@ function VoiceTestRow({ token, pending, waiting, apiKey, saves }: { token: strin
     }
   }, (reason) => reason);
   return (
-    <TestRow id="ttsTest" test={waiting ? null : test}>
+    <TestRow id="ttsTest" testing={testing} test={waiting ? null : test}>
       {waiting ? (
         <StatusTag state="waiting" label={t('shared.restartToApply')} />
       ) : (
@@ -110,45 +126,37 @@ function VoiceTestRow({ token, pending, waiting, apiKey, saves }: { token: strin
 /** A voice interface's token and test: the token is never read back; both act on the running address, so they wait while the card has a draft. */
 export function TtsSecretRows({ pending, waiting, service }: { pending: boolean; waiting: boolean; service: 'tts_api' | 'tts_openai' | 'tts_breeze' }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model, agentdOff, diag, reload } = useSettings();
+  const { agentdOff, diag, reload } = useSettings();
   const [token, setToken] = useState('');
-  const [saving, setSaving] = useState(false);
   const [saves, setSaves] = useState(0);
   const apiKey = service === 'tts_openai';
   const kind = apiKey ? 'apiKey' : 'token';
   const what = apiKey ? 'API Key' : t('shared.token');
-
-  const saveToken = () => {
-    setSaving(true);
-    void post<OkResponse>('/voice/token', { token: token.trim(), service })
-      .then(
-        () => {
-          setToken('');
-          setSaves((n) => n + 1);
-          settled(['ttsToken']);
-          reload('diag');
-          model.notify({ message: t(`ttsSecret.${kind}.saved`), severity: 'success' });
-        },
-        (e) => model.notify({ message: t(`ttsSecret.${kind}.saveFailed`, { error: failure(e).text }), severity: 'danger', about: ['ttsToken'] }),
-      )
-      .finally(() => setSaving(false));
-  };
 
   return (
     <>
       <SetRow
         id="ttsToken"
         title={what}
-        // diag reads the running interface's token, which is not this one's while it waits for 应用 or the restart.
-        desc={t(`ttsSecret.${kind}.${diag.voiceTokenSet && !waiting && !pending ? 'saved' : 'stored'}`)}
+        desc={t(`ttsSecret.${kind}.stored`)}
         info={t(`ttsSecret.${kind}.info`, { service: serviceName(service) })}
         control={
-          <>
-            <Field type="password" label={what} placeholder={apiKey ? t('ttsSecret.apiKey.paste') : t('shared.pasteToken')} value={token} disabled={agentdOff || saving} onChange={setToken} />
-            <Btn loading={saving} disabled={agentdOff || !token.trim() || pending} disabledReason={pending ? t('shared.pendingSave') : undefined} onClick={saveToken}>
-              {t('common:actions.save')}
-            </Btn>
-          </>
+          <KeyEditor
+            kind={kind}
+            label={what}
+            name={serviceName(service)}
+            // diag reads the running interface's token, which is not this one's while it waits for 应用 or the restart.
+            saved={diag.voiceTokenSet && !waiting && !pending}
+            locked={agentdOff || pending}
+            offReason={agentdOff ? t('shared.agentdOff') : t('shared.pendingSave')}
+            removeNote={t('token.removeNote')}
+            onType={setToken}
+            update={async (typed) => {
+              await post<OkResponse>('/voice/token', { token: typed ?? '', service });
+              setSaves((n) => n + 1);
+              reload('diag');
+            }}
+          />
         }
       />
       <VoiceTestRow token={token} pending={pending} waiting={waiting} apiKey={apiKey} saves={saves} />

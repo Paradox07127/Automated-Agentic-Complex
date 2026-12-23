@@ -51,16 +51,10 @@ class DeliveryTests(unittest.TestCase):
         result = self.service.produce(job['run_id'])
         return {**job, 'task_id': task_id}, result
 
-    @staticmethod
-    def version(delivery):
-        return {'expected_revision': delivery['revision'], 'generation': delivery['generation']}
-
-    def test_finished_work_is_done_when_it_ends_and_seeing_it_changes_nothing_else(self):
+    def test_finished_work_is_done_when_it_ends(self):
         job, delivery = self.produce_job()
         self.assertEqual((delivery['state'], delivery['outcome']), ('produced', 'succeeded'))
         self.assertEqual([a['path'] for a in delivery['artifacts']], ['report.md'])
-        presented = self.service.presented(delivery['delivery_id'], **self.version(delivery))
-        self.assertEqual((presented['state'], presented['outcome']), ('presented', 'succeeded'))
         self.assertEqual(self.service.tasks_page(limit=50)['tasks'][0]['state'], 'succeeded')
         self.assertEqual(self.jobs.resume(job['job_id'], text='Add a page')['state'], 'queued')
 
@@ -97,7 +91,7 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual((revoked['summary'], revoked['title'], revoked['artifacts']), ('', '', []))
         self.assertEqual(self.service.produce(job['run_id'], summary='LEAK'), revoked)
         with self.assertRaisesRegex(DeliveryError, 'delivery_revoked'):
-            self.service.presented(delivery['delivery_id'], **self.version(revoked))
+            self.service.opened(delivery['delivery_id'], delivery['artifacts'][0]['artifact_id'])
 
     def test_conversation_forget_preserves_other_delivery_and_removes_owned_steps_mapping(self):
         one, first = self.produce_job(conversation='one')

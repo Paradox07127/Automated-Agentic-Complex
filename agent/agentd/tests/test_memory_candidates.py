@@ -37,7 +37,7 @@ class DailyPassTests(unittest.TestCase):
         self.server.timeline = Timeline(Path(self.tmp.name) / 'timeline.sqlite', self.lists, clock=lambda: self.now)
         self.addCleanup(self.server.timeline.close)
         self.calls, self.reply, self.during_run, self.run_error = [], {'no_new_knowledge': True, 'memories': []}, None, None
-        def run(purpose, instructions, evidence, *, valid, validate_output, character_id):
+        def run(purpose, instructions, evidence, *, schema, valid, validate_output, character_id):
             self.calls.append(evidence)
             if self.run_error: raise ValueError(self.run_error)
             if self.during_run: self.during_run()
@@ -113,7 +113,7 @@ class DailyPassTests(unittest.TestCase):
     def test_a_day_whose_reply_stays_malformed_is_not_asked_again(self):
         self.summary(self.day, '深夜开发', '23 点后仍在提交代码。')
         self.db.commit()
-        self.run_error = 'semantic_busy'
+        self.run_error = 'day_cap'
         with self.assertRaises(ValueError): self.run_previous_day()
         self.assertFalse(self.db.execute("SELECT 1 FROM agent_memory_processed WHERE source_id LIKE 'day:%'").fetchall())
         self.run_error = 'invalid_semantic_json'

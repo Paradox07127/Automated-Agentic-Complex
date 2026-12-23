@@ -71,10 +71,10 @@ export function LiveScreen() {
     return () => { alive = false; cancel(); };
   }, [enabled]);
 
-  const updateKey = async (body: { api_key: string } | { clear_key: true }) => {
+  const updateKey = async (key: string | null) => {
     setWriting(true);
     try {
-      const status = await saveLiveKey(body);
+      const status = await saveLiveKey(key ? { api_key: key } : { clear_key: true });
       generation.current++;
       setPhase('idle');
       setError('');
@@ -144,14 +144,14 @@ export function LiveScreen() {
     : error === 'model_denied' ? t('liveScreen.denied')
     : error === 'permission_denied' || error === 'capture_failed' ? t('liveScreen.capture')
     : error === 'secret_store_unavailable' ? t('liveScreen.storageError')
-    : error ? t('liveScreen.failed') : phase === 'idle' && scope === 'window' ? t('liveScreen.windowCost')
-    : phase === 'idle' && scope === 'display' ? t('liveScreen.displayCost') : t(`liveScreen.${phase}`);
+    : error ? t('liveScreen.failed') : phase === 'idle' ? t(scope === 'window' ? 'liveScreen.windowCost' : 'liveScreen.displayCost')
+    : t(`liveScreen.${phase}`);
   return (
     <>
       <SRow data-keep-description id="live-key" indent wrap title="OpenAI API Key" desc={t('liveScreen.keyDesc')} tip={t('liveScreen.keyTip')}
         control={<KeyEditor key={String(enabled)} label="OpenAI API Key" onEdit={setEditing} name={t('liveScreen.keyName')} saved={saved}
           locked={!enabled || ro || writing || testing || credential.isPending || phase === 'starting' || phase === 'stopping'}
-          offReason={phase === 'starting' || phase === 'stopping' ? status : offReason} removeNote={t('liveScreen.removeNote')} update={updateKey} />} />
+          offReason={phase === 'starting' || phase === 'stopping' ? status : offReason} removeNote={t('liveScreen.removeNote')} min={8} update={updateKey} />} />
       <SRow data-keep-description id="liveModel" indent title={labelOf('liveModel')} marks={<SavedMark id="liveModel" />} desc={t('liveScreen.modelDesc')} tip={t('liveScreen.modelTip')}
         control={seg('liveModel', selected, active || testing)} />
       <SRow data-keep-description id="liveAppearance" indent title={labelOf('liveAppearance')} marks={<SavedMark id="liveAppearance" />}

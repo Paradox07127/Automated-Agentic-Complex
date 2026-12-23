@@ -7,6 +7,7 @@ import { captureBounds, releaseKeyWindow } from '../platform/index.ts';
 import type { MacAddon } from '../preview/window.ts';
 import { PanelDictation, type DictationPorts } from './dictation.ts';
 import { panelLocation } from './entry.ts';
+import { sourceWindowId } from './frames.ts';
 import { isolated } from './media.ts';
 import type { SharedVoicePress } from '../../common/push-to-talk.ts';
 import type { CollaborationState, PressPhase } from '../../../../../protocol/ui-bridge/desktop.mts';
@@ -122,7 +123,7 @@ export class CollaborationPanel {
   private sharedVoice = false;
   private receiving = false;
   private rest: 'dormant' | 'waking' | 'reconnecting' | 'awake' = 'awake';
-  private scope: CollaborationState['scope'] = 'window';
+  private scope: CollaborationState['scope'] = 'display';
   private handoff: Promise<boolean> | null = null;
   private recording = '';
   private serial = 0;
@@ -249,6 +250,7 @@ export class CollaborationPanel {
       height: Math.max(grown.y + grown.height, now.y + now.height) - y });
   }
   frame() { return this.open()?.getBounds() ?? null; }
+  windowId() { return sourceWindowId(this.open()?.getMediaSourceId() ?? ''); }
   /** The panel at `height` with its bottom edge where it was left, kept inside the work area of its display. */
   private extent(win: BrowserWindow, height: number): Rectangle {
     const now = win.getBounds(), was = this.placed;
@@ -270,7 +272,7 @@ export class CollaborationPanel {
   /** What the user just asked for in the bar was not taken. */
   private refused(code: string) { this.post(code, undefined, 'refused'); }
 
-  show(id: string | null, desktop: boolean, standby = false) {
+  show(id: string | null, scope = this.scope, standby = false) {
     const old = this.win;
     this.dictation?.cancel();
     this.dictation = undefined;
@@ -288,7 +290,7 @@ export class CollaborationPanel {
     this.handoff = null;
     this.receiving = this.ready = false;
     this.rest = 'awake';
-    this.scope = desktop ? 'desktop' : 'window';
+    this.scope = scope;
     this.voice(false);
     this.pending = undefined;
     old?.destroy();

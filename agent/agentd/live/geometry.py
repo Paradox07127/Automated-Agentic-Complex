@@ -8,9 +8,6 @@ def overlaps(a, b):
 
 
 def projection(frame, x, y, width=0, height=0, *, input_point=False):
-    if not frame.get("screens"):
-        b = frame["bounds"]
-        return b["x"], b["y"], b["width"] / frame["width"], b["height"] / frame["height"]
     for view, screen in zip(frame["views"], frame["screens"]):
         if contains(view, x, y, width, height):
             sx, sy = screen["width"] / view["width"], screen["height"] / view["height"]
@@ -44,9 +41,7 @@ def unchanged(source, latest, params):
     history = latest["changes"]
     if history is None or source["seq"] >= latest["seq"]:
         return False
-    bounds = source.get("focus") or source["bounds"]
-    projection_screen = source["screens"][0] if source.get("screens") else bounds
-    image = source["views"][0] if source.get("screens") else dict(x=0, y=0, width=source["width"], height=source["height"])
+    bounds, projection_screen, image = source["focus"], source["screens"][0], source["views"][0]
     xs, ys = [], []
     for prefix in ("", "to_") if "to_x" in params else ("",):
         x, y = bounds["x"] + params[prefix + "x"], bounds["y"] + params[prefix + "y"]

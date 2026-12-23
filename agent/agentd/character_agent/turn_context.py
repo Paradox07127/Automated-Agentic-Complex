@@ -189,6 +189,9 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         server.context(text, wait, refused, used, now=turn_started, directives=directives, quoted=quoted))
     if trace.get('controls'):
         context += controls_material(card, trace['controls'])
+    if trace.get('window_in_front'):
+        context += ('\nThe window in front when the user spoke, not read: pid {pid}, window_id {window_id}. If the message is '
+                    'about what is on the screen after all, call desktop_observe on it first.').format(**trace['window_in_front'])
     if not side and not resume_run_id and server.history and plugins.on('personal_agent'):
         asked = controller.interactions.pending_questions(server.history.conversations.active)
         if asked:
@@ -267,10 +270,10 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
 
 def build_turn_prompts(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
                        source, side, resume_run_id, scope_id, setting, card, motion, embodied, own_model, mouth,
-                       history, lore, unheard, egress, offered, mode):
+                       history, lore, unheard, egress, offer, knowledge):
     phrases = mouth.motion_phrases
     server.sync_privacy()  # a consent revoked in the saved config holds for the profile and observation context too
-    knowledge = controller.knowledge(temporary=not trace.get("remember", True))
+    mode, offered = offer.mode, {definition['name'] for definition in offer.definitions}
     knowledge.lore = mouth.lore
     profile = knowledge.profile(limit=PROFILE_LIMIT, max_chars=PROFILE_CHARS)
     voice = None if server.speech is None else ENGINE_INFO[server.speech.engine.provider]
@@ -324,4 +327,4 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
         context += '\nSelected material (read it with your own file tools, without asking which; copy each path exactly ' \
                    'as written here, do not retype it, and do not list its folder): '
         context += egress.observed(', '.join(names[:32])) + (f' ({len(names)} in all)' if len(names) > 32 else '')
-    return system, before_input, history, unheard_text, context, quoted, knowledge, directives
+    return system, before_input, history, unheard_text, context, quoted, directives

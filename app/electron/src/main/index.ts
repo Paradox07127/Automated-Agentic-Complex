@@ -36,6 +36,7 @@ import { DEV_WEB_FLAG, devWebServer } from '../common/dev-web.ts';
 import { type LookWindow, PushToTalk, replyLocale, voiceFrontWindow } from '../common/push-to-talk.ts';
 import { afterSeconds, sleep } from '../common/sleep.ts';
 import { startInstalls } from '../common/start-installs.ts';
+import { wishFile } from './component-wishes.ts';
 import { agentdTts, diagTts, diagVoicePids, RuntimeState, type ServiceView } from '../common/runtime.ts';
 import { current, desktopBubble, desktopHotkeys, settingValues, stayInPlace } from '../common/settings.ts';
 import { CharacterSwitch } from '../common/switch.ts';
@@ -553,8 +554,9 @@ const agentdRestart = coalescedRestart((full) => {
   return [...new Set(pushToTalk?.speaking ? [...found, 'reply' as const] : found)].filter((what) => what !== 'live' || pluginsNow().screen_live);
 }, (restarting, restartWaits) => runtime.set({ restarting, restartWaits }));
 const installs = startInstalls({
-  agentd: agentdClient, used: () => composition?.inUse ?? null, saved: () => settingValues(readObject()), wait: sleep,
-  changed: (list) => runtime.set({ installs: list }), restart: (id) => agentdRestart.restartSoon([id]),
+  agentd: agentdClient, used: () => composition?.inUse ?? null, saved: () => settingValues(readObject()), wait: sleep, log: companionLog,
+  save: (values) => { saveSettings(configPath, values); settingsChanges.changed(Object.keys(values)); }, wishes: wishFile(supportDir, companionLog),
+  changed: (list) => runtime.set({ installs: list }), restart: (what) => agentdRestart.restartSoon(what),
 });
 const pluginsNow = () => pluginsInUse(supervisor.plugins, asObject(peekObject().plugins));
 const plan = (): ReadonlySet<Subsystem> => shellPlan(pluginsNow());
@@ -870,7 +872,7 @@ const collaboration: CollaborationPanel = new CollaborationPanel({
   dictation: pushToTalk ? { recorder: pushToTalk.recorder,
     locale: () => replyLocale(agentdClient.json.bind(agentdClient), i18n.language as UiLanguage),
     press: pushToTalk.button.bind(pushToTalk) } : undefined,
-  // The saved scope and quality, not the ended session's.
+  // The saved scope, not the ended session's.
   restart: async (options) => { await collaborate('start', options); },
   withdraw: cause => live?.withdraw(cause),
 });
@@ -885,18 +887,18 @@ function collaborationAreas(): KeepClearRect[] {
 const collaborate = collaborationEntry({
   client: agentdClient,
   enabled: () => !!live && pluginsNow().screen_live,
-  paused: () => !attention?.reading || hostLink.hidden,
+  paused: () => hostLink.hidden,
   focus: () => collaboration.focus(),
   permissions: () => helper.request('permissions.status', { kinds: ['screenRecording', 'accessibility'] }),
   scope: () => settingsNow().live_scope as Scope,
-  consented: () => seenIn(configPath).includes('live_consent'),
+  consented: () => seenIn(configPath).includes('live_consent_displays'),
   notice: async scope => {
     const copy = i18n.t('appMain:liveEntry', { returnObjects: true });
     const { response } = await dialog.showMessageBox({ type: 'info', message: copy[scope], detail: copy.cost,
       buttons: [copy.start, i18n.t('appMain:dialog.cancel')], defaultId: 0, cancelId: 1, noLink: true });
     return response === 0;
   },
-  consent: () => { markSeen(configPath, 'live_consent'); },
+  consent: () => { markSeen(configPath, 'live_consent_displays'); },
   inform: issue => {
     const copy = i18n.t('appMain:liveEntry', { returnObjects: true });
     void dialog.showMessageBox({ type: 'info', message: copy[issue], buttons: [i18n.t('appMain:dialog.ok')] });
@@ -914,7 +916,7 @@ const frames: FrameHub | null = sharedBlacklist && new FrameHub({
   reader: helperDisplays ?? media, displays: helperDisplays ? () => helperDisplays.displays() : displays, screens: displays, cursorScreen, helper,
   blacklist: () => sharedBlacklist.rules(),
   drawing: () => overlays.annotation?.drawingWindow ?? null,
-  panelBounds: () => collaboration.bounds(),
+  panelBounds: () => collaboration.bounds(), panelWindow: () => collaboration.windowId(),
   avatar: () => {
     const pid = renderer.pid, windowId = hostLink.avatarWindowNumber;
     if (!pid || !windowId) return null;
@@ -925,7 +927,7 @@ const frames: FrameHub | null = sharedBlacklist && new FrameHub({
   uncaptured: ids => helperDisplays ? helperDisplays.uncaptured(ids) : avatarExcluded() ? ids.filter(id => id === hostLink.avatarWindowNumber) : [],
   avatarExcluded,
   ownPids,
-  paused: () => !attention?.reading || hostLink.hidden, front: () => attention?.lastSample ?? null,
+  paused: () => !attention?.reading || hostLink.hidden, hidden: () => hostLink.hidden, front: () => attention?.lastSample ?? null,
   panelFocused: () => collaboration.holdingFocus(),
 });
 const mocap = new MocapLive({ frames, link: hostLink, enabled: () => pluginsNow().motion_capture, changed: syncAttentionDemand });
@@ -939,10 +941,10 @@ const live = sharedBlacklist && attention ? new LiveStream({
   measurePage: (at, surface) => measurePage(at, surface,
     () => nativeImage.createFromBuffer(Buffer.from(surface.picture.data, 'base64'))),
   allowText: () => allowsOCR(contextPolicy(readObject())),
-  panel: (id, desktop, standby) => {
+  panel: (id, scope, standby) => {
     collaborating = id !== null;
     syncAttentionDemand();
-    collaboration.show(hostLink.hidden ? null : id, desktop, standby && !hostLink.hidden);
+    collaboration.show(hostLink.hidden ? null : id, scope, standby && !hostLink.hidden);
   },
   changed: status => {
     collaboration.state(status);
@@ -956,7 +958,7 @@ const live = sharedBlacklist && attention ? new LiveStream({
   enabled: () => pluginsNow().screen_live,
   blacklist: () => sharedBlacklist.rules(),
   ownPids,
-  paused: () => !attention.reading || hostLink.hidden,
+  paused: () => hostLink.hidden,
   now: Date.now,
   log: companionLog,
 }) : null;
@@ -967,6 +969,7 @@ const control = sharedBlacklist ? shellControl({
   helper, blacklist: sharedBlacklist, supportDir, configPath,
   saved: readConfig,
   sharedCrop: target => frames?.control(target) ?? Promise.resolve(null),
+  behind: target => frames?.behind(target) ?? false,
   ownPids,
   panelFocused: () => collaboration.holdingFocus(),
   log: companionLog,
@@ -1129,7 +1132,7 @@ function opsContext(surface: Surface): OpsContext {
     config: { path: configPath, supportDir: config.supportDir, paths: composition?.paths, agentdStateDir: config.agentdStateDir },
     agentd: agentdClient, feedSource: store,
     diag: diagSource,
-    components: () => composition?.inUse ?? null,
+    components: () => composition?.inUse ?? null, installs,
     supervisor: {
       state: () => supervisor.state, pid: () => supervisor.pid, ...agentdRestart, avatar: () => rendererState,
       restartAvatar: restartAfterPackageChange, avatarPid: () => renderer.pid,
@@ -1330,7 +1333,7 @@ function setAvatarHidden(hidden: boolean, reason = 'user'): void {
     annotations.clear();
     // The service revokes sharing on hide. Drop the window immediately so an outstanding
     // draft_begin reply cannot open the microphone after the character disappears.
-    collaboration.show(null, false);
+    collaboration.show(null);
     cardTable?.hidden();
     endLiveFollows();
   }

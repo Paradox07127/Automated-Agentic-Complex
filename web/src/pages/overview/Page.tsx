@@ -29,7 +29,7 @@ import type { SideTab } from './Parts';
 import { isExpired } from '../../features/approval';
 import { RangeView } from './RangeView';
 import { dayStart, hourAvg, MAX_BACK, md, rangeOf, shift, VIEWS, type View } from './stats';
-import { useOverview } from './useOverview';
+import { useOverview } from '../../data/overview';
 import s from './Stats.module.css';
 import { useAgentdConnection } from '../../data/runtimeSnapshot';
 

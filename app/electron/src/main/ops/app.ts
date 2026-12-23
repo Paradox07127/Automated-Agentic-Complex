@@ -1,4 +1,4 @@
-// `app.*` and `components.list`.
+// `app.*` and `components.*`.
 import { readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { basename, join } from 'node:path';
@@ -11,6 +11,8 @@ import { configStore } from '../config-store.ts';
 import { supportDirOf } from '../config.ts';
 import { crashDumps } from '../crash.ts';
 import { buildRecord } from '../platform/index.ts';
+import { parseChanges, Rejection, type SettingValue } from '../../common/settings.ts';
+import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 import type { PageOps, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 import { readTail } from './logs.ts';
@@ -34,6 +36,14 @@ export function appOps(ctx: OpsContext): PageOps {
   const opened = async (path: string) => {
     const error = await ctx.shell.openPath(path);
     if (error !== '') throw new BridgeFailure('op_failed', error);
+  };
+  const installs = () => {
+    if (!ctx.installs) throw new BridgeFailure('offline', 'agentd is unreachable');
+    return ctx.installs;
+  };
+  const componentId = (id: unknown): string => {
+    if (typeof id !== 'string') throw new BridgeFailure('invalid_args', 'id must be a string');
+    return id;
   };
   return {
     'app.runtime': () => ctx.runtime.snapshot(),
@@ -116,6 +126,21 @@ export function appOps(ctx: OpsContext): PageOps {
       throw new BridgeFailure('not_implemented', String(name));
     },
     'components.list': () => ctx.components(),
+    'components.install': ([id, changes]) => {
+      const asked = asObject(changes);
+      if (asked === null) throw new BridgeFailure('invalid_args', 'changes must be an object');
+      let values: Record<string, SettingValue>;
+      try {
+        values = parseChanges(asked, ctx.platform);
+      } catch (e) {
+        if (!(e instanceof Rejection)) throw e;
+        throw new BridgeFailure('failed', e.message);
+      }
+      installs().install(componentId(id), values);
+      return null;
+    },
+    'components.cancel': ([id]) => installs().cancel(componentId(id)),
+    'components.remove': ([id]) => installs().remove(componentId(id)),
     'app.openQuickInput': () => {
       if (!ctx.openQuickInput) throw new BridgeFailure('failed', i18n.t('appMain:app.quickInputUnavailable'));
       ctx.openQuickInput();

@@ -25,6 +25,7 @@ from voice.reasons_generated import (BREEZE_MODEL_ABSENT, NOT_CONFIGURED, UNSUPP
                                      UNSUPPORTED_NO_REFERENCE, UNSUPPORTED_NO_VOICE)
 from voice.references import References
 from voice.speech import SpeechRelay
+from voice.voice_test import hello, synthesized
 from infra.service_ensure import ServiceEnsurer
 
 IDLE = 3600.0  # seconds; a service started on demand stops when unused, so an older success predicts `cold`
@@ -166,7 +167,7 @@ class EngineVoice:
 
     def probe(self):
         """Folds the engine's health into the state in a background thread: when not healthy, cold if something can
-        start the TTS, unreachable else. A new engine file is started ahead of her first line."""
+        start the TTS, unreachable else. A new engine file says a line unheard ahead of her first."""
         self._probed("probing")
         threading.Thread(target=self._probe, daemon=True).start()
 
@@ -177,9 +178,12 @@ class EngineVoice:
         # start() restarts neither a failed engine nor a hung one, which runs but does not answer.
         startable = self.ensurer is not None \
             or self.processes is not None and why not in (f"engine_{FAILED}", "engine_unresponsive")
-        if self.processes is not None and self.speaks() and self.processes.new():
-            self.wake()
         self._probed("cold" if startable else "unreachable", f"probe:{why}")
+        # The first line of an engine file takes seconds longer: the system builds its GPU programs then.
+        if self.processes is not None and self.speaks() and self.voiced() and self.processes.new():
+            language = self.speech.language
+            if synthesized(self.speech.engine, self.speech.request(hello(language), language))["ok"]:
+                self.processes.spoke()
 
     def _probed(self, state, reason=None):
         # The base watcher owns the state while the base downloads or failed.

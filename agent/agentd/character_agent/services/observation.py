@@ -12,11 +12,13 @@ import time
 import uuid
 
 from infra.store import checkpoint, compact, path_of
+from models.usage import CAPS
 from observation.capture import image_size
 from character_agent.services.worklog_digest import _content as hook_content, _line as hook_line
 from observation.privacy import GONE, GONE_ROWID, PRUNE_BATCH, delete_gone, delete_stored, delete_stored_since, same_scope, scope_signature, stored_grants
 from infra.canonical_json import digest, dump
 from infra.loop_failures import LoopFailures
+from infra.schema import TEXT, array_of, closed, nullable
 from tool_gateway.registry import tool
 
 LOG = logging.getLogger(__name__)
@@ -144,6 +146,16 @@ At most 12 items per array. Every fact, event and task cites actual evidence, be
 When no text can be quoted verbatim, leave the item out and put the gap in uncertainties.
 You only understand: no automatic actions, file writes, goals or long-term facts.
 </output>'''
+
+
+STATES=('working','reading','comparing','investigating','blocked','waiting','interrupted','resumed','result_observed','unknown')
+_CITED=array_of(closed(observation_id=TEXT,quote=nullable(TEXT),image=nullable({'type':'boolean'})))
+_STATE={'type':'string','enum':list(STATES)}
+SCHEMA=closed(observed_facts=array_of(closed(text=TEXT,evidence=_CITED)),
+    work_events=array_of(closed(title=TEXT,summary=TEXT,task_key=TEXT,state=_STATE,evidence=_CITED)),
+    task_updates=array_of(closed(task_key=TEXT,title=TEXT,objective=TEXT,current_step=TEXT,state=_STATE,unresolved=array_of(TEXT),
+        next_steps=array_of(TEXT),confidence={'type':'number'},evidence=_CITED)),
+    uncertainties=array_of(TEXT))
 
 
 class ObservationService:
@@ -766,10 +778,11 @@ class ObservationService:
                             verbatim=False;break
                     found[row['id']]=self.dependency(row)
                 if not verbatim: continue
+                item['evidence']=[{k:v for k,v in cited.items() if v is not None} for cited in item['evidence']]
                 required={'observed_facts':('text',),'work_events':('title','summary','task_key','state'),
                     'task_updates':('task_key','title','objective','current_step','state')}[section]
                 if any(not isinstance(item.get(k),str) or not 1<=len(item[k])<=4000 for k in required): raise ValueError('invalid_observation_analysis')
-                if section in ('task_updates','work_events') and item['state'] not in ('working','reading','comparing','investigating','blocked','waiting','interrupted','resumed','result_observed','unknown'): raise ValueError('invalid_observation_analysis')
+                if section in ('task_updates','work_events') and item['state'] not in STATES: raise ValueError('invalid_observation_analysis')
                 if section=='task_updates':
                     for key in ('unresolved','next_steps'):
                         if not isinstance(item.get(key),list) or len(item[key])>16 or any(not isinstance(v,str) or len(v)>4000 for v in item[key]): raise ValueError('invalid_observation_analysis')
@@ -806,7 +819,7 @@ class ObservationService:
             def validate_output(value):
                 nonlocal checked
                 checked=self.validate(value,knowledge.observation_images)
-            run=self.controller.semantic.run('observation_interpret',INSTRUCTIONS,evidence,valid=valid,knowledge_service=knowledge,
+            run=self.controller.semantic.run('observation_interpret',INSTRUCTIONS,evidence,schema=SCHEMA,valid=valid,knowledge_service=knowledge,
                 validate_output=validate_output,character_id=character)
             read=[self.get(d['id']) for d in knowledge.dependencies() if d['source']=='observations']
             if None in read: raise ValueError('observation_source_changed')
@@ -858,7 +871,7 @@ class ObservationService:
             return {'state':'completed','analysis_id':ident,'run_id':run['run_id'],'value':body}
         except Exception as exc:
             self.error=str(exc) if isinstance(exc,ValueError) else type(exc).__name__
-            self.phase='resource_limited' if self.error in ('usage_cap','quota_exhausted') else 'auth_failed' if self.error=='auth_expired' else 'failed'
+            self.phase='resource_limited' if self.error in (*CAPS,'quota_exhausted') else 'auth_failed' if self.error=='auth_expired' else 'failed'
             self.next_retry=self.pace()+15
             raise
         finally:

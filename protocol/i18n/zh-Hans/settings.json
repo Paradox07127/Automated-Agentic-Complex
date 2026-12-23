@@ -60,7 +60,6 @@
       "productLogin": "在应用内登录"
     },
     "defaultAccount": "默认账号",
-    "inherit": "沿用 AI 引擎配置",
     "archive": {
       "7d": "7 天",
       "30d": "30 天",
@@ -95,8 +94,7 @@
       "thinking": "思考",
       "priced": "有目录价格",
       "unpriced": "不计价"
-    },
-    "modelDefault": "模型默认"
+    }
   },
   "api": {
     "noNative": "设置服务无响应",
@@ -191,8 +189,7 @@
     "voiceNeedsMacos": "语音输入需要 macOS 26 或更新"
   },
   "overlays": {
-    "failed": "未能完成「{{action}}」：{{reason}}。请再试一次；反复出现时复制诊断信息",
-    "busy": "正在处理…"
+    "failed": "未能完成「{{action}}」：{{reason}}。请再试一次；反复出现时复制诊断信息"
   },
   "page": {
     "nativeRo": "读取设置失败，这一组暂不能修改",
@@ -233,7 +230,7 @@
     "notSaved": "未能保存「{{what}}」：{{reason}}",
     "savedNeedsRestart": "已保存，{{list}}须重启 Agentic Complex 后生效",
     "changed": "已更改「{{label}}」",
-    "restartFailed": "未能重启后台服务：桌面端无响应",
+    "changedAgain": "「{{label}}」已被再次修改，未执行撤销",
     "keyCleared": "模型服务地址已更改，原来的 API Key 已清除，请在「API Key」一行重新填写",
     "defaults": "默认设置"
   },
@@ -285,7 +282,6 @@
     "switchOff": "关闭「{{name}}」",
     "switchRow": "更改「{{name}}」",
     "resetPage": "恢复这一页的默认值",
-    "saving": "正在保存更改",
     "regionPage": "本页设置",
     "back": "返回",
     "resetNone": "这一页已经是默认值",
@@ -555,7 +551,7 @@
   "keywords": {
     "liveAppearance": "桌面 便签 文字 字号 游戏风格 融入页面",
     "liveModel": "Realtime 2.1 Mini 桌面 协作 语音 费用",
-    "liveScope": "协作 范围 屏幕 窗口 显示器 所有屏幕 鼠标",
+    "liveScope": "协作 范围 屏幕 窗口 显示器 多屏 鼠标",
     "plugins": {
       "voice": "语音插件 角色语音输出 朗读 按住语音输入 麦克风 TTS",
       "computer_use": "computer use 电脑操作 控制 点击",
@@ -789,7 +785,7 @@
     },
     "screen_reading": {
       "desc": "按快捷键或悬停键「让{{ta}}看屏幕」，{{ta}}读一次前台窗口并回答；也可读取选中文本或剪贴板。",
-      "tip": "仅在按快捷键、点按钮或按住说话时读取前台窗口、选中文本或剪贴板，日常不持续采集。每次识读至少用一次模型；带截图时还要多用一次来看图。macOS 上读取文字和按钮需要辅助功能权限，没有这项权限时读不了窗口文字。开启「附带截图」后，读不到文字的窗口改用截图：需要屏幕录制权限，每次消耗 1 张每日截图配额。修改后须重启后台服务生效。"
+      "tip": "仅在按快捷键、点按钮，或按住说话问到屏幕上的东西时读取前台窗口、选中文本或剪贴板，日常不持续采集。每次识读至少用一次模型；带截图时还要多用一次来看图。macOS 上读取文字和按钮需要辅助功能权限，没有这项权限时读不了窗口文字。开启「附带截图」后，读不到文字的窗口改用截图：需要屏幕录制权限，每次消耗 1 张每日截图配额。修改后须重启后台服务生效。"
     },
     "coding_sessions": {
       "desc": "让{{ta}}读取本机 Claude Code 与 Codex 的会话记录，在「任务」页跟进进度并在桌面审批请求。安装「Claude Code 桌面审批」会在 Claude Code 的用户设置里加一条规则；卸载它或关闭本功能只删除这一条。",

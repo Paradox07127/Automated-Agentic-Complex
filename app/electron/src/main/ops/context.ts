@@ -5,6 +5,7 @@ import type { Surface } from '../../common/bridge.ts';
 import type { Failure } from '../../common/c3.ts';
 import type { OpAnswer, OpArgs, OpName } from '../../common/op-types.ts';
 import type { EventSource, PageSession } from '../../common/page.ts';
+import type { Installs } from '../../common/start-installs.ts';
 import type { ImportProgress } from '../../common/import-state.ts';
 import type { MmdSync } from '../../common/mmd-sync.ts';
 import type { Route } from '../../common/routes.ts';
@@ -58,6 +59,8 @@ export interface OpsContext {
   diag: EventSource | null;
   /** The components agentd last launched with (components.ts Composition `inUse`). */
   components: () => ComponentInUse[] | null;
+  /** The component downloads (common/start-installs.ts); null without agentd. */
+  installs?: Installs | null;
   /** `avatar` is the renderer's state. `restart` and `restartSoon`: supervisor.ts coalescedRestart's. `whileStopped` and `resetLocalData`: AgentdSupervisor's. */
   supervisor: {
     state(): ChildState; pid(): number | undefined; restart(): void; restartSoon(what: string[], now?: boolean): void; avatar(): ChildState; restartAvatar(): void;

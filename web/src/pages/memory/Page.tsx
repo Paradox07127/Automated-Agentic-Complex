@@ -24,7 +24,7 @@ import { Menu, SearchField, useKeepFocus } from '../../ui';
 import { GameSeg, Ground, PowerState, WikiTabs } from '../../ui/game';
 import { Archive } from './Archive';
 import { EVIDENCE_KEYS, RUNS_KEY, useLastConsolidation } from './data';
-import { errorText } from './errors';
+import { errorText } from '../../features/error/recordError';
 import { isCandidate, profileBlock, SRC, SRC_ORDER, stamp } from './model';
 import { ClearCard } from './Papers';
 import { BackendDown } from '../../features/fix';
@@ -214,7 +214,8 @@ export function MemoryPage() {
       }
     />
   );
-  const capped = lastRun !== undefined && runs.capped;
+  const capped = lastRun !== undefined ? runs.capped : null;
+  const cappedText = capped === 'day_cap' ? { label: t('page.dayCapped'), title: t('page.dayCappedTitle') } : { label: t('page.capped'), title: t('page.cappedTitle') };
   const tools = (
     <span className={styles.tools}>
       {view === 'about' && facts != null && facts.length > 0 && (
@@ -248,9 +249,9 @@ export function MemoryPage() {
         right={
           plugins.light_ai &&
           capped && (
-            <span className={styles.capped} role="status" aria-label={t('page.capped')} title={t('page.cappedTitle')}>
+            <span className={styles.capped} role="status" aria-label={cappedText.label} title={cappedText.title}>
               <i aria-hidden="true" />
-              {t('page.capped')}
+              {cappedText.label}
             </span>
           )
         }

@@ -17,7 +17,6 @@ const CONFLICT_CODES: ReadonlySet<string> = new Set([
   'cancelled',
   'abandoned',
   'interaction_version_changed',
-  'delivery_version_changed',
   'delivery_revoked',
   'version_conflict',
   'run_changed',
