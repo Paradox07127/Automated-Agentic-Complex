@@ -25,7 +25,8 @@ function pushToTalkState(hint: VoiceHint | null): { phase: string; text?: string
 }
 
 type Answer = FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer | Promise<FakeAnswer>);
-type AgentdAnswer = { status: number; body: unknown } | (() => { status: number; body: unknown });
+type Reply = { status: number; body: unknown };
+type AgentdAnswer = Reply | (() => Reply | Promise<Reply>);
 
 /** A promise settled from outside, for an answer that comes later. */
 function later<T>() {
@@ -90,7 +91,7 @@ function setup(o: { sharedVoice?: () => SharedVoicePress | null; name?: string; 
       else if (path === '/say') her.push('say');
       headers.push(sent);
       const a = agentd[`${method} ${path}`]!;
-      const r = typeof a === 'function' ? a() : a;
+      const r = typeof a === 'function' ? await a() : a;
       return { status: r.status, body: JSON.stringify(r.body) };
     },
     stopSpeech: (generation) => her.push(generation === undefined ? 'stop' : `stop:${generation}`),
@@ -391,6 +392,20 @@ test('a recording ended by anything but the user\'s release closes the microphon
   locale.resolve('zh-CN');
   await before.settle(20);
   assert.deepEqual([before.ops().includes('mic.start'), before.last(), before.escape.calls], [false, { phase: 'idle' }, ['hold', 'release']]);
+});
+
+test('the microphone opens once agentd holds her voice, and without its answer after 100 ms', async () => {
+  for (const answers of [true, false]) {
+    const held = later<Reply>();
+    const s = setup({ agentd: { 'POST /speech/hold': () => held.promise } });
+    await s.up();
+    await s.event('ptt.down');
+    await s.advance(99);
+    assert.deepEqual([s.her, s.ops().includes('mic.start')], [['hold'], false]);
+    if (answers) held.resolve({ status: 200, body: {} });
+    await s.advance(answers ? 0 : 1);
+    assert.deepEqual([s.her, s.ops().includes('mic.start')], [answers ? ['hold', 'stop'] : ['hold'], true]);
+  }
 });
 
 test('a release while the microphone starts stops it once it runs; a press again before that keeps it going', async () => {

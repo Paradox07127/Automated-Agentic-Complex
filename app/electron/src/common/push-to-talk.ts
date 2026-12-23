@@ -67,6 +67,8 @@ const LOCALE_WAIT_MS = 150;
 const RESULT_LINGER_MS = 1500;
 /** A shorter hold of the key is discarded as too short; of a button on a page it listens on. */
 const MIN_HOLD_MS = 300;
+/** How long the microphone waits for agentd to hold her voice, which it would record from the loudspeakers. */
+const HOLD_WAIT_MS = 100;
 /** The longest take of a button on a page. */
 const MAX_TAKE_MS = 120_000;
 /** agentd ends a hold of her voice 10 s after it was last asked for. */
@@ -696,19 +698,21 @@ export class PushToTalk {
   }
 
   /** Silences her while her turn goes on. agentd holds first: what the avatar then drops is spoken again. Without its hold
-   *  that would be lost, so the press then ends her turn, as a short one does. */
-  private hold(): void {
+   *  that would be lost, so the press then ends her turn, as a short one does. Resolves once she is silent, or after
+   *  HOLD_WAIT_MS. */
+  private hold(): Promise<void> {
     const renew = () => {
       this.endRenewal = this.ports.after(HOLD_RENEW_MS, renew);
       return this.ask('/speech/hold', { on: true });
     };
     this.silentAt = Infinity;
-    void renew().then(({ status }) => {
+    const silent = renew().then(({ status }) => {
       if (status === 200) {
         this.ports.stopSpeech();
         this.silentAt = this.ports.now();
       } else if (this.endRenewal !== null) this.bargeIn();
     });
+    return this.within(HOLD_WAIT_MS, silent, undefined);
   }
 
   /** She says the cut clause again and goes on. Nothing once she was stopped. */
@@ -735,6 +739,17 @@ export class PushToTalk {
     });
   }
 
+  /** `answer`, or `late` when it takes longer than `ms`. */
+  private within<T>(ms: number, answer: Promise<T>, late: T): Promise<T> {
+    return new Promise((resolve) => {
+      const cancel = this.ports.after(ms, () => resolve(late));
+      void answer.then((a) => {
+        cancel();
+        resolve(a);
+      });
+    });
+  }
+
   private resolveLocale(): Promise<string> {
     if (this.localeRefresh !== null) return this.localeRefresh;
     const read = this.localeRefresh = this.ports.locale().then((locale) => {
@@ -752,13 +767,7 @@ export class PushToTalk {
   private async openingLocale(): Promise<string> {
     const read = this.pressLocale ?? this.resolveLocale();
     const guess = this.lastLocale !== null && this.lastLocale === this.recorder.readyLocale ? this.lastLocale : null;
-    const locale = guess === null ? await read : await new Promise<string>((resolve) => {
-      const cancel = this.ports.after(Math.max(0, this.pressedAt + LOCALE_WAIT_MS - this.ports.now()), () => resolve(guess));
-      void read.then((l) => {
-        cancel();
-        resolve(l);
-      });
-    });
+    const locale = guess === null ? await read : await this.within(Math.max(0, this.pressedAt + LOCALE_WAIT_MS - this.ports.now()), read, guess);
     this.inPressLanguage = read.then((l) => l === locale);
     return locale;
   }

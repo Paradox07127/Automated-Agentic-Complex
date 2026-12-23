@@ -38,8 +38,8 @@ interface TakeOptions {
   wanted?(): boolean;
   /** The system asks for the microphone: this take ends, and another may start meanwhile. */
   prompting?(): void;
-  /** Everything a take needs is there: `mic.start` goes out next. */
-  opening?(): void;
+  /** Everything a take needs is there: `mic.start` goes out once this resolves. */
+  opening?(): Promise<void>;
 }
 
 export interface SpeechModel { bytes: number | null; source: string }
@@ -160,7 +160,8 @@ export class Recorder {
       if (gone()) return 'cancelled';
     }
     if (inputs?.ok && inputs.result.devices.length === 0) return this.failed('mic.devices', 'no_audio_device');
-    o.opening?.();
+    await o.opening?.();
+    if (gone()) return 'cancelled';
     const device = this.ports.device();
     const reply = await helper.request('mic.start', { session: t.session, locale, ...(t.sink.level && { level_events: true }),
       ...(o.preview && { live_preview: true }), ...(device && { device }), ...(this.keep !== 'key' && { end_silence_ms: END_SILENCE_MS, no_speech_ms: NO_SPEECH_MS }) },
