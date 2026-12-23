@@ -28,11 +28,15 @@ test('filter: a blacklisted window in deny mode, or one off the allow list, is d
   assert.deepEqual(filterRecord(record(), open(), allowed, [], ALL), record());
 });
 
-test('filter: our own pid, an incognito window and a browser of unknown state are dropped', () => {
+test('filter: our own pid, an incognito window, a browser of unknown state and text not shared are dropped', () => {
   assert.equal(filterRecord(record(), open(), NO_RULES, [702], ALL), null);
   const safari = front({ app: 'Safari', bundleId: 'com.apple.Safari', urlHost: 'example.com' });
   assert.equal(filterRecord(record(), open({ window: safari, incognito: true }), parseBlacklist({ mode: 'deny', incognito: true }), [], ALL), null);
   assert.equal(filterRecord(record(), open({ window: safari, incognito: null }), NO_RULES, [], ALL), null);
+  const untyped = filterRecord(record(), open(), NO_RULES, [], { ...ALL, allowTypedText: false })!;
+  assert.deepEqual([untyped.text, untyped.target!.value, untyped.tree!.text], [null, null, '+ button "Saved"']);
+  const treeless = filterRecord(record(), open(), NO_RULES, [], { ...ALL, allowWindowText: false })!;
+  assert.deepEqual([treeless.tree, treeless.text], [null, 'hello']);
 });
 
 test('filter: secure input or a secure target loses the text, the value, the tree and the shortcut keys', () => {
@@ -50,17 +54,6 @@ test('filter: secure input or a secure target loses the text, the value, the tre
   assert.equal(filterRecord(keyed, open(), NO_RULES, [], ALL)!.keys, 'ctrl+h');
   const staticLabel = filterRecord(record({ target: { ...record().target!, title: '密码' } }), open(), NO_RULES, [], ALL)!;
   assert.equal(staticLabel.text, 'hello');
-});
-
-test('filter: without share_typed_text the text and the value go, the tree stays', () => {
-  const out = filterRecord(record(), open(), NO_RULES, [], { ...ALL, allowTypedText: false })!;
-  assert.deepEqual([out.text, out.target!.value, out.tree], [null, null, { mode: 'diff', text: '+ button "Saved"' }]);
-  assert.equal(filterRecord(record({ target: null }), open(), NO_RULES, [], { ...ALL, allowTypedText: false })!.target, null);
-});
-
-test('filter: without share_window_text the tree goes, the text stays', () => {
-  const out = filterRecord(record(), open(), NO_RULES, [], { ...ALL, allowWindowText: false })!;
-  assert.deepEqual([out.tree, out.text], [null, 'hello']);
 });
 
 test('filter: a clicked static text is named by its text, which is window text', () => {

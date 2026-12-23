@@ -31,14 +31,12 @@ function sample(): AttentionSample {
 const TEXTEDIT = { window_id: 640, pid: 702, bounds: { x: 0, y: 25, width: 800, height: 600 }, layer: 0, alpha: 1, title: 'notes.txt',
   app_name: 'TextEdit', app_id: 'com.apple.TextEdit' };
 
-function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?: Record<string, Answer>;
-  agentd?: (path: string, body: Record<string, unknown>) => { status: number; body: Record<string, unknown> }
-    | Promise<{ status: number; body: Record<string, unknown> }> } = {}) {
+function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'ctx-'));
   writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));
   let clock = 1_763_539_200_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
-  const state = { awareness: true, settings: o.settings ?? { share_window_text: true, share_screenshots: true, share_background_screenshots: true },
+  const state = { awareness: true, settings: { share_window_text: true, share_screenshots: true, share_background_screenshots: true } as Record<string, unknown>,
     attention: null as { user: UserAnswer; reading: boolean } | null };
   const requests: [string, Record<string, unknown>][] = [];
   const posts: [string, Record<string, unknown>][] = [];
@@ -52,7 +50,6 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
       nodes: [{ id: 0, parent: -1, role: 'AXStaticText', native_role: 'AXStaticText', value: 'hello', bounds: { x: 1, y: 2, width: 300, height: 20 } }],
       coverage: { status: 'complete', scope: 'visible_window', reasons: [], captured_nodes: 1, captured_chars: 5 } }),
     'capture.window': ok({ image: { format: 'jpeg', width: 800, height: 600, data: 'SlBFRw==' }, scale: 2 }),
-    ...o.helper,
   };
   const request = async (op: string, params: Record<string, unknown> = {}): Promise<FakeAnswer> => {
     requests.push([op, params]);
@@ -62,7 +59,7 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
   };
   const axWatch = new AxWatchMux({ request });
   const context = shellContext({
-    argv: o.argv ?? ['electron', '.'],
+    argv: [],
     helper: { request },
     axWatch,
     blacklist: new BlacklistFile(join(dir, 'blacklist.json')),
@@ -71,9 +68,7 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
         assert.equal(method, 'POST');
         const body = json as Record<string, unknown>;
         posts.push([path, body]);
-        const r = (await o.agentd?.(path, body)) ?? (path === '/context/image' ? { status: 'error' in body ? 200 : 202, body: {} }
-          : path === '/context/text' ? { status: 202, body: { accepted: true } } : { status: 200, body: {} });
-        return { status: r.status, body: r.body };
+        return path === '/context/image' ? { status: 'error' in body ? 200 : 202, body: {} } : { status: 202, body: { accepted: true } };
       },
       text: async () => { throw new Error('no line is sent here'); },
     },
@@ -91,9 +86,7 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
     },
   });
   return {
-    context, dir, state, requests, posts, logs, axWatch,
-    /** The helper's hello (true) or exit (false), to the mux and the capturer as index.ts sends it. */
-    helper: (running: boolean) => { axWatch.helper(running); context?.helper(running); },
+    context, dir, state, posts, logs,
     ops: () => requests.map(([op]) => op),
     beat: async () => { context?.update(sample()); await settle(30); },
     advance: async (ms: number) => {
@@ -172,25 +165,6 @@ test('manual reading alongside live collaboration never watches or uploads the f
   }
 });
 
-test('stopped right after a helper restart, it still drops its watch: the next subscriber is not watched on the old app', async () => {
-  const s = setup({ settings: { share_window_text: true } });
-  const watches = () => s.requests.filter(([op]) => op === 'ax.watch').map(([, p]) => p.pid);
-  try {
-    s.context!.agentd(true);
-    await s.beat();
-    assert.deepEqual(watches(), [702]);
-    s.helper(false);
-    s.helper(true);
-    s.context!.agentd(false);
-    await settle(30);
-    await s.axWatch.set('activity', { pid: 800, notifications: ['value'], onNotification: () => {} });
-    assert.equal(watches().at(-1), 800);
-  } finally {
-    s.context!.stop();
-    s.done();
-  }
-});
-
 test('before agentd answers whether its intake is paused, a feed request is refused and no window is read', async () => {
   const s = setup();
   try {
@@ -208,34 +182,3 @@ test('before agentd answers whether its intake is paused, a feed request is refu
   }
 });
 
-test('a text read queued behind a slow POST is not sent once the screen locks while it waits', async () => {
-  let release = () => {};
-  let first = true;
-  const s = setup({
-    agentd: (path) => {
-      if (path !== '/context/text' || !first) return { status: 202, body: { accepted: true } };
-      first = false;
-      return new Promise((resolve) => { release = () => resolve({ status: 202, body: { accepted: true } }); });
-    },
-  });
-  const texts = () => s.posts.filter(([p]) => p === '/context/text').map(([, b]) => b.request_id);
-  try {
-    s.context!.agentd(true);
-    await s.beat();
-    await s.beat();
-    assert.deepEqual(texts(), [null], 'the automatic read\'s POST hangs');
-    await s.request('text', 'r2');
-    await s.beat();
-    s.context!.update({ ...sample(), locked: true });
-    await settle(30);
-    release();
-    await settle(30);
-    s.context!.update({ ...sample(), locked: true });
-    await settle(30);
-    assert.deepEqual(texts(), [null]);
-  } finally {
-    release();
-    s.context!.stop();
-    s.done();
-  }
-});

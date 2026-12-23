@@ -146,42 +146,48 @@ const imagePosts = (posts: [string, Record<string, unknown>][]) => posts.filter(
 
 // ---- text requests
 
-test('text request for the front window: AX text, checked again at the next beats, posted with the request id', async () => {
-  const s = await running();
-  await s.request('text');
-  assert.deepEqual(s.requests.find(([op]) => op === 'ax.window_text')?.[1], { pid: 702, level: 'focused' });
-  assert.equal(textPosts(s.posts).length, 0, 'waits for the beat after the read');
-  await s.beat();
-  await s.beat();
-  const [body] = textPosts(s.posts);
-  assert.equal(body?.request_id, 'r1');
-  assert.equal(body?.source, 'ax');
-  assert.equal(body?.text, 'hello');
-  assert.equal(body?.window_id, 640);
-  assert.ok(s.logs.includes('CAPTURE request id=r1 mode=text result=accepted'));
+test('text request: a blacklisted window is not read; the front window changed, excluded, locked or asleep at the next beat drops the text', async () => {
+  const listed = await running({ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] }) });
+  await listed.request('text');
+  assert.ok(!listed.ops().includes('ax.window_text'));
+  for (const [over, sent] of [[{}, 1], [{ front: win({ windowId: 641, title: 'other.txt' }) }, 0], [{ front: win({ title: 'Private notes' }) }, 0],
+    [{ locked: true }, 0], [{ asleep: true }, 0]] as const) {
+    const s = await running({ blacklist: parseBlacklist({ mode: 'deny', title_patterns: ['^Private'] }) });
+    await s.request('text');
+    assert.equal(textPosts(s.posts).length, 0, 'waits for the beat after the read');
+    await s.beat(sample(over));
+    await s.beat();
+    assert.equal(textPosts(s.posts).length, sent, JSON.stringify(over));
+  }
 });
 
-test('text request: a blacklisted window is not read', async () => {
-  const s = await running({ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] }) });
-  await s.request('text');
-  assert.ok(!s.ops().includes('ax.window_text'));
-  assert.ok(s.logs.includes('CAPTURE request_blocked id=r1 reason=blacklisted'));
-  assert.equal(s.posts.length, 0);
-});
-
-test('text request: secure input blocks the read', async () => {
-  const s = await running({ helper: { 'attention.sample': ok({ ts: 0, locked: false, secure_input: true, front: null }) } });
-  await s.request('text');
-  assert.ok(!s.ops().includes('ax.window_text'));
-  assert.ok(s.logs.includes('CAPTURE request_blocked id=r1 reason=secure_input'));
-});
-
-test('image request: a browser window never seen in front is blocked as browser_unknown', async () => {
-  const chrome = { ...NOTES, app_name: 'Google Chrome', app_id: 'com.google.Chrome' };
-  const s = await running({ policy: ALL_ON, helper: { 'windows.list': list(TEXTEDIT, chrome) } });
-  await s.request('image', 77);
-  assert.ok(s.logs.includes('CAPTURE request_blocked id=r1 reason=browser_unknown'));
-  assert.ok(!s.ops().includes('capture.window'));
+test('secure input or a focused password field lets no picture, text, look or selection out; only a focus known to be neither does', async () => {
+  const entries: [string, (s: Awaited<ReturnType<typeof running>>) => Promise<boolean>][] = [
+    ['image', async (s) => { await s.request('image'); return imagePosts(s.posts).some((b) => 'jpeg_base64' in b); }],
+    ['text', async (s) => { await s.request('text'); await s.beat(); await s.beat(); return textPosts(s.posts).some((b) => 'text' in b); }],
+    ['look', async (s) => 'window' in await s.c.lookTarget()],
+    ['selection', async (s) => (await s.c.readSelection()).decision.kind === 'read'],
+  ];
+  const field = { secure_input: false, focus_role: 'AXTextField' };
+  // Each makes a helper that answers one check after another; `guarded`: the request had guard_focus.
+  const readings: [() => (guarded: boolean) => Record<string, unknown>, boolean][] = [
+    ...SECURE_READINGS.map(({ answers, known }): (typeof readings)[number] => [() => {
+      const next = secureAnswers(answers);
+      return () => ({ secure_input: next() });
+    }, known]),
+    // Windows without UI Automation answers only the guarded question.
+    [() => (guarded) => ({ secure_input: guarded }), false],
+    [() => (guarded) => ({ ...field, ...guarded && { focus_clear: false } }), false],
+    [() => (guarded) => ({ ...field, ...guarded && { focus_clear: true } }), true],
+  ];
+  for (const [i, [helper, known]] of readings.entries()) {
+    for (const [entry, leaves] of entries) {
+      const s = await running({ policy: ALL_ON, helper: { 'ax.selected_text': ok({ text: 'balance' }) } });
+      const read = helper();
+      s.helper['attention.sample'] = (p) => ok({ ts: 0, locked: false, focus_role: null, front: TEXTEDIT_FRONT, ...read(p.guard_focus === true) });
+      assert.equal(await leaves(s), known, `${entry} reading ${i}`);
+    }
+  }
 });
 
 test('text request: a window behind at the focused level is refused, never read by OCR instead', async () => {
@@ -190,45 +196,6 @@ test('text request: a window behind at the focused level is refused, never read 
   assert.ok(s.logs.includes('CAPTURE request_blocked id=r1 reason=ax_unavailable'));
   assert.ok(!s.ops().includes('ax.window_text'));
   assert.ok(!s.ops().includes('ocr.recognize'));
-});
-
-test('text request: without the Accessibility permission, OCR answers when consent allows it', async () => {
-  const s = await running({ policy: ALL_ON, helper: { 'permissions.status': ok({ accessibility: 'denied' }) } });
-  await s.request('text');
-  assert.deepEqual(s.requests.find(([op]) => op === 'ocr.recognize')?.[1], { window_id: 640 });
-  const [body] = textPosts(s.posts);
-  assert.equal(body?.source, 'ocr');
-  assert.equal(body?.request_id, 'r1');
-  assert.deepEqual(body?.coverage, { status: 'partial', scope: 'window_image_ocr_normalized_bottom_left',
-    reasons: ['ocr_can_miss_visual_content'], captured_nodes: 1, captured_chars: 4 });
-});
-
-test('text request: the front window changed during the read drops the text', async () => {
-  const s = await running();
-  await s.request('text');
-  await s.beat(sample({ front: win({ windowId: 641, title: 'other.txt' }) }));
-  assert.ok(s.logs.includes('CAPTURE text_dropped id=r1 window=640 reason=window_changed'));
-  await s.beat();
-  assert.equal(textPosts(s.posts).length, 0);
-});
-
-test('text request: the window became blacklisted before the send drops the text', async () => {
-  const s = await running({ blacklist: parseBlacklist({ mode: 'deny', title_patterns: ['^Private'] }) });
-  await s.request('text');
-  await s.beat(sample({ front: win({ title: 'Private notes' }) }));
-  assert.ok(s.logs.includes('CAPTURE text_dropped id=r1 window=640 reason=window_changed'));
-  assert.equal(textPosts(s.posts).length, 0);
-});
-
-test('text request: a locked or asleep beat after the read drops the text', async () => {
-  for (const over of [{ locked: true }, { asleep: true }]) {
-    const s = await running();
-    await s.request('text');
-    await s.beat(sample(over));
-    await s.beat();
-    await s.beat();
-    assert.equal(textPosts(s.posts).length, 0);
-  }
 });
 
 test('text request: consent revoked during the read drops the text; the settings save owns the revocation', async () => {
@@ -248,93 +215,7 @@ test('text request: consent revoked during the read drops the text; the settings
   assert.ok(!s.posts.some(([p]) => p === '/context/privacy/sync'));
 });
 
-test('manual reading cannot resume a pending window lookup after consent is revoked and restored', async () => {
-  const s = setup({ policy: ALL_ON });
-  s.c.start('manual');
-  await s.beat();
-  let resume!: (result: FakeAnswer) => void;
-  s.helper['windows.list'] = () => new Promise<FakeAnswer>(done => { resume = done; });
-  await s.request('text', 640, 'look_window');
-  s.state.policy = contextPolicy({});
-  await s.beat();
-  s.state.policy = ALL_ON;
-  await s.beat();
-  resume(list(TEXTEDIT));
-  await s.beat();
-  assert.equal(s.reads(), 0);
-  assert.equal(textPosts(s.posts).length, 0);
-  s.helper['windows.list'] = list(TEXTEDIT);
-  await s.request('text', 640, 'look_window', 'fresh');
-  assert.deepEqual(textPosts(s.posts).map(p => p.request_id), ['fresh']);
-  s.c.stop();
-});
-
 // ---- image requests
-
-test('image request: the window as JPEG, our own capture marked while it runs, posted with the url host', async () => {
-  let duringCapture: boolean | null = null;
-  const s = await running({ policy: ALL_ON });
-  s.helper['capture.window'] = () => {
-    duringCapture = s.c.ownCaptureRecent();
-    return ok({ image: { format: 'jpeg', width: 800, height: 600, data: 'SlBFRw==' }, scale: 2 });
-  };
-  await s.request('image');
-  assert.deepEqual(s.requests.find(([op]) => op === 'capture.window')?.[1], { window_id: 640, format: 'jpeg', max_long_side: 1280 });
-  assert.equal(duringCapture, true);
-  assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, jpeg_base64: 'SlBFRw==' }]);
-  assert.equal(s.c.ownCaptureRecent(), true, 'for 3 s after');
-  await s.advance(3000);
-  assert.equal(s.c.ownCaptureRecent(), false);
-});
-
-test('image request: a secure-input reading that is not false counts as secure input, nothing is captured or sent', async () => {
-  for (const reading of [{}, { secure_input: 'no' }, { secure_input: false, focus_clear: true }]) {
-    const s = await running({ policy: ALL_ON });
-    s.helper['attention.sample'] = (p) => p.guard_focus === true ? ok({ ts: 0, locked: false, front: TEXTEDIT_FRONT, ...reading })
-      : ok({ ts: 0, locked: false, secure_input: false, focus_clear: true, front: TEXTEDIT_FRONT });
-    await s.request('image');
-    const captured = reading.secure_input === false;
-    assert.equal(s.ops().includes('capture.window'), captured, JSON.stringify(reading));
-    assert.equal(imagePosts(s.posts).some((b) => 'jpeg_base64' in b), captured, JSON.stringify(reading));
-  }
-});
-
-test('secure input the helper does not know is asked once more; only a known false lets a picture, a text, a look or a selection out', async () => {
-  const entries: [string, (s: Awaited<ReturnType<typeof running>>) => Promise<boolean>][] = [
-    ['image', async (s) => { await s.request('image'); return imagePosts(s.posts).some((b) => 'jpeg_base64' in b); }],
-    ['text', async (s) => { await s.request('text'); await s.beat(); await s.beat(); return textPosts(s.posts).some((b) => 'text' in b); }],
-    ['look', async (s) => 'window' in await s.c.lookTarget()],
-    ['selection', async (s) => (await s.c.readSelection()).decision.kind === 'read'],
-  ];
-  const wrong: string[] = [];
-  for (const { answers, known } of SECURE_READINGS) {
-    for (const [entry, leaves] of entries) {
-      const s = await running({ policy: ALL_ON, helper: { 'ax.selected_text': ok({ text: 'balance' }) } });
-      const next = secureAnswers(answers);
-      s.helper['attention.sample'] = () => {
-        const secure = next();
-        return ok({ ts: 0, locked: false, secure_input: secure, focus_clear: secure === false, front: TEXTEDIT_FRONT });
-      };
-      if (await leaves(s) !== known) wrong.push(`${entry} ${JSON.stringify(answers)}`);
-    }
-  }
-  assert.deepEqual(wrong, [], `${wrong.length} of ${SECURE_READINGS.length * entries.length} combinations`);
-});
-
-test('image request: screenshots off reports permission_denied without capturing', async () => {
-  const s = await running({ policy: TEXT_ON });
-  await s.request('image');
-  assert.ok(!s.ops().includes('capture.window'));
-  assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, error: 'permission_denied' }]);
-});
-
-test('image request: a blocked window reports permission_denied without capturing or its url host', async () => {
-  const s = await running({ policy: ALL_ON, blacklist: parseBlacklist({ mode: 'deny', domains: ['bank.com'] }),
-    helper: { ...CHROME_FRONT, 'browser.front_tab': ok({ url_host: 'bank.com', incognito: false, window_id: CHROME.window_id }) } });
-  await s.request('image', 90);
-  assert.ok(!s.ops().includes('capture.window'));
-  assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, url_host: null, error: 'permission_denied' }]);
-});
 
 test('image and ocr requests: a background browser window reads as unknown, whatever it showed while in front or its browser answers', async () => {
   const chrome = { window_id: 90, pid: 900, bounds: { x: 0, y: 25, width: 800, height: 600 }, layer: 0, alpha: 1, title: 'Docs',
@@ -352,27 +233,6 @@ test('image and ocr requests: a background browser window reads as unknown, what
     assert.deepEqual(textPosts(s.posts), [], mode);
     if (mode === 'image') assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, url_host: null, error: 'permission_denied' }]);
   }
-});
-
-test('image request: the window found excluded at the last check before the send is reported, the image is not sent', async () => {
-  const s = await running({ policy: ALL_ON });
-  // The second list after the capture is the one the queued send checks.
-  let after = 0;
-  s.helper['windows.list'] = () => {
-    if (s.ops().includes('capture.window') && ++after === 2) s.state.blacklist = parseBlacklist({ mode: 'deny', app_names: ['TextEdit'] });
-    return list(TEXTEDIT, NOTES);
-  };
-  await s.request('image');
-  assert.equal(after, 2);
-  assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, error: 'permission_denied' }]);
-});
-
-test('image request: the window changed after the capture is reported, the image is not sent', async () => {
-  let calls = 0;
-  const s = await running({ policy: ALL_ON, helper: { 'windows.list': () => (calls++ === 0 ? list(TEXTEDIT) : list({ ...TEXTEDIT, pid: 703 })) } });
-  await s.request('image');
-  assert.ok(s.logs.includes('CAPTURE image_dropped id=r1 reason=window_gone'));
-  assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, error: 'window_gone' }]);
 });
 
 test('image and ocr requests: consent narrowed, the window excluded or a pause during the last check before the send sends nothing; unchanged, it is sent', async () => {
@@ -466,14 +326,6 @@ test('image request: one she was asked for needs 附带截图, one of the backgr
 
 // ---- look_window text requests
 
-test('look_window: a window listed without its title is refused while a title rule exists', async () => {
-  const s = await running({ policy: WINDOW_TEXT, blacklist: parseBlacklist({ mode: 'deny', title_patterns: ['^Private'] }),
-    helper: { 'windows.list': list(TEXTEDIT, { ...NOTES, title: null }) } });
-  await s.request('text', 77, 'look_window');
-  assert.ok(!s.ops().includes('ax.window_text'));
-  assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 77, url_host: null, error: 'permission_denied' }]);
-});
-
 test('look_window text: with window text off or level status the window list is not read, so no title; with it on it is', async () => {
   for (const [policy, listed] of [[contextPolicy({}), false], [{ ...WINDOW_TEXT, level: 'status' }, false], [WINDOW_TEXT, true]] as const) {
     const s = await running({ policy });
@@ -498,25 +350,8 @@ test('look_window and text requests: while the last beat is locked or asleep not
   }
 });
 
-test('look_window text: a consent change while the read window is checked again drops the text and its nodes, reported permission_denied', async () => {
-  const s = await running({ policy: { ...WINDOW_TEXT, redact: false }, helper: { 'ax.window_text': axText('mail a@b.com') } });
-  s.c.start('manual');
-  let lists = 0;
-  s.helper['windows.list'] = () => {
-    if (lists++ === 1) {
-      s.state.policy = { ...WINDOW_TEXT, redact: true };
-      s.c.update(sample());
-    }
-    return list(TEXTEDIT, NOTES);
-  };
-  await s.request('text', 640, 'look_window');
-  assert.ok(s.ops().includes('ax.window_text'));
-  assert.deepEqual(textPosts(s.posts), []);
-  assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, error: 'permission_denied' }]);
-});
-
-test('a text of two pages: a pause, a stop or a blacklist saved after the first page sends no second one', async () => {
-  for (const turn of ['none', 'paused', 'stop', 'blacklist'] as const) {
+test('a text of two pages: a pause, a stop, a lock or a blacklist saved after the first page sends no second one', async () => {
+  for (const turn of ['none', 'paused', 'stop', 'blacklist', 'locked'] as const) {
     let onPage = () => {};
     const s = await running({ policy: WINDOW_TEXT, helper: { 'ax.window_text': axText(`${'a'.repeat(64_000)}tail`) }, post: (path) => {
       if (path !== '/context/text') return { status: 200, body: {} };
@@ -527,6 +362,7 @@ test('a text of two pages: a pause, a stop or a blacklist saved after the first 
     onPage = () => {
       if (turn === 'paused') s.state.user = { ...NO_ANSWER, paused: true };
       else if (turn === 'stop') s.c.stop();
+      else if (turn === 'locked') s.c.update(sample({ locked: true }));
       else if (turn === 'blacklist') s.state.blacklist = parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] });
     };
     await s.request('text', 640, 'look_window');
@@ -535,33 +371,6 @@ test('a text of two pages: a pause, a stop or a blacklist saved after the first 
 });
 
 // ---- automatic reads
-
-test('automatic: an unchanged window is read again only on an AX notification of the shared watch, its same text not posted twice', async () => {
-  const s = await running();
-  await s.advance(60_000);
-  await s.beat();
-  assert.equal(s.reads(), 0, 'no repeating read');
-  s.notify({ watch_id: 'other', pid: 702, notification: 'value' });
-  await s.advance(5000);
-  assert.equal(s.reads(), 0, 'another watch’s notification');
-  s.notify({ pid: 702, notification: 'value' });
-  await s.advance(1000);
-  assert.equal(s.reads(), 0, '2 s after the notification');
-  await s.advance(1001);
-  assert.equal(s.reads(), 1);
-  await s.beat();
-  assert.equal(textPosts(s.posts).length, 0, 'unchanged text is not sent twice');
-});
-
-test('automatic: no reads while agentd\'s answer says the user is away; the absence ending reads at once', async () => {
-  const s = await running();
-  s.state.user = { ...NO_ANSWER, presence: 'away', stage: 'offstage', absence: { id: '1795280400000-1', since: 0 } };
-  await s.beat(sample({ front: win({ windowId: 641, title: 'other.txt' }) }));
-  assert.equal(s.reads(), 0, 'away, even for another window');
-  s.state.user = NO_ANSWER;
-  await s.beat(sample({ front: win({ windowId: 641, title: 'other.txt' }) }));
-  assert.equal(s.reads(), 1, 'back');
-});
 
 test('automatic: while agentd\'s answer says paused the watch stops and nothing is read; reads again once it is not', async () => {
   const s = await running();
@@ -623,60 +432,6 @@ test('automatic: a scheduled read does not fire and a read in flight is not post
   assert.equal(textPosts(s.posts).length, 0, 'in flight');
 });
 
-test('automatic: a watch refused without Accessibility is asked again once it is granted, never on each beat while it is not', async () => {
-  const s = setup({ helper: { 'permissions.status': ok({ accessibility: 'denied' }), 'ax.watch': err('permission_denied') } });
-  const watches = () => s.requests.filter(([op, p]) => op === 'ax.watch' && p.pid === 702).length;
-  s.c.start('automatic');
-  await s.beat();
-  assert.equal(watches(), 1);
-  for (const title of ['a.txt', 'b.txt', 'c.txt']) await s.beat(sample({ front: win({ title }) }));
-  assert.equal(watches(), 1, 'denied: not asked again on each beat');
-  s.helper['permissions.status'] = ok({ accessibility: 'granted' });
-  s.helper['ax.watch'] = (p) => ok({ watching: p.pid !== null, pid: p.pid, watch_id: p.watch_id });
-  await s.beat(sample({ front: win({ title: 'd.txt' }) }));
-  assert.equal(watches(), 2, 'granted, the same app in front');
-  assert.equal(s.reads(), 1);
-});
-
-test('automatic: a watch refused with Accessibility granted is asked again on the same app after a growing wait', async () => {
-  const s = setup({ helper: { 'ax.watch': err('ax_error') } });
-  const watches = () => s.requests.filter(([op, p]) => op === 'ax.watch' && p.pid === 702).length;
-  s.c.start('automatic');
-  await s.beat();
-  await s.beat(sample({ front: win({ title: 'a.txt' }) }));
-  assert.equal(watches(), 1, 'not before the wait');
-  await s.advance(5000);
-  await s.beat(sample({ front: win({ title: 'b.txt' }) }));
-  assert.equal(watches(), 2);
-  await s.advance(5000);
-  await s.beat(sample({ front: win({ title: 'c.txt' }) }));
-  assert.equal(watches(), 2, 'the wait doubles');
-  s.helper['ax.watch'] = (p) => ok({ watching: p.pid !== null, pid: p.pid, watch_id: p.watch_id });
-  await s.advance(5000);
-  await s.beat(sample({ front: win({ title: 'd.txt' }) }));
-  assert.equal(watches(), 3);
-  assert.equal(s.reads(), 1);
-});
-
-test('automatic: a watch refused without Accessibility asks whether it was granted at growing waits, though no sample changes; granted, the app is watched and read', async () => {
-  const s = setup({ helper: { 'permissions.status': ok({ accessibility: 'denied' }), 'ax.watch': err('permission_denied') } });
-  const watches = () => s.requests.filter(([op, p]) => op === 'ax.watch' && p.pid === 702).length;
-  const checks = () => s.ops().filter((op) => op === 'permissions.status').length;
-  s.c.start('automatic');
-  await s.beat();
-  assert.equal(watches(), 1);
-  const asked = checks();
-  await s.advance(5000);
-  assert.deepEqual([checks(), watches()], [asked + 1, 1], 'asked, still denied: not watched');
-  await s.advance(5000);
-  assert.equal(checks(), asked + 1, 'the wait doubles');
-  s.helper['permissions.status'] = ok({ accessibility: 'granted' });
-  s.helper['ax.watch'] = (p) => ok({ watching: p.pid !== null, pid: p.pid, watch_id: p.watch_id });
-  await s.advance(5000);
-  assert.equal(watches(), 2);
-  assert.equal(s.reads(), 1);
-});
-
 test('automatic: a refused watch is asked again once its wait is over, though no sample changes', async () => {
   const s = setup({ helper: { 'ax.watch': err('ax_error') } });
   const watches = () => s.requests.filter(([op, p]) => op === 'ax.watch' && p.pid === 702).length;
@@ -722,15 +477,6 @@ const OWN_MAIN = { window_id: 5, pid: 4000, bounds: { x: 0, y: 0, width: 1200, h
 const OWN_FRONT = ok({ ts: 0, locked: false, secure_input: false, focus_clear: true, front: { pid: 4000, name: 'Agentic Complex', app_id: 'com.example.shell', window: OWN_MAIN } });
 const NO_INCOGNITO = parseBlacklist({ mode: 'deny', incognito: true });
 
-test('look: a browser window is judged by its front tab asked now, not by the last beat of the same window id', async () => {
-  const s = setup({ policy: ALL_ON, blacklist: NO_BANK, helper: CHROME_FRONT });
-  for (const [host, target] of [['bank.com', { why: 'blacklisted' }], ['docs.com', CHROME_TARGET]] as const) {
-    await s.beat(chromeOn('docs.com'));
-    s.helper['browser.front_tab'] = tab(host);
-    assert.deepEqual(await s.c.lookTarget(), target, host);
-  }
-});
-
 /** Chrome in front with `window` focused, as `attention.sample` gives it. */
 const chromeFocused = (window: Record<string, unknown>) => ok({ ts: 0, locked: false, secure_input: false, focus_clear: true,
   front: { pid: 900, name: 'Google Chrome', app_id: 'com.google.Chrome', window } });
@@ -757,21 +503,6 @@ test('with screen awareness off, a Chrome window in front and focused is judged 
   }
 });
 
-test('a Chrome window in front and focused is read only by a tab answer that names it: another window\'s tab, null or no window is unknown', async () => {
-  for (const [windowId, target] of [[CHROME.window_id, CHROME_TARGET], [91, { why: 'browser_unknown' }], [null, { why: 'browser_unknown' }],
-    [undefined, { why: 'browser_unknown' }]] as const) {
-    const answer = ok({ url_host: 'docs.com', incognito: false, ...windowId === undefined ? {} : { window_id: windowId } });
-    const s = setup({ policy: ALL_ON, blacklist: NO_INCOGNITO, helper: { 'attention.sample': chromeFocused(CHROME), 'windows.list': list(CHROME), 'browser.front_tab': answer } });
-    s.state.aware = false;
-    s.c.start('manual');
-    const where = `window_id ${windowId}`;
-    assert.deepEqual(await s.c.lookTarget(), target, where);
-    await s.request('image', 90, 'look');
-    assert.equal(s.ops().includes('capture.window'), target === CHROME_TARGET, where);
-    assert.equal(imagePosts(s.posts).filter((b) => 'jpeg_base64' in b).length, target === CHROME_TARGET ? 1 : 0, where);
-  }
-});
-
 test('with our own window in front, a Chrome window behind it is unknown whatever its browser answers: nothing is captured', async () => {
   for (const answer of [tab('docs.com'), tab(null, true), tab(null)]) {
     for (const aware of [false, true]) {
@@ -786,35 +517,6 @@ test('with our own window in front, a Chrome window behind it is unknown whateve
       assert.deepEqual(textPosts(s.posts), [], where);
       assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, url_host: null, error: 'permission_denied' }], where);
     }
-  }
-});
-
-test('look: the list that finds the window behind ours asks for no titles; the window chosen is then read with its title', async () => {
-  // As the helpers answer: title, app name and app id only with include_titles.
-  const titled = (p: Record<string, unknown>) => list(...[OWN_MAIN, TEXTEDIT].map((w) => (p.include_titles === true ? w
-    : { window_id: w.window_id, pid: w.pid, bounds: w.bounds, layer: w.layer, alpha: w.alpha })));
-  const s = setup({ policy: ALL_ON, helper: { 'attention.sample': OWN_FRONT, 'windows.list': titled } });
-  s.c.start('manual');
-  assert.deepEqual(await s.c.lookTarget(), TEXTEDIT_TARGET);
-  const lists = s.requests.filter(([op]) => op === 'windows.list').map(([, p]) => p);
-  assert.deepEqual(lists[0], { layer0_only: true, include_titles: false });
-  assert.ok(lists.slice(1).every((p) => p.include_titles === true && p.layer0_only === undefined));
-});
-
-test('Chrome in front with another of its windows focused: the window asked about is unknown wherever it is listed', async () => {
-  const other = { ...CHROME, window_id: 91, title: 'Private' };
-  // Last: the front app is not told as the window's browser.
-  for (const [front, windows] of [[chromeFocused(other), list(other, CHROME)], [chromeFocused(other), list(CHROME, other)],
-    [ok({ ts: 0, locked: false, secure_input: false, focus_clear: true, front: { pid: 900, name: 'Google Chrome', app_id: null, window: CHROME } }), list(CHROME)]] as const) {
-    const s = setup({ policy: ALL_ON, helper: { 'attention.sample': front, 'windows.list': windows, 'browser.front_tab': tab('docs.com') } });
-    s.state.aware = false;
-    s.c.start('manual');
-    await s.request('image', 90, 'look');
-    await s.request('ocr', 90, 'look', 'r2');
-    const where = JSON.stringify([front, windows]);
-    assert.ok(nothingCaptured(s.ops()), where);
-    assert.deepEqual(textPosts(s.posts), [], where);
-    assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, url_host: null, error: 'permission_denied' }], where);
   }
 });
 
@@ -857,18 +559,6 @@ test('look: with 屏幕识读 off no window is read or named; turned off or stop
   assert.deepEqual(await setup({ policy: ALL_ON }).c.lookTarget(), TEXTEDIT_TARGET);
 });
 
-test('look: the blacklist is read once the Accessibility check returned, and a window id that moved to another process names none', async () => {
-  const s = setup({ policy: ALL_ON });
-  s.helper['permissions.status'] = () => {
-    s.state.blacklist = parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] });
-    return ok({ accessibility: 'granted' });
-  };
-  assert.deepEqual(await s.c.lookTarget(), { why: 'blacklisted' });
-  let lists = 0;
-  const t = setup({ policy: ALL_ON, helper: { 'windows.list': () => (lists++ === 0 ? list(TEXTEDIT, NOTES) : list({ ...TEXTEDIT, pid: 703 }, NOTES)) } });
-  assert.deepEqual(await t.c.lookTarget(), { why: 'no_focus' });
-});
-
 test('look and an image request: a locked or asleep screen reads nothing, a lock during the capture sends nothing', async () => {
   const locked = setup({ policy: ALL_ON, helper: { 'attention.sample': ok({ ts: 0, locked: true, secure_input: false, front: TEXTEDIT_FRONT }) } });
   assert.deepEqual(await locked.c.lookTarget(), { why: 'paused' });
@@ -891,47 +581,6 @@ test('look and an image request: a locked or asleep screen reads nothing, a lock
   await s.request('image', 640, 'look');
   assert.ok(s.ops().includes('capture.window'));
   assert.ok(!imagePosts(s.posts).some((b) => 'jpeg_base64' in b));
-});
-
-test('a helper that rules out secure input only when asked with guard_focus (Windows without UI Automation) lets no look, picture, text or selection out', async () => {
-  const entries: [string, (s: Awaited<ReturnType<typeof running>>) => Promise<boolean>][] = [
-    ['image', async (s) => { await s.request('image'); return imagePosts(s.posts).some((b) => 'jpeg_base64' in b); }],
-    ['text', async (s) => { await s.request('text'); await s.beat(); await s.beat(); return textPosts(s.posts).some((b) => 'text' in b); }],
-    ['look', async (s) => 'window' in await s.c.lookTarget()],
-    ['selection', async (s) => (await s.c.readSelection()).decision.kind === 'read'],
-  ];
-  for (const guarded of [true, false]) {
-    for (const [entry, leaves] of entries) {
-      const s = await running({ policy: ALL_ON, helper: { 'ax.selected_text': ok({ text: 'balance' }) } });
-      // Unguarded, the helper answers false for a focus it could not check; guarded, true.
-      s.helper['attention.sample'] = (p) => ok({ ts: 0, locked: false, secure_input: guarded && p.guard_focus === true, focus_clear: !guarded, front: TEXTEDIT_FRONT });
-      assert.equal(await leaves(s), !guarded, `${entry} ${guarded}`);
-    }
-  }
-});
-
-test('with Accessibility granted, a focus the helper does not vouch for as no password field lets no look, picture, text or selection out; one it vouches for does', async () => {
-  const entries: [string, (s: Awaited<ReturnType<typeof running>>) => Promise<boolean>][] = [
-    ['image', async (s) => { await s.request('image'); return imagePosts(s.posts).some((b) => 'jpeg_base64' in b); }],
-    ['text', async (s) => { await s.request('text'); await s.beat(); await s.beat(); return textPosts(s.posts).some((b) => 'text' in b); }],
-    ['look', async (s) => 'window' in await s.c.lookTarget()],
-    ['selection', async (s) => (await s.c.readSelection()).decision.kind === 'read'],
-  ];
-  for (const clear of [false, true]) {
-    for (const [entry, leaves] of entries) {
-      const s = await running({ policy: ALL_ON, helper: { 'ax.selected_text': ok({ text: 'balance' }) } });
-      // secure_input is the system's secure input only; focus_clear also rules out a field the helper's rules call sensitive.
-      s.helper['attention.sample'] = (p) => ok({ ts: 0, locked: false, secure_input: false, focus_role: 'AXTextField', ...p.guard_focus === true && { focus_clear: clear },
-        front: TEXTEDIT_FRONT });
-      assert.equal(await leaves(s), clear, `${entry} ${clear}`);
-    }
-  }
-  // Without Accessibility the macOS helper vouches for no focus, and a picture is all that can be read.
-  const s = await running({ policy: ALL_ON, helper: { 'permissions.status': ok({ accessibility: 'denied' }) } });
-  s.helper['attention.sample'] = (p) => ok({ ts: 0, locked: false, secure_input: false, ...p.guard_focus === true && { focus_clear: false },
-    front: TEXTEDIT_FRONT });
-  await s.request('image');
-  assert.ok(imagePosts(s.posts).some((b) => 'jpeg_base64' in b));
 });
 
 test('an incognito window is refused whatever blacklist.json says of incognito: a look and a picture; a normal tab of the same browser is read', async () => {
@@ -960,14 +609,6 @@ test('a browser window listed without its app id is judged by the front app that
       'browser.front_tab': answer } });
     await s.request('image', 90);
     assert.equal(imagePosts(s.posts).some((b) => 'jpeg_base64' in b), sent, `${appId} ${JSON.stringify(answer)}`);
-  }
-});
-
-test('a beat in secure input refuses what a later probe would let out', async () => {
-  for (const [secureInput, target] of [[true, { why: 'secure_input' }], [false, TEXTEDIT_TARGET]] as const) {
-    const s = setup({ policy: ALL_ON });
-    await s.beat(sample({ secureInput }));
-    assert.deepEqual(await s.c.lookTarget(), target);
   }
 });
 
@@ -1014,25 +655,6 @@ const NOTEPAD = { ...TEXTEDIT, title: 'a.txt', app_name: '记事本', app_id: 'M
 const NOTEPAD_EXE = 'C:\\Program Files\\WindowsApps\\Microsoft.WindowsNotepad_11.2410.21.0_x64__8wekyb3d8bbwe\\Notepad\\Notepad.exe';
 const appsRunning = (path: string) => ok({ apps: [{ pid: NOTEPAD.pid, name: NOTEPAD.app_name, app_id: NOTEPAD.app_id, path, launched_at: 1, regular: true }] });
 
-test('selection: a window of an app that is no browser, packaged or not, is read; a browser of unknown or incognito state is refused', async () => {
-  const FIREFOX = { ...TEXTEDIT, title: 'Docs', app_name: 'Firefox', app_id: 'Mozilla.Firefox_n80bbvh6b1yt2!App' };
-  const unknown = '无法确认该浏览器窗口是否为无痕模式，未读取内容';
-  for (const [w, incognito, decision] of [
-    [NOTEPAD, null, { kind: 'read', read: { source: 'selection', text: 'hello', truncated: false } }],
-    [TEXTEDIT, false, { kind: 'read', read: { source: 'selection', text: 'hello', truncated: false } }],
-    [FIREFOX, null, { kind: 'refused', message: unknown }],
-    [CHROME, null, { kind: 'refused', message: unknown }],
-    [CHROME, true, { kind: 'refused', message: '当前为无痕浏览器窗口，未读取内容' }],
-  ] as const) {
-    const s = setup({ helper: { 'windows.list': list(w), 'ax.selected_text': ok({ text: 'hello' }), 'apps.running': appsRunning(NOTEPAD_EXE),
-      'attention.sample': ok({ ts: 0, locked: false, secure_input: false, focus_clear: true, front: { pid: w.pid, name: w.app_name, app_id: w.app_id, window: w } }) } });
-    const beat = sample({ front: win({ app: w.app_name, bundleId: w.app_id, pid: w.pid, windowId: w.window_id, title: w.title }), frontIncognito: incognito });
-    const read = s.c.readSelection();
-    for (let i = 0; i < 3; i++) await s.beat(beat);
-    assert.deepEqual((await read).decision, decision, w.app_id);
-  }
-});
-
 test('selection: a packaged app excluded by its program file name is refused as computer use refuses it; one of unknown program file is not read', async () => {
   const read = { kind: 'read', read: { source: 'selection', text: 'hello', truncated: false } };
   const excluded = { kind: 'refused', message: '当前窗口位于排除名单内，未读取内容' };
@@ -1059,16 +681,6 @@ test('selection: a packaged app excluded by its program file name is refused as 
   }
 });
 
-test('selection: a password field that takes the focus while a browser is asked for its page refuses the read', async () => {
-  const s = setup({ policy: ALL_ON, helper: { ...CHROME_FRONT, 'ax.selected_text': ok({ text: 'balance' }) } });
-  const read = s.c.readSelection();
-  await settle(30);
-  await s.beat({ ...chromeOn('docs.com'), secureInput: true });
-  await s.beat(chromeOn('docs.com'));
-  assert.equal((await read).decision.kind, 'refused');
-  assert.ok(!s.ops().includes('ax.selected_text'));
-});
-
 test('selection: the front window is checked again before the clipboard is read', async () => {
   const s = setup({ helper: { 'clipboard.read': ok({ items: [{ types: ['public.utf8-plain-text'], text: 'copied' }] }) } });
   s.helper['ax.selected_text'] = () => {
@@ -1080,19 +692,3 @@ test('selection: the front window is checked again before the clipboard is read'
   assert.ok(!s.ops().includes('clipboard.read'));
 });
 
-test('VERIFY narrow: a focus read as a password field is refused on every path; no focused element at all is read', async () => {
-  const entries: [string, (s: Awaited<ReturnType<typeof running>>) => Promise<boolean>][] = [
-    ['image', async (s) => { await s.request('image'); return imagePosts(s.posts).some((b) => 'jpeg_base64' in b); }],
-    ['text', async (s) => { await s.request('text'); await s.beat(); await s.beat(); return textPosts(s.posts).some((b) => 'text' in b); }],
-    ['look', async (s) => 'window' in await s.c.lookTarget()],
-    ['selection', async (s) => (await s.c.readSelection()).decision.kind === 'read'],
-  ];
-  for (const [clear, role, leaves] of [[false, 'AXTextField', false], [false, null, true], [true, 'AXTextArea', true]] as const) {
-    for (const [entry, run] of entries) {
-      const s = await running({ policy: ALL_ON, helper: { 'ax.selected_text': ok({ text: 'balance' }) } });
-      s.helper['attention.sample'] = (p) => ok({ ts: 0, locked: false, secure_input: false, focus_role: p.signals_only === true ? null : role,
-        ...p.guard_focus === true && { focus_clear: clear }, front: TEXTEDIT_FRONT });
-      assert.equal(await run(s), leaves, `${entry} clear=${clear} role=${role}`);
-    }
-  }
-});

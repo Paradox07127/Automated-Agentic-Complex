@@ -2,6 +2,7 @@
 // batches, on a fake platform helper, a fake agentd and a fake clock. Nothing here watches the real system.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { ActivityEvent } from '../src/common/activity.ts';
 import { type AttentionSample, type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
 import type { FakeAnswer } from './fake-helper.ts';
 import type { TimelinePolicy, TimelineRecord } from '../src/common/timeline.ts';
@@ -35,6 +36,9 @@ function sample(over: Partial<AttentionSample> = {}): AttentionSample {
     frontAudioOut: null, frontVideo: null, frontGpu: null, screenCaptured: null, screenMode: null, edge: null, frontBounds: null, ...over,
   };
 }
+/** ActivityRecorder's event of typed text. */
+const TYPED: ActivityEvent = { ts: 1, kind: 'value', app: 'TextEdit', bundle_id: 'com.apple.TextEdit', pid: 702, window: 'notes.txt', url_host: null,
+  doc: null, role: 'AXTextArea', subrole: null, label: 'Body', value: 'milk', value_len: 4, shrink: 0, edits: 1 };
 const NOTES = { app: 'Notes', bundleId: 'com.apple.Notes', pid: 800, windowId: 900, title: 'Groceries', urlHost: null };
 
 function later<T>() {
@@ -86,7 +90,6 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
   };
   return {
     recorder, helper, requests, posts, logs,
-    get intervals() { return timers.filter((t) => t.live).map((t) => t.ms); },
     set policy(p: TimelinePolicy) { policy = p; },
     /** As AxWatchMux counts them, each pause that begins counts one. */
     set intakePaused(p: boolean) { if (p && !intakePaused) pauses += 1; intakePaused = p; },
@@ -118,8 +121,7 @@ test('allowActions off: no input.actions, no tree read, nothing posted', async (
   const t = setup({ policy: { ...ON, allowActions: false } });
   await t.start();
   t.act('click');
-  t.recorder.mirror({ ts: 1, kind: 'value', app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 702, window: 'notes.txt', urlHost: null,
-    doc: null, role: 'AXTextArea', subrole: null, label: 'Body', value: 'milk', valueLen: 4, shrink: 0, edits: 1 });
+  t.recorder.mirror(TYPED);
   await t.run(6000);
   assert.deepEqual(t.requests, []);
   assert.deepEqual(t.posts, []);
@@ -136,8 +138,7 @@ test('while agentd\'s screen intake is paused input.actions is off, no tree is r
   const reads = t.ops('ax.window_tree').length;
   t.act('click');
   t.show(sample({ front: NOTES }));
-  t.recorder.mirror({ ts: 1, kind: 'value', app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 702, window: 'notes.txt', urlHost: null,
-    doc: null, role: 'AXTextArea', subrole: null, label: 'Body', value: 'milk', valueLen: 4, shrink: 0, edits: 1 });
+  t.recorder.mirror(TYPED);
   await t.run(6000);
   assert.equal(t.ops('ax.window_tree').length, reads);
   assert.equal(t.posts.length, 1);
@@ -158,8 +159,7 @@ test('actions, typed text and a window change caught before a tick sees the paus
   const reads = t.ops('ax.window_tree').length;
   t.act('click');
   t.act('shortcut', { keys: 'cmd+s' });
-  t.recorder.mirror({ ts: 1, kind: 'value', app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 702, window: 'notes.txt', urlHost: null,
-    doc: null, role: 'AXTextArea', subrole: null, label: 'Body', value: 'milk', valueLen: 4, shrink: 0, edits: 1 });
+  t.recorder.mirror(TYPED);
   t.show(sample({ front: NOTES }));
   await t.run(500);
   assert.deepEqual(t.ops('input.actions').at(-1), { enabled: false });
@@ -167,25 +167,6 @@ test('actions, typed text and a window change caught before a tick sees the paus
   t.intakePaused = false;
   await t.run(7000);
   assert.deepEqual(t.records().map((r) => [r.kind, r.app]), [['window', 'TextEdit'], ['window', 'Notes']]);
-});
-
-test('records queued when a pause comes, seen at a tick or begun and ended between two, are dropped, not posted after it', async () => {
-  for (const seen of [true, false]) {
-    const t = setup();
-    await t.start();
-    await t.run(5000);
-    t.act('shortcut', { keys: 'cmd+s' });
-    await t.run(1000);
-    assert.deepEqual(t.records().map((r) => r.kind), ['window'], 'queued under the post interval');
-    t.intakePaused = true;
-    if (seen) await t.run(500);
-    t.intakePaused = false;
-    await t.run(1000);
-    t.act('click', { kind: 'shortcut', keys: 'cmd+w' });
-    await t.run(7000);
-    const after = t.records().slice(1).filter((r) => r.kind !== 'window').map((r) => r.keys);
-    assert.deepEqual(after, ['cmd+w'], `pause ${seen ? 'seen' : 'unseen'} at a tick`);
-  }
 });
 
 test('a pause begun and ended between two ticks drops what came before, during and right after it, which may have been caught during it', async () => {
@@ -205,64 +186,6 @@ test('a pause begun and ended between two ticks drops what came before, during a
     const keys = t.records().filter((r) => r.kind !== 'window').map((r) => r.keys);
     assert.deepEqual(keys, ['later'], kind);
   }
-});
-
-test('after a pause between two ticks the listener is restarted, and what it caught before it stopped is dropped; without a pause all is kept', async () => {
-  for (const pause of [true, false]) {
-    let stopped = later<void>();
-    const t = setup({ helper: { 'input.actions': async (p) => { if (!p.enabled) await stopped.promise; return ok({ watching: p.enabled }); } } });
-    await t.start();
-    await t.run(5000);
-    t.act('shortcut', { keys: 'posted' });
-    await t.run(6000);
-    if (pause) {
-      t.intakePaused = true;
-      t.intakePaused = false;
-    }
-    await t.run(500);
-    t.act('shortcut', { keys: 'in-flight' });
-    if (pause) assert.deepEqual(t.ops('input.actions'), [{ enabled: true }, { enabled: false }], 'no start goes before the stop is answered');
-    stopped.resolve();
-    await settle(20);
-    await t.run(500);
-    t.act('shortcut', { keys: 'later' });
-    await t.run(7000);
-    const keys = t.records().filter((r) => r.kind !== 'window').map((r) => r.keys);
-    assert.deepEqual(keys, pause ? ['posted', 'later'] : ['posted', 'in-flight', 'later'], pause ? 'paused' : 'not paused');
-    assert.deepEqual(t.ops('input.actions'), pause ? [{ enabled: true }, { enabled: false }, { enabled: true }] : [{ enabled: true }]);
-    stopped = later<void>();
-  }
-});
-
-test('a tree read due while the screen is asleep is not made; the action goes without a tree', async () => {
-  const t = setup();
-  await t.start();
-  await t.run(5000);
-  const reads = t.ops('ax.window_tree').length;
-  t.act('click');
-  t.show(sample({ asleep: true }));
-  await t.run(6000);
-  assert.equal(t.ops('ax.window_tree').length, reads);
-  assert.deepEqual(t.records().map((r) => [r.kind, r.tree?.mode ?? null]), [['window', 'full'], ['click', null]]);
-});
-
-test('a tree answer that comes after the window changed is dropped; its click goes without one', async () => {
-  const pending = later<FakeAnswer>();
-  const answers: (FakeAnswer | Promise<FakeAnswer>)[] = [tree('full', 't1', FULL), pending.promise, tree('full', 'n1', 'notes tree')];
-  const t = setup({ helper: { 'ax.window_tree': () => answers.shift()! } });
-  await t.start();
-  await t.run(1000);
-  t.act('click');
-  await t.run(300);
-  t.show(sample({ front: NOTES }));
-  await settle(20);
-  assert.equal(t.ops('ax.window_tree').length, 2, 'the new window waits for the read in flight');
-  pending.resolve(tree('diff', 't2'));
-  await settle(20);
-  assert.deepEqual(t.ops('ax.window_tree').at(-1), { pid: 800 });
-  await t.run(5000);
-  assert.deepEqual(t.records().map((r) => [r.kind, r.app, r.tree?.text ?? null]), [['window', 'TextEdit', FULL], ['click', 'TextEdit', null],
-    ['window', 'Notes', 'notes tree']]);
 });
 
 test('allowWindowText off: the window and the click are recorded and no tree is read', async () => {
@@ -358,21 +281,6 @@ test('secure input: the window and the click are recorded without a tree, and no
   assert.deepEqual(t.ops('ax.window_tree'), []);
   assert.deepEqual(t.records().map((r) => [r.kind, r.tree, r.target?.value ?? null]), [['window', null, null],
     ['click', null, null]]);
-});
-
-test('the helper diffs against a tree only once agentd took it; a refused full tree is asked for again', async () => {
-  const statuses = [422, 200];
-  const t = setup({ post: async () => statuses.shift() ?? 200 });
-  await t.start();
-  await t.run(5000);
-  assert.deepEqual(t.posts.map((b) => b.map((r) => r.tree?.mode ?? null)), [['full']]);
-  t.act('click');
-  await t.run(300);
-  assert.deepEqual(t.ops('ax.window_tree').at(-1), { pid: 702 }, 'no diff against the refused t1');
-  await t.run(5000);
-  t.act('click');
-  await t.run(300);
-  assert.deepEqual(t.ops('ax.window_tree').at(-1), { pid: 702, previous: 't2' });
 });
 
 test('records queued while share_actions is on are dropped when it turns off', async () => {

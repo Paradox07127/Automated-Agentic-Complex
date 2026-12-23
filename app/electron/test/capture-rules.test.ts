@@ -37,7 +37,7 @@ const ROWS: Row[] = [
 
 const PURPOSES: ReadState['purpose'][] = ['perception', 'timeline', 'control', 'live'];
 
-function judge(row: Row, purpose: ReadState['purpose'], redact: boolean) {
+function judge(row: Row, purpose: ReadState['purpose'], redact = true) {
   const w: CaptureWindow = {
     window: { app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 702, windowId: 640, title: 'notes.txt', urlHost: null, ...row.window },
     incognito: row.incognito === undefined ? false : row.incognito, secureInput: row.secureInput ?? false,
@@ -52,13 +52,11 @@ function judge(row: Row, purpose: ReadState['purpose'], redact: boolean) {
 
 for (const row of ROWS) {
   test(`readGate: ${row.rule}`, () => {
-    PURPOSES.forEach((purpose, i) => assert.equal(judge(row, purpose, true).refusal, row.expect[i], purpose));
+    PURPOSES.forEach((purpose, i) => assert.equal(judge(row, purpose).refusal, row.expect[i], purpose));
   });
 }
 
 test('readGate: the text is redacted for every purpose exactly when redact_sensitive is on', () => {
-  for (const purpose of PURPOSES) {
-    assert.equal(judge(ROWS[0], purpose, true).redact, true, purpose);
-    assert.equal(judge(ROWS[0], purpose, false).redact, false, purpose);
-  }
+  for (const purpose of PURPOSES) for (const on of [true, false]) assert.equal(judge(ROWS[0]!, purpose, on).redact, on, purpose);
 });
+
