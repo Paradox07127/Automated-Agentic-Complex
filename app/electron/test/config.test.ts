@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { componentStoreDir, parseConfig, SERVICE_DEFAULTS, serviceRecord, ServiceRecordError } from '../src/common/config.ts';
+import { componentStoreDir, parseConfig, SERVICE_DEFAULTS, serviceRecord, ServiceRecordError, startupCharacter } from '../src/common/config.ts';
 import { DEFAULT_SUPPORT_DIR, loadConfig, supportDirOf } from '../src/main/config.ts';
 import { picturesFolder } from '../src/main/platform/index.ts';
 import { writeLibrary } from './character-package.ts';
@@ -29,6 +29,13 @@ test('the app starts with an empty character library, with a value of the wrong 
   assert.deepEqual([c.character, c.shareActions, c.warnings.length], ['aster', false, 3]);
   const noPictures = { getPath: () => { throw new Error("Failed to get 'pictures' path"); } };
   assert.equal(picturesFolder(noPictures as Parameters<typeof picturesFolder>[0], '/home/u'), join('/home/u', 'Pictures'));
+});
+
+test('a damaged character the user starts with is not silently replaced by a healthy one', () => {
+  const catalog = { characters: [{ id: 'birch', name: 'Birch', renderEnabled: false }], defaultCharacterID: 'birch', damagedCharacters: ['aster'], damagedDefault: 'aster' };
+  const start = (last?: string, character?: string) => startupCharacter(parseConfig(JSON.stringify({ ...BASE, character_catalog: '/library/current.json', character }),
+    { supportDir: '/support', agentdStateDir: '/state', catalog: () => catalog, platform: 'mac' }), last);
+  assert.deepEqual([start(), start('aster', 'birch'), start(undefined, 'birch'), start('birch')], ['aster', 'aster', 'birch', 'birch']);
 });
 
 test('only a character with a Vulkan frame is drawn on Windows; macOS draws every one with a render part', (t) => {

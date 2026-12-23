@@ -67,9 +67,11 @@ async function service(t: TestContext, record: Record<string, unknown>, o: Parti
   };
   const states: string[] = [];
   // The fake python is node, which takes no `-I -B`: the spawns run as on macOS on every host.
-  const run = new ServiceSupervisor({ id, platform: 'mac', watcherScript, config: config(), ...options, onStatus: ({ state }) => {
+  const run = new ServiceSupervisor({ id, platform: 'mac', watcherScript, config: config(), ...options, onStatus: (view) => {
+    const { state } = view;
     const text = state === null ? 'none' : state.kind === 'failed' ? state.reason : state.kind === 'backoff' ? `backoff ${state.seconds}` : state.kind;
     if (text !== states.at(-1)) states.push(text);
+    options.onStatus?.(view);
   } });
   t.after(async () => {
     await run.stop();
@@ -148,11 +150,18 @@ test('a program that is not there fails at once with its path; one that ends wit
   await own.reaches('backoff 1');
 });
 
-test('a service that never listens is stopped and named by its port', async (t) => {
-  const s = await service(t, { mode: 'ssh' }, { mode: 'silent', timeScale: 0.01, listenTimeScale: 0.002 });
+test('a service that never listens is stopped and named by its port, unless the user stops it at that moment', async (t) => {
+  let onStopped = () => {}, ended: Promise<unknown> | undefined;
+  const s = await service(t, { mode: 'ssh' }, { mode: 'silent', timeScale: 0.01, listenTimeScale: 0.002,
+    onStatus: ({ state }) => { if (state?.kind === 'stopped') onStopped(); } });
   s.run.start();
   assert.ok(await until(10, () => s.run.state.kind === 'failed'));
   assert.ok(s.states.at(-1)!.includes(new URL(s.run.record.url).port));
+  onStopped = () => { ended ??= s.run.end(); };
+  await s.run.begin();
+  assert.ok(await until(10, () => ended !== undefined));
+  await ended;
+  assert.equal(s.run.state.kind, 'stopped');
 });
 
 for (const [id, on] of [['motion', (c: Config, yes: boolean) => { c.plugins = { ...c.plugins, motion_generation: yes }; }],

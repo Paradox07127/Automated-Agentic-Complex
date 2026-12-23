@@ -22,3 +22,8 @@ test('nothing saved: what she reads is masked, and on Windows the talk key is no
   for (const platform of ['mac', 'windows'] as const) assert.equal(current({}, null, platform).values.redact_sensitive, true);
   assert.equal(current({}, null, 'windows').values.voice_hotkey, 'right_control');
 });
+
+test('a hot key the system refused can be cleared for good', () => {
+  const saved = { voice_hotkey: 'control+option+h' };
+  assert.deepEqual(planSave(saved, null, { voice_hotkey: '' }, 'mac', saved).write, { voice_hotkey: '' });
+});

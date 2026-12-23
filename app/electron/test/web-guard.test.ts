@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import type { WebContents } from 'electron';
 import { ORIGIN } from '../src/common/ui.ts';
@@ -22,4 +25,15 @@ test('a page stays on our own scheme: a web link opens in the browser, anything 
   assert.equal(stopped('https://example.com/a'), true);
   for (const url of ['https://example.com/new', `${ORIGIN}/main.html`, 'mailto:a@b.c']) assert.deepEqual(open({ url }), { action: 'deny' });
   assert.deepEqual(opened, ['https://example.com/a', 'https://example.com/new']);
+});
+
+test('a page that keeps failing does not fill the disk: a full ui.log moves to ui.log.1', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-log-')), uiLog = join(dir, 'ui.log'), full = 2 << 20;
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const contents = Object.assign(new EventEmitter(), { setWindowOpenHandler() {}, getURL: () => `${ORIGIN}/main.html` });
+  guardWebContents(contents as unknown as WebContents, 'main', { origin: ORIGIN, openExternal() {}, popUpMenu() {}, uiLog, recordError() {} });
+  writeFileSync(uiLog, 'x'.repeat(full));
+  contents.emit('console-message', { level: 'error', message: 'boom', lineNumber: 1, sourceId: 's' });
+  assert.match(readFileSync(uiLog, 'utf8'), /^[^x]*boom.*\n$/);
+  assert.equal(statSync(`${uiLog}.1`).size, full);
 });

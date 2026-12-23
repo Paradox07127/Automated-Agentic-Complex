@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { rendererPreflight } from '../src/common/components.ts';
-import { ConfigError } from '../src/common/config.ts';
+import { ConfigError, IDS } from '../src/common/config.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { nodePorts, packagedConfigPath, preparePackaged, settingsDefaulted } from '../src/main/packaged.ts';
 import { fakeTools, packagedApp, temp } from './packaged-app.ts';
@@ -47,6 +47,14 @@ test('the first launch gets its library while another process still holds a file
     } });
     assert.equal(existsSync(String(readJSON(launch!.configPath).character_catalog)), true);
   });
+
+test('a build under another id keeps its data apart from the app\'s own', async (t) => {
+  const own = packagedApp(join(temp(t), 'own')), other = packagedApp(join(temp(t), 'other')), state = own.options.agentdStateDir;
+  own.edit((d) => { d.id = IDS.appId; });
+  const stateDir = async (app: typeof own) =>
+    readJSON((await preparePackaged({ ...app.options, agentdStateDir: state }, fakeTools().ports))!.configPath).agentd_state_dir;
+  assert.deepEqual([await stateDir(own), await stateDir(other)], [state, join(dirname(state), `agentd-${basename(other.support)}`)]);
+});
 
 test('a config.json that is no JSON is replaced only by a launch that works, which keeps a copy and her library', async (t) => {
   const root = temp(t), app = packagedApp(root), tools = fakeTools();

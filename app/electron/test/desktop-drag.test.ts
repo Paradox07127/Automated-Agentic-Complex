@@ -38,6 +38,15 @@ const panelOn = (win: ReturnType<typeof fakeWindow>['win'], o: Partial<PanelOpti
   cursor: () => ({ x: 0, y: 0 }), mouse: () => ({ x: 0, y: 0 }), passAll: () => false, register() {}, unregister() {}, log() {},
   guard: { origin: 'app://x', openExternal() {}, popUpMenu() {}, uiLog: '/nonexistent/ui.log', recordError() {} }, ...o });
 
+test('the page of a panel cannot navigate away', () => {
+  const { win, contents } = fakeWindow(), p = panelOn(win, {});
+  let prevented = false;
+  p.start();
+  contents.emit('will-frame-navigate', { url: 'https://example.com/', isMainFrame: true, preventDefault: () => { prevented = true; } });
+  p.stop();
+  assert.equal(prevented, true);
+});
+
 test('the panel window: a press in a drag region that travels 4 pt or less reaches the page as a click there; past that it drags', () => {
   const { win, contents, setBounds, sent } = fakeWindow();
   let mouse = { x: 500, y: 500 };

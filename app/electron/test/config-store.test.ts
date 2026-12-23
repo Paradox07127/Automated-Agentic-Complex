@@ -1,6 +1,6 @@
 // config.json's cache and the config.json.lock it shares with agentd (src/main/config-store.ts).
 import assert from 'node:assert/strict';
-import fs, { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import fs, { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -41,6 +41,17 @@ test('a lock left by a process that died does not hold a save up', { timeout: 10
   const { path, agedLock, saved } = config(t);
   agedLock();
   saveSettings(path, { mute: true });
+  assert.deepEqual(saved(), { mute: true });
+});
+
+test('a save stands though its lock cannot be deleted', (t) => {
+  const { path, lock, saved } = config(t);
+  new ConfigStore().update(path, () => {
+    // A directory cannot be deleted as a file, as on Windows a file another process has open.
+    rmSync(lock);
+    mkdirSync(lock);
+    return { mute: true };
+  });
   assert.deepEqual(saved(), { mute: true });
 });
 

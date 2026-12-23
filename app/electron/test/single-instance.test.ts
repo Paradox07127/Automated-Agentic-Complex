@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { hostname, tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { singletonLockHeld } from '../src/main/platform/index.ts';
 import { singleInstance, type SingleInstanceOptions } from '../src/main/single-instance.ts';
 import { settle } from './wait.ts';
 
@@ -24,5 +29,21 @@ test('a launch the full disk stops says so, but not when another instance runs o
     let alerted = 0;
     assert.equal(singleInstance(options({ freeBytes: () => free, lockHeld: () => held, alert: () => { alerted += 1; } })), false);
     assert.equal(alerted, alerts, `${free} ${held}`);
+  }
+});
+
+test('a running instance is told by its lock, on macOS not by one a dead process left', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'lock-')), lock = join(dir, 'SingletonLock');
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  assert.equal(singletonLockHeld(dir, 'windows'), false);
+  writeFileSync(join(dir, 'lockfile'), '');
+  assert.equal(singletonLockHeld(dir, 'windows'), true);
+  // A file symlink needs a privilege on Windows.
+  if (process.platform === 'win32') return;
+  assert.equal(singletonLockHeld(dir, 'mac'), false);
+  for (const [pid, held] of [[process.pid, true], [spawnSync(process.execPath, ['-e', '']).pid, false]] as const) {
+    symlinkSync(`${hostname()}-${pid}`, lock);
+    assert.equal(singletonLockHeld(dir, 'mac'), held);
+    rmSync(lock);
   }
 });

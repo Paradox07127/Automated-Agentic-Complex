@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test, type TestContext } from 'node:test';
 import type { BrowserWindow } from 'electron';
-import { closesOnceGone, hideOnClose, mainWindowOpener, reloadOnceGone } from '../src/main/main-window.ts';
+import { closesOnceGone, hideOnClose, mainWindowOpener, mainWindowSize, reloadOnceGone } from '../src/main/main-window.ts';
 import { settle } from './wait.ts';
 
 /** `calls` has what a user would see of it: shown, hidden, clear, gone, its page loaded again. */
@@ -113,4 +113,9 @@ test('a window long hidden stays clear until its page has drawn, for 1 s at most
     await settle();
     assert.deepEqual(win.calls, ['opacity 0', 'show', 'opacity 1']);
   }
+});
+
+test('the main window keeps its size on a roomy screen and fits a small one, its least size too', () => {
+  assert.deepEqual(mainWindowSize({ width: 1920, height: 1055 }), mainWindowSize({ width: 3840, height: 2100 }));
+  assert.deepEqual(mainWindowSize({ width: 800, height: 450 }), { width: 800, height: 450, minWidth: 800, minHeight: 450 });
 });
