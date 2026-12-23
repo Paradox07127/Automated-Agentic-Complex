@@ -23,7 +23,7 @@
     "details": "Observed Details",
     "problems": "Recurring Problems",
     "steps": "Suggested Next Steps",
-    "off": "Reports are off. Turn them on and the Operator writes one every day and every week, sending the records to the model you chose; time on the desktop, stances, motions and touches are recorded from then on.",
+    "off": "Reports are off. Turn them on and the Operator writes one every day and every week and sorts your agent sessions into projects, sending the records to the model you chose; time on the desktop, stances, motions and touches are recorded from then on.",
     "turnOn": "Turn On Reports"
   },
   "errors": {

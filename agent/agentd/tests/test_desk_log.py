@@ -59,6 +59,14 @@ class DeskLogTest(unittest.TestCase):
             self.desk.span('edge', True)
         self.assertEqual(self.rows(), [('pat', self.at, None), ('edge', self.at, self.at)])
 
+    def test_rows_past_their_retention_go_while_the_daily_brief_is_off(self):
+        self.desk.count('pat')
+        self.keep = 7 * 86400
+        self.at += 8 * 86400
+        with patch.dict(plugins.resolved, daily_brief=False):
+            self.desk.tick()
+        self.assertEqual(self.rows(), [])
+
 
 if __name__ == '__main__':
     unittest.main()

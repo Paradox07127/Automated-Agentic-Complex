@@ -41,11 +41,10 @@ class DeskLog:
             self.db.commit()
 
     def tick(self):
-        if not plugins.on("daily_brief"):
-            return
         with self.lock:
             now = self.clock()
-            if not self._running or self._ticked is not None and now - self._ticked < TICK:
+            self._purge(now)
+            if not plugins.on("daily_brief") or not self._running or self._ticked is not None and now - self._ticked < TICK:
                 return
             self._ticked = now
             for kind, row in list(self._running.items()):
@@ -67,3 +66,4 @@ class DeskLog:
         keep = self.retention()
         if keep is not None:
             self.db.execute("DELETE FROM desk_log WHERE COALESCE(until, at) < ?", (now - keep,))
+            self.db.commit()

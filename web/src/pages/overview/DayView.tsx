@@ -198,7 +198,7 @@ function HerRows({ day }: { day: BriefDay }) {
       <Tally name={t('her.self')} note={whyNote(her.why)} value={t('lines', { count: her.said.self })} />
       <Tally name={t('her.reply')} note="" value={t('lines', { count: her.said.total - her.said.self })} />
       {voice.enabled && <Tally name={t('her.spoken')} note="" value={ms(voice.today)} />}
-      <Tally name={t('her.touch')} note={touches.map((k) => `${t(`touch.${k}`)} ${her.touch[k]}`).join(' · ')} value={t('times', { count: sum(Object.values(her.touch)) })} />
+      <Tally name={t('her.touch')} note={touches.map((k) => `${t(`touch.${k}`)} ${her.touch[k]}`).join(' · ')} value={touches.length === 0 && her.on_desk_min == null ? t('kpi.none') : t('times', { count: sum(Object.values(her.touch)) })} />
       <Tally name={t('her.giveWay')} note={t('her.giveWayNote')} value={t('times', { count: her.give_way })} />
     </>
   );
