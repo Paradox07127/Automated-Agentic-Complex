@@ -91,7 +91,7 @@ test("the main window's stop while the first notice is open cancels that start, 
 
 test('a page may not send the start itself: the route is the host\'s alone', () => {
   const checked = checkRequest(new RouteTable(routes), 'main', 'POST', '/live/start', { scope: 'display', fps: 30, video: false });
-  assert.deepEqual(checked, { ok: false, reply: { status: 0, body: null, error: { code: 'route_class', detail: 'host_only' } } });
+  assert.deepEqual(checked, { ok: false, reply: { status: 0, body: null, error: { code: 'surface_not_allowed', detail: 'main' } } });
 });
 
 test('a restart from a timed-out panel takes the saved quality and cannot revive a closed session', async () => {

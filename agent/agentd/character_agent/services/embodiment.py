@@ -4,7 +4,7 @@ import time
 
 from sessions.registry import PRIORITY
 
-ACTIVE = ('running', 'waiting_user', 'awaiting_approval')
+ACTIVE = ('running', 'waiting_user')
 PHASES = {'tool_started': 'running_tool', 'verifying': 'thinking',
           'verification_failed': 'error', 'needs_review': 'awaiting_input',
           'waiting_user': 'awaiting_input'}
@@ -37,7 +37,7 @@ def _read_projection(store, character_id, now):
           (SELECT kind FROM character_run_events e WHERE e.run_id=r.run_id ORDER BY seq DESC LIMIT 1) AS phase,
           (SELECT metadata FROM character_run_events e WHERE e.run_id=r.run_id ORDER BY seq DESC LIMIT 1) AS metadata
         FROM character_runs r WHERE character_id=? AND
-          (state IN ('running','waiting_user','awaiting_approval') OR ended_at>?)
+          (state IN ('running','waiting_user') OR ended_at>?)
           AND EXISTS(SELECT 1 FROM character_run_events e WHERE e.run_id=r.run_id AND e.kind='running')
         ORDER BY started_at DESC LIMIT 32
     """, (character_id, now - 8)).fetchall()]

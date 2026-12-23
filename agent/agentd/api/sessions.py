@@ -45,7 +45,7 @@ class SessionsMixin:
             external.append({"session_id": s["display_session"], "own": False, "target": s["source"],
                              "cwd": s["cwd"], "title": None, "state": s["effective_state"], "last_line": None,
                              "started_at": None, "updated_at": s["since"], "observed_at": s["observed_at"],
-                             "origin": s["origin"] or UNKNOWN_ORIGIN, "capabilities": s["capabilities"]})
+                             "origin": s["origin"] or UNKNOWN_ORIGIN})
         mine = []
         for session in list(manager.sessions.values()):
             item = session.to_dict()

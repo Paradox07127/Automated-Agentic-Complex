@@ -21,14 +21,14 @@ class ObservationHTTPTests(fixture.BriefHTTPFixture):
 
     def ready(self):
         window={'app':'Fixture','bundle_id':'fixture.editor','window_id':7,'title':'Long log'}
-        self.server.capture=CaptureManager(self.server.feed,Blacklist(deny_blacklist(self.root/'blacklist.json')),lambda:window,None,budget_store(self),share_text=True,vision=object())
+        self.server.capture=CaptureManager(self.server.feed,Blacklist(deny_blacklist(self.root/'blacklist.json')),lambda:window,budget_store(self),share_text=True,vision=object())
         self.server.capture.on_image=self.c.observations.ingest_image
         self.server.sync_privacy();return window
 
     def test_ui_token_only_a_long_text_is_stored_once_and_read_in_ranges(self):
         window=self.ready();text='START '+ 'x'*200000+' LATE_ERROR: missing declaration'
         for token in (test_server.HOOK,test_server.EVENTS,None):
-            self.assertEqual(self.request('GET','/observation/state',token=token)[0],401)
+            self.assertEqual(self.request('GET','/observation/sources',token=token)[0],401)
         for _ in range(2): self.assertEqual(self.request('POST','/context/text',{**window,'source':'ax','text':text})[0],202)
         self.assertEqual(self.db.execute('SELECT f.id,c.text FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash').fetchall(),
             [(self.request('GET','/observation/sources')[1]['items'][0]['id'],text)])

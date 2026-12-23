@@ -692,7 +692,6 @@ export interface SessionsResponse {
     updated_at: number;
     observed_at: number | null;
     origin: Record<string, unknown>;
-    capabilities: string[];
   } | {
     session_id: string;
     own: true;
@@ -709,8 +708,6 @@ export interface SessionsResponse {
     pinned: boolean;
     archived: boolean;
     revision: number;
-    cancel_requested: boolean;
-    capabilities: string[];
   }>;
 }
 
@@ -2577,63 +2574,6 @@ export interface TaskUnderstandingResponse {
   uncertainties: unknown[];
 }
 
-/** protocol/C6-agentd-api/schemas/observation-state.json */
-export interface ObservationStateResponse {
-  available: boolean;
-  character_id: string;
-  processing_character_id: string | null;
-  state: string;
-  error: string | null;
-  interpreted_at: number | null;
-  pending_sources: number;
-  queue: {
-    by_origin: Record<string, number>;
-    all_characters: Record<string, number>;
-    oldest_pending_age_seconds: number;
-    expired_fresh: number;
-    batch_source_limit: number;
-    batch_char_budget: number;
-  };
-  last_batch: {
-    selected: number;
-    pending_before: number;
-    serialized_source_chars: number;
-    oldest_observed_at: number | null;
-    newest_observed_at: number | null;
-    duration_ms: number;
-  } | null;
-  observed_at: number | null;
-  tasks: Array<{
-    task_key: string;
-    title: string;
-    objective: string;
-    current_step: string;
-    state: string;
-    unresolved: string[];
-    next_steps: string[];
-    confidence: number;
-    evidence: Array<{ observation_id: string; quote: string }>;
-    last_interpreted_at: number;
-    last_observed_at: number;
-    id: string;
-    revision: number;
-  }>;
-  observed_facts: Array<{ text: string; evidence: Array<{ observation_id: string; quote: string }> }>;
-  uncertainties: string[];
-  task_corrections: Record<string, { revision: number; action: string; text: unknown }>;
-  current_sources: Array<{
-    id: string;
-    origin: string;
-    revision: string;
-    metadata: { type: string; ts: number; url_host: string; title: string; tab_id: number };
-    total_chars: number;
-    preview: string;
-    preview_complete: boolean;
-  }>;
-  authority: string;
-  not_user_authorization: boolean;
-}
-
 /** protocol/C6-agentd-api/schemas/observation-sources.json */
 export interface ObservationSourcesResponse {
   items: Array<{
@@ -3028,7 +2968,7 @@ export interface BlacklistDefaultsResponse { added: number }
 export interface BlacklistModeResponse { mode: 'allow' | 'deny' }
 
 /** protocol/C6-agentd-api/schemas/reset.json */
-export interface ResetResponse { deleted: Record<string, number>; rows: Record<string, number>; logs: string[] }
+export interface ResetResponse { deleted: Record<string, number>; rows: Record<string, number> }
 
 /** protocol/C6-agentd-api/schemas/behavior-applied.json */
 export interface BehaviorAppliedResponse { applied: boolean; why: string | null }
@@ -3510,8 +3450,6 @@ export interface SessionResponse {
   pinned: boolean;
   archived: boolean;
   revision: number;
-  cancel_requested: boolean;
-  capabilities: string[];
 }
 
 /** protocol/C6-agentd-api/schemas/character-voice-saved.json */
@@ -3692,7 +3630,6 @@ export interface AgentdResponses {
   'POST /agent/tasks/:task_id/reject': AgentTaskDecisionResponse;
   'POST /agent/deliveries/:delivery_id/opened': AgentDeliveryResponse;
   'GET /task-understanding': TaskUnderstandingResponse;
-  'GET /observation/state': ObservationStateResponse;
   'GET /observation/sources': ObservationSourcesResponse;
   'GET /observation/briefs': ObservationBriefsResponse;
   'GET /observation/briefs/settings': ObservationBriefsSettingsResponse;

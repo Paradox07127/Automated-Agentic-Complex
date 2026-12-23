@@ -96,7 +96,7 @@ class GuideTurnTest(test_server.FeedServerCase):
         self.server.mouth = test_server.FakeMouth(REPLY)
         # Its look asks for an image that never comes: a line waiting for it would wait LOOK_WAIT.
         self.server.capture = CaptureManager(self.server.feed, Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")),
-                                             lambda: {**test_capture.CODE, "pid": 7}, None, budget_store(self),
+                                             lambda: {**test_capture.CODE, "pid": 7}, budget_store(self),
                                              vision=test_capture.FakeVision())
         self.server.guide = Guide(self.server.feed.publish, timer=FakeTimer)
         self.client = self.server.guide.client = FakeClient(observed(window_id=2))

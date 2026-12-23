@@ -11,7 +11,8 @@ COMPANION_WINDOWS_APP_ID = "agentic complex.exe"
 AGENTD_PORT = 48800
 COMPANION_SUPPORT_DIR = Path.home() / "Library/Application Support" / COMPANION_BUNDLE
 
-CAPTURE_LOG = "capture.jsonl"
+# Files earlier versions wrote window titles into; nothing reads them.
+OLD_LOGS = ("capture.jsonl", "capture-judge.jsonl", "proactive-judge.jsonl")
 TTS_TOKEN = "tts-token"
 CHARACTER_AGENT = "character-agent"
 RUNNER = "runner"
@@ -28,7 +29,6 @@ def agentd_db(state_dir): return Path(state_dir) / "agentd.sqlite"
 def attention_db(state_dir): return Path(state_dir) / "attention.sqlite"
 def timeline_db(state_dir): return Path(state_dir) / "timeline.sqlite"
 def blacklist(state_dir): return Path(state_dir) / "blacklist.json"
-def capture_log(state_dir): return Path(state_dir) / CAPTURE_LOG
 def ui_runtime(state_dir): return Path(state_dir) / "ui-runtime.json"
 def events_runtime(state_dir): return Path(state_dir) / "events-runtime.json"
 def integration_runtime(state_dir): return Path(state_dir) / "integration-runtime.json"

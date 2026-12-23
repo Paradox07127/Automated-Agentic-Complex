@@ -111,7 +111,7 @@ class ResetTest(unittest.TestCase):
             argv=fake_argv, store=open_store(self.db))
         server.attention = AttentionStore(state / "attention.sqlite", Blacklist(deny_blacklist(state / "blacklist.json")))
         server.capture = CaptureManager(server.feed, server.attention.blacklist, server.attention.focus,
-                                        state / "capture.jsonl", open_store(self.db))
+                                        open_store(self.db))
         server.proactive = Proactive(server.attention, server.gate, server.feed.publish, server.busy,
                                      claim=server.claim_line, activity=lambda: None,
                                      sessions=server.registry.snapshot, log=NO_LOG,
@@ -162,7 +162,6 @@ class ResetTest(unittest.TestCase):
                                          "text": "正文"})
         server.attention.ingest_events([{"ts": now, "kind": "value", "app": "Xcode", "value": "写一半"}])
         server.capture.budget.reserve("budget-1")
-        server.capture._log("deny", 7, "daily_cap")
         server._proactive_lines.append("old-line")
         server.state.on_event("dispatch_done")
         server.state.flush()
@@ -186,25 +185,22 @@ class ResetTest(unittest.TestCase):
                     db.execute(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", (*row.values(),))
         return tables
 
-    def test_reset_empties_every_store_and_log_and_keeps_settings(self):
+    def test_reset_empties_every_store_and_keeps_settings(self):
         self.seed()
         self.server.trace.flush()
         tables = self.fill()
         for table in ATTENTION:
             self.assertGreater(self.count("attention.sqlite", table), 0, table)
-        self.assertGreater((self.state / "capture.jsonl").stat().st_size, 0)
         status, body = self.request("POST", "/reset", CONFIRM)
         self.assertEqual(status, 200, body)
         self.assertFalse(self.server.feedback("old-line", "useful"))
         self.assertEqual(body["rows"], dict.fromkeys((tables | ATTENTION) - KEPT, 0))
         self.assertEqual(set(body["deleted"]), set(body["rows"]))
         self.assertTrue(all(n > 0 for n in body["deleted"].values()), body["deleted"])
-        self.assertEqual(body["logs"], ["capture.jsonl"])
         self.server.trace.flush()
         self.assertEqual({table for table in tables if self.count("agentd.sqlite", table)}, KEPT)
         for table in ATTENTION:
             self.assertEqual(self.count("attention.sqlite", table), 0, table)
-        self.assertEqual((self.state / "capture.jsonl").stat().st_size, 0)
         self.assertEqual(self.server.sessions.sessions, {})
         self.assertFalse(self.server.sessions.closed)
         self.assertEqual(self.server.rituals.today(),[])
@@ -470,14 +466,13 @@ class ResetLocalDataTest(unittest.TestCase):
         inbox.add_unread({"kind": "line", "id": "l1", "text": "第一句。"})
         code, line = reset_local_data(self.state)
         self.assertEqual(code, 0, line)
-        self.assertEqual((line["removed_corrupt"], line["logs"], line["rows"]),
-                         (["agentd.sqlite"], ["capture.jsonl"], {"events": 0, "context": 0, "events_raw": 0}))
+        self.assertEqual((line["removed_corrupt"], line["rows"]),
+                         (["agentd.sqlite"], {"events": 0, "context": 0, "events_raw": 0}))
         self.assertGreater(line["deleted"]["events_raw"], 0)
         self.assertFalse((self.state / "agentd.sqlite").exists())
         self.assertFalse((self.state / "agentd.sqlite-wal").exists())
         self.assertEqual(self.count("attention.sqlite", "events_raw"), 0)
-        self.assertEqual((self.state / "capture.jsonl").stat().st_size, 0)
-        for gone in (self.state / "inbox.json", self.state / "proactive-judge.jsonl", self.state / "trace-archive", paths.focus(self.state)):
+        for gone in (self.state / "inbox.json", self.state / "capture.jsonl", self.state / "proactive-judge.jsonl", self.state / "trace-archive", paths.focus(self.state)):
             self.assertFalse(gone.exists(), gone)
         open_store(self.state / "agentd.sqlite").close()  # agentd starts over on an empty store
 

@@ -5,6 +5,7 @@ import threading
 from character.guide import SESSION as GUIDE_SESSION
 from infra import paths, plugins
 from sessions import approval_hooks
+from sessions.approvals import HOOK_TIMEOUT
 from sessions.logs import SessionLogs
 from sessions.own import SessionManager, installed_argv, real_argv
 from tool_gateway.computer_use import ComputerControlClient, ComputerControlConfig, endpoint_path
@@ -21,8 +22,7 @@ def start(server, args, store_db, hook_token):
         server.guide.client = ComputerControlClient(control, GUIDE_SESSION)
     if plugins.on("coding_sessions") or plugins.on("personal_agent"):
         server.sessions = server.dispatcher.sessions = SessionManager(
-            server.broker, server.announce, server.state_dir, f"http://127.0.0.1:{server.server_port}", hook_token,
-            args.hook_timeout,
+            server.broker, server.announce, server.state_dir, f"http://127.0.0.1:{server.server_port}", hook_token, HOOK_TIMEOUT,
             argv=installed_argv(server.character_agent.engine.program) if server.character_agent else real_argv,
             store=store_db, computer_control=server.computer_control if plugins.on("computer_use") else None,
             reply_language=server.word_language, egress=server.egress)

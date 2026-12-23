@@ -19,7 +19,6 @@ def render_routes_json():
         entry = {
             "method": r.method,
             "path": r.path if isinstance(r.path, str) else r.path.pattern,
-            "class": r.ui_class,
             "surfaces": list(r.surfaces),
         }
         if len(r.plugins) == 1:

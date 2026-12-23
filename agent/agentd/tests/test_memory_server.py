@@ -96,7 +96,7 @@ class MemoryServerCase(test_server.FeedServerCase):
         self.assertFalse([event for _, event, _ in rows if "猫" in event])
 
 
-class LocalLogsTest(MemoryServerCase):
+class BlacklistTest(MemoryServerCase):
     def setUp(self):
         super().setUp()
         root = Path(self.data.name)

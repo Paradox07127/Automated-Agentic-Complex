@@ -619,7 +619,7 @@ def block_runs(mod, component, first_index, draws, read_blob, controlled, warn):
 
 
 def place_variants(appearance, source, items, read, put, warn):
-    """(texture_variants entries, textures[] of the table, bytes stored) of `items` (setting id, value, clone mesh, resource, file,
+    """(texture_variants entries, textures[] of the table) of `items` (setting id, value, clone mesh, resource, file,
     index block or None for every draw of the mesh)."""
     placed, count, stored, size = [], 0, {}, 0
     for sid in dict.fromkeys(i[0] for i in items):
@@ -661,7 +661,7 @@ def place_variants(appearance, source, items, read, put, warn):
                                 **put(blobs[f].data, 'outfits/%s/variants/%s.tex' % (appearance, variant.split('/', 1)[1].replace('/', '.'))),
                                 texture=spec))
             textures.setdefault((mesh, block, resource), []).append(dict(variant=variant, when={sid: [v]}))
-    return entries, [dict(mesh=m, **(dict(indices=b) if b else {}), resource=r, variants=v) for (m, b, r), v in textures.items()], size
+    return entries, [dict(mesh=m, **(dict(indices=b) if b else {}), resource=r, variants=v) for (m, b, r), v in textures.items()]
 
 
 def category(setting, segments):

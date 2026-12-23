@@ -94,7 +94,7 @@ shellRuntime.set({ processes: { agentd: { state: { kind: 'running' }, pid: 1 }, 
 /** agentd's answers by `METHOD /path`: the agentd.request fixtures' own, and those the other ops send. */
 const answers = new Map<string, { status: number; body: unknown }>([
   ['POST /context/privacy/sync', { status: 200, body: { counts: { episodes: 1 } } }],
-  ['POST /reset', { status: 200, body: { deleted: { episodes: 1 }, logs: [] } }],
+  ['POST /reset', { status: 200, body: { deleted: { episodes: 1 } } }],
   ['GET /memory', { status: 200, body: { facts: [] } }],
   ['GET /memory/export', { status: 200, body: { facts: [] } }],
   ['GET /diag/state', { status: 200, body: { hooks: { claude: { installed: true, last_at: '2026-11-19T10:00:00.000Z' } } } }],

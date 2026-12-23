@@ -11,6 +11,7 @@ from traces.trace_store import TURN_TRACE
 
 DECISIONS = ("allow", "allow_session", "deny")
 HISTORY = 1024
+HOOK_TIMEOUT = 60.0  # seconds a PermissionRequest hook of her own sessions waits
 
 
 @dataclass(eq=False)
@@ -75,7 +76,7 @@ class ApprovalRequest:
 
 
 class ApprovalBroker:
-    def __init__(self, hook_timeout=60.0, margin=5.0, clock=time.monotonic):
+    def __init__(self, hook_timeout=HOOK_TIMEOUT, margin=5.0, clock=time.monotonic):
         if margin <= 0 or margin >= hook_timeout:
             raise ValueError("deadline must be shorter than hook timeout")
         self.window = hook_timeout - margin

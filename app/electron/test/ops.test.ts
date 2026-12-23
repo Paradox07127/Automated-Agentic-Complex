@@ -153,10 +153,10 @@ test('a pasted image sent long after its paste stays as long after its sending a
   assert.ok(!existsSync(entry.path));
 });
 
-test('a page\'s delete of all data and an export with the text ask first; an export serves memory and turns only', async (t) => {
+test('a page cannot delete all data and an export with the text asks first; an export serves memory and turns only', async (t) => {
   const sent: string[] = [], call = caller(opsContext(scratch(t), { confirm: async () => false, agentd: fakeAgentd((_m, path) => { sent.push(path); return { status: 200 }; }),
     dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => true } }));
-  assert.equal(codeOf(await call('agentd.request', 'POST', '/reset', { confirm: 'delete all local data' })), 'declined');
+  assert.equal(codeOf(await call('agentd.request', 'POST', '/reset', { confirm: 'delete all local data' })), 'surface_not_allowed');
   assert.equal(await call('files.saveAgentdExport', { path: '/trace/turns/t-1?with_text=1' }), false);
   assert.equal(await call('files.saveAgentdExport', { path: '/state' }), 'invalid_args');
   assert.equal(await call('files.saveAgentdExport', { path: '/memory/export' }), true);

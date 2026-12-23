@@ -67,20 +67,6 @@ def clear_derived(state_dir, deleted, files, errors=None, attention=None, timeli
             deleted["timeline"], files["timeline"] = timeline.clear(), path_of(timeline.db)
 
 
-def truncate_capture_log(state_dir):
-    path = paths.capture_log(state_dir)
-    if not path.is_file():
-        return []
-    path.write_text("", encoding="utf-8")
-    return [path.name]
-
-
-def remove_judge_logs(state_dir):
-    """The logs earlier versions kept of every judgement, with window titles and app names."""
-    for name in ("capture-judge.jsonl", "proactive-judge.jsonl"):
-        (Path(state_dir) / name).unlink(missing_ok=True)
-
-
 def usable(path):
     try:
         with closing(sqlite3.connect(path)) as db:
@@ -117,9 +103,8 @@ def reset_local_data(state_dir):
     clear_derived(state_dir, deleted, files)
     kept = [path for path in set(files.values()) | (lifecycle.paths if lifecycle is not None else set())
             if not compact(path)]
-    logs = truncate_capture_log(state_dir)
-    remove_judge_logs(state_dir)
-    (state_dir / "inbox.json").unlink(missing_ok=True)
+    for name in ("inbox.json", *paths.OLD_LOGS):
+        (state_dir / name).unlink(missing_ok=True)
     paths.focus(state_dir).unlink(missing_ok=True)
     kept += forget_set_aside(state_dir / "inbox.json") + forget_set_aside(paths.focus(state_dir))
     for directory in (state_dir / "mocap-cache", state_dir / TRIED_DIR, state_dir / "trace-archive"):
@@ -131,7 +116,7 @@ def reset_local_data(state_dir):
     removed = [path.relative_to(state_dir).as_posix() for path in corrupt]
     if any(rows.values()) or kept:
         return 500, {"error": "reset_incomplete", "rows": rows, "removed_corrupt": removed}
-    return 200, {"deleted": deleted, "rows": rows, "logs": logs, "removed_corrupt": removed}
+    return 200, {"deleted": deleted, "rows": rows, "removed_corrupt": removed}
 
 
 class LifecycleMixin:
@@ -357,12 +342,8 @@ class LifecycleMixin:
             clear_derived(self.state_dir, deleted, files, self.errors, self.tally, self.timeline)
             self.forget_user_state()
             kept = [path for path in set(files.values()) | lifecycle.paths if not compact(path)]
-            logs = []
             if self.capture is not None:
-                logs = [paths.CAPTURE_LOG] if self.capture.truncate_log() else []
                 self.capture.clear()
-            elif self.state_dir is not None:
-                logs = truncate_capture_log(self.state_dir)
             if self.mocap is not None:
                 self.mocap.store.clear()
             elif self.state_dir is not None:
@@ -404,7 +385,7 @@ class LifecycleMixin:
                 LOG.error("reset incomplete: rows left in %s; files left: %s",
                           [table for table, count in rows.items() if count], [Path(path).name for path in kept])
                 return 500, {"error": "reset_incomplete", "rows": rows}
-            return 200, {"deleted": deleted, "rows": rows, "logs": logs}
+            return 200, {"deleted": deleted, "rows": rows}
         finally:
             if self.trace is not None:
                 self.trace.paused = False

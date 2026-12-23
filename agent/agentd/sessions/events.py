@@ -25,9 +25,8 @@ _CLAUDE_KINDS = {
     "SessionEnd": "session_end",
     "UserPromptSubmit": "prompt_submit", "PreToolUse": "tool_start",
     "PostToolUse": "tool_end", "PostToolUseFailure": "tool_failure",
-    "PostToolBatch": "tool_end", "PermissionRequest": "permission_request",
-    "MessageDisplay": "message", "SubagentStop": "subagent_stop",
-    "Stop": "stop", "StopFailure": "stop_failure", "PreCompact": "compact_start",
+    "PermissionRequest": "permission_request", "SubagentStop": "subagent_stop",
+    "Stop": "stop", "StopFailure": "stop_failure",
     "PostCompact": "compact_end", "Notification": "notification", "Interrupt": "interrupt",
 }
 

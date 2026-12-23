@@ -38,7 +38,7 @@ class ObservationTests(unittest.TestCase):
         return self.server.attention
 
     def ready(self):
-        self.server.capture=CaptureManager(self.server.feed,Blacklist(deny_blacklist(self.root/'blacklist.json')),lambda:None,None,budget_store(self),share_text=True,vision=object())
+        self.server.capture=CaptureManager(self.server.feed,Blacklist(deny_blacklist(self.root/'blacklist.json')),lambda:None,budget_store(self),share_text=True,vision=object())
         self.server.share_typed_text=True;self.server.share_agent_sessions=True;self.server.share_page_text=False
         self.server.sync_privacy()
         self.o=self.c.observations

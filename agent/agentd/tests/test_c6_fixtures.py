@@ -242,7 +242,6 @@ class C6SchemaTest(unittest.TestCase):
         "model-settings.json": ("chatgpt.profiles",),
         "observation-briefs.json": ("reports", "attempts"),
         "observation-sources.json": ("items",),
-        "observation-state.json": ("tasks", "observed_facts"),
         "schedules.json": ("schedules",),
         "session-lines.json": ("lines",),
         "sessions.json": ("sessions",),
@@ -520,13 +519,6 @@ class C6SchemaTest(unittest.TestCase):
         catch.start()
         self.addCleanup(catch.stop)
 
-    def test_observation_state_unauthorized_matches_fixture(self):
-        self.server.share_page_text = False
-        status, real = self.get("/observation/state", UI)
-        self.assertEqual(status, 200)
-        fixture = FIXTURES / "observation-state-unauthorized.json"
-        self.assertEqual(real, json.loads(fixture.read_text(encoding="utf-8")))
-
     def test_presence_idle_and_running_matches_schemas(self):
         controller = self.server.character_agent
         # Retire the seeded question before testing an active tool run and then idle.
@@ -587,7 +579,7 @@ class C6SchemaTest(unittest.TestCase):
                               "asleep": False, "focus_role": None, "secure_input": False})
         attention.ingest_browser({"type": "heartbeat", "ts": now, "url_host": "github.com", "title": "CI results"})
         # Without window text: sharing it would start a new consent epoch, which retires the seeded observation tasks.
-        server.capture = CaptureManager(server.feed, blacklist, lambda: front, None, self.db, share_text=False)
+        server.capture = CaptureManager(server.feed, blacklist, lambda: front, self.db, share_text=False)
         request_id = server.capture._request(101, "text", "look")
         test_integration_routes.IntegrationRoutesTest.performer(self)
         timeline = server.timeline = Timeline(self.dir / "timeline.sqlite", blacklist)

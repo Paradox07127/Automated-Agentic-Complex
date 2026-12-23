@@ -20,8 +20,7 @@ LOOPBACK = {'127.0.0.1', '::1', 'localhost'}
 
 
 def ui_routes(routes):
-    return [r for r in routes if r['method'] == 'GET' and r['class'] == 'read'
-            and {'main', 'stack'} & set(r.get('surfaces', []))]
+    return [r for r in routes if r['method'] == 'GET' and {'main', 'stack'} & set(r['surfaces'])]
 
 
 def fetch(base, token, path):

@@ -51,10 +51,6 @@ def parse_args(argv=None):
     parser.add_argument("--settings-defaulted", action="store_true",
                         help="the shell put its defaults in place of an unreadable config.json at this launch: no switch "
                              "in it is the user's, and startup deletes nothing")
-    parser.add_argument("--hook-timeout", type=float, default=60.0,
-                        help="PermissionRequest hook timeout configured in Claude/Codex")
-    parser.add_argument("--margin", type=float, default=5.0,
-                        help="approval deadline = hook timeout - margin")
     parser.add_argument("--character-catalog", type=Path,
                         help="verified CharacterLibrary/current.json; AGENTD_DEV_CATALOG when absent, else no library and no character")
     parser.add_argument("--character",

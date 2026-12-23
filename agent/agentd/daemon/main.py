@@ -19,7 +19,6 @@ from daemon import (start_agent, start_behavior, start_character, start_motion, 
 from daemon.agentd_server import AgentdServer
 from daemon.arguments import carry_over_silence, parse_args
 from daemon.error_record import FILE as ERROR_FILE, WINDOW_S, ErrorLog, appender
-from daemon.lifecycle import remove_judge_logs
 from daemon.optional import start_optional
 from daemon.remote_services import clear_moved_credentials, ensurer, record_endpoint, service_endpoint
 from traces.trace_store import TURN_TRACE
@@ -120,7 +119,8 @@ def main(secret_store=None):
         refuse("no_disk_space", f"{free} bytes free")
     state_lock = hold_state_dir(state_dir)  # noqa: F841 -- held to the end of the process
     make_private_tree(state_dir)
-    remove_judge_logs(state_dir)
+    for name in paths.OLD_LOGS:
+        (state_dir / name).unlink(missing_ok=True)
     from infra.platform import secret_store as system_store
     if secret_store is None:
         secret_store = system_store(state_dir)
@@ -179,7 +179,7 @@ def main(secret_store=None):
     attention = AttentionStore(paths.attention_db(state_dir), Blacklist(paths.blacklist(state_dir), errors)) \
         if awareness else None
     server = AgentdServer(("127.0.0.1", args.port), hook_token, ui_token,
-                          broker=ApprovalBroker(args.hook_timeout, args.margin),
+                          broker=ApprovalBroker(),
                           gate=Gate(enabled=args.proactive, interaction=interaction,
                                     state_scale=lambda: server.state_view.comment_scale(), db=store_db,
                                     db_lock=store_lock),

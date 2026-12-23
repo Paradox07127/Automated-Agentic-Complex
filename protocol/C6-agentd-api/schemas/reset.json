@@ -12,18 +12,11 @@
       "additionalProperties": {
         "type": "integer"
       }
-    },
-    "logs": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
     }
   },
   "required": [
     "deleted",
-    "rows",
-    "logs"
+    "rows"
   ],
   "additionalProperties": false,
   "examples": [
@@ -35,10 +28,7 @@
       "rows": {
         "history_turns": 0,
         "facts": 0
-      },
-      "logs": [
-        "capture.log"
-      ]
+      }
     }
   ]
 }

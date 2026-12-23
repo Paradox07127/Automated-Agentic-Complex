@@ -301,7 +301,7 @@ class CharacterAgentController:
                               texts={"input": json.dumps(preview["raw_input"], ensure_ascii=False)})
         try:
             self.interactions.approve(run_id, preview,
-                valid=lambda: (self.store.get(run_id) or {}).get("state") in ("running", "awaiting_approval"),
+                valid=lambda: (self.store.get(run_id) or {}).get("state") == "running",
                 character_id=run["character_id"], scope_id=run["scope_id"], language=self.semantic.reply(),
                 dangerous=dangerous, danger_rule=rule)
             answer = {"decision": "allow", "by": "card"}

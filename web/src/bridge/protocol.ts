@@ -82,7 +82,7 @@ export interface BridgeError { code: string; detail?: string }
  * - agentd answered non-2xx: `body` is agentd's whole error JSON; `error.code` = `body.error` when it is a string,
  *   else `http_<status>`; `error.detail` = `body.detail`.
  * - the bridge did not send the request: status 0, `body` null, `error.code` one of invalid_method, invalid_path,
- *   unclassified_route, route_class, surface_not_allowed, invalid_body, invalid_headers, handle_required, declined; or `offline`,
+ *   unclassified_route, surface_not_allowed, invalid_body, invalid_headers, handle_required, declined; or `offline`,
  *   the only code meaning agentd is unreachable.
  * - an op-level failure never resolves: the promise rejects with a `BridgeError` (forbidden_frame, op_not_allowed …).
  */

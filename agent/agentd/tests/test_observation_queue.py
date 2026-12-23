@@ -70,7 +70,7 @@ class ObservationQueueTests(unittest.TestCase):
         clock,front=[time.time()],{'app':'Canvas','bundle_id':'x.canvas','window_id':9,'title':'Board'}
         self.ready();self.o.clock=lambda:clock[0]
         self.server.share_background_screenshots=self.server.share_screenshots=True
-        capture=self.server.capture=CaptureManager(self.server.feed,self.server.capture.blacklist,lambda:front,None,
+        capture=self.server.capture=CaptureManager(self.server.feed,self.server.capture.blacklist,lambda:front,
             budget_store(self),clock=lambda:clock[0],vision=object(),per_day=1500,share_text=True)
         capture.on_image=self.o.ingest_image
         self.server.sync_privacy()
@@ -107,7 +107,7 @@ class ObservationQueueTests(unittest.TestCase):
         clock,front=[time.time()],{'app':'Canvas','bundle_id':'x.canvas','window_id':9,'title':'Board'}
         self.ready();self.o.clock=lambda:clock[0]
         self.server.share_background_screenshots=self.server.share_screenshots=True
-        capture=self.server.capture=CaptureManager(self.server.feed,self.server.capture.blacklist,lambda:front,None,
+        capture=self.server.capture=CaptureManager(self.server.feed,self.server.capture.blacklist,lambda:front,
             budget_store(self),clock=lambda:clock[0],vision=object(),per_day=1500,share_text=True)
         self.server.sync_privacy()
         body={**front,'text':'tool','source':'ax','secure_input':False,'request_id':None}

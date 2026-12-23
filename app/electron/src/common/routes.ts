@@ -4,7 +4,7 @@ import type { Surface } from './bridge.ts';
 import { isObject, utf8Bytes } from './json.ts';
 
 /** One entry of protocol/ui-bridge/routes.json; a `path` starting with `^` is a pattern. */
-export interface Route { method: string; path: string; class: string; surfaces: string[] }
+export interface Route { method: string; path: string; surfaces: string[] }
 
 const METHODS: ReadonlySet<string> = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -56,7 +56,7 @@ export type Checked =
   | { ok: true; method: string; path: string; route: Route; body: Record<string, unknown> | undefined }
   | { ok: false; reply: ReturnType<typeof rejected> };
 
-/** Every check before handles are swapped and `confirm_native` asked. */
+/** Every check before handles are swapped. */
 export function checkRequest(table: RouteTable, surface: Surface, method: unknown, path: unknown, body: unknown): Checked {
   const no = (code: string, detail: string): Checked => ({ ok: false, reply: rejected(code, detail) });
   if (typeof method !== 'string' || !METHODS.has(method)) return no('invalid_method', method == null ? 'nil' : String(method));
@@ -64,7 +64,6 @@ export function checkRequest(table: RouteTable, surface: Surface, method: unknow
   const routePath = path.split('?')[0]!;
   const route = table.match(method, routePath);
   if (!route) return no('unclassified_route', `${method} ${routePath}`);
-  if (!['read', 'write', 'confirm_native'].includes(route.class)) return no('route_class', route.class);
   if (!route.surfaces.includes(surface)) return no('surface_not_allowed', surface);
   if (body != null && !isObject(body)) return no('invalid_body', 'body must be a JSON object');
   if (method === 'POST' && routePath === '/agent/scopes' && body != null && Array.isArray(body.files) && body.files.length > MAX_SCOPE_FILES) {

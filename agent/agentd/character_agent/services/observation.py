@@ -211,16 +211,11 @@ class ObservationService:
             rows=owner.queued[1]
         return [r for r in rows if r[3]>=cutoff]
 
-    def pending_characters(self, cached=False):
-        queues={}
-        for _,_,cid,at,_ in self._pending_rows(cached):
-            count,oldest=queues.get(cid,(0,at));queues[cid]=(count+1,min(oldest,at))
-        return sorted(((cid,count,oldest) for cid,(count,oldest) in queues.items()),key=lambda q:q[2])
-
     def next_scope(self, cycle):
-        queues=self.pending_characters(cached=True)
-        active=next((self for cid,_,_ in queues if cid==self.character),None)
-        older=[self.scoped(cid) for cid,_,_ in queues if cid!=self.character]
+        oldest={}
+        for _,_,cid,at,_ in self._pending_rows(cached=True): oldest[cid]=min(oldest.get(cid,at),at)
+        active=self if self.character in oldest else None
+        older=[self.scoped(cid) for cid in sorted(oldest,key=oldest.get) if cid!=self.character]
         choices=([*older,active] if cycle%3==2 else [active,*older])
         return next((scope for scope in choices if scope is not None and self.pace()>=scope.next_retry),None)
 
@@ -381,9 +376,9 @@ class ObservationService:
     def ingest(self, origin, text='', *, metadata=None, image=None, at=None, source_key, capture_valid=lambda:True,
                settle_image_budget=None,requires=None):
         requires = list(requires or ORIGINS[origin])
-        if origin=='input_event' and (metadata or {}).get('kind') in ('live_hook','agent','prompt'):
+        if origin=='input_event' and (metadata or {}).get('kind')=='live_hook':
             requires=['agent_sessions']
-            if metadata.get('kind')=='prompt' or metadata.get('role')=='prompt_submit': requires.append('typed_text')
+            if metadata.get('role')=='prompt_submit': requires.append('typed_text')
         if not self.allowed(requires) or not capture_valid(): return None
         at = self.clock() if at is None else at
         if not self.clock()-TEXT_KEEP_S<=at<=self.clock()+5: return None
@@ -679,17 +674,6 @@ class ObservationService:
     def backlog_count(self):
         character=self.character
         return sum(1 for r in self._pending_rows() if r[2]==character)
-
-    def queue_metrics(self):
-        character=self.character
-        mine=[(origin,at) for _,_,cid,at,origin in self._pending_rows() if cid==character]
-        expired=self._memo(('expired',character),lambda:self.db.execute("SELECT count(*) FROM observation_processed p JOIN observation_frames f ON f.id=p.id WHERE p.analysis_id='expired:fresh' AND f.character_id=?",(character,)).fetchone()[0])
-        by_origin={}
-        for origin,_ in sorted(mine): by_origin[origin]=by_origin.get(origin,0)+1
-        return {'by_origin':by_origin,
-            'all_characters':{cid:count for cid,count,_ in self.pending_characters()},
-            'oldest_pending_age_seconds':max(0,self.clock()-min((at for _,at in mine),default=self.clock())),
-            'expired_fresh':expired,'batch_source_limit':BATCH_SOURCES,'batch_char_budget':BATCH_CHARS}
 
     def _view(self, row, *, maximum, seen, bodies):
         text=row['text'];already=row['id'] in seen

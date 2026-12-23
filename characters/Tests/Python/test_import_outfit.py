@@ -65,8 +65,8 @@ class ImportOutfitTests(unittest.TestCase):
             for name, data in (('mod.ini', ini.encode()), ('body.ib', struct.pack('<3I', 2, 1, 0)), ('position.buf', moved)):
                 (Path(folder)/name).write_bytes(data)
             mod = efmi_mod.load_mod(folder)
-            rows, _, _, _ = import_outfit.match_components(mod, source, palette, read_blob, {}, {})
-            results, _ = import_outfit.geometries(mod, rows, mod.components, source, palette, read_blob, set(), {})
+            rows, _, _, _ = import_outfit.match_components(mod, source, palette, read_blob, {})
+            results = import_outfit.geometries(mod, rows, mod.components, source, palette, read_blob, set(), {})
         [replacement] = [r.replacement for r in results.values()]
         self.assertEqual((replacement.mesh, replacement.channels, [list(array('H', g.indices)) for g in replacement.groups]),
                          ('Body', {0: moved}, [[2, 1, 0]]))

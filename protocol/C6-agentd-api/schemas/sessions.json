@@ -46,12 +46,6 @@
               },
               "origin": {
                 "type": "object"
-              },
-              "capabilities": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
               }
             },
             "required": [
@@ -65,8 +59,7 @@
               "started_at",
               "updated_at",
               "observed_at",
-              "origin",
-              "capabilities"
+              "origin"
             ],
             "additionalProperties": false
           },
@@ -132,15 +125,6 @@
               },
               "revision": {
                 "type": "number"
-              },
-              "cancel_requested": {
-                "type": "boolean"
-              },
-              "capabilities": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
               }
             },
             "required": [
@@ -158,9 +142,7 @@
               "mode",
               "pinned",
               "archived",
-              "revision",
-              "cancel_requested",
-              "capabilities"
+              "revision"
             ],
             "additionalProperties": false
           }
@@ -198,10 +180,7 @@
             "wezterm_pane": null,
             "kitty_window_id": null,
             "kitty_listen_on": null
-          },
-          "capabilities": [
-            "observe"
-          ]
+          }
         },
         {
           "session_id": "own:e830b486e57c",
@@ -218,13 +197,7 @@
           "mode": "read_only",
           "pinned": false,
           "archived": false,
-          "revision": 1,
-          "cancel_requested": false,
-          "capabilities": [
-            "observe",
-            "resume",
-            "control"
-          ]
+          "revision": 1
         }
       ]
     }

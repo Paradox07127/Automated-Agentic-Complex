@@ -37,7 +37,6 @@ MODES = {"read_only": {"claude": "default", "codex": "read-only"},
 # An ask rule outranks the allow rules of the user's and the checkout's settings.
 CLAUDE_ASK = {"read_only": ["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit"], "workspace_write": []}
 LIVE_STATES = ("thinking", "running_tool", "awaiting_approval")
-CODEX_LOCK = Path(__file__).resolve().parent / "codex-protocol.lock.json"
 DECLINES = {"item/commandExecution/requestApproval": {"decision": "decline"},
             "item/fileChange/requestApproval": {"decision": "decline"},
             "item/permissions/requestApproval": {"permissions": {}, "scope": "turn"},
@@ -60,15 +59,6 @@ TEXT = {
 
 log = logging.getLogger(__name__)
 
-
-
-def child_env():
-    """Child processes use the user's own CLI login: agentd's own variables never reach them."""
-    env = without_own_env()
-    injected = os.environ.get("AAC_ANTHROPIC_API_KEY") or os.environ.get("AGENTD_ANTHROPIC_API_KEY")
-    if injected and env.get("ANTHROPIC_API_KEY") == injected:
-        env.pop("ANTHROPIC_API_KEY", None)
-    return env
 
 
 def real_argv(target, settings=None, resume=None, mode="read_only"):
@@ -119,7 +109,6 @@ class OwnSession:
         self.idle_since = time.monotonic()
         self.origin = None
         self.dispatch_turn = False
-        self.cancel_requested = False
         self.run = None
         self.pinned, self.archived, self.revision = False, False, 1
 
@@ -128,8 +117,7 @@ class OwnSession:
                 "title": self.title, "state": self.state, "last_line": self.last_line,
                 "started_at": self.started_at, "updated_at": self.updated_at, "origin": None, "task_id": self.origin,
                 "mode": self.mode,
-                "pinned": self.pinned, "archived": self.archived, "revision": self.revision,
-                "cancel_requested": self.cancel_requested, "capabilities": ["observe", "resume", "control"]}
+                "pinned": self.pinned, "archived": self.archived, "revision": self.revision}
 
 
 class _Process:
@@ -142,7 +130,7 @@ class _Process:
         self.exit_reported = False  # set under the manager lock once exited() reports this process's end
         # Its own process group, so stop() also reaches what the CLI starts.
         try:
-            self.proc = subprocess.Popen(cli_command(argv), cwd=session.cwd, env=child_env(), stdin=subprocess.PIPE,
+            self.proc = subprocess.Popen(cli_command(argv), cwd=session.cwd, env=without_own_env(), stdin=subprocess.PIPE,
                                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
                                          encoding="utf-8", errors="replace", **new_group_options())
         except FileNotFoundError as error:
@@ -517,7 +505,6 @@ class SessionManager:
         self.tasks = None  # TaskLedger the dispatched sessions' tasks are in; None keeps no task rows
         self.on_change = lambda event: None
         self.on_codex_done = lambda session_id: None
-        self.codex_checked = False
         self.closed = False
         self.resetting = False
         # Absolute: claude runs with the project as cwd, where a relative --settings would not resolve.
@@ -639,7 +626,6 @@ class SessionManager:
             if session.busy:
                 return "busy"
             session.busy = True
-            session.cancel_requested = False
             session.run = run = SessionRun()
             backend = session.backend
             if backend is not None and not backend.alive():
@@ -648,8 +634,6 @@ class SessionManager:
         created = False
         try:
             if backend is None:
-                if session.target == "codex":
-                    self.check_codex_version()
                 backend = (ClaudeProcess if session.target == "claude" else CodexProcess)(self, session)
                 created = True
             with self.lock:
@@ -700,21 +684,6 @@ class SessionManager:
         return not self.closed and self.sessions.get(session.session_id) is session and session.busy and \
             session.run is run and run.phase in ("starting", "running") and not run.cancelled.is_set()
 
-    def check_codex_version(self):
-        with self.lock:
-            if self.codex_checked:
-                return
-            self.codex_checked = True
-        locked = json.loads(CODEX_LOCK.read_text(encoding="utf-8"))["codex_version"]
-        try:
-            words = subprocess.run(cli_command([self.argv("codex")[0], "--version"]), capture_output=True, text=True,
-                                   timeout=5, check=True, encoding="utf-8").stdout.split()
-        except (OSError, subprocess.SubprocessError):
-            words = []
-        version = words[-1] if words else "未知"
-        if version != locked:
-            log.warning("codex 版本 %s 和协议锁的 %s 不同；跑本机工具 codex_protocol.py check（不在公开仓库）", version, locked)
-
     def interrupt(self, session_id):
         session = self.sessions.get(session_id)
         if session is None:
@@ -723,7 +692,6 @@ class SessionManager:
         with self.lock:
             if not session.busy:
                 return "idle"
-            session.cancel_requested = True
             run = session.run
             starting = run.phase == "starting"
             run.cancel()
@@ -812,7 +780,7 @@ class SessionManager:
                 return
             if backend is not None and (session.backend is not backend or not session.busy):
                 return
-            session.busy = session.cancel_requested = False
+            session.busy = False
             dispatched, session.dispatch_turn = session.dispatch_turn, False
             if session.run is not None:
                 session.run.phase = "idle"

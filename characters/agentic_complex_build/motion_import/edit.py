@@ -127,7 +127,7 @@ def edit_package(package, stage, *, action, title=None, remove=False, music=None
         change('animation/actions.json', lambda d: [x.update(name=title) for x in d['actions'] if x['id'] == action])
     write_json(stage/palette_name, palette)
     if (root/'animation'/GRAPH).is_file():
-        # From the old graph's poses: the app's content lacks the interaction_motion that sampling the archive needs.
+        # From the old graph's poses: only the character build samples the archive.
         write_graph(stage, pack_graph(package.id, root/pack_name, root/archive_name, previous=read_json(root/'animation'/GRAPH)))
     write_json(stage/pack_name, pack)
     return dict(schema=EDIT_SCHEMA, character=package.id, op=op, action=action, title=title if op == 'rename' else None,

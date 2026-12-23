@@ -77,8 +77,6 @@ class Session:
         self.approvals = set()
         self.pending_tool = None
         self.tool_window_until = 0.0
-        self.coalesced = 0
-        self.compact_return = None
         self.origin = None
         self.title = None  # its /rename name or first prompt, kept with typed_text; not in to_dict: not in /state
 
@@ -103,14 +101,9 @@ class Session:
                 "tool_category": self.tool_category, "tool_target": self.tool_target,
                 "last_tool_name": self.last_tool_name, "last_tool_target": self.last_tool_target,
                 "subagents": [{"agent_id": aid, **child} for aid, child in self.subagents.items()],
-                "pending_approvals": sorted(self.approvals), "coalesced": self.coalesced,
-                "outcomes": list(self.outcomes), "origin": self.origin, "observed_at": self.last_event,
-                "capabilities": self.capabilities}
+                "pending_approvals": sorted(self.approvals),
+                "outcomes": list(self.outcomes), "origin": self.origin, "observed_at": self.last_event}
 
-    @property
-    def capabilities(self):
-        known = self.origin is not None and self.origin.get("kind") not in (None, "unknown")
-        return ["observe", "navigate"] if known else ["observe"]
 
 
 class Registry:
@@ -301,7 +294,7 @@ class Registry:
             return self._apply_tool_event(session, event)
         if event.kind == "notification" and session.state == "awaiting_approval":
             session.expires_at = now + TTL["awaiting_approval"]
-        if event.kind in ("message", "notification", "other", "subagent_stop"):
+        if event.kind in ("notification", "other", "subagent_stop"):
             return
         session.pending_tool = None
         kind = event.kind
@@ -325,17 +318,9 @@ class Registry:
         elif kind == "interrupt":
             self._set(session, "idle", now)
             self._record(session, "interrupted", now)
-        elif kind == "compact_start":
-            if session.state != "compacting":
-                session.compact_return = session.state
-            self._set(session, "compacting", now)
         elif kind == "compact_end":
-            back, session.compact_return = session.compact_return, None
-            if back is None:
-                ttl = TTL[session.state]
-                session.expires_at = None if ttl is None else now + ttl
-            else:
-                self._set(session, "idle" if back in ("done", "compacting") else back, now)
+            ttl = TTL[session.state]
+            session.expires_at = None if ttl is None else now + ttl
 
     def _turn_ended(self, event):
         return bool(event.turn_id) and (event.source, event.session_id, event.turn_id) in self._ended_turns
@@ -360,7 +345,6 @@ class Registry:
                          tool_category=event.tool_category)
         if event.ts < session.tool_window_until:
             session.pending_tool = event
-            session.coalesced += 1
             return
         self._apply_tool(session, event, event.ts)
 

@@ -38,9 +38,6 @@ export function agentdOps(ctx: OpsContext): Ops {
       } catch (e) {
         return rejected('handle_required', (e as HandleRequired).field);
       }
-      if (checked.route.class === 'confirm_native' && !(await ctx.confirm(`${checked.method} ${route}`))) {
-        return rejected('declined', `${checked.method} ${route}`);
-      }
       // Out of `picked` while the request is out, so no other request sends them too; one sent meanwhile went already.
       if ([...swapped.used].some((handle) => !page.picked.has(handle))) return rejected('handle_required', '');
       const taken = [...swapped.used].map((handle) => [handle, page.picked.get(handle)!] as const);

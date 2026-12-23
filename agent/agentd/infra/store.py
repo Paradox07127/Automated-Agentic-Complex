@@ -1,16 +1,13 @@
 from contextlib import closing, suppress
-import json
 import logging
 import os
 from pathlib import Path
 import sqlite3
 import threading
 
-from fsutil import atomic_write_text
 
 LOG = logging.getLogger(__name__)
 
-LOG_RETENTION = 7 * 86400  # seconds
 
 SCHEMA = (
     "CREATE TABLE IF NOT EXISTS personal_job_runs (job_id TEXT NOT NULL, run_id TEXT PRIMARY KEY, generation INTEGER NOT NULL,"
@@ -375,53 +372,6 @@ def checkpoint(owner):
 def count_rows(path, table):
     with closing(sqlite3.connect(path)) as db:
         return db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-
-
-def rewrite_jsonl(path, keep):
-    if path is None or not Path(path).exists():
-        return
-    path = Path(path)
-    kept = []
-    with path.open(encoding="utf-8") as source:
-        for number, line in enumerate(source, 1):
-            try:
-                record = json.loads(line)
-            except ValueError:
-                LOG.warning("dropping unreadable line %s:%d", path, number)
-                continue
-            if keep(record):
-                kept.append(line if line.endswith("\n") else line + "\n")
-    atomic_write_text(path, "".join(kept))
-
-
-class PrunedLog:
-    """path None: nothing is written. The owner serializes calls under its own lock."""
-    def __init__(self, path, clock):
-        self.path, self.clock = path, clock
-        self._pruned_at = clock()
-        rewrite_jsonl(path, lambda row: row.get("ts", 0) >= self._pruned_at - LOG_RETENTION)
-
-    def append(self, record, **dumps):
-        if self.path is None:
-            return
-        now = self.clock()
-        if now - self._pruned_at >= 3600:
-            rewrite_jsonl(self.path, lambda row: row.get("ts", 0) >= now - LOG_RETENTION)
-            self._pruned_at = now
-        with open(self.path, "a", encoding="utf-8") as stream:
-            stream.write(json.dumps(record, **dumps) + "\n")
-
-    def truncate(self):
-        if self.path is None:
-            return False
-        with open(self.path, "w", encoding="utf-8"):
-            return True
-
-    def forget_where(self, keep):
-        rewrite_jsonl(self.path, keep)
-
-    def forget_since(self, cutoff):
-        self.forget_where(lambda row: row.get("ts", 0) < cutoff)
 
 
 # DataLifecycle refuses a table that is in none of these three sets.

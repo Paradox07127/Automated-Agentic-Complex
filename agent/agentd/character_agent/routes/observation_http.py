@@ -10,10 +10,6 @@ def route(h, method, path):
     if refused: return reply(*refused)
     try:
         query=parse_qs(urlparse(h.path).query)
-        if path=='/observation/state':
-            state=service.context()
-            if state['available']: state.update(pending_sources=service.backlog_count(),queue=service.queue_metrics())
-            return reply(200,state)
         if path=='/observation/sources':
             return reply(200,service.search(query.get('query',[''])[0],limit=int(query.get('limit',['12'])[0]),
                 cursor=query.get('cursor',[None])[0],kind=query.get('kind',['all'])[0],

@@ -496,4 +496,4 @@ The UI bundles one font: HarmonyOS Sans SC (a variable font, wght 40–900), its
 
 ## Route contract
 
-`npm --prefix web run check:routes` checks every method and path the web sends to agentd (the mock routes in `src/mock/*.ts`, and the literal paths of `agentd.request` and known wrappers in `src/`): each is in `protocol/ui-bridge/routes.json`, its class is not refused by the bridge, and the calling surface is in its `surfaces`. Any problem exits 1.
+`npm --prefix web run check:routes` checks every method and path the web sends to agentd (the mock routes in `src/mock/*.ts`, and the literal paths of `agentd.request` and known wrappers in `src/`): each is in `protocol/ui-bridge/routes.json`, and the calling surface is in its `surfaces`. Any problem exits 1.

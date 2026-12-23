@@ -496,4 +496,4 @@ export const routes: MockRoute[] = [
 
 ## 路由契约
 
-`npm --prefix web run check:routes` 检查网页发给 agentd 的每个「方法 + 路径」（`src/mock/*.ts` 的 mock 路由，以及 `src/` 里 `agentd.request` 和已知包装函数的字面路径）：都在 `protocol/ui-bridge/routes.json` 里、所属的类不被桥拒绝、发起的面板在 `surfaces` 里。有任何问题时以 1 退出。
+`npm --prefix web run check:routes` 检查网页发给 agentd 的每个「方法 + 路径」（`src/mock/*.ts` 的 mock 路由，以及 `src/` 里 `agentd.request` 和已知包装函数的字面路径）：都在 `protocol/ui-bridge/routes.json` 里、发起的面板在 `surfaces` 里。有任何问题时以 1 退出。

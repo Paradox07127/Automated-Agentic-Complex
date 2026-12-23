@@ -97,11 +97,10 @@ class CaptureTest(unittest.TestCase):
         self.now = T0
         self.feed = Feed()
         self.focus = dict(CODE)
-        self.log = Path(self.tmp.name) / "capture.jsonl"
 
     def manager(self, vision=None, share_text=None):
         return CaptureManager(self.feed, Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")), lambda: self.focus,
-                              self.log, budget_store(self), clock=lambda: self.now, vision=vision, share_text=share_text)
+                              budget_store(self), clock=lambda: self.now, vision=vision, share_text=share_text)
 
     def requests(self):
         return [i["data"] for i in self.feed.since(0) if i["event"] == "request"]

@@ -7,7 +7,6 @@ import time
 
 from character.behavior import category
 from observation.blacklist import HIDDEN
-from infra.store import PrunedLog
 
 MIN_INTERVAL = 5.0  # seconds between two background pictures
 PER_HOUR = 20  # background pictures stop here; a look the user asked for does not
@@ -32,16 +31,10 @@ PICTURE_REPEAT = 30.0  # seconds before a window that needs a picture may be tak
 
 
 def need_image(judged):
-    """Why a window's text does not show what the window is doing, or None."""
-    if judged["visual"]:
-        return "visual"
-    if judged["first_empty"]:
-        return "no_text"
-    if judged["ax_chars"] < IMAGE_MIN and judged["ocr_chars"] < IMAGE_MIN:
-        return "little_text"
-    if judged["text_area_ratio"] < TEXT_AREA_MIN and judged["window_area"] >= WINDOW_AREA_MIN:
-        return "small_text_area"
-    return None
+    """Whether a window's text does not show what the window is doing."""
+    return (judged["visual"] or judged["first_empty"]
+            or judged["ax_chars"] < IMAGE_MIN and judged["ocr_chars"] < IMAGE_MIN
+            or judged["text_area_ratio"] < TEXT_AREA_MIN and judged["window_area"] >= WINDOW_AREA_MIN)
 
 
 def image_size(data):
@@ -155,11 +148,11 @@ def _widened(old, new):
 
 
 class CaptureManager:
-    def __init__(self, feed, blacklist, focus, log_path, budget_db, clock=time.time, vision=None, per_day=PER_DAY,
+    def __init__(self, feed, blacklist, focus, budget_db, clock=time.time, vision=None, per_day=PER_DAY,
                  share_text=False, app_category=None):
         """focus() -> the scrubbed focus window or None; app_category(window) -> its declared category or None.
         vision: None for no image requests at all."""
-        self.feed, self.blacklist, self.focus, self.log_path, self.clock = feed, blacklist, focus, log_path, clock
+        self.feed, self.blacklist, self.focus, self.clock = feed, blacklist, focus, clock
         self.app_category = app_category
         self.share_text = bool(share_text)
         self.vision = vision
@@ -173,7 +166,6 @@ class CaptureManager:
         self.policy_epoch = 0
         self._rules = blacklist.rules()
         self._lock = threading.RLock()
-        self.log = PrunedLog(log_path, clock)
         self.consent = None
         self._consent_scope = None
         self.on_image = None
@@ -279,10 +271,9 @@ class CaptureManager:
         judged, state["judged"] = state["judged"], None
         if self._blocked(window_id):
             return
-        why = need_image({**judged, "visual": _visual({**focus, **state["meta"]})})
-        state["need_image"] = why is not None
-        if why is not None and not state["image_taken"] and not self._image_pending(window_id):
-            self._image_request(window_id, "judge", why=why)
+        state["need_image"] = need_image({**judged, "visual": _visual({**focus, **state["meta"]})})
+        if state["need_image"] and not state["image_taken"] and not self._image_pending(window_id):
+            self._image_request(window_id, "judge")
 
     def _image_pending(self, window_id):
         return any(r["window_id"] == window_id and r["mode"] == "image" and r["status"] == "pending"
@@ -367,7 +358,6 @@ class CaptureManager:
             look = reason in LOOKS
             if look:
                 self.budget.sent(request_id)
-            self._log("upload", window_id, reason, request_id)
         try:
             stored = keep and self.on_image is not None and self.on_image(
                 window_id, request_id, image, meta, consent=_image_consent(reason), budget=None if look else self.budget,
@@ -428,7 +418,6 @@ class CaptureManager:
                 state["judge_at"] = self.clock()
             if record["mode"] == "image":
                 state["image_at"] = self.clock()
-            self._log("failure", window_id, error, request_id)
             return 200, {"request_id": request_id, "status": status}
 
     def tick(self):
@@ -584,7 +573,6 @@ class CaptureManager:
 
     def forget_since(self, cutoff):
         with self._lock:
-            self.log.forget_since(cutoff)
             # An image uploaded and not yet stored or described is of the span, whenever it was asked for.
             for request_id, record in self.observations.items():
                 if record["mode"] == "image" and record["status"] == "pending" and request_id not in self.open:
@@ -600,15 +588,10 @@ class CaptureManager:
     def forget_hidden(self, hides, delete_existing=True):
         with self._lock:
             self._sync_policy()
-            hidden = {w for w, state in self.windows.items() if hides(state["meta"])}
             if not delete_existing:
                 return 0
-            dropped = {r for r, record in self.observations.items()
-                       if hides(record.get("_meta") or self.windows.get(record["window_id"], {}).get("meta") or {})}
-            kept = set(self.observations) - dropped
-            self.log.forget_where(lambda row: row.get("request_id") in kept
-                                  or row.get("window_id") not in hidden and row.get("request_id") not in dropped)
-            return self._drop(list(dropped))
+            return self._drop([r for r, record in self.observations.items()
+                               if hides(record.get("_meta") or self.windows.get(record["window_id"], {}).get("meta") or {})])
 
     def _drop(self, request_ids):
         for request_id in request_ids:
@@ -673,18 +656,15 @@ class CaptureManager:
             return None
         return "blacklisted" if self.blacklist.hides(state["meta"]) else state["block"]
 
-    def _image_request(self, window_id, reason, named=None, why=None):
+    def _image_request(self, window_id, reason, named=None):
         if not self._allowed(_image_consent(reason)):
             return "vision_off", None
         for failed in tuple(self._failed_releases):
             self._release_failed_image(failed)
         denied = self.budget.check(look=reason in LOOKS)
         if denied:
-            self._log("deny", window_id, denied)
             return denied, None
-        request_id = self._request(window_id, "image", reason, named)
-        self._log("request", window_id, why or reason, request_id)
-        return None, request_id
+        return None, self._request(window_id, "image", reason, named)
 
     def _release_failed_image(self, request_id):
         self.budget.release(request_id)
@@ -724,8 +704,7 @@ class CaptureManager:
             vision = self.vision  # POST /settings/changed may take it away under the lock
         try:
             text = vision.describe(image, user=True)
-        except Exception as e:
-            self._log("vision_error", window_id, type(e).__name__, request_id)
+        except Exception:
             with self._lock:
                 self._settle(request_id, "failed", "vision_error")
                 if self._view is not None and self._view["window_id"] == window_id:
@@ -766,14 +745,3 @@ class CaptureManager:
                 if self.open.pop(request_id, None) is not None:
                     self.budget.release(request_id)
                 self._settle(request_id, "expired")
-
-    def truncate_log(self):
-        with self._lock:
-            return self.log.truncate()
-
-    def _log(self, event, window_id, reason, request_id=None):
-        # ids and reasons only: never window text or image bytes
-        record = {"ts": self.clock(), "event": event, "window_id": window_id, "reason": reason,
-                  "request_id": request_id}
-        with self._lock:
-            self.log.append(record)

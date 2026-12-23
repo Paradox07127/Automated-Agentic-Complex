@@ -68,7 +68,6 @@
       "offline": "The background service isn’t running",
       "declined": "Not confirmed, so the request wasn’t sent; to go ahead, try again and confirm in the dialog",
       "unclassified_route": "The app blocked this request; try again, and if it still fails, restart the app and copy diagnostics in Diagnostics",
-      "route_class": "The app blocked this request; try again, and if it still fails, restart the app and copy diagnostics in Diagnostics",
       "surface_not_allowed": "The app blocked this request; try again, and if it still fails, restart the app and copy diagnostics in Diagnostics",
       "invalid_method": "The app blocked this request; try again, and if it still fails, restart the app and copy diagnostics in Diagnostics",
       "invalid_path": "The app blocked this request; try again, and if it still fails, restart the app and copy diagnostics in Diagnostics",

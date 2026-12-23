@@ -68,11 +68,12 @@ def chain_of(clip, entries, returns):
     return policy_chain(clip, lambda c: returns.get(c) or (entries.get(c) or {}).get('next'))
 
 
-def pack_graph(character, pack, archive_path, animation=None, interaction=None, added=None, previous=None):
+def pack_graph(character, pack, archive_path, animation=None, interaction=None, added=None, previous=None, frames=None):
     """The graph of the presentation document at `pack` and its actor archive; `animation` and `interaction`
     ({file: document}) replace the pack's files, `added` ({clip: row with length and loop}) are clips the archive
     does not hold yet. With `previous`, the pack's graph before an edit that left every clip's frames as they were,
-    clip poses come from it; a clip it lacks is unmeasured. pack and archive_path are files or
+    clip poses come from it; a clip it lacks is unmeasured. Without it they come from frames(archive_path, clip names, humanoid),
+    the character build's charbuild.interaction_motion.archive_frames. pack and archive_path are files or
     Traversables (a character_library PackagePath) at the package root, whose `file` references name entries from it."""
     pack, archive_path = (Path(p) if isinstance(p, str) else p for p in (pack, archive_path))
     root = pack.parent
@@ -87,7 +88,7 @@ def pack_graph(character, pack, archive_path, animation=None, interaction=None, 
     clips = {r['name']: r for r in archive['clips']}
     humanoid = pack_humanoid(pack)
     if previous is None:
-        ends, meta = archive_frames(archive_path, clips, humanoid)
+        ends, meta = frames(archive_path, clips, humanoid)
     else:
         ends = {}
         meta = {n: read(root/r['file']) for n, r in clips.items()}
@@ -660,18 +661,3 @@ def text(document):
 def write_graph(stage, document):
     """Write `document` as stage's animation/motion-graph.json, the same bytes on every platform."""
     (Path(stage)/'animation'/FILE).write_text(text(document), encoding='utf-8', newline='\n')
-
-
-def archive_frames(archive_path, names, humanoid):
-    """({clip: (rotations, positions, scales) of its first and last frame}, {clip: clip document}), of the clips that can be read."""
-    # interaction_motion is not in the shipped content (source_fingerprint.CONTENT_SOURCES), which always has a previous graph.
-    from .interaction_motion import MotionArchive
-    ends, meta = {}, {}
-    archive = MotionArchive(archive_path, humanoid)
-    for name in names:
-        try:
-            meta[name], _, pose = archive.sample(name, [0, -1])
-            ends[name] = tuple(pose[k] for k in ['rotations', 'positions', 'scales'])
-        except (OSError, ValueError, KeyError, IndexError):
-            continue
-    return ends, meta

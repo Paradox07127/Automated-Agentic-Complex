@@ -556,7 +556,6 @@ export const PLUGINS = [
         "/context/image",
         "/context/items",
         "/attention",
-        "/observation/state",
         "/observation/sources",
         "/observation/paused",
         "/diag/observations",

@@ -42,7 +42,6 @@ export const BRIDGE_REFUSED: ReadonlySet<string> = new Set([
   'invalid_method',
   'invalid_path',
   'unclassified_route',
-  'route_class',
   'surface_not_allowed',
   'invalid_body',
   'invalid_headers',

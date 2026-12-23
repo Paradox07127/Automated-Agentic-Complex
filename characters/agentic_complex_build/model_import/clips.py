@@ -116,10 +116,8 @@ def grounded(raw, moved, fit, base_soles, soles, wrap):
 
 def written(header, rows, pieces):
     payload = b''.join(pieces); rows = rows.copy(); rows['offset'] = np.cumsum([0]+[len(p) for p in pieces])[:-1]
-    magic, _, frames, rate, length, _, _, *weights = header; codec = keys_v2.LZFSE if keys_v2.lzfse_available() and payload else keys_v2.RAW
-    stored = keys_v2._lzfse(keys_v2._LIB.compression_encode_buffer, payload, len(payload)+len(payload)//4+65536) if codec == keys_v2.LZFSE else payload
-    keys_v2.need(stored or not payload, 'LZFSE compression failed')
-    return keys_v2.HEADER.pack(magic, codec, frames, rate, length, len(rows), len(payload), *weights)+rows.tobytes()+stored
+    _, _, frames, rate, length, _, _, *weights = header
+    return keys_v2.pack(frames, rate, length, rows.tobytes(), payload, weights, keys_v2.lzfse_available())
 
 
 def moved(raw, fit, keep, base_soles, soles, wrap=(0, 0)):

@@ -253,7 +253,8 @@ class TurnsMixin:
             return wait, None
         self._step(trace, "observation.settled", trace["observation"],
                    status=OBSERVED.get(looked["status"], "failed"), duration_ms=0,
-                   attrs={"request_id": secrets.token_hex(6), "state": looked["status"]})
+                   attrs={"request_id": secrets.token_hex(6), "state": looked["status"],
+                          "reason": looked.get("reason") or looked["error"]})
         return None, looked.get("reason") or looked["error"]
 
     def _controls_target(self, window):

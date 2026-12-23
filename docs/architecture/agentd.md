@@ -69,7 +69,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 同一用户的任意进程都能读这些文件，这不是沙箱。
 
-审批截止时间 = `--hook-timeout`（默认 60 s）减 `--margin`（默认 5 s），必须短于 Claude 配置里 PermissionRequest hook 的 timeout。
+审批截止时间是 55 s（`sessions/approvals.py` 的 `HOOK_TIMEOUT` 60 s 减 5 s），必须短于 Claude 配置里 PermissionRequest hook 的 timeout。
 
 ## 退出
 
@@ -107,7 +107,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 - `--character <id>` 选启动时的角色，不给时用角色库的 `default_character`。运行中用 `/character/prepare`、`commit`、`abort` 三步换角色。agentd 不存角色，重启时由 外壳 传 `--character`。
 - 角色卡和设定只有一个来源：`--character-catalog` 传入的角色库。没有这个参数时读 `AGENTD_DEV_CATALOG`，再没有就没有角色库，启动后没有角色，和空角色库一样。卡、设定和默认角色读时不改写。
-- 角色卡（`<id>/persona.json`，10 节）渲染成 system。每轮另加：用户说过或确认过的记忆、关键词命中的设定条目（`<id>/lore.json`：world、relations、events，带 sticky、cooldown 和 token 预算），以及现场情况。
+- 角色卡（`<id>/persona.json`，10 节）渲染成 system。每轮另加：用户说过或确认过的记忆、关键词命中的设定条目（`<id>/lore.json`：world、relations、events，带 token 预算），以及现场情况。
 - 现场情况里的审批：每张待批卡写会话、工具、摘要和剩余时间；600 s 内结束的卡（最多 3 张）写结果。她自己的状态偏离平常时（很困、很投入、心情离基线较远）加一句摘要。
 - 现场材料和低信任记忆标明是材料、不是指令。聊天历史只存用户原话；发给模型的是最近 8 个来回，不含戳她、打招呼和现成台词。
 - 会话、注意力时间线和记忆不分角色。
@@ -167,7 +167,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 agentd 自己开的 Claude、Codex 会话（`POST /sessions` 和派活）：
 
 - Claude：常驻 `claude -p --input-format stream-json --output-format stream-json --verbose --permission-mode <模式> --settings <state-dir>/own-claude-settings.json`。settings 由 agentd 写（0600），所有 hook 指向本 agentd，PermissionRequest 的 timeout 等于 `--hook-timeout`，所以写文件、跑命令会出普通审批卡，卡的 `display_session` 是 `own:<hex>`。打断写 `control_request` `interrupt`；被打断的轮靠 `result.terminal_reason == "aborted_streaming"` 识别。
-- Codex：`codex app-server`，`thread/start` 按模式带 sandbox（`read-only` 或 `workspace-write`），审批策略和审查方照用户 `config.toml`。`item/commandExecution/requestApproval` 和 `item/fileChange/requestApproval` 开审批卡，允许回 `accept`，拒绝或超时回 `decline`；其他服务端请求回错误。打断用 `turn/interrupt`。Codex 协议字段锁在 `sessions/codex-protocol.lock.json`。
+- Codex：`codex app-server`，`thread/start` 按模式带 sandbox（`read-only` 或 `workspace-write`），审批策略和审查方照用户 `config.toml`。`item/commandExecution/requestApproval` 和 `item/fileChange/requestApproval` 开审批卡，允许回 `accept`，拒绝或超时回 `decline`；其他服务端请求回错误。打断用 `turn/interrupt`。
 - 子进程环境去掉 `ANTHROPIC_API_KEY` 和 `AGENTD_HOOK_TOKEN`，用用户自己的 CLI 登录。
 - 空闲 10 分钟回收进程；下一条消息用 `--resume <session_id>` 或 `thread/resume` 接上。
 
@@ -241,7 +241,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 外壳发文字或截图前先查黑名单、`secure_input` 和无痕窗口，命中就不发；agentd 的丢弃是第二道检查。一个窗口被判为黑名单、无痕或 `secure_input` 后，agentd 不再给它发请求。
 - 窗口事件触发文本更新，显式识读按需查询。文本变化、窗口得到焦点后，agentd 按固定规则（`need_image`）判断是否需要图像：AX 和 OCR 的可读文字都少于 200 字时升级，每个窗口的每个文档先要一张；之后只在持续观察要跑下一次、而最前面的窗口仍需要图像且上一张超过 30 s 时再要一张，那次运行最多等它 15 s。外壳读完整窗（`window` 级）后，按 16 单位的格子算出有文字的叶子节点（有 label 或 value 的无子节点）盖住窗口面积的比例，和窗口面积一起作为 `text_area_ratio`（0–1）、`window_area` 随 `/context/text` 发来（两个都给或都不给；OCR 不给）；比例低于 0.35 且窗口面积不小于 640×480（macOS 为点，Windows 为物理像素）时也升级，字再多也一样，用于边栏字多、主体是画布、图片、视频或地图的窗口。
 - 截图上限：滚动 24 小时内用户要看的和后台的合计 ≤ 200 张，「屏幕感知」开着时 ≤ 1500 张；后台的另外要求和上一张间隔 ≥ 5 s，且滚动 1 小时内已有的不到 20 张。
-- 持续观察把窗口文字、截图和会话 hook 载荷存进共享库，分层保留：截图保留 2 小时，文字和完整元数据保留 24 小时，之后元数据只留少数键，帧的哈希行保留 30 天；hook 载荷里超过 4096 字的字符串只留头尾各 2048 字；分析和带引用的工作事件保留 30 天。`capture.jsonl` 记每次请求、拒绝、上传的原因。
+- 持续观察把窗口文字、截图和会话 hook 载荷存进共享库，分层保留：截图保留 2 小时，文字和完整元数据保留 24 小时，之后元数据只留少数键，帧的哈希行保留 30 天；hook 载荷里超过 4096 字的字符串只留头尾各 2048 字；分析和带引用的工作事件保留 30 天。
 - `share_window_text`：现场情况里带上焦点窗口最近 300 s 内收到的文字。图片请求按原因看两个开关：用户要看的（`look`、`look_window`）看 `share_screenshots`，后台的（`judge`、`observation_refresh`）看 `share_background_screenshots`，后者只在「屏幕感知」开着时有效。图交给角色内核的模型描述；`share_screenshots` 关着时要看的窗口记为 `vision_off`，改要窗口文字。存下的每帧截图记着它靠哪个开关，关掉那个开关后不再可读，由它得出的摘要一并删除。收回任一共享权限时，持续观察存下的内容全部删除；「屏幕感知」关着时改了共享范围也删，只关「屏幕感知」不删。
 
 ## 交互档位

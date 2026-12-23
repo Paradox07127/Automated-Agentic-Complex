@@ -8,5 +8,4 @@ class Mouth:
         self.max_turns = max_turns
 
     def pick_lore(self, text):
-        """Once per turn: selecting twice would advance the sticky and cooldown counters twice."""
         return self.lore.select(text) if self.lore is not None else []

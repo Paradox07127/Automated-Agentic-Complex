@@ -334,7 +334,6 @@ class OwnComputerEndToEndTest(unittest.TestCase):
                                      argv=lambda *_a, **_k: [sys.executable, "-u", "-c", DESKTOP_CODEX],
                                      store=store,
                                      computer_control=native.config)
-            manager.codex_checked = True
             try:
                 session = manager.create("codex", folder, "Update the granted editor field and verify", mode="workspace_write")
                 deadline = time.monotonic() + 5

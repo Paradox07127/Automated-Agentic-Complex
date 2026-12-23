@@ -163,14 +163,18 @@ def encode(efkey001, clip, lzfse=False):
         payload += data
         size += sum(len(d) for d in data)
     payload = b''.join(payload)
+    return pack(frame_count, rate, np.float32(clip['length']), b''.join(table), payload, weights, lzfse)
+
+
+def pack(frame_count, rate, length, table, payload, weights=(1/3, 1/3), lzfse=False):
+    """The EFKEY002 file of a packed curve table and its payload."""
     codec, stored = RAW, payload
     if lzfse and payload:
         need(lzfse_available(), 'LZFSE is unavailable')
         stored = _lzfse(_LIB.compression_encode_buffer, payload, len(payload)+len(payload)//4+65536)
         need(stored, 'LZFSE compression failed')
         codec = LZFSE
-    header = HEADER.pack(MAGIC2, codec, frame_count, rate, np.float32(clip['length']), len(rows), len(payload), *weights)
-    return header+b''.join(table)+stored
+    return HEADER.pack(MAGIC2, codec, frame_count, rate, length, len(table)//ENTRY.size, len(payload), *weights)+table+stored
 
 
 def decode(efkey002, nodes=None):

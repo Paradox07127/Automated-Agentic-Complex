@@ -1,5 +1,5 @@
 // Checks every method + path the web sends to agentd against protocol/ui-bridge/routes.json: the route must exist,
-// its class must not be one the bridge refuses, and every surface that reaches the call must be in its `surfaces`.
+// and every surface that reaches the call must be in its `surfaces`.
 // Sources: the mock routes (src/mock/*.ts) and literal paths at agentd.request call sites (and known wrappers) in src/.
 // `node scripts/route-contract.ts` prints the issues and exits 1 on any issue, and on any call whose method or path it
 // cannot read.
@@ -10,7 +10,6 @@ import { fileURLToPath } from 'node:url';
 export interface RouteEntry {
   method: string;
   path: string;
-  class: string;
   surfaces: string[];
 }
 
@@ -39,7 +38,6 @@ export interface DynamicCall {
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ROUTES_JSON = join(ROOT, '../protocol/ui-bridge/routes.json');
 
-const DENIED = new Set(['native_only', 'host_only', 'hook_only', 'integration_only', 'stream']);
 const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const SAMPLES = [
   '0123456789ab', '0123456789abcdef0123456789abcdef', '01234567-89ab-cdef-0123-456789abcdef',
@@ -192,7 +190,6 @@ export function checkAll(requests: Request[], surfaces: (r: Request) => string[]
     const concrete = concretize(r.path, r.method, routes);
     const hit = concrete === null ? null : matchRoute(r.method, concrete, routes);
     if (!hit) out.push({ ...base, reason: 'missing' });
-    else if (DENIED.has(hit.class)) out.push({ ...base, reason: `denied:${hit.class}` });
     else for (const s of surfaces(r)) if (!hit.surfaces.includes(s)) out.push({ ...base, reason: `surface:${s}` });
   }
   return sortIssues(out);

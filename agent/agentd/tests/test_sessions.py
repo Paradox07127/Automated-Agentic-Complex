@@ -13,11 +13,12 @@ import unittest.mock
 
 from support import deny_blacklist, enable_plugins, exists, kill, serve_in_thread, until
 
+from character_agent.harness.transport import without_own_env
 from sessions.approvals import ApprovalBroker
 from daemon import start_sessions
 from daemon.agentd_server import AgentdServer
 from personal.commitments import Commitments
-from sessions.own import IDLE_AFTER, OwnSession, SessionManager, child_env
+from sessions.own import IDLE_AFTER, OwnSession, SessionManager
 from infra.store import open_store
 from sessions.tasks import TaskLedger
 
@@ -111,7 +112,6 @@ class StartupCancellationTest(unittest.TestCase):
                                    store=open_store(Path(folder)/"own.sqlite"),
                                    argv=lambda *_,**__: [sys.executable,"-u","-c",script])
             self.addCleanup(manager.store.close)
-            manager.check_codex_version=lambda:None
             errors=[]
             def create():
                 try:manager.create("codex",folder,"never send")
@@ -272,7 +272,7 @@ class SessionsTest(unittest.TestCase):
         enable_plugins(self, "personal_agent")
         db = open_store(Path(self.tmp.name) / "started.sqlite")
         self.addCleanup(db.close)
-        start_sessions.start(self.server, SimpleNamespace(computer_control_socket=None, hook_timeout=10), db, HOOK)
+        start_sessions.start(self.server, SimpleNamespace(computer_control_socket=None), db, HOOK)
         manager = self.server.sessions
         self.addCleanup(manager.close)
         manager.argv = fake_argv
@@ -409,9 +409,7 @@ class SessionsTest(unittest.TestCase):
         env = {"PATH": "/bin", "ANTHROPIC_API_KEY": "k", "AGENTD_HOOK_TOKEN": "t", "AGENTD_PORT": "1",
                "AAC_CODEX_API_KEY": "c", "AAC_TTS_TOKEN": "s"}
         with unittest.mock.patch.dict(os.environ, env, clear=True):
-            self.assertEqual(child_env(), {"PATH": "/bin", "ANTHROPIC_API_KEY": "k"})
-        with unittest.mock.patch.dict(os.environ, {**env, "AAC_ANTHROPIC_API_KEY": "k"}, clear=True):
-            self.assertEqual(child_env(), {"PATH": "/bin"})
+            self.assertEqual(without_own_env(), {"PATH": "/bin", "ANTHROPIC_API_KEY": "k"})
 
 
 class CloseTest(unittest.TestCase):

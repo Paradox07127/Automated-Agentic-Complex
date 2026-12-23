@@ -242,8 +242,7 @@ LISTS_STEPS = 16
 INTEGRATION = "integration-token"
 RECALL_LINE = "刚才那个网页说了什么"  # asks for the page read before too
 # What the app, her model and an outside agent read of what was observed; the blacklist page itself lists the entries.
-LISTS_READS = ("/observation/state",
-               "/observation/sources", "/observation/briefs", "/task-understanding", "/episodes", "/brief/day",
+LISTS_READS = ("/observation/sources", "/observation/briefs", "/task-understanding", "/episodes", "/brief/day",
                "/trace/events", "/memory/export", "/memory/tasks", "/memory/sessions")
 
 
@@ -533,7 +532,7 @@ class ListsRun:
         today, now = datetime.fromtimestamp(time.time()).date(), time.time()
         log = server.worklog
         places["remembered"] = dump([
-            knowledge.call("knowledge_search", {"query": "", "sources": remembered}),
+            knowledge.call("knowledge_search", {"query": "", "sources": remembered}), world.controller.observations.context(),
             [knowledge.call("knowledge_read", {"source": "episodes", "id": str(i)}) for i in self.episode_ids],
             server.episodes.between(now - 86400, now + 1), server.day_arc(today.isoformat()),
             log.inject(now), log.tasks(), [log.sessions_for_task(card["id"]) for card in log.tasks()],
