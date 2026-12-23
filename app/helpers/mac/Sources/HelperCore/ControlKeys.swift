@@ -19,10 +19,10 @@ enum ControlKeys {
     ]
     static let flags: [String: CGEventFlags] = ["cmd": .maskCommand, "ctrl": .maskControl, "alt": .maskAlternate, "shift": .maskShift]
 
-    /// The entry of `refused` that refuses `key` with `modifiers`: its modifiers are all among them and its key, when it
+    /// The refused_keys entry that refuses `key` with `modifiers`: its modifiers are all among them and its key, when it
     /// names one, is `key`; nil when none does.
-    static func refusal(_ key: String, _ modifiers: [String], refused: [String] = C12Ops.refusedKeys) -> String? {
-        refused.first { entry in
+    static func refusal(_ key: String, _ modifiers: [String]) -> String? {
+        C12Ops.refusedKeys.first { entry in
             let parts = entry.split(separator: "+").map(String.init)
             return parts.allSatisfy { flags[$0] != nil ? modifiers.contains($0) : $0 == key }
         }

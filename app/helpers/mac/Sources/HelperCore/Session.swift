@@ -3,11 +3,11 @@ import Foundation
 
 /// An op's answer: its result, or a common error code or one of the op's `errors`, with a message that never holds
 /// what the op read.
-enum Outcome {
+enum Outcome: Error, @unchecked Sendable {
     case success([String: Any])
     case failure(code: String, message: String, retryable: Bool = false)
 
-    /// What a handler returns when its commit finds it cancelled; the session dropped its answer already.
+    /// The session dropped the answer already.
     static let cancelled = Outcome.failure(code: "cancelled", message: "the request was cancelled")
 }
 
@@ -68,7 +68,7 @@ public final class Session: @unchecked Sendable {
             pending.removeFirst(newline + 1)
             scanned = 0
         }
-        if !pending.allSatisfy({ $0 == 0x20 || $0 == 0x09 || $0 == 0x0D }) { protocolError("the last line has no newline") }
+        if !Self.blank(pending[...]) { protocolError("the last line has no newline") }
         // stdin closed: a shutdown without an answer.
         lock.lock()
         stopAll()
@@ -83,11 +83,11 @@ public final class Session: @unchecked Sendable {
         return nil
     }
 
-    /// Callers hold the lock.
-    private func answer(_ id: Int, _ outcome: Outcome) { _ = delivered(id, outcome) }
+    private static func blank(_ line: ArraySlice<UInt8>) -> Bool { line.allSatisfy { $0 == 0x20 || $0 == 0x09 || $0 == 0x0D } }
 
-    /// `answer`, false when `internal` went in place of the outcome. Callers hold the lock.
-    private func delivered(_ id: Int, _ outcome: Outcome) -> Bool {
+    /// False when `internal` went in place of the outcome. Callers hold the lock.
+    @discardableResult
+    private func answer(_ id: Int, _ outcome: Outcome) -> Bool {
         var message: [String: Any] = ["v": C12Ops.protocolVersion, "id": id]
         switch outcome {
         case let .success(result):
@@ -111,23 +111,21 @@ public final class Session: @unchecked Sendable {
         seq += 1
         if let problem = write(["v": C12Ops.protocolVersion, "event": name, "seq": seq, "data": data]) {
             seq -= 1
-            FileHandle.standardError.write(Data("ac-helper: dropped a \(name) event that \(problem)\n".utf8))
+            logError("dropped a \(name) event that \(problem)")
         }
     }
 
-    /// Exit code 2 after one line on stderr.
     private func protocolError(_ why: String) -> Never {
         lock.lock()
-        FileHandle.standardError.write(Data("ac-helper: protocol error: \(why)\n".utf8))
+        logError("protocol error: \(why)")
         exit(2)
     }
 
     /// In its own autorelease pool: the stdin thread's never drains.
     func handleLine(_ line: ArraySlice<UInt8>) {
         autoreleasepool {
-            if line.allSatisfy({ $0 == 0x20 || $0 == 0x09 || $0 == 0x0D }) { return }
-            guard let value = JSON.parse(line) else { protocolError("a line is not JSON") }
-            guard let message = value as? [String: Any] else { protocolError("a line is not a JSON object") }
+            if Self.blank(line) { return }
+            guard let message = JSON.parse(line) as? [String: Any] else { protocolError("a line is not a JSON object") }
             guard let v = JSON.int(message["v"]), v == C12Ops.protocolVersion else { protocolError("a message has no \"v\": 1") }
             guard let op = message["op"] as? String, message["ok"] == nil, message["event"] == nil else {
                 protocolError("a message from the main process is not a request")
@@ -142,19 +140,18 @@ public final class Session: @unchecked Sendable {
     private func dispatch(_ id: Int, _ name: String, _ params: Any?) {
         lock.lock()
         defer { lock.unlock() }
-        if !ready && name != "hello" { return answer(id, .failure(code: "not_ready", message: "the hello request has not been answered")) }
-        guard let op = OpTable.find(name) else { return answer(id, .failure(code: "unknown_op", message: "this helper does not know the op")) }
-        guard let params = params as? [String: Any] else { return answer(id, .failure(code: "bad_request", message: "params is not an object")) }
-        if let problem = OpTable.paramsError(op, params) { return answer(id, .failure(code: "bad_request", message: problem)) }
+        func refuse(_ code: String, _ message: String) { answer(id, .failure(code: code, message: message)) }
+        if !ready && name != "hello" { return refuse("not_ready", "the hello request has not been answered") }
+        guard let op = C12Ops.ops.first(where: { $0.name == name }) else { return refuse("unknown_op", "this helper does not know the op") }
+        guard let params = params as? [String: Any] else { return refuse("bad_request", "params is not an object") }
+        if let problem = op.params(params) { return refuse("bad_request", problem) }
         switch name {
         case "hello": return hello(id, params)
         case "cancel": return cancel(id, JSON.int(params["target"])!)
         case "shutdown": shutdown(id)
         default: break
         }
-        guard let handler = handlers(name) else {
-            return answer(id, .failure(code: "unsupported", message: "\(name) is not implemented in the macOS helper yet"))
-        }
+        guard let handler = handlers(name) else { return refuse("unsupported", "\(name) is not implemented in the macOS helper yet") }
         running[id] = name
         let cancelled = { [self] in lock.withLock { running[id] == nil || stopped.contains(id) } }
         let commit = { [self] in
@@ -166,13 +163,14 @@ public final class Session: @unchecked Sendable {
         }
         let job = { [self] in
             if cancelled() { return }
-            let outcome = handler.run(params, Request(cancelled: cancelled, commit: commit))
+            let outcome: Outcome
+            do throws(Outcome) { outcome = try handler.run(params, Request(cancelled: cancelled, commit: commit)) } catch { outcome = error }
             lock.lock()
             defer { lock.unlock() }
             committed.remove(id)
             stopped.remove(id)
             guard running.removeValue(forKey: id) != nil else { return }
-            let wrote = delivered(id, outcome)
+            let wrote = answer(id, outcome)
             guard case .success = outcome else { return }
             if wrote { handler.answered?(params) } else { handler.undelivered?(params) }
         }
@@ -184,8 +182,7 @@ public final class Session: @unchecked Sendable {
         let asked = JSON.int(params["protocol"])!
         guard asked == C12Ops.protocolVersion else {
             answer(id, .failure(code: "protocol_mismatch", message: "this helper speaks protocol \(C12Ops.protocolVersion)"))
-            FileHandle.standardError.write(
-                Data("ac-helper: hello asked for protocol \(asked); this helper speaks \(C12Ops.protocolVersion)\n".utf8))
+            logError("hello asked for protocol \(asked); this helper speaks \(C12Ops.protocolVersion)")
             exit(3)
         }
         let session: Set = ["hello", "cancel", "shutdown"]
@@ -216,7 +213,6 @@ public final class Session: @unchecked Sendable {
     /// Callers hold the lock. Every request in flight gets its one answer before the shutdown answer.
     private func shutdown(_ id: Int) -> Never {
         for target in running.keys.sorted() { answer(target, .failure(code: "cancelled", message: "the helper is shutting down")) }
-        running.removeAll()
         answer(id, .success([:]))
         stopAll()
     }
@@ -228,3 +224,5 @@ public final class Session: @unchecked Sendable {
         exit(0)
     }
 }
+
+func logError(_ message: String) { FileHandle.standardError.write(Data("ac-helper: \(message)\n".utf8)) }

@@ -5,15 +5,14 @@ import Foundation
 /// `ptt.register` and `ptt.unregister`: a Carbon hot key
 /// with its press and release, or `right_option`'s key state read every 50 ms.
 enum PushToTalk {
-    enum Combo: Equatable {
+    private enum Combo: Equatable {
         /// `kVK_*` key code plus `cmdKey`/`optionKey`/`controlKey`/`shiftKey` bits.
         case carbon(keyCode: UInt32, modifiers: UInt32)
         /// The right Option key held on its own; Carbon can't register a modifier alone.
         case rightOption
     }
 
-    /// `right_option`, or `control+option+space`-style names; nil when any part is unknown.
-    static func parse(_ text: String) -> Combo? {
+    private static func parse(_ text: String) -> Combo? {
         if text.lowercased() == "right_option" { return .rightOption }
         let parts = text.lowercased().split(separator: "+", omittingEmptySubsequences: false).map(String.init)
         guard let keyName = parts.last, let keyCode = keyCodes[keyName] else { return nil }
@@ -48,10 +47,6 @@ enum PushToTalk {
 
     /// The replay's switch for right_option's no-grant path on a Mac that has Input Monitoring.
     private static let deniedForTests = ProcessInfo.processInfo.environment["AC_HELPER_INPUT_DENIED"] != nil
-    /// The replay's switch: right_option's poll reads a scripted hold in place of the keyboard, held for ticks 1–6 with a
-    /// key typed at tick 3, so ptt.down, ptt.typed and ptt.up come without a key pressed and without the grant.
-    private static let probe = ProcessInfo.processInfo.environment["AC_HELPER_PTT_PROBE"] != nil
-    private static var ticks = 0
     private static let state = WatchState()
     private static var combo: Combo?
     private static var hotKey: EventHotKeyRef?
@@ -65,15 +60,15 @@ enum PushToTalk {
     private static var typed = false
 
     /// Main thread. A new combo replaces the old one only once it is registered; the same combo again changes nothing.
-    static func register(_ params: [String: Any]) -> Outcome {
+    static func register(_ params: [String: Any]) throws(Outcome) -> Outcome {
         let name = params["combo"] as! String
-        guard let wanted = parse(name) else { return .failure(code: "bad_hotkey", message: "the combo has a part this helper does not know") }
+        guard let wanted = parse(name) else { throw .failure(code: "bad_hotkey", message: "the combo has a part this helper does not know") }
         if wanted == combo { return .success(["registered": true]) }
         var registered: EventHotKeyRef?
         switch wanted {
         case .rightOption:
-            guard probe || (!deniedForTests && CGPreflightListenEventAccess()) else {
-                return .failure(code: "permission_denied", message: "right_option needs the Input Monitoring grant")
+            guard !deniedForTests, CGPreflightListenEventAccess() else {
+                throw .failure(code: "permission_denied", message: "right_option needs the Input Monitoring grant")
             }
         case let .carbon(keyCode, modifiers):
             installHandler()
@@ -85,13 +80,12 @@ enum PushToTalk {
                     RemoveEventHandler(handler)
                     self.handler = nil
                 }
-                return status == OSStatus(eventHotKeyInvalidErr)
+                throw status == OSStatus(eventHotKeyInvalidErr)
                     ? .failure(code: "bad_hotkey", message: "Carbon refused the combo (\(status))")
                     : .failure(code: "hotkey_taken", message: "another app holds \(name) (\(status))")
             }
         }
         stop(keepingHandler: registered != nil)
-        ticks = 0
         combo = wanted
         hotKey = registered
         started = state.start()
@@ -146,10 +140,8 @@ enum PushToTalk {
     }
 
     private static func poll() {
-        if probe { ticks += 1 }
-        poll(pressed: probe ? (1...6).contains(ticks) : CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(kVK_RightOption)),
-             sinceKey: { probe ? (ticks >= 3 ? 0 : .infinity)
-                 : CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) },
+        poll(pressed: CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(kVK_RightOption)),
+             sinceKey: { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) },
              now: ProcessInfo.processInfo.systemUptime)
     }
 

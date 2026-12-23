@@ -12,7 +12,6 @@ enum Attention {
     private static let videoTypes: Set<String> = ["PreventUserIdleDisplaySleep", "NoDisplaySleepAssertion"]
     private static let captureIndicator = "com.apple.menuextra.audiovideo"
     private static let menuBarAgent = "com.apple.MenuBarAgent"
-    static let screenSaverEngine = "com.apple.ScreenSaver.Engine"
     private static let lock = NSLock()
     private static var categories: [String: String?] = [:]
     private static var gpuBase: (pid: pid_t, gpuNs: UInt64, wallNs: UInt64)?
@@ -20,18 +19,11 @@ enum Attention {
 
     // Screen sharing explicitly asks for this check. Never request the focused value or selection.
     // A nil focus, a slow owner and an unreadable role cannot establish that an image is safe to transmit.
-    static func clearFocus() -> Bool {
-        guard AX.trusted else { return false }
-        let system = AXReader(pid: 0, limit: AX.probe)
-        guard let element = system.element(AX.systemWide, kAXFocusedUIElementAttribute) else { return false }
-        var pid: pid_t = 0
-        guard AXUIElementGetPid(element, &pid) == .success, pid > 0, !AX.skipped(pid) else { return false }
-        let reader = AXReader(pid: pid, limit: AX.probe)
-        let v = reader.attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute])
-        guard let role = v[0] as? String, !role.isEmpty, !reader.timedOut,
-              Control.vouched(role: role, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
-                              failed: reader.failures > 0) else { return false }
-        return !AXRules.isSecure(role: role, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String)
+    private static func clearFocus() -> Bool {
+        guard AX.trusted, let element = AXReader(pid: 0, limit: AX.probe).element(AX.systemWide, kAXFocusedUIElementAttribute),
+              let pid = AX.pid(element), !AX.skipped(pid) else { return false }
+        let reader = AXReader(pid: pid, limit: AX.probe), id = reader.identity(element).id
+        return !reader.timedOut && !id.maybeSecure
     }
 
     // The capture indicator can itself be a layer-zero window above the document it belongs
@@ -51,6 +43,7 @@ enum Attention {
         let ids = Windows.BundleIds()
         let frontApp = signalsOnly && !media ? nil : DispatchQueue.main.sync { NSWorkspace.shared.frontmostApplication }
         var front: [String: Any]?
+        /// Fullscreen when the front window covers a display, as the shell's coversDisplay reads it.
         var mode: String?
         if !signalsOnly, let app = frontApp {
             let pid = app.processIdentifier
@@ -60,10 +53,10 @@ enum Attention {
                 guard let focused = reader.element(reader.app(), kAXFocusedWindowAttribute) else { return nil }
                 return reader.frame(focused)
             }
-            mode = screenMode(window: window?.bounds, displays: displays())
-            front = self.front(pid: pid, name: app.localizedName, appId: app.bundleIdentifier,
-                               window: window.map { Windows.json($0, titles: titles, ids: ids) } ?? NSNull(), category: category(app),
-                               focusedWindowTitle: titles ? .some(AX.trusted ? AXOps.focusedWindow(pid)?.title : nil) : nil)
+            mode = window.map { w in displays().contains { w.bounds.contains($0) } } == true ? "fullscreen" : "windowed"
+            front = ["pid": Int(pid), "name": JSON.optional(app.localizedName), "app_id": JSON.optional(app.bundleIdentifier),
+                     "window": JSON.optional(window.map { Windows.json($0, titles: titles, ids: ids) }), "category": JSON.optional(category(app))]
+            if titles { front!["focused_window_title"] = JSON.optional(AX.trusted ? AXOps.focusedWindow(pid)?.title : nil) }
         }
         let mouse = signalsOnly ? nil : CGEvent(source: nil)?.location
         let under = mouse.flatMap { p in windows.first { $0.bounds.contains(p) } }
@@ -106,23 +99,7 @@ enum Attention {
     }
 
     private static func screenSaverActive() -> Bool {
-        NSRunningApplication.runningApplications(withBundleIdentifier: screenSaverEngine).contains { !$0.isTerminated }
-    }
-
-    /// A `front`; `focused_window_title` only when titles were asked (`focusedWindowTitle` not nil).
-    static func front(pid: Int32, name: String?, appId: String?, window: Any, category: String?,
-                      focusedWindowTitle: String??) -> [String: Any] {
-        var front: [String: Any] = ["pid": Int(pid), "name": JSON.optional(name), "app_id": JSON.optional(appId), "window": window,
-                                    "category": JSON.optional(category)]
-        if let focusedWindowTitle { front["focused_window_title"] = JSON.optional(focusedWindowTitle) }
-        return front
-    }
-
-    /// `screen_mode`: fullscreen when the front app's front-most window covers a display, as the shell's coversDisplay
-    /// reads it. macOS has no public reading of another app's exclusive or presentation mode.
-    static func screenMode(window: CGRect?, displays: [CGRect]) -> String {
-        guard let window else { return "windowed" }
-        return displays.contains { window.contains($0) } ? "fullscreen" : "windowed"
+        NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.ScreenSaver.Engine").contains { !$0.isTerminated }
     }
 
     private static func displays() -> [CGRect] {
@@ -133,7 +110,6 @@ enum Attention {
         return ids.prefix(Int(count)).map { CGDisplayBounds($0) }
     }
 
-    /// LSApplicationCategoryType, read once per bundle id.
     private static func category(_ app: NSRunningApplication) -> String? {
         guard let id = app.bundleIdentifier else { return nil }
         if let known = lock.withLock({ categories[id] }) { return known }
@@ -155,7 +131,7 @@ enum Attention {
         }
         var current = focused
         for _ in 0..<16 {
-            guard let parent = reader.element(current, kAXParentAttribute) else { break }
+            guard let parent = reader.parent(current) else { break }
             let d = reader.describe(parent)
             if d.role == "AXWindow" || d.role == "AXSheet" { return (role, d.role, d.subrole) }
             current = parent
@@ -179,7 +155,6 @@ enum Attention {
         return pids
     }
 
-    /// The pid itself or its nearest ancestor that is a regular (Dock) app.
     private static func appPid(_ pid: pid_t) -> pid_t? {
         guard pid > 1 else { return nil }
         if NSRunningApplication(processIdentifier: pid)?.activationPolicy == .regular { return pid }
@@ -195,7 +170,8 @@ enum Attention {
             if let base = gpuBase, base.pid == pid, wall < base.wallNs + 1_000_000_000 { return .some(gpuLast) }
             return nil
         }) { return answer }
-        guard let gpu = gpuTimeNs(pid) else { return nil }
+        guard let accelerator = SystemUsage.accelerator(only: pid) else { return nil }
+        let gpu = accelerator.time[pid] ?? 0
         return lock.withLock {
             if let base = gpuBase, base.wallNs >= wall { return base.pid == pid ? gpuLast : nil }
             if let base = gpuBase, base.pid == pid {
@@ -205,38 +181,6 @@ enum Attention {
             }
             gpuBase = (pid, gpu, wall)
             return gpuLast
-        }
-    }
-
-    /// Sum of accumulatedGPUTime (ns) over the pid's AGX user clients; 0 without one, nil when the registry can't be read.
-    private static func gpuTimeNs(_ pid: pid_t) -> UInt64? {
-        var accelerators: io_iterator_t = 0
-        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOAccelerator"), &accelerators) == KERN_SUCCESS else { return nil }
-        let creator = "pid \(pid),"
-        var total: UInt64 = 0
-        // User clients aren't registered services, so they are only reached as the accelerator's children.
-        forEach(accelerators) { accelerator in
-            var clients: io_iterator_t = 0
-            guard IORegistryEntryGetChildIterator(accelerator, kIOServicePlane, &clients) == KERN_SUCCESS else { return }
-            forEach(clients) { client in
-                guard IOObjectConformsTo(client, "AGXDeviceUserClient") != 0,
-                      (IORegistryEntryCreateCFProperty(client, "IOUserClientCreator" as CFString, kCFAllocatorDefault, 0)?
-                        .takeRetainedValue() as? String)?.hasPrefix(creator) == true,
-                      let usage = IORegistryEntryCreateCFProperty(client, "AppUsage" as CFString, kCFAllocatorDefault, 0)?
-                        .takeRetainedValue() as? [[String: Any]] else { return }
-                for u in usage { total &+= (u["accumulatedGPUTime"] as? NSNumber)?.uint64Value ?? 0 }
-            }
-        }
-        return total
-    }
-
-    private static func forEach(_ iterator: io_iterator_t, _ body: (io_registry_entry_t) -> Void) {
-        defer { IOObjectRelease(iterator) }
-        var entry = IOIteratorNext(iterator)
-        while entry != 0 {
-            body(entry)
-            IOObjectRelease(entry)
-            entry = IOIteratorNext(iterator)
         }
     }
 
@@ -255,7 +199,7 @@ enum Attention {
                     continue
                 }
                 // Other apps' status items sit under MenuBarAgent's groups as their own AXApplication.
-                next += reader.elements(element, kAXChildrenAttribute).filter { var owner: pid_t = 0; return AXUIElementGetPid($0, &owner) == .success && owner == pid }
+                next += reader.elements(element, kAXChildrenAttribute).filter { AX.pid($0) == pid }
             }
             if reader.timedOut { return nil }
             level = next
@@ -266,15 +210,9 @@ enum Attention {
 
 /// Camera, microphone and audio-client reads from the HAL without opening any device.
 enum Devices {
-    /// Unknown unless some device is known active or all are known idle.
-    static func anyActive(_ states: [Bool?]) -> Bool? {
+    private static func anyActive(_ states: [Bool?]) -> Bool? {
         if states.contains(true) { return true }
         return states.contains(nil) ? nil : false
-    }
-
-    /// A device that also has output may only be playing, so its "running" counts as unknown.
-    static func micActive(_ inputs: [(hasOutput: Bool, running: Bool?)]) -> Bool? {
-        anyActive(inputs.map { $0.hasOutput && $0.running == true ? nil : $0.running })
     }
 
     static func cameraActive() -> Bool? {
@@ -294,20 +232,58 @@ enum Devices {
         })
     }
 
+    /// Unknown while the helper records, since its own input would count.
+    static func micActive() -> Bool? {
+        if #available(macOS 26, *), Mic.active { return nil }
+        guard let ids = HAL.objects(kAudioHardwarePropertyDevices) else { return nil }
+        return anyActive(ids.filter { HAL.hasStreams($0, kAudioObjectPropertyScopeInput) }.map { id in
+            let running = HAL.uint32(id, kAudioDevicePropertyDeviceIsRunningSomewhere)
+            // A device that also has output may only be playing.
+            return running != 0 && HAL.hasStreams(id, kAudioObjectPropertyScopeOutput) ? nil : running.map { $0 != 0 }
+        })
+    }
+
+    /// The HAL's process objects: processes with audio I/O open. Nil when one's pid or input state can't be read.
+    static func audioClients() -> [[String: Any]]? {
+        guard let ids = HAL.objects(kAudioHardwarePropertyProcessObjectList) else { return nil }
+        var clients: [[String: Any]] = []
+        for id in ids {
+            guard let raw = HAL.uint32(id, kAudioProcessPropertyPID), let input = HAL.uint32(id, kAudioProcessPropertyIsRunningInput) else { return nil }
+            let pid = Int32(bitPattern: raw)
+            guard pid > 0 else { continue }
+            let app = NSRunningApplication(processIdentifier: pid)
+            clients.append(["pid": Int(pid), "app_id": JSON.optional(HAL.string(id, kAudioProcessPropertyBundleID).flatMap { $0.isEmpty ? nil : $0 } ?? app?.bundleIdentifier),
+                            "name": JSON.optional(app?.localizedName), "running_input": input != 0,
+                            "running_output": JSON.optional(HAL.uint32(id, kAudioProcessPropertyIsRunningOutput).map { $0 != 0 })])
+        }
+        return clients
+    }
+
+}
+
+enum HAL {
+    static let system = AudioObjectID(kAudioObjectSystemObject)
+
     private static func address(_ selector: AudioObjectPropertySelector,
                                 _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
         AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
     }
 
-    private static func uint32(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector) -> UInt32? {
+    static func uint32(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector) -> UInt32? {
         var a = address(selector)
         var value: UInt32 = 0
         var size = UInt32(MemoryLayout<UInt32>.size)
         return AudioObjectGetPropertyData(id, &a, 0, nil, &size, &value) == noErr ? value : nil
     }
 
-    private static func objects(_ selector: AudioObjectPropertySelector) -> [AudioObjectID]? {
-        let system = AudioObjectID(kAudioObjectSystemObject)
+    static func string(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
+        var a = address(selector)
+        var value: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        return AudioObjectGetPropertyData(id, &a, 0, nil, &size, &value) == noErr ? value?.takeRetainedValue() as String? : nil
+    }
+
+    static func objects(_ selector: AudioObjectPropertySelector) -> [AudioObjectID]? {
         var a = address(selector)
         var size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(system, &a, 0, nil, &size) == noErr else { return nil }
@@ -316,49 +292,13 @@ enum Devices {
         return Array(ids.prefix(Int(size) / MemoryLayout<AudioObjectID>.size))
     }
 
-    private static func hasStreams(_ id: AudioObjectID, _ scope: AudioObjectPropertyScope) -> Bool {
+    static func hasStreams(_ id: AudioObjectID, _ scope: AudioObjectPropertyScope) -> Bool {
         var a = address(kAudioDevicePropertyStreams, scope)
         var size: UInt32 = 0
         return AudioObjectGetPropertyDataSize(id, &a, 0, nil, &size) == noErr && size > 0
     }
-
-    /// Unknown while the helper records, since its own input would count.
-    static func micActive() -> Bool? {
-        if #available(macOS 26, *), Mic.active { return nil }
-        guard let ids = objects(kAudioHardwarePropertyDevices) else { return nil }
-        return micActive(ids.compactMap { id -> (hasOutput: Bool, running: Bool?)? in
-            guard hasStreams(id, kAudioObjectPropertyScopeInput) else { return nil }
-            return (hasStreams(id, kAudioObjectPropertyScopeOutput), uint32(id, kAudioDevicePropertyDeviceIsRunningSomewhere).map { $0 != 0 })
-        })
-    }
-
-    /// The HAL's process objects: processes with audio I/O open. Nil when one's pid or input state can't be read.
-    static func audioClients() -> [[String: Any]]? {
-        guard let ids = objects(kAudioHardwarePropertyProcessObjectList) else { return nil }
-        var clients: [[String: Any]] = []
-        for id in ids {
-            guard let raw = uint32(id, kAudioProcessPropertyPID), let input = uint32(id, kAudioProcessPropertyIsRunningInput) else { return nil }
-            let pid = Int32(bitPattern: raw)
-            guard pid > 0 else { continue }
-            let app = NSRunningApplication(processIdentifier: pid)
-            clients.append(["pid": Int(pid), "app_id": JSON.optional(bundleId(id) ?? app?.bundleIdentifier),
-                            "name": JSON.optional(app?.localizedName), "running_input": input != 0,
-                            "running_output": JSON.optional(uint32(id, kAudioProcessPropertyIsRunningOutput).map { $0 != 0 })])
-        }
-        return clients
-    }
-
-    private static func bundleId(_ id: AudioObjectID) -> String? {
-        var a = address(kAudioProcessPropertyBundleID)
-        var value: Unmanaged<CFString>?
-        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
-        guard AudioObjectGetPropertyData(id, &a, 0, nil, &size, &value) == noErr,
-              let bundle = value?.takeRetainedValue() as String?, !bundle.isEmpty else { return nil }
-        return bundle
-    }
 }
 
-/// `input.modifiers`.
 enum Modifiers {
     static func read(_ params: [String: Any]) -> Outcome {
         let flags = CGEventSource.flagsState(.combinedSessionState)
@@ -408,14 +348,12 @@ enum Browser {
         """
 
     /// Off the main thread: AEDeterminePermissionToAutomateTarget can wait on the browser.
-    static func frontTab(_ params: [String: Any]) -> Outcome {
+    static func frontTab(_ params: [String: Any]) throws(Outcome) -> Outcome {
         let appId = params["app_id"] as! String
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: appId)
-        guard !apps.isEmpty else {
-            return .failure(code: "process_gone", message: "no running app has that app id")
-        }
+        guard !apps.isEmpty else { throw .failure(code: "process_gone", message: "no running app has that app id") }
         guard appId == safari || appId == chrome else { return .success(["url_host": NSNull(), "incognito": NSNull(), "window_id": NSNull()]) }
-        if let code = failure(permission(appId, ask: false)) { return .failure(code: code, message: "the tab of that app cannot be read") }
+        if let code = failure(permission(appId)) { throw .failure(code: code, message: "the tab of that app cannot be read") }
         let read = front(appId: appId, output: AppleScript.run(appId == safari ? safariSource : chromeSource).output)
         let info = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         let id = read.window.flatMap { window($0.bounds, title: $0.title, in: info.compactMap { Windows.window($0, titles: true) },
@@ -424,7 +362,6 @@ enum Browser {
                          "window_id": JSON.optional(id)])
     }
 
-    /// The script's output: the tab, and the front window's bounds and title; window nil when they cannot be read.
     static func front(appId: String, output: String?) -> (tab: (host: String?, incognito: Bool?), window: (bounds: CGRect, title: String)?) {
         let lines = output?.components(separatedBy: "\n") ?? []
         guard lines.count >= 7 else { return (tab(appId: appId, url: nil, mode: nil), nil) }
@@ -438,26 +375,20 @@ enum Browser {
     /// The one layer-0 window of `pids` with these bounds whose title, where the list has one, is `title`; nil when none
     /// or more than one is.
     static func window(_ bounds: CGRect, title: String, in windows: [Windows.Window], pids: Set<Int32>) -> Int? {
-        let near = { (a: CGFloat, b: CGFloat) in abs(a - b) <= 1 }
         let found = windows.filter {
-            pids.contains($0.pid) && $0.layer == 0 && ($0.title == nil || $0.title == title)
-                && near($0.bounds.minX, bounds.minX) && near($0.bounds.minY, bounds.minY)
-                && near($0.bounds.width, bounds.width) && near($0.bounds.height, bounds.height)
+            pids.contains($0.pid) && $0.layer == 0 && ($0.title == nil || $0.title == title) && $0.bounds.near(bounds, 1)
         }
         return found.count == 1 ? found[0].id : nil
     }
 
     static let all = [safari, chrome]
 
-    /// With `ask`, shows the Automation prompt for that browser while the decision is still open; waits for the answer.
-    /// Without it, a browser that does not answer in 2 s reads as one that is not running: a hung app never answers,
-    /// and the op this runs in would never return.
-    static func permission(_ appId: String, ask: Bool) -> OSStatus {
-        let determine = { Permissions.automate(appId, ask: ask) }
-        return ask ? determine() : bounded(appId, seconds: 2, determine) ?? OSStatus(procNotFound)
+    /// The Automation decision for the browser. One that does not answer in 2 s reads as one that is not running: a hung app
+    /// never answers, and the op this runs in would never return.
+    static func permission(_ appId: String) -> OSStatus {
+        bounded(appId, seconds: 2) { Permissions.automate(appId, ask: false) } ?? OSStatus(procNotFound)
     }
 
-    /// A read that is out, and its answer once it came.
     private final class Pending {
         let done = DispatchGroup()
         var answer: Any?
@@ -490,8 +421,7 @@ enum Browser {
         return pendingLock.withLock { out.answer as? T }
     }
 
-    /// browser.front_tab's error code for a permission reading, nil when granted.
-    static func failure(_ status: OSStatus) -> String? {
+    private static func failure(_ status: OSStatus) -> String? {
         switch Int(status) {
         case Int(noErr): nil
         case Int(procNotFound): "process_gone"
@@ -500,13 +430,12 @@ enum Browser {
         }
     }
 
-    /// permissions.status' browserAutomation from the readings of the browsers: one refused is denied, then one undecided
-    /// is notDetermined; one that is not running tells nothing.
-    static func automation(_ statuses: [OSStatus]) -> String {
-        let codes = statuses.map(failure)
-        if codes.contains("automation_denied") { return "denied" }
-        if codes.contains("automation_undetermined") { return "notDetermined" }
-        return codes.contains(where: { $0 == nil }) ? "granted" : "notDetermined"
+    /// permissions.status' browserAutomation: one browser refused is denied, then one undecided is notDetermined; one that is
+    /// not running tells nothing.
+    static func automation() -> String {
+        let codes = all.map { failure(permission($0)) }
+        return codes.contains("automation_denied") ? "denied"
+            : codes.contains("automation_undetermined") || !codes.contains(nil) ? "notDetermined" : "granted"
     }
 
     /// Safari's dictionary has no private-window property; Chrome's mode is "normal" or "incognito".

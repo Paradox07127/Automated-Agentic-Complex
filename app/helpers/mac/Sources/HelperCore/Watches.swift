@@ -3,7 +3,6 @@ import ApplicationServices
 import Carbon
 import CoreGraphics
 
-/// Observer tokens of one watch, on the main thread.
 private final class Observers {
     private var tokens: [(NotificationCenter, NSObjectProtocol)] = []
 
@@ -27,21 +26,20 @@ enum Workspace {
     /// Main thread.
     static func watch(_ params: [String: Any]) -> Outcome {
         let enabled = flag(params, "enabled")
-        let answer = result(enabled: enabled, frontPid: enabled ? NSWorkspace.shared.frontmostApplication?.processIdentifier : nil)
+        // Turned on, it carries the front app at that moment.
+        let answer = enabled ? ["watching": true, "front_pid": pidJSON(NSWorkspace.shared.frontmostApplication)] : ["watching": false]
         guard enabled != state.on else { return .success(answer) }
         if enabled {
             started = state.start()
             let center = NSWorkspace.shared.notificationCenter
             observers.add(center, NSWorkspace.didActivateApplicationNotification) { note in
-                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-                send("front_app", app?.processIdentifier)
+                send("front_app", note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)
             }
             observers.add(center, NSWorkspace.activeSpaceDidChangeNotification) { _ in
-                send("space", NSWorkspace.shared.frontmostApplication?.processIdentifier)
+                send("space", NSWorkspace.shared.frontmostApplication)
             }
             // NSApplication's screen notification needs an NSApplication; the display callback needs only the run loop.
             CGDisplayRegisterReconfigurationCallback(displayChanged, nil)
-            if WatchState.probe { send("front_app", NSWorkspace.shared.frontmostApplication?.processIdentifier) }
         } else {
             state.stop()
             observers.removeAll()
@@ -50,16 +48,12 @@ enum Workspace {
         return .success(answer)
     }
 
-    /// The answer: turned on, it carries the front app at that moment.
-    static func result(enabled: Bool, frontPid: pid_t?) -> [String: Any] {
-        guard enabled else { return ["watching": false] }
-        return ["watching": true, "front_pid": frontPid.flatMap { $0 > 0 ? Int($0) : nil } ?? NSNull()]
+    private static func pidJSON(_ app: NSRunningApplication?) -> Any {
+        JSON.optional(app.flatMap { $0.processIdentifier > 0 ? Int($0.processIdentifier) : nil })
     }
 
-    private static func send(_ reason: String, _ pid: pid_t?) {
-        let generation = started
-        state.send("workspace.changed", ["reason": reason, "front_pid": pid.flatMap { $0 > 0 ? Int($0) : nil } ?? NSNull()],
-                   generation)
+    private static func send(_ reason: String, _ app: NSRunningApplication?) {
+        state.send("workspace.changed", ["reason": reason, "front_pid": pidJSON(app)], started)
     }
 
     /// One event per reconfiguration, however many displays it touched.
@@ -68,7 +62,7 @@ enum Workspace {
         screensPending = true
         DispatchQueue.main.async {
             screensPending = false
-            send("screens", NSWorkspace.shared.frontmostApplication?.processIdentifier)
+            send("screens", NSWorkspace.shared.frontmostApplication)
         }
     }
 }
@@ -99,7 +93,6 @@ enum Presence {
             for (center, name, edge) in edges {
                 observers.add(center, name) { _ in state.send("presence.edge", ["edge": edge], generation) }
             }
-            if WatchState.probe { state.send("presence.edge", ["edge": "wake"], generation) }
         } else {
             state.stop()
             observers.removeAll()
@@ -108,22 +101,15 @@ enum Presence {
     }
 }
 
-/// At most one key or scroll input.activity per 100 ms; every mouse press and release goes, so that the main process
-/// knows whether a button is down.
+/// At most one key, scroll or move input.activity per 100 ms, and one more when a move's motion class changes; every mouse
+/// press and release goes, so that the main process knows whether a button is down.
 struct ActivityThrottle {
     static let interval: TimeInterval = 0.1
     private var last: [String: TimeInterval] = [:]
 
-    mutating func allow(_ kind: String, at now: TimeInterval) -> Bool {
+    mutating func allow(_ kind: String, at now: TimeInterval, changed: Bool = false) -> Bool {
         if kind == "mouse_down" || kind == "mouse_up" { return true }
-        if let then = last[kind], now - then < Self.interval - 1e-9 { return false }
-        last[kind] = now
-        return true
-    }
-
-    /// A move goes out when the throttle allows it or its motion class changed; either starts the next interval.
-    mutating func allow(_ kind: String, at now: TimeInterval, changed: Bool) -> Bool {
-        guard changed else { return allow(kind, at: now) }
+        if !changed, let then = last[kind], now - then < Self.interval - 1e-9 { return false }
         last[kind] = now
         return true
     }
@@ -165,15 +151,13 @@ enum InputWatch {
     private static var pointer = PointerMotion()
     /// The last enabling request's `own_pids`; nil without them, and then no event carries `own`.
     private static var own: Set<Int32>?
-    /// Escape presses are reported (escapeWanted).
     private static var escape = false
-    static let escapeKeyCode: Int64 = 53
     /// The window and focus reads of `own` run here, off the main thread that runs the tap's callback, in the events' order.
     private static let reads = DispatchQueue(label: "ac-helper.input-watch")
-    static let types: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseUp, .rightMouseUp,
+    private static let types: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseUp, .rightMouseUp,
                                        .otherMouseUp, .scrollWheel, .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
 
-    static func kind(_ type: CGEventType) -> String {
+    private static func kind(_ type: CGEventType) -> String {
         switch type {
         case .keyDown: return "key"
         case .scrollWheel: return "scroll"
@@ -183,7 +167,6 @@ enum InputWatch {
         }
     }
 
-    /// An input.activity's data; `own`, only when the watch got own_pids, says whether the input's process is one of them.
     static func activityData(kind: String, motion: String?, own: Set<Int32>?, target: Int32?, escapeAt: TimeInterval? = nil) -> [String: Any] {
         var data: [String: Any] = ["kind": kind]
         if let motion { data["motion"] = motion }
@@ -198,28 +181,20 @@ enum InputWatch {
     /// Escape reports after an input.watch request: an enable's `escape`, else kept while the watch runs; off with a stop.
     static func escapeWanted(enabled: Bool, asked: Bool?, running: Bool, was: Bool) -> Bool { enabled && (asked ?? (running && was)) }
 
-    /// A key down that input.activity reports as an Escape press: asked for and a first press.
     static func escapePress(asked: Bool, type: CGEventType, key: () -> (code: Int64, autorepeat: Int64)) -> Bool {
         guard asked, type == .keyDown else { return false }
         let key = key()
-        return key.code == escapeKeyCode && key.autorepeat == 0
+        return key.code == kVK_Escape && key.autorepeat == 0
     }
 
     /// The process a pointer input goes to: `owner` of the window the event names as able to take it, which leaves out
     /// click-through windows; none when the event names no window.
     static func pointerTarget(window id: Int, owner: (Int) -> Int32?) -> Int32? { id > 0 ? owner(id) : nil }
 
-    /// The app with the keyboard focus, from the system-wide element; a non-activating panel's app while it has the focus.
-    private static func focusedPid() -> Int32? {
-        var pid: pid_t = 0
-        return AXReader(pid: 0, limit: AX.probe).element(AX.systemWide, kAXFocusedApplicationAttribute)
-            .flatMap { AXUIElementGetPid($0, &pid) == .success && pid > 0 ? pid : nil }
-    }
-
     /// Main thread; the tap's callback runs there too.
-    static func watch(_ params: [String: Any]) -> Outcome {
+    static func watch(_ params: [String: Any]) throws(Outcome) -> Outcome {
         let enabled = flag(params, "enabled")
-        if enabled { own = (params["own_pids"] as? [Any]).map { Set($0.compactMap { JSON.int($0).flatMap(Int32.init(exactly:)) }) } }
+        if enabled { own = params["own_pids"].map(pidsParam) }
         escape = escapeWanted(enabled: enabled, asked: JSON.bool(params["escape"]), running: state.on, was: escape)
         guard enabled != state.on else { return .success(["watching": enabled]) }
         guard enabled else {
@@ -228,11 +203,10 @@ enum InputWatch {
             return .success(["watching": false])
         }
         // Annotated: only there does a mouse event name the window that takes it; before, that field is 0.
-        guard tap.start(.cgAnnotatedSessionEventTap, types, tapped) else { return AX.denied }
+        try tap.start(.cgAnnotatedSessionEventTap, types, tapped)
         started = state.start()
         throttle = ActivityThrottle()
         pointer = PointerMotion()
-        if WatchState.probe { state.send("input.activity", ["kind": "key"], started) }
         return .success(["watching": true])
     }
 
@@ -255,19 +229,19 @@ enum InputWatch {
 
     /// Main thread. With own_pids the event waits for its target's reads on `reads`.
     private static func send(_ kind: String, _ motion: String?, _ event: CGEvent, escapeAt: TimeInterval? = nil) {
-        let generation = started
-        guard let own else {
-            return state.send("input.activity", activityData(kind: kind, motion: motion, own: nil, target: nil, escapeAt: escapeAt),
-                              generation)
+        // `reads` may use it while the main thread takes a new list.
+        let generation = started, own = own
+        func send(_ target: Int32?) {
+            state.send("input.activity", activityData(kind: kind, motion: motion, own: own, target: target, escapeAt: escapeAt), generation)
         }
+        guard own != nil else { return send(nil) }
         let pid = Int32(truncatingIfNeeded: event.getIntegerValueField(.eventTargetUnixProcessID))
         let window = Int(event.getIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent))
         reads.async {
             guard state.live(generation) else { return }
-            let target = kind == "key" ? (pid > 0 ? pid : focusedPid())
-                : pointerTarget(window: window) { WindowStream.window($0).map { Int32($0.pid) } }
-            state.send("input.activity", activityData(kind: kind, motion: motion, own: own, target: target, escapeAt: escapeAt),
-                       generation)
+            // With no pid in the event, the app with the keyboard focus; a non-activating panel's app while it has the focus.
+            send(kind == "key" ? pid > 0 ? pid : AXReader(pid: 0, limit: AX.probe).element(AX.systemWide, kAXFocusedApplicationAttribute).flatMap(AX.pid)
+                : pointerTarget(window: window) { WindowStream.window($0).map { Int32($0.pid) } })
         }
     }
 }
@@ -277,49 +251,32 @@ struct ListenTap {
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
 
-    /// False without the Accessibility grant, checked first since creating a tap without one can show the Input
-    /// Monitoring prompt, or when the tap cannot be made.
-    mutating func start(_ location: CGEventTapLocation, _ types: [CGEventType], _ callback: CGEventTapCallBack) -> Bool {
-        guard AX.trusted else { return false }
+    /// The Accessibility grant is checked first, since creating a tap without one can show the Input Monitoring prompt.
+    mutating func start(_ location: CGEventTapLocation, _ types: [CGEventType], _ callback: CGEventTapCallBack) throws(Outcome) {
+        guard AX.trusted else { throw AX.denied }
         let mask = types.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << $1.rawValue) }
         guard let created = CGEvent.tapCreate(tap: location, place: .tailAppendEventTap, options: .listenOnly,
-                                              eventsOfInterest: mask, callback: callback, userInfo: nil) else { return false }
+                                              eventsOfInterest: mask, callback: callback, userInfo: nil) else { throw AX.denied }
         tap = created
         source = CFMachPortCreateRunLoopSource(nil, created, 0)
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: created, enable: true)
-        return true
     }
 
     mutating func stop() {
-        if let tap { Self.retire(tap) }
+        if let tap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+            // A disabled tap that stays valid keeps its port in the window server until the helper exits.
+            CFMachPortInvalidate(tap)
+        }
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
         tap = nil
         source = nil
     }
 
-    /// Off and invalid: a disabled tap that stays valid keeps its port in the window server until the helper exits.
-    static func retire(_ tap: CFMachPort) {
-        CGEvent.tapEnable(tap: tap, enable: false)
-        CFMachPortInvalidate(tap)
-    }
-
-    /// True for the system's notice that it turned the tap off, which turns it on again.
     func reenable(_ type: CGEventType) -> Bool {
         guard type == .tapDisabledByTimeout || type == .tapDisabledByUserInput else { return false }
         if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
-        return true
-    }
-}
-
-/// Repeated clicks on one control within 150 ms are one input.action.
-struct ClickThrottle {
-    static let interval: TimeInterval = 0.15
-    private var last: (key: String, at: TimeInterval)?
-
-    mutating func allow(_ key: String, at now: TimeInterval) -> Bool {
-        if let last, last.key == key, now - last.at < Self.interval - 1e-9 { return false }
-        last = (key, now)
         return true
     }
 }
@@ -338,11 +295,10 @@ enum ActionWatch {
     private static var started = 0
     /// The AX reads run here, off the main thread that runs the tap's callback, in the events' order.
     private static let reads = DispatchQueue(label: "ac-helper.input-actions")
-    /// On `reads`.
-    private static var throttle = ClickThrottle()
-    private static let ancestors = AncestorCache.ofElements()
-    static let types: [CGEventType] = [.leftMouseUp, .rightMouseDown, .keyDown]
-    private static let returnKeys: Set<Int64> = [36, 76]
+    /// On `reads`. Repeated clicks on one control within 150 ms are one input.action.
+    private static var lastClick: (key: String, at: TimeInterval)?
+    private static let ancestors = AncestorCache<AXUIElement>()
+    private static let types: [CGEventType] = [.leftMouseUp, .rightMouseDown, .keyDown]
     private static let named: [Int64: String] = [36: "return", 76: "return", 48: "tab", 49: "space", 51: "delete", 53: "escape",
                                                  117: "forward_delete", 123: "left", 124: "right", 125: "down", 126: "up"]
     private static let modifiers: [(CGEventFlags, String)] = [(.maskControl, "ctrl"), (.maskAlternate, "alt"), (.maskShift, "shift"),
@@ -356,7 +312,7 @@ enum ActionWatch {
     static func keyAction(flags: CGEventFlags, keyCode: Int64, character: () -> String?) -> KeyAction? {
         guard flags.contains(.maskControl) || flags.contains(.maskAlternate) || flags.contains(.maskCommand) else {
             // Shift-Return is a line break in most message fields.
-            return returnKeys.contains(keyCode) && !flags.contains(.maskShift) ? KeyAction(kind: "submit", keys: "return") : nil
+            return named[keyCode] == "return" && !flags.contains(.maskShift) ? KeyAction(kind: "submit", keys: "return") : nil
         }
         guard flags.contains(.maskControl) || flags.contains(.maskCommand) || named[keyCode] != nil else { return nil }
         let key = named[keyCode] ?? character().flatMap(printable) ?? "key\(keyCode)"
@@ -369,14 +325,14 @@ enum ActionWatch {
             ? nil : lower
     }
 
-    static func actionData(kind: String, pid: Int32, target: [String: Any]?, keys: String?) -> [String: Any] {
+    private static func actionData(kind: String, pid: Int32, target: [String: Any]?, keys: String?) -> [String: Any] {
         var data: [String: Any] = ["kind": kind, "pid": Int(pid), "target": JSON.optional(target)]
         if let keys { data["keys"] = keys }
         return data
     }
 
     /// Main thread; the tap's callback runs there too.
-    static func watch(_ params: [String: Any]) -> Outcome {
+    static func watch(_ params: [String: Any]) throws(Outcome) -> Outcome {
         let enabled = flag(params, "enabled")
         guard enabled != state.on else { return .success(["watching": enabled]) }
         guard enabled else {
@@ -384,10 +340,9 @@ enum ActionWatch {
             tap.stop()
             return .success(["watching": false])
         }
-        guard tap.start(.cgSessionEventTap, types, tapped) else { return AX.denied }
+        try tap.start(.cgSessionEventTap, types, tapped)
         started = state.start()
-        reads.async { throttle = ClickThrottle() }
-        if WatchState.probe { state.send("input.action", actionData(kind: "click", pid: getpid(), target: nil, keys: nil), started) }
+        reads.async { lastClick = nil }
         return .success(["watching": true])
     }
 
@@ -403,31 +358,27 @@ enum ActionWatch {
                   let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return Unmanaged.passUnretained(event) }
             reads.async {
                 guard state.live(generation) else { return }
-                let reader = AXReader(pid: pid, limit: AX.probe)
-                let focused = AX.skipped(pid) ? nil : reader.element(reader.app(), kAXFocusedUIElementAttribute)
+                let focused = AX.skipped(pid) ? nil : AXReader(pid: pid, limit: AX.probe).focus()
                 state.send("input.action", actionData(kind: action.kind, pid: pid, target: focused.flatMap { target($0, pid: pid) },
                                                       keys: action.keys), generation)
             }
         } else {
             let kind = type == .rightMouseDown ? "context_menu" : "click", point = event.location, now = ProcessInfo.processInfo.systemUptime
             reads.async {
-                guard state.live(generation), let hit = clicked(point) else { return }
-                if kind == "click", !throttle.allow("\(hit.pid):\(CFHash(hit.element))", at: now) { return }
-                state.send("input.action", actionData(kind: kind, pid: hit.pid, target: target(hit.element, pid: hit.pid), keys: nil),
-                           generation)
+                // The system-wide element answers for the window that took the click.
+                var hit: AXUIElement?
+                guard state.live(generation),
+                      AXUIElementCopyElementAtPosition(AX.systemWide, Float(point.x), Float(point.y), &hit) == .success, let hit,
+                      let pid = AX.pid(hit) else { return }
+                if kind == "click" {
+                    let key = "\(pid):\(CFHash(hit))"
+                    if let lastClick, lastClick.key == key, now - lastClick.at < 0.15 - 1e-9 { return }
+                    lastClick = (key, now)
+                }
+                state.send("input.action", actionData(kind: kind, pid: pid, target: target(hit, pid: pid), keys: nil), generation)
             }
         }
         return Unmanaged.passUnretained(event)
-    }
-
-    /// The element under a click, from the system-wide element: it answers for the window that took the click.
-    private static func clicked(_ point: CGPoint) -> (pid: Int32, element: AXUIElement)? {
-        let system = AX.systemWide
-        var hit: AXUIElement?
-        var pid: pid_t = 0
-        guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &hit) == .success, let hit,
-              AXUIElementGetPid(hit, &pid) == .success, pid > 0 else { return nil }
-        return (pid, hit)
     }
 
     /// `element` as an `ax_element`, never with its value; nil when the app did not answer. Static text, which has no
@@ -435,21 +386,14 @@ enum ActionWatch {
     private static func target(_ element: AXUIElement, pid: Int32) -> [String: Any]? {
         guard !AX.skipped(pid) else { return nil }
         let reader = AXReader(pid: pid, limit: AX.probe)
-        let v = reader.attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
-                                            kAXPlaceholderValueAttribute])
-        let failed = Control.failed(reader, since: 0)
-        let inSecure = AXOps.secureOrUnder(element, reader: reader, known: ancestors)
-        let text = v[0] as? String == kAXStaticTextRole && !inSecure
-            && Control.vouched(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
-                               failed: failed)
-            ? reader.string(element, kAXValueAttribute).map { String(String.UnicodeScalarView($0.unicodeScalars.prefix(textLabel))) } : nil
+        let (id, more) = reader.identity(element, [kAXPlaceholderValueAttribute])
+        let secure = AXOps.secureOrUnder(element, id, reader, known: ancestors)
+        let text = id.role == kAXStaticTextRole && !secure ? reader.string(element, kAXValueAttribute).map { WindowTree.cut($0, textLabel) } : nil
         let w = reader.element(element, kAXWindowAttribute).map { reader.attributes($0, [kAXTitleAttribute, kAXDocumentAttribute]) }
-        let info = AXWatch.elementJSON(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
-                                       placeholder: AXRules.label([v[4] as? String, text]), key: String(CFHash(element)),
+        let info = AXWatch.elementJSON(id, secure: secure, placeholder: AXRules.label([more[0] as? String, text]), key: String(CFHash(element)),
                                        window: (w?[0] as? String, AXRules.doc(w?[1] as? String)),
-                                       valueLength: { (reader.value(element, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue },
-                                       selected: nil, value: nil, secureInput: IsSecureEventInputEnabled(), failed: failed,
-                                       inSecure: inSecure)
+                                       valueLength: { AXWatch.length(element, reader) }, selected: nil, value: nil,
+                                       secureInput: IsSecureEventInputEnabled())
         return reader.timedOut ? nil : info
     }
 
@@ -471,17 +415,15 @@ enum ActionWatch {
 /// `ax.watch`: one AXObserver on one app per watch id. Each notification sends the focused element, with the
 /// value's length, and its text only when asked.
 enum AXWatch {
-    /// One watch id's observer and what its notifications read.
     private struct Subscription {
         let id: String
         let observer: AXObserver
         let pid: Int32
-        /// Set as it starts, after the commit point.
         var generation: Int
         let selected: Bool
         let value: Bool
         let geometry: Bool
-        let ancestors = AncestorCache.ofElements()
+        let ancestors = AncestorCache<AXUIElement>()
     }
 
     private static let lock = NSLock()
@@ -501,8 +443,7 @@ enum AXWatch {
         "geometry": [kAXMovedNotification, kAXResizedNotification],
     ]
 
-    /// The default subscription is the empty id.
-    static func watchId(_ params: [String: Any]) -> String { params["watch_id"] as? String ?? "" }
+    private static func watchId(_ params: [String: Any]) -> String { params["watch_id"] as? String ?? "" }
 
     /// One state per watch id for as long as the helper runs, so that a restarted watch drops its old generation's events.
     static func state(_ id: String) -> WatchState {
@@ -519,31 +460,33 @@ enum AXWatch {
     /// The start's answer did not go, so the page saw a failure: the watch stops rather than hold its events forever.
     static func undelivered(_ params: [String: Any]) { stop(watchId(params)) }
 
-    static func watch(_ params: [String: Any], _ request: Request) -> Outcome {
-        replacing.withLock { replace(params, request) }
-    }
-
-    private static func replace(_ params: [String: Any], _ request: Request) -> Outcome {
+    static func watch(_ params: [String: Any], _ request: Request) throws(Outcome) -> Outcome {
+        replacing.lock()
+        defer { replacing.unlock() }
         let id = watchId(params)
+        var answer: [String: Any] = id.isEmpty ? [:] : ["watch_id": id]
         guard let asked = JSON.int(params["pid"]) else {
-            guard request.commit() else { return .cancelled }
+            guard request.commit() else { throw .cancelled }
             stop(id)
-            return .success(result(pid: nil, watchId: id, element: nil, window: nil, manual: nil))
+            answer["watching"] = false
+            answer["pid"] = NSNull()
+            return .success(answer)
         }
-        guard AX.trusted else { return AX.denied }
-        guard let pid = AX.livePid(asked) else { return AX.gone }
+        guard AX.trusted else { throw AX.denied }
+        guard let pid = AX.livePid(asked) else { throw AX.gone }
         // The id's old subscription keeps sending until the new one passes the commit point.
         var created: AXObserver?
         let status = AXObserverCreate(pid, notified, &created)
         guard status == .success, let created else {
-            return status == .apiDisabled ? AX.denied
+            throw status == .apiDisabled ? AX.denied
                 : .failure(code: "internal", message: "AXObserverCreate failed with \(status.rawValue)")
         }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, AX.text)
         // For Electron and Chromium apps, which build their AX tree only when asked.
-        let manual = flag(params, "manual_accessibility")
-            ? AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue) == .success : nil
+        if flag(params, "manual_accessibility") {
+            answer["manual_accessibility"] = AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue) == .success
+        }
         let wanted = Set(params["notifications"] as! [String])
         var subscribed: [String] = []
         for (kind, list) in names where wanted.contains(kind) && kind != "geometry" {
@@ -558,19 +501,17 @@ enum AXWatch {
         let element = skipped ? nil : focusedElement(subscription)
         let window = skipped ? nil : AXOps.focusedWindow(pid)
         // Its answer is sure to go now, and `answered` to open it; a cancel that came first drops the new observer only.
-        guard request.commit() else { return .cancelled }
+        guard request.commit() else { throw .cancelled }
         stop(id)
         let state = state(id)
         subscription.generation = state.start()
         lock.withLock { subscriptions[id] = subscription }
         if subscription.geometry && watchGeometry(subscription) { subscribed.append("geometry") }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(created), .commonModes)
-        if WatchState.probe {
-            state.send("ax.notification", notificationData(pid: pid, kind: "focus", element: NSNull(), sourceKey: nil, window: nil, watchId: id),
-                       subscription.generation)
-        }
-        var answer = result(pid: pid, watchId: id, element: JSON.optional(element),
-                            window: JSON.optional(window.map(windowJSON)), manual: manual)
+        answer["watching"] = true
+        answer["pid"] = Int(pid)
+        answer["element"] = JSON.optional(element)
+        answer["window"] = JSON.optional(window.map(windowJSON))
         answer["subscribed"] = subscribed.sorted()
         return .success(answer)
     }
@@ -584,19 +525,6 @@ enum AXWatch {
         if let old { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(old.observer), .commonModes) }
     }
 
-    /// The answer: `element` and `window` while watching, `watch_id` when one was given, `manual_accessibility` when asked.
-    static func result(pid: Int32?, watchId: String, element: Any?, window: Any?, manual: Bool?) -> [String: Any] {
-        var answer: [String: Any] = ["watching": pid != nil, "pid": pid.map { Int($0) } ?? NSNull()]
-        if !watchId.isEmpty { answer["watch_id"] = watchId }
-        if pid != nil {
-            answer["element"] = element ?? NSNull()
-            answer["window"] = window ?? NSNull()
-        }
-        if let manual { answer["manual_accessibility"] = manual }
-        return answer
-    }
-
-    /// Window movement notifications are registered on the focused window itself.
     private static func watchGeometry(_ subscription: Subscription) -> Bool {
         let reader = AXReader(pid: subscription.pid, limit: AX.probe)
         let window = reader.element(reader.app(), kAXFocusedWindowAttribute)
@@ -604,7 +532,7 @@ enum AXWatch {
             guard subscriptions[subscription.id]?.generation == subscription.generation else { return false }
             let old = geometryWindows[subscription.id]
             if let old, let window, CFEqual(old, window) { return true }
-            let events = names["geometry"] ?? []
+            let events = names["geometry"]!
             if let old {
                 for name in events { AXObserverRemoveNotification(subscription.observer, old, name as CFString) }
             }
@@ -613,14 +541,6 @@ enum AXWatch {
             let results = events.map { AXObserverAddNotification(subscription.observer, window, $0 as CFString, nil) }
             return results.contains(.success)
         }
-    }
-
-    static func notificationData(pid: Int32, kind: String, element: Any, sourceKey: String?, window: Any?, watchId: String) -> [String: Any] {
-        var data: [String: Any] = ["pid": Int(pid), "notification": kind, "element": element]
-        if let sourceKey { data["source_key"] = sourceKey }
-        if let window { data["window"] = window }
-        if !watchId.isEmpty { data["watch_id"] = watchId }
-        return data
     }
 
     private static func windowJSON(_ window: (title: String?, doc: String?)) -> [String: Any] {
@@ -638,11 +558,11 @@ enum AXWatch {
             if current.geometry && kind == "window" { _ = watchGeometry(current) }
             noted(kind, in: current.ancestors)
             let skipped = AX.skipped(current.pid)
-            let element = skipped || kind == "geometry" ? nil : focusedElement(current)
-            // Window and title notifications carry the focused window.
-            let window = kind == "window" || kind == "title" ? JSON.optional(skipped ? nil : AXOps.focusedWindow(current.pid).map(windowJSON)) : nil
-            state.send("ax.notification", notificationData(pid: current.pid, kind: kind, element: element ?? NSNull(), sourceKey: sourceKey,
-                                                           window: window, watchId: current.id), current.generation)
+            var data: [String: Any] = ["pid": Int(current.pid), "notification": kind, "source_key": sourceKey,
+                                       "element": JSON.optional(skipped || kind == "geometry" ? nil : focusedElement(current))]
+            if kind == "window" || kind == "title" { data["window"] = JSON.optional(skipped ? nil : AXOps.focusedWindow(current.pid).map(windowJSON)) }
+            if !current.id.isEmpty { data["watch_id"] = current.id }
+            state.send("ax.notification", data, current.generation)
         }
     }
 
@@ -651,52 +571,46 @@ enum AXWatch {
         if kind == "focus" { ancestors.clear() }
     }
 
-    /// The app's focused element as an `ax_element`.
+    static func length(_ element: AXUIElement, _ reader: AXReader) -> Int? {
+        (reader.value(element, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue
+    }
+
     private static func focusedElement(_ subscription: Subscription) -> [String: Any]? {
         let reader = AXReader(pid: subscription.pid, limit: AX.text)
-        let app = reader.app()
-        guard let element = reader.element(app, kAXFocusedUIElementAttribute) else { return nil }
-        let failures = reader.failures
-        let v = reader.attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
-                                            kAXPlaceholderValueAttribute])
-        let failed = Control.failed(reader, since: failures)
-        let inSecure = AXOps.secureOrUnder(element, reader: reader, known: subscription.ancestors)
-        let window = reader.element(element, kAXWindowAttribute) ?? reader.element(app, kAXFocusedWindowAttribute)
-        let length = { (reader.value(element, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue }
+        guard let element = reader.focus() else { return nil }
+        let (id, more) = reader.identity(element, [kAXPlaceholderValueAttribute])
+        let secure = AXOps.secureOrUnder(element, id, reader, known: subscription.ancestors)
+        let window = reader.element(element, kAXWindowAttribute) ?? reader.element(reader.app(), kAXFocusedWindowAttribute)
         let value = { () -> String? in
-            AXRules.valueText(length: length(), ranged: { count in
+            if let count = length(element, reader) {
+                if count == 0 { return "" }
                 var range = CFRange(location: 0, length: count)
-                return AXValueCreate(.cfRange, &range).flatMap {
-                    reader.parameterized(element, kAXStringForRangeParameterizedAttribute, $0) as? String
-                }
-            }, plain: { reader.string(element, kAXValueAttribute) })
+                if let text = reader.parameterized(element, kAXStringForRangeParameterizedAttribute, AXValueCreate(.cfRange, &range)!) as? String { return text }
+            }
+            return reader.string(element, kAXValueAttribute)
         }
-        let info = elementJSON(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
-                               placeholder: v[4] as? String, key: String(CFHash(element)),
+        let info = elementJSON(id, secure: secure, placeholder: more[0] as? String, key: String(CFHash(element)),
                                window: (window.flatMap { reader.string($0, kAXTitleAttribute) },
                                         AXRules.doc(window.flatMap { reader.string($0, kAXDocumentAttribute) })),
-                               valueLength: length, selected: subscription.selected ? { reader.string(element, kAXSelectedTextAttribute) } : nil,
-                               value: subscription.value ? value : nil, secureInput: IsSecureEventInputEnabled(), failed: failed,
-                               inSecure: inSecure)
+                               valueLength: { length(element, reader) },
+                               selected: subscription.selected ? { reader.string(element, kAXSelectedTextAttribute) } : nil,
+                               value: subscription.value ? value : nil, secureInput: IsSecureEventInputEnabled())
         return reader.timedOut ? nil : info
     }
 
-    /// An `ax_element`. A password node, one whose read of these attributes had an AX error (`failed`) that may hide one, or
-    /// one that may be in a password control (`inSecure`, `AXOps.secureOrUnder`) gives its roles, key and window only: none
-    /// of the closures runs for it, and `value` is null when asked. While secure input is on, the selection and the value
-    /// are null when asked and not read.
-    static func elementJSON(role: String?, subrole: String?, title: String?, description: String?, placeholder: String?, key: String,
-                            window: (title: String?, doc: String?), valueLength: () -> Int?, selected: (() -> String?)?,
-                            value: (() -> String?)?, secureInput: Bool, failed: Bool, inSecure: Bool) -> [String: Any] {
-        var info: [String: Any] = ["role": JSON.optional(role), "native_role": JSON.optional(role), "subrole": JSON.optional(subrole),
+    /// An `ax_element`. One that may be a password control or in one (`secure`, `AXOps.secureOrUnder`) gives its roles, key and
+    /// window only: none of the closures runs for it, and `value` is null when asked. While secure input is on, the
+    /// selection and the value are null when asked and not read.
+    static func elementJSON(_ id: Identity, secure: Bool, placeholder: String?, key: String, window: (title: String?, doc: String?),
+                            valueLength: () -> Int?, selected: (() -> String?)?, value: (() -> String?)?, secureInput: Bool) -> [String: Any] {
+        var info: [String: Any] = ["role": JSON.optional(id.role), "native_role": JSON.optional(id.role), "subrole": JSON.optional(id.subrole),
                                    "label": NSNull(), "value_length": NSNull(), "window_title": JSON.optional(window.title),
                                    "doc": JSON.optional(window.doc), "element_key": key]
-        if inSecure || AXRules.isSecure(role: role, subrole: subrole, title: title, description: description)
-            || !Control.vouched(role: role, subrole: subrole, title: title, description: description, failed: failed) {
+        if secure {
             if value != nil { info["value"] = NSNull() }
             return info
         }
-        info["label"] = JSON.optional(AXRules.label([title, description, placeholder]))
+        info["label"] = JSON.optional(AXRules.label([id.title, id.description, placeholder]))
         info["value_length"] = JSON.optional(valueLength())
         if let selected { info["selected_text"] = secureInput ? NSNull() : JSON.optional(selected()) }
         if let value { info["value"] = secureInput ? NSNull() : JSON.optional(value()) }

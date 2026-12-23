@@ -6,9 +6,7 @@ import Foundation
 /// connections reading their request at once. Each request goes to the main process as `control.request`;
 /// `control.respond` writes the answer and closes the connection.
 enum ControlListen {
-    static let maxPathBytes = 103
-    static let maxConnections = 4
-    static let ioSeconds = 2
+    private static let maxConnections = 4
 
     private final class Listener {
         let fd: Int32
@@ -33,79 +31,54 @@ enum ControlListen {
 
     private static let lock = NSLock()
     private static var listener: Listener?
-    private static var starting = false  // a listen is past its check and has not set `listener` yet
     private static var waiting: [Int: Waiting] = [:]
     private static var open = 0  // connections accepted and still reading their request
     private static var lastConn = 0
     private static let queue = DispatchQueue(label: "ac-helper.control-listen")
 
-    /// The checks on the path alone; nil when they pass.
-    static func pathProblem(endpoint: String) -> String? {
-        guard endpoint.hasPrefix("/") else { return "the endpoint needs an absolute path" }
-        guard !endpoint.contains("\0") else { return "the endpoint holds a NUL" }
-        guard endpoint.utf8.count <= maxPathBytes else { return "the endpoint is longer than 103 bytes" }
-        guard !endpoint.hasSuffix("/") else { return "the endpoint needs a file name" }
-        return nil
+    /// Without an early exit on the first byte that differs.
+    private static func constantTimeEqual(_ a: [UInt8], _ b: [UInt8]) -> Bool {
+        a.count == b.count && zip(a, b).reduce(0) { $0 | ($1.0 ^ $1.1) } == 0
     }
 
-    /// Constant-time comparison of two UTF-8 byte sequences (avoids early exit on first mismatch).
-    static func constantTimeEqual(_ expected: [UInt8], _ actual: [UInt8]) -> Bool {
-        guard !expected.isEmpty else { return actual.isEmpty }
-        var diff: UInt8 = expected.count == actual.count ? 0 : 1
-        let actualCount = actual.count
-        for i in 0..<expected.count {
-            let actualByte: UInt8 = i < actualCount ? actual[i] : 0
-            diff |= expected[i] ^ actualByte
-        }
-        return diff == 0
-    }
-
-    static func listen(_ params: [String: Any], _ request: Request) -> Outcome {
+    /// Ops runs one listen at a time.
+    static func listen(_ params: [String: Any], _ request: Request) throws(Outcome) -> Outcome {
         let endpoint = params["endpoint"] as! String
-        let tokenBytes = (params["token"] as? String).map { Array($0.utf8) }
-        let first = lock.withLock { () -> Bool in
-            guard listener == nil, !starting else { return false }
-            starting = true
-            return true
-        }
-        guard first else { return .failure(code: "already_running", message: "this helper listens already") }
-        defer { lock.withLock { starting = false } }
-        if let problem = pathProblem(endpoint: endpoint) { return .failure(code: "endpoint_unavailable", message: problem) }
+        func unavailable(_ why: String) -> Outcome { .failure(code: "endpoint_unavailable", message: why) }
+        guard lock.withLock({ listener == nil }) else { throw .failure(code: "already_running", message: "this helper listens already") }
+        guard endpoint.hasPrefix("/") else { throw unavailable("the endpoint needs an absolute path") }
+        guard endpoint.utf8.count <= 103 else { throw unavailable("the endpoint is longer than 103 bytes") }
         let dir = (endpoint as NSString).deletingLastPathComponent
         do {
             try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         } catch {
-            return .failure(code: "endpoint_unavailable", message: "the endpoint's directory could not be made")
+            throw unavailable("the endpoint's directory could not be made")
         }
         var info = stat()
         guard lstat(dir, &info) == 0, info.st_mode & S_IFMT == S_IFDIR, info.st_uid == getuid(), chmod(dir, 0o700) == 0 else {
-            return .failure(code: "endpoint_unavailable", message: "the endpoint's directory is no directory of this user")
+            throw unavailable("the endpoint's directory is no directory of this user")
         }
-        if accepts(endpoint) { return .failure(code: "already_running", message: "another process listens on the endpoint") }
+        if accepts(endpoint) { throw .failure(code: "already_running", message: "another process listens on the endpoint") }
         // Only what an earlier listener leaves is replaced: this user's socket.
         if lstat(endpoint, &info) == 0 {
             guard info.st_mode & S_IFMT == S_IFSOCK, info.st_uid == getuid() else {
-                return .failure(code: "endpoint_unavailable", message: "\(endpoint) exists and is no socket of this user")
+                throw unavailable("\(endpoint) exists and is no socket of this user")
             }
         }
         unlink(endpoint)
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard fd >= 0, var address = address(endpoint) else {
-            if fd >= 0 { close(fd) }
-            return .failure(code: "endpoint_unavailable", message: "no socket could be made")
-        }
+        guard fd >= 0 else { throw unavailable("no socket could be made") }
         _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
         _ = fcntl(fd, F_SETFL, O_NONBLOCK)
-        let bound = withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) == 0 }
-        }
+        let bound = withAddress(endpoint) { bind(fd, $0, $1) == 0 }
         guard bound, chmod(endpoint, 0o600) == 0, Darwin.listen(fd, Int32(maxConnections)) == 0 else {
             close(fd)
             unlink(endpoint)
-            return .failure(code: "endpoint_unavailable", message: "the endpoint could not be bound")
+            throw unavailable("the endpoint could not be bound")
         }
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
-        let made = Listener(fd: fd, source: source, endpoint: endpoint, token: tokenBytes)
+        let made = Listener(fd: fd, source: source, endpoint: endpoint,
+                            token: (params["token"] as? String).map { Array($0.utf8) })
         source.setEventHandler { acceptAll(made) }
         source.setCancelHandler { close(fd) }
         guard request.commit() else {
@@ -113,7 +86,7 @@ enum ControlListen {
             source.cancel()
             source.resume()
             unlink(endpoint)
-            return .cancelled
+            throw .cancelled
         }
         lock.withLock { listener = made }
         return .success(["endpoint": endpoint])
@@ -128,18 +101,18 @@ enum ControlListen {
         }
     }
 
-    static func respond(_ params: [String: Any]) -> Outcome {
+    static func respond(_ params: [String: Any]) throws(Outcome) -> Outcome {
         let conn = JSON.int(params["conn"])!
         guard let found = lock.withLock({ waiting.removeValue(forKey: conn) }) else {
-            return .failure(code: "conn_gone", message: "connection \(conn) is closed or already answered")
+            throw .failure(code: "conn_gone", message: "connection \(conn) is closed or already answered")
         }
         defer { found.source.cancel() }
         guard var line = JSON.dump(params["response"] as! [String: Any]) else {
-            return .failure(code: "internal", message: "the response cannot be written as JSON")
+            throw .failure(code: "internal", message: "the response cannot be written as JSON")
         }
         line.append(0x0A)
         guard writeAll(found.fd, Array(line)) else {
-            return .failure(code: "conn_gone", message: "connection \(conn) hung up")
+            throw .failure(code: "conn_gone", message: "connection \(conn) hung up")
         }
         return .success(["sent": true])
     }
@@ -157,25 +130,22 @@ enum ControlListen {
         }
     }
 
-    /// Something accepts connections at `path`.
     private static func accepts(_ path: String) -> Bool {
-        guard var address = address(path) else { return false }
         let probe = socket(AF_UNIX, SOCK_STREAM, 0)
         guard probe >= 0 else { return false }
         defer { close(probe) }
-        return withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(probe, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) == 0 }
-        }
+        return withAddress(path) { connect(probe, $0, $1) == 0 }
     }
 
-    static func address(_ path: String) -> sockaddr_un? {
+    /// `path`, at most 103 bytes, as a socket address.
+    static func withAddress<T>(_ path: String, _ body: (UnsafePointer<sockaddr>, socklen_t) -> T) -> T {
         var address = sockaddr_un()
-        let bytes = Array(path.utf8)
-        guard bytes.count < MemoryLayout.size(ofValue: address.sun_path) else { return nil }
         address.sun_family = sa_family_t(AF_UNIX)
         address.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
-        withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: bytes) }
-        return address
+        withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: path.utf8) }
+        return withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { body($0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+        }
     }
 
     private static func acceptAll(_ from: Listener) {
@@ -206,8 +176,9 @@ enum ControlListen {
         _ = fcntl(fd, F_SETFL, 0)
         var one: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
-        guard peerUID(fd) == getuid() else { return closed(fd) }
-        var timeout = timeval(tv_sec: ioSeconds, tv_usec: 0)
+        var uid: uid_t = 0, gid: gid_t = 0
+        guard getpeereid(fd, &uid, &gid) == 0, uid == getuid() else { return closed(fd) }
+        var timeout = timeval(tv_sec: 2, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         guard let line = readLine(fd, most: C12Ops.Limits.controlListenLineBytes),
@@ -253,7 +224,7 @@ enum ControlListen {
     }
 
     /// One line of at most `most` bytes before its newline; nil on a longer line, a timeout or the end of the stream.
-    static func readLine(_ fd: Int32, most: Int) -> ArraySlice<UInt8>? {
+    private static func readLine(_ fd: Int32, most: Int) -> ArraySlice<UInt8>? {
         var data: [UInt8] = []
         var buffer = [UInt8](repeating: 0, count: 4096)
         while true {
@@ -269,18 +240,8 @@ enum ControlListen {
             data += buffer[..<got]
         }
     }
-
-    /// The user id of the process at the other end of a Unix socket.
-    static func peerUID(_ fd: Int32) -> uid_t? {
-        var credentials = xucred()
-        var length = socklen_t(MemoryLayout<xucred>.size)
-        guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERCRED, &credentials, &length) == 0,
-              length == socklen_t(MemoryLayout<xucred>.size), credentials.cr_version == UInt32(XUCRED_VERSION) else { return nil }
-        return credentials.cr_uid
-    }
 }
 
-/// Writes all of `bytes` to `fd`; false once a write fails or the peer is gone.
 func writeAll(_ fd: Int32, _ bytes: [UInt8]) -> Bool {
     var offset = 0
     while offset < bytes.count {

@@ -34,7 +34,7 @@ private final class ResultBox<T>: @unchecked Sendable {
 
 /// Screen Recording, checked without the prompt SCShareableContent would show: unattended requests must not prompt.
 enum ScreenGrant {
-    /// The replay's switch for the no-grant path on a Mac that has the grant.
+    /// The replay's switch: no grant on a Mac that has it.
     private static let deniedForTests = ProcessInfo.processInfo.environment["AC_HELPER_SCREEN_DENIED"] != nil
 
     static var granted: Bool { !deniedForTests && CGPreflightScreenCaptureAccess() }
@@ -42,12 +42,6 @@ enum ScreenGrant {
     static let denied = Outcome.failure(code: "permission_denied", message: "the helper lacks the Screen Recording grant")
 }
 
-/// A failure that answers the op as `outcome`.
-struct OutcomeError: Error {
-    let outcome: Outcome
-}
-
-/// `capture.window`.
 enum Capture {
     /// Under the ops' 5 s timeout_ms.
     static let limit: TimeInterval = 4
@@ -55,9 +49,9 @@ enum Capture {
     /// SCContentFilter asserts (CGS_REQUIRE_INIT) in a process without a window-server connection; this call opens it.
     static let connected: Void = { _ = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) }()
 
-    /// One window at its backing pixel size without the cursor, and its points-to-pixels scale; the failure is an outcome.
-    static func windowImage(_ id: Int, cancelled: () -> Bool) -> Result<(image: CGImage, scale: Double), OutcomeError> {
-        guard ScreenGrant.granted else { return .failure(OutcomeError(outcome: ScreenGrant.denied)) }
+    /// One window at its backing pixel size without the cursor, and its points-to-pixels scale.
+    static func windowImage(_ id: Int, cancelled: () -> Bool) throws(Outcome) -> (image: CGImage, scale: Double) {
+        guard ScreenGrant.granted else { throw ScreenGrant.denied }
         _ = connected
         let got = waitFor(limit, cancelled: cancelled) { () async throws -> (CGImage, Double)? in
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
@@ -72,32 +66,32 @@ enum Capture {
             return (image, Double(filter.pointPixelScale))
         }
         switch got {
-        case nil:
-            return .failure(OutcomeError(outcome: .failure(code: "timeout", message: "the capture took longer than 4 s", retryable: true)))
-        case let .failure(error)?:
-            return .failure(OutcomeError(outcome: .failure(code: "capture_failed", message: "ScreenCaptureKit failed: \(error)")))
-        case .success(nil)?:
-            return .failure(OutcomeError(outcome: .failure(code: "window_gone", message: "window \(id) is not on screen")))
-        case let .success(found?)?:
-            return .success((found.0, found.1))
+        case nil: throw .failure(code: "timeout", message: "the capture took longer than 4 s", retryable: true)
+        case let .failure(error)?: throw .failure(code: "capture_failed", message: "ScreenCaptureKit failed: \(error)")
+        case .success(nil)?: throw .failure(code: "window_gone", message: "window \(id) is not on screen")
+        case let .success(found?)?: return (found.0, found.1)
         }
     }
 
-    static func window(_ params: [String: Any], _ cancelled: @escaping () -> Bool) -> Outcome {
+    static func window(_ params: [String: Any], _ cancelled: @escaping () -> Bool) throws(Outcome) -> Outcome {
         let jpeg = params["format"] as? String == "jpeg"
-        switch windowImage(JSON.int(params["window_id"])!, cancelled: cancelled) {
-        case let .failure(failure):
-            return failure.outcome
-        case let .success((image, scale)):
-            guard let encoded = encode(image, jpeg: jpeg, maxLongSide: JSON.int(params["max_long_side"])) else {
-                return .failure(code: "capture_failed", message: "the image could not be encoded")
-            }
-            if let most = JSON.int(params["max_bytes"]), encoded.data.count > most {
-                return .failure(code: "too_large", message: "the encoded image has \(encoded.data.count) bytes, over max_bytes")
-            }
-            return .success(["image": ["format": jpeg ? "jpeg" : "png", "width": encoded.width, "height": encoded.height,
-                                       "data": encoded.data.base64EncodedString()],
-                             "scale": scale])
+        let (image, scale) = try windowImage(JSON.int(params["window_id"])!, cancelled: cancelled)
+        guard let encoded = encode(image, jpeg: jpeg, maxLongSide: JSON.int(params["max_long_side"])) else {
+            throw .failure(code: "capture_failed", message: "the image could not be encoded")
+        }
+        if let most = JSON.int(params["max_bytes"]), encoded.data.count > most {
+            throw .failure(code: "too_large", message: "the encoded image has \(encoded.data.count) bytes, over max_bytes")
+        }
+        return .success(["image": encoded.json(jpeg ? "jpeg" : "png"), "scale": scale])
+    }
+
+    struct Encoded {
+        let data: Data
+        let width: Int
+        let height: Int
+
+        func json(_ format: String) -> [String: Any] {
+            ["format": format, "width": width, "height": height, "data": data.base64EncodedString()]
         }
     }
 
@@ -110,7 +104,7 @@ enum Capture {
     }
 
     /// PNG, or JPEG at `quality` with transparent pixels on white.
-    static func encode(_ image: CGImage, jpeg: Bool, maxLongSide: Int?, quality: Double = 0.8) -> (data: Data, width: Int, height: Int)? {
+    static func encode(_ image: CGImage, jpeg: Bool, maxLongSide: Int?, quality: Double = 0.8) -> Encoded? {
         let (width, height) = scaledSize(width: image.width, height: image.height, maxLongSide: maxLongSide)
         var output = image
         let opaque = [.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
@@ -135,6 +129,6 @@ enum Capture {
         let options = jpeg ? [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary : nil
         CGImageDestinationAddImage(destination, output, options)
         guard CGImageDestinationFinalize(destination) else { return nil }
-        return (data as Data, width, height)
+        return Encoded(data: data as Data, width: width, height: height)
     }
 }

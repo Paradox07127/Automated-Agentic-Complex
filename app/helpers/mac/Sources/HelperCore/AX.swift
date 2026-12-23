@@ -1,15 +1,15 @@
 import AppKit
 import ApplicationServices
 
-/// The AX limits: every message has its own timeout (50 ms for probes, 250 ms for reading text), and
-/// an app that timed out answers `ax_timeout` for 2 s without being asked.
+/// The AX limits: every message has its own timeout, and an app that timed out answers `ax_timeout` for `skipSeconds`
+/// without being asked.
 enum AX {
     static let probe: Float = 0.05
     static let text: Float = 0.25
     private static let skipSeconds: TimeInterval = 2
     private static let lock = NSLock()
     private static var skipUntil: [Int32: Date] = [:]
-    /// Test runs set it to take the no-grant path on a Mac that has the grant.
+    /// The replay's switch: no grant on a Mac that has it.
     private static let deniedForTests = ProcessInfo.processInfo.environment["AC_HELPER_AX_DENIED"] != nil
 
     /// The non-prompting check only.
@@ -26,8 +26,7 @@ enum AX {
 
     static func timedOut(_ pid: Int32) { lock.withLock { skipUntil[pid] = Date().addingTimeInterval(skipSeconds) } }
 
-    /// The system-wide element. Its timeout is the whole process's, which concurrent requests share, so it is set once,
-    /// to `text`, and never per read.
+    /// Its timeout is the whole process's, which concurrent requests share, so it is set once and never per read.
     static let systemWide: AXUIElement = {
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, text)
@@ -41,31 +40,74 @@ enum AX {
         .failure(code: "ax_timeout", message: "the app did not answer within \(Int(limit * 1000)) ms", retryable: true)
     }
 
-    /// A pid of params as a pid_t of a process that exists, else nil.
+    static func pid(_ element: AXUIElement) -> Int32? {
+        var pid: pid_t = 0
+        return AXUIElementGetPid(element, &pid) == .success && pid > 0 ? pid : nil
+    }
+
     static func livePid(_ value: Any?) -> Int32? {
         guard let pid = JSON.int(value), pid <= Int(Int32.max), Apps.alive(Int32(pid)) else { return nil }
         return Int32(pid)
     }
 }
 
+/// What tells a password control: an element's role, subrole, title and description, as one message read them.
+struct Identity {
+    static let attributes = [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute]
+    var role: String?
+    var subrole: String? = nil
+    var title: String? = nil
+    var description: String? = nil
+    /// The read had an AX error or a timeout, which may hide any of them that is nil.
+    var failed = false
+
+    var secure: Bool { AXRules.isSecure(role: role, subrole: subrole, title: title, description: description) }
+
+    /// They name a password control or do not rule one out.
+    var maybeSecure: Bool {
+        guard let role, !role.isEmpty, !secure else { return true }
+        return failed && (subrole == nil || AXRules.isEditable(role: role, subrole: subrole) && (title == nil || description == nil))
+    }
+}
+
+extension Identity {
+    /// `values` begins with the values of `attributes`.
+    init(_ values: [CFTypeRef?], failed: Bool) {
+        self.init(role: values[0] as? String, subrole: values[1] as? String, title: values[2] as? String,
+                  description: values[3] as? String, failed: failed)
+    }
+}
+
 /// One request's AX reads of one app. The first timeout puts the app on the skip list and ends the reads: every later
-/// call answers nil at once, and the op answers `ax_timeout`.
+/// call answers nil at once.
 final class AXReader {
     let pid: Int32
     private let limit: Float
-    private let deadline: Date?
+    /// Ends the reads too, and shortens each message to the time left.
+    var deadline: Date?
     private(set) var timedOut = false
-    /// The last failure other than a timeout or a missing value.
-    private(set) var failure: AXError?
-    /// How many such failures there were.
+    /// The failures other than a timeout or a missing value.
     private(set) var failures = 0
 
-    /// `deadline` ends the reads too, and shortens each message to the time left.
     init(pid: Int32, limit: Float, deadline: Date? = nil) {
         self.pid = pid
         self.limit = limit
         self.deadline = deadline
     }
+
+    /// The reads of an op on the app `pid`, refused while it is on the skip list.
+    convenience init(asking pid: Int32, limit: Float) throws(Outcome) {
+        guard !AX.skipped(pid) else { throw AX.timeout(limit) }
+        self.init(pid: pid, limit: limit)
+    }
+
+    convenience init(_ params: [String: Any], limit: Float) throws(Outcome) {
+        guard AX.trusted else { throw AX.denied }
+        guard let pid = AX.livePid(params["pid"]) else { throw AX.gone }
+        try self.init(asking: pid, limit: limit)
+    }
+
+    func answer(_ result: [String: Any]) -> Outcome { timedOut ? AX.timeout(limit) : .success(result) }
 
     var expired: Bool { timedOut || deadline.map { Date() >= $0 } ?? false }
 
@@ -79,7 +121,6 @@ final class AXReader {
         return true
     }
 
-    /// Records the status; true on success.
     @discardableResult
     func note(_ status: AXError) -> Bool {
         switch status {
@@ -88,9 +129,7 @@ final class AXReader {
             timedOut = true
             AX.timedOut(pid)
         case .noValue, .attributeUnsupported, .parameterizedAttributeUnsupported: break
-        default:
-            failure = status
-            failures += 1
+        default: failures += 1
         }
         return false
     }
@@ -106,11 +145,38 @@ final class AXReader {
         return (value as! AXUIElement)
     }
 
+    func parent(_ element: AXUIElement) -> AXUIElement? { self.element(element, kAXParentAttribute) }
+
+    func focus() -> AXUIElement? { element(app(), kAXFocusedUIElementAttribute) }
+
+    func range(_ element: AXUIElement, _ attribute: String) -> CFRange? {
+        var range = CFRange()
+        guard let value = value(element, attribute), CFGetTypeID(value) == AXValueGetTypeID(),
+              AXValueGetValue(value as! AXValue, .cfRange, &range) else { return nil }
+        return range
+    }
+
     func elements(_ parent: AXUIElement, _ attribute: String) -> [AXUIElement] {
         (value(parent, attribute) as? [AXUIElement]) ?? []
     }
 
     func string(_ element: AXUIElement, _ attribute: String) -> String? { value(element, attribute) as? String }
+
+    func identity(_ element: AXUIElement, _ more: [String] = []) -> (id: Identity, more: [CFTypeRef?]) {
+        let before = failures
+        let values = attributes(element, Identity.attributes + more)
+        return (identity(values, since: before), Array(values.dropFirst(Identity.attributes.count)))
+    }
+
+    /// The identity `values` begin with, read since there were `before` failures.
+    func identity(_ values: [CFTypeRef?], since before: Int) -> Identity { Identity(values, failed: failures > before || timedOut) }
+
+    func hit(_ point: CGPoint) -> AXUIElement? {
+        let app = app()
+        AXUIElementSetMessagingTimeout(app, limit)
+        var found: AXUIElement?
+        return note(AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &found)) ? found : nil
+    }
 
     /// One message for several attributes; a missing one is nil.
     func attributes(_ element: AXUIElement, _ names: [String]) -> [CFTypeRef?] {
@@ -122,8 +188,7 @@ final class AXReader {
         return self.values(items, count: names.count)
     }
 
-    /// The items of a batched read as `count` values; an item that is an AX error is nil and is noted like the
-    /// error of a single read.
+    /// The items of a batched read; one that is an AX error is nil and noted.
     func values(_ items: [AnyObject], count: Int) -> [CFTypeRef?] {
         (0..<count).map { k -> CFTypeRef? in
             guard k < items.count else { return nil }
@@ -142,7 +207,6 @@ final class AXReader {
         return note(AXUIElementCopyParameterizedAttributeValue(element, attribute as CFString, parameter, &value)) ? value : nil
     }
 
-    /// Role, subrole and frame in CG global points, from one message.
     func describe(_ element: AXUIElement) -> (role: String?, subrole: String?, frame: CGRect?) {
         let v = attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXPositionAttribute, kAXSizeAttribute])
         return (v[0] as? String, v[1] as? String, AXReader.rect(v[2], v[3]))
@@ -171,13 +235,8 @@ final class AXReader {
 
 /// The rules of the AX ops that need no AX, all in CG global points.
 enum AXRules {
-    static let editableRoles: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox"]
-    static let editableSubroles: Set<String> = ["AXSearchField", "AXSecureTextField"]
-    static let caretMargin: CGFloat = 40
-    static let bannerWidth: ClosedRange<CGFloat> = 200...600
-    static let bannerHeight: ClosedRange<CGFloat> = 40...400
-    /// Her window level: IME windows at or above it are above her already.
-    static let ownLayer = 25
+    private static let editableRoles: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox"]
+    private static let editableSubroles: Set<String> = ["AXSearchField", "AXSecureTextField"]
 
     /// A role or subrole that names a secret, or an editable input control whose title or description names one.
     static func isSecure(role: String?, subrole: String?, title: String?, description: String?) -> Bool {
@@ -193,11 +252,9 @@ enum AXRules {
     static func holds(_ text: String, word: String) -> Bool {
         let scalars = Array(text.unicodeScalars), letters = Array(word.unicodeScalars)
         func wordy(_ at: Int) -> Bool {
-            guard scalars.indices.contains(at) else { return false }
-            let c = scalars[at]
-            return ("a"..."z").contains(c) || ("A"..."Z").contains(c) || ("0"..."9").contains(c)
+            scalars.indices.contains(at) && scalars[at].isASCII && (scalars[at].properties.isAlphabetic || ("0"..."9").contains(scalars[at]))
         }
-        guard !letters.isEmpty, scalars.count >= letters.count else { return false }
+        guard scalars.count >= letters.count else { return false }
         return (0...(scalars.count - letters.count)).contains { start in
             let end = start + letters.count
             return scalars[start..<end].elementsEqual(letters) && !wordy(start - 1) && !wordy(end)
@@ -213,32 +270,13 @@ enum AXRules {
 
     /// `bounds` from AXBoundsForRange; nil when it is no usable caret for `field`.
     static func caret(bounds: CGRect?, field: CGRect) -> CGRect? {
-        guard let bounds, bounds.height >= 4, field.insetBy(dx: -caretMargin, dy: -caretMargin).contains(bounds) else { return nil }
+        guard let bounds, bounds.height >= 4, field.insetBy(dx: -40, dy: -40).contains(bounds) else { return nil }
         return CGRect(x: bounds.minX, y: bounds.minY, width: max(bounds.width, 2), height: bounds.height)
     }
 
-    /// Notification Center element frames to banner frames; the full-screen container is not a banner.
-    static func banners(_ frames: [CGRect], screen: CGRect) -> [CGRect] {
-        frames.filter { bannerWidth.contains($0.width) && bannerHeight.contains($0.height) && screen.contains($0) }
-    }
-
-    /// Visible windows of input method processes below her layer.
-    static func imeRects(_ windows: [Windows.Window], inputMethodPids: Set<Int32>) -> [CGRect] {
-        windows.filter { inputMethodPids.contains($0.pid) && $0.layer < ownLayer && $0.alpha > 0 }.map(\.bounds)
-    }
-
-    /// The input candidate panel can be above the character. Its visibility still blocks live input.
-    static func choosingText(_ windows: [Windows.Window], pids: Set<Int32>, over bounds: CGRect) -> Bool {
-        windows.contains { pids.contains($0.pid) && $0.alpha > 0 && !$0.bounds.isEmpty && $0.bounds.intersects(bounds) }
-    }
-
     /// The one frame within 2 points of `target`; nil when none or several are.
-    static func matchWindow(frames: [CGRect?], target: CGRect, tolerance: CGFloat = 2) -> Int? {
-        let matches = frames.indices.filter { k in
-            guard let f = frames[k] else { return false }
-            return abs(f.minX - target.minX) <= tolerance && abs(f.minY - target.minY) <= tolerance
-                && abs(f.width - target.width) <= tolerance && abs(f.height - target.height) <= tolerance
-        }
+    static func matchWindow(frames: [CGRect?], target: CGRect) -> Int? {
+        let matches = frames.indices.filter { frames[$0]?.near(target, 2) == true }
         return matches.count == 1 ? matches[0] : nil
     }
 
@@ -246,19 +284,18 @@ enum AXRules {
         candidates.lazy.compactMap { $0 }.first { !$0.isEmpty }
     }
 
-    /// The `length` characters from AXStringForRange (`ranged`), else AXValue (`plain`).
-    static func valueText(length: Int?, ranged: (Int) -> String?, plain: () -> String?) -> String? {
-        if let length {
-            if length == 0 { return "" }
-            if let text = ranged(length) { return text }
-        }
-        return plain()
-    }
-
     /// AXDocument as a path when it is a file URL.
     static func doc(_ raw: String?) -> String? {
         guard let raw else { return nil }
         if raw.hasPrefix("file://"), let url = URL(string: raw) { return url.path }
         return raw
+    }
+}
+
+extension CGRect {
+    /// Each edge and side within `points` of `other`'s.
+    func near(_ other: CGRect, _ points: CGFloat) -> Bool {
+        abs(minX - other.minX) <= points && abs(minY - other.minY) <= points
+            && abs(width - other.width) <= points && abs(height - other.height) <= points
     }
 }

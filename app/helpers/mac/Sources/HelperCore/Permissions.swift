@@ -12,9 +12,6 @@ private func responsiblePid(_ pid: pid_t) -> pid_t
 /// `permissions.status`, read without showing a system prompt, and
 /// `permissions.request`, which does. The grants belong to the helper's responsible process, the app that started it.
 enum Permissions {
-    /// Off the main thread: AEDeterminePermissionToAutomateTarget can wait on the target app.
-    static func status(_ params: [String: Any]) -> Outcome { .success(states()) }
-
     /// `permissions.owner`: the app the system lists for the grants, the one the user drags into a privacy list. Started
     /// from a terminal or another app's process, that app is the owner rather than the shell's own bundle.
     static func owner(_ params: [String: Any]) -> Outcome {
@@ -25,46 +22,40 @@ enum Permissions {
         return .success(["app": url.pathExtension == "app" ? url.path : NSNull()])
     }
 
-    static func states() -> [String: String] {
+    /// Off the main thread: AEDeterminePermissionToAutomateTarget can wait on the target app.
+    static func status(_ params: [String: Any]) -> Outcome { .success(states()) }
+
+    private static func states() -> [String: String] {
         [
             "accessibility": AXIsProcessTrusted() ? "granted" : "denied",
             "screenRecording": CGPreflightScreenCaptureAccess() ? "granted" : "denied",
-            "microphone": microphone(AVCaptureDevice.authorizationStatus(for: .audio)),
+            "microphone": microphone(),
             "automation": automation(),
-            "inputMonitoring": inputMonitoring(IOHIDCheckAccess(kIOHIDRequestTypeListenEvent)),
+            "inputMonitoring": inputMonitoring(),
             // Local SpeechAnalyzer modules use the microphone grant. SFSpeechRecognizer's server
             // permission does not apply and requesting it can terminate a helper launched by another app.
             "speech": "notApplicable",
             "notifications": notifications(),
-            "browserAutomation": Browser.automation(Browser.all.map { Browser.permission($0, ask: false) }),
+            "browserAutomation": Browser.automation(),
         ]
     }
 
-    /// The app's notification grant: inside the app the helper's main bundle is the app's. Outside an app bundle the
-    /// notification center raises, so there it is notApplicable.
-    static func notifications() -> String {
-        guard Bundle.main.bundleURL.pathExtension == "app" else { return "notApplicable" }
-        let done = DispatchSemaphore(value: 0)
-        let reading = Reading()
-        UNUserNotificationCenter.current().getNotificationSettings { settings in
-            reading.status = settings.authorizationStatus
-            done.signal()
-        }
+    /// Outside an app bundle the notification center raises.
+    private static let inApp = Bundle.main.bundleURL.pathExtension == "app"
+
+    private static func notifications() -> String {
+        guard inApp else { return "notApplicable" }
         // The center's answer can fail to come; then the grant is not known.
-        guard done.wait(timeout: .now() + 2) == .success else { return notifications(.notDetermined) }
-        return notifications(reading.status)
-    }
-
-    static func notifications(_ status: UNAuthorizationStatus) -> String {
-        switch status {
-        case .authorized, .provisional: "granted"
-        case .denied: "denied"
-        default: "notDetermined"
+        guard case let .success(settings)? = waitFor(2, { await UNUserNotificationCenter.current().notificationSettings() }) else { return "notDetermined" }
+        switch settings.authorizationStatus {
+        case .authorized, .provisional: return "granted"
+        case .denied: return "denied"
+        default: return "notDetermined"
         }
     }
 
-    static func microphone(_ status: AVAuthorizationStatus) -> String {
-        switch status {
+    private static func microphone() -> String {
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: "granted"
         case .denied, .restricted: "denied"
         default: "notDetermined"
@@ -72,15 +63,16 @@ enum Permissions {
     }
 
     /// Terminal is the session jump's target; macOS asks per target the first time.
-    static func automation() -> String {
+    private static func automation() -> String {
         switch Int(automate("com.apple.Terminal", ask: false)) {
-        case Int(noErr): return "granted"
-        case Int(errAEEventNotPermitted): return "denied"
-        default: return "notDetermined"  // errAEEventWouldRequireUserConsent, or Terminal not running (procNotFound)
+        case Int(noErr): "granted"
+        case Int(errAEEventNotPermitted): "denied"
+        default: "notDetermined"  // errAEEventWouldRequireUserConsent, or Terminal not running (procNotFound)
         }
     }
 
     /// The Automation decision for the app `appId`; with `ask`, shows its prompt while the app runs and the decision is open.
+    @discardableResult
     static func automate(_ appId: String, ask: Bool) -> OSStatus {
         let target = NSAppleEventDescriptor(bundleIdentifier: appId)
         return withExtendedLifetime(target) {
@@ -88,66 +80,33 @@ enum Permissions {
         }
     }
 
-    static func inputMonitoring(_ access: IOHIDAccessType) -> String {
-        switch access {
+    private static func inputMonitoring() -> String {
+        switch IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) {
         case kIOHIDAccessTypeGranted: "granted"
         case kIOHIDAccessTypeDenied: "denied"
         default: "notDetermined"
         }
     }
-}
 
-/// The system calls of `permissions.request`, each showing its prompt where one is still
-/// possible; tests pass their own.
-struct PermissionPrompts {
-    let accessibility: () -> Void
-    let screenRecording: () -> Void
-    let microphone: () -> Void
-    let automation: () -> Void
-    let browserAutomation: () -> Void
-    let inputMonitoring: () -> Void
-    let notifications: () -> Void
-    let states: () -> [String: String]
-
-    static let live = PermissionPrompts(
-        accessibility: { _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary) },
-        screenRecording: { _ = CGRequestScreenCaptureAccess() },
-        microphone: {
-            let done = DispatchSemaphore(value: 0)
+    /// Off the main thread: the requests wait for the user's answer. `state` is read again after the request.
+    static func request(_ params: [String: Any]) -> Outcome {
+        let kind = params["kind"] as! String, done = DispatchSemaphore(value: 0)
+        switch kind {
+        case "screenRecording": CGRequestScreenCaptureAccess()
+        case "accessibility": AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
+        case "microphone":
             AVCaptureDevice.requestAccess(for: .audio) { _ in done.signal() }
             done.wait()
-        },
-        automation: { _ = Permissions.automate("com.apple.Terminal", ask: true) },
+        case "automation": automate("com.apple.Terminal", ask: true)
         // Only a running browser can be asked; one after the other, as each prompt waits for its answer.
-        browserAutomation: { for appId in Browser.all { _ = Browser.permission(appId, ask: true) } },
-        inputMonitoring: { _ = CGRequestListenEventAccess() },
-        // Asking also lists the app in System Settings › Notifications. Outside an app bundle the center raises.
-        notifications: {
-            guard Bundle.main.bundleURL.pathExtension == "app" else { return }
-            let done = DispatchSemaphore(value: 0)
+        case "browserAutomation": for appId in Browser.all { automate(appId, ask: true) }
+        case "notifications":
+            // Asking also lists the app in System Settings › Notifications.
+            guard inApp else { break }
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in done.signal() }
             done.wait()
-        },
-        states: Permissions.states)
-}
-
-private final class Reading: @unchecked Sendable {
-    var status = UNAuthorizationStatus.notDetermined
-}
-
-extension Permissions {
-    /// Off the main thread: the requests wait for the user's answer. `state` is read again after the request.
-    static func request(_ params: [String: Any], _ prompts: PermissionPrompts) -> Outcome {
-        let kind = params["kind"] as! String
-        switch kind {
-        case "screenRecording": prompts.screenRecording()
-        case "accessibility": prompts.accessibility()
-        case "microphone": prompts.microphone()
-        case "automation": prompts.automation()
-        case "browserAutomation": prompts.browserAutomation()
-        case "notifications": prompts.notifications()
-        default: prompts.inputMonitoring()
+        default: CGRequestListenEventAccess()
         }
-        return .success(["state": prompts.states()[kind]!])
+        return .success(["state": states()[kind]!])
     }
 }

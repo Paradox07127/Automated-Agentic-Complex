@@ -10,24 +10,36 @@ enum KeyFrame {
     case failed
 }
 
+/// One independent Annex B key frame per picture: WindowEncoder, or a test's.
+protocol KeyFrameEncoder: AnyObject {
+    func submit(_ pixels: CVPixelBuffer, at uptime: TimeInterval, quality: Double,
+                completion: @escaping @Sendable (KeyFrame) -> Void) -> Bool
+    /// Whether this machine has the encoder at all, asked before a stream starts.
+    func ready() -> Bool
+}
+
 /// One independent H.264 access unit per requested picture. No dependency on a sample the
 /// transport may have coalesced. Each target owns its session and releases it on stop.
-final class WindowEncoder {
+final class WindowEncoder: KeyFrameEncoder {
     private var session: VTCompressionSession?
     private var dimensions = (0, 0)
 
     deinit { if let session { VTCompressionSessionInvalidate(session) } }
 
+    private static func create(_ width: Int, _ height: Int) -> VTCompressionSession? {
+        let hardware = [kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder: true] as CFDictionary
+        var created: VTCompressionSession?
+        let status = VTCompressionSessionCreate(allocator: nil, width: Int32(width), height: Int32(height), codecType: kCMVideoCodecType_H264,
+                                                encoderSpecification: hardware, imageBufferAttributes: nil, compressedDataAllocator: nil,
+                                                outputCallback: nil, refcon: nil, compressionSessionOut: &created)
+        return status == noErr ? created : nil
+    }
+
     private func prepare(_ width: Int, _ height: Int, quality: Double) -> VTCompressionSession? {
         if let session, dimensions == (width, height) { return session }
         if let session { VTCompressionSessionInvalidate(session) }
         session = nil
-        let hardware = [kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder: true] as CFDictionary
-        var created: VTCompressionSession?
-        guard VTCompressionSessionCreate(allocator: nil, width: Int32(width), height: Int32(height),
-                codecType: kCMVideoCodecType_H264, encoderSpecification: hardware, imageBufferAttributes: nil,
-                compressedDataAllocator: nil, outputCallback: nil, refcon: nil, compressionSessionOut: &created) == noErr,
-              let created else { return nil }
+        guard let created = Self.create(width, height) else { return nil }
         let properties: [CFString: Any] = [
             kVTCompressionPropertyKey_ProfileLevel: kVTProfileLevel_H264_Baseline_AutoLevel,
             kVTCompressionPropertyKey_RealTime: true, kVTCompressionPropertyKey_AllowFrameReordering: false,
@@ -45,11 +57,7 @@ final class WindowEncoder {
 
     /// Whether a hardware H.264 session can be made here; a virtual machine has none.
     func ready() -> Bool {
-        let hardware = [kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder: true] as CFDictionary
-        var created: VTCompressionSession?
-        guard VTCompressionSessionCreate(allocator: nil, width: 64, height: 64, codecType: kCMVideoCodecType_H264,
-                encoderSpecification: hardware, imageBufferAttributes: nil, compressedDataAllocator: nil,
-                outputCallback: nil, refcon: nil, compressionSessionOut: &created) == noErr, let created else { return false }
+        guard let created = Self.create(64, 64) else { return false }
         VTCompressionSessionInvalidate(created)
         return true
     }

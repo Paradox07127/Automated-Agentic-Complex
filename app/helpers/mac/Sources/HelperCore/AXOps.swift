@@ -7,53 +7,37 @@ enum AXOps {
     private static let notificationCenter = "com.apple.notificationcenterui"
     private static let imeLock = NSLock()
     private static var inputMethod: [Int32: Bool] = [:]
-    private static let focusAncestors = AncestorCache.ofElements()
+    private static let focusAncestors = AncestorCache<AXUIElement>()
 
     /// `ax.focused`: the focused element of `pid`, else of the app that has the system focus; without its selection and
     /// caret when it may be in a password control.
-    static func focused(_ params: [String: Any]) -> Outcome {
-        guard AX.trusted else { return AX.denied }
+    static func focused(_ params: [String: Any]) throws(Outcome) -> Outcome {
+        guard AX.trusted else { throw AX.denied }
         let reader: AXReader
-        let element: AXUIElement?
-        // Nil when a pid was asked; else the app with the system focus, read with no focused element too.
-        var appPid: Int32??
+        var element: AXUIElement?
+        var answer: [String: Any] = ["focus": NSNull()]
         if let asked = JSON.int(params["pid"]) {
-            guard let pid = AX.livePid(asked) else { return .success(["focus": NSNull()]) }
-            guard !AX.skipped(pid) else { return AX.timeout(AX.probe) }
-            reader = AXReader(pid: pid, limit: AX.probe)
-            element = reader.element(reader.app(), kAXFocusedUIElementAttribute)
+            guard let pid = AX.livePid(asked) else { return .success(answer) }
+            reader = try AXReader(asking: pid, limit: AX.probe)
+            element = reader.focus()
         } else {
             // The system-wide element answers which app has the focus; its element then belongs to that app.
             let system = AXReader(pid: 0, limit: AX.probe)
-            var app: pid_t = 0
-            appPid = .some(system.element(AX.systemWide, kAXFocusedApplicationAttribute)
-                .flatMap { AXUIElementGetPid($0, &app) == .success && app > 0 ? app : nil })
-            let found = system.element(AX.systemWide, kAXFocusedUIElementAttribute)
-            var owner: pid_t = 0
-            guard let found, AXUIElementGetPid(found, &owner) == .success, owner > 0 else {
-                return system.timedOut ? AX.timeout(AX.probe) : .success(focusedAnswer(NSNull(), appPid: appPid))
-            }
-            guard !AX.skipped(owner) else { return AX.timeout(AX.probe) }
-            reader = AXReader(pid: owner, limit: AX.probe)
-            element = found
+            answer["app_pid"] = JSON.optional(system.element(AX.systemWide, kAXFocusedApplicationAttribute).flatMap(AX.pid).map { Int($0) })
+            element = system.element(AX.systemWide, kAXFocusedUIElementAttribute)
+            guard let owner = element.flatMap(AX.pid) else { return system.answer(answer) }
+            reader = try AXReader(asking: owner, limit: AX.probe)
         }
-        guard let element else { return reader.timedOut ? AX.timeout(AX.probe) : .success(focusedAnswer(NSNull(), appPid: appPid)) }
-        let failures = reader.failures
-        let v = reader.attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
-                                            kAXPositionAttribute, kAXSizeAttribute])
-        let role = v[0] as? String, subrole = v[1] as? String
-        guard let frame = AXReader.rect(v[4], v[5]) else {
-            return reader.timedOut ? AX.timeout(AX.probe) : .success(focusedAnswer(NSNull(), appPid: appPid))
-        }
-        let editable = AXRules.isEditable(role: role, subrole: subrole)
-        let secure = AXOps.secure(v, reader: reader, since: failures)
-        let check = flag(params, "check_selection")
-        let range = (editable || check) && !secure && !secureOrUnder(element, reader: reader, known: focusAncestors)
-            ? selectionRange(element, reader: reader) : nil
-        let caret = editable ? range.flatMap { caretBounds(element, field: frame, selection: $0, reader: reader) } : nil
-        if reader.timedOut { return AX.timeout(AX.probe) }
+        guard let element else { return reader.answer(answer) }
+        let (id, more) = reader.identity(element, [kAXPositionAttribute, kAXSizeAttribute])
+        guard let frame = AXReader.rect(more[0], more[1]) else { return reader.answer(answer) }
+        let editable = AXRules.isEditable(role: id.role, subrole: id.subrole), check = flag(params, "check_selection")
+        // Range metadata only, never the selected text.
+        let range = (editable || check) && !secureOrUnder(element, id, reader, known: focusAncestors)
+            ? reader.range(element, kAXSelectedTextRangeAttribute).flatMap { $0.location >= 0 && $0.location != NSNotFound && $0.length >= 0 ? $0 : nil } : nil
+        let caret = editable ? range.flatMap { caretBounds(element, field: frame, at: $0.location, reader: reader) } : nil
         var focus: [String: Any] = [
-            "pid": Int(reader.pid), "role": JSON.optional(role), "native_role": JSON.optional(role), "subrole": JSON.optional(subrole),
+            "pid": Int(reader.pid), "role": JSON.optional(id.role), "native_role": JSON.optional(id.role), "subrole": JSON.optional(id.subrole),
             "frame": rectJSON(frame), "caret": caret.map(rectJSON) ?? NSNull(), "editable": editable,
             "element_key": String(CFHash(element)),
         ]
@@ -61,14 +45,8 @@ enum AXOps {
             focus["selection_empty"] = range.length == 0
             if range.length == 0 { focus["caret_offset"] = range.location }
         }
-        return .success(focusedAnswer(focus, appPid: appPid))
-    }
-
-    /// `ax.focused`'s result: `app_pid` only when no pid was asked (`appPid` nil), null when no app has the focus.
-    static func focusedAnswer(_ focus: Any, appPid: Int32??) -> [String: Any] {
-        var answer: [String: Any] = ["focus": focus]
-        if let appPid { answer["app_pid"] = appPid.map { Int($0) } ?? NSNull() }
-        return answer
+        answer["focus"] = focus
+        return reader.answer(answer)
     }
 
     /// The title and AXDocument path of the app's focused window; nil when it has none or did not answer.
@@ -80,71 +58,52 @@ enum AXOps {
         return reader.timedOut ? nil : (v[0] as? String, AXRules.doc(v[1] as? String))
     }
 
-    /// Range metadata only. Never obtain the value or selected text to guard local dictation.
-    private static func selectionRange(_ element: AXUIElement, reader: AXReader) -> CFRange? {
-        var selection = CFRange()
-        guard let value = reader.value(element, kAXSelectedTextRangeAttribute), CFGetTypeID(value) == AXValueGetTypeID(),
-              AXValueGetValue(value as! AXValue, .cfRange, &selection),
-              selection.location != NSNotFound, selection.location >= 0, selection.length >= 0 else { return nil }
-        return selection
-    }
-
-    /// The caret at the selection start: a zero-length range first, then one character.
-    private static func caretBounds(_ element: AXUIElement, field: CGRect, selection: CFRange, reader: AXReader) -> CGRect? {
+    /// The caret at `location`: a zero-length range first, then one character.
+    private static func caretBounds(_ element: AXUIElement, field: CGRect, at location: Int, reader: AXReader) -> CGRect? {
         for length in [0, 1] {
-            var range = CFRange(location: selection.location, length: length)
-            guard let parameter = AXValueCreate(.cfRange, &range) else { continue }
-            var rect = CGRect.zero
-            if let bounds = reader.parameterized(element, kAXBoundsForRangeParameterizedAttribute, parameter),
+            var range = CFRange(location: location, length: length), rect = CGRect.zero
+            if let bounds = reader.parameterized(element, kAXBoundsForRangeParameterizedAttribute, AXValueCreate(.cfRange, &range)!),
                CFGetTypeID(bounds) == AXValueGetTypeID(), AXValueGetValue(bounds as! AXValue, .cgRect, &rect),
                let caret = AXRules.caret(bounds: rect, field: field) {
                 return caret
             }
-            if reader.timedOut { return nil }
         }
         return nil
     }
 
     /// `ax.dialog_buttons`: the default and cancel buttons of the focused window when it is a dialog or has a sheet.
-    static func dialogButtons(_ params: [String: Any]) -> Outcome {
-        guard AX.trusted else { return AX.denied }
-        guard let pid = AX.livePid(params["pid"]) else { return AX.gone }
-        guard !AX.skipped(pid) else { return AX.timeout(AX.probe) }
-        let reader = AXReader(pid: pid, limit: AX.probe)
-        guard let window = reader.element(reader.app(), kAXFocusedWindowAttribute) else {
-            return reader.timedOut ? AX.timeout(AX.probe) : .success(["buttons": []])
-        }
+    static func dialogButtons(_ params: [String: Any]) throws(Outcome) -> Outcome {
+        let reader = try AXReader(params, limit: AX.probe)
+        guard let window = reader.element(reader.app(), kAXFocusedWindowAttribute) else { return reader.answer(["buttons": []]) }
         let subrole = reader.describe(window).subrole
         let sheet = reader.elements(window, kAXChildrenAttribute).first { reader.describe($0).role == kAXSheetRole }
-        let owner = sheet ?? window
+        guard sheet != nil || subrole == "AXDialog" || subrole == "AXSystemDialog" else { return reader.answer(["buttons": []]) }
         let buttons = [kAXDefaultButtonAttribute, kAXCancelButtonAttribute].compactMap { name in
-            reader.element(owner, name).flatMap { reader.describe($0).frame }
+            reader.element(sheet ?? window, name).flatMap { reader.describe($0).frame }
         }
-        if reader.timedOut { return AX.timeout(AX.probe) }
-        guard sheet != nil || subrole == "AXDialog" || subrole == "AXSystemDialog" else { return .success(["buttons": []]) }
-        return .success(["buttons": buttons.map(rectJSON)])
+        return reader.answer(["buttons": buttons.map(rectJSON)])
     }
 
     /// `ax.overlays`: Notification Center banners and input method windows.
-    static func overlays(_ params: [String: Any]) -> Outcome {
-        guard AX.trusted else { return AX.denied }
+    static func overlays(_ params: [String: Any]) throws(Outcome) -> Outcome {
+        guard AX.trusted else { throw AX.denied }
         let windows = Windows.onScreen()
-        guard let banners = banners(windows) else { return AX.timeout(AX.probe) }
+        guard let banners = banners(windows) else { throw AX.timeout(AX.probe) }
         let pids = inputMethodPids(windows)
-        return .success(["banners": banners.map(rectJSON), "ime": AXRules.imeRects(windows, inputMethodPids: pids).map(rectJSON)])
+        // Input method windows at her level (25) or above it are above her already.
+        let ime = windows.filter { pids.contains($0.pid) && $0.layer < 25 && $0.alpha > 0 }
+        return .success(["banners": banners.map(rectJSON), "ime": ime.map { rectJSON($0.bounds) }])
     }
 
     static func inputMethodPids(_ windows: [Windows.Window]) -> Set<Int32> {
-        var pids = Set<Int32>()
-        // A pid that ended can come back as another app.
-        imeLock.withLock { inputMethod = inputMethod.filter { Apps.alive($0.key) } }
-        for w in windows {
-            let known = imeLock.withLock { inputMethod[w.pid] }
-            let isInputMethod = known ?? (NSRunningApplication(processIdentifier: w.pid)?.bundleURL?.path.contains("/Input Methods/") ?? false)
-            if known == nil { imeLock.withLock { inputMethod[w.pid] = isInputMethod } }
-            if isInputMethod { pids.insert(w.pid) }
+        imeLock.withLock {
+            // A pid that ended can come back as another app.
+            inputMethod = inputMethod.filter { Apps.alive($0.key) }
+            for w in windows where inputMethod[w.pid] == nil {
+                inputMethod[w.pid] = NSRunningApplication(processIdentifier: w.pid)?.bundleURL?.path.contains("/Input Methods/") ?? false
+            }
+            return Set(windows.map(\.pid)).filter { inputMethod[$0] == true }
         }
-        return pids
     }
 
     /// Banner frames, read only while a Notification Center window is on screen; nil when Notification Center timed out.
@@ -156,211 +115,143 @@ enum AXOps {
         var rects: [CGRect] = []
         for window in reader.elements(reader.app(), kAXWindowsAttribute) {
             guard let screen = reader.frame(window) else { continue }
-            var frames: [CGRect] = []
             var level = reader.elements(window, kAXChildrenAttribute)
             for _ in 0..<4 where !level.isEmpty {
-                frames += level.compactMap { reader.describe($0).frame }
+                // The full-screen container is not a banner.
+                rects += level.compactMap { reader.describe($0).frame }.filter {
+                    (200...600).contains($0.width) && (40...400).contains($0.height) && screen.contains($0)
+                }
                 level = level.flatMap { reader.elements($0, kAXChildrenAttribute) }
             }
-            rects += AXRules.banners(frames, screen: screen)
         }
         return reader.timedOut ? nil : rects
     }
 
     /// `ax.hit_chain`: the element under `point` and up to 3 ancestors, asked of the app whose window is under it.
-    static func hitChain(_ params: [String: Any]) -> Outcome {
-        guard AX.trusted else { return AX.denied }
-        let point = params["point"] as! [String: Any]
-        let p = CGPoint(x: JSON.number(point["x"])!, y: JSON.number(point["y"])!)
-        let excluded = Set(((params["exclude_pids"] as? [Any]) ?? []).compactMap { JSON.int($0) })
+    static func hitChain(_ params: [String: Any]) throws(Outcome) -> Outcome {
+        guard AX.trusted else { throw AX.denied }
+        let p = pointParam(params["point"]), excluded = pidsParam(params["exclude_pids"])
         let windows = Windows.onScreen()
-        var banners: [CGRect]??
+        lazy var banners = self.banners(windows)
         let owner = windows.first { w in
-            guard !excluded.contains(Int(w.pid)), w.alpha > 0, w.bounds.contains(p) else { return false }
+            guard !excluded.contains(w.pid), w.alpha > 0, w.bounds.contains(p) else { return false }
             // Notification Center's window covers the whole screen; only its banners are under the point.
             guard NSRunningApplication(processIdentifier: w.pid)?.bundleIdentifier == notificationCenter else { return true }
-            if banners == nil { banners = .some(self.banners(windows)) }
-            return banners??.contains { $0.contains(p) } ?? false
+            return banners?.contains { $0.contains(p) } ?? false
         }
         guard let pid = owner?.pid else { return .success(["pid": NSNull(), "chain": []]) }
-        guard !AX.skipped(pid) else { return AX.timeout(AX.probe) }
         // Never the system-wide element: while she takes clicks it answers with her own window.
-        let reader = AXReader(pid: pid, limit: AX.probe)
-        let app = reader.app()
-        AXUIElementSetMessagingTimeout(app, AX.probe)
-        var hit: AXUIElement?
-        guard reader.note(AXUIElementCopyElementAtPosition(app, Float(p.x), Float(p.y), &hit)), var element = hit else {
-            return reader.timedOut ? AX.timeout(AX.probe) : .success(["pid": Int(pid), "chain": []])
-        }
-        var chain: [[String: Any]] = []
-        for depth in 0..<4 {
+        let reader = try AXReader(asking: pid, limit: AX.probe)
+        var chain: [[String: Any]] = [], next = reader.hit(p)
+        while let element = next {
             let d = reader.describe(element)
             chain.append(["role": JSON.optional(d.role), "native_role": JSON.optional(d.role), "subrole": JSON.optional(d.subrole),
                           "frame": d.frame.map(rectJSON) ?? NSNull()])
-            guard depth < 3, let parent = reader.element(element, kAXParentAttribute) else { break }
-            element = parent
+            next = chain.count < 4 ? reader.parent(element) : nil
         }
-        if reader.timedOut { return AX.timeout(AX.probe) }
-        return .success(["pid": Int(pid), "chain": chain])
+        return reader.answer(["pid": Int(pid), "chain": chain])
     }
 
     /// `ax.selected_text`: the selection of the system-wide focused element when it belongs to `pid`, none when it may be
     /// in a password control.
-    static func selectedText(_ params: [String: Any]) -> Outcome {
-        selectedText(params, focus: { $0.element(AX.systemWide, kAXFocusedUIElementAttribute) })
+    static func selectedText(_ params: [String: Any]) throws(Outcome) -> Outcome {
+        try selectedText(params, focus: { $0.element(AX.systemWide, kAXFocusedUIElementAttribute) })
     }
 
-    /// `ax.selected_text` of the element `focus` reads with the op's reader.
-    static func selectedText(_ params: [String: Any], focus: (AXReader) -> AXUIElement?) -> Outcome {
-        guard AX.trusted else { return AX.denied }
+    static func selectedText(_ params: [String: Any], focus: (AXReader) -> AXUIElement?) throws(Outcome) -> Outcome {
+        guard AX.trusted else { throw AX.denied }
         guard let pid = AX.livePid(params["pid"]) else { return .success(["text": NSNull()]) }
-        guard !AX.skipped(pid) else { return AX.timeout(AX.text) }
-        let reader = AXReader(pid: pid, limit: AX.text)
-        var owner: pid_t = 0
-        guard let element = focus(reader), AXUIElementGetPid(element, &owner) == .success, owner == pid else {
-            return reader.timedOut ? AX.timeout(AX.text) : .success(["text": NSNull()])
-        }
-        let text = secureOrUnder(element, reader: reader) ? nil : reader.string(element, kAXSelectedTextAttribute)
-        if reader.timedOut { return AX.timeout(AX.text) }
-        return .success(["text": JSON.optional(text)])
+        let reader = try AXReader(asking: pid, limit: AX.text)
+        guard let element = focus(reader), AX.pid(element) == pid else { return reader.answer(["text": NSNull()]) }
+        let begin = Date()
+        let text = secureOrUnder(element, reader.identity(element).id, reader, since: begin) ? nil : reader.string(element, kAXSelectedTextAttribute)
+        return reader.answer(["text": JSON.optional(text)])
     }
-
-    /// The attributes `secure` judges an element by.
-    static let judged = [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute]
 
     /// How many elements, a focus and those above it, `secureOrUnder` reads before it takes the focus for one that may be
     /// in a password control.
     static let ancestorLimit = 64
 
     /// How long `secureOrUnder` goes on asking for elements above the focus. `ax.selected_text` has 1 s: its focus, the last
-    /// message of the walk and its selection can each take a whole 250 ms message, and this leaves 100 ms to spare.
+    /// message of the walk and its selection can each take a whole 250 ms message.
     static let ancestorSeconds: TimeInterval = 0.15
 
-    /// How long an `AncestorCache` keeps what was found above an element: one walk for a burst of typing, and a password
-    /// control that comes to be above the same element is found within this long.
-    static let ancestorCacheSeconds: TimeInterval = 2
-
-    /// Whether `element` or an element above it may be a password control, as `secure` judges each element's `judged`
-    /// attributes (`values`) read by `reader`. The walk goes up `parent`, read by `reader` too, to the app or to an element
-    /// with no parent; a parent that failed to read, `ancestorLimit` elements, as on a cyclic tree, or `ancestorSeconds` of
-    /// `now` end it with a password control. `known` keeps what was found above `element`; `element` itself is read every time.
-    static func secureOrUnder<Node>(_ element: Node, reader: AXReader, values: (Node) -> [CFTypeRef?], parent: (Node) -> Node?,
-                                    known: AncestorCache<Node>? = nil,
-                                    now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) -> Bool {
-        let deadline = now() + ancestorSeconds
-        let above = { (secure: Bool) -> Bool in
-            known?.keep(element, secure)
-            return secure
+    /// Whether `element`, just read as `id`, or an element above it may be a password control. The walk goes up `parent` to
+    /// the app or to an element with no parent; a parent that failed to read, `ancestorLimit` elements, as on a cyclic tree,
+    /// or `ancestorSeconds` end it with a password control. `known` keeps what was found above `element`.
+    static func secureOrUnder<Node: Equatable>(_ element: Node, _ id: Identity, since: Date = Date(), known: AncestorCache<Node>?, identity: (Node) -> Identity,
+                                               parent: (Node) -> (node: Node?, failed: Bool)) -> Bool {
+        if id.maybeSecure { return true }
+        if id.role == kAXApplicationRole { return false }
+        if let kept = known?.verdict(element) { return kept }
+        let deadline = since.addingTimeInterval(ancestorSeconds)
+        func under() -> Bool {
+            var node = element
+            for _ in 1..<ancestorLimit {
+                guard Date() < deadline else { return true }
+                let up = parent(node)
+                guard let next = up.node else { return up.failed }
+                guard Date() < deadline else { return true }
+                let above = identity(next)
+                if above.maybeSecure { return true }
+                if above.role == kAXApplicationRole { return false }
+                node = next
+            }
+            return true
         }
-        var node = element
-        for depth in 0..<ancestorLimit {
-            if depth > 0, now() >= deadline { return above(true) }
-            let failures = reader.failures
-            let v = values(node)
-            if secure(v, reader: reader, since: failures) { return depth == 0 || above(true) }
-            if v[0] as? String == kAXApplicationRole { return depth == 0 ? false : above(false) }
-            if depth == 0, let kept = known?.verdict(element) { return kept }
-            if now() >= deadline { return above(true) }
-            let up = reader.failures
-            guard let next = parent(node) else { return above(Control.failed(reader, since: up)) }
-            node = next
-        }
-        return above(true)
+        let secure = under()
+        known?.keep(element, secure)
+        return secure
     }
 
-    /// `secureOrUnder` of an AX element, read by `reader`.
-    static func secureOrUnder(_ element: AXUIElement, reader: AXReader, known: AncestorCache<AXUIElement>? = nil) -> Bool {
-        secureOrUnder(element, reader: reader, values: { reader.attributes($0, judged) },
-                      parent: { reader.element($0, kAXParentAttribute) }, known: known)
-    }
-
-    /// Whether the element whose role, subrole, title and description `v` begins with may be a password control: it is
-    /// one, or an AX error or a timeout of `reader` after `failures` may have hidden that it is.
-    static func secure(_ v: [CFTypeRef?], reader: AXReader, since failures: Int) -> Bool {
-        let role = v[0] as? String, subrole = v[1] as? String, title = v[2] as? String, description = v[3] as? String
-        return AXRules.isSecure(role: role, subrole: subrole, title: title, description: description)
-            || !Control.vouched(role: role, subrole: subrole, title: title, description: description,
-                                failed: reader.failures > failures || reader.timedOut)
+    static func secureOrUnder(_ element: AXUIElement, _ id: Identity, _ reader: AXReader, since: Date = Date(),
+                              known: AncestorCache<AXUIElement>? = nil) -> Bool {
+        secureOrUnder(element, id, since: since, known: known, identity: { reader.identity($0).id }, parent: { node in
+            let before = reader.failures
+            let up = reader.parent(node)
+            return (up, reader.failures > before || reader.timedOut)
+        })
     }
 
     /// `ax.video_rect`: the first AXVideo of the focused window, breadth first, at most 12 levels below it and 400 nodes.
-    static func videoRect(_ params: [String: Any], cancelled: @escaping () -> Bool) -> Outcome {
-        guard AX.trusted else { return AX.denied }
-        guard let pid = AX.livePid(params["pid"]) else { return AX.gone }
-        guard !AX.skipped(pid) else { return AX.timeout(AX.probe) }
-        let deadline = Date().addingTimeInterval(videoSeconds)
-        let reader = AXReader(pid: pid, limit: AX.probe)
-        guard let window = reader.element(reader.app(), kAXFocusedWindowAttribute) else {
-            return reader.timedOut ? AX.timeout(AX.probe) : .success(["rect": NSNull()])
-        }
-        let found = firstVideo(below: window, read: { element in
-            let v = reader.attributes(element, [kAXSubroleAttribute, kAXChildrenAttribute])
-            return reader.timedOut ? nil : (v[0] as? String, v[1] as? [AXUIElement] ?? [])
-        }, cancelled: cancelled, deadline: deadline)
-        switch found {
-        case .timedOut: return AX.timeout(AX.probe)
-        case .none: return .success(["rect": NSNull()])
-        case let .found(element):
-            let frame = reader.frame(element)
-            return reader.timedOut ? AX.timeout(AX.probe) : .success(["rect": frame.map(rectJSON) ?? NSNull()])
-        }
-    }
-
-    /// `ax.video_rect`'s walk, which leaves the rest of its 1 s for the frame and the answer.
-    static let videoSeconds: TimeInterval = 0.75
-
-    enum Walk<Node> {
-        case found(Node), none, timedOut
-    }
-
-    /// The first node below `window` whose subrole is AXVideo, breadth first, at most 12 levels and 400 nodes. `read` is
-    /// a node's subrole and children, nil when the app timed out; a cancelled walk finds none, one past `deadline` times out.
-    static func firstVideo<Node>(below window: Node, read: (Node) -> (subrole: String?, children: [Node])?,
-                                 cancelled: () -> Bool, deadline: Date, now: () -> Date = Date.init) -> Walk<Node> {
-        var level = [window], visited = 0
-        for _ in 0...12 where !level.isEmpty {
-            var next: [Node] = []
-            for node in level {
-                guard visited < 400, !cancelled() else { return .none }
-                guard now() < deadline else { return .timedOut }
+    static func videoRect(_ params: [String: Any], cancelled: @escaping () -> Bool) throws(Outcome) -> Outcome {
+        // Leaves the rest of the op's 1 s for the frame and the answer.
+        let deadline = Date().addingTimeInterval(0.75)
+        let reader = try AXReader(params, limit: AX.probe)
+        var level = [reader.element(reader.app(), kAXFocusedWindowAttribute)].compactMap { $0 }, visited = 0
+        for _ in 0...12 {
+            var next: [AXUIElement] = []
+            for element in level where visited < 400 && !cancelled() {
+                guard Date() < deadline else { throw AX.timeout(AX.probe) }
                 visited += 1
-                guard let v = read(node) else { return .timedOut }
-                if v.subrole == "AXVideo" { return .found(node) }
-                next += v.children
+                let v = reader.attributes(element, [kAXSubroleAttribute, kAXChildrenAttribute])
+                if v[0] as? String == "AXVideo" { return reader.answer(["rect": reader.frame(element).map(rectJSON) ?? NSNull()]) }
+                next += v[1] as? [AXUIElement] ?? []
             }
             level = next
         }
-        return .none
+        return reader.answer(["rect": NSNull()])
     }
 }
 
-/// What `AXOps.secureOrUnder` last found above one element (`same` tells elements apart), for `AXOps.ancestorCacheSeconds`
-/// of `now`.
-final class AncestorCache<Node> {
+/// What `AXOps.secureOrUnder` last found above one element: one walk for a burst of typing, and a password control that
+/// comes to be above the same element is found within `seconds`.
+final class AncestorCache<Node: Equatable> {
     private let lock = NSLock()
-    private let same: (Node, Node) -> Bool
-    private let now: () -> TimeInterval
-    private var kept: (node: Node, secure: Bool, at: TimeInterval)?
+    private let seconds: TimeInterval
+    private var kept: (node: Node, secure: Bool, at: Date)?
 
-    init(same: @escaping (Node, Node) -> Bool, now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
-        self.same = same
-        self.now = now
-    }
+    init(seconds: TimeInterval = 2) { self.seconds = seconds }
 
     /// Whether an element above `node` may be a password control, when `node` is the element kept and is still young.
     func verdict(_ node: Node) -> Bool? {
         lock.withLock {
-            guard let kept, same(kept.node, node), now() - kept.at < AXOps.ancestorCacheSeconds else { return nil }
+            guard let kept, kept.node == node, abs(kept.at.timeIntervalSinceNow) < seconds else { return nil }
             return kept.secure
         }
     }
 
-    func keep(_ node: Node, _ secure: Bool) { lock.withLock { kept = (node, secure, now()) } }
+    func keep(_ node: Node, _ secure: Bool) { lock.withLock { kept = (node, secure, Date()) } }
 
     func clear() { lock.withLock { kept = nil } }
-}
-
-extension AncestorCache where Node == AXUIElement {
-    /// The cache the watches and ops keep for accessibility elements: two references to one element are the same node.
-    static func ofElements() -> AncestorCache { AncestorCache(same: { CFEqual($0, $1) }) }
 }

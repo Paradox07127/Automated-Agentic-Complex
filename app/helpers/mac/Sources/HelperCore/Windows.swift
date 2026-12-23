@@ -5,12 +5,8 @@ import CoreGraphics
 enum Screens {
     /// Main thread: NSScreen belongs to it.
     static func list(_ params: [String: Any]) -> Outcome {
-        let screens = NSScreen.screens
-        // AppKit's screens have a bottom-left origin on the primary screen, which is first and holds the menu bar.
-        let mainHeight = screens.first?.frame.height ?? 0
-        func flipped(_ r: CGRect) -> CGRect { CGRect(x: r.minX, y: mainHeight - r.maxY, width: r.width, height: r.height) }
         let tiles = dockHides() ? nil : dockTiles()
-        let list: [[String: Any]] = screens.compactMap { screen in
+        let list: [[String: Any]] = NSScreen.screens.compactMap { screen in
             guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }
             let id = number.uint32Value
             let frame = flipped(screen.frame), visible = flipped(screen.visibleFrame)
@@ -22,10 +18,15 @@ enum Screens {
         return .success(["screens": list])
     }
 
+    /// An AppKit rect, whose origin is at the bottom left of the primary screen, which is first and holds the menu bar.
+    static func flipped(_ r: CGRect) -> CGRect {
+        CGRect(x: r.minX, y: (NSScreen.screens.first?.frame.height ?? 0) - r.maxY, width: r.width, height: r.height)
+    }
+
     /// The bottom Dock on the screen of CG `frame` and `visible`: the tiles' x and width over the band the Dock keeps below
     /// `visible` (its height whatever the magnification); nil unless the tiles' middle is on this screen and that band is
     /// there, which a side Dock does not keep.
-    static func dock(_ tiles: CGRect?, frame: CGRect, visible: CGRect) -> CGRect? {
+    private static func dock(_ tiles: CGRect?, frame: CGRect, visible: CGRect) -> CGRect? {
         guard let tiles, frame.contains(CGPoint(x: tiles.midX, y: tiles.midY)), visible.maxY < frame.maxY else { return nil }
         return CGRect(x: tiles.minX, y: visible.maxY, width: tiles.width, height: frame.maxY - visible.maxY)
     }
@@ -81,7 +82,6 @@ enum Windows {
                       owner: titles ? w[kCGWindowOwnerName as String] as? String : nil)
     }
 
-    /// Bundle ids by pid, each looked up once per op.
     final class BundleIds {
         private var ids: [Int32: String?] = [:]
 
@@ -107,41 +107,31 @@ enum Windows {
         let pid = JSON.int(params["pid"])
         let layer0 = flag(params, "layer0_only"), titles = flag(params, "include_titles")
         let ids = BundleIds()
-        var windows: [[String: Any]] = []
-        for w in onScreen(titles: titles) {
-            if let pid, Int(w.pid) != pid { continue }
-            if layer0 && w.layer != 0 { continue }
-            windows.append(json(w, titles: titles, ids: ids))
-        }
-        return .success(["windows": windows])
+        let windows = onScreen(titles: titles).filter { (pid == nil || Int($0.pid) == pid) && (!layer0 || $0.layer == 0) }
+        return .success(["windows": windows.map { json($0, titles: titles, ids: ids) }])
     }
 
     /// A short horizontal push on a character drop. Refuse a stale or ambiguous window rather than moving a neighbour.
-    static func nudge(_ params: [String: Any], _ request: Request) -> Outcome {
-        guard let direction = JSON.int(params["direction"]), [-1, 1].contains(direction) else {
-            return .failure(code: "bad_request", message: "direction must be -1 or 1")
-        }
-        guard AX.trusted else { return AX.denied }
+    static func nudge(_ params: [String: Any], _ request: Request) throws(Outcome) -> Outcome {
+        let direction = JSON.int(params["direction"])!
+        guard [-1, 1].contains(direction) else { throw .failure(code: "bad_request", message: "direction must be -1 or 1") }
+        guard AX.trusted else { throw AX.denied }
         let gone = Outcome.failure(code: "window_gone", message: "window changed before contact")
-        guard let pid = AX.livePid(params["pid"]) else { return gone }
+        guard let pid = AX.livePid(params["pid"]) else { throw gone }
         let id = JSON.int(params["window_id"])!, expected = rectParam(params["expected"])!
         let x = expected.origin.x, y = expected.origin.y, width = expected.size.width
         let contact = CGPoint(x: direction > 0 ? expected.minX + 1 : expected.maxX - 1, y: JSON.number(params["contact_y"])!)
         let listed = onScreen(titles: false).filter { $0.layer == 0 && $0.alpha > 0 }
         let peers = listed.filter { $0.pid == pid && $0.bounds == expected }
         guard peers.count == 1, peers[0].id == id, expected.contains(contact),
-              listed.first(where: { $0.bounds.contains(contact) })?.id == id else { return gone }
+              listed.first(where: { $0.bounds.contains(contact) })?.id == id else { throw gone }
         let reader = AXReader(pid: pid, limit: AX.probe)
-        guard let window = reader.window(matching: expected) else { return reader.timedOut ? AX.timeout(AX.probe) : gone }
+        guard let window = reader.window(matching: expected) else { throw reader.timedOut ? AX.timeout(AX.probe) : gone }
         let fixed = Outcome.success(["moved": false])
         let fields = reader.attributes(window, [kAXSubroleAttribute, "AXFullScreen", kAXMinimizedAttribute])
         guard fields[0] as? String == kAXStandardWindowSubrole, fields[1] as? Bool != true, fields[2] as? Bool != true else { return fixed }
         let work: CGRect? = DispatchQueue.main.sync {
-            let screens = NSScreen.screens, top = screens.first?.frame.height ?? 0
-            return screens.map { s in
-                let v = s.visibleFrame
-                return CGRect(x: v.minX, y: top - v.maxY, width: v.width, height: v.height)
-            }.first { $0.contains(CGPoint(x: expected.midX, y: expected.midY)) }
+            NSScreen.screens.map { Screens.flipped($0.visibleFrame) }.first { $0.contains(CGPoint(x: expected.midX, y: expected.midY)) }
         }
         guard let work, expected.width < work.width, !CGEventSource.buttonState(.combinedSessionState, button: .left) else { return fixed }
         let destination = min(work.maxX - width, max(work.minX, x + CGFloat(direction) * 24))
@@ -149,23 +139,21 @@ enum Windows {
         var settable = DarwinBoolean(false), point = CGPoint(x: destination, y: y)
         guard AXUIElementIsAttributeSettable(window, kAXPositionAttribute as CFString, &settable) == .success, settable.boolValue,
               let value = AXValueCreate(.cgPoint, &point), reader.frame(window) == expected else { return fixed }
-        guard request.commit() else { return .cancelled }
+        guard request.commit() else { throw .cancelled }
         let status = AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value)
-        if status == .apiDisabled { return AX.denied }
-        if status == .cannotComplete { return AX.timeout(AX.probe) }
+        if status == .apiDisabled { throw AX.denied }
+        if status == .cannotComplete { throw AX.timeout(AX.probe) }
         let after = status == .success ? reader.frame(window) : nil
         return .success(["moved": after.map { abs($0.minX - destination) <= 1 } ?? false])
     }
 
     /// The front-most visible window under `point` (CG global points); fully transparent windows are not under it.
     static func atPoint(_ params: [String: Any]) -> Outcome {
-        let point = params["point"] as! [String: Any]
-        let p = CGPoint(x: JSON.number(point["x"])!, y: JSON.number(point["y"])!)
-        let excluded = Set(((params["exclude_pids"] as? [Any]) ?? []).compactMap { JSON.int($0) })
+        let p = pointParam(params["point"]), excluded = pidsParam(params["exclude_pids"])
         let layer0 = flag(params, "layer0_only"), titles = flag(params, "include_titles")
         let found = onScreen(titles: titles).first { w in
-            !excluded.contains(Int(w.pid)) && w.alpha > 0 && (!layer0 || w.layer == 0) && w.bounds.contains(p)
+            !excluded.contains(w.pid) && w.alpha > 0 && (!layer0 || w.layer == 0) && w.bounds.contains(p)
         }
-        return .success(["window": found.map { json($0, titles: titles, ids: BundleIds()) } ?? NSNull()])
+        return .success(["window": JSON.optional(found.map { json($0, titles: titles, ids: BundleIds()) })])
     }
 }

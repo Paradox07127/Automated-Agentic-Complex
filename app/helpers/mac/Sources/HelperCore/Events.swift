@@ -18,8 +18,6 @@ enum Events {
 /// One watch's on and off. Each start opens a generation; events of an older one are dropped. A generation's events wait
 /// until the answer that started it is out (`answered`), then follow it in their order.
 final class WatchState: @unchecked Sendable {
-    /// The replay's switch: each watch sends one event of its own as it starts, to show that it follows the answer.
-    static let probe = ProcessInfo.processInfo.environment["AC_HELPER_WATCH_PROBE"] != nil
     private let lock = NSLock()
     /// One drainer at a time, so that held events go in their order and before the live ones.
     private let drain = DispatchQueue(label: "ac-helper.watch-drain")
@@ -30,7 +28,6 @@ final class WatchState: @unchecked Sendable {
 
     var on: Bool { lock.withLock { running } }
 
-    /// The new generation, for `live`.
     func start() -> Int {
         lock.withLock {
             generation += 1
