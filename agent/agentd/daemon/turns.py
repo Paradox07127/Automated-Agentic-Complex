@@ -884,6 +884,9 @@ class TurnsMixin:
               reason=None, *, privacy_failed=False):
         if text or intents or final:
             empty_failure = privacy_failed and final and error is not None and not (text or intents)
+            # What she changed stays changed when the reply fails or is stopped: so does the button that puts it back.
+            guide = trace.get("product_guide")
+            actions = trace.get("guide_actions") or guide and guide.undo and [guide.undo]
             # applying a revocation may emit cancellation traces, which also take _write_lock
             stale = self.closing if empty_failure else self._stale(cancel, generation)
             with self._write_lock:
@@ -903,4 +906,4 @@ class TurnsMixin:
                                            "lane": "agent" if run_id else "side" if cancel in self._side_lines else "character",
                                            "conversation_id": trace["conversation_id"],
                                            **({'final_item_id': trace['final_item_id']} if final and 'final_item_id' in trace else {}),
-                                           **({'guide_actions': trace['guide_actions']} if final and trace.get('guide_actions') else {})})
+                                           **({'guide_actions': actions} if final and actions else {})})

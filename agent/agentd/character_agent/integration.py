@@ -193,6 +193,7 @@ class CharacterAgentController:
             route = self.engine.public()['routes']['background']
             if not route['ready']: raise KernelNotReady(route['error'], route['backend'])
         config = dict(config or self.settings.snapshot())
+        self.engine.route(config, 'background')  # raises when nothing may run it
         _, epoch = self.server.sync_privacy()
         if not valid() or self.server.resetting or self.server.closing: raise ValueError('run_cancelled')
         require_conversation = conversation_id is not _INFER_CONVERSATION and conversation_id is not None
@@ -1366,7 +1367,7 @@ class CharacterAgentController:
             utterance=text, live_offer=live_offer) if main_session and trace.get('remember', True) else None
         question = QuestionTurn(self.interactions, snapshot['interactive_tools'], line_id, server.character,
             egress.user_text(text), scope_id) if main_session and trace.get("remember", True) and plugins.on("personal_agent") else None
-        product_guide = ProductGuideTurn(self, line_id) if not trace.get("plugin") else None
+        product_guide = trace["product_guide"] = ProductGuideTurn(self, line_id) if not trace.get("plugin") else None
         mode = turn_mode(trace, source, main_session, native)
         route_config = RuntimeSettings.route(snapshot, "chat")
         knowledge = self.knowledge(temporary=not trace.get("remember", True))

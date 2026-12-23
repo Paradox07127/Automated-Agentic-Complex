@@ -100,6 +100,21 @@ it('a reply that ends with no words says the model returned nothing', async () =
   expect(await within(row).findByText(/模型这次没有返回任何内容/)).toBeTruthy();
 });
 
+it('a stopped, failed or waiting reply without words still offers the undo of what she changed, live and stored', async () => {
+  const at = NOW / 1000 - 60;
+  const undo = { guide_actions: [{ kind: 'undo_settings', label: '撤销', changes: { mute: false } }] };
+  const turn = { event_id: 'e', character_id: 'aster', persona_revision: null, source: 'text', started_at: at, ended_at: at + 2, conversation_id: C1, reply: '', ...undo };
+  const stored: MockRoute = { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { before: null, turns:
+    ['cancelled', 'failed', 'completed'].map((state, i) => ({ ...turn, id: i + 1, turn_id: `line-${state}`, user_text: `第${i}句`, state })),
+  } }) };
+  const b = chatBridge([stored, takesLines()]);
+  const thread = await mountChat('', '第2句');
+  expect(await within(thread).findAllByRole('button', { name: /撤销/ })).toHaveLength(3);
+  const row = await sendLive(thread, '静音', 'line-1');
+  b.emit('line', { line_id: 'line-1', text_delta: '', final: true, conversation_id: C1, error: null, cancelled: true, ...undo });
+  expect(await within(row).findByRole('button', { name: /撤销/ })).toBeTruthy();
+});
+
 it('a stored reply with no words shows only once its trace settled as completed, not while it asks the user', async () => {
   const at = NOW / 1000 - 60;
   const turn = { event_id: 'e', character_id: 'aster', persona_revision: null, source: 'text', started_at: at, ended_at: at + 2, conversation_id: C1, state: 'completed' };

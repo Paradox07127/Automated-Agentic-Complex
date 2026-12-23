@@ -40,6 +40,15 @@ class SwitchesMixin:
             # a shell that connects again later must not write what was answered as not saved
             self.feed.redact(lambda item: None if item is asked else item)
 
+    def save_runtime(self, values):
+        """Changes settings of the character agent, also while no plug-in runs it."""
+        if self.character_agent is not None:
+            self.character_agent.configure(values)
+        else:
+            from character_agent.services.settings import RuntimeSettings
+            settings = RuntimeSettings(self.state_dir)
+            settings.save({**settings.snapshot(), **values})
+
     def page_text_allowed(self):
         return self.consent.snapshot()[0]["page_text"]
 

@@ -39,7 +39,7 @@ class SettingsToolTests(unittest.TestCase):
         self.controller = self.server.character_agent = SimpleNamespace(
             jobs=SimpleNamespace(), server=self.server, close=lambda: None,
             settings=SimpleNamespace(snapshot=lambda: dict(self.runtime)), reply_language=ReplyLanguage(),
-            configure=Mock(side_effect=lambda data: self.runtime.update(data)),
+            store=Mock(), configure=Mock(side_effect=lambda data: self.runtime.update(data)),
             knowledge=lambda: SimpleNamespace(sanitize=lambda value, **kw: value),
             semantic=SimpleNamespace(reply=lambda: 'zh-Hans'))
 
@@ -88,7 +88,7 @@ class SettingsToolTests(unittest.TestCase):
         self.assertNotEqual(self.state(), before)
         [undo] = turn.guide_actions
         self.assertEqual((undo['kind'], undo['label']), ('undo_settings', '撤销'))
-        self.assertTrue(apply_config_changes(self.controller, undo['changes'])['applied'])
+        self.assertTrue(apply_config_changes(self.server, undo['changes'])['applied'])
         self.assertEqual(self.state(), before)
 
     def test_an_older_companion_switch_that_silenced_her_becomes_the_setting_once_the_shell_saved_it(self):

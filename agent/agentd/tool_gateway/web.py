@@ -51,6 +51,7 @@ MOVED = "The page redirects to another site, which was not opened; call web_fetc
 FETCH_CARD = {"zh-Hans": "读取 {host} 上的网页", "en": "Read a web page on {host}", "ja": "{host} のページを読む"}
 
 LINK = re.compile(r"https?://[^\s<>\"'`，。；：！？、（）《》「」【】“”]+", re.I)
+CJK = re.compile("[\u3040-\u30ff\u3400-\u9fff]")
 
 SEARCH_TOOL = tool("web_search",
     "Search the web for pages about a query. Returns up to count results, each a title, URL and snippet. "
@@ -224,7 +225,11 @@ def fetch_page(url, *, fetch=net_guard.fetch):
 
 
 def _links(text):
-    return (link.rstrip(".,;:!?)]}'\"") for link in LINK.findall(text))
+    """The links in text. Words written straight after one, 看https://a.example/b这页, may or may not be part of it: both count."""
+    for link in LINK.findall(text) + LINK.findall(CJK.sub(" ", text)):
+        while link[-1] in ".,;:!?([{" or link[-1] in ")]}" and link.count(link[-1]) > link.count("([{"[")]}".index(link[-1])]):
+            link = link[:-1]
+        yield link
 
 
 def _page(url):

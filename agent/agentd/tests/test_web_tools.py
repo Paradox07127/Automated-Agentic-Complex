@@ -100,9 +100,11 @@ class FetchTests(unittest.TestCase):
     def test_a_page_the_search_returned_or_the_user_linked_opens_without_a_card(self):
         approvals, fetch, server = Approvals(), FakeFetch(), SearchServer()
         session = turn(approve=approvals, fetch=fetch, transport=server.transport,
-                       said='看看这个（https://Lake.example/a?id=1）。还有 https://hill.example.')
+                       said='看看这个（https://Lake.example/a?id=1）。还有 https://hill.example.帮我读https://moor.example/b这个页面，'
+                            '和 https://wiki.example/Foo_(bar)、(https://wiki.example/Baz_(qux))、https://wiki.example/雪山')
         session.call('web_search', {'query': 'lake'})
-        for url in ('https://one.example/a', 'https://ONE.example/a#part', 'https://lake.example/a?id=1', 'https://hill.example/'):
+        for url in ('https://one.example/a', 'https://ONE.example/a#part', 'https://lake.example/a?id=1', 'https://hill.example/',
+                    'https://moor.example/b', 'https://wiki.example/Foo_(bar)', 'https://wiki.example/Baz_(qux)', 'https://wiki.example/雪山'):
             self.assertIn('content', session.call('web_fetch', {'url': url}), url)
         self.assertEqual(approvals.cards, [])
         # Another address on a site already read, and a site only a page linked, still ask.

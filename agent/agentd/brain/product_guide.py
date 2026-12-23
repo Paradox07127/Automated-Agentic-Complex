@@ -466,8 +466,7 @@ def _before(controller, changes):
     return before
 
 
-def apply_config_changes(controller, changes, run_id=None):
-    server = controller.server
+def apply_config_changes(server, changes, run_id=None):
     saved = {**{key: changes[key] for key in SHELL_SETTINGS if key in changes},
              **{f"plugins.{plugin_id}": on for plugin_id, on in changes.get("plugins", {}).items()}}
     if saved and (reason := server.save_settings(saved, run_id)) is not None:
@@ -484,7 +483,7 @@ def apply_config_changes(controller, changes, run_id=None):
         until = math.inf if changes["quiet_until"] is None else changes["quiet_until"]
         server.set_quiet_until(until if until > server.clock() else None)
     if "reply_language" in changes:
-        controller.configure({"reply_language": changes["reply_language"]})
+        server.save_runtime({"reply_language": changes["reply_language"]})
     if changes.get("mute", server.muted) != server.muted:
         server.set_mute(changes["mute"])
     if "proactive_speech" in changes:
@@ -546,7 +545,7 @@ class ProductGuideTurn(ToolSource):
             return tool_error("invalid_quiet_ranges")
         changes = {**args, "plugins": _with_prerequisites(args["plugins"])} if args.get("plugins") else args
         before = _before(self.controller, changes)
-        result = apply_config_changes(self.controller, changes, self.run_id)
+        result = apply_config_changes(self.server, changes, self.run_id)
         if "error" not in result:
             # One button puts back what the whole reply changed: of two changes to a setting the first one's value.
             known = self.undo["changes"] if self.undo else {}
@@ -555,4 +554,5 @@ class ProductGuideTurn(ToolSource):
                 merged["plugins"] = {**before.get("plugins", {}), **known.get("plugins", {})}
             self.undo = {"kind": "undo_settings", "label": localized(UNDO, self.controller.semantic.reply()),
                          "changes": merged}
+            self.controller.store.keep_guide_actions(self.run_id, [self.undo])
         return result

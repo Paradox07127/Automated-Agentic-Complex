@@ -16,11 +16,9 @@ class ReminderTurn:
     @staticmethod
     def tool_definitions():
         due = {'type': 'string', 'minLength': 20, 'maxLength': 64,
-               'description': 'A clock time or date, ISO 8601 with UTC offset, e.g. 2026-11-18T09:00:00+08:00.'}
-        due_in = {'type': 'integer', 'minimum': 1, 'maximum': 366 * 86400,
-                  'description': 'Seconds from now, for "in N seconds/minutes/hours".'}
+               'description': 'With UTC offset: 2026-11-18T09:00:00+08:00.'}
+        due_in = {'type': 'integer', 'minimum': 1, 'maximum': 366 * 86400}
         trigger = {'type': 'object', 'additionalProperties': False, 'required': ['kind'],
-                   'description': 'When a Claude or Codex session finishes, or an approval has waited some minutes; missed after 24 h.',
                    'properties': {'kind': {'type': 'string', 'enum': ['session_done', 'approval_waiting']},
                                   'agent': {'type': 'string', 'enum': ['claude', 'codex']},
                                   'session_id': {'type': 'string', 'minLength': 1, 'maxLength': 128},
@@ -32,10 +30,10 @@ class ReminderTurn:
                  {'offset': {'type': 'integer', 'minimum': 0, 'maximum': 10000},
                   'limit': {'type': 'integer', 'minimum': 1, 'maximum': 20},
                   'active_only': {'type': 'boolean', 'description': 'Only armed or triggered reminders; defaults to true.'}}),
-            tool('reminder_create', 'Save a reminder that notifies the user later; for work you do yourself on a schedule use schedule_propose. '
-                 'Give exactly one of due_in_seconds, due_at and trigger; ask if the time is unclear. Returns the id and the exact time.',
+            tool('reminder_create', 'Notify the user later; to do work yourself on a schedule use schedule_propose. '
+                 'Give one of due_in_seconds, due_at and trigger; ask if the time is unclear.',
                  {'text': {'type': 'string', 'minLength': 1, 'maxLength': 500}, 'due_at': due, 'due_in_seconds': due_in,
-                  'repeat': {'type': 'string', 'enum': ['daily', 'weekdays'], 'description': 'At the local time of due_at; weekdays: Mon-Fri.'},
+                  'repeat': {'type': 'string', 'enum': ['daily', 'weekdays'], 'description': 'At the local time of due_at.'},
                   'trigger': trigger},
                  ('text',)),
             tool('reminder_update', 'Cancel, reschedule, complete or snooze a saved reminder, with its id and current revision from reminders_list. '
@@ -45,7 +43,7 @@ class ReminderTurn:
                   'expected_revision': {'type': 'integer', 'minimum': 1, 'description': 'The reminder\'s current revision from reminders_list.'},
                   'action': {'type': 'string', 'enum': ['cancel', 'reschedule', 'complete', 'snooze']},
                   'due_at': {**due, 'description': 'reschedule and snooze only: the new time. ' + due['description']},
-                  'due_in_seconds': {**due_in, 'description': 'reschedule and snooze only: the new time. ' + due_in['description']}},
+                  'due_in_seconds': {**due_in, 'description': 'reschedule and snooze only: the new time.'}},
                  ('reminder_id', 'expected_revision', 'action')),
         ]
 

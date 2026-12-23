@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brain.egress import EgressPolicy  # noqa: E402
 from brain.product_guide import read_capabilities, read_diagnostics  # noqa: E402
 from brain.release_mail import ReleaseMail  # noqa: E402
+from character_agent.services.settings import RuntimeSettings  # noqa: E402
 from daemon.error_record import FILE as ERROR_FILE  # noqa: E402
 from infra import plugins  # noqa: E402
 import support  # noqa: E402
@@ -126,6 +127,40 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
                                       "proactive_speech": True, "mute": False}])
         self.assertEqual((self.server.muted, self.server.gate.enabled), (False, True))
         self.assertEqual([i for i in self.server.feed.since(0) if i["event"] == "settings_save"], [])
+
+    def test_a_change_keeps_its_undo_when_the_reply_fails_is_stopped_or_waits_for_an_answer(self):
+        def script(session, prompt, options):
+            how = prompt.rsplit(" ", 1)[1]
+            options["tool_handler"]("app_config_change", {"muted": ["comment"]})
+            if how == "FAIL":
+                yield {"type": "error", "code": "network"}
+            elif how == "STOP":
+                self.assertEqual(self.request("POST", "/turn/cancel", {"reason": "client_cancel"})[0], 202)
+                yield from chat(session, prompt, options)
+            else:
+                yield from session.use(options, "ask_user", {"questions": [{"id": "q", "question": "还要改别的吗？"}]})
+
+        self.script = script
+        for how in ("FAIL", "STOP", "ASK"):
+            with self.subTest(how=how):
+                self.server.gate.set_muted([])
+                conn, response = self.open_feed()
+                status, body = self.request("POST", "/say", {"text": f"别再评论了 {how}"})
+                self.assertEqual(status, 202, body)
+                final = self.lines_until_final(response)[-1]
+                conn.close()
+                support.until(self, lambda: not self.controller.busy() and not self.server._live_lines)
+                self.assertEqual(self.server.gate.muted, {"comment"})
+                self.assertEqual([(a["kind"], a["changes"]) for a in final.get("guide_actions", [])], [("undo_settings", {"muted": []})])
+                turns = self.request("GET", f"/conversations/{self.server.history.conversations.active}/turns")[1]
+                self.assertEqual(turns["turns"][-1].get("guide_actions"), final["guide_actions"])
+
+    def test_undo_works_with_every_plug_in_that_needs_the_agent_off(self):
+        self.server.state_dir, self.server.character_agent = self.root, None
+        self.addCleanup(setattr, self.server, "character_agent", self.controller)
+        self.assertEqual(self.request("POST", "/settings/undo", {"changes": {"muted": ["comment"], "reply_language": "ja"}}), (204, None))
+        self.assertEqual(self.server.gate.muted, {"comment"})
+        self.assertEqual(RuntimeSettings(self.root).snapshot()["reply_language"], "ja")
 
     def test_a_synced_notice_is_read_back_over_http(self):
         bundle = {"version": "1", "notices": [{"id": "n-route", "title": "路由测试公告", "body": "已同步", "date": "2026-12-20"}]}

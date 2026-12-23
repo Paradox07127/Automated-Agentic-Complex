@@ -135,19 +135,18 @@ class MemoryTurn(ToolSource):
     @staticmethod
     def tool_definitions():
         return [{"name": "memory_propose", "description":
-            "Save, correct or forget a durable fact about the user. An add is stored at once. Before correct or forget, find the fact with "
-            "knowledge_search and pass its fact_id and version; without the user's own words in evidence_quote a card asks them first. "
-            "Tell the user what happened only from the outcome or error returned.",
+            "Save, correct or forget a lasting fact about the user; an add is stored at once. For correct and forget pass the fact_id "
+            "and version knowledge_search gives. Say what happened only from the outcome returned.",
             "input_schema": {"type": "object", "properties": {
                 "operation": {"type": "string", "enum": ["add", "correct", "forget"]},
-                "text": {"type": "string", "maxLength": 2000, "description": "add and correct: the fact as stored; for kind name only the bare title (小林)."},
-                "scope": {"type": "string", "enum": ["shared", "character"], "description": "add: character for nicknames, promises and jokes between you two; else shared (default)."},
+                "text": {"type": "string", "maxLength": 2000, "description": "The fact as stored; for kind name only the title (小林)."},
+                "scope": {"type": "string", "enum": ["shared", "character"], "description": "character: nicknames, promises, jokes between you two; shared (default): the rest."},
                 "kind": {"type": "string", "enum": ["fact", "preference", "experience", "agreement", "birthday", "name"],
-                         "description": "add: name is what everyone calls the user (叫我小林就行; not 叫我开会, a reminder) and needs scope shared and evidence_quote."},
-                "evidence_quote": {"type": "string", "maxLength": 2000, "description": "The part of the current user message, word for word, that says it."},
+                         "description": "name: what everyone calls the user (叫我小林就行, not 叫我开会, a reminder); needs scope shared and evidence_quote."},
+                "evidence_quote": {"type": "string", "maxLength": 2000, "description": "The user's own words in this message, verbatim; without them a change asks the user."},
                 "fact_id": {"type": "string", "maxLength": 128},
                 "expected_version": {"type": "integer", "minimum": 1},
-                "target_quote": {"type": "string", "maxLength": 2000, "description": "A phrase of the fact meant."}},
+                "target_quote": {"type": "string", "maxLength": 2000}},
                 "required": ["operation"], "additionalProperties": False}}]
 
     def open(self, current):
