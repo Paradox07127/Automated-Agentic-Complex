@@ -520,3 +520,16 @@ test('sharing starts only from the wheel while it shows', async () => {
   assert.deepEqual(h.calls.filter((c) => c === 'collaborate'), ['collaborate']);
   h.done();
 });
+
+test('a wheel opened on a page loaded anew is not told of the hide before it, which would close it', () => {
+  const h = setup();
+  h.desktop.start();
+  h.desktop.open();
+  h.call('/cmd', 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 520, height: 520 }]]);
+  h.desktop.close();
+  h.contents.get('/cmd')!.emit('render-process-gone');
+  h.desktop.open();
+  const page = h.page();
+  assert.deepEqual((h.watch('/cmd', 'desktop.onCommand', page) as { kind: string }[]).map((c) => c.kind), ['open']);
+  assert.deepEqual(h.watch('/cmd', 'window.onVisibility', page), []);
+});

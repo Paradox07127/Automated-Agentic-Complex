@@ -118,7 +118,7 @@ interface ColumnInput {
   unread: number;
   /** DesktopState `waiting`. */
   waiting: number;
-  /** Approval cards the bubble shows open: no mark while it shows all that waits. */
+  /** Approval and question cards the bubble shows open: no mark while it shows all that waits. */
   asking: number;
   /** A voice card is listening. */
   listening: boolean;

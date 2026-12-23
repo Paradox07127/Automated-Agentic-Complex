@@ -9,7 +9,7 @@ import { navRoute } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { StatusMark, type MarkShape } from '../../ui/game/StatusMark';
-import { isApprovalCard } from '../../features/approval';
+import { isAskCard } from '../../features/approval';
 import { bubbleAlpha } from './bubble/alpha';
 import { liveLabel } from './cmd/actions';
 import type { Bar } from './comm/commReducer';
@@ -107,8 +107,8 @@ export function ChipRoot() {
       }),
     [],
   );
-  const approvals = cards.filter(isApprovalCard);
-  const asking = approvals.filter((c) => !c.collapsed).length;
+  const asks = cards.filter(isAskCard);
+  const asking = asks.filter((c) => !c.collapsed).length;
   const shown = !anchor.docked;
   // Her hover buttons are open: only the marks stay.
   const near = state?.dockOpen === true;
@@ -149,10 +149,10 @@ export function ChipRoot() {
   const openPanel = () => void bridge.desktop.action('collaborate', 'focus').catch(failNotice);
   const liveTip = live ? liveLabel(live) : t('live.waiting');
   const openWork = (kind: 'pending' | 'reminders') => bridge.window.openMain(navRoute(resolveWorkRoute(plugins, { kind })));
-  /** A folded approval unfolds in her bubble; what has no card opens where it can be answered. */
+  /** A folded approval or question unfolds in her bubble; what has no card opens where it can be answered. */
   const openWaiting = () => {
     const session = uncarded(presence, cards)[0];
-    if (asking < approvals.length) void bridge.desktop.action('openStack').catch(failNotice);
+    if (asking < asks.length) void bridge.desktop.action('openStack').catch(failNotice);
     else if (session && count(presence, 'questions') === 0) void bridge.open.jumpToSession(session.id).catch(failNotice);
     else openWork('pending');
   };

@@ -26,11 +26,15 @@ export function useQuickInput() {
   const [open, setOpen] = useState<OpenInput | null>(null);
   const [error, setError] = useState<string | null>(null);
   const opens = useRef(0);
+  /** A card's field has the panel's key, with no input: `asked` until native's `open` for it came. */
+  const lent = useRef<'asked' | 'held' | null>(null);
 
   useEffect(
     () =>
       getBridge().desktop.onCommand((c) => {
         if (c.kind !== 'open' || c.mode !== 'input') return;
+        if (lent.current === 'asked') return void (lent.current = 'held');
+        lent.current = null;
         const n = (opens.current += 1);
         setError(null);
         setOpen((o) => ({ n, prefill: c.prefill, quote: o?.quote, replyTo: o?.replyTo }));
@@ -40,6 +44,19 @@ export function useQuickInput() {
 
   return {
     open,
+    /** Native gives the panel the key for a card's field; `takeBack` once the card is done with it. */
+    lend: () => {
+      if (open || lent.current === 'asked') return;
+      lent.current = 'asked';
+      void getBridge().desktop.action('quickInput').catch((failure: unknown) => {
+        lent.current = null;
+        setError(reasonOrOff(failure));
+      });
+    },
+    takeBack: () => {
+      if (lent.current) getBridge().window.releaseKey();
+      lent.current = null;
+    },
     error,
     attachment: attachment === dropped ? null : attachment,
     drop: () => setDropped(attachment),

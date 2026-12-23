@@ -74,7 +74,7 @@ class StackView:
     def _sync_questions(self, rows, now):
         self._sync("questions", [
             {"card": {"id": q["request_id"], "kind": "question", "request": q}, "key": q["revision"],
-             "at": ms(q["created_at"]), "run_id": q["run_id"]} for q in rows if q["state"] == "pending" and q["kind"] == "approval"])
+             "at": ms(q["created_at"]), "run_id": q["run_id"]} for q in rows if q["state"] == "pending"])
 
     def _sync_deliveries(self, rows, now):
         rows = [row for row in rows if row.get("delivery")]
@@ -244,7 +244,7 @@ class StackView:
     def _mode(self, e):
         if e["part"] == "announce":
             return e["mode"]
-        level = e.get("level")  # None: a role's own approval, which does not sound
+        level = e.get("level")  # None: a role's own approval or question, which does not sound
         mode = self._notify()["modes"].get(level, "silent") if level else "card"
         return "card" if mode == "silent" and not self._noted(e) else mode
 

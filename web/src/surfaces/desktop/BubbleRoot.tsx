@@ -6,12 +6,14 @@ import type { CharacterRuntimeResponse, TurnCancelResponse } from '../../bridge/
 import { collapseCard } from '../../bridge/stackWatch';
 import { completeReminder } from '../../data/reminders';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
+import type { CardAction } from '../../domain';
 import { canRetry } from '../../domain/replyFailure';
 import { formatAgo } from '../../domain/time';
 import { ttsText } from '../../domain/voiceState';
 import { unmasked } from '../../i18n/unmask';
 import { navRoute, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
+import { isApprovalCard } from '../../features/approval';
 import { Btn } from '../../ui/Btn';
 import type { IconName } from '../../ui/Icon';
 import type { KitGlyphName } from '../../ui/game/KitGlyph';
@@ -20,6 +22,7 @@ import { bubbleAlpha } from './bubble/alpha';
 import { BubbleInput } from './bubble/BubbleInput';
 import { ConfirmCard } from './bubble/ConfirmCard';
 import { DropCard } from './bubble/DropCard';
+import { QuestionCard } from './bubble/QuestionCard';
 import { NoticeStrip, StripOut, type NoticeTone } from './bubble/NoticeStrip';
 import { pickShown, type Shown } from './bubble/rank';
 import { isLong, Talk } from './bubble/Talk';
@@ -62,8 +65,12 @@ const PAD_BOTTOM = 16;
 /** The talk window's: the short lines under its plate reach 24 px down, and its ✕ 8 px out of the corner. */
 const WINDOW_PAD_BOTTOM = 26;
 /** The panel's px per mode, for its tallest card; the input alone and the window share one size, so 回复 does not resize the panel. */
-const CARD_MAX_H = { text: 202, talk: 460, long: 640, confirm: 300 };
+const CARD_MAX_H = { text: 202, talk: 460, long: 640 };
 type Mode = keyof typeof CARD_MAX_H;
+/** What waits for the user has its own room: alone, or under the open input. */
+const ASK_MAX_H = { confirm: 300, question: 420 };
+/** `.both`'s gap: ✕ of the lower card reaches 11 px into it. */
+const ASK_GAP = 22;
 /** The hover actions' room under the text card, or over it while the tail is at its bottom; ✕ reaches 6 px into it. */
 const ACTS_H = 40;
 const PANEL_W = CARD_W + 2 * PAD_X;
@@ -78,14 +85,17 @@ const REST_MS = 4000;
 
 const logError = (e: unknown) => console.error('bubble', e);
 
-/** The panel's fixed size in `mode`. */
-function panelSize(mode: Mode): CSSProperties {
+/** The panel's fixed size for a card in `mode`, what waits in `askH` px, or one over the other. */
+function panelSize(mode: Mode | null, askH: number): CSSProperties {
+  if (!mode) return { width: PANEL_W, height: PAD_TOP + PAD_BOTTOM + askH };
   const framed = mode === 'talk' || mode === 'long';
-  // The window takes at most 60% of the screen's height.
-  const max = framed ? Math.min(CARD_MAX_H[mode], Math.round(window.screen.availHeight * 0.6)) : CARD_MAX_H[mode];
+  const under = askH && askH + ASK_GAP;
+  // The window takes at most 60% of the screen's height, and leaves the card under it its room.
+  const { availHeight } = window.screen;
+  const max = framed ? Math.min(CARD_MAX_H[mode], Math.round(availHeight * 0.6), availHeight - under - PAD_X - WINDOW_PAD_BOTTOM) : CARD_MAX_H[mode];
   return {
     width: mode === 'long' ? LONG_W + 2 * PAD_X : framed ? TALK_W + 2 * PAD_X : PANEL_W,
-    height: (framed ? PAD_X + WINDOW_PAD_BOTTOM : PAD_TOP + PAD_BOTTOM) + max + (mode === 'text' ? ACTS_H : 0),
+    height: (framed ? PAD_X + WINDOW_PAD_BOTTOM : PAD_TOP + PAD_BOTTOM) + max + under + (mode === 'text' ? ACTS_H : 0),
     '--card-max': `${max}px`,
   } as CSSProperties;
 }
@@ -125,7 +135,8 @@ interface Say {
   wide?: boolean;
 }
 
-/** `stack.html#/bubble`, beside her head: one approval, line, thought or system event at a time by rank; the open input holds the rest back. */
+/** `stack.html#/bubble`, beside her head: one line, thought or system event at a time by rank, which an approval or a question of hers takes
+ *  the place of. The open input holds all back but those two, which show under it. */
 export function BubbleRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const still = useDeskPage();
@@ -175,17 +186,18 @@ export function BubbleRoot() {
   const [decideNote, setDecideNote] = useBrief<{ text: string; danger: boolean }>(NOTICE_MS);
   const { act } = useStackActions({ toast: setDecideNote });
 
-  // 去处理 from the status mark unfolds the approval ✕ put away, until the next one is folded.
+  // 去处理 from the status mark unfolds the card ✕ put away, until the next one is folded.
   const [unfolded, setUnfolded] = useState(false);
   useEffect(() => {
     if (unfold > 0) setUnfolded(true);
   }, [unfold]);
-  const confirm = cards.approvals[0] ?? (unfolded ? cards.folded[0] : undefined) ?? null;
-  const waiting = cards.approvals.length + cards.folded.length - (confirm ? 1 : 0);
-  // A note belongs to the card it was said on: an approval card coming or going drops it.
-  const [noteOn, setNoteOn] = useState(confirm?.id ?? null);
-  if ((confirm?.id ?? null) !== noteOn) {
-    setNoteOn(confirm?.id ?? null);
+  const ask = cards.asks[0] ?? (unfolded ? cards.folded[0] : undefined) ?? null;
+  useEffect(() => input.takeBack, [ask?.id]);
+  const waiting = cards.asks.length + cards.folded.length - (ask ? 1 : 0);
+  // A note belongs to the card it was said on: such a card coming or going drops it.
+  const [noteOn, setNoteOn] = useState(ask?.id ?? null);
+  if ((ask?.id ?? null) !== noteOn) {
+    setNoteOn(ask?.id ?? null);
     setDecideNote(null);
   }
 
@@ -358,7 +370,7 @@ export function BubbleRoot() {
   const lately = herRows.filter((r) => r.at >= log.from || r.bar.id === current).length;
   // The input closed: the window stays REST_MS with nothing being said.
   const [rest, setRest] = useState(false);
-  const resting = rest && !typing && pick == null && !docked && !confirm && !cards.drop;
+  const resting = rest && !typing && pick == null && !docked && !ask && !cards.drop;
   useEffect(() => {
     if (rest && !resting) setRest(false);
   }, [rest, resting]);
@@ -492,7 +504,7 @@ export function BubbleRoot() {
   };
   // Docked, only her line shows (in the subtitle bar), so only it runs out.
   const awayKey = resting ? 'rest' : stay != null ? pick : null;
-  const away = awayKey == null || stay == null || cards.drop || confirm || (docked && !line) ? null : { key: awayKey, ms: stay };
+  const away = awayKey == null || stay == null || cards.drop || ask || (docked && !line) ? null : { key: awayKey, ms: stay };
   const { collapsed, timer } = useCollapse(away, still, hovered || subHover.hovered || typing, voicing, keepUnread);
   // What went away stays away: her line out of the reducer, a stack card in native's history.
   useEffect(() => {
@@ -513,8 +525,8 @@ export function BubbleRoot() {
 
   const said = say != null && !collapsed;
   const ownIds = owns.map((o) => o.id).join('\n');
-  // Hovering a drop card or an approval in its place is not seeing her line.
-  const covered = !typing && Boolean(cards.drop || confirm || docked);
+  // Hovering a drop card, an approval or a question in its place is not seeing her line.
+  const covered = !typing && Boolean(cards.drop || ask || docked);
   useEffect(() => {
     if (said && ownIds && (hovered || typing) && !covered) for (const id of ownIds.split('\n')) seen.current.add(id);
   }, [said, ownIds, hovered, typing, covered]);
@@ -535,8 +547,10 @@ export function BubbleRoot() {
   const textKey = pick ?? 'none';
   const cardWidth = useCardWidth(said, textKey, text, Boolean(say?.wide));
 
-  let body: ReactElement | null = null;
+  let card: ReactElement | null = null;
   let mode: Mode = 'text';
+  let asked: ReactElement | null = null;
+  let askH = ASK_MAX_H.confirm;
   const notes = (
     <>
       {notice && (
@@ -548,29 +562,36 @@ export function BubbleRoot() {
       {replyTo && voteFailed(replyTo.id)}
       {alert(actionError)}
       {stopNote}
-      {decideLine}
+      {!ask && decideLine}
       {alert(input.error)}
     </>
   );
   if (!typing && cards.drop) {
     // The user's own drop of a moment ago comes before an approval waiting on them; it has the approval's room.
-    mode = 'confirm';
     const { offer, act: dropAct, close: closeDrop } = cards.drop;
-    body = (
+    asked = (
       <DropCard key={offer.card.id} kind={offer.kind} items={offer.card.items} truncated={offer.card.truncated} acts={offer.acts} tail={tail === 'top' ? null : tail}
         busy={offer.busy} waiting={offer.waiting} note={offer.note ?? decideNote?.text ?? null} onAct={dropAct} onClose={closeDrop} />
     );
-  } else if (!typing && confirm) {
-    mode = 'confirm';
-    // Docked, it shows under the subtitle bar.
-    body = (
-      <ConfirmCard key={confirm.id} card={confirm} more={waiting} tail={tail === 'top' ? null : tail} note={decideNote?.text ?? null} act={(a) => {
+  } else if (ask) {
+    const own = {
+      more: waiting, tail: typing || tail === 'top' ? null : tail, note: decideNote?.text ?? null,
+      act: (a: CardAction) => {
         if (a.type === 'collapse') setUnfolded(false);
-        act(a);
-      }} />
-    );
+        return act(a);
+      },
+    };
+    // Docked, it shows under the subtitle bar.
+    if (isApprovalCard(ask)) asked = <ConfirmCard key={ask.id} card={ask} {...own} />;
+    else {
+      askH = ASK_MAX_H.question;
+      asked = <QuestionCard key={ask.id} question={ask.item} {...own} onWrite={input.lend} />;
+    }
+  }
+  if (!typing && asked) {
+    // It takes the place of what she says.
   } else if (!typing && !docked && said && strip) {
-    body = (
+    card = (
       <NoticeStrip key={textKey} {...strip} title={text} one={one} close={say.onClose && <CloseAct onClose={say.onClose} />} timer={timer}>
         {under}
         {notes}
@@ -587,7 +608,7 @@ export function BubbleRoot() {
       setRest(rows.length > 0);
       putRows(herRows.filter((r) => r.of === 'line' && !isLive(r.bar) && !(heldForVoice && r.bar.id === bar?.id)));
     };
-    body = (
+    card = (
       <Talk
         key="talk"
         size={size}
@@ -625,15 +646,11 @@ export function BubbleRoot() {
   }
 
   // A gap between two things to say (a line closed, the next not yet in) keeps the last card instead of unmounting it.
-  const last = useRef<ReactElement | null>(null);
-  const lastMode = useRef<Mode>('text');
+  const last = useRef<{ card: ReactElement | null; asked: ReactElement | null; mode: Mode | null; askH: number } | null>(null);
   const [, setLeft] = useState(0);
-  if (body) {
-    last.current = body;
-    lastMode.current = mode;
-  }
-  const leaving = !body && last.current != null;
-  leavingTalk.current = leaving && last.current?.key === 'talk';
+  const leaving = !card && !asked && last.current != null;
+  if (card || asked) last.current = { card, asked, mode: card && mode, askH: asked ? askH : 0 };
+  leavingTalk.current = leaving && last.current?.card?.key === 'talk';
   useEffect(() => {
     if (!leaving) return;
     const t = setTimeout(() => {
@@ -643,15 +660,14 @@ export function BubbleRoot() {
     }, LEAVE_MS);
     return () => clearTimeout(t);
   }, [leaving]);
-  const shown = body ?? last.current;
+  const shown = last.current;
   // A fixed size per mode, the card at its top (at its bottom above her): native resizes the panel only when the mode changes.
   const subtitled = docked && bar && !thinks && !typing && !quiet;
-  // Only her line alone runs free in the subtitle; an approval under it keeps its size.
-  const sized = shown && !(subtitled && lastMode.current === 'text') ? lastMode.current : null;
-  const sizing = sized ? panelSize(sized) : undefined;
+  // Only her line alone runs free in the subtitle; a card under it keeps its size.
+  const sizing = shown && !(subtitled && shown.mode === 'text') ? panelSize(shown.mode, shown.askH) : undefined;
 
   return (
-    <div ref={rootRef} className={styles.root} style={{ ...sizing, ...bubbleAlpha(state) }} data-mode={sized ?? undefined} data-surface-root="bubble" data-side={anchor.side}>
+    <div ref={rootRef} className={styles.root} style={{ ...sizing, ...bubbleAlpha(state) }} data-mode={(sizing && shown?.mode) ?? undefined} data-surface-root="bubble" data-side={anchor.side}>
       {subtitled && (
         <div ref={subHover.ref} {...subHover.handlers} className={styles.sub}>
           <Subtitle
@@ -670,14 +686,20 @@ export function BubbleRoot() {
           />
           {alert(actionError)}
           {stopNote}
-          {!confirm && decideLine}
+          {!ask && decideLine}
           {voteFailed(bar.id)}
         </div>
       )}
       {shown && (
-        <div ref={hoverRef} {...handlers} className={leaving ? styles.leaving : undefined} inert={leaving} aria-hidden={leaving || undefined}>
+        <div ref={hoverRef} {...handlers} className={leaving ? styles.leaving : shown.card && shown.asked ? styles.both : undefined} inert={leaving} aria-hidden={leaving || undefined}>
           {leaving && <StripOut root={hoverRef} leaveMs={LEAVE_MS} />}
-          {shown}
+          {shown.card}
+          {/* Beside the input an approval's press leaves the keyboard there. */}
+          {shown.asked && (
+            <div style={{ '--card-max': `${shown.askH}px` } as CSSProperties} onMouseDown={(e) => typing && ask && isApprovalCard(ask) && e.preventDefault()}>
+              {shown.asked}
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -59,6 +59,18 @@
   text-shadow: none;
 }
 
+/* The open input over what waits for the user; above her the input keeps the edge near her. */
+.both {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  align-items: inherit;
+}
+
+.root[data-side='above'] .both {
+  flex-direction: column-reverse;
+}
+
 /* The last card, kept for LEAVE_MS (500 ms) after there is nothing to say: it holds, then fades over the last 200 ms. */
 .leaving {
   animation: leave 200ms ease-in 300ms both;

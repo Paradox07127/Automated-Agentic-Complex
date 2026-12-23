@@ -15,6 +15,8 @@ const RID = '0123456789abcdef', RID2 = 'fedcba9876543210';
 const event = (data: unknown) => ({ event: 'room', id: '1', data: JSON.stringify(data) });
 const OPEN = { seq: 3, request_id: RID, open: 'cardtable', station: 'cards', stage: 'band' };
 const CLOSE = { seq: 5, request_id: RID2, close: true };
+/** agentd tells the end of the game before it closes the room. */
+const LEFT = { event: 'blackjack', id: '2', data: JSON.stringify({ cause: 'leave', game: null }) };
 
 /** Her window at (200, 100) 800x250 in C3 (macOS points, y up), drawn at 2 device pixels per point. */
 const FRAME = { x: 200, y: 100, w: 800, h: 250 };
@@ -93,6 +95,7 @@ test('start: C3 room open with a dir in the props package ending in cardtable, t
     assert.ok(await until(2, () => pushed.length === 2));
     assert.deepEqual(pushed[1], { ...SEAT_PAGE, head: { ...SEAT_PAGE.head, x: 310 } });
 
+    table.feed(LEFT);
     table.feed(event(CLOSE));
     const close = await ackRoom(a, 1);
     assert.deepEqual({ ...close, req: 0 }, { v: 1, type: 'room', close: true, req: 0 });
@@ -154,7 +157,7 @@ test('hiding her or losing the renderer takes the overlay down; the next open sh
 
 const rooms = (a: FakeAvatar) => a.got.filter((m) => m.type === 'room').length;
 
-test('a close the renderer refuses as busy is sent again; the overlay goes down and agentd hears once it took effect', async () => {
+test('a close the renderer refuses as busy is sent again, and agentd hears once it took effect', async () => {
   await withTable(['room_switch'], async ({ a, table, overlay, posted }) => {
     table.feed(event(OPEN));
     await ackRoom(a, 0, SEAT);
@@ -163,12 +166,31 @@ test('a close the renderer refuses as busy is sent again; the overlay goes down 
     assert.ok(await until(2, () => rooms(a) === 2));
     a.send({ type: 'ack', req: a.last('room')!.req, ok: false, error: 'busy' });
     assert.ok(await until(2, () => rooms(a) === 3), a.types().join(','));
-    assert.equal(overlay.open, true);
     assert.equal(posted.length, 1);
     assert.equal(a.last('room')!.close, true);
     a.send({ type: 'ack', req: a.last('room')!.req, ok: true });
     assert.ok(await until(2, () => posted.length === 2));
     assert.deepEqual(posted[1], ['/play/blackjack/receipts', { request_id: RID2, seq: 5, ok: true }]);
+  });
+});
+
+test('离场 takes the overlay down at once, and a game asked for while she still leaves opens once she has', async () => {
+  await withTable(['room_switch'], async ({ a, table, overlay, posted, notified }) => {
+    table.feed(event(OPEN));
+    await ackRoom(a, 0, SEAT);
+    assert.ok(await until(2, () => overlay.open));
+    table.feed(LEFT);
+    table.feed(event(CLOSE));
     assert.equal(overlay.open, false);
+    assert.ok(await until(2, () => rooms(a) === 2));
+    const leaving = a.last('room')!;
+    table.feed(event({ ...OPEN, seq: 7 }));
+    await sleep(50);
+    assert.equal(rooms(a), 2, 'the renderer refuses an open while she leaves');
+    a.send({ type: 'ack', req: leaving.req, ok: true });
+    assert.equal((await ackRoom(a, 2, SEAT)).open !== undefined, true);
+    assert.ok(await until(2, () => overlay.open));
+    assert.deepEqual(posted.map(([, b]) => (b as { ok: boolean }).ok), [true, true, true]);
+    assert.deepEqual(notified, []);
   });
 });

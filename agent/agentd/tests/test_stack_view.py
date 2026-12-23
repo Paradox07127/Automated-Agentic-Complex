@@ -162,6 +162,14 @@ class StackViewTest(unittest.TestCase):
         self.view.refresh()
         self.assertEqual(("我住在杭州" in self.shown(), "另一条预览" in self.shown()), (False, True))
 
+    def test_a_question_of_hers_is_a_card_until_it_is_answered(self):
+        self.sources.rows["questions"] = [asked("a", kind="question")]
+        self.view.refresh()
+        self.assertEqual([(c["kind"], c["request"]["kind"]) for c in self.cards().values()], [("question", "question")])
+        self.sources.rows["questions"][0]["state"] = "answered"
+        self.view.refresh()
+        self.assertEqual(self.cards(), {})
+
     def test_forgetting_runs_takes_their_cards_and_notifications_off_the_stack_and_the_replay_and_leaves_the_others(self):
         self.settings["system"] = True
         self.sources.rows["tasks"] = [produced("noted", "被清的通知", "run-a"), produced("live", "被清的交付", "run-a"),
