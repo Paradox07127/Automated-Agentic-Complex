@@ -95,13 +95,15 @@ test('speech that failed keeps its reason, and each reason is told once in ten m
   const fail = (reason: string) => h.source.speechFailed(JSON.stringify({ reason }));
   const codes = () => (h.pushes.flatMap((p) => p.cards ?? []) as Json[]).map((c) => c.code);
   fail('unsupported:no_reference');
-  assert.equal(h.card('speech-failed')?.variant, 'failed');
+  const shown = h.cards.at(-1)!;
+  assert.equal(shown.variant, 'failed');
   fail('unsupported:no_reference');
   fail('timeout');
   assert.deepEqual(codes(), ['unsupported:no_reference', 'timeout']);
   t.mock.timers.tick(10 * 60_000);
   fail('timeout');
-  assert.equal(h.card('speech-failed')?.code, 'timeout');
+  assert.deepEqual(h.cards.map((c) => c.code), ['timeout']);
+  assert.notEqual(h.cards[0]!.id, shown.id, 'the page shows a card it put away no more');
 });
 
 test('a stack read answered after a newer stack event or a newer read is dropped', async () => {
@@ -180,7 +182,7 @@ test('agentd gone: its cards leave and its notifications are taken back; the she
   h.source.addFailure('speech-failed', '语音播报失败');
   h.source.stop();
   assert.deepEqual(h.withdrawn.at(-1), ['rem-c1']);
-  assert.deepEqual(h.cards.map((c) => c.id), ['speech-failed']);
+  assert.deepEqual(h.cards.map((c) => c.title), ['语音播报失败']);
   assert.equal(h.pushes.at(-1)!.offline, true);
   h.feed.push(view([approval('a9')]));
   assert.equal(h.card('a9'), undefined, 'a stopped source takes no stack');

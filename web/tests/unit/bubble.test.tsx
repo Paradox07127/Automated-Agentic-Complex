@@ -151,9 +151,12 @@ describe('a due reminder', () => {
     await h.push.cards(approval());
     await h.push.event('stack', { cards: [reminder] });
     expect(h.posted('/commitments/a/seen')).toEqual([]);
+    await h.push.state(state({ away: true }));
     await h.push.cards();
     await run(600_000);
     expect(said('关台灯')).not.toBeNull();
+    expect(h.posted('/commitments/a/seen')).toEqual([]);
+    await h.push.state(state({}));
     for (const [id, revision] of [['a', 2], ['b', 4]]) {
       expect(h.posted(`/commitments/${id}/seen`)).toEqual([{ revision }]);
       expect(h.posted(`/commitments/${id}/complete`)).toHaveLength(0);

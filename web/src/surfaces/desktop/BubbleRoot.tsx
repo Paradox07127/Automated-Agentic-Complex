@@ -518,8 +518,8 @@ export function BubbleRoot() {
   useEffect(() => {
     if (said && ownIds && (hovered || typing) && !covered) for (const id of ownIds.split('\n')) seen.current.add(id);
   }, [said, ownIds, hovered, typing, covered]);
-  // A due reminder on screen is seen, no press needed.
-  const dueSeen = !still && !typing && !covered && due && pick === `card:${due.id}` ? JSON.stringify(due.commitment_revisions ?? {}) : null;
+  // A due reminder on screen is seen by a user at the computer, no press needed.
+  const dueSeen = !still && !state?.away && !typing && !covered && due && pick === `card:${due.id}` ? JSON.stringify(due.commitment_revisions ?? {}) : null;
   useEffect(() => {
     for (const [id, revision] of Object.entries<number>(JSON.parse(dueSeen ?? '{}')))
       void post(`/commitments/${seg(id)}/seen`, { revision }).catch(logError);

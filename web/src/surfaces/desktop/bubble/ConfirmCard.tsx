@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { appNow } from '../../../bridge/clock';
 import type { CardAction } from '../../../domain';
 import { approvalView, dangerRuleText, useApprove, type ApprovalStackItem } from '../../../features/approval';
@@ -31,7 +31,7 @@ interface ConfirmCardProps {
 
 /** 要你批准: a dangerous 批准 takes a second press; ✕ folds it into the status mark's 待批准 n. */
 export function ConfirmCard({ card, more, tail, act, note }: ConfirmCardProps) {
-  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
+  const { t } = useTranslation(['surfaces', 'common', 'features', 'plugins']);
   const v = approvalView(card);
   const allow = v.action('allow');
   const deny = v.action('deny');
@@ -79,6 +79,11 @@ export function ConfirmCard({ card, more, tail, act, note }: ConfirmCardProps) {
       >
         {v.source}
         {shown && <q className={styles.cmd}>{shown}</q>}
+        {card.kind === 'approval' && card.item.summary_truncated && (
+          <span className={styles.note}>
+            <Trans t={t} i18nKey="features:approval.cmdTruncated" values={{ length: card.item.orig_len ?? '—' }} components={{ num: <span className="num" /> }} />
+          </span>
+        )}
         {v.dangerous && <span className={styles.risk} data-risk="">{dangerRuleText(v.danger_rule ?? '')}</span>}
         {note && <span className={styles.note} role="alert">{note}</span>}
       </PopWin>

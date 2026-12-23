@@ -76,6 +76,7 @@ export class StackSource implements EventSource {
   private sweepTimer: ReturnType<typeof setTimeout> | null = null;
   private feedCancel: Cancel | null = null;
   private speechFailures = new Map<string, number>();
+  private failures = 0;
 
   constructor(options: StackSourceOptions) {
     this.options = options;
@@ -211,8 +212,10 @@ export class StackSource implements EventSource {
     this.put(id, { kind: 'notice' }, { ...extra, id, kind: 'notice', variant, title }, lifeMs);
   }
 
-  addFailure(id: string, title: string): void {
-    this.addNotice(id, 'failed', title, {}, FAILED_LIFE_MS);
+  /** Replaces the last failure of `kind`. A new id each time: the page never shows again a card it put away. */
+  addFailure(kind: string, title: string, extra: Json = {}): void {
+    for (const id of [...this.entries.keys()]) if (id.startsWith(`${kind}-`)) this.entries.delete(id);
+    this.addNotice(`${kind}-${++this.failures}`, 'failed', title, extra, FAILED_LIFE_MS);
   }
 
   speechFailed(data: string): void {
@@ -220,7 +223,7 @@ export class StackSource implements EventSource {
     const now = Date.now(), last = this.speechFailures.get(code);
     if (last !== undefined && now - last < SPEECH_FAILED_EVERY_MS) return;
     this.speechFailures.set(code, now);
-    this.addNotice('speech-failed', 'failed', '', { code }, FAILED_LIFE_MS);
+    this.addFailure('speech-failed', '', { code });
   }
 
   private put(id: string, record: Record_, card: Json, lifeMs: number | null = null): void {
