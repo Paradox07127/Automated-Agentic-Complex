@@ -1175,6 +1175,17 @@ class JobReportTests(IntegrationFixture):
         self.assertEqual([item['data'] for item in self.server.feed.since(0)
                           if item['event'] == 'line' and item['data']['line_id'].startswith('job-report-')], [])
 
+    def test_the_next_version_of_a_told_job_is_told_too(self):
+        _, job = self.handed_off()
+        self.server._schedules_due(None)
+        self.settled()
+        self.controller.job_runner.resume_job(job['job_id'], text='标题改成蓝色')
+        until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] == 'succeeded', HANG)
+        self.server._schedules_due(None)
+        self.settled()
+        again = self.controller.deliveries.produce(self.controller.jobs.store.get(job['job_id'])['run_id'])
+        self.assertTrue(self.controller.deliveries.was_told(again['delivery_id']))
+
     def test_a_finished_job_is_shown_not_said_with_proactive_speech_off(self):
         published = []
         publish = self.server.feed.publish
@@ -1185,7 +1196,7 @@ class JobReportTests(IntegrationFixture):
         self.server._schedules_due(None)
         self.settled()
         self.assertEqual([call for call in self.server.speech.calls if call[0] == 'speak'], [])
-        self.assertFalse([data for kind, data in published if kind == 'line' and data['line_id'] == 'job-report-' + job['job_id']])
+        self.assertFalse([data for kind, data in published if kind == 'line' and data['line_id'].startswith('job-report-')])
         self.assertTrue([data for kind, data in published if kind == 'delivery' and data['run_id'] == job['run_id']])
         delivery = self.controller.deliveries.produce(job['run_id'])
         self.assertFalse(self.controller.deliveries.was_told(delivery['delivery_id']))

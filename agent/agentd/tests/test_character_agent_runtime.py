@@ -352,6 +352,23 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(self.tasks.get(reply.task_id)['state'], 'failed')
         self.assertIn('data.csv', reply.text)
 
+    def test_a_file_the_user_named_must_be_written_by_the_task_or_an_earlier_run_of_it(self):
+        def writes(*paths):
+            def script(session, prompt, options):
+                yield from session.use(options, 'task_plan', {'title': 'Notes', 'outputs': ['a.md', 'sub/B.md', 'extra.csv']})
+                for path in paths:
+                    yield from session.use(options, 'artifact_write', {'path': path, 'content': options['run_id']})
+                yield {'type': 'result', 'success': True, 'text': 'Done'}
+            return script
+        for run, previous, paths, state in (('run-1', None, ['a.md'], 'failed'), ('run-2', 'run-1', ['sub/B.md'], 'succeeded'),
+                                            ('run-3', 'run-2', ['sub/B.md'], 'succeeded')):
+            with self.subTest(run):
+                self.script = writes(*paths)
+                reply = self.run_agent(run, text='Write a.md and b.md', resume_run_id=previous)
+                self.assertIsNone(reply.error)
+                self.assertEqual(self.tasks.get(reply.task_id)['state'], state)
+                self.assertEqual([m['path'] for m in reply.result['missing']], ['sub/B.md'] if state == 'failed' else [])
+
     def test_a_refused_plan_leaves_no_task(self):
         def script(session, prompt, options):
             with self.assertRaisesRegex(ValueError, 'invalid_path'):

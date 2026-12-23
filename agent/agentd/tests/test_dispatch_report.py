@@ -45,14 +45,19 @@ class DispatchReportTests(unittest.TestCase):
 
     def test_revoked_session_consent_passes_no_material_and_reads_headline(self):
         self.ready()
-        self.server.announce(self.announcement(self.task('report-task')))
+        task = self.task('report-task')
+        self.server.announce(self.announcement(task))
         self.settled()
         lines = self.report_lines()
         self.assertTrue(lines, 'no dispatch_report line was published')
         self.assertFalse(lines[-1].get('error'), lines[-1])
+        self.server.tasks.transition(task['task_id'], 'running')
+        self.server.announce(self.announcement(self.server.tasks.transition(task['task_id'], 'succeeded')))
+        self.settled()
+        self.assertEqual(len([x for x in self.report_lines() if x['final'] and not x.get('error')]), 2)
         self.server.share_agent_sessions = False
         task = self.task('revoked-task')
         self.server.announce(self.announcement(task))
         self.settled()
-        self.assertEqual(len([x for x in self.report_lines() if x['final']]), 1)
+        self.assertEqual(len([x for x in self.report_lines() if x['final']]), 2)
         self.assertEqual(self.server._voice_announcement.call_args.args[1], self.announcement(task)['headline'])

@@ -52,7 +52,7 @@ TASK_TOOL = tool("task_plan",
     "Record the deliverable files of the user's request before producing them, so the user can follow the task. "
     "Use it once, at the start of work whose result is one or more files (a report, a sheet, a converted document), not to answer a question. "
     "title is a short name for the task; outputs lists every file path you will write, and files require an authorized folder for this run. "
-    "It records a plan only: it grants no permission, and each output still has to be written.",
+    "It records a plan only: it grants no permission, and each output still has to be written; the task fails without a file the user named.",
     {"title": {"type": "string", "maxLength": 200},
      "outputs": {"type": "array", "maxItems": 12, "items": {"type": "string", "maxLength": 256}}}, ("title", "outputs"))
 
@@ -373,6 +373,8 @@ class PersonalAgentRuntime:
         begun = False
         previous = None
         planned_outputs = None
+        asked = (expected_outputs or {}).get("artifacts", ())
+        earlier = ()  # the runs this one goes on from, oldest first
         pending_tool = None
         unconfirmed = []  # tools of earlier runs whose effect was never confirmed
         checkpointed = False
@@ -442,7 +444,7 @@ class PersonalAgentRuntime:
                     "scope_id": scope_id, "dependencies": knowledge.dependencies(),
                     "expected_outputs": expected_outputs, "planned_outputs": planned_outputs,
                     "artifacts": self.workspace.run_artifacts(run_id) if self.workspace is not None else [], "backend": self.backend,
-                    "source_run_id": resume_run_id, "pending_tool": pending_tool, "unconfirmed": unconfirmed})
+                    "source_run_id": resume_run_id, "earlier_runs": earlier, "pending_tool": pending_tool, "unconfirmed": unconfirmed})
 
         try:
             if not allow_actions and (expected_outputs is not None or resume_run_id is not None):
@@ -461,6 +463,7 @@ class PersonalAgentRuntime:
                 if not knowledge.valid(previous.get("dependencies", [])):
                     raise ValueError("checkpoint_context_changed")
                 original_goal = previous["goal"]
+                earlier = (*previous.get("earlier_runs", ()), resume_run_id)
                 expected_outputs = expected_outputs or previous.get("expected_outputs")
                 planned_outputs = previous.get("planned_outputs")
                 plan_outputs = dict.fromkeys(planned_outputs or (), 'pending')
@@ -553,7 +556,7 @@ class PersonalAgentRuntime:
                         self._emit(run_id, "task_started", task_id=task_id)
 
             def call(name, args, tool_call_id=None, **_context):
-                nonlocal planned_outputs, pending_tool, suspended, plan_title, plan_outputs
+                nonlocal expected_outputs, planned_outputs, pending_tool, suspended, plan_title, plan_outputs
                 active["answering"] = False
                 if not current():
                     return {"error": {"code": "run_cancelled"}}
@@ -618,6 +621,9 @@ class PersonalAgentRuntime:
                     if not scope_id and args["outputs"]:
                         return NO_FOLDER
                     planned_outputs = [_relative(path) for path in args["outputs"]]
+                    named = [{"path": path} for path in planned_outputs if Path(path).name.casefold() in text.casefold()]
+                    if named:
+                        expected_outputs = {"artifacts": list({_relative(a["path"]): a for a in (*named, *asked)}.values())}
                     begin_task(args["title"])
                     value = {"task_id": task_id, "outputs": planned_outputs, "status": "running"}
                 elif family == "workspace":
@@ -824,7 +830,7 @@ class PersonalAgentRuntime:
             elif task_id is not None or expected_outputs is not None and self.tasks is not None:
                 if task_id is None:
                     begin_task()
-                missing = self.workspace.missing(run_id, expected_outputs) if expected_outputs is not None else []
+                missing = self.workspace.missing(run_id, expected_outputs, earlier) if expected_outputs is not None else []
                 effects = self.tools.ledger.effects(run_id)
                 unsure = any(e['state'] != 'committed' and (e['tool'] != 'desktop_act' or
                                   (e['receipt'] or {}).get('effect') != 'unverifiable') for e in effects)

@@ -59,6 +59,14 @@ class TaskServerTest(unittest.TestCase):
         self.addCleanup(stop)
         return server
 
+    def test_a_task_cut_off_in_any_version_is_interrupted_at_the_next_start(self):
+        tasks = self.server.tasks
+        for state in ("running", "returned", "verifying"):
+            tasks.create(state, "codex", self.tmp.name, state, "read_only")
+            tasks.db.execute("UPDATE tasks SET state = ? WHERE task_id = ?", (state, state))
+        tasks.db.commit()
+        self.assertEqual(tasks.recover(), [(state, "interrupted") for state in ("running", "returned", "verifying")])
+
     def announced(self, server=None):
         return [i["data"] for i in (server or self.server).feed.since(0) if i["event"] == "announce"]
 

@@ -7,8 +7,12 @@ TRANSITIONS = {
     "approved": ("running", "failed", "cancelled", "expired"),
     "running": ("succeeded", "failed", "cancelled", "interrupted", "waiting_user"),
     "waiting_user": ("cancelled", "interrupted"),
+    "returned": ("interrupted",),
+    "verifying": ("interrupted",),
+    **dict.fromkeys(("succeeded", "failed", "cancelled", "interrupted"), ("running",)),  # a note goes on with it
 }
-RESTART = {"proposed": "expired", "approved": "expired", "running": "interrupted"}
+RESTART = {"proposed": "expired", "approved": "expired", "running": "interrupted",
+           "returned": "interrupted", "verifying": "interrupted"}  # the last two: a check an earlier version was cut off in
 DONE_BEFORE = ("needs_review", "accepted", "rejected")  # how earlier versions stored finished work
 COLUMNS = ("task_id", "target", "cwd", "title", "mode", "state", "session_id", "created_at",
            "updated_at", "result_json", "requested_by")

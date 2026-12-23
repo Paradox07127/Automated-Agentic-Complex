@@ -41,6 +41,8 @@ class JobTests(unittest.TestCase):
             with self.subTest(stored):
                 job = self.job(); self.store.claim(); self.store.settle(job['job_id'], stored)
                 self.assertEqual(self.store.get(job['job_id'])['state'], 'succeeded')
+                self.assertEqual([row['job_id'] for row in self.store.list(states=['succeeded'])], [job['job_id']])
+                self.assertEqual([row['job_id'] for row in self.store.results_since(0)], [job['job_id']])
                 resumed = self.store.resume(job['job_id'], text='再加一页')
                 self.assertEqual((resumed['state'], resumed['previous_run_id']), ('queued', job['run_id']))
                 self.store.claim(); self.store.settle(job['job_id'], 'cancelled')

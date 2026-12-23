@@ -131,10 +131,8 @@ class CharacterSwitchMixin:
             if key == self._motion_key:
                 return
             LOG.info("motion package of %s: %s -> %s", cid, self._motion_key, key)
-            fresh = self.spatial.chooser is None
             self.spatial.reload_motion(self.motion_chooser(cid))
-            if fresh:
-                self.registry.feed_again()
+            self.registry.feed_again()
         if motion_service_available(self):
             self.motion.prewarm(effective(self, cid)["motion"]["driver"])
 

@@ -368,16 +368,18 @@ class WorkspaceService:
             if left_out: LOG.warning('run_files_left_out count=%d', left_out)
             return recorded
 
-    def missing(self, run_id, expected):
-        """What the user named in expected_outputs and this run did not write: a file, or a section of one."""
-        written = {artifact['path']: Path(artifact['absolute_path']) for artifact in self.run_artifacts(run_id)}
+    def missing(self, run_id, expected, earlier=()):
+        """What the user named and neither this run nor the earlier runs of its task (oldest first) wrote: a file, or a section of one."""
+        written = {artifact['path']: artifact for run in (*earlier, run_id) for artifact in self.run_artifacts(run)}
         found = []
         for item in expected['artifacts']:
             path = _relative(item['path'])
-            if path not in written or not written[path].is_file():
+            file = path in written and Path(written[path]['absolute_path'])
+            # The user may have moved an earlier run's file away.
+            if not file or written[path]['run_id'] == run_id and not file.is_file():
                 found.append({'path': path, 'section': None}); continue
             sections = item.get('checks', {}).get('required_sections', ())
-            try: text = _read(written[path].parent, written[path].name) if sections else ''
+            try: text = _read(file.parent, file.name) if sections else ''
             except WorkspaceError: text = ''
             found += [{'path': path, 'section': section} for section in sections if section not in text]
         return found

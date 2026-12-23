@@ -273,7 +273,7 @@ class AnnounceMixin:
                 turn = conversations and conversations.turn(job['conversation_id'], source, model=True)
                 return dispatch_report.build_job(job, turn and turn['reply'] or None, delivery, self.user_title())
 
-            untold |= self._tell_job('job-report-' + job['job_id'], job,
+            untold |= self._tell_job('job-report-' + job['run_id'], job,
                                      lambda ident=job['job_id']: jobs.get(ident) is not None, build) is False
         return untold
 
@@ -306,14 +306,14 @@ class AnnounceMixin:
                                   conversation_id=job.get('conversation_id'), resume_run_id=job['run_id'],
                                   on_voiced=lambda: deliveries.told(delivery['delivery_id']))
 
-    def _claim_report(self, key, instruction, recheck, line_id=None, **claim):
+    def _claim_report(self, key, instruction, recheck, **claim):
         with self._announce_lock:
             if key in self._reported_tasks:
                 return True
             self._reported_tasks.add(key)  # reserve before claim_line can start its thread
         claimed = False
         try:
-            claimed = self.claim_line(line_id or key, instruction, recheck, **claim)
+            claimed = self.claim_line(key, instruction, recheck, **claim)
             return claimed
         finally:
             if not claimed:
@@ -414,9 +414,6 @@ class AnnounceMixin:
         task_id = self._origin(announcement)
         if self.tasks is None or task_id is None:
             return False
-        with self._announce_lock:
-            if task_id in self._reported_tasks:
-                return True
         task = self.tasks.get(task_id)
         state = {'dispatch_done': 'succeeded', 'dispatch_failed': 'failed'}[announcement['kind']]
         character = self.character
@@ -440,8 +437,9 @@ class AnnounceMixin:
         instruction, material, reason = dispatch_report.build(task, announcement, self.user_title())
         if not recheck():
             return False
-        return self._claim_report(task_id, instruction, recheck, line_id=f'report-{task_id}', reason=reason,
-                                  material=material)
+        # One key for each end: a task the user sent a note to ends again.
+        return self._claim_report(f"report-{task_id}-{round(task['updated_at'] * 1000)}", instruction, recheck,
+                                  reason=reason, material=material)
 
     def _voice_announcement(self, seq, headline, kind):
         """The utterance that says it; None when it stays text."""

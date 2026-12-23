@@ -626,12 +626,15 @@ class SessionManager:
                 return "busy"
             session.busy = True
             session.run = run = SessionRun()
+            goes_on = session.origin is not None and not session.dispatch_turn
             backend = session.backend
             if backend is not None and not backend.alive():
                 # A delayed reader-exit callback belongs to the old process, not this new turn.
                 backend = session.backend = None
         created = False
         try:
+            if goes_on:
+                session.dispatch_turn = self.move_task(session.origin, "running", result=None)
             if backend is None:
                 backend = (ClaudeProcess if session.target == "claude" else CodexProcess)(self, session)
                 created = True

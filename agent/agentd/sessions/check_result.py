@@ -5,7 +5,9 @@ from sessions.events import command_text, tool_category
 TEST_CMD = re.compile(r"unittest|pytest|swift test|xcodebuild\b.*\btest|_gate\.sh|\bgate\.sh|npm (run )?test|cargo test"
                       r"|go test")
 COUNT = re.compile(r"Ran \d+ tests?|\d+ passed|\d+ failed|\d+ errors?\b|GATE PASS|GATE FAIL|\bFAILED\b|Executed \d+ tests?|^OK\b")
-FAILED = re.compile(r"\bFAILED\b")
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+# "2 failed, 3 passed" and "1 error in 0.1s" are a runner's totals; "3 failed logins" is not.
+FAILED = re.compile(r"\bFAILED\b|GATE FAIL|\b[1-9]\d* failed\b(?! (?!in\b)\w)|\b[1-9]\d* errors? in \d|with [1-9]\d* failures?\b")
 EXIT_TEXT = re.compile(r"Exit code (\d+)")
 
 
@@ -25,4 +27,4 @@ def parse(tool_name, tool_input, body):
         exit_code = int(exits[-1]) if exits else None
     if not text and exit_code is None:
         return None
-    return match[0], exit_code not in (0, None) or FAILED.search(text) is not None
+    return match[0], exit_code not in (0, None) or FAILED.search(ANSI.sub('', text)) is not None

@@ -91,6 +91,7 @@ class JobStore:
             clauses.append('conversation_id=?'); args.append(conversation_id)
         if states is not None:
             if not states: return []
+            if 'succeeded' in states: states = (*states, *DONE_BEFORE)
             clauses.append('state IN (' + ','.join('?' for _ in states) + ')'); args.extend(states)
         sql = 'SELECT * FROM personal_jobs'
         if clauses: sql += ' WHERE ' + ' AND '.join(clauses)
@@ -103,9 +104,9 @@ class JobStore:
 
     def results_since(self, cutoff, limit=100):
         with self.lock:
-            rows = self.db.execute("SELECT * FROM personal_jobs WHERE updated_at>=? AND state IN ('succeeded','failed') ORDER BY updated_at DESC, "
+            rows = self.db.execute("SELECT * FROM personal_jobs WHERE updated_at>=? AND state IN ('succeeded','failed',?,?,?) ORDER BY updated_at DESC, "
                 "(SELECT MAX(e.rowid) FROM personal_job_events e WHERE e.job_id = personal_jobs.job_id) DESC LIMIT ?",
-                (cutoff,limit)).fetchall()
+                (cutoff, *DONE_BEFORE, limit)).fetchall()
         return [job_record(row, private=True) for row in rows]
 
     def source_parents(self):

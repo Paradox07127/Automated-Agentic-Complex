@@ -486,6 +486,15 @@ class MotionPrefsServerTest(ServerCase):
         self.assertTrue(self.switch(touch_tap=True)[1]["switches"]["touch_tap"])
         self.assertTrue(self.chooser(me).switches["touch_tap"])
 
+    def test_a_reloaded_motion_package_is_asked_for_the_running_session_s_motion_again(self):
+        self.server.registry.set_role_focus(role("thinking"), generation=self.server.turn_generation)
+        asked = []
+        self.server.registry.on_intent = lambda intent, withheld: asked.append(intent["state"])
+        self.server.motion_chooser = lambda cid: MotionChooser(self.pack)
+        self.server._motion_key = "before the edit"
+        self.server._motion_package_due()
+        self.assertEqual(asked, ["thinking"])
+
 
 HELD_THINK = {  # a held think loop that leaves through its end once the request is over
     "think1_start": (1.0, False, "stand", "stand", {"next": "think1_loop", "interruptible": True}),

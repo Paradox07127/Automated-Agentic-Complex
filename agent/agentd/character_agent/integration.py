@@ -458,8 +458,7 @@ class CharacterAgentController:
                     if not route['ready']: raise KernelNotReady(route['error'], route['backend'])
                     value = self.submit_job(task['title'][:200], checkpoint['goal'], checkpoint['goal'], config=self.settings.snapshot(),
                         scope_id=data['scope_id'], character_id=data['character_id'], source_run_id=row['run_id'],
-                        resume_run_id=row['run_id'], expected_outputs=checkpoint.get('expected_outputs'),
-                        conversation_id=row['conversation_id'])
+                        resume_run_id=row['run_id'], conversation_id=row['conversation_id'])
                     code = 202
                 else:
                     if self.busy(): raise ValueError('character_busy')
