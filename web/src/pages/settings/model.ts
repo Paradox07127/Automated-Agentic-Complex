@@ -243,17 +243,6 @@ export function useSettingsModel(src: Sources = {}) {
   }, [saveAgentd, flash]);
 
   /** True once the new agentd runs; `pending` empties when its start time arrives (`agentdStartedAt`). */
-  const restartBackend = useCallback(async (): Promise<boolean> => {
-    setToast({ message: i18next.t('settings:model.restarting'), severity: 'success' });
-    try {
-      await bridge.supervisor.restart('agentd');
-      return true;
-    } catch {
-      setToast({ message: i18next.t('settings:model.restartFailed'), severity: 'danger' });
-      return false;
-    }
-  }, [bridge]);
-
   /** 恢复默认: the schema defaults of these rows. */
   const resetTo = useCallback(
     async (defaults: Vals): Promise<boolean> => {
@@ -275,7 +264,6 @@ export function useSettingsModel(src: Sources = {}) {
     flash,
     setHandle,
     save,
-    restartBackend,
     resetTo,
     llmKeyCleared: llmMoved === 'gone',
     llmEndpoint,

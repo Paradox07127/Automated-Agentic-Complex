@@ -18,7 +18,8 @@ import type { BridgeError,
 import type { CharacterExpression } from '../character';
 import type { MockRoute } from '../../mock/types';
 import { chatRoutes } from '../../mock/chat';
-import { componentsInUse } from '../../mock/components';
+import { componentsBody, componentsInUse } from '../../mock/components';
+import { offerOf } from '../../../../protocol/ui-bridge/components.mts';
 import { fakeAnnotate, fakeCamera, fakeCards, fakeGrant, fakeResize, PHOTO_DEMO } from './overlays';
 import { mockRoutes } from '../../mock';
 import { MOTIONS } from '../../mock/character';
@@ -169,6 +170,7 @@ function runtimeSnapshot(
   character: string,
   avatar: RuntimeSnapshot['avatar'],
   services: RuntimeSnapshot['services'],
+  installs: RuntimeSnapshot['installs'],
 ): RuntimeSnapshot {
   return {
     config_error: null,
@@ -180,7 +182,7 @@ function runtimeSnapshot(
     avatar: { ...avatar },
     tts: { state: 'off', reason: 'not_configured', retry_after_s: null },
     services,
-    installs: {},
+    installs,
     update: fakeUpdate(),
   };
 }
@@ -285,7 +287,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     ...demoPermissions(hashQuery().get('perms')),
   };
   const runtimeListeners = new Set<(s: RuntimeSnapshot) => void>();
-  const runtimeNow = () => runtimeSnapshot(processes, hidden, character, avatar, services.runtime());
+  const installs: RuntimeSnapshot['installs'] = {};
+  const runtimeNow = () => runtimeSnapshot(processes, hidden, character, avatar, services.runtime(), { ...installs });
   // As the shell's replayed push: still freezes timers and streams, not state, so a change goes out then too.
   const publish = () => runtimeListeners.forEach((l) => l(runtimeNow()));
 
@@ -375,7 +378,21 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       publish();
       return result;
     } },
-    components: { list: async () => componentsInUse() },
+    components: {
+      list: async () => componentsInUse(),
+      // The download stays where it began: no preview shows its end.
+      install: async (id) => {
+        installs[id] = { id, version: offerOf(componentsBody(), id)?.version ?? '', op: 'install', state: 'downloading', fraction: 0, reason: null };
+        publish();
+        return null;
+      },
+      cancel: async (id) => {
+        delete installs[id];
+        publish();
+        return true;
+      },
+      remove: async () => false,
+    },
     permissions: {
       status: async () => ({ ...permissions }),
       request: async (kind) => permissions[kind],

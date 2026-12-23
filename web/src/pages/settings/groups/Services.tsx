@@ -1,11 +1,9 @@
 import { useState, type ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { type PluginId, PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import i18next from '../../../i18n';
 import { knowsGsvMemory, memoryGibText } from '../../../bridge/platformText';
-import { MOCAP_SERVICE } from '../../../bridge/components';
-import { VOICE_ENGINE } from '../../../../../protocol/ui-bridge/components.mts';
+import { MOCAP_SERVICE, VOICE_ENGINE } from '../../../../../protocol/ui-bridge/components.mts';
 import { SHOWCASE_ITEMS } from '../../../features/codex/showcase';
 import { openHelp } from '../../../features/help';
 import type { RuntimeChildState, RuntimeService } from '../../../bridge/runtimeSnapshot';
@@ -16,7 +14,7 @@ import { Btn, Field, Fold, IconBtn, Select, StatusTag, Switch, useCompact } from
 import { GameSeg } from '../../../ui/game';
 import { useSettings } from '../ctx';
 import { draftOf, problem, recordOf, serviceName, serviceRow, useCredentialAsk, useSaveService, type ServiceDraft, type ServiceRejected } from '../servicesDraft';
-import { FirstUseLine, firstUse, saveChoice } from '../firstUse';
+import { FirstUseLine, firstUse } from '../firstUse';
 import { labelOf, usePluginsOn } from '../registry';
 import { SetRow } from '../SetRow';
 import { BreezeRows, breezeEstimate, useBreezeModels, useVoiceBase } from './BreezeModels';
@@ -391,7 +389,6 @@ function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
     : !diag.voice ? ['idle', t('shared.unread')]
     : picked === 'breeze' && diag.voice.reason === 'breeze_model_absent' ? ['waiting', t('breeze.noModel')]
     : voiceLamp(diag.voice, null);
-  const client = useQueryClient();
   const speak = async (v: string) => {
     setHeld(v);
     await model.set('voiceProvider', v);
@@ -399,7 +396,7 @@ function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
   };
   const setProvider = (v: string) => {
     if (v !== VOICES.gsv.builtin) return speak(v);
-    return firstUse(VOICE_ENGINE, model.ask, () => speak(v), () => saveChoice(client, { voiceProvider: v }, labelOf('voiceProvider')), ownServer);
+    return firstUse(VOICE_ENGINE, model.ask, () => speak(v), { voiceProvider: v }, ownServer);
   };
   /** Speaks through `i`'s service: at once when it has a record, else once its fields are saved. */
   const useService = (i: VoiceInterface) => {
@@ -473,9 +470,11 @@ function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
   );
   const how = (
     <>
-      <FirstUseLine id={VOICE_ENGINE} missing={provider === 'gsv_cpp' && engineMissing} onChoose={() => void setProvider(VOICES.gsv.builtin!)}>
-        {!engineJob && ownServer}
-      </FirstUseLine>
+      {engineMissing && (
+        <FirstUseLine id={VOICE_ENGINE} missing={provider === 'gsv_cpp'} onChoose={() => void setProvider(VOICES.gsv.builtin!)}>
+          {!engineJob && ownServer}
+        </FirstUseLine>
+      )}
       <BreezeRows b={b} v={base} breeze={provider === 'breeze_cpp'} sounds={picked === 'breeze'} voiceOn={voiceOn} gsvEstimate={estimate('gsv')} disabled={run.disabled} />
       {provider === 'gsv_cpp' && (
         <>
