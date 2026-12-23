@@ -75,3 +75,16 @@ test('the walking sounds go as their volume and ground, and as gain 0 when off',
     assert.deepEqual(s.renders[0]!.steps, steps);
   }
 });
+
+test('a late ack of a set_render a newer save has followed sends nothing again, so the renderer ends on the newer one', () => {
+  for (const newer of [true, false]) {
+    const s = setup({ connected: true });
+    const restart = () => { throw new Error('restarted'); };
+    sendLiveRender(s.link, { framing: 'full' }, ['framing'], restart, (line) => s.log.push(line));
+    if (newer) sendLiveRender(s.link, { framing: 'bust' }, ['framing'], restart, (line) => s.log.push(line));
+    s.results[0]!({ ok: false, reason: 'timeout' });
+    const framings = s.renders.map((r) => (r.camera as { framing: string }).framing);
+    assert.deepEqual(framings, newer ? ['full', 'bust'] : ['full', 'full'], newer ? 'the newer save stands' : 'alone it goes once more');
+    s.results.at(-1)!({ ok: true });
+  }
+});

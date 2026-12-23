@@ -331,6 +331,7 @@ export class DesktopAssembly {
     if (this.o.feed) {
       this.unlisten.push(this.o.feed.subscribe((e) => {
         if (e.event === 'line' || e.event === 'turn_accepted') this.wakeForLine(e);
+        else if (e.event === 'conversation' || e.event === 'agent_run') this.keepForOpening(e);
         else if (e.event === 'presence') void this.pollPresence();
         else if (e.event === 'reset' || e.event === 'gap') {
           delete this.openingFeed.bubble;
@@ -589,6 +590,18 @@ export class DesktopAssembly {
       if (!queued) continue;
       queued.push(event);
       if (queued.length > 64) queued.shift();
+    }
+  }
+
+  /** A page still loading gets `event` when it subscribes, without waking one; a deleted conversation's lines kept for it go. */
+  private keepForOpening(event: StreamEvent): void {
+    const data = event.event === 'conversation' ? asObject(parseJson(event.data)) : null;
+    const deleted = data?.action === 'deleted' && typeof data.conversation_id === 'string' ? data.conversation_id : null;
+    for (const kind of ['bubble', 'chip'] as const) {
+      const queued = this.openingFeed[kind]?.filter((e) => deleted === null || asObject(parseJson(e.data))?.conversation_id !== deleted);
+      if (!queued) continue;
+      queued.push(event);
+      this.openingFeed[kind] = queued.slice(-64);
     }
   }
 

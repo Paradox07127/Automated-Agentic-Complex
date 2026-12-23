@@ -84,6 +84,8 @@ export class TimelineRecorder {
   /** `input.actions` as last asked for; `actionsFailed` once the helper refused it, asked again at the next tick. */
   private actions = false;
   private actionsFailed = false;
+  /** `input.actions` stops not yet answered: what the helper sends before it stopped may have been caught in a pause. */
+  private stopping = 0;
   private loggedActions: string | null = null;
   /** The front window recorded last, blocked or not. */
   private shown: Shown | null = null;
@@ -194,7 +196,7 @@ export class TimelineRecorder {
 
   /** A helper event; only `input.action` is read, and only for the sampled front window. */
   event(name: string, data: Record<string, unknown>): void {
-    if (name !== 'input.action' || !this.running || !this.actions || this.ports.intakePaused()) return;
+    if (name !== 'input.action' || !this.running || !this.actions || this.unsure()) return;
     const s = this.latestSample;
     if (!s || s.locked || s.asleep || typeof data.pid !== 'number') return;
     if (s.front === null || data.pid !== s.front.pid || !inWindow(data, s.front)) {
@@ -222,7 +224,7 @@ export class TimelineRecorder {
 
   /** ActivityRecorder's queued events: a value is the text typed, a selection the text selected. */
   mirror(e: ActivityEvent): void {
-    if (!this.running || !this.actions || this.ports.intakePaused() || (e.kind !== 'value' && e.kind !== 'selection')) return;
+    if (!this.running || !this.actions || this.unsure() || (e.kind !== 'value' && e.kind !== 'selection')) return;
     const s = this.latestSample;
     if (!s || s.locked || s.asleep) return;
     const window = captureWindow(e, s.front, s.frontIncognito, s.secureInput);
@@ -230,6 +232,12 @@ export class TimelineRecorder {
     this.enqueue({ window, pauses: this.arrival(),
       record: { ...base(e.kind === 'value' ? 'text_input' : 'selection', e.ts, { ...window.window, windowId }),
         target: { role: e.role, subrole: e.subrole, title: e.label, description: null, identifier: null, value: null }, text: e.value } });
+  }
+
+  /** Paused, or a pause begun since the last tick or the listener that ran through it not yet stopped: an event that comes
+   *  now carries no time of its own and may have been caught during the pause. */
+  private unsure(): boolean {
+    return this.ports.intakePaused() || this.ports.pauses() !== this.pausesSeen || this.stopping > 0;
   }
 
   private arrival(): number {
@@ -257,8 +265,10 @@ export class TimelineRecorder {
     if (!on) {
       this.leaveWindow();
       this.shown = null;
+      this.stopping += 1;
     }
     void this.ports.helper.request('input.actions', { enabled: on }).then((reply) => {
+      if (!on) this.stopping -= 1;
       if (reply.ok) {
         this.loggedActions = null;
         return;
@@ -392,10 +402,13 @@ export class TimelineRecorder {
       this.shown = null;
       this.early = this.early.filter((e) => e.pauses === pauses);
       this.queue.append(this.queue.drain(BoundedQueue.CAPACITY).filter((r) => this.arrived.get(r) === pauses));
+      // The listener ran through the pause; a restart drops at the helper what it caught then and has not sent yet.
+      if (this.actions) this.setActions(false);
     }
     const policy = this.ports.policy(), paused = this.ports.intakePaused();
     const on = policy.allowActions && !paused;
-    if (on !== this.actions || this.actionsFailed) this.setActions(on);
+    // A restart's stop is answered before the start goes: a helper that runs requests side by side may take them out of order.
+    if ((on !== this.actions && !(on && this.stopping > 0)) || this.actionsFailed) this.setActions(on);
     if (!policy.allowActions) this.queue.drain(BoundedQueue.CAPACITY);
     const now = this.seconds();
     if (!this.actions || this.posting || this.queue.count === 0

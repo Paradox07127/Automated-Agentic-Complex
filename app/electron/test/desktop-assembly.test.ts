@@ -413,6 +413,34 @@ test('the first line that opens a cold bubble arrives when its page subscribes',
   }
 });
 
+test('a loading bubble replays no line of a conversation deleted meanwhile and keeps a run that waits for the user; neither wakes it', () => {
+  const listeners = new Set<(e: StreamEvent) => void>();
+  const kinds: string[] = [];
+  const h = setup(['--no-attention'], { makeWindow: (kind) => kinds.push(kind), feed: { subscribe: (listener) => {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+  } } });
+  try {
+    h.desktop.start();
+    const send = (event: string, data: string) => { for (const listener of listeners) listener({ id: null, event, data }); };
+    send('conversation', '{"action":"deleted","conversation_id":"c0"}');
+    send('agent_run', '{"phase":"waiting_user","work_kind":"foreground","run_id":"r0"}');
+    assert.deepEqual(kinds.filter((k) => k === 'bubble'), [], 'no line, no bubble');
+    send('turn_accepted', '{"line_id":"a","side":false,"conversation_id":"c1"}');
+    send('line', '{"line_id":"a","text_delta":"已删的话","conversation_id":"c1"}');
+    send('line', '{"line_id":"b","text_delta":"留下的话","conversation_id":"c2"}');
+    send('conversation', '{"action":"deleted","conversation_id":"c1"}');
+    send('agent_run', '{"phase":"waiting_user","work_kind":"foreground","run_id":"b"}');
+    assert.deepEqual(h.watch('/bubble', 'feed.subscribe'), [
+      { line_id: 'b', text_delta: '留下的话', conversation_id: 'c2' },
+      { action: 'deleted', conversation_id: 'c1' },
+      { phase: 'waiting_user', work_kind: 'foreground', run_id: 'b' },
+    ]);
+  } finally {
+    h.done();
+  }
+});
+
 test('a line that comes while a thought or a notice is loading the bubble and chip arrives when their pages subscribe', async () => {
   const listeners = new Set<(e: StreamEvent) => void>();
   const feed: EventSource = { subscribe: (listener) => {

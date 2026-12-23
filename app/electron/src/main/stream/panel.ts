@@ -123,6 +123,9 @@ export class CollaborationPanel {
   private readonly avoid: () => Rectangle[];
   private readonly voiceAvailable: () => boolean;
   private serial = 0;
+  private paused = false;
+  /** Times sharing was paused; a text or an approval queued before a pause is never sent. */
+  private pauses = 0;
   private external: { id: string; cancelled?: () => void } | null = null;
   private pending?: { code: string; request?: PanelRequest };
   /** Where the panel was last put, and the bottom edge it grows up from. A frame that differs was moved by the user. */
@@ -158,6 +161,8 @@ export class CollaborationPanel {
 
   state(s: CollaborationState) {
     if (s.on) this.quality = { fps: s.fps, video: s.video };
+    if (s.phase === 'paused' && !this.paused) this.pauses++;
+    this.paused = s.phase === 'paused';
     if (s.phase === 'paused') {
       this.recording = '';
       this.dictation?.cancel();
@@ -403,6 +408,7 @@ export class CollaborationPanel {
         this.dictation?.cancel(data.draft_id);
       }
       queued++;
+      const pauses = this.pauses;
       chain = chain.then(async () => {
         if (!current() || this.standby) return;
         let unbound = false;
@@ -425,6 +431,10 @@ export class CollaborationPanel {
         const target = (data.phase === 'draft_begin' || (data.phase === 'text' && data.draft_id)) &&
           !unbound && await this.services.draftTarget();
         if (!current() || this.standby || (data.phase === 'draft_begin' && data.draft_id !== this.recording)) return;
+        if ((data.phase === 'text' || data.phase === 'confirm') && pauses !== this.pauses) {
+          if (data.phase === 'text') win.webContents.send(PANEL_STATE, 'sendFailed', undefined, undefined, data.request_id);
+          return;
+        }
         const { tap, ...fields } = data;
         const r = await this.client.json('POST', '/live/input', { ...fields, session_id: id, ...(unbound && { unbound }),
           ...(target && { target }) });

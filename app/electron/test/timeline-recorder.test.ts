@@ -188,7 +188,7 @@ test('records queued when a pause comes, seen at a tick or begun and ended betwe
   }
 });
 
-test('a pause begun and ended between two ticks drops what came before and during it, not an action right after it', async () => {
+test('a pause begun and ended between two ticks drops what came before, during and right after it, which may have been caught during it', async () => {
   for (const kind of ['shortcut', 'click']) {
     const t = setup();
     await t.start();
@@ -203,7 +203,34 @@ test('a pause begun and ended between two ticks drops what came before and durin
     t.act(kind, { keys: 'later' });
     await t.run(7000);
     const keys = t.records().filter((r) => r.kind !== 'window').map((r) => r.keys);
-    assert.deepEqual(keys, ['right-after-resume', 'later'], kind);
+    assert.deepEqual(keys, ['later'], kind);
+  }
+});
+
+test('after a pause between two ticks the listener is restarted, and what it caught before it stopped is dropped; without a pause all is kept', async () => {
+  for (const pause of [true, false]) {
+    let stopped = later<void>();
+    const t = setup({ helper: { 'input.actions': async (p) => { if (!p.enabled) await stopped.promise; return ok({ watching: p.enabled }); } } });
+    await t.start();
+    await t.run(5000);
+    t.act('shortcut', { keys: 'posted' });
+    await t.run(6000);
+    if (pause) {
+      t.intakePaused = true;
+      t.intakePaused = false;
+    }
+    await t.run(500);
+    t.act('shortcut', { keys: 'in-flight' });
+    if (pause) assert.deepEqual(t.ops('input.actions'), [{ enabled: true }, { enabled: false }], 'no start goes before the stop is answered');
+    stopped.resolve();
+    await settle(20);
+    await t.run(500);
+    t.act('shortcut', { keys: 'later' });
+    await t.run(7000);
+    const keys = t.records().filter((r) => r.kind !== 'window').map((r) => r.keys);
+    assert.deepEqual(keys, pause ? ['posted', 'later'] : ['posted', 'in-flight', 'later'], pause ? 'paused' : 'not paused');
+    assert.deepEqual(t.ops('input.actions'), pause ? [{ enabled: true }, { enabled: false }, { enabled: true }] : [{ enabled: true }]);
+    stopped = later<void>();
   }
 });
 

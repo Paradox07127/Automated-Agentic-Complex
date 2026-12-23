@@ -144,6 +144,20 @@ test('while she acts beside a draft, where the status line cannot show the hint,
   await type('');
 });
 
+test('typing after the Esc hint shows takes it back: the next Esc neither ends nor loses the draft', options, async () => {
+  const esc = () => page(`void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
+  await open();
+  const before = (await phases()).length;
+  await esc();
+  assert.equal(await status(), '再按 Esc 结束', 'with no draft the whole hint shows');
+  await type(LONG);
+  await esc();
+  await sleep(150);
+  assert.equal((await phases()).slice(before).includes('end'), false, 'the collaboration goes on');
+  assert.equal(await page(`document.querySelector('#request').value`), LONG, 'the draft stays');
+  await type('');
+});
+
 test('hold-to-talk asks agentd for a draft and the stop button ends the session', options, async () => {
   await open();
   await page(`document.querySelector('#mic').dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId: 1, bubbles: true }))`);
@@ -194,6 +208,35 @@ test('a draft agentd takes after collaboration paused opens no microphone; one a
     await lift();
   } finally {
     await panel.send({ op: 'mic', open: false });
+  }
+});
+
+test('a text and an approval queued before a pause never reach agentd, not even after it resumes; unpaused they go in order', options, async () => {
+  for (const pause of [false, true]) {
+    await open();
+    await panel.send({ op: 'notice', code: 'review', request: { token: 'q1', label: '打开 example.com？' } });
+    assert.ok(await until(3, () => shown('#review')));
+    await panel.send({ op: 'hold', phase: 'decline' });
+    await click('#decline');
+    await posted('decline');
+    const before = (await phases()).length;
+    await type('把这段发出去');
+    await click('#send');
+    await panel.send({ op: 'notice', code: 'review', request: { token: 'q2', label: '打开 example.org？' } });
+    assert.ok(await until(3, () => shown('#review')));
+    await click('#approve');
+    if (pause) {
+      await panel.send({ op: 'state', state: { phase: 'paused' }, release: 'decline' });
+      await panel.send({ op: 'state', state: { phase: 'sharing' } });
+      await sleep(200);
+      assert.deepEqual((await phases()).slice(before), [], 'nothing queued before the pause is sent');
+      assert.ok(await until(3, async () => await status() === '未能提交，请重试'), await status());
+      assert.equal(await page(`document.querySelector('#request').value`), '把这段发出去', 'the text stays with the user');
+    } else {
+      await panel.send({ op: 'release', phase: 'decline' });
+      assert.ok(await until(3, async () => (await phases()).slice(before).length === 2));
+      assert.deepEqual((await phases()).slice(before), ['text', 'confirm']);
+    }
   }
 });
 

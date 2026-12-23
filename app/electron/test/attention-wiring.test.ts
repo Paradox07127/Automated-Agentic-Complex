@@ -2,8 +2,9 @@
 // HelperSupervisor answers `attention.sample`; once it has said hello and agentd runs, each beat reaches a local fake agentd's
 // POST /context/attention. Nothing here samples the real system.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -150,6 +151,32 @@ test('redact_sensitive is read from the saved settings at each beat, as the sens
     assert.equal(title(), 'From [已遮蔽:邮箱]');
   } finally {
     sampler!.agentd(false);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a blacklist saved before the watcher reports it already applies, and an unchanged file is not read again', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'attention-blacklist-'));
+  const path = join(dir, 'blacklist.json');
+  const file = new BlacklistFile(path).watch();
+  try {
+    writeFileSync(path, JSON.stringify({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] }));
+    assert.equal(file.rules().bundles.has('com.apple.TextEdit'), true);
+    // No turn of the event loop between the save and the next read: the watcher has said nothing yet.
+    writeFileSync(path, JSON.stringify({ mode: 'deny', bundle_ids: ['com.apple.TextEdit', 'com.apple.Notes'] }));
+    assert.equal(file.rules().bundles.has('com.apple.Notes'), true, 'the window added to the list is held back');
+    assert.equal(file.rules().bundles.has('com.apple.TextEdit'), true);
+    const read = t.mock.method(fs, 'readFileSync');
+    syncBuiltinESMExports();
+    try {
+      for (let i = 0; i < 1000; i++) assert.equal(file.rules().bundles.has('com.apple.Notes'), true);
+      assert.equal(read.mock.calls.filter(c => c.arguments[0] === path).length, 0, 'the unchanged file is not read again');
+    } finally {
+      t.mock.restoreAll();
+      syncBuiltinESMExports();
+    }
+  } finally {
+    file.stop();
     rmSync(dir, { recursive: true, force: true });
   }
 });

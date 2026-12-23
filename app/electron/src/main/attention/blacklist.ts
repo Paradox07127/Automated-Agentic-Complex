@@ -19,7 +19,7 @@ export class BlacklistFile {
     this.record = record;
   }
 
-  /** Watches the file's directory so unmodified reads skip `statSync`. */
+  /** Watches the file's directory so a save that keeps the stamp is read again too. */
   watch(): this {
     if (this.watcher !== null) return this;
     const target = basename(this.path);
@@ -40,10 +40,10 @@ export class BlacklistFile {
     this.dirty = true;
   }
 
-  /** Read again when `(ino, size, mtimeNs)` changes; no file, an unreadable file, or invalid/non-object JSON fails
-   *  closed to the empty allow list, which reads nothing. */
+  /** Read again when `(ino, size, mtimeNs)` changes, checked at every call because the watcher reports a save only later,
+   *  or when the watcher saw a change; no file, an unreadable file, or invalid/non-object JSON fails closed to the empty
+   *  allow list, which reads nothing. */
   rules(): BlacklistRules {
-    if (this.watcher !== null && !this.dirty) return this.current;
     let stamp: string;
     try {
       const st = statSync(this.path, { bigint: true });
@@ -54,10 +54,7 @@ export class BlacklistFile {
       this.dirty = false;
       return this.current;
     }
-    if (stamp === this.stamp) {
-      this.dirty = false;
-      return this.current;
-    }
+    if (stamp === this.stamp && !this.dirty) return this.current;
     try {
       this.current = parseBlacklist(JSON.parse(readFileSync(this.path, 'utf8')), (rule, why) => {
         if (this.recorded.has(rule)) return;
