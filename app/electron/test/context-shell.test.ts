@@ -45,7 +45,7 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
   const logs: string[] = [];
   const answers: Record<string, Answer> = {
     'windows.list': ok({ windows: [TEXTEDIT] }),
-    'attention.sample': ok({ ts: 0, locked: false, secure_input: false, front: null }),
+    'attention.sample': ok({ ts: 0, locked: false, secure_input: false, focus_clear: true, front: null }),
     'permissions.status': ok({ accessibility: 'granted' }),
     'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid, watch_id: p.watch_id }),
     'ax.window_text': ok({ snapshot_id: 'snap', matched: true, text: 'hello',

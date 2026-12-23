@@ -2,9 +2,10 @@
 import {
   AttentionBeats, attentionPayload, type AttentionSample, AttentionSleepState, type BlacklistRules, browserAsks,
   browserState, CallMic, CaptureTracker, coarseBeat, type CoarseContext, composeSample, decodeAttention, decodeRect, focusLine, frontAudioOut,
-  gateLine, helperEdge, InputActivity, type HelperY, type PresenceEdge, PresenceEdges, type RawAttention, type Rect, Reflex,
+  gateLine, helperEdge, hides, InputActivity, type HelperY, type PresenceEdge, PresenceEdges, type RawAttention, type Rect, Reflex,
   type ReflexState, sampleKnown,
 } from '../../common/attention.ts';
+import { decodeApps } from '../../common/computer-control.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import { screenModeDecidesFullscreen } from '../platform/index.ts';
 import type { AxWatchMux } from './ax-watch.ts';
@@ -17,6 +18,8 @@ const MEDIA_MAX_AGE_MS = 2 * SIGNALS_MS;
 const COARSE_FAILS_PAUSE = 3;
 /** A read of the helper sent sooner than this after a presence edge may predate it, so it does not overrule it. */
 const SETTLE_MS = 2000;
+/** A packaged app's id is its AUMID (`PackageFamilyName!AppId`), which names no program file. */
+const packaged = (appId: string | null): boolean => appId !== null && appId.includes('!');
 type MediaSignals = Pick<RawAttention, 'audioClients' | 'cameraActive' | 'micActive' | 'videoPids' | 'frontGpuBusy' | 'captureIndicator'>;
 
 /** C6 `POST /user/coarse`'s answer: agentd's judgment of the user and her stage after the beat. */
@@ -143,6 +146,8 @@ export class AttentionSampler {
   private videoActive = false;
   private cachedScreens: Record<string, unknown>[] | null = null;
   private cachedTab: { key: string; at: number; reply: HelperAnswer<'browser.front_tab'> } | null = null;
+  /** `apps.running`'s program file name of the packaged front app `appId` in process `pid`; `exe` null when it gave none. */
+  private frontExe: { pid: number; appId: string; exe: string | null } | null = null;
 
   constructor(ports: AttentionPorts) {
     this.ports = ports;
@@ -171,9 +176,10 @@ export class AttentionSampler {
   /** The shell saw agentd's screen intake pause (she is hidden, or observation is paused): reading stops now, not at the
    *  next answer. */
   pauseIntake(): void {
+    // Bumped before any answer too: the first answer may come to a beat sent before the pause.
+    this.pauseMark += 1;
     if (!this.reading) return;
     this.answer = { ...this.answer!, paused: true };
-    this.pauseMark += 1;
     this.ports.axWatch.pause(true);
     void this.ports.axWatch.set('attention', null);
   }
@@ -209,6 +215,7 @@ export class AttentionSampler {
     this.beatGeneration += 1;
     this.cachedScreens = null;
     this.cachedTab = null;
+    this.frontExe = null;
     this.workspaceSample = null;
     this.mediaSample = null;
     this.workspaceDirty = true;
@@ -296,7 +303,8 @@ export class AttentionSampler {
     if (data.notification !== 'title' || this.workspaceDirty || this.sending || !this.workspaceTitled || !front || front.pid !== data.pid) return false;
     // A browser's tab can change under the same window title.
     if (browserAsks(front.appId)) return false;
-    return typeof window?.title === 'string' && window.title === front.focusedWindowTitle;
+    // An empty AX title is no title: the sample then shows the window's own, which can change under it.
+    return typeof window?.title === 'string' && window.title !== '' && window.title === front.focusedWindowTitle;
   }
 
   private queueRefresh(): void {
@@ -379,6 +387,17 @@ export class AttentionSampler {
     }
   }
 
+  /** blacklist.json's rules for `s`'s payload: a packaged front app is hidden too when an exclusion names its program file,
+   *  as computer use holds it, or when that file is not known. */
+  private rulesFor(s: AttentionSample): BlacklistRules {
+    // An incognito window is hidden whatever blacklist.json says, as capturer.ts refuses it.
+    const rules = { ...this.ports.blacklist(), incognito: true }, front = s.front;
+    if (!front || !packaged(front.bundleId)) return rules;
+    const exe = this.frontExe?.pid === front.pid && this.frontExe.appId === front.bundleId ? this.frontExe.exe : null;
+    const byExe = exe === null || hides({ ...rules, mode: 'deny' }, { ...front, bundleId: exe.toLowerCase() }, this.ports.ownPids());
+    return byExe ? { ...rules, bundles: new Set([...rules.bundles, front.bundleId!]) } : rules;
+  }
+
   private tick(heartbeat = false): void {
     if (heartbeat) this.mediaDue = true;
     // Set before sampling: ending a pause from inside this beat must not start a second one.
@@ -397,7 +416,8 @@ export class AttentionSampler {
     try {
       const aware = this.ports.aware() && this.reading;
       const sampled = await this.sample(aware, mediaDue);
-      if (sampled === null || generation !== this.beatGeneration || revision !== this.workspaceRevision) return;
+      // A pause the shell saw while the sample was out drops it: it may hold titles read before.
+      if (sampled === null || generation !== this.beatGeneration || revision !== this.workspaceRevision || pauseMark !== this.pauseMark) return;
       const { sample: current, raw, coarse, mainHeight, videoRect, full } = sampled;
       const edge = this.lockRead(current.locked, sentAt, 'beat');
       if (edge !== null) {
@@ -426,7 +446,7 @@ export class AttentionSampler {
         }
       }
       const coarseBody = coarseBeat(raw, coarse, sampled.sensing);
-      const body = aware ? attentionPayload(current, this.ports.blacklist(), this.ports.ownPids(), sampled.sensing.redact) : null;
+      const body = aware ? attentionPayload(current, this.rulesFor(current), this.ports.ownPids(), sampled.sensing.redact) : null;
       posted = true;
       const [{ status, body: answer }] = await Promise.all([this.ports.postCoarse(coarseBody), body && this.ports.post(body)]);
       if (generation !== this.beatGeneration) return;
@@ -513,11 +533,13 @@ export class AttentionSampler {
     const tabKey = aware && browserAsks(bundleId)
       ? `${bundleId}:${front?.pid ?? ''}:${front?.window?.windowId ?? ''}:${front?.window?.title ?? front?.focusedWindowTitle ?? ''}`
       : null;
-    const freshTab = tabKey !== null && this.cachedTab !== null && this.cachedTab.key === tabKey && (!full || nowMs - this.cachedTab.at < 5000)
-      ? this.cachedTab.reply : null;
+    const cachedTab = tabKey !== null && this.cachedTab?.key === tabKey ? this.cachedTab : null;
+    const freshTab = cachedTab !== null && nowMs - cachedTab.at < 5000 ? cachedTab.reply : null;
     const needScreens = !!front?.window && this.cachedScreens === null;
-    const [tab, screens] = await Promise.all([
-      tabKey === null ? Promise.resolve(null) : freshTab !== null || !full ? Promise.resolve(freshTab)
+    const needExe = aware && front !== null && packaged(bundleId) && !(this.frontExe?.pid === front.pid && this.frontExe.appId === bundleId);
+    // A beat that reads no window asks for the tab only when the answer it kept is too old: a page can change under the same title.
+    const [tab, screens, apps] = await Promise.all([
+      tabKey === null ? Promise.resolve(null) : freshTab !== null || (!full && cachedTab === null) ? Promise.resolve(freshTab)
         : this.ports.helper.request('browser.front_tab', { app_id: bundleId }).then((r) => {
           if (r.ok && r.result.incognito !== true && revision === this.workspaceRevision) this.cachedTab = { key: tabKey, at: nowMs, reply: r };
           else if (this.cachedTab?.key === tabKey) this.cachedTab = null;
@@ -529,8 +551,10 @@ export class AttentionSampler {
           return r;
         }),
       needScreens ? this.ports.helper.request('screens.list') : Promise.resolve(null),
+      needExe ? this.ports.helper.request('apps.running', { pid: front!.pid }) : Promise.resolve(null),
     ]);
     if (screens?.ok) this.cachedScreens = screens.result.screens;
+    if (apps?.ok) this.frontExe = { pid: front!.pid, appId: bundleId!, exe: decodeApps(apps.result).find((a) => a.pid === front!.pid)?.exe ?? null };
     const frames = front?.window ? (this.cachedScreens ?? []) : [];
     const displays = frames.map((s) => decodeRect(s?.frame)).filter((r): r is Rect => r !== null);
     const main = frames.find((s) => s?.primary === true);

@@ -77,7 +77,7 @@ function setup(o: { argv?: string[]; capturer?: boolean; settings?: Record<strin
   const helper = {
     request: async (op: string): Promise<FakeAnswer> => {
       requests.push(op);
-      if (op === 'attention.sample') return ok({ secure_input: o.secure ?? false, front: o.front ?? { pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit',
+      if (op === 'attention.sample') return ok({ secure_input: o.secure ?? false, focus_clear: !(o.secure ?? false), front: o.front ?? { pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit',
         window: { window_id: 640, pid: 702, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'notes.txt' } } });
       if (op === 'windows.list') return ok({ windows: o.windows ?? [TEXTEDIT] });
       if (op === 'permissions.status') return ok({ accessibility: o.accessibility ?? 'granted' });

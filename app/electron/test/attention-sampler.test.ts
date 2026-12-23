@@ -379,6 +379,65 @@ test('a title notification in a browser asks for its tab again even under the sa
   t.sampler.agentd(false);
 });
 
+test('a title notification of an empty AX title reads the window again: the title sent is then the window\'s own, which can change under it', async () => {
+  let title = 'Inbox';
+  const front = () => ({ pid: 702, name: 'Mail', app_id: 'com.apple.mail', focused_window_title: '',
+    window: { window_id: 640, pid: 702, bounds: { x: 200, y: 120, width: 900, height: 600 }, title, app_name: 'Mail', app_id: 'com.apple.mail' } });
+  const t = setup({ helper: { 'attention.sample': () => ok(sampleResult({ front: front() })), 'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid }) } });
+  t.sampler.agentd(true);
+  await t.second();
+  assert.equal((t.posts.at(-1)!.front as Record<string, unknown>).title, 'Inbox');
+  title = 'Statement from the bank';
+  t.axWatch.event('ax.notification', { pid: 702, notification: 'title', element: null, window: { title: '', doc: null } });
+  await t.debounce();
+  assert.equal((t.posts.at(-1)!.front as Record<string, unknown>).title, 'Statement from the bank');
+  t.sampler.agentd(false);
+});
+
+test('a browser tab answer kept over 5 s is asked again on a beat that reads no window; a younger one is not', async () => {
+  let host = 'docs.example';
+  const chrome = sampleResult({ front: { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome', focused_window_title: 'Docs',
+    window: { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'Docs' } } });
+  const t = setup({ helper: { 'attention.sample': ok(chrome), 'browser.front_tab': () => ok({ url_host: host, incognito: false, window_id: 3 }) } });
+  const tabs = () => t.ops().filter((op) => op === 'browser.front_tab').length;
+  const sent = () => (t.posts.at(-1)!.front as Record<string, unknown>).url_host;
+  t.sampler.agentd(true);
+  await t.second();
+  const asked = tabs();
+  host = 'bank.example';
+  await t.second();
+  assert.equal(t.requests.at(-1)![1].signals_only, true);
+  assert.deepEqual([tabs(), sent()], [asked, 'docs.example']);
+  t.advance(5000);
+  await t.second();
+  assert.deepEqual([tabs(), sent()], [asked + 1, 'bank.example']);
+  t.sampler.agentd(false);
+});
+
+test('a packaged app excluded by its program file name, or whose program file is not known, is hidden in /context/attention; another one is not', async () => {
+  const appId = 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App';
+  const notepad = sampleResult({ front: { pid: 31, name: 'Notepad', app_id: appId,
+    window: { window_id: 5, pid: 31, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'secret.txt', app_name: 'Notepad', app_id: appId } } });
+  const running = (path: string) => ok({ apps: [{ pid: 31, name: 'Notepad', app_id: appId, path, launched_at: 1, regular: true }] });
+  const exe = 'C:\\Program Files\\WindowsApps\\Microsoft.WindowsNotepad_11.2410.21.0_x64__8wekyb3d8bbwe\\Notepad\\Notepad.exe';
+  for (const [bundles, apps, hidden] of [
+    [['notepad.exe'], running(exe), true],
+    [['wordpad.exe'], running(exe), false],
+    [[], running(exe), false],
+    [[], err('unsupported'), true],
+    [[], running('C:\\Program Files\\WindowsApps\\Notepad'), true],
+  ] as const) {
+    const t = setup({ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: bundles }), helper: { 'attention.sample': ok(notepad), 'apps.running': apps } });
+    t.sampler.agentd(true);
+    await t.second();
+    await t.second();
+    const at = `${JSON.stringify(bundles)} ${JSON.stringify(apps)}`;
+    assert.ok(t.posts.length >= 2, at);
+    assert.deepEqual(t.posts.map((b) => b.front), t.posts.map(() => (hidden ? { app: '<hidden>' } : { app: 'Notepad', bundle_id: appId })), at);
+    t.sampler.agentd(false);
+  }
+});
+
 test('screen awareness off: no titles, no browser tab, no audio app ids, and each beat goes to /user/coarse only', async () => {
   const chrome = sampleResult({ mic_active: true,
     front: { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome', window: { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 } } },
@@ -487,6 +546,48 @@ test('a pause the shell sees stops reading at once; the answer to a beat sent be
   inFlight.resolve(200);
   await settle(5);
   assert.equal(t.sampler.reading, false);
+  await t.second();
+  assert.equal(t.sampler.reading, true);
+  t.sampler.agentd(false);
+});
+
+test('a pause the shell sees after a beat\'s titled sample went out and before it came back drops that beat; a beat after agentd resumes sends titles again', async () => {
+  let held: ReturnType<typeof later<FakeAnswer>> | null = null;
+  const t = setup({ helper: { 'attention.sample': (p) => (p.include_titles === true && held ? held.promise : ok(sampleResult())) } });
+  t.sampler.agentd(true);
+  await t.second();
+  assert.equal(t.sampler.reading, true);
+  const posts = t.posts.length, coarse = t.coarse.length;
+  held = later<FakeAnswer>();
+  const inFlight = held;
+  t.sampler.refresh();
+  await t.debounce();
+  assert.equal(t.requests.at(-1)![1].include_titles, true, 'the titled sample is out');
+  t.sampler.pauseIntake();
+  held = null;
+  inFlight.resolve(ok(sampleResult()));
+  await settle(20);
+  assert.deepEqual([t.posts.length, t.coarse.length], [posts, coarse], 'nothing is sent from the beat sampled before the pause');
+  await t.second();
+  await t.second();
+  assert.equal((t.posts.at(-1)!.front as Record<string, unknown>).title, 'notes.txt');
+  assert.ok(t.posts.length > posts);
+  t.sampler.agentd(false);
+});
+
+test('a pause the shell sees before agentd\'s first answer: that answer, to a beat sent before it, does not start reading; the next does', async () => {
+  let held: ReturnType<typeof later<number>> | null = later<number>();
+  const first = held;
+  const t = setup({ postCoarse: () => held?.promise ?? Promise.resolve(200) });
+  t.sampler.agentd(true);
+  await t.second();
+  assert.equal(t.coarse.length, 1);
+  t.sampler.pauseIntake();
+  held = null;
+  first.resolve(200);
+  await settle(20);
+  assert.equal(t.sampler.reading, false);
+  assert.equal(t.requests.some(([op, p]) => op === 'attention.sample' && p.include_titles === true), false);
   await t.second();
   assert.equal(t.sampler.reading, true);
   t.sampler.agentd(false);
@@ -618,5 +719,52 @@ test('BlacklistFile: none, invalid JSON, or non-object JSON fails closed; cache 
     assert.deepEqual(file.rules(), EMPTY_BLACKLIST);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('VERIFY pause at each await of a beat: the titled beat is dropped, and an immediate resume does not send the old one', async () => {
+  const appId = 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App';
+  const cases: [string, Record<string, unknown>, string][] = [
+    ['browser.front_tab', { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome', focused_window_title: 'Docs',
+      window: { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'Docs' } }, 'browser.front_tab'],
+    ['apps.running', { pid: 31, name: 'Notepad', app_id: appId,
+      window: { window_id: 5, pid: 31, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'secret.txt', app_name: 'Notepad', app_id: appId } }, 'apps.running'],
+  ];
+  for (const [name, front, op] of cases) {
+    let held: ReturnType<typeof later<FakeAnswer>> | null = null;
+    const answer = op === 'browser.front_tab' ? ok({ url_host: 'docs.example', incognito: false, window_id: 3 })
+      : err('unsupported'); // never cached, so each beat asks again
+    const t = setup({ helper: { 'attention.sample': ok(sampleResult({ front })), [op]: () => held ? held.promise : answer } });
+    t.sampler.agentd(true);
+    await t.second();
+    const posts = t.posts.length;
+    held = later<FakeAnswer>();
+    const inFlight = held;
+    t.advance(6000);
+    t.sampler.refresh();
+    await t.debounce();
+    assert.equal(t.ops().at(-1), op, `${name} is out`);
+    t.sampler.pauseIntake();
+    held = null;
+    inFlight.resolve(answer);
+    await settle(20);
+    assert.equal(t.posts.length, posts, `${name}: nothing from the beat sampled before the pause`);
+    await t.second();
+    assert.equal(t.posts.length, posts, `${name}: the beat after the pause, sent while paused, posts no attention`);
+    t.sampler.agentd(false);
+  }
+});
+
+test('VERIFY incognito: a deny-mode blacklist.json that does not say incognito still hides an incognito window in /context/attention', async () => {
+  for (const incognito of [true, false]) {
+    const chrome = sampleResult({ front: { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome', focused_window_title: 'Docs',
+      window: { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'Docs' } } });
+    const t = setup({ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: [] }), helper: { 'attention.sample': ok(chrome),
+      'browser.front_tab': ok({ url_host: 'private.example', incognito, window_id: 3 }) } });
+    t.sampler.agentd(true);
+    await t.second();
+    const front = t.posts.at(-1)!.front as Record<string, unknown>;
+    assert.deepEqual(incognito ? front : front.url_host, incognito ? { app: '<hidden>' } : 'private.example', String(incognito));
+    t.sampler.agentd(false);
   }
 });
