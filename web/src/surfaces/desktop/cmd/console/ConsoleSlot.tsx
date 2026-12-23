@@ -1,8 +1,12 @@
-import { useCallback, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState } from '../../../../bridge';
+import { get } from '../../../../bridge/agentd';
+import type { StackPayload } from '../../../../bridge/protocol';
+import { watchStack } from '../../../../bridge/stackWatch';
 import { readMessages, useMessages } from '../../../../data/messages';
 import { formatClock } from '../../../../../../protocol/ui-bridge/time.mts';
+import { fromSession, type Session, type WireSession } from '../../../../domain';
 import { callErrorText } from '../../../../domain/errorText';
 import { useDevMode } from '../../../../shell/devMode';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
@@ -13,9 +17,9 @@ import { ErrBar } from '../../../../ui/ErrBar';
 import { Btn } from '../../../../ui/Btn';
 import { Icon } from '../../../../ui/Icon';
 import { CharCard, CloseKey, DarkRow, NewsBanner, PowerMark, StatusLamp, StatusRow, YellowKey } from '../../../../ui/game';
-import { type DesktopPresence, doingOf } from '../../tags/presence';
+import { type DesktopPresence, doingOf, uncarded } from '../../tags/presence';
 import { useActiveCharacter } from '../../hooks/useActiveCharacter';
-import { reasonText } from '../../reason';
+import { reasonOrOff, reasonText } from '../../reason';
 import { statusCells, waitingOf } from './model';
 import { pathOf, QuitAsk, ROUND, rounded } from './Parts';
 import { Keys } from './Tiles';
@@ -57,7 +61,16 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const recovering = useBackendRecovering(offline);
   const configError = runtime?.config_error ?? null;
   const tight = maxHeight !== undefined && maxHeight < TIGHT_BELOW;
-  const waiting = offline ? null : waitingOf(presence, state);
+  const live = !offline && state?.live?.on && state.live.pending ? state.live : null;
+  const waiting = offline ? null : waitingOf(presence);
+  const [cards, setCards] = useState<StackPayload['cards'] | null>(null);
+  useEffect(() => watchStack((p) => setCards(p.cards)), []);
+  const loose = offline || !cards ? [] : uncarded(presence, cards).map((s) => s.id);
+  const looseKey = loose.join();
+  const [sessions, setSessions] = useState<Session[]>([]);
+  useEffect(() => {
+    if (looseKey) void get<{ sessions: WireSession[] }>('/sessions').then((r) => setSessions(r.sessions.map(fromSession)), (e: unknown) => console.error('console sessions', e));
+  }, [looseKey]);
   const unread = useMessages().data?.filter((m) => m.unread) ?? [];
   const character = state?.character ?? null;
   const newsHeight = tight ? 62 : 70;
@@ -93,6 +106,28 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const markAllRead = () => {
     void readMessages({ all: true }).catch((e: unknown) => setNote({ message: t('console.markReadFailed'), detail: callErrorText(e) }));
   };
+
+  const waitRow = (key: string, title: string, sub: string, onPress: () => void, more = 0) => (
+    <div key={key} data-sec="waiting">
+      <DarkRow title={title} sub={sub} mark="new" compact onPress={onPress}
+        end={<span className={styles.more}>{more > 0 && t('console.more', { count: more })}<Icon name="chev" size={16} /></span>} />
+    </div>
+  );
+  const waits = [
+    live && waitRow('live', t(live.phase === 'manual' ? 'live.manual' : 'live.review'), t('live.focus'), () => {
+      setNote(null);
+      void bridge.desktop.action('collaborate', 'focus').then(close, (e) => {
+        console.error('collaborate focus failed', e);
+        setNote({ message: t('console.openMessageFailed') });
+      });
+    }),
+    waiting && waitRow('pending', waiting.title, waiting.kind, () => go(resolveWorkRoute(plugins, { kind: 'pending' })), waiting.more),
+    ...sessions.filter((s) => loose.includes(s.id)).map((s) =>
+      waitRow(s.id, s.title, `${t(s.state === 'awaiting_input' ? 'common:status.awaitingAnswer' : 'common:status.awaitingApproval')} · ${s.agent}`, () => {
+        setNote(null);
+        void bridge.open.jumpToSession(s.id).then(close, (e: unknown) => setNote({ message: t('chip.actionFailed', { reason: reasonOrOff(e) }) }));
+      })),
+  ];
 
   const dev = useDevMode();
   const cells = statusCells(runtime, dev);
@@ -159,20 +194,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
               {card}
               <YellowKey label={t('console.openMain')} icon="side" autoFocus onClick={() => go({ page: 'home' })} />
             </div>
-            {waiting && (
-              <div data-sec="waiting">
-                <DarkRow title={waiting.title} sub={waiting.kind} mark="new" compact onPress={() => {
-                  if (state?.live?.on && state.live.pending) {
-                    setNote(null);
-                    void bridge.desktop.action('collaborate', 'focus').then(close, (e) => {
-                      console.error('collaborate focus failed', e);
-                      setNote({ message: t('console.openMessageFailed') });
-                    });
-                  } else go(resolveWorkRoute(plugins, { kind: 'pending' }));
-                }}
-                  end={<span className={styles.more}>{waiting.total > 1 && t('console.more', { count: waiting.total - 1 })}<Icon name="chev" size={16} /></span>} />
-              </div>
-            )}
+            {waits}
             <NewsBanner box={{ width: INNER, height: newsHeight }}
               items={unread.map((r) => ({ id: r.id, kind: t('console.news'), title: r.text, at: formatClock(r.at * 1000), go: () => openAnnouncement(r.id) }))}
               count={unread.length} onReadAll={markAllRead} onAll={() => go({ page: 'inbox' })} />

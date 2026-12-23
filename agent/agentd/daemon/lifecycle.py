@@ -27,7 +27,6 @@ def line_end(data):
 
 
 def forget_agent_files(state_dir):
-    from character_agent.services.settings import RuntimeSettings
     from character_agent.services.store import RunStore
     from character_agent.services.workspace import WorkspaceService
     path = paths.runs_db(state_dir)
@@ -38,9 +37,6 @@ def forget_agent_files(state_dir):
     if (directory / paths.WORKSPACE_DB).is_file():
         with closing(WorkspaceService(directory)) as service:
             service.forget()
-    settings = RuntimeSettings(state_dir)
-    if settings.data["scope_id"]:  # its folder went with the workspace
-        settings.save({**settings.data, "scope_id": None})
 
 
 def derived_stores(stack, state_dir, errors=None, attention=None, timeline=None):
@@ -78,6 +74,7 @@ def usable(path):
 
 def reset_local_data(state_dir):
     """Call with no agentd running."""
+    from character_agent.services.settings import RuntimeSettings
     state_dir = Path(state_dir)
     stores = (paths.agentd_db(state_dir), paths.runs_db(state_dir), paths.character_files(state_dir) / paths.WORKSPACE_DB,
               paths.attention_db(state_dir), paths.timeline_db(state_dir))
@@ -111,6 +108,10 @@ def reset_local_data(state_dir):
     for directory in (state_dir / "mocap-cache", state_dir / TRIED_DIR, state_dir / "trace-archive"):
         if directory.exists():
             shutil.rmtree(directory)
+    # Last: one that cannot be saved stops no deletion.
+    settings = RuntimeSettings(state_dir)
+    if settings.data["scope_id"]:  # its folder went with the workspace
+        settings.save({**settings.data, "scope_id": None})
     rows = {table: count_rows(path, table) for table, path in files.items()}
     if lifecycle is not None:
         rows.update(lifecycle.counts())

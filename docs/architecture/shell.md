@@ -230,7 +230,7 @@ SIGTERM 和 SIGINT 每次收到都调 `app.quit()`，和托盘的「退出」走
 - 渲染器是 `efw.exe`。Windows 上没有 app 包，config.json 必须写 `avatar_executable`。外壳连渲染器建的命名管道，经 `--agentic-complex-host-socket` 告诉它管道名。
 - 用角色库（`character_catalog`）时，外壳为每个角色算出 `--package <角色目录>`：`current.json` 条目 → `character.json` 的 `components.render.native_bundle.file` → bundle 里该角色的 `vulkan_frame.file` → 它所在的目录。没有 `vulkan_frame` 的角色在 Windows 上不渲染，和纯文字角色一样。
 - 切角色：外壳给 efw 传每个可渲染角色的 `--package-of <id>=<角色目录>`，efw 在进程内应答 `set_character`，不重启渲染器；切到或切出纯文字角色时重启。
-- 「屏幕录制或共享时隐藏」（`hide_on_screen_capture`）有三档：`always`（默认）、`together`（只在一起看屏幕时，仅 Windows）、`never`。Windows 上改成或改掉 `always` 要重启渲染器；`together` 目前只排除她的浮窗。
+- 「屏幕录制或共享时隐藏」（`hide_on_screen_capture`）有两档：`always`（默认）、`never`。Windows 上改它要重启渲染器。
 - 不带 `--config` 时的默认目录：支持目录 `%APPDATA%\local.agenticcomplex.companion`，agentd 状态目录 `%LOCALAPPDATA%\Agentic Complex\agentd`，页面日志 `%LOCALAPPDATA%\Agentic Complex\Logs`。
 - Windows helper 用 Win32/UI Automation 实现全部 op 类别，包括按住说话（`ops_voice.cpp`）、电脑控制（`ops_control.cpp`）、辅助功能读取（`ops_uia.cpp`）和 OCR（`ops_ocr.cpp`）。
 - 角色页预览走 `native/win/preview.cpp` 的命名管道；安装器和更新由 Velopack（`vpk pack`）生成，不签名。

@@ -123,7 +123,7 @@ export function rendererArguments(o: LaunchInput): string[] {
   if (settings.battery_low_fps === false) args.push('--agentic-complex-battery-low-fps', '0');
   args.push(...renderArguments(settings, o.captureDir));
   // The renderer excludes itself from capture only when passed 1, for as long as it runs.
-  if (traits(platform).rendererExcludesCapture) args.push('--agentic-complex-hide-on-screen-capture', captureMode(settings, platform) === 'always' ? '1' : '0');
+  if (traits(platform).rendererExcludesCapture) args.push('--agentic-complex-hide-on-screen-capture', captureMode(settings) === 'always' ? '1' : '0');
   args.push(...(config.characters.find((c) => c.id === character)?.avatarArgs ?? []));
   if (o.props) args.push('--agentic-complex-props', o.props);
   if (o.socketPath !== null) args.push('--agentic-complex-host-socket', o.socketPath);

@@ -336,7 +336,7 @@
       "memory": "Memories, chat history, captured and generated motions",
       "tasks": "Task history, activity and observation records",
       "logs": "Chat turn steps and background logs",
-      "note": "Settings and API Keys are kept. The background service restarts by itself.",
+      "note": "Settings and API Keys are kept. The background service restarts by itself, which stops any task, shared screen, spoken line or card game under way.",
       "confirm": "Delete All",
       "done": "All local data deleted",
       "failed": "Couldn’t delete all local data: {{reason}}. Close anything else using the app’s data and try again; if it keeps failing, copy the diagnostic info in About"
@@ -404,7 +404,7 @@
     },
     "shortcutFailed": "Couldn’t change the desktop shortcut. Check whether a file with the same name is on the desktop.",
     "capHide": {
-      "windows": "Hides the Operator from screen recordings and screen sharing (still visible on this computer). This covers the picture only: the Operator’s voice is still recorded, so turn on Do Not Disturb before you record. Changing to or from Always restarts the Operator once",
+      "windows": "Hides the Operator from screen recordings and screen sharing (still visible on this computer). This covers the picture only: the Operator’s voice is still recorded, so turn on Do Not Disturb before you record. Changing this restarts the Operator once",
       "mac": "Hides once automatically when screen recording or sharing is detected",
       "macKey": "Hides once automatically when screen recording or sharing is detected; press {{key}} to show again",
       "subtitle": "The Operator and bubbles stay out of recordings and shares",

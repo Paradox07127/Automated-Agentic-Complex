@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CHIP_COLUMN, CHIP_PANEL } from '../../../../protocol/ui-bridge/desktop.mts';
 import { getBridge, type DesktopAnchor, type DesktopState } from '../../bridge';
+import type { StackPayload } from '../../bridge/protocol';
 import { watchStack } from '../../bridge/stackWatch';
 import { useBackendRecovering } from '../../data/runtimeSnapshot';
 import { navRoute } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
+import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { StatusMark, type MarkShape } from '../../ui/game/StatusMark';
 import { isApprovalCard } from '../../features/approval';
 import { bubbleAlpha } from './bubble/alpha';
@@ -21,7 +23,7 @@ import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
 import { reasonOrOff } from './reason';
 import { MoodMark, moodWord } from './tags/MoodMark';
-import { columnOf, doingOf, type PrimaryMark } from './tags/presence';
+import { columnOf, count, doingOf, type PrimaryMark, uncarded } from './tags/presence';
 import { useRitual, type Ritual } from './tags/useRitual';
 import { TaskTrack, usePlans } from './TaskTrack';
 import styles from './ChipRoot.module.css';
@@ -88,14 +90,14 @@ export function ChipRoot() {
   const [claimed, setClaimed] = useState<Ritual | null>(null);
 
   // An approval the bubble shows on its paper card is not marked again; a listening voice card and a screen read are.
-  const [asking, setAsking] = useState(0);
+  const [cards, setCards] = useState<StackPayload['cards']>([]);
   const [listening, setListening] = useState(false);
   const [looked, setLooked] = useBrief<{ id: string; title: string }>(LOOK_MS);
   const lookIds = useRef(new Set<string>());
   useEffect(
     () =>
       watchStack((p) => {
-        setAsking(p.cards.filter((c) => isApprovalCard(c) && !c.collapsed).length);
+        setCards(p.cards);
         setListening(p.cards.some((c) => c.kind === 'notice' && c.variant === 'voice' && c.phase === 'listening'));
         const look = p.cards.flatMap((c) => (c.kind === 'notice' && c.variant === 'look' && !lookIds.current.has(c.id) ? [{ id: c.id, title: c.title }] : []))[0];
         if (look) {
@@ -105,6 +107,8 @@ export function ChipRoot() {
       }),
     [],
   );
+  const approvals = cards.filter(isApprovalCard);
+  const asking = approvals.filter((c) => !c.collapsed).length;
   const shown = !anchor.docked;
   // Her hover buttons are open: only the marks stay.
   const near = state?.dockOpen === true;
@@ -144,8 +148,15 @@ export function ChipRoot() {
   const failNotice = (e: unknown) => bridge.desktop.notice(t('chip.actionFailed', { reason: reasonOrOff(e) }));
   const openPanel = () => void bridge.desktop.action('collaborate', 'focus').catch(failNotice);
   const liveTip = live ? liveLabel(live) : t('live.waiting');
+  const openWork = (kind: 'pending' | 'reminders') => bridge.window.openMain(navRoute(resolveWorkRoute(plugins, { kind })));
+  /** A folded approval unfolds in her bubble; what has no card opens where it can be answered. */
+  const openWaiting = () => {
+    const session = uncarded(presence, cards)[0];
+    if (asking < approvals.length) void bridge.desktop.action('openStack').catch(failNotice);
+    else if (session && count(presence, 'questions') === 0) void bridge.open.jumpToSession(session.id).catch(failNotice);
+    else openWork('pending');
+  };
   const primary = (m: PrimaryMark): Item => {
-    const openStack = () => void bridge.desktop.action('openStack').catch(failNotice);
     switch (m.kind) {
       case 'offline':
         return {
@@ -155,7 +166,7 @@ export function ChipRoot() {
       case 'waiting':
         // The collaboration's step first: it holds up the user's own work.
         if (collaboration === 'review') return { key: m.kind, shape: 'waiting', label: liveTip, tip: liveTip, cap: t(live?.phase === 'manual' ? 'live.manual' : 'live.review'), count: m.count, onClick: openPanel };
-        return { key: m.kind, shape: 'waiting', label: t('chip.waiting', { count: m.count }), tip: t('chip.waiting', { count: m.count }), count: m.count, onClick: openStack };
+        return { key: m.kind, shape: 'waiting', label: t('chip.waiting', { count: m.count }), tip: t('chip.waiting', { count: m.count }), count: m.count, onClick: openWaiting };
       case 'error': {
         const { why, to } = m.errors[0]!;
         return {
@@ -167,7 +178,7 @@ export function ChipRoot() {
         };
       }
       case 'reminder':
-        return { key: m.kind, shape: 'reminder', label: t('chip.reminders', { count: m.count }), tip: t('chip.reminders', { count: m.count }), count: m.count, onClick: openStack };
+        return { key: m.kind, shape: 'reminder', label: t('chip.reminders', { count: m.count }), tip: t('chip.reminders', { count: m.count }), count: m.count, onClick: () => openWork('reminders') };
       case 'unread':
         return {
           key: m.kind, shape: 'unread', label: t('chip.unread', { count: m.count }), tip: state?.unread ? firstSentence(state.unread.text) : t('chip.unread', { count: m.count }),

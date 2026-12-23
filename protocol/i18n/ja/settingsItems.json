@@ -116,7 +116,6 @@
   "options": {
     "hide_on_screen_capture": {
       "always": "常に",
-      "together": "一緒に画面を見るときだけ",
       "never": "隠さない"
     },
     "live_appearance": {

@@ -387,7 +387,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 - Does: the 控制台 (console) under the menu bar item, in its own panel. Native commands open and close it. Its body is in `cmd/console` (`ConsoleSlot`, `Tiles`, `Parts`, `model`); its recent messages come from `data/messages.ts`.
 - Entry: `stack.html#/console`, `ConsoleRoot.tsx`.
-- Data: agentd `/desktop/inbox/read`, `/desktop/inbox`; native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`); bridge `feed.subscribe`, `character.list`, `desktop.action`, `window.close`, `window.onVisibility`, `window.openMain`; `data/runtimeSnapshot`.
+- Data: agentd `/desktop/inbox/read`, `/desktop/inbox`, `/stack`, `/sessions` (the name of a session that waits in its own app); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`); bridge `feed.subscribe`, `character.list`, `desktop.action`, `window.close`, `window.onVisibility`, `window.openMain`; `data/runtimeSnapshot`.
 - Tests: unit `console-nav`.
 
 #### `dock`

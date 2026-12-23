@@ -55,6 +55,9 @@ class DesktopPresenceTests(unittest.TestCase):
         self.addCleanup(self.server.broker.cancel_all)
         self.server.broker.open('claude', 'a', 'Edit', tool_summary='x', window=90)
         self.assertEqual(waiting(), 1, 'an approval and the session it holds are one')
+        self.server.broker.open('agentd', 'd1', 'claude', tool_summary='x', kind='dispatch', window=90)
+        self.log('PreToolUse', session='b', tool_name='AskUserQuestion', tool_input={})
+        self.assertEqual(waiting(), 3, 'her own approval and another session that waits are one more each')
 
     def test_a_coding_session_that_goes_on_to_its_next_tool_publishes_nothing(self):
         self.codex_log('UserPromptSubmit', 'b', prompt='x')

@@ -210,20 +210,20 @@ export class StackSource implements EventSource {
     this.put(id, { kind: 'notice' }, { ...extra, id, kind: 'notice', variant, title }, lifeMs);
   }
 
-  /** Replaces the last failure of `kind`. A new id each time: the page never shows again a card it put away. */
-  addFailure(kind: string, title: string, extra: Json = {}): void {
+  /** Replaces the last failure of `kind`. A new id each time: the page never shows again a card it put away. `text`, `path`: tellFailure's. */
+  addFailure(kind: string, title: string, extra: Json = {}, text = title, path?: string): void {
     for (const id of [...this.entries.keys()]) if (id.startsWith(`${kind}-`)) this.entries.delete(id);
-    if (this.noteFailure(title)) return this.publish();
-    this.addNotice(`${kind}-${++this.failures}`, 'failed', title, extra, FAILED_LIFE_MS);
+    this.publish();
+    this.tellFailure(text, () => this.addNotice(`${kind}-${++this.failures}`, 'failed', title, extra, FAILED_LIFE_MS), path);
   }
 
-  /** Tells a failure by a system notification while her panels would not show it; false when the caller has to draw it. */
-  noteFailure(text: string, path?: string): boolean {
-    if (!this.covered() || !this.options.systemNotes()) return false;
+  /** Tells a failure by a system notification while her panels would not show it; `draw`s it otherwise, or when the system shows none. */
+  tellFailure(text: string, draw: () => void, path?: string): void {
+    if (!this.covered() || !this.options.systemNotes()) return draw();
     const id = `failure-${++this.failures}`;
     if (path !== undefined) this.awayPaths.set(id, path);
-    void this.options.notifier.post({ id, kind: 'error', text, sound: false, sessionId: null, traceId: null, commitmentId: null });
-    return true;
+    void this.options.notifier.post({ id, kind: 'error', text, sound: false, sessionId: null, traceId: null, commitmentId: null })
+      .catch(() => false).then((posted) => { if (!posted) draw(); });
   }
 
   speechFailed(data: string): void {
@@ -232,7 +232,7 @@ export class StackSource implements EventSource {
     if (last !== undefined && now - last < SPEECH_FAILED_EVERY_MS) return;
     this.speechFailures.set(code, now);
     // The page has the words for `code`.
-    if (!this.noteFailure(i18n.t('appCommon:stack.speechFailed'), mainRoute('/features', [['item', 'tts']]))) this.addFailure('speech-failed', '', { code });
+    this.addFailure('speech-failed', '', { code }, i18n.t('appCommon:stack.speechFailed'), mainRoute('/features', [['item', 'tts']]));
   }
 
   private put(id: string, record: Record_, card: Json, lifeMs: number | null = null): void {

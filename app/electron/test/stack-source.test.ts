@@ -211,6 +211,17 @@ test('a failure her panels would hide is told once, by a notification; with 使�
   assert.deepEqual(told(), [[], ['还是没切换成']]);
 });
 
+test('a failure whose notification the system did not show stays a card', async () => {
+  const h = new Harness();
+  h.hidden = true;
+  h.granted = false;
+  h.source.addFailure('switch-failed', '没切换成');
+  h.source.speechFailed('{"reason":"timeout"}');
+  await flush();
+  assert.deepEqual(h.cards.map((c) => c.title || c.code), ['没切换成', 'timeout']);
+  assert.equal(h.posted.length, 2);
+});
+
 test('the recognition model ask stays until 下载 or 以后再说; its result leaves by itself', (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
   const h = new Harness();

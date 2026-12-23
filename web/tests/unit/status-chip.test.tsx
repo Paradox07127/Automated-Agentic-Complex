@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChipRoot } from '../../src/surfaces/desktop/ChipRoot';
 import type { DesktopPresence } from '../../src/surfaces/desktop/tags/presence';
-import { desktopHarness, state } from './desktopHarness';
+import { desktopHarness, pendingOf, state } from './desktopHarness';
 import { stubMatchMedia } from './mediaStub';
 
 stubMatchMedia();
@@ -35,13 +35,28 @@ it('marks agentd as away, and opens 诊断 once it did not come back', async () 
   expect(open.mock.calls[0]![0]).toMatch(/^\/diag\?/);
 });
 
-it('marks an approval that waits and opens it', async () => {
+it('opens what waits: a folded approval in her bubble, else a question, a session or a reminder where it can be answered', async () => {
   const h = mount();
   const action = vi.spyOn(h.bridge.desktop, 'action').mockResolvedValue();
-  await h.push.presence({});
-  await h.push.state(state({ waiting: 1 }));
-  await press('待处理 1 项');
-  expect(action).toHaveBeenCalledWith('openStack');
+  const open = vi.spyOn(h.bridge.window, 'openMain').mockImplementation(() => {});
+  const jump = vi.spyOn(h.bridge.open, 'jumpToSession').mockResolvedValue();
+  const card = (id: string, collapsed: boolean) => ({ id, kind: 'approval', at: 1, collapsed, item: { id, display_session: 'claude:a' } }) as never;
+  const waits = (id: string) => ({ id, status: 'needs_you' as const, own_app: false, updated_at: 1 });
+  await h.push.state(state({ waiting: 2 }));
+  await h.push.presence({ sessions: [waits('claude:a'), waits('claude:b')] });
+  await h.push.cards(card('a1', true));
+  await press('待处理 2 项');
+  expect(action.mock.calls).toEqual([['openStack']]);
+  await h.push.cards(card('a1', false));
+  await press('待处理 2 项');
+  expect(jump.mock.calls).toEqual([['claude:b']]);
+  await h.push.presence({ pending: pendingOf({ questions: [{ title: '用哪个分支？' }] }) });
+  await press('待处理 2 项');
+  expect(open.mock.lastCall![0]).toMatch(/^\/(tasks|overview)\?/);
+  await h.push.presence({ pending: pendingOf({ reminders: [{ due_at: 1, state: 'triggered' }] }) });
+  await press('提醒 1 条');
+  expect(open.mock.lastCall![0]).toMatch(/reminders|sched/);
+  expect(action).toHaveBeenCalledOnce();
 });
 
 it('shows while she records and while she watches the desktop', async () => {

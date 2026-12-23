@@ -25,7 +25,7 @@
   {"method": "GET", "path": "/feed", "surfaces": []},
   {"method": "GET", "path": "/agent/snapshot", "surfaces": ["main"], "response": "agent-snapshot.json"},
   {"method": "GET", "path": "/attention/summary", "surfaces": ["main"], "plugin": "screen_awareness", "response": "attention-summary.json"},
-  {"method": "GET", "path": "/sessions", "surfaces": ["main"], "plugin": "coding_sessions", "response": "sessions.json"},
+  {"method": "GET", "path": "/sessions", "surfaces": ["main", "stack"], "plugin": "coding_sessions", "response": "sessions.json"},
   {"method": "GET", "path": "/history", "surfaces": ["main"], "plugin": "light_ai", "response": "history.json"},
   {"method": "GET", "path": "/memory", "surfaces": ["main"], "plugin": "light_ai", "response": "memory.json"},
   {"method": "GET", "path": "/memory/sessions", "surfaces": ["main"], "plugin": "daily_brief", "response": "memory-sessions.json"},

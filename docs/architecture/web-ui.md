@@ -387,7 +387,7 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 
 - 作用：菜单栏图标下的「控制台」，自己是一个面板，由原生命令打开和关闭。内容在 `cmd/console`（`ConsoleSlot`、`Tiles`、`Parts`、`model`），最近消息来自 `data/messages.ts`。
 - 入口：`stack.html#/console`，`ConsoleRoot.tsx`。
-- 数据：agentd `/desktop/inbox/read`、`/desktop/inbox`；`/desktop/presence` 由原生经桥 `desktop.onPresence` 推来（`hooks/usePresence`）；桥 `feed.subscribe`、`character.list`、`desktop.action`、`window.close`、`window.onVisibility`、`window.openMain`；`data/runtimeSnapshot`。
+- 数据：agentd `/desktop/inbox/read`、`/desktop/inbox`、`/stack`、`/sessions`（在自己的应用里等待的会话的名字）；`/desktop/presence` 由原生经桥 `desktop.onPresence` 推来（`hooks/usePresence`）；桥 `feed.subscribe`、`character.list`、`desktop.action`、`window.close`、`window.onVisibility`、`window.openMain`；`data/runtimeSnapshot`。
 - 测试：单测 `console-nav`。
 
 #### `dock`

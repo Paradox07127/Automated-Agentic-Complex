@@ -1,5 +1,6 @@
 // What the 状态签 and 任务轨 show of agentd's `/desktop/presence` (desktop_presence.py `snapshot`): epoch seconds, ≤3 rows per list.
 import type { DesktopPresenceResponse } from '../../../bridge/agentd-routes.generated';
+import type { StackPayload } from '../../../bridge/protocol';
 import i18next from '../../../i18n';
 import type { MoodKey } from './MoodMark';
 import type { NavTarget } from '../../../shell/nav';
@@ -66,6 +67,10 @@ type Kind = 'questions' | 'approvals';
 /** The rows of `kind`, with those past the first 3. */
 export const count = (p: DesktopPresence | null, kind: Kind): number =>
   p?.pending ? p.pending[kind].length + p.pending[`${kind}_more`] : 0;
+
+/** The sessions that wait on the user and have no approval in `cards`, as agentd's `waiting` counts them. */
+export const uncarded = (p: DesktopPresence | null, cards: StackPayload['cards']) =>
+  (p?.sessions ?? []).filter((s) => s.status === 'needs_you' && !cards.some((c) => c.kind === 'approval' && c.item.display_session === s.id));
 
 /** The presence after native's push: its `{offline: true}` keeps the last presence, marked offline. */
 export const nextPresence = (last: DesktopPresence | null, pushed: DesktopPresence): DesktopPresence =>

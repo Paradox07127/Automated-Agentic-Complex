@@ -166,7 +166,6 @@ const TABLE = [
     "kind": "choice",
     "options": [
       "always",
-      "together",
       "never"
     ],
     "default": "always",

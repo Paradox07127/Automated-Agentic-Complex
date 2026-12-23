@@ -32,7 +32,7 @@ related: menu-icon, click-through, avatar-missing
 > [!NOTE]
 > Windows 上这只管画面，她的声音还是会录进去。录屏前请先打开[免打扰](../basics/notifications.md)。
 
-想把她也录进去，改成「不隐藏」。Windows 上还可以选「仅一起看屏幕时」。Mac 上也可以录的时候按 {key:hk_hide} 叫她出来，她会留着。
+想把她也录进去，改成「不隐藏」。Mac 上也可以录的时候按 {key:hk_hide} 叫她出来，她会留着。
 
 前面有全屏的应用时，她不会藏起来，只是安静下来，见[和窗口互动](../look/window-play.md)。不想看到她，就按 {key:hk_hide}。Windows 上独占全屏的游戏可能会盖住她。
 

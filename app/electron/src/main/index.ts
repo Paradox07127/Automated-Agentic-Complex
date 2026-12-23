@@ -925,10 +925,8 @@ const helperDisplays = traits().helperSharesDisplays ? new HelperDisplays({
   screens: () => screen.getAllDisplays().map(d => ({ id: d.id, bounds: captureBounds(screen, d.bounds) })),
   log: companionLog,
 }) : null;
-const avatarExcluded = () => traits().rendererExcludesCapture && captureMode(readObject(), shellPlatform()) === 'always';
-/** Her panels can also leave the picture for the length of a shared look. */
-const overlaysExcluded = () => avatarExcluded() || (captureMode(readObject(), shellPlatform()) === 'together' && live?.status().on === true);
-protectOverlays(overlaysExcluded);
+const avatarExcluded = () => traits().rendererExcludesCapture && captureMode(readObject()) === 'always';
+protectOverlays(avatarExcluded);
 const frames: FrameHub | null = sharedBlacklist && new FrameHub({
   reader: helperDisplays ?? media, displays: helperDisplays ? () => helperDisplays.displays() : displays, screens: displays, cursorScreen, helper,
   blacklist: () => sharedBlacklist.rules(),
@@ -967,7 +965,6 @@ const live = sharedBlacklist && attention ? new LiveStream({
     collaboration.state(status);
     hostLink.actingThrough = status.phase === 'acting';
     overlays.annotation?.prepareAction(status.phase === 'acting' && status.receiving && !hostLink.hidden);
-    protectOverlays(overlaysExcluded);
     desktop?.pushState();
   },
   notice: (code, request) => collaboration.notice(code, request),
@@ -1027,7 +1024,7 @@ const settingsChanges = new SettingsChanges();
 settingsChanges.subscribe(() => {
   attention?.refresh();
   desktop?.pushState();
-  protectOverlays(overlaysExcluded);
+  protectOverlays(avatarExcluded);
 });
 const hotkeyRecorder = new HotkeyRecorder({ helper, platform: shellPlatform(), pause: (on) => pushToTalk?.pause(on) });
 let hideReason: string | null = null;

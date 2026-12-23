@@ -286,7 +286,8 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
     else child.kill('SIGTERM');
   }
 
-  /** Stops agentd, runs `work` while nothing starts it, then starts it again as `restart` does, also when `work` throws. */
+  /** Stops agentd, runs `work` while nothing starts it, then starts it again as `restart` does, also when `work` throws, and with
+   *  the config it ran with when config.json cannot be read. */
   async whileStopped<T>(work: () => Promise<T>): Promise<T> {
     const done = this.halt('wipe').then(work);
     this.held = done.catch(() => {});
@@ -294,7 +295,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
       return await done;
     } finally {
       this.held = undefined;
-      await this.restart();
+      if (!await this.restart()) await this.restart(this.config);
     }
   }
 

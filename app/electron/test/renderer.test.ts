@@ -48,7 +48,7 @@ function setup(body: string) {
   return { dir, config, states, count, supervisor, prefix, done: () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }) };
 }
 
-test('on Windows the renderer hides on a screen capture unless the setting says otherwise; a switch saved off before still does not', () => {
+test('on Windows the renderer hides on a screen capture unless the setting says otherwise; a switch saved off before, or the choice there was for a shared look, still does not', () => {
   const s = setup('');
   try {
     const value = (settings: Record<string, unknown>) => {
@@ -57,8 +57,7 @@ test('on Windows the renderer hides on a screen capture unless the setting says 
       return args[args.indexOf('--agentic-complex-hide-on-screen-capture') + 1];
     };
     assert.deepEqual([value({}), value({ hide_on_screen_capture: true }), value({ hide_on_screen_capture: false }), value({ hide_on_screen_capture: 'together' }), value({ hide_on_screen_capture: 'never' })], ['1', '1', '0', '0', '0']);
-    assert.deepEqual([true, false].map((hide_on_screen_capture) => (['windows', 'mac'] as const).map((p) => captureMode({ hide_on_screen_capture }, p))),
-      [['always', 'always'], ['together', 'never']]);
+    assert.deepEqual([true, false, 'together'].map((hide_on_screen_capture) => captureMode({ hide_on_screen_capture })), ['always', 'never', 'never']);
   } finally {
     s.done();
   }

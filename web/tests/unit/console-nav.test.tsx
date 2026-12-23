@@ -6,7 +6,7 @@ import type { DesktopCommand, DesktopState } from '../../src/bridge/protocol';
 import type { RuntimeProcess } from '../../src/bridge/runtimeSnapshot';
 import { createQueryClient } from '../../src/data/queryClient';
 import { ConsoleRoot } from '../../src/surfaces/desktop/ConsoleRoot';
-import { state } from './desktopHarness';
+import { pendingOf, state } from './desktopHarness';
 import { stubMatchMedia } from './mediaStub';
 
 stubMatchMedia();
@@ -26,6 +26,7 @@ function mount(patch: { hidden?: boolean; agentd?: Partial<RuntimeProcess> } = {
   let visible: (v: boolean) => void = () => {};
   vi.spyOn(bridge.desktop, 'onCommand').mockImplementation((cb) => ((send = cb), () => {}));
   vi.spyOn(bridge.window, 'onVisibility').mockImplementation((cb) => ((visible = cb), () => {}));
+  vi.spyOn(bridge.desktop, 'onPresence').mockReturnValue(() => {});
   let push: (s: DesktopState) => void = () => {};
   vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => ((push = cb), () => {}));
   render(<QueryClientProvider client={createQueryClient()}><ConsoleRoot /></QueryClientProvider>);
@@ -63,6 +64,19 @@ it.each([['隐藏', false, 'hide'], ['显示', true, 'show']])('%s on her card d
   await flush(async () => {});
   await flush(async () => void fireEvent.click(screen.getByRole('button', { name })));
   expect(action.mock.calls).toEqual([[sent]]);
+});
+
+it('names a session that waits in its own app and goes to it, beside the approval that is counted apart', async () => {
+  const { bridge, push } = mount();
+  const waits = { id: 'claude:5e10c3a2-7b9d-4f1e-8a6c-2d4e6f8a0b1c', status: 'needs_you' as const, own_app: true, updated_at: 1 };
+  vi.mocked(bridge.desktop.onPresence).mock.calls.forEach(([cb]) => cb({ sessions: [waits], pending: pendingOf({ approvals: [{ title: 'Edit: a.ts' }], waiting: 2 }) } as never));
+  const jump = vi.spyOn(bridge.open, 'jumpToSession').mockResolvedValue();
+  push(state({ waiting: 2 }));
+  const row = await screen.findByRole('button', { name: /demo-app.*待批准 · Claude Code/ });
+  expect(screen.getByRole('button', { name: /Edit: a\.ts/ }).textContent).not.toMatch(/另有/);
+  await flush(async () => void fireEvent.click(row));
+  expect(jump).toHaveBeenCalledExactlyOnceWith(waits.id);
+  expect(menu()).toBeNull();
 });
 
 it('says when 后台服务 starts again while it backs off', async () => {

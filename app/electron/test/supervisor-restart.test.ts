@@ -101,8 +101,8 @@ test('agentd hears that config.json holds the shell\'s defaults at every launch 
   });
 });
 
-test('local data is wiped while no agentd runs, by the launcher and state directory agentd starts with; a failed wipe still starts agentd', async () => {
-  await withAgentd(async ({ dir, supervisor, launches, running }) => {
+test('local data is wiped while no agentd runs, by the launcher and state directory agentd starts with; a failed wipe or an unreadable config.json still starts agentd', async () => {
+  await withAgentd(async ({ dir, supervisor, launches, write, running }) => {
     supervisor.start();
     await running(1);
     const [state, result] = await supervisor.whileStopped(async () => [supervisor.state.kind, await supervisor.resetLocalData()] as const);
@@ -113,6 +113,9 @@ test('local data is wiped while no agentd runs, by the launcher and state direct
     await running(3);
     await assert.rejects(supervisor.whileStopped(async () => { throw new Error('locked'); }), /locked/);
     await running(4);
+    write('{');
+    await supervisor.whileStopped(async () => {});
+    await running(5);
   });
 });
 

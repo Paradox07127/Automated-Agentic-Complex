@@ -116,7 +116,6 @@
   "options": {
     "hide_on_screen_capture": {
       "always": "一直",
-      "together": "仅一起看屏幕时",
       "never": "不隐藏"
     },
     "live_appearance": {

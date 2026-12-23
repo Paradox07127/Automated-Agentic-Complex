@@ -266,7 +266,9 @@ export class DesktopAssembly {
 
   /** What failed; `receipt`: what worked, which no system notification repeats. */
   notice(text: string, receipt = false): void {
-    if (receipt || !this.source.noteFailure(text)) this.tellBubble({ kind: 'notice', text });
+    const draw = () => this.tellBubble({ kind: 'notice', text });
+    if (receipt) draw();
+    else this.source.tellFailure(text, draw);
   }
 
   bringToFront(): void {

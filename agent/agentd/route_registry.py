@@ -148,7 +148,7 @@ REGISTRY = (
     Route("GET", "/agent/snapshot", UI, ("main",), action="_agent_snapshot", response="agent-snapshot.json"),
     Route("GET", "/attention/summary", UI, ("main",), action="_attention_summary",
           response="attention-summary.json"),
-    Route("GET", "/sessions", UI, ("main",), action="_sessions_list", response="sessions.json"),
+    Route("GET", "/sessions", UI, ("main", "stack"), action="_sessions_list", response="sessions.json"),
     Route("GET", "/history", UI, ("main",), action="_history", response="history.json", user_data=True),
     Route("GET", "/memory", UI, ("main",), action="_memory_read", response="memory.json", user_data=True),
     Route("GET", "/memory/sessions", UI, ("main",), owner=WORKLOG_HTTP, response="memory-sessions.json",

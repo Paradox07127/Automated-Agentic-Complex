@@ -28,6 +28,7 @@ from personal.memory import Memory  # noqa: E402
 from personal.rituals import Rituals
 from character.proactive import Proactive  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from daemon import lifecycle  # noqa: E402
 from daemon.inbox import Inbox  # noqa: E402
 from sessions.own import OwnSession, SessionManager  # noqa: E402
 from support import enable_plugins
@@ -217,6 +218,16 @@ class ResetLocalDataTest(unittest.TestCase):
         self.state = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")))
 
     count = ResetTest.count
+
+    def test_runtime_settings_that_cannot_be_saved_leave_no_user_data_behind(self):
+        db = open_store(self.state / "agentd.sqlite")
+        Commitments(db).add("喝水", time.time() + 600)
+        db.close()
+        settings = RuntimeSettings(self.state)
+        settings.save({**settings.snapshot(), "scope_id": "s"})
+        with patch.object(RuntimeSettings, "save", side_effect=OSError), self.assertRaises(OSError):
+            lifecycle.reset_local_data(self.state)
+        self.assertEqual(self.count("agentd.sqlite", "commitments"), 0)
 
     def test_a_corrupt_store_is_removed_and_the_others_are_still_cleared(self):
         attention = AttentionStore(self.state / "attention.sqlite", Blacklist(deny_blacklist(self.state / "blacklist.json")))

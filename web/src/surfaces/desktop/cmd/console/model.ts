@@ -1,15 +1,14 @@
-import type { DesktopState } from '../../../../bridge';
 import type { RuntimeChildState, RuntimeSnapshot } from '../../../../bridge/runtimeSnapshot';
 import { voiceText } from '../../../../domain/voiceState';
 import i18next from '../../../../i18n';
 import type { NavTarget } from '../../../../shell/nav';
-import type { DesktopPresence } from '../../tags/presence';
+import { count, type DesktopPresence } from '../../tags/presence';
 
-/** What waits on the user, as the popover's row says it: the first one's kind and title, and how many in all. */
+/** The approvals and questions that wait, as the popover's one row says them: the first one's kind and title, and how many more. */
 interface Waiting {
   kind: string;
   title: string;
-  total: number;
+  more: number;
 }
 
 /** Approvals first, then her questions (the order the brief's 待处理 decides them in). */
@@ -18,13 +17,11 @@ const KINDS = [
   ['questions', 'common:status.awaitingAnswer'],
 ] as const;
 
-export function waitingOf(presence: DesktopPresence | null, state: DesktopState | null): Waiting | null {
-  const total = state?.waiting ?? 0, live = state?.live;
-  if (live?.on && live.pending) return { kind: i18next.t('surfaces:live.focus'),
-    title: i18next.t(live.phase === 'manual' ? 'surfaces:live.manual' : 'surfaces:live.review'), total };
+export function waitingOf(presence: DesktopPresence | null): Waiting | null {
+  const more = count(presence, 'approvals') + count(presence, 'questions') - 1;
   for (const [key, kind] of KINDS) {
     const first = presence?.pending?.[key][0];
-    if (first) return { kind: i18next.t(kind), title: first.title ?? i18next.t('surfaces:presence.approval'), total };
+    if (first) return { kind: i18next.t(kind), title: first.title ?? i18next.t('surfaces:presence.approval'), more };
   }
   return null;
 }

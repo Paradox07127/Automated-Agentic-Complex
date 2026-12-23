@@ -116,7 +116,6 @@
   "options": {
     "hide_on_screen_capture": {
       "always": "Always",
-      "together": "Only When Looking Together",
       "never": "Never"
     },
     "live_appearance": {

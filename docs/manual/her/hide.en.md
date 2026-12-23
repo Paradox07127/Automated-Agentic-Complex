@@ -32,7 +32,7 @@ If you do not remember the key:
 > [!NOTE]
 > On Windows this hides only the picture; her voice is still recorded. Turn on [Do Not Disturb](../basics/notifications.md) before you record.
 
-To record her too, choose “Never”. On Windows you can also choose “Only When Looking Together”. On a Mac you can also press {key:hk_hide} while recording to call her out; she then stays.
+To record her too, choose “Never”. On a Mac you can also press {key:hk_hide} while recording to call her out; she then stays.
 
 When a full-screen app is in front, she does not hide; she only goes quiet. See [Playing with windows](../look/window-play.md). If you do not want to see her, press {key:hk_hide}. On Windows, a game in exclusive full screen may cover her.
 
