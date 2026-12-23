@@ -107,6 +107,14 @@ describe('AI 引擎 › steps bar', () => {
     expect(goRow).toHaveBeenCalledWith('plugins.light_ai');
     expect(groupOf('plugins.light_ai')).toBe('perm');
   });
+
+  it('writes today\'s use against the token cap when only that cap is set, not 未设上限', () => {
+    render(<Harness runtime={pi({ daily_budget_usd: null, daily_token_cap: 2_000_000 })}><KernelGroup /></Harness>);
+    const cost = cells()[3]!;
+    expect(cost.textContent).not.toContain('未设上限');
+    expect(within(cost).getByRole('button').textContent).toMatch(/^今日已用 Token今日 \S+ \/ 上限 2M$/);
+    expect(cost.textContent?.match(/上限 2M/g)).toHaveLength(1);
+  });
 });
 
 describe('AI 引擎 › kernel table', () => {

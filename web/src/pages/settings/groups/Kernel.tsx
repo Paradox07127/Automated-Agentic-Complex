@@ -419,27 +419,47 @@ function CapsSection() {
   const rate = t('kernel.perMillion');
   const used = diag.usage;
   const cap = (id: string) => capOf(model.vals, id);
+  // Caps whose last typed number was 0 or less, refused; their min is 0 so a negative arrives clamped to 0 instead of raised to a valid cap.
+  const [bad, setBad] = useState<Record<string, boolean>>({});
+  const put = (id: string) => (n: number | null) => {
+    const no = n != null && n <= 0;
+    setBad((b) => ({ ...b, [id]: no }));
+    if (!no) model.set(id, n);
+  };
+  // Going into the box or editing it takes the refusal down: the field calls `set` only for a value other than the saved one.
+  const edit = (id: string, num: ReactNode) => {
+    const ok = () => setBad((b) => ({ ...b, [id]: false }));
+    return (
+      <span style={{ display: 'contents' }} onFocus={ok} onChange={ok}>
+        {num}
+      </span>
+    );
+  };
   return (
     <SetSection title={t('engineSteps.costSection')}>
       <SetRow
         id="capUsd"
         title={labelOf('capUsd')}
-        desc={(!used && unreadText(diag, 'usage')) || i18next.t('settings:rowDesc.capUsd')}
+        desc={(bad.capUsd && t('kernel.capBad')) || (!used && unreadText(diag, 'usage')) || i18next.t('settings:rowDesc.capUsd')}
+        descTone={bad.capUsd ? 'bad' : undefined}
+        keepDesc={bad.capUsd}
         control={
           <>
             {used && <Used label={t('kernel.usedUsd')} used={used.usd} cap={cap('capUsd')} text={`$${used.usd.toFixed(2)}`} />}
-            {c.num('capUsd', { min: 0.01, max: 10000, nullable: true, prefix: '$' })}
+            {edit('capUsd', c.num('capUsd', { min: 0, max: 10000, nullable: true, prefix: '$', set: put('capUsd') }))}
           </>
         }
       />
       <SetRow
         id="capTokens"
         title={labelOf('capTokens')}
-        desc={(!used && unreadText(diag, 'usage')) || i18next.t('settings:rowDesc.capTokens')}
+        desc={(bad.capTokens && t('kernel.capBad')) || (!used && unreadText(diag, 'usage')) || i18next.t('settings:rowDesc.capTokens')}
+        descTone={bad.capTokens ? 'bad' : undefined}
+        keepDesc={bad.capTokens}
         control={
           <>
             {used && <Used label={t('kernel.usedTokens')} used={used.tokens} cap={cap('capTokens')} text={formatTokens(used.tokens)} />}
-            {c.num('capTokens', { min: 1, max: 1e12, step: 100000, nullable: true, int: true })}
+            {edit('capTokens', c.num('capTokens', { min: 0, max: 1e12, step: 100000, nullable: true, int: true, set: put('capTokens') }))}
           </>
         }
       />

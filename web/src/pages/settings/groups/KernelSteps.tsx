@@ -182,6 +182,7 @@ export function KernelSteps({ cells, onOpen, anchor }: { cells: StepCell[]; onOp
     goRow(anchor(step));
   };
   const usd = usage ? `$${usage.usd.toFixed(2)}` : '';
+  const tokens = usage && capTokens != null ? tr('engineSteps.today', { used: formatTokens(usage.tokens), cap: formatTokens(capTokens) }) : null;
   return (
     <div className={styles.steps} role="list" aria-label={tr('engineSteps.label')}>
       {cells.map((c) => {
@@ -210,16 +211,16 @@ export function KernelSteps({ cells, onOpen, anchor }: { cells: StepCell[]; onOp
       <div className={styles.step} data-state="cost" role="listitem">
         <button type="button" className={styles.head} onClick={() => goRow('capUsd')}>
           <span className={styles.top}>
-            <span className={styles.name}>{tr('engineSteps.cost')}</span>
+            <span className={styles.name}>{tr(usage && capUsd == null && capTokens != null ? 'engineSteps.costTokens' : 'engineSteps.cost')}</span>
           </span>
           <b className={styles.value}>
-            {!usage ? (unreadText(diag, 'usage') ?? tr('engineSteps.noUsage')) : capUsd != null ? tr('engineSteps.today', { used: usd, cap: `$${capUsd.toFixed(2)}` }) : tr('engineSteps.todayNoCap', { used: usd })}
+            {!usage ? (unreadText(diag, 'usage') ?? tr('engineSteps.noUsage')) : capUsd != null ? tr('engineSteps.today', { used: usd, cap: `$${capUsd.toFixed(2)}` }) : (tokens ?? tr('engineSteps.todayNoCap', { used: usd }))}
           </b>
         </button>
         {usage && capUsd != null && <LoadBar variant="port" fraction={usage.usd / capUsd} label={tr('engineSteps.cost')} thresholds={[0.8]} />}
         {usage && capTokens != null && (
           <>
-            <span className={styles.why}>{tr('engineSteps.today', { used: formatTokens(usage.tokens), cap: formatTokens(capTokens) })}</span>
+            {capUsd != null && <span className={styles.why}>{tokens}</span>}
             <LoadBar variant="port" fraction={usage.tokens / capTokens} label={tr('engineSteps.costTokens')} thresholds={[0.8]} />
           </>
         )}

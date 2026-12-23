@@ -59,6 +59,46 @@ describe('settings › AI 引擎 › 用量上限', () => {
     expect(puts()).toEqual([{ daily_budget_usd: 12.5 }, { daily_budget_usd: null }, { daily_token_cap: 2000000 }]);
   });
 
+  it('refuses a cap of 0 or less with the reason under its row, and saves a valid one as before', async () => {
+    render(<Harness><KernelGroup /></Harness>);
+    openSteps();
+    const row = (id: string) => document.querySelector(`[data-row="${id}"]`)!.textContent;
+    await type('每日费用上限', '-5');
+    await type('每日 Token 上限', '0');
+    expect(puts()).toEqual([]);
+    expect(row('capUsd')).toContain('未保存：上限要大于 0');
+    expect(row('capTokens')).toContain('未保存：上限要大于 0');
+    await type('每日费用上限', '3');
+    expect(puts()).toEqual([{ daily_budget_usd: 3 }]);
+    expect(row('capUsd')).not.toContain('未保存');
+  });
+
+  it('takes the refusal down once the box is entered or edited again, also when it ends empty or on the saved value', async () => {
+    render(<Harness><KernelGroup /></Harness>);
+    openSteps();
+    const row = (id: string) => document.querySelector(`[data-row="${id}"]`)!.textContent;
+    // No token cap saved: the refused box is already empty, so going into it is all the user can do.
+    await type('每日 Token 上限', '-5');
+    expect(row('capTokens')).toContain('未保存：上限要大于 0');
+    const tokens = screen.getByRole('spinbutton', { name: '每日 Token 上限' });
+    await act(async () => fireEvent.focus(tokens));
+    expect(row('capTokens')).not.toContain('未保存');
+    await act(async () => fireEvent.blur(tokens));
+    // $5 saved: refused with Enter, then emptied and typed back to 5.
+    const usd = screen.getByRole('spinbutton', { name: '每日费用上限' });
+    const enter = async (value: string) => {
+      fireEvent.change(usd, { target: { value } });
+      await act(async () => fireEvent.keyDown(usd, { key: 'Enter' }));
+    };
+    await enter('0');
+    expect(row('capUsd')).toContain('未保存：上限要大于 0');
+    fireEvent.change(usd, { target: { value: '' } });
+    expect(row('capUsd')).not.toContain('未保存');
+    await enter('5');
+    expect(row('capUsd')).not.toContain('未保存');
+    expect(puts()).toEqual([]);
+  });
+
   it('keeps the unpriced rate folded and saves both halves of it together', async () => {
     render(<Harness><KernelGroup /></Harness>);
     openSteps();

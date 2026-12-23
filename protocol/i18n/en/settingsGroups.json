@@ -506,6 +506,7 @@
     "usedUsd": "Spent today",
     "usedTokens": "Tokens used today",
     "unpriced": "Prices for Unpriced Models",
+    "capBad": "Not saved: a limit must be more than 0. Enter a number above 0, or clear the box for no limit",
     "exe": {
       "descAuto": "Leave empty to let the background service find it",
       "descNoPicker": "This platform has no native file picker. Enter it in the config file",

@@ -90,8 +90,8 @@ export function useControls() {
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />
     ),
-    /** A number in [min, max] written on blur or Enter, clamped; `nullable`: empty is null (不限). Text that is no number goes back to the saved value. `unread`: a row agentd has not answered for shows min. */
-    num: (id: string, o: { min: number; max: number; step?: number; nullable?: boolean; int?: boolean; prefix?: string; unit?: string; format?: (n: number) => string; snap?: boolean; unread?: boolean }, dis?: boolean, reason?: string) => {
+    /** A number in [min, max] written on blur or Enter, clamped; `nullable`: empty is null (不限). Text that is no number goes back to the saved value. `unread`: a row agentd has not answered for shows min. `set` in place of writing the row alone. */
+    num: (id: string, o: { min: number; max: number; step?: number; nullable?: boolean; int?: boolean; prefix?: string; unit?: string; format?: (n: number) => string; snap?: boolean; unread?: boolean; set?: (n: number | null) => void }, dis?: boolean, reason?: string) => {
       const x = v(id);
       return (
         <NumberField
@@ -110,7 +110,7 @@ export function useControls() {
           unread={o.unread && unread(id)}
           disabled={lock(id) || dis}
           disabledReason={why(id, reason)}
-          onChange={(n) => model.set(id, n)}
+          onChange={o.set ?? ((n) => model.set(id, n))}
         />
       );
     },
