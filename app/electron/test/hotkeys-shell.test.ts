@@ -60,7 +60,7 @@ test('按一下说话\'s taken key is told at launch in the one notification wit
   s.hotkeys.talk(true);
   assert.deepEqual([s.notices.length, s.hotkeys.failed()], [1, settings]);
   s.hotkeys.stop();
-  const off = setup({ hotkey_talk: 'control+option+f2', 'plugins.voice': false }, {}, new Set(['Control+Alt+F2']));
+  const off = setup({ hotkey_talk: 'control+option+f2', plugins: { voice: false } }, {}, new Set(['Control+Alt+F2']));
   assert.deepEqual(off.notices, [], 'voice is off: its key does nothing');
   off.hotkeys.stop();
 });

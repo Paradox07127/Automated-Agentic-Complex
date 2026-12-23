@@ -87,6 +87,10 @@ final class MediaTests: XCTestCase {
         Mic.answered(["session": "v-speech"])
         feed(quiet)
         for _ in 0..<4 { feed(loud) }
+        Thread.sleep(forTimeInterval: 0.1)
+        XCTAssertEqual(got.names, [], "a sound without words is no speech")
+        try XCTUnwrap(recording.feed).words()
+        for _ in 0..<4 { feed(loud) }
         wait(for: [sent], timeout: 1)
         Thread.sleep(forTimeInterval: 0.1)
         XCTAssertEqual(got.names, ["v-speech"])
