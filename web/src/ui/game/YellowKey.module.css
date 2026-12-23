@@ -37,8 +37,6 @@
 
 /* The icon on top, the label under it. Ring 2, hairline 1.5, then a light line under its top and a dark one above its bottom. */
 .tall {
-  --yk-th: var(--yk-h, 76px);
-
   position: relative;
   box-shadow:
     inset 0 0 0 2px var(--yk-mid),
@@ -49,10 +47,10 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-width: var(--yk-w, 96px);
-  height: var(--yk-th);
-  padding: max(var(--ef-sp-8), calc(var(--yk-th) * 0.12)) var(--ef-sp-14);
-  border-radius: calc(var(--yk-th) * 0.22);
+  min-width: 96px;
+  height: 66px;
+  padding: var(--ef-sp-8) var(--ef-sp-14);
+  border-radius: 14.52px;
   background: linear-gradient(165deg, var(--yk-top), var(--yk-mid) 50%, var(--yk-low));
 }
 
@@ -78,10 +76,9 @@
   gap: var(--ef-sp-4);
 }
 
-/* The icon disc and the label shrink with the key's height, the label not under 13 px. */
 .lbl {
   position: relative;
-  font: 700 clamp(13px, calc(var(--yk-th) * 0.21), 16px) / 1 var(--ef-font-sans);
+  font: 700 13.86px / 1 var(--ef-font-sans);
   text-align: left;
   white-space: nowrap;
 }
@@ -92,8 +89,8 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: min(28px, calc(var(--yk-th) * 0.37));
-  height: min(28px, calc(var(--yk-th) * 0.37));
+  width: 24.42px;
+  height: 24.42px;
   border-radius: 50%;
   background: var(--yk-ink);
   color: var(--ef-accent);

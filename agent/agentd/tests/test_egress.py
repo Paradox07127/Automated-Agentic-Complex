@@ -18,6 +18,8 @@ class RedactTest(unittest.TestCase):
                 self.assertEqual(redact(case["text"])[0], case["redacted"])
         for text, redacted in shared["generated"]["cases"]:
             self.assertEqual(redact(text)[0], redacted, text)
+        for key in shared["keys"]:
+            self.assertEqual(redact(f"use {key} now")[0], "use [已遮蔽:密钥] now", key)
 
     def test_kinds_the_shared_cases_do_not_hold(self):
         from brain.egress import redact

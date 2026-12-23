@@ -2,7 +2,8 @@
 import { AGENTD_ROUTES, type AgentJobRequestRequest, type AgentJobResponse, type CharacterBindingResponse, type ObservationMeetingStateResponse, type ObservationQuietResponse } from './agentd-routes.generated';
 import { getBridge } from './index';
 import type { AgentdHeaders, AgentdResponse, HttpMethod, PickedHandle } from './protocol';
-import { meeting, quiet } from '../domain/bodies';
+import type { ActiveRun, Task } from '../domain';
+import { meeting, quiet, runCancel } from '../domain/bodies';
 import { isoToMsOrNull } from '../domain/units';
 import type {
   WireBreezeReference, WireBreezeVoice, WireCharacterVoice, WireVoice, WireVoiceBaseModel, WireVoiceModels, WireVoicePreview,
@@ -194,4 +195,12 @@ export async function postJob(body: AgentJobRequestRequest): Promise<AgentJobRes
     if (e instanceof AgentdCallError && e.status > 0 && e.status < 500) unanswered.delete(text);
     throw e;
   }
+}
+
+/** Stops a task through its job, its character ledger row or else `run`; false when the job had already ended. */
+export async function stopWork(t: Pick<Task, 'job_id' | 'target' | 'task_id'>, run: Pick<ActiveRun, 'run_id' | 'generation'> | undefined): Promise<boolean> {
+  if (t.job_id) return (await post<{ cancelled: boolean }>(`/agent/jobs/${seg(t.job_id)}/cancel`, {})).cancelled;
+  if (t.target === 'character' && t.task_id) await post(`/tasks/${seg(t.task_id)}/cancel`, {});
+  else await post(`/agent/runs/${seg(run!.run_id)}/cancel`, runCancel(run!));
+  return true;
 }

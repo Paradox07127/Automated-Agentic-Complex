@@ -9,7 +9,6 @@
     "blocked": "没能新建任务 │ {{reason}}"
   },
   "desktop": {
-    "unsupported": "当前平台或版本暂不支持此功能",
     "notAccepted": "后台服务未接收该请求，可能正忙或正在重启，请稍后重试",
     "quickInput": {
       "done": "已打开快速输入",
@@ -69,7 +68,6 @@
       "words": "stop speech mute 停止语音 停止播报"
     },
     "plugin": {
-      "open": "打开 {{name}}",
       "on": "开启 {{name}}",
       "off": "关闭 {{name}}",
       "words": "plugin feature 功能 开关",
@@ -94,11 +92,6 @@
     "loadingIndex": "正在加载任务、记忆与交付记录…",
     "empty": "未找到匹配结果",
     "missing": "部分数据源暂未加载（{{sources}}），相应分类未纳入搜索",
-    "missingSource": {
-      "agentTasks": "后台任务",
-      "operatorTasks": "角色任务",
-      "other": "其他数据"
-    },
     "select": "选择",
     "keys": "按键说明",
     "found_other": "找到 {{count}} 项",

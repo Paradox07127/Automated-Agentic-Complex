@@ -18,7 +18,7 @@ import { toast } from '../../shell/toast';
 import { Btn, isTyping, Kbd, type KbdItem, overlayOpen, pageKeysOff, Sheet } from '../../ui';
 import { StatusLamp } from '../../ui/game';
 import { shellFailure } from '../character/labels';
-import { useTurnDemo, learnedOf, useTraceRows, useTurnFacts } from '../chat/useTurnData';
+import { useTurnDemo, useTraceRows, useTurnFacts } from '../chat/useTurnData';
 import { useDiagStream } from '../diag/useDiag';
 import type { WireDiagItem } from '../diag/wire';
 import { useParam } from '../overview/nav';
@@ -98,7 +98,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const ev = useTurnEvents(showsTurnDetail ? selRow : null, src);
   const items = useTurnItems(selRow, live && showsTurnDetail && src == null && plugins.personal_agent);
   const turn = useMemo(
-    () => (selRow && ev.data ? buildTurn({ row: selRow, events: ev.data.events, skew: ev.data.skew_ms ?? {}, items: items.data ?? [], mems: facts.data?.get(selRow.turn_id) ?? [], learned: learnedOf(src, selRow.turn_id) }) : null),
+    () => (selRow && ev.data ? buildTurn({ row: selRow, events: ev.data.events, skew: ev.data.skew_ms ?? {}, items: items.data ?? [], mems: facts.data?.get(selRow.turn_id) ?? [] }) : null),
     [selRow, ev.data, items.data, facts.data, src],
   );
 
@@ -121,7 +121,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   });
 
   const needsLogs = tab === 'logs' || (showsTurnDetail && selRow !== null);
-  const logs = useLogs(needsLogs, tab === 'logs' && !still);
+  const logs = useLogs(needsLogs, tab === 'logs' && !still, tab === 'turns' && selRow ? `${selRow.turn_id} ${shapeOf(selRow)}` : null);
   const app = useQuery({ queryKey: ['diag', 'app'], queryFn: () => getBridge().app.info(), enabled: tab === 'logs' });
   const [f, setF] = useState<LogFilters>(() => ({ on: isLogId(srcParam) ? [srcParam] : null, levels: DEFAULT_LEVELS, q: '', win: null, follow: true, pausedAt: 0 }));
   const onF = useCallback((patch: Partial<LogFilters>) => setF((x) => ({ ...x, ...patch })), []);
@@ -170,8 +170,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
     : [];
   const toLogs = () => {
     if (!win) return;
-    setF((x) => ({ ...x, win, levels: { err: true, warn: true, info: true, dbg: true }, on: null, follow: false,
-      pausedAt: logs.status === 'ok' ? logs.last : Number.MAX_SAFE_INTEGER }));
+    setF((x) => ({ ...x, win, levels: { err: true, warn: true, info: true, dbg: true }, on: null, follow: false, pausedAt: Number.MAX_SAFE_INTEGER }));
     put({ tab: 'logs' });
   };
   const turnById = useMemo(() => new Map(all.map((r) => [r.turn_id, r])), [all]);
@@ -275,7 +274,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
     return { lines, errors };
   }, [tab, f.on, logLines, logSources, dayStart, dayEnd]);
   const lamp: [VisualStateKey, string] = tab === 'logs'
-    ? logs.status === 'missing' || logs.status === 'error' ? ['broken', tr('page.readFailed')] : !f.follow ? ['stopped', tr('common:status.paused')] : ['ok', tr('page.live')]
+    ? logs.status === 'error' ? ['broken', tr('page.readFailed')] : !f.follow ? ['stopped', tr('common:status.paused')] : ['ok', tr('page.live')]
     : tab === 'lanes' && lanes.isError ? ['broken', tr('page.readFailed')]
     : listSt === 'error' ? ['broken', isOffline(rows.error) ? tr('page.agentdDown') : tr('page.readFailed')] : ['ok', tr('page.live')];
   const conv = selRow?.conversation_id ?? null;

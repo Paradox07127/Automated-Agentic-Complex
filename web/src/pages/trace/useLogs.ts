@@ -20,7 +20,7 @@ const FAILS_SHOWN = 3;
 export type Seq = LogLine & { seq: number; key: string };
 
 export interface Logs {
-  status: 'loading' | 'ok' | 'missing' | 'error';
+  status: 'loading' | 'ok' | 'error';
   error: string | null;
   sources: LogSourceInfo[];
   dirs: { support: string; web: string } | null;
@@ -31,17 +31,15 @@ export interface Logs {
   retry: () => void;
 }
 
-const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
-
-export function useLogs(enabled: boolean, poll: boolean): Logs {
+/** `at`: while not polling, the new lines are read once each time it changes. */
+export function useLogs(enabled: boolean, poll: boolean, at: string | null = null): Logs {
   const [state, setState] = useState<Omit<Logs, 'retry'>>({ status: 'loading', error: null, sources: [], dirs: null, lines: [], last: 0, truncated: new Set() });
   const cursor = useRef<Partial<Record<LogSourceId, number>> | null>(null);
   const seq = useRef(0);
   const [round, setRound] = useState(0);
   const [visible, setVisible] = useState(() => !document.hidden);
   const loadedRound = useRef<number | null>(null);
-  const polled = useRef(false);
-  const pending = useRef(false);
+  const caughtUp = useRef(false);
   const failures = useRef(0);
   const active = enabled && visible;
 
@@ -61,7 +59,7 @@ export function useLogs(enabled: boolean, poll: boolean): Logs {
     const bridge = getBridge();
     cursor.current = null;
     // Only a `failed` detail is a sentence the shell wrote for the user; anything else falls back to the view's own words.
-    const fail = (e: unknown) => live && setState((s) => ({ ...s, status: codeOf(e) === 'not_implemented' ? 'missing' : 'error', error: codeOf(e) === 'failed' ? bridgeFailure(e).detail : null }));
+    const fail = (e: unknown) => live && setState((s) => ({ ...s, status: 'error', error: (e as { code?: string } | null)?.code === 'failed' ? bridgeFailure(e).detail : null }));
     void Promise.all([bridge.logs.sources(), ...logIds().map((id) => bridge.logs.read({ sources: [id] }))])
       .then(([info, ...reads]) => {
         if (!live) return;
@@ -78,13 +76,14 @@ export function useLogs(enabled: boolean, poll: boolean): Logs {
   }, [active, round, add]);
 
   useEffect(() => {
-    if (!active || !poll || state.status !== 'ok') return;
+    if (!active || state.status !== 'ok') return;
     let live = true;
+    let pending = false;
     const bridge = getBridge();
     failures.current = 0;
     const tick = async () => {
-      if (pending.current || !cursor.current) return;
-      pending.current = true;
+      if (pending || !cursor.current) return;
+      pending = true;
       try {
         const r = await bridge.logs.read({ sources: logIds(), after: cursor.current, includeSources: true });
         if (!live) return;
@@ -103,17 +102,17 @@ export function useLogs(enabled: boolean, poll: boolean): Logs {
         failures.current += 1;
         if (live && failures.current >= FAILS_SHOWN) setState((s) => ({ ...s, status: 'error', error: null }));
       } finally {
-        pending.current = false;
+        pending = false;
       }
     };
-    if (polled.current) void tick(); // Re-entering the tab or showing the window catches up immediately.
-    polled.current = true;
-    const id = setInterval(() => void tick(), POLL_MS);
+    if (caughtUp.current) void tick(); // The first read has every line; each later start reads what came since.
+    caughtUp.current = true;
+    const id = poll ? setInterval(() => void tick(), POLL_MS) : undefined;
     return () => {
       live = false;
       clearInterval(id);
     };
-  }, [active, poll, state.status, add]);
+  }, [active, poll, at, state.status, add]);
 
   const retry = useCallback(() => {
     setState((s) => ({ ...s, status: 'loading' }));

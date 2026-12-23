@@ -242,7 +242,7 @@ OPTIONAL_FIELDS = {"t_recv_wall", "duration_ms", "text"}
 OPTIONAL = {
     "judge.decided": {"failure_reason": _enum(*TRACE_FAILURE_REASONS, "decision_failed")},
     "speech.first_audio": {"relay_wait_ms": _int, "relay_prepare_ms": _int, "provider_first_audio_ms": _int},
-    "model.finished": {"cached_tokens": _int, "reasoning_tokens": _int,
+    "model.finished": {"cached_tokens": _int, "cache_write_tokens": _int, "reasoning_tokens": _int,
                        "cost_usd": lambda v: finite_number(v) and v >= 0},
 }
 

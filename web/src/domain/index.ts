@@ -11,7 +11,7 @@ export { fpsReadout, formatTokens } from './num';
 export { ellipsize } from './text';
 export type * from './ids';
 export type * from './wire';
-export { isAgentdTask, splitCanonical } from './ids';
+export { isAgentdTask } from './ids';
 export { activityLabel, CORRECTABLE_ACTIVITIES } from './activity';
 export { isoToMs, isoToMsOrNull, isoWithOffset, msToEpochSec, secToMs, secToMsOrNull } from './units';
 export * from './adapt';

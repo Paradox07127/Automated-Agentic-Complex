@@ -139,28 +139,6 @@
   stroke-linejoin: round;
 }
 
-/* The drop lands where it points, its splashes just after. */
-.splat {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: splat var(--draw-ms) var(--ef-ease-out-expo) both;
-}
-
-@keyframes splat {
-  from {
-    opacity: 0;
-    transform: scale(0.3);
-  }
-  60% {
-    opacity: 1;
-    transform: scale(1.12);
-  }
-}
-
-.splash {
-  animation: fade var(--ef-dur-base) var(--ef-ease-standard) calc(var(--draw-ms) * 0.5) both;
-}
-
 /* Page-matched annotations are read-only text, separate from her brush and the game panel. */
 .pageText {
   position: absolute;

@@ -321,7 +321,7 @@
   },
   "speech_failed": {
     "reason": "This reply couldn’t be turned into speech",
-    "next": "Test the voice service again; if it still fails, check Voice Synthesis in Settings › Features"
+    "next": "Test the voice service again; if it still fails, check Voice Synthesis in Features"
   },
   "tts_token_missing": {
     "reason": "The voice service has an address but no token yet",

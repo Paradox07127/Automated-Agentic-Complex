@@ -31,6 +31,12 @@ afterEach(() => {
   window.location.hash = '';
 });
 
+it('a row of a plug-in\'s card opens 功能 at that row', async () => {
+  await search('屏幕感知');
+  fireEvent.click((await screen.findAllByRole('button', { name: /屏幕感知/ }))[0]!);
+  await waitFor(() => expect(window.location.hash).toMatch(/^#\/features\?item=plugins\.screen_awareness/));
+});
+
 describe('settings search · 行为 and 画面 rows', () => {
   it('opens 自定义 at a row a search lands in it', async () => {
     setDevMode(false);

@@ -3,14 +3,13 @@ import { useTranslation } from 'react-i18next';
 import { Btn, Kbd, SRowFoot, StatusTag } from '../../ui';
 import { FootBar } from '../../ui/game';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
-import type { GroupId } from '../../domain/pageTabs';
 import { useSettings, type PageReset } from './ctx';
 import { switchingText } from './flip';
-import { labelOf, REGISTRY, useRowOff, useRowShown } from './registry';
+import { labelOf, REGISTRY, type RowGroup, useRowOff, useRowShown } from './registry';
 import styles from './ApplyBar.module.css';
 
 /** The page's foot; `group` null (a search on screen) leaves the reset key out, `features` draws the dark bar only while it has a state to show. */
-export function ApplyBar({ group = null, features = false }: { group?: GroupId | null; features?: boolean }) {
+export function ApplyBar({ group = null, features = false }: { group?: RowGroup | null; features?: boolean }) {
   const { model, roReason, agentdOff } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
   const reset = usePageReset(group);
@@ -86,7 +85,7 @@ export function ApplyBar({ group = null, features = false }: { group?: GroupId |
 }
 
 /** 恢复这一页的默认值: a character group's own `pageReset`, else the group's config.json rows back to the schema defaults; agentd's rows have none on this side. */
-function usePageReset(group: GroupId | null): (PageReset & { ro?: boolean }) | null {
+function usePageReset(group: RowGroup | null): (PageReset & { ro?: boolean }) | null {
   const { model, ro, native, pageReset } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
   const shown = useRowShown();

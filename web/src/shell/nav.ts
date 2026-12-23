@@ -50,8 +50,6 @@ export type NavTarget =
       item?: string;
       /** 对话轮次: a turn_id or trace_id. */
       turn?: string;
-      /** 对话轮次: epoch ms, picks the first turn at or after it. */
-      at?: number;
       /** 日志: the log source. */
       src?: string;
       focus?: string;
@@ -100,12 +98,6 @@ export function setNavRouter(r: AnyRouter): void {
   router = r;
 }
 
-/** agentd still names the plug-in rows by their old place in 设置 (protocol/errors/errors.json `open_voice_settings`). */
-function moved(t: NavTarget): NavTarget {
-  if (t.page !== 'settings' || t.group !== 'perm') return t;
-  return { page: 'features', ...(t.item ? { item: t.item } : {}), ...(t.focus ? { focus: t.focus } : {}) };
-}
-
 function landing(t: NavTarget): string | null {
   if (t.focus) return t.focus;
   if ((t.page === 'overview' || t.page === 'tasks') && t.sel) return `task-${t.sel}`;
@@ -116,8 +108,7 @@ function landing(t: NavTarget): string | null {
 }
 
 /** Hash route of a target, e.g. `/overview?sel=t1&focus=task-t1`, carrying `theme`/`still`; the desktop stack hands it to `openMain`. */
-export function navRoute(target: NavTarget): string {
-  const t = moved(target);
+export function navRoute(t: NavTarget): string {
   const { page, focus: _focus, ...rest } = t;
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(rest)) if (v != null) q.set(k, String(v));

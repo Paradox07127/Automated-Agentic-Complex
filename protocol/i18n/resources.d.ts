@@ -31,7 +31,7 @@ export interface Resources {
       "typeError": "字段 {{path}} 类型错误",
       "notHttp": "字段 {{path}} 不是 http(s) 地址",
       "notHttps": "字段 {{path}} 须为 https 地址或本机 http 地址",
-      "voiceProvider": "已保存的「语音接口」不是可选的选项。请在「设置 › 功能」重新选择「语音接口」",
+      "voiceProvider": "已保存的「语音接口」不是可选的选项。请在「功能」重新选择「语音接口」",
       "gsvVariant": "字段 {{path}} 不是 v5turbo 或 v5dev",
       "missingField": "缺少字段 {{key}}",
       "badJson": "JSON 无效",
@@ -716,7 +716,7 @@ export interface Resources {
       "window": "协作期间，{{ta}}仅查看并操作当前活动窗口。",
       "desktop": "协作期间，{{ta}}可查看所有屏幕画面。",
       "display": "协作期间，{{ta}}仅查看并操作指针所在的屏幕。",
-      "cost": "仅在需要查看时，才会将上述范围的画面发送至所选实时模型，画面与请求按 API 用量单独计费。可在「设置 › 功能 › 实时桌面协作 › 协作范围」更改范围，并随时通过快捷轮盘或协作栏结束协作。",
+      "cost": "仅在需要查看时，才会将上述范围的画面发送至所选实时模型，画面与请求按 API 用量单独计费。可在「功能 › 实时桌面协作 › 协作范围」更改范围，并随时通过快捷轮盘或协作栏结束协作。",
       "start": "开始协作",
       "disabled": "请先在「功能」页开启实时桌面协作。",
       "paused": "屏幕读取已暂停。请先显示角色，并关闭会议模式或恢复读取后再试。",
@@ -3469,7 +3469,7 @@ export interface Resources {
     },
     "speech_failed": {
       "reason": "这句回复没有合成出声音",
-      "next": "重新测试语音服务；仍不行时到「设置 › 功能」里检查「语音合成」"
+      "next": "重新测试语音服务；仍不行时到「功能」里检查「语音合成」"
     },
     "tts_token_missing": {
       "reason": "语音服务填了地址，但还没有填令牌",
@@ -4260,8 +4260,6 @@ export interface Resources {
       "off": "已关闭",
       "setUpMessage": "帮我配置「{{title}}」：先看手册里的这一篇和现在的状态，再一步一步带我设好。",
       "noEngine": "先在 AI 引擎里连上模型，才能让{{ta}}帮忙",
-      "sendFailed": "没有发出去，请在对话页再说一次",
-      "sendFailedWhy": "没有发出去：{{reason}}。请在对话页再说一次",
       "quickActions": "快捷操作",
       "moreOnWeb": "在文档网站看全文",
       "troubleLink": "看排障说明",
@@ -4874,7 +4872,7 @@ export interface Resources {
       "noEvents": "尚未整理出工作片段",
       "noEventsDesc": "保持屏幕感知开启并在常用应用中工作一段时间后，整理出的工作片段将自动显示于此。",
       "noRaw": "当前无可读的屏幕观察记录",
-      "noRawDesc": "请在「设置 › 功能」检查「读取窗口文本」是否开启、目标应用是否在排除名单里；系统的屏幕录制与辅助功能权限在「设置 › 隐私与数据」。",
+      "noRawDesc": "请在「功能」检查「读取窗口文本」是否开启、目标应用是否在排除名单里；系统的屏幕录制与辅助功能权限在「设置 › 隐私与数据」。",
       "openSettings": "打开隐私设置",
       "expiryTip": "原始观察过期后仅保留整理后的工作片段",
       "more": "加载更早记录",
@@ -6278,8 +6276,8 @@ export interface Resources {
         "none": "无前台应用使用记录。",
         "shots": "今日截图 {{used}} / {{limit}} 次",
         "sites": "网站",
-        "noRead": "请在「设置 › 功能」中开启「屏幕识读」和「允许读取网页正文」，开启后将记录访问网站。",
-        "noSites": "请在「设置 › 功能」中开启「允许读取网页正文」，开启后将记录访问网站。",
+        "noRead": "请在「功能」中开启「屏幕识读」和「允许读取网页正文」，开启后将记录访问网站。",
+        "noSites": "请在「功能」中开启「允许读取网页正文」，开启后将记录访问网站。",
         "off": "屏幕感知已关闭，未记录应用与网站使用情况。",
         "since_other": "应用使用记录仅保留 7 天，当前仅展示 {{date}} 起的 {{count}} 天数据。",
         "expired": "应用使用记录仅保留 7 天，所选时段的数据已过期清理。"
@@ -6801,8 +6799,8 @@ export interface Resources {
       "live": "实时",
       "offline": "后台服务未运行，管线页面显示的是断开前的缓存数据。请点「重试」，仍不行请重启应用",
       "offlineUnread": "后台服务未运行，管线页面读不到任何数据。请点「重试」，仍不行请重启应用",
-      "pluginOff": "这个工位用到的「{{plugin}}」插件已关闭，所以它不在运行，也没有记录可读；可在「设置 › 功能」打开",
-      "interpUnlisted": "理解记录要通过「{{plugin}}」插件读取，它已关闭，所以这里列不出今天的理解运行；理解本身照常进行。可在「设置 › 功能」打开「{{plugin}}」",
+      "pluginOff": "这个工位用到的「{{plugin}}」插件已关闭，所以它不在运行，也没有记录可读；可在「功能」打开",
+      "interpUnlisted": "理解记录要通过「{{plugin}}」插件读取，它已关闭，所以这里列不出今天的理解运行；理解本身照常进行。可在「功能」打开「{{plugin}}」",
       "stationDetail": "工位详情"
     },
     "raw": {
@@ -7067,9 +7065,6 @@ export interface Resources {
       },
       "render": {
         "label": "画面"
-      },
-      "perm": {
-        "label": "功能"
       },
       "kernel": {
         "label": "AI 引擎"
@@ -9754,7 +9749,6 @@ export interface Resources {
       "blocked": "没能新建任务 │ {{reason}}"
     },
     "desktop": {
-      "unsupported": "当前平台或版本暂不支持此功能",
       "notAccepted": "后台服务未接收该请求，可能正忙或正在重启，请稍后重试",
       "quickInput": {
         "done": "已打开快速输入",
@@ -9814,7 +9808,6 @@ export interface Resources {
         "words": "stop speech mute 停止语音 停止播报"
       },
       "plugin": {
-        "open": "打开 {{name}}",
         "on": "开启 {{name}}",
         "off": "关闭 {{name}}",
         "words": "plugin feature 功能 开关",
@@ -9839,11 +9832,6 @@ export interface Resources {
       "loadingIndex": "正在加载任务、记忆与交付记录…",
       "empty": "未找到匹配结果",
       "missing": "部分数据源暂未加载（{{sources}}），相应分类未纳入搜索",
-      "missingSource": {
-        "agentTasks": "后台任务",
-        "operatorTasks": "角色任务",
-        "other": "其他数据"
-      },
       "select": "选择",
       "keys": "按键说明",
       "found_other": "找到 {{count}} 项",
@@ -10033,7 +10021,7 @@ export interface Resources {
       "talkHold": "录音中…松开发送",
       "talkTap": "录音中…再次点击发送",
       "micDenied": "未接入：缺少麦克风权限，点击前往「设置 › 隐私与数据 › 系统权限」开启",
-      "voiceOff": "暂不可用：后台服务或语音组件未就绪、「按住语音输入」快捷键无效，或本设备不支持。可在「设置 › 功能」检查快捷键，或重启应用后再试",
+      "voiceOff": "暂不可用：后台服务或语音组件未就绪、「按住语音输入」快捷键无效，或本设备不支持。可在「功能」检查快捷键，或重启应用后再试",
       "lookOff": "已关闭：请在「功能」中开启「屏幕识读」",
       "quietUntil": "免打扰至 {{time}}",
       "label": "快捷操作栏",
@@ -10889,8 +10877,6 @@ export interface Resources {
       "chars_other": "{{count}} 字",
       "inputRaw": "收到的原文",
       "memsCited_other": "引用记忆 <b>{{count}}</b> 条",
-      "readApp": "读取 {{app}}",
-      "readAppTitle": "读取 {{app}} — {{title}}",
       "readScreen": "读取了屏幕",
       "screenNotRead": "没有读到屏幕",
       "withShot": "含截图",
@@ -10961,17 +10947,16 @@ export interface Resources {
         "degraded": "已降级"
       },
       "phase": {
-        "accepted": "角色画面已接受",
+        "prepared": "已就绪",
         "running": "执行中",
         "completed": "角色画面已完成",
         "cancelled": "已取消",
-        "interrupted": "已中断",
+        "expired": "已到期",
         "rejected": "角色画面已拒绝",
         "blocked": "无法执行"
       }
     },
     "stepRows": {
-      "added": "新增：{{text}}",
       "picked": "◀ 已选中",
       "waiting": "待批准 {{ms}}",
       "firstToken": "首字 {{ms}}"
@@ -11080,7 +11065,6 @@ export interface Resources {
       "reportHead_other": "日志 {{count}} 条",
       "view": {
         "readFailed": "无法读取日志",
-        "noApi": "当前版本还不能读取日志。请把应用更新到最新版本。",
         "hostSilent": "原因未知，应用没有读出日志。请稍后重试；仍失败时请重启应用。",
         "noMatch": "无包含「{{q}}」的日志行",
         "noneFiltered": "当前筛选条件下无日志",

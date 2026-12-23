@@ -239,13 +239,13 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
   const toggle = (id: LogSourceId, alt: boolean) => onF({ on: alt ? [id] : on.has(id) ? [...on].filter((x) => x !== id) : [...on, id] });
 
   let body: ReactNode;
-  if (logs.status === 'missing' || logs.status === 'error')
+  if (logs.status === 'error')
     body = (
       <Empty
         size="compact"
         title={tr('logs.view.readFailed')}
-        desc={logs.status === 'missing' ? tr('logs.view.noApi') : (logs.error ?? tr('logs.view.hostSilent'))}
-        action={logs.status === 'error' ? <Btn variant="secondary" size="sm" icon="refresh" onClick={logs.retry}>{tr('common:actions.retry')}</Btn> : undefined}
+        desc={logs.error ?? tr('logs.view.hostSilent')}
+        action={<Btn variant="secondary" size="sm" icon="refresh" onClick={logs.retry}>{tr('common:actions.retry')}</Btn>}
       />
     );
   else if (logs.status === 'loading') body = Array.from({ length: 14 }, (_, i) => <div key={i} className={`${t.skel} ${g.skl}`} />);
@@ -254,7 +254,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
       <Empty
         size="compact"
         title={f.q ? tr('logs.view.noMatch', { q: f.q }) : tr('logs.view.noneFiltered')}
-        action={<Btn variant="secondary" size="sm" onClick={() => onF({ q: '', win: null, levels: DEFAULT_LEVELS, on: null })}>{tr('logs.view.clearFilters')}</Btn>}
+        action={<Btn variant="secondary" size="sm" onClick={() => onF({ q: '', win: null, pausedAt: Math.min(f.pausedAt, logs.last), levels: DEFAULT_LEVELS, on: null })}>{tr('logs.view.clearFilters')}</Btn>}
       />
     );
   else {
@@ -351,7 +351,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
             </span>
             <Menu label={tr('logs.view.levelsShown', { on: levels, all: LEVELS.length })} narrowed={LEVELS.some((l) => f.levels[l] !== DEFAULT_LEVELS[l])} items={levelItems} />
             {f.win && (
-              <Btn variant="secondary" size="sm" tail="close" onClick={() => onF({ win: null })}>
+              <Btn variant="secondary" size="sm" tail="close" onClick={() => onF({ win: null, pausedAt: Math.min(f.pausedAt, logs.last) })}>
                 {f.win.no != null ? tr('logs.view.aroundTurn', { no: f.win.no }) : tr('logs.view.aroundThisTurn')}
               </Btn>
             )}

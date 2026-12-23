@@ -1,13 +1,14 @@
 import { createRef } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { getBridge } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { demoTraceEvents } from '../../src/bridge/fake/traceEvents';
 import { createQueryClient } from '../../src/data/queryClient';
 import { isoToMs } from '../../src/domain';
-import type { WireTraceTurn } from '../../src/domain/wire';
+import type { WireRunItem, WireTraceTurn } from '../../src/domain/wire';
 import { TRACE_TURNS } from '../../src/mock/diag';
 import type { MockRoute } from '../../src/mock/types';
 import { DiagPage } from '../../src/pages/diag/Page';
@@ -31,7 +32,7 @@ afterEach(() => {
 function mount(search: string, ...routes: MockRoute[]) {
   if (routes.length) window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes });
   const root = createRootRoute({ component: DiagPage });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
+  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?${search.includes('still=0') ? '' : 'still=1'}${search}`] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
@@ -125,6 +126,34 @@ it('claims a screenshot only when the screen was read', () => {
   };
   expect(ctx('ready')).toContain('含截图');
   expect(ctx('failed')).toBe('没有读到屏幕');
+});
+
+it('two calls of one tool keep their own outputs though the ledger lacks the first', () => {
+  const tool = (seq: number, kind: string, call_id: string) => event(seq, kind, { tool: 'Read', call_id, ...(kind === 'tool.settled' ? { outcome: 'completed', error_code: null } : {}) });
+  const events = [tool(1, 'tool.started', 'c1'), tool(2, 'tool.settled', 'c1'), tool(3, 'tool.started', 'c2'), tool(4, 'tool.settled', 'c2')];
+  const items = [{ item_id: 'c2', kind: 'tool_call', name: 'Read', summary: 'b.txt' }, { item_id: 'r2', kind: 'tool_result', parent_item_id: 'c2', text: '第二个' }] as unknown as WireRunItem[];
+  const outs = buildTurn({ row: ROW, events, items }).steps.filter((s) => s.icon === 'tool').map((s) => [s.id, s.raw?.lines]);
+  expect(outs).toEqual([['tool-c1', undefined], ['tool-c2', ['第二个']]]);
+});
+
+it('查看日志 lists a line written after the turns page read the logs', async () => {
+  mount('&tab=turns&still=0');
+  const go = await screen.findByRole('button', { name: '查看日志' });
+  const logs = getBridge().logs;
+  const real = logs.read.bind(logs);
+  const reads = vi.spyOn(logs, 'read');
+  await screen.findByRole('region', { name: '执行轨迹' });
+  await act(async () => {});
+  const row = TRACE_TURNS.find((r) => r.turn_id === document.querySelector('[data-turn][aria-selected="true"]')!.getAttribute('data-turn'))!;
+  let sent = false;
+  reads.mockImplementation(async (q) => {
+    const r = await real(q);
+    if (!q.after || sent) return r;
+    sent = true;
+    return { ...r, lines: [...r.lines, { source: 'agentd', off: 9_999_999, at: isoToMs(row.started_at) + 1, level: 'info', text: 'written later', more: [], turn: null }] };
+  });
+  fireEvent.click(go);
+  expect(await screen.findByText('written later', {}, { timeout: 3000 })).toBeTruthy();
 });
 
 it('日志: Windows lists no 动作 source, which nothing writes there', async () => {

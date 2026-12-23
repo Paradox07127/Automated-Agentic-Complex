@@ -88,10 +88,10 @@ export const PLUGINS = [
     "web": {
       "pages": [],
       "settings": [
-        "perm.mute",
-        "perm.voice_volume",
-        "perm.micDevice",
-        "perm.tts",
+        "features.mute",
+        "features.voice_volume",
+        "features.micDevice",
+        "features.tts",
         "keys.hk_ptt",
         "keys.hk_talk"
       ]
@@ -143,7 +143,7 @@ export const PLUGINS = [
         "tasks"
       ],
       "settings": [
-        "perm.scope",
+        "features.scope",
         "keys.hk_new"
       ]
     }
@@ -217,12 +217,12 @@ export const PLUGINS = [
     "web": {
       "pages": [],
       "settings": [
-        "perm.motionBackend",
-        "perm.motionAmbient",
-        "perm.motionSteps",
-        "perm.motionTextWeight",
-        "perm.motionPathWeight",
-        "perm.motionToken"
+        "features.motionBackend",
+        "features.motionAmbient",
+        "features.motionSteps",
+        "features.motionTextWeight",
+        "features.motionPathWeight",
+        "features.motionToken"
       ]
     }
   },
@@ -257,7 +257,7 @@ export const PLUGINS = [
     "web": {
       "pages": [],
       "settings": [
-        "perm.mocapToken"
+        "features.mocapToken"
       ]
     }
   },
@@ -398,8 +398,8 @@ export const PLUGINS = [
         "tasks"
       ],
       "settings": [
-        "perm.hooks",
-        "perm.agent_sessions"
+        "features.hooks",
+        "features.agent_sessions"
       ]
     }
   },
@@ -486,7 +486,7 @@ export const PLUGINS = [
       "settings": [
         "keys.hk_look",
         "keys.hk_sel",
-        "perm.shot"
+        "features.shot"
       ]
     }
   },
@@ -583,11 +583,11 @@ export const PLUGINS = [
     "web": {
       "pages": [],
       "settings": [
-        "perm.wintext",
-        "perm.web",
-        "perm.typing",
-        "perm.actions",
-        "perm.bgshot",
+        "features.wintext",
+        "features.web",
+        "features.typing",
+        "features.actions",
+        "features.bgshot",
         "privacy.exclude",
         "privacy.delrecent",
         "privacy.delact"
@@ -631,8 +631,8 @@ export const PLUGINS = [
         "overview"
       ],
       "settings": [
-        "perm.brief_weekly",
-        "perm.briefHour",
+        "features.brief_weekly",
+        "features.briefHour",
         "keys.hk_page_overview"
       ]
     }

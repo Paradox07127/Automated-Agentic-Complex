@@ -262,7 +262,7 @@ class InkRenderer {
       const t = share(d.at, 0.35);
       if (t < 1) drawing = true;
       if (t <= 0) continue;
-      // Lands a little large and settles, as the SVG drop's splat does.
+      // Lands a little large and settles.
       const r = d.r * (0.3 + 0.82 * smooth(0, 0.6, t) - 0.12 * smooth(0.6, 1, t));
       draw(quad(d.c, r, d.cell, d.turn), this.splats, 2, smooth(0, 0.4, t), 0);
     }
@@ -293,7 +293,7 @@ async function image(name: string): Promise<HTMLImageElement> {
 }
 
 /** The shared renderer: undefined while its textures load; null where there is no WebGL2 or no game brush art (a build
- *  without the private art, the unit tests), where the caller draws its plain brush. */
+ *  without the private art, the unit tests), where the caller draws filled outlines. */
 let ready: InkRenderer | null | undefined;
 let loading = false;
 const listeners = new Set<() => void>();

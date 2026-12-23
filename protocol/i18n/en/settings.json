@@ -16,9 +16,6 @@
     "render": {
       "label": "Graphics"
     },
-    "perm": {
-      "label": "Features"
-    },
     "kernel": {
       "label": "AI Engine"
     },

@@ -66,8 +66,7 @@
   font: var(--ef-fw-regular) var(--ef-fs-caption) var(--ef-font-sans);
 }
 
-.refl,
-.note {
+.refl {
   fill: var(--ef-text-3);
 }
 

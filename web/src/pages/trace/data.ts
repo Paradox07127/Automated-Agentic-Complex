@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { get, seg } from '../../bridge/agentd';
 import type { TraceEvent } from '../../bridge/traceEvents';
-import { readConversations } from '../../data/conversations';
-import type { VisualStateKey } from '../../domain';
+import { useDeskConversations } from '../../data/conversations';
+import type { VisualStateKey, WireConversation } from '../../domain';
 import { formatClock, pad2 } from '../../../../protocol/ui-bridge/time.mts';
 import type { WireRunItem, WireTraceTurn } from '../../domain/wire';
 import i18next, { intlLocale } from '../../i18n';
@@ -42,14 +42,10 @@ export function useTurnItems(row: WireTraceTurn | null, enabled: boolean) {
   });
 }
 
-export function useConvTitles(enabled: boolean) {
-  return useQuery({
-    queryKey: ['trace-conv-titles'],
-    queryFn: async () => new Map((await readConversations()).conversations.map((c) => [c.id, c.title])),
-    enabled,
-    staleTime: 60_000,
-  });
-}
+// Module-level, so the shared read keeps its selection between renders.
+const titles = (rows: WireConversation[]) => new Map(rows.map((c) => [c.id, c.title]));
+
+export const useConvTitles = (enabled: boolean) => useDeskConversations({ enabled, staleTime: 60_000, select: titles });
 
 type SrcWord = 'text' | 'voice' | 'desktop' | 'gift' | 'proactive' | 'tap' | 'background';
 export const SRC_WORD: Readonly<Record<string, SrcWord>> = {

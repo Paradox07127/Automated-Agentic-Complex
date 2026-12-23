@@ -1,10 +1,10 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { getBridge } from '../../bridge';
-import { AgentdCallError, isConflict, post, seg } from '../../bridge/agentd';
+import { AgentdCallError, isConflict, post, seg, stopWork } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import { revealText } from '../../bridge/platformText';
-import { AGENT_NAME, deliveryDecision, interactionDismiss, runCancel, type Approval, type Artifact, type Delivery, type Question, type Session, type Task } from '../../domain';
+import { AGENT_NAME, deliveryDecision, interactionDismiss, type Approval, type Artifact, type Delivery, type Question, type Session, type Task } from '../../domain';
 import { roleView } from '../../features/approval/approvalView';
 import { answer as sendAnswer, decide as sendDecision } from '../../features/approval/decide';
 import { notStopped } from '../../features/task';
@@ -90,13 +90,10 @@ function unknownCause(e: unknown): boolean {
 async function stopOne(t: Task, view: TasksView): Promise<void> {
   const session = view.sessions.find((s) => s.own && s.task_id === t.id);
   const run = view.activeRuns[t.id];
-  if (t.job_id) {
-    const { cancelled } = await post<{ cancelled: boolean }>(`/agent/jobs/${seg(t.job_id)}/cancel`, {});
-    if (!cancelled) throw new Error(notStopped(t));
-  } else if (t.target === 'character' && t.task_id) await post(`/tasks/${seg(t.task_id)}/cancel`, {});
-  else if (session) await post(`/sessions/${seg(session.id)}/interrupt`);
-  else if (run) await post(`/agent/runs/${seg(run.run_id)}/cancel`, runCancel(run));
-  else throw new Error(i18next.t('tasks:actions.nothingToStop'));
+  const coding = !t.job_id && !(t.target === 'character' && t.task_id);
+  if (coding && session) await post(`/sessions/${seg(session.id)}/interrupt`);
+  else if (coding && !run) throw new Error(i18next.t('tasks:actions.nothingToStop'));
+  else if (!(await stopWork(t, run))) throw new Error(notStopped(t));
 }
 
 /** The supplementary note after a reject or while running: a job resumes, a character ledger task continues. */

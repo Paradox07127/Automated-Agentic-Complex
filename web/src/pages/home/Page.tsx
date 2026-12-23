@@ -18,7 +18,7 @@ import { language } from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { useSavedSettingsRead } from '../../shell/hotkeys';
-import { look, openQuickInput, stopSpeech, useDesktopOff } from '../../shell/desktopOps';
+import { look, openQuickInput, stopSpeech } from '../../shell/desktopOps';
 import { OPEN_PALETTE } from '../../shell/Layout';
 import { pageTitle, navigate as go, type PageId } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
@@ -115,7 +115,6 @@ export function HomePage() {
   const [entered, setEntered] = useState(false);
   const attended = useAttended();
   const tilt = useRef<HTMLDivElement>(null);
-  const off = useDesktopOff();
   const dev = useDevMode();
   // Each widget reads only from the plug-in(s) that own its data; daily_brief owns only the today card and brief reads.
   const todayOff = pluginBlock('daily_brief', plugins);
@@ -196,15 +195,14 @@ export function HomePage() {
       const { to } = k;
       if ((k.dev && !dev) || (to && !listed(to.page))) return [];
       const base = { id: k.id, icon: k.icon, title: k.title, hotkey: k.hotkey };
-      const cant = k.act && k.act in off ? off[k.act as keyof typeof off] : undefined;
       const closed = rightBlock(k, plugins);
-      if (closed && !cant) return [{ ...base, dormant: closed.reason, onClick: () => go(closed.to) }];
-      if (k.act) return [{ ...base, off: cant, onClick: ACTS[k.act] }];
+      if (closed) return [{ ...base, dormant: closed.reason, onClick: () => go(closed.to) }];
+      if (k.act) return [{ ...base, onClick: ACTS[k.act] }];
       return [{ ...base, dot: k.id === 'facts' && asks > 0 ? t('page.factsDot', { count: asks }) : undefined, onClick: () => to && go(to) }];
     });
     // The keys of switched-off plug-ins go to the list's end, under what can be used now.
     return [...keys.filter((k) => !k.dormant), ...keys.filter((k) => k.dormant)];
-  }, [routes, plugins, dev, off, asks, t]);
+  }, [routes, plugins, dev, asks, t]);
   const rightKeys = useMemo(() => <RightList keys={right} scale={k} style={z(40)} />, [right, k]);
   const next = remindersOn && q.data ? nextReminder(snap.reminders, now) : null;
   const t0 = localMidnight(now);

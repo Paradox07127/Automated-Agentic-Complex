@@ -219,7 +219,6 @@ const WRAPPERS: Wrapper[] = [
   { file: 'src/bridge/agentd.ts', name: 'del', method: 'DELETE', path: 0 },
   { file: 'src/data/tasksBase.ts', name: 'get', method: 'GET', path: 0 },
   { file: 'src/data/tasksBase.ts', name: 'part', method: 'GET', path: 0 },
-  { file: 'src/shell/CmdPalette.data.ts', name: 'read', method: 'GET', path: 0 },
 ];
 
 /** `code`: comments blanked; `bare`: comments and string/template text blanked (template `${…}` code kept). */

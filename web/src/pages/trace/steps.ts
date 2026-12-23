@@ -1,6 +1,6 @@
 // 经过: one turn's trace events and its run's tool items as steps, 收到 → 上下文 → 判断 → 想 (its tool calls and approvals
 // under it) → 回复 → 语音 → 动作. Times are ms after the turn's start.
-import { formatMs, isoToMs, secToMs } from '../../domain';
+import { formatMs, isoToMs } from '../../domain';
 import type { WireRunItem, WireTraceTurn } from '../../domain/wire';
 import i18next, { intlLocale } from '../../i18n';
 import type { TiMem } from '../chat/useTurnData';
@@ -28,7 +28,7 @@ export interface Step {
   st: StepSt;
   sum: Part[];
   kv: Array<[string, Part[]]>;
-  mems?: Array<TiMem & { fresh?: boolean }>;
+  mems?: TiMem[];
   judge?: Array<{ label: string; p: number; on: boolean }>;
   raw?: Raw;
   /** 首字, ms after the turn's start. */
@@ -43,7 +43,6 @@ export interface Turn {
   tokens: { in: number; out: number; cache: number | null; write: number | null } | null;
   cost: number | null;
   model: string | null;
-  stop: string | null;
   code: string | null;
   input: string | null;
   events: TextEvent[];
@@ -94,10 +93,9 @@ export interface TurnInput {
   skew?: Record<string, number>;
   items?: readonly WireRunItem[];
   mems?: TiMem[];
-  learned?: TiMem[];
 }
 
-export function buildTurn({ row, events, skew = {}, items = [], mems = [], learned = [] }: TurnInput): Turn {
+export function buildTurn({ row, events, skew = {}, items = [], mems = [] }: TurnInput): Turn {
   const start = isoToMs(row.started_at);
   const evs: At[] = events.map((e) => ({ e, at: isoToMs(e.t_wall) - start + (skew[`${e.producer}/${e.producer_epoch}`] ?? 0) })).sort((a, b) => a.at - b.at);
   const of = (...kinds: string[]) => evs.filter((x) => kinds.some((k) => (k.endsWith('.') ? x.e.kind.startsWith(k) : x.e.kind === k)));
@@ -118,31 +116,27 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
 
   const ctx = of('context.assembled', 'observation.');
   const ctxSpan = span(ctx);
-  if (ctxSpan || mems.length > 0 || learned.length > 0) {
+  if (ctxSpan || mems.length > 0) {
     const req = first('observation.requested');
     const seen = evs.findLast((x) => x.e.kind === 'observation.settled');
     const read = nonEmptyString(seen?.e.attrs.state) === 'ready';
-    const app = nonEmptyString(seen?.e.attrs.app);
-    const title = nonEmptyString(seen?.e.attrs.title);
-    const mode = nonEmptyString(req?.e.attrs.mode);
-    const shot = read && (seen?.e.attrs.shot === true || mode === 'image');
+    const shot = req?.e.attrs.mode === 'image';
     const screen = i18next.t(read ? 'trace:steps.readScreen' : 'trace:steps.screenNotRead');
     const assembled = first('context.assembled');
     const ctxItems = Array.isArray(assembled?.e.attrs.items) ? (assembled.e.attrs.items as Array<Record<string, unknown>>) : [];
     const kinds = [...new Set(ctxItems.map((i) => nonEmptyString(i.type)).filter((t): t is string => t !== null))];
     const sum: Part[] = [];
     if (mems.length > 0) sum.push(...rich(i18next.t('trace:steps.memsCited', { count: mems.length })));
-    if (app) sum.push(...(sum.length ? [d(' │ ')] : []), { t: title ? i18next.t('trace:steps.readAppTitle', { app, title }) : i18next.t('trace:steps.readApp', { app }) }, d(` │ ${shot ? i18next.t('trace:steps.withShot') : i18next.t('trace:steps.textOnly')}`));
-    else if (seen) sum.push(...(sum.length ? [d(' │ ')] : []), { t: screen }, ...(read ? [d(` │ ${shot ? i18next.t('trace:steps.withShot') : i18next.t('trace:steps.textOnly')}`)] : []));
+    if (seen) sum.push(...(sum.length ? [d(' │ ')] : []), { t: screen }, ...(read ? [d(` │ ${shot ? i18next.t('trace:steps.withShot') : i18next.t('trace:steps.textOnly')}`)] : []));
     else if (sum.length === 0) sum.push(d(ctxItems.length ? i18next.t('trace:steps.injected', { count: ctxItems.length }) : i18next.t('trace:steps.noObservation')));
     else sum.push(d(` │ ${i18next.t('trace:steps.noObservation')}`));
     const kv: Step['kv'] = [];
-    if (seen) kv.push([i18next.t('trace:steps.kv.observation'), [{ t: app ?? screen }, ...(title ? [{ t: ` — ${title}` }] : []),
+    if (seen) kv.push([i18next.t('trace:steps.kv.observation'), [{ t: screen },
       d(`${read ? ` │ ${shot ? i18next.t('trace:steps.textAndShot') : i18next.t('trace:steps.textOnly')}` : ''} │ ${nonEmptyString(seen.e.attrs.state) ?? ''}`)]]);
     if (ctxItems.length) kv.push([i18next.t('trace:steps.kv.ctxItems'), [{ t: i18next.t('trace:steps.items', { count: ctxItems.length }) }, ...(kinds.length ? [d(` │ ${kinds.join(i18next.t('trace:steps.listSep'))}`)] : [])]]);
     steps.push({
       id: 'ctx', icon: 'ctx', name: i18next.t('trace:steps.name.ctx'), sub: false, t0: ctxSpan?.t0 ?? 0, dur: ctxSpan ? ctxSpan.end - ctxSpan.t0 : 0, st: ctx.some((x) => x.e.status === 'failed') ? 'fail' : 'ok',
-      sum, kv, mems: [...mems, ...learned.map((f) => ({ ...f, fresh: true }))],
+      sum, kv, mems,
     });
   }
 
@@ -165,7 +159,7 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
   const fin = first('model.finished');
   const fa = fin?.e.attrs;
   const tin = finiteNumber(fa?.input_tokens), tout = finiteNumber(fa?.output_tokens);
-  const cache = finiteNumber(fa?.cache_read_tokens) ?? finiteNumber(fa?.cached_tokens);
+  const cache = finiteNumber(fa?.cached_tokens);
   const cost = finiteNumber(fa?.cost_usd);
   const stop = nonEmptyString(fa?.stop_reason);
   const finModel = nonEmptyString(fa?.model);
@@ -176,8 +170,6 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
   const ledger = receipts(items);
   const subs: Step[] = [];
   const calls = [...new Set(tools.map((x) => nonEmptyString(x.e.attrs.call_id) ?? ''))];
-  // A call's ledger receipt: the n-th call of a tool takes that tool's n-th receipt.
-  const seenTool = new Map<string, number>();
   calls.forEach((id, i) => {
     const mine = tools.filter((x) => (nonEmptyString(x.e.attrs.call_id) ?? '') === id);
     const s = span(mine)!;
@@ -187,9 +179,8 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     const raw = nonEmptyString(settled?.e.attrs.error_code);
     const unasked = raw && isOne(UNASKED, raw) ? i18next.t(`trace:steps.unasked.${raw}`) : null;
     const code = unasked ? null : raw;
-    const nth = seenTool.get(tool) ?? 0;
-    seenTool.set(tool, nth + 1);
-    const rec = ledger.filter((r) => r.call.name === tool)[nth];
+    // agentd cuts a call's id to 128 characters in the trace.
+    const rec = ledger.find((r) => r.call.item_id.slice(0, 128) === id);
     const out = rec?.result?.text || rec?.result?.summary || '';
     const st: StepSt = outcome === 'failed' ? 'fail' : outcome === 'waiting_user' ? 'wait' : !settled ? (open ? 'run' : 'ok') : 'ok';
     subs.push({
@@ -199,20 +190,6 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
       ...(out ? { raw: { label: st === 'fail' ? i18next.t('trace:steps.toolOutputFailed') : i18next.t('trace:steps.toolOutput'), lines: lines(out), ...(st === 'fail' ? { open: true } : {}) } } : {}),
     });
   });
-  if (tools.length === 0) {
-    for (const { call, result } of ledger) {
-      const t0 = secToMs(call.created_at) - start;
-      const failed = /\bfailed\b/i.test(result?.summary ?? '') || result?.status === 'failed' || call.status === 'failed';
-      const running = call.status === 'started' || call.status === 'in_progress';
-      const out = result?.text || result?.summary || '';
-      subs.push({
-        id: `item-${call.item_id}`, icon: 'tool', name: toolName(call.name ?? i18next.t('trace:steps.tool')), sub: true, t0: Math.max(0, t0), dur: running ? 0 : Math.max(0, secToMs(call.updated_at - call.created_at)),
-        st: failed ? 'fail' : running ? 'run' : 'ok',
-        sum: [m(call.name ?? i18next.t('trace:steps.tool')), ...(call.summary ? [d(` │ ${call.summary}`)] : [])], kv: [],
-        ...(out ? { raw: { label: i18next.t('trace:steps.toolOutput'), lines: lines(out), ...(failed ? { open: true } : {}) } } : {}),
-      });
-    }
-  }
   const asked = [...new Set(asks.map((x) => nonEmptyString(x.e.attrs.request_id) ?? ''))];
   for (const id of asked) {
     const mine = asks.filter((x) => (nonEmptyString(x.e.attrs.request_id) ?? '') === id);
@@ -313,14 +290,14 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     const phaseOf = (x: At) => nonEmptyString(x.e.attrs.phase);
     const finals = [...last.values()];
     const refused = finals.find((x) => phaseOf(x) === 'rejected' || phaseOf(x) === 'blocked');
-    const receipt = refused ?? finals.find((x) => phaseOf(x) === 'cancelled' || phaseOf(x) === 'interrupted') ?? finals.at(-1);
+    const receipt = refused ?? finals.find((x) => phaseOf(x) === 'cancelled') ?? finals.at(-1);
     const bid = receipt ? nonEmptyString(receipt.e.attrs.behavior_id) : null;
     const clip = refused ? null : moved.filter((x) => bid == null || nonEmptyString(x.e.attrs.behavior_id) === bid).map((x) => nonEmptyString(x.e.attrs.clip)).find((c) => c !== null) ?? null;
     const kind = nonEmptyString(receipt?.e.attrs.behavior_type) ?? moved.map((x) => nonEmptyString(x.e.attrs.behavior_type)).find((c) => c !== null) ?? null;
     const phase = receipt ? phaseOf(receipt) : null;
     const bad = refused != null || moved.some((x) => x.e.status === 'failed');
     steps.push({
-      id: 'motion', icon: 'motion', name: i18next.t('trace:steps.name.motion'), sub: false, t0: s.t0, dur: s.end - s.t0, st: bad ? 'fail' : phase === 'cancelled' || phase === 'interrupted' ? 'cut' : 'ok',
+      id: 'motion', icon: 'motion', name: i18next.t('trace:steps.name.motion'), sub: false, t0: s.t0, dur: s.end - s.t0, st: bad ? 'fail' : phase === 'cancelled' ? 'cut' : 'ok',
       sum: [...(clip ? [m(clip)] : kind ? [m(kind)] : [{ t: i18next.t('trace:steps.name.motion') }]), ...(phase ? [d(` │ ${isOne(PHASE, phase) ? i18next.t(`trace:steps.phase.${phase}`) : phase}`)] : []), ...(nonEmptyString(receipt?.e.attrs.reason) ? [d(` │ ${nonEmptyString(receipt!.e.attrs.reason)}`)] : [])],
       kv: [],
     });
@@ -335,13 +312,13 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     tokens: tin != null ? { in: tin, out: tout ?? 0, cache, write: finiteNumber(fa?.cache_write_tokens) } : null,
     cost,
     model: finModel ?? row.model ?? null,
-    stop,
     code: nonEmptyString(settled?.e.attrs.error_code) ?? row.error_code ?? null,
     input: inText,
     events,
   };
 }
 
-const PHASE = ['accepted', 'running', 'completed', 'cancelled', 'interrupted', 'rejected', 'blocked'] as const;
+/** The phases of a behaviour's receipt (behavior-receipts-request.json). */
+const PHASE = ['prepared', 'running', 'completed', 'cancelled', 'expired', 'rejected', 'blocked'] as const;
 
 export const longestOf = (steps: readonly Step[]) => steps.filter((s) => !s.sub && s.st !== 'fail' && s.id !== 'in').reduce<Step | null>((a, s) => (!a || s.dur > a.dur ? s : a), null);

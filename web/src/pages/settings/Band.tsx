@@ -27,7 +27,7 @@ const OUTBOUND_LABEL: Readonly<Record<string, () => string>> = {
 export function sendsOf(plugin: PluginId, value: (id: string) => unknown): string[] {
   const p = PLUGINS.find((x) => x.id === plugin)!;
   // Window text is Screen Awareness's switch: Read My Screen sends the window it reads whatever that switch says.
-  const narrowed = (k: string) => NARROWED.has(k) && (k !== 'wintext' || (p.web.settings as readonly string[]).includes('perm.wintext'));
+  const narrowed = (k: string) => NARROWED.has(k) && (k !== 'wintext' || (p.web.settings as readonly string[]).includes('features.wintext'));
   return (p.outbound as readonly string[])
     // Window text at 仅应用状态 sends no text.
     .filter((k) => !narrowed(k) || (value(k) !== false && (k !== 'wintext' || value('grain') !== 'status')))

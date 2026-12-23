@@ -6,7 +6,6 @@ import type { DiagView } from './diag';
 import type { PermRow } from './perms';
 import type { SettingsModel } from './model';
 import type { Native, SchemaRow } from './native';
-import type { GroupId } from '../../domain/pageTabs';
 import type { WireModelSettings, WireScope } from './wire';
 import type { Go } from '../../shell/nav';
 import type { PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
@@ -58,7 +57,7 @@ export interface SettingsCtxValue {
   recheckPerms: (kind?: PermissionKind) => Promise<PermissionState | null>;
   /** Rows that need the user's attention, and why; their groups' tabs carry the orange mark. Absent outside the page. */
   attention?: Readonly<Record<string, string>>;
-  goRow: (id: string, group?: GroupId) => void;
+  goRow: (id: string) => void;
   goPage: Go;
   /** The character group's 恢复这一页的默认值, shown in the page's foot; absent outside the page. */
   pageReset?: PageReset | null;

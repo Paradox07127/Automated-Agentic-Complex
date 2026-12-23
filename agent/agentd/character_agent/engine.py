@@ -28,6 +28,7 @@ def finished_attrs(answer, provider, channel):
              "input_tokens": answer.usage.get("input_tokens") or 0, "output_tokens": answer.usage.get("output_tokens") or 0,
              "stop_reason": answer.error or "end_turn"}
     attrs.update({key: answer.usage[name] for key, name in (("cached_tokens", "cache_read_input_tokens"),
+                  ("cache_write_tokens", "cache_creation_input_tokens"),
                   ("reasoning_tokens", "reasoning_output_tokens")) if isinstance(answer.usage.get(name), int)})
     if isinstance(answer.context_tokens, int):
         attrs["context_tokens"] = answer.context_tokens

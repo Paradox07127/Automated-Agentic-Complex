@@ -240,6 +240,15 @@ export async function loadTasksList(roleFail: boolean, on: ListReads, demo: stri
   return buildList(wire, classify({ status: role.status, code: role.error?.code }, conn) === 'not_found', conn === 'offline', { tasks: role.next, deliveries: versions.next });
 }
 
+/** Every cached read of the task list. */
+export const TASKS_KEY = ['tasks-page'] as const;
+
+/** The task list's first page: the task page and ⌘K share its entry. */
+export const tasksPage = (on: ListReads, roleFail = false, demo: string | null = null) => ({
+  queryKey: [...TASKS_KEY, roleFail, demo, on.sessions, on.agent],
+  queryFn: () => loadTasksList(roleFail, on, demo),
+});
+
 export async function loadRestOfList(first: TasksListPage, roleFail: boolean, demo: string | null = null): Promise<TasksListPage> {
   const [conn, role, versions] = await Promise.all([
     getBridge().agentd.connection(),

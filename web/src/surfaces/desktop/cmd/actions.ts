@@ -1,6 +1,7 @@
 // Her wheel's action table: 8 slots a level.
 import { giftAction } from '../../../../../protocol/ui-bridge/desktop.mts';
 import type { AvatarAction, DesktopState } from '../../../bridge';
+import { setMeeting, setQuiet } from '../../../bridge/agentd';
 import type { ShownDesktopState } from '../hooks/useDesktopState';
 import { formatElapsed, nextMorning } from '../../../domain';
 import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
@@ -51,6 +52,15 @@ export function quietHeld(s: Pick<DesktopState, 'quietUntil' | 'meeting' | 'paus
     meeting: s?.meeting === true,
     paused: s?.pausedUntil != null && s.pausedUntil > now && s.plugins.includes('screen_awareness'),
   };
+}
+
+/** 结束免打扰 of the wheel and ⌘K: whether quiet, 开会 and the pause that `resume` lifts all ended. */
+export async function endQuiet(resume: (() => Promise<boolean>) | null): Promise<boolean> {
+  // In this order: ending quiet gives 开会 back as it was before it.
+  const until = await setQuiet(null);
+  const inMeeting = await setMeeting(false);
+  const resumed = !resume || (await resume());
+  return until === null && !inMeeting && resumed;
 }
 
 /** The wheel's 8 fixed slots clockwise from the top, the four on the axes the ones used most. `actions` names what she plays;

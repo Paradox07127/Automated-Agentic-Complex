@@ -9,7 +9,6 @@
     "blocked": "新しいタスクを作成できません │ {{reason}}"
   },
   "desktop": {
-    "unsupported": "このプラットフォームまたはバージョンでは使用できません",
     "notAccepted": "バックグラウンドサービスがリクエストを受け付けませんでした。処理中か再起動中の可能性があります。しばらくしてから再試行してください",
     "quickInput": {
       "done": "クイック入力を開きました",
@@ -69,7 +68,6 @@
       "words": "stop speech mute 音声 停止"
     },
     "plugin": {
-      "open": "{{name}}を開く",
       "on": "{{name}}をONにする",
       "off": "{{name}}をOFFにする",
       "words": "plugin feature プラグイン 機能 スイッチ",
@@ -94,11 +92,6 @@
     "loadingIndex": "タスク・記憶・納品記録を読み込み中…",
     "empty": "一致する結果はありません",
     "missing": "一部のデータを読み込めていません（{{sources}}）。該当する分類は検索対象外です",
-    "missingSource": {
-      "agentTasks": "バックグラウンドタスク",
-      "operatorTasks": "オペレータータスク",
-      "other": "その他のデータ"
-    },
     "select": "選択",
     "keys": "キー操作",
     "found_other": "{{count}} 件見つかりました",

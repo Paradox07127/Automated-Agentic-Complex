@@ -1,5 +1,11 @@
 {
-  "about": "Text and what redaction leaves of it, every marker in agentd's [已遮蔽:<类>] form. agentd's brain/egress.py redact and the shell's attention redactText both run every case, named and generated, and give it word for word; a marker either wrote stays as it is.",
+  "about": "Text and what redaction leaves of it, every marker in agentd's [已遮蔽:<类>] form. agentd's brain/egress.py redact and the shell's attention redactText both run every case, named and generated, and give it word for word; a marker either wrote stays as it is. The page's log copy (web trace/logReport.ts) hides every one of `keys` as they do, under its own marker.",
+  "keys": [
+    "sk-ant-api03-AbCdEf1234567890xyz", "sk-proj-AbCdEf1234567890xyzW", "xai-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "AIzaSyA1234567890abcdefghijklmnopqrstuv",
+    "ghp_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "github_pat_11ABCDEFG0abcdefghijkl_mnop", "glpat-AbCdEfGhIjKlMnOpQrSt", "hf_AbCdEfGhIjKlMnOpQrStUvWxYzAbCdEfGh",
+    "npm_AbCdEfGh1234567890IjKlMnOpQrStUvWx01", "xoxb-1234567890-abcdefABCDEF", "AKIA1234567890ABCDEF", "AGE-SECRET-KEY-1QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7LQPZRY9X8GF2TVDW0S3JN54KH",
+    "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV"
+  ],
   "cases": [
     {"name": "a password value", "text": "password=hunter2", "redacted": "password=[已遮蔽:密钥]"},
     {"name": "a passwd value before a comma", "text": "passwd=hunter2, next", "redacted": "passwd=[已遮蔽:密钥], next"},

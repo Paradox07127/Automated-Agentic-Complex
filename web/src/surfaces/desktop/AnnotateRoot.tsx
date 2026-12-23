@@ -126,48 +126,8 @@ function nib(line: Point[], w: number[]): number[] {
   return normals(line).map((n, i) => w[i]! * (0.7 + 0.45 * Math.abs(n.x * Math.SQRT1_2 + n.y * Math.SQRT1_2)));
 }
 
-/** One brush stroke: its filled outlines (`o` their opacity), and the centre line it draws in along, `band` wide, over the
- *  part [at, at + span] of the draw time. */
-interface Stroke {
-  fills: { d: string; o: number }[];
-  line: Point[];
-  band: number;
-  at: number;
-  span: number;
-  /** The whole brush pass this stroke starts, for the textured brush; on the first stroke of each pass only. */
-  tex?: BrushLine;
-}
-
-/** A stroke along `line`, `w[i]` wide at point i, under a faint bleed of its ink. From the fraction `dry` of its points on the
- *  brush runs dry: the ink thins out into streaks with the paper between them. */
-function brush(line: Point[], w: number[], dry: number, rand: Rand, at = 0, span = 1): Stroke[] {
-  const last = line.length - 1, wide = Math.max(...w);
-  if (dry >= 1) {
-    const fills = [{ d: ribbon(line, w.map((v) => v * 1.3 + 0.6)), o: 0.16 }, { d: ribbon(line, w), o: 1 }];
-    return [{ fills, line, band: wide * 1.6 + 4, at, span, tex: { line, w, dry: 1, at, span } }];
-  }
-  const i0 = Math.round(dry * last), i1 = Math.min(last, Math.round((dry + 0.06) * last));
-  const thinning = w.slice(0, i1 + 1).map((v, i) => v * (1 - 0.85 * smooth(dry, dry + 0.06, i / last)));
-  const [body] = brush(line.slice(0, i1 + 1), thinning, 1, rand, at, (span * i1) / last);
-  const n = normals(line), k = wide > 5 ? 4 : 3, full = Math.floor(rand() * k), streaks: Stroke['fills'] = [];
-  for (let j = 0; j < k; j++) {
-    const o = ((j + 0.5) / k - 0.5) * 0.85 + (rand() - 0.5) * 0.1, sw = 0.2 + rand() * 0.14;
-    const end = Math.min(last, i0 + Math.max(3, Math.round((last - i0) * (j === full ? 1 : 0.55 + rand() * 0.45))));
-    const cut = rand() < 0.5 ? 0.35 + rand() * 0.3 : 0;
-    for (const [s0, s1] of cut ? [[0, cut], [cut + 0.1, 1]] : [[0, 1]]) {
-      const from = i0 + Math.round(s0! * (end - i0)), to = Math.max(from + 1, i0 + Math.round(s1! * (end - i0)));
-      const idx = Array.from({ length: to - from + 1 }, (_, i) => from + i);
-      const s = (i: number) => (i - i0) / (end - i0);
-      const pts = idx.map((i) => ({ x: line[i]!.x + n[i]!.x * o * w[i]! * (1 + 0.4 * s(i)), y: line[i]!.y + n[i]!.y * o * w[i]! * (1 + 0.4 * s(i)) }));
-      streaks.push({ d: ribbon(pts, idx.map((i) => w[i]! * sw * Math.pow(1 - s(i), 0.7) + 0.15)), o: 0.9 });
-    }
-  }
-  const tail = { fills: streaks, line: line.slice(Math.max(0, i0 - 2)), band: wide * 2 + 4, at: at + (span * i0) / last, span: (span * (last - i0)) / last };
-  return [{ ...body!, tex: { line, w, dry, at, span } }, tail];
-}
-
 /** One hand-drawn loop round `r`, a little past its start and never nearer than `clear`: a superellipse for a box, an oval for a ring. */
-function loop(r: Rect, rand: Rand, ring: boolean, w: number, past: number): Stroke[] {
+function loop(r: Rect, rand: Rand, ring: boolean, w: number, past: number): BrushLine[] {
   const c = center(r);
   // A broad ellipse over a short line can sweep through the previous row.
   // Round the circumscribed corners without spending a diagonal margin above the text.
@@ -202,12 +162,12 @@ function loop(r: Rect, rand: Rand, ring: boolean, w: number, past: number): Stro
     const t = i / steps;
     return w * (0.3 + 0.7 * smooth(0, 0.12, t)) * (0.86 + 0.2 * swell(t * 7) + 0.06 * grain(t * 45));
   });
-  return brush(line, nib(line, widths), 0.8, rand);
+  return [{ line, w: nib(line, widths), dry: 0.8, at: 0, span: 1 }];
 }
 
 /** One stroke from `from` to just off the side of `r` facing it, pressed at its start and once on the way, and one short
  *  stroke of its head; none from inside `r`. */
-function inkArrow(from: Point, r: Rect, rand: Rand, w: number): Stroke[] {
+function inkArrow(from: Point, r: Rect, rand: Rand, w: number): BrushLine[] {
   const c = center(r), dx = from.x - c.x, dy = from.y - c.y, len = Math.hypot(dx, dy), clear = INK_PAD + w * 0.9;
   const ux = dx / len, uy = dy / len, out = len && reach(r, ux, uy, clear);
   if (!len || len <= out + ARROW_HEAD) return [];
@@ -230,42 +190,28 @@ function inkArrow(from: Point, r: Rect, rand: Rand, w: number): Stroke[] {
     return { x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s };
   }), r, clear);
   const headW = head.map((_, i) => w * (0.45 + 0.5 * Math.exp(-(((i / 20 - 0.5) / 0.18) ** 2))) * (1 - 0.8 * smooth(0.75, 1, i / 20)));
-  return [...brush(shaft, nib(shaft, shaftW), 1, rand, 0, 0.7), ...brush(head, nib(head, headW), 0.75, rand, 0.7, 0.3)];
+  return [{ line: shaft, w: nib(shaft, shaftW), dry: 1, at: 0, span: 0.7 }, { line: head, w: nib(head, headW), dry: 0.75, at: 0.7, span: 0.3 }];
 }
 
-/** A drop of ink just off the side of `r` facing `from` (lower left without one), and a few small splashes off its far side;
- *  `at` its centre and `R` its radius. */
-function inkDrop(r: Rect, from: Point | undefined, rand: Rand, w: number, framed: boolean): { paths: string[]; at: Point; R: number } {
+/** A drop of ink just off the side of `r` facing `from` (lower left without one): its centre and radius. */
+function inkDrop(r: Rect, from: Point | undefined, w: number, framed: boolean): { at: Point; R: number } {
   const c = center(r), R = framed ? w * 1.1 + 2 : Math.min(POINTER_R, r.width / 2, r.height / 2);
   const dx = from ? from.x - c.x : -0.6, dy = from ? from.y - c.y : 0.8, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
   // A button's drop sits outside its frame. A standalone pointer marks a precise point,
   // where even a small visual offset can indicate a different chart value.
   const at = framed ? reach(r, ux, uy, INK_PAD + w * 2.4 + 6 + R * 1.25) : 0;
-  const p = { x: c.x + ux * at, y: c.y + uy * at };
-  const [a, b, d] = [rand(), rand(), rand()].map((v) => v * 2 * Math.PI);
-  const blob = (o: Point, s: number, k: number) => poly(Array.from({ length: k }, (_, i) => {
-    const t = (i / k) * 2 * Math.PI, m = s * (1 + 0.1 * Math.sin(2 * t + a!) + 0.07 * Math.sin(3 * t + b!) + 0.05 * Math.sin(5 * t + d!));
-    return { x: o.x + Math.cos(t) * m, y: o.y + Math.sin(t) * m };
-  }), true);
-  // Away from `r`: any step within 60 degrees of this goes farther from it.
-  const q = { x: clamp(p.x, r.x, r.x + r.width), y: clamp(p.y, r.y, r.y + r.height) };
-  const g = framed ? Math.atan2(p.y - q.y, p.x - q.x) : Math.atan2(uy, ux);
-  const splashes = Array.from({ length: 3 + Math.floor(rand() * 3) }, () => {
-    const t = g + (rand() - 0.5) * 2, s = R * (1.5 + rand() * 1.3);
-    return blob({ x: p.x + Math.cos(t) * s, y: p.y + Math.sin(t) * s }, R * (0.12 + rand() * 0.18), 8);
-  });
-  return { paths: [blob(p, R, 28), ...splashes], at: p, R };
+  return { at: { x: c.x + ux * at, y: c.y + uy * at }, R };
 }
 
 /** A short stroke under a `width`×`height` label, from its left. */
-function inkUnderline(width: number, height: number, rand: Rand): Stroke[] {
+function inkUnderline(width: number, height: number, rand: Rand): BrushLine[] {
   const len = Math.max(24, width * 0.72), x0 = width * 0.06 + rand() * 4, y0 = height + 5, rise = -1 - rand() * 2, bow = (rand() - 0.5) * 3;
   const line = Array.from({ length: 25 }, (_, i) => ({ x: x0 + (len * i) / 24, y: y0 + (rise * i) / 24 + bow * Math.sin((Math.PI * i) / 24) }));
-  return brush(line, nib(line, line.map((_, i) => 4.5 * (0.7 + 0.45 * (1 - smooth(0, 0.15, i / 24))))), 0.7, rand);
+  return [{ line, w: nib(line, line.map((_, i) => 4.5 * (0.7 + 0.45 * (1 - smooth(0, 0.15, i / 24))))), dry: 0.7, at: 0, span: 1 }];
 }
 
 /** The ink strokes of an annotation of kind box, ring or arrow. */
-function inkStrokes(a: PageAnnotation): Stroke[] {
+function inkStrokes(a: PageAnnotation): BrushLine[] {
   const rand = seeded(a.id), w = inkWidth(a.rect);
   switch (a.kind) {
     case 'box':
@@ -330,14 +276,14 @@ function BrushPass({ line, band, duration, delay, color, mask, pen }: {
 }
 
 /** `strokes` (and `drops`) in `color`, each drawn in along its line over its part of `drawMs`; at once when calm. With the
- *  game's brush art and a hex color they are drawn with its textures, else as filled outlines. */
+ *  game's brush art and a hex color they are drawn with its textures, else as filled outlines: the plain line's sketch. */
 function InkStrokes({ strokes, drops = [], color, drawMs, calm, pen = false }: {
-  strokes: Stroke[]; drops?: InkDrop[]; color: string; drawMs: number; calm: boolean; pen?: boolean;
+  strokes: BrushLine[]; drops?: InkDrop[]; color: string; drawMs: number; calm: boolean; pen?: boolean;
 }) {
   const brush = useInkRenderer();
   if (color.startsWith('#') && brush !== null) {
     if (brush === undefined) return null;
-    return <InkCanvas lines={strokes.flatMap((s) => (s.tex ? [s.tex] : []))} drops={drops} color={color} drawMs={drawMs} calm={calm} pen={pen} />;
+    return <InkCanvas lines={strokes} drops={drops} color={color} drawMs={drawMs} calm={calm} pen={pen} />;
   }
   return <InkOutlines strokes={strokes} color={color} drawMs={drawMs} calm={calm} pen={pen} />;
 }
@@ -377,19 +323,19 @@ function InkCanvas({ lines, drops, color, drawMs, calm, pen }: {
   );
 }
 
-function InkOutlines({ strokes, color, drawMs, calm, pen }: { strokes: Stroke[]; color: string; drawMs: number; calm: boolean; pen: boolean }) {
+function InkOutlines({ strokes, color, drawMs, calm, pen }: { strokes: BrushLine[]; color: string; drawMs: number; calm: boolean; pen: boolean }) {
   const uid = useId().replace(/[^\w-]/g, '');
-  return strokes.map((s, i) => {
-    const fills = s.fills.map((f, k) => <path key={k} d={f.d} fillOpacity={f.o === 1 ? undefined : f.o} />);
+  return strokes.map(({ line, w, at, span }, i) => {
+    const fills = <><path d={ribbon(line, w.map((v) => v * 1.3 + 0.6))} fillOpacity={0.16} /><path d={ribbon(line, w)} /></>;
     if (calm) return <g key={i} fill={color}>{fills}</g>;
-    const [p, q] = [s.line[0]!, s.line.at(-1)!];
-    const [n0, n1] = [normals(s.line.slice(0, 2)), normals(s.line.slice(-2))];
+    const band = Math.max(...w) * 1.6 + 4, [p, q] = [line[0]!, line.at(-1)!];
+    const [n0, n1] = [normals(line.slice(0, 2)), normals(line.slice(-2))];
     // Past both ends by half the band, so the round caps show too.
-    const ends = [{ x: p.x - (n0[0]!.y * s.band) / 2, y: p.y + (n0[0]!.x * s.band) / 2 }, { x: q.x + (n1[1]!.y * s.band) / 2, y: q.y - (n1[1]!.x * s.band) / 2 }];
+    const ends = [{ x: p.x - (n0[0]!.y * band) / 2, y: p.y + (n0[0]!.x * band) / 2 }, { x: q.x + (n1[1]!.y * band) / 2, y: q.y - (n1[1]!.x * band) / 2 }];
     return (
       <g key={i}>
-        <BrushPass line={[ends[0]!, ...s.line, ends[1]!]} band={s.band} duration={drawMs * s.span}
-          delay={drawMs * s.at} color={color} mask={`ink${uid}-${i}`} pen={pen} />
+        <BrushPass line={[ends[0]!, ...line, ends[1]!]} band={band} duration={drawMs * span}
+          delay={drawMs * at} color={color} mask={`ink${uid}-${i}`} pen={pen} />
         <g fill={color} mask={`url(#ink${uid}-${i})`}>{fills}</g>
       </g>
     );
@@ -408,7 +354,7 @@ function InkShape({ a, color, calm, annotations }: {
   const framed = a.kind === 'pointer' && annotations.some(({ kind, rect }) =>
     (kind === 'box' || kind === 'ring') && rect.x === r.x && rect.y === r.y && rect.width === r.width && rect.height === r.height);
   const brush = useInkRenderer();
-  const drop = useMemo(() => local.kind === 'pointer' ? inkDrop(local.rect, local.from, seeded(local.id), inkWidth(local.rect), framed) : null,
+  const drop = useMemo(() => local.kind === 'pointer' ? inkDrop(local.rect, local.from, inkWidth(local.rect), framed) : null,
     [local, framed]);
   // The drop waits for the brush art, so it lands once.
   if (drop && brush === undefined) return null;
@@ -419,15 +365,7 @@ function InkShape({ a, color, calm, annotations }: {
     const rand = seeded(`${a.id}:drop`);
     mark = <InkStrokes strokes={[]} drops={[{ c: drop.at, r: drop.R * 1.7, cell: Math.floor(rand() * 4), turn: rand() * 2 * Math.PI, at: 0 }]}
       color={color} drawMs={a.drawMs} calm={calm} />;
-  } else {
-    const [blob, ...splashes] = drop.paths;
-    mark = (
-      <g className={calm ? undefined : styles.splat} style={{ '--draw-ms': `${a.drawMs}ms` } as CSSProperties} fill={color}>
-        <path d={blob} />
-        {splashes.map((d, i) => <path key={i} className={calm ? undefined : styles.splash} d={d} />)}
-      </g>
-    );
-  }
+  } else mark = <g style={{ '--annotate-line': color } as CSSProperties}><Shape a={local} calm={calm} /></g>;
   return <g transform={`translate(${r.x} ${r.y})`}>{mark}</g>;
 }
 
@@ -453,20 +391,19 @@ function Sketch({ a, color, calm }: { a: PageAnnotation; color?: string; calm: b
     const lengths = lines.map(lineLength);
     const total = lengths.reduce((n, len) => n + len, 0) || 1;
     let cursor = 0;
-    const rand = seeded(a.id);
     return lines.flatMap((line, i) => {
       const at = cursor / total, len = lengths[i]!;
       cursor += len;
       if (!len) return [];
       const widths = line.map((_, j) => 2.4 + 1.6 * Math.sin(Math.PI * j / (line.length - 1)));
-      return brush(line, nib(line, widths), 1, rand, at, len / total);
+      return [{ line, w: nib(line, widths), dry: 1, at, span: len / total }];
     });
   }, [a.id, a.points, a.breaks]);
   return <InkStrokes strokes={strokes} color={color ?? 'var(--annotate-line)'} drawMs={a.drawMs} calm={calm} pen />;
 }
 
 /** An ink pen line's strokes: even two endpoints have a downstroke, changing pressure and a tapered, dry lift. */
-function penStrokes(a: PageAnnotation, line: Point[]): Stroke[] {
+function penStrokes(a: PageAnnotation, line: Point[]): BrushLine[] {
   const samples = [line[0]!];
   for (const end of line.slice(1)) {
     const start = samples.at(-1)!, dx = end.x - start.x, dy = end.y - start.y;
@@ -477,7 +414,7 @@ function penStrokes(a: PageAnnotation, line: Point[]): Stroke[] {
     const t = i / (samples.length - 1);
     return inkWidth(a.rect) * (0.38 + 0.62 * smooth(0, 0.16, t)) * (1 - 0.8 * smooth(0.68, 1, t));
   });
-  return brush(samples, nib(samples, widths), samples.length > 18 ? 0.83 : 1, seeded(a.id));
+  return [{ line: samples, w: nib(samples, widths), dry: samples.length > 18 ? 0.83 : 1, at: 0, span: 1 }];
 }
 
 function Pen({ a, color, calm }: { a: PageAnnotation; color?: string; calm: boolean }) {

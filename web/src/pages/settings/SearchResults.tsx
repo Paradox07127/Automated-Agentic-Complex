@@ -27,7 +27,7 @@ function Result({ r, q, onPick }: { r: RegEntry; q: string; onPick: (r: RegEntry
   const { t } = useTranslation('settings');
   const away = r.group.startsWith('@');
   // The plug-in rows are on 功能, a page of its own.
-  const crumb = away ? r.section : r.group === 'perm' ? t('search.crumbFeatures', { section: r.section }) : t('search.crumb', { group: groupLabel(r.group), section: r.section });
+  const crumb = away ? r.section : r.group === 'features' ? t('search.crumbFeatures', { section: r.section }) : t('search.crumb', { group: groupLabel(r.group), section: r.section });
   return (
     <li>
       <button type="button" className={styles.row} onClick={() => onPick(r)}>

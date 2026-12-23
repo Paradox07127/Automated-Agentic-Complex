@@ -8,7 +8,7 @@ import i18next from '../../../../i18n';
 import { navRoute } from '../../../../shell/nav';
 import { readTable, startGame } from '../../cards/api';
 import { reasonOrOff } from '../../reason';
-import { quietHeld, type CmdActionId, type CmdItem, type CmdLevel } from '../actions';
+import { endQuiet, quietHeld, type CmdActionId, type CmdItem, type CmdLevel } from '../actions';
 
 /** A wheel item that runs; the others open a level or 自定义时长's card. */
 export type RunItem = Pick<CmdItem, 'label' | 'to' | 'start' | 'play' | 'pose' | 'minutes'> & { id: Exclude<CmdActionId, CmdLevel | 'quietCustom'> };
@@ -67,19 +67,16 @@ export async function runCmdAction(item: RunItem, state: RunState): Promise<stri
         return t('surfaces:ring.receipt.observePaused', { time: formatClock(from + 60 * MINUTE) });
       }
       case 'quietEnd': {
-        // Both, in this order, whatever the snapshot said: ending quiet gives 开会 back as it was before it.
         const held = quietHeld(state, Date.now());
-        const quiet = await setQuiet(null);
-        const meeting = await setMeeting(false);
         // Native fails a resume `unconfirmed` when agentd's reply still holds a pause: not ended, as quiet or 开会 left on.
-        const resumed = !state?.plugins.includes('screen_awareness') || (await desktop.action('resumeObservation').then(
+        const resume = () => desktop.action('resumeObservation').then(
           () => true,
           (e: unknown) => {
             if (bridgeFailure(e).code === 'unconfirmed') return false;
             throw e;
           },
-        ));
-        if (quiet !== null || meeting || !resumed) return t('surfaces:ring.receipt.quietEndUnconfirmed');
+        );
+        if (!(await endQuiet(state?.plugins.includes('screen_awareness') ? resume : null))) return t('surfaces:ring.receipt.quietEndUnconfirmed');
         return t(held.paused && !held.quiet && !held.meeting ? 'surfaces:ring.receipt.observeResumed' : 'surfaces:ring.receipt.quietEnd');
       }
       case 'home':

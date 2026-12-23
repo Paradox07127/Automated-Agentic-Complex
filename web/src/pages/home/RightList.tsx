@@ -11,8 +11,6 @@ export interface ListKey {
   icon: IconName;
   title: string;
   hotkey?: string | undefined;
-  /** Why this machine cannot do it: the key is disabled. */
-  off?: string | undefined;
   /** Its plug-in is off: drawn locked at the list's end, it opens the switch; the text says so on hover and to screen readers. */
   dormant?: string | undefined;
   /** A red dot on the key, and on the line over or under the list while the key is out of view. */
@@ -79,7 +77,6 @@ const RightKey = memo(function RightKey({ item, left, top, width, clipTop, out }
       icon={item.icon}
       title={item.title}
       hotkey={item.hotkey}
-      off={item.off}
       dormant={item.dormant}
       dot={item.dot}
       clip={clipTop === null ? undefined : { top: clipTop, bottom: clipTop + VIEW, fade: LIST.fade }}
@@ -125,19 +122,16 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
     if (y - KEY.h / 2 < IN[0]) scroll.reveal(scroll.pos - (IN[0] - (y - KEY.h / 2)) - PEEK);
     else if (y + KEY.h / 2 > IN[1]) scroll.reveal(scroll.pos + (y + KEY.h / 2 - IN[1]) + PEEK);
   };
-  // Up and down go a row, left and right across one; disabled keys are passed over.
+  // Up and down go a row, left and right across one.
   const onKeyDown = (e: KeyboardEvent) => {
     const step = { ArrowUp: -2, ArrowDown: 2, ArrowLeft: -1, ArrowRight: 1 }[e.key];
     const all = buttons();
     const i = all.indexOf(e.target as HTMLButtonElement);
     if (!step || i < 0) return;
-    for (let j = i + step; j >= 0 && j < all.length; j += step) {
-      if (Math.abs(step) === 1 && Math.floor(j / 2) !== Math.floor(i / 2)) return;
-      if (all[j]!.disabled) continue;
-      e.preventDefault();
-      all[j]!.focus();
-      return;
-    }
+    const next = all[i + step];
+    if (!next || (Math.abs(step) === 1 && Math.floor((i + step) / 2) !== Math.floor(i / 2))) return;
+    e.preventDefault();
+    next.focus();
   };
 
   return (

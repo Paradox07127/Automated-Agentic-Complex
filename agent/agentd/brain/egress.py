@@ -291,7 +291,7 @@ _PREFIXED = tuple((re.compile(pattern), length, needs) for pattern, length, need
     (r"sk-ant-([A-Za-z0-9_-]*)", 8, "[A-Z] [a-z] [0-9]"), (r"sk-([A-Za-z0-9_-]*)", 20, "[A-Z] [a-z] [0-9]"),
     (r"gh[pousr]_([A-Za-z0-9_]*)", 36, "[A-Z] [a-z] [0-9]"), (r"github_pat_([A-Za-z0-9_]*)", 22, "[A-Z] [a-z] [0-9]"),
     (r"AKIA([A-Z0-9]{16})(?![A-Z0-9])", 16, "[0-9]"), (r"xox[abprs]-([A-Za-z0-9-]*)", 10, "[0-9] [A-Za-z]"),
-    (r"AGE-SECRET-KEY-1([0-9A-Z]+)", 1, ""), (r"AIza([A-Za-z0-9_-]*)", 35, ""),
+    (r"AGE-SECRET-KEY-1([0-9A-Z]+)", 1, ""), (r"AIza([A-Za-z0-9_-]*)", 35, ""), (r"xai-([A-Za-z0-9]*)", 20, "[0-9]"),
     (r"glpat-([A-Za-z0-9_-]*(?:\.[0-9a-z]{2}\.[0-9a-z]{9})?)", 20, ""), (r"hf_([A-Za-z0-9]*)", 30, "[A-Z] [a-z]"),
     (r"npm_([A-Za-z0-9]*)", 30, "[A-Z] [a-z]")))
 _JWT_HEAD = re.compile(r"eyJ[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*")

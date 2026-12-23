@@ -1,16 +1,18 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import type { AgentdResponse } from '../../src/bridge/protocol';
-import { readConversations } from '../../src/data/conversations';
-import { fromConversation, type Task } from '../../src/domain';
-import i18n from '../../src/i18n';
-import { pick, TASKS, WIRE_CONVERSATIONS } from '../../src/mock/fixtures';
+import { FACTS_KEY, type MemoryView } from '../../src/data/memory';
+import { createQueryClient } from '../../src/data/queryClient';
+import type { Task } from '../../src/domain';
+import { pick, TASKS } from '../../src/mock/fixtures';
 import { T1, T3 } from '../../src/mock/fixtures/ids';
+import { WIRE_FACTS } from '../../src/mock/fixtures/wire/memory';
 import { pluginsBody, STAGED_PLUGIN } from '../../src/mock/plugins';
 import { runtime } from '../../src/mock/runtime';
+import { GuideActions } from '../../src/features/message/GuideActions';
 import { CmdPalette, stopTask } from '../../src/shell/CmdPalette';
-import { loadPaletteIndex } from '../../src/shell/CmdPalette.data';
 import { visibleRoutes } from '../../src/shell/registry';
 import { toast as pushToast } from '../../src/shell/toast';
 import { state } from './desktopHarness';
@@ -115,7 +117,8 @@ it.each([
 it('search reads no tasks, sessions or conversations while their plug-ins are off', async () => {
   const spy = serve();
   setPlugins({ 'plugins.light_ai': false, 'plugins.harness_bridge': false, 'plugins.personal_agent': false, 'plugins.coding_sessions': false });
-  await loadPaletteIndex();
+  mount('周报');
+  await waitFor(() => expect(spy.mock.calls.some(([, path]) => path === '/memory')).toBe(true));
   expect(spy.mock.calls.map(([, path]) => path).filter((p) => /^\/(agent|tasks|sessions|conversations)/.test(p))).toEqual([]);
 });
 
@@ -156,6 +159,17 @@ it('asking her again after a lost connection sends the words under the same key,
   expect(key(second!)).toBe(key(first!));
 });
 
+it('a follow-up card pressed again after a lost connection keeps its key too', async () => {
+  let lost = false;
+  const spy = serve((m, p) => (m === 'POST' && p === '/say' && !lost ? ((lost = true), { status: 0, body: null, error: { code: 'offline' } }) : null));
+  render(<GuideActions actions={[{ kind: 'ask_followup', label: '再讲讲', prompt: '再讲讲' }]} />);
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: /再讲讲/ })));
+  await act(async () => lastToast()![1]!.action!.onClick!());
+  const [first, second] = posts(spy, '/say');
+  expect(key(first!)).toBeTruthy();
+  expect(key(second!)).toBe(key(first!));
+});
+
 it('a task sent again after a lost connection keeps its key, and takes a new one once agentd has it', async () => {
   let lost = false;
   const spy = serve((m, p) => (m === 'POST' && p === '/agent/jobs' && !lost ? ((lost = true), { status: 0, body: null, error: { code: 'offline' } }) : null));
@@ -182,24 +196,47 @@ it.each([
   expect(posts(spy, path)).toHaveLength(1);
 });
 
-it('while quiet time runs, 免打扰 ends it and resumes 观察, as her wheel does', async () => {
+it('her memories and topics are read only once a letter is typed', async () => {
+  const spy = serve();
+  const { input } = mount();
+  await screen.findByRole('option', { name: /^停止/ });
+  const read = () => spy.mock.calls.map(([, path]) => path).filter((p) => /^\/(memory|conversations)/.test(p));
+  expect(read()).toEqual([]);
+  fireEvent.change(input, { target: { value: '周' } });
+  await waitFor(() => expect(read().sort()).toEqual(['/conversations', '/memory']));
+});
+
+it('a memory deleted on the memory page is gone from search at once', async () => {
+  const client = createQueryClient();
+  const text = WIRE_FACTS[0]!.text;
+  render(<QueryClientProvider client={client}><CmdPalette routes={visibleRoutes(true)} onClose={() => {}} /></QueryClientProvider>);
+  fireEvent.change(screen.getByRole('combobox', { name: '命令' }), { target: { value: text } });
+  const rows = () => screen.queryAllByRole('option').filter((o) => o.textContent!.startsWith(text));
+  await waitFor(() => expect(rows()).toHaveLength(1));
+  act(() => void client.setQueryData<MemoryView>(FACTS_KEY, (v) => v && { ...v, facts: v.facts.filter((f) => f.text !== text) }));
+  await waitFor(() => expect(rows()).toHaveLength(0));
+});
+
+it('舞蹈 lists the place she dances once, beside its switch, and a feature\'s name finds its page', async () => {
+  mount('舞蹈');
+  await screen.findByRole('option', { name: /^(开启|关闭) 舞蹈/ });
+  const labels = () => screen.getAllByRole('option').map((o) => o.textContent!);
+  expect(labels().filter((l) => /^(打开 舞蹈|舞蹈角色(↩|$))/.test(l))).toHaveLength(1);
+  cleanup();
+  mount('智能体会话');
+  expect(labels().filter((l) => /^任务/.test(l))).toHaveLength(1);
+});
+
+it.each([
+  ['quiet time', { quietUntil: Date.now() + 600_000 }],
+  ['a meeting', { meeting: true }],
+  ['a pause of 观察', { pausedUntil: Date.now() + 600_000, plugins: ['screen_awareness'] }],
+] as const)('while %s holds, 免打扰 ends it and resumes 观察, as her wheel does', async (_, held) => {
   vi.spyOn(getBridge().desktop, 'action').mockRejectedValue({ code: 'not_implemented' });
-  vi.spyOn(getBridge().desktop, 'onState').mockImplementation((cb) => (cb(state({ quietUntil: Date.now() + 60_000 })), () => {}));
+  vi.spyOn(getBridge().desktop, 'onState').mockImplementation((cb) => (cb(state(held as Parameters<typeof state>[0])), () => {}));
   const spy = serve();
   mount('免打扰');
   await choose(/^结束免打扰/);
   await waitFor(() => expect(lastToast()?.[0]).toBe('免打扰已结束'));
   expect(spy.mock.calls.flatMap(([, p, body]) => (p.startsWith('/observation/') ? [[p, body]] : []))).toEqual([['/observation/quiet', { until: null }], ['/observation/meeting', { on: false }], ['/observation/paused', { minutes: 0 }]]);
-});
-
-it('a topic nobody named has its name in the display language in every list', async () => {
-  const row = { ...WIRE_CONVERSATIONS[0]!, title: '新对话' };
-  serve((_, path) => (path === '/conversations' ? { status: 200, body: { conversations: [row], busy: false } } : null));
-  await i18n.changeLanguage('en');
-  try {
-    const lists = [(await readConversations()).conversations, (await loadPaletteIndex()).conversations, [fromConversation(row, Date.now())]];
-    expect(lists.map((l) => l[0]!.title)).toEqual(['New Topic', 'New Topic', 'New Topic']);
-  } finally {
-    await i18n.changeLanguage('zh-Hans');
-  }
 });

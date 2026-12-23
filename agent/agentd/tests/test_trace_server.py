@@ -110,7 +110,8 @@ def codex_reply(session, prompt, options):
     yield {"type": "ready", "model": "gpt-test", "effort": "low", "tool_names": []}
     yield {"type": "text_delta", "text": "Hello"}
     yield {"type": "result", "success": True, "final_text": "Hello", "session_id": "thread-1", "cost_usd": 0.0123,
-           "usage": {"input_tokens": 2, "output_tokens": 1, "cache_read_input_tokens": 5, "reasoning_output_tokens": 7}}
+           "usage": {"input_tokens": 2, "output_tokens": 1, "cache_read_input_tokens": 5,
+                     "cache_creation_input_tokens": 3, "reasoning_output_tokens": 7}}
 
 
 class HarnessTurnTest(test_character_agent_integration.IntegrationFixture):
@@ -138,7 +139,7 @@ class HarnessTurnTest(test_character_agent_integration.IntegrationFixture):
         until(self, lambda: not self.server._live_lines, timeout=HANG)
         events = self.server.trace.turn(body["trace_id"])["events"]
         [finished] = [e["attrs"] for e in events if e["kind"] == "model.finished"]
-        self.assertEqual((finished.get("cost_usd"), finished.get("cached_tokens")), (0.0123, 5))
+        self.assertEqual((finished.get("cost_usd"), finished.get("cached_tokens"), finished.get("cache_write_tokens")), (0.0123, 5, 3))
         usage = self.server.usage.today()["by_call"].get("character_agent", {})
         self.assertEqual(usage.get("calls"), 1)
         self.assertAlmostEqual(usage["cost_usd"], 0.0123)

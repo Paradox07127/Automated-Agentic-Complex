@@ -199,7 +199,7 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `delete_incomplete` | agentd | 模型文件没能全部删掉，可能有别的程序正打开着它 | 稍后再删一次；仍删不掉时重启 app 后再删 | — |
 | `http_4xx` | agentd | 后台服务没有接受这项请求 | 检查填写的内容后重试；反复出现时复制诊断信息 | `copy_diagnostics` |
 | `http_5xx` | agentd | 后台服务处理这项请求时出错 | 稍后重试；反复出现时重启后台服务 | `restart_backend`, `copy_diagnostics` |
-| `speech_failed` | agentd | 这句回复没有合成出声音 | 重新测试语音服务；仍不行时到「设置 › 功能」里检查「语音合成」 | `retest_voice`, `open_voice_settings` |
+| `speech_failed` | agentd | 这句回复没有合成出声音 | 重新测试语音服务；仍不行时到「功能」里检查「语音合成」 | `retest_voice`, `open_voice_settings` |
 | `tts_token_missing` | agentd | 语音服务填了地址，但还没有填令牌 | 在「功能」页填好语音服务的令牌 | `open_voice_settings` |
 | `blacklist_pattern_invalid` | agentd | 排除名单里有一条窗口标题规则写法不对，或用了应用读不了的写法；修好之前角色看不到任何带标题的窗口 | 在「功能 › 屏幕感知」里改正这条规则（去掉开头的 (?i) 这类标志），出错的是哪一条写在错误详情里 | `open_exclude_list` |
 | `blacklist_unreadable` | agentd | 排除名单读不出来，修好之前角色看不到任何窗口 | 在「功能 › 屏幕感知」里重新保存排除名单 | `open_exclude_list` |

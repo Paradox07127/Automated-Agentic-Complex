@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { post } from '../../bridge/agentd';
+import { ask } from '../../shell/say';
 import { REPLAY_GUIDE, startTour } from '../../guide/GuideLayer';
 import { pageTour } from '../../guide/tours';
 import { language } from '../../i18n';
@@ -77,8 +77,7 @@ export function EntryPaper({ entry, page, actions }: { entry: CodexEntry; page: 
         toast(t('help.noEngine'));
         return;
       }
-      navigate({ page: 'chat' });
-      void post('/say', { text: t('help.setUpMessage', { title: entry.title }) }).catch(() => toast(t('help.sendFailed'), { severity: 'danger' }));
+      void ask(t('help.setUpMessage', { title: entry.title }));
     });
 
   const first = entry.id === FIRST_STEPS;

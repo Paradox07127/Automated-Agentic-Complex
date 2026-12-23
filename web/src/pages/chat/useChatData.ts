@@ -5,6 +5,7 @@ import type { CharacterEntry } from '../../bridge/character';
 import { AgentdCallError, get, seg } from '../../bridge/agentd';
 import type { ConversationsResponse } from '../../bridge/agentd-routes.generated';
 import { appNow } from '../../bridge/clock';
+import { CONVERSATIONS_KEY } from '../../data/conversations';
 import { ROSTER_KEY, readRoster } from '../../data/roster';
 import { refreshRuntime, runtimeQuery, useRuntimePublic } from '../../data/runtime';
 import { TasksLoadError } from '../../data/tasksBase';
@@ -58,7 +59,7 @@ interface ConvIndex {
 /** Her conversations; `demo` is a fake-bridge query for a demo list (`&demo=sparse`), empty otherwise. */
 export function useConversations(character: string | null, fail: boolean, enabled: boolean, demo = '') {
   return useQuery({
-    queryKey: ['chat-convs', character, fail, demo],
+    queryKey: [...CONVERSATIONS_KEY, character, fail, demo],
     queryFn: async (): Promise<ConvIndex> => {
       const conn = await getBridge().agentd.connection();
       const body = await get<ConversationsResponse>(`/conversations?character=${encodeURIComponent(character ?? '')}${demoQuery(fail, '&fail=1') || demo}`).catch((e: unknown) => {
@@ -328,7 +329,7 @@ export function usePresent() {
         const id = s.character.current ?? s.avatar.character;
         if (id === null || qc.getQueryData(['chat-present']) === id) return;
         qc.setQueryData(['chat-present'], id);
-        void qc.invalidateQueries({ queryKey: ['chat-convs'] });
+        void qc.invalidateQueries({ queryKey: CONVERSATIONS_KEY });
       }),
     [qc],
   );

@@ -169,12 +169,6 @@
   margin-right: 58px;
 }
 
-.hero [data-stub='YellowKey'] {
-  --yk-w: 96px;
-  --yk-h: 66px;
-  flex: none;
-}
-
 .more {
   display: inline-flex;
   align-items: center;

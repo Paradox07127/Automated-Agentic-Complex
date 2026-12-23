@@ -4,7 +4,7 @@ import i18next from '../i18n';
 /** The 简报 page's side tab a link opens. */
 export type BriefTab = 'char' | 'tm';
 
-export type GroupId = 'general' | 'behavior' | 'render' | 'perm' | 'kernel' | 'privacy' | 'keys' | 'about';
+export type GroupId = 'general' | 'behavior' | 'render' | 'kernel' | 'privacy' | 'keys' | 'about';
 
 const group = (id: GroupId) => ({
   id,
@@ -18,7 +18,6 @@ export const SETTING_GROUPS: Array<{ id: GroupId; label: string }> = [
   group('general'),
   group('behavior'),
   group('render'),
-  group('perm'),
   group('kernel'),
   group('privacy'),
   group('keys'),

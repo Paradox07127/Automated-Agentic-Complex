@@ -79,8 +79,6 @@
     "chars_other": "{{count}} 文字",
     "inputRaw": "受信した原文",
     "memsCited_other": "記憶を <b>{{count}}</b> 件参照",
-    "readApp": "{{app}} を読み取り",
-    "readAppTitle": "{{app}} — {{title}} を読み取り",
     "readScreen": "画面を読み取り",
     "screenNotRead": "画面は読み取れず",
     "withShot": "スクリーンショットあり",
@@ -151,17 +149,16 @@
       "degraded": "品質低下"
     },
     "phase": {
-      "accepted": "オペレーター表示が受理",
+      "prepared": "準備完了",
       "running": "実行中",
       "completed": "オペレーター表示が完了",
       "cancelled": "キャンセル済み",
-      "interrupted": "中断",
+      "expired": "期限切れ",
       "rejected": "オペレーター表示が拒否",
       "blocked": "実行不可"
     }
   },
   "stepRows": {
-    "added": "新規：{{text}}",
     "picked": "◀ 選択",
     "waiting": "承認待ち {{ms}}",
     "firstToken": "初回トークン {{ms}}"
@@ -270,7 +267,6 @@
     "reportHead_other": "ログ {{count}} 行",
     "view": {
       "readFailed": "ログを読み込めません",
-      "noApi": "このバージョンではログを読み込めません。アプリを最新版に更新してください。",
       "hostSilent": "原因不明のため、アプリがログを読み込めませんでした。しばらくしてから再試行し、それでも失敗する場合はアプリを再起動してください。",
       "noMatch": "「{{q}}」を含むログ行はありません",
       "noneFiltered": "現在の絞り込み条件に合うログはありません",

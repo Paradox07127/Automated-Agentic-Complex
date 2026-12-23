@@ -5,6 +5,7 @@ import type { ActiveRun, Conversation, Question, Task } from '../../domain';
 import { canContinue, StopConfirm } from '../../features/task';
 import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
+import { CONVERSATIONS_KEY } from '../../data/conversations';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { bridgeFailure, codeText } from '../../domain/errorText';
 import { failedOf, modelTrouble, storedFailure } from '../../domain/replyFailure';
@@ -234,7 +235,7 @@ export function ChatPage() {
       if (r?.line_id) setRechecked(failed);
     },
     reload: {
-      list: () => qc.invalidateQueries({ queryKey: ['chat-convs'] }),
+      list: () => qc.invalidateQueries({ queryKey: CONVERSATIONS_KEY }),
       turns: () => turns.refetch(),
       tasks: () => refetchTasks(),
       present: () => void presentQ.refetch(),

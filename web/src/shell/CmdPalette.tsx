@@ -4,25 +4,28 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState, type SettingValue } from '../bridge';
 import { saveRefused } from '../bridge/settings';
 import { openHelp } from '../features/help';
-import { AgentdCallError, get, post, postJob, put, seg, setMeeting, setQuiet } from '../bridge/agentd';
+import { get, post, postJob, put, seg, setQuiet, stopWork } from '../bridge/agentd';
 import type { ObservationPausedResponse } from '../bridge/agentd-routes.generated';
 import { appNow } from '../bridge/clock';
 import { CARD_TABLE } from '../../../protocol/ui-bridge/components.mts';
 import { keyText } from '../bridge/platformText';
+import { useDeskConversations } from '../data/conversations';
+import { useMemory } from '../data/memory';
 import { refreshRuntime, RUNTIME_KEY, useRuntimePublic } from '../data/runtime';
+import { TASKS_KEY, tasksPage } from '../data/tasksBase';
 import { gameClips } from '../design/gameClips.generated';
 import i18next from '../i18n';
-import { ellipsize, fromRuntimePublic, paused, runCancel, splitCanonical, type Task, type WireRuntimePublic } from '../domain';
+import { ellipsize, fromRuntimePublic, paused, type Task, type WireRuntimePublic } from '../domain';
 import { useHotkeyLabels, useSavedSettingsRead } from './hotkeys';
 import { canContinue, notStopped, StopConfirm } from '../features/task';
 import { errText } from '../features/error';
 import { Empty, Icon, Kbd, pickTracks, Spinner, useExitFade, useGameClip, useOverlayFocus } from '../ui';
 import { FeatureIcon, FootBar, isKitGlyph, KitGlyph, PalRow } from '../ui/game';
 import { isStill } from '../ui/still';
-import { paletteItems, usePaletteIndex, type PaletteItem, type PaletteRun } from './CmdPalette.data';
+import { paletteItems, type PaletteItem, type PaletteRun } from './CmdPalette.data';
 import { PLUGIN_TABLE_KEY, pluginActions, readPluginTable } from './pluginTable';
-import { look, lookTarget, openQuickInput, stopSpeech, useDesktopOff } from './desktopOps';
-import { quietHeld } from '../surfaces/desktop/cmd/actions';
+import { look, lookTarget, openQuickInput, stopSpeech } from './desktopOps';
+import { endQuiet, quietHeld } from '../surfaces/desktop/cmd/actions';
 import { dailyOnAfter } from '../pages/settings/flip';
 import { labelOf } from '../pages/settings/registry';
 import { runtimeProblem } from '../pages/settings/runtimeProblem';
@@ -30,7 +33,8 @@ import { openTaskChat } from './chatInput';
 import { useDevMode } from './devMode';
 import { navigate } from './nav';
 import { pluginState, usePlugins } from './plugins';
-import { pluginSaveChanges, switchRoute } from './switches';
+import { ask, offline, timedOut } from './say';
+import { pluginBlock, pluginSaveChanges, switchRoute } from './switches';
 import type { WireCapabilities } from '../pages/diag/wire';
 import { toast } from './toast';
 import type { PageRoute } from './types';
@@ -38,13 +42,10 @@ import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import styles from './CmdPalette.module.css';
 
 /** Ends all her wheel's 结束免打扰 does. The wheel resumes 观察 through the shell, which takes that from the desktop panels only. */
-async function endQuiet(name: string, observing: boolean) {
+async function quietEnd(name: string, observing: boolean) {
   try {
-    // In this order: ending quiet gives 开会 back as it was before it.
-    const quiet = await setQuiet(null);
-    const meeting = await setMeeting(false);
-    const held = observing && (await put<ObservationPausedResponse>('/observation/paused', paused(0))).paused_until !== null;
-    toast(i18next.t(quiet !== null || meeting || held ? 'surfaces:ring.receipt.quietEndUnconfirmed' : 'surfaces:ring.receipt.quietEnd'));
+    const ended = await endQuiet(observing ? async () => (await put<ObservationPausedResponse>('/observation/paused', paused(0))).paused_until === null : null);
+    toast(i18next.t(ended ? 'surfaces:ring.receipt.quietEnd' : 'surfaces:ring.receipt.quietEndUnconfirmed'));
   } catch (e) {
     toast(i18next.t('surfaces:ring.receipt.failed', { name, reason: errText(e) }), { severity: 'danger' });
   }
@@ -141,39 +142,16 @@ async function flipPlugin(qc: QueryClient, id: PluginId, on: boolean, withIds: r
   }
 }
 
-/** By id prefix: a role job cancels its job, a character ledger row its task, any other row its run. External sessions are never offered. */
+/** External sessions are never offered. */
 export async function stopTask(task: Task) {
-  const { kind, raw } = splitCanonical(task.id);
   try {
-    if (kind === 'job') {
-      const { cancelled } = await post<{ cancelled: boolean }>(`/agent/jobs/${seg(raw)}/cancel`, {});
-      if (!cancelled) {
-        toast(notStopped(task), { severity: 'danger' });
-        return;
-      }
-    } else if (task.target === 'character') await post(`/tasks/${seg(raw)}/cancel`, {});
-    else if (task.run_id) await post(`/agent/runs/${seg(task.run_id)}/cancel`, runCancel(task));
-    else return;
+    if (!(await stopWork(task, { run_id: task.run_id!, generation: task.generation }))) {
+      toast(notStopped(task), { severity: 'danger' });
+      return;
+    }
     toast(i18next.t('shell:palette.stopTask.done', { title: task.title }));
   } catch (e) {
     toast(i18next.t('shell:palette.stopTask.fail', { reason: errText(e) }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void stopTask(task) } });
-  }
-}
-
-/** agentd took the request but did not answer in time. */
-const timedOut = (e: unknown) => e instanceof AgentdCallError && e.status === 0 && e.code === 'timeout';
-/** The bridge says offline also when the connection dropped after agentd took the request. */
-const offline = (e: unknown) => e instanceof AgentdCallError && e.status === 0 && e.code === 'offline';
-
-/** 问角色：the query as the user's line in her current topic, then 对话 to read her answer. 重试 after a dropped connection sends
- *  the same key, so agentd answers a say it already took with its first reply; after any answer a new key, as agentd replays it. */
-async function ask(text: string, key: string = crypto.randomUUID()) {
-  try {
-    await post('/say', { text }, { 'Idempotency-Key': key });
-    navigate({ page: 'chat' });
-  } catch (e) {
-    if (timedOut(e)) toast(i18next.t('shell:palette.ask.timedOut', { text: ellipsize(text, 16) }), { severity: 'warning', action: { label: i18next.t('shell:palette.ask.look'), onClick: () => navigate({ page: 'chat' }) } });
-    else toast(i18next.t('shell:palette.ask.fail', { reason: errText(e) }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void ask(text, offline(e) ? key : undefined) } });
   }
 }
 
@@ -182,7 +160,7 @@ async function dispatch(qc: QueryClient, text: string) {
   const title = ellipsize(text, 16);
   try {
     const { job_id } = await postJob({ title, text });
-    void qc.invalidateQueries({ queryKey: ['cmd-palette'] });
+    void qc.invalidateQueries({ queryKey: TASKS_KEY });
     toast(i18next.t('shell:palette.dispatch.done', { title }), { action: { label: i18next.t('common:actions.view'), onClick: () => navigate({ page: 'tasks', sel: `job:${job_id}` }) } });
   } catch (e) {
     if (timedOut(e) || offline(e))
@@ -200,16 +178,6 @@ async function runPluginAction(r: Extract<PaletteRun, { kind: 'pluginAction' }>)
   } catch (e) {
     toast(i18next.t('userPlugins:quick.failed', { reason: errText(e) }), { severity: 'danger' });
   }
-}
-
-/** The name of an index path that did not answer. */
-function missingLabel(path: string): string {
-  if (path === '/agent/tasks') return i18next.t('shell:palette.missingSource.agentTasks');
-  if (path === '/tasks') return i18next.t('shell:palette.missingSource.operatorTasks');
-  if (path === '/memory') return i18next.t('common:nav.memory');
-  if (path === '/conversations') return i18next.t('common:nav.chat');
-  if (path === '/sessions') return i18next.t('plugins:coding_sessions');
-  return i18next.t('shell:palette.missingSource.other');
 }
 
 const optionId = (i: number) => `ef-cmd-opt-${i}`;
@@ -249,8 +217,6 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
   const [query, setQuery] = useState('');
   const [selKey, setSelKey] = useState<string | null>(null);
   const [stopping, setStopping] = useState<Task | null>(null);
-  const data = usePaletteIndex();
-  const off = useDesktopOff();
   const keys = useHotkeyLabels();
   const plugins = usePlugins();
   const saved = useSavedSettingsRead().data;
@@ -260,17 +226,25 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
   const qc = useQueryClient();
   const [desk, setDesk] = useState<DesktopState | null>(null);
   useEffect(() => getBridge().desktop.onState(setDesk), []);
-  const quietOn = quietHeld(desk, Date.now()).quiet;
+  const { quiet: silent, meeting, paused: observing } = quietHeld(desk, Date.now());
+  const quietOn = silent || meeting || observing;
   const table = useQuery({ queryKey: PLUGIN_TABLE_KEY, queryFn: readPluginTable, staleTime: 10_000 });
   const manual = useQuery({ queryKey: ['manual'], queryFn: () => import('../features/codex/data'), staleTime: Number.POSITIVE_INFINITY }).data;
+  const searching = query.trim() !== '';
+  // Tasks at once for the stop rows, the rest once there is something to look for; each only while agentd serves it.
+  const reads = { sessions: plugins.coding_sessions, agent: !pluginBlock('personal_agent', plugins) };
+  const chatOn = !pluginBlock('light_ai', plugins);
+  const tasks = useQuery({ ...tasksPage(reads), enabled: reads.sessions || reads.agent, staleTime: 30_000 });
+  const memory = useMemory({ enabled: searching, staleTime: 30_000 });
+  const topics = useDeskConversations({ enabled: searching && chatOn, staleTime: 30_000 });
   // Rows' hover moves the selection; the list is built again only when what it lists changes.
   const hits = useMemo(
-    () => paletteItems(query, routes, data.data, off, keys, plugins, { dev, saved: saved ? pluginState(saved as Record<string, SettingValue | undefined>) : null, pi: kernel == null ? null : String(kernel) === 'pi', quietOn }, pluginActions(table.data), manual),
-    [query, routes, data.data, off, keys, plugins, dev, saved, kernel, quietOn, table.data, manual],
+    () => paletteItems(query, routes, { tasks: tasks.data?.tasks.filter((x) => x.source !== 'ext') ?? [], facts: memory.data?.facts ?? [], conversations: (chatOn && topics.data) || [] }, keys, plugins, { dev, saved: saved ? pluginState(saved as Record<string, SettingValue | undefined>) : null, pi: kernel == null ? null : String(kernel) === 'pi', quietOn }, pluginActions(table.data), manual),
+    [query, routes, tasks.data, memory.data, chatOn, topics.data, keys, plugins, dev, saved, kernel, quietOn, table.data, manual],
   );
   // By key: rows the index read adds later do not move the selection off the row picked.
   const sel = Math.max(0, hits.findIndex((h) => h.key === selKey));
-  const searching = query.trim() !== '';
+  const missing = [...(tasks.isError ? [t('common:nav.tasks')] : []), ...(memory.isError ? [t('common:nav.memory')] : []), ...(topics.isError ? [t('common:nav.chat')] : [])];
   const counted = new Set<string>([t('palette.groups.pages'), t('palette.groups.actions')]);
 
   const run = (item: PaletteItem) => {
@@ -284,7 +258,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
     if (r.kind === 'nav') navigate(r.target);
     else if (r.kind === 'desktop') void (r.op === 'look' ? look() : r.op === 'stopSpeech' ? stopSpeech() : openQuickInput());
     else if (r.kind === 'quiet') void quiet();
-    else if (r.kind === 'quietEnd') void endQuiet(item.label, plugins.screen_awareness);
+    else if (r.kind === 'quietEnd') void quietEnd(item.label, plugins.screen_awareness);
     else if (r.kind === 'plugin') void flipPlugin(qc, r.id, r.on, r.with, saved?.kernel as SettingValue | undefined);
     else if (r.kind === 'assign') openTaskChat();
     else if (r.kind === 'ask') void ask(r.text);
@@ -324,7 +298,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
         onCancel={onClose}
         onConfirm={() => {
           onClose();
-          void stopTask(stopping).then(() => qc.invalidateQueries({ queryKey: ['cmd-palette'] }));
+          void stopTask(stopping).then(() => qc.invalidateQueries({ queryKey: TASKS_KEY }));
         }}
       />
     );
@@ -351,7 +325,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
         />
       </label>
       <div className={styles.list} role="listbox" id="ef-cmd-list">
-        {searching && data.isPending && <p className={styles.empty}><Spinner label={t('palette.loading')} /> {t('palette.loadingIndex')}</p>}
+        {searching && (tasks.isLoading || memory.isLoading || topics.isLoading) && <p className={styles.empty}><Spinner label={t('palette.loading')} /> {t('palette.loadingIndex')}</p>}
         {hits.length === 0 && <Empty inline title={t('palette.empty')} />}
         {hits.map((h, i) => (
           <Fragment key={h.key}>
@@ -375,9 +349,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
             />
           </Fragment>
         ))}
-        {searching && data.data && data.data.missing.length > 0 && (
-          <Empty inline title={t('palette.missing', { sources: [...new Set(data.data.missing.map(missingLabel))].join(t('listSep')) })} />
-        )}
+        {searching && missing.length > 0 && <Empty inline title={t('palette.missing', { sources: missing.join(t('listSep')) })} />}
       </div>
       <FootBar
         look="paper"

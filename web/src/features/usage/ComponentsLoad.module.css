@@ -111,7 +111,6 @@
   color: var(--ef-text-2);
   font: var(--ef-t-meta);
   text-align: left;
-  text-overflow: ellipsis;
   min-width: 120px;
   white-space: normal;
   overflow-wrap: anywhere;

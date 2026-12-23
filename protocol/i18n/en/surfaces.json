@@ -110,7 +110,7 @@
     "talkHold": "Recording… release to send",
     "talkTap": "Recording… click again to send",
     "micDenied": "Not connected: no microphone permission. Click to turn it on in Settings › Privacy & Data › System Permissions.",
-    "voiceOff": "Unavailable for now: the background service or voice component isn't ready, the Hold to Talk shortcut is invalid, or this device doesn't support it. Check the shortcut in Settings › Features, or restart the app and try again",
+    "voiceOff": "Unavailable for now: the background service or voice component isn't ready, the Hold to Talk shortcut is invalid, or this device doesn't support it. Check the shortcut in Features, or restart the app and try again",
     "lookOff": "Off: turn on Read My Screen in Features",
     "quietUntil": "Do Not Disturb until {{time}}",
     "label": "Operator Quick Actions",

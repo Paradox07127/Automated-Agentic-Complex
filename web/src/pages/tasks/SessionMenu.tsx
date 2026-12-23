@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AgentdCallError, del, get, isConflict, put, seg } from '../../bridge/agentd';
+import { TASKS_KEY } from '../../data/tasksBase';
 import type { WireSession } from '../../domain';
 import i18next from '../../i18n';
 import { Confirm } from '../../shell/feedback';
@@ -46,7 +47,7 @@ export function SessionMenu({ sessionId }: { sessionId: string }) {
       if (text !== null) toast(text, { severity: 'danger' });
       if (!isConflict(e)) return;
     }
-    void qc.invalidateQueries({ queryKey: ['tasks-page'] });
+    void qc.invalidateQueries({ queryKey: TASKS_KEY });
   };
   const trimmed = title.trim();
   const badTitle = !trimmed || trimmed.length > TITLE_MAX;

@@ -14,9 +14,4 @@ export type DeliveryId = `delivery-${string}`;
 
 export const toCanonical = (ledgerId: string): CanonicalTaskId => `task:${ledgerId}`;
 
-export function splitCanonical(id: TaskKey): { kind: 'job' | 'task' | 'ext' | 'own'; raw: string } {
-  const at = id.indexOf(':');
-  return { kind: id.slice(0, at) as 'job' | 'task' | 'ext' | 'own', raw: id.slice(at + 1) };
-}
-
 export const isAgentdTask = (id: string): id is CanonicalTaskId => id.startsWith('job:') || id.startsWith('task:');

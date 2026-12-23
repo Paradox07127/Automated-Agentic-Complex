@@ -666,7 +666,7 @@ const PREFIXED: [RegExp, number, RegExp[]][] = ([
   [String.raw`sk-ant-([A-Za-z0-9_-]*)`, 8, '[A-Z] [a-z] [0-9]'], [String.raw`sk-([A-Za-z0-9_-]*)`, 20, '[A-Z] [a-z] [0-9]'],
   [String.raw`gh[pousr]_([A-Za-z0-9_]*)`, 36, '[A-Z] [a-z] [0-9]'], [String.raw`github_pat_([A-Za-z0-9_]*)`, 22, '[A-Z] [a-z] [0-9]'],
   [String.raw`AKIA([A-Z0-9]{16})(?![A-Z0-9])`, 16, '[0-9]'], [String.raw`xox[abprs]-([A-Za-z0-9-]*)`, 10, '[0-9] [A-Za-z]'],
-  [String.raw`AGE-SECRET-KEY-1([0-9A-Z]+)`, 1, ''], [String.raw`AIza([A-Za-z0-9_-]*)`, 35, ''],
+  [String.raw`AGE-SECRET-KEY-1([0-9A-Z]+)`, 1, ''], [String.raw`AIza([A-Za-z0-9_-]*)`, 35, ''], [String.raw`xai-([A-Za-z0-9]*)`, 20, '[0-9]'],
   [String.raw`glpat-([A-Za-z0-9_-]*(?:\.[0-9a-z]{2}\.[0-9a-z]{9})?)`, 20, ''], [String.raw`hf_([A-Za-z0-9]*)`, 30, '[A-Z] [a-z]'],
   [String.raw`npm_([A-Za-z0-9]*)`, 30, '[A-Z] [a-z]'],
 ] as const).map(([p, length, needs]) => [new RegExp(p, 'gu'), length, needs.split(' ').filter((c) => c).map((c) => new RegExp(c, 'u'))]);
@@ -702,7 +702,7 @@ const NEXT_LINE = [
     + String.raw`(?:"((?:\\[\s\S]|[^"\\])*)(?:"|\\?$)|'((?:\\[\s\S]|[^'\\])*)(?:'|\\?$)|([!#-&(-+\--|~]+)(?<!:)(?=${SPACE}*(?:\r?\n|$)))`,
 ];
 /** The words the second pass's own rules need; a text with none of these or KEY_MARKERS, and no marker, skips it. */
-const SECOND_MARKERS = [...KEY_MARKERS, 'aiza', 'glpat-', 'hf_', 'npm_', '://', '密码', '密碼', '口令'];
+const SECOND_MARKERS = [...KEY_MARKERS, 'aiza', 'xai-', 'glpat-', 'hf_', 'npm_', '://', '密码', '密碼', '口令'];
 // Read once the rules above leave nothing more, rule for rule agentd's _LAST_AUTHORIZATION. On the line after
 // Authorization: a credential of any shape behind Bearer or Basic, or behind the key marker a scheme word alone on its
 // line became; else the first value there of any shape. A word ending in `:` is the next field. After a full-width `:` or

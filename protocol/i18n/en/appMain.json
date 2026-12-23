@@ -448,7 +448,7 @@
     "window": "While collaborating, the Operator sees and operates only the current window.",
     "desktop": "While collaborating, the Operator sees all displays.",
     "display": "While collaborating, the Operator sees and operates only the display under the pointer.",
-    "cost": "Images from this scope are sent to your real-time model only when needed and incur separate API charges. Change the scope under Settings › Features › Live Desktop Collaboration › Collaboration Scope, and end anytime from the Quick Wheel or collaboration bar.",
+    "cost": "Images from this scope are sent to your real-time model only when needed and incur separate API charges. Change the scope under Features › Live Desktop Collaboration › Collaboration Scope, and end anytime from the Quick Wheel or collaboration bar.",
     "start": "Start Collaborating",
     "disabled": "Enable Live Desktop Collaboration on the Features page first.",
     "paused": "Screen reading is paused. Show the Operator and exit meeting mode or resume reading first.",

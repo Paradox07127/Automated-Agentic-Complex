@@ -1,24 +1,8 @@
-import { useMemo } from 'react';
-import { create } from 'zustand';
 import { getBridge, type LookWindow } from '../bridge';
 import { browserUnknownText } from '../bridge/platformText';
 import { bridgeFailure, failureText } from '../domain/errorText';
 import i18next from '../i18n';
 import { toast } from './toast';
-
-/** 屏幕识读, 快速输入 and 停止说话: native ops with no capability bit, so the first not_implemented / op_not_allowed turns the entry off. */
-export type DesktopOp = 'look' | 'quickInput' | 'stopSpeech';
-
-const desktopOff = () => i18next.t('shell:desktop.unsupported');
-
-const useOff = create<Partial<Record<DesktopOp, true>>>(() => ({}));
-
-/** Why each op is off on this shell; absent while it may work. The same object until an op turns off or the language changes. */
-export const useDesktopOff = (): Partial<Record<DesktopOp, string>> => {
-  const off = useOff();
-  const why = desktopOff();
-  return useMemo(() => Object.fromEntries(Object.keys(off).map((op) => [op, why])), [off, why]);
-};
 
 /** The shell's own refusals of 屏幕识读 (a `blocked` detail). */
 const LOOK_WHY = ['secure_input', 'no_focus', 'blacklisted', 'incognito', 'browser_unknown', 'browser', 'ax_permission', 'paused'] as const;
@@ -35,21 +19,17 @@ function lookWhy(e: unknown): string {
   return why ? i18next.t(`appCommon:look.why.${why}`) : i18next.t('shell:desktop.notAccepted');
 }
 
-async function runOp<T>(op: DesktopOp, call: () => Promise<T>, done: string | ((r: T) => string), fail: (e: unknown) => string) {
+async function runOp<T>(call: () => Promise<T>, done: string | ((r: T) => string), fail: (e: unknown) => string) {
   try {
     const r = await call();
     toast(typeof done === 'string' ? done : done(r));
   } catch (e) {
-    const { code } = bridgeFailure(e);
-    if (code === 'not_implemented' || code === 'op_not_allowed') {
-      useOff.setState({ [op]: true });
-      toast(desktopOff(), { severity: 'danger' });
-    } else toast(fail(e), { severity: 'danger' });
+    toast(fail(e), { severity: 'danger' });
   }
 }
 
 export const look = () =>
-  runOp('look', () => getBridge().app.look(), (r) => i18next.t('appCommon:stack.lookReceipt', { title: r.title }), (e) =>
+  runOp(() => getBridge().app.look(), (r) => i18next.t('appCommon:stack.lookReceipt', { title: r.title }), (e) =>
     i18next.t('appCommon:look.fail', { reason: lookWhy(e) }));
 
 /** The window a line that reads the screen names to agentd, or why none may be read. */
@@ -57,10 +37,10 @@ export const lookTarget = (): Promise<{ window: LookWindow } | { why: string }> 
   getBridge().app.lookTarget().then((window) => ({ window }), (e: unknown) => ({ why: lookWhy(e) }));
 
 export const openQuickInput = () =>
-  runOp('quickInput', () => getBridge().app.openQuickInput(), i18next.t('shell:desktop.quickInput.done'), () => i18next.t('shell:desktop.quickInput.fail'));
+  runOp(() => getBridge().app.openQuickInput(), i18next.t('shell:desktop.quickInput.done'), () => i18next.t('shell:desktop.quickInput.fail'));
 
 export const stopSpeech = () =>
-  runOp('stopSpeech', () => getBridge().avatar.stopSpeech(), i18next.t('shell:desktop.stopSpeech.done'), (e) =>
+  runOp(() => getBridge().avatar.stopSpeech(), i18next.t('shell:desktop.stopSpeech.done'), (e) =>
     i18next.t('shell:desktop.stopSpeech.fail', {
       reason: bridgeFailure(e).code === 'failed' ? i18next.t('shell:desktop.stopSpeech.notConnected') : i18next.t('shell:desktop.stopSpeech.notResponding'),
     }));

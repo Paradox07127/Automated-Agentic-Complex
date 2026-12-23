@@ -13,14 +13,16 @@ import { useDevMode } from '../../shell/devMode';
 import { pluginKey, usePlugins, type PluginState } from '../../shell/plugins';
 import type { KitGlyphName } from '../../ui/game';
 
-// 角色与桌面, 功能, AI 引擎 and 隐私与数据 keep the ids 'behavior', 'perm', 'kernel' and 'privacy' that other pages and agentd actions link to.
+// 角色与桌面, AI 引擎 and 隐私与数据 keep the ids 'behavior', 'kernel' and 'privacy' that other pages and agentd actions link to.
 export const DEFAULT_GROUP: GroupId = 'general';
+
+/** Where a row is: a group of 设置, or a plug-in's card on 功能. */
+export type RowGroup = GroupId | 'features';
 
 export const GROUP_ICON: Record<GroupId, KitGlyphName> = {
   general: 'ui_main_menu_option_btn',
   behavior: 'charinfo_icon',
   render: 'icon_settings_video',
-  perm: 'icon_settings_computer',
   kernel: 'hubdata',
   privacy: 'icon_settings_account',
   keys: 'icon_settings_key',
@@ -36,10 +38,10 @@ export const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'piApproval'
 export const NOT_PI_ROWS: ReadonlySet<string> = new Set(['acct', 'kernelLogin', 'mainModel', 'mainEffort']);
 
 /** Groups whose values come from agentd but for a block of config.json rows (`RowSource`); they turn read-only when the backend is down. */
-export const NEEDS_AGENTD: GroupId[] = ['kernel'];
+export const NEEDS_AGENTD: RowGroup[] = ['kernel'];
 
 /** Groups holding config.json rows; they turn read-only when the shell cannot read it, but for their blocks of agentd rows (`RowSource`). */
-export const NATIVE_GROUPS: GroupId[] = ['general', 'perm', 'privacy', 'keys', 'about'];
+export const NATIVE_GROUPS: RowGroup[] = ['general', 'features', 'privacy', 'keys', 'about'];
 
 export function isGroup(v: string | null | undefined): v is GroupId {
   return SETTING_GROUPS.some((g) => g.id === v);
@@ -56,10 +58,10 @@ export const DELETE_WHAT: Record<string, string> = {
 
 type ElsewhereGroup = '@memory' | '@mmd';
 
-/** One searchable setting. Groups starting with `@` live on another page. Restart marks come from the native schema. */
+/** One searchable setting. `features` and the groups starting with `@` are on another page. Restart marks come from the native schema. */
 export interface RegEntry {
   id: string;
-  group: GroupId | ElsewhereGroup;
+  group: RowGroup | ElsewhereGroup;
   section: string;
   label: string;
   keywords: string;
@@ -73,26 +75,26 @@ type Raw = [id: string, group: RegEntry['group'], section: Section, label?: stri
 
 /** In search order: such rows, and settings.json's by id; one of its rows not named here comes last. */
 const RAW: (string | Raw)[] = [
-  ['plugins.voice', 'perm', 'chat', 'plugins:voice'],
+  ['plugins.voice', 'features', 'chat', 'plugins:voice'],
   'mute', 'voice_volume', 'micDevice', 'soundOutput',
-  ['tts', 'perm', 'chat', 'settings:feature.rows.tts'],
+  ['tts', 'features', 'chat', 'settings:feature.rows.tts'],
   'uiLang',
   ['replyLang', 'general', 'language'],
-  ['speakWhen', 'perm', 'chat', 'settingsItems:items.proactive_speech'],
-  ['quiet_hours', 'perm', 'chat'],
+  ['speakWhen', 'features', 'chat', 'settingsItems:items.proactive_speech'],
+  ['quiet_hours', 'features', 'chat'],
   'n_done', 'n_appr', 'n_err', 'n_brief', 'n_remind', 'sysnotify',
   ['k_ask', 'kernel', 'act'],
   ['webAccess', 'kernel', 'act'],
-  ['plugins.computer_use', 'perm', 'act', 'plugins:computer_use'],
-  ['plugins.screen_live', 'perm', 'act', 'plugins:screen_live'],
+  ['plugins.computer_use', 'features', 'act', 'plugins:computer_use'],
+  ['plugins.screen_live', 'features', 'act', 'plugins:screen_live'],
   'liveAppearance', 'liveModel', 'liveScope', 'liveTransfer', 'liveRate',
-  ['plugins.personal_agent', 'perm', 'act', 'plugins:personal_agent'],
-  ['scope', 'perm', 'act'],
-  ['plugins.external_access', 'perm', 'act', 'plugins:external_access'],
-  ['plugins.card_game', 'perm', 'act', 'plugins:card_game'],
-  ['plugins.motion_generation', 'perm', 'create', 'plugins:motion_generation'],
-  ['plugins.motion_capture', 'perm', 'create', 'plugins:motion_capture'],
-  ['plugins.dance', 'perm', 'create', 'plugins:dance'],
+  ['plugins.personal_agent', 'features', 'act', 'plugins:personal_agent'],
+  ['scope', 'features', 'act'],
+  ['plugins.external_access', 'features', 'act', 'plugins:external_access'],
+  ['plugins.card_game', 'features', 'act', 'plugins:card_game'],
+  ['plugins.motion_generation', 'features', 'create', 'plugins:motion_generation'],
+  ['plugins.motion_capture', 'features', 'create', 'plugins:motion_capture'],
+  ['plugins.dance', 'features', 'create', 'plugins:dance'],
   ['perms', 'privacy', 'permissions'],
   ['screenRecording', 'privacy', 'permissions'],
   ['accessibility', 'privacy', 'permissions'],
@@ -102,19 +104,19 @@ const RAW: (string | Raw)[] = [
   ['browserAutomation', 'privacy', 'permissions'],
   ['notifications', 'privacy', 'permissions'],
   ['out', 'privacy', 'outbound'],
-  ['plugins.screen_awareness', 'perm', 'sense', 'plugins:screen_awareness'],
+  ['plugins.screen_awareness', 'features', 'sense', 'plugins:screen_awareness'],
   'wintext', 'web', 'typing', 'actions', 'bgshot',
-  ['plugins.screen_reading', 'perm', 'sense', 'plugins:screen_reading'],
+  ['plugins.screen_reading', 'features', 'sense', 'plugins:screen_reading'],
   'shot',
-  ['plugins.coding_sessions', 'perm', 'sense', 'plugins:coding_sessions'],
-  ['hooks', 'perm', 'sense'],
-  ['plugins.daily_brief', 'perm', 'sense', 'plugins:daily_brief'],
-  ['brief_weekly', 'perm', 'sense'],
-  ['briefHour', 'perm', 'sense'],
+  ['plugins.coding_sessions', 'features', 'sense', 'plugins:coding_sessions'],
+  ['hooks', 'features', 'sense'],
+  ['plugins.daily_brief', 'features', 'sense', 'plugins:daily_brief'],
+  ['brief_weekly', 'features', 'sense'],
+  ['briefHour', 'features', 'sense'],
   'keys', 'mask',
-  ['exclude', 'perm', 'sense'],
+  ['exclude', 'features', 'sense'],
   'appTheme', 'winBg', 'glassAlpha', 'reduceMotion', 'uiZoom', 'capHide', 'switchTitle',
-  ['plugins.light_ai', 'perm', 'chat', 'plugins:light_ai'],
+  ['plugins.light_ai', 'features', 'chat', 'plugins:light_ai'],
   ['kcur', 'kernel', 'engine'],
   ['kernel', 'kernel', 'engine'],
   ['acpAgent', 'kernel', 'engine'],
@@ -145,24 +147,24 @@ const RAW: (string | Raw)[] = [
   ['workspace', 'kernel', 'run'],
   ['exe', 'kernel', 'run'],
   'voiceProvider', 'gsvVariant', 'voiceModelSource', 'voiceInlineSounds',
-  ['svc_tts', 'perm', 'chat', 'settingsItems:items.voice_provider'],
-  ['svc_motion', 'perm', 'create'],
-  ['motionBackend', 'perm', 'create'],
-  ['motionAmbient', 'perm', 'create'],
-  ['motionSteps', 'perm', 'create'],
-  ['motionTextWeight', 'perm', 'create'],
-  ['motionPathWeight', 'perm', 'create'],
-  ['motionToken', 'perm', 'create'],
-  ['svc_mocap', 'perm', 'create'],
-  ['mocapToken', 'perm', 'create'],
+  ['svc_tts', 'features', 'chat', 'settingsItems:items.voice_provider'],
+  ['svc_motion', 'features', 'create'],
+  ['motionBackend', 'features', 'create'],
+  ['motionAmbient', 'features', 'create'],
+  ['motionSteps', 'features', 'create'],
+  ['motionTextWeight', 'features', 'create'],
+  ['motionPathWeight', 'features', 'create'],
+  ['motionToken', 'features', 'create'],
+  ['svc_mocap', 'features', 'create'],
+  ['mocapToken', 'features', 'create'],
   ['svc_llm', 'kernel', 'account'],
   ['svc_llm_presets', 'kernel', 'account', 'settingsGroups:engineSteps.localPreset.title'],
   'hk_ptt', 'hk_talk', 'hk_quick', 'hk_look', 'hk_hide', 'hk_pass', 'hk_wheel', 'hk_sel',
   ['hk_cmdk', 'keys', 'inWindow', 'common:nav.quickSearch'],
   ['archive', 'privacy', 'retention'],
   ['datadir', 'privacy', 'retention'],
-  ['delrecent', 'perm', 'sense'],
-  ['delact', 'perm', 'sense'],
+  ['delrecent', 'features', 'sense'],
+  ['delact', 'features', 'sense'],
   ['reset', 'about', 'troubleshooting'],
   ['delall', 'privacy', 'delete'],
   ['ver', 'about', 'about'],
@@ -326,15 +328,15 @@ export function cardOf(id: string, on?: (id: PluginId) => boolean): PluginId | n
   return on && owner && also && !on(owner) && on(also) ? also : owner;
 }
 
-export function groupOf(id: string): GroupId | null {
+export function groupOf(id: string): RowGroup | null {
   const g = BY_ID.get(rowOf(id))?.group;
-  return g && isGroup(g) ? g : null;
+  return g && (g === 'features' || isGroup(g)) ? g : null;
 }
 
 /** cardOf's answers: each plug-in's switch, then the rows on 功能, each under the plug-in plugins.json gives it to, else the first that lists it. */
 const CARD_OWNER: ReadonlyMap<string, PluginId> = (() => {
   const m = new Map<string, PluginId>(PLUGINS.map((p) => [pluginKey(p.id), p.id]));
-  for (const p of PLUGINS) for (const row of featureRows(p.id)) if (!m.has(row) && groupOf(row) === 'perm') m.set(row, ROW_PLUGIN[row] ?? p.id);
+  for (const p of PLUGINS) for (const row of featureRows(p.id)) if (!m.has(row) && groupOf(row) === 'features') m.set(row, ROW_PLUGIN[row] ?? p.id);
   return m;
 })();
 
@@ -420,7 +422,7 @@ export function useRowOff(): (id: string) => PluginId | null {
 export function pluginOffText(p: PluginId): string {
   if (p === 'harness_bridge') return i18next.t('settings:controls.turnOnAbove', { plugin: labelOf(pluginKey('light_ai')) });
   const sw = pluginKey(p);
-  return i18next.t('settings:controls.pluginOff', { plugin: labelOf(sw), group: groupLabel(groupOf(sw)!) });
+  return i18next.t('settings:controls.pluginOff', { plugin: labelOf(sw), group: i18next.t('common:nav.features') });
 }
 
 /** Whether the row's feature needs helper ops the running helper has not got. */

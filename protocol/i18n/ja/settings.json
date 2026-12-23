@@ -16,9 +16,6 @@
     "render": {
       "label": "グラフィック"
     },
-    "perm": {
-      "label": "機能"
-    },
     "kernel": {
       "label": "AIエンジン"
     },

@@ -33,8 +33,8 @@ function Body({ x, extra, onCopy }: { x: Step; extra: ReactNode; onCopy: (text: 
       {x.mems && x.mems.length > 0 && (
         <div className={s.chips}>
           {x.mems.map((m) => (
-            <Btn key={`${m.fresh ? 'n' : 'm'}${m.id}`} variant={m.fresh ? 'secondary' : 'ghost'} size="sm" icon={m.fresh ? 'plus' : 'g-memory'} onClick={() => navigate({ page: 'memory', view: 'about', sel: m.id })}>
-              <span className={s.ct}>{m.fresh ? tr('stepRows.added', { text: m.text }) : m.text}</span>
+            <Btn key={m.id} variant="ghost" size="sm" icon="g-memory" onClick={() => navigate({ page: 'memory', view: 'about', sel: m.id })}>
+              <span className={s.ct}>{m.text}</span>
             </Btn>
           ))}
         </div>

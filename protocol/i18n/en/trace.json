@@ -81,8 +81,6 @@
     "inputRaw": "Received Text",
     "memsCited_one": "Cited <b>{{count}}</b> memory",
     "memsCited_other": "Cited <b>{{count}}</b> memories",
-    "readApp": "Read {{app}}",
-    "readAppTitle": "Read {{app}} — {{title}}",
     "readScreen": "Read the screen",
     "screenNotRead": "Screen not read",
     "withShot": "with screenshot",
@@ -158,17 +156,16 @@
       "degraded": "Degraded"
     },
     "phase": {
-      "accepted": "Operator view accepted",
+      "prepared": "Ready",
       "running": "Working",
       "completed": "Operator view finished",
       "cancelled": "Canceled",
-      "interrupted": "Interrupted",
+      "expired": "Expired",
       "rejected": "Operator view rejected",
       "blocked": "Cannot run"
     }
   },
   "stepRows": {
-    "added": "New: {{text}}",
     "picked": "◀ Picked",
     "waiting": "Approval {{ms}}",
     "firstToken": "First token {{ms}}"
@@ -282,7 +279,6 @@
     "reportHead_other": "{{count}} log lines",
     "view": {
       "readFailed": "Can’t read logs",
-      "noApi": "This version can’t read logs yet. Update the app to the latest version.",
       "hostSilent": "Reason unknown: the app couldn’t read the logs. Try again later; if it still fails, restart the app.",
       "noMatch": "No log lines contain “{{q}}”",
       "noneFiltered": "No logs match the current filters",

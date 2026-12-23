@@ -11,7 +11,7 @@ export const isAccessChange = (ids: readonly string[]) => ids.some((id) => ACCES
 
 /** Drops every cached read of what agentd recorded or lets the pages see; open pages read again. */
 export function dropRecordReads(client: QueryClient): void {
-  for (const queryKey of [['today'], ['overview'], ['memory'], ['observe'], ['brief'], ['pipeline'], ['cmd-palette'], EPISODES_KEY, BLACKLIST_KEY, DIAG_STATE_KEY]) void client.resetQueries({ queryKey });
+  for (const queryKey of [['today'], ['overview'], ['memory'], ['observe'], ['brief'], ['pipeline'], EPISODES_KEY, BLACKLIST_KEY, DIAG_STATE_KEY]) void client.resetQueries({ queryKey });
 }
 
 export function resetOnAccessChange(client: QueryClient, onChange: (cb: (c: SettingsChange) => void) => Unsubscribe): Unsubscribe {

@@ -9,7 +9,6 @@
     "blocked": "Couldn’t start a new task │ {{reason}}"
   },
   "desktop": {
-    "unsupported": "Not available on this platform or version",
     "notAccepted": "The background service didn’t accept the request; it may be busy or restarting. Try again in a moment",
     "quickInput": {
       "done": "Quick Input opened",
@@ -69,7 +68,6 @@
       "words": "stop speech mute voice silence"
     },
     "plugin": {
-      "open": "Open {{name}}",
       "on": "Turn On {{name}}",
       "off": "Turn Off {{name}}",
       "words": "plugin feature switch",
@@ -94,11 +92,6 @@
     "loadingIndex": "Loading tasks, memory and deliveries…",
     "empty": "No matches",
     "missing": "Some sources haven’t loaded ({{sources}}), so those categories aren’t searched",
-    "missingSource": {
-      "agentTasks": "background tasks",
-      "operatorTasks": "Operator tasks",
-      "other": "other data"
-    },
     "select": "Select",
     "keys": "Key hints",
     "found_one": "Found {{count}} item",

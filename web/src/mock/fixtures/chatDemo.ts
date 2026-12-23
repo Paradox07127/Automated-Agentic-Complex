@@ -37,7 +37,7 @@ interface Proto {
   ms: number;
   ttft?: number;
   src?: string;
-  obs?: { app: string; title: string; shot: boolean };
+  obs?: 'image' | 'text';
   motion?: { name: string; ms: number };
   judge?: [number, number, number];
   model?: { name: string; in: number; cache: number; out: number; cost: number };
@@ -82,13 +82,13 @@ function protoEvents(o: Proto): TraceEvent[] {
       dur = Math.max(4, t0 + dur - o.ttft);
     }
     const lineT0 = fam === 'line' && o.ttft != null ? o.ttft : t0;
-    if (startKind) out.push({ kind: startKind, status: 'ok', t_wall: iso(lineT0), attrs: fam === 'motion' && o.motion ? { clip: o.motion.name, duration_ms: o.motion.ms } : fam === 'model' ? { model: model.name, call: 'character_agent', kernel: 'claude' } : {} });
+    if (startKind) out.push({ kind: startKind, status: 'ok', t_wall: iso(lineT0), attrs: fam === 'motion' && o.motion ? { clip: o.motion.name, duration_ms: o.motion.ms } : fam === 'model' ? { model: model.name, call: 'character_agent', kernel: 'claude' } : fam === 'obs' ? { request_id: `obs-${o.turn_id}`, mode: o.obs } : {} });
     const end = lineT0 + dur;
     const attrs: Record<string, unknown> =
       fam === 'input'
         ? { source: o.src ?? 'text' }
-        : fam === 'obs' && o.obs
-          ? { ...o.obs }
+        : fam === 'obs'
+          ? { request_id: `obs-${o.turn_id}`, state: 'ready' }
           : fam === 'judge'
             ? { backend: 'rules', answers: (['speak', 'wait', 'silent'] as const).map((id, i) => ({ id, value: i === 0, prob: (o.judge ?? [0.82, 0.12, 0.06])[i] })) }
             : fam === 'model'
@@ -121,16 +121,16 @@ const row = (conversation_id: string | null) => (o: Proto): WireTraceTurn => ({
 } as unknown as WireTraceTurn);
 
 const FULL: Proto[] = [
-  { turn_id: 'tr8', start: at(14, 14, 2), ms: 4800, ttft: 1800, obs: { app: 'Terminal', title: 'zsh · ~/demo-app', shot: true }, motion: { name: '思考', ms: 1600 }, judge: [0.91, 0.06, 0.03], model: { name: 'claude-sonnet-4-5', in: 2860, cache: 1920, out: 96, cost: 0.011 } },
-  { turn_id: 'turn-c1-p20', start: at(14, 20, 31), ms: 2900, ttft: 1020, src: 'proactive', obs: { app: 'Terminal', title: 'python · ~/Documents/周报', shot: false }, motion: { name: '开口说话', ms: 2000 }, judge: [0.74, 0.2, 0.06], model: { name: 'claude-sonnet-4-5', in: 2410, cache: 2100, out: 64, cost: 0.008 } },
-  { turn_id: 'tr7', start: at(14, 26, 2), ms: 3400, ttft: 1340, obs: { app: 'Terminal', title: 'python 统计 · ~/Documents/周报', shot: true }, motion: { name: '点头附和', ms: 1200 }, judge: [0.82, 0.12, 0.06], model: { name: 'claude-sonnet-4-5', in: 3120, cache: 2480, out: 220, cost: 0.0126 } },
-  { turn_id: 'tr3', start: at(14, 29, 12), ms: 5200, ttft: 1620, obs: { app: 'Terminal', title: 'git log · ~/demo-app/app', shot: true }, fail: 'tts', judge: [0.88, 0.09, 0.03], model: { name: 'claude-sonnet-4-5', in: 3380, cache: 2600, out: 184, cost: 0.013 } },
+  { turn_id: 'tr8', start: at(14, 14, 2), ms: 4800, ttft: 1800, obs: 'image', motion: { name: '思考', ms: 1600 }, judge: [0.91, 0.06, 0.03], model: { name: 'claude-sonnet-4-5', in: 2860, cache: 1920, out: 96, cost: 0.011 } },
+  { turn_id: 'turn-c1-p20', start: at(14, 20, 31), ms: 2900, ttft: 1020, src: 'proactive', obs: 'text', motion: { name: '开口说话', ms: 2000 }, judge: [0.74, 0.2, 0.06], model: { name: 'claude-sonnet-4-5', in: 2410, cache: 2100, out: 64, cost: 0.008 } },
+  { turn_id: 'tr7', start: at(14, 26, 2), ms: 3400, ttft: 1340, obs: 'image', motion: { name: '点头附和', ms: 1200 }, judge: [0.82, 0.12, 0.06], model: { name: 'claude-sonnet-4-5', in: 3120, cache: 2480, out: 220, cost: 0.0126 } },
+  { turn_id: 'tr3', start: at(14, 29, 12), ms: 5200, ttft: 1620, obs: 'image', fail: 'tts', judge: [0.88, 0.09, 0.03], model: { name: 'claude-sonnet-4-5', in: 3380, cache: 2600, out: 184, cost: 0.013 } },
 ];
 
 const SPARSE: Proto[] = [
-  { turn_id: 'turn-s1-1', start: at(10, 2, 15), ms: 2600, obs: { app: 'Xcode', title: 'HostLink.swift', shot: true }, motion: { name: '点头附和', ms: 1200 } },
-  { turn_id: 'turn-s1-2', start: at(10, 48, 40), ms: 1900, src: 'proactive', obs: { app: 'Xcode', title: 'HostLink.swift', shot: false }, motion: { name: '伸懒腰', ms: 2400 }, judge: [0.71, 0.22, 0.07] },
-  { turn_id: 'turn-s1-3', start: at(11, 5, 20), ms: 2300, src: 'desktop', obs: { app: 'Xcode', title: 'HostLink.swift', shot: true }, motion: { name: '开口说话', ms: 1500 } },
+  { turn_id: 'turn-s1-1', start: at(10, 2, 15), ms: 2600, obs: 'image', motion: { name: '点头附和', ms: 1200 } },
+  { turn_id: 'turn-s1-2', start: at(10, 48, 40), ms: 1900, src: 'proactive', obs: 'text', motion: { name: '伸懒腰', ms: 2400 }, judge: [0.71, 0.22, 0.07] },
+  { turn_id: 'turn-s1-3', start: at(11, 5, 20), ms: 2300, src: 'desktop', obs: 'image', motion: { name: '开口说话', ms: 1500 } },
   { turn_id: 'turn-s1-4', start: at(11, 6, 2), ms: 1700, motion: { name: '点头附和', ms: 1200 } },
 ];
 

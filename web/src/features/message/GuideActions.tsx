@@ -1,10 +1,8 @@
 import { useTranslation } from 'react-i18next';
-import { post } from '../../bridge/agentd';
+import { ask } from '../../shell/say';
 import type { WireGuideAction } from '../../domain/wire/context';
 import { startTour } from '../../guide/GuideLayer';
-import { reasonOf } from '../../pages/chat/reasons';
 import { navigate, type NavTarget } from '../../shell/nav';
-import { toast } from '../../shell/toast';
 import type { CodexTab } from '../codex/types';
 import { openHelp } from '../help/open';
 import { Btn, type IconName } from '../../ui';
@@ -21,7 +19,7 @@ export function GuideActions({ actions }: { actions: readonly WireGuideAction[] 
     else if (a.kind === 'open_page') {
       if (a.target!.page === 'codex') openHelp({});
       else navigate(a.target as NavTarget);
-    } else void post('/say', { text: a.prompt }).catch((e: unknown) => toast(t('help.sendFailedWhy', { reason: reasonOf(e) }), { severity: 'danger' }));
+    } else void ask(a.prompt!);
   };
   return (
     <div className={styles.wrap} role="group" aria-label={t('help.quickActions')} data-guide-actions="">

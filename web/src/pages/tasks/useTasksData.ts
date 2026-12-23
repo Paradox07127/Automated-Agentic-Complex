@@ -6,7 +6,7 @@ import { get, seg } from '../../bridge/agentd';
 import type { AgentJobResponse, SessionLinesResponse } from '../../bridge/agentd-routes.generated';
 import { useRuntimePublic } from '../../data/runtime';
 import { type RunTools, toolsAfter } from '../../data/runTools';
-import { joinLater, loadRestOfList, loadTasksList, type TasksListPage } from '../../data/tasksBase';
+import { joinLater, loadRestOfList, tasksPage, type TasksListPage } from '../../data/tasksBase';
 import i18next from '../../i18n';
 import { usePlugins } from '../../shell/plugins';
 import { chatRuns } from '../../shell/switches';
@@ -18,8 +18,9 @@ export function useTasksList(roleFail: boolean, enabled: boolean, demo: string |
   const qc = useQueryClient();
   const plugins = usePlugins();
   const on = { sessions: plugins.coding_sessions, agent: plugins.personal_agent };
-  const key = useMemo(() => ['tasks-page', roleFail, demo, on.sessions, on.agent], [roleFail, demo, on.sessions, on.agent]);
-  const first = useQuery({ queryKey: key, queryFn: () => loadTasksList(roleFail, on, demo), enabled, staleTime: Number.POSITIVE_INFINITY });
+  const page = tasksPage(on, roleFail, demo);
+  const key = useMemo(() => page.queryKey, [roleFail, demo, on.sessions, on.agent]);
+  const first = useQuery({ ...page, enabled, staleTime: Number.POSITIVE_INFINITY });
   const more = first.data != null && (first.data.next.tasks != null || first.data.next.deliveries != null);
   const rest = useQuery({
     queryKey: [...key, 'rest'],

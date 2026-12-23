@@ -48,12 +48,6 @@
   --lit: none;
 }
 
-/* Dimmed through the slab's layers (--dim): an opacity on the key itself would flatten its raised face. */
-.key:disabled {
-  --dim: 0.45;
-  cursor: default;
-}
-
 /* Its plug-in is off: the game's locked cell, a face as bright as any key with a padlock, and the name a step lighter
    than the label ink (the resting face is translucent grey, so a paler ink would not read). */
 .key[data-dormant] .name {

@@ -32,20 +32,8 @@ export function useClipHover<T extends HTMLElement>(hoverClip: GameClip) {
   const clip = useGameClip(hoverClip, ref);
   // A press focuses the key after its pointerdown: that focus must not lift it while held.
   const held = useRef(false);
-  // Chromium sends pointer events to a disabled button and React passes them on: a key that is off does not rise,
-  // but one that turned off while up still goes back down.
-  const up = useRef(false);
-  const dead = () => ref.current?.matches(':disabled') === true;
-  const on = () => {
-    if (dead()) return;
-    up.current = true;
-    void clip.play();
-  };
-  const off = () => {
-    if (dead() && !up.current) return;
-    up.current = false;
-    void clip.reverse();
-  };
+  const on = () => void clip.play();
+  const off = () => void clip.reverse();
   return {
     ref,
     onPointerEnter: on,
@@ -87,8 +75,6 @@ export interface WatchKeyProps {
   icon: IconName;
   title: string;
   hotkey?: string | undefined;
-  /** 这台机器上做不了的原因；给了键就禁用 */
-  off?: string | undefined;
   dormant?: string | undefined;
   dot?: string | undefined;
   /** 滚动列表里看得见的竖向范围（键自己的 px）：`top` 到 `bottom` 之外看不见，两端往里 `fade` px 渐隐 */
@@ -104,7 +90,7 @@ const KEY_DEPTH = 24;
 /** The plate's distance under the face: close, so the shift (`shift`) alone sets how much of it shows, as in the game. */
 const PLATE_UNDER = 6;
 
-export function WatchKey({ box, pts, mid, big, shift, contour = big, plate, glyph, icon, title, hotkey, off, dormant, dot, clip, out, g, onClick }: WatchKeyProps) {
+export function WatchKey({ box, pts, mid, big, shift, contour = big, plate, glyph, icon, title, hotkey, dormant, dot, clip, out, g, onClick }: WatchKeyProps) {
   const hover = useClipHover<HTMLButtonElement>(gameClips.keyboardBtnHover);
   const [mx, my] = mid ?? [box.width / 2, box.height / 2];
   const place = placeAt(box);
@@ -117,8 +103,7 @@ export function WatchKey({ box, pts, mid, big, shift, contour = big, plate, glyp
         data-big={big || undefined}
         aria-label={title}
         aria-description={dormant}
-        title={off ?? dormant}
-        disabled={!!off}
+        title={dormant}
         data-dormant={dormant ? '' : undefined}
         onClick={onClick}
         data-g="btn"

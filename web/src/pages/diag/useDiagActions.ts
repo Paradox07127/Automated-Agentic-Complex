@@ -24,7 +24,7 @@ const LOG_OF: Record<ProcKey, string> = { agentd: 'agentd', avatar: 'avatar', vo
 export const viewLogs = (key: ProcKey) => navigate({ page: 'diag', tab: 'logs', src: LOG_OF[key] });
 
 /** A service's card in 功能, the compatible API's in 设置 › AI 引擎; the voice interfaces' services share the voice card. */
-export const serviceTarget = (key: ServiceId): NavTarget => ({ page: 'settings', group: key === 'llm' ? 'kernel' : 'perm', item: `svc_${key.startsWith('tts') ? 'tts' : key}` });
+export const serviceTarget = (key: ServiceId): NavTarget => (key === 'llm' ? { page: 'settings', group: 'kernel', item: 'svc_llm' } : { page: 'features', item: `svc_${key.startsWith('tts') ? 'tts' : key}` });
 export const serviceSettings = (key: ServiceId) => navigate(serviceTarget(key));
 
 /** The restart dialog of a target. */

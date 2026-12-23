@@ -633,8 +633,6 @@
     "off": "Off",
     "setUpMessage": "Help me set up \"{{title}}\": read its manual article and check the current state first, then walk me through it step by step.",
     "noEngine": "Connect a model in AI Engine first, then the Operator can help",
-    "sendFailed": "That wasn't sent. Please say it again on the Chat page",
-    "sendFailedWhy": "That wasn't sent: {{reason}}. Please say it again on the Chat page",
     "quickActions": "Quick actions",
     "moreOnWeb": "Read the rest on the website",
     "troubleLink": "See troubleshooting steps",

@@ -155,7 +155,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
         ...drives.filter((d) => on(d) && itemOf(d)!.requires.some((r) => r.split('|').includes(id) && !r.split('|').some(without))),
       ]
     : [];
-  const rows = featureRows(id).filter((r) => groupOf(r) === 'perm');
+  const rows = featureRows(id).filter((r) => groupOf(r) === 'features');
   // harness_bridge's switch is the kernel picked on AI 引擎.
   const kernel = id === 'harness_bridge';
   const open = isOn || kernel;

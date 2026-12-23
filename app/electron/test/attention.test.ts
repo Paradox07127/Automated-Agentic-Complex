@@ -196,7 +196,8 @@ test('Windows: a packaged app is known only by its AUMID and may be a browser, s
 
 test('redactText: every shared case, named or generated around secrets of each kind, comes out as agentd\'s and stays on a second pass', () => {
   const shared = JSON.parse(readFileSync(REDACTION_CASES, 'utf8')) as {
-    cases: { name: string; text: string; redacted: string }[]; generated: { cases: [string, string][] } };
+    cases: { name: string; text: string; redacted: string }[]; generated: { cases: [string, string][] }; keys: string[] };
+  for (const key of shared.keys) assert.equal(redactText(`use ${key} now`), 'use [已遮蔽:密钥] now', key);
   for (const { name, text, redacted } of shared.cases) assert.equal(redactText(text), redacted, `shared: ${name}`);
   for (const [text, redacted] of shared.generated.cases) {
     assert.equal(redactText(text), redacted, JSON.stringify(text));

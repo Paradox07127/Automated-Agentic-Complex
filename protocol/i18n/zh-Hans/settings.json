@@ -16,9 +16,6 @@
     "render": {
       "label": "画面"
     },
-    "perm": {
-      "label": "功能"
-    },
     "kernel": {
       "label": "AI 引擎"
     },

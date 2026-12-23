@@ -104,7 +104,6 @@
 .box text.end.key {
   fill: var(--ef-chart-value);
   font-weight: var(--ef-fw-semibold);
-  font-size: var(--ef-fs-caption);
 }
 
 .box text.ext {

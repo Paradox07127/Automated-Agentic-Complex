@@ -10,7 +10,7 @@ import { COMPUTER_USE_DEMO, ComputerUseBanner } from './ComputerUseBanner';
 import { useDemo } from './demo';
 import { usePageParams } from './feedback';
 import { HeaderSlotContext, type FullWindowDeco } from './headerSlot';
-import { navigate, pageTitle, useLandingFocus, type PageId } from './nav';
+import { pageTitle, useLandingFocus } from './nav';
 import { PageExit } from './pageExit';
 import { getBridge } from '../bridge';
 import { AgentdCallError, get } from '../bridge/agentd';
@@ -181,17 +181,6 @@ export function Layout() {
     prefetched = true;
     void prefetchIdle([loadHelp, loadGuideRun, ...shown.current.filter((r) => r.id !== 'home').map((r) => () => prefetchPage(r))]);
   }, [home, loaded]);
-  useEffect(() => {
-    const box = content.current;
-    if (!home || !box) return;
-    const onOver = (e: PointerEvent) => {
-      const label = (e.target as Element).closest('button')?.getAttribute('aria-label');
-      const r = label ? shown.current.find((x) => pageTitle(x.id) === label) : undefined;
-      if (r) prefetchPage(r).catch(() => {});
-    };
-    box.addEventListener('pointerover', onOver);
-    return () => box.removeEventListener('pointerover', onOver);
-  }, [home]);
 
   useEffect(() => {
     if (guide) return;
@@ -203,22 +192,13 @@ export function Layout() {
         setPalette((p) => !p && !overlayOpen());
         return;
       }
-      // The palette handles ⌘N first, and an open dialog or sheet keeps it.
-      if (e.key.toLowerCase() === 'n') {
-        if (e.defaultPrevented) return;
+      // The palette handles ⌘N first, and an open dialog or sheet keeps it. The shell's menu has the pages' keys.
+      if (e.key.toLowerCase() === 'n' && !e.defaultPrevented) {
         e.preventDefault();
         if (overlayOpen()) return;
         setPalette(false);
         openTaskChat();
-        return;
       }
-      // ⌘1–7 and ⌘, from each route's `hotkey`; a shell that reports `hotkeys` owns them in its menu.
-      if (window.agenticComplex?.capabilities.hotkeys) return;
-      const target = shown.current.find((r) => r.hotkey === `⌘${e.key}`);
-      if (!target) return;
-      e.preventDefault();
-      setPalette(false);
-      navigate({ page: target.id as PageId });
     };
     const onOpen = () => setPalette(true);
     window.addEventListener('keydown', onKey);

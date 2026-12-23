@@ -23,7 +23,7 @@ it('Enter runs the action picked by arrow even after search hits land above it',
   const gate = new Promise<void>((r) => (release = r));
   vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body, headers) => {
     const res = await real(method, path, body, headers);
-    if (method !== 'GET' || path !== '/agent/tasks') return res;
+    if (method !== 'GET' || !path.startsWith('/agent/tasks')) return res;
     await gate;
     const tasks = (res.body as { tasks: Array<{ title: string }> }).tasks;
     return { ...res, body: { tasks: tasks.map((r) => ({ ...r, title: `快速输入 ${r.title}` })) } };

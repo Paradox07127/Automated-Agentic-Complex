@@ -5,12 +5,9 @@ import i18next from '../../i18n';
 import { levelName, logName } from './useLogs';
 import type { LogLine } from '../../../../protocol/ui-bridge/shell.mts';
 
-const CODE = /\b(?:error_code|code)=([^\s,;)]+)|"code":\s*"([^"]+)"/;
-const ID = /\b(turn_id|trace_id)=([\w-]+)/;
-
 const BEARER = /\b(Bearer\s+)[A-Za-z0-9._~+/=-]{1,}/gi;
 const JWT = /\beyJ[\w-]+\.[\w-]+\.[\w-]+/g;
-const API_KEY = /\b(?:sk-[A-Za-z0-9_-]{16,}|xai-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[a-zA-Z]-[A-Za-z0-9-]{10,})\b/g;
+const API_KEY = /\b(?:sk-[A-Za-z0-9_-]{16,}|xai-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[a-zA-Z]-[A-Za-z0-9-]{10,}|AKIA[A-Z0-9]{16}|AGE-SECRET-KEY-1[0-9A-Z]+|glpat-[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{30,}|npm_[A-Za-z0-9]{30,})\b/g;
 // The name may be quoted (JSON, Python dict); a quoted value is taken up to its closing quote, past escaped quotes.
 const NAMED_SECRET = /(api[_-]?key|x-api-key|token|secret|password)(["']?\s*[:=]\s*)(?:(["'])(?:\\.|(?!\3)[^\\\r\n])*\3|\S+)/gi;
 // A home component followed by a separator is taken whole (spaces and apostrophes too); one without stops at the old set.
@@ -52,15 +49,11 @@ export function logReport(lines: readonly LogLine[], info: AppInfo | null): stri
     i += times - 1;
     const l = lines[i]!;
     no += 1;
-    const all = [l.text, ...l.more].join('\n');
-    const code = CODE.exec(all);
-    const id = ID.exec(all);
     out.push(
       '',
       `#${no} ${l.at != null ? isoWithOffset(l.at) : '—'} │ ${levelName(l.level)} │ ${logName(l.source)} (${l.source})${times > 1 ? ` │ ×${times}` : ''}`,
-      all,
-      ...(code ? [`code: ${code[1] ?? code[2]}`] : []),
-      ...(id ? [`${id[1]}: ${id[2]}`] : l.turn ? [`turn: ${l.turn}`] : []),
+      l.text,
+      ...l.more,
     );
   }
   return redactLogText(out.join('\n'));

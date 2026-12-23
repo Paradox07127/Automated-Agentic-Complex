@@ -1,17 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
-import { request } from '../bridge/agentd';
-import type { AgentTasksResponse, ConversationsResponse, MemoryResponse } from '../bridge/agentd-routes.generated';
-import { appNow } from '../bridge/clock';
-import { effectiveState, fromDelivery, fromFact, fromLedgerTask, fromSession, fromTaskRow, mergeTasks, topicTitle, type Delivery, type Fact, type Task, type WireConversation, type WireLedgerTask, type WireSession } from '../domain';
+import { effectiveState, type Fact, type Task, type WireConversation } from '../domain';
 import type { HotkeyLabels } from './hotkeys';
 import i18next from '../i18n';
 import { settingPath } from '../domain/pageTabs';
 import { stoppable as canStop } from '../domain';
-import type { DesktopOp } from './desktopOps';
 import { RIGHT, rightBlock } from '../pages/home/rightKeys';
 import { type PluginId, PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
-import { pageTitle, type NavTarget, type PageId } from './nav';
-import { getPlugins, usePlugins, type PluginState } from './plugins';
+import { navRoute, pageTitle, type NavTarget, type PageId } from './nav';
+import type { PluginState } from './plugins';
 import type { ActionInput, PluginAction } from './pluginTable';
 import { kernelOff, offReason, PLUGIN_OPEN, pluginBlock, routeBlock, unmetRequires, type Blocked } from './switches';
 import type { CodexOpenDetail } from '../features/codex/types';
@@ -19,63 +14,19 @@ import type { IconName } from '../ui/Icon';
 import type { KitGlyphName } from '../ui/game/KitGlyph';
 import type { PageRoute } from './types';
 
-/** What ⌘K searches, read through the bridge from the same endpoints the pages use. */
+/** What ⌘K searches, as the pages hold it; each part empty while it is not read. */
 export interface PaletteIndex {
-  tasks: Task[];
-  deliveries: Delivery[];
-  facts: Fact[];
+  tasks: readonly Task[];
+  facts: readonly Fact[];
   /** The topics of the character on the desktop. */
-  conversations: WireConversation[];
-  /** Paths that did not answer 200, so the search says what it could not look in. */
-  missing: string[];
-}
-
-async function read<T>(path: string, missing: string[]): Promise<T | null> {
-  const res = await request<T>('GET', path);
-  if (res.status === 200 && res.body) return res.body;
-  missing.push(path);
-  return null;
-}
-
-export async function loadPaletteIndex(): Promise<PaletteIndex> {
-  const missing: string[] = [];
-  // Each read only while agentd serves it: the task routes need personal_agent with its prerequisite; GET /memory needs no plug-in.
-  const plugins = getPlugins();
-  const tasksRun = !pluginBlock('personal_agent', plugins);
-  const [role, other, own, memory, topics] = await Promise.all([
-    tasksRun ? read<AgentTasksResponse>('/agent/tasks', missing) : null,
-    tasksRun ? read<{ tasks: WireLedgerTask[] }>('/tasks', missing) : null,
-    plugins.coding_sessions ? read<{ sessions: WireSession[] }>('/sessions', missing) : null,
-    read<MemoryResponse>('/memory', missing),
-    pluginBlock('light_ai', plugins) ? null : read<ConversationsResponse>('/conversations', missing),
-  ]);
-  const rows = role?.tasks ?? [];
-  const ledger = other?.tasks ?? [];
-  const byId = new Map<string | null, WireLedgerTask>(ledger.map((l) => [l.task_id, l]));
-  return {
-    tasks: mergeTasks(
-      rows.map((r) => fromTaskRow(r, byId.get(r.task_id))),
-      ledger.map(fromLedgerTask),
-      // Another tool's session is no task the tasks page opens.
-      (own?.sessions ?? []).filter((s) => s.own).map(fromSession),
-    ),
-    deliveries: rows.flatMap((r) => (r.delivery ? [fromDelivery(r.delivery)] : [])),
-    facts: (memory?.facts ?? []).map((f) => fromFact(f, appNow())),
-    conversations: (topics?.conversations ?? []).map((c) => ({ ...c, title: topicTitle(c.title) })),
-    missing,
-  };
-}
-
-export function usePaletteIndex() {
-  const plugins = usePlugins();
-  return useQuery({ queryKey: ['cmd-palette', !pluginBlock('personal_agent', plugins), plugins.coding_sessions, plugins.light_ai, !pluginBlock('light_ai', plugins)], queryFn: loadPaletteIndex, staleTime: 30_000 });
+  conversations: readonly WireConversation[];
 }
 
 export type PaletteRun =
   | { kind: 'nav'; target: NavTarget }
   | { kind: 'stop'; task: Task }
-  | { kind: 'desktop'; op: DesktopOp }
-  /** Needs a native op this shell does not have, or a plug-in that is off: shown disabled with the reason, sends nothing. */
+  | { kind: 'desktop'; op: 'look' | 'quickInput' | 'stopSpeech' }
+  /** Its plug-in is off: shown disabled with the reason, sends nothing. */
   | { kind: 'off'; reason: string }
   | { kind: 'quiet' }
   | { kind: 'quietEnd' }
@@ -114,15 +65,12 @@ const MAX_HITS = 5;
 /** 重新运行首次设置's row in 设置 › 关于, where its one confirm is. */
 export const ONBOARDING_ROW: NavTarget = { page: 'settings', group: 'about', item: 'onb' };
 
-/** The task page's rule, without own sessions' turn states (the index keeps their tasks only); a task stops through its job, its
+/** The task page's rule, without own sessions' turn states; a task stops through its job, its
  *  character ledger row or its run. */
 const stoppable = (t: Task) =>
   canStop(t, { sessions: [] }) && (t.id.startsWith('job:') || (t.target === 'character' && t.task_id != null) || t.run_id != null);
 
-const desktop = (op: DesktopOp, hint: string, off: Partial<Record<DesktopOp, string>>) => {
-  const reason = off[op];
-  return reason ? { hint: reason, run: { kind: 'off' as const, reason } } : { hint, run: { kind: 'desktop' as const, op } };
-};
+const desktop = (op: Extract<PaletteRun, { kind: 'desktop' }>['op'], hint: string) => ({ hint, run: { kind: 'desktop' as const, op } });
 
 /** An action that cannot be used: listed, disabled with its reason. */
 const closed = (reason: string) => ({ hint: reason, run: { kind: 'off' as const, reason } });
@@ -162,8 +110,7 @@ const places = (): Place[] => [
 export function paletteItems(
   query: string,
   routes: PageRoute[],
-  index: PaletteIndex | undefined,
-  off: Partial<Record<DesktopOp, string>>,
+  index: PaletteIndex,
   keys: HotkeyLabels,
   plugins: PluginState,
   { dev, saved, pi, quietOn }: { dev: boolean; saved: PluginState | null; pi: boolean | null; quietOn: boolean },
@@ -176,10 +123,13 @@ export function paletteItems(
   const pageGroup = t('shell:palette.groups.pages');
   const actionGroup = t('shell:palette.groups.actions');
   const shown = (page: string) => routes.some((r) => r.id === page && r.nav !== false);
+  const name = (id: PluginId) => t(`plugins:${id}`);
+  // The names of the plug-ins used at a place find it too.
+  const usedAt = (to: NavTarget) => PLUGINS.flatMap(({ id }) => (PLUGIN_OPEN[id] && navRoute(PLUGIN_OPEN[id]) === navRoute(to) ? [`${name(id)} ${id}`] : [])).join(' ');
   // Without a query only 舞蹈 of the places is listed, after 角色.
   const inside = places()
     .filter((p) => (!p.dev || dev) && shown(p.to.page))
-    .filter((p) => (q ? has(`${p.title} ${pageTitle(p.to.page)} ${p.id} ${p.id === 'mmd' ? t('shell:palette.mmdWords') : ''}`) : p.id === 'mmd'))
+    .filter((p) => (q ? has(`${p.title} ${pageTitle(p.to.page)} ${p.id} ${p.id === 'mmd' ? t('shell:palette.mmdWords') : ''} ${usedAt(p.to)}`) : p.id === 'mmd'))
     .map((p): PaletteItem => ({
       key: `place-${p.id}`,
       group: pageGroup,
@@ -194,13 +144,12 @@ export function paletteItems(
   const pages: PaletteItem[] = routes
     .filter((r) => r.nav !== false)
     .flatMap((r): PaletteItem[] => [
-      ...(has(`${pageTitle(r.id)} ${r.en} ${r.id}`)
+      ...(has(`${pageTitle(r.id)} ${r.en} ${r.id} ${usedAt({ page: r.id as PageId })}`)
         ? [{ key: `page-${r.id}`, group: pageGroup, label: pageTitle(r.id), ...(r.icon ? { icon: r.icon } : {}), hint: pageHint(r), shortcut: r.hotkey, run: { kind: 'nav' as const, target: { page: r.id as PageId } } }]
         : []),
       ...(r.id === 'character' ? inside.filter((p) => p.key === 'place-mmd') : []),
     ]);
   pages.push(...inside.filter((p) => p.key !== 'place-mmd'));
-  const name = (id: PluginId) => t(`plugins:${id}`);
   // A switch's words are its direction's: 「关闭」 finds no 开启 row.
   const flip = (id: PluginId) => {
     const words = `${id} ${t('shell:palette.plugin.words')}`;
@@ -213,24 +162,13 @@ export function paletteItems(
     const hint = withIds.length ? t('settings:featureBoard.turnOnWith', { names: withIds.map(name).join(t('settings:listSep')) }) : t('common:nav.features');
     return { ...on, hint, run: { kind: 'plugin' as const, id, on: true, with: withIds } };
   };
-  // Each plug-in's place and switch, found by a query: its place greyed while it is off; its switch works either way.
-  const features = q
-    ? PLUGINS.flatMap((p): Array<PaletteItem & { words: string }> => {
-        const to = PLUGIN_OPEN[p.id];
-        return [
-          ...(to ? [{ key: `open-${p.id}`, group: actionGroup, label: t('shell:palette.plugin.open', { name: name(p.id) }), words: `${p.id} ${t('common:actions.open')}`, ...blocked(pluginBlock(p.id, plugins), () => ({ hint: pageTitle(to.page), run: { kind: 'nav' as const, target: to } })) }] : []),
-          // harness_bridge turns on with 「AI 对话」.
-          ...(p.id !== 'harness_bridge'
-            ? [{ key: `flip-${p.id}`, group: actionGroup, ...flip(p.id) }]
-            : []),
-        ];
-      })
-    : [];
+  // Each plug-in's switch, found by a query; harness_bridge turns on with 「AI 对话」.
+  const features = q ? PLUGINS.filter((p) => p.id !== 'harness_bridge').map((p) => ({ key: `flip-${p.id}`, group: actionGroup, ...flip(p.id) })) : [];
   // The kernel recheck needs the kernel's plug-ins.
   const engineOff = kernelOff(pi !== false, (id) => plugins[id]);
   const actions: PaletteItem[] = [
-    { key: 'quick-input', group: actionGroup, label: t('shell:palette.quickInput.label'), shortcut: keys.hk_quick, words: t('shell:palette.quickInput.words'), ...desktop('quickInput', t('shell:palette.quickInput.hint'), off) },
-    { key: 'look', group: actionGroup, label: t('plugins:screen_reading'), shortcut: keys.hk_look, words: t('shell:palette.look.words'), ...blocked(pluginBlock('screen_reading', plugins), () => desktop('look', t('shell:palette.look.hint'), off)) },
+    { key: 'quick-input', group: actionGroup, label: t('shell:palette.quickInput.label'), shortcut: keys.hk_quick, words: t('shell:palette.quickInput.words'), ...desktop('quickInput', t('shell:palette.quickInput.hint')) },
+    { key: 'look', group: actionGroup, label: t('plugins:screen_reading'), shortcut: keys.hk_look, words: t('shell:palette.look.words'), ...blocked(pluginBlock('screen_reading', plugins), () => desktop('look', t('shell:palette.look.hint'))) },
     { key: 'quiet', group: actionGroup, words: t('shell:palette.quiet.words'), ...(quietOn
       ? { label: t('surfaces:ring.quietEnd'), hint: t('surfaces:ring.quietEndDesc'), run: { kind: 'quietEnd' as const } }
       : { label: t('shell:palette.quiet.label'), hint: t('shell:palette.quiet.hint'), run: { kind: 'quiet' as const } }) },
@@ -239,7 +177,7 @@ export function paletteItems(
     { key: 'codex-open', group: actionGroup, label: t('features:help.title'), hint: t('features:help.tabs.manual'), icon: 'help' as const, words: t('shell:palette.codex.words'), run: { kind: 'codex' as const } },
     // Its row in 设置 › 关于 asks first: setup clears which page tours were seen.
     { key: 'onboarding', group: actionGroup, label: t('settings:rows.onb'), words: t('settings:keywords.onb'), hint: settingPath('about'), run: { kind: 'nav' as const, target: ONBOARDING_ROW } },
-    ...(index?.tasks ?? []).filter(stoppable).map((task) => ({
+    ...index.tasks.filter(stoppable).map((task) => ({
       key: `stop-${task.id}`,
       group: actionGroup,
       label: t('shell:palette.stopTask.label', { title: task.title }),
@@ -248,7 +186,7 @@ export function paletteItems(
       run: { kind: 'stop' as const, task },
     })),
     // After the task stops, so 「停止」 still lands on a task first.
-    { key: 'stop-speech', group: actionGroup, label: t('shell:palette.stopSpeech.label'), words: t('shell:palette.stopSpeech.words'), ...blocked(pluginBlock('voice', plugins), () => desktop('stopSpeech', t('shell:palette.stopSpeech.hint'), off)) },
+    { key: 'stop-speech', group: actionGroup, label: t('shell:palette.stopSpeech.label'), words: t('shell:palette.stopSpeech.words'), ...blocked(pluginBlock('voice', plugins), () => desktop('stopSpeech', t('shell:palette.stopSpeech.hint'))) },
     ...features,
   ]
     .filter((a) => has(`${a.label} ${a.words}`))
@@ -285,32 +223,30 @@ export function paletteItems(
       hint: t('userPlugins:palette.detailHint'), run: { kind: 'nav' as const, target: { page: 'features', item: a.plugin } as NavTarget },
     }));
   if (!q) return [...pages, ...actions, ...plugin, ...detail];
-  const found: Omit<PaletteItem, 'group'>[] = index
-    ? [
-        ...index.tasks
-          .filter((t) => has(t.title))
-          .slice(0, MAX_HITS)
-          .map((task) => ({ key: `task-${task.id}`, label: task.title, icon: 'mission' as const, hint: t('shell:palette.hit.state', { kind: t('common:nav.tasks'), state: taskState(task) }), run: { kind: 'nav' as const, target: { page: 'tasks', sel: task.id } as NavTarget } })),
-        ...index.conversations
-          .filter((c) => has(c.title))
-          .slice(0, MAX_HITS)
-          .map((c) => ({ key: `conv-${c.id}`, label: c.title, icon: 'sns_icon' as const, hint: t('shell:palette.hit.chat', { kind: t('common:nav.chat'), count: c.turn_count }), run: { kind: 'nav' as const, target: { page: 'chat', conv: c.id } as NavTarget } })),
-        ...index.facts
-          .filter((f) => has(f.text))
-          .slice(0, MAX_HITS)
-          .map((f) => ({
-            key: `fact-${f.id}`,
-            label: f.text,
-            icon: 'narrate' as const,
-            hint: f.state === 'candidate' ? t('shell:palette.hit.state', { kind: t('common:nav.memory'), state: t('memory:votes.title') }) : t('common:nav.memory'),
-            run: { kind: 'nav' as const, target: { page: 'memory', view: 'about', sel: f.id } as NavTarget },
-          })),
-        ...index.deliveries
-          .flatMap((d) => d.artifacts.filter((a) => has(a.name)).map((a) => ({ d, a })))
-          .slice(0, MAX_HITS)
-          .map(({ d, a }) => ({ key: `file-${d.id}-${a.artifact_id}`, label: a.name, icon: 'narrate' as const, hint: t('shell:palette.hit.file'), run: { kind: 'nav' as const, target: { page: 'tasks', sel: d.task_id } as NavTarget } })),
-      ]
-    : [];
+  const found: Omit<PaletteItem, 'group'>[] = [
+    ...index.tasks
+      .filter((t) => has(t.title))
+      .slice(0, MAX_HITS)
+      .map((task) => ({ key: `task-${task.id}`, label: task.title, icon: 'mission' as const, hint: t('shell:palette.hit.state', { kind: t('common:nav.tasks'), state: taskState(task) }), run: { kind: 'nav' as const, target: { page: 'tasks', sel: task.id } as NavTarget } })),
+    ...index.conversations
+      .filter((c) => has(c.title))
+      .slice(0, MAX_HITS)
+      .map((c) => ({ key: `conv-${c.id}`, label: c.title, icon: 'sns_icon' as const, hint: t('shell:palette.hit.chat', { kind: t('common:nav.chat'), count: c.turn_count }), run: { kind: 'nav' as const, target: { page: 'chat', conv: c.id } as NavTarget } })),
+    ...index.facts
+      .filter((f) => has(f.text))
+      .slice(0, MAX_HITS)
+      .map((f) => ({
+        key: `fact-${f.id}`,
+        label: f.text,
+        icon: 'narrate' as const,
+        hint: f.state === 'candidate' ? t('shell:palette.hit.state', { kind: t('common:nav.memory'), state: t('memory:votes.title') }) : t('common:nav.memory'),
+        run: { kind: 'nav' as const, target: { page: 'memory', view: 'about', sel: f.id } as NavTarget },
+      })),
+    ...index.tasks
+      .flatMap(({ delivery: d }) => d?.artifacts.filter((a) => has(a.name)).map((a) => ({ d, a })) ?? [])
+      .slice(0, MAX_HITS)
+      .map(({ d, a }) => ({ key: `file-${d.id}-${a.artifact_id}`, label: a.name, icon: 'narrate' as const, hint: t('shell:palette.hit.file'), run: { kind: 'nav' as const, target: { page: 'tasks', sel: d.task_id } as NavTarget } })),
+  ];
   const hits = found.map((h) => ({ ...h, group: t('shell:palette.found', { count: found.length }) }));
   // What the query itself can become: her answer in the current topic, or a task she does in the background.
   const directGroup = t('shell:palette.groups.direct');

@@ -35,7 +35,7 @@ import { useSettingsModel } from './model';
 import type { Native } from './native';
 import { permUsers, usePerms } from './perms';
 import { demoInit } from './demoInit';
-import { DEFAULT_GROUP, DRAWN_WHEN, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, NOT_PI_ROWS, PI_ONLY_ROWS, pluginsSavedOn, rowOf, rowShown, searchSettings, type RegEntry } from './registry';
+import { DEFAULT_GROUP, DRAWN_WHEN, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, NOT_PI_ROWS, PI_ONLY_ROWS, pluginsSavedOn, rowOf, rowShown, searchSettings, type RegEntry, type RowGroup } from './registry';
 import type { GroupId } from '../../domain/pageTabs';
 import { SearchResults } from './SearchResults';
 import { SetNav, SetSearch } from './SetNav';
@@ -45,7 +45,7 @@ import { useSettingsData } from './useSettingsData';
 import { SHOWN_WHEN } from '../character/sections';
 import styles from './Page.module.css';
 
-const GROUPS: Record<Exclude<GroupId, 'perm'>, ComponentType> = {
+const GROUPS: Record<GroupId, ComponentType> = {
   general: GeneralGroup,
   behavior: BehaviorGroup,
   render: RenderGroup,
@@ -105,10 +105,10 @@ function useSearchParams(features: boolean) {
     const linked = p.get('item');
     // 功能 has a node for every plug-in switch, plugins.harness_bridge's too.
     const item = linked ? (features && PLUGINS.some((x) => pluginKey(x.id) === linked) ? linked : rowOf(linked)) : null;
-    // A row opens the group it is in now, whatever group the link names.
+    // A row opens the group it is in now, whatever group the link names: a card she wrote can name 设置 for a row on 功能.
     const own = item != null ? groupOf(item) : null;
-    const away = !features && (own === 'perm' || (own == null && g === 'perm'));
-    const group = features ? 'perm' : own != null && own !== 'perm' ? own : isGroup(g) && g !== 'perm' ? g : DEFAULT_GROUP;
+    const away = !features && own === 'features';
+    const group: RowGroup = features ? 'features' : own != null && own !== 'features' ? own : isGroup(g) ? g : DEFAULT_GROUP;
     return { group, item, away, q: features ? '' : (p.get('q') ?? '') };
   }, [search, features]);
 }
@@ -222,14 +222,14 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     [navigate, features],
   );
   useEffect(() => {
-    if (away) void navigate({ to: '/features', search: (prev: Record<string, unknown>) => carry(prev, item ? { item, focus: `set-${item}` } : {}), replace: true });
+    if (away) void navigate({ to: '/features', search: (prev: Record<string, unknown>) => carry(prev, { item: item!, focus: `set-${item}` }), replace: true });
   }, [away, item, navigate]);
   const goRow = useCallback(
-    (key: string, g?: GroupId) => {
+    (key: string) => {
       const row = rowOf(key);
-      const target = g ?? groupOf(row) ?? group;
+      const target = groupOf(row) ?? group;
       // The plug-in rows are on 功能, the rest in 设置: a row on the other page is a jump there.
-      if ((target === 'perm') !== features) return navTo(target === 'perm' ? { page: 'features', item: row } : { page: 'settings', group: target, item: row });
+      if ((target === 'features') !== features) return navTo(target === 'features' ? { page: 'features', item: row } : { page: 'settings', group: target, item: row });
       setQ('');
       setHl(row);
       setSel(row);
@@ -248,7 +248,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   const pickResult = (r: RegEntry) => {
     if (r.group === '@memory') return navTo({ page: 'memory', view: 'about' });
     if (r.group === '@mmd') return navTo({ page: 'character', pane: 'mmd' });
-    goRow(r.id, r.group);
+    goRow(r.id);
   };
 
   const attention: Record<string, string> = {};
@@ -260,7 +260,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   }
   const engine = runtime && engineStop(model.vals, runtime, data.models.data ?? null);
   if (engine) attention[stepRow(engine.step, runtime!.selected === 'pi')] = engine.reason;
-  const reasons: Partial<Record<GroupId, string[]>> = {};
+  const reasons: Partial<Record<RowGroup, string[]>> = {};
   for (const [id, why] of Object.entries(attention)) {
     const g = groupOf(id);
     if (g) (reasons[g] ??= []).push(why);
@@ -317,8 +317,8 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     shown.current = view;
     startClip(gameClips.settingChange, main.current);
   }, [view]);
-  // 功能 ('perm') draws its board in place of a group.
-  const Group = group === 'perm' ? Fragment : GROUPS[group];
+  // 功能 draws its board in place of a group.
+  const Group = group === 'features' ? Fragment : GROUPS[group];
   const focusRow = (e: FocusEvent<HTMLElement>) => {
     const row = (e.target as Element).closest(ROW)?.getAttribute('data-row');
     if (row) setSel(row);

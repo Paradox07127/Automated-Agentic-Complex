@@ -79,8 +79,6 @@
     "chars_other": "{{count}} 字",
     "inputRaw": "收到的原文",
     "memsCited_other": "引用记忆 <b>{{count}}</b> 条",
-    "readApp": "读取 {{app}}",
-    "readAppTitle": "读取 {{app}} — {{title}}",
     "readScreen": "读取了屏幕",
     "screenNotRead": "没有读到屏幕",
     "withShot": "含截图",
@@ -151,17 +149,16 @@
       "degraded": "已降级"
     },
     "phase": {
-      "accepted": "角色画面已接受",
+      "prepared": "已就绪",
       "running": "执行中",
       "completed": "角色画面已完成",
       "cancelled": "已取消",
-      "interrupted": "已中断",
+      "expired": "已到期",
       "rejected": "角色画面已拒绝",
       "blocked": "无法执行"
     }
   },
   "stepRows": {
-    "added": "新增：{{text}}",
     "picked": "◀ 已选中",
     "waiting": "待批准 {{ms}}",
     "firstToken": "首字 {{ms}}"
@@ -270,7 +267,6 @@
     "reportHead_other": "日志 {{count}} 条",
     "view": {
       "readFailed": "无法读取日志",
-      "noApi": "当前版本还不能读取日志。请把应用更新到最新版本。",
       "hostSilent": "原因未知，应用没有读出日志。请稍后重试；仍失败时请重启应用。",
       "noMatch": "无包含「{{q}}」的日志行",
       "noneFiltered": "当前筛选条件下无日志",
