@@ -244,6 +244,26 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual([e["id"] for e in motion_tool.load_mmd(library)["entries"] if e["removed_at"] is None], [])
 
     @needs_numpy
+    def test_undo_brings_a_deleted_dance_of_the_shared_library_back_to_every_character(self):
+        import motion_tool
+        library, motion = self.installed(others=["second"])
+        dance = motion("import", "--source", self.vmd(), "--bgm", self.wav("first.wav"))["action"]["id"]
+        motion("mmd-sync", character="second")
+        def kept():
+            files = {path.relative_to(library.root).as_posix(): path.read_bytes() for path in (library.root / "mmd-library").rglob("*")
+                     if path.is_file() and path.name != "index.json"}
+            return files, [set(motion_tool.mmd_rows(library.package(cid))) for cid in ("fixture", "second")], \
+                [e["id"] for e in motion_tool.load_mmd(library)["entries"] if e["removed_at"] is None]
+        before = kept()
+        self.assertEqual(before[1:], ([{dance}, {dance}], [dance]))
+        motion("remove", "--action", dance)
+        motion("mmd-sync", character="second")
+        self.assertEqual(kept()[1:], ([set(), set()], []))
+        library.undo()
+        motion("mmd-sync", character="second")
+        self.assertEqual(kept(), before)
+
+    @needs_numpy
     def test_a_new_version_takes_the_chain_edits_its_clips_can_take(self):
         import motion_tool
         from character_library import MOTION_MAP, read_json

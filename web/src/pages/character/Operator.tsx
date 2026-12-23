@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AvatarAction, type CharacterEntry } from '../../bridge';
 import { get, readVoiceBinding, seg } from '../../bridge/agentd';
-import { unloadable, type PackageProfile } from './NameBlock';
+import { unloadable, type PackActions, type PackageProfile } from './NameBlock';
 import { bridgeFailure, type Failure } from '../../domain/errorText';
 import type { CharacterProfile, CharacterState } from '../../domain';
 import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
@@ -72,6 +72,7 @@ export interface OperatorProps {
   onRemovePackage: (cs: CharacterProfile[]) => void;
   rereading?: boolean;
   onExportPackage: (c: CharacterProfile) => void;
+  undo?: PackActions['undo'];
   pane?: Pane;
   motionRow?: string;
   /** The persona field the address opens to edit. */
@@ -258,9 +259,9 @@ export function Operator(p: OperatorProps) {
     const character = p.current;
     const run = async () => {
       setRemoving(true);
-      for (const id of ids) {
+      for (const [i, id] of ids.entries()) {
         const r = await getBridge()
-          .character.removeMotion(character, id)
+          .character.removeMotion(character, id, i > 0)
           .catch((e: unknown) => ({ ok: false as const, reason: bridgeFailure(e).code ?? '', detail: undefined }));
         if (!r.ok) {
           const title = p.library.byId[id]?.title ?? id;
@@ -459,6 +460,7 @@ export function Operator(p: OperatorProps) {
             onExport: ch && !ch.origin ? () => p.onExportPackage(ch) : undefined,
             onRemove: ch ? () => p.onRemovePackage([ch]) : undefined,
             onHide: ch?.active && !hidden && !p.offline ? () => void getBridge().avatar.setVisible(false).catch(failed(t('name.hide'), p.toast)) : undefined,
+            undo: p.undo,
             onManage: () => go({ pane: 'manage' }),
             busy: packBusy(who, t),
           }}

@@ -5,6 +5,7 @@
   packages/<id>/<version>[-N].unpacked/<entry>    the reference clips gsv_server opens by path (UNPACKED)
   user/<id>/<version>/<entry>                     overlay: entries the user's imports changed or added; they win
   user/<id>/imports/<kind>/                       import records and kept sources of kind outfit, motion or model
+  .undo/<revision>/                               what the change that made the catalog's revision started from
 """
 from contextlib import contextmanager, suppress
 import errno
@@ -34,6 +35,7 @@ sys.path += [str(_AGENTD.parent / "content"), str(_AGENTD.parents[1] / "characte
 import container
 
 ID = re.compile(r"^[a-z0-9_]+$")
+NEW, LAST = "new", "last"  # undo: a change of its own, or one with the last
 UNINSTALL_INTENT = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 CURRENT_CATALOG = "current.json"
@@ -41,6 +43,8 @@ SCHEMA = "endfield-character-library/v2"
 SUFFIX = ".acchar"
 # Its version, and -2, -3 ... for a re-import of that version with other bytes.
 PACKAGE_NAME = re.compile(r"([0-9]+\.[0-9]+\.[0-9]+)(?:-([2-9]|[1-9][0-9]+))?" + re.escape(SUFFIX))
+UNDO_S = 7 * 86400  # how long a change can be undone
+IMPORT_KINDS = ("outfit", "motion", "model")
 UNPACKED = "voice/"  # where the reference clips are, also written as files beside the package
 # Windows errors of a delete whose file another process holds open.
 IN_USE = (5, 32)
@@ -105,6 +109,20 @@ def own_model(document):
 def need_space(folder, size):
     free = shutil.disk_usage(folder).free
     need(size <= free, "disk_full: needs %d MB, %d MB free" % (size / 1024**2 + 1, free / 1024**2))
+
+
+def link(source, target):
+    """target: source by a hard link, a copy where the volume has none. A library's files are replaced, never written in place."""
+    try: os.link(source, target)
+    except OSError: shutil.copyfile(source, target)
+
+
+def catalog_row(entry):
+    """Whether entry is a catalog row whose package file is one of its own character's."""
+    return isinstance(entry, dict) and isinstance(entry.get('id'), str) and ID.fullmatch(entry['id']) is not None and \
+        isinstance(entry.get('package'), str) and isinstance(entry.get('version'), str) and \
+        (name := PACKAGE_NAME.fullmatch(entry['package'].removeprefix(f"packages/{entry['id']}/"))) is not None and \
+        name[1] == entry['version'] and entry['package'] == f"packages/{entry['id']}/{name[0]}"
 
 
 def json_bytes(value):
@@ -491,12 +509,7 @@ class Library:
         need(isinstance(doc, dict) and isinstance(doc.get('characters'), list), 'unsupported_catalog_schema')
         kept, doc['unread'] = {}, []
         for entry in doc['characters']:
-            if isinstance(entry, dict) and isinstance(entry.get('id'), str) and ID.fullmatch(entry['id']) and \
-                    isinstance(entry.get('package'), str) and isinstance(entry.get('version'), str) and \
-                    (name := PACKAGE_NAME.fullmatch(entry['package'].removeprefix(f"packages/{entry['id']}/"))) and \
-                    name[1] == entry['version'] and entry['package'] == f"packages/{entry['id']}/{name[0]}" and \
-                    entry['id'] not in kept:
-                kept[entry['id']] = entry
+            if catalog_row(entry) and entry['id'] not in kept: kept[entry['id']] = entry
             else: doc['unread'].append(entry)
         doc['characters'] = list(kept.values())
         if doc.get('default_character') not in list(kept): doc.pop('default_character', None)
@@ -562,6 +575,11 @@ class Library:
             except OSError as error:
                 if getattr(error, "winerror", None) not in IN_USE: report(f"library prune left {plain_path(path)}: {plain_text(str(error))}")
 
+        if _plain_entry(self.undo_dir, stat.S_ISDIR):
+            for path in self.undo_dir.iterdir():
+                if path.name.startswith(".new-"): old = path.stat().st_mtime < time.time() - 86400  # of an import that may still run
+                else: old = path.name != str(current["revision"]) or self.last_change() is None
+                if old: remove(path)
         waiting = []
         for cid, entry in installed.items():
             if all(_plain_entry(path, stat.S_ISDIR) for path in (self.root / "user", self.root / "user" / cid)):
@@ -606,6 +624,119 @@ class Library:
                 write_json(path, dict(doc, imports=sorted(live, key=lambda e: e["created_at"])))
             except (OSError, ValueError, LookupError, TypeError) as error:
                 report(f"library prune left {plain_path(path)}: {plain_text(str(error))}")
+
+    @property
+    def undo_dir(self): return self.root / ".undo"
+
+    def _remember(self, folder, character, before, name):
+        """Add to the directory folder what a change to character (display name name) starts from; before: the catalog snapshot."""
+        path, own = folder / "state.json", folder / character
+        state = read_json(path) if path.exists() else dict(id=os.urandom(8).hex(), at=time.time(), default=before.get("default_character"), changes=[])
+        if any(change["character"] == character for change in state["changes"]): return
+        entry = next((e for e in before["characters"] if e["id"] == character), None)
+        own.mkdir(parents=True)
+        if entry is not None:
+            link(self.root / entry["package"], own / "package")
+            if (overlay := self.overlay_dir(character, entry["version"])).is_dir(): shutil.copytree(overlay, own / "overlay", copy_function=link)
+        for kind in IMPORT_KINDS:
+            if (records := self.imports_dir(character) / kind).is_dir(): shutil.copytree(records, own / kind, copy_function=link)
+        if not (folder / "mmd-library").exists() and (self.root / "mmd-library").is_dir():
+            shutil.copytree(self.root / "mmd-library", folder / "mmd-library", copy_function=link)
+        write_json(path, dict(state, changes=[*state["changes"], dict(character=character, name=name, entry=entry)]))
+
+    @contextmanager
+    def remembered(self, package):
+        """What a change to package's character starts from, for publish_overlay's undo; None when it cannot be kept."""
+        self.undo_dir.mkdir(exist_ok=True)
+        folder = Path(tempfile.mkdtemp(prefix=".new-", dir=self.undo_dir))
+        try:
+            try: self._remember(folder, package.id, self.snapshot(), package.name)
+            except OSError as error: print(f"{package.id}: no undo: {plain_text(str(error))}", file=sys.stderr); yield None
+            else: yield folder
+        finally: shutil.rmtree(folder, ignore_errors=True)
+
+    def _undo_from(self, before, kept):
+        """Make the directory kept what undo goes back to after the publication over before; LAST: what it goes back to now;
+        None: nothing."""
+        last, new = (self.undo_dir / str(before["revision"] + n) for n in (0, 1))
+        shutil.rmtree(new, ignore_errors=True)
+        source = last if kept == LAST else kept
+        if source is not None and source.is_dir(): os.rename(source, new)
+
+    def _remember_change(self, before, character, name, undo):
+        """_remember for a change made under the lock; undo LAST: one change with the last."""
+        try:
+            self._undo_from(before, LAST if undo == LAST else None)
+            self._remember(self.undo_dir / str(before["revision"] + 1), character, before, name)
+        except OSError as error:
+            shutil.rmtree(self.undo_dir / str(before["revision"] + 1), ignore_errors=True)
+            print(f"{character}: no undo: {plain_text(str(error))}", file=sys.stderr)
+
+    def last_change(self):
+        """The change undo takes back: {id, at, default, changes: [{character, name, entry: its catalog row before, or None}]};
+        None without one, or after UNDO_S."""
+        try: state = read_json(self.undo_dir / str(self.snapshot()["revision"]) / "state.json")
+        except PackageError: return None
+        return state if 0 <= time.time() - state["at"] < UNDO_S and all(
+            ID.fullmatch(c["character"]) and (c["entry"] is None or catalog_row(c["entry"]) and c["entry"]["id"] == c["character"])
+            for c in state["changes"]) else None
+
+    def undo_bytes(self):
+        """The disk space only undo takes: its files that the library no longer has."""
+        folder = self.undo_dir / str(self.snapshot()["revision"])
+        return sum(info.st_size for path in folder.rglob("*") if path.is_file() and (info := path.stat()).st_nlink == 1)
+
+    def undo(self):
+        """Put back what the last change started from: packages, overlays, import records and the dances. Returns the catalog
+        snapshot and the change."""
+        with self._locked(), self._undone():
+            before, state = self.snapshot(), self.last_change()
+            need(state is not None, "nothing_to_undo")
+            folder, rows = self.undo_dir / str(before["revision"]), {e["id"]: e for e in before["characters"]}
+            for change in state["changes"]:
+                cid, entry, own = change["character"], change["entry"], folder / change["character"]
+                now = rows.pop(cid, None)
+                if entry is None: continue
+                rows[cid] = entry
+                file = self.root / entry["package"]
+                file.parent.mkdir(parents=True, exist_ok=True)
+                if not file.exists(): link(own / "package", file)
+                else: need(os.path.samefile(own / "package", file) or filecmp.cmp(own / "package", file, shallow=False), "upgrade_base_changed")
+                package = Package(file)
+                if not self.unpacked_dir(file).exists(): self._unpack(package, self.unpacked_dir(file))
+                overlay, kept = self.overlay_dir(cid, entry["version"]), (own / "overlay").is_dir()
+                overlay.parent.mkdir(parents=True, exist_ok=True)
+                built = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=overlay.parent))
+                if kept: shutil.copytree(own / "overlay", built, copy_function=link, dirs_exist_ok=True)
+                self._trim(built, file, overlay)
+                if now is not None and now["version"] == entry["version"]:
+                    self._set_aside(overlay, now["package"] if now["package"] != entry["package"] else None, "overlay" if kept else "cleared")
+                elif overlay.exists(): shutil.rmtree(overlay)
+                if kept: os.rename(built, overlay)
+                sync_directory(overlay.parent)
+            # Before the catalog: stopped here, the change can still be undone.
+            for change in state["changes"]:
+                for kind in IMPORT_KINDS:
+                    self._put_back(folder / change["character"] / kind, self.imports_dir(change["character"]) / kind)
+            self._put_back(folder / "mmd-library", self.root / "mmd-library")
+            unread = before.pop("unread")
+            default = next((cid for cid in (state["default"], before.pop("default_character", None), *sorted(rows)) if cid in rows), None)
+            snapshot = dict(before, revision=before["revision"] + 1, characters=[rows[cid] for cid in sorted(rows)],
+                            **(dict(default_character=default) if default is not None else {}))
+            write_json(self.root / CURRENT_CATALOG, dict(snapshot, characters=snapshot["characters"] + unread))
+            for cid in rows:
+                with suppress(OSError): self.discard_uninstall(cid)
+            self._prune_locked(lambda line: None)
+            return snapshot, state
+
+    def _put_back(self, kept, live):
+        """Make the directory live what kept is, or delete it where there is no kept."""
+        if not kept.is_dir() and not live.exists(): return
+        self.undo_dir.mkdir(exist_ok=True)
+        stage = Path(tempfile.mkdtemp(prefix=".back-", dir=self.undo_dir))
+        if kept.is_dir(): shutil.copytree(kept, stage / "new", copy_function=link)
+        if live.exists(): os.rename(live, stage / "old")
+        if kept.is_dir(): live.parent.mkdir(parents=True, exist_ok=True); os.rename(stage / "new", live)
 
     @property
     def uninstall_dir(self):
@@ -742,11 +873,11 @@ class Library:
         return len({entry.get("appearance") for entry in outfits}), len(takes) + len(dances)
 
     def install(self, source, progress=lambda stage, fraction: None, replace=False, repair=False, model=None,
-                expect=None):
+                expect=None, undo=None):
         """progress(stage, fraction): the fraction of the whole import at which the stage is; replace: the installed
         package of the same ID gives way, whatever its version; repair: only a damaged one does; model: the directory
         model_tool made with this package, kept as its imports/model, both or neither; expect: the ID the user
-        confirmed. Returns the catalog snapshot, the names of the user's imports that were in the replaced package and not
+        confirmed; undo: NEW keeps what this change starts from, LAST makes it one change with the last. Returns the catalog snapshot, the names of the user's imports that were in the replaced package and not
         in this one, where they wait for the next, and the number of chain edits it could not."""
         source = Path(source)
         need(source.is_file() and source.suffix.lower() == SUFFIX, "unsupported_package_file")
@@ -779,6 +910,7 @@ class Library:
             overlay = self.overlay_dir(package.id, package.version)
             overlay.parent.mkdir(parents=True, exist_ok=True)
             built = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=overlay.parent))
+            if undo is not None and damaged is None: self._remember_change(before, package.id, package.name, undo)
             same_overlay = target is not None and target["version"] == package.version
             previous = current
             if damaged is not None:
@@ -930,8 +1062,9 @@ class Library:
             os.rename(stage, target)
         finally: shutil.rmtree(stage, ignore_errors=True)
 
-    def remove(self, character, cleanup=None, *, damaged=False):
-        """Publish the catalog without character and delete its package; the default moves to another character."""
+    def remove(self, character, cleanup=None, *, damaged=False, undo=None):
+        """Publish the catalog without character and delete its package; the default moves to another character.
+        undo: as install's."""
         with self._locked():
             before = self.snapshot()
             entries = before['characters']
@@ -941,7 +1074,9 @@ class Library:
                 need(cleanup is None, 'invalid_payload')
                 _, root = self.load_or_damage(target, before)
                 need(root is not None, 'invalid_package: the selected package is no longer damaged')
-            else: self.load_entry(target, before)
+            else:
+                package = self.load_entry(target, before)
+                if undo is not None: self._remember_change(before, character, package.name, undo)
             remaining, retained = self._survivors(before, target)
             # The authorization to delete the character's data is on disk before the catalog lacks it; an ID still in the
             # catalog is never cleaned up, and each removal replaces or discards the record of the one before.
@@ -955,11 +1090,11 @@ class Library:
             self._prune_locked(lambda line: None)
             return snapshot
 
-    def publish_overlay(self, character, stage, built_from=None):
+    def publish_overlay(self, character, stage, built_from=None, undo=None):
         """Make a copy of the directory stage the overlay of character's installed package, in place of the one before.
         Files that read as the package's entry and empty directories are left out; with nothing left the package has no
         overlay. built_from: the key_text of the package stage was built from; a change published since then refuses
-        this one. Returns the package with its new overlay."""
+        this one; undo: what remembered gave before the change, or LAST for one that is none of the user's. Returns the package with its new overlay."""
         stage = Path(stage)
         with self._locked():
             self._prune_locked(lambda line: None)  # settles what a stopped publication left
@@ -988,6 +1123,7 @@ class Library:
                 sync_directory(overlay.parent)
             finally: shutil.rmtree(copied, ignore_errors=True)
             old, retained = self._survivors(before, target)
+            if undo is not None: self._undo_from(before, undo)
             # Readers watch the catalog's revision, which each publication counts up.
             self.publish(old + [current], before=before, retained=retained)
             self._prune_locked(lambda line: None)

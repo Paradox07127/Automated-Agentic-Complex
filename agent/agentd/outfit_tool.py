@@ -306,9 +306,11 @@ def run_remove(args):
     with locked(library) as stages:
         imports = library.read_imports(package.id, "outfit")
         kept = [entry for entry in imports["imports"] if entry["appearance"] != args.appearance]
-        if args.appearance in imported(package):
-            with publishing(library, package, stages) as (staged, _): unimport(staged, [args.appearance])
-        elif len(kept) == len(imports["imports"]): fail("not_imported", "%s has no imported appearance %s" % (package.id, args.appearance))
+        present = args.appearance in imported(package)
+        if not present and len(kept) == len(imports["imports"]): fail("not_imported", "%s has no imported appearance %s" % (package.id, args.appearance))
+        # One her package lacks is published too, for undo.
+        with publishing(library, package, stages) as (staged, _):
+            if present: unimport(staged, [args.appearance])
         if len(kept) < len(imports["imports"]): write_json(library.import_index(package.id, "outfit"), dict(imports, imports=kept))
         for folder in (source_dir, made_dir): shutil.rmtree(folder(library, package.id, args.appearance), ignore_errors=True)
     return dict(ok=True, character=package.id, version=package.version, appearance=dict(id=args.appearance))

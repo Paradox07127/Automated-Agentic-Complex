@@ -103,7 +103,7 @@ describe('motion library', () => {
     expect(bridge.character.removeMotion).not.toHaveBeenCalled();
     await ask('删除');
     await waitFor(() => expect(rowOf()).toBeNull());
-    expect(bridge.character.removeMotion).toHaveBeenCalledExactlyOnceWith('si', ID);
+    expect(bridge.character.removeMotion).toHaveBeenCalledExactlyOnceWith('si', ID, false);
   });
 
   it('deletes the picked ones one after another and stops at the first that fails, saying which', async () => {
@@ -124,7 +124,7 @@ describe('motion library', () => {
     await click(within(screen.getByRole('dialog', { name: '删除 2 个动作？' })).getByRole('button', { name: '删除' }));
     await waitFor(() => expect(pushToast).toHaveBeenCalledWith(expect.stringContaining('示例舞蹈'), expect.objectContaining({ severity: 'danger' })));
     expect(remove).toHaveBeenCalledTimes(1);
-    expect(remove).toHaveBeenCalledWith('si', ID);
+    expect(remove).toHaveBeenCalledWith('si', ID, false);
   });
 
   it('says again on its row what an import left out, and nothing on a clean one', () => {

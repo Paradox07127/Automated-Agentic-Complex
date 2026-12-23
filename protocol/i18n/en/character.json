@@ -311,7 +311,7 @@
     "failed": "Import failed",
     "readFailed": "Could not read imported motions: {{error}}",
     "rename": "Rename",
-    "removeNote": "Deleted motions cannot be restored; the Operator will reload afterward"
+    "removeNote": "You can undo this under “···” of the Operator Package for 7 days, until the next change; the Operator will reload"
   },
   "packages": {
     "relation": {
@@ -383,7 +383,13 @@
     "own": "Your own model",
     "ownBy": "Your own model │ {{author}}",
     "rebuildOf": "Rebuild {{name}}",
-    "rebuild": "Rebuild"
+    "rebuild": "Rebuild",
+    "undo": {
+      "updated": "Undo update: {{name}} (uses {{size}}, kept until {{date}})",
+      "imported": "Undo import: {{name}} (uses {{size}}, kept until {{date}})",
+      "removed": "Undo uninstall: {{name}} (uses {{size}}, kept until {{date}})",
+      "edited": "Undo appearance or motion change: {{name}} (uses {{size}}, kept until {{date}})"
+    }
   },
   "mods": {
     "adjusted": {
@@ -489,7 +495,7 @@
     "showAll": "Show All",
     "importMod": "Import Appearance Mod",
     "removeTitle": "Delete “{{name}}”",
-    "removeNote": "Permanently deletes this appearance and its mod settings, restoring the Operator pack to its state before import. The Operator will reload afterward.",
+    "removeNote": "Deletes this appearance and its mod settings; the Operator will reload. You can undo this under “···” of the Operator Package for 7 days, until the next change",
     "wardrobe": "Operator’s Wardrobe",
     "worn": "Wearing: {{name}}",
     "switchCount_one": "{{count}} switch",
@@ -613,9 +619,9 @@
       "retry": "Retry Cleanup",
       "readFailed": "Couldn’t read the uninstall cleanup progress: {{reason}}"
     },
-    "forget": "Also delete {{name}}’s memories and state",
-    "forgetAll_one": "Also delete the memories and state of this {{count}} Operator",
-    "forgetAll_other": "Also delete the memories and state of these {{count}} Operators",
+    "forget": "Also delete {{name}}’s memories and state (cannot be undone)",
+    "forgetAll_one": "Also delete the memories and state of this {{count}} Operator (cannot be undone)",
+    "forgetAll_other": "Also delete the memories and state of these {{count}} Operators (cannot be undone)",
     "chosen": "Operators to uninstall",
     "damaged": "Damaged",
     "keep": "Keep",
@@ -630,8 +636,8 @@
       "last": " This is the last Operator; after uninstalling, no Operator appears on the desktop.",
       "current": " It switches to another Operator first.",
       "confirm": "Uninstall",
-      "alarm_one": "The Operator pack will be permanently deleted from this computer",
-      "alarm_other": "The Operator packs will be permanently deleted from this computer"
+      "alarm_one": "The Operator pack will be deleted from this computer; you can undo this for 7 days, until the next change",
+      "alarm_other": "The Operator packs will be deleted from this computer; you can undo this for 7 days, until the next change"
     },
     "batch": {
       "line": "{{name}}: {{reason}}",
@@ -642,7 +648,7 @@
       "title_one": "Uninstall {{count}} Operator?",
       "title_other": "Uninstall {{count}} Operators?",
       "note": "{{freed}}Memories can only be kept or deleted together.{{more}}",
-      "freed": "Frees {{size}}. ",
+      "freed": "Frees {{size}} once it can no longer be undone. ",
       "all": " These are all your Operators; after uninstalling, no Operator appears on the desktop.",
       "confirm_one": "Uninstall {{count}}",
       "confirm_other": "Uninstall {{count}}"
@@ -661,7 +667,9 @@
     "stateFailed": "Couldn’t read the Operator state: {{reason}}",
     "rereading": "Reloading…",
     "agentdDown": "The background service isn’t running; showing the Operator’s state and settings from before{{at}}",
-    "recordedAt": " (recorded at {{time}})"
+    "recordedAt": " (recorded at {{time}})",
+    "undone": "Last change undone",
+    "undoFailed": "Couldn’t undo: {{reason}}"
   },
   "voice": {
     "param": {

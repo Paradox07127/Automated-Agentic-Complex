@@ -140,6 +140,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `character_definition_too_large` | library | 角色包的角色定义文件过大 | 换一个正确的角色包再导入 | 导入角色包 |
 | `invalid_package` | library | 角色包内容损坏或格式不对 | 重新导入这个角色包 | 导入角色包 |
 | `catalog_sync_unconfirmed` | library | 角色库变更已可见，但可能没有存到磁盘 | 再操作一次 | — |
+| `nothing_to_undo` | library | 没有可撤销的角色包改动 | 改动后过了 7 天或又有新改动，就不能再撤销 | — |
 | `upgrade_base_changed` | library | 升级时这个角色同时在别处被改动了，这次升级没有生效 | 再升级一次 | — |
 | `runtime_symlink` | library | 角色包里有链接或快捷方式 | 换一个不含链接的角色包再导入 | 导入角色包 |
 | `unsupported_package_file` | import | 所选文件不是角色包 | 选择角色包文件后重试 | 导入角色包 |

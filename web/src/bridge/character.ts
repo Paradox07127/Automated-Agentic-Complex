@@ -172,6 +172,8 @@ export type ModelImportResult = { ok: true; id: string; name: string; leftOut: s
  *  character, or another model file of an inspected one. */
 export type InspectRequest = { step: 'inspect' } & ({ folder: boolean } | { drop: string } | { rebuild: string } | { task: string; index: number; member: string });
 
+interface LibraryChange { id: string; until: number; bytes: number; characters: { id: string; name: string; kind: 'imported' | 'updated' | 'removed' | 'edited' }[] }
+
 export interface PackageCleanup {
   id: string;
   intent: string;
@@ -202,7 +204,10 @@ export type CharacterOps = ImportStateOps & {
   import(request: { step: 'cancel'; task: string }): Promise<{ ok: boolean }>;
   /** Uninstalls a package, or resumes previously authorized cleanup without uninstalling a package again. `catalog_changed`
    *  when the package is not damaged or healthy as the page last read it; nothing is removed. */
-  removePackage(id: string | { id: string; damaged: true } | { id: string; intent: string } | { recover: true }, forget?: boolean): Promise<PackageRemoval>;
+  removePackage(id: string | { id: string; damaged: true } | { id: string; intent: string } | { recover: true }, forget?: boolean, more?: boolean): Promise<PackageRemoval>;
+  /** The last change to the library while `undo` can take it back: until the next one, `until` (unix seconds) at most. `bytes`: the disk space kept for it. */
+  lastChange(): Promise<LibraryChange | null>;
+  undo(): Promise<{ ok: true } | { ok: false; reason: string; detail?: string }>;
   /** Writes `id`'s package where the user picks, without the appearances imported on this machine (`stripped` counts them). */
   exportPackage(id: string): Promise<{ ok: true; file: string; stripped: number } | { ok: false; reason: string; detail?: string }>;
   importMotion(): Promise<MotionImportResult>;
@@ -216,7 +221,8 @@ export type CharacterOps = ImportStateOps & {
   listImportedMotions(character: string): Promise<ImportedMotionsResult>;
   /** `id` is 1–64 bytes; `title` is trimmed and must then be 1–64 characters, else the call rejects with `bad_args`. */
   renameMotion(character: string, id: string, title: string): Promise<MotionRenameResult>;
-  removeMotion(character: string, id: string): Promise<MotionRemoveResult>;
+  /** `more`: undo takes it back with the last change. */
+  removeMotion(character: string, id: string, more?: boolean): Promise<MotionRemoveResult>;
   /** `character_changed` when another character is current. */
   getPlaylist(character: string): Promise<MotionPlaylist>;
   setPlaylist(character: string, p: MotionPlaylist): Promise<{ ok: true }>;

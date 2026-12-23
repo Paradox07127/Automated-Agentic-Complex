@@ -442,6 +442,37 @@ test('character.removePackage removes nothing while no renderer is linked and sh
   }
 });
 
+over('undo puts back the switches and the look of the changed characters, and one it takes out of the library gives way first', async (f) => {
+  const config = join(f.dir, 'config.json'), read = () => JSON.parse(readFileSync(config, 'utf8')) as Record<string, unknown>;
+  const kept = () => join(f.library, '.undo', '2'), at = (revision: number, ids: string[]) => {
+    writeLibrary(f.library, ids.map((id) => ({ id, entries: { 'character.json': definition(id) } })), { default_character: ids[0], revision });
+  };
+  let kind = 'edited';
+  f.tool = (_script, [name]) => {
+    if (name === 'last-change') return done({ change: { id: 'x', until: 0, bytes: 0, characters: [{ id: 'si', name: 'Si', kind }] } });
+    if (name === 'undo') return (at(3, ['birch', 'si']), done({ revision: 3, ids: kind === 'imported' ? ['birch'] : ['birch', 'si'], undone: 'x', characters: ['si'] }));
+    at(2, ['birch', 'si']);
+    mkdirSync(kept(), { recursive: true });
+    return done({ ok: true });
+  };
+  at(1, ['birch', 'si']);
+  const before = { mod_settings: { si: { mod_1: { coat: 1 } }, birch: { mod_9: { hat: 0 } } }, action_switches: { si: { wave: false } } };
+  writeFileSync(config, JSON.stringify(before));
+  assert.equal((await f.call('character.removeOutfit', 'si', 'mod_1') as Installed).ok, true);
+  assert.deepEqual(read().mod_settings, { birch: { mod_9: { hat: 0 } } });
+  writeFileSync(config, JSON.stringify({ ...read(), mod_settings: { birch: { mod_9: { hat: 1 } } } }));
+  f.restarts.length = 0;
+  assert.deepEqual(await f.call('character.undo'), { ok: true });
+  // Only hers: what the user set for another since stays.
+  assert.deepEqual(read(), { ...before, mod_settings: { ...before.mod_settings, birch: { mod_9: { hat: 1 } } } });
+  assert.deepEqual([f.restarts, f.switcher.held], [['avatar held=true'], false]);
+  kind = 'imported';
+  f.switcher.switchOutcome = async () => ({ kind: 'failed', stage: 'avatar', reason: 'load_failed' });
+  assert.deepEqual(await f.call('character.undo'), { ok: false, reason: 'load_failed' });
+  f.switcher.switchOutcome = async (id) => (f.switcher.current = id, { kind: 'switched' });
+  assert.deepEqual([await f.call('character.undo'), f.switcher.current, f.ran('undo').length], [{ ok: true }, 'birch', 2]);
+});
+
 over('while a package is removed no other removal, import, export or motion edit runs', async (f) => {
   const { inspect } = packages(f), task = await inspect(), { tool } = f;
   catalog(f, ['aster', 'si', 'birch'], 'si');

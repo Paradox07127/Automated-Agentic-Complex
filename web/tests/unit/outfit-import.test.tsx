@@ -155,7 +155,7 @@ describe('角色页 · 删除导入的外观', () => {
     fireEvent.click(screen.getByRole('button', { name: '删除…' }));
     const dialog = await screen.findByRole('dialog', { name: '删除「示例外观」' });
     expect(dialog.textContent).toContain('模组设置');
-    expect(dialog.textContent).toContain('恢复至导入前状态');
+    expect(dialog.textContent).toContain('撤销');
     expect(remove).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole('button', { name: '删除' }));
     expect(remove).toHaveBeenCalledWith('si', 'mod_1a2b3c4d');

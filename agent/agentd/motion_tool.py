@@ -21,7 +21,7 @@ import sys
 
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
-from character_library import Library, PackageError, read_json, write_json
+from character_library import LAST, Library, PackageError, read_json, write_json
 from infra.platform import lock_file, plain_path
 from motion.zip_import import AUDIO, Failure, classify, extract, fail, placed, walk
 
@@ -158,12 +158,13 @@ def on_stage(package, stage):
 
 
 @contextlib.contextmanager
-def publishing(library, package, stages):
+def publishing(library, package, stages, same_change=False):
     stage, built_from = stages / package.id, package.key_text
-    try:
-        yield on_stage(package, stage), stage
-        library.publish_overlay(package.id, stage, built_from=built_from)
-    finally: shutil.rmtree(stage, ignore_errors=True)
+    with library.remembered(package) as undo:
+        try:
+            yield on_stage(package, stage), stage
+            library.publish_overlay(package.id, stage, built_from=built_from, undo=LAST if same_change else undo)
+        finally: shutil.rmtree(stage, ignore_errors=True)
 
 
 def music(path):
@@ -406,7 +407,7 @@ def mmd_sync(args):
                 bar.counts["done"] = n; bar.show(bar.printed["stage"] if "baked" in operations else "write", SYNC_ENTRIES * n / total)
             if current is not package:
                 bar.show("publish", SYNC_ENTRIES)
-                published = library.publish_overlay(package.id, current.overlay, built_from=built_from)
+                published = library.publish_overlay(package.id, current.overlay, built_from=built_from, undo=LAST)
                 for entry in doc["entries"]:
                     failure = entry["failures"].get(package.id)
                     if failure is not None and failure["package_key"] == built_from and \
@@ -431,7 +432,7 @@ def run(args):
         fmt = precheck(package, body)
     title = args.title or args.source.stem
     take = motion_import(".take")
-    with import_lock(library) as stages:
+    with import_lock(library) as stages, library.remembered(package) as undo:
         built_from = package.key_text
         stage = stages / package.id
         unpacked = stages / (package.id + "-inputs")
@@ -512,7 +513,7 @@ def run(args):
                 else: entry["failures"].pop(package.id, None)
                 save_mmd(library, shared)
                 kept_music = None
-            try: library.publish_overlay(package.id, stage, built_from=built_from)
+            try: library.publish_overlay(package.id, stage, built_from=built_from, undo=LAST if args.same_change else undo)
             except Exception:
                 if fmt == "vmd":
                     try: held = library.package(package.id)
@@ -603,9 +604,11 @@ def edit(args):
                 title = args.title = args.title.strip()
                 if not 1 <= len(title) <= 64: fail("bad_title", "bad_title")
             if entry is not None and not any(row["id"] == args.action for row in animation_rows(package)):
+                if remove:  # published for undo
+                    with publishing(library, package, stages, args.same_change): pass
                 change(entry, title); save_mmd(library, shared)
                 return result(title)
-        with publishing(library, package, stages) as (staged, stage):
+        with publishing(library, package, stages, remove and args.same_change) as (staged, stage):
             wanted = dict(remove=True) if remove else dict(title=args.title)
             try: report = motion_import(".edit").edit_package(staged, stage, action=args.action, **wanted)
             except PackageError as error:
@@ -673,12 +676,15 @@ def main():
         for key in ids: sub.add_argument("--" + key, required=True)
         return sub
 
+    def same_change(sub): sub.add_argument("--same-change", action="store_true", help="undo takes it back together with the last change")
+
     sub = command("import", "library", "source")
     sub.add_argument("--bgm", type=Path); sub.add_argument("--title")
     sub.add_argument("--bgm-start", type=float)
     sub.add_argument("--extra", type=Path, action="append", default=[])
     sub.add_argument("--morph", type=Path); sub.add_argument("--camera", type=Path)
     sub.add_argument("--project"); sub.add_argument("--role")
+    same_change(sub)
     command("mmd-scan", "source", "unpack-to", ids=()).add_argument("--extra", type=Path, action="append", default=[])
     sub = command("mmd-media", "library", ids=("character", "action"))
     music = sub.add_mutually_exclusive_group(required=True)
@@ -686,7 +692,8 @@ def main():
     sub.add_argument("--bgm-start", type=float)
     for name in ("list", "mmd-sync"): command(name, "library")
     command("mmd-list", "library", ids=())
-    for name in ("mmd-detail", "remove"): command(name, "library", ids=("character", "action"))
+    command("mmd-detail", "library", ids=("character", "action"))
+    same_change(command("remove", "library", ids=("character", "action")))
     command("rename", "library", ids=("character", "action", "title"))
     command("chain", "library", "proposal").add_argument("--check", action="store_true")
     args = parser.parse_args()

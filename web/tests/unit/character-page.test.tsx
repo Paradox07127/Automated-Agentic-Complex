@@ -105,6 +105,18 @@ it('asks before 卸载… in the ··· of 这个角色包', async () => {
   expect(removed).not.toHaveBeenCalledWith('si', expect.anything());
 });
 
+it('offers in the ··· to take the last change back, with the disk space it takes, and does it at once', async () => {
+  const change = vi.spyOn(bridge.character, 'lastChange').mockResolvedValue({ id: 'x', until: 1799200000, bytes: 327922008, characters: [{ id: 'voice_a', name: '佩丽卡', kind: 'updated' }] });
+  const undo = vi.spyOn(bridge.character, 'undo').mockImplementation(async () => (change.mockResolvedValue(null), { ok: true }));
+  await mount();
+  await click(await screen.findByRole('button', { name: '角色包操作' }));
+  await click(await screen.findByRole('menuitem', { name: /^撤销更新：佩丽卡（占用 313 MB，保留到 / }));
+  expect(await screen.findByText('已撤销上次改动')).toBeTruthy();
+  expect(undo).toHaveBeenCalledTimes(1);
+  await click(await screen.findByRole('button', { name: '角色包操作' }));
+  await waitFor(() => expect(screen.queryByRole('menuitem', { name: /撤销/ })).toBeNull());
+});
+
 it('reads the roster again when an uninstall finds the catalog changed, and asks anew instead of removing', async () => {
   const remove = vi.spyOn(bridge.character, 'removePackage').mockImplementation(async (request) =>
     typeof request === 'string' ? { ok: false, reason: 'catalog_changed' } : { ok: true, cleanups: [] });
@@ -123,7 +135,7 @@ it('reads the roster again when an uninstall finds the catalog changed, and asks
   expect(await screen.findByText('角色目录已更新并重新加载，请再次确认卸载操作。')).toBeTruthy();
   await click(manage.getByRole('button', { name: '卸载 示例丁' }));
   expect(screen.getByRole('alertdialog', { name: '卸载 示例丁？' })).toBeTruthy();
-  expect(remove.mock.calls.filter(([request]) => typeof request === 'string')).toEqual([['voice_a', false]]);
+  expect(remove.mock.calls.filter(([request]) => typeof request === 'string')).toEqual([['voice_a', false, false]]);
 });
 
 it('says so when the uninstall cleanup check fails', async () => {

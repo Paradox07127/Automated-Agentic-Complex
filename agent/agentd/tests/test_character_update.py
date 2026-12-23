@@ -2,19 +2,22 @@
 import contextlib
 import errno
 import io
+import itertools
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from types import SimpleNamespace
 import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import outfit_tool
-from character_library import Library, read_json, write_json
+from character_library import LAST, NEW, Library, read_json, write_json
 from motion_tool import content_module
 from support import pack
 from test_character_library import fixture, tool_command, tree
@@ -232,9 +235,74 @@ class CharacterUpdateTests(unittest.TestCase):
         done = tool_command("outfit_tool.py", "remove", "--library", self.library.root, "--character", "fixture", "--appearance", "mod_a")
         self.assertTrue(json.loads(done.stdout)["ok"], done.stderr)
         self.assertEqual((self.records(), tree(self.index.parent)), ([], ["imports.json"]))
+        self.library.undo()
+        self.assertEqual(self.records(), [("mod_a", "雨衣", None)])
+
+    def content(self):
+        """The rows of the catalog, and what each file the library has besides the undo holds."""
+        root = self.library.root
+        return self.library.snapshot()["characters"], {name: (root / name).read_bytes() for name in tree(root)
+                                                       if name.startswith(("packages/", "user/")) and (root / name).is_file()}
+
+    def changes(self):
+        """Every kind of change, by name."""
+        other = self.root / ("other-%d" % len(list(self.root.iterdir()))); fixture(other, "other")
+        return dict(update=lambda: self.library.install(self.package("1.0.1", bones=3), replace=True, undo=NEW),
+                    same_version=lambda: self.library.install(self.package("1.0.0", bones=3), replace=True, undo=NEW),
+                    imported=lambda: self.library.install(pack(other), undo=NEW), removed=lambda: self.library.remove("fixture", undo=NEW),
+                    outfit_deleted=lambda: self.run_tool("remove", "--appearance", "mod_outfit"),
+                    outfit_added=lambda: self.run_tool("import", "--source", self.root / "下载/Rain Coat"))
+
+    def dressed(self):
+        for folder in ("雨衣", "Rain Coat"): self.mod(folder)
+        self.assertTrue(self.run_tool("import", "--source", self.root / "下载/雨衣")["ok"])
+
+    def test_undo_puts_back_the_package_the_outfits_and_their_folders_once(self):
+        self.dressed()
+        for links in (True, False):  # a volume without hard links copies
+            for name, change in self.changes().items():
+                with self.subTest(name, links=links), mock.patch("character_library.os.link", os.link if links else mock.Mock(side_effect=OSError)):
+                    before = self.content()
+                    change()
+                    self.assertNotEqual(self.content(), before)
+                    self.library.undo()
+                    self.assertEqual(self.content(), before)
+                    self.assertEqual(self.worn(), ["mod_outfit"])
+                    self.assertEqual(tree(self.library.undo_dir), [])
+                    with self.assertRaisesRegex(ValueError, "nothing_to_undo"): self.library.undo()
+
+    def test_the_last_change_can_be_undone_for_a_week_and_takes_no_room_after(self):
+        self.dressed(); before = self.content()
+        self.library.install(self.package("1.0.1"), replace=True, undo=NEW)
+        # The dances made again after an update are none of the user's changes.
+        package = self.library.package("fixture")
+        self.library.publish_overlay("fixture", package.overlay, undo=LAST)
+        self.assertGreater(self.library.undo_bytes(), 0)
+        updated, prune = self.content(), lambda: Library.prune(self.library.root / "current.json", self.fail)
+        prune(); self.assertEqual(self.content(), updated); self.assertIsNotNone(self.library.last_change())
+        with mock.patch("character_library.time.time", return_value=time.time() + 7 * 86400): prune()
+        self.assertEqual((self.content(), tree(self.library.undo_dir), self.library.last_change()), (updated, [], None))
+        # Two packages of one import go back together, and the change before them is forgotten.
+        other = self.root / "other"; fixture(other, "other")
+        self.library.install(self.package("1.0.2"), replace=True, undo=NEW); self.library.install(pack(other), undo=LAST)
+        self.library.undo()
+        self.assertEqual(self.content(), updated)
+
+    def test_an_undo_stopped_anywhere_leaves_a_library_that_loads_and_can_be_undone_until_it_is(self):
+        self.dressed(); before = self.content()
+        for name in ("update", "same_version", "removed", "outfit_deleted"):
+            for n, settled in itertools.product(range(1, 30), (True, False)):
+                self.changes()[name]()
+                result = subprocess.run([sys.executable, "-I", "-c", STOPPED, str(AGENTD), str(self.library.root), "", str(n)], capture_output=True, text=True, encoding="utf-8")
+                self.assertIn(result.returncode, (0, 9), result.stderr)
+                if settled: self.assertEqual(Library.prune(self.library.root / "current.json", self.fail), "pruned")
+                if self.library.last_change() is not None: self.library.undo()
+                self.assertEqual(self.content(), before, (name, n))
+                if result.returncode == 0: break
+            self.assertGreater(n, 2)
 
 
-# Install argv[3] into the library argv[2], ending the process before the argv[4]th rename.
+# Install argv[3] into the library argv[2], or undo its last change when it is empty, ending the process before the argv[4]th rename.
 STOPPED = """
 import os, sys
 sys.path[:0] = [sys.argv[1]]
@@ -248,7 +316,9 @@ def ending(original):
         return original(*args, **kwargs)
     return run
 os.rename, os.replace = ending(os.rename), ending(os.replace)
-Library(sys.argv[2]).install(sys.argv[3], replace=True)
+library = Library(sys.argv[2])
+if sys.argv[3]: library.install(sys.argv[3], replace=True)
+else: library.undo()
 """
 
 

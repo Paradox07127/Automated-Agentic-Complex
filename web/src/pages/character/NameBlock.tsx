@@ -45,6 +45,7 @@ export interface PackActions {
   onExport?: (() => void) | undefined;
   onRemove?: (() => void) | undefined;
   onHide?: (() => void) | undefined;
+  undo?: { label: string; run: () => void } | undefined;
   onManage: () => void;
   /** Why export and uninstall wait (a switch, an import, the roster read again); null while they can run. */
   busy: string | null;
@@ -87,6 +88,7 @@ export function NameBlock(p: NameBlockProps) {
     ? [
         ...(pack.onHide ? [{ kind: 'item' as const, label: t('name.hide'), onSelect: pack.onHide }] : []),
         ...(pack.onExport ? [{ kind: 'item' as const, label: t('manage.export'), disabled: pack.busy != null, reason: pack.busy ?? undefined, onSelect: pack.onExport }] : []),
+        ...(pack.undo ? [{ kind: 'item' as const, label: pack.undo.label, disabled: pack.busy != null, reason: pack.busy ?? undefined, onSelect: pack.undo.run }] : []),
         ...(pack.onRemove ? [{ kind: 'item' as const, label: t('manage.remove'), danger: true, disabled: pack.busy != null, reason: pack.busy ?? undefined, onSelect: pack.onRemove }] : []),
         { kind: 'item', label: t('keys.manage'), onSelect: pack.onManage },
       ]

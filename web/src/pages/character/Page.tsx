@@ -247,8 +247,8 @@ export function CharacterPage() {
     setRereading(false);
     return read.isSuccess && read.dataUpdatedAt >= since;
   };
-  const removeOne = (c: CharacterProfile, forget: boolean): Promise<Outcome> =>
-    (c.damaged ? getBridge().character.removePackage({ id: c.id, damaged: true }) : getBridge().character.removePackage(c.id, forget)).then(
+  const removeOne = (c: CharacterProfile, forget: boolean, more = false): Promise<Outcome> =>
+    (c.damaged ? getBridge().character.removePackage({ id: c.id, damaged: true }) : getBridge().character.removePackage(c.id, forget, more)).then(
       (r): Outcome => {
         if (!r.ok) {
           if (r.reason === 'cancelled') return { removed: false };
@@ -302,7 +302,7 @@ export function CharacterPage() {
     const run = async () => {
       const order = [...cs.filter((c) => c.id !== cur), ...cs.filter((c) => c.id === cur)];
       const outcomes: Outcome[] = [];
-      for (const c of order) outcomes.push(await removeOne(c, forget));
+      for (const c of order) outcomes.push(await removeOne(c, forget, outcomes.some((o) => o.removed)));
       refreshCharacters();
       const read = outcomes.some((o) => o.changed) && (await reread());
       const changed = t(read ? 'page.catalogChanged' : 'page.catalogChangedUnread');
@@ -329,6 +329,20 @@ export function CharacterPage() {
       onConfirm: () => void run(),
     });
   };
+  const change = useQuery({ queryKey: ['character', 'last-change', list.dataUpdatedAt, motions.dataUpdatedAt], queryFn: () => getBridge().character.lastChange(),
+    enabled: roster != null }).data;
+  const undoChange = () =>
+    void getBridge().character.undo().then(
+      (r) => {
+        if (!r.ok) fb.toast(t('page.undoFailed', { reason: failureLine({ code: r.reason, detail: r.detail }) }), { severity: 'danger' });
+        else fb.toast(t('page.undone'));
+        setReplaced((n) => n + 1);
+        refreshCharacters();
+      },
+      (e: unknown) => fb.toast(t('page.undoFailed', { reason: opFailure(e) }), { severity: 'danger' }),
+    );
+  const undo = change ? { run: undoChange, label: t(`manage.undo.${change.characters[0]!.kind}`, { name: change.characters.map((c) => c.name).join(' · '),
+    size: sizeText(change.bytes), date: new Date(change.until * 1000).toLocaleDateString(i18next.language, { month: 'numeric', day: 'numeric' }) }) } : undefined;
   const exportPackage = (c: CharacterProfile) =>
     void getBridge()
       .character.exportPackage(c.id)
@@ -361,6 +375,11 @@ export function CharacterPage() {
               {!bridge.capabilities.filesOrFolderPicker && (
                 <Btn size="sm" variant="secondary" loading={packages.picking === 'folder'} onClick={() => packages.start(true)}>
                   {t('page.importFolder')}
+                </Btn>
+              )}
+              {undo && (
+                <Btn size="sm" variant="secondary" onClick={undo.run}>
+                  {undo.label}
                 </Btn>
               )}
             </>
@@ -420,6 +439,7 @@ export function CharacterPage() {
           onRemovePackage={removePackages}
           rereading={rereading}
           onExportPackage={exportPackage}
+          undo={undo}
           pane={isPane(pane) ? pane : 'overview'}
           motionRow={(pane === 'motion' && row) || undefined}
           personaOpen={params.get('edit')}

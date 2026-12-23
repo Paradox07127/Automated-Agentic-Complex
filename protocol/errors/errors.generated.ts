@@ -40,6 +40,7 @@ export type FailureCode =
   | 'character_definition_too_large'
   | 'invalid_package'
   | 'catalog_sync_unconfirmed'
+  | 'nothing_to_undo'
   | 'upgrade_base_changed'
   | 'runtime_symlink'
   | 'unsupported_package_file'

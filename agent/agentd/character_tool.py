@@ -10,7 +10,7 @@ import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's folder off the path
 from character import pack_rows
-from character_library import SUFFIX, Library, Package, export_package, need, package_failure, read_json, version_key
+from character_library import LAST, NEW, SUFFIX, UNDO_S, Library, Package, export_package, need, package_failure, read_json, version_key
 
 BAD_PACKAGE = (OSError, ValueError, zipfile.BadZipFile, zlib.error, KeyError, TypeError, AttributeError)
 WORK = "character-import-"
@@ -81,14 +81,18 @@ def main():
             sub.add_argument('--repair', action='store_true', help='recheck that the selected installed package is damaged before replacing it')
             sub.add_argument("--expect", metavar="ID", help="refuse a source that names another character than ID, the one the user confirmed")
             sub.add_argument("--model", type=Path, help="the directory model_tool made with this package, kept in the library with it")
+            sub.add_argument("--same-change", action="store_true", help="undo takes it back together with the last change")
     sub = commands.add_parser("export", help="write the installed character's package, with the user's changes, to a new file")
     sub.add_argument("character"); sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--output", type=Path, required=True)
+    sub = commands.add_parser("last-change", help="the change undo takes back, with the disk space it takes"); sub.add_argument("--library", type=Path, required=True)
+    sub = commands.add_parser("undo", help="put back what the last change started from"); sub.add_argument("--library", type=Path, required=True)
     sub = commands.add_parser('damage'); sub.add_argument('--library', type=Path, required=True)
     sub = commands.add_parser('prune'); sub.add_argument('--catalog', type=Path, required=True)
     sub = commands.add_parser("remove"); sub.add_argument("character"); sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--cleanup", nargs=2, metavar=("STATE_DIR", "INTENT"))
     sub.add_argument('--damaged', action='store_true', help='remove the damaged package of character')
+    sub.add_argument("--same-change", action="store_true", help="undo takes it back together with the last change")
     sub = commands.add_parser("check", help="what install would do with each package among the sources, files or folders")
     sub.add_argument("sources", type=Path, nargs="+"); sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--scratch", type=Path, help="also tell what each package holds, its pictures written here")
@@ -101,17 +105,28 @@ def main():
         if args.command == "install":
             library = Library(args.library)
             doc, lost, chains_left = library.install(args.source, replace=args.replace, repair=args.repair, model=args.model, expect=args.expect,
+                                        undo=LAST if args.same_change else NEW,
                                         progress=lambda stage, fraction: print(json.dumps(dict(event="progress", stage=stage, fraction=fraction)), flush=True))
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]], not_carried_over=lost,
                           chain_edits_not_carried_over=chains_left)
         elif args.command == "compose":
             doc = compose(args.package, args.default, args.output)
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
+        elif args.command == "last-change":
+            library = Library(args.library); change = library.last_change(); now = {e["id"]: e for e in library.snapshot()["characters"]}
+            kind = lambda c: "imported" if c["entry"] is None else "removed" if c["character"] not in now else \
+                "updated" if now[c["character"]]["package"] != c["entry"]["package"] else "edited"
+            result = dict(change=change and dict(id=change["id"], until=change["at"] + UNDO_S, bytes=library.undo_bytes(),
+                                                 characters=[dict(id=c["character"], name=c["name"], kind=kind(c)) for c in change["changes"]]))
+        elif args.command == "undo":
+            doc, change = Library(args.library).undo()
+            result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]], undone=change["id"],
+                          characters=[c["character"] for c in change["changes"]])
         elif args.command == 'damage': result = Library(args.library).damaged_entries()
         elif args.command == 'prune':
             result = {'status': Library.prune(args.catalog, lambda line: print(line, file=sys.stderr))}
         elif args.command == "remove":
-            doc = Library(args.library).remove(args.character, args.cleanup, damaged=args.damaged)
+            doc = Library(args.library).remove(args.character, args.cleanup, damaged=args.damaged, undo=LAST if args.same_change else NEW)
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
         elif args.command == "check":
             library, result, seen = Library(args.library), [], set()

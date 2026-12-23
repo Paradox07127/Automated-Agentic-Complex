@@ -998,7 +998,7 @@ export interface Resources {
       "failed": "导入失败",
       "readFailed": "读取导入的动作失败：{{error}}",
       "rename": "重命名",
-      "removeNote": "删除后将无法恢复，角色会自动重新加载"
+      "removeNote": "7 天内、下次改动前可以在角色包「···」里撤销；角色会自动重新加载"
     },
     "packages": {
       "relation": {
@@ -1064,7 +1064,13 @@ export interface Resources {
       "own": "自己的模型",
       "ownBy": "自己的模型 · {{author}}",
       "rebuildOf": "重做 {{name}}",
-      "rebuild": "重做"
+      "rebuild": "重做",
+      "undo": {
+        "updated": "撤销更新：{{name}}（占用 {{size}}，保留到 {{date}}）",
+        "imported": "撤销导入：{{name}}（占用 {{size}}，保留到 {{date}}）",
+        "removed": "撤销卸载：{{name}}（占用 {{size}}，保留到 {{date}}）",
+        "edited": "撤销外观或动作改动：{{name}}（占用 {{size}}，保留到 {{date}}）"
+      }
     },
     "mods": {
       "adjusted": {
@@ -1166,7 +1172,7 @@ export interface Resources {
       "showAll": "全部显示",
       "importMod": "导入​外观​模组",
       "removeTitle": "删除「{{name}}」",
-      "removeNote": "将永久删除此外观及其模组设置，并将角色包恢复至导入前状态；完成后角色将重新加载",
+      "removeNote": "将删除此外观及其模组设置，角色会重新加载；7 天内、下次改动前可以在角色包「···」里撤销",
       "wardrobe": "{{ta}}的衣柜",
       "worn": "当前穿着：{{name}}",
       "switchCount_other": "{{count}} 个开关",
@@ -1288,8 +1294,8 @@ export interface Resources {
         "retry": "重试清理",
         "readFailed": "未能读取卸载清理进度：{{reason}}"
       },
-      "forget": "同时删除 {{name}} 的记忆和状态",
-      "forgetAll_other": "同时删除这 {{count}} 个角色的记忆和状态",
+      "forget": "同时删除 {{name}} 的记忆和状态（无法恢复）",
+      "forgetAll_other": "同时删除这 {{count}} 个角色的记忆和状态（无法恢复）",
       "chosen": "要卸载的角色",
       "damaged": "损坏",
       "keep": "保留",
@@ -1304,7 +1310,7 @@ export interface Resources {
         "last": "这是最后一个角色，卸载后桌面上不再显示角色。",
         "current": "卸载前会先切换到其他角色。",
         "confirm": "卸载",
-        "alarm_other": "角色包将从本机永久删除，无法恢复"
+        "alarm_other": "角色包将从本机删除；7 天内、下次改动前可以撤销"
       },
       "batch": {
         "line": "{{name}}：{{reason}}",
@@ -1313,7 +1319,7 @@ export interface Resources {
         "sum_other": "已卸载 {{done}}/{{count}} 个角色{{lines}}",
         "title_other": "卸载 {{count}} 个角色？",
         "note": "{{freed}}所选角色的记忆将统一保留或一并删除。{{more}}",
-        "freed": "释放 {{size}}。",
+        "freed": "不能再撤销时释放 {{size}}。",
         "all": "这是全部角色，卸载后桌面上不再显示角色。",
         "confirm_other": "卸载 {{count}} 个"
       },
@@ -1330,7 +1336,9 @@ export interface Resources {
       "stateFailed": "读取角色状态失败：{{reason}}",
       "rereading": "正在重新读取…",
       "agentdDown": "后台服务未运行，当前显示断开前的角色状态与参数{{at}}",
-      "recordedAt": "（记录时间：{{time}}）"
+      "recordedAt": "（记录时间：{{time}}）",
+      "undone": "已撤销上次改动",
+      "undoFailed": "撤销失败：{{reason}}"
     },
     "voice": {
       "param": {
@@ -2848,6 +2856,10 @@ export interface Resources {
     "catalog_sync_unconfirmed": {
       "reason": "角色库变更已可见，但可能没有存到磁盘",
       "next": "再操作一次"
+    },
+    "nothing_to_undo": {
+      "reason": "没有可撤销的角色包改动",
+      "next": "改动后过了 7 天或又有新改动，就不能再撤销"
     },
     "upgrade_base_changed": {
       "reason": "升级时这个角色同时在别处被改动了，这次升级没有生效",
@@ -4590,7 +4602,7 @@ export interface Resources {
       "deskOn": "桌面上",
       "danceOnly": "跳舞期间将暂停视线跟随、转头、点击互动及日常动作，舞蹈结束后自动恢复",
       "danceTrack": "舞蹈播放",
-      "removeNote": "将从所有角色中永久删除此舞蹈且无法恢复，完成后角色将重新加载",
+      "removeNote": "将从所有角色中删除此舞蹈，角色会重新加载；7 天内、下次改动前可以在角色包「···」里撤销",
       "onDesk": "正在桌面端播放",
       "retryPreview": "重试预览",
       "importTip": "支持导入 VMD 动作文件（身体、镜头、口型），或包含这些文件的工程文件夹、ZIP 压缩包，并可附带 WAV、MP3 等音频；暂不支持在此导入 PMX 模型。"

@@ -30,7 +30,7 @@
     "deskOn": "On Desktop",
     "danceOnly": "While dancing, gaze tracking, head turns, click reactions, and other idle actions pause and resume automatically once the dance ends",
     "danceTrack": "Dance Playback",
-    "removeNote": "This permanently deletes the dance from all Operators and cannot be undone. The Operator will reload afterward",
+    "removeNote": "Deletes the dance from all Operators; the Operator will reload. You can undo this under “···” of the Operator Package for 7 days, until the next change",
     "onDesk": "Playing on the desktop",
     "retryPreview": "Retry Preview",
     "importTip": "Import VMD motion files (body, camera, lip sync), or a project folder or ZIP containing them, with optional WAV/MP3 audio. PMX models are not imported here."

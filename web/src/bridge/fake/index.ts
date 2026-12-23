@@ -457,6 +457,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         }
         return { ok: true };
       },
+      lastChange: async () => null,
+      undo: async () => ({ ok: false, reason: 'nothing_to_undo' }),
       exportPackage: async (id) => ({ ok: true, file: `/Users/demo/Downloads/${id}-${FAKE_VERSIONS[id] ?? ''}.acchar`, stripped: outfit.looks(id).length }),
       ...imports.motions,
       ...outfit.ops,

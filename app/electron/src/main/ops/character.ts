@@ -29,7 +29,7 @@ import { sleep } from '../../common/sleep.ts';
 import type { CharacterHold } from '../../common/switch.ts';
 import { HOST, SCHEME } from '../../common/ui.ts';
 import { NotSentError } from '../agentd/client.ts';
-import { saveLastAppearance } from '../placement/store.ts';
+import { readState, saveLastAppearance } from '../placement/store.ts';
 import { fileFilter, filesOrFolderProperties } from '../platform/index.ts';
 import { lastAppearance } from '../renderer/looks.ts';
 import { LiveFollow } from '../stream/follow.ts';
@@ -78,10 +78,29 @@ function packageToolFailure(stderr: string): MotionFailure {
 /** `script`'s result line; throws its failure. */
 async function run(ctx: OpsContext, script: 'motion_tool' | 'model_tool' | 'character_tool' | 'outfit_tool', args: string[],
   progress?: (p: ImportProgress) => void, signal?: AbortSignal): Promise<Json> {
+  const keep = keepingSwitches(ctx);
   const { last, status, stderr } = await ctx.library!.runTool(`${script}.py`, args, progress, signal);
-  if (status === 0) return resultLine(last, script);
+  if (status === 0) {
+    keep();
+    return resultLine(last, script);
+  }
   if (script === 'character_tool') throw new PackageToolError(packageToolFailure(stderr));
   throw new MotionFailureError(script === 'motion_tool' ? toolFailure(stderr) : toolFailure(stderr, null));
+}
+
+/** Beside what `character_tool.py undo` puts back: the switches and the look of every character before the change. */
+const keptSwitches = (root: string) => join(root, '.undo', String(asObject(readDoc(root, 'current.json'))?.revision), 'switches.json');
+const SWITCHES = ['mod_settings', 'action_switches'] as const;
+
+/** Reads the user's switches; the answer keeps them for undo when the library has changed since. */
+function keepingSwitches(ctx: OpsContext): () => void {
+  if (!ctx.library?.catalog) return () => {};
+  const root = dirname(ctx.library.catalog), before = keptSwitches(root), { mod_settings, action_switches } = configStore.read(ctx.config.path) ?? {};
+  const { last_appearance } = ctx.config.supportDir === null ? {} : readState(ctx.config.supportDir);
+  return () => {
+    const file = keptSwitches(root);
+    if (file !== before && existsSync(dirname(file)) && !existsSync(file)) writeJson(file, { mod_settings, action_switches, last_appearance }, ctx.log);
+  };
 }
 
 /** A thrown failure as motion_tool's `{reason, detail}`. */
@@ -924,7 +943,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         try {
           const lost = await imports(ctx).tracker.run('package', i18n.t('appMain:character.packProgress', { index: i + 1, total: todo.length, name: c.name }), async (progress) => {
             const line = await run(ctx, 'character_tool', ['install', c.source, '--library', library, '--expect', c.id,
-              ...(replace ? ['--replace'] : []), ...(repair ? ['--repair'] : [])], progress, quitting.signal);
+              ...(replace ? ['--replace'] : []), ...(repair ? ['--repair'] : []), ...(installed > 0 ? ['--same-change'] : [])], progress, quitting.signal);
             installed += 1;
             if (repair) {
               repaired.push(c.id);
@@ -954,12 +973,77 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     return { ok: true, results };
   }
 
-  /** Uninstalls `id`; `intent`: agentd's record under which it also deletes her memory. The current character is first switched to
-   *  the default, or to the first other one when she is the default. */
-  async function removePackage(catalog: string, id: string, removingDamage: boolean, intent: string | null): Promise<unknown> {
+  /** Before the characters `gone` leave the library: the current one, when she is among them, is switched to the default, or to the
+   *  first other one. Who is current then, or the reply that refuses. */
+  async function leave(doc: ReturnType<typeof readCatalogDocument>, gone: string[], hold: CharacterHold): Promise<{ current: string | null } | { refused: Json }> {
+    const sw = ctx.switcher!, others = doc.entries.map((e) => e.id).filter((x) => !gone.includes(x)), read = await agentdCharacter(ctx);
+    const current = read !== undefined ? read : sw.current, leaving = current !== null && gone.includes(current);
+    if (gone.length === 0 || others.length === 0) return { current };
+    // Without a linked renderer the switch only remembers the target while agentd stays on her, and when agentd does not
+    // answer either, the one removed may be the one it speaks as.
+    if (sw.current === null && (leaving || (read === undefined && ctx.agentd))) return { refused: refusal(NOT_LINKED()) };
+    if (!leaving) return { current };
+    const target = doc.defaultCharacter !== null && others.includes(doc.defaultCharacter) ? doc.defaultCharacter : others[0]!;
+    const outcome = await hold.switchOutcome(target);
+    if (outcome.kind === 'failed') return { refused: { ok: false, reason: outcome.reason, ...(outcome.detail !== undefined && { detail: outcome.detail }) } };
+    if (outcome.kind !== 'switched') return { refused: refusal(outcome.kind === 'noAvatar' ? NOT_LINKED() : CHANGED()) };
+    return { current: target };
+  }
+
+  /** Restarts the renderer and agentd when the library, now of `ids`, lacks the one they run as; whether it did. */
+  function restartedWithout(ids: string[], current: string | null, why: string): boolean {
+    const sw = ctx.switcher!, { supervisor } = ctx;
+    if (!supervisor || (ids.length > 0 && [sw.current, current].every((c) => c === null || ids.includes(c)))) return false;
+    ctx.log(`${why}: restarting children`);
+    sw.emptied?.();
+    supervisor.restart();
+    supervisor.restartAvatar?.();
+    return true;
+  }
+
+  /** Takes the last change to the library back: packages, outfits, motions, dances and their switches. */
+  async function undoChange(catalog: string): Promise<unknown> {
+    const hold = ctx.switcher?.hold(), library = ['--library', dirname(catalog)];
+    if (!hold) return refusal(BUSY());
+    try {
+      return await withoutSync(ctx, async () => {
+        const change = asObject((await run(ctx, 'character_tool', ['last-change', ...library])).change);
+        const changed = (change?.characters ?? []) as { id: string; kind: string }[];
+        const left = await leave(readCatalogDocument(catalog), changed.filter((c) => c.kind === 'imported').map((c) => c.id), hold);
+        if ('refused' in left) return left.refused;
+        const had = asObject(readDoc(keptSwitches(dirname(catalog))));
+        const { ids, characters } = await run(ctx, 'character_tool', ['undo', ...library]) as { ids: string[]; characters: string[] };
+        if (had) {
+          configStore.update(ctx.config.path, (config) => ({ ...config, ...Object.fromEntries(SWITCHES.map((key) => {
+            const all = { ...asObject(config[key]) }, before = asObject(had[key]);
+            for (const id of characters) {
+              if (before?.[id] === undefined) delete all[id];
+              else all[id] = before[id];
+            }
+            return [key, all];
+          })) }));
+          for (const id of characters) {
+            const wore = asObject(had.last_appearance)?.[id];
+            if (typeof wore === 'string' && ctx.config.supportDir !== null) saveLastAppearance(ctx.config.supportDir, id, wore);
+          }
+        }
+        for (const id of characters) damaged.delete(id);
+        if (restartedWithout(ids, left.current, 'change undone')) rosterChanged();
+        else await published({ installed: 1, replaced: characters, repaired: [], unconfirmed: false });
+        return { ok: true };
+      });
+    } catch (e) {
+      if (e instanceof MotionFailureError) return { ok: false, ...said(e.failure) };
+      throw e;
+    } finally {
+      hold.release();
+    }
+  }
+
+  /** Uninstalls `id`; `intent`: agentd's record under which it also deletes her memory; `more`: undo takes it back with the last change. */
+  async function removePackage(catalog: string, id: string, removingDamage: boolean, intent: string | null, more: boolean): Promise<unknown> {
     const hold = ctx.switcher?.hold();
     if (!hold) return refusal(BUSY());
-    const sw = ctx.switcher!;
     const remove = async () => {
       const doc = readCatalogDocument(catalog), entry = doc.entries.find((e) => e.id === id);
       if (removingDamage !== (entry !== undefined && damaged.get(id) === entry.package)) return catalogChanged();
@@ -971,22 +1055,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           return catalogChanged();
         }
       }
-      const others = doc.entries.map((e) => e.id).filter((x) => x !== id);
-      const read = await agentdCharacter(ctx);
-      let current = read !== undefined ? read : sw.current;
-      if (!removingDamage && others.length > 0) {
-        // Without a linked renderer the switch only remembers the target while agentd stays on her, and when agentd does not
-        // answer either, the one removed may be the one it speaks as.
-        if (sw.current === null && (current === id || (read === undefined && ctx.agentd))) return refusal(NOT_LINKED());
-        if (current === id) {
-          const target = doc.defaultCharacter !== null && others.includes(doc.defaultCharacter) ? doc.defaultCharacter : others[0]!;
-          const outcome = await hold.switchOutcome(target);
-          if (outcome.kind === 'failed') return { ok: false, reason: outcome.reason, ...(outcome.detail !== undefined && { detail: outcome.detail }) };
-          if (outcome.kind !== 'switched') return refusal(outcome.kind === 'noAvatar' ? NOT_LINKED() : CHANGED());
-          current = target;
-        }
-      }
-      const args = ['remove', id, '--library', dirname(catalog)];
+      const left = await leave(doc, removingDamage ? [] : [id], hold);
+      if ('refused' in left) return left.refused;
+      const args = ['remove', id, '--library', dirname(catalog), ...(more ? ['--same-change'] : [])];
       if (removingDamage) {
         if (!(await scanDamage(catalog)).has(id)) return catalogChanged();
         if (!await ctx.confirm(i18n.t('appMain:character.confirmRemoveDamaged', { id }))) return { ok: false, reason: 'cancelled' };
@@ -1007,12 +1078,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       rosterChanged();
       // Before the restart below, which takes agentd away.
       const cleanup = intent === null ? null : await forgetCharacter(id, intent), { supervisor } = ctx;
-      if (supervisor && (ids.length === 0 || [sw.current, current].some((c) => c !== null && !ids.includes(c)))) {
-        ctx.log(`character ${id} removed: restarting children`);
-        sw.emptied?.();
-        supervisor.restart();
-        supervisor.restartAvatar?.();
-      } else if (removingDamage && supervisor) {
+      if (!restartedWithout(ids, left.current, `character ${id} removed`) && removingDamage && supervisor) {
         if (supervisor.state().kind !== 'running') supervisor.restart();
         if (supervisor.avatar().kind !== 'running') supervisor.restartAvatar?.();
       }
@@ -1100,9 +1166,14 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (reply === null) throw bad;
       return reply;
     },
+    /** What `character.undo` would take back, null for nothing. */
+    'character.lastChange': async () => (ctx.library?.catalog
+      ? (await run(ctx, 'character_tool', ['last-change', '--library', dirname(ctx.library.catalog)])).change : null),
+    'character.undo': () => (ctx.library?.catalog ? undoChange(ctx.library.catalog) : refusal(NO_LIBRARY_DIR())),
     /** Of `id`; `{id, damaged: true}`, a damaged one, which the user confirms; `{id, intent}`, the memory cleanup of an earlier
-     *  removal again; `{recover: true}`, every cleanup agentd still has. With `forget` agentd also deletes her memory and state. */
-    'character.removePackage': async ([of, forget]) => {
+     *  removal again; `{recover: true}`, every cleanup agentd still has. With `forget` agentd also deletes her memory and state;
+     *  `more`: undo takes it back with the last change. */
+    'character.removePackage': async ([of, forget, more]) => {
       const o = asObject(of), id = motionID(o ? o.id : of), removingDamage = o?.damaged === true;
       if (o?.recover === true) return recoverUninstallCleanups();
       if (id !== null && typeof o?.intent === 'string' && CLEANUP_INTENT.test(o.intent)) return { ok: true, cleanup: await forgetCharacter(id, o.intent) };
@@ -1110,7 +1181,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const catalog = ctx.library?.catalog;
       if (!catalog) return refusal(NO_LIBRARY_DIR());
       try {
-        return await removePackage(catalog, id, removingDamage, forget === true && !removingDamage ? randomUUID() : null);
+        return await removePackage(catalog, id, removingDamage, forget === true && !removingDamage ? randomUUID() : null, more === true);
       } catch (e) {
         if (e instanceof MotionFailureError) return { ok: false, ...said(e.failure) };
         throw e;
@@ -1218,11 +1289,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (expected === null || action === null || name === null) throw new BridgeFailure('bad_args', 'character.renameMotion');
       return edit(expected, async (her) => ({ id: action, title: (await run(ctx, 'motion_tool', ['rename', ...her, `--action=${action}`, `--title=${name}`])).title }));
     },
-    'character.removeMotion': ([of, id]) => {
+    'character.removeMotion': ([of, id, more]) => {
       const expected = motionID(of), action = motionID(id);
       if (expected === null || action === null) throw new BridgeFailure('bad_args', 'character.removeMotion');
       return edit(expected, async (her) => {
-        await run(ctx, 'motion_tool', ['remove', ...her, `--action=${action}`]);
+        await run(ctx, 'motion_tool', ['remove', ...her, `--action=${action}`, ...(more === true ? ['--same-change'] : [])]);
         // So the stored switch table does not keep ids past C3's 192-entry cap.
         configStore.update(ctx.config.path, (config) => {
           const table = asObject(asObject(config.action_switches)?.[expected]);
@@ -1526,7 +1597,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker): 
               done.push(await imports(ctx).tracker.run('mmd', item.title, async (progress) => importedMotion(await run(ctx, 'motion_tool', ['import',
                 ...forHer(library, character), '--source', body.path, ...chosen('--morph', scan.faces, plan.face), ...chosen('--camera', scan.cameras, plan.camera),
                 ...chosen('--bgm', scan.audio, plan.audio), ...(plan.audio === null || plan.bgmStartS === null ? [] : [`--bgm-start=${plan.bgmStartS}`]),
-                `--title=${item.title}`, `--project=${plan.project}`, `--role=${body.label}`], progress, quitting.signal)), reload));
+                `--title=${item.title}`, `--project=${plan.project}`, `--role=${body.label}`, ...(i > 0 ? ['--same-change'] : [])], progress, quitting.signal)), reload));
             }
           } catch (e) {
             // The ones already published restart her.

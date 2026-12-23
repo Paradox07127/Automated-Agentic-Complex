@@ -218,16 +218,16 @@ describe('the character page', () => {
     await click(screen.getByRole('button', { name: `卸载 ${other.name}` }));
     const reads = list.mock.calls.length;
     await click(within(screen.getByRole('alertdialog', { name: `卸载 ${other.name}？` })).getByRole('button', { name: '卸载' }));
-    expect(remove).toHaveBeenCalledWith(other.id, false);
+    expect(remove).toHaveBeenCalledWith(other.id, false, false);
     await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(reads));
     // 同时删除…的记忆和状态 is off by default; on, the uninstall asks agentd to delete them too.
     await click(screen.getByRole('button', { name: `卸载 ${other.name}` }));
     const again = screen.getByRole('alertdialog', { name: `卸载 ${other.name}？` });
-    const forget = within(again).getByRole('switch', { name: `同时删除 ${other.name} 的记忆和状态` });
+    const forget = within(again).getByRole('switch', { name: `同时删除 ${other.name} 的记忆和状态（无法恢复）` });
     expect(forget.getAttribute('aria-checked')).toBe('false');
     await click(forget);
     await click(within(again).getByRole('button', { name: '卸载' }));
-    expect(remove).toHaveBeenLastCalledWith(other.id, true);
+    expect(remove).toHaveBeenLastCalledWith(other.id, true, false);
   });
 
   it('uninstalls the chosen ones of 多选 after one confirm, one call each with the same 删除 | 保留', async () => {
@@ -237,15 +237,15 @@ describe('the character page', () => {
     for (const name of ['佩丽卡', '陈千语']) await click(pane.getByRole('checkbox', { name }));
     await click(pane.getByRole('button', { name: '卸载所选' }));
     const ask = within(screen.getByRole('alertdialog', { name: '卸载 2 个角色？' }));
-    expect(screen.getByRole('alertdialog', { name: '卸载 2 个角色？' }).querySelector('[data-part="alarm"]')?.textContent).toBe('角色包将从本机永久删除，无法恢复');
-    expect(ask.getByText(/^释放 422 MB。所选角色的记忆将统一保留或一并删除。$/)).toBeTruthy();
+    expect(screen.getByRole('alertdialog', { name: '卸载 2 个角色？' }).querySelector('[data-part="alarm"]')?.textContent).toBe('角色包将从本机删除；7 天内、下次改动前可以撤销');
+    expect(ask.getByText(/^不能再撤销时释放 422 MB。所选角色的记忆将统一保留或一并删除。$/)).toBeTruthy();
     expect(ask.getByRole('list', { name: '要卸载的角色' }).textContent).toBe('佩丽卡276 MB陈千语146 MB');
     const keep = ask.getByRole('radio', { name: '保留' });
     expect(keep.getAttribute('aria-checked')).toBe('true');
     await click(ask.getByRole('radio', { name: '删除' }));
     await click(ask.getByRole('button', { name: '卸载 2 个' }));
     await waitFor(() => expect(screen.getByText('已卸载 2/2 个角色')).toBeTruthy());
-    expect(remove.mock.calls.filter(([id]) => typeof id === 'string')).toEqual([['voice_a', true], ['cedar', true]]);
+    expect(remove.mock.calls.filter(([id]) => typeof id === 'string')).toEqual([['voice_a', true, false], ['cedar', true, true]]);
   });
 
   it('reports the one that failed in the batch summary while the others are removed, hers last', async () => {
@@ -261,7 +261,7 @@ describe('the character page', () => {
     await click(within(ask).getByRole('button', { name: '卸载 3 个' }));
     const sum = await screen.findByText(/^已卸载 2\/3 个角色；佩丽卡：/);
     expect(sum.closest('[role="alert"]')).not.toBeNull();
-    expect(remove.mock.calls.filter(([id]) => typeof id === 'string')).toEqual([['voice_a', false], ['cedar', false], ['si', false]]);
+    expect(remove.mock.calls.filter(([id]) => typeof id === 'string')).toEqual([['voice_a', false, false], ['cedar', false, false], ['si', false, true]]);
     await waitFor(() => expect(pane.getAllByRole('listitem').map((r) => r.textContent?.slice(0, 3))).toEqual(['佩丽卡']));
   });
 
@@ -273,7 +273,7 @@ describe('the character page', () => {
     await click(screen.getByRole('button', { name: '全选' }));
     await click(pane.getByRole('button', { name: '卸载所选' }));
     const all = within(screen.getByRole('alertdialog', { name: '卸载 3 个角色？' }));
-    expect(all.getByRole('radiogroup', { name: '同时删除这 1 个角色的记忆和状态' })).toBeTruthy();
+    expect(all.getByRole('radiogroup', { name: '同时删除这 1 个角色的记忆和状态（无法恢复）' })).toBeTruthy();
     await click(all.getByRole('button', { name: '取消' }));
     await click(pane.getByRole('checkbox', { name: '祀' }));
     await click(pane.getByRole('button', { name: '卸载所选' }));
@@ -304,7 +304,7 @@ describe('the character page', () => {
     expect(pane.queryByRole('button', { name: `导出 ${other.name}` })).toBeNull();
     await click(pane.getByRole('button', { name: `卸载 ${other.name}` }));
     expect(remove).toHaveBeenCalledWith({ id: other.id, damaged: true });
-    expect(screen.queryByRole('switch', { name: `同时删除 ${other.name} 的记忆和状态` })).toBeNull();
+    expect(screen.queryByRole('switch', { name: `同时删除 ${other.name} 的记忆和状态（无法恢复）` })).toBeNull();
   });
 
   it('reports the unfinished phase and retries the same authorization after the roster no longer contains that character', async () => {
