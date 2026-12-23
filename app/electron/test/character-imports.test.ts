@@ -268,10 +268,21 @@ over('character.list names every character though one package is broken, and say
   assert.equal((await listed())[2]![3], undefined, 'gone once she loads');
 });
 
+over('character.list names the outfits of hers that her package lacks, and whether their mod folder is kept', async (f) => {
+  catalog(f, ['si']);
+  const record = (appearance: string, removed_at: string | null = null) => ({ appearance, name: appearance, created_at: '2026-12-01T00:00:00Z', removed_at });
+  const folder = join(f.library, 'user', 'si', 'imports', 'outfit');
+  mkdirSync(join(folder, 'rain'), { recursive: true });
+  writeFileSync(join(folder, 'imports.json'), JSON.stringify({ imports: [record('mod_1'), record('mod_rain'), record('mod_ink'), record('mod_gone', '2026-12-02T00:00:00Z')] }));
+  f.tool = () => done([]);
+  assert.deepEqual((await f.call('character.list') as { missingOutfits?: unknown }[])[0]!.missingOutfits,
+    [{ id: 'mod_rain', name: 'mod_rain', folder: true }, { id: 'mod_ink', name: 'mod_ink', folder: false }]);
+});
+
 /** character_tool's check of three packages, of another one it cannot read, and the request that inspected them. */
 function packages(f: Fixture) {
   const row = (id: string, installed: string | null, relation: string) => ({ source: `/${id}.acchar`, id, name: id, incoming_version: '2.0.0',
-    installed_version: installed, relation, installed_imports: { outfits: 0, motions: 0 }, own_model: false,
+    installed_version: installed, relation, installed_imports: { outfits: 0, motions: 0 }, outfits_left: [], own_model: false,
     profile: [], appearances: [], motions: 0, expressions: 0, voice_languages: [], bytes: 9 });
   const rows: Record<string, unknown>[] = [row('aster', null, 'new'), row('si', '1.0.0', 'newer'), row('birch', '1.0.0', 'older'),
     { source: '/notes.txt', error: 'unsupported_package_file' }];
@@ -301,8 +312,28 @@ over('character.import installs only the chosen packages, replaces only where as
   assert.equal((await f.import(start)).reason, 'scan_gone', 'an inspection installs once');
 });
 
+over('the folder of an outfit an update would leave behind can be chosen before it, for a character not on the desktop too', async (f) => {
+  const { rows, inspect } = packages(f), answer = f.tool;
+  rows[1]!.outfits_left = [{ id: 'mod_1', name: '雨衣' }, { id: 'mod_2', name: '水墨' }];
+  const task = await inspect();
+  let made = false;
+  f.tool = (script, args) => (script === 'outfit_tool.py' ? done({ ok: true, made, appearance: { id: 'mod_1', name: '雨衣' }, warnings: [] }) : answer(script, args));
+  f.picks = [null, '/mods/rain', '/mods/rain', '/mods/rain'];
+  assert.equal((await f.call('character.outfitFolder', 'si', 'mod_1') as Imported).reason, 'cancelled');
+  assert.equal((await f.call('character.outfitFolder', 'si', 'mod_1') as Imported).ok, true);
+  assert.equal((await f.call('character.outfitFolder', 'birch', 'mod_1') as Imported).ok, true);
+  assert.deepEqual(f.ran('import').map((t) => [arg(t, '--character'), arg(t, '--source'), arg(t, '--appearance')]),
+    [['si', '/mods/rain', 'mod_1'], ['birch', '/mods/rain', 'mod_1']]);
+  assert.deepEqual([f.restarts, f.switcher.held], [[], false], 'her package has it already');
+  made = true;
+  await f.call('character.outfitFolder', 'si', 'mod_1');
+  assert.deepEqual(f.restarts, ['avatar held=true']);
+  rows[1]!.outfits_left = [{ id: 'mod_2', name: '水墨' }];
+  assert.equal((await f.import({ step: 'start', task, items: [{ index: 1, replace: true }] })).ok, true, 'the check still stands');
+});
+
 test('character.import replaces nothing when the installed package or the picked file changed since the check showed what it costs', async () => {
-  for (const since of [{ own_model: true }, { incoming_version: '2.0.1' }]) {
+  for (const since of [{ own_model: true }, { incoming_version: '2.0.1' }, { outfits_left: [{ id: 'mod_1', name: '雨衣' }] }]) {
     const f = fixture();
     try {
       const { rows, inspect } = packages(f), task = await inspect();

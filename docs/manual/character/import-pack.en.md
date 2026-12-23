@@ -48,6 +48,7 @@ Before importing, the app shows the current version and the new one. Next to eac
 | Is a newer version | Replace |
 | Is an older version, or the same version with different content | Don't replace. Turn it on yourself if you want to |
 | Is exactly the same | Skip |
+| Can't take one of your appearance mods | Don't replace. Click "Choose Folder…" and pick the mod's original folder to move it too. If you turn replacing on without it, the appearance waits in her wardrobe |
 | Would replace an Operator you made from your own model | Don't replace. If you replace it, the original file kept for rebuilding is deleted too |
 
 Replacing doesn't touch her memories or your chats.

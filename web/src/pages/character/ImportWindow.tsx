@@ -16,7 +16,7 @@ import { CODE_NAME, PROFILE_CHIPS, PROFILE_KEYS } from './profileLabels';
 import styles from './PackageImport.module.css';
 
 export type Held = Pick<Extract<ImportInspection, { ok: true }>, 'task' | 'files' | 'packages'>;
-type Readable = Exclude<PackageCandidate, { error: string }>;
+export type Readable = Exclude<PackageCandidate, { error: string }>;
 
 /** What the user set for one file: `as` the kind it is imported as; for a model its name, whose motions and light it takes, and
  *  whether they said they may use one whose author forbids changes. */
@@ -47,9 +47,11 @@ export const firstChoice = (f: HeldFile): FileChoice => ({
   mine: false,
 });
 
-/** 覆盖 at first: on for a newer package only, and never over a character made from the user's own model. */
+/** 覆盖 at first: on for a newer package only, and never over a character made from the user's own model or when an outfit stays behind. */
+const updates = (c: Readable) => c.relation === 'newer' && !c.ownModel && c.outfitsLeft.length === 0;
+
 export const firstChoices = ({ files, packages }: Held): Choices => ({
-  replace: Object.fromEntries(packages.filter(replaceable).map((c) => [c.index, !('error' in c) && c.relation === 'newer' && !c.ownModel])),
+  replace: Object.fromEntries(packages.filter(replaceable).map((c) => [c.index, !('error' in c) && updates(c)])),
   files: Object.fromEntries(files.map((f) => [f.index, firstChoice(f)])),
 });
 
@@ -63,6 +65,13 @@ const importsNote = ({ outfits, motions }: { outfits: number; motions: number })
     motions > 0 ? i18next.t('character:packages.kept.motions', { count: motions }) : null,
   ].filter((p) => p !== null);
   return parts.length > 0 ? i18next.t('character:packages.kept.text', { parts: parts.join(i18next.t('character:packages.kept.join')) }) : null;
+};
+
+/** `held` and `choices` once the mod folder of the outfit `id` of the package `index` is kept. */
+export const withFolder = (held: Held, choices: Choices, index: number, id: string): { held: Held; choices: Choices } => {
+  const packages = held.packages.map((c) => ('error' in c || c.index !== index ? c : { ...c, outfitsLeft: c.outfitsLeft.filter((o) => o.id !== id) }));
+  const now = packages.find((c) => c.index === index);
+  return { held: { ...held, packages }, choices: now && !('error' in now) && updates(now) ? { ...choices, replace: { ...choices.replace, [index]: true } } : choices };
 };
 
 /** Why a package is not imported as things stand; null when it is. */
@@ -139,9 +148,9 @@ function ReplaceRow({ c, on, onChange, size }: { c: Readable; on: boolean; onCha
 }
 
 const replaceNote = (c: Readable, on: boolean) =>
-  [note(c.relation), c.ownModel ? i18next.t('character:packages.own') : null, on ? importsNote(c.installedImports) : null].filter(Boolean).join(i18next.t('character:packages.noteJoin'));
+  [note(c.relation), c.ownModel ? i18next.t('character:packages.own') : null, on ? importsNote({ ...c.installedImports, outfits: c.installedImports.outfits - c.outfitsLeft.length }) : null].filter(Boolean).join(i18next.t('character:packages.noteJoin'));
 
-function PackageView({ c, on, onReplace }: { c: Readable; on: boolean; onReplace: (on: boolean) => void }) {
+function PackageView({ c, on, reading, onReplace, onFolder }: { c: Readable; on: boolean; reading: boolean; onReplace: (on: boolean) => void; onFolder: (outfit: string) => void }) {
   const { t } = useTranslation(['character', 'common']);
   const a = c.about;
   const field = (label: string) => a?.profile.find((f) => f.label === label)?.value ?? '';
@@ -160,6 +169,14 @@ function PackageView({ c, on, onReplace }: { c: Readable; on: boolean; onReplace
           </>
         }
       />
+      {c.outfitsLeft.map((o) => (
+        <div key={o.id} className={styles.ask} data-tone="warn">
+          <p>{t('packages.left', { name: o.name })}</p>
+          <Btn size="sm" disabled={reading} disabledReason={t('importer.reading')} onClick={() => onFolder(o.id)}>
+            {t('look.chooseFolder')}
+          </Btn>
+        </div>
+      ))}
       {(why || replaceable(c)) && (
         <div className={styles.ask}>
           <p>{why}</p>
@@ -357,6 +374,8 @@ export interface ImportWindowProps {
   who: string | null;
   rebuild: string | null;
   onMember: (index: number, member: string) => void;
+  /** Asks for the mod folder of the installed character's outfit. */
+  onFolder: (c: Readable, outfit: string) => void;
   onStart: (plan: ImportPlan) => void;
   onCancel: () => void;
   onPick: () => void;
@@ -390,7 +409,7 @@ export function ImportWindow(p: ImportWindowProps) {
         };
       }
       const face = { c, on, onReplace: (to: boolean) => onChoices({ ...choices, replace: { ...choices.replace, [c.index]: to } }) };
-      return { ...base, name: c.name, bad: false, view: <PackageView {...face} />, row: <PackageRow key={id} {...face} onOpen={() => setOpen(id)} /> };
+      return { ...base, name: c.name, bad: false, view: <PackageView {...face} reading={p.reading} onFolder={(outfit) => p.onFolder(c, outfit)} />, row: <PackageRow key={id} {...face} onOpen={() => setOpen(id)} /> };
     }),
     ...held.files.map((f) => {
       const choice = choices.files[f.index]!;
@@ -452,6 +471,7 @@ function PackageRow({ c, on, onReplace, onOpen }: { c: Readable; on: boolean; on
     <li className={styles.row} data-package={c.index} data-relation={c.relation} data-on={packageOff(c, on) === null || undefined}>
       <RowName name={c.name} art={c.about?.head ?? undefined} sub={c.relation === 'new' ? `${t('packages.new')} · ${c.incomingVersion}` : versions(c)} onOpen={onOpen} />
       {why && <p className={styles.note}>{why}</p>}
+      {c.outfitsLeft.map((o) => <p key={o.id} className={styles.note}>{t('packages.left', { name: o.name })}</p>)}
       {replaceable(c) && <ReplaceRow c={c} on={on} size="sm" onChange={onReplace} />}
     </li>
   );

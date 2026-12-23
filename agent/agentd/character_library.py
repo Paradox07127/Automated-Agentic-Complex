@@ -685,8 +685,9 @@ class Library:
 
     def check(self, source):
         """What installing the package file at source would do, read from its character.json alone. relation is new,
-        newer, older, same, same_version_different_content or damaged to the installed package; own_model: the installed character is of the user's own
-        model or has its source kept."""
+        newer, older, same, same_version_different_content or damaged to the installed package; outfits_left: the
+        outfits it could not take whose mod folder is not kept; own_model: the installed character is of the user's own model
+        or has its source kept."""
         source = Path(source)
         need(source.is_file() and source.suffix.lower() == SUFFIX, "unsupported_package_file")
         try: archive = container.Package(source)
@@ -706,9 +707,29 @@ class Library:
         else: relation = "newer" if version_key(incoming) > version_key(installed.version) else "older"
         installed_version = entry["version"] if entry is not None else None
         outfits, motions = self.import_counts(installed) if installed is not None else (0, 0)
+        left = self._outfits_left(source, installed) if installed is not None and outfits and relation != "same" else []
         return dict(id=character, name=name, incoming_version=incoming,
-                    installed_version=installed_version, relation=relation, installed_imports=dict(outfits=outfits, motions=motions),
+                    installed_version=installed_version, relation=relation, installed_imports=dict(outfits=outfits, motions=motions), outfits_left=left,
                     own_model=installed is not None and own_model(installed.document) or (self.imports_dir(character) / "model").exists())
+
+    def _outfits_left(self, source, installed):
+        """[{id, name}] of installed's outfits without a kept mod folder that the package file source refuses, each tried in a
+        directory deleted after."""
+        import outfit_tool
+        wanted = [e for e in outfit_tool.records(installed) if not outfit_tool.source_dir(self, installed.id, e["appearance"]).is_dir()]
+        if not wanted: return []
+        names = {e["appearance"]: e["name"] for e in self.read_imports(installed.id, "outfit")["imports"]}
+        with self._locked():
+            built = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=self.root / "user" / installed.id))
+            try:
+                base, left = Package(source, built), []
+                for entry in wanted:
+                    if entry["appearance"] in outfit_tool.imported(base): continue
+                    try:
+                        with outfit_tool.undone(built): outfit_tool.graft(base, installed, entry["appearance"])
+                    except outfit_tool.IMPORT_ERRORS: left.append(dict(id=entry["appearance"], name=names.get(entry["appearance"], entry["name"])))
+                return left
+            finally: shutil.rmtree(built, ignore_errors=True)
 
     def import_counts(self, package):
         """(outfits, motions): the user's live imports of package's character, an outfit imported again counted once, with
@@ -1034,13 +1055,8 @@ def carry(library, base, previous, chained, progress):
         print("%s: %s not carried over: %s: %s" % (base.id, what, type(error).__name__, plain_text(str(error))), file=sys.stderr)
     held, made = set(outfit_tool.imported(base)), set(outfit_tool.imported(previous)) if previous is not None else set()
     known = {e["appearance"]: e for e in live["outfit"]}
-    if made - known.keys():
-        for row in read_json(previous.resolve(previous.native_entry["presentation"]))["appearances"]:
-            if row["id"] in made - known.keys():
-                origin = row.get("source") or {}
-                known[row["id"]] = dict(appearance=row["id"], name=row.get("name") or row["id"], folder=origin.get("folder", ""),
-                                        created_at=origin.get("imported_at", ""), removed_at=None)
-                records["outfit"]["imports"].append(known[row["id"]])
+    unknown = [e for e in outfit_tool.records(previous) if e["appearance"] not in known] if previous is not None else []
+    records["outfit"]["imports"] += unknown; known.update((e["appearance"], e) for e in unknown)
     actions = {row["id"] for row in read_json(motion_tool.pack_folder(base)[1] / "animation/actions.json")["actions"]} if live["motion"] else ()
     outfits = [e for a, e in known.items() if a not in held]
     takes = [e for e in live["motion"] if e["format"] != "vmd" and e["action"] not in actions]

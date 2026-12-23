@@ -70,7 +70,7 @@ it('works without a character: one import key, and the roster read again after a
   const list = vi.spyOn(bridge.character, 'list').mockResolvedValue([]);
   const run = vi.spyOn(bridge.character, 'import').mockImplementation((async (request: { step: string }) =>
     request.step === 'inspect'
-      ? { ok: true, task: 't', files: [], packages: [{ index: 0, source: '/p/a', file: 'a', id: 'a', name: '甲', incomingVersion: '1.0.0', installedVersion: null, relation: 'new', installedImports: { outfits: 0, motions: 0 } }] }
+      ? { ok: true, task: 't', files: [], packages: [{ index: 0, source: '/p/a', file: 'a', id: 'a', name: '甲', incomingVersion: '1.0.0', installedVersion: null, relation: 'new', installedImports: { outfits: 0, motions: 0 }, outfitsLeft: [], ownModel: false }] }
       : { ok: true, results: [{ index: 0, source: '/p/a', name: '甲', id: 'a', outcome: 'installed' }] }) as never);
   await mount();
   const region = await screen.findByRole('region', { name: '当前无可用角色' });

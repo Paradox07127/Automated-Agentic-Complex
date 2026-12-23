@@ -161,6 +161,10 @@ class CharacterUpdateTests(unittest.TestCase):
 
     def test_an_outfit_without_its_folder_is_made_when_the_user_chooses_it_and_no_other_takes_its_place(self):
         self.dress("mod_outfit", folder="雨衣")
+        self.assertEqual(self.library.check(self.package("1.0.1"))["outfits_left"], [])
+        before = tree(self.library.root)
+        self.assertEqual(self.library.check(self.package("1.0.1", bones=3))["outfits_left"], [dict(id="mod_outfit", name="雨衣")])
+        self.assertEqual(tree(self.library.root), before)
         self.assertEqual((self.update("1.0.1", bones=3), self.worn()), (["雨衣"], []))
         self.assertTrue(self.run_tool("import", "--source", self.mod("新衣", b"new"))["ok"])
         self.assertEqual(self.worn(), ["mod_outfit-2"])
@@ -168,6 +172,12 @@ class CharacterUpdateTests(unittest.TestCase):
         self.assertTrue(self.run_tool("import", "--appearance", "mod_outfit", "--source", self.mod("雨衣"))["ok"])
         self.assertEqual((self.worn(), self.records()[0]), (["mod_outfit-2", "mod_outfit"], ("mod_outfit", "雨衣", None)))
         self.assertEqual(tree(self.index.parent), ["imports.json", "outfit", "outfit-2", "outfit-2/cloth.dds", "outfit/cloth.dds"])
+
+    def test_the_folder_chosen_before_an_update_carries_the_outfit_over(self):
+        self.dress("mod_outfit", folder="雨衣")
+        self.assertEqual(self.run_tool("import", "--appearance", "mod_outfit", "--source", self.mod("雨衣"))["made"], False)
+        self.assertEqual(self.library.check(self.package("1.0.1", bones=3))["outfits_left"], [])
+        self.assertEqual((self.update("1.0.1", bones=3), self.worn()), ([], ["mod_outfit"]))
 
     def test_a_folder_that_does_not_fit_on_the_disk_is_refused_with_what_is_missing(self):
         with mock.patch("character_library.shutil.disk_usage", return_value=SimpleNamespace(free=0)):

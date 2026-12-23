@@ -516,6 +516,7 @@ export interface Resources {
       "exportFailed": "角色包导出失败：{{error}}",
       "exportPack": "导出角色包",
       "motionFiles": "选择 BVH、glTF/GLB、VRMA 或 FBX 动作文件。MMD 舞蹈请在「舞蹈」页导入",
+      "outfitFolder": "选择原来的模组文件夹",
       "importOutfit": "导入外观模组",
       "importOutfitMessage": "选择包含 mod.ini 的外观目录（仅导入至本机）",
       "expressionsFailed": "读取表情失败：{{error}}",
@@ -1058,6 +1059,7 @@ export interface Resources {
       "nothing": "没有要导入的角色包",
       "install_other": "导入 {{count}} 个",
       "list": "角色包",
+      "left": "「{{name}}」搬不到新版本，需要原来的模组文件夹",
       "own": "会换掉你自己的模型，留着用来重做的原文件也会删除",
       "noteJoin": "；",
       "repair": "修复已安装角色包",
@@ -1070,7 +1072,7 @@ export interface Resources {
         "text": "成功 {{installed}}、跳过 {{skipped}}、失败 {{failed}}{{pending}}{{details}}{{lost}}",
         "pending": "、同步待确认 {{count}}",
         "detail": "；{{name}}：{{reason}}",
-        "lost": "；「{{name}}」未能迁移至新版本",
+        "lost": "；「{{name}}」未能迁移至新版本，已为你保留",
         "chains_other": "；有 {{count}} 条动作编排的修改没能带到新版本，可在「角色 › 动作编排」里重新调整"
       },
       "canceled": "已取消导入"
@@ -1216,7 +1218,10 @@ export interface Resources {
       "actions": "外观操作",
       "wardrobeCount_other": "{{count}} 套",
       "importKey": "导入外观模组…",
-      "importedOn": "{{date}} 导入"
+      "importedOn": "{{date}} 导入",
+      "needsFolder": "需要原来的模组文件夹",
+      "notThisVersion": "当前版本用不了这套外观，换到能用的版本会自动恢复",
+      "chooseFolder": "选择文件夹…"
     },
     "name": {
       "version": "版本",
@@ -1724,7 +1729,7 @@ export interface Resources {
         "in_between": "形态键的中间帧：没有带进来，表情变化途中的样子可能和原模型不同",
         "texture_layer": "叠了多层的贴图：只用了第一层"
       },
-      "lost": "「{{name}}」没能带过来",
+      "lost": "「{{name}}」没能带过来，已为你保留",
       "chains_other": "有 {{count}} 条动作编排的修改没能带过来，可在「角色 › 动作编排」里重新调整"
     }
   };

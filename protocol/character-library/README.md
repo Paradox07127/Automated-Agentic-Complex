@@ -13,7 +13,7 @@
 - 目录没写的包文件、unpacked 目录、覆盖层和 `.import-*.tmp`，启动时和每次发布后删掉；Windows 上被别的进程打开着删不掉的，下次再删。
 - `character.json` 没有文件清单。组件引用（`render.native_bundle`、`persona.card`/`lore`、`ui.head`/`portrait`、`game_data`、声线的 `references`）只有 `{file}`，是包内条目名。
 - native bundle（包内的 `bundle.json`）没有 `files[]`；条目引用（`presentation`、`actor_archive`、`source`、`library`、`graph`、`lighting`、`library_ssaa1`、`vulkan_frame`、`scene.objects`）只有 `{file}`，相对 bundle 所在目录。
-- 包的身份是 id + 版本 + 包文件名；缓存另加覆盖层的修改时间（agentd 的 `Package.key`）。`check` 判断 `same` 比的是包文件字节。
+- 包的身份是 id + 版本 + 包文件名；缓存另加覆盖层的修改时间（agentd 的 `Package.key`）。`check` 判断 `same` 比的是包文件字节；`outfits_left` 是新包搬不过去、又没有模组文件夹的外观，逐件在用完即删的目录里真做一遍得出，用户可先用 `outfit_tool.py import --appearance <外观 ID>` 补上文件夹再更新。
 - 线上的 `package_key`（mod 设置、动作图返回体、动作衔接提案）是字符串 `<id>@<version>#<覆盖层修订>`，覆盖层修订是覆盖目录的 mtime 纳秒，没有覆盖层为 0（`Package.key_text`）；发布覆盖层时 `built_from` 与它不同就拒绝（`upgrade_base_changed`）。
 
 ## 声线组件

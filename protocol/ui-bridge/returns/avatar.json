@@ -333,6 +333,19 @@
     }
   },
   {
+    "op": "character.outfitFolder",
+    "surface": "main",
+    "args": ["si", "mod_1a2b3c4d"],
+    "value": {
+      "ok": true,
+      "appearance": {
+        "id": "mod_1a2b3c4d",
+        "name": "示例外观"
+      },
+      "warnings": []
+    }
+  },
+  {
     "op": "character.removeOutfit",
     "surface": "main",
     "before": [

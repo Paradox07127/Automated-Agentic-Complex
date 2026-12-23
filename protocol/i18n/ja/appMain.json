@@ -247,6 +247,7 @@
     "exportFailed": "オペレーターパックのエクスポートに失敗しました：{{error}}",
     "exportPack": "オペレーターパックをエクスポート",
     "motionFiles": "BVH・glTF/GLB・VRMA・FBX のモーションファイルを選択してください。MMD ダンスは「ダンス」ページでインポートします",
+    "outfitFolder": "元のMODフォルダを選択",
     "importOutfit": "外見MODをインポート",
     "importOutfitMessage": "mod.ini を含む外見フォルダを選択してください（このPCにのみインポート）",
     "expressionsFailed": "表情を読み込めませんでした：{{error}}",

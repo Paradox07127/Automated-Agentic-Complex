@@ -335,6 +335,7 @@
     "install_one": "Import {{count}}",
     "install_other": "Import {{count}}",
     "list": "Operator packs",
+    "left": "“{{name}}” can’t carry over to the new version without its original mod folder",
     "own": "This replaces your own model and also deletes the original file kept to rebuild it",
     "noteJoin": "; ",
     "repair": "Repair Installed Pack",
@@ -347,7 +348,7 @@
       "text": "Installed {{installed}}, skipped {{skipped}}, failed {{failed}}{{pending}}{{details}}{{lost}}",
       "pending": ", awaiting sync confirmation {{count}}",
       "detail": "; {{name}}: {{reason}}",
-      "lost": "; “{{name}}” could not be carried over to the new version",
+      "lost": "; “{{name}}” could not be carried over to the new version and is kept for you",
       "chains_one": "; {{count}} Motion editor change could not be carried over to the new version; you can redo it in Operator › Motion editor",
       "chains_other": "; {{count}} Motion editor changes could not be carried over to the new version; you can redo them in Operator › Motion editor"
     },
@@ -502,7 +503,10 @@
     "wardrobeCount_one": "{{count}} outfit",
     "wardrobeCount_other": "{{count}} outfits",
     "importKey": "Import Mod…",
-    "importedOn": "Imported {{date}}"
+    "importedOn": "Imported {{date}}",
+    "needsFolder": "Needs the original mod folder",
+    "notThisVersion": "Not usable with this version; it returns with a version that supports it",
+    "chooseFolder": "Choose Folder…"
   },
   "name": {
     "version": "Version",
@@ -1024,7 +1028,7 @@
       "in_between": "In-between shapes of shape keys: not carried over, so expressions may look different partway through",
       "texture_layer": "Layered textures: only the first layer is used"
     },
-    "lost": "“{{name}}” couldn’t be carried over",
+    "lost": "“{{name}}” couldn’t be carried over and is kept for you",
     "chains_one": "{{count}} Motion editor change couldn’t be carried over; you can redo it in Operator › Motion editor",
     "chains_other": "{{count}} Motion editor changes couldn’t be carried over; you can redo them in Operator › Motion editor"
   }

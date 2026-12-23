@@ -36,10 +36,15 @@ def find(library, character):
     return package
 
 
-def imported(package):
+def imported(package): return [entry["appearance"] for entry in records(package)]
+
+
+def records(package):
+    """Import records of package's outfits, as run_import writes them."""
     if not package.render_enabled: return []
-    pack = read_json(package.resolve(package.native_entry["presentation"]))
-    return [a["id"] for a in pack["appearances"] if a.get("kind") == "imported"]
+    rows = read_json(package.resolve(package.native_entry["presentation"]))["appearances"]
+    return [dict(appearance=row["id"], name=row.get("name") or row["id"], folder=(row.get("source") or {}).get("folder", ""),
+                 created_at=(row.get("source") or {}).get("imported_at", ""), removed_at=None) for row in rows if row.get("kind") == "imported"]
 
 
 def named_files(value):
@@ -285,7 +290,7 @@ def run_import(args):
         write_json(library.import_index(package.id, "outfit"), imports)
         shutil.rmtree(made_dir(library, package.id, record["appearance"]), ignore_errors=True)
     progress("publish", 1)
-    return dict(ok=True, character=package.id, version=package.version,
+    return dict(ok=True, character=package.id, version=package.version, made=record["appearance"] not in present,
                 appearance=dict(id=record["appearance"], name=record["name"]), warnings=warnings)
 
 
