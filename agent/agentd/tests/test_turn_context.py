@@ -1,4 +1,5 @@
 """The main and side sessions' prompts and turn context, built through controller.prepare."""
+import json
 from pathlib import Path
 import sys
 import threading
@@ -48,6 +49,26 @@ class TurnContextTests(unittest.TestCase):
             self.assertNotIn(raw, prompt)
         self.assertIn('- 回复 [已遮蔽:邮箱] [waiting] now: 起草', prompt)
         self.assertIn('- Mail — 收件箱: 回电 [已遮蔽:电话]，周五交稿 (id obs-1)', prompt)
+
+    def test_another_window_or_a_new_preference_keeps_the_cached_prompt_and_a_forgotten_one_leaves_it(self):
+        def turn(index):
+            window = {'id': f'obs-{index}', 'origin': 'native_ax', 'metadata': {'app': 'Mail', 'title': f'窗口{index}'},
+                      'preview': '正文', 'preview_complete': True}
+            with patch.object(self.c.observations, 'context', lambda: {'available': True, 'current_sources': [window]}):
+                self.prepare('你好')
+            call = self.sessions[-1].calls[-1]
+            self.assertIn(f'窗口{index}', call['prompt'])
+            return call
+        first = turn(1)
+        fact = self.server.memory.add('先给结论', 'asserted_by_user', kind='preference')
+        added, later = turn(2), turn(3)
+        self.assertEqual([len(session.calls) for session in self.sessions], [3])
+        self.assertEqual({call['system_prompt'] for call in (first, added, later)}, {first['system_prompt']})
+        self.assertIn('follow the agreements):\n- 先给结论\n</turn_directives>', added['prompt'])
+        self.assertNotIn('先给结论', later['prompt'])
+        self.server.memory.delete(fact)
+        self.assertNotIn('先给结论', json.dumps(turn(4), default=str, ensure_ascii=False))
+        self.assertEqual([len(session.calls) for session in self.sessions], [3, 1])
 
     def test_a_plug_in_action_line_is_offered_no_tool_and_names_its_action(self):
         offered, factory = [], self.c.session_factory_override

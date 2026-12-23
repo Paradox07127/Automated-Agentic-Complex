@@ -38,7 +38,6 @@ class AgentReply:
     usage: dict = field(default_factory=dict)
     error: str | None = None
     failure: dict | None = None  # classify_failure's result
-    failure: dict | None = None
     task_id: str | None = None
     result: dict | None = None
     facts: dict = field(default_factory=lambda: {"trusted": [], "low_trust": []})
@@ -105,6 +104,27 @@ def _unsent(context, sent, last):
             continue
         out.append(line)
     return UNCHANGED_LEFT_OUT + "\n" + "\n".join(out) if skipped else context
+
+
+ADDED_NOTE = "Added to your system prompt since this conversation began:\n"
+
+
+def _added_lines(old, new):
+    """The "- " lines new has beyond old in blocks headed by a line that ends with ":", with those headings; None when
+    the prompts differ in any other way."""
+    left, out, heading, named = old.split("\n")[::-1], [], None, False
+    for line in new.split("\n"):
+        item, known = line.startswith("- "), bool(left) and line == left[-1]
+        if known:
+            left.pop()
+        if not item:
+            heading, named = line if line.endswith(":") else None, False
+        if not known:
+            if heading is None:
+                return None
+            out += [line] if named or not item else [heading, line]
+            named = True
+    return None if left else "\n".join(out)
 
 
 # A Codex app directive line, e.g. ::git-commit{cwd="…"}: no surface here consumes it.
@@ -188,6 +208,8 @@ class PersonalAgentRuntime:
         self._session = None
         self._active = None
         self._session_key = None
+        self._system_prompts = "", ""  # what the current session started with, and what its last turn was built with
+        self._session_scope = None  # the scope whose material the current session may hold
         self._last_projection = None
         self._previous_knowledge = None
         self._previous_dependencies = []  # what every run on the current session read
@@ -280,7 +302,9 @@ class PersonalAgentRuntime:
                 if self._closed:
                     raise ValueError("runtime_changed")
                 if self._session is not None:
-                    return self._session
+                    if self._session_key is not None or self._warm is not None:
+                        return self._session
+                    self._session.close()  # no run would reuse it
             session = self.session_factory([], harness_tools)
             with self._lock:
                 if self._closed:
@@ -503,10 +527,13 @@ class PersonalAgentRuntime:
             segments["tools_offer_ms"] = round((time.monotonic()-at)*1000)
             definitions = offer.definitions
             projection = digest(history)
-            session_key = digest([character_id, system_prompt, self.backend, self.model, self.effort, scope_id, resume_run_id, definitions,
-                                  harness_tools])
+            session_key = digest([character_id, definitions, harness_tools])
+            started_prompt, last_prompt = self._system_prompts
+            added = _added_lines(last_prompt, system_prompt)
             previous_valid = self._previous_knowledge is None or self._previous_knowledge.valid(self._previous_dependencies, strict=False)
+            # Every tool call checks this run's scope, but the session still holds what it read in an earlier one.
             session_reused = self._session is not None and self._session_key == session_key and previous_valid and \
+                resume_run_id is None and added is not None and self._session_scope in (None, scope_id) and \
                 (self._last_projection is None or self._last_projection == projection)
             segments["session_reused"] = session_reused
             if not session_reused:
@@ -519,6 +546,8 @@ class PersonalAgentRuntime:
                 self._session_key, self._warm = session_key, None
                 self._previous_dependencies, self._session_runs, self._sent_lines, self._last_blocks = [], set(), set(), {}
                 self._served, self._truncation_told = _UNREAD, False
+                started_prompt, added = system_prompt, ""
+            self._system_prompts, self._session_scope = (started_prompt, system_prompt), scope_id
             self._session_runs.add(run_id)
 
             def begin_task(title=None):
@@ -702,15 +731,17 @@ class PersonalAgentRuntime:
             self._last_blocks = blocks
             if unheard and session_reused:
                 context += unheard
+            if added:
+                directives = "\n".join(filter(None, (ADDED_NOTE + added, directives)))
             prompt = _turn_prompt(text, before_input, context, directives)
             replayed = [[{**m, "content": for_replay(m["content"])} if m.get("role") == "assistant" and "ai_self_reference" in out_of_voice(m["content"]) else m
                          for m in turn] for turn in history]
             resume_options = {'ask_user_result': previous['pending_tool']} if previous and (previous.get('pending_tool') or {}).get('result') else {}
             if memory_session is not None:
-                memory_session.assembled(prompt=prompt, system_prompt=system_prompt, history=replayed, tools=definitions,
-                                         continuation=resume_options)
+                memory_session.assembled(prompt=prompt, system_prompt=started_prompt, history=replayed,
+                                         tools=definitions, continuation=resume_options)
             requested_at = time.monotonic()
-            events = _without_directives(self._session.stream(prompt, system_prompt=system_prompt, history=replayed,
+            events = _without_directives(self._session.stream(prompt, system_prompt=started_prompt, history=replayed,
                                          cancelled=lambda: not current(), run_id=run_id, tool_handler=call, **resume_options))
             knowledge.record_prompt_uses(run_id)
             own_tools, native_open = {d['name'] for d in definitions}, set()

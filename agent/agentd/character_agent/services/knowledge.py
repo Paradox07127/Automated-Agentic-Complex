@@ -415,6 +415,7 @@ class KnowledgeService:
 
     def valid(self, dependencies=None, *, strict=True):
         """strict False: the VOLATILE sources need only still be permitted, and their rows still exist."""
+        facts = None
         for dep in self.dependencies() if dependencies is None else dependencies:
             source = dep["source"]
             if not self._allowed(source):
@@ -422,7 +423,12 @@ class KnowledgeService:
             loose = not strict and source in VOLATILE
             if loose and source in ("behavior", "task_context"):
                 continue  # expiring snapshots
-            row = self._raw_read(source, dep["id"])
+            if source == "memory" and self.memory is not None:
+                if facts is None:
+                    facts = {fact["fact_id"]: fact for fact in self.memory.visible(self.character_id)}
+                row = self._visible_fact(facts.get(dep["id"]))
+            else:
+                row = self._raw_read(source, dep["id"])
             if row is None:
                 return False
             # The redaction policy can change after the read.

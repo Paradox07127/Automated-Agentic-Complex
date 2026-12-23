@@ -346,6 +346,11 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(self.workspace.run_artifacts('run-1'), [])
         self.assertEqual(self.tasks.get(reply.task_id)['state'], 'cancelled')
 
+    def test_a_session_that_read_a_folder_ends_with_the_turns_that_may_read_it(self):
+        for index, scope in enumerate((None, self.scope, self.scope, None)):
+            self.assertIsNone(self.run_agent(f'run-{index}', scope_id=scope).error)
+        self.assertEqual([len(session.calls) for session in self.sessions], [3, 1])
+
     def test_scope_revoked_during_run_prevents_writes(self):
         def script(session, prompt, options):
             yield from session.use(options, 'task_plan', {'title': 'Report', 'outputs': ['report.md']})
