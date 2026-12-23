@@ -88,6 +88,12 @@ class BvhTests(unittest.TestCase):
         take=self.load(text,bone_map={'LeftLeg':'Joint7'})
         np.testing.assert_array_equal(take.xyz,self.load(cmu_bvh_text()).xyz)
 
+    def test_a_file_with_a_shoulder_above_the_arm_and_a_knee_reads_the_arm(self):
+        text=cmu_bvh_text()
+        for name,other in (('UpLeg','Hip'),('Leg','Knee'),('Foot','Ankle')):
+            for side in ('Left','Right'):text=text.replace(side+name+'\n',side+other+'\n')
+        np.testing.assert_array_equal(self.load(text).xyz,self.load(cmu_bvh_text()).xyz)
+
     def test_resampling_keeps_the_last_source_pose(self):
         """A take whose length is no multiple of 1/30 s ends on its own last pose, and a 2-frame take stays animated."""
         from agentic_complex_build.motion_import.bake import import_take

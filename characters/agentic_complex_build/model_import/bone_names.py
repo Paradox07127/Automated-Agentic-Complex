@@ -56,7 +56,7 @@ TABLES = {
                    'upperleg|upleg|thigh|quad|leg lowerleg|calf|shin|knee|leg foot|ankle toes|toe|toebase|ball eye', *((five, joints) for five in ('thumb index middle ring pinky', 'thumb index middle ring little')
                                                                                                                      for joints in ('123', ('01', '02', '03'), ('001', '002', '003')))),
     # Older motion files, whose sided shoulder and hip are the limb's own joints.
-    'bvh': table('$^', 'hips|hip|pelvis spine|lowback|abdomen chest - neck|neck1 head', 'collar|clavicle uparm|shldr|shoulder|arm lowarm|forearm|elbow hand|wrist upleg|hip|thigh lowleg|leg|knee|shin ankle|foot toebase|toe|foot -')}
+    'bvh': table('$^', 'hips|hip|pelvis spine|lowback|abdomen chest - neck|neck1 head', 'collar|clavicle uparm|arm|shldr|shoulder lowarm|forearm|elbow hand|wrist upleg|hip|thigh lowleg|leg|knee|shin ankle|foot toebase|toe|foot -')}
 
 
 def ancestors(parent, b):
