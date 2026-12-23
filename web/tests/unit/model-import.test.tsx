@@ -133,7 +133,7 @@ it('says in words what of a motion it left out or filled in', async () => {
   const action = { id: 'vrma_wave', title: '挥手', durationS: 2, hasBgm: false, format: 'vrma', warnings: ['expressions_not_applied', 'toe_synthesized', 'ignored_file: readme.txt'] };
   const { toast } = await open(held({ kind: 'motion', file: 'wave.vrma', model: null }), () => ({ ok: true, action }));
   await press(key('导入'));
-  await waitFor(() => expect(toast).toHaveBeenCalledWith('已导入「挥手」（VRMA）。动作中的表情未应用；动作文件缺少部分骨骼，已按相邻骨骼推算；有 1 个文件没有用上：「readme.txt」'));
+  await waitFor(() => expect(toast).toHaveBeenCalledWith('已导入「挥手」（VRMA）。部分表情与角色的脸不对应，未应用；动作文件缺少部分骨骼，已按相邻骨骼推算；有 1 个文件没有用上：「readme.txt」'));
   action.warnings = [];
   expect(motionDone(action)).toBe('已导入「挥手」（VRMA）');
 });

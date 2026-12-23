@@ -1,7 +1,6 @@
-"""MMD files, in their own left-handed space: VMD reader and sampler, PMD (bones + IK) reader."""
+"""MMD files, in their own left-handed space: VMD reader and sampler."""
 import struct
 from dataclasses import dataclass, field
-from pathlib import Path
 import numpy as np
 
 from .rotation import slerp_quat
@@ -140,23 +139,6 @@ def last_frame(v):
     return max([k.frame for k in v.bones + v.morphs] + [k[0] for k in v.iks], default=0)
 
 
-def detect_source_fps(v, morph_vmd=None):
-    """The VMD's authoring frame rate, 30.0 or 60.0, from its key cadence and an optional paired 30 fps morph VMD."""
-    body_max = max((k.frame for k in v.bones), default=0)
-    if morph_vmd is not None and morph_vmd.morphs:
-        morph_max = max(k.frame for k in morph_vmd.morphs)
-        if body_max >= 120 and morph_max >= 30:
-            if 1.75 <= body_max / morph_max <= 2.25:
-                return 60.0
-            if 0.75 <= body_max / morph_max <= 1.25:
-                return float(FPS)
-    by = {}
-    for k in v.bones:
-        by.setdefault(k.name, set()).add(k.frame)
-    steps = np.concatenate([np.zeros(0)] + [np.diff(sorted(frames)) for frames in by.values() if len(frames) >= 120])
-    return 60.0 if len(steps) >= 500 and np.mean(steps == 1) >= 0.85 and body_max >= 3600 else float(FPS)
-
-
 def ik_enabled(v, frame_times):
     """{ik bone name: bool (F,)}; a property key holds until the next one, IK defaults to on."""
     out = {}
@@ -164,55 +146,3 @@ def ik_enabled(v, frame_times):
         for name, enabled in states:
             out.setdefault(name, np.ones(len(frame_times), bool))[frame_times >= frame] = enabled
     return out
-
-
-@dataclass
-class PmdBone:
-    name: str
-    parent: int  # -1 = none (0xFFFF in file)
-    tail: int
-    type: int
-    ik: int
-    pos: tuple
-
-
-@dataclass
-class PmdIK:
-    bone: int      # IK bone (e.g. 左足ＩＫ), its position is the goal
-    target: int    # effector moved onto the goal (e.g. 左足首)
-    iterations: int
-    limit: float   # raw control weight; three.js MMDLoader uses limit * 4 as the per-step angle cap in radians
-    chain: list    # link bones, effector side first
-
-
-@dataclass
-class Pmd:
-    name: str = ''
-    bones: list = field(default_factory=list)
-    iks: list = field(default_factory=list)
-
-
-def read_pmd(path):
-    data = Path(path).read_bytes()
-    if data[:3] != b'Pmd':
-        raise ValueError('not a PMD file')
-    p = Pmd(name=decode_name(data[7:27]))
-    o = 283
-    for size in (38, 2, 70):  # vertices, face indices, materials
-        o += 4 + size * struct.unpack_from('<I', data, o)[0]
-    nb = struct.unpack_from('<H', data, o)[0]
-    o += 2
-    for _ in range(nb):
-        name = decode_name(data[o:o + 20])
-        parent, tail, typ, ik, x, y, z = struct.unpack_from('<HHBH3f', data, o + 20)
-        p.bones.append(PmdBone(name, -1 if parent == 0xFFFF else parent, tail, typ, ik, (x, y, z)))
-        o += 39
-    nik = struct.unpack_from('<H', data, o)[0]
-    o += 2
-    for _ in range(nik):
-        bone, target, length, iters, limit = struct.unpack_from('<HHBHf', data, o)
-        o += 11
-        chain = list(struct.unpack_from('<%dH' % length, data, o))
-        o += 2 * length
-        p.iks.append(PmdIK(bone, target, iters, limit, chain))
-    return p

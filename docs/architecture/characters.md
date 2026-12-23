@@ -6,7 +6,7 @@
 
 ## 构建工具
 
-`characters/build.py` 是角色包构建工具的统一入口：`python3 -I characters/build.py <tool> [args...]` 运行 `characters/agentic_complex_build/<tool>.py`。外部动作导入（`import_motion`、`import_vmd`）见[导入外部动作](../guides/motion-import.md)。
+`characters/build.py` 是角色包构建工具的统一入口：`python3 -I characters/build.py <tool> [args...]` 运行 `characters/agentic_complex_build/<tool>.py`。外部动作由 App 导入，见[导入外部动作](../guides/motion-import.md)。
 
 ## 角色库
 

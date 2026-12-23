@@ -121,8 +121,7 @@ def precheck(package, source):
         except ValueError as error: source_failure(error)
     if fmt == "generated": return fmt
     rig = read_json(package.root / read_json(runtime / package.native_entry["actor_archive"]["file"])["rig"]["file"])
-    skeleton = content_module("mmd.skeleton")
-    source = skeleton.MmdSkeleton(skeleton.add_semi_standard_bones(content_module("mmd.reference").build_pmd()))
+    source = content_module("mmd.skeleton").MmdSkeleton()
     try:
         humanoid = content_module("mmd.native_rig").package_humanoid(package)
         content_module("stance").Rig(rig, humanoid)

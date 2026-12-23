@@ -21,7 +21,7 @@
     --destination .local/pi-runtime --npm "$(which npm)" --platform darwin-arm64
   ```
 
-- Create `.local/venvs/pipeline` for the character package tools in `characters/`, install `characters/agentic_complex_build/requirements-mmd.txt` (NumPy, enough for VMD import; the universal-interaction tools also need SciPy), and run the tools with `.local/venvs/pipeline/bin/python3`:
+- Create `.local/venvs/pipeline` for the character package tools in `characters/`, install `characters/agentic_complex_build/requirements-mmd.txt` (NumPy; the universal-interaction tools also need SciPy), and run the tools with `.local/venvs/pipeline/bin/python3`:
 
   ```sh
   uv venv --python 3.12 .local/venvs/pipeline

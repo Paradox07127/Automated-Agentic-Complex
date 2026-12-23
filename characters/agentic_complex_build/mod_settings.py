@@ -23,10 +23,6 @@ MAX_RUNS = 15
 MAX_VARIANTS = 64
 MAX_VARIANT_BYTES = 192*2**20
 LABEL_BYTES = 64
-ADULT_PARTS = ('panties', 'pantsu', 'underwear', 'lingerie', 'naked', 'nipple', '内衣', '内裤', '胸罩', '裸')
-# Matched as whole words, so that `bra` is not `library` and `pants` not `participants`.
-ADULT_WORDS = {'bra', 'bras', 'pants', 'nude'}
-WORD = re.compile(r'[A-Z]?[a-z]+|[A-Z]+(?![a-z])')
 # The condition of a segment the defaults do not draw, in place of its blocks' tests, so that it forms groups of its own.
 MARK = 'mod_settings'
 CATEGORY_WORDS = (('accessory', ('耳坠', '耳环', '头箍', '发箍', '角', '尾巴', '挎包', '包', '武器', '眼镜', '项链',
@@ -52,7 +48,6 @@ class Setting:
     origin: dict
     # Variable -> value where it differs from the defaults, after that many presses of the key.
     states: list
-    adult: bool = False
     icon: str | None = None
     picture: str | None = None
 
@@ -126,11 +121,6 @@ def setting_id(variable, taken):
     return found
 
 
-def adult(text):
-    low = text.lower()
-    return any(p in low for p in ADULT_PARTS) or any(w.lower() in ADULT_WORDS for w in WORD.findall(text))
-
-
 def presses(scene, section, start):
     kind = (section.get('type') or '').lower()
     lists = {}
@@ -189,7 +179,7 @@ def read(mod):
         name = label(section.comment or '') or label(re.sub(r'^\d+[_\s]*', '', icon or '').replace('_', ' ')) or \
             label(variables[0].lstrip('$').split('\\')[-1]) or sid
         origin = dict(section=section.name, variable=variables[0], **{k: section.get(k) for k in ('key', 'type') if section.get(k)})
-        out.append(Setting(sid, name, origin, states, any(adult(t) for t in (section.name, section.comment or '', icon or '', *variables)), icon))
+        out.append(Setting(sid, name, origin, states, icon))
     # What the keys set themselves is the menu's own state (open, dragged), no option of it.
     governed |= {e.key for s in mod.sections if s.name.lower().startswith('key') for e in s.entries if e.key.startswith('$')}
     options = menu_options(mod)
@@ -201,7 +191,7 @@ def read(mod):
         icon = found.get(variable)
         name = label(re.sub(r'^\d+[_\s]*', '', icon or '').replace('_', ' ')) or label(variable.lstrip('$').split('\\')[-1]) or sid
         states = [{}]+[{variable: float(v)} for v in values if v != default]
-        out.append(Setting(sid, name, dict(section=where, variable=variable), states, any(adult(t) for t in (where, icon or '', variable)), icon,
+        out.append(Setting(sid, name, dict(section=where, variable=variable), states, icon,
                            picture(mod.files[pictures[variable]]) if variable in pictures else None))
     return out
 
@@ -347,18 +337,8 @@ class Switches:
         out = dict(base); out.update(state); out.update({k: v for k, v in after.items() if k not in state and before.get(k) != v})
         return out
 
-    def pin(self, base):
-        """(variables holding each underwear switch at the value that draws the most indices, their ids)."""
-        pinned, ids = dict(base), []
-        for s in self.settings:
-            if not s.adult:continue
-            totals = [sum(seg.count for c in efmi_mod.components(self.mod, self.at(base, state)).values()
-                          for seg in efmi_geometry.kept_segments(self.mod, c)) for state in s.states]
-            pinned.update(self.at(base, s.states[totals.index(max(totals))])); ids.append(s.id)
-        return pinned, ids
-
     def drawing(self, base):
-        return {cid for s in self.settings if not s.adult for state in s.states[1:]
+        return {cid for s in self.settings for state in s.states[1:]
                 for cid, c in efmi_mod.components(self.mod, self.at(base, state)).items() if efmi_geometry.kept_segments(self.mod, c)}
 
     def gui(self):
@@ -422,7 +402,7 @@ class Switches:
     def plan(self, base, default, shown, evaluate):
         """`default`: component id -> Component of the import's evaluation, `shown`: id -> mesh, evaluate(values): the same evaluation."""
         mod = self.mod
-        plan = Plan([s for s in self.settings if not s.adult])
+        plan = Plan(self.settings)
         sections = {cid: c.section for cid, c in default.items()}
         def drawn(components):
             out = {}

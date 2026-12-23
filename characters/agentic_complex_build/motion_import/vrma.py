@@ -24,7 +24,7 @@ def probe(path, take=0):
     return dict(gltf.probe(path, take), has_face=bool(motion.expressions), warnings=motion.warnings)
 
 
-def load(path, take=0, options=None):
+def load(path, take=0):
     doc, s, takes = gltf.open_take(path, take); nodes = doc.get('nodes', []); trs = s['trs']; F = len(s['times'])
     extension = (doc.get('extensions') or {}).get(EXTENSION)
     if not isinstance(extension, dict): raise bad_source('vrm_animation')
@@ -48,8 +48,7 @@ def load(path, take=0, options=None):
     for kind in ('preset', 'custom'):
         for name, entry in ((extension.get('expressions') or {}).get(kind) or {}).items():
             x = np.asarray(trs[_node(entry, len(nodes))]['translation'], float)[:, 0]
-            expressions.append(Expression(kind + ':' + name, np.clip(x, 0, 1)))
-    if expressions: warnings.append('expressions_not_applied')
+            expressions.append(Expression(name, np.clip(x, 0, 1)))
     return MotionTake(format='vrma', source_name=Path(path).name, frame_rate=float(FPS),
                       neutral=xyz[0], xyz=xyz[1:], R=R[1:], take=take, takes=takes, source_frames=F, fingers=fingers,
                       expressions=tuple(expressions), warnings=warnings)
