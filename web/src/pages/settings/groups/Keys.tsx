@@ -144,7 +144,7 @@ export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
       descTone={clash ? 'bad' : undefined}
       control={
         <>
-          <KeyCell keys={unset ? undefined : capsOf(hotkeyText(combo))} none={unset} warn={clash} recording={recording === h.id} />
+          <KeyCell keys={unset ? undefined : capsOf(hotkeyText(combo))} warn={clash} recording={recording === h.id} />
           {clash && (
             <Btn size={key} disabled={ro || recording !== null} onClick={() => void use(h.id, label, INPUT_SWITCH_FIX)}>
               {t('keys.useFix', { combo: hotkeyText(INPUT_SWITCH_FIX) })}

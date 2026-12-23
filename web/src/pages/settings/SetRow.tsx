@@ -4,7 +4,7 @@ import { pluginKey } from '../../shell/plugins';
 import { Btn, DevMark, Receipt, SRow } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { useSettings } from './ctx';
-import { DEV_ROWS, pluginOffText, useHelperLacks, useRowOff, useRowShown } from './registry';
+import { DEV_ROWS, helperLacks, pluginOffText, useRowOff, useRowShown } from './registry';
 import styles from './rows.module.css';
 
 interface SetRowProps {
@@ -17,40 +17,30 @@ interface SetRowProps {
   descTone?: 'attention' | 'bad' | 'ok';
   /** On the page, the description stays in the row too: for a warning no control of the row turns on or off. */
   keepDesc?: boolean;
-  /** ⓘ beside the title. */
   info?: string;
-  /** A state tag after the title, for a row whose control column its switch fills. */
   state?: ReactNode;
   control: ReactNode;
-  /** Child row of the row or band above, drawn indented. */
   indent?: boolean;
-  /** Label and control top-aligned, for a row whose description holds a list. */
   tall?: boolean;
   disabled?: boolean;
   disabledReason?: string;
   children?: ReactNode;
 }
 
-/**
- * One settings row (the shared SRow): title, ⓘ and marks (deletes data, waits for a restart, not applied, developer), one description line, the
- * control column; a config.json row off its default gets the shared modified line and 已改动 with its ↺. Disabled while its plug-in is off, its description saying where to turn it on; absent outside
- * 开发者模式 for a developer row no link led to. A read-only group's cause stays in the bar above it. A row whose helper ops are missing stays, under a 未接入 strip that leads to 系统权限.
- * On the page (`foot`) the description goes to the page's foot line unless `keepDesc`; where to turn a plug-in on stays in the row as its subtitle.
- */
+/** One settings row. On the page (`foot`) the description goes to the page's foot line unless `keepDesc`; where to turn a plug-in on stays in the row. */
 export function SetRow(p: SetRowProps) {
   const { goRow, foot } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
   const shown = useRowShown();
   const off = useRowOff()(p.id);
-  const lacks = useHelperLacks();
   if (off) {
     const why = pluginOffText(off);
     // harness_bridge's rows sit under 「AI 对话」, the switch that turns it on.
     const desc = off === 'harness_bridge' ? <Btn variant="link" onClick={() => goRow(pluginKey('light_ai'))}>{why}</Btn> : why;
-    return foot ? <Row {...p} subtitle={desc} desc={why} descTone={undefined} disabled disabledReason={why} /> : <Row {...p} desc={desc} descTone={undefined} disabled disabledReason={why} />;
+    return <Row {...p} {...(foot ? { subtitle: desc, desc: why } : { desc })} descTone={undefined} disabled disabledReason={why} />;
   }
   if (!shown(p.id)) return null;
-  if (!lacks(p.id)) return <Row {...p} />;
+  if (!helperLacks(p.id)) return <Row {...p} />;
   return (
     <PowerState
       state="unlinked"

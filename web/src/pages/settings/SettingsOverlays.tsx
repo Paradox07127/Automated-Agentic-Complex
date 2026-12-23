@@ -3,13 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
 import i18next from '../../i18n';
 import { toast as pushToast } from '../../shell/toast';
-import { Btn, Field, OverlayPortal, pickTracks, useGameClip, useOverlayFocus } from '../../ui';
+import { Btn, OverlayPortal, pickTracks, useGameClip, useOverlayFocus } from '../../ui';
 import { failure } from './api';
 import { useSettings } from './ctx';
 import type { ConfirmSpec } from './model';
 import styles from './SettingsOverlays.module.css';
 
-/** popupIn: the veil fades in, the strip comes up, its warning bar flickers, the buttons slide in last. */
 const POPUP_IN = pickTracks(gameClips.popupIn, ['blur', 'band', 'warning', 'btns']);
 
 /** The settings page's confirms on the white paper card; `model.notify` toasts go to the shell's queue. */
@@ -22,7 +21,7 @@ export function SettingsOverlays() {
     pushToast(toast.message, {
       severity: toast.severity,
       persistent: toast.persistent,
-      action: toast.action ? { label: toast.action.label, onClick: toast.action.onClick } : toast.persistent ? { label: i18next.t('settings:overlays.gotIt') } : undefined,
+      action: toast.action ?? (toast.persistent ? { label: i18next.t('settings:overlays.gotIt') } : undefined),
     });
     notify(null);
   }, [toast, notify]);
@@ -36,16 +35,11 @@ export function SettingsOverlays() {
   );
 }
 
-/**
- * Full-width white strip (decisions only): the warning bar along its top edge, red on danger, holding ▲ what cannot be undone; the
- * question, the list of what goes, then 取消 and the confirm, centred. Opens on 取消, so Enter cancels. While the confirmed action runs it cannot be dismissed.
- */
+/** The confirm strip. Opens on 取消, so Enter cancels; while the confirmed action runs it cannot be dismissed. */
 function Paper({ spec, onClose }: { spec: ConfirmSpec; onClose: () => void }) {
   const { model } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
   const [busy, setBusy] = useState(false);
-  const [word, setWord] = useState('');
-  const wordId = useId();
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
   const veil = useRef<HTMLDivElement>(null);
@@ -56,9 +50,7 @@ function Paper({ spec, onClose }: { spec: ConfirmSpec; onClose: () => void }) {
     onClose();
   };
   const trap = useOverlayFocus(panel, dismiss);
-  const ok = !spec.confirmWord || word.trim() === spec.confirmWord;
   const run = async () => {
-    if (busy || !ok) return;
     setBusy(true);
     try {
       await spec.onConfirm();
@@ -94,27 +86,11 @@ function Paper({ spec, onClose }: { spec: ConfirmSpec; onClose: () => void }) {
           </ul>
         )}
         {spec.note && <div className={styles.note}>{spec.note}</div>}
-        {spec.confirmWord && (
-          <label className={styles.field} htmlFor={wordId}>
-            <span>{t('overlays.typeWord', { word: spec.confirmWord })}</span>
-            <Field
-              id={wordId}
-              label={t('overlays.typeWord', { word: spec.confirmWord })}
-              value={word}
-              autoComplete="off"
-              spellCheck={false}
-              onChange={setWord}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') void run();
-              }}
-            />
-          </label>
-        )}
         <div className={styles.acts} data-g="btns">
           <Btn disabled={busy} onClick={dismiss}>
             {spec.cancelLabel ?? t('common:actions.cancel')}
           </Btn>
-          <Btn variant={spec.danger ? 'danger' : 'primary'} loading={busy} disabled={!ok} disabledReason={spec.confirmWord ? t('overlays.typeFirst', { word: spec.confirmWord }) : undefined} onClick={() => void run()}>
+          <Btn variant={spec.danger ? 'danger' : 'primary'} loading={busy} onClick={() => void run()}>
             {busy ? t('overlays.busy') : spec.confirmLabel}
           </Btn>
         </div>

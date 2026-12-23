@@ -26,24 +26,20 @@ export interface PageReset {
   run: () => void;
 }
 
-/** Everything a settings group needs besides its own rows. */
 export interface SettingsCtxValue {
   model: SettingsModel;
   /** This group is read-only (agentd down for an agentd group, or config.json unreadable for a native one). */
   ro: boolean;
-  /** Why the group is read-only, as the bar above it says. */
   roReason?: string;
   agentdOff: boolean;
   /** config.json could not be read; absent outside the page. */
   nativeErr?: boolean;
-  /** Row id flashing after a deep link. */
   hl: string | null;
   /** The settings page: rows hand their description to the page's foot line. */
   foot?: boolean;
   /** The row the keyboard, a search hit or a link is on. */
   sel?: string | null;
   demo: string | null;
-  /** `?item=` from the URL. */
   item: string | null;
   caps: Readonly<Capabilities>;
   /** config.json rows from the shell; null until read or when it cannot be read. */
@@ -62,9 +58,7 @@ export interface SettingsCtxValue {
   recheckPerms: (kind?: PermissionKind) => Promise<PermissionState | null>;
   /** Rows that need the user's attention, and why; their groups' tabs carry the orange mark. Absent outside the page. */
   attention?: Readonly<Record<string, string>>;
-  /** Jump to a row, switching group when needed. */
   goRow: (id: string, group?: GroupId) => void;
-  /** Leave settings for another page. */
   goPage: Go;
   /** The character group's 恢复这一页的默认值, shown in the page's foot; absent outside the page. */
   pageReset?: PageReset | null;

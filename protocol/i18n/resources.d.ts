@@ -7342,8 +7342,6 @@ export interface Resources {
     "overlays": {
       "gotIt": "知道了",
       "failed": "未能完成「{{action}}」：{{reason}}。请再试一次；反复出现时复制诊断信息",
-      "typeWord": "输入「{{word}}」确认",
-      "typeFirst": "请先输入「{{word}}」",
       "busy": "正在处理…"
     },
     "page": {
@@ -8124,13 +8122,8 @@ export interface Resources {
       "or": "{{a}} 或 {{b}}",
       "pill": {
         "granted": "{{perm}} ✓",
-        "grant": "{{perm}} 去授权 ›",
-        "needOn": "需要：{{name}} ✓",
-        "needOff": "需要：{{name}} 未开启 ›",
         "sends": "送出：{{what}}",
         "sendsNone": "不外发",
-        "hotkey": "快捷键 {{key}} ›",
-        "hotkeyUnset": "快捷键 未设置 ›",
         "voiceBase": "要先下载声音模型 {{size}}",
         "voiceBaseRuns": "声音模型下载中",
         "voiceBaseRunsPct": "声音模型下载中 {{pct}}%",
@@ -8733,7 +8726,6 @@ export interface Resources {
         "today": "今日"
       },
       "reset": {
-        "cantRead": "未能读取设置，无法恢复默认",
         "alreadyDefault": "已经是默认设置",
         "title": "恢复默认设置？",
         "warnGone": "将同步清除已收集的{{items}}，且不可恢复",
@@ -9418,7 +9410,6 @@ export interface Resources {
     },
     "quiet": {
       "saveFailed": "未能保存免打扰时段：{{error}}",
-      "unreadTitle": "免打扰时段：尚未读取后台状态",
       "desc": "在以下时段内不主动发起交互",
       "add": "添加时段",
       "range": "时段 {{n}}",

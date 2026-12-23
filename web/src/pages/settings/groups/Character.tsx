@@ -2,6 +2,7 @@ import { QUALITY_ROWS, qualityPreset } from '../../../../../protocol/settings/qu
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type SettingValue } from '../../../bridge';
+import { bridgeFailure } from '../../../domain/errorText';
 import { RUNTIME_DOWN, useHostCharacter } from '../../../features/character/useHostCharacter';
 import i18next from '../../../i18n';
 import { toast, type PushToast } from '../../../shell/toast';
@@ -21,8 +22,7 @@ import { RenderLoad } from './RenderLoad';
 const QUALITY = 'rnd.quality';
 const TIER_ROWS = Object.keys(QUALITY_ROWS);
 
-/** 画面's 角色大小, atop 画质与性能: her size on the desktop, sent once the slider rests; only the newest request rolls back when it fails.
- *  Held while she is not running: the size goes to the running renderer only, and she comes back at the size she last reported. */
+/** 角色大小: sent once the slider rests; only the newest request rolls back. Held while she is not running: the size goes to the renderer only. */
 function SizeRow({ toast, offline }: { toast: Toast; offline: boolean }) {
   const { t } = useTranslation('settingsGroups');
   const look = useLook();
@@ -37,8 +37,7 @@ function SizeRow({ toast, offline }: { toast: Toast; offline: boolean }) {
         () => true,
         (e: unknown) => {
           if (k === asked.current) look.setScale(was);
-          const code = (e as { code?: string } | null)?.code;
-          toast(code === 'not_implemented' ? t('character.scaleUnsupported') : t('character.scaleNoReply'), { severity: 'danger' });
+          toast(bridgeFailure(e).code === 'not_implemented' ? t('character.scaleUnsupported') : t('character.scaleNoReply'), { severity: 'danger' });
           return false;
         },
       );
@@ -54,18 +53,15 @@ function SizeRow({ toast, offline }: { toast: Toast; offline: boolean }) {
   );
 }
 
-/** 行为: how the desktop character moves, reacts to windows and touch, and what floats over her; the same for every character. */
 export function BehaviorGroup() {
   return <CharGroup tab="behavior" />;
 }
 
-/** 画面: how the desktop character is drawn (quality, light, shadow, camera, weather, stage); the same for every character. */
 export function RenderGroup() {
   return <CharGroup tab="render" />;
 }
 
-/** One group: its sections, and 恢复这一页的默认值 in the page's foot; each row saves at once through
- *  settings.save, which the desktop character takes live, and a changed row's ↺ puts its default back. */
+/** One group's rows; each saves at once and the desktop character takes it live. */
 export function CharGroup({ tab }: { tab: CharTab }) {
   const { t } = useTranslation(['settingsGroups', 'common', 'settings']);
   const { q, merge } = useCharSettings();
@@ -113,7 +109,8 @@ export function CharGroup({ tab }: { tab: CharTab }) {
   }, [avatar]);
 
   const reset = useRef(() => {});
-  const changedN = n ? tabRows(n, tab).filter((id) => isChanged(n, id)).length : 0;
+  const changed = n ? tabRows(n, tab).filter((id) => isChanged(n, id)) : [];
+  const changedN = changed.length;
   const busy = saving > 0;
   useEffect(() => {
     if (!setPageReset) return;
@@ -123,8 +120,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
 
   if (q.isError) return <ErrBar message={t('character.readFailed', { error: readFail(q.error) })} onRetry={() => void q.refetch()} />;
   if (!n) return <Skel rows={8} />;
-  const ids = tabRows(n, tab);
-  if (ids.length === 0) return <div className={styles.none}>{t('character.none')}</div>;
+  if (tabRows(n, tab).length === 0) return <div className={styles.none}>{t('character.none')}</div>;
 
   const restart = () =>
     void getBridge()
@@ -160,8 +156,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
     const label = n.rows[id]?.label ?? id;
     const was = (k: string) => n.saved[k] ?? n.rows[k]!.default;
     const old = was(id);
-    // The shell writes a tier's rows with it; undoing the tier sends them back with it, as one save. A row of the tier turned the tier
-    // to custom, so its undo puts back a preset tier with it, only while the tier's other rows still hold it: the shell rewrites them all.
+    // The shell rewrites all of a tier's rows with it, so an undo sends the tier and its rows as one save, and only while they still hold it.
     const tier = TIER_ROWS.includes(id) && n.rows[QUALITY] ? qualityPreset(was(QUALITY)) : null;
     const holds = () =>
       tier != null && Object.entries(QUALITY_ROWS).every(([k, key]) => k === id || !n.rows[k] || (now.current?.saved[k] ?? n.rows[k]!.default) === tier[key]);
@@ -175,7 +170,6 @@ export function CharGroup({ tab }: { tab: CharTab }) {
     const say: PushToast = (message, o) => (o?.severity ? toast(message, o) : toast(message, { action: { label: t('common:actions.undo'), onClick: undo } }));
     return save({ [id]: v }, t('character.saveFailed', { label }), say);
   };
-  const changed = ids.filter((id) => isChanged(n, id));
   reset.current = () =>
     model.ask({
       title: t('settings:applyBar.resetTitle'),

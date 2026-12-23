@@ -3,9 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { baseName } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge } from '../../bridge';
 import { formatDuration, secToMs } from '../../domain';
-import { bridgeFailure, codeText } from '../../domain/errorText';
-import i18next from '../../i18n';
-import { clock, createScope, failure, revokeScope } from './api';
+import { bridgeReason, clock, createScope, failure, revokeScope } from './api';
 import { useSettings } from './ctx';
 import { Btn, Pill } from '../../ui';
 import { labelOf } from './registry';
@@ -13,7 +11,6 @@ import { Slab } from './Slab';
 import { scopeLive, type WireScope } from './wire';
 import styles from './groups.module.css';
 
-/** What a grant lets her read: its folders, then the files dropped on her. */
 const granted = (s: WireScope) => [...s.roots.map((r) => r.path), ...(s.files ?? []).map((f) => f.path)];
 
 /** 她能读的文件夹: agentd scopes (folders the role may read, where it writes), the default one, revoke. Folders come as picked handles. */
@@ -28,7 +25,7 @@ export function ScopeList() {
   const current = model.vals.scope;
   const fail = (what: string) => (e: unknown) => model.notify({ message: t('lists.failed', { what, reason: failure(e).text }), severity: 'danger', persistent: true });
   const pickFailed = (e: unknown) =>
-    model.notify({ message: t('scope.pickFailed', { reason: codeText(bridgeFailure(e).code) ?? i18next.t('settingsGroups:shared.unknownReason') }), severity: 'warning' });
+    model.notify({ message: t('scope.pickFailed', { reason: bridgeReason(e) }), severity: 'warning' });
 
   const add = async () => {
     setAdding(true);

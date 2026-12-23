@@ -6,11 +6,7 @@ import { useSettings } from './ctx';
 import { labelOf } from './registry';
 import { draftNeedsAgentd } from './servicesDraft';
 
-/**
- * Leaving 设置 with drafts not applied asks first: 应用 applies them, 放弃改动 drops them; 留在设置, Escape and the backdrop stay
- * with everything kept. Saved rows waiting for a backend restart do not ask: the shell restarts the backend after a save.
- * 设置 and 功能 each hold their own drafts, so going from one to the other asks too.
- */
+/** Leaving 设置 or 功能 with drafts not applied asks first; saved rows waiting for a restart do not ask. */
 export function LeaveGuard() {
   const { model, agentdOff } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
@@ -34,25 +30,23 @@ export function LeaveGuard() {
     setAsk(null);
     ask(stay);
   };
-  // One answer at a time, none while the bar's 应用 runs: a dismissal while applying or discarding is ignored.
-  const run = async (act: () => Promise<boolean>) => {
+  // One answer at a time, none while the bar's 应用 runs: a dismissal while applying is ignored.
+  const apply = async () => {
     if (busy.current || model.applying) return;
     busy.current = true;
     try {
-      answer(!(await act()));
+      answer(!(await model.applyAll()));
     } finally {
       busy.current = false;
     }
   };
+  const drop = () => {
+    if (busy.current || model.applying) return;
+    model.revertAll();
+    answer(false);
+  };
   const stay = () => !busy.current && answer(true);
   const canApply = !agentdOff || !draftNeedsAgentd(drafts);
-  const go = () => run(() => model.applyAll());
-  const drop = () =>
-    run(async () => {
-      model.revertAll();
-      return true;
-    });
-  const dropLabel = t('leave.discard');
   return (
     <Dialog
       open
@@ -64,15 +58,15 @@ export function LeaveGuard() {
           <Btn variant="secondary" tail="close" kbd="esc" onClick={stay}>
             {t('leave.stay')}
           </Btn>
-          {canApply && <Btn onClick={() => void drop()}>{dropLabel}</Btn>}
-          <Btn variant={!canApply ? 'danger' : 'primary'} tail={!canApply ? 'warn' : undefined} loading={model.applying} onClick={() => void (canApply ? go() : drop())}>
-            {!canApply ? dropLabel : t('common:actions.apply')}
+          {canApply && <Btn onClick={drop}>{t('leave.discard')}</Btn>}
+          <Btn variant={canApply ? 'primary' : 'danger'} tail={canApply ? undefined : 'warn'} loading={model.applying} onClick={() => (canApply ? void apply() : drop())}>
+            {canApply ? t('common:actions.apply') : t('leave.discard')}
           </Btn>
         </>
       }
     >
       {drafts.length > 0 && <p>{t('leave.drafts', { list: drafts.map(labelOf).join(t('listSep')) })}</p>}
-      <p>{!canApply ? t('leave.agentdOff') : t('leave.applyNote')}</p>
+      <p>{canApply ? t('leave.applyNote') : t('leave.agentdOff')}</p>
     </Dialog>
   );
 }

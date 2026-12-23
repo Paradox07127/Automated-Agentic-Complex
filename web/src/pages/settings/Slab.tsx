@@ -5,16 +5,13 @@ import { useRowShown } from './registry';
 import styles from './rows.module.css';
 
 export interface SlabProps {
-  /** Anchor id, same `set-<id>` scheme as rows. */
   id: string;
   title?: ReactNode;
   desc?: ReactNode;
   right?: ReactNode;
   /** row: a full-width row plate (default); plate: a readout plate with corner ticks. */
   variant?: 'row' | 'plate';
-  /** Child of the band or row above, drawn indented. */
   indent?: boolean;
-  /** Screen-reader name when the title is not a string. */
   label?: string;
   children?: ReactNode;
 }

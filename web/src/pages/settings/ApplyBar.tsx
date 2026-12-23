@@ -11,12 +11,7 @@ import { labelOf, REGISTRY, useRowOff, useRowShown } from './registry';
 import { draftNeedsAgentd } from './servicesDraft';
 import styles from './ApplyBar.module.css';
 
-/**
- * The page's foot. 设置 (.a-foot): 恢复这一页的默认值 at the left, the pointed or selected row's description (SRowFoot), drafts「未应用 N 项 [撤销] [应用]」
- * and saved changes that wait for a backend restart, each name opening its row, the backend gone, and ESC 返回 at the right.
- * `group` null (a search on screen) leaves the reset key out. 功能 (`features`): the same states in the dark foot bar, drawn only
- * while one of them is on, so the canvas and its details run to the window's bottom edge otherwise.
- */
+/** The page's foot; `group` null (a search on screen) leaves the reset key out, `features` draws the dark bar only while it has a state to show. */
 export function ApplyBar({ group = null, features = false }: { group?: GroupId | null; features?: boolean }) {
   const { model, ro, roReason, agentdOff, goRow } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
@@ -28,17 +23,15 @@ export function ApplyBar({ group = null, features = false }: { group?: GroupId |
   const pending = Object.keys(model.pending).filter((id) => !switching.some((s) => pluginKey(s.id) === id));
   const waits = drafts > 0 || pending.length > 0 || switching.length > 0;
   const [rt] = useRuntimeSnapshot();
-  // The shell restarts agentd through `stopped` and `starting`; a start that fails or times out leaves them. Without its
-  // config the shell never starts agentd, and `stopped` stays.
+  // Without its config the shell never starts agentd, and `stopped` stays.
   const agentd = rt?.processes.agentd.state;
   const starting = rt?.phase !== 'config_failed' && (agentd === 'stopped' || agentd === 'starting');
-  // The shell says `running` once agentd answers it; this page reaches agentd a few seconds later, and the restart lasts till then,
-  // but no longer than the shell's feed retry (at most 30 s apart) and this page's next ask (every 2 s) take.
   const [begun, setBegun] = useState(false);
   const [late, setLate] = useState(false);
   const reaching = agentdOff && begun && agentd === 'running';
   useEffect(() => {
     if (!reaching) return;
+    // The shell's feed retry (at most 30 s apart) plus this page's next ask (every 2 s).
     const id = setTimeout(() => setLate(true), 32_000);
     return () => clearTimeout(id);
   }, [reaching]);
@@ -138,9 +131,7 @@ export function ApplyBar({ group = null, features = false }: { group?: GroupId |
   );
 }
 
-/** The open group's 恢复这一页的默认值: the character groups hand theirs over (`pageReset`); the others put their config.json rows
- *  that show and are not held by an off plug-in back to the schema defaults, after a white card lists them. agentd's rows have
- *  no default on this side and stay as they are; a group with none of the others has no key. */
+/** 恢复这一页的默认值: a character group's own `pageReset`, else the group's config.json rows back to the schema defaults; agentd's rows have none on this side. */
 function usePageReset(group: GroupId | null): (PageReset & { ro?: boolean }) | null {
   const { model, ro, native, pageReset } = useSettings();
   const { t } = useTranslation(['settings', 'common']);

@@ -254,8 +254,6 @@
   "overlays": {
     "gotIt": "Got It",
     "failed": "Couldn’t finish “{{action}}”: {{reason}}. Try again; if it keeps happening, copy the diagnostics",
-    "typeWord": "Type “{{word}}” to confirm",
-    "typeFirst": "Type “{{word}}” first",
     "busy": "Working…"
   },
   "page": {
@@ -1046,13 +1044,8 @@
     "or": "{{a}} or {{b}}",
     "pill": {
       "granted": "{{perm}} ✓",
-      "grant": "{{perm}} Grant ›",
-      "needOn": "Needs: {{name}} ✓",
-      "needOff": "Needs: {{name}} off ›",
       "sends": "Sends: {{what}}",
       "sendsNone": "Sends nothing out",
-      "hotkey": "Shortcut {{key}} ›",
-      "hotkeyUnset": "Shortcut not set ›",
       "voiceBase": "Download the voice model first ({{size}})",
       "voiceBaseRuns": "Downloading the voice model",
       "voiceBaseRunsPct": "Downloading the voice model {{pct}}%",

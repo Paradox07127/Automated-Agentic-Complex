@@ -1,21 +1,19 @@
 import { getBridge } from '../../bridge';
 import type { RuntimeInfo } from '../../domain';
-import { bridgeFailure, codeText } from '../../domain/errorText';
 import { kernelBreak } from '../../features/kernel';
 import i18next from '../../i18n';
 import { pluginKey } from '../../shell/plugins';
 import { kernelOff } from '../../shell/switches';
+import { bridgeReason } from './api';
 import { useSettings } from './ctx';
 import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN, type RuntimeError } from '../../domain/runtimeError';
 import type { Vals } from './fields';
 import { pluginOffText } from './registry';
 import { runInTerminal } from './terminal';
 
-/** The chain's nodes, by index. */
 const NODE = ['installed', 'entry', 'signedIn'] as const;
 
-/** What a readiness code says. plugin_off means a restart is due only while the kernel's plug-ins are saved on; otherwise the AI
- *  switch is off. */
+/** What a readiness code says; plugin_off means a restart is due only while the kernel's plug-ins are saved on. */
 export function runtimeProblem(code: string, kernel: string, vals: Vals): RuntimeError {
   const pluginsSaved = !kernelOff(kernel === 'pi', (id) => vals[pluginKey(id)] === true);
   if (code === 'plugin_off' && !pluginsSaved) {
@@ -24,12 +22,11 @@ export function runtimeProblem(code: string, kernel: string, vals: Vals): Runtim
   return RUNTIME_ERROR[code] ?? RUNTIME_ERROR_UNKNOWN;
 }
 
-/** Kernel actions shared by the current-kernel card and the picker cards. */
 export function useKernelActions() {
   const { model, recheckRuntime } = useSettings();
   const bridge = getBridge();
   const failed = (action: string) => (e: unknown) =>
-    model.notify({ message: i18next.t('settings:overlays.failed', { action, reason: codeText(bridgeFailure(e).code) ?? i18next.t('settingsGroups:shared.unknownReason') }), severity: 'danger', persistent: true });
+    model.notify({ message: i18next.t('settings:overlays.failed', { action, reason: bridgeReason(e) }), severity: 'danger', persistent: true });
   return {
     onCopy: (cmd: string) =>
       void bridge.clipboard.writeText(cmd).then(() => model.notify({ message: i18next.t('settings:kernelActions.copied', { cmd }) }), failed(i18next.t('common:actions.copy'))),
@@ -49,7 +46,6 @@ export function useKernelActions() {
       model.setDraft(({ kernel: _applied, ...rest }) => rest);
       model.notify({ message: i18next.t('settings:kernelActions.switched', { name }), severity: 'success' });
     },
-    /** Re-check; on failure the chain stays on the broken node and the toast names it. */
     recheck: async (name: string, id: string) => {
       const snap = await recheckRuntime();
       const r: RuntimeInfo | undefined = snap?.runtimes.find((x) => x.id === id);

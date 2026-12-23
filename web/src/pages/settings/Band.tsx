@@ -1,41 +1,15 @@
-import { useContext, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
-import { hotkeyText } from '../../bridge/platformText';
-import type { VisualStateKey } from '../../domain';
 import i18next from '../../i18n';
-import { Btn, InfoTip, Pill, StatusTag } from '../../ui';
+import { Btn, InfoTip } from '../../ui';
 import { pluginKey, usePlugins } from '../../shell/plugins';
-import { eitherText, unmetRequires } from '../../shell/switches';
 import { useControls } from './controls';
 import { useSettings } from './ctx';
-import { FeatureServices, useFeature, type Feature, type FeatureStateId } from './featureState';
-import { labelOf, REGISTRY } from './registry';
+import type { Feature } from './featureState';
+import { labelOf } from './registry';
 import band from './band.module.css';
 import styles from './rows.module.css';
-
-const bandText = (id: PluginId) => ({
-  get desc() {
-    return i18next.t(`settings:band.${id}.desc`);
-  },
-  get tip() {
-    return i18next.t(`settings:band.${id}.tip`);
-  },
-});
-
-/** `desc`, the line under the name, says in one sentence what switching it on gives; `tip`, the ⓘ, says what it reads and sends, what it needs and costs, and that it waits for a restart. */
-export const BAND: Record<PluginId, { desc: string; tip: string }> = Object.fromEntries(PLUGINS.map((p) => [p.id, bandText(p.id)])) as Record<PluginId, { desc: string; tip: string }>;
-
-const TONE: Record<FeatureStateId, VisualStateKey> = {
-  usable: 'ok',
-  off: 'idle',
-  restart: 'waiting',
-  missing_permission: 'blocked',
-  missing_prerequisite: 'blocked',
-  missing_account: 'blocked',
-  missing_service: 'blocked',
-  unknown: 'pending',
-};
 
 /** The outbound kinds a finer switch narrows: left out while it is off. */
 const NARROWED: ReadonlySet<string> = new Set(['wintext', 'web', 'typing', 'actions', 'shot', 'bgshot', 'agent_sessions']);
@@ -49,87 +23,15 @@ const OUTBOUND_LABEL: Readonly<Record<string, () => string>> = {
   agent_sessions: () => i18next.t('plugins:coding_sessions'),
 };
 
-interface BandProps {
-  plugin: PluginId;
-  /** The child rows' names, for the folded line while the capability is off. */
-  fold?: string;
-  /** Override whether child rows show (onboarding reads saved config directly instead of running plug-ins). */
-  open?: boolean;
-  /** 重启后台服务 beside the restart mark; the first-run guide, which may not restart it, offers its own 重新连接. */
-  restartable?: boolean;
-  children?: ReactNode;
-}
-
-/** A clickable tag that leads to the row that fixes or sets it. */
-function Go({ to, title, tone = 'attention', children }: { to: string; title?: string; tone?: 'attention' | 'paper'; children: string }) {
-  const { goRow } = useSettings();
-  return (
-    <button type="button" className={band.go} title={title} onClick={() => goRow(to)}>
-      <Pill tone={tone}>{children}</Pill>
-    </button>
-  );
-}
-
 /** What a plug-in sends out (plugins.json `outbound`), less what its finer switches hold back now. */
 export function sendsOf(plugin: PluginId, value: (id: string) => unknown): string[] {
   const p = PLUGINS.find((x) => x.id === plugin)!;
   // Window text is Screen Awareness's switch: Read My Screen sends the window it reads whatever that switch says.
   const narrowed = (k: string) => NARROWED.has(k) && (k !== 'wintext' || (p.web.settings as readonly string[]).includes('perm.wintext'));
   return (p.outbound as readonly string[])
-    .filter((k) => !narrowed(k) || value(k) !== false)
     // Window text at 仅应用状态 sends no text.
-    .filter((k) => !narrowed(k) || k !== 'wintext' || value('grain') !== 'status')
+    .filter((k) => !narrowed(k) || (value(k) !== false && (k !== 'wintext' || value('grain') !== 'status')))
     .map((k) => OUTBOUND_LABEL[k]?.() ?? i18next.t(`settings:feature.outbound.${k as 'collaboration' | 'kernel' | 'tts' | 'motion' | 'mocap' | 'activity'}`));
-}
-
-/** The card's tags, all from protocol/plugins/plugins.json: each permission, each prerequisite, what it sends, what it costs and its hot keys. */
-function Tags({ plugin }: { plugin: PluginId }) {
-  const { t } = useTranslation('settings');
-  const { perms, model, native } = useSettings();
-  const running = usePlugins();
-  const p = PLUGINS.find((x) => x.id === plugin)!;
-  const unmet = unmetRequires(plugin, running);
-  const sends = sendsOf(plugin, model.value);
-  const keys = (p.web.settings as readonly string[])
-    .filter((s) => s.startsWith('keys.'))
-    .map((s) => s.slice('keys.'.length))
-    .filter((id) => REGISTRY.some((r) => r.id === id));
-  return (
-    <div className={band.tags}>
-      {(p.permissions as readonly string[]).map((kind) => {
-        const row = perms.find((r) => r.kind === kind);
-        if (!row || row.state === 'unsupported') return null;
-        if (row.state === 'granted') return <Pill key={kind}>{t('feature.pill.granted', { perm: row.label })}</Pill>;
-        if (row.state === 'loading' || row.state === 'unread') return <Pill key={kind} dashed>{row.label}</Pill>;
-        return (
-          <Go key={kind} to={kind}>
-            {t('feature.pill.grant', { perm: row.label })}
-          </Go>
-        );
-      })}
-      {(p.requires as readonly string[]).map((item) => {
-        const name = eitherText(item);
-        return !unmet.includes(item) ? (
-          <Pill key={item}>{t('feature.pill.needOn', { name })}</Pill>
-        ) : (
-          <Go key={item} to={pluginKey(item.split('|')[0] as PluginId)}>
-            {t('feature.pill.needOff', { name })}
-          </Go>
-        );
-      })}
-      <Pill>{sends.length ? t('feature.pill.sends', { what: sends.join(t('listSep')) }) : t('feature.pill.sendsNone')}</Pill>
-      {p.cost !== 'none' && <Pill>{t(`feature.cost.${p.cost as Exclude<typeof p.cost, 'none'>}`)}</Pill>}
-      {keys.map((id) => {
-        const saved = model.value(id);
-        const combo = typeof saved === 'string' ? saved : String(native?.rows[id]?.default ?? '');
-        return (
-          <Go key={id} to={id} title={labelOf(id)} tone="paper">
-            {combo ? t('feature.pill.hotkey', { key: hotkeyText(combo) }) : t('feature.pill.hotkeyUnset')}
-          </Go>
-        );
-      })}
-    </div>
-  );
 }
 
 /** Why the card cannot be used, with the way to fix it: the account on AI 引擎, or the service set up in this card. */
@@ -161,87 +63,14 @@ export function Why({ f, plugin }: { f: Feature; plugin: PluginId }) {
   );
 }
 
-/** 重启后台服务, beside the mark of a switch saved but not yet run. */
-function Restart() {
-  const { t } = useTranslation(['settings', 'common']);
-  const { model, agentdOff } = useSettings();
-  return (
-    <Btn size="sm" loading={model.restarting} disabled={agentdOff} disabledReason={t('applyBar.agentdDown')} onClick={() => void model.restartBackend()}>
-      {t('common:actions.restartBackgroundService')}
-    </Btn>
-  );
-}
-
-/** The card's name, ⓘ, state word and line; on 功能, also why it cannot be used and its tags. */
-function Head({ plugin, on, restartable, page }: { plugin: PluginId; on: boolean; restartable: boolean; page: boolean }) {
-  const id = pluginKey(plugin);
-  const b = BAND[plugin];
-  const title = (state: ReactNode) => (
-    <h4 className={band.bt}>
-      <span id={`set-${id}-title`}>{labelOf(id)}</span>
-      <InfoTip>{b.tip}</InfoTip>
-      {state}
-    </h4>
-  );
-  return page ? <CardHead plugin={plugin} on={on} restartable={restartable} title={title} desc={b.desc} /> : <SwitchHead plugin={plugin} restartable={restartable} title={title} desc={b.desc} />;
-}
-
-type HeadParts = { restartable: boolean; title: (state: ReactNode) => ReactNode; desc: string };
-
-function CardHead({ plugin, on, restartable, title, desc }: HeadParts & { plugin: PluginId; on: boolean }) {
-  const { t } = useTranslation('settings');
-  const f = useFeature(plugin);
-  return (
-    <>
-      {title(
-        <>
-          <StatusTag state={TONE[f.state]} label={(plugin === 'screen_live' || f.missing.includes('screen_live')) && f.state === 'missing_account' ? t('feature.liveKey') : t(`feature.state.${f.state}`, { n: f.missing.length })} />
-          {f.state === 'restart' && restartable && <Restart />}
-        </>,
-      )}
-      <div className={band.bw}>{desc}</div>
-      {on && <Why f={f} plugin={plugin} />}
-      <Tags plugin={plugin} />
-    </>
-  );
-}
-
-/** Outside 功能 (the first-run guide): the switch's name, its line and the restart mark. */
-function SwitchHead({ plugin, restartable, title, desc }: HeadParts & { plugin: PluginId }) {
-  const { t } = useTranslation('settings');
-  const { model } = useSettings();
-  const running = usePlugins()[plugin];
-  const waits = model.vals[pluginKey(plugin)] === true && !running;
-  return (
-    <>
-      {title(
-        waits && (
-          <>
-            <span className={styles.mark} data-k="re">
-              {t('marks.restart')}
-            </span>
-            {restartable && <Restart />}
-          </>
-        ),
-      )}
-      <div className={band.bw}>{desc}</div>
-    </>
-  );
-}
-
-/** A feature card (TitleNode): name, ⓘ, its state and the switch; what it does; a tag per permission, prerequisite, what it sends, cost
- *  and hot key; its rows below while on, one folded line while off. */
-export function Band({ plugin, fold, open, restartable = true, children }: BandProps) {
+/** The first-run guide's plug-in switch: name, ⓘ, the restart mark and what it does; its rows below while `open`, else the one line `fold`. */
+export function Band({ plugin, fold, open, children }: { plugin: PluginId; fold: string; open: boolean; children: ReactNode }) {
   const { hl, native, model } = useSettings();
   const { t } = useTranslation('settings');
   const c = useControls();
-  const page = useContext(FeatureServices) !== null;
   const id = pluginKey(plugin);
-  // Rows open once the switch is saved on, before the backend restarts into it; a switch saved off keeps them while it still runs.
   const running = usePlugins()[plugin];
-  const saved = model.vals[id] === true;
-  const on = open ?? (saved || running);
-  const ctl = c.toggle(id, labelOf(id), !native, t('bandRow.unread'));
+  const waits = model.vals[id] === true && !running;
   return (
     <>
       <div
@@ -253,15 +82,20 @@ export function Band({ plugin, fold, open, restartable = true, children }: BandP
         data-nav-target={`set-${id}`}
       >
         <div>
-          <Head plugin={plugin} on={on} restartable={restartable} page={page} />
+          <h4 className={band.bt}>
+            <span id={`set-${id}-title`}>{labelOf(id)}</span>
+            <InfoTip>{t(`band.${plugin}.tip`)}</InfoTip>
+            {waits && (
+              <span className={styles.mark} data-k="re">
+                {t('marks.restart')}
+              </span>
+            )}
+          </h4>
+          <div className={band.bw}>{t(`band.${plugin}.desc`)}</div>
         </div>
-        <div className={band.bctl}>{ctl}</div>
+        <div className={band.bctl}>{c.toggle(id, labelOf(id), !native, t('bandRow.unread'))}</div>
       </div>
-      {on
-        ? children
-        : fold && (
-            <div className={band.fold}>{t('bandRow.fold', { rows: fold })}</div>
-          )}
+      {open ? children : <div className={band.fold}>{t('bandRow.fold', { rows: fold })}</div>}
     </>
   );
 }

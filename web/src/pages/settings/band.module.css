@@ -50,26 +50,6 @@
   line-height: 18px;
 }
 
-/* Each permission, prerequisite, what it sends, cost and hot key; they wrap at the narrowest window. */
-.tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ef-sp-6);
-  margin-top: var(--ef-sp-6);
-}
-
-/* A tag that leads to the row that fixes or sets it. */
-.go {
-  all: unset;
-  display: inline-flex;
-  cursor: pointer;
-}
-
-.go:focus-visible {
-  outline: 2px solid var(--ef-accent);
-  outline-offset: 1px;
-}
-
 /* A band that is off: its rows folded into one summary line, drawn as Fold's shut line without the arrow (the switch opens it). */
 .fold {
   display: flex;

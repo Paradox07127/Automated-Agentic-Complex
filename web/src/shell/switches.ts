@@ -48,7 +48,7 @@ export function pluginSaveChanges(id: PluginId, on: boolean, pi: boolean): Recor
 }
 
 /** `a|b` as「A 或 B」. */
-export const eitherText = (item: string) =>
+const eitherText = (item: string) =>
   item.split('|').map((p): string => i18next.t(`plugins:${p as PluginId}`)).reduce((a, b) => i18next.t('settings:feature.or', { a, b }));
 
 /** 需要先开启 these `requires` items. */

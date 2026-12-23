@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { AgentdCallError } from '../../../bridge/agentd';
-import { bridgeFailure, codeText } from '../../../domain/errorText';
+import { bridgeFailure } from '../../../domain/errorText';
 import i18next from '../../../i18n';
-import { clearAttention, failure, forgetRecent, type Range } from '../api';
+import { bridgeReason, clearAttention, failure, forgetRecent, type Range } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { ARCHIVE } from '../fields';
@@ -14,15 +14,6 @@ import { FeatureJumpRow } from '../FeatureJumpRow';
 import { DELETE_WHAT, labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
-
-/** Confirm texts keep the exact deletion scope. */
-function dataConfirm(id: 'delrecent' | 'delact', span?: string): Omit<ConfirmSpec, 'onConfirm'> {
-  const warning = i18next.t('settingsGroups:data.noUndo');
-  if (id === 'delrecent') {
-    return { title: i18next.t('settingsGroups:data.recent.title', { span: span ?? '' }), danger: true, warning, note: i18next.t('settingsGroups:data.recent.note', { span: span ?? '' }), confirmLabel: i18next.t('common:actions.delete') };
-  }
-  return { title: i18next.t('settingsGroups:data.all.title'), danger: true, warning, note: i18next.t('settingsGroups:data.all.note'), confirmLabel: i18next.t('settingsGroups:data.all.confirm') };
-}
 
 /** What 删除所有本地数据 removes and keeps (main/ops/settings.ts wipeLocalData). */
 export const WIPE: Omit<ConfirmSpec, 'onConfirm'> = {
@@ -49,20 +40,17 @@ const RANGES: Range[] = ['15m', '1h', 'today'];
 /** Groups 恢复默认 resets; the kernel and model rows, the login item and the character page stay. */
 const RESET_GROUPS = ['speak', 'keys', 'privacy', 'plugins', 'display'];
 
-const sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + b, 0);
-
-/** A rejected bridge op's reason in words; its detail is the shell's raw error, so it is not shown. */
-const reasonOf = (e: unknown) => codeText(bridgeFailure(e).code) ?? i18next.t('settingsGroups:shared.unknownReason');
-
 /** 屏幕感知's records: forget the last span of observations, or clear the whole activity record (each confirmed on the white card; through agentd). */
 export function ForgetRows() {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, ro: groupRo, agentdOff, reload } = useSettings();
   const ro = groupRo || agentdOff;
   /** `run` resolves to the success line; a failure toasts its reason instead. */
-  const ask = (spec: Omit<ConfirmSpec, 'onConfirm'>, run: () => Promise<string>, failed: (error: string) => string) =>
+  const ask = (spec: Pick<ConfirmSpec, 'title' | 'note' | 'confirmLabel'>, run: () => Promise<string>, failed: (error: string) => string) =>
     model.ask({
       ...spec,
+      danger: true,
+      warning: t('data.noUndo'),
       onConfirm: () =>
         run().then(
           (done) => {
@@ -82,7 +70,11 @@ export function ForgetRows() {
         control={RANGES.map((range) => {
           const x = t(`data.range.${range}`);
           return (
-            <Btn key={range} disabled={ro} disabledReason={agentdOff ? t('shared.agentdOff') : undefined} onClick={() => ask(dataConfirm('delrecent', x), async () => t('data.deletedRecent', { span: x, count: sum(await forgetRecent(range)) }), (error) => t('data.deleteFailed', { error }))}>
+            <Btn key={range} disabled={ro} disabledReason={agentdOff ? t('shared.agentdOff') : undefined} onClick={() => ask(
+                { title: t('data.recent.title', { span: x }), note: t('data.recent.note', { span: x }), confirmLabel: t('common:actions.delete') },
+                async () => t('data.deletedRecent', { span: x, count: Object.values(await forgetRecent(range)).reduce((a, b) => a + b, 0) }),
+                (error) => t('data.deleteFailed', { error }),
+              )}>
               {x}
             </Btn>
           );
@@ -93,7 +85,11 @@ export function ForgetRows() {
         title={labelOf('delact')}
         desc={i18next.t('settings:outbound.erase.act')}
         control={
-          <Btn variant="danger" disabled={ro} disabledReason={agentdOff ? t('shared.agentdOff') : undefined} onClick={() => ask(dataConfirm('delact'), () => clearAttention().then((r) => t('data.cleared', { activity: r.deleted, trace: r.trace_deleted })), (error) => t('data.clearFailed', { error }))}>
+          <Btn variant="danger" disabled={ro} disabledReason={agentdOff ? t('shared.agentdOff') : undefined} onClick={() => ask(
+              { title: t('data.all.title'), note: t('data.all.note'), confirmLabel: t('data.all.confirm') },
+              () => clearAttention().then((r) => t('data.cleared', { activity: r.deleted, trace: r.trace_deleted })),
+              (error) => t('data.clearFailed', { error }),
+            )}>
             {t('data.clearButton')}
           </Btn>
         }
@@ -102,8 +98,7 @@ export function ForgetRows() {
   );
 }
 
-/** 隐私与数据's data sections: how long history stays and where, then every way to delete (each confirmed on the white card);
- *  屏幕感知's records are deleted here as in its details on 功能. */
+/** How long history stays and where, then every way to delete, each confirmed first. */
 export function DataSections() {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, ro: groupRo } = useSettings();
@@ -115,7 +110,7 @@ export function DataSections() {
       onConfirm: () =>
         bridge.settings.wipeLocalData().then(
           () => model.notify({ message: t('data.wipe.done'), severity: 'success' }),
-          (e) => model.notify({ message: t('data.wipe.failed', { reason: reasonOf(e) }), severity: 'danger', persistent: true }),
+          (e) => model.notify({ message: t('data.wipe.failed', { reason: bridgeReason(e) }), severity: 'danger', persistent: true }),
         ),
     });
 
@@ -137,7 +132,7 @@ export function DataSections() {
                   (e) =>
                     bridgeFailure(e).code === 'not_implemented'
                       ? model.notify({ message: t('data.folderUnsupported'), severity: 'warning' })
-                      : model.notify({ message: t('data.folderFailed', { reason: reasonOf(e) }), severity: 'danger', persistent: true }),
+                      : model.notify({ message: t('data.folderFailed', { reason: bridgeReason(e) }), severity: 'danger', persistent: true }),
                 )
               }
             >
@@ -176,15 +171,17 @@ export function ResetRow() {
   const { model, ro: groupRo, native } = useSettings();
   /** The confirm lists what this reset really changes: schema defaults turn some reading switches on and others off. */
   const reset = () => {
-    if (!native) return model.notify({ message: t('data.reset.cantRead'), severity: 'danger', persistent: true });
-    const changes = Object.entries(defaultsOf(native, RESET_GROUPS)).filter(([id, v]) => model.vals[id] !== v);
+    // The key is off until `native` is read.
+    const { rows } = native!;
+    const defaults = defaultsOf(native!, RESET_GROUPS);
+    const changes = Object.entries(defaults).filter(([id, v]) => model.vals[id] !== v);
     if (changes.length === 0) return model.notify({ message: t('data.reset.alreadyDefault') });
     const names = (to: boolean) => changes.filter(([, v]) => v === to).map(([id]) => labelOf(id));
     const on = names(true);
     const off = names(false);
     const other = changes.length - on.length - off.length;
     const sep = t('shared.listSep');
-    const gone = changes.filter(([id, v]) => v === false && native.rows[id]?.destructive).map(([id]) => DELETE_WHAT[id] ?? labelOf(id));
+    const gone = changes.filter(([id, v]) => v === false && rows[id]?.destructive).map(([id]) => DELETE_WHAT[id] ?? labelOf(id));
     model.ask({
       title: t('data.reset.title'),
       danger: gone.length > 0,
@@ -193,7 +190,7 @@ export function ResetRow() {
       note: t('data.reset.note'),
       confirmLabel: t('common:actions.resetToDefault'),
       onConfirm: async () => {
-        if (await model.resetTo(defaultsOf(native, RESET_GROUPS))) model.notify({ message: t('data.reset.done'), severity: 'success' });
+        if (await model.resetTo(defaults)) model.notify({ message: t('data.reset.done'), severity: 'success' });
       },
     });
   };

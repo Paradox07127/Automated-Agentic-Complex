@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import i18next from '../../../i18n';
+import i18next, { tKey } from '../../../i18n';
 import { getBridge } from '../../../bridge';
 import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
 import { AgentdCallError, get, post } from '../../../bridge/agentd';
@@ -22,24 +22,18 @@ const POLL_MS = 1000;
 const MB = 1024 ** 2;
 const sizeText = (bytes: number) => (bytes < 1000 * MB ? `${Math.max(1, Math.round(bytes / MB))} MB` : `${(bytes / 1024 ** 3).toFixed(1)} GB`);
 
-const JOB_REASON = ['disk_space', 'download', 'sha256', 'archive', 'tree', 'io'] as const;
-const BROKEN_REASON = ['missing', 'manifest'] as const;
-const INDEX_REASON = ['fetch', 'document'] as const;
-const known = <T extends string>(ids: readonly T[], reason: string): reason is T => (ids as readonly string[]).includes(reason);
 /** A reason's words; `info`, for the row's ⓘ, keeps what the words leave out. */
 interface Reason { text: string; info?: string }
-const reasonInfo = (detail: string) => i18next.t('settingsGroups:components.reasonInfo', { detail });
-const otherReason = (reason: string): Reason =>
-  reason.startsWith('manifest:') ? { text: i18next.t('settingsGroups:components.manifestMismatch', { detail: reason.slice(9) }) }
-  : reason.startsWith('entry:') ? { text: i18next.t('settingsGroups:components.entryMismatch', { detail: reason.slice(6) }) }
-  // store.py: an exception the install did not expect, by its class name.
-  : reason.startsWith('error:') ? { text: i18next.t('settingsGroups:components.jobReason.error'), info: reasonInfo(reason.slice(6)) }
-  : { text: i18next.t('settingsGroups:components.reasonUnknown'), info: reasonInfo(reason) };
-const jobReason = (r: string): Reason => (known(JOB_REASON, r) ? { text: i18next.t(`settingsGroups:components.jobReason.${r}`) } : otherReason(r));
-const brokenReason = (r: string): Reason => (known(BROKEN_REASON, r) ? { text: i18next.t(`settingsGroups:components.brokenReason.${r}`) } : otherReason(r));
-const indexReason = (r: string) => (known(INDEX_REASON, r) ? i18next.t(`settingsGroups:components.indexReason.${r}`) : otherReason(r).text);
+const reasonText = (of: 'jobReason' | 'brokenReason' | 'indexReason', reason: string): Reason => {
+  const own = `settingsGroups:components.${of}.${reason}`;
+  if (/^\w+$/.test(reason) && i18next.exists(own)) return { text: tKey(own) };
+  if (reason.startsWith('manifest:')) return { text: i18next.t('settingsGroups:components.manifestMismatch', { detail: reason.slice(9) }) };
+  if (reason.startsWith('entry:')) return { text: i18next.t('settingsGroups:components.entryMismatch', { detail: reason.slice(6) }) };
+  // store.py: `error:` and the class of an exception the install did not expect.
+  const text = reason.startsWith('error:') ? i18next.t('settingsGroups:components.jobReason.error') : i18next.t('settingsGroups:components.reasonUnknown');
+  return { text, info: i18next.t('settingsGroups:components.reasonInfo', { detail: reason.replace(/^error:/, '') }) };
+};
 
-/** Dotted versions compared number by number; a missing part is 0. */
 function compareVersions(a: string, b: string): number {
   const x = a.split('.').map(Number), y = b.split('.').map(Number);
   for (let i = 0; i < Math.max(x.length, y.length); i++) {
@@ -54,13 +48,10 @@ type ComponentAction = { kind: 'install' | 'update'; version: string } | { kind:
 interface ComponentRow {
   id: string;
   title: string;
-  /** The version in use, else the store's, else the one offered. */
   version: string | null;
   bytes: number | null;
-  /** The index entry `action` installs or updates to. */
   offered: WireComponentEntry | null;
   action: ComponentAction | null;
-  /** A job still running. */
   job: WireComponentJob | null;
   /** A failed install, a broken store copy or a revoked entry; `bad` for the first two. */
   note: { text: string; bad: boolean; info?: string } | null;
@@ -86,8 +77,8 @@ function componentRows(used: readonly ComponentInUse[], body: WireComponents | n
     if (offer !== null && current !== null && compareVersions(offer.version, current) > 0) action = { kind: 'update', version: offer.version };
     else if (stored !== null || inUse?.source === 'store') action = { kind: 'remove' };
     else if (offer !== null && current === null) action = { kind: 'install', version: offer.version };
-    const failed = job?.state === 'failed' ? jobReason(job.reason ?? '') : null;
-    const broken = stored?.broken ? brokenReason(stored.broken) : null;
+    const failed = job?.state === 'failed' ? reasonText('jobReason', job.reason ?? '') : null;
+    const broken = stored?.broken ? reasonText('brokenReason', stored.broken) : null;
     const note = failed ? { text: i18next.t('settingsGroups:components.installFailed', { reason: failed.text }), bad: true, info: failed.info }
       : broken ? { text: i18next.t('settingsGroups:components.broken', { reason: broken.text }), bad: true, info: broken.info }
       : revoked ? { text: i18next.t('settingsGroups:components.revoked', { reason: String(revoked.revoked) }), bad: false }
@@ -101,12 +92,11 @@ function componentRows(used: readonly ComponentInUse[], body: WireComponents | n
   });
 }
 
-/** The head's index state; null before GET /components answers. */
 function indexText(body: WireComponents | null): string {
   if (body === null) return i18next.t('settingsGroups:components.index.reading');
   const { index } = body;
   if (!index.url_set) return i18next.t('settingsGroups:components.index.notSetUp');
-  if (index.state === 'failed') return i18next.t('settingsGroups:components.index.failed', { reason: indexReason(index.reason ?? '') });
+  if (index.state === 'failed') return i18next.t('settingsGroups:components.index.failed', { reason: reasonText('indexReason', index.reason ?? '').text });
   if (index.state === 'loading') return i18next.t('settingsGroups:components.index.reading');
   if (index.state === 'ready' && index.at !== null) {
     return i18next.t('settingsGroups:components.index.updatedAt', { time: formatClock(Date.parse(index.at)) });
@@ -117,20 +107,14 @@ function indexText(body: WireComponents | null): string {
 /** The built-in voice engine: shown on the voice card under GPT-SoVITS 接口's 应用内置, not in 组件. */
 export const VOICE_ENGINE = 'voice.gsv';
 
-/** What the running backend does not launch with yet: a done install of a version the shell does not use, and a store copy the
- *  shell uses that the store no longer holds; one key each. */
+/** What the running backend does not launch with yet: a new install, or a store copy the store no longer holds; one key each. */
 function unlaunched(used: readonly ComponentInUse[], body: WireComponents): string[] {
   const installs = body.jobs.filter((j) => j.state === 'done' && j.id !== MOCAP_SERVICE && !used.some((c) => c.id === j.id && c.version === j.version)).map((j) => `${j.id}@${j.version}`);
   const removals = used.filter((c) => c.source === 'store' && !body.store.installed.some((s) => s.id === c.id)).map((c) => `-${c.id}@${c.version}`);
   return [...installs, ...removals];
 }
 
-/**
- * The components the shell runs with, merged with agentd's catalog and store. GET /components is read on mount, after
- * each action and every second while a job runs. Once no job runs, a finished install or a removal the shell does not launch
- * with yet restarts the backend once, so its next launch resolves the new composition. One per page: 组件 on 关于, the voice and mocap cards on 功能.
- * `enabled` false reads nothing.
- */
+/** The shell's components merged with agentd's catalog; once no job runs, a change it does not launch with yet restarts the backend once. One per page. */
 export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
   const { t } = useTranslation('settingsGroups');
   const { model, diag } = useSettings();
@@ -138,7 +122,6 @@ export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
   const [body, setBody] = useState<WireComponents | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  /** The changes a restart was already asked for. */
   const restarted = useRef(new Set<string>());
   // The model changes with each render; the reads below stay the same across them.
   const restartBackend = useRef(model.restartBackend);
@@ -163,21 +146,12 @@ export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
     });
   }, [readUsed, load]);
 
+  // The shell answers a restart before the new backend is up, so a newer backend's start reads again.
   useEffect(() => {
     if (!enabled) return;
     readUsed();
     load();
-  }, [enabled, readUsed, load]);
-  // The shell answers a restart before the new backend is up, so a newer backend's start reads again.
-  const startedAt = diag.agentdStartedAt;
-  const seenStart = useRef(startedAt);
-  useEffect(() => {
-    const moved = seenStart.current !== startedAt;
-    seenStart.current = startedAt;
-    if (!enabled || !moved) return;
-    readUsed();
-    load();
-  }, [enabled, startedAt, readUsed, load]);
+  }, [enabled, diag.agentdStartedAt, readUsed, load]);
   const running = body?.jobs.some((j) => RUNNING.has(j.state)) ?? false;
   useEffect(() => {
     if (!enabled || !running) return;
@@ -222,7 +196,6 @@ export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
 
 export type Components = ReturnType<typeof useComponents>;
 
-/** A download's bar and whole percent. */
 export function Progress({ pct, label }: { pct: number; label: string }) {
   return (
     <span className={styles.progress}>
@@ -302,10 +275,27 @@ export function ComponentLine({ c, row, info, confirm }: { c: Components; row: C
 export const noMocapVersion = (b: WireComponents) =>
   !b.available.some((e) => e.id === MOCAP_SERVICE) && !b.store.installed.some((c) => c.id === MOCAP_SERVICE) && (b.index.state === 'ready' || b.index.reason === 'unpublished');
 
+function Refresh({ c, reading = false }: { c: Components; reading?: boolean }) {
+  const { t } = useTranslation('settingsGroups');
+  const { ro } = useSettings();
+  const refresh = t('components.refresh');
+  return (
+    <Btn
+      size="sm"
+      icon="refresh"
+      loading={reading || c.busy === refresh}
+      disabled={ro || c.busy !== null}
+      disabledReason={t('shared.cantOperate')}
+      onClick={() => void c.act(refresh, () => post<WireComponents>('/components/refresh'))}
+    >
+      {refresh}
+    </Btn>
+  );
+}
+
 /** The mocap service's row on its card. An install or update first lists what it downloads and needs; with nothing to install, why. */
 export function MocapServiceLine({ c }: { c: Components }) {
   const { t } = useTranslation('settingsGroups');
-  const { ro } = useSettings();
   const row = c.rows.find((r) => r.id === MOCAP_SERVICE);
   if (row) {
     return (
@@ -327,7 +317,6 @@ export function MocapServiceLine({ c }: { c: Components }) {
       />
     );
   }
-  const refresh = t('components.refresh');
   const state = c.body?.index.state;
   const reading = !c.failed && (c.body === null || state === 'loading');
   const none = state === 'ready' || c.body?.index.reason === 'unpublished';
@@ -338,28 +327,14 @@ export function MocapServiceLine({ c }: { c: Components }) {
       desc={c.failed ? t('components.readFailed') : none ? t('components.mocap.none') : indexText(c.body)}
       descTone={reading ? undefined : 'attention'}
       keepDesc
-      control={
-        <Btn
-          size="sm"
-          icon="refresh"
-          loading={reading || c.busy === refresh}
-          disabled={ro || c.busy !== null}
-          disabledReason={t('shared.cantOperate')}
-          onClick={() => void c.act(refresh, () => post<WireComponents>('/components/refresh'))}
-        >
-          {refresh}
-        </Btn>
-      }
+      control={<Refresh c={c} reading={reading} />}
     />
   );
 }
 
-/** 组件: every component but the voice engine and the mocap service, with the index state and 刷新 on the head while an index is set and published,
- *  or after a failed read. */
+/** 组件: every component but the voice engine and the mocap service. */
 export function ComponentsSection({ c }: { c: Components }) {
   const { t } = useTranslation('settingsGroups');
-  const { ro } = useSettings();
-  const refresh = t('components.refresh');
   const index = c.body?.index;
   const catalog = c.failed || (index !== undefined && index.url_set && index.reason !== 'unpublished');
   return (
@@ -367,19 +342,10 @@ export function ComponentsSection({ c }: { c: Components }) {
       title={t('components.section')}
       right={
         catalog && (
-        <span className={styles.head}>
-          <span className={styles.state} data-bad={c.failed || c.body?.index.state === 'failed' || undefined}>{c.failed ? t('components.readFailed') : indexText(c.body)}</span>
-          <Btn
-            size="sm"
-            icon="refresh"
-            loading={c.busy === refresh}
-            disabled={ro || c.busy !== null}
-            disabledReason={t('shared.cantOperate')}
-            onClick={() => void c.act(refresh, () => post<WireComponents>('/components/refresh'))}
-          >
-            {refresh}
-          </Btn>
-        </span>
+          <span className={styles.head}>
+            <span className={styles.state} data-bad={c.failed || c.body?.index.state === 'failed' || undefined}>{c.failed ? t('components.readFailed') : indexText(c.body)}</span>
+            <Refresh c={c} />
+          </span>
         )
       }
     >

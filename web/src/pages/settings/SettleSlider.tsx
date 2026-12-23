@@ -16,7 +16,6 @@ export function SettleSlider({ value, onSettle, ...slider }: SettleSliderProps) 
   if (live !== null && live === value) setLive(null);
   const waiting = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  // A pointer drag in progress: ends its window listeners.
   const drag = useRef<AbortController | null>(null);
   const latest = useRef(onSettle);
   latest.current = onSettle;

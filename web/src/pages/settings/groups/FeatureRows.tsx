@@ -20,7 +20,8 @@ import { HookRows } from './Hooks';
 import { HotkeyRow, useHotkeyRecorder } from './Keys';
 import { LiveScreen } from './LiveScreen';
 import { ServiceCards, type Services } from './ServicesData';
-import { ProactiveRows, VoiceRows } from './Speak';
+import { VoiceRows } from './Speak';
+import { ProactiveRows } from './SpeakWhen';
 import type { PluginId } from '../../../../../protocol/plugins/plugins.generated.mts';
 import styles from '../groups.module.css';
 
@@ -52,8 +53,7 @@ function WinTextRow() {
 
 const STATUS = 'status';
 
-/** 每日简报's rows, from agentd's brief settings: the weekly report and the hour both are written. Read again when agentd comes
- *  back; a failed read leaves them at「未读取」with its reason and 重试, or at 正在开启… while the restart turning it on runs. */
+/** 每日简报's rows, read again when agentd comes back. */
 function BriefRows() {
   const { t } = useTranslation(['settingsGroups', 'common', 'settings']);
   const { model, agentdOff } = useSettings();
@@ -140,13 +140,11 @@ function BriefRows() {
   );
 }
 
-/** A plug-in's global keys, each recorded on its row. */
 function Hotkeys({ ids }: { ids: readonly string[] }) {
   const rec = useHotkeyRecorder();
   return ids.map((id) => <HotkeyRow key={id} id={id} rec={rec} />);
 }
 
-/** Where the external kernels' rows are: AI 引擎, which picks the kernel. */
 function KernelRows() {
   const { t } = useTranslation('settings');
   const { goRow } = useSettings();

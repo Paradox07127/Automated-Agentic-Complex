@@ -157,7 +157,7 @@ function ModelRows({ connected, missing, keys, failed, onFailed }: { connected: 
       title={labelOf('chatModel')}
       desc={failed ? t('chat.modelsFailed', { reason: failed }) : missing ? blockerText('missing_model') : undefined}
       descTone={failed || missing ? 'attention' : undefined}
-      control={listed.length ? c.select('chatModel', listed.map((m) => ({ value: m.id, label: m.name || m.id })), [], false, labelOf('chatModel')) : c.text('chatModel', labelOf('chatModel'), t('chat.modelId'))}
+      control={listed.length ? c.select('chatModel', listed.map((m) => ({ value: m.id, label: m.name || m.id })), false, labelOf('chatModel')) : c.text('chatModel', labelOf('chatModel'), t('chat.modelId'))}
     />
     {levels && <SetRow id="think" title={labelOf('think')} control={c.select('think', thinkOptions(levels))} />}
     </div>
@@ -184,9 +184,9 @@ function LocalRows({ g }: { g: GuideSettings }) {
         title={labelOf('chatModel')}
         desc={failed && t('chat.modelsFailed', { reason: failed })}
         descTone={failed ? 'attention' : undefined}
-        control={failed ? c.text('mainModel', labelOf('chatModel'), t('chat.modelId')) : c.select('mainModel', modelOptions(list ?? [], picked), [], !list, labelOf('chatModel'))}
+        control={failed ? c.text('mainModel', labelOf('chatModel'), t('chat.modelId')) : c.select('mainModel', modelOptions(list ?? [], picked), !list, labelOf('chatModel'))}
       />
-      <SetRow id="mainEffort" title={labelOf('think')} control={c.select('mainEffort', effortOptions(list ?? null, picked, effort), [], !list && !failed, labelOf('think'))} />
+      <SetRow id="mainEffort" title={labelOf('think')} control={c.select('mainEffort', effortOptions(list ?? null, picked, effort), !list && !failed, labelOf('think'))} />
     </div>
   );
 }
@@ -347,7 +347,7 @@ export function StepChat({ g }: { g: GuideSettings }) {
   const testText = test.state === 'testing' ? t('chat.testing') : test.state === 'ok' ? test.text : connected ? t('chat.untested') : t('chat.notConnected');
   return (
     <Frame n={2}>
-      <Band plugin="light_ai" open={g.talks} fold={t('chat.fold')} restartable={false}>
+      <Band plugin="light_ai" open={g.talks} fold={t('chat.fold')}>
         <SettingsCtx.Provider value={{ ...ctx, ro, roReason }}>
           <KernelRow g={g} />
           {pi ? <AccountRows g={g} onKey={g.touched} onService={g.serviceSaved} /> : bridge && <LocalRows g={g} />}
@@ -485,7 +485,7 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
               <b>{t('done.wheel')}</b>
             </div>
             <div className={styles.call}>
-              <KeyCell keys={quick ? capsOf(hotkeyText(quick)) : undefined} none={quick === ''} />
+              <KeyCell keys={quick ? capsOf(hotkeyText(quick)) : undefined} />
               <b>{g.talks ? t('done.openChat') : t('done.quickInput')}</b>
             </div>
           </div>

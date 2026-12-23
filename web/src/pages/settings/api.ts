@@ -1,7 +1,6 @@
-// The settings page's agentd calls: literal paths through the shared helper, so check:routes sees each one.
 import { AgentdCallError, del, get, isConflict, post, put, seg } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
-import { codeText, conflictText, serverFaultText } from '../../domain/errorText';
+import { bridgeFailure, codeText, conflictText, serverFaultText } from '../../domain/errorText';
 import { getBridge, type PickedHandle } from '../../bridge';
 import type {
   AgentScopeRevokedResponse, AgentScopesResponse, AttentionDeleteResponse, BlacklistAddResponse, BlacklistDefaultsResponse, BlacklistRemoveResponse,
@@ -142,6 +141,9 @@ export const readScopes = () => get<AgentScopesResponse>('/agent/scopes');
 export const createScope = (root: PickedHandle, output: PickedHandle) => post<WireScope>('/agent/scopes', { roots: [root], output_root: output });
 export const revokeScope = (id: string) => post<AgentScopeRevokedResponse>(`/agent/scopes/${seg(id)}/revoke`, {});
 
+/** A rejected bridge op's reason in words; its detail is the shell's raw error, so it is not shown. */
+export const bridgeReason = (e: unknown): string => codeText(bridgeFailure(e).code) ?? i18next.t('settingsGroups:shared.unknownReason');
+
 /** The codes with their own reason in `settings:api.reason`. */
 const REASON = [
   'invalid_runtime_settings', 'provider_not_supported_by_harness', 'handle_required', 'invalid_base_url', 'invalid_output_budget',
@@ -156,8 +158,7 @@ const REASON = [
 ] as const;
 const isReason = (code: string): code is (typeof REASON)[number] => (REASON as readonly string[]).includes(code);
 
-/** The reason for a failed call (offline, a conflict, or the backend's reason), then the cause as the service
- *  reported it, untranslated, when agentd sent one. `unknown`: the reason for a code nothing here names. */
+/** The reason for a failed call, then the cause as the service reported it; `unknown`: the reason for a code nothing here names. */
 export function failure(e: unknown, unknown: string = i18next.t('settings:api.refused')): { text: string; reason: string; conflict: boolean } {
   const plain = (reason: string, conflict = false) => ({ text: reason, reason, conflict });
   if (!(e instanceof AgentdCallError)) return plain(i18next.t('settings:api.noNative'));

@@ -2,7 +2,7 @@ import { useCallback, useContext, useMemo } from 'react';
 import { SERVICE_IDS } from '../../../../protocol/ui-bridge/shell.mts';
 import { SettingsCtx } from './ctx';
 import { ROUTES, routeIds } from './fields';
-import { getBridge, type Capabilities } from '../../bridge';
+import { getBridge } from '../../bridge';
 import { SETTING_GROUPS, type GroupId } from '../../domain/pageTabs';
 import { windowsOnly } from '../../bridge/platformText';
 import i18next, { tKey } from '../../i18n';
@@ -13,8 +13,6 @@ import { pluginKey, usePlugins, type PluginState } from '../../shell/plugins';
 import type { KitGlyphName } from '../../ui/game';
 
 // 角色与桌面, 功能, AI 引擎 and 隐私与数据 keep the ids 'behavior', 'perm', 'kernel' and 'privacy' that other pages and agentd actions link to.
-const GROUP_IDS: GroupId[] = SETTING_GROUPS.map((g) => g.id);
-
 export const DEFAULT_GROUP: GroupId = 'general';
 
 export const GROUP_ICON: Record<GroupId, KitGlyphName> = {
@@ -28,7 +26,7 @@ export const GROUP_ICON: Record<GroupId, KitGlyphName> = {
   about: 'icon_settings_other',
 };
 
-export const GROUP_LABEL: Record<string, string> = Object.defineProperties({}, Object.fromEntries(SETTING_GROUPS.map((g) => [g.id, { get: () => g.label, enumerable: true }])));
+export const groupLabel = (id: string): string => SETTING_GROUPS.find((g) => g.id === id)!.label;
 
 /** Rows that exist only while the kernel is Pi; search leaves them out for other kernels. */
 export const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'piApproval', 'piTools', 'maxCost', 'svc', 'apiBase', 'chatModel', 'think', 'mtest', 'ctxWindow', 'maxOut', 'images', 'reasoning', 'svc_llm_presets']);
@@ -43,7 +41,7 @@ export const NEEDS_AGENTD: GroupId[] = ['kernel'];
 export const NATIVE_GROUPS: GroupId[] = ['general', 'perm', 'privacy', 'keys', 'about'];
 
 export function isGroup(v: string | null | undefined): v is GroupId {
-  return GROUP_IDS.includes(v as GroupId);
+  return SETTING_GROUPS.some((g) => g.id === v);
 }
 
 /** Rows edited as a draft and applied per section. */
@@ -55,10 +53,8 @@ export const DRAFT_SECTION: Record<string, string> = {
   ...Object.fromEntries(SERVICE_IDS.map((id) => [`svc_${id}`, id === 'llm' ? 'llm' : 'services'])),
 };
 
-/** Which group a draft section belongs to (the tab's draft mark). */
 export const SECTION_GROUP: Record<string, GroupId> = { kernel: 'kernel', m_acct: 'kernel', m_chat: 'kernel', llm: 'kernel', services: 'perm' };
 
-/** What a destructive switch removes, for the confirm text. */
 export const DELETE_WHAT: Record<string, string> = {
   get wintext() { return i18next.t('settings:deleteWhat.wintext'); },
   get web() { return i18next.t('settings:deleteWhat.web'); },
@@ -68,7 +64,6 @@ export const DELETE_WHAT: Record<string, string> = {
   get bgshot() { return i18next.t('settings:deleteWhat.shot'); },
 };
 
-/** Pages a search result can live on besides this one. */
 type ElsewhereGroup = '@memory' | '@mmd';
 
 /** One searchable setting. Groups starting with `@` live on another page. Restart marks come from the native schema. */
@@ -79,10 +74,6 @@ export interface RegEntry {
   label: string;
   keywords: string;
   deletesData: boolean;
-  /** Shown and found only while this plug-in is on. */
-  plugin?: PluginId;
-  /** Shown and found only in 开发者模式. */
-  dev?: true;
 }
 
 type Section = keyof Resources['settings']['sections'];
@@ -305,30 +296,25 @@ const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
 /** Troubleshooting tools and how the AI engine is wired up. A row whose effect the user sees, hears or pays for is not one of them. */
 export const DEV_ROWS: ReadonlySet<string> = new Set(['routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut', 'logdir']);
 
-export const REGISTRY: RegEntry[] = RAW.map(([id, group, section, label = `settings:rows.${id}`]) => {
-  const plugin = ROW_PLUGIN[id];
-  return {
-    id,
-    group,
-    get section() {
-      return i18next.t(`settings:sections.${section}`);
-    },
-    get label() {
-      return tKey(label);
-    },
-    get keywords() {
-      return tKey(`settings:keywords.${id}`);
-    },
-    deletesData: DELETES.has(id),
-    ...(plugin ? { plugin } : {}),
-    ...(DEV_ROWS.has(id) ? { dev: true as const } : {}),
-  };
-});
+export const REGISTRY: RegEntry[] = RAW.map(([id, group, section, label = `settings:rows.${id}`]) => ({
+  id,
+  group,
+  get section() {
+    return i18next.t(`settings:sections.${section}`);
+  },
+  get label() {
+    return tKey(label);
+  },
+  get keywords() {
+    return tKey(`settings:keywords.${id}`);
+  },
+  deletesData: DELETES.has(id),
+}));
 
-const BY_ID: ReadonlyMap<string, RegEntry> = new Map([...REGISTRY].reverse().map((r) => [r.id, r]));
+const BY_ID: ReadonlyMap<string, RegEntry> = new Map(REGISTRY.map((r) => [r.id, r]));
 
 /** Rows that name macOS or its parts: their label and keywords on the Windows shell. */
-const WINDOWS_TEXT: Readonly<Record<string, Pick<RegEntry, 'label' | 'keywords'>>> = {
+const WINDOWS_TEXT: Readonly<Record<string, Partial<Pick<RegEntry, 'label' | 'keywords'>>>> = {
   'rnd.bustCover': {
     get label() {
       return i18next.t('settingsItems:itemsWindows.bust_cover_taskbar');
@@ -338,9 +324,6 @@ const WINDOWS_TEXT: Readonly<Record<string, Pick<RegEntry, 'label' | 'keywords'>
     },
   },
   ver: {
-    get label() {
-      return i18next.t('settings:rows.ver');
-    },
     get keywords() {
       return i18next.t('settings:keywordsWindows.ver');
     },
@@ -352,8 +335,7 @@ function onShell(r: RegEntry): RegEntry {
   return text ? { ...r, ...text } : r;
 }
 
-/** Values another row's control sets (acpAgent's, svc's, a gated kernel's pick, 主动交互's level, 读取窗口文本's detail, a band's own reading): a name in
- *  the draft, restart and reset lists, no search result of their own. */
+/** Values another row's control sets: a name in the draft, restart and reset lists, no search result of their own. */
 const DRAFT_LABEL: Readonly<Record<string, string>> = {
   get acpLauncher() {
     return i18next.t('settings:draftLabel.acpLauncher');
@@ -402,7 +384,6 @@ const WRITTEN_BY: Readonly<Record<string, string>> = {
   'rnd.lightPitch': 'rnd.lightYaw',
 };
 
-/** The row on screen that holds this setting. */
 export const rowOf = (id: string): string => WRITTEN_BY[id] ?? id;
 
 /** The rows each plug-in's card on 功能 holds under 细项 (its switch is the card itself). */
@@ -420,15 +401,13 @@ const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   motion_capture: ['svc_mocap', 'mocapToken'],
 };
 
-/** A plug-in's own rows, its switch left out: those under its card's 细项 on 功能, then the rest plugins.json gives it (hot keys,
- *  its records, the kernel's). `groupOf` says where each one is drawn: 'perm' on 功能, the kernel's on AI 引擎. */
+/** A plug-in's own rows without its switch: those under its card, then the rest plugins.json gives it. */
 export function featureRows(p: PluginId): string[] {
   const elsewhere = Object.entries(ROW_PLUGIN).filter(([id, owner]) => owner === p && groupOf(id) != null).map(([id]) => id);
   return [...new Set([...(CARD_ROWS[p] ?? []), ...elsewhere])];
 }
 
-/** The plug-in whose card on 功能 holds a row or is that switch; null for a row of 设置. Of a row on two cards (ROW_ALSO), the
- *  second while it alone is `on`. */
+/** The plug-in whose card holds a row or is that switch, null for a row of 设置; of a row on two cards (ROW_ALSO), the second while it alone is `on`. */
 export function cardOf(id: string, on?: (id: PluginId) => boolean): PluginId | null {
   const row = rowOf(id);
   const owner = CARD_OWNER.get(row) ?? null;
@@ -457,7 +436,6 @@ export const DRAWN_WHEN: Readonly<Record<string, (value: (id: string) => unknown
   apiBase: (value) => !['chatgpt', 'deepseek', 'xai', 'pi_catalog', 'compatible'].includes(String(value('svc') ?? 'chatgpt')),
 };
 
-/** Case-insensitive match on label, section and keywords. */
 export function searchSettings(q: string): RegEntry[] {
   const needle = q.trim().toLowerCase();
   if (!needle) return [];
@@ -494,7 +472,7 @@ export function rowShown(id: string, plugins: PluginState, devMode: boolean, pi 
 export const pluginsSavedOn = (running: PluginState, vals: Readonly<Record<string, unknown>>): PluginState =>
   Object.fromEntries(PLUGINS.map((p) => [p.id, running[p.id] || vals[pluginKey(p.id)] === true])) as PluginState;
 
-/** The plug-ins on: inside the settings page a switch saved on counts too, as its Band does; outside it, the running switches alone. */
+/** The plug-ins on: inside the settings page a switch saved on counts too; outside it, the running switches alone. */
 export function usePluginsOn(): { plugins: PluginState; pi: boolean } {
   const running = usePlugins();
   const model = useContext(SettingsCtx)?.model;
@@ -531,17 +509,11 @@ export function useRowOff(): (id: string) => PluginId | null {
 export function pluginOffText(p: PluginId): string {
   if (p === 'harness_bridge') return i18next.t('settings:controls.turnOnAbove', { plugin: labelOf(pluginKey('light_ai')) });
   const sw = pluginKey(p);
-  // Every plug-in's switch is a registry row in a settings group.
-  return i18next.t('settings:controls.pluginOff', { plugin: labelOf(sw), group: GROUP_LABEL[groupOf(sw)!]! });
+  return i18next.t('settings:controls.pluginOff', { plugin: labelOf(sw), group: groupLabel(groupOf(sw)!) });
 }
 
 /** Whether the row's feature needs helper ops the running helper has not got. */
-export function helperLacks(id: string, caps: Readonly<Pick<Capabilities, HelperBit>>): boolean {
+export function helperLacks(id: string): boolean {
   const bit = ROW_HELPER[id];
-  return bit != null && !caps[bit];
-}
-
-export function useHelperLacks(): (id: string) => boolean {
-  const caps = getBridge().capabilities;
-  return useCallback((id: string) => helperLacks(id, caps), [caps]);
+  return bit != null && !getBridge().capabilities[bit];
 }

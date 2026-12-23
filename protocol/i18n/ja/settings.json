@@ -252,8 +252,6 @@
   "overlays": {
     "gotIt": "OK",
     "failed": "「{{action}}」を完了できませんでした：{{reason}}。もう一度お試しください。繰り返す場合は診断情報をコピーしてください",
-    "typeWord": "「{{word}}」と入力して確定",
-    "typeFirst": "先に「{{word}}」と入力してください",
     "busy": "処理中…"
   },
   "page": {
@@ -1034,13 +1032,8 @@
     "or": "{{a}} または {{b}}",
     "pill": {
       "granted": "{{perm}} ✓",
-      "grant": "{{perm}} 許可する ›",
-      "needOn": "必要：{{name}} ✓",
-      "needOff": "必要：{{name}} OFF ›",
       "sends": "送信：{{what}}",
       "sendsNone": "外部送信なし",
-      "hotkey": "ショートカット {{key}} ›",
-      "hotkeyUnset": "ショートカット 未設定 ›",
       "voiceBase": "先に音声モデルのダウンロードが必要（{{size}}）",
       "voiceBaseRuns": "音声モデルをダウンロード中",
       "voiceBaseRunsPct": "音声モデルをダウンロード中 {{pct}}%",

@@ -17,21 +17,15 @@ import { DataSections } from './Data';
 import type { DragGrantKind, PermissionKind } from '../../../../../protocol/ui-bridge/shell.mts';
 import styles from '../groups.module.css';
 
-/** This launch's redaction counts, on the masking row under its title. */
 function Redactions({ items }: { items: Array<{ label: string; count: number }> }) {
-  return (
-    <>
-      {items.map((r, i) => (
-        <span key={r.label}>
-          {i > 0 && ' │ '}
-          {r.label} <span className="num">{r.count}</span>
-        </span>
-      ))}
-    </>
-  );
+  return items.map((r, i) => (
+    <span key={r.label}>
+      {i > 0 && ' │ '}
+      {r.label} <span className="num">{r.count}</span>
+    </span>
+  ));
 }
 
-/** 隐私与数据: what leaves the machine, redaction and exclusions, the system permissions, then the local data (retention and deletion). */
 export function SeeGroup() {
   const { t } = useTranslation('settingsGroups');
   const { diag, item, hl, perms } = useSettings();
@@ -50,7 +44,7 @@ export function SeeGroup() {
           // The two-line foot that shows a row's description on the page has no room left for the counts.
           subtitle={diag.redactions ? <Trans t={t} i18nKey="see.masked" components={{ list: <Redactions items={diag.redactions} /> }} /> : undefined}
           desc={t('see.maskDesc')}
-          control={c.toggle('mask', labelOf('mask'))}
+          control={c.toggle('mask')}
         />
         <FeatureJumpRow plugin="screen_awareness" id="feature-screen_awareness-exclude" title={labelOf('exclude')} desc={i18next.t('settings:featureBoard.jump.excludeDesc')} />
       </SetSection>
@@ -71,7 +65,6 @@ const STATE: Record<PermRow['state'], VisualStateKey> = {
   unread: 'idle',
 };
 
-/** 已允许 / 未允许 / 未询问 / 此系统不需要, and the shell's read in progress or failed. */
 const stateText = (s: PermRow['state']) => (s === 'loading' || s === 'unread' ? i18next.t(`settingsGroups:act.permState.${s}`) : i18next.t(`settings:perms.state.${s}`));
 
 /** Kinds whose system prompt only shows on request; 去系统设置 stays beside 允许, since a request can come back unanswered or be ignored after a refusal. */
@@ -80,8 +73,7 @@ const ASKABLE: ReadonlySet<PermissionKind> = new Set(['microphone', 'inputMonito
 /** Kinds whose System Settings list takes the app dragged in (`permissions.guide`). */
 const DRAG_KINDS: ReadonlySet<PermissionKind> = new Set(['accessibility', 'screenRecording', 'inputMonitoring']);
 
-/** 系统权限: one summary line, then a fold with a row per permission, the features that are on and use it, its fix path and a re-check;
- *  open while one a feature that is on needs is missing. One no feature that is on uses is listed greyed, without a warning tone. */
+/** 系统权限: open while one a running feature needs is missing; one none uses is listed greyed. */
 function PermSection({ open: linked }: { open: boolean }) {
   const { t } = useTranslation('settingsGroups');
   const { model, caps, perms, recheckPerms } = useSettings();
@@ -169,18 +161,17 @@ function PermSection({ open: linked }: { open: boolean }) {
                 id={p.kind}
                 title={p.label}
                 desc={by.length ? t('act.perm.usedFor', { features: by.join(t('shared.listSep')) }) : <span className={styles.t3}>{i18next.t('settings:perms.noFeature')}</span>}
-                // The tips explain macOS's grants; a kind this system does not ask for has none.
-                info={p.state === 'unsupported' ? undefined : permTip(p.kind)}
+                info={permTip(p.kind)}
                 control={
                   <>
                     <StatusTag state={tone} label={text} />
                     {askable && <Btn onClick={() => void ask(p)}>{t('act.perm.request')}</Btn>}
-                    {isKnown && !ok && p.state !== 'unsupported' && (
+                    {isKnown && !ok && (
                       <Btn go disabled={!caps.systemSettings} disabledReason={t('act.perm.noJump')} ref={(el) => void (el ? goBtns.set(p.kind, el) : goBtns.delete(p.kind))} onClick={() => void openSettings(p, goBtns.get(p.kind))}>
                         {t('act.perm.openSettings')}
                       </Btn>
                     )}
-                    {!ok && p.state !== 'loading' && p.state !== 'unsupported' && <Btn onClick={() => void recheck(p)}>{t('shared.recheck')}</Btn>}
+                    {!ok && p.state !== 'loading' && <Btn onClick={() => void recheck(p)}>{t('shared.recheck')}</Btn>}
                   </>
                 }
               />

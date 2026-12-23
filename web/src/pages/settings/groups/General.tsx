@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
-import { bridgeFailure, codeText } from '../../../domain/errorText';
 import { capHideText, loginOnText, reduceMotionInfoText, systemSettingsText, winBgInfoText } from '../../../bridge/platformText';
 import { RadioDot, RadioDotGroup, Switch } from '../../../ui';
+import { bridgeReason } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { REPLY_LANGUAGE } from '../fields';
@@ -22,15 +22,12 @@ const NOTIFY = ['n_done', 'n_appr', 'n_err', 'n_brief', 'n_remind'] as const;
 /** Two segments whose labels run past two characters (跟随系统 | 开, 磨砂 | 不透明) are 150 wide (.g-seg width:150px). */
 const SEG_2 = 150;
 
-/** The kinds only a plug-in raises: 待批准 comes from /approvals, 出错 from failed sessions and tasks; the others also come from the
- *  focus timer, progress and usage notices and reminders. */
+/** The kinds only a plug-in raises; 待批准 and 出错 also come from sessions and tasks, the others from timers and usage notices. */
 const NOTIFY_SOURCE: Partial<Record<(typeof NOTIFY)[number], readonly PluginId[]>> = {
   n_appr: ['coding_sessions', 'personal_agent', 'external_access'],
   n_err: ['coding_sessions', 'personal_agent'],
 };
 
-/** 通用: how the app's own windows look (外观), the reply language, how the character shows on the desktop, the login item and how
- *  notices reach you. */
 export function GeneralGroup() {
   const { t } = useTranslation(['settingsGroups', 'settings', 'common']);
   const { model, ro, native, perms, recheckPerms, item, hl, caps } = useSettings();
@@ -45,14 +42,10 @@ export function GeneralGroup() {
   useEffect(() => {
     if (!shortcutRow) return;
     let active = true;
-    void bridge.settings.desktopShortcut().then((enabled) => {
-      if (active) setDesktopShortcut(enabled);
-    }).catch((error: unknown) => {
-      console.error('settings: desktop shortcut read failed', error);
-      if (!active) return;
-      setDesktopShortcut(null);
-      setShortcutUnread(codeText(bridgeFailure(error).code) ?? t('shared.unknownReason'));
-    });
+    void bridge.settings.desktopShortcut().then(
+      (enabled) => active && setDesktopShortcut(enabled),
+      (e: unknown) => active && setShortcutUnread(bridgeReason(e)),
+    );
     return () => { active = false; };
   }, [bridge, shortcutRow]);
   async function changeDesktopShortcut(on: boolean) {
@@ -122,7 +115,7 @@ export function GeneralGroup() {
       </SetSection>
 
       <SetSection title={t('general.desktop')}>
-        <SetRow id="capHide" title={labelOf('capHide')} subtitle={t('general.capHide.subtitle')} desc={t('general.capHide.desc')} info={capHideText(hkHide)} control={c.toggle('capHide', labelOf('capHide'))} />
+        <SetRow id="capHide" title={labelOf('capHide')} subtitle={t('general.capHide.subtitle')} desc={t('general.capHide.desc')} info={capHideText(hkHide)} control={c.toggle('capHide')} />
         <SetRow id="switchTitle" title={labelOf('switchTitle')} desc={t('general.switchTitleDesc')} info={t('general.switchTitleInfo')} control={c.toggle('switchTitle')} />
       </SetSection>
 

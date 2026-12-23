@@ -1,7 +1,6 @@
 import type { Demo } from '../../shell/types';
 
 // Every state below must open by URL and look right.
-// Every block on this page reads an existing interface, so there is no `full` demo.
 export const demos: Demo[] = [
   { name: 'default', params: {} },
   { name: 'light', params: { theme: 'light' } }, // 亮色主题

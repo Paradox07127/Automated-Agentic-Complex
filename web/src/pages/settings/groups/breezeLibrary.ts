@@ -9,7 +9,6 @@ const RUNNING: ReadonlySet<WireVoiceModelJob['state']> = new Set(['downloading',
 export const jobRuns = (job: WireVoiceModelJob | null): boolean => job != null && RUNNING.has(job.state);
 export const defaultModel = (m: WireVoiceModels): WireVoiceModel | undefined => m.models.find((x) => x.default);
 
-/** A failed job's reason as a sentence that says what to do. */
 export function jobFailure(reason: string | null): string {
   const key = reason === 'disk_space' || reason === 'download' || reason === 'sha_mismatch' ? reason : 'error';
   return i18next.t(`settingsGroups:breeze.failed.${key}`);

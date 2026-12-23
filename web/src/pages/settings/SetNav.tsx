@@ -5,7 +5,6 @@ import { SETTING_GROUPS, type GroupId } from '../../domain/pageTabs';
 import { GROUP_ICON } from './registry';
 import styles from './SetNav.module.css';
 
-/** Settings search (⌘F) in the top bar: the shared input capsule; Enter opens the first result, Esc clears it. */
 export function SetSearch({ q, onQ, onEnter }: { q: string; onQ: (q: string) => void; onEnter: () => void }) {
   const { t } = useTranslation('settings');
   return (
@@ -17,11 +16,9 @@ export function SetSearch({ q, onQ, onEnter }: { q: string; onQ: (q: string) => 
 
 interface SetNavProps {
   group: GroupId;
-  /** Search is showing; no group reads as selected. */
   searching: boolean;
   /** ◆ reason per group (voice down, permission missing, kernel not ready). */
   marks: Partial<Record<GroupId, string>>;
-  /** Groups holding unapplied drafts. */
   drafts: GroupId[];
   onGroup: (g: GroupId) => void;
 }

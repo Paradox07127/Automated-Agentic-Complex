@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { WireKernelModel } from '../../../domain/wire';
+import type { WireKernelModel, WireRoutePurpose } from '../../../domain/wire';
 import { Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { failure, readKernelModels, type AcpAgent } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
-import { effortOptions, KERNEL_LABEL, modelOptions, ROUTES, routeIds, type Opt, type TableRoute } from '../fields';
+import { effortOptions, KERNEL_LABEL, modelOptions, ROUTES, routeIds, type Opt } from '../fields';
 import { labelOf } from '../registry';
 import { Slab } from '../Slab';
 import { usable } from './KernelCard';
 import styles from '../groups.module.css';
 
 /** Purposes that take the main effort on 跟随主内核; the others keep their own app default. */
-const MAIN_EFFORT: ReadonlySet<TableRoute> = new Set(['chat', 'background', 'computer']);
+const MAIN_EFFORT: ReadonlySet<WireRoutePurpose> = new Set(['chat', 'background', 'computer']);
 
 export interface KernelModels {
   lists: Readonly<Record<string, WireKernelModel[]>>;
@@ -107,7 +107,7 @@ export function KernelRoutes({ agents, models }: { agents: AcpAgent[]; models: K
             const field = c.text(id.model, t('kernelRoutes.modelOf', { purpose }), t('shared.defaultModel'));
             const why = models.failed[kernel];
             const modelCell = list ? (
-              c.select(id.model, modelOptions(list, picked), [], false, t('kernelRoutes.modelOf', { purpose }))
+              c.select(id.model, modelOptions(list, picked), false, t('kernelRoutes.modelOf', { purpose }))
             ) : why ? (
               <>
                 {field}
@@ -127,11 +127,11 @@ export function KernelRoutes({ agents, models }: { agents: AcpAgent[]; models: K
             return (
               <TableRow key={p} id={p}>
                 <TableCell>{purpose}</TableCell>
-                <TableCell>{c.select(id.kernel, optionsFor(kernel), [], false, t('kernelRoutes.kernelOf', { purpose }), pickKernel)}</TableCell>
+                <TableCell>{c.select(id.kernel, optionsFor(kernel), false, t('kernelRoutes.kernelOf', { purpose }), pickKernel)}</TableCell>
                 <TableCell>{kernel ? modelCell : follow}</TableCell>
                 <TableCell>
                   {kernel ? (
-                    c.select(id.effort, effortOptions(list, picked, String(model.value(id.effort) ?? '')), [], false, t('kernelRoutes.effortOf', { purpose }))
+                    c.select(id.effort, effortOptions(list, picked, String(model.value(id.effort) ?? '')), false, t('kernelRoutes.effortOf', { purpose }))
                   ) : MAIN_EFFORT.has(p) ? (
                     follow
                   ) : (

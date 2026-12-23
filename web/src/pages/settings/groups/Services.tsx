@@ -14,7 +14,7 @@ import { Btn, Field, IconBtn, InfoTip, RadioDot, Select, StatusTag, Table, Table
 import { GameSeg } from '../../../ui/game';
 import { useSettings } from '../ctx';
 import { draftOf, problem, recordOf, SERVICE_NAME, serviceRow, type ServiceDraft } from '../servicesDraft';
-import { GROUP_LABEL, groupOf, labelOf, usePluginsOn } from '../registry';
+import { groupLabel, groupOf, labelOf, usePluginsOn } from '../registry';
 import { SetRow } from '../SetRow';
 import { BreezeRows, breezeEstimate, useBreezeModels, useVoiceBase } from './BreezeModels';
 import { ComponentLine, MocapServiceLine, noMocapVersion, VOICE_ENGINE, type Components } from './Components';
@@ -94,7 +94,7 @@ export function ServicesGroup({ ids, records, runtimes, disabled, components, ..
     const owner = OWNER.get(id);
     if (owner && !plugins[owner]) {
       const sw = pluginKey(owner);
-      return i18next.t('settings:fold.service', { name: SERVICE_NAME[id], plugin: labelOf(sw), group: GROUP_LABEL[groupOf(sw)!]! });
+      return i18next.t('settings:fold.service', { name: SERVICE_NAME[id], plugin: labelOf(sw), group: groupLabel(groupOf(sw)!) });
     }
     return id === 'llm' && !llmUsed ? i18next.t('settings:fold.llm', { name: SERVICE_NAME[id] }) : null;
   };

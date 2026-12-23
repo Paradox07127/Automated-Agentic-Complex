@@ -12,14 +12,13 @@ export type Opt = { value: string; label: string; disabled?: boolean };
 export type Target = 'runtime' | 'models';
 
 /** settings.py ROUTES in table order. */
-export type TableRoute = WireRoutePurpose;
-export const ROUTES: readonly TableRoute[] = ['chat', 'background', 'judge', 'understand', 'memory', 'computer'];
+export const ROUTES: readonly WireRoutePurpose[] = ['chat', 'background', 'judge', 'understand', 'memory', 'computer'];
 
 /** Draft ids of a route row: its kernel ('' follows the main kernel, `acp:<id>` a local ACP agent), model and effort. */
 export const routeIds = (p: WireRoutePurpose) => ({ kernel: `route_${p}`, model: `route_${p}_model`, effort: `route_${p}_effort` });
 
 /** PUT /character/runtime keys (settings.py DEFAULTS); every route cell writes `routes`. */
-export const RUNTIME_FIELD: Readonly<Record<string, keyof WireRuntimeSettings>> = {
+const RUNTIME_FIELD: Readonly<Record<string, keyof WireRuntimeSettings>> = {
   kernel: 'backend',
   runsrc: 'runtime_source',
   exe: 'executable',
@@ -127,7 +126,6 @@ export const REPLY_LANGUAGE: Opt[] = [
   { value: 'harness', get label() { return i18next.t('settings:fields.replyLanguage.harness'); } },
 ];
 
-/** An effort or thinking level's name. */
 const level = (l: keyof Resources['settings']['fields']['level']) => i18next.t(`settings:fields.level.${l}`);
 
 export const RUNTIME_EFFORT: Opt[] = [
@@ -256,7 +254,6 @@ function routesBody(v: Vals): Partial<Record<WireRoutePurpose, WireRoute>> {
   return out;
 }
 
-/** The connection rows show the saved provider in `svc`. */
 export function modelVals(w: WireModelSettings): Vals {
   const cfg = w.backends[w.provider];
   return {
@@ -288,8 +285,7 @@ export function runtimeBody(w: WireRuntimePublic, changes: Vals, handles: Handle
     const v = { ...runtimeVals(w), ...changes };
     patch.unpriced_usd_per_mtok = { input: Number(v.unpricedIn), output: Number(v.unpricedOut) };
   }
-  // agentd refuses Codex, ACP and Claude Code with the bundled source, and an app has no local Pi; an ACP agent and Claude Code sign in by themselves.
-  // Codex takes no provider but OpenAI and no 本机无需密钥, so Pi's others are dropped.
+  // agentd refuses Codex, ACP and Claude Code with the bundled source; Codex takes no provider but OpenAI and no 本机无需密钥.
   const implied: Record<string, unknown> =
     patch.backend === 'acp' || patch.backend === 'claude'
       ? { runtime_source: 'local', auth_source: 'existing_login', provider: '' }

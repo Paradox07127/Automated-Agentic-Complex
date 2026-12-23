@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AppInfo } from '../../../bridge';
-import { bridgeFailure, codeText } from '../../../domain/errorText';
+import { bridgeFailure } from '../../../domain/errorText';
 import i18next from '../../../i18n';
 import { setDevMode, useDevMode } from '../../../shell/devMode';
+import { bridgeReason } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { Btn, StatusTag, Switch } from '../../../ui';
@@ -17,8 +18,6 @@ import { ResetRow } from './Data';
 import type { AppActionName } from '../../../../../protocol/ui-bridge/shell.mts';
 import styles from '../groups.module.css';
 
-/** 关于: the version plate, update checks, the downloadable components, and troubleshooting (diagnostics, logs, first-run setup,
- *  licences, developer mode, 恢复默认设置). */
 export function AboutGroup() {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, agentdOff, goPage } = useSettings();
@@ -47,7 +46,7 @@ export function AboutGroup() {
       (e) =>
         bridgeFailure(e).code === 'not_implemented'
           ? model.notify({ message: unsupported, severity: 'warning' })
-          : model.notify({ message: t('about.actionFailed', { action: labelOf(row), reason: codeText(bridgeFailure(e).code) ?? t('shared.unknownReason') }), severity: 'danger', persistent: true }),
+          : model.notify({ message: t('about.actionFailed', { action: labelOf(row), reason: bridgeReason(e) }), severity: 'danger', persistent: true }),
     );
 
   return (

@@ -47,22 +47,16 @@ export function voiceTestFailure(reason: string | null): string {
   return testFailure(reason, voiceOwn);
 }
 
-/** What a failed test of the OpenAI 兼容接口 says: its tag and the note under it; null for a reason said as on any interface.
- *  `unvoiced`: no voice of hers there, so agentd probed /v1/models instead of reading aloud. */
-function openaiTestFailure(reason: string | null, keyGiven: boolean, unvoiced: boolean): { text: string; note: string } | null {
-  if (reason === 'unsupported:no_openai_voice') return { text: i18next.t('settingsGroups:voiceTest.noOpenaiVoice'), note: i18next.t('settingsGroups:voiceTest.noOpenaiVoiceNote') };
-  if (reason === 'http_404' && unvoiced) return { text: i18next.t('settingsGroups:voiceTest.notOpenai'), note: i18next.t('settingsGroups:voiceTest.notOpenaiNote') };
-  if (reason === 'secret_store_unavailable') return { text: i18next.t('settingsGroups:voiceTest.keyUnreadable'), note: i18next.t('settingsGroups:voiceTest.keyUnreadableNote') };
-  if (reason !== 'http_401' && reason !== 'http_403') return null;
-  return keyGiven
-    ? { text: i18next.t('settingsGroups:voiceTest.keyRefused'), note: i18next.t('settingsGroups:voiceTest.keyRefusedNote') }
-    : { text: i18next.t('settingsGroups:voiceTest.noKey'), note: i18next.t('settingsGroups:voiceTest.noKeyNote') };
+/** What a failed test of the OpenAI 兼容接口 says (text key, and `Note`), null when said as on any interface. `unvoiced`: agentd probed /v1/models instead of reading aloud. */
+function openaiTestFailure(reason: string | null, keyGiven: boolean, unvoiced: boolean) {
+  if (reason === 'unsupported:no_openai_voice') return 'noOpenaiVoice';
+  if (reason === 'http_404' && unvoiced) return 'notOpenai';
+  if (reason === 'secret_store_unavailable') return 'keyUnreadable';
+  if (reason === 'http_401' || reason === 'http_403') return keyGiven ? 'keyRefused' : 'noKey';
+  return null;
 }
 
-/** 测试连接 of the voice provider in use, with `token` when one is on screen. `pending`: the card or the interface has a
- *  draft, so the running address is not the one shown; `waiting`: the interface shown runs only after a backend restart;
- *  `apiKey`: the OpenAI 兼容接口's, which agentd tests by its address and key while her voice there is not chosen;
- *  `saves`: tokens saved on this card, as `voiceTokenSet` stays true when one replaces another. */
+/** 测试连接 of the voice provider, with `token` when one is on screen. `pending`: a draft hides the running address; `waiting`: runs only after a restart; `saves`: tokens saved here. */
 function VoiceTestRow({ token, pending, waiting, apiKey, saves }: { token: string; pending: boolean; waiting: boolean; apiKey: boolean; saves: number }) {
   const { t } = useTranslation('settingsGroups');
   const { agentdOff, diag } = useSettings();
@@ -84,7 +78,9 @@ function VoiceTestRow({ token, pending, waiting, apiKey, saves }: { token: strin
     try {
       const r = await testVoice(typed ? { token: typed } : {});
       const openai = apiKey && !r.ok ? openaiTestFailure(r.reason, typed !== '' || diag.voiceTokenSet, diag.voice?.reason === 'unsupported:no_openai_voice') : null;
-      result = r.ok ? { ok: true, text: t('voiceTest.passed', { ms: String(r.first_audio_ms) }) } : openai ? { ok: false, ...openai } : { ok: false, text: voiceTestFailure(r.reason), note: testFailureNote(r.reason, voiceOwn) };
+      result = r.ok ? { ok: true, text: t('voiceTest.passed', { ms: String(r.first_audio_ms) }) }
+        : openai ? { ok: false, text: t(`voiceTest.${openai}`), note: t(`voiceTest.${openai}Note`) }
+        : { ok: false, text: voiceTestFailure(r.reason), note: testFailureNote(r.reason, voiceOwn) };
     } catch (e) {
       result = { ok: false, text: e instanceof AgentdCallError && e.code === 'no_tts' ? t('voiceTest.ttsOff') : failure(e).text };
     }
@@ -96,18 +92,16 @@ function VoiceTestRow({ token, pending, waiting, apiKey, saves }: { token: strin
       id="ttsTest"
       title={t('shared.testConnection')}
       control={
-        <>
-          {waiting ? (
-            <StatusTag state="waiting" label={t('shared.restartToApply')} />
-          ) : (
-            <>
-              {test && <StatusTag state={test.ok ? 'ok' : 'broken'} label={test.text} />}
-              <Btn loading={testing} disabled={agentdOff || pending} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.pendingApply')} onClick={() => void runTest()}>
-                {t('shared.test')}
-              </Btn>
-            </>
-          )}
-        </>
+        waiting ? (
+          <StatusTag state="waiting" label={t('shared.restartToApply')} />
+        ) : (
+          <>
+            {test && <StatusTag state={test.ok ? 'ok' : 'broken'} label={test.text} />}
+            <Btn loading={testing} disabled={agentdOff || pending} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.pendingApply')} onClick={() => void runTest()}>
+              {t('shared.test')}
+            </Btn>
+          </>
+        )
       }
     >
       {!waiting && test?.note ? <p className={styles.stateNote}>{test.note}</p> : null}
@@ -115,10 +109,7 @@ function VoiceTestRow({ token, pending, waiting, apiKey, saves }: { token: strin
   );
 }
 
-/**
- * A voice interface's token (the OpenAI one's API Key) and test: the token goes to agentd and is never read back; the test may
- * try the one on screen. Both act on the running address, so they wait while the card has a draft.
- */
+/** A voice interface's token and test: the token is never read back; both act on the running address, so they wait while the card has a draft. */
 export function TtsSecretRows({ pending, waiting, service }: { pending: boolean; waiting: boolean; service: 'tts' | 'tts_api' | 'tts_openai' | 'tts_breeze' }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, agentdOff, diag, reload } = useSettings();
@@ -126,6 +117,7 @@ export function TtsSecretRows({ pending, waiting, service }: { pending: boolean;
   const [saving, setSaving] = useState(false);
   const [saves, setSaves] = useState(0);
   const apiKey = service === 'tts_openai';
+  const kind = apiKey ? 'apiKey' : 'token';
   const what = apiKey ? 'API Key' : t('shared.token');
 
   const saveToken = () => {
@@ -136,9 +128,9 @@ export function TtsSecretRows({ pending, waiting, service }: { pending: boolean;
           setToken('');
           setSaves((n) => n + 1);
           reload('diag');
-          model.notify({ message: apiKey ? t('ttsSecret.apiKey.saved') : t('ttsSecret.token.saved'), severity: 'success' });
+          model.notify({ message: t(`ttsSecret.${kind}.saved`), severity: 'success' });
         },
-        (e) => model.notify({ message: apiKey ? t('ttsSecret.apiKey.saveFailed', { error: failure(e).text }) : t('ttsSecret.token.saveFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
+        (e) => model.notify({ message: t(`ttsSecret.${kind}.saveFailed`, { error: failure(e).text }), severity: 'danger', persistent: true }),
       )
       .finally(() => setSaving(false));
   };
@@ -149,8 +141,8 @@ export function TtsSecretRows({ pending, waiting, service }: { pending: boolean;
         id="ttsToken"
         title={what}
         // diag reads the running interface's token, which is not this one's while it waits for 应用 or the restart.
-        desc={diag.voiceTokenSet && !waiting && !pending ?(apiKey ? t('ttsSecret.apiKey.saved') : t('ttsSecret.token.saved')) : apiKey ? t('ttsSecret.apiKey.stored') : t('ttsSecret.token.stored')}
-        info={apiKey ? t('ttsSecret.apiKey.info', { service: SERVICE_NAME[service] }) : t('ttsSecret.token.info', { service: SERVICE_NAME[service] })}
+        desc={t(`ttsSecret.${kind}.${diag.voiceTokenSet && !waiting && !pending ? 'saved' : 'stored'}`)}
+        info={t(`ttsSecret.${kind}.info`, { service: SERVICE_NAME[service] })}
         control={
           <>
             <Field type="password" label={what} placeholder={apiKey ? t('ttsSecret.apiKey.paste') : t('shared.pasteToken')} value={token} disabled={agentdOff || saving} onChange={setToken} />

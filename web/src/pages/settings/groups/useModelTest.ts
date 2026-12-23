@@ -4,10 +4,12 @@ import i18next from '../../../i18n';
 import { failure, testModels } from '../api';
 import { modelTestText } from '../fields';
 
+interface Result { ok: boolean; text: string; note?: string; served?: number }
+
 /** 测试 of the model connection in use (Pi's own); the result clears when `saved`, the saved service it describes, changes, and a reply for an earlier `saved` is dropped. */
 export function useModelTest(saved: string) {
   const { t } = useTranslation('settingsGroups');
-  const [test, setTest] = useState<{ ok: boolean; text: string; note?: string; served?: number } | null>(null);
+  const [test, setTest] = useState<Result | null>(null);
   const [testing, setTesting] = useState(false);
   const current = useRef(saved);
   useEffect(() => {
@@ -18,7 +20,7 @@ export function useModelTest(saved: string) {
     const asked = saved;
     setTesting(true);
     setTest(null);
-    let result: { ok: boolean; text: string; note?: string; served?: number };
+    let result: Result;
     try {
       const r = await testModels();
       result = { ok: r.ok, text: r.ok ? t('shared.connectedDetail', { detail: modelTestText(r) }) : t('shared.notConnected', { error: modelTestText(r) || t('shared.unknownReason') }), ...(r.served_context_window != null ? { served: r.served_context_window } : {}) };

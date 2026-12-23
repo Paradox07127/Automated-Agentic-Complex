@@ -17,7 +17,7 @@ import { switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { Btn, Empty, SecHead, Switch } from '../../ui';
 import { FeatureCard, type FeatureFact } from '../../ui/game';
-import { BAND, sendsOf } from '../settings/Band';
+import { sendsOf } from '../settings/Band';
 import { useSettings } from '../settings/ctx';
 import { useFeature } from '../settings/featureState';
 import { kernelKnown, usePluginFlip, useSwitching } from '../settings/flip';
@@ -118,8 +118,8 @@ function Card({ id, on }: { id: PluginId; on: boolean }) {
       data-nav-target={`set-${key}`}
       title={nameOf(id)}
       titleId={`set-${key}-title`}
-      info={BAND[id].tip}
-      desc={id in LIST_DESC ? t(`featureBoard.listDesc.${id as keyof typeof LIST_DESC}`) : BAND[id].desc}
+      info={t(`band.${id}.tip`)}
+      desc={id in LIST_DESC ? t(`featureBoard.listDesc.${id as keyof typeof LIST_DESC}`) : t(`band.${id}.desc`)}
       on={on}
       control={
         kernel ? (

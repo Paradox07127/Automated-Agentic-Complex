@@ -1,4 +1,4 @@
-import { Field, NumberField, parseTime, Select, Switch, TimeField, timeText, useCompact, type TimePrecision } from '../../ui';
+import { Field, NumberField, Select, Switch, useCompact } from '../../ui';
 import { GameSeg } from '../../ui/game';
 import i18next from '../../i18n';
 import { usePlugins } from '../../shell/plugins';
@@ -13,14 +13,12 @@ import styles from './groups.module.css';
 /** A settings dropdown's width (.g-drop.w). */
 const DROP_W = 220;
 
-/** GameSeg's own width (120 for two segments, 220 for more), or wider where the longest label would not fit every segment:
- *  13 px a CJK character and 7.5 px any other at the 13 px font, 20 px of padding a segment. */
+/** GameSeg's own width, or wider for long labels: 13 px a CJK character, 7.5 px any other, 20 px padding a segment. */
 function segWidth(opts: Opt[], asked?: number): number {
   const fit = opts.length * Math.max(0, ...opts.map((o) => [...o.label].reduce((w, ch) => w + (ch > '\u2e7f' ? 13 : 7.5), 20)));
   return Math.max(asked ?? (opts.length > 2 ? 220 : 120), Math.ceil(fit));
 }
 
-/** A slider row's unit by its schema format. */
 const UNIT: Record<string, string> = {
   percent: '%',
   points: '%',
@@ -30,11 +28,7 @@ const UNIT: Record<string, string> = {
   },
 };
 
-/**
- * Control factories bound to the settings model: each reads the draft-or-saved value and writes through `model.set`. Native rows take their options from the schema.
- * An agentd row is read-only while agentd is down, and one agentd has not answered for is read-only too: a switch, segments or a
- * dropdown read「未读到」in its place, saying why (both AI plug-ins off, or not read yet).
- */
+/** Control factories bound to the settings model; a row agentd has not answered for is read-only and reads「未读到」. */
 export function useControls() {
   const { model, ro: groupRo, roReason, agentdOff, demo, item, native, schema } = useSettings();
   const plugins = usePlugins();
@@ -53,31 +47,27 @@ export function useControls() {
     </span>
   );
   return {
-    /** 「未读到」 in place of a control whose agentd value is not read. */
     unread: unreadMark,
-    /** `set` in place of writing the row alone. */
-    toggle: (id: string, label = labelOf(id), dis?: boolean, reason?: string, set?: (on: boolean) => void) =>
+    toggle: (id: string, label = labelOf(id), dis?: boolean, reason?: string) =>
       unread(id) ? unreadMark(label) : (
-        <Switch checked={v(id) === true} label={label} disabled={lock(id) || dis} disabledReason={why(id, reason)} onChange={set ?? ((on) => model.set(id, on))} />
+        <Switch checked={v(id) === true} label={label} disabled={lock(id) || dis} disabledReason={why(id, reason)} onChange={(on) => model.set(id, on)} />
       ),
     /** `width`: px in place of GameSeg's 120 for two segments and 220 for three or more; widened to fit the labels either way. */
     seg: (id: string, given?: Opt[], dis?: boolean, label = labelOf(id), width?: number) =>
       unread(id) ? unreadMark(label) : (
         <GameSeg label={label} value={String(v(id) ?? '')} options={opts(id, given)} width={compact ? undefined : segWidth(opts(id, given), width)} disabled={lock(id) || dis} onChange={(x) => model.set(id, x)} />
       ),
-    /** `set` in place of writing the row alone. */
-    select: (id: string, given?: Opt[], risky: string[] = [], dis?: boolean, label = labelOf(id), set?: (v: string) => void) => unread(id) ? unreadMark(label) : (
+    select: (id: string, given?: Opt[], dis?: boolean, label = labelOf(id), set?: (v: string) => void) => unread(id) ? unreadMark(label) : (
       <Select
         label={label}
         width={compact ? undefined : DROP_W}
         value={String(v(id) ?? '')}
-        options={opts(id, given).map((o) => ({ value: o.value, label: o.label, risky: risky.includes(o.value) }))}
+        options={opts(id, given)}
         open={demo === 'dropdown-open' && (item ?? 'replyLang') === id}
         disabled={lock(id) || dis}
         onChange={set ?? ((x) => model.set(id, x))}
       />
     ),
-    /** Free text written on blur or Enter (model ids, URLs). */
     text: (id: string, label: string, placeholder?: string, dis?: boolean) => (
       <Field
         key={`${id}:${String(v(id) ?? '')}`}
@@ -91,26 +81,18 @@ export function useControls() {
       />
     ),
     /** A number in [min, max] written on blur or Enter, clamped; `nullable`: empty is null (不限). Text that is no number goes back to the saved value. `unread`: a row agentd has not answered for shows min. `set` in place of writing the row alone. */
-    num: (id: string, o: { min: number; max: number; step?: number; nullable?: boolean; int?: boolean; prefix?: string; unit?: string; format?: (n: number) => string; snap?: boolean; unread?: boolean; set?: (n: number | null) => void }, dis?: boolean, reason?: string) => {
+    num: (id: string, { unread: marked, set, ...range }: { min: number; max: number; step?: number; nullable?: boolean; prefix?: string; unit?: string; format?: (n: number) => string; snap?: boolean; unread?: boolean; set?: (n: number | null) => void }, dis?: boolean, reason?: string) => {
       const x = v(id);
       return (
         <NumberField
           label={labelOf(id)}
           size="inline"
           value={typeof x === 'number' ? x : null}
-          min={o.min}
-          max={o.max}
-          step={o.step}
-          int={o.int}
-          nullable={o.nullable}
-          prefix={o.prefix}
-          unit={o.unit}
-          format={o.format}
-          snap={o.snap}
-          unread={o.unread && unread(id)}
+          {...range}
+          unread={marked && unread(id)}
           disabled={lock(id) || dis}
           disabledReason={why(id, reason)}
-          onChange={o.set ?? ((n) => model.set(id, n))}
+          onChange={set ?? ((n) => model.set(id, n))}
         />
       );
     },
@@ -130,20 +112,6 @@ export function useControls() {
           unit={UNIT[row?.format ?? '']}
           disabled={lock(id) || dis}
           onSettle={(n) => model.set(id, Number((n / k).toFixed(6)))}
-        />
-      );
-    },
-    /** A time of day: `hour` rows hold the hour (0–23), `minute` rows `HH:MM`. */
-    time: (id: string, precision: TimePrecision, dis?: boolean, label = labelOf(id)) => {
-      const x = v(id);
-      const at = precision === 'hour' ? (typeof x === 'number' ? x * 60 : null) : typeof x === 'string' ? parseTime(x) : null;
-      return (
-        <TimeField
-          label={label}
-          value={at}
-          precision={precision}
-          disabled={lock(id) || dis}
-          onChange={(m) => model.set(id, precision === 'hour' ? m / 60 : timeText(m))}
         />
       );
     },

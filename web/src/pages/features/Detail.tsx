@@ -20,7 +20,7 @@ import { CodexSchematic, guideOf, SHOWCASE_ITEMS } from '../../features/codex';
 import { startTour } from '../../guide/GuideLayer';
 import { Btn, Pill, SRow, SRowCompactScope, StatusTag } from '../../ui';
 import { FeatureIcon, SideKV } from '../../ui/game';
-import { BAND, sendsOf, Why } from '../settings/Band';
+import { sendsOf, Why } from '../settings/Band';
 import { useSettings } from '../settings/ctx';
 import { useFeature } from '../settings/featureState';
 import { usePluginFlip, kernelKnown, useSwitching } from '../settings/flip';
@@ -254,7 +254,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
                 />
               )}
             </h3>
-            <p className={styles.what}>{BAND[id].desc}</p>
+            <p className={styles.what}>{t(`band.${id}.desc`)}</p>
           </div>
         </header>
         {showcase && (

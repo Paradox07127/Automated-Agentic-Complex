@@ -7,8 +7,7 @@ import { labelOf } from './registry';
 import { SetRow } from './SetRow';
 import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 
-/** Where a plug-in's own rows stood on a 设置 tab: one row that opens its details on 功能, where they are set. `id` tells apart two
- *  jumps to one plug-in on a tab; `desc` says what is set there, else that its rows are set in its details; `subtitle` stays in the row. */
+/** One row that opens a plug-in's details on 功能; `id` tells apart two jumps to one plug-in on a tab. */
 export function FeatureJumpRow({ plugin, title, id = `feature-${plugin}`, desc, subtitle }: { plugin: PluginId; title: string; id?: string; desc?: string; subtitle?: ReactNode }) {
   const { t } = useTranslation('settings');
   const { goRow } = useSettings();

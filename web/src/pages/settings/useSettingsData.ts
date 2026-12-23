@@ -20,11 +20,7 @@ const slice = ({ gate, budget, hooks, connections, mouth_voice }: WireDiagState)
 /** How often the model settings are read again while a browser sign-in is open, as the guide does. */
 const PENDING_POLL_MS = 2000;
 
-/**
- * Every read the settings page makes: the native config through the bridge, the rest from agentd. `/diag/state` is
- * kept current by the diag stream's `state` events (the feed carries no observation events). `demo` reaches only the
- * fake bridge's mocks.
- */
+/** Every read the settings page makes; `demo` reaches only the fake bridge. */
 export function useSettingsData(demo: string | null) {
   const bridge = getBridge();
   const qc = useQueryClient();
@@ -48,19 +44,13 @@ export function useSettingsData(demo: string | null) {
     () =>
       bridge.diag.subscribe(
         (e) => {
-          if (e.event !== 'state') return;
-          try {
-            pushDiagState(qc, e.data);
-          } catch {
-            void diag.refetch();
-          }
+          if (e.event === 'state') pushDiagState(qc, e.data);
         },
         () => void diag.refetch(),
       ),
     [bridge, qc],
   );
 
-  // A menu changed config.json (e.g. 自由活动): read the native values again.
   useEffect(() => bridge.settings.onChange(() => void qc.invalidateQueries({ queryKey: ['settings', 'native'] })), [bridge, qc]);
 
   const view = useMemo(() => diagView(fake ? demoDiag(demo, diag.data ?? null) : (diag.data ?? null), diag.error), [diag.data, diag.error, fake, demo]);

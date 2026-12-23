@@ -27,7 +27,7 @@ export function Dis({ children }: { children: ReactNode }) {
 }
 
 /** KeySetting cell: the shared key strip on an r4 rim; `warn` is a clash. */
-export function KeyCell({ keys, warn, recording, none }: { keys?: string[]; warn?: boolean; recording?: boolean; none?: boolean }) {
+export function KeyCell({ keys, warn, recording }: { keys?: string[]; warn?: boolean; recording?: boolean }) {
   const { t } = useTranslation('settings');
   const compact = useCompact() || undefined;
   if (recording)
@@ -36,7 +36,7 @@ export function KeyCell({ keys, warn, recording, none }: { keys?: string[]; warn
         {t('kit.recording')}
       </span>
     );
-  if (none || !keys?.length) return <span className={styles.key} data-none="" data-compact={compact}>{t('kit.unset')}</span>;
+  if (!keys?.length) return <span className={styles.key} data-none="" data-compact={compact}>{t('kit.unset')}</span>;
   return (
     <span className={styles.key} data-warn={warn || undefined} data-compact={compact}>
       <Kbd variant="bar" items={[{ keys, label: '' }]} />

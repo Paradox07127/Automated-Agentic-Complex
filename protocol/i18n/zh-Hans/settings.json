@@ -252,8 +252,6 @@
   "overlays": {
     "gotIt": "知道了",
     "failed": "未能完成「{{action}}」：{{reason}}。请再试一次；反复出现时复制诊断信息",
-    "typeWord": "输入「{{word}}」确认",
-    "typeFirst": "请先输入「{{word}}」",
     "busy": "正在处理…"
   },
   "page": {
@@ -1034,13 +1032,8 @@
     "or": "{{a}} 或 {{b}}",
     "pill": {
       "granted": "{{perm}} ✓",
-      "grant": "{{perm}} 去授权 ›",
-      "needOn": "需要：{{name}} ✓",
-      "needOff": "需要：{{name}} 未开启 ›",
       "sends": "送出：{{what}}",
       "sendsNone": "不外发",
-      "hotkey": "快捷键 {{key}} ›",
-      "hotkeyUnset": "快捷键 未设置 ›",
       "voiceBase": "要先下载声音模型 {{size}}",
       "voiceBaseRuns": "声音模型下载中",
       "voiceBaseRunsPct": "声音模型下载中 {{pct}}%",

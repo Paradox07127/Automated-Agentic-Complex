@@ -61,7 +61,6 @@ const QUERY: Record<Exclude<Reloadable, 'runtime' | 'purged'>, readonly string[]
 /** The read-only cause, said once in the bar above the group; the rows do not repeat it. */
 const nativeRoText = () => i18next.t('settings:page.nativeRo');
 
-/** A row the arrow keys step through: a settings row, a band, a slab, a card. */
 const ROW = '[data-row]';
 const STOPS = 'button, input, select, textarea, [href], [tabindex]';
 /** Fields and open lists keep ↑↓ for themselves. */
@@ -75,7 +74,6 @@ function moveRow(e: KeyboardEvent<HTMLElement>) {
   if (!row || !e.currentTarget.contains(row) || at.closest(OWN_ARROWS)) return;
   e.preventDefault();
   e.stopPropagation();
-  // Each other row's first control, the ⓘ left out.
   const first = new Map<Element, HTMLElement>();
   for (const el of e.currentTarget.querySelectorAll<HTMLElement>(STOPS)) {
     const r = el.closest(ROW);
@@ -108,8 +106,7 @@ function useSearchParams(features: boolean) {
     const linked = p.get('item');
     // 功能 has a node for every plug-in switch, plugins.harness_bridge's too.
     const item = linked ? (features && PLUGINS.some((x) => pluginKey(x.id) === linked) ? linked : rowOf(linked)) : null;
-    // 功能 shows the plug-in rows; a 设置 link to them (`group=perm`, or a row of theirs) is sent there.
-    // A recognised row opens the group it is in now, whatever group the link names.
+    // A row opens the group it is in now, whatever group the link names.
     const own = item != null ? groupOf(item) : null;
     const away = !features && (own === 'perm' || (own == null && g === 'perm'));
     const group = features ? 'perm' : own != null && own !== 'perm' ? own : isGroup(g) && g !== 'perm' ? g : DEFAULT_GROUP;
@@ -118,22 +115,16 @@ function useSearchParams(features: boolean) {
 }
 
 // Navigating keeps the view flags so a light-theme or still session stays in that mode, and 功能 in its list.
-function carry(prev: Record<string, unknown>, next: Record<string, string>): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...next };
-  if (prev.theme !== undefined) out.theme = prev.theme;
-  if (prev.still !== undefined) out.still = prev.still;
-  if (prev.view !== undefined) out.view = prev.view;
-  return out;
-}
+const carry = (prev: Record<string, unknown>, next: Record<string, string>): Record<string, unknown> => ({
+  ...next, ...Object.fromEntries(['theme', 'still', 'view'].filter((k) => prev[k] !== undefined).map((k) => [k, prev[k]])),
+});
 
-/** 设置: seven group tabs and the search in the top bar, the load bars and one list column, the foot, white confirm cards. */
 export function SettingsPage() {
   const { demo } = useDemo();
   return <SettingsBody key={demo ?? 'none'} />;
 }
 
-/** 设置, or with `features` the 功能 page: the plug-in cards of the 'perm' group under the same reads, bottom bar and confirm cards;
- *  `board` in place of the scrolling list (功能's canvas). */
+/** 设置, or with `features` the 功能 page; `board` replaces the scrolling list. */
 export function SettingsBody({ features = false, board }: { features?: boolean; board?: ReactNode }) {
   const { t } = useTranslation(['settings', 'common']);
   const { state, demo, still } = useDemo();
@@ -203,7 +194,6 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     if (main.current && !item) main.current.scrollTop = 0;
   }, [group, item]);
 
-  // Confirm demos open the real flow, so confirming still writes and shows feedback.
   const opened = useRef(false);
   useEffect(() => {
     if (demo !== 'confirm-danger' || opened.current || !data.native.data) return;

@@ -1,6 +1,6 @@
 import { Trans, useTranslation } from 'react-i18next';
 import { Empty } from '../../ui';
-import { GROUP_LABEL, type RegEntry } from './registry';
+import { groupLabel, type RegEntry } from './registry';
 import { SetSection } from './SetSection';
 import styles from './SearchResults.module.css';
 
@@ -10,11 +10,10 @@ interface SearchResultsProps {
   onPick: (r: RegEntry) => void;
 }
 
-/** The hit in yellow. */
 function Hit({ text, q }: { text: string; q: string }) {
   const n = q.trim();
   const i = text.toLowerCase().indexOf(n.toLowerCase());
-  if (!n || i < 0) return <>{text}</>;
+  if (i < 0) return <>{text}</>;
   return (
     <>
       {text.slice(0, i)}
@@ -28,7 +27,7 @@ function Result({ r, q, onPick }: { r: RegEntry; q: string; onPick: (r: RegEntry
   const { t } = useTranslation('settings');
   const away = r.group.startsWith('@');
   // The plug-in rows are on 功能, a page of its own.
-  const crumb = away ? r.section : r.group === 'perm' ? t('search.crumbFeatures', { section: r.section }) : t('search.crumb', { group: GROUP_LABEL[r.group] ?? r.group, section: r.section });
+  const crumb = away ? r.section : r.group === 'perm' ? t('search.crumbFeatures', { section: r.section }) : t('search.crumb', { group: groupLabel(r.group), section: r.section });
   return (
     <li>
       <button type="button" className={styles.row} onClick={() => onPick(r)}>

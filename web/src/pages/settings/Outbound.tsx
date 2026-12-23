@@ -13,7 +13,6 @@ import { labelOf, REGISTRY, rowShown } from './registry';
 import { Slab } from './Slab';
 import styles from './Outbound.module.css';
 
-/** What a plug-in sends out (plugins.json `outbound`). */
 type Kind = (typeof PLUGINS)[number]['outbound'][number];
 
 /** One reading that can leave the machine: on (null: a switch it depends on was not read), and the row its switch lives on. */
@@ -21,26 +20,16 @@ interface Source {
   kind: Kind;
   label: string;
   row: string;
-  /** What of the reading leaves, when a setting narrows it. */
   detail?: string;
   on: boolean | null;
 }
 
-/** A node of the 发送前 and 送到哪里 columns: its name, its value now, and the row that sets it. */
 interface Stop {
   label: string;
   value: string | null;
   row: string;
-  /** Greyed: nothing passes it now. */
   dim?: boolean;
 }
-
-/** privacy.py `read_consent`: the window text `screen_context_level` (setting `grain`) lets out. */
-const GRAIN_DETAIL: Record<string, string> = {
-  get status() { return i18next.t('settingsItems:options.screen_context_level.status'); },
-  get focused() { return i18next.t('settingsItems:options.screen_context_level.focused'); },
-  get window() { return i18next.t('settingsItems:options.screen_context_level.window'); },
-};
 
 /** The outbound kinds that name a service, with the row that sets it up; the other kinds are readings the role kernel interprets. */
 const SERVICE: Partial<Record<Kind, { readonly label: string; row: string }>> = {
@@ -91,17 +80,15 @@ function useSources(): Source[] {
   const read = (k: Kind, id: string, permitted: boolean | null = true) => allowed(sending(k, plugins), rowShown(id, plugins, true), on(id), permitted);
   const label = (k: 'chat' | 'wintext' | 'web' | 'typing' | 'shot' | 'bgshot' | 'agentSessions' | 'tts' | 'motion' | 'mocap') => i18next.t(`settings:outbound.${k}`);
   const used = diag.screenshots;
+  const readsWindow = plugins.computer_use || plugins.screen_reading;
   return [
     // AI 对话's switch runs light_ai, or harness_bridge under an outside kernel: your words always go to the role kernel then.
     { kind: 'kernel', label: label('chat'), row: 'plugins.light_ai', on: chatRuns(plugins) },
-    // No finer switch holds her memories back from outside programs.
     { kind: 'memory', label: i18next.t('settings:outbound.memory'), row: 'plugins.external_access', on: sending('memory', plugins) },
-    // No finer switch holds the activity summary back.
     { kind: 'activity', label: i18next.t('settings:feature.outbound.activity'), row: 'plugins.screen_awareness', on: sending('activity', plugins) },
     { kind: 'actions', label: i18next.t('settings:feature.outbound.actions'), row: 'actions', on: read('actions', 'actions') },
-    // At `status` read_consent turns window text off whatever its own switch says; computer use and 屏幕识读 send the window text they read whatever both say, so the level limits nothing then.
-    // Without Accessibility no window text is read at any level.
-    { kind: 'wintext', label: label('wintext'), row: 'wintext', ...(noAccess ? { detail: i18next.t('settings:outbound.noAccessibility') } : typeof grain === 'string' && !plugins.computer_use && !plugins.screen_reading && { detail: GRAIN_DETAIL[grain] }), on: plugins.computer_use || plugins.screen_reading || read('wintext', 'wintext', windowText) },
+    // saved_consent (privacy.py): `status` turns window text off, except the text computer use and 屏幕识读 read; without Accessibility none is read.
+    { kind: 'wintext', label: label('wintext'), row: 'wintext', ...(noAccess ? { detail: i18next.t('settings:outbound.noAccessibility') } : typeof grain === 'string' && !readsWindow && { detail: i18next.t(`settingsItems:options.screen_context_level.${grain as 'status' | 'focused' | 'window'}`) }), on: readsWindow || read('wintext', 'wintext', windowText) },
     { kind: 'web', label: label('web'), row: 'web', on: read('web', 'web') },
     { kind: 'typing', label: label('typing'), row: 'typing', on: read('typing', 'typing') },
     { kind: 'shot', label: label('shot'), row: 'shot', ...(used && { detail: i18next.t('settings:outbound.shotsToday', { used: used.used, limit: used.limit }) }), on: read('shot', 'shot', shot) },
@@ -113,8 +100,7 @@ function useSources(): Source[] {
   ];
 }
 
-/** 外部数据流向: what she reads, then redaction and the lists, then the services it goes to; one lane per service, each node opens its row.
- *  Under 1040 px the three columns stack, and each reading names where it goes. */
+/** 外部数据流向: what she reads, redaction and the lists, then one lane per service; each node opens its row. */
 export function OutboundPlate() {
   const { diag, model, native, blacklist, goPage, goRow } = useSettings();
   const { t } = useTranslation(['settings', 'common']);

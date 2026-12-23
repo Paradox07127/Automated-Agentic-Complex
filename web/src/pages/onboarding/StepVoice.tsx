@@ -205,7 +205,7 @@ function YourVoice() {
         descTone={noMic ? 'attention' : undefined}
         control={
           <>
-            <KeyCell keys={combo ? capsOf(hotkeyText(combo)) : undefined} none={combo === ''} recording={recording} />
+            <KeyCell keys={combo ? capsOf(hotkeyText(combo)) : undefined} recording={recording} />
             <Btn size="sm" loading={recording} disabled={ro || !caps.hotkeys} disabledReason={t('voice.noHotkeys')} onClick={() => void rec.record('hk_ptt', label)}>
               {t('voice.change')}
             </Btn>
