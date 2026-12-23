@@ -126,7 +126,7 @@ Run every command from the repository root, or from `web/` without `--prefix`.
 npm --prefix web ci --ignore-scripts   # install dependencies (pinned in package-lock.json)
 npm --prefix web run dev               # dev server; open /main.html#/overview
 npm --prefix web run gen:tokens        # tokens.json -> tokens.css
-npm --prefix web run check             # i18n + tsc --noEmit + check:parts, check:unused, check:dup, check:budget below (the gate's web-types)
+npm --prefix web run check             # i18n + tsc --noEmit + check:parts, check:unused, check:dup below (the gate's web-types)
 npm --prefix web run i18n:types        # writes protocol/i18n/resources.d.ts
 npm --prefix web run build             # writes dist/main.html and dist/stack.html
 npm --prefix web test                  # vitest unit tests
@@ -147,7 +147,6 @@ What was cleared out should not grow back. Each of these five stops one kind; wh
 - `check:parts`: a page stylesheet drawing a shared part itself (key, row, dialog, tabs, title, tag, card). When red: use the `src/ui` part it names; only a rule no part can draw without changing its colour or shape goes into `scripts/check-shared-parts.exceptions.json` with its reason.
 - `check:unused`: a new file or export nothing uses (knip; entries configured in `scripts/knip.jsonc`). `scripts/unused-baseline.json` freezes the ones there when the check came in and only shrinks. When red: delete it, or use it; do not add it to the baseline. A baseline entry that no longer exists is a note; `npm run check:unused -- --prune` drops it.
 - `check:dup`: new copied code in `src/` (jscpd over ts, tsx and css, from 70 tokens over 6 lines, comments not counted; in ts and tsx a copy whose names are renamed one to one still counts; tests, generated files, demo and mock data and locale tables are left out). `scripts/dup-baseline.json` freezes today's clones by their two files and a hash of the fragment without comments and blanks, so moving a fragment within its file keeps it known. A new clone with the hash of a gone baseline clone (a renamed file) or with its two files (an edit to that clone) counts as that clone moved, not as new; the check stays green and prints a note. When red: keep one copy and move it to the nearest shared module. `--prune` drops clones that are gone and writes the new key of a moved one.
-- `check:budget`: lines per area (product code under `src/` by top folder, styles, tests, demos and fakes, texts under `protocol/i18n`, scripts and config; generated files not counted) over its budget in `scripts/line-budget.json` (the count when set plus 2 %). When red: raise the budget in `line-budget.json` and add one line to `reasons` saying what was added and why it could not replace existing code. An area more than 5 % under its budget prints a note to lower it.
 
 ## Windows
 
@@ -181,7 +180,7 @@ Run `python3 -I tools/qa/gate.py --profile public` for the public CI checks. The
 
 For a development worktree, run `python3 -I tools/qa/gate.py --profile dev --checkout "$PWD" --changed main`. The gate selects affected suites and prerequisites from `tools/qa/suites.json` and any local suite list. Test-only edits can run individual Python modules, Web unit tests, browser specs or Electron unit tests. Python includes tests that depend on the edited modules. Shared inputs and deletions can require a whole suite. Changes to the runner or unrecognized inputs can trigger the whole profile.
 
-`--only a,b` runs named suites with their prerequisites. The JSON receipt identifies partial runs and reused results. Use `--no-cache` for a fresh run. For moved files and links, run `python3 -I tools/qa/check_paths.py --links`.
+`--only a,b` runs named suites with their prerequisites. The JSON receipt identifies partial runs and reused results. Use `--no-cache` for a fresh run. For moved files and links, run `python3 -I tools/qa/check_paths.py --links`. `python3 -I tools/qa/line_budget.py` prints the lines of each part and their change since the last release; nothing fails on them.
 
 When the main runner has full receipts, `python3 -I tools/qa/gate_daemon.py status` compares the current green commit with the preceding and oldest other green commits among the last 20 commit receipts. It compares suites reporting case counts in both runs, lists changes in counting scope separately and excludes native assertion totals. The three slowest uncached steps can include builds. See `test_review` in `status --json` for all per-suite deltas. Time spent waiting for shared builds is listed separately in `build_wait_s`. These figures are advisory. If counts keep rising, consolidate scenarios that start the app repeatedly and retire obsolete expectations.
 

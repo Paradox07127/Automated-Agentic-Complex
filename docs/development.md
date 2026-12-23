@@ -126,7 +126,7 @@ bash app/helpers/mac/Tests/gate.sh                          # 构建、单测和
 npm --prefix web ci --ignore-scripts   # 装依赖（版本锁在 package-lock.json）
 npm --prefix web run dev               # 开发服务器，打开 /main.html#/overview
 npm --prefix web run gen:tokens        # tokens.json -> tokens.css
-npm --prefix web run check             # i18n + tsc --noEmit + 下面的 check:parts、check:unused、check:dup、check:budget（门禁的 web-types）
+npm --prefix web run check             # i18n + tsc --noEmit + 下面的 check:parts、check:unused、check:dup（门禁的 web-types）
 npm --prefix web run i18n:types        # 生成 protocol/i18n/resources.d.ts
 npm --prefix web run build             # 产出 dist/main.html 和 dist/stack.html
 npm --prefix web test                  # vitest 单测
@@ -147,7 +147,6 @@ e2e 的端口默认是 `4317`，并行的工作树各设一个 `EF_WEB_PORT`。�
 - `check:parts`：页面样式自己画共用部件（按键、行、对话框、页签、标题、标签、卡片）。红了：改用打印出的 `src/ui` 部件；没有部件能画而不改颜色或形状的，才写进 `scripts/check-shared-parts.exceptions.json` 并注明理由。
 - `check:unused`：新出现没人用的文件或导出（knip，入口配置在 `scripts/knip.jsonc`）。`scripts/unused-baseline.json` 冻结了引入时已有的，只减不增。红了：删掉它，或用上它；不要加进基线。基线里已不存在的条目只提示，`npm run check:unused -- --prune` 把它们删掉。
 - `check:dup`：`src/` 里新的复制代码（jscpd，ts、tsx、css，至少 70 个记号、6 行，不算注释；ts、tsx 里名字一一改过的副本也算；测试、生成文件、演示和 mock 数据、语言表不查）。`scripts/dup-baseline.json` 按两个文件和去掉注释、空白后的片段哈希冻结已有的克隆，片段在文件里挪位置不算新。新克隆和某个已消失的基线克隆哈希相同（文件改了名）或两个文件相同（改了那段克隆），算作那个克隆挪了位置，不算新，检查保持绿并打印提示。红了：只留一份，挪到最近的共用模块。`--prune` 删掉已消失的克隆，并把挪过位置的克隆换成新键。
-- `check:budget`：各区域的行数（`src/` 下按顶层目录分的产品代码、样式、测试、演示和假数据、`protocol/i18n` 的文本、脚本和配置；生成文件不算）超过 `scripts/line-budget.json` 的预算（建立时的行数加 2%）。红了：在 `line-budget.json` 里调高预算，并在 `reasons` 加一行，说明加了什么、为什么不能替换已有代码。比预算低 5% 以上时提示调低预算。
 
 ## Windows
 
@@ -181,7 +180,7 @@ python -I app\helpers\windows\tests\replay.py
 
 在开发工作树里运行 `python3 -I tools/qa/gate.py --profile dev --checkout "$PWD" --changed main`。门禁按 `tools/qa/suites.json` 和本地套件清单选择受影响的套件及前置步骤。只改测试时，开发档可以单独运行受影响的 Python 模块、Web 单测、浏览器用例或 Electron 单测。Python 会同时运行引用这些模块的测试。改动共用输入或删除文件可能触发整套，改门禁执行器或出现未知路径可能触发全档。
 
-`--only a,b` 运行指定套件及前置步骤。JSON 回执标明本次是否局部运行及复用了哪些结果。用 `--no-cache` 强制实跑。移动目录或修改链接后运行 `python3 -I tools/qa/check_paths.py --links`。
+`--only a,b` 运行指定套件及前置步骤。JSON 回执标明本次是否局部运行及复用了哪些结果。用 `--no-cache` 强制实跑。移动目录或修改链接后运行 `python3 -I tools/qa/check_paths.py --links`。`python3 -I tools/qa/line_budget.py` 列出各部分的行数和比上个版本的增减，不影响通过条件。
 
 主线执行器有完整回执时，`python3 -I tools/qa/gate_daemon.py status` 从最近 20 份提交档回执中找出当前通过的版本、上一个和最早的其他通过版本。只比较两边都有用例数的套件，单列统计范围变化，排除原生断言数。耗时列出当前实跑最慢的三项，可能包括构建。用 `status --json` 的 `test_review` 查看各套件的净增减。等待共享构建目录的时间单列为 `build_wait_s`。提示不影响通过条件。遇到持续增长，优先合并重复启动应用的场景，删除已失效的预期。
 

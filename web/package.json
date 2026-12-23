@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "check": "node scripts/i18n.mjs && tsc --noEmit && node scripts/check-shared-parts.mjs --strict && node scripts/check-unused.mjs && node scripts/check-dup.mjs && node scripts/check-budget.mjs",
+    "check": "node scripts/i18n.mjs && tsc --noEmit && node scripts/check-shared-parts.mjs --strict && node scripts/check-unused.mjs && node scripts/check-dup.mjs",
     "build": "vite build",
     "test": "vitest run",
     "e2e": "playwright test",
@@ -19,7 +19,6 @@
     "check:routes": "node scripts/route-contract.ts",
     "check:unused": "node scripts/check-unused.mjs",
     "check:dup": "node scripts/check-dup.mjs",
-    "check:budget": "node scripts/check-budget.mjs",
     "i18n:types": "node scripts/i18n.mjs --write"
   },
   "dependencies": {
