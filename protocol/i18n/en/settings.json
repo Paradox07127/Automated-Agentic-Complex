@@ -247,7 +247,6 @@
   },
   "page": {
     "nativeRo": "Couldn’t read the settings, so this group can’t be changed for now",
-    "configUnreadable": "The settings file can’t be read",
     "attention": {
       "voice": "Voice synthesis not connected",
       "group": "Settings need attention ({{list}})"

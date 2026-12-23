@@ -22,10 +22,6 @@ export interface ToastSpec {
   action?: { label: string; onClick: () => void };
 }
 
-export interface ModelInit {
-  confirm?: ConfirmSpec;
-}
-
 /** What the model writes against: the native schema and the last agentd reads; `merge` folds a write's reply into the read. */
 export interface Sources {
   native?: Native | null;
@@ -60,7 +56,7 @@ const VOICE_PLUGIN = 'plugins.voice';
 let restartingRows: Readonly<Record<string, number>> = {};
 const NONE: typeof restartingRows = {};
 
-export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
+export function useSettingsModel(src: Sources = {}) {
   const bridge = getBridge();
   const qc = useQueryClient();
   const [vals, setVals] = useState<Vals>(() => ({
@@ -71,7 +67,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   const [pending, setPending] = useState(restartingRows);
   const rt = useRuntimeSnapshot();
   const [ok, setOk] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState<ConfirmSpec | null>(init.confirm ?? null);
+  const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
   const [toast, setToast] = useState<ToastSpec | null>(null);
   const s = useRef(src);
   s.current = src;

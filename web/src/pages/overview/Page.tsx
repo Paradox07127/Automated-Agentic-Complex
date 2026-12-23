@@ -13,7 +13,6 @@ import { IconBtn, Btn, PageIssues, Region } from '../../ui';
 import { BackendDown } from '../../features/fix';
 import { GameSeg, Ground, StatusLamp } from '../../ui/game';
 import { useNow } from '../../shell/clock';
-import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { EdgeDeco } from '../../shell/EdgeDeco';
 import { PageHeaderSlot } from '../../shell/headerSlot';
@@ -44,10 +43,9 @@ const SIDE_OF: Record<string, SideTab> = { char: 'her', tm: 'apps' };
 /** `path` and `search`: this route's address, as the gate keeps it. */
 export function OverviewPage({ path, search }: { path: string; search: string }) {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
-  const { state } = useDemo();
   const dev = useDevMode();
   const plugins = usePlugins();
-  const { q, data: snap } = useOverview(state, true);
+  const { q, data: snap } = useOverview(true);
   const loading = !q.data && !q.isError;
   const connection = useAgentdConnection() ?? 'connected';
   const offline = !!q.data && connection !== 'connected';
@@ -69,27 +67,26 @@ export function OverviewPage({ path, search }: { path: string; search: string })
   const navigate = useNavigate();
   const put = (next: { range?: View; date?: string; sum?: undefined; ep?: undefined }) =>
     void navigate({ to: path, search: (prev: Record<string, unknown>) => ({ ...prev, ...next }), replace: true });
-  const reads = state !== 'loading';
 
   // Today goes on while the page is open: hour bars, reminders and new memories send no feed event.
-  const dayQ = useQuery({ queryKey: ['brief', 'day', date], queryFn: () => readBriefDay(date), enabled: reads && view === 'd', refetchInterval: () => (isToday && !document.hidden ? 60_000 : false) });
+  const dayQ = useQuery({ queryKey: ['brief', 'day', date], queryFn: () => readBriefDay(date), enabled: view === 'd', refetchInterval: () => (isToday && !document.hidden ? 60_000 : false) });
   // The 7 days before, for each hour's mean; only while there are hour bars to draw it over.
   const before = rangeOf('7', shift(date, -1), today);
-  const avgOn = reads && view === 'd' && !!dayQ.data?.focus.enabled && before.from <= before.to;
+  const avgOn = view === 'd' && !!dayQ.data?.focus.enabled && before.from <= before.to;
   const avgQ = useQuery({
     queryKey: ['brief', 'range', before.from, before.to],
     queryFn: () => readBriefRange(before.from, before.to),
     enabled: avgOn,
   });
   const span = view === 'd' ? null : rangeOf(view, date, today);
-  const rangeQ = useQuery({ queryKey: ['brief', 'range', span?.from, span?.to], queryFn: () => readBriefRange(span!.from, span!.to), enabled: reads && span != null });
+  const rangeQ = useQuery({ queryKey: ['brief', 'range', span?.from, span?.to], queryFn: () => readBriefRange(span!.from, span!.to), enabled: span != null });
 
   const [side, setSide] = useState<SideTab>(SIDE_OF[url.get('tab') ?? ''] ?? 'her');
   const work = plugins.personal_agent || plugins.coding_sessions;
   const chat = chatRuns(plugins);
-  const convQ = useKeptError(useQuery({ queryKey: ['overview', 'convs', date], queryFn: () => readConvs(date), enabled: reads && view === 'd' && chat, staleTime: isToday ? 60_000 : 0, refetchInterval: () => (isToday && !document.hidden ? 60_000 : false) }));
+  const convQ = useKeptError(useQuery({ queryKey: ['overview', 'convs', date], queryFn: () => readConvs(date), enabled: view === 'd' && chat, staleTime: isToday ? 60_000 : 0, refetchInterval: () => (isToday && !document.hidden ? 60_000 : false) }));
   // A disabled query still holds what it read while 对话 was on, and a failed one what it read before.
-  const convs = chat && state !== 'empty' && !convQ.isError ? (convQ.data ?? []) : [];
+  const convs = chat && !convQ.isError ? (convQ.data ?? []) : [];
   const talkLost = chat && (convQ.isError || convs.some((c) => c.turns === null));
   const waiting = isToday && (work || plugins.external_access) ? snap.pending.filter((p) => !p.resolved) : [];
   // Approval windows run out by the second; the list drops one as soon as it has.
@@ -103,7 +100,7 @@ export function OverviewPage({ path, search }: { path: string; search: string })
   const sumQ = useQuery({
     queryKey: ['today', 'l1', date],
     queryFn: async () => (await get<MemorySessionsResponse>(`/memory/sessions?day=${date}`)).sessions,
-    enabled: reads && !!sum,
+    enabled: !!sum,
   });
   const sumRow = sumQ.data?.find((r) => r.id === sum) ?? null;
   const [errs, setErrs] = useState(false);

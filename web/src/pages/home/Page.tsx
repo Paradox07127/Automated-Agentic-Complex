@@ -119,7 +119,7 @@ export function HomePage() {
   const remindersOn = plugins.personal_agent || plugins.external_access || todayOn;
   const deliveriesOn = plugins.personal_agent;
   const snapshotOn = pendingOn || todayOn;
-  const { q, data: snap } = useOverview(state, snapshotOn);
+  const { q, data: snap } = useOverview(snapshotOn);
   // The shell reads it again when quiet, 开会 or the pause changes.
   const nowQ = useDiagState({ enabled: state !== 'loading', refetchInterval: 60_000, select: doingOf });
   const now = useNow();

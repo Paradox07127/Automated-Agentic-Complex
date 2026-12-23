@@ -4,7 +4,7 @@ import { isoWithOffset } from '../domain/units';
 import { atS, DAY, MINUTE, NOW, WIRE_APPROVALS, WIRE_DELIVERIES, WIRE_INTERACTIONS, WIRE_LEDGER, WIRE_OBSERVATION, WIRE_TASK_ROWS } from './fixtures';
 import { CHARACTER } from './fixtures/ids';
 import type { MockResponse, MockRoute } from './types';
-import { bad, ok } from './respond';
+import { bad, never, ok } from './respond';
 import { hashQuery } from '../ui/pageQuery';
 
 const NOW_S = NOW / 1000;
@@ -60,7 +60,9 @@ export const routes: MockRoute[] = [
     path: '/agent/snapshot',
     handler: () => {
       const q = hashQuery();
+      if (q.get('state') === 'loading') return never();
       if (q.get('state') === 'error' || q.get('demo') === 'fail') return bad('internal_error', 500);
+      if (q.get('state') === 'empty') return ok({ ...SNAPSHOT, interactions: null, tasks: null, personal_tasks: null, deliveries: null, approvals: null, commitments: null });
       return ok(q.get('demo') === 'sparse' ? { ...SNAPSHOT, interactions: null, tasks: null, personal_tasks: null, deliveries: null, approvals: null } : SNAPSHOT);
     },
   },

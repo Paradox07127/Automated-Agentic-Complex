@@ -14,7 +14,7 @@ import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 
 /** What 删除所有本地数据 removes and keeps (main/ops/settings.ts wipeLocalData). */
-export const WIPE: Omit<ConfirmSpec, 'onConfirm'> = {
+const WIPE: Omit<ConfirmSpec, 'onConfirm'> = {
   get title() {
     return i18next.t('settingsGroups:data.wipe.title');
   },

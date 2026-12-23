@@ -63,7 +63,7 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
   const live = enabled && !paused;
   const side = useSideReads(enabled);
   const turns = useTurns(enabled && dev);
-  const { data: work } = useOverview(state, dev);
+  const { data: work } = useOverview(dev);
   const renderAvailable = getBridge().capabilities.avatar;
   const samples = useRenderStats(renderAvailable && !paused, overviewReads);
   const shell = useRuntimeSnapshot();

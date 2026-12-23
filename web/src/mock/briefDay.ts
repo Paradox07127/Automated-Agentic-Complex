@@ -5,8 +5,9 @@ import { dayKey } from '../domain/time';
 import type { WireBriefError } from '../domain/wire';
 import type { BriefClip, BriefDay, BriefRange, BriefRangeDay, BriefSwitch, Stance } from '../pages/overview/briefDay';
 import { seeded } from './fixtures';
+import { never } from './respond';
 import type { MockRoute } from './types';
-import { hashQuery } from '../ui/pageQuery';
+import { hashQuery, pageAsks } from '../ui/pageQuery';
 
 const SWITCHES: BriefSwitch[] = ['scr', 'read', 'sites', 'shot', 'code', 'agent', 'voice'];
 const z = (n: number) => Array.from({ length: n }, () => 0);
@@ -207,15 +208,17 @@ const switches = (query: URLSearchParams) => {
   return { ...on, sites: on.sites && on.read };
 };
 
+const loading = () => (pageAsks('overview', 'state') === 'loading' ? never() : null);
+
 export const routes: MockRoute[] = [
   {
     method: 'GET',
     path: '/brief/day',
-    handler: ({ query }) => ({ status: 200, body: day(query.get('date')!, switches(query)) }),
+    handler: ({ query }) => loading() ?? ({ status: 200, body: day(query.get('date')!, switches(query)) }),
   },
   {
     method: 'GET',
     path: '/brief/range',
-    handler: ({ query }) => ({ status: 200, body: range(query.get('from')!, query.get('to')!, switches(query)) }),
+    handler: ({ query }) => loading() ?? ({ status: 200, body: range(query.get('from')!, query.get('to')!, switches(query)) }),
   },
 ];

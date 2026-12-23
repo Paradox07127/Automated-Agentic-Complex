@@ -1,4 +1,4 @@
-import type {
+import type { BridgeError,
   AvatarDetails,
   AvatarStats,
   Capabilities,
@@ -31,7 +31,7 @@ import { demoNative, demoPlugins, forgetModels } from '../../mock/settings';
 import { pluginsBody, USER_PLUGIN, userPluginStore } from '../../mock/plugins';
 import { pluginState } from '../../shell/plugins';
 import { pinClock } from '../clock';
-import { hashQuery } from '../../ui/pageQuery';
+import { hashQuery, pageAsks } from '../../ui/pageQuery';
 import ops from '../../../../protocol/ui-bridge/ops.json' with { type: 'json' };
 import onboardingOps from '../../../../protocol/ui-bridge/onboarding-ops.json' with { type: 'json' };
 import { createDispatcher } from './agentd';
@@ -337,7 +337,13 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     settings: {
       // The demo copy of the native schema; `plugins=` turns plug-ins on.
       schema: async () => Object.values((await demoNative()).rows),
-      read: async () => ({ saved: { ...(await demoNative()).saved, ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }, statuses: {}, statusActions: {} }),
+      // `state=loading` or `state=error` on 设置 and 功能: config.json is still being read, or cannot be.
+      read: async () => {
+        const state = pageAsks('settings', 'state') ?? pageAsks('features', 'state');
+        if (state === 'loading') return new Promise<never>(() => {});
+        if (state === 'error') throw { code: 'config_unreadable', detail: '' } satisfies BridgeError;
+        return { saved: { ...(await demoNative()).saved, ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }, statuses: {}, statusActions: {} };
+      },
       save: async (changes) => {
         Object.assign(saved, changes);
         // As the shell's preload does for 界面语言; 跟随系统 reads the browser's languages.

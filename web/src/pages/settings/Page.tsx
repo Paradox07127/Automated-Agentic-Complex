@@ -19,7 +19,7 @@ import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as navTo } from '../../shell/nav';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
-import { Banner, Btn, ErrBar, Region, SRowFootScope, type RegionSource, useKeepFocus } from '../../ui';
+import { Banner, Btn, ErrBar, Region, SRowFootScope, useKeepFocus } from '../../ui';
 import { Ground, PageMark } from '../../ui/game';
 import { startClip } from '../../ui/ToggleClip';
 import { ApplyBar } from './ApplyBar';
@@ -34,9 +34,7 @@ import { engineStop, stepRow } from './groups/KernelSteps';
 import { KeysGroup } from './groups/Keys';
 import { SeeGroup } from './groups/See';
 import { useSettingsModel } from './model';
-import type { Native } from './native';
 import { permUsers, usePerms } from './perms';
-import { demoInit } from './demoInit';
 import { DEFAULT_GROUP, entryTarget, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, pluginsSavedOn, rowOf, searchSettings, type RegEntry, type RowGroup } from './registry';
 import type { GroupId } from '../../domain/pageTabs';
 import { SearchResults } from './SearchResults';
@@ -86,18 +84,6 @@ function moveRow(e: KeyboardEvent<HTMLElement>) {
   next?.focus();
 }
 
-/** `?state=loading` / `?state=error` stand in for the config.json read; the agentd reads stay real. */
-const DEMO_NATIVE: Record<'loading' | 'error', RegionSource<Native>> = {
-  loading: { status: 'pending', data: undefined },
-  error: {
-    status: 'error',
-    data: undefined,
-    get error() {
-      return new Error(i18next.t('settings:page.configUnreadable'));
-    },
-  },
-};
-
 function useSearchParams(features: boolean) {
   const search = useRouterState({ select: (s) => s.location.searchStr });
   return useMemo(() => {
@@ -119,21 +105,18 @@ const carry = (prev: Record<string, unknown>, next: Record<string, string>): Rec
   ...next, ...Object.fromEntries(['theme', 'still'].filter((k) => prev[k] !== undefined).map((k) => [k, prev[k]])),
 });
 
-export function SettingsPage() {
-  const { demo } = useDemo();
-  return <SettingsBody key={demo ?? 'none'} />;
-}
+export const SettingsPage = () => <SettingsBody />;
 
 /** 设置, or with `features` the 功能 page; `board` replaces the scrolling list. */
 export function SettingsBody({ features = false, board }: { features?: boolean; board?: ReactNode }) {
   const { t } = useTranslation(['settings', 'common', 'settingsGroups']);
-  const { state, demo, still } = useDemo();
+  const { still } = useDemo();
   const { group, item, away, q: urlQ } = useSearchParams(features);
   const navigate = useNavigate();
   const bridge = getBridge();
   const qc = useQueryClient();
   const data = useSettingsData();
-  const nativeQ: RegionSource<Native> = state === 'loading' || state === 'error' ? DEMO_NATIVE[state] : data.native;
+  const nativeQ = data.native;
   const runtime = useMemo(() => (data.runtime.data ? runtimeView(data.runtime.data) : null), [data.runtime.data]);
   const reload = useCallback(
     (what: Reloadable) => (what === 'purged' ? dropRecordReads(qc) : void qc.invalidateQueries({ queryKey: what === 'runtime' ? RUNTIME_QUERY.queryKey : QUERY[what] })),
@@ -146,7 +129,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     },
     [qc],
   );
-  const model = useSettingsModel(useMemo(() => (import.meta.env.MODE === 'app' ? {} : demoInit(demo)), [demo]), {
+  const model = useSettingsModel({
     native: nativeQ.data ?? null,
     runtime: data.runtime.data ?? null,
     models: data.models.data ?? null,
@@ -210,14 +193,6 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     if (main.current && !item) main.current.scrollTop = 0;
   }, [group, item]);
 
-  const opened = useRef(false);
-  useEffect(() => {
-    if (demo !== 'confirm-danger' || opened.current || !data.native.data) return;
-    opened.current = true;
-    const id = item ?? 'wintext';
-    if (data.native.data.rows[id]?.destructive) model.set(id, false);
-  }, [demo, item, model, data.native.data]);
-
   const go = useCallback(
     (next: Record<string, string>) => void navigate({ to: features ? '/features' : '/settings', search: (prev: Record<string, unknown>) => carry(prev, next), replace: true }),
     [navigate, features],
@@ -278,7 +253,6 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     hl,
     foot: true,
     sel,
-    demo,
     item,
     caps: bridge.capabilities,
     native: nativeQ.data ?? null,
@@ -360,7 +334,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   else if (results) body = <SearchResults q={q} results={results} onPick={pickResult} />;
   else if (nativePending)
     body = (
-      <Region q={nativeQ} what={t(features ? 'common:nav.features' : 'common:nav.settings')} reserve={{ rows: 8 }} onRetry={() => void data.native.refetch()}>
+      <Region q={nativeQ} what={t(features ? 'common:nav.features' : 'common:nav.settings')} reserve={{ rows: 8 }} onRetry={() => void nativeQ.refetch()}>
         {() => null}
       </Region>
     );

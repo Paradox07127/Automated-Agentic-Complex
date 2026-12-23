@@ -1,4 +1,5 @@
 // Lists production modules that import a demo module (mock data, the fake bridge, a desktop page's demo file); exits 1 on any.
+// Also refuses the page address's `state` and `demo` in the pages whose demo states the fake bridge answers.
 // Imports counted: static and type-only `import` / `export … from`, `import()` (also `typeof import()`), and `import.meta.glob` patterns.
 // Comment lines are skipped.
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
@@ -14,6 +15,10 @@ export function inside(rel) {
 const EXCEPTIONS = [
   ['src/bridge/index.ts', './fake', 'the fake bridge type, the MODE === test import and the import guarded by MODE !== app'],
 ];
+
+/** Pages that read only `still` and `theme` of useDemo. */
+const NO_DEMO = /^src\/pages\/(settings|features|onboarding|overview)\//;
+const READS_DEMO = /(\{[^}]*\b(state|demo)\b[^}]*\}\s*=\s*useDemo\(\)|\buseDemo\(\)\.(state|demo)\b)/g;
 
 const CODE = /\.(ts|tsx|js|jsx|mjs|mts)$/;
 
@@ -85,7 +90,9 @@ export function run(srcDir) {
   const violations = [];
   for (const file of files) {
     if (inside(file)) continue;
-    for (const [line, spec, kind] of imports(readFileSync(join(root, file), 'utf8'))) {
+    const src = readFileSync(join(root, file), 'utf8');
+    if (NO_DEMO.test(file)) for (const m of src.matchAll(READS_DEMO)) violations.push(`${file}:${src.slice(0, m.index).split('\n').length}  -> ${m[0]}`);
+    for (const [line, spec, kind] of imports(src)) {
       if (EXCEPTIONS.some(([f, s]) => f === file && s === spec)) continue;
       if (!targets(file, spec, kind, files).some(inside)) continue;
       violations.push(`${file}:${line}  -> ${spec}`);

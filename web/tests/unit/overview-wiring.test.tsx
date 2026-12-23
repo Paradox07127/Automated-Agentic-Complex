@@ -122,7 +122,7 @@ describe('overview feed', () => {
     let emit: (e: StreamEvent) => void = () => {};
     const feed = vi.spyOn(getBridge().feed, 'subscribe').mockImplementation((onEvent) => ((emit = onEvent), () => {}));
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-    const hook = renderHook(() => useOverview(null, on), { wrapper });
+    const hook = renderHook(() => useOverview(on), { wrapper });
     const snapshots = () => spy.mock.calls.filter(([, p]) => p.startsWith('/agent/snapshot')).length;
     return { hook, feed, snapshots, send: (event: string) => act(() => emit({ event, id: null, data: '{}' })) };
   }

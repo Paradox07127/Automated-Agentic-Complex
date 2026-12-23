@@ -16,6 +16,7 @@ beforeEach(() => pluginsOn());
 afterEach(() => pluginsReset());
 
 async function mount(search: string, flags = 'still=1&') {
+  window.location.hash = `#/settings?${search}`;
   await pluginsSaved();
   const root = createRootRoute({ component: SettingsPage });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?${flags}${search}`] }) });
@@ -29,6 +30,7 @@ async function mount(search: string, flags = 'still=1&') {
 
 afterEach(() => {
   cleanup();
+  window.location.hash = '';
   delete window.agenticComplex;
 });
 

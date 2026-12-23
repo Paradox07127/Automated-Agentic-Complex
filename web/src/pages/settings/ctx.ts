@@ -38,7 +38,6 @@ export interface SettingsCtxValue {
   foot?: boolean;
   /** The row the keyboard, a search hit or a link is on. */
   sel?: string | null;
-  demo: string | null;
   item: string | null;
   caps: Readonly<Capabilities>;
   /** config.json rows from the shell; null until read or when it cannot be read. */
