@@ -103,7 +103,6 @@ export class LiveStream {
   /** When the user's input of each kind last went to agentd while she acts. */
   private inputSent = new Map<string, number>();
   private escapeAt: { at: number; token: string } | null = null;
-  private practiceToken: string | null = null;
   private noticeVersion = 0;
   private panelPhase: string | null = null;
   private owning = false;
@@ -197,7 +196,7 @@ export class LiveStream {
     this.watch(false);
     this.stopDesktop(error);
     if (this.target) this.stopStream(error);
-    this.inputToken = this.practiceToken = null;
+    this.inputToken = null;
     this.noticeVersion++;
     this.report({ ended: this.failed });
     // A terminal capture error closes the named grant via invalidate. Other losses need an explicit end.
@@ -264,7 +263,7 @@ export class LiveStream {
     this.unsubscribe = null;
     if (this.sessionId) this.logEnded(this.withdrawn ?? 'agentd_stopped');
     this.states += 1;
-    this.captureSource = this.captureId = this.sessionId = this.inputToken = this.practiceToken = this.panelPhase = null;
+    this.captureSource = this.captureId = this.sessionId = this.inputToken = this.panelPhase = null;
     this.watch(false);
     this.ports.panel(null, false);
     this.stopDesktop();
@@ -343,15 +342,12 @@ export class LiveStream {
   }
 
   private activity({ own, kind, key, motion, at }: Record<string, unknown>): void {
-    const token = this.inputToken, practice = this.practiceToken;
+    const token = this.inputToken;
     if (!this.sessionId) return;
     // Input in this app's own windows (the helper's `own`) is not the user working in the shared app.
     if (own === true) this.inputsOwn++;
     else if (key === 'escape' && token) this.escape(at, token);
-    else if (practice && (kind === 'mouse_up' || kind === 'key') && !this.ports.panelFocused()) {
-      this.practiceToken = null;
-      void this.input('practice', 'guide', { token: practice });
-    } else if (kind !== 'mouse_up' && token) {
+    else if (kind !== 'mouse_up' && token) {
       // The native host invalidates the snapshot. Launch and browser actions also need to yield.
       if (kind === 'move' && motion === 'nudge') return void this.input('nudge', 'act', { token });
       if (this.panelPhase === 'acting' || this.panelPhase === 'yielding') {
@@ -396,9 +392,9 @@ export class LiveStream {
     if (e.event !== 'live') {
       if (!this.sessionId || snapshot.session_id !== this.sessionId) return;
       if (e.event === 'live.notice' && this.policy()) this.notice(snapshot, false);
-      const { capture_id, window_id, x, y, seq, token, measure } = snapshot;
-      if (e.event === 'live.read' && Number.isSafeInteger(seq) && typeof token === 'string' && (measure === undefined || measure === 'bars')) {
-        void this.readEvidence(seq as number, token, measure);
+      const { capture_id, window_id, x, y, seq, token } = snapshot;
+      if (e.event === 'live.read' && Number.isSafeInteger(seq) && typeof token === 'string') {
+        void this.readEvidence(seq as number, token);
       }
       if (e.event !== 'live.layout' || !capture_id || capture_id !== this.captureId || !finite(x) || !finite(y)
         || !(window_id === null || Number.isSafeInteger(window_id))) return;
@@ -423,7 +419,7 @@ export class LiveStream {
   }
 
   private waitingForHost(code: string) {
-    return ['acting', 'yielding', 'transcribing', 'practice', 'manual', 'review', ...RESPONDING_PHASES, 'responding'].includes(code);
+    return ['acting', 'yielding', 'transcribing', 'manual', 'review', ...RESPONDING_PHASES, 'responding'].includes(code);
   }
 
   private notice(data: Record<string, unknown>, privateCard: boolean) {
@@ -435,7 +431,6 @@ export class LiveStream {
     const physical = code === 'acting' || code === 'yielding' || code === 'transcribing' ||
       (code === 'readingView' && data.monitor === true);
     this.inputToken = physical && typeof token === 'string' ? token : null;
-    this.practiceToken = code === 'practice' && typeof token === 'string' ? token : null;
     this.syncWatch();
     if (code === 'frame_timeout') {
       this.reader.reset();
@@ -454,7 +449,7 @@ export class LiveStream {
     }
     if (code === 'transcribing') return; // Guard physical takeover without implying permission to act.
     if (typeof token === 'string' && (this.inputToken || (this.waitingForHost(code) &&
-        !['review', 'manual', 'practice'].includes(code)))) {
+        !['review', 'manual'].includes(code)))) {
       if (code === 'acting') void this.arm(token);
       this.ports.notice(code, { token, label: typeof hint === 'string' ? hint : typeof label === 'string' ? label : '' });
       if (data.private === true) void this.refreshPanel();
@@ -465,7 +460,7 @@ export class LiveStream {
     }
   }
 
-  private async readEvidence(seq: number, token: string, measure?: 'bars') {
+  private async readEvidence(seq: number, token: string) {
     const id = this.sessionId;
     const safe = () => this.sessionId === id && this.allowed() && this.ports.allowText();
     if (safe()) {
@@ -477,11 +472,6 @@ export class LiveStream {
         }
         if (release !== this.release) return;
       } else if (!this.target || !await this.safeWindow(this.target)) return;
-    }
-    if (measure === 'bars') {
-      const bars = this.reader.bars(this.ports.pixels, seq, token, safe);
-      if (bars && this.sessionId === id) await this.input('bars', 'auto', { seq, token, bars });
-      return;
     }
     const started = performance.now();
     const lines = await this.reader.read(this.ports.helper, seq, token, safe);
@@ -561,7 +551,7 @@ export class LiveStream {
       this.sessionId = id;
       this.panelPhase = null;
       this.grant = id ? this.ports.blacklist() : null;
-      this.inputToken = this.practiceToken = null;
+      this.inputToken = null;
       // Release the grant normally. Only the visible entry survives a lost connection.
       const standby = !id && ['connection_failed', 'connection_lost', 'response_failed', 'provider_error'].includes(s.ended as string);
       this.ports.panel(id, s.scope === 'desktop' || s.scope === 'display', standby);
@@ -621,8 +611,7 @@ export class LiveStream {
   }
 
   private syncWatch() {
-    this.watch(!!this.sessionId && this.helperUp && this.needsMonitor &&
-      !!(this.inputToken || this.practiceToken));
+    this.watch(!!this.sessionId && this.helperUp && this.needsMonitor && !!this.inputToken);
   }
 
   /** Aims the stream at the front window readGate allows, or stops it. `retry`: the start after a `stream.ended`. */

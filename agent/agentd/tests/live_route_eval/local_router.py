@@ -5,8 +5,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from live.desktop import takes_over  # noqa: E402
-from live.intent import stops  # noqa: E402
+from live.intent import stops, takes_over  # noqa: E402
 from live.session import _decision, _local  # noqa: E402
 
 
@@ -15,5 +14,5 @@ def route(text, context="none", state="idle"):
     text = text.strip()
     if stops(text) or takes_over(text):
         return {"route": "stop", "view": False, **({} if state == "idle" else {"when": "now"})}
-    decision = _local(text) or _decision(text, None, None)
+    decision = _local(text) or _decision(None, None)
     return {"route": decision.mode, "view": decision.view, **({} if state == "idle" else {"when": "after"})}

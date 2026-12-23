@@ -3966,7 +3966,6 @@ export interface LiveInputRequestRequest {
   phase: string;
   token?: string;
   seq?: number;
-  bars?: Array<{ x: number; y: number; width: number; height: number }>;
   lines?: unknown;
   text?: unknown;
   input?: 'move' | 'key' | 'click' | 'drag' | 'wheel';
