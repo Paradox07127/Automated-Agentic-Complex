@@ -49,6 +49,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--ef-sp-8);
+  /* Holds the square keys' -1 px margins, which would otherwise overflow the top bar's status slot and cut it. */
+  padding-inline: 1px;
   color: var(--ef-text-1);
   font: var(--ef-fw-regular) var(--ef-fs-body) / var(--ef-lh-num) var(--ef-font-ui);
   white-space: nowrap;
@@ -363,6 +365,11 @@
   font: var(--ef-fw-regular) var(--ef-fs-12h) / 18px var(--ef-font-sans);
 }
 
+/* English and Japanese names run longer than the Chinese the 78 px is sized for. */
+:global(html:not(:lang(zh))) .tally {
+  grid-template-columns: 112px minmax(0, 1fr) 58px;
+}
+
 .tName {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -440,6 +447,11 @@
   font: var(--ef-fw-medium) var(--ef-fs-body) / 19px var(--ef-font-sans);
 }
 
+/* English and Japanese kinds run longer; in two columns the note gives back part of what the kind takes from the title. */
+:global(html:not(:lang(zh))) .ev {
+  grid-template-columns: 42px 14px 88px minmax(0, 1fr) auto;
+}
+
 .ev > button {
   position: absolute;
   inset: 0;
@@ -501,6 +513,10 @@
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 17px var(--ef-font-sans);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+:global(html:not(:lang(zh))) .evNote {
+  max-width: 120px;
 }
 
 .ev[data-tone='ask'] .evNote {
@@ -713,6 +729,10 @@
   .events {
     grid-template-columns: minmax(0, 1fr);
     overflow: visible;
+  }
+
+  :global(html:not(:lang(zh))) .evNote {
+    max-width: 160px;
   }
 }
 

@@ -161,7 +161,7 @@
       "self": "Proactive Lines",
       "reply": "Replies",
       "spoken": "Spoken Aloud",
-      "touch": "You touched the Operator",
+      "touch": "Touches",
       "giveWay": "Auto-Dodged",
       "giveWayNote": "When a foreground window covers the Operator, it steps aside automatically",
       "band": "Operator stance by hour",
@@ -289,15 +289,15 @@
         "session": "Session failed"
       },
       "ask": {
-        "approval": "Awaiting approval",
-        "question": "The Operator asks you",
+        "approval": "Approval",
+        "question": "Question",
         "review": "Task done"
       },
       "rem": "Reminder",
       "talk": "Chat",
       "her": "Operator",
       "you": "You",
-      "mem": "Newly remembered",
+      "mem": "Remembered",
       "away": "Away"
     },
     "note": {
