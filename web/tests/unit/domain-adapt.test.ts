@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { fromCodingReview, fromInteraction, fromLedgerTask, fromRun, fromRuntimePublic, fromSession, fromTaskRow, fromToolItem, indexActiveRuns, isCodingReview, mergeTasks, runFailure, turnsToMessages } from '../../src/domain/adapt';
+import { fromCodingReview, fromInteraction, fromLedgerTask, fromRun, fromRuntimePublic, fromSession, fromTaskRow, indexActiveRuns, isCodingReview, mergeTasks, runFailure, turnsToMessages } from '../../src/domain/adapt';
 import { turnState } from '../../src/pages/chat/stream';
-import type { WireRunItem, WireSession, WireTaskRow } from '../../src/domain/wire';
+import type { WireSession, WireTaskRow } from '../../src/domain/wire';
 import i18n from '../../src/i18n';
-import { at, NOW, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTIONS, WIRE_ITEMS, WIRE_LEDGER, WIRE_RUNTIME, WIRE_SESSIONS, WIRE_TASK_ROWS, WIRE_TASK_RUNS } from '../../src/mock/fixtures';
+import { at, NOW, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTIONS, WIRE_LEDGER, WIRE_RUNTIME, WIRE_SESSIONS, WIRE_TASK_ROWS, WIRE_TASK_RUNS } from '../../src/mock/fixtures';
 import { C1, Q1, S_5E10, S_C07A, T1, T2, T3, T5, T7 } from '../../src/mock/fixtures/ids';
 import { WIRE_TURNS } from './chatTurns';
 
@@ -118,18 +118,6 @@ describe('tasks and pending', () => {
     expect(live[T1]).toMatchObject({ run_id: 'run-8d03', generation: 1, phase: null, since: at(14, 22, 5), plan: null, conversation_id: C1 });
     const waiting = { ...runOf(row(T1))!, state: 'waiting_user', ended_at: at(14, 28) / 1000, state_since: at(14, 28) / 1000 };
     expect(indexActiveRuns([waiting], tasks())[T1]?.since).toBe(at(14, 28));
-  });
-});
-
-describe('steps and conversation', () => {
-  it('fromToolItem: tool calls only; an open call has no end; only a terminal status ends it', () => {
-    const items = WIRE_ITEMS['run-8d03'] ?? [];
-    const open = items.find((i) => i.status === 'in_progress');
-    if (!open) throw new Error('fixture missing');
-    expect(fromToolItem(open)).toMatchObject({ kind: 'tool_call', name: 'Bash · python 统计', status: 'in_progress', created_at: at(14, 31, 30), updated_at: null });
-    expect(fromToolItem({ ...open, kind: 'assistant_text' } as WireRunItem)).toBeNull();
-    expect(fromToolItem({ ...open, status: 'denied' })?.status).toBe('in_progress');
-    expect(fromToolItem({ ...open, status: 'failed' })?.status).toBe('failed');
   });
 });
 

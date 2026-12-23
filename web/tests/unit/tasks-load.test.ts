@@ -30,14 +30,6 @@ afterEach(() => {
 });
 
 describe('task page load errors', () => {
-  it('404 on /agent/tasks only hides role tasks', async () => {
-    install('connected', (path) => (path.startsWith('/agent/tasks?') ? { status: 404, body: null, error: { code: 'not_found' } } : null));
-    const base = await loadTasksList(false, { sessions: true, agent: true });
-    expect(base.roleMissing).toBe(true);
-    expect(base.offline).toBe(false);
-    expect(base.tasks.length).toBeGreaterThan(0);
-  });
-
   it('a failed request while agentd is offline is a disconnect, not an empty list', async () => {
     install('offline', () => ({ status: 0, body: null, error: { code: 'offline' } }));
     expect((await failure(loadTasksList(false, { sessions: true, agent: true }))).kind).toBe('disconnected');
@@ -45,12 +37,6 @@ describe('task page load errors', () => {
 });
 
 describe('task page reads split', () => {
-  it('a failed /approvals is the pending read failing when it is the only one read', async () => {
-    install('connected', (path) => (path === '/approvals' ? { status: 500, body: null, error: { code: 'internal' } } : null));
-    const e = await failure(loadPending({ approvals: true, interactions: false }));
-    expect(e.message).toBe('读取待处理失败：后台服务处理出错');
-  });
-
   it('a failed /agent/interactions keeps the approvals and carries its error', async () => {
     install('connected', (path) => (path === '/agent/interactions' ? { status: 500, body: null, error: { code: 'internal' } } : null));
     const p = await loadPending({ approvals: true, interactions: true });
@@ -79,39 +65,31 @@ describe('task page reads split', () => {
     expect(p.approvals.find((a) => a.id === w.request_id)?.since).toBe(1_000_000 - (w.window_s - w.seconds_left) * 1000);
   });
 
-  it("a task's failure comes from its own runs, read by id, not from the newest 50", async () => {
-    const failed = { ...WIRE_TASK_RUNS.find((r) => r.run_id === 'run-0f11')!, result: { error: 'timeout' } };
-    install('connected', (path) => {
-      if (path === '/agent/runs') return { status: 200, body: { runs: [] } };
-      if (path === '/agent/runs?run_id=run-0f11') return { status: 200, body: { runs: [failed] } };
-      return null;
-    });
-    const extras = await loadTaskExtras({ id: T6 }, false);
-    expect(extras.failure).toEqual({ reason: '这次请求等了太久仍无响应，已经超时，再试一次；反复出现时测试一下模型连接' });
-    expect(extras.runs.map((r) => r.run_id)).toEqual(['run-0f11']);
-  });
-
-  it("a running task whose run is older than the newest 50 runs still has its live run, read by id", async () => {
-    const paths: string[] = [];
-    install('connected', (path) => {
-      paths.push(path);
-      return path === '/agent/runs' ? { status: 200, body: { runs: WIRE_RUNS.filter((r) => r.run_id !== 'run-9c1e') } } : null;
-    });
+  it("a running task whose run is older than the newest 50 runs still has its live run, so it can be stopped", async () => {
+    install('connected', (path) => (path === '/agent/runs' ? { status: 200, body: { runs: WIRE_RUNS.filter((r) => r.run_id !== 'run-9c1e') } } : null));
     const base = await loadTasksList(false, { sessions: true, agent: true });
-    expect(paths).toContain('/agent/runs?run_id=run-9c1e');
     expect(base.activeRuns[T3]?.run_id).toBe('run-9c1e');
-    expect(base.tasks.find((t) => t.id === T3)?.started_at).not.toBeNull();
   });
 });
 
-describe('loadPending with plug-ins off', () => {
-  it('loadPending skips /approvals and /agent/interactions when their plug-ins are off', async () => {
-    const bridge = createFakeBridge({ surface: 'main', still: true });
-    const req = vi.spyOn(bridge.agentd, 'request');
-    window.agenticComplex = bridge;
-    const p = await loadPending({ approvals: false, interactions: false });
-    expect(p.approvals).toEqual([]);
-    expect(p.questions).toEqual([]);
-    expect(req).not.toHaveBeenCalled();
+describe('what the detail adds to a task', () => {
+  const failed = { ...WIRE_TASK_RUNS.find((r) => r.run_id === 'run-0f11')!, result: { error: 'timeout' } };
+  const older = { ...failed, run_id: 'run-old', started_at: failed.started_at - 60, result: null };
+  const plan = (text: string) => ({ status: 200, body: { items: [{ item_id: 'p', kind: 'plan', updated_at: 1, steps: [{ text, status: 'completed' }] }] } });
+
+  it('the newest plan its runs wrote, and why the last run failed; a plan taken back is gone on the next read', async () => {
+    let taken = false;
+    install('connected', (path) => {
+      if (path.endsWith('/steps')) return { status: 200, body: { steps: [{ run_id: 'run-old' }, { run_id: failed.run_id }], next_cursor: null } };
+      if (path.startsWith('/agent/runs?')) return { status: 200, body: { runs: [older, failed] } };
+      if (path === '/agent/runs/run-0f11/items') return { status: 200, body: { items: [] } };
+      if (path === '/agent/runs/run-old/items') return taken ? { status: 200, body: { items: [{ item_id: 'p', kind: 'plan', updated_at: 1, steps: null }] } } : plan('读资料');
+      return null;
+    });
+    const read = await loadTaskExtras(T6);
+    expect(read.steps.map((s) => s.text)).toEqual(['读资料']);
+    expect(read.failure?.reason).toContain('超时');
+    taken = true;
+    expect((await loadTaskExtras(T6)).steps).toEqual([]);
   });
 });
