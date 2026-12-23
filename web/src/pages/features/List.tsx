@@ -20,7 +20,7 @@ import { FeatureCard, type FeatureFact } from '../../ui/game';
 import { BAND, sendsOf } from '../settings/Band';
 import { useSettings } from '../settings/ctx';
 import { useFeature } from '../settings/featureState';
-import { kernelKnown, usePluginFlip } from '../settings/flip';
+import { kernelKnown, usePluginFlip, useSwitching } from '../settings/flip';
 import { permMissingText } from '../settings/perms';
 import { useVoiceBase } from '../settings/groups/BreezeModels';
 import { labelOf, REGISTRY } from '../settings/registry';
@@ -45,15 +45,18 @@ function useFacts(id: PluginId): FeatureFact[] {
   const on = useSavedOn();
   const f = useFeature(id);
   const p = PLUGINS.find((x) => x.id === id)!;
+  const switching = useSwitching(model).find((s) => s.id === id);
   const facts: FeatureFact[] = [];
   const word = t(`feature.state.${f.state}`, { n: f.missing.length });
   const service = f.missing[0];
-  if (f.state === 'restart') facts.push({ label: word, tone: 'need', ...(agentdOff ? {} : { title: i18next.t('common:actions.restartBackgroundService'), onClick: () => void model.restartBackend() }) });
+  // While the restart a switch started runs, 重启后生效 and 未知 say less than which way it is going.
+  if (switching) facts.push({ label: t(switching.on ? 'feature.switching.on' : 'feature.switching.off') });
+  else if (f.state === 'restart') facts.push({ label: word, tone: 'need', ...(agentdOff ? {} : { title: i18next.t('common:actions.restartBackgroundService'), onClick: () => void model.restartBackend() }) });
   if (f.state === 'missing_account') facts.push({ label: word, tone: 'need', title: f.why ?? undefined, onClick: () => goRow(service === 'screen_live' ? 'plugins.screen_live' : 'kcur') });
   // Voice with none of its services missing: the built-in engine is down, set up on the same row.
   if (f.state === 'missing_service')
     facts.push({ label: word, tone: 'need', title: f.why ?? undefined, ...(service || id === 'voice' ? { onClick: () => goRow(!service || service.startsWith('tts') ? 'svc_tts' : `svc_${service}`) } : {}) });
-  if (f.state === 'unknown') facts.push({ label: word, tone: 'need', title: f.why ?? undefined });
+  if (f.state === 'unknown' && !switching) facts.push({ label: word, tone: 'need', title: f.why ?? undefined });
   for (const kind of p.permissions as readonly string[]) {
     const row = perms.find((r) => r.kind === kind);
     if (!row || row.state === 'unsupported') continue;
@@ -78,7 +81,9 @@ function useFacts(id: PluginId): FeatureFact[] {
     const combo = typeof saved === 'string' ? saved : String(native?.rows[key]?.default ?? '');
     if (combo) facts.push({ label: hotkeyText(combo), title: labelOf(key), onClick: () => goRow(key) });
   }
-  return [...facts.filter((x) => x.tone === 'need'), ...facts.filter((x) => x.tone !== 'need')];
+  // The switch under way stays first.
+  const lead = switching ? facts.splice(0, 1) : [];
+  return [...lead, ...facts.filter((x) => x.tone === 'need'), ...facts.filter((x) => x.tone !== 'need')];
 }
 
 function Card({ id, on }: { id: PluginId; on: boolean }) {

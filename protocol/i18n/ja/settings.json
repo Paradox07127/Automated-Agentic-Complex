@@ -362,6 +362,9 @@
     "agentdDown": "バックグラウンドサービスが動いていません",
     "restarting": "バックグラウンドサービスを起動しています",
     "restartNow": "今すぐ再起動",
+    "switching": "{{what}}ため、バックグラウンドサービスを再起動しています。通常は数十秒で終わります",
+    "switchOn": "「{{name}}」をオンにする",
+    "switchOff": "「{{name}}」をオフにする",
     "applying": "適用中",
     "resetPage": "このページを既定値に戻す",
     "saving": "変更を保存中",
@@ -1024,6 +1027,10 @@
       "missing_service": "サービス未接続",
       "unknown": "不明"
     },
+    "switching": {
+      "on": "オンにしています…",
+      "off": "オフにしています…"
+    },
     "why": {
       "offline": "バックグラウンドサービス未接続",
       "reading": "機能の状態を読み込み中",
@@ -1134,6 +1141,7 @@
     "noSettings": "この機能に固有の設定はありません",
     "kernelRows": "エンジン・アカウント・モデル",
     "kernelGo": "AIエンジンで設定",
+    "sendsWhere": "「設定 › プライバシーとデータ」で送信先を見る",
     "where": "表示される場所",
     "whereOff": "オンにすると表示される場所",
     "place": {

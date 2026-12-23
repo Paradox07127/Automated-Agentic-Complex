@@ -81,6 +81,13 @@ describe('a plug-in\'s details', () => {
     expect(window.location.hash).toMatch(/^#\/settings\?.*item=screenRecording/);
   });
 
+  it('links what it sends out to 外部数据流向 under 设置 › 隐私与数据', async () => {
+    pluginsOn('screen_awareness');
+    await mount('&item=plugins.screen_awareness');
+    fireEvent.click(await waitFor(() => within(side()).getByRole('button', { name: /隐私与数据/ })));
+    expect(window.location.hash).toMatch(/^#\/settings\?(?=.*group=privacy)(?=.*item=out)/);
+  });
+
   it.each(['denied', 'notDetermined'])('says an optional permission %s is not granted and links to its settings row', async (state) => {
     window.location.hash = `#/?perms=${state}:inputMonitoring`;
     window.agenticComplex = createFakeBridge({ surface: 'main', still: true });

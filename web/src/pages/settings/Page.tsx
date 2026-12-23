@@ -17,12 +17,13 @@ import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as navTo } from '../../shell/nav';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
-import { Btn, ErrBar, Region, SRowFootScope, type RegionSource } from '../../ui';
+import { Banner, Btn, ErrBar, Region, SRowFootScope, type RegionSource } from '../../ui';
 import { Ground, PageMark, PowerState } from '../../ui/game';
 import { startClip } from '../../ui/ToggleClip';
 import { ApplyBar } from './ApplyBar';
 import { runtimeView, SettingsCtx, type PageReset, type Reloadable, type SettingsCtxValue } from './ctx';
 import type { Target } from './fields';
+import { switchingText, useSwitching } from './flip';
 import { AboutGroup } from './groups/About';
 import { BehaviorGroup, RenderGroup } from './groups/Character';
 import { GeneralGroup } from './groups/General';
@@ -174,6 +175,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   const nativeErr = nativeQ.status === 'error';
   const nativeRo = nativeErr && NATIVE_GROUPS.includes(group);
   const ro = (agentdOff && NEEDS_AGENTD.includes(group)) || nativeRo;
+  const switching = useSwitching(model);
 
   const { perms, recheckPerms } = usePerms(bridge);
   const [runtimeChecking, setRuntimeChecking] = useState(false);
@@ -365,7 +367,12 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
       </Region>
     );
   else if (agentdOff && NEEDS_AGENTD.includes(group))
-    body = (
+    body = switching.length ? (
+      <>
+        <Banner severity="info" title={t('page.agentdTitle')} desc={switchingText(switching)} />
+        <Group />
+      </>
+    ) : (
       <PowerState
         state="unlinked"
         mode="block"

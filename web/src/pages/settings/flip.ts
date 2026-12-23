@@ -1,15 +1,15 @@
-import { createElement, Fragment } from 'react';
+import { createElement, Fragment, useEffect, useState } from 'react';
 import { AgentdCallError } from '../../bridge/agentd';
 import i18next from '../../i18n';
 import { pluginKey } from '../../shell/plugins';
 import { Btn } from '../../ui';
 import { pluginSaveChanges } from '../../shell/switches';
-import { failure, readBriefSettings, saveBriefSettings } from './api';
+import { clock, failure, readBriefSettings, saveBriefSettings } from './api';
 import { useSettings, type RuntimeView } from './ctx';
 import type { Vals } from './fields';
 import type { SettingsModel, ToastSpec } from './model';
 import { labelOf } from './registry';
-import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
+import { PLUGINS, type PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 
 const BRIEF_RETRY_MS = 2000;
 const BRIEF_WAIT_MS = 60_000;
@@ -44,6 +44,36 @@ export function dailyOnAfter(saved: void | Promise<boolean>, model: { notify: (t
     }
   });
 }
+
+/** How long a plug-in switch's backend restart reads as under way: it takes about a minute on Windows. */
+export const SWITCH_RESTART_MS = 90_000;
+
+export interface Switching {
+  id: PluginId;
+  on: boolean;
+}
+
+/** The plug-ins switched less than SWITCH_RESTART_MS ago whose backend restart has not come back yet, and which way each went. */
+export function useSwitching(model: Pick<SettingsModel, 'pending' | 'vals'>): Switching[] {
+  const [, tick] = useState(0);
+  const recent = PLUGINS.filter((p) => {
+    const at = model.pending[pluginKey(p.id)]?.at;
+    return at != null && clock() - at < SWITCH_RESTART_MS;
+  });
+  const first = Math.min(...recent.map((p) => model.pending[pluginKey(p.id)]!.at));
+  useEffect(() => {
+    if (!Number.isFinite(first)) return;
+    const timer = window.setTimeout(() => tick((n) => n + 1), first + SWITCH_RESTART_MS - clock());
+    return () => window.clearTimeout(timer);
+  }, [first]);
+  return recent.map((p) => ({ id: p.id, on: model.vals[pluginKey(p.id)] === true }));
+}
+
+/** 正在重启后台服务以开启「…」, for the plug-ins of useSwitching. */
+export const switchingText = (switching: readonly Switching[]) =>
+  i18next.t('settings:applyBar.switching', {
+    what: switching.map((s) => i18next.t(s.on ? 'settings:applyBar.switchOn' : 'settings:applyBar.switchOff', { name: labelOf(pluginKey(s.id)) })).join(i18next.t('settings:listSep')),
+  });
 
 /** Whether the kernel 「AI 对话」 runs on is read: saved, or the runtime's. With 「AI 对话」 off agentd answers no runtime, so it turns on
  *  with selectedKernel's Pi. */

@@ -370,6 +370,9 @@
     "agentdDown": "The background service isn’t running",
     "restarting": "The background service is starting",
     "restartNow": "Restart Background Now",
+    "switching": "Restarting the background service to {{what}}; this usually takes under a minute",
+    "switchOn": "turn on “{{name}}”",
+    "switchOff": "turn off “{{name}}”",
     "applying": "Applying",
     "resetPage": "Restore This Page’s Defaults",
     "saving": "Saving changes",
@@ -1036,6 +1039,10 @@
       "missing_service": "Service not connected",
       "unknown": "Unknown"
     },
+    "switching": {
+      "on": "Turning on…",
+      "off": "Turning off…"
+    },
     "why": {
       "offline": "Background service not connected",
       "reading": "Reading feature state",
@@ -1146,6 +1153,7 @@
     "noSettings": "This feature has no settings of its own",
     "kernelRows": "Engine, account and model",
     "kernelGo": "Set on AI Engine",
+    "sendsWhere": "See where data goes in Settings › Privacy & Data",
     "where": "Shows up in",
     "whereOff": "Shows up once on in",
     "place": {

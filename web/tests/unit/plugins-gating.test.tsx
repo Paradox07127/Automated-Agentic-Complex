@@ -139,7 +139,7 @@ describe('settings › the plug-in bands', () => {
     expect(save).toHaveBeenCalledWith({ 'plugins.daily_brief': true });
     expect(sw.getAttribute('aria-checked')).toBe('true');
     expect(await screen.findByRole('region', { name: '未应用的改动' })).toBeTruthy();
-    expect(screen.getByText(/项在后台服务重启后生效/)).toBeTruthy();
+    expect(screen.getByText('正在重启后台服务以开启「每日简报」，通常需要几十秒')).toBeTruthy();
     expect(getPlugins().daily_brief).toBe(false);
     await act(async () => fireEvent.click(sw));
     expect(save).toHaveBeenLastCalledWith({ 'plugins.daily_brief': false });

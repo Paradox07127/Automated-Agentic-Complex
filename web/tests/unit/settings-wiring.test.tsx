@@ -1,7 +1,7 @@
 // Settings wiring: what each row sends (bridge op or agentd method, path, body) and how backend shapes show.
 import { useMemo } from 'react';
 import { act, cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type MockInstance } from 'vitest';
 import { AgentdCallError } from '../../src/bridge/agentd';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
@@ -892,6 +892,39 @@ describe('the page foot while the background service is out', () => {
     act(() => push(at('backoff')));
     expect(screen.getByText('后台服务未运行')).toBeTruthy();
     expect(screen.queryByText('后台服务正在启动')).toBeNull();
+  });
+
+  it('reads the restart a plug-in switch started as under way for 90 s, without the red or a restart key, then as before', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    onTestFinished(() => void vi.useRealTimers());
+    const on = { ...d, native: { ...d.native, saved: { ...d.native.saved, 'plugins.daily_brief': true } } };
+    render(<Harness d={on} agentdOff init={{ pending: ['plugins.daily_brief'] }}><ApplyBar /></Harness>);
+    await act(async () => {});
+    expect(screen.getByText('正在重启后台服务以开启「每日简报」，通常需要几十秒')).toBeTruthy();
+    expect(screen.queryByText('后台服务未运行')).toBeNull();
+    expect(screen.queryByText(/后台服务重启后生效/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /重启后台服务/ })).toBeNull();
+    act(() => void vi.advanceTimersByTime(90_000));
+    expect(screen.queryByText(/正在重启后台服务以/)).toBeNull();
+    expect(screen.getByRole('region', { name: '未应用的改动' }).textContent).toContain('1 项在后台服务重启后生效');
+    expect(screen.getByRole('button', { name: '立即重启后台服务' })).toBeTruthy();
+  });
+
+  it('says on the card of a plug-in just turned on that it is being turned on, not that it waits for a restart', async () => {
+    setPlugins({ 'plugins.daily_brief': false });
+    const on = { ...d, native: { ...d.native, saved: { ...d.native.saved, 'plugins.daily_brief': true } } };
+    render(<InFeatures><Harness d={on} agentdOff init={{ pending: ['plugins.daily_brief'] }}><FeatureList /></Harness></InFeatures>);
+    await waitFor(() => expect(document.querySelector('[data-row="plugins.daily_brief"]')).not.toBeNull());
+    const card = document.querySelector<HTMLElement>('[data-row="plugins.daily_brief"]')!;
+    expect(within(card).getByText('正在开启…')).toBeTruthy();
+    expect(within(card).queryByText('重启后生效')).toBeNull();
+    expect(within(card).queryByText('未知')).toBeNull();
+  });
+
+  it('says a plug-in turned off is being turned off while its restart runs', async () => {
+    render(<Harness d={d} agentdOff init={{ pending: ['plugins.daily_brief'] }}><ApplyBar /></Harness>);
+    await act(async () => {});
+    expect(screen.getByText('正在重启后台服务以关闭「每日简报」，通常需要几十秒')).toBeTruthy();
   });
 
   it('says it is not running, and lets it be restarted, when the shell could not read its config and never starts it', async () => {

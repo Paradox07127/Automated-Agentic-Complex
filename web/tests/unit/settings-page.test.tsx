@@ -286,3 +286,28 @@ describe(' 快捷键', () => {
     expect(first[1]!.hasAttribute('aria-disabled')).toBe(false);
   });
 });
+
+describe('AI 引擎 while the background service is out', () => {
+  const offline = () => {
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    window.agenticComplex.agentd.connection = async () => 'offline';
+  };
+  afterEach(() => localStorage.clear());
+
+  it('says the restart a plug-in switch started is under way, with no red and no restart key', async () => {
+    offline();
+    pluginsOn('daily_brief');
+    localStorage.setItem('ef.settings.pendingRestart', JSON.stringify({ 'plugins.daily_brief': { at: Date.now(), old: false } }));
+    await mount('&group=kernel');
+    expect((await screen.findAllByText('正在重启后台服务以开启「每日简报」，通常需要几十秒')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('后台服务未运行，AI 引擎相关配置暂为只读')).toBeNull();
+    expect(screen.queryByRole('button', { name: '重启后台服务' })).toBeNull();
+  });
+
+  it('says it is not running, with its restart key, when no switch restarted it', async () => {
+    offline();
+    await mount('&group=kernel');
+    expect(await screen.findByText('后台服务未运行，AI 引擎相关配置暂为只读')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: '重启后台服务' }).length).toBeGreaterThan(0);
+  });
+});

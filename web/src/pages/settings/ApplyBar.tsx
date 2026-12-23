@@ -3,7 +3,9 @@ import { Btn, Kbd, SRowFoot, StatusTag } from '../../ui';
 import { FootBar } from '../../ui/game';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import type { GroupId } from '../../domain/pageTabs';
+import { pluginKey } from '../../shell/plugins';
 import { useSettings, type PageReset } from './ctx';
+import { switchingText, useSwitching } from './flip';
 import { labelOf, REGISTRY, useRowOff, useRowShown } from './registry';
 import { draftNeedsAgentd } from './servicesDraft';
 import styles from './ApplyBar.module.css';
@@ -20,14 +22,22 @@ export function ApplyBar({ group = null, features = false }: { group?: GroupId |
   const reset = usePageReset(group);
   const drafts = Object.keys(model.draft).length;
   const needsAgentd = draftNeedsAgentd(Object.keys(model.draft));
-  const pending = Object.keys(model.pending);
-  const waits = drafts > 0 || pending.length > 0;
+  const switching = useSwitching(model);
+  // A switch's restart reads as under way until SWITCH_RESTART_MS, then as a row that waits for a restart.
+  const pending = Object.keys(model.pending).filter((id) => !switching.some((s) => pluginKey(s.id) === id));
+  const waits = drafts > 0 || pending.length > 0 || switching.length > 0;
   const [rt] = useRuntimeSnapshot();
   // The shell restarts agentd through `stopped` and `starting`; a start that fails or times out leaves them. Without its
   // config the shell never starts agentd, and `stopped` stays.
   const restarting = rt?.phase !== 'config_failed' && (rt?.processes.agentd.state === 'stopped' || rt?.processes.agentd.state === 'starting');
   const status = (
     <span className={styles.status} role="status">
+      {switching.length > 0 && (
+        <span className={styles.tip}>
+          <StatusTag state="waiting" iconOnly />
+          {switchingText(switching)}
+        </span>
+      )}
       {pending.length > 0 && (
         <span className={styles.tip}>
           <StatusTag state="waiting" iconOnly />

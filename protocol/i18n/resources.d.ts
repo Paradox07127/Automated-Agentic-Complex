@@ -7455,6 +7455,9 @@ export interface Resources {
       "agentdDown": "后台服务未运行",
       "restarting": "后台服务正在启动",
       "restartNow": "立即重启后台服务",
+      "switching": "正在重启后台服务以{{what}}，通常需要几十秒",
+      "switchOn": "开启「{{name}}」",
+      "switchOff": "关闭「{{name}}」",
       "applying": "正在应用",
       "resetPage": "恢复这一页的默认值",
       "saving": "正在保存更改",
@@ -8117,6 +8120,10 @@ export interface Resources {
         "missing_service": "服务未连接",
         "unknown": "未知"
       },
+      "switching": {
+        "on": "正在开启…",
+        "off": "正在关闭…"
+      },
       "why": {
         "offline": "后台服务未连接",
         "reading": "正在读取功能状态",
@@ -8227,6 +8234,7 @@ export interface Resources {
       "noSettings": "此功能无独立设置项",
       "kernelRows": "AI 引擎、账号和模型",
       "kernelGo": "在 AI 引擎页设置",
+      "sendsWhere": "在「设置 › 隐私与数据」查看外部数据流向",
       "where": "出现在",
       "whereOff": "开启后出现在",
       "place": {

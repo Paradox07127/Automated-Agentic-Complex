@@ -22,7 +22,7 @@ import { FeatureIcon, SideKV } from '../../ui/game';
 import { BAND, sendsOf, Why } from '../settings/Band';
 import { useSettings } from '../settings/ctx';
 import { useFeature } from '../settings/featureState';
-import { usePluginFlip, kernelKnown } from '../settings/flip';
+import { usePluginFlip, kernelKnown, useSwitching } from '../settings/flip';
 import { permMissingText, unconfirmed } from '../settings/perms';
 import type { Components } from '../settings/groups/Components';
 import { ForgetRows } from '../settings/groups/Data';
@@ -135,6 +135,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
   const running = usePlugins();
   const flip = usePluginFlip();
   const f = useFeature(id);
+  const switching = useSwitching(model).find((s) => s.id === id);
   const p = PLUGINS.find((x) => x.id === id)!;
   const state = graph.nodes.find((n) => n.id === id)!.state;
   const pi = String(model.value('kernel') ?? runtime?.selected ?? 'pi') === 'pi';
@@ -240,7 +241,9 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
               {nameOf(id)}
               <Pill tone={TAG_TONE[state]}>{t(`featureBoard.tagState.${state}`)}</Pill>
               <Pill tone="neutral">{tierLabel}</Pill>
-              {f.state !== 'usable' && f.state !== 'off' && (
+              {switching ? (
+                <StatusTag state="waiting" label={t(switching.on ? 'feature.switching.on' : 'feature.switching.off')} />
+              ) : f.state !== 'usable' && f.state !== 'off' && (
                 <StatusTag
                   state={f.state === 'restart' ? 'waiting' : f.state === 'unknown' ? 'pending' : 'blocked'}
                   label={(id === 'screen_live' || f.missing.includes('screen_live')) && f.state === 'missing_account' ? t('feature.liveKey') : t(`feature.state.${f.state}`, { n: f.missing.length })}
@@ -272,7 +275,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
             </div>
           </div>
         )}
-        {isOn && f.why && (
+        {isOn && f.why && !switching && (
           <div className={styles.why}>
             <Why f={f} plugin={id} />
           </div>
@@ -367,7 +370,14 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
             },
             {
               key: t('featureBoard.sends'),
-              value: sends.length ? sends.join(t('listSep')) : t('feature.pill.sendsNone'),
+              value: (
+                <>
+                  {sends.length ? sends.join(t('listSep')) : t('feature.pill.sendsNone')}{' '}
+                  <Btn variant="link" size="sm" onClick={() => goRow('out')}>
+                    {t('featureBoard.sendsWhere')}
+                  </Btn>
+                </>
+              ),
             },
             {
               key: t('featureBoard.cost'),
