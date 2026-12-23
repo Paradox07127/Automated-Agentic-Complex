@@ -98,10 +98,17 @@ class UserNowTest(unittest.TestCase):
         self.assertEqual(self.seen(1, window("coding", wid=2), **busy), "coding")
         self.assertEqual(self.seen(8, window("reading", wid=3), **busy), "reading")
 
+    def test_a_video_or_a_game_in_an_excluded_app_keeps_her_quiet_and_is_not_named(self):
+        for fields in ({"front_video": True}, {"fullscreen": True, "front_gpu": 0.9}):
+            with self.subTest(fields=fields):
+                self.setUp()
+                self.assertEqual(self.seen(8, window(None), **fields), "other")
+                self.assertEqual(self.now.snapshot()["stage"], "quiet")
+
     def test_a_correction_counts_at_once_for_its_window_until_it_ends_and_leaves_being_away(self):
         self.seen(8, window("video"))
         self.assertEqual(self.now.snapshot()["stage"], "quiet")
-        self.now.correct({"activity": "coding", "window": ["x.app", 1], "until": self.ts + 60})
+        self.now.correct("coding", self.ts + 60)
         state = self.now.snapshot()
         self.assertEqual((state["doing"], state["why"]), ("coding", "user"))
         self.assertEqual(self.seen(8, window("video")), "coding")
@@ -124,11 +131,19 @@ class UserNowTest(unittest.TestCase):
                 (window("browsing", since=70), {}, ("reading", "page")),
                 (window("browsing", since=70), {"input": {"key_idle_s": 1}}, ("other", None)),
                 (window(None), {}, ("other", "withheld")),
+                (window(None), {"front_video": True}, ("other", "withheld")),
+                (window(None), {"screen_mode": "exclusive"}, ("other", "withheld")),
                 (None, {"camera_active": True}, ("meeting", "camera"))):
             with self.subTest(expected=expected, fields=fields):
                 self.assertEqual(judge("present", False, {**beat, **fields}, False, front, None, 100), expected)
         self.assertEqual(judge("present", True, beat, False, window("chat"), None, 100), ("typing", "keys"))
         self.assertEqual(judge("present", True, beat, False, window(None), None, 100), ("other", "withheld"))
+        correction = {"activity": "coding", "window": None, "until": 200}
+        for front, fields, expected in ((window("video"), {"screen_captured": True}, ("sharing", "screen")),
+                                        (window("video"), {"mic_active": True}, ("meeting", "microphone")),
+                                        (window(None), {}, ("other", "withheld")), (window("video"), {}, ("coding", "user"))):
+            with self.subTest("corrected", expected=expected):
+                self.assertEqual(judge("present", False, {**beat, **fields}, False, front, correction, 100), expected)
 
 
 if __name__ == "__main__":

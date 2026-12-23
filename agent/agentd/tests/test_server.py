@@ -34,6 +34,7 @@ from personal.memory import Memory  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.arguments import parse_args  # noqa: E402
 from infra.tokens import read_token, write_secret  # noqa: E402
+from infra.paths import COMPANION_BUNDLE  # noqa: E402
 from infra.store import open_store  # noqa: E402
 
 HOOK, UI, EVENTS = "hook-token", "ui-token", "events-token"
@@ -1253,6 +1254,27 @@ class HeldSceneTest(ObservedCase):
         self.assertIsNotNone(scene["now"])
         self.server.set_quiet_until(self.now + 60)
         self.assertIsNone(self.server.activity()["now"])
+
+    def test_a_correction_made_on_her_own_page_is_of_the_window_used_before_it(self):
+        def front(seconds=5, **window):
+            for _ in range(seconds):
+                self.now += 1
+                self.assertEqual(self.request("POST", "/user/coarse", {"ts": self.now, "idle_s": 0, "locked": False, "asleep": False, "window": {
+                    "front": {"pid": 1, "window_id": 3, "title": "t", **window}, "mouse": None, "secure_input": False}})[0], 200)
+            told = self.request("GET", "/diag/state")[1]["context"]["activity"]
+            return self.server.activity()["activity"], told["activity"], told["corrected"]
+        editor = {"app": "Code", "bundle_id": "com.microsoft.VSCode"}
+        her = {"app": "Agentic Complex", "bundle_id": COMPANION_BUNDLE, "own": True}
+        self.server.attention.blacklist.add("app_names", "Bank")
+        self.assertEqual(front(**editor), ("coding", "coding", False))
+        self.assertEqual(front(**her), ("other", "coding", False))
+        self.assertEqual(self.request("PUT", "/context/activity", {"activity": "reading", "minutes": 60})[0], 200)
+        self.assertEqual(front(**her), ("other", "reading", True))
+        self.assertEqual(front(app="Bank", bundle_id="x.bank")[0], "other")
+        self.assertEqual(front(**editor), ("reading", "reading", True))
+        front(**her)
+        self.assertEqual(self.request("PUT", "/context/activity", {"activity": None})[0], 200)
+        self.assertEqual(front(**her), ("other", "coding", False))
 
 
 class AwarenessOffDeleteTest(FeedServerCase):

@@ -33,29 +33,35 @@ def _freeze(state):
 
 
 def judge(presence, typing, beat, gpu_busy, front, correction, ts):
-    """(away, sharing, meeting, gaming, watching, coding, typing, reading or other; what shows it or None). front: what observation.activity.front() gives, or None."""
+    """(away, sharing, meeting, gaming, watching, coding, typing, reading or other; what shows it or None). beat: {} without one. front: what observation.activity.front() gives, or None."""
     if presence in ABSENT:
         return "away", "presence"
-    window = front and front["window"]
-    if correction is not None and ts < correction["until"] and correction["window"] in (None, window):
-        return correction["activity"], "user"
-    if beat is None:
-        return "other", None
     on = lambda key: beat.get(key) is True  # noqa: E731
-    mode, kind = beat.get("screen_mode"), front and front["kind"]
-    key_idle = (beat.get("input") or {}).get("key_idle_s")
-    if on("screen_captured") or mode == "presentation":
+    if on("screen_captured") or beat.get("screen_mode") == "presentation":
         return "sharing", "screen"
     if on("camera_active") or on("mic_active"):
         return "meeting", "camera" if on("camera_active") else "microphone"
+    if front and front["kind"] is None:
+        return "other", "withheld"
+    return _corrected(correction, front and front["window"], ts) or _in_window(typing, beat, gpu_busy, front, ts)
+
+
+def _corrected(correction, window, ts):
+    if correction is not None and ts < correction["until"] and correction["window"] in (None, window):
+        return correction["activity"], "user"
+
+
+def _in_window(typing, beat, gpu_busy, front, ts):
+    """judge() of a front window that may be read, or of None."""
+    on = lambda key: beat.get(key) is True  # noqa: E731
+    mode, kind = beat.get("screen_mode"), front and front["kind"]
+    key_idle = (beat.get("input") or {}).get("key_idle_s")
     if kind == "game":
         return "gaming", "app"
     if kind in (None, "other") and not on("front_video") and (mode == "exclusive" or on("fullscreen") and gpu_busy):
         return "gaming", "graphics"
     if on("front_video") or kind == "video":
         return "watching", "app" if kind == "video" else "video"
-    if front and kind is None:
-        return "other", "withheld"
     if front and front["video_page"]:
         return "watching", "page"
     if "front_video" not in beat and on("front_audio_out") and key_idle is not None and key_idle >= SOUND_KEYS_IDLE \
@@ -95,6 +101,7 @@ class UserNow:
         self._input_at = None
         self._gpu = deque(maxlen=GPU_BEATS)
         self._front = None  # (ts, front) of the last beat that told the front window
+        self._read = None  # (window, _in_window() of it) of the last front window that may be read
         self.correction = None
         self._pending = {}
         self._input_since = None
@@ -153,12 +160,21 @@ class UserNow:
             events = self._judge(deepcopy(self._state), ts, "content")
         self._notify(events)
 
-    def correct(self, correction):
-        """The user's own word for what they do: {activity, window (as in a front's, None: any), until}, or None."""
+    def correct(self, activity, until=None):
+        """The user's own word, until then, for what they do in the last window that may be read, or None. They say it on
+        her own page, which is in front by then."""
         with self._lock:
-            self.correction = correction
+            self.correction = activity and {"activity": activity, "until": until, "window": self._read and self._read[0]}
             events = self._judge(deepcopy(self._state), self.clock(), "override")
         self._notify(events)
+
+    def shown(self):
+        """(doing, why) as her page shows it: of the window correct() is about while the one in front may not be read."""
+        with self._lock:
+            if self._state["why"] != "withheld" or self._read is None:
+                return self._state["doing"], self._state["why"]
+            window, judged = self._read
+            return _corrected(self.correction, window, self.clock()) or judged
 
     def tick(self, now):
         with self._lock:
@@ -273,7 +289,10 @@ class UserNow:
                                   music=flag("front_audio_out") and not flag("front_video"))
         fresh = self._front is not None and ts - self._front[0] <= GAP and self._overrides["dnd_until"] is None
         front = self._front[1] if fresh else None
-        target, why = judge(state["presence"], state["typing"], beat, sum(self._gpu) >= GPU_MIN, front, self.correction, ts)
+        seen, gpu_busy = beat or {}, sum(self._gpu) >= GPU_MIN
+        if front and front["kind"] is not None:
+            self._read = front["window"], _in_window(state["typing"], seen, gpu_busy, front, ts)
+        target, why = judge(state["presence"], state["typing"], seen, gpu_busy, front, self.correction, ts)
         at_once = {state["doing"], target} & set(AT_ONCE) or "user" in (state["why"], why)
         doing = state["doing"] = self._hold("doing", state["doing"], target, ts, 0 if at_once else HOLD)
         if doing == target:
@@ -296,6 +315,8 @@ class UserNow:
             return "offstage", True
         if doing == "meeting":
             return "quiet", True
+        if state["why"] == "withheld":  # the beat alone still tells a video or a game
+            doing, _ = _in_window(False, self._beat or {}, sum(self._gpu) >= GPU_MIN, None, None)
         if flags["focused"] or doing == "watching" or flags["fullscreen"] and doing == "gaming":
             return "quiet", False
         return "normal", False
