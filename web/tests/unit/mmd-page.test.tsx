@@ -28,7 +28,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   pluginsReset();
-  localStorage.removeItem('ef.devMode');
+  setDevMode(true);
   delete window.agenticComplex;
   vi.restoreAllMocks();
 });

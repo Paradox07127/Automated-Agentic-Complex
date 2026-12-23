@@ -59,7 +59,7 @@ export function ModelTestNote({ test }: Pick<ModelTest, 'test'>) {
 }
 
 /** The key of the saved provider and, where it has one of its own, its API address: the address goes with the key, by one 保存. */
-function ApiAccount({ svc, disabled, onSaved }: { svc: ModelProvider; disabled: boolean; onSaved: () => void }) {
+function ApiAccount({ svc, disabled }: { svc: ModelProvider; disabled: boolean }) {
   const { model, ro, agentdOff, models } = useSettings();
   const qc = useQueryClient();
   const [typed, setTyped] = useState<string | null>(null);
@@ -88,7 +88,6 @@ function ApiAccount({ svc, disabled, onSaved }: { svc: ModelProvider; disabled: 
             onSaved={(r) => {
               setTyped(null);
               qc.setQueryData(['settings', 'models'], r);
-              onSaved();
             }}
           />
         }
@@ -106,9 +105,7 @@ export function PiSections({ provider, routes, llm: llmCard }: { provider?: Reac
   const [piFileError, setPiFileError] = useState<string | null>(null);
   const [catalogFailed, setCatalogFailed] = useState<string | null>(null);
   const [fetching, setFetching] = useState(false);
-  const savedCfg = models ? models.backends[models.provider] : undefined;
-  const [keySaves, setKeySaves] = useState(0);
-  const { test, testing, runTest } = useModelTest([models?.provider, savedCfg?.pi_provider, savedCfg?.has_key, savedCfg?.model, savedCfg?.base_url, keySaves, model.vals.provider, model.vals.acct, model.vals.mainModel].join('\n'));
+  const { test, testing, runTest } = useModelTest();
   // The compatible service's address is the shell's `services.llm`.
   const llm = useServiceRecords().data?.llm;
   const saveService = useSaveService();
@@ -266,7 +263,7 @@ export function PiSections({ provider, routes, llm: llmCard }: { provider?: Reac
             }
           />
         ) : (
-          svc !== 'chatgpt' && <ApiAccount key={svcValue} svc={svc} disabled={svc === 'pi_catalog' && !piProvider} onSaved={() => setKeySaves((n) => n + 1)} />
+          svc !== 'chatgpt' && <ApiAccount key={svcValue} svc={svc} disabled={svc === 'pi_catalog' && !piProvider} />
         )}
         {svc === 'chatgpt' && models && <ChatgptRow />}
         {provider}

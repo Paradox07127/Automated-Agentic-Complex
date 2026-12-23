@@ -6,14 +6,7 @@
   font: var(--ef-fw-regular) var(--ef-fs-title-2) / 24px var(--ef-font-sans);
 }
 
-.row {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--ef-sp-8);
-}
-
 /* Five 24 px lines at most, then it scrolls; words and paths break only where they may. */
-.text,
 .say {
   min-width: 0;
   max-height: 120px;
@@ -24,15 +17,12 @@
   word-break: normal;
   line-break: strict;
   scrollbar-width: thin;
-}
-
-.main[data-kind='thought'] .text {
-  color: var(--bubble-t2);
-}
-
-.say {
   isolation: isolate;
   color: var(--bubble-t1);
+}
+
+.main[data-kind='thought'] .say {
+  color: var(--bubble-t2);
 }
 
 /* Streaming past five lines, the view keeps to the newest words and the top line fades out. */

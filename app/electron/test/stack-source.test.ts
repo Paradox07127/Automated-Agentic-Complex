@@ -222,3 +222,18 @@ test('the ask for the voice model says once that it replaces the tier no longer 
   h.source.setVoiceBase({ ...ask, retired: false });
   assert.equal(h.card('voice-base')?.text, i18n.t('appCommon:cards.base.askText', words));
 });
+
+test('稍后再说 on the ask for a voice model holds while agentd restarts and says something else in between', () => {
+  const h = new Harness();
+  const phase = () => h.card('voice-base')?.phase;
+  for (const ask of [{ reason: 'breeze_model_absent' }, { reason: 'base_absent', bytes_total: 5e8, sources: [] }]) {
+    h.source.setVoiceBase(ask);
+    assert.equal(phase(), 'download_ask');
+    h.source.collapse('voice-base');
+    h.source.setVoiceBase({ state: 'probing', reason: null });
+    h.source.setVoiceBase(ask);
+    assert.equal(phase(), undefined);
+  }
+  h.source.setVoiceBase({ reason: 'breeze_model_absent' });
+  assert.equal(phase(), undefined, 'the answer to one ask is kept past the other');
+});

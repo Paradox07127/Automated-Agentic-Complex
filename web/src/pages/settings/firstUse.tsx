@@ -8,7 +8,7 @@ import { CARD_TABLE, offerOf, RUNNING, type StartInstalls, VOICE_ENGINE, type Wi
 import { writeSettings } from '../../data/settings';
 import { saveRefused } from '../../domain/errorText';
 import i18next from '../../i18n';
-import { toast } from '../../shell/toast';
+import { settled, toast } from '../../shell/toast';
 import { Btn } from '../../ui';
 import { failure } from './api';
 import type { Vals } from './fields';
@@ -164,7 +164,9 @@ export async function firstUse<T>(id: FirstUseId, ask: (spec: ConfirmSpec) => vo
 /** Saves config.json rows from any page, and says why when it could not. */
 export async function saveChoice(client: QueryClient, changes: Vals, what: string): Promise<void> {
   const why = await writeSettings(client, changes).then((r) => r.error && saveRefused(r), () => i18next.t('settings:api.noNative'));
-  if (why) toast(i18next.t('settings:model.notSaved', { what, reason: why }), { severity: 'danger' });
+  const about = Object.keys(changes);
+  if (why) toast(i18next.t('settings:model.notSaved', { what, reason: why }), { severity: 'danger', about });
+  else settled(about);
 }
 
 /** Where a first use of `id` is, as a row under the choice, `children` beside its control; nothing to show, no row. `missing`: the choice is on and the app has no copy. */

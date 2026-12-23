@@ -23,9 +23,27 @@
   font: var(--ef-fw-medium) var(--ef-fs-caption) var(--ef-font-sans);
 }
 
-.box :global([data-state='empty']) > p {
+.empty,
+.offline {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.empty {
   min-height: 32px;
   padding: 0 10px;
+}
+
+.offline {
+  margin-bottom: var(--ef-sp-8);
+}
+
+.glyph {
+  flex: none;
+  color: var(--ef-text-3);
 }
 
 .tip {

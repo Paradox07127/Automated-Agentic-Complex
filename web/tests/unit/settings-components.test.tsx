@@ -74,11 +74,11 @@ describe('settings › 服务 › 组件', () => {
       { method: 'POST', path: '/components/cancel', handler: () => ({ status: 200, body: (jobs = stopped) }) },
     ]);
     const engine = row('GPT-SoVITS 引擎');
-    await act(async () => void fireEvent.click(within(engine).getByRole('button', { name: '取消下载GPT-SoVITS 引擎' })));
+    await act(async () => void fireEvent.click(within(engine).getByRole('button', { name: '取消下载 GPT-SoVITS 引擎' })));
     await settle();
     expect(request).toHaveBeenCalledWith('POST', '/components/cancel', { id: 'voice.gsv' }, undefined);
-    expect(screen.getByText('已取消下载GPT-SoVITS 引擎，没有改动')).toBeTruthy();
-    expect(within(engine).getByRole('button', { name: '更新GPT-SoVITS 引擎' })).toBeTruthy();
+    expect(screen.getByText('已取消下载 GPT-SoVITS 引擎，没有改动')).toBeTruthy();
+    expect(within(engine).getByRole('button', { name: '更新 GPT-SoVITS 引擎' })).toBeTruthy();
     expect(restart).not.toHaveBeenCalled();
   });
 });

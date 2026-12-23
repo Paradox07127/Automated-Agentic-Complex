@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import type { BrowserWindow, Rectangle, WebContents } from 'electron';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
@@ -21,7 +21,6 @@ import type { AvatarPlacement, Point, Rect, ScreenInfo } from '../../common/plac
 import { PushSource } from '../../common/push.ts';
 import { VOICE_HINT_ID } from '../../common/stack-cards.ts';
 import { StackSource } from '../../common/stack-source.ts';
-import type { TurnMarks } from '../../common/turn-marks.ts';
 import { configStore } from '../config-store.ts';
 import { supportDirOf } from '../config.ts';
 import { subscriptionId, watch } from '../ops/events.ts';
@@ -48,7 +47,6 @@ export interface DesktopOptions {
   baseOps: ReadonlyMap<string, Handler<PageSession>>;
   request: AgentdApi['text'];
   lookTarget(): Promise<LookTarget>;
-  marks?: TurnMarks;
   notifier: ConstructorParameters<typeof StackSource>[0]['notifier'];
   feed: EventSource | null;
   mouseDowns(listener: () => void): () => void;
@@ -180,7 +178,7 @@ export class DesktopAssembly {
       return p;
     };
     this.panels = { bubble: panel('bubble'), dock: panel('dock'), cmd: panel('cmd'), console: panel('console'), chip: panel('chip') };
-    this.follow = new DesktopFollow(this.panels, options.log, (c) => this.command.send(c), (c) => this.consoleCommand.send(c), new OffsetFile(join(supportDirOf(options.configPath, dirname(options.configPath)), OFFSETS_FILE), options.log),
+    this.follow = new DesktopFollow(this.panels, options.log, (c) => this.command.send(c), (c) => this.consoleCommand.send(c), new OffsetFile(join(supportDirOf(options.configPath), OFFSETS_FILE), options.log),
       (screen) => this.scaleOf(screen));
     // Without the helper's mouse presses the wheel and the console still close when their panel loses the keyboard.
     this.panels.cmd.onBlur = () => {
@@ -719,13 +717,13 @@ export class DesktopAssembly {
       }],
       ['desktop.say', async ([request]) => {
         const { attachWindow, ...line } = asObject(request) ?? {};
-        if (!attachWindow || line.look_window) return say(line, this.o.request, this.o.log, this.o.marks);
+        if (!attachWindow || line.look_window) return say(line, this.o.request, this.o.log);
         const target = await this.o.lookTarget();
         if ('why' in target) {
           this.o.log(`QUICKINPUT web say attach refused(${target.why})`);
           return { ok: false, reason: 'rejected', detail: i18n.t(`appCommon:look.why.${target.why}`) };
         }
-        return say({ ...line, look: true, look_window: target.window }, this.o.request, this.o.log, this.o.marks);
+        return say({ ...line, look: true, look_window: target.window }, this.o.request, this.o.log);
       }],
       ['window.openMain', ([route]) => {
         if (typeof route !== 'string') throw new BridgeFailure('invalid_args', 'a route');

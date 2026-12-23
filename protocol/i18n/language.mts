@@ -19,5 +19,21 @@ export function systemLanguage(preferred: readonly string[]): UiLanguage {
 export const uiLanguage = (setting: unknown, preferred: readonly string[]): UiLanguage =>
   (isUiLanguage(setting) ? setting : systemLanguage(preferred));
 
+/** The i18next post-processor of the pages and the shell: zh-Hans text sets a space between a Chinese character and a value put in beside it
+ *  that begins or ends in Latin letters or digits (「保存并打开 AI 对话」). Values without a letter, as in 3月, keep to the text. */
+export const NAME_SPACING = {
+  type: 'postProcessor' as const,
+  name: 'nameSpacing',
+  process(text: string, _key: string | string[], values: object, i18n: { language: string }): string {
+    if (i18n.language !== 'zh-Hans' || typeof text !== 'string') return text;
+    for (const v of Object.values(values) as unknown[]) {
+      if (typeof v !== 'string' || !/[a-z]/i.test(v)) continue;
+      text = text.split(v).reduce((before, after) =>
+        `${before}${/\p{Script=Han}$/u.test(before) && /^[a-z\d]/i.test(v) ? ' ' : ''}${v}${/[a-z\d]$/i.test(v) && /^\p{Script=Han}/u.test(after) ? ' ' : ''}${after}`);
+    }
+    return text;
+  },
+};
+
 /** `<html lang>` of each language: the shell's preload sets it, the pages read it back. */
 export const HTML_LANG: Readonly<Record<UiLanguage, string>> = { 'zh-Hans': 'zh-CN', en: 'en', ja: 'ja' };

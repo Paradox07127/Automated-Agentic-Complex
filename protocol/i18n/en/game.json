@@ -66,10 +66,6 @@
   },
   "stepper": {
     "decrease": "{{label}}: decrease",
-    "increase": "{{label}}: increase",
-    "prev": "{{label}}: previous",
-    "next": "{{label}}: next",
-    "value": "{{label}}: {{value}}",
-    "default": "Default"
+    "increase": "{{label}}: increase"
   }
 }

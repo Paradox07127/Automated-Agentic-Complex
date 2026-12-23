@@ -22,6 +22,7 @@ export interface Resources {
         "notObject": "服务 {{id}} 不是对象",
         "urlEmpty": "请填写服务地址（必填），例如 http://127.0.0.1:8000",
         "scheme": "地址须以 http:// 或 https:// 开头",
+        "invalid": "地址里的主机名或端口无效，端口须在 1–65535 之间",
         "parts": "地址不得包含用户名、密码、查询参数或片段标识符",
         "loopback": "本机命令须填写回环地址与端口号",
         "https": "请改用 https://：不加密的 http:// 只能用于本机或局域网",
@@ -430,6 +431,10 @@ export interface Resources {
       "voiceModelType": "模型文件",
       "plugin": "选择插件包（.acplugin）或插件文件夹",
       "pluginType": "插件包"
+    },
+    "look": {
+      "unanswered": "「$t(plugins:screen_reading)」现在没法回答",
+      "unansweredWhy": "点这里去功能页，打开「$t(plugins:light_ai)」或「$t(plugins:harness_bridge)」"
     },
     "capture": {
       "saved": "已保存截图"
@@ -1048,26 +1053,17 @@ export interface Resources {
       "fail": "「{{name}}」未能更改：{{reason}}，已还原为「{{value}}」",
       "resetDone": "「{{title}}」已恢复默认",
       "resetFail": "「{{title}}」未能恢复默认：{{reason}}",
-      "retry": "重试",
-      "sync": {
-        "unread": "无法读取已保存的设置（当前只读）",
-        "applying": "正在应用「{{what}}」…",
-        "failed": "上次修改未生效，已恢复原值",
-        "ok": "设置与实时显示一致"
-      },
       "label": "模组设置",
       "resetAll": "全部恢复默认",
       "atDefault": "已是默认",
       "allSwitches": "全部开关",
       "readFailed": "读取模组设置失败：{{error}}",
       "jump": "跳到类别",
-      "keys": {
-        "row": "选行",
-        "value": "换值",
-        "compare": "对比上一值"
-      },
-      "applying": "应用中",
-      "compare": "对比「{{value}}」"
+      "value": {
+        "shown": "显示",
+        "hidden": "隐藏",
+        "option": "选项 {{n}}"
+      }
     },
     "motionTable": {
       "noPlay": "由行为触发 │ 不支持单独预览",
@@ -1285,7 +1281,7 @@ export interface Resources {
       "exported": "已导出到 {{file}}",
       "exportedNoVoice": "已导出到 {{file}}，不含声线",
       "export": {
-        "note": "以下是你添加的内容，不想导出的可以取消勾选。角色自带的外观和动作都会导出。",
+        "note": "以下是导入的内容，不想导出的可以取消勾选。角色自带的外观和动作都会导出。",
         "outfit": "外观",
         "motion": "动作",
         "dance": "舞蹈",
@@ -3874,11 +3870,7 @@ export interface Resources {
     },
     "stepper": {
       "decrease": "{{label}}：减少",
-      "increase": "{{label}}：增加",
-      "prev": "{{label}}：上一个",
-      "next": "{{label}}：下一个",
-      "value": "{{label}}：{{value}}",
-      "default": "默认"
+      "increase": "{{label}}：增加"
     }
   };
   "guide": {
@@ -6638,7 +6630,6 @@ export interface Resources {
       "logdir": "日志目录",
       "onb": "重新运行首次设置",
       "fonts": "字体许可",
-      "dev": "开发者模式",
       "agentd": "后台服务",
       "devparams": "启动参数",
       "about-you": "称呼、生日等基本信息",
@@ -8301,6 +8292,7 @@ export interface Resources {
       "launch_at_login": "登录电脑后自动启动",
       "auto_update_check": "自动检查更新",
       "update_channel": "更新渠道",
+      "dev_mode": "开发者模式",
       "stay_mode": "活动模式",
       "framing": "展示方式",
       "sit_on_windows": "允许坐在窗口顶部",
@@ -8939,7 +8931,7 @@ export interface Resources {
       "markReadFailed": "未能标记为已读，请重试",
       "quitFailed": "未能退出应用，请重试",
       "configError": "配置错误",
-      "configReadFailed": "配置文件读取失败，可能已损坏，后台服务与角色都没有启动。请打开设置排查",
+      "configReadFailed": "配置文件读取失败，可能已损坏，后台服务与角色都没有启动。改好这个文件后会自动恢复",
       "openSettings": "打开设置",
       "viewDiagnostics": "查看诊断",
       "agentdStatus": "后台服务状态",

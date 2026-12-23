@@ -19,7 +19,7 @@ import { characterOps, dropMmdScans, handDroppedDance, handDroppedImport, type I
 import type { OpsContext, ToolResult } from '../src/main/ops/context.ts';
 import { activeToolCount, runAgentdTool } from '../src/main/ops/tools.ts';
 import { catalogPackage, UnloadablePackages } from '../src/main/renderer/unloadable.ts';
-import { opsContext } from './ops-context.ts';
+import { opsContext, supervisor } from './ops-context.ts';
 import { sleep, until } from './wait.ts';
 import { writeLibrary } from './character-package.ts';
 
@@ -63,16 +63,16 @@ function fixture(extra: Partial<OpsContext> = {}) {
   };
   const picker = { file: pick, folder: pick, filesOrFolder: async (o) => await pick(o) ?? [], saveAs: pick } as ImportPicker;
   const ctx = opsContext(dir, { avatar: link as unknown as AvatarHost, switcher,
-    supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, avatar: () => ({ kind: 'running' }),
+    supervisor: supervisor({
       restart: () => { f.restarts.push(`agentd held=${ctx.switcher!.held}`); },
       restartAvatar: () => {
         f.restarts.push(`avatar held=${ctx.switcher!.held}`);
         const hello = link.hello;
         link.hello = null;
         setTimeout(() => { link.hello = hello; }, 50);
-      } },
+      } }),
     library: { catalog: join(library, 'current.json'), launched: 'si', hookCommand: '',
-      rosterChanged: () => { f.rosters += 1; },
+      rosterChanged: () => { f.rosters += 1; }, recoverRole: async () => null, unloadable: () => null,
       runTool: async (script, args, progress, signal) => {
         f.tools.push([script, ...args]);
         return f.tool(script, args, progress, signal);
@@ -202,6 +202,23 @@ over('舞蹈 turned off while a dance panel is open runs no tool on what was pic
     assert.equal((await f.call(op as string, ...args) as Imported).reason, 'plugin_off', op as string);
   }
   assert.deepEqual([f.tools.length, f.switcher.held, readdirSync(SCANS(f))], [1, false, []]);
+});
+
+over('her character can be switched while a file panel is open; what is picked then is not put on the one she became', async (f) => {
+  const held: boolean[] = [];
+  for (const [op, ...args] of [['character.importMotion'], ['character.importOutfit'], ['mmd.setMedia', 'mmd_a', { bgm: 'pick', bgmStartS: null }]]) {
+    f.link.currentCharacter = 'si';
+    f.whilePicking = () => {
+      held.push(f.switcher.held);
+      f.link.currentCharacter = 'birch';
+    };
+    f.picks = ['/a.fbx'];
+    const reply = await f.call(op as string, ...args) as Imported & { error?: string };
+    assert.equal(reply.reason ?? reply.error, 'character_changed', op as string);
+    f.picks = [null];
+    assert.equal((await f.call(op as string, ...args) as Imported).reason, 'cancelled', op as string);
+  }
+  assert.deepEqual([held.includes(true), f.tools], [false, []]);
 });
 
 over('an older mmd.scan that ends after a newer one leaves the newer the page shows', async (f) => {
@@ -411,6 +428,7 @@ test('a motion import stops the automatic dance sync, waits for its tool to exit
         return fails ? refused('bad_vmd') : done({ ok: true, action: { id: 'm', title: 'wave', duration_s: 1, has_bgm: false } });
       };
       const importing = f.call('character.importMotion') as Promise<Imported>;
+      assert.ok(await until(1, () => f.switcher.held));
       assert.equal((await f.call('character.renameMotion', 'si', 'm', '慢舞') as Imported).reason, 'busy');
       assert.equal((await importing).ok, !fails);
       assert.ok(await until(1, () => order.length === 4));

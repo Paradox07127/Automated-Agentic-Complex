@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { settingsCommands } from '../src/main/commands/settings.ts';
 import { saveSettings } from '../src/main/ops/settings.ts';
-import { opsContext } from './ops-context.ts';
+import { opsContext, supervisor } from './ops-context.ts';
 import { until } from './wait.ts';
 
 test('her changes in chat and the page\'s are all kept; agentd restarts for them only once her turn ended and she is silent', async (t) => {
@@ -17,7 +17,7 @@ test('her changes in chat and the page\'s are all kept; agentd restarts for them
   const posted: unknown[] = [], restarts: string[][] = [], told: string[] = [];
   let speaking = true;
   const receive = settingsCommands(opsContext(dir, { settingsChanged: (keys) => { told.push(...keys); },
-    supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, avatar: () => ({ kind: 'running' }), restart: () => {}, restartSoon: (rows) => { restarts.push(rows); } } }),
+    supervisor: supervisor({ restartSoon: (rows) => { restarts.push(rows); } }) }),
   { speaking: () => speaking, post: async (_path, body) => { posted.push(body); }, log: () => {} });
   const feed = (event: string, data: object) => receive({ event, id: '1', data: JSON.stringify(data) });
 

@@ -523,7 +523,7 @@ class Run:
                     self.page.call('Emulation.setDeviceMetricsOverride', width=width, height=height,
                                    deviceScaleFactor=1, mobile=False)
                     self.page.call('Page.bringToFront')
-                    if route in DEV_ROUTES: self.page.evaluate("localStorage.setItem('ef.devMode', '1')")
+                    if route in DEV_ROUTES: self.page.evaluate("window.agenticComplex.settings.save({dev: true}).then(() => true)")
                     self.page.evaluate("location.hash = %s" % json.dumps('#' + route))
                     time.sleep(2.5)
                     hash_now = self.page.evaluate('location.hash')
@@ -556,7 +556,7 @@ class Run:
                       '; '.join(row.get('errors', []) + (['error page'] if row['error_page'] else [])
                                 + [c['kind'] + ': ' + str(c['text'])[:200] for c in row['console'] if c['kind'] == 'exception']) or None,
                       console_errors=len(row['console']))
-        self.page.evaluate("localStorage.removeItem('ef.devMode')")
+        self.page.evaluate("window.agenticComplex.settings.save({dev: false}).then(() => true)")
         self.page.call('Emulation.clearDeviceMetricsOverride')
         self.page.evaluate("location.hash = '#/home'")
 

@@ -8,6 +8,7 @@ import type { Severity } from '../../domain';
 import type { WireRuntimePublic } from '../../domain/wire';
 import type { CapabilitiesResponse } from '../../bridge/agentd-routes.generated';
 import i18next from '../../i18n';
+import { settled, type ToastOptions } from '../../shell/toast';
 import { failure, saveModels, saveRuntime } from './api';
 import { modelsBody, modelVals, runtimeBody, runtimeVals, targetOf, type Handles, type Target, type Vals } from './fields';
 import type { Native } from './native';
@@ -27,7 +28,7 @@ export interface ConfirmSpec {
   onCancel?: () => void;
 }
 
-export interface ToastSpec {
+export interface ToastSpec extends Pick<ToastOptions, 'about'> {
   message: string;
   severity?: Severity;
   action?: { label: string; onClick: () => void };
@@ -87,18 +88,19 @@ export function useSettingsModel(src: Sources) {
   /** config.json through the shell. `notApplied`: saved, but a live effect did not take, and its warning is on screen. */
   const saveNative = useCallback(
     async (changes: Vals, what: string): Promise<{ saved: boolean; notApplied: boolean }> => {
-      const failed = { saved: false, notApplied: false };
+      const failed = { saved: false, notApplied: false }, about = Object.keys(changes);
       let res;
       try {
         res = await writeSettings(qc, changes);
       } catch {
-        setToast({ message: i18next.t('settings:model.notSaved', { what, reason: i18next.t('settings:api.noNative') }), severity: 'danger' });
+        setToast({ message: i18next.t('settings:model.notSaved', { what, reason: i18next.t('settings:api.noNative') }), severity: 'danger', about });
         return failed;
       }
       if (res.error) {
-        setToast({ message: i18next.t('settings:model.notSaved', { what, reason: saveRefused(res) }), severity: 'danger' });
+        setToast({ message: i18next.t('settings:model.notSaved', { what, reason: saveRefused(res) }), severity: 'danger', about });
         return failed;
       }
+      settled(about);
       if (res.notApplied.length) setToast({ message: i18next.t('settings:model.savedNeedsRestart', { list: res.notApplied.map(labelOf).join(i18next.t('settings:listSep')) }), severity: 'warning' });
       return { saved: true, notApplied: res.notApplied.length > 0 };
     },
@@ -115,7 +117,7 @@ export function useSettingsModel(src: Sources) {
       if (t) by[t] = { ...by[t], [id]: v };
     }
     const refuse = (reason: string) => {
-      setToast({ message: i18next.t('settings:model.notSaved', { what, reason }), severity: 'danger' });
+      setToast({ message: i18next.t('settings:model.notSaved', { what, reason }), severity: 'danger', about: Object.keys(changes) });
       return false;
     };
     const send = async () => {
@@ -137,6 +139,7 @@ export function useSettingsModel(src: Sources) {
         if (f.conflict) (Object.keys(by) as Target[]).forEach((t) => s.current.reload?.(t));
         return refuse(f.text);
       }
+      settled(Object.keys(changes));
       return true;
     };
     const saved = agentdSaves.current.then(send);

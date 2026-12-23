@@ -12,6 +12,9 @@ import i18next, { intlLocale } from '../../i18n';
 /** `/trace/turns/{id}?with_text=1` event: `text` holds the full text of the fields the store keeps (TEXT_MAX). */
 export type TextEvent = TraceTurnResponse['events'][number];
 
+/** What a pane of the page draws. */
+export type ReadStatus = 'ok' | 'loading' | 'empty' | 'error';
+
 /** trace_store.py PAGE_MAX. */
 const ROW_LIMIT = 200;
 

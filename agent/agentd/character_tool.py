@@ -10,7 +10,7 @@ import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's folder off the path
 from character import pack_rows
-from character_library import MOTION_MAP, SUFFIX, Library, Package, export_package, need, package_failure, read_json, version_key
+from character_library import MOTION_MAP, SUFFIX, Library, Package, PackagePath, export_package, need, package_failure, read_json, version_key
 
 BAD_PACKAGE = (OSError, ValueError, zipfile.BadZipFile, zlib.error, KeyError, TypeError, AttributeError)
 WORK = "character-import-"
@@ -71,17 +71,14 @@ def compose(sources, default, output):
 
 
 def additions(library, package):
-    """What the user added to the installed package, as export-list tells it: [{kind, id, name}], a motion's music by the motion's id."""
+    """What was imported into package, here or before it was exported to this machine: [{kind, id, name}], a motion's music by its id."""
     from motion_tool import list_motions
     if not package.render_enabled: return []
-    presentation, media = package.native_entry["presentation"], package.root / "animation/motion-media.json"
-    own = {row["id"] for row in package.shipped(presentation["file"])["appearances"] + package.shipped("animation/actions.json")["actions"]}
-    items = [dict(kind="outfit", id=a["id"], name=a["name"]) for a in read_json(package.resolve(presentation))["appearances"]
-             if a.get("kind") == "imported" and a["id"] not in own]
+    looks = read_json(package.resolve(package.native_entry["presentation"]))["appearances"]
+    items = [dict(kind="outfit", id=a["id"], name=a["name"]) for a in looks if a.get("kind") == "imported"]
     motions = list_motions(argparse.Namespace(library=library.root, character=package.id))["motions"]
-    items += [dict(kind="dance" if m["format"] == "vmd" else "motion", id=m["id"], name=m["title"]) for m in motions if m["id"] not in own]
-    given = {t["action"] for t in read_json(media)["tracks"] if "audio" in t and package.added(t["audio"]["file"])} if media.is_file() else ()
-    return items + [dict(kind="music", id=m["id"], name=m["title"]) for m in motions if m["id"] in given]
+    items += [dict(kind="dance" if m["format"] == "vmd" else "motion", id=m["id"], name=m["title"]) for m in motions]
+    return items + [dict(kind="music", id=m["id"], name=m["title"]) for m in motions if m["has_bgm"]]
 
 
 def without(package, stage, left_out):
@@ -94,21 +91,38 @@ def without(package, stage, left_out):
     if outfits: package = strip(package, stage / "outfits", outfits)
     gone = [ident for kind, ident in left_out if kind in ("motion", "dance")]
     clips = {report["action"]["clip"] for _, report in (edit.imported_report(package, ident) for ident in gone) if report}
-    # A clip the user led on to one that goes leads on as before that.
-    links = [(clip, field) for clip, field, value in package.chain_edits() if value in clips]
+    # A clip that leads on to one that goes leads on as the package ships it, else to none.
+    links = [(clip, field) for clip, row in read_json(package.root / MOTION_MAP)["clips"].items() for field in ("next", "exit")
+             if row.get(field) in clips] if clips else []
     if links:
         package, shipped = on_stage(package, stage / "chains"), package.shipped(MOTION_MAP)["clips"]
-        names = {field: key for key, field in chain_edit.SET_FIELDS.items()}
+        before = {link: value for link in links if (value := shipped.get(link[0], {}).get(link[1])) not in clips}
         proposal = dict(schema=chain_edit.SCHEMA, character=package.id, package_key=package.key_text)
-        edits = [{"op": "set", "clip": clip, names[field]: shipped.get(clip, {}).get(field)} for clip, field in links]
-        try: chain_edit.chain_package(package, package.overlay, dict(proposal, edits=edits))
-        except chain_edit.Refused: chain_edit.chain_package(package, package.overlay, dict(proposal, edits=[dict(op="restore")]))
+        for edits in ([{"op": "set", "clip": clip, field: before.get((clip, field))} for clip, field in links],
+                      [{"op": "set", "clip": clip, field: None} for clip, field in links], [dict(op="restore")]):
+            try: chain_edit.chain_package(package, package.overlay, dict(proposal, edits=edits)); break
+            except chain_edit.Refused: continue
     for n, (kind, ident) in enumerate(left_out):
         if kind == "outfit" or kind == "music" and ident in gone: continue
         package = on_stage(package, stage / str(n))
         change = dict(music=dict(source=None, start=None)) if kind == "music" else {}
         edit.edit_package(package, package.overlay, action=ident, **change)
     return package
+
+
+def left_behind(package):
+    """The entries of the package file that only what the user removed or left out used: an overlay cannot take an entry away."""
+    from motion_tool import animation_rows, motion_import
+    from package_format import package_files as reached
+    if not package.render_enabled or not package.has_overlay(): return set()
+    shipped, take, manifest = PackagePath(package.root._archive, None), motion_import(".take"), read_json(package.resolve(package.native_ref))
+    outfits = {"outfit-" + a["id"] for a in read_json(package.resolve(package.native_entry["presentation"]))["appearances"]}
+    actions = {row["id"] for row in animation_rows(package)}
+    def gone(path):
+        report = take.read_report(path)
+        return report["action"]["id"] not in actions if report.get("schema") == take.RESULT_SCHEMA else \
+            path.name.startswith("outfit-") and path.name[:-len(".json")] not in outfits
+    return reached(shipped, manifest) - reached(package.root, manifest) | {path._at for path in shipped.glob("provenance/*.json") if gone(path)}
 
 
 def main():
@@ -185,7 +199,8 @@ def main():
                 result = dict(items=additions(library, package), recordings=bool(package.voice_references))
             else:
                 with tempfile.TemporaryDirectory(prefix="endfield-export-") as temporary:
-                    export_package(without(package, Path(temporary), args.without), args.output, library.motion_titles(args.character))
+                    package = without(package, Path(temporary), args.without)
+                    export_package(package, args.output, library.motion_titles(args.character), left_behind(package))
                 result = dict(file=str(args.output))
         else:
             package = Package(args.source); result = dict(id=package.id, version=package.version, capabilities=package.capabilities)

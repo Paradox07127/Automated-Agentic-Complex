@@ -458,7 +458,7 @@ class TurnsMixin:
                 trace["done"] = True
                 self._unvoiced(trace, line_id, on_voiced)
             finally:
-                self._live_lines.discard(cancel)
+                self._line_over(cancel, trace)
                 self._line_consent.pop(cancel, None)
                 if not privacy_ready:
                     self._line_material.pop(cancel, None)
@@ -468,6 +468,11 @@ class TurnsMixin:
                     self._line_context.pop(cancel, None)
                     self._side_lines.discard(cancel)
                 TURN_TRACE.reset(traced)
+
+    def _line_over(self, cancel, trace):
+        """The final goes out while the line is still live, a stopped one's while its run winds down: this tells its topic is free."""
+        self._live_lines.discard(cancel)
+        self.feed.publish("conversation", {"action": "settled", "conversation_id": trace["conversation_id"]})
 
     def _settle_line_trace(self, trace, state, started, error=None, outcome=None, message=None):
         try:
@@ -830,7 +835,7 @@ class TurnsMixin:
                     self._unvoiced(trace, line_id, on_voiced)
             finally:
                 if not trace.get("agent_line"):
-                    self._live_lines.discard(cancel)
+                    self._line_over(cancel, trace)
                 self._line_consent.pop(cancel, None)
                 self._line_material.pop(cancel, None)
                 self._context_cut.discard(cancel)

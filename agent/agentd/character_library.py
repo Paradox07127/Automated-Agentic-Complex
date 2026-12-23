@@ -400,10 +400,6 @@ class Package:
         """The JSON document name without the overlay's."""
         return read_json(PackagePath(self.root._archive, None) / name)
 
-    def added(self, name):
-        """Whether the overlay holds the file name."""
-        return self.root.joinpath(name)._file() is not None
-
     def chain_edits(self):
         """[(clip, field, value)] of the CHAIN_LINKS the user's edits changed; an import adds its clips without any."""
         if not (self.root / MOTION_MAP)._file(): return []
@@ -1104,9 +1100,9 @@ def carry_chains(package, changed):
     return len(edits) - len(carried)
 
 
-def export_package(package, output, titles):
+def export_package(package, output, titles, leave=()):
     """Write the new file output: package with its overlay merged in and its motions named as in titles (motion_titles),
-    without a voice component that has reference clips."""
+    without a voice component that has reference clips and without the entries leave."""
     output = Path(output)
     need(output.suffix == SUFFIX, "unsupported_package_file")
     need(not output.exists(), "output_already_exists")
@@ -1119,7 +1115,7 @@ def export_package(package, output, titles):
         for row in renamed: row["name"] = titles[row["id"]]
         if not package.voice_references and not package.has_overlay() and not renamed: shutil.copyfile(package.path, temporary)
         else:
-            names = [name for name in package.files() if not (package.voice_references and name.startswith(UNPACKED))]
+            names = [name for name in package.files() if name not in leave and not (package.voice_references and name.startswith(UNPACKED))]
             with merged_entries(package, ["character.json", *names]) as entries:
                 if package.voice_references:
                     components = {key: value for key, value in package.components.items() if key != "voice"}

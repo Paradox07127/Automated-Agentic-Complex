@@ -135,6 +135,30 @@ describe('a line to a topic that is not active', () => {
     expect(within(thread).queryByText(/发送失败/)).toBeNull();
   });
 
+  it('新话题 opens again when the background job that kept the topic busy ends', async () => {
+    let busy = true;
+    const b = chatBridge([{ method: 'GET', path: '/conversations', handler: () => ({ status: 200, body: { conversations: WIRE_CONVERSATIONS, busy } }) }]);
+    await mountChat();
+    const fresh = () => screen.getByRole<HTMLButtonElement>('button', { name: /新话题/ });
+    await waitFor(() => expect(fresh().disabled).toBe(true));
+    busy = false;
+    b.emit('background_job', { job_id: 'job-1', state: 'completed' });
+    await waitFor(() => expect(fresh().disabled).toBe(false));
+  });
+
+  it('新话题 opens again once agentd says the topic is free, which it does after the line ends', async () => {
+    let busy = true;
+    const b = chatBridge([{ method: 'GET', path: '/conversations', handler: () => ({ status: 200, body: { conversations: WIRE_CONVERSATIONS, busy } }) }, takesLines()]);
+    const thread = await mountChat();
+    const fresh = () => screen.getByRole<HTMLButtonElement>('button', { name: /新话题/ });
+    await sendLive(thread, '统计表好了吗？', 'line-1');
+    await act(async () => b.emit('line', { line_id: 'line-1', text_delta: '好了。', final: true, conversation_id: C1 }));
+    expect(fresh().disabled).toBe(true);
+    busy = false;
+    b.emit('conversation', { action: 'settled', conversation_id: C1 });
+    await waitFor(() => expect(fresh().disabled).toBe(false));
+  });
+
   it('sends nothing while she works, and keeps the draft', async () => {
     const b = chatBridge(topicServer(true).routes);
     const thread = await mountChat(`&conv=${C2}`, /超时阈值是 1.5 s/);

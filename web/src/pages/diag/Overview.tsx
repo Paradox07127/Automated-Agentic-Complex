@@ -14,6 +14,7 @@ import { gateHolds, GatePanel, SPEAK_WHEN } from './GatePanel';
 import { Processes, type ProcessesProps } from './Processes';
 import { CAP_REASON, lampOf, SERVICE_ROWS, type DiagIssue, type DiagProcess } from './status';
 import { UsageCard } from './UsageCard';
+import { ConfigErrorBar } from '../settings/ConfigErrorBar';
 import { serviceTarget, viewLogs } from './useDiagActions';
 import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
 import { DeviceRow, type DeviceRowProps } from './DeviceRow';
@@ -34,6 +35,8 @@ export interface OverviewProps {
   /** 开发者模式: process ids and numbers, the turns, what holds her speech back, and the way to a failure's turn. */
   dev: boolean;
   loading: boolean;
+  /** Why config.json did not load at the start: agentd was never started. */
+  configError: string | null;
   health: Health | null;
   /** agentd is gone: the time of the last data (0 when nothing was read). */
   staleAt: number | null;
@@ -85,7 +88,7 @@ export function Overview({ rows, ...p }: OverviewProps & { rows: ReturnType<type
   const others = p.issues.filter((i) => !KERNEL_CAPS.has(i.id) && i.id !== 'voice');
   return (
     <div className={styles.view}>
-      {gone && (
+      {p.configError !== null ? <ConfigErrorBar error={p.configError} /> : gone && (
         <ErrBar
           message={t('shared.agentdNotResponding')}
           staleAt={p.staleAt || undefined}
@@ -182,7 +185,7 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
     icon: 'data',
     name: t('diag:shared.agentd'),
     state: gone ? 'failed' : agentd ? lampOf(agentd) : 'idle',
-    stateLabel: gone ? t('common:status.notResponding') : (agentd?.status_text ?? unknown),
+    stateLabel: gone && p.configError === null ? t('common:status.notResponding') : (agentd?.status_text ?? unknown),
     why: gone
       ? at
         ? t('diag:overview.agentd.goneSince', { time: at })

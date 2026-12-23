@@ -4,7 +4,10 @@ import { staysOpen, Toast, type ToastProps } from '../ui';
 import { keepsPage } from './pageInUse';
 import styles from './Toast.module.css';
 
-export type ToastOptions = Omit<ToastProps, 'message' | 'onClose'>;
+export interface ToastOptions extends Omit<ToastProps, 'message' | 'onClose'> {
+  /** The rows whose save failed: once one of them is saved (`settled`) the notice goes. */
+  about?: readonly string[];
+}
 
 export type PushToast = (message: string, opts?: ToastOptions) => void;
 
@@ -35,6 +38,11 @@ export const toast: PushToast = (message, opts = {}) => {
   });
 };
 
+/** These rows are saved: takes down the notices that one of them was not. */
+export function settled(rows: readonly string[]): void {
+  useQueue.setState((s) => ({ items: s.items.filter((x) => !x.about?.some((row) => rows.includes(row))) }));
+}
+
 function dismiss(id: number): void {
   useQueue.setState((s) => ({ items: s.items.filter((x) => x.id !== id) }));
 }
@@ -44,7 +52,7 @@ export function ToastHost() {
   if (items.length === 0) return null;
   return (
     <div className={styles.host} aria-live="polite">
-      {items.map(({ id, ...t }) => (
+      {items.map(({ id, about: _, ...t }) => (
         <Toast key={id} {...t} onClose={() => dismiss(id)} />
       ))}
     </div>

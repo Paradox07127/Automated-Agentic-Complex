@@ -196,7 +196,7 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual({(item["kind"], item["id"]) for item in tool("export-list")["items"]}, listed)
 
     @needs_numpy
-    def test_an_export_can_leave_out_any_motions_music_and_a_motion_that_another_leads_to_and_lists_only_what_was_added_here(self):
+    def test_an_export_can_leave_out_any_motions_music_and_a_motion_that_another_leads_to_and_leaves_no_file_of_it(self):
         import character_tool
         from character_library import MOTION_MAP, Library, read_json
         from test_bvh_import import cmu_bvh_text
@@ -217,7 +217,25 @@ class MotionToolTests(unittest.TestCase):
         whole = self.root / "whole.acchar"
         self.success(tool_command("character_tool.py", "export", "fixture", "--library", library.root, "--output", whole))
         other = Library(self.root / "other"); other.install(whole)
-        self.assertEqual(character_tool.additions(other, other.package("fixture")), [], "it came with the package")
+        package = other.package("fixture")
+        self.assertEqual([(item["kind"], item["id"]) for item in character_tool.additions(other, package)], listed, "it came with the package")
+        (self.root / "stage-other").mkdir()
+        with self.no_graph():
+            made = character_tool.without(package, self.root / "stage-other", ["motion:" + walk["id"]])
+        traces = lambda names: [name for name in names if "walk" in name]
+        self.assertTrue(traces(made.files()))
+        self.assertEqual(traces(set(made.files()) - character_tool.left_behind(made)), [])
+        self.assertEqual(traces(set(package.files()) & character_tool.left_behind(package)), [])
+
+        edit = self.proposal(other, dict(op="set", clip="idle", next=None))
+        self.assertEqual(self.main(other, "chain", "--proposal", edit)[0], 0)
+        (self.root / "stride.bvh").write_text(cmu_bvh_text(), encoding="utf-8")
+        for args in (("remove", "--action", walk["id"]), ("import", "--source", self.root / "stride.bvh", "--bgm", self.wav("c.wav"))):
+            stride = self.success(tool_command("motion_tool.py", *args[:1], "--library", other.root, "--character", "fixture", *args[1:])).get("action")
+        package = other.package("fixture")
+        self.assertEqual([(item["kind"], item["id"]) for item in character_tool.additions(other, package)],
+                         [("motion", stride["id"]), ("music", stride["id"])], "music deleted here comes back with the next import")
+        self.assertEqual(traces(set(package.files()) - character_tool.left_behind(package)), [])
 
     @needs_numpy
     def test_a_motion_change_built_before_another_publish_is_refused_and_the_other_overlay_stays(self):

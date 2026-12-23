@@ -205,6 +205,10 @@
     "plugin": "选择插件包（.acplugin）或插件文件夹",
     "pluginType": "插件包"
   },
+  "look": {
+    "unanswered": "「$t(plugins:screen_reading)」现在没法回答",
+    "unansweredWhy": "点这里去功能页，打开「$t(plugins:light_ai)」或「$t(plugins:harness_bridge)」"
+  },
   "capture": {
     "saved": "已保存截图"
   },

@@ -1,7 +1,7 @@
 // `app.*` and `components.list`.
 import { readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, join } from 'node:path';
 import { SERVICE_IDS, type ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
@@ -10,7 +10,6 @@ import { ERROR_FILES } from '../../common/log-line.ts';
 import { configStore } from '../config-store.ts';
 import { supportDirOf } from '../config.ts';
 import { crashDumps } from '../crash.ts';
-import { saveDevMode } from '../placement/store.ts';
 import { buildRecord } from '../platform/index.ts';
 import type { PageOps, OpsContext } from './context.ts';
 import { watch } from './events.ts';
@@ -36,10 +35,9 @@ export function appOps(ctx: OpsContext): PageOps {
     const error = await ctx.shell.openPath(path);
     if (error !== '') throw new BridgeFailure('op_failed', error);
   };
-  const runtime = ctx.runtime;
   return {
-    // Without a coordinator both answer not_implemented.
-    ...(runtime && { 'app.runtime': () => runtime.snapshot(), 'app.onRuntime': watch('app.onRuntime', runtime.events) }),
+    'app.runtime': () => ctx.runtime.snapshot(),
+    'app.onRuntime': watch('app.onRuntime', ctx.runtime.events),
     'app.look': async () => {
       if (!ctx.look) throw new BridgeFailure('offline', i18n.t('appMain:app.lookUnavailable'));
       const r = await ctx.look();
@@ -78,7 +76,7 @@ export function appOps(ctx: OpsContext): PageOps {
           return null;
         case 'copy_diagnostics': {
           // Also while config.json does not load: the logs its error went to.
-          const support = ctx.config.supportDir ?? supportDirOf(ctx.config.path, dirname(ctx.config.path));
+          const support = ctx.config.supportDir ?? supportDirOf(ctx.config.path);
           const agentd = stateCode(ctx.supervisor?.state() ?? { kind: 'stopped' });
           const avatar = stateCode(ctx.supervisor?.avatar() ?? { kind: 'stopped' });
           const services = SERVICE_IDS.flatMap((id): [string, string][] => {
@@ -118,11 +116,6 @@ export function appOps(ctx: OpsContext): PageOps {
       throw new BridgeFailure('not_implemented', String(name));
     },
     'components.list': () => ctx.components(),
-    'app.setDevMode': ([on]) => {
-      if (typeof on !== 'boolean') throw new BridgeFailure('invalid_args', 'on must be a boolean');
-      saveDevMode(supportDir(), on);
-      return null;
-    },
     'app.openQuickInput': () => {
       if (!ctx.openQuickInput) throw new BridgeFailure('failed', i18n.t('appMain:app.quickInputUnavailable'));
       ctx.openQuickInput();

@@ -205,6 +205,10 @@
     "plugin": "Choose a plug-in package (.acplugin) or plug-in folder",
     "pluginType": "Plug-in packages"
   },
+  "look": {
+    "unanswered": "$t(plugins:screen_reading) Can’t Answer",
+    "unansweredWhy": "Click to open Features, then turn on $t(plugins:light_ai) or $t(plugins:harness_bridge)"
+  },
   "capture": {
     "saved": "Screenshot Saved"
   },

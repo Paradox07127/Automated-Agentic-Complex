@@ -175,7 +175,7 @@ const RAW: (string | Raw)[] = [
   ['logdir', 'about', 'troubleshooting'],
   ['onb', 'about', 'troubleshooting'],
   ['fonts', 'about', 'troubleshooting'],
-  ['dev', 'about', 'troubleshooting'],
+  'dev',
   ['agentd', 'about', 'troubleshooting'],
   ['devparams', 'about', 'troubleshooting'],
   ['look-scale', 'render', 'quality', 'settingsGroups:character.size'],

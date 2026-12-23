@@ -142,12 +142,10 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   useReadNotice('kernel', kernelsQ.error, notify);
   useReadNotice('svc', providersQ.error, notify);
 
-  const startedAt = useRef(view.agentdStartedAt);
-  startedAt.current = view.agentdStartedAt;
   const restarts = useCallback(() => {
     // What the old agentd still answers is not the new one's.
     void client.cancelQueries({ queryKey: MODELS_QUERY.queryKey });
-    waitForRestart(startedAt.current);
+    waitForRestart();
   }, [client, waitForRestart]);
   // Every guide row saves at once: config.json rows through the shell (which allows only the guide's settings), the account through agentd.
   // Resolves whether it was saved.

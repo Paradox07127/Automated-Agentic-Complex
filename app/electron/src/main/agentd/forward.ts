@@ -3,7 +3,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Body, BodyAction, BodyState, ReactionTrigger } from '../../common/c3.ts';
 import type { A2c } from '../../common/c3.generated.ts';
-import { markNow, type Mark } from '../../common/turn-marks.ts';
 
 /** `flushAfter` in seconds. */
 export const TRACE_FORWARD = { batchSize: 200, flushAfter: 0.5, maxBuffered: 2000 } as const;
@@ -42,11 +41,6 @@ class TraceForwarder {
     this.next();
   }
 
-  /** Queues its own (`companion`) event `kind` of turn `turnId` that happened at `at`. */
-  emit(kind: string, traceId: string, turnId: string, generation: number, at: Mark): void {
-    this.add([this.event(kind, traceId, turnId, generation, at, {})]);
-  }
-
   private trim(): void {
     const over = this.buffer.length - TRACE_FORWARD.maxBuffered;
     if (over <= 0) return;
@@ -72,7 +66,7 @@ class TraceForwarder {
     const report = this.dropped, taken = this.buffer.splice(0, TRACE_FORWARD.batchSize - (report ? 1 : 0));
     this.dropped = null;
     this.sending = true;
-    void this.send(report ? [this.event('trace.dropped', randomUUID(), null, null, markNow(), report), ...taken] : taken).then((status) => {
+    void this.send(report ? [this.droppedEvent(report), ...taken] : taken).then((status) => {
       this.sending = false;
       // 400 and 413 are the batch's own fault: sent again it would hold back every event after it.
       this.failed = (status < 200 || status >= 300) && status !== 400 && status !== 413;
@@ -85,12 +79,12 @@ class TraceForwarder {
     });
   }
 
-  private event(kind: string, traceId: string, turnId: string | null, generation: number | null, at: Mark, attrs: Event): Event {
+  private droppedEvent(attrs: Event): Event {
     this.seq += 1;
-    return { v: 1, event_id: randomUUID(), trace_id: traceId, turn_id: turnId, turn_generation: generation,
+    return { v: 1, event_id: randomUUID(), trace_id: randomUUID(), turn_id: null, turn_generation: null,
       span_id: randomBytes(8).toString('hex'), parent_span_id: null, causation_id: null, producer: 'companion',
-      producer_epoch: this.epoch, seq: this.seq, kind, t_wall: new Date(at.wall * 1000).toISOString(),
-      t_mono_ms: at.monoMs, status: 'ok', attrs };
+      producer_epoch: this.epoch, seq: this.seq, kind: 'trace.dropped', t_wall: new Date().toISOString(),
+      t_mono_ms: Math.floor(performance.now()), status: 'ok', attrs };
   }
 }
 
@@ -148,8 +142,6 @@ export function agentdForwarding(o: ForwardPorts) {
   const record = (kind: ReactionTrigger | 'drag') => { void post('/interaction/record', { kind }, 204, `record forward kind=${kind}`); };
   return {
     onTrace: (events: A2c['trace']['events']) => trace.add(events),
-    /** A `ui.*` mark of a line the shell handed to agentd. */
-    mark: (kind: string, traceId: string, turnId: string, generation: number, at: Mark) => trace.emit(kind, traceId, turnId, generation, at),
     onBehaviorReceipt: (m: Body<A2c['behavior_receipt']>) =>
       queued('/behavior/receipts', m, 200, `behavior receipt forward behavior_id=${m.behavior_id}`),
     onMotionState: (m: Body<A2c['motion_state']>) =>

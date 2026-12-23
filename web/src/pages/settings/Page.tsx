@@ -8,7 +8,6 @@ import { BackendDown } from '../../features/fix';
 import { gameClips } from '../../design/gameClips.generated';
 import i18next from '../../i18n';
 import { BLACKLIST_KEY } from '../../data/blacklist';
-import { bridgeFailure } from '../../domain/errorText';
 import { dropRecordReads } from '../../data/accessReset';
 import { DIAG_STATE_KEY } from '../../data/diag';
 import { refreshRuntime, RUNTIME_QUERY } from '../../data/runtime';
@@ -19,10 +18,11 @@ import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as navTo } from '../../shell/nav';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
-import { Banner, Btn, ErrBar, Region, SRowFootScope, useKeepFocus } from '../../ui';
+import { Banner, Region, SRowFootScope, useKeepFocus } from '../../ui';
 import { Ground, PageMark } from '../../ui/game';
 import { startClip } from '../../ui/fx/ToggleClip';
 import { ApplyBar } from './ApplyBar';
+import { ConfigErrorBar } from './ConfigErrorBar';
 import { runtimeView, SettingsCtx, type PageReset, type Reloadable, type SettingsCtxValue } from './ctx';
 import type { Target } from './fields';
 import { switchingText } from './flip';
@@ -232,7 +232,9 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     if ((p.state === 'denied' || p.state === 'notDetermined') && users.length) attention[p.kind] = t('perms.attention', { perm: p.label, features: users.join(t('listSep')) });
   }
   const engine = runtime && engineStop(model.vals, runtime, data.models.data ?? null);
-  const update = useRuntimeSnapshot()?.update;
+  const shell = useRuntimeSnapshot();
+  const update = shell?.update;
+  const configError = shell?.config_error ?? null;
   if (engine) attention[stepRow(engine.step, runtime!.selected === 'pi')] = engine.reason;
   const reasons: Partial<Record<RowGroup, string[]>> = {};
   for (const [id, why] of Object.entries(attention)) {
@@ -290,24 +292,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     const row = (e.target as Element).closest(ROW)?.getAttribute('data-row');
     if (row) setSel(row);
   };
-  const openConfig = () =>
-    void bridge.app.action('open_config').then(
-      () => model.notify({ message: t('page.configOpened') }),
-      (e: unknown) => {
-        model.notify(bridgeFailure(e).code === 'not_implemented' ? { message: t('page.configCannotOpen'), severity: 'warning' } : { message: t('page.configOpenFailed'), severity: 'danger' });
-      },
-    );
-
-  const roBar = nativeRo && (
-    <ErrBar
-      message={nativeRoText()}
-      extra={
-        <Btn go onClick={openConfig}>
-          {t('page.openConfig')}
-        </Btn>
-      }
-    />
-  );
+  const roBar = (nativeRo || configError !== null) && <ConfigErrorBar error={configError} />;
 
   // Only the groups holding config.json rows wait for it; a failed read leaves them read-only under the error bar.
   const nativePending = NATIVE_GROUPS.includes(group) && data.native.status === 'pending';

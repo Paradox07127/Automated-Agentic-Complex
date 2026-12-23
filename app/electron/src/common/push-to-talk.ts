@@ -9,7 +9,6 @@ import { i18n } from './i18n.ts';
 import { oneOf, parseJson } from './json.ts';
 import { Recorder, type SpeechModel, type StartFailure, type TakeSink } from './recorder.ts';
 import { canonicalHotkey, hotkeyCaps } from './settings.ts';
-import { markNow, type TurnMarks } from './turn-marks.ts';
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
 import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 import type { PressPhase } from '../../../../protocol/ui-bridge/desktop.mts';
@@ -95,8 +94,6 @@ interface PushToTalkPorts {
   /** `hello` is the running helper's last hello answer, null while none runs. */
   helper: HelperPort & { readonly hello: Record<string, unknown> | null };
   agentd: AgentdApi['text'];
-  /** The T1 marks of the line `/say` took. */
-  marks?: TurnMarks;
   /** C3 `stop_speech` with reason `barge_in`. */
   stopSpeech(turnGeneration?: number): void;
   /** Every change of the recording hint; null is none shown. */
@@ -599,7 +596,7 @@ export class PushToTalk {
     this.unsure = false;
     this.failedHotkey = null;
     this.failedCode = null;
-    const grants = await this.ports.helper.request('permissions.status');
+    const grants = await this.ports.helper.request('permissions.status', { kinds: ['microphone'] });
     if (grants.ok) this.recorder.mic = grants.result.microphone;
   }
 
@@ -912,11 +909,9 @@ export class PushToTalk {
     }
     if (box !== null) return box({ text });
     await this.asks;
-    const submitted = markNow();
     const { status, body } = await postSay(this.ports.agentd, { text, source: 'voice',
       voice_timing: { pressed_ms: Math.round(startedAt), released_ms: Math.round(releasedAt), final_ms: Math.round(finalAt) },
       ...(on && { look_window: { window_id: on.windowId, pid: on.pid } }) });
-    this.ports.marks?.acceptedBody(status, body, submitted);
     const sent = (status === 202 && typeof body?.line_id === 'string') || ((status === 200 || status === 202) && typeof body?.command === 'string');
     this.ports.log(`VOICE say chars=${[...text].length} status=${status}`);
     const error = typeof body?.error === 'string' ? body.error : '', runtime = typeof body?.runtime === 'string' ? body.runtime : null;

@@ -178,7 +178,7 @@
     "markReadFailed": "未能标记为已读，请重试",
     "quitFailed": "未能退出应用，请重试",
     "configError": "配置错误",
-    "configReadFailed": "配置文件读取失败，可能已损坏，后台服务与角色都没有启动。请打开设置排查",
+    "configReadFailed": "配置文件读取失败，可能已损坏，后台服务与角色都没有启动。改好这个文件后会自动恢复",
     "openSettings": "打开设置",
     "viewDiagnostics": "查看诊断",
     "agentdStatus": "后台服务状态",

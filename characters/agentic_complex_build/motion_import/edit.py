@@ -68,7 +68,7 @@ def edit_package(package, stage, *, action, music=None):
         metadata = read_json(root/listed(item['file']))
         # Every file to delete is checked before the first is; a release package ships without oracle files.
         doomed = [listed(metadata['keys']['file']), listed(item['file']), listed(metadata['oracle']['file'])]
-        media = read_json(root/media_name) if (root/media_name).is_file() else None
+        media = read_json(root/media_name) if pack_rows.listed(pack, 'animation', 'motion-media.json') else None
         faceless = []
         if media is not None:
             removed = [x for x in media['tracks'] if x['action'] == action]
@@ -98,7 +98,7 @@ def edit_package(package, stage, *, action, music=None):
     else:
         from ..import_vmd import finish_media, load_media, prepare_music, set_audio
         [length] = [x['length'] for x in palette['clips'] if x['name'] == clip]
-        media = load_media(root)
+        media = load_media(root, pack)
         track = next((x for x in media['tracks'] if x['action'] == action), None)
         if track is None: track = dict(action=action, clip=clip, length=length); media['tracks'].append(track)
         if 'audio' in track:
