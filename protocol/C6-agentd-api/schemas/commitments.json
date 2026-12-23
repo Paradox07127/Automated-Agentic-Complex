@@ -61,7 +61,8 @@
           "repeat",
           "trigger",
           "seen_at",
-          "handled_at"
+          "handled_at",
+          "series_at"
         ],
         "additionalProperties": false
       }
@@ -87,7 +88,8 @@
           "repeat": "daily",
           "trigger": null,
           "seen_at": null,
-          "handled_at": null
+          "handled_at": null,
+          "series_at": null
         }
       ]
     }

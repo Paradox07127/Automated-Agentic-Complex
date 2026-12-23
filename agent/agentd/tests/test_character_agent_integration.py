@@ -1960,6 +1960,20 @@ class JobReportTests(IntegrationFixture):
             self.server._schedules_due(None)
         claim.assert_not_called()
 
+    def test_a_job_report_quotes_only_the_heard_part_of_a_cut_handoff(self):
+        _, job = self.handed_off()
+        history = self.server.history
+        with history.lock:
+            history.db.execute("UPDATE history_turns SET state='interrupted', raw_reply='好，我交' WHERE turn_id=?",
+                               (job['payload']['source_run_id'],))
+            history.db.commit()
+        self.server._schedules_due(None)
+        self.settled()
+        [prompt] = [call['prompt'] for session in self.sessions for call in session.calls
+                    if '<event kind="job_report">' in call['prompt']]
+        self.assertIn('What you said at the handoff: 好，我交\n', prompt)
+        self.assertNotIn('给后台整理了', prompt)
+
     def report_while(self, close):
         """A finished job's tick with the gate closed by close(): (its job, the TTS calls of its line, the /feed
         kinds and data published from the handoff on)."""

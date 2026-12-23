@@ -327,7 +327,7 @@ class AnnounceMixin:
             handoff = None
             if payload.get('source_run_id') and self.history is not None:
                 try:
-                    turns = self.history.conversations.turns(job['conversation_id'], limit=200)['turns']
+                    turns = self.history.conversations.turns(job['conversation_id'], limit=200, model=True)['turns']
                 except ValueError:
                     continue  # its conversation is gone
                 handoff = next((turn['reply'] for turn in reversed(turns)
