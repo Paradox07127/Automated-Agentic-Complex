@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { MemorySource } from '../../domain';
 import { Btn, IconBtn, Row as SharedRow, SecHead, Sheet, type RowProps as SharedRowProps } from '../../ui';
 import { Barcode, Diamond, MicroLabel } from '../../ui/game';
-import { useMaxWidth } from '../pipeline/narrow';
+import { useMaxWidth } from '../../shell/pageHooks';
 import { SRC } from './model';
 import styles from './parts.module.css';
 import side from './Side.module.css';

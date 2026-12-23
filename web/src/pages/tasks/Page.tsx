@@ -66,7 +66,7 @@ export function TasksPage() {
     ...(agentOn ? [{ id: 'sched', label: t('page.tabs.sched'), icon: 'ui_main_menu_date_btn' as const }] : []),
     { id: 'done', label: t('common:nav.history'), icon: 'narrate' as const },
   ];
-  const { state, demo } = useDemo();
+  const { state } = useDemo();
   const qc = useQueryClient();
   const dev = useDevMode();
   const navigate = useNavigate();
@@ -99,7 +99,7 @@ export function TasksPage() {
     setNote(false);
     setReject(false);
   };
-  const desk = useTaskDesk(state, demo, () => shown.current, (id) => {
+  const desk = useTaskDesk(state, () => shown.current, (id) => {
     closeNotes();
     put({ sel: id ?? undefined });
   });

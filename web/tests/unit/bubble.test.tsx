@@ -281,6 +281,21 @@ describe('what the user writes', () => {
     expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
   });
 
+  it('offers the step that fixes a failure sending again does not help, and 重试 in its place once her engine is mended', async () => {
+    let mended_at: number | null = null;
+    const h = mount({ 'GET /character/runtime': async () => ({ status: 200, body: { mended_at, routes: { chat: { ready: true, error: null } } } }) });
+    vi.spyOn(h.bridge.desktop, 'say').mockResolvedValue({ ok: true, line: 'u1' });
+    await h.push.command({ kind: 'open', mode: 'input' });
+    await send('你好');
+    await h.push.accepted('u1');
+    await h.push.line('u1', '', { final: true, error: 'credentials_rejected' });
+    const offered = () => ['检查 API Key', '重试'].filter((name) => within(win()!).queryByRole('button', { name }));
+    expect(offered()).toEqual(['检查 API Key']);
+    mended_at = Date.now() / 1000 + 1;
+    await h.push.event('runtime', { revision: 2 });
+    expect(offered()).toEqual(['重试']);
+  });
+
   it('is not sent again with the window in front, which may be another one by then', async () => {
     const h = mount();
     const say = vi.spyOn(h.bridge.desktop, 'say').mockResolvedValue({ ok: true, line: 'u1' });

@@ -3,7 +3,7 @@
 import ops from '../../../../../protocol/ui-bridge/ops.json' with { type: 'json' };
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { EventSource, PageSession } from '../../common/page.ts';
-import type { Ops, OpsContext } from './context.ts';
+import type { PageOps, OpsContext } from './context.ts';
 
 /** The shim's subscription id; invalid_args otherwise. */
 export function subscriptionId(id: unknown): number {
@@ -20,15 +20,15 @@ export function watch(stream: string, source: EventSource): (args: unknown[], pa
 }
 
 /** `<name>.subscribe` and `<name>.unsubscribe`; without a source neither is implemented. */
-const stream = (name: string, source: EventSource | null): Ops => source === null ? {} : {
+const stream = (name: string, source: EventSource | null): PageOps => source === null ? {} : {
   [`${name}.subscribe`]: watch(name, source),
-  [`${name}.unsubscribe`]: ([id], page) => {
+  [`${name}.unsubscribe`]: ([id]: unknown[], page: PageSession) => {
     page.unsubscribe(page.generation, name, subscriptionId(id));
     return null;
   },
 };
 
-export function eventsOps(ctx: OpsContext): Ops {
+export function eventsOps(ctx: OpsContext): PageOps {
   return {
     ...stream('feed', ctx.feedSource),
     ...stream('diag', ctx.diag),

@@ -276,7 +276,7 @@ test('a protected first view rejects this request immediately and cannot follow 
 test('a reviewed lookup never starts the whole desktop or an unrelated foreground window', async () => {
   const idle = { ...ON, scope: 'desktop', capture_id: undefined };
   const { h, stream } = await streaming({ state: idle, frames: {
-    share: () => { throw new Error('not the reviewed window'); }, windowVideo: () => { throw new Error('unused'); },
+    share: () => { throw new Error('not the reviewed window'); },
   } });
   const capture_source = createHash('sha256').update('queryhost:www.google.com').digest('hex');
   h.live({ ...idle, capture_id: 'query', capture_source });
@@ -364,7 +364,6 @@ test('a fatal desktop track closes the panel and watcher without reviving on a l
   const state = { ...ON, receiving: true, scope: 'desktop', watch_input: true };
   const { stream, h } = await streaming({ state, panel: id => panels.push(id), frames: {
     share: (_fps, _side, _send, failed) => { fail = failed; return () => {}; },
-    windowVideo: () => { throw new Error('unused'); },
   } });
   h.feed!({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'readingView', token: 'early', monitor: true }) });
   fail('unexpected private details');
@@ -410,57 +409,6 @@ test('an acting notice is not armed and drops the view under secure input, an un
   ];
   for (const [panel, answers] of cases) {
     assert.deepEqual(await actingWith(panel, answers), { inputs: [], invalidated: true, stopped: true }, JSON.stringify(answers));
-  }
-});
-
-test('a machine with no video encoder streams the window as JPEG frames', async () => {
-  // `ended`: the start succeeds and the stream ends as failed, which is how the Windows helper finds it has no encoder.
-  for (const code of ['no_encoder', 'ended']) {
-    const { h, stream } = harness({ state: { ...ON, video: true }, frames: {
-      share: () => () => {},
-      windowVideo: () => ({ image: async () => ({ data: 'DECODED', width: 4, height: 3, at: 0, change: 1 }), close: () => {} }),
-    } });
-    h.answers['stream.start'] = (p) => p.video === true && code === 'no_encoder' ? { ok: false, error: { code, message: 'none' } }
-      : { ok: true, result: { window_id: p.window_id, capturer_pid: 99, replaced: false } };
-    stream.helper(true);
-    stream.agentd(true);
-    await settle(5);
-    stream.sampled(sample(640));
-    await settle(5);
-    if (code === 'ended') stream.event('stream.ended', { window_id: 640, reason: 'failed' });
-    await settle(5);
-    stream.event('stream.frame', frame(640));
-    await settle(5);
-    assert.deepEqual(h.calls.filter(([op]) => op === 'stream.start').map(([, p]) => p.video === true), [true, false], code);
-    assert.deepEqual(h.invalidated, [], `${code}: nothing retires the view of the turn going on`);
-    assert.equal(h.frames.at(-1)?.jpeg_base64, 'JPEG1');
-    stream.agentd(false);
-  }
-});
-
-test('a pause between a video start and its no-encoder answer, or its failing before a frame, starts no JPEG stream', async () => {
-  for (const code of ['no_encoder', 'ended']) {
-    const { h, stream } = harness({ state: { ...ON, video: true }, frames: { share: () => () => {},
-      windowVideo: () => ({ image: async () => ({ data: 'DECODED', width: 4, height: 3, at: 0, change: 1 }), close: () => {} }) } });
-    const answer = Promise.withResolvers<FakeAnswer>();
-    h.answers['stream.start'] = (() => answer.promise) as unknown as () => FakeAnswer;
-    stream.helper(true);
-    stream.agentd(true);
-    await settle(5);
-    stream.sampled(sample(640));
-    await settle(5);
-    // Observation pauses; the next sample, which would stop the stream, has not come yet.
-    h.paused = true;
-    answer.resolve(code === 'no_encoder' ? { ok: false, error: { code, message: 'none' } }
-      : { ok: true, result: { window_id: 640, capturer_pid: 99, replaced: false } });
-    await settle(5);
-    if (code === 'ended') stream.event('stream.ended', { window_id: 640, reason: 'failed' });
-    await settle(5);
-    assert.equal(h.calls.filter(([op]) => op === 'stream.start').length, 1, code);
-    stream.event('stream.frame', frame(640));
-    await settle(5);
-    assert.equal(h.frames.length, 0, code);
-    stream.agentd(false);
   }
 });
 
@@ -564,8 +512,7 @@ test('late frame acceptance cannot restore a timed-out or revoked view and a pol
 function desktopShare() {
   const share = { send: null as ((f: DesktopFrame) => Promise<void>) | null, released: 0, oneDisplay: false };
   const frames: LiveStreamPorts['frames'] = {
-    share: (_fps, _side, send, _failed, _video, oneDisplay) => { share.send = send; share.oneDisplay = oneDisplay === true; return () => { share.released++; }; },
-    windowVideo: () => { throw new Error('unused'); },
+    share: (_fps, _side, send, _failed, oneDisplay) => { share.send = send; share.oneDisplay = oneDisplay === true; return () => { share.released++; }; },
   };
   return { share, frames };
 }

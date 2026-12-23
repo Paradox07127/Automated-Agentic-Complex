@@ -72,13 +72,7 @@
       "off": "关闭 {{name}}",
       "words": "plugin feature 功能 开关",
       "wordsOn": "on enable 开启 启用",
-      "wordsOff": "off disable 关闭 停用 禁用",
-      "turnedOn": "已开启「{{name}}」，重启后台服务后生效",
-      "turnedOff": "已关闭「{{name}}」，重启后台服务后生效",
-      "turnedOnAuto": "已开启「{{name}}」，后台服务将自动重启后生效",
-      "turnedOffAuto": "已关闭「{{name}}」，后台服务将自动重启后生效",
-      "fail": "「{{name}}」没有保存：{{reason}}。可以到功能页手动开关",
-      "goCard": "去功能页"
+      "wordsOff": "off disable 关闭 停用 禁用"
     },
     "assign": {
       "words": "task new assign 新建 派发 任务"
@@ -134,7 +128,7 @@
       "memory": "查看{{ta}}已记住的内容与待确认条目",
       "tasks": "管理待处理、进行中与定时任务",
       "features": "开启或关闭各项功能模块",
-      "inbox": "查看每个版本的更新内容，检查新版本",
+      "inbox": "查看最近的消息和每个版本的更新内容",
       "settings": "配置通用偏好、角色与桌面、画面、AI 引擎、隐私与数据、快捷键",
       "diag": "检查各组件运行状态与日志"
     }

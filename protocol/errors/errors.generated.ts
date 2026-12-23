@@ -144,7 +144,7 @@ export type FailureCode =
 export type FailureActionId =
   | 'copy_diagnostics'
   | 'reveal_logs'
-  | 'restart_backend'
+  | 'open_diag'
   | 'retest_voice'
   | 'retest_model'
   | 'open_import'
@@ -161,14 +161,16 @@ export type FailureAction =
   | { label: string; kind: 'nav'; target: { page: string; [field: string]: string } }
   | { label: string; kind: 'op'; target: string };
 
-/** One row: `user_reason` one Chinese sentence of what went wrong, `user_next` what the user can do, `actions` its fixes in order;
- *  `package` marks the renderer's codes for a character's package it does not load, which a restart loads no better. */
+/** One row: `user_reason` one Chinese sentence of what went wrong, `user_next` what the user can do, `retry` set where sending
+ *  the same message again can help, `actions` its fixes in order; `package` marks the renderer's codes for a character's package
+ *  it does not load, which a restart loads no better. */
 export interface FailureEntry {
   code: FailureCode;
   component: FailureComponent;
   user_reason: string;
   user_next: string;
   severity: FailureSeverity;
+  retry?: true;
   actions: FailureActionId[];
   package?: true;
 }

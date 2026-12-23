@@ -37,7 +37,6 @@
   "status": {
     "backend": "Service",
     "process": {
-      "external": "Running Externally",
       "starting": "Starting",
       "backoff": "Waiting to Restart",
       "portInUse": "Port in Use",
@@ -67,7 +66,6 @@
     "her": "Activity",
     "time": "Time",
     "privacy": "Privacy",
-    "pipeline": "Pipeline",
     "more_one": "{{count}} more",
     "more_other": "{{count}} more"
   }

@@ -85,13 +85,6 @@
   color: var(--ef-text-2);
 }
 
-:is(:global(.still), [data-reduce-motion]) {
-  .ask,
-  .ask[data-leaving] {
-    animation: none;
-  }
-}
-
 @media (max-width: 1199px) {
   .det {
     padding-right: var(--ef-page-pad);

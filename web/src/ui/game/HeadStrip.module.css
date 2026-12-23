@@ -166,15 +166,3 @@
   border-color: var(--ef-text-2);
   color: var(--ef-text-1);
 }
-
-.head:focus-visible,
-.add:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: var(--ef-sp-2);
-}
-
-:is(:global(.still), [data-reduce-motion]) {
-  .spin {
-    animation: none;
-  }
-}

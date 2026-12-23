@@ -208,12 +208,6 @@
   animation-play-state: paused;
 }
 
-[data-reduce-motion] {
-  .tail i {
-    animation: none;
-  }
-}
-
 .pill {
   position: absolute;
   bottom: 12px;

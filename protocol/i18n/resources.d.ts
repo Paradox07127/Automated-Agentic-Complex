@@ -25,7 +25,6 @@ export interface Resources {
         "badUrl": "服务 {{id}} 的地址无效",
         "needsHttps": "服务 {{id}} 的地址须使用 https://（本机或局域网可使用 http://）",
         "needsLocal": "服务 {{id}} 须填写带端口号的本机地址",
-        "badSsh": "服务 {{id}} 的 SSH 主机名无效：不能为空、不得以 - 开头，且不得包含空白或控制字符",
         "noCommand": "服务 {{id}} 缺少启动命令"
       },
       "typeError": "字段 {{path}} 类型错误",
@@ -118,8 +117,7 @@ export interface Resources {
         "micAllowed": "麦克风已授权，可重新按住语音输入",
         "recognitionFailed": "语音识别出错，消息未发送",
         "notStarted": "语音输入未能启动",
-        "micLost": "你选的麦克风已断开，请在设置里换一个或重新插上，再按一次",
-        "micSilent": "麦克风中途没有声音了，这句话没有发送。请检查麦克风是否被静音或断开，再按住说一次",
+        "micLost": "麦克风已断开，请在设置里换一个或重新插上，再按一次",
         "micDenied": "没有麦克风权限，请在系统设置里允许 Agentic Complex 使用麦克风后再试",
         "modelNeeded": "需要先下载语音识别模型，请在角色旁的卡片上选择下载，完成后再按住说话",
         "downloading": "语音识别模型还在下载，完成后再按住说话",
@@ -524,22 +522,10 @@ export interface Resources {
     },
     "jump": {
       "cantStart": "无法启动 {{file}}",
-      "timedOut": "超时",
       "exitCode": "退出码 {{code}}",
       "helperFailed": "未能跳转到该会话：系统组件没有响应。请重启应用后再试",
-      "noTmux": "未找到 tmux",
-      "tmuxError": "tmux 出错：{{error}}",
-      "tmuxNoClient": "tmux 会话未关联终端",
-      "tmuxSwitchFailed": "tmux 切换失败：{{error}}",
-      "noCli": "未找到 {{name}} 命令行工具",
-      "switchFailed": "{{name}} 切换失败：{{error}}",
-      "notActivated": "已切换 {{name}} 窗格，但未能激活 {{name}}",
       "notRunning": "{{name}} 未运行",
-      "automation": "请在系统设置中允许 Agentic Complex 控制 {{name}}",
-      "appError": "{{name}} 出错：{{error}}",
-      "sessionNotFoundIn": "{{name}} 中未找到该会话",
       "desktopActivated": "Desktop 中未找到该会话，已激活 Desktop",
-      "tmuxNoTerminal": "已切换 tmux 窗格，但未找到外层终端",
       "noApp": "未找到进程 {{pid}} 所属应用",
       "processGone": "会话的进程已退出，它所在的终端可能已关闭",
       "foregroundRefused": "Windows 未允许将会话窗口切换至前台，请在任务栏中手动点击该窗口",
@@ -559,7 +545,7 @@ export interface Resources {
     "permissions": {
       "openFailed": "无法自动打开系统设置，请手动前往系统隐私设置进行授权",
       "usage": {
-        "NSAppleEventsUsageDescription": "按设置读取前台浏览器域名或跳转会话。",
+        "NSAppleEventsUsageDescription": "按设置读取前台浏览器域名或在「终端」里运行您确认的命令。",
         "NSMicrophoneUsageDescription": "按住语音输入时采集语音并转换为文字。",
         "NSSpeechRecognitionUsageDescription": "按住语音输入时在本机将语音转换为文字。"
       }
@@ -569,7 +555,6 @@ export interface Resources {
       "notPreviewable": "该动作不支持单独预览"
     },
     "services": {
-      "confirmSsh": "保存后，按需启动脚本 {{script}} 将通过 SSH 在 {{host}} 上执行。确认保存？",
       "confirmLocal": "保存后，命令 {{command}} 将在本机执行。确认保存？",
       "confirmLocalIn": "保存后，命令 {{command}} 将在本机目录 {{cwd}} 中执行。确认保存？",
       "portInUse": "端口 {{port}} 被占用",
@@ -726,7 +711,7 @@ export interface Resources {
         "invalid_limit": "条数超出范围",
         "not_found": "后台服务不支持此操作。请重启后台服务后再试；仍不行请在「设置 › 关于」复制诊断信息"
       },
-      "offline": "后台服务未运行，请重启后台服务后再试",
+      "offline": "后台服务未运行，请等它恢复后再试",
       "notSent": "请求未能发送",
       "status": "后台服务返回了错误，原因未知。请重试；仍失败请在「设置 › 关于」复制诊断信息",
       "noReason": "原因未知。请再试一次；反复出现时在「诊断」复制诊断信息"
@@ -1295,7 +1280,6 @@ export interface Resources {
       "missing": "{{reason}} │ 不支持预览",
       "looping": "循环中 │ {{label}}",
       "playing": "桌面播放中 │ {{label}}",
-      "bgm": "含背景音乐 │ 仅支持 1× 播放",
       "hidden": "播放失败：角色仍处于隐藏状态，请先通过角色菜单显示角色",
       "unconfirmed": "播放失败：角色没有响应，请确认角色已显示后再试",
       "stopFailed": "停止失败：{{reason}}"
@@ -1369,13 +1353,8 @@ export interface Resources {
       "catalogChangedUnread": "角色目录已更新，但未能重新加载。",
       "stateFailed": "读取角色状态失败：{{reason}}",
       "rereading": "正在重新读取…",
-      "agentd": "后台服务",
       "agentdDown": "后台服务未运行，当前显示断开前的角色状态与参数{{at}}",
-      "recordedAt": "（记录时间：{{time}}）",
-      "reconnecting": "正在重新连接后台服务…",
-      "agentdRestarting": "正在重启…",
-      "agentdBack": "后台服务已恢复",
-      "agentdNotBack": "后台服务重启后 30 秒仍未连上，原因未知。请重启应用"
+      "recordedAt": "（记录时间：{{time}}）"
     },
     "voice": {
       "param": {
@@ -1726,14 +1705,6 @@ export interface Resources {
     },
     "state": {
       "dataAt": "<num>{{time}}</num> 的数据"
-    },
-    "table": {
-      "viewChart": "以图查看",
-      "viewTable": "以表格查看",
-      "time": "时间"
-    },
-    "bracket": {
-      "baseline": "基线 {{value}}"
     },
     "line": {
       "aria": "{{label}}：{{series}}",
@@ -2113,6 +2084,8 @@ export interface Resources {
       "notConnected": "未接入",
       "notSetUp": "未配置",
       "notRunning": "未运行",
+      "backendRecovering": "后台服务正在恢复",
+      "backendDown": "后台服务没有恢复",
       "ready": "就绪",
       "preparing": "准备中",
       "thinking": "思考中",
@@ -2129,39 +2102,15 @@ export interface Resources {
       "renderHost": "角色画面进程",
       "restart": "重启",
       "restartAvatar": "重启角色画面",
-      "viewProc": "查看进程",
       "memory": "内存",
       "muted": "已静音",
       "lastHour": "近 1 小时",
       "today": "今天",
-      "none": "无",
-      "deselect": "取消选中",
       "noTurnsLastHour": "近 1 小时无对话轮次",
       "approvals_other": "待处理审批 {{count}} 项"
     },
     "tabs": {
-      "label": "诊断页签",
-      "proc": "进程",
-      "render": "帧与负载",
-      "flow": "管道",
-      "state": "内部状态",
-      "lanes": "事件线",
-      "behavior": "行为决策"
-    },
-    "source": {
-      "text": "对话",
-      "voice": "语音",
-      "proactive": "主动发言",
-      "announce": "消息",
-      "ritual": "仪式",
-      "tap": "点击角色",
-      "gift": "礼物",
-      "background": "后台任务"
-    },
-    "judgeBackend": {
-      "rules": "规则",
-      "haiku": "Claude Haiku",
-      "character_agent": "角色 AI 引擎"
+      "label": "诊断页签"
     },
     "readReason": {
       "unknown_trace": "该轮次未记录事件",
@@ -2171,45 +2120,18 @@ export interface Resources {
     "renderWhy": {
       "unavailable": "当前窗口环境无法接收角色帧数据",
       "notRunning": "角色画面未运行 │ 未上报帧数据",
-      "noFrames": "角色画面未上报帧数据"
-    },
-    "host": {
-      "title": "角色画面详情",
-      "raw": "角色画面详情原文",
+      "noFrames": "角色画面未上报帧数据",
+      "paused": "画面暂停中",
+      "pausedFor": "画面暂停中 │ {{reason}}",
       "suspend": {
         "system_sleep": "系统睡眠",
         "screen_sleep": "屏幕睡眠",
         "session_inactive": "会话不活跃",
         "switching": "切换角色"
-      },
-      "paused": "画面暂停中",
-      "pausedFor": "画面暂停中 │ {{reason}}",
-      "unsupportedSetting": {
-        "ssaa": "SSAA 已关闭",
-        "temporal_aa": "时域抗锯齿未生效"
-      },
-      "renderer": "角色画面",
-      "build": "构建",
-      "character": "角色",
-      "appearance": "外观",
-      "ssaa": "超采样",
-      "shadow": "阴影",
-      "outline": "描边",
-      "pause": "暂停",
-      "lastIssue": "上次异常",
-      "quality": "画质",
-      "unsupported": "未生效设置",
-      "fps": "帧率",
-      "vram": "显存",
-      "framesSubmitted": "已提交帧",
-      "motion": "动作",
-      "lastError": "上次错误",
-      "position": "位置",
-      "size": "大小",
-      "characterValue": "{{character}} │ {{appearance}}",
-      "characterFallback": "{{character}} │ {{appearance}}（{{fallback}} 不可用）",
-      "qualityValue": "SSAA {{ssaa}}× │ 阴影 {{shadow}} │ 描边 {{outline}}",
-      "fpsValue": "目标 {{target}} / 请求 {{requested}}"
+      }
+    },
+    "host": {
+      "fps": "帧率"
     },
     "process": {
       "service": {
@@ -2250,7 +2172,6 @@ export interface Resources {
         "starting": "启动中",
         "backoff": "重启中",
         "portInUse": "端口被占用",
-        "external": "外部进程",
         "failed": "启动失败"
       },
       "withReason": "{{state}}：{{reason}}",
@@ -2339,19 +2260,13 @@ export interface Resources {
       }
     },
     "actions": {
-      "notSupported": "当前版本的应用不支持此操作，请更新应用",
-      "failed": "原因未知。请再试一次；仍失败请重启应用，或在「日志」查看原因",
       "restarted": "✓ 已重启 │ {{time}}",
       "restartFailedMark": "■ 重启失败",
-      "restartUnseen": "■ 未检测到重启",
       "restartedAll": "已全部重启：{{names}}",
       "restartedNames": "已重启{{names}}",
       "restartedSome": "已重启{{ok}}；{{bad}}未能重新启动",
       "notBack": "{{names}}未能重新启动",
-      "restarting": "{{names}}正在重启",
-      "restartFailed": "重启失败：{{why}}",
-      "copiedRaw": "已复制原文",
-      "copyFailed": "复制失败：{{why}}"
+      "restarting": "{{names}}正在重启"
     },
     "now": {
       "voiceReconnected": "语音服务已重新连接",
@@ -2359,8 +2274,6 @@ export interface Resources {
       "voiceReconnectFailed": "重新连接语音失败：{{why}}",
       "voiceReconnectOff": "语音没有重新连接：语音已关闭。要用语音，请在设置里打开",
       "voiceReconnectProbing": "仍在检测语音服务，结果出来后这一行会自动更新",
-      "avatarDown": "角色画面未运行",
-      "hourFails_other": "近 1 小时失败 {{count}} 轮",
       "linkReads": "<long>服务</long><num>{{ok}}</num>项正常<sl></sl>出错<bad>{{bad}}</bad>",
       "live": "实时",
       "readFailed": "读取失败",
@@ -2370,68 +2283,7 @@ export interface Resources {
         "jumpTab": "跳转页签"
       },
       "copyDiag": "复制诊断信息",
-      "restartAll": "全部重启…",
-      "stateGone": "后台服务未运行时无法读取内部状态",
-      "stateGoneSince": "最后记录时间为 {{time}}，重启后台服务后将重新读取",
-      "stateGoneHint": "重启后台服务后将重新读取",
-      "voice": {
-        "synthesizing": "合成中",
-        "playing": "播放中",
-        "playing_estimated": "播放中（估计）",
-        "buffering": "缓冲中",
-        "interrupted": "被打断",
-        "unknown": "状态未知"
-      },
-      "spatial": {
-        "idle": "静止待机",
-        "observe": "观察周围",
-        "short_walk": "短距移动",
-        "sit": "坐姿",
-        "hold_window_edge": "倚靠窗口边缘",
-        "climb_window_top": "停靠窗口顶部"
-      },
-      "category": {
-        "coding": "编程",
-        "chat": "聊天",
-        "spreadsheet": "表格与幻灯片",
-        "system": "系统工具",
-        "video": "观看视频",
-        "terminal": "终端",
-        "browsing": "浏览网页",
-        "assistant": "使用 AI 助手",
-        "files": "文件管理",
-        "reading": "阅读文档",
-        "writing": "文本编辑",
-        "media": "影音播放",
-        "meeting": "会议",
-        "game": "游戏",
-        "other": "其他",
-        "canvas": "使用画布",
-        "remote_desktop": "使用远程桌面"
-      },
-      "speechFailed": "语音合成失败",
-      "speechFailedWhy": "语音合成失败：{{why}}",
-      "speechFailedAt": "{{time}}，语音合成失败",
-      "speechFailedAtWhy": "{{time}}，语音合成失败：{{why}}",
-      "voiceOutput": "语音与输出",
-      "outputting": "输出中",
-      "noVoice": "未配置语音",
-      "avatarHidden": "角色已隐藏",
-      "lastOutputFailed": "上次输出失败",
-      "stateMotion": "状态与动作",
-      "otherMotion": "其他动作",
-      "runningList": "执行中：{{list}}",
-      "judge": "主动判断",
-      "focus": "当前焦点：{{category}}",
-      "noFocus": "无当前焦点",
-      "nextJudge": "下次 {{time}}",
-      "lastJudge": "上次 {{backend}}",
-      "misses_other": "未命中 {{count}} 次",
-      "sessions": "会话",
-      "sessionCount_other": "{{count}} 个",
-      "sessionCountStale_other": "{{count}} 个 │ 已过期 {{stale}}",
-      "rituals": "仪式",
-      "ritualCounts": "待触发 {{pending}} │ 今日已触发 {{today}}"
+      "restartAll": "全部重启…"
     },
     "overview": {
       "link": "服务",
@@ -2455,11 +2307,9 @@ export interface Resources {
       },
       "avatar": {
         "name": "角色画面",
-        "subPid": "角色画面进程 │ pid {{pid}}",
         "overBudget_other": "近 60 秒 P95 超出预算 {{count}} 秒",
         "steady": "帧率稳定",
-        "hidden": "当前未显示角色",
-        "go": "查看帧与负载"
+        "hidden": "当前未显示角色"
       },
       "voice": {
         "go": "功能 › 语音状态",
@@ -2473,16 +2323,16 @@ export interface Resources {
         "why": "由应用托管的隧道或本地进程"
       },
       "flow": {
-        "go": "查看管道",
         "turns": "轮",
         "stoppedAt": "停于 {{time}}",
         "gone": "后台服务未运行，以下为最后缓存的数据",
         "hasFails": "存在失败",
-        "worst_other": "「{{node}}」失败 {{count}} 次",
-        "noFails": "近 1 小时无失败"
+        "noFails": "近 1 小时无失败",
+        "unreadable": "无法读取轮次：{{why}}",
+        "attention": "需要注意",
+        "ok": "正常"
       },
       "gate": {
-        "go": "查看内部状态",
         "unreadable": "无法读取闸门状态",
         "held": "暂不允许",
         "allowed": "允许",
@@ -2494,73 +2344,6 @@ export interface Resources {
         "noReceipt": "无构建凭证",
         "dirty": "含未提交改动",
         "packaged": "正式打包"
-      }
-    },
-    "flow": {
-      "section": "管道",
-      "title": "轮次管道",
-      "info": "节点次数为近 1 小时轮次经过的估算值。耗时为后台服务记录的近 1 小时中位数，重启后台服务后重新累计；输入、台词、会话与审批不单独计时，显示为「—」。观察、解读与记忆提取次数请参见记忆管线页。",
-      "head": "近 1 小时 │ <num>{{turns}}</num> 轮 │ 失败 <bad>{{fails}}</bad>",
-      "liveAt": "正在「{{node}}」",
-      "turnsUnreadable": "无法读取轮次：{{why}}",
-      "failsUnplaced_other": "{{count}} 轮失败的事件未能读取，没有标到出错的节点上：{{why}}",
-      "decisionsUnreadable": "审批与会话记录读取失败，「会话」和「审批」节点的次数与待审批数没有计入：{{why}}",
-      "goChat": "前往对话",
-      "nodeTitle": "{{node}}节点",
-      "p50": "p50 耗时",
-      "approvals_other": "待处理审批：{{count}} 项",
-      "goTasks": "前往任务",
-      "recentFails": "最近失败",
-      "time": "时间",
-      "noFails": "近 1 小时无失败记录",
-      "viewInTurns": "在对话轮次中查看",
-      "legend": {
-        "title": "说明",
-        "ok": "近 1 小时内经过且无失败",
-        "fail": "红色角标表示失败次数",
-        "att": "语音合成连接失败或存在待处理确认",
-        "idle": "近 1 小时内未经过",
-        "note": "点击节点可查看对应失败详情；单轮执行轨迹请在「对话轮次」查看。"
-      },
-      "lane": {
-        "side": "观察旁路",
-        "main": "主线",
-        "hook": "Claude / Codex"
-      },
-      "node": {
-        "obs": "观察",
-        "interp": "解读",
-        "input": "输入",
-        "ctx": "上下文",
-        "judge": "判断",
-        "model": "模型",
-        "line": "台词",
-        "tts": "语音",
-        "play": "播放",
-        "motion": "动作",
-        "hook": "审批钩子",
-        "sess": "会话",
-        "appr": "审批",
-        "memx": "记忆提取"
-      },
-      "state": {
-        "ok": "正常",
-        "att": "需要注意",
-        "fail": "有失败"
-      },
-      "hookTip": "Claude Code / Codex 的钩子事件",
-      "hook": {
-        "readFailed": "读取失败",
-        "installed": "已安装",
-        "notInstalled": "未安装"
-      },
-      "count_other": "{{count}} 次",
-      "station": "记忆管线 ›",
-      "tip": {
-        "station": "{{node}} │ 次数在记忆管线页",
-        "count_other": "近 1 小时 {{count}} 次",
-        "fails": "失败 {{n}}",
-        "none": "近 1 小时未经过"
       }
     },
     "gate": {
@@ -2595,22 +2378,8 @@ export interface Resources {
         "rate": "回应率"
       }
     },
-    "state": {
-      "section": "状态",
-      "turn": "当前轮",
-      "mismatch": "回答语言错配 <num>{{mismatched}}/{{lines}}</num>",
-      "ended": "上一轮已结束",
-      "noTurn": "当前无进行中的轮次",
-      "gate": "主动发言闸门",
-      "held": "暂缓主动发言",
-      "clear": "允许主动发言",
-      "now": "现在",
-      "raw": "状态原文",
-      "phases": "当前轮 {{phases}}",
-      "phaseTitleCur": "{{phase}} │ {{ms}}（进行中）",
-      "phaseCur": " │ 进行中"
-    },
     "proc": {
+      "title": "进程",
       "info": "每项包含其子进程，已单列的服务只计算一次。CPU 按整机计算。曲线保留最近 30 分钟内采集的读数。",
       "curve": "曲线",
       "legend_other": "{{metric}} │ 近 <num>{{count}}</num> 分钟",
@@ -2628,26 +2397,6 @@ export interface Resources {
       "memTick": "内存 │ 注意线 {{value}}",
       "memBar": "{{name}}内存，刻度是注意线，满格是过高线"
     },
-    "render": {
-      "section": "渲染",
-      "title": "帧",
-      "info": "帧数据来自角色画面每秒一次的上报；暂停时不读。",
-      "span": "近 60 秒 │ 每秒一个读数",
-      "fpsTarget": "帧率 │ 目标 {{target}}",
-      "p95_other": "P95 帧耗时 │ 超预算 {{count}} 秒",
-      "requested": "请求帧率",
-      "requestedPaused": "请求帧率 │ 暂停中",
-      "requestedRunning": "请求帧率 │ 未暂停",
-      "fpsChart": "帧率 60 秒",
-      "targetAt": "目标 {{value}}",
-      "targetLine": "目标线",
-      "lowAt": "过低 {{value}}",
-      "lowLine": "过低线",
-      "frameTime": "帧耗时",
-      "frameTimeChart": "帧耗时 P95 和 GPU",
-      "budgetAt": "预算 {{value}}",
-      "budgetLine": "预算线"
-    },
     "usage": {
       "title": "模型调用",
       "info": "按调用类型统计次数；按通道统计 token：实色表示新输入，斜纹表示缓存，灰色表示输出。",
@@ -2655,7 +2404,6 @@ export interface Resources {
       "byCall": "按调用次数",
       "byChannel": "按通道 token",
       "reading": "正在读取",
-      "noCalls": "今日尚无模型调用",
       "tokens": {
         "in": "新输入",
         "cache": "缓存",
@@ -2682,7 +2430,10 @@ export interface Resources {
         "worklog_fast": "工作日志（快速）",
         "worklog_deep": "工作日志（深度）",
         "model_test": "测试连接"
-      }
+      },
+      "times_other": "{{count}} 次",
+      "cost": "花费",
+      "calls": "调用次数"
     },
     "chart": {
       "keys": "{{label}}；←→ 换一个决策",
@@ -2692,65 +2443,11 @@ export interface Resources {
       "since": "（{{time}} 起）",
       "then": "当时精力 <num>{{energy}}</num>，心情 <num>{{mood}}</num>"
     },
-    "behavior": {
-      "energy": "精力",
-      "mood": "心情",
-      "engagement": "投入",
-      "activity": "当前活动",
-      "affectsOn": "状态影响行为 开",
-      "affectsOff": "状态影响行为 关",
-      "plate": "角色当前状态",
-      "section": "状态与决策",
-      "causes": "变化原因",
-      "range": "时间范围",
-      "range24h": "24 小时",
-      "frame": "精力与心情 │ 行为决策",
-      "capped_other": "仅显示最近 {{count}} 条决策",
-      "noCurve": "状态尚未开始记录 │ {{ta}}首次活动后开始绘制",
-      "noBeatsToday": "今天尚无行为决策 │ {{ta}}每次选择动作时记录",
-      "noBeats24h": "近 24 小时尚无行为决策 │ {{ta}}每次选择动作时记录",
-      "chartToday": "精力和心情曲线，下方为同一时间轴上的行为决策（今天）",
-      "chart24h": "精力和心情曲线，下方为同一时间轴上的行为决策（近 24 小时）",
-      "noCauses": "尚无变化原因",
-      "reset": {
-        "done": "已重置状态",
-        "failed": "重置失败：{{why}}",
-        "title": "重置角色状态？",
-        "note": "精力与心情将恢复默认值，变化原因及状态历史将被清除；记忆数据不受影响。",
-        "confirm": "重置",
-        "history_other": "状态历史：近 24 小时的 <b>{{count}}</b> 个记录点",
-        "causes_other": "变化原因：<b>{{count}}</b> 条",
-        "keep": "保留：行为决策记录、记忆与动作开关",
-        "nothing": "尚无状态可重置",
-        "button": "重置状态…"
-      },
-      "stoppedAt": "停于 <b>{{time}}</b>",
-      "readAt": "读取于 <b>{{time}}</b>",
-      "stateFailed": "读取角色状态失败：{{why}}",
-      "hostNotResponding": "角色画面无响应",
-      "disconnectedAt": "后台服务未运行 │ 状态与决策停于 {{time}}",
-      "disconnectedBefore": "后台服务未运行 │ 状态与决策停于断开前"
-    },
     "errors": {
       "title": "错误",
       "what": "错误记录",
       "none": "没有错误记录",
       "toTurns": "对话轮次 ›"
-    },
-    "hours": {
-      "hour": "{{hour}} 时",
-      "last24h": "近 24 小时",
-      "last7d": "近 7 天",
-      "infoHour": "每小时对应一条柱状：灰色表示成功，红色表示失败；黄色折线为该时段 p50 耗时。点击柱状可跳转至对应时段的对话轮次。",
-      "infoDay": "每天对应一条柱状：灰色表示成功，红色表示失败；黄色折线为该日 p50 耗时。点击柱状可跳转至对应日期的对话轮次。",
-      "truncated": "记录已达读取上限，更早的轮次未计入统计。",
-      "range": "范围",
-      "days7": "7 天",
-      "titleHour": "轮次 │ 小时",
-      "titleDay": "轮次 │ 天",
-      "bars": "轮次柱",
-      "barTitle_other": "{{name}} │ {{count}} 轮 │ 失败 {{fails}}",
-      "barAria_other": "{{name}}，{{count}} 轮，失败 {{fails}}，在对话轮次中打开"
     }
   };
   "domain": {
@@ -3086,16 +2783,6 @@ export interface Resources {
         "unmuted": "取消静音",
         "proactive_on": "开启主动发言"
       }
-    },
-    "phase": {
-      "received": "接收输入",
-      "waiting_observation": "等待观察",
-      "assembling": "组装上下文",
-      "calling_model": "调用模型",
-      "streaming": "流式输出",
-      "synthesizing": "语音合成",
-      "playing": "语音播放",
-      "ended": "结束"
     },
     "pending": {
       "operatorApproval": "角色 │ 请求批准",
@@ -3798,30 +3485,6 @@ export interface Resources {
       "notSupported": "当前版本暂不支持",
       "rendererNoResponse": "角色没有回应，请确认角色在桌面上运行后重试",
       "notOnDesktop": "角色还没在桌面上运行，请先启动角色再试",
-      "cause": {
-        "session_done": "对话刚结束",
-        "dispatch_done": "委派的任务已完成",
-        "dispatch_failed": "委派的任务未完成",
-        "task_verified": "任务已通过验证",
-        "task_failed": "任务执行失败",
-        "user_spoke": "与你对话",
-        "feedback_useful": "已标记为有用",
-        "short_walk": "短距离走动",
-        "climb_window_top": "坐到了窗口顶部",
-        "line": "主动发言"
-      },
-      "causeShort": {
-        "session_done": "会话完成",
-        "dispatch_done": "任务完成",
-        "dispatch_failed": "派发失败",
-        "task_verified": "检查通过",
-        "task_failed": "任务出错",
-        "user_spoke": "对话",
-        "feedback_useful": "反馈有用",
-        "short_walk": "走动",
-        "climb_window_top": "坐到窗顶",
-        "line": "发言"
-      },
       "doing": {
         "sit": "坐着待机",
         "observe": "观察屏幕",
@@ -3891,10 +3554,6 @@ export interface Resources {
         "sleep": "睡觉",
         "fly": "空中施术",
         "guard": "戒备"
-      },
-      "beatSource": {
-        "rules": "规则",
-        "hard": "硬规则"
       },
       "motionWarning": {
         "bones_filled": "动作文件缺少部分骨骼，已按相邻骨骼推算",
@@ -4141,8 +3800,6 @@ export interface Resources {
       "copyUnsupported": "当前环境暂不支持复制诊断信息",
       "logsOpened": "已打开日志目录",
       "logsUnsupported": "当前环境暂不支持打开日志目录",
-      "restarting": "后台服务正在重启",
-      "restartFailed": "没能重启后台服务，应用没有响应。请退出并重新打开应用；仍不行请复制诊断信息",
       "voicePassed": "语音服务测试通过 │ 首包延迟 {{ms}} ms",
       "voiceFailed": "语音服务测试未通过",
       "voiceFailedWhy": "语音服务测试未通过：{{why}}",
@@ -4152,7 +3809,7 @@ export interface Resources {
       "actions": {
         "copy_diagnostics": "复制诊断信息",
         "reveal_logs": "打开日志目录",
-        "restart_backend": "重启后台服务",
+        "open_diag": "打开诊断",
         "retest_voice": "重新测试语音服务",
         "retest_model": "重新测试模型连接",
         "open_import": "导入角色包",
@@ -4163,20 +3820,8 @@ export interface Resources {
         "open_data_settings": "打开数据设置",
         "open_tasks": "打开任务页"
       },
-      "look": {
-        "ask": "让{{ta}}看看",
-        "send": "发送",
-        "off": "「AI 对话」已关闭",
-        "down": "后台服务未运行",
-        "sending": "正在请{{ta}}看这条错误…",
-        "items": {
-          "error": "错误",
-          "records": "最近记录",
-          "app": "版本与进程",
-          "status": "后台状态",
-          "manual": "手册条目"
-        }
-      }
+      "ask": "问{{ta}}",
+      "askDraft": "刚才出了个错：{{reason}}（{{code}}）。这是怎么回事，怎么修？"
     },
     "guides": {
       "localModels": {
@@ -4185,7 +3830,7 @@ export interface Resources {
       },
       "ttsDeploy": {
         "title": "语音服务部署与声线微调指南",
-        "subtitle": "自建 GPT-SoVITS 口型同步服务、声线包上传与直连/SSH 接入"
+        "subtitle": "自建 GPT-SoVITS 口型同步服务、声线包上传与接入"
       },
       "motionImport": {
         "title": "外部动作、舞蹈工程与 MMD 导入",
@@ -4298,6 +3943,7 @@ export interface Resources {
       "itemUnread": "{{kind}}：{{title}} {{at}} {{unread}}",
       "empty": "没有新消息",
       "readAll": "全部已读",
+      "all": "查看全部",
       "prev": "上一条",
       "next": "下一条"
     },
@@ -4330,7 +3976,7 @@ export interface Resources {
       "home": {
         "1": "这里是主页。左侧主按键可切换常用页面；桌面悬停可语音、输入或识屏，右键打开快捷轮盘。",
         "2": "右侧为快捷工具与功能分区入口；带锁项目尚未开启，点击即可跳转「功能」页一键启用。",
-        "3": "左上角「公告」里有新消息、使用手册和排障，旁边的「信箱」收着每个版本的更新内容；桌面顶部状态栏会汇总待处理事项与免打扰状态。"
+        "3": "左上角「公告」里有新消息、使用手册和排障，旁边的「信箱」收着最近的消息和每个版本的更新内容；桌面顶部状态栏会汇总待处理事项与免打扰状态。"
       },
       "chat": {
         "1": "在此输入并按回车发送；按住 {key:hk_ptt} 可语音输入，或在桌面按 {key:hk_quick} 快速输入。",
@@ -4357,53 +4003,26 @@ export interface Resources {
       "teach-voice": {
         "1": "这是「语音」功能开关。开启后{{ta}}会朗读回复，并支持按住语音输入。",
         "2": "在此选择语音合成服务，用于决定{{ta}}回复时的语音引擎与音色效果。",
-        "3": "设置完成。按住 {key:hk_ptt} 向我说话，松开后即可识别并发送。",
-        "title": "语音"
-      },
-      "teach-reading": {
-        "1": "这是「屏幕识读」开关。开启后{{ta}}方可读取前台窗口；macOS 上须授予「辅助功能」权限。",
-        "2": "之后按 {key:hk_look}，或悬停点击「让{{ta}}看屏幕」，我就会读一遍前台窗口再告诉你。",
-        "title": "屏幕识读"
+        "3": "设置完成。按住 {key:hk_ptt} 向我说话，松开后即可识别并发送。"
       },
       "teach-import": {
         "1": "点击此处打开「全部角色」面板。",
         "2": "点击「管理」进入「角色管理」界面。",
         "3": "点击「导入…」，选择 .acchar 角色包，或自己的 VRM、PMX 等模型文件（支持多选）。",
-        "4": "已导入的角色会显示在此列表中，点击任意角色即可切换为桌面陪伴。",
-        "title": "导入角色包"
+        "4": "已导入的角色会显示在此列表中，点击任意角色即可切换为桌面陪伴。"
       },
       "teach-model": {
         "1": "这是「AI 对话」开关。开启后才能对话并记录记忆；如当前处于关闭状态，请先开启。",
         "2": "此处显示当前使用的 AI 引擎及就绪状态；若未就绪，可点击旁侧入口前往登录或配置账号。",
-        "3": "模型连接成功后，即可前往「对话」页或按 {key:hk_quick} 与我开始对话。",
-        "title": "连接模型"
+        "3": "模型连接成功后，即可前往「对话」页或按 {key:hk_quick} 与我开始对话。"
       },
       "teach-kernel": {
         "1": "在这里点开「更换 AI 引擎」，即可切换为你本机已安装并登录的 Claude Code、Codex 或其他兼容智能体。",
-        "2": "保存并重启后台后，我将直接由你选中的外部 AI 引擎驱动，无需另配 API 密钥。",
-        "title": "接入外部 AI 引擎"
-      },
-      "teach-dance": {
-        "1": "确认「舞蹈」开关已开启；之后在「角色 › 舞蹈」或直接把 VMD/音乐文件拖给桌面角色即可开跳。",
-        "2": "已就绪！随时可以到「角色 › 舞蹈」导入 VMD 舞蹈或打包好的 MMD 压缩包；BVH 等动作文件请在「角色 › 动作」导入。",
-        "title": "舞蹈与动作导入"
-      },
-      "teach-cardgame": {
-        "1": "这是「和角色打牌」开关，开启后即可在桌面展开 21 点实景牌桌。",
-        "2": "开好后右键桌面角色，在「玩法 › 打牌」里开局，或在对话里叫我陪你打一局。",
-        "title": "和她打牌"
-      },
-      "teach-live": {
-        "1": "这是「实时桌面协作」开关，开启后我将能持续看屏幕并与你实时语音协作。",
-        "2": "开启并填写协作专用密钥后（macOS 上还要授予录屏权限），可在桌面右键轮盘「玩法 › 协作」开始；协作中同一位置变为「结束协作」，可随时结束。",
-        "title": "实时桌面协作"
+        "2": "保存并重启后台后，我将直接由你选中的外部 AI 引擎驱动，无需另配 API 密钥。"
       }
     },
     "run": {
       "label": "导览",
-      "aimed": "点击高亮区域继续",
-      "armed": "点击任意位置继续",
-      "targetMissing": "当前引导步骤对应的界面元素不可见，导览已结束",
       "unavailable": "当前页面没有可展示的导览内容",
       "markFailed": "没能记下你已看过这段导览，下次进入本页时它可能再次出现，届时点「跳过」即可关闭"
     },
@@ -4444,7 +4063,6 @@ export interface Resources {
     "status": {
       "backend": "后台",
       "process": {
-        "external": "外部运行",
         "starting": "启动中",
         "backoff": "等待重启",
         "portInUse": "端口占用",
@@ -4474,13 +4092,17 @@ export interface Resources {
       "her": "当日动态",
       "time": "时间",
       "privacy": "隐私",
-      "pipeline": "管线",
       "more_other": "另有 {{count}} 项"
     }
   };
   "inbox": {
-    "list": "更新日志",
+    "tabs": {
+      "label": "信箱的两栏",
+      "messages": "消息",
+      "updates": "更新"
+    },
     "unread_other": "{{count}} 封未读",
+    "unreadMessage_other": "{{count}} 条未读",
     "allRead": "全部已读",
     "caughtUp": "已读完",
     "new": "新的",
@@ -4491,18 +4113,13 @@ export interface Resources {
       "other": "版本更新"
     },
     "changes_other": "{{count}} 项",
-    "section": {
-      "new": "新功能",
-      "changes": "改动",
-      "fixes": "修复",
-      "known": "已知问题"
-    },
     "attachment": "邮件附件",
     "releasePage": "发布页",
     "goGithub": "前往 GitHub",
     "download": "下载更新",
     "check": "检查更新",
     "noUnread": "没有未读的邮件",
+    "noUnreadMessage": "没有未读的消息",
     "openFailed": "未能在浏览器中打开：系统没有为这个链接打开浏览器。可复制链接，粘贴到浏览器中打开。",
     "copyLink": "复制链接",
     "readFailed": "未能标为已读：{{reason}}。下次打开仍会显示为未读，可点重试。",
@@ -4516,6 +4133,8 @@ export interface Resources {
       "down": "后台服务没有回应，显示的是 {{time}} 保存的内容。可点「检查更新」重试，仍不行请到托盘菜单选「重启后台服务与角色」"
     },
     "none": {
+      "noMessages": "还没有消息，任务做完、提醒到点时会出现在这里",
+      "messagesDown": "后台没有回应，读不到消息",
       "offline": "现在连不上 GitHub，还没有取到更新日志",
       "down": "后台没有回应，读不到更新日志",
       "empty": "还没有版本更新，有新版本时会寄到这里"
@@ -4525,7 +4144,6 @@ export interface Resources {
     "contentEmpty": "内容不能为空",
     "page": {
       "thisOperator": "该角色",
-      "pipelineLink": "整理记录 ›",
       "manage": "管理",
       "exportOne": "导出 {{who}} 的记忆",
       "exportAll": "导出全部记忆",
@@ -4533,7 +4151,6 @@ export interface Resources {
       "exportFile": "记忆.json",
       "clearMenu": "清空记忆…",
       "pendingMark": "存在待确认项",
-      "pipelineTab": "管线",
       "viewTabs": "记忆视图",
       "record": "自动记录",
       "resume": "继续记录",
@@ -4548,8 +4165,7 @@ export interface Resources {
         "screen_awareness": "屏幕感知尚未开启。请在「功能 › 屏幕感知」中开启，开启后将读取屏幕内容并整理为工作片段。",
         "light_ai": "AI 对话已关闭，不会记录新的记忆；已有的记忆仍可查看、导出和删除。在「功能」中开启后即可继续记录并整理。"
       },
-      "unlinkedTitle": "后台服务",
-      "unlinked": "后台服务未运行，无法读取或写入记忆；请重启后台服务后恢复。",
+      "unlinked": "无法读取或写入记忆",
       "recOn": "开",
       "recOff": "关"
     },
@@ -4570,7 +4186,7 @@ export interface Resources {
         "clear": "未能清空：{{reason}}"
       },
       "exportReason": {
-        "offline": "后台服务未运行，请重启后台服务后再导出",
+        "offline": "后台服务未运行，请等它恢复后再导出",
         "failed": "后台服务未能提供导出内容，或文件未能写入所选位置；请再试一次，若已选过保存位置请换一个"
       },
       "remembered": "已记住：{{text}}",
@@ -4657,12 +4273,6 @@ export interface Resources {
       "nameNote": "角色这样称呼你",
       "noNameHint": "在对话中提及一次即可自动记录"
     },
-    "power": {
-      "restartRequested": "后台服务正在重新启动，连接恢复后本页会自动重新读取",
-      "restartFailed": "未能重启后台服务：{{reason}}。可前往诊断页查看后台服务状态",
-      "restarting": "正在重启…",
-      "openDiag": "查看诊断"
-    },
     "tag": {
       "locked": "已锁定",
       "quiet": "不再提及",
@@ -4736,7 +4346,14 @@ export interface Resources {
       "obsSummary": "观察摘要：{{title}}",
       "obsFallback": "屏幕观察片段",
       "external": "由外部智能体接入工具写入，无对话或屏幕观察出处",
-      "quote": "「{{quote}}」"
+      "quote": "「{{quote}}」",
+      "redactedWhy": {
+        "context_revoked": "来源权限已撤回",
+        "scope_revoked": "资料授权已撤回",
+        "context_changed": "隐私设置已变更",
+        "memory_changed": "关联记忆已更正或删除",
+        "history_cleared": "聊天记录已清除"
+      }
     },
     "papers": {
       "deleteTitle": "删除该条记忆？",
@@ -4918,6 +4535,8 @@ export interface Resources {
     "tray": {
       "home": "打开主页",
       "conversation": "对话",
+      "show": "显示角色",
+      "hide": "隐藏角色",
       "recent": "最近消息",
       "markAllRead": "全部标为已读",
       "resetPosition": "重置角色位置",
@@ -5057,9 +4676,6 @@ export interface Resources {
       "titleOf": "{{name}}的演出列表",
       "playAll": "连播",
       "addFirst": "请先将舞蹈加入列表",
-      "loop": "循环",
-      "speedLabel": "连播速度",
-      "speed": "速度",
       "sum_other": "{{count}} 项 │ 共 {{total}} s",
       "empty": "列表为空：点击舞蹈库中已同步舞蹈右侧的 ＋ 添加",
       "tracks": "演出曲目",
@@ -5078,13 +4694,10 @@ export interface Resources {
       "unread": "演出列表未能读取，请先重试"
     },
     "timeline": {
-      "once": "一次",
-      "loop": "循环",
       "aria": "时间线",
       "notPlaying": "当前未在页内预览中播放该舞蹈",
       "clock": "时钟",
       "preview": "页内预览",
-      "playback": "播放方式",
       "body": "身体",
       "cuts": "镜头切点",
       "progress": "播放进度"
@@ -5148,7 +4761,7 @@ export interface Resources {
       "turnOn": "前往开启",
       "connect": "前往连接",
       "noService": "尚未连接视频动捕服务，暂时无法从视频提取动作。点「前往连接」，安装内置组件，或接上你自己运行的动捕服务",
-      "noServiceUnpublished": "尚未连接视频动捕服务，暂时无法从视频提取动作。这台电脑没有内置版本：点「前往连接」，选「地址」「SSH」或「本机命令」接上你自己运行的动捕服务",
+      "noServiceUnpublished": "尚未连接视频动捕服务，暂时无法从视频提取动作。这台电脑没有内置版本：点「前往连接」，选「地址」接上你自己运行的动捕服务",
       "unreachableNow": "视频动捕服务现在用不了（{{reason}}），暂时无法跟跳或提取动作。点「前往连接」在设置里检查并测试这项服务",
       "sourceHead": "视频来源",
       "source": "来源",
@@ -5178,19 +4791,20 @@ export interface Resources {
       "startLive": "开始实时跟跳",
       "statsAria": "实时动捕状态",
       "statsTitle": "{{fps}} FPS │ 延迟 {{ms}} ms",
-      "bodyLocked": "人体已锁定",
-      "bodySearching": "搜索人体中",
+      "bodyLocked": "已找到人物",
+      "bodySearching": "正在寻找人物",
       "faceControls": "面部 {{n}} 控",
+      "faceFound": "已见正脸",
       "noFace": "未见正脸",
       "deskSync": "桌面同步中",
       "analyzeOnly": "仅后台分析",
       "liveStopped": "实时跟跳已停止",
       "hiddenStopped": "主窗口最小化或被遮住时无法跟跳，已停下并释放屏幕采集；点「开始实时跟跳」重新开始",
       "liveReady": "正在准备实时跟跳",
-      "liveReadySub": "第一次启动要先载入识别模型，可能要等三分钟左右；认出第一帧后这里就显示读数。不想等可以点「停止跟跳」。",
+      "liveReadySub": "第一次启动要先载入识别模型，可能要等三分钟左右；认出第一帧后这里就显示状态。不想等可以点「停止跟跳」。",
       "extracting": "提取动捕",
       "extracted": "提取的动作",
-      "clipTitle": "{{seconds}} 秒 │ {{engine}}",
+      "clipTitle": "{{seconds}} 秒",
       "clipSub": "自穿模 {{frames}} 帧 │ 手指偏角 {{deg}}°",
       "again": "再提取",
       "pickFirst": "请先选择视频",
@@ -5660,7 +5274,16 @@ export interface Resources {
         "selection": "选中文字",
         "lore": "设定资料",
         "other": "其他上下文"
-      }
+      },
+      "guess": "推断",
+      "correct": "更正",
+      "correctHead": "更正推断（1 小时内按此结果生效）",
+      "undoCorrect": "撤销更正",
+      "task": "任务",
+      "until": "至 {{time}}",
+      "taskUnread": "当前任务读取失败，30 秒内会自动重读",
+      "deny": "否认",
+      "ctx": "上下文"
     },
     "errors": {
       "unknown_fact": "该条目已不存在",
@@ -6062,15 +5685,10 @@ export interface Resources {
       "refreshFailed": "刷新失败",
       "lostUnauthorized": "后台服务拒绝访问",
       "lostNoResponse": "后台服务未响应",
-      "offlineTitle": "后台服务",
       "offlineReason": "{{lost}}，以下为 {{time}} 读取的缓存数据",
       "reread": "重新读取",
       "refreshed": "已刷新数据",
-      "stillOffline": "未能刷新：{{lost}}。仍显示上次读取的数据，可重启后台服务后再试",
-      "restarting": "正在重启后台服务…",
-      "restarted": "后台服务已恢复",
-      "restartTimeout": "后台服务重启后 30 秒仍未连上，原因未知。请重启应用",
-      "restartFailed": "未能重启后台服务：{{reason}}。请尝试重启应用",
+      "stillOffline": "未能刷新：{{lost}}。仍显示上次读取的数据，后台服务恢复后会自动更新",
       "gateOff": "每日简报尚未开启。请在「功能」中开启，开启后将每日汇总{{name}}的互动与任务动态。",
       "gateOffNoName": "每日简报尚未开启。请在「功能」中开启，开启后将每日汇总{{ta}}的互动与任务动态。"
     },
@@ -6379,391 +5997,6 @@ export interface Resources {
       "away": "离开电脑 {{time}}"
     }
   };
-  "pipeline": {
-    "stateWhy": "{{state}}：{{why}}",
-    "reasonUnknown": "原因未知，可在详情里复制原始记录",
-    "station": {
-      "obs": "观察",
-      "interp": "理解",
-      "mem": "整理",
-      "store": "记忆库"
-    },
-    "purpose": {
-      "extract": "后台整理",
-      "chat": "对话中",
-      "other": "其他"
-    },
-    "col": {
-      "time": "时间",
-      "duration": "用时",
-      "result": "结果",
-      "purpose": "用途",
-      "model": "模型"
-    },
-    "read": {
-      "median": "用时中位数"
-    },
-    "labels": {
-      "runState": {
-        "running": "进行中",
-        "completed": "完成",
-        "committed": "已写入",
-        "no_new_knowledge": "无新增",
-        "rejected": "校验未通过",
-        "failed": "失败",
-        "cancelled": "已取消",
-        "interrupted": "已中断"
-      },
-      "otherState": "其他状态",
-      "mode": {
-        "image": "截图",
-        "text": "窗口文字",
-        "ocr": "文字识别"
-      },
-      "obsResult": {
-        "ready": "成功",
-        "failed": "失败",
-        "declined": "拒绝",
-        "unavailable": "不可用",
-        "expired": "过期",
-        "cancelled": "取消"
-      },
-      "obsReason": {
-        "blacklisted": "已按排除名单跳过",
-        "incognito": "隐私/无痕窗口",
-        "budget": "截图额度已用尽",
-        "timeout": "超时",
-        "paused": "观察暂停中",
-        "secure_input": "安全输入保护中（密码输入）",
-        "capture_failed": "截图失败",
-        "permission_denied": "未授予截图权限",
-        "window_gone": "窗口已关闭",
-        "vision_error": "视觉模型异常",
-        "policy_changed": "隐私设置已变更",
-        "turn_cancelled": "本轮已取消",
-        "deleted": "已删除",
-        "observation_not_permitted": "当前设置不允许观察",
-        "ax_unavailable": "该窗口读不到文字",
-        "ax_empty": "该窗口没有可读文字"
-      },
-      "runError": {
-        "model_timeout": "模型响应超时",
-        "timeout": "模型响应超时",
-        "network": "连不上模型服务",
-        "rate_limited": "请求过于频繁",
-        "provider_overloaded": "模型服务繁忙",
-        "provider_error": "模型服务出错",
-        "auth_expired": "登录已过期",
-        "credentials_rejected": "API Key 被拒绝",
-        "quota_exhausted": "模型额度已用完",
-        "access_denied": "账号无权使用该模型",
-        "context_too_long": "内容超出模型上限",
-        "model_unavailable": "找不到所选模型",
-        "request_rejected": "模型服务不接受请求",
-        "model_tools_unsupported": "模型不支持工具调用",
-        "local_model_offline": "本机模型服务未运行",
-        "runner_disconnected": "运行程序中途断开",
-        "refusal": "模型拒绝了请求",
-        "tool_failed": "工具执行失败",
-        "invalid_semantic_json": "模型返回的结果无法解析",
-        "semantic_object_required": "模型返回的结果格式不对",
-        "semantic_cancelled": "已取消",
-        "knowledge_tool_failed": "读取资料失败",
-        "usage_meter_failed": "用量记录失败"
-      }
-    },
-    "model": {
-      "phase": {
-        "fail": "异常",
-        "wait": "待确认",
-        "unread": "读取失败"
-      },
-      "why": {
-        "obsOff": "观察已关闭",
-        "pausedUntil": "暂停至 {{time}}",
-        "quietUntil": "免打扰至 {{time}}",
-        "meeting": "会议中",
-        "shotsUsedUp": "截图额度已用尽",
-        "queued_other": "排队 {{count}} 个请求",
-        "interpFailed": "理解失败",
-        "interpStarted": "理解 {{time}} 开始",
-        "last": "上次 {{time}}",
-        "memPaused": "记忆已暂停",
-        "memCapped": "今日整理额度已用完，零点后继续；也可在「设置 › AI 引擎 › 用量上限」调高",
-        "pluginOff": "「{{plugin}}」插件已关闭",
-        "interpUnlisted": "开启「{{plugin}}」后才能读到理解记录",
-        "memStarted": "整理 {{time}} 开始",
-        "memFailed": "整理失败",
-        "entries_other": "{{count}} 条"
-      },
-      "line": {
-        "trouble_other": "{{count}} 处{{state}}",
-        "ok": "全线正常"
-      }
-    },
-    "detail": {
-      "desc": {
-        "obs": "屏幕图像与窗口文本观察请求；截图受每日额度限制",
-        "interp": "将观察内容解析为当前活动与任务推断；结果注入本轮上下文与观察记录",
-        "mem": "从对话、后台任务结果及观察记录中提炼记忆；约每 2 分钟扫描新来源",
-        "store": "管理已写入的记忆条目；条目管理、确认与删除请前往「记忆」页面"
-      }
-    },
-    "line": {
-      "alert": "异常工位：{{name}}",
-      "title": "产线",
-      "stations": "工位",
-      "belt": {
-        "requests": "请求",
-        "writes": "写入",
-        "observations": "观察记录",
-        "chatsAndTasks": "对话、任务结果"
-      }
-    },
-    "store": {
-      "col": {
-        "src": "来源",
-        "share": "占比",
-        "n": "条"
-      },
-      "sparkLabel": "14 天新增：共 {{total}} 条，今天 {{today}} 条，单日最多 {{max}} 条",
-      "today": "今天",
-      "srcDesc": {
-        "asserted_by_user": "用户直接陈述",
-        "observed_context": "从观察记录整理",
-        "confirmed_by_user": "经用户确认的推断",
-        "inferred_hypothesis": "系统推断（待确认）"
-      },
-      "emptySource": "该分类尚无记忆条目",
-      "bySource": "按来源",
-      "none": "尚无记忆条目",
-      "added14": "14 天新增",
-      "noneAdded": "近 14 天无新增记忆"
-    },
-    "obs": {
-      "on": "已开启",
-      "col": {
-        "mode": "方式",
-        "why": "原因 / 用时"
-      },
-      "now": "现在",
-      "otherMode": "其他方式",
-      "waiting": "等待中",
-      "waited": "已等待 {{ms}}",
-      "otherResult": "其他结果",
-      "otherReason": "原因未知",
-      "read": {
-        "left": "24 小时内剩余截图额度",
-        "reserved": "已预留（待完成）",
-        "released": "已释放（未使用，已返还）",
-        "switch": "观察开关"
-      },
-      "recent": "最近请求",
-      "recentTip": "后台服务仅保留最近若干条记录；详情暂存于内存，重启服务后清空",
-      "none": "尚无观察请求",
-      "noneHint": "开关与排除名单配置位于底栏「观察设置」"
-    },
-    "obsRecord": {
-      "status": {
-        "pending": "观察中",
-        "ready": "已获取",
-        "declined": "已拦截",
-        "failed": "失败",
-        "expired": "超时",
-        "cancelled": "已取消",
-        "unavailable": "不可用"
-      },
-      "code": {
-        "observation_not_found": "该观察记录已从后台内存中清除",
-        "observation_unavailable": "后台服务未开启观察功能"
-      },
-      "ctx": {
-        "usableUnknown": "读取时可用于当前上下文",
-        "usableUsed": "读取时可用于当前上下文，已用于最近一轮对话",
-        "usableUnused": "读取时可用于当前上下文，未用于最近一轮对话",
-        "unusableUnknown": "读取时不可用于当前上下文",
-        "unusableUsed": "读取时不可用于当前上下文，已用于最近一轮对话",
-        "unusableUnused": "读取时不可用于当前上下文，未用于最近一轮对话"
-      },
-      "desc": {
-        "vision": "以下为视觉模型生成的文本描述，原始截图不保存在此处",
-        "pending": "正在观察中，尚无结果",
-        "none": "无可用视觉描述"
-      },
-      "truncated": "…（仅保留前 4000 字）",
-      "rawLabel": "视觉描述",
-      "kv": {
-        "source": "来源",
-        "requestedAt": "请求时间",
-        "observedAt": "观察时间",
-        "reason": "原因",
-        "request": "请求"
-      },
-      "hidden": "已遮蔽或不可见",
-      "noResult": "无结果"
-    },
-    "interp": {
-      "now": {
-        "focus": "焦点",
-        "focusLead": "焦点：",
-        "minutes_other": "{{count}} 分",
-        "noFocus": "无前台活动",
-        "guess": "推断",
-        "guessLead": "推断：",
-        "corrected": "已更正",
-        "unsure": "暂未识别",
-        "correct": "更正",
-        "correctHead": "更正推断（1 小时内按此结果生效）",
-        "undoCorrect": "撤销更正",
-        "task": "任务",
-        "taskLead": "任务：",
-        "until": "至 {{time}}",
-        "noTask": "无活跃推断",
-        "taskUnread": "当前任务读取失败，30 秒内会自动重读",
-        "deny": "否认",
-        "ctx": "上下文",
-        "ctxLead": "本轮上下文：",
-        "noCtx": "本轮未读取上下文"
-      },
-      "col": {
-        "piece": "片段"
-      },
-      "timeline": "时间线",
-      "current": "当前推断",
-      "recent": "近期记录",
-      "none": "今日尚无理解记录"
-    },
-    "mem": {
-      "op": {
-        "add": "新增",
-        "upd": "更新",
-        "del": "删除"
-      },
-      "candidate": "待确认",
-      "was": "原：{{text}}",
-      "col": {
-        "what": "写入内容"
-      },
-      "log": "整理记录",
-      "none": "尚无整理记录",
-      "noneHint": "对话停下约 10 分钟后，后台会把它整理成记忆",
-      "toChat": "前往对话",
-      "read": {
-        "written": "今日写入（新增、更新、删除）",
-        "failed": "失败 / 校验未通过",
-        "last": "上次整理"
-      },
-      "logTip": "生成记录仅保留 48 小时，过期后仅保留操作回执",
-      "unread_other": "有 {{count}} 批整理记录没有读到，今日写入数不全；点「重试」再读一次"
-    },
-    "sheet": {
-      "title": "生成记录",
-      "code": {
-        "unknown_memory_run": "该生成记录已不存在",
-        "no_memory": "后台服务未开启记忆功能"
-      },
-      "raw": {
-        "receipts": "【操作回执】",
-        "output": "【可见生成结果】",
-        "request": "【生成请求】",
-        "requestCut": "【生成请求（已截取）】"
-      },
-      "kv": {
-        "start": "开始",
-        "engine": "AI 引擎",
-        "record": "记录"
-      },
-      "otherEngine": "其他 AI 引擎",
-      "redacted": "详细内容已清理（{{why}}），仅保留操作回执。",
-      "redactedWhy": {
-        "expired": "超过 48 小时",
-        "context_revoked": "来源权限已撤回",
-        "scope_revoked": "资料授权已撤回",
-        "context_changed": "隐私设置已变更",
-        "memory_changed": "关联记忆已更正或删除",
-        "history_cleared": "聊天记录已清除",
-        "other": "原因未知"
-      },
-      "userInput": "本轮用户陈述",
-      "proposals": "提炼候选项",
-      "noProposals": "本次未产生待记录候选项",
-      "proposal": "候选 {{no}} │ {{op}}",
-      "op": {
-        "add": "新增",
-        "correct": "更正",
-        "forget": "删除",
-        "other": "其他操作"
-      },
-      "evidence": "依据原文：{{text}}",
-      "result": "结果：{{result}}",
-      "invalid": "未通过校验",
-      "outcome": {
-        "stored": "已写入",
-        "candidate": "待确认",
-        "corrected": "已更正",
-        "forgotten": "已删除",
-        "unchanged": "已存在，未变更",
-        "other": "其他结果"
-      },
-      "rawSummary_other": "{{count}} 条操作回执",
-      "rawSummaryWithRequest_other": "{{count}} 条操作回执，含生成请求原文",
-      "rawLabel": "原始记录"
-    },
-    "page": {
-      "other": "其他",
-      "listSep": "，",
-      "obsDots_other": "最近 {{count}} 次：{{list}}",
-      "card": {
-        "shotQuota": "24 小时内截图额度",
-        "shotsRecent_other": "24 小时内截图 │ 最近 {{count}} 次",
-        "noRequests": "尚无请求",
-        "interpToday": "今日理解",
-        "activity": "当前活动：<v>{{activity}}</v>",
-        "noGuess": "尚无推断",
-        "memToday": "今日整理批次",
-        "written_other": "写入 <num>{{count}}</num> 条",
-        "writtenUnread": "写入数读取失败",
-        "noNew": "无新增 <num>{{n}}</num>",
-        "stored": "已存储条目",
-        "addedToday": "今天 <num>+{{n}}</num>",
-        "added14": "14 天 <num>+{{n}}</num>",
-        "noMemory": "尚无记忆"
-      },
-      "alert": {
-        "mem": "整理失败：{{state}}",
-        "interp": "理解失败：{{why}}",
-        "noReason": "原因未知",
-        "obs": "截图额度已用尽，当前仅读取窗口文本"
-      },
-      "unread": {
-        "obs": "无法读取观察状态",
-        "interp": "无法读取理解记录",
-        "mem": "无法读取整理记录",
-        "store": "无法读取记忆"
-      },
-      "obsSettings": "观察设置",
-      "review_other": "处理 {{count}} 条待确认",
-      "viewProfile": "查看记忆档案",
-      "keys": {
-        "station": "切换工位",
-        "row": "选择记录",
-        "open": "展开 / 打开",
-        "tabs": "切换页签",
-        "home": "返回主页"
-      },
-      "since": "今日 00:00 起",
-      "live": "实时",
-      "offline": "后台服务未运行，管线页面显示的是断开前的缓存数据。请点「重试」，仍不行请重启应用",
-      "offlineUnread": "后台服务未运行，管线页面读不到任何数据。请点「重试」，仍不行请重启应用",
-      "pluginOff": "这个工位用到的「{{plugin}}」插件已关闭，所以它不在运行，也没有记录可读；可在「功能」打开",
-      "interpUnlisted": "理解记录要通过「{{plugin}}」插件读取，它已关闭，所以这里列不出今天的理解运行；理解本身照常进行。可在「功能」打开「{{plugin}}」",
-      "stationDetail": "工位详情"
-    },
-    "raw": {
-      "copied": "已复制原文",
-      "copyFailed": "复制失败：剪贴板没有接受写入。请展开原文，手动选中后复制"
-    }
-  };
   "play": {
     "side": {
       "user": "你",
@@ -6789,7 +6022,6 @@ export interface Resources {
     "round": "{{round}}轮",
     "stake": "本轮失败惩罚",
     "stakeN": "×{{n}}",
-    "countdown": "还剩 {{n}} 秒",
     "dealer": "起始结算玩家",
     "mark": {
       "bust": "爆牌",
@@ -6798,10 +6030,9 @@ export interface Resources {
     },
     "status": {
       "none": "与{{ta}}比拼谁的点数更接近上限 21（双方各自从 10 张专属牌库抽牌）。超过上限即爆牌；每轮非最高点数的一方或爆牌方扣除萝卜点，先耗尽萝卜点者淘汰。",
-      "turn": "请尽快完成决策，超时将自动停牌。",
+      "turn": "请选择抽牌或停牌。",
       "wait": "你已停牌，等待{{ta}}行动。",
       "waitDone": "你的回合已结束，等待{{ta}}行动。",
-      "timedOut": "决策超时，已自动停牌；等待{{ta}}行动。",
       "roundWon": "本轮你获胜，{{ta}}扣除 {{n}} 萝卜点。",
       "roundLost": "本轮{{ta}}获胜，你扣除 {{n}} 萝卜点。",
       "roundTie": "本轮平局，双方均不扣除萝卜点。",
@@ -6847,7 +6078,6 @@ export interface Resources {
     "shop": {
       "title": "商店",
       "sub": "消耗巫术金块选购",
-      "closes": "商店即将关闭",
       "goldHave": "巫术金块 {{n}}",
       "refresh": "刷新",
       "refreshCost": "刷新，{{n}} 巫术金块",
@@ -7176,7 +6406,7 @@ export interface Resources {
       },
       "automation": {
         "label": "自动化（终端）",
-        "feature": "跳转至终端",
+        "feature": "在终端运行命令",
         "tip": "macOS 的自动化权限按目标应用分别授予。此处仅检测 Agentic Complex 是否具备控制「终端」的权限（仅在终端运行中时可检测）。系统设置中其他关联应用的权限相互独立。"
       },
       "browserAutomation": {
@@ -7289,7 +6519,6 @@ export interface Resources {
       "noModels": "尚未读取模型设置",
       "notSaved": "未能保存「{{what}}」：{{reason}}",
       "savedNeedsRestart": "已保存，{{list}}须重启 Agentic Complex 后生效",
-      "undoStale": "「{{label}}」已被再次修改，未执行撤销",
       "changed": "已更改「{{label}}」",
       "restartFailed": "未能重启后台服务：桌面端无响应",
       "restarting": "后台服务正在重启，完成后改动生效",
@@ -7301,9 +6530,8 @@ export interface Resources {
         "urlEmpty": "请填写服务地址（必填），例如 http://127.0.0.1:8000",
         "scheme": "地址须以 http:// 或 https:// 开头",
         "parts": "地址不得包含用户名、密码、查询参数或片段标识符",
-        "loopback": "本地或 SSH 模式须填写回环地址与端口号",
+        "loopback": "本机命令须填写回环地址与端口号",
         "https": "请改用 https://：不加密的 http:// 只能用于本机或局域网",
-        "sshHost": "请填写 SSH 主机",
         "command": "请填写启动命令"
       },
       "saveReason": {
@@ -7340,7 +6568,6 @@ export interface Resources {
     },
     "applyBar": {
       "readOnly": "AI 设置暂时只读",
-      "restarting": "后台服务正在启动",
       "switching": "正在重启后台服务以{{what}}，通常需要几十秒",
       "switchOn": "开启「{{name}}」",
       "switchOff": "关闭「{{name}}」",
@@ -7351,8 +6578,7 @@ export interface Resources {
       "back": "返回",
       "resetNone": "这一页已经是默认值",
       "resetTitle": "恢复这一页的默认值？",
-      "resetCount_other": "将把 {{count}} 项设置恢复为默认值",
-      "resetDone": "已恢复这一页的默认值"
+      "resetCount_other": "将把 {{count}} 项设置恢复为默认值"
     },
     "bandRow": {
       "unread": "尚未读取设置",
@@ -7622,8 +6848,6 @@ export interface Resources {
       "liveAppearance": "桌面 便签 文字 字号 游戏风格 融入页面",
       "liveModel": "Realtime 2.1 Mini 桌面 协作 语音 费用",
       "liveScope": "协作 范围 屏幕 窗口 显示器 所有屏幕 鼠标",
-      "liveTransfer": "实时协作 视频 图片 传输 H.264",
-      "liveRate": "实时协作 帧率 采集 30 60 FPS",
       "plugins": {
         "voice": "语音插件 角色语音输出 朗读 按住语音输入 麦克风 TTS",
         "computer_use": "computer use 电脑操作 控制 点击",
@@ -7661,7 +6885,7 @@ export interface Resources {
       "accessibility": "TCC",
       "microphone": "TCC",
       "inputMonitoring": "TCC 按住语音输入 快捷键",
-      "automation": "TCC 自动化 终端 跳转至终端",
+      "automation": "TCC 自动化 终端 在终端运行",
       "browserAutomation": "TCC 自动化 浏览器 Safari Chrome 网址",
       "notifications": "TCC 系统通知",
       "out": "外发 外发总览 云端 截图 流向",
@@ -7717,17 +6941,17 @@ export interface Resources {
       "gsvVariant": "快速 细腻 v5turbo v5dev 应用内置 底模 步数 语音合成",
       "voiceModelSource": "下载来源 镜像 hf-mirror Hugging Face Breeze 语音模型 下载",
       "voiceInlineSounds": "句中声音 笑 叹气 咳嗽 Breeze 语音",
-      "svc_tts": "tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 口型同步接口 地址 ssh 隧道 本机 命令 启动脚本 日志 令牌 API Key 测试",
-      "svc_motion": "Kimodo 动作 地址 ssh 隧道 本机 命令 启动脚本 日志",
+      "svc_tts": "tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 口型同步接口 地址 本机 命令 高级 日志 令牌 API Key 测试",
+      "svc_motion": "Kimodo 动作 地址 本机 命令 高级 日志",
       "motionBackend": "动作 生成 对话 motion generated",
       "motionAmbient": "动作 空闲 自己 新动作 生成 电源",
       "motionSteps": "动作 生成 步数 去噪 细致 速度 steps",
       "motionTextWeight": "动作 生成 描述 贴合 强度 引导",
       "motionPathWeight": "动作 生成 路线 走路 脚步 强度 引导",
       "motionToken": "Kimodo 动作 令牌 token",
-      "svc_mocap": "视频 动捕 地址 ssh 隧道 本机 命令 启动脚本 日志 内置 安装 下载 移除",
+      "svc_mocap": "视频 动捕 地址 本机 命令 高级 日志 内置 安装 下载 移除",
       "mocapToken": "视频 动捕 令牌 token",
-      "svc_llm": "Ollama vLLM 兼容 API openai 模型服务 地址 ssh 隧道 本机 命令 启动脚本 日志 key 密钥",
+      "svc_llm": "Ollama vLLM 兼容 API openai 模型服务 地址 本机 命令 高级 日志 key 密钥",
       "svc_llm_presets": "Ollama LM Studio 本地模型 本机 预设 一键 填入 无需密钥 兼容 API",
       "hk_ptt": "语音 快捷键",
       "hk_talk": "语音 快捷键 说话",
@@ -7961,7 +7185,7 @@ export interface Resources {
     "rowDesc": {
       "logdir": "打开保存运行日志的文件夹，排查问题时使用",
       "onb": "重新执行首次设置向导：选择角色、配置模型与语音",
-      "agentd": "查看后台服务运行状态，异常时可在此重启",
+      "agentd": "查看后台服务运行状态",
       "mainEffort": "控制模型生成回复前的推理深度",
       "provider": "选择调用模型所使用的服务提供方",
       "capUsd": "当日模型费用达到上限后，整理记忆、主动搭话、写简报等后台工作暂停；对话和派发的任务不受影响",
@@ -8019,13 +7243,7 @@ export interface Resources {
       "or": "{{a}} 或 {{b}}",
       "pill": {
         "granted": "{{perm}} ✓",
-        "sends": "送出：{{what}}",
-        "sendsNone": "不外发",
-        "voiceBase": "要先下载声音模型 {{size}}",
-        "voiceBaseRuns": "声音模型下载中",
-        "voiceBaseRunsPct": "声音模型下载中 {{pct}}%",
-        "voiceBaseFailed": "声音模型没下载成功，语音用不了 · 重试 ›",
-        "voiceBaseUnread": "读不到声音模型的状态 · 再读一次 ›"
+        "sendsNone": "不外发"
       },
       "cost": {
         "model": "按模型用量计费",
@@ -8057,16 +7275,7 @@ export interface Resources {
         "voiceProvider": "语音接口"
       }
     },
-    "card": {
-      "details": "细项",
-      "download": "下载"
-    },
     "featureBoard": {
-      "view": {
-        "label": "查看方式",
-        "canvas": "画布",
-        "list": "列表"
-      },
       "count": "已开启 <n>{{on}}</n>/{{total}}",
       "sections": {
         "chat": "对话与语音",
@@ -8235,19 +7444,6 @@ export interface Resources {
         "lock": "缺前提"
       },
       "hint": "拖节点换位置 · 滚轮平移 · Ctrl + 滚轮缩放",
-      "goal": {
-        "label": "按目标高亮",
-        "all": "全部",
-        "companion": "陪聊与语音",
-        "screen": "看屏幕一起做事",
-        "coding": "接编码工具",
-        "creative": "跳舞与打牌"
-      },
-      "tier": {
-        "ready": "开箱即用",
-        "self_host": "需自建服务",
-        "account": "需模型账号"
-      },
       "guide": "部署指南",
       "permMissing": "{{perm}} · 未授权",
       "permNotConfirmed": "{{perm}} · 尚未确认",
@@ -8255,20 +7451,8 @@ export interface Resources {
       "permOptionalMissing": "{{perm}} · 可选 · 未授权",
       "permWhy": "已打开但没在运行：系统还没给本应用{{perms}}权限。在下方「权限与费用」的「系统权限」一栏点未授权的项去授权，授权后才能运行。",
       "awarenessPermWhy": "部分运行：系统还没给本应用{{perms}}权限，需要这项权限的记录暂时做不了；你在用的应用名和使用时长仍会记录，并随对话发给模型。在下方「权限与费用」的「系统权限」一栏点未授权的项去授权，授权后才能完整运行。",
-      "listCount": "开着 {{on}} 项，关着 {{off}} 项",
       "customEmpty": "用「导入插件…」可以装上别人做的插件，装之前会先给你看它要的权限",
-      "needOn": "要开：{{name}}",
-      "listOr": " 或 ",
-      "listDesc": {
-        "light_ai": "{{ta}}能和你对话、记住你说过的事，合适的时候主动搭话。",
-        "voice": "{{ta}}用声音说出回复，你按住快捷键对{{ta}}说话。",
-        "screen_awareness": "{{ta}}知道你在用哪个窗口、在做什么，用来主动搭话和写每日简报。",
-        "screen_reading": "按快捷键，{{ta}}读一次前台窗口并回答；也可读选中的文字或剪贴板。",
-        "coding_sessions": "{{ta}}读本机 Claude Code 和 Codex 的会话记录，替你盯它们的进度。",
-        "daily_brief": "每天写好前一天的日报，每周写好周报，还统计{{ta}}这一天做了什么。",
-        "personal_agent": "让{{ta}}在后台办比较长的事，也可以定时办。",
-        "computer_use": "在排除名单以外的应用窗口里，{{ta}}替你点击和输入；浏览器窗口除外。"
-      }
+      "listOr": " 或 "
     },
     "load": {
       "gpu": "显卡负载",
@@ -8283,8 +7467,6 @@ export interface Resources {
     "liveScreen": {
       "appearanceDesc": "选择{{ta}}在桌面上显示便签和文字的样式。",
       "appearanceTip": "融入页面时，{{ta}}会参考画面选择字体、字号和颜色。说明可关闭，不会写进原文件。请在开始协作前选择。",
-      "transferDesc": "视频在本机以 H.264 处理，发给模型的仍是选取的图片。协作结束后才能改。",
-      "videoError": "视频采集失败，可能是共享的窗口已关闭或最小化，或显卡出错。请结束协作后改用逐帧图片；macOS 上还请检查屏幕录制权限。",
       "modelDesc": "使用所选的实时模型理解画面和请求。",
       "modelTip": "Mini 费用较低。画面和发送的文字按实际用量单独计费。语音在本机转写。",
       "connection": "协作连接",
@@ -8315,7 +7497,6 @@ export interface Resources {
       "limit": "额度不足或请求过快，请检查用量。",
       "denied": "当前密钥无法使用此模型。",
       "failed": "连接失败，请检查网络和密钥后重试。",
-      "rateDesc": "屏幕变化时按需取帧。高帧率会增加资源占用。协作结束后才能改。",
       "windowCost": "需要时会将前台窗口画面发给 OpenAI，按用量计费。",
       "displayCost": "需要时会将鼠标所在屏幕的画面发给 OpenAI，按用量计费。",
       "scopeDesc": "下次开始协作时生效。显示器配置变化会结束协作。"
@@ -8330,7 +7511,6 @@ export interface Resources {
       "choose": "选择",
       "recheck": "重新检测",
       "goConfigure": "前往配置",
-      "changed": "已更改「{{label}}」",
       "test": "测试",
       "testConnection": "测试连接",
       "testing": "正在测试连接…",
@@ -8386,9 +7566,14 @@ export interface Resources {
     },
     "about": {
       "update": {
-        "desc": "启动后及每 6 小时检查一次更新，发现新版本时仅提示，经确认后再下载",
+        "desc": "启动后及每 6 小时检查一次，每个新版本在「最近消息」里提示一次，点「下载」才会下载",
         "check": "立即检查",
-        "unsupported": "仅正式安装的应用支持检查更新"
+        "unsupported": "仅正式安装的应用支持检查更新",
+        "found": "有新版本 {{version}}",
+        "download": "下载 {{version}}",
+        "downloading": "正在下载 {{version}}",
+        "nextLaunch": "{{version}} 下次打开时更新",
+        "restartNow": "立即重启更新"
       },
       "updateChannel": {
         "desc": "稳定版仅接收正式发布版本；开发版同时接收预发布版本，更新更频繁但可能不稳定"
@@ -8569,7 +7754,7 @@ export interface Resources {
       "mocap": {
         "title": "{{what}}？",
         "go": "下载并安装",
-        "none": "内置组件还没有发布适合这台电脑的版本，暂时装不了。请改选「地址」「SSH」或「本机命令」接上你自己运行的动捕服务",
+        "none": "内置组件还没有发布适合这台电脑的版本，暂时装不了。请改选「地址」接上你自己运行的动捕服务",
         "size": "从网上下载约 {{download}}，安装后占用约 {{disk}}",
         "needsMac": "第一次使用要先准备模型，可能要等一分钟左右",
         "needsWindows": "需要 NVIDIA 显卡和 580 或更新的驱动",
@@ -8579,7 +7764,8 @@ export interface Resources {
       },
       "load": {
         "app": "本应用（{{size}} 个进程）",
-        "note": "CPU 按整机计算。每组首行是小计，下方列出各进程及其上级进程编号。GPU 为估算值，可能有重叠。— 表示无法读取或仍在采样。",
+        "note": "CPU 按整机计算。GPU 为估算值，可能有重叠。— 表示无法读取或仍在采样。",
+        "noteProcesses": "每组首行是小计，下方列出各进程及其上级进程编号。",
         "label": "系统负载",
         "cpu": "处理器",
         "memory": "内存",
@@ -8634,12 +7820,14 @@ export interface Resources {
         "warnCount_other": "将重置 {{count}} 项设置至默认值",
         "turnOn": "将开启：{{names}}",
         "turnOff": "将关闭：{{names}}",
-        "other_other": "另有 {{count}} 项选项将恢复默认值",
-        "note": "保持不变：模型账号、API Key、角色页面设置、登录项及现有对话与记忆记录（除上述关联清除项外）。",
+        "other": "将恢复默认：{{names}}",
+        "note": "保持不变：AI 引擎、账号、API Key 与令牌、服务地址、用量上限、界面语言、开机启动、角色与桌面、画面、排除名单、授权目录，以及对话与记忆（上述关联清除项除外）。",
         "done": "已恢复默认设置",
-        "desc": "交流、功能开关、隐私、快捷键与外观设置恢复默认；模型账号、角色设定与既有记忆不受影响",
+        "desc": "功能开关、语音、通知、隐私、快捷键与外观等恢复默认；账号、服务地址、角色与画面、对话与记忆不受影响",
         "button": "恢复默认",
-        "cantReadCurrent": "未能读取当前设置"
+        "cantReadCurrent": "未能读取当前设置",
+        "noteOffline": "后台服务未运行，她主动说话的方式、免打扰时段、回复语言、联网、提问与审批、历史保留时长和简报设置这次不会恢复。",
+        "failed": "其余设置没能恢复：{{error}}"
       },
       "retention": "数据保留",
       "archiveDesc": "控制运行记录与状态日志的保留期限（7 天趋势图依赖此数据）",
@@ -9052,9 +8240,9 @@ export interface Resources {
         "weights_missing": "动捕服务缺少模型权重"
       },
       "mocapFailNote": {
-        "no_service": "这次没有测试。请在上方选「地址」「SSH」或「本机命令」接上你自己运行的服务，保存后再测试",
-        "no_service_app": "这次没有测试。内置的动捕组件还没有安装：请在上方「动捕组件」一行安装后再测试；装不了时，改选「地址」「SSH」或「本机命令」接上你自己运行的服务",
-        "no_service_unpublished": "这次没有测试。这台电脑没有内置的动捕组件。请在上方选「地址」「SSH」或「本机命令」接上你自己运行的服务，保存后再测试",
+        "no_service": "这次没有测试。请在上方选「地址」接上你自己运行的服务，保存后再测试",
+        "no_service_app": "这次没有测试。内置的动捕组件还没有安装：请在上方「动捕组件」一行安装后再测试；装不了时，改选「地址」接上你自己运行的服务",
+        "no_service_unpublished": "这次没有测试。这台电脑没有内置的动捕组件。请在上方选「地址」接上你自己运行的服务，保存后再测试",
         "ensure_failed": "这次没有测试。请稍等片刻再测试；仍然启动不了的话，请检查上方的连接方式及其设置，保存后再测试",
         "weights_missing": "服务连上了，但它没有模型权重，做不了动捕。请在运行这个服务的电脑上放好权重并重启服务，再测试"
       },
@@ -9117,9 +8305,9 @@ export interface Resources {
         "off": "关闭",
         "app": "应用内置",
         "url": "地址",
-        "ssh": "SSH",
         "local": "本机命令"
       },
+      "advanced": "高级",
       "builtin": "应用内置",
       "variant": {
         "v5turbo": "快速 turbo",
@@ -9131,8 +8319,7 @@ export interface Resources {
         "running": "运行中",
         "backoff": "重连中",
         "port_in_use": "端口被占用",
-        "failed": "启动失败",
-        "external": "沿用已有转发"
+        "failed": "启动失败"
       },
       "interface": {
         "breeze": "支持带情绪表现的中文与英文语音；可用应用内置引擎（首次使用需下载模型），也可连接自己部署的 Breeze 服务",
@@ -9148,15 +8335,12 @@ export interface Resources {
       "section": "服务",
       "field": {
         "url": "地址",
-        "ssh_host": "SSH 主机",
-        "start_script": "启动脚本",
         "command": "命令",
         "cwd": "工作目录"
       },
       "fieldLabel": "{{name}} {{title}}",
       "urlPlaceholder": "http://主机:端口",
       "localUrlPlaceholder": "http://127.0.0.1:端口",
-      "sshUrlHint": "本机隧道映射地址",
       "stop": "停止{{name}}",
       "start": "启动{{name}}",
       "notReadState": "尚未读取状态",
@@ -9282,8 +8466,7 @@ export interface Resources {
       "reason": {
         "not_supervised": "该连接方式不由应用负责启停",
         "unknown_service": "应用未识别该服务",
-        "plugin_off": "所需功能已关闭，请在「功能」中开启",
-        "unknown": "原因未知。请重试；仍失败时在「设置 › 关于」复制诊断信息"
+        "plugin_off": "所需功能已关闭，请在「功能」中开启"
       },
       "noReply": "应用没有响应。请重试；仍失败时在「设置 › 关于」复制诊断信息"
     },
@@ -9385,8 +8568,6 @@ export interface Resources {
       "live_appearance": "桌面说明风格",
       "live_provider": "协作模型",
       "live_scope": "协作范围",
-      "live_transfer": "本机画面传输",
-      "live_rate": "本地采集上限",
       "launch_at_login": "登录电脑后自动启动",
       "auto_update_check": "自动检查更新",
       "update_channel": "更新渠道",
@@ -9509,14 +8690,6 @@ export interface Resources {
         "display": "鼠标所在的屏幕",
         "window": "当前窗口",
         "desktop": "所有屏幕"
-      },
-      "live_transfer": {
-        "image": "逐帧图片",
-        "video": "视频"
-      },
-      "live_rate": {
-        "30": "30 FPS",
-        "60": "60 FPS"
       },
       "stay_mode": {
         "stay": "原地停驻",
@@ -9762,13 +8935,7 @@ export interface Resources {
         "off": "关闭 {{name}}",
         "words": "plugin feature 功能 开关",
         "wordsOn": "on enable 开启 启用",
-        "wordsOff": "off disable 关闭 停用 禁用",
-        "turnedOn": "已开启「{{name}}」，重启后台服务后生效",
-        "turnedOff": "已关闭「{{name}}」，重启后台服务后生效",
-        "turnedOnAuto": "已开启「{{name}}」，后台服务将自动重启后生效",
-        "turnedOffAuto": "已关闭「{{name}}」，后台服务将自动重启后生效",
-        "fail": "「{{name}}」没有保存：{{reason}}。可以到功能页手动开关",
-        "goCard": "去功能页"
+        "wordsOff": "off disable 关闭 停用 禁用"
       },
       "assign": {
         "words": "task new assign 新建 派发 任务"
@@ -9824,7 +8991,7 @@ export interface Resources {
         "memory": "查看{{ta}}已记住的内容与待确认条目",
         "tasks": "管理待处理、进行中与定时任务",
         "features": "开启或关闭各项功能模块",
-        "inbox": "查看每个版本的更新内容，检查新版本",
+        "inbox": "查看最近的消息和每个版本的更新内容",
         "settings": "配置通用偏好、角色与桌面、画面、AI 引擎、隐私与数据、快捷键",
         "diag": "检查各组件运行状态与日志"
       }
@@ -9942,7 +9109,7 @@ export interface Resources {
         "other": "提示"
       },
       "offlineCap": "未接入",
-      "offlineTip": "后台服务未运行，点击重启",
+      "offlineTip": "后台服务没有恢复，点击打开诊断",
       "waiting_other": "待批准 {{count}} 项",
       "reminders_other": "提醒 {{count}} 条",
       "unread_other": "未读 {{count}} 条",
@@ -9961,8 +9128,7 @@ export interface Resources {
       "loadBackground": "其他程序显卡占用较高，画面可能卡顿",
       "loadSettings": "当前画质超出显卡负载，可在「设置 › 画面」调低",
       "moodDoing": "{{mood}}：{{doing}}",
-      "actionFailed": "操作失败：{{reason}}",
-      "restarting": "正在重启后台服务…"
+      "actionFailed": "操作失败：{{reason}}"
     },
     "dock": {
       "talkHold": "录音中…松开发送",
@@ -10072,7 +9238,6 @@ export interface Resources {
       },
       "process": {
         "running": "运行中",
-        "external": "外部运行",
         "starting": "启动中",
         "backoff": "等待重启",
         "portInUse": "另一个程序占用了它需要的端口，正在自动重试；一直不恢复请退出那个程序或重启电脑",
@@ -10161,7 +9326,6 @@ export interface Resources {
       "goMmd": "打开舞蹈页",
       "goMmdDesc": "管理舞蹈与演出列表",
       "collaborate": "协作",
-      "setupShare": "协作设置",
       "stopShare": "结束协作",
       "shareHint": "按已设范围开始 │ 单独按量计费",
       "sharePaused": "请先结束免打扰、开会或暂停",
@@ -10199,19 +9363,15 @@ export interface Resources {
       "readWindowBare": "读取当前窗口",
       "skipWindow": "不附带此窗口",
       "chars_other": "{{count}} 字",
-      "truncated": "内容过长，已截取前 2000 字",
+      "truncated": "内容过长，已截取前段",
       "skipText": "不附带此段文字",
       "remindWhen": "提醒时间",
       "sending": "正在发送",
       "withText": "文字操作",
-      "sendTo": "发送至{{ta}}",
-      "sendToRemember": "发送至{{ta}} │ 写入记忆",
-      "send": "发送",
       "action": {
         "explain": "解释",
         "translate": "翻译",
         "fix": "改错",
-        "ask": "问{{ta}}",
         "remember": "记住",
         "remind": "提醒"
       },
@@ -10237,7 +9397,6 @@ export interface Resources {
       "runtimeUnreadTitle": "未能检查模型状态",
       "runtimeUnread": "原因：{{reason}}。消息仍可发送；点「重试」可再检查一次",
       "lookThese": "请查看这些内容",
-      "tooLong": "最多 {{max}} 字，长文请在对话页发送",
       "pluginOff": "所需功能已关闭，请在「功能」开启后重试",
       "placeholder": "输入想说的话…",
       "replyPlaceholder": "回{{ta}}一句",
@@ -10907,88 +10066,6 @@ export interface Resources {
       "waiting": "待批准 {{ms}}",
       "firstToken": "首字 {{ms}}"
     },
-    "lanes": {
-      "name": {
-        "in": {
-          "coarse": "粗判",
-          "content": "内容",
-          "pointer": "指针",
-          "attention": "注意力",
-          "present": "展示",
-          "touch": "触碰",
-          "override": "手动",
-          "pause": "暂停",
-          "turn": "用户发起"
-        },
-        "stage": "舞台",
-        "decide": "决定",
-        "body": "角色画面",
-        "speech": "语音"
-      },
-      "stage": {
-        "offstage": "离场",
-        "quiet": "安静",
-        "normal": "平常",
-        "engaged": "投入"
-      },
-      "phase": {
-        "started": "开始",
-        "cycle_end": "循环结束",
-        "ended": "结束",
-        "expired": "到期",
-        "rejected": "已拒绝",
-        "prepared": "已就绪",
-        "running": "播放中",
-        "completed": "完成",
-        "blocked": "已拦截",
-        "cancelled": "取消"
-      },
-      "speech": {
-        "speech": {
-          "requested": "请求语音",
-          "first_audio": "首段音频",
-          "finished": "合成完成"
-        },
-        "playback": {
-          "started": "开始播放",
-          "ended": "播放结束",
-          "interrupted": "已中断",
-          "buffering": "缓冲",
-          "resumed": "继续播放",
-          "degraded": "降级"
-        }
-      },
-      "label": {
-        "chosen": "选择 {{clip}}",
-        "refused": "拒绝 {{what}} │ {{reason}}",
-        "dispatched": "派发 {{type}}"
-      },
-      "status": {
-        "ok": "正常",
-        "blocked": "已拦截",
-        "failed": "失败",
-        "cancelled": "取消",
-        "expired": "到期",
-        "unknown": "未知"
-      },
-      "view": {
-        "readFailed": "无法读取该时段的事件",
-        "none_other": "近 {{count}} 分钟无动作事件",
-        "board": "事件线",
-        "range": "时间范围",
-        "lastMinutes_other": "近 {{count}} 分钟",
-        "count_other": "<num>{{count}}</num>条",
-        "hidden_other": "已隐藏 {{count}} 条线",
-        "filter": "筛选事件线",
-        "visible": "可见事件线",
-        "picked": "所选事件",
-        "pickHint": "请选择事件以查看关联因果",
-        "fields": "字段",
-        "causes": "起因",
-        "effects": "后续影响",
-        "noLinks": "无"
-      }
-    },
     "logs": {
       "source": {
         "agentd": "后台服务",
@@ -11055,7 +10132,6 @@ export interface Resources {
       "todayErrors_other": "错误<num>{{count}}</num>",
       "keys": {
         "tabs": "切换页签",
-        "event": "切换事件",
         "turn": "切换轮次",
         "expand": "展开一步",
         "latest": "回到最新",

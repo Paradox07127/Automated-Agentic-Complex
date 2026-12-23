@@ -55,11 +55,10 @@ export function ConfirmCard({ card, more, tail, act, note }: ConfirmCardProps) {
       aria-label={t('confirm.label', { title: v.title })}
       onKeyDown={approve.onKeyDown}
     >
-      {/* Before the window, so the keys at its ends cover the tail. */}
-      <Tail to={tail} />
       <PopWin
         title={more > 0 ? `${unmasked(v.title)} │ ${t('confirm.more', { count: more })}` : unmasked(v.title)}
         aside={secondsLeft != null && <span role="timer" data-urgent={isUrgent(secondsLeft) || undefined}>{t('confirm.secondsLeft', { s: Math.ceil(secondsLeft) })}</span>}
+        tail={<Tail to={tail} />}
         close={
           <span data-region="">
             <CloseKey box={{ width: 22, height: 22 }} label={t('confirm.fold')} onClick={() => act({ type: 'collapse', id: card.id })} />

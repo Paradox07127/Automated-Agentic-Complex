@@ -1,5 +1,5 @@
 /* Training room after the game's CharInfo scene: fixed colours in both themes, under everything on the page. */
-/* Registered so a section switch eases the floor with the stage (useSectionSwitch: a 200 ms wait, then the 667 ms in clip). */
+/* Registered so a section switch eases the floor with the stage (useSectionSwitch's 667 ms in clip). */
 @property --room-floor-y {
   syntax: '<length-percentage>';
   inherits: true;
@@ -14,8 +14,8 @@
 
 .room {
   transition:
-    --room-floor-y 667ms cubic-bezier(0.333, 0, 0, 1) 200ms,
-    --room-close 667ms cubic-bezier(0.333, 0, 0, 1) 200ms;
+    --room-floor-y 667ms cubic-bezier(0.333, 0, 0, 1),
+    --room-close 667ms cubic-bezier(0.333, 0, 0, 1);
   /* Screen values of the game's room with its floor line at 76.9 %; each stop keeps its distance from the floor line. */
   --room-c-wall-0: #8a8a88;
   --room-c-wall-1: #969694;
@@ -131,10 +131,4 @@
   position: absolute;
   inset: 0;
   background: radial-gradient(farthest-corner, transparent 45%, var(--room-c-vignette));
-}
-
-:where([data-reduce-motion]) {
-  .room {
-    transition: none;
-  }
 }

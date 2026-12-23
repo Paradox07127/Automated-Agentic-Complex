@@ -79,10 +79,6 @@
   padding-top: var(--ef-sp-8);
 }
 
-[data-reduce-motion] .target::after {
-  animation: none;
-}
-
 @keyframes ripple {
   0% { opacity: 0; transform: scale(1); }
   50% { opacity: 1; }

@@ -132,7 +132,6 @@ inline std::wstring exe_path() {
 struct ProcessUse {
     uint64_t cpu_ns = 0;
     uint64_t private_bytes = 0;  // the private working set, Task Manager's Memory column
-    uint64_t working_set = 0;
 };
 
 // nullopt when it is gone or unreadable.
@@ -146,7 +145,7 @@ inline std::optional<ProcessUse> process_use(DWORD pid) {
         !GetProcessMemoryInfo(process.Get(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof memory)) {
         return std::nullopt;
     }
-    return ProcessUse{(ticks(kernel) + ticks(user)) * 100, memory.PrivateWorkingSetSize, memory.WorkingSetSize};
+    return ProcessUse{(ticks(kernel) + ticks(user)) * 100, memory.PrivateWorkingSetSize};
 }
 
 inline std::wstring image_path(HANDLE process) {
@@ -225,7 +224,7 @@ inline std::wstring window_app_id(HWND hwnd) {
 }
 
 struct App {
-    json::Value name, app_id, path, launched_at;
+    json::Value name, app_id, exe, path, launched_at;
 };
 
 class Apps {
@@ -237,7 +236,7 @@ public:
         return apps_[pid] = look_up(pid, exe);
     }
 
-    // ApplicationFrameHost.exe owns the Store apps' windows: name and app id are those of the app inside.
+    // ApplicationFrameHost.exe owns the Store apps' windows: name, app id and exe are those of the app inside.
     App of(HWND hwnd, DWORD pid, bool titles) {
         App app = get(pid);
         wchar_t type[32] = {};
@@ -246,6 +245,7 @@ public:
         if (!id.empty()) app.app_id = json::str(utf8(id));
         HWND inside = FindWindowExW(hwnd, nullptr, L"Windows.UI.Core.CoreWindow", nullptr);
         app.name = inside ? get(owner_pid(inside)).name : titles ? json::str(window_title(hwnd)) : json::null();
+        app.exe = inside ? get(owner_pid(inside)).exe : json::null();
         return app;
     }
 
@@ -262,6 +262,7 @@ private:
             exe = base_name(path);
             app.path = json::str(utf8(path));
         }
+        if (!exe.empty()) app.exe = json::str(utf8(exe));
         const std::wstring id = app_id_of(process.Get(), exe);
         if (!id.empty()) app.app_id = json::str(utf8(id));
         std::wstring name = description(path);
@@ -381,6 +382,7 @@ inline json::Value window_json(const Window& w, bool titles, Apps& apps) {
     });
     const App app = apps.of(w.hwnd, w.pid, titles);
     v.set("app_id", app.app_id);
+    v.set("exe", app.exe);
     if (titles) {
         v.set("title", json::str(window_title(w.hwnd)));
         v.set("app_name", app.name);

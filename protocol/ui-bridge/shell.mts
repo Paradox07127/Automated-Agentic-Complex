@@ -40,9 +40,15 @@ export interface GrantGuideState {
 }
 
 /** `app.action`'s names. */
-export const APP_ACTIONS = ['restart_backend', 'reveal_logs', 'copy_diagnostics', 'open_onboarding', 'adjust_camera', 'open_data_folder',
-  'open_config', 'quit', 'check_updates'] as const;
+export const APP_ACTIONS = ['reveal_logs', 'copy_diagnostics', 'open_onboarding', 'adjust_camera', 'open_data_folder',
+  'open_config', 'quit', 'check_updates', 'download_update', 'install_update'] as const;
 export type AppActionName = typeof APP_ACTIONS[number];
+
+/** The new version 关于 offers; `fraction` of it is downloaded, and `ready` installs at the next start. */
+export interface UpdateOffer { version: string; state: 'found' | 'downloading' | 'ready'; fraction: number }
+
+/** The id of the 最近消息 entry that tells of a new version; it opens 关于. */
+export const UPDATE_MESSAGE = 'app-update';
 
 export type LogSourceId = 'agentd' | 'companion' | 'avatar' | 'helper' | 'services' | 'voiceBreeze' | 'voice' | 'voiceText' | 'ui' | 'motion';
 export type LogLevel = 'err' | 'warn' | 'info' | 'dbg';
@@ -66,18 +72,15 @@ export interface LogLine {
  *  `tts_openai` the OpenAI 兼容接口, `tts_breeze` the Breeze 服务; each keeps its own address and token. */
 export const SERVICE_IDS = ['tts', 'tts_api', 'tts_openai', 'tts_breeze', 'motion', 'mocap', 'llm'] as const;
 export type ServiceId = typeof SERVICE_IDS[number];
-/** `off` not used; `url` connected as it is; `ssh` through a tunnel to `ssh_host`; `local` a command the shell runs here. */
-export const SERVICE_MODES = ['off', 'app', 'url', 'ssh', 'local'] as const;
+/** `off` not used; `url` connected as it is; `local` a command the shell runs here. */
+export const SERVICE_MODES = ['off', 'app', 'url', 'local'] as const;
 export type ServiceMode = typeof SERVICE_MODES[number];
 
 /** One entry of `services`, as config.json keeps it. */
 export interface ServiceRecord {
   mode: ServiceMode;
-  /** Under `ssh` and `local` a loopback address with a port. */
+  /** Under `local` a loopback address with a port. */
   url: string;
-  ssh_host: string;
-  /** Run over ssh on `ssh_host` with `ensure`, `stop` or `status`; only under `ssh`. */
-  start_script: string;
   /** argv run on this machine under `local`. */
   command: string[];
   /** `command`'s working directory; empty leaves it unset. */

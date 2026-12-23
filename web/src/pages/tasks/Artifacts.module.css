@@ -43,13 +43,13 @@
   transition: transform 120ms var(--ef-ease-g-enter);
 }
 
-.item:hover {
-  transform: translateY(-2px);
+.item:focus-visible {
+  outline: 3px double var(--ef-focus);
+  outline-offset: 2px;
 }
 
-.item:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 2px;
+.item:hover {
+  transform: translateY(-2px);
 }
 
 .nm {

@@ -32,8 +32,7 @@ It needs a motion generation service. The app doesn't include one, and there is 
 | --- | --- |
 | Off (default) | Don't connect |
 | Address | The service runs on its own; the app only connects to it |
-| SSH | The service is on another computer |
-| Local | The app starts and stops the service for you |
+| Address, then "Local Command" under "Advanced" | The app starts and stops the service for you |
 
 When you change the service address, the old token is cleared and must be filled in again.
 
@@ -86,7 +85,7 @@ When it's done, the last line prints a start command. Note it down, and replace 
 
 ### Step 3: Start and connect
 
-**Let the app start it**: choose "Local" as the connection mode, set the address to `http://127.0.0.1:48830`, and put the command above in "Command". Keep the quotes around the paths.
+**Let the app start it**: choose "Address" as the connection mode and enter `http://127.0.0.1:48830`; open "Advanced", turn on "Local Command", and put the command above in "Command". Keep the quotes around the paths.
 
 | System | What the command looks like |
 | --- | --- |
@@ -103,7 +102,7 @@ curl -H "Authorization: Bearer <token>" http://127.0.0.1:48830/v1/health
 
 If the answer has `"ok": true`, it's ready.
 
-**On another computer**: choose "SSH" as the connection mode and fill in "SSH Host". Still set the address to `http://127.0.0.1:48830`: that is the tunnel's end on this computer. The other computer must allow login without a password, and both sides use the same port. "Start Script" can stay empty; for how to write one, see "On-demand start script" in [Deploy a Voice Service](../../guides/tts-deploy.md).
+**On another computer**: let the service listen only on `127.0.0.1` there, run `ssh -N -L 48830:127.0.0.1:48830 <that computer>` in a terminal on this computer and keep it open, and set the address to `http://127.0.0.1:48830`.
 
 > [!WARNING]
 > By default the service listens only on `127.0.0.1`. Don't open the port to the internet. When you connect to another computer over `http://`, the token and descriptions travel unencrypted.

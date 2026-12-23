@@ -74,9 +74,3 @@
     opacity: 0;
   }
 }
-
-:where([data-reduce-motion]) {
-  .leaving {
-    animation: none;
-  }
-}

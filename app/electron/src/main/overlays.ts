@@ -28,7 +28,7 @@ import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 
 interface OverlaysOptions extends Pick<Required<OverlayOptions>, 'toDip' | 'fromC3' | 'register' | 'unregister'> {
   makeWindow(level: Overlay): BrowserWindow;
-  /** A new registry of the stack surface's ops. */
+  /** The stack surface's ops. */
   ops(): ReadonlyMap<string, Handler<PageSession>>;
   /** The user's mouse presses anywhere, in C3 global points. */
   mouseDowns: NonNullable<OverlayOptions['presses']>;
@@ -52,11 +52,9 @@ export class Overlays {
   /** `own` over the ports every overlay takes. */
   private ports<T extends object>(name: string, level: Overlay, own: T) {
     const { ops, makeWindow } = this.o;
-    let baseOps: ReturnType<typeof ops> | undefined;
     return Object.assign({
       ...this.o, url: `${ORIGIN}/stack.html#/${name}`, makeWindow: () => makeWindow(level), cursor: () => screen.getCursorScreenPoint(),
-      // Made at the first open, once what the ops read is up, and kept: a registry's feed source stays subscribed to the store.
-      get baseOps() { return baseOps ??= ops(); },
+      get baseOps() { return ops(); },
     }, own);
   }
 

@@ -20,11 +20,10 @@ const HELPER_TIMING = {
 
 const ON_OFF_WATCHES = new Set(['workspace.watch', 'presence.watch', 'input.watch', 'input.actions']);
 
-/** The watch a request starts or stops, one per op and `ax.watch` `watch_id`; null for other ops. */
-function watchOf(op: string, params: Record<string, unknown>): { key: string; on: boolean } | null {
-  if (ON_OFF_WATCHES.has(op)) return { key: op, on: params.enabled === true };
-  if (op === 'ax.watch') return { key: `ax.watch#${params.watch_id ?? ''}`, on: params.pid != null };
-  return null;
+/** Whether a request starts or stops its op's watch; null for an op without one. */
+function watchOn(op: string, params: Record<string, unknown>): boolean | null {
+  if (op === 'ax.watch') return params.pid != null;
+  return ON_OFF_WATCHES.has(op) ? params.enabled === true : null;
 }
 
 /** The system grant (protocol/ui-bridge/shell.mts PERMISSION_KINDS) a `permission_denied` of an op lacks; the op's prefix decides. */
@@ -54,14 +53,14 @@ export interface HelperOptions {
 
 type HelperConfig = Pick<HelperOptions, 'supportDir'>;
 
-export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: HelperConfig }, ChildState, HelperConfig> {
+export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: HelperConfig }, HelperConfig> {
   protected readonly name = 'helper';
   protected readonly grace = HELPER_TIMING.shutdownGrace + HELPER_TIMING.killGrace;
   private connection: HelperConnection | null = null;
   private helloResult: Record<string, unknown> | null = null;
   /** The watches in effect, replayed after a restart; `seq` drops an answer that a later request to the same watch overtook. */
-  private readonly watches = new Map<string, { op: HelperOp; params: Record<string, unknown> }>();
-  private readonly watchSeq = new Map<string, number>();
+  private readonly watches = new Map<HelperOp, Record<string, unknown>>();
+  private readonly watchSeq = new Map<HelperOp, number>();
   /** Who wants `input.watch` on: the helper has one input watch for all of them. */
   private readonly inputWatchers = new Set<string>();
   /** The `own_pids` the last `input.watch` enable sent. */
@@ -80,29 +79,30 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
   }
 
   /** A request to the running helper; `helper_exited` while none runs. `signal`'s abort cancels it (HelperConnection.request).
-   *  `input.watch` is on while any `watcher` wants it: a stop is sent only for the last one; each enable carries `own_pids`. */
+   *  `input.watch` is on while any `watcher` wants it: a stop is sent only for the last one; each enable carries `own_pids`, and
+   *  `presses_only` while 'mouse' is the only one. */
   request<K extends HelperOp>(op: K, params: Record<string, unknown> = {}, signal?: AbortSignal, watcher = ''): Promise<HelperAnswer<K>> {
     if (op === 'input.watch') {
       if (params.enabled === true) this.inputWatchers.add(watcher);
       else this.inputWatchers.delete(watcher);
-      if (params.enabled !== true && this.inputWatchers.size > 0) {
+      if (params.enabled !== true && this.onlyPresses()) params = { enabled: true };
+      else if (params.enabled !== true && this.inputWatchers.size > 0) {
         return Promise.resolve({ ok: true, result: { watching: true } } as HelperAnswer<'input.watch'> as HelperAnswer<K>);
       }
-      if (params.enabled === true) params = this.withOwnPids(params);
+      if (params.enabled === true) params = this.inputParams(params);
     } else this.resendOwnPids();
-    const watch = watchOf(op, params);
-    const seq = watch === null ? 0 : (this.watchSeq.get(watch.key) ?? 0) + 1;
-    if (watch !== null) this.watchSeq.set(watch.key, seq);
+    const on = watchOn(op, params), seq = (this.watchSeq.get(op) ?? 0) + 1;
+    if (on !== null) this.watchSeq.set(op, seq);
     // A stop holds even when no helper runs or its answer never comes; a start counts once the helper confirms it, or
     // when no helper is there to answer it: the next one is asked for it.
-    if (watch !== null && !watch.on) this.watches.delete(watch.key);
+    if (on === false) this.watches.delete(op);
     const reply = this.current.kind === 'running' && this.connection ? this.connection.request(op, params, signal)
       : Promise.resolve(localError('helper_exited', 'the helper is not running'));
     void reply.then((r) => {
       if (!r.ok && r.error.code === 'permission_denied') {
         recordError(this.options.supportDir, { component: 'helper', code: 'permission_denied', message: `${grantOf(op)} ${op}`, req: op });
       }
-      if (watch?.on && (r.ok || r.error.code === 'helper_exited') && this.watchSeq.get(watch.key) === seq) this.watches.set(watch.key, { op, params });
+      if (on && (r.ok || r.error.code === 'helper_exited') && this.watchSeq.get(op) === seq) this.watches.set(op, params);
     });
     return reply;
   }
@@ -151,7 +151,7 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
       return;
     }
     this.helloResult = reply.result;
-    this.log(`helper hello platform=${reply.result.platform} version=${reply.result.helper_version} pid=${reply.result.pid}`);
+    this.log(`helper hello platform=${reply.result.platform} version=${this.options.clientVersion} pid=${reply.result.pid}`);
     this.replayWatches(connection);
     this.setState({ kind: 'running' });
   }
@@ -161,21 +161,24 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
     return [...(this.options.ownPids?.() ?? []), ...(this.child?.pid === undefined ? [] : [this.child.pid])];
   }
 
-  /** `input.watch` enable params with `ownPids` as `own_pids`. */
-  private withOwnPids(params: Record<string, unknown>): Record<string, unknown> {
+  /** Mouse presses are all that 'mouse' reads: no event goes out for the user's typing and moves while it is alone. */
+  private onlyPresses(): boolean { return this.inputWatchers.size === 1 && this.inputWatchers.has('mouse'); }
+
+  /** `input.watch` enable params as this app's processes and the watchers are now. */
+  private inputParams(params: Record<string, unknown>): Record<string, unknown> {
     const pids = this.ownPids();
     this.sentOwnPids = pids.join(',');
-    return { ...params, own_pids: pids };
+    return { ...params, own_pids: pids, presses_only: this.onlyPresses() };
   }
 
   /** The input watch in effect is asked for again when this app's processes changed since it was sent; looked at on each
    *  request. */
   private resendOwnPids(): void {
-    const watch = this.watches.get('input.watch'), connection = this.connection;
-    if (watch === undefined || connection === null || this.current.kind !== 'running') return;
+    const last = this.watches.get('input.watch'), connection = this.connection;
+    if (last === undefined || connection === null || this.current.kind !== 'running') return;
     if (this.ownPids().join(',') === this.sentOwnPids) return;
-    const params = this.withOwnPids(watch.params);
-    this.watches.set('input.watch', { op: 'input.watch', params });
+    const params = this.inputParams(last);
+    this.watches.set('input.watch', params);
     void connection.request('input.watch', params).then((r) => {
       if (!r.ok) this.log(`helper input.watch own_pids failed code=${r.error.code}`);
     });
@@ -183,13 +186,12 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
 
   /** A new helper has no watches; each one in effect is asked for again before anyone else asks. */
   private replayWatches(connection: HelperConnection): void {
-    for (const [key, entry] of this.watches) {
-      const op = entry.op, params = op === 'input.watch' ? this.withOwnPids(entry.params) : entry.params;
-      const seq = this.watchSeq.get(key);
-      void connection.request(op, params).then((r) => {
+    for (const [op, last] of this.watches) {
+      const seq = this.watchSeq.get(op);
+      void connection.request(op, op === 'input.watch' ? this.inputParams(last) : last).then((r) => {
         if (r.ok) return;
         this.log(`helper replay ${op} failed code=${r.error.code}`);
-        if (r.error.code !== 'helper_exited' && this.watchSeq.get(key) === seq) this.watches.delete(key);
+        if (r.error.code !== 'helper_exited' && this.watchSeq.get(op) === seq) this.watches.delete(op);
       });
     }
   }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BrowserWindow, NativeImage, Rectangle } from 'electron';
+import type { OpAnswer } from '../src/common/op-types.ts';
 import { PageSession } from '../src/common/page.ts';
 import { GrantGuide, settingsWindowFrom } from '../src/main/grant/guide.ts';
 
@@ -21,7 +22,7 @@ function guideWith() {
     setIgnoreMouseEvents: (on: boolean) => calls.push(`ignore ${on}`),
     destroy: () => calls.push('destroy'),
   };
-  let grant = 'notDetermined';
+  let grant: OpAnswer<'permissions.guide'> = 'notDetermined';
   let settings = { x: 400, y: 100, width: 700, height: 520 };
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
   const icon = { resize: () => icon, toDataURL: () => 'data:icon' } as unknown as NativeImage;
@@ -39,7 +40,7 @@ function guideWith() {
   return {
     guide, calls, pushed,
     call: (op: string, ...args: unknown[]) => ops.get(op)!(args, page),
-    grant: (s: string) => { grant = s; },
+    grant: (s: OpAnswer<'permissions.guide'>) => { grant = s; },
     move: (r: Rectangle) => { settings = r; },
   };
 }

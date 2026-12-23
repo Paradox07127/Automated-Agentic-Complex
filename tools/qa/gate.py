@@ -112,8 +112,8 @@ def parse_build(suite, output, code, modules):
 
 def parse_tail1(suite, output, code, modules):
     lines = output.splitlines()[-1:]
-    if lines and (swift := re.search(r'^HELPER-MAC: .*swift test (\d+) tests,', lines[0])):
-        return dict(lines=lines, tests=int(swift[1]))
+    if lines and (swift := re.search(r'^HELPER-MAC: \d+ checks, (\d+) skipped, .*swift test (\d+) tests, (\d+) skipped,', lines[0])):
+        return dict(lines=lines, tests=int(swift[2]), skipped=int(swift[1]) + int(swift[3]))
     if lines and (counts := re.fullmatch(r'ELECTRON-[\w-]+ (\d+) passed (\d+) failed (\d+) skipped', lines[0])):
         passed, failed, skipped = map(int, counts.groups())
         return dict(lines=lines, tests=passed + failed + skipped, failures=failed, skipped=skipped,

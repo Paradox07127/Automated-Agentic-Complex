@@ -98,12 +98,6 @@
   white-space: nowrap;
 }
 
-.hd h2 {
-  margin: 0;
-  font: inherit;
-  font-size: var(--ef-fs-16);
-}
-
 .hd::before {
   content: '';
   position: absolute;

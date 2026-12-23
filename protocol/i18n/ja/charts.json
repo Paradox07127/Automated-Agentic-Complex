@@ -6,14 +6,6 @@
   "state": {
     "dataAt": "<num>{{time}}</num> 時点のデータ"
   },
-  "table": {
-    "viewChart": "グラフで表示",
-    "viewTable": "表で表示",
-    "time": "時刻"
-  },
-  "bracket": {
-    "baseline": "基準 {{value}}"
-  },
   "line": {
     "aria": "{{label}}：{{series}}",
     "stats": "{{label}} 最新 {{last}}、最高 {{max}}、最低 {{min}}"

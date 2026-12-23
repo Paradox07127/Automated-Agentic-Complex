@@ -33,6 +33,5 @@
 }
 
 .key:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: calc(var(--ef-lw-focus) * -1);
+  outline-offset: -3px;
 }

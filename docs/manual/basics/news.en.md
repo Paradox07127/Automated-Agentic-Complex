@@ -7,7 +7,7 @@ target: {"page":"inbox"}
 related: install, main-window, copy-diagnostics, settings-search
 ---
 
-News, how-to guides and troubleshooting are in the "Notices" window. What changed in each version is in the "Mailbox". When there is something you haven't seen, the icon at the top left of [Home](app:home) has a red dot.
+News, how-to guides and troubleshooting are in the "Notices" window. Recent messages and what changed in each version are in the "Mailbox". When there is something you haven't seen, the icon at the top left of [Home](app:home) has a red dot.
 
 ## The Notices window
 
@@ -44,31 +44,35 @@ The whole manual is also on the [docs website](https://paradox07127.github.io/Au
 
 - What went wrong, and what to do next.
 - A fix button, for problems that can be fixed directly.
-- "Let the Operator look" to have her analyze it, and "Copy Diagnostics" to [ask for help](../trouble/copy-diagnostics.md).
+- "Ask the Operator" opens Chat with the error already written; send it and she answers. "Copy Diagnostics" is for [ask for help](../trouble/copy-diagnostics.md).
 
 "No recent errors" means everything is fine. Below it, "Common problems" has fixes sorted by symptom, such as no sound or her disappearing.
 
 ## Mailbox
 
-One letter per version, listing new features, changes, fixes and known issues. Click the envelope icon at the top left of Home, or open the [Mailbox](app:inbox).
+Click the envelope icon at the top left of Home, or open the [Mailbox](app:inbox). It has two tabs, "Messages" and "Updates".
+
+"Messages" holds the last 20 notifications, newest first: finished tasks, due reminders and so on, including reminders set to show no alert. Clicking one marks it as read, and opens the session it is about, if any. "View all" in the menu bar icon's panel leads here too. The tab starts empty each time the app is opened.
+
+"Updates" has one letter per version, listing new features, changes, fixes and known issues.
 
 1. Choose a version on the left.
 2. Its content is on the right. Opening it marks it as read.
 3. Versions newer than yours have "Download Update". Click it to start downloading.
 
-"Current version" on a letter is the one you are using; a newer version you can install says so on its letter. To clear all red dots at once, click "All read".
+"Current version" on a letter is the one you are using; a newer version you can install says so on its letter. To clear all red dots of the tab at once, click "All read".
 
 The letters come from the release notes on GitHub, fetched at most once an hour. Letters you've read are saved on your computer, so you can read them offline; then the top says GitHub can't be reached. To fetch again right away, click "Check for Updates".
 
 ## Check for and install updates
 
-[Check for Updates Automatically](app:settings/about/update) is on by default: it checks once at startup, then every 6 hours. It only tells you that a new version exists; it doesn't download anything by itself.
+[Check for Updates Automatically](app:settings/about/update) is on by default: it checks once at startup, then every 6 hours. It tells you of each new version once, in Recent Messages, and doesn't download anything by itself.
 
-1. When you see the new-version notice, click "Download".
-2. When the download finishes, choose "Restart and Update" or "Update Next Time".
+1. Click that message, or open [Settings › About](app:settings/about/update), then click "Download". The row shows the progress.
+2. When the download finishes, click "Restart and Update". If you don't, it installs the next time you open the app.
 
 > [!WARNING]
-> "Restart and Update" restarts the app at once, and running tasks are interrupted. If a task is running, choose "Update Next Time".
+> "Restart and Update" restarts the app at once, and running tasks are interrupted. If a task is running, leave it for the next time you open the app.
 
 To check yourself, click "Check now" in [Settings › About](app:settings/about/update), or right-click the app icon and choose "Check for Updates".
 

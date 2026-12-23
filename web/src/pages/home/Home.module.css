@@ -121,9 +121,3 @@
 .tilt[data-follow] {
   transition: none;
 }
-
-:where([data-reduce-motion]) {
-  .tilt {
-    transition: none;
-  }
-}

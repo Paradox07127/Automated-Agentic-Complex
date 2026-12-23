@@ -21,10 +21,6 @@
   animation-play-state: paused;
 }
 
-:global(.still) .timer {
-  animation: none;
-}
-
 /* Four 2 px bars, out of step. */
 .wave {
   position: absolute;
@@ -61,10 +57,6 @@
   to {
     transform: scaleY(1);
   }
-}
-
-:is(:global(.still), [data-reduce-motion]) .wave > i {
-  animation: none;
 }
 
 /* Hidden, a part is no region (useRegions skips what is not visible): it goes once faded, and comes at once. */

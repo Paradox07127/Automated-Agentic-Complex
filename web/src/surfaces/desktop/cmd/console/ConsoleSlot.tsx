@@ -1,8 +1,8 @@
 import { useCallback, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../../bridge';
-import { post } from '../../../../bridge/agentd';
-import type { DesktopInboxReadResponse } from '../../../../bridge/agentd-routes.generated';
+import { readMessages, useMessages } from '../../../../data/messages';
+import { formatClock } from '../../../../../../protocol/ui-bridge/time.mts';
 import { callErrorText } from '../../../../domain/errorText';
 import { useDevMode } from '../../../../shell/devMode';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
@@ -12,13 +12,12 @@ import { resolveWorkRoute } from '../../../../shell/resolveWorkRoute';
 import { ErrBar } from '../../../../ui/ErrBar';
 import { Btn } from '../../../../ui/Btn';
 import { Icon } from '../../../../ui/Icon';
-import { isStill } from '../../../../ui/still';
 import { CharCard, CloseKey, DarkRow, NewsBanner, PowerMark, StatusLamp, StatusRow, YellowKey } from '../../../../ui/game';
 import { doingOf } from '../../bubble/doing';
 import { useActiveCharacter } from '../../hooks/useActiveCharacter';
 import type { ShownDesktopState } from '../../hooks/useDesktopState';
 import { reasonText } from '../../reason';
-import { statusCells, useRecent, waitingOf } from './model';
+import { statusCells, waitingOf } from './model';
 import { pathOf, QuitAsk, ROUND, rounded } from './Parts';
 import { Keys } from './Tiles';
 import styles from './ConsoleSlot.module.css';
@@ -52,16 +51,15 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const cancelQuit = useCallback(() => setAsking(false), []);
   const [runtime] = useRuntimeSnapshot();
   const plugins = usePlugins();
-  const recent = useRecent();
   const head = useActiveCharacter()?.head ?? null;
   const process = state ? runtime?.processes.agentd.state : undefined;
   const backoff = runtime?.processes.agentd.backoff ?? null;
   const starting = process === 'starting' || process === 'backoff';
-  const offline = process != null && process !== 'running' && process !== 'external';
+  const offline = process != null && process !== 'running';
   const configError = runtime?.config_error ?? null;
   const tight = maxHeight !== undefined && maxHeight < TIGHT_BELOW;
   const waiting = offline ? null : waitingOf(presence, state?.live);
-  const unread = recent.filter((r) => r.unread);
+  const unread = useMessages().messages?.filter((m) => m.unread) ?? [];
   const character = state?.character ?? null;
   const newsHeight = tight ? 62 : 70;
   // The shared card and banner slabs, reshaped by the stylesheet; the banner keeps its sprite's margins.
@@ -88,13 +86,13 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
     }
   };
   const openAnnouncement = (id: string) => {
-    void post<DesktopInboxReadResponse>('/desktop/inbox/read', { id }).then(
-      (r) => (r.session_id === null ? close() : go({ page: 'overview', sel: r.session_id })),
+    void readMessages({ id }).then(
+      (to) => (to ? go(to) : close()),
       (e: unknown) => setNote({ message: t('console.openMessageFailed'), detail: callErrorText(e) }),
     );
   };
   const markAllRead = () => {
-    void post('/desktop/inbox/read', { all: true }).catch((e: unknown) => setNote({ message: t('console.markReadFailed'), detail: callErrorText(e) }));
+    void readMessages({ all: true }).catch((e: unknown) => setNote({ message: t('console.markReadFailed'), detail: callErrorText(e) }));
   };
 
   const dev = useDevMode();
@@ -176,9 +174,9 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
               </div>
             )}
             {unread.length > 0 && (
-              <NewsBanner box={{ width: INNER, height: newsHeight }} still={isStill()}
-                items={unread.map((r) => ({ id: r.id, kind: t('console.news'), title: r.text, at: r.time, go: () => openAnnouncement(r.id) }))}
-                count={unread.length} onReadAll={markAllRead} />
+              <NewsBanner box={{ width: INNER, height: newsHeight }}
+                items={unread.map((r) => ({ id: r.id, kind: t('console.news'), title: r.text, at: formatClock(r.at * 1000), go: () => openAnnouncement(r.id) }))}
+                count={unread.length} onReadAll={markAllRead} onAll={() => go({ page: 'inbox' })} />
             )}
             <Keys go={go} />
           </>

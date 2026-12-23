@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "text"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "id": "app-update",
+      "text": "发现新版本 0.3.0"
+    }
+  ]
+}

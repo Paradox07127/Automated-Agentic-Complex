@@ -332,16 +332,6 @@
       "proactive_on": "自発的な交流をONにする"
     }
   },
-  "phase": {
-    "received": "入力受信",
-    "waiting_observation": "観察待ち",
-    "assembling": "コンテキスト構築",
-    "calling_model": "モデル呼び出し",
-    "streaming": "ストリーミング出力",
-    "synthesizing": "音声合成",
-    "playing": "音声再生",
-    "ended": "終了"
-  },
   "pending": {
     "operatorApproval": "オペレーター │ 承認リクエスト",
     "agentTool": "エージェントツール"

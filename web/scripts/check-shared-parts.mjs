@@ -34,7 +34,7 @@ const FIX = {
   tab: '用 ui/Tabs、ui/game/GameTabs 或 ui/game/WikiTabs 代替自绘页签',
   title: '用 ui/SecHead 或 ui/game/PanelHead 代替自绘标题',
   tag: '用 ui/StatusTag、ui/Pill、ui/EffectTag 或 ui/game/TechTag 代替自绘标签',
-  card: '用 ui/Paper 或 ui/game/GameFrame 代替自绘卡片',
+  card: '用 ui/game/GameFrame 代替自绘卡片',
 };
 
 /**

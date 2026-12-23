@@ -1,6 +1,6 @@
 from play import character_policy, relics
-from play.shop import (ENHANCES, HAND_CAP, HIT, KINGDOM_CAP, RELIC_SLOTS, SHOP_S, SLOTLESS, STAND, SUITS, Visit, card,
-                       card_points, change_offer, changed, full, option_view, pack_offer, shown, slots_used)
+from play.shop import (ENHANCES, HAND_CAP, HIT, KINGDOM_CAP, RELIC_SLOTS, SLOTLESS, STAND, SUITS, Visit, card, card_points,
+                       change_offer, changed, full, option_view, pack_offer, shown, slots_used)
 
 USER, CHARACTER = "user", "character"
 SEATS = (USER, CHARACTER)
@@ -10,14 +10,12 @@ SCORE_CAP = 21
 MAX_HP = 10  # CardGameBlackjackConst.initialHp
 DECK_SIZE = 10
 FORCED_DRAWS = 1  # the game's count is the server's; one is ours
-CHOICE_S = 20  # seconds a choice waits; the game's limit is the server's
 TURN_LIMIT = 15  # turns in a round before it settles as it stands; the game's count is the server's
 # The game's settle panel: START_SETTLE_ANI_TIME, rows, HP, SETTLE_ANI_WAIT_TIME; FINISH_RANK_PHASE_WAIT_TIME.
 SETTLE_IN_S, SETTLE_COUNT_S = 3.0, 3.9
 GOLD_CARD = 5
 # CardGameBlackjackRoundSettleTable for two seats, as _settle_row names its columns
 SETTLE = ((1, 1, 6, 5, 3), (2, 2, 6, 5, 3), (4, 3, 6, 5, 3), (6, 3, 8, 7, 5), (7, 3, 9, 8, 6), (8, 3, 10, 9, 7))
-DEFAULTS = {"peek": 0, "rewind": "keep", "pack": None, "change": None, "suit": SUITS[0]}
 
 
 class IllegalAction(ValueError):
@@ -52,7 +50,7 @@ class _Seat:
 
     def new_round(self):
         self.round_cap = self.round_extra = self.bonus = 0
-        self.stood = self.bust = self.timed_out = False
+        self.stood = self.bust = False
         self.drawn = []
         self.lost = 0
 
@@ -114,17 +112,6 @@ class Game:
         self._step()
         self._play_turn({USER: action})
 
-    def time_out(self):
-        if USER not in self.choosing():
-            raise IllegalAction("the user does not choose now")
-        self._step()
-        pending = self._seats[USER].pending
-        if pending is not None:
-            self._resolve(USER, DEFAULTS[pending["kind"]])
-            self._drain()
-        else:
-            self._play_turn({USER: STAND}, timeout=True)
-
     def advance(self):
         choosing = self.choosing()
         if not choosing or USER in choosing:
@@ -172,18 +159,6 @@ class Game:
             return None
         return self._plan[0]["after_s"]
 
-    def shop_timeout(self):
-        if self.phase != "shop":
-            raise IllegalAction("the shop is not open")
-        self._step()
-        user = self._seats[USER]
-        if user.pending is not None:
-            self._resolve(USER, DEFAULTS[user.pending["kind"]])
-        if not user.visit.ready:
-            self._shop_action(USER, FINISH, None)
-        else:
-            self._her_rest()
-
     def snapshot(self):
         choosing = self.choosing()
         user = self._seats[USER]
@@ -198,7 +173,6 @@ class Game:
             "phase": self.phase,
             "dealer": self.dealer,
             "legal_actions": legal,
-            "shop_s": SHOP_S,
             "settle_count_s": SETTLE_COUNT_S,
             "max_hp": MAX_HP,
             "hp_at_stake": _settle_row(self.round)[1],
@@ -248,12 +222,12 @@ class Game:
                      if not c["temp"] and c not in seat.doomed]
         seat.hand, seat.discards, seat.doomed = [], [], []
 
-    def _play_turn(self, choices, timeout=False):
+    def _play_turn(self, choices):
         for name in self.choosing():
             if name not in choices:
                 choices[name] = character_policy.draw_or_stand(self._view(name)) if self._seats[name].can_draw() \
                     else STAND
-        self._queue = [("stand", name, timeout and name == USER) if choices[name] == STAND else ("draw", name, False)
+        self._queue = [("stand", name, None) if choices[name] == STAND else ("draw", name, False)
                        for name in self._order() if name in choices] + [("end", None, None)]
         self._drain()
 
@@ -262,8 +236,7 @@ class Game:
             kind, name, flag = self._queue.pop(0)
             if kind == "stand":
                 self._seats[name].stood = True
-                self._seats[name].timed_out = flag
-                self._emit({"type": "stand", "side": name, "timeout": flag})
+                self._emit({"type": "stand", "side": name})
             elif kind == "draw":
                 self._draw(name, forced=flag)
             elif kind == "end":
@@ -277,7 +250,7 @@ class Game:
         seat = self._seats[name]
         if not seat.deck:
             seat.stood = True
-            self._emit({"type": "stand", "side": name, "timeout": False})
+            self._emit({"type": "stand", "side": name})
             return
         if relics.PEEK in seat.relics and len(seat.deck) >= relics.PEEK_DECK:
             self._ask(name, {"kind": "peek", "offer": seat.deck[:relics.PEEK_CARDS], "forced": forced})
@@ -549,7 +522,6 @@ class Game:
             "base_extra": seat.extra,
             "busted": seat.bust,
             "stood": seat.stood,
-            "timed_out": seat.timed_out,
             "hp": seat.hp,
             "hp_lost": seat.lost,
             "deck_backs": [c["enh"] for c in reversed(seat.deck)],

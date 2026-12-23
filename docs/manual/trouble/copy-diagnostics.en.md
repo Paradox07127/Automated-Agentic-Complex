@@ -9,7 +9,7 @@ related: no-voice, model-offline, avatar-missing
 
 When you ask for help, add the diagnostic info. It lets others see faster what went wrong.
 
-1. Open [Settings › About](app:settings/about/copydiag) and click “Copy” next to “Copy Diagnostic Info”.
+1. Open [Settings › About](app:settings/about/copydiag) and click “Copy” next to “Copy Diagnostic Info”. The bottom of the Diagnostics page, behind “Service” at the top of Home, has it too.
 2. When you see “Diagnostics copied”, paste it into your description of the problem.
 
 Also write what you did, what you expected to see, and what you actually saw.
@@ -19,7 +19,7 @@ Also write what you did, what you expected to see, and what you actually saw.
 | Included | Not included |
 | --- | --- |
 | The app version and the system | Chats and memories |
-| Whether the background service and the Operator are running; this also covers services you connect through “Local” or “SSH”, and the services in use. The app’s built-in voice is not listed separately | Window titles and file paths |
+| Whether the background service and the Operator are running; this also covers services you connect through “Local Command”, and the services in use. The app’s built-in voice is not listed separately | Window titles and file paths |
 | Error codes, how often and when they happened | The log text itself |
 | The file names of the dumps left by a crash of the app | What is in the dumps |
 

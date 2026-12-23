@@ -52,7 +52,7 @@ export function OnboardingPage() {
   return (
     <SettingsCtx.Provider value={g.ctx}>
       <Guide o={o} g={g} />
-      <SettingsOverlays />
+      <SettingsOverlays model={g.ctx.model} />
     </SettingsCtx.Provider>
   );
 }

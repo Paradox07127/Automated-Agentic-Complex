@@ -44,6 +44,11 @@
   transition: background 83ms;
 }
 
+.row:focus-visible {
+  outline: 3px double var(--ef-focus);
+  outline-offset: 2px;
+}
+
 .row::before {
   content: '';
   position: absolute;
@@ -57,11 +62,6 @@
 
 .row:hover {
   background: linear-gradient(var(--ef-overlay-hover) 0 0), var(--ef-plate-top);
-}
-
-.row:focus-visible {
-  outline: 2px solid var(--ef-accent);
-  outline-offset: 1px;
 }
 
 .main {

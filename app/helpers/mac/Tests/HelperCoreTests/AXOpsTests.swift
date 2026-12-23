@@ -118,23 +118,23 @@ final class AXOpsTests: XCTestCase {
 
     func testAWatchWhoseCommitFindsItCancelledIsTakenDown() throws {
         try XCTSkipUnless(AX.trusted, "ax.watch subscribes only with the Accessibility grant")
-        let params: [String: Any] = ["pid": Int(getpid()), "notifications": ["focus"], "watch_id": "cancel-test"]
+        let params: [String: Any] = ["pid": Int(getpid()), "notifications": ["focus"]]
         XCTAssertEqual(code { try AXWatch.watch(params, cancelledRequest) }, "cancelled")
-        XCTAssertFalse(AXWatch.state("cancel-test").on, "the cancelled watch is still on")
+        XCTAssertFalse(AXWatch.state.on, "the cancelled watch is still on")
         XCTAssertNil(code { try AXWatch.watch(params, liveRequest) })
-        XCTAssertTrue(AXWatch.state("cancel-test").on)
-        _ = try AXWatch.watch(["pid": NSNull(), "notifications": [], "watch_id": "cancel-test"], liveRequest)
-        XCTAssertFalse(AXWatch.state("cancel-test").on)
+        XCTAssertTrue(AXWatch.state.on)
+        _ = try AXWatch.watch(["pid": NSNull(), "notifications": []], liveRequest)
+        XCTAssertFalse(AXWatch.state.on)
     }
 
     func testACancelledRestartKeepsTheOldSubscription() throws {
         try XCTSkipUnless(AX.trusted, "ax.watch subscribes only with the Accessibility grant")
-        let params: [String: Any] = ["pid": Int(getpid()), "notifications": ["focus"], "watch_id": "restart-test"]
+        let params: [String: Any] = ["pid": Int(getpid()), "notifications": ["focus"]]
         XCTAssertNil(code { try AXWatch.watch(params, liveRequest) })
         XCTAssertEqual(code { try AXWatch.watch(params, cancelledRequest) }, "cancelled")
-        XCTAssertTrue(AXWatch.state("restart-test").on, "the cancelled restart took the old subscription down")
-        _ = try AXWatch.watch(["pid": NSNull(), "notifications": [], "watch_id": "restart-test"], liveRequest)
-        XCTAssertFalse(AXWatch.state("restart-test").on)
+        XCTAssertTrue(AXWatch.state.on, "the cancelled restart took the old subscription down")
+        _ = try AXWatch.watch(["pid": NSNull(), "notifications": []], liveRequest)
+        XCTAssertFalse(AXWatch.state.on)
     }
 
     /// `ax.selected_text` of a focus inside the replay panel's password field reads no selection; of one inside its plain

@@ -539,25 +539,7 @@
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 24));
 }
 
-:where([data-reduce-motion]) {
-  .summary,
-  .phase,
-  .row,
-  .extra,
-  .delta,
-  .block,
-  .points b,
-  .carrots i {
-    animation: none;
-  }
-
-  /* These carry their own delayed animation with a more specific selector. */
-  .points[data-extra] .to,
-  .carrots i[data-cell='lost'],
-  .block[data-block='bust'] {
-    animation: none;
-  }
-
+[data-reduce-motion] {
   .points[data-extra] .from,
   .extra {
     display: none;

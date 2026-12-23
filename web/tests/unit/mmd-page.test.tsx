@@ -8,6 +8,7 @@ import type { AgenticComplexBridge, MmdEntry, MotionPlaylist } from '../../src/b
 import { createQueryClient } from '../../src/data/queryClient';
 import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
 import { useSetlist } from '../../src/pages/mmd/useSetlist';
+import { setDevMode } from '../../src/shell/devMode';
 import { pluginKey } from '../../src/shell/plugins';
 import { pluginsReset, setPlugins } from './plugins';
 
@@ -27,6 +28,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   pluginsReset();
+  localStorage.removeItem('ef.devMode');
   delete window.agenticComplex;
   vi.restoreAllMocks();
 });
@@ -58,16 +60,29 @@ describe('舞蹈 page', () => {
     expect(screen.getByRole('button', { name: '停止桌面播放' })).toBeTruthy();
   });
 
-  it('a looped 桌面播放 can be stopped', async () => {
+  it('plays one dance on the desktop at the speed picked, and a loop of it can be stopped', async () => {
     const play = vi.spyOn(bridge.avatar, 'playAction');
     const stop = vi.spyOn(bridge.avatar, 'stopAction');
     await mount();
     await click(within(await screen.findByRole('radiogroup', { name: '播放方式' })).getByRole('radio', { name: '循环' }));
+    await click(within(screen.getByRole('radiogroup', { name: '播放速度' })).getByRole('radio', { name: '2×' }));
     await click(screen.getByRole('button', { name: '桌面播放' }));
-    expect(play).toHaveBeenCalledWith('mmd_a', 1, { loop: true });
+    expect(play).toHaveBeenCalledWith('mmd_a', 2, { loop: true });
     await click(await screen.findByRole('button', { name: '停止桌面播放' }));
     expect(stop).toHaveBeenCalled();
     expect(await screen.findByRole('button', { name: '桌面播放' })).toBeTruthy();
+  });
+
+  it.each([[false], [true]])('shows how a dance was mapped and cut only in developer mode (%s)', async (dev) => {
+    setDevMode(dev);
+    vi.spyOn(bridge.mmd, 'detail').mockResolvedValue({
+      ok: true,
+      detail: { id: 'mmd_a', source: 'a.vmd', face: { mapped: ['あ'], unmapped: [], blinkFromDance: true }, camera: { cuts: [3, 6], fovDeg: [12, 40] }, bgm: { name: 'a.wav', offsetS: 0.5 }, lanes: null },
+    } as unknown as Awaited<ReturnType<typeof bridge.mmd.detail>>);
+    await mount();
+    const facts = (await screen.findByText(/沿用舞蹈眨眼/)).parentElement!.textContent!;
+    expect(facts).toContain('0.50 s');
+    for (const figure of ['表情已映射', '次切镜', '视场角']) expect(facts.includes(figure)).toBe(dev);
   });
 
   it('删除 says every character loses the dance and deletes only once confirmed', async () => {
@@ -122,14 +137,14 @@ describe('演出列表 on disk', () => {
     const { result } = renderHook(() => useSetlist('si', IDS, true));
     await act(async () => {});
     await act(async () => result.current.move(0, 1));
-    await act(async () => result.current.setLoop('all'));
-    await act(async () => result.current.setSpeed(2));
+    await act(async () => result.current.setModes({ speed: 1, loop: 'all' }));
+    await act(async () => result.current.setModes({ speed: 2, loop: 'all' }));
     expect(set).toHaveBeenCalledTimes(1);
     await act(async () => first.reject({ code: 'failed' }));
     expect(result.current.items).toEqual(['mmd_b', 'mmd_a']);
     expect(set).toHaveBeenCalledTimes(2);
     expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_b', 'mmd_a'], loop: 'all', speed: 2 });
     await act(async () => second.reject({ code: 'failed' }));
-    expect(result.current).toMatchObject(LIST);
+    expect(result.current).toMatchObject({ items: IDS, modes: { speed: 1, loop: 'off' } });
   });
 });

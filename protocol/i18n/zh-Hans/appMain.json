@@ -259,22 +259,10 @@
   },
   "jump": {
     "cantStart": "无法启动 {{file}}",
-    "timedOut": "超时",
     "exitCode": "退出码 {{code}}",
     "helperFailed": "未能跳转到该会话：系统组件没有响应。请重启应用后再试",
-    "noTmux": "未找到 tmux",
-    "tmuxError": "tmux 出错：{{error}}",
-    "tmuxNoClient": "tmux 会话未关联终端",
-    "tmuxSwitchFailed": "tmux 切换失败：{{error}}",
-    "noCli": "未找到 {{name}} 命令行工具",
-    "switchFailed": "{{name}} 切换失败：{{error}}",
-    "notActivated": "已切换 {{name}} 窗格，但未能激活 {{name}}",
     "notRunning": "{{name}} 未运行",
-    "automation": "请在系统设置中允许 Agentic Complex 控制 {{name}}",
-    "appError": "{{name}} 出错：{{error}}",
-    "sessionNotFoundIn": "{{name}} 中未找到该会话",
     "desktopActivated": "Desktop 中未找到该会话，已激活 Desktop",
-    "tmuxNoTerminal": "已切换 tmux 窗格，但未找到外层终端",
     "noApp": "未找到进程 {{pid}} 所属应用",
     "processGone": "会话的进程已退出，它所在的终端可能已关闭",
     "foregroundRefused": "Windows 未允许将会话窗口切换至前台，请在任务栏中手动点击该窗口",
@@ -294,7 +282,7 @@
   "permissions": {
     "openFailed": "无法自动打开系统设置，请手动前往系统隐私设置进行授权",
     "usage": {
-      "NSAppleEventsUsageDescription": "按设置读取前台浏览器域名或跳转会话。",
+      "NSAppleEventsUsageDescription": "按设置读取前台浏览器域名或在「终端」里运行您确认的命令。",
       "NSMicrophoneUsageDescription": "按住语音输入时采集语音并转换为文字。",
       "NSSpeechRecognitionUsageDescription": "按住语音输入时在本机将语音转换为文字。"
     }
@@ -304,7 +292,6 @@
     "notPreviewable": "该动作不支持单独预览"
   },
   "services": {
-    "confirmSsh": "保存后，按需启动脚本 {{script}} 将通过 SSH 在 {{host}} 上执行。确认保存？",
     "confirmLocal": "保存后，命令 {{command}} 将在本机执行。确认保存？",
     "confirmLocalIn": "保存后，命令 {{command}} 将在本机目录 {{cwd}} 中执行。确认保存？",
     "portInUse": "端口 {{port}} 被占用",

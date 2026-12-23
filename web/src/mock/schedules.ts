@@ -4,6 +4,7 @@ import type { ScheduleTrigger, WireSchedule } from '../domain/schedules';
 import { NOW } from './fixtures';
 import type { MockRoute } from './types';
 import { bad, ok } from './respond';
+import { hashQuery } from '../ui/pageQuery';
 
 const NOW_S = NOW / 1000;
 const schedulesFixture = schedulesSchema.examples[0]!;
@@ -42,10 +43,7 @@ export const routes: MockRoute[] = [
   {
     method: 'GET',
     path: '/schedules',
-    handler: ({ query }) => {
-      if (query.get('fail') === '1') return bad('internal_error', 500);
-      return ok({ schedules });
-    },
+    handler: () => (hashQuery().get('state') === 'error' ? bad('internal_error', 500) : ok({ schedules })),
   },
   {
     method: 'POST',

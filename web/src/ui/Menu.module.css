@@ -47,7 +47,7 @@
 }
 
 .trigger:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  --ef-focus: currentColor;
   outline-offset: -3px;
 }
 
@@ -131,8 +131,7 @@
 }
 
 .item:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: -2px;
+  outline-offset: -3px;
 }
 
 .item[data-danger] {
@@ -311,10 +310,4 @@
 
 :global(html[data-kit]) .menu > .head:first-child {
   margin-top: calc(-1 * var(--ef-sp-4));
-}
-
-:is(:global(.still), [data-reduce-motion]) {
-  .menu {
-    animation: none;
-  }
 }

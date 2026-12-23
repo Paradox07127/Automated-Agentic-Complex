@@ -163,88 +163,6 @@
     "waiting": "待批准 {{ms}}",
     "firstToken": "首字 {{ms}}"
   },
-  "lanes": {
-    "name": {
-      "in": {
-        "coarse": "粗判",
-        "content": "内容",
-        "pointer": "指针",
-        "attention": "注意力",
-        "present": "展示",
-        "touch": "触碰",
-        "override": "手动",
-        "pause": "暂停",
-        "turn": "用户发起"
-      },
-      "stage": "舞台",
-      "decide": "决定",
-      "body": "角色画面",
-      "speech": "语音"
-    },
-    "stage": {
-      "offstage": "离场",
-      "quiet": "安静",
-      "normal": "平常",
-      "engaged": "投入"
-    },
-    "phase": {
-      "started": "开始",
-      "cycle_end": "循环结束",
-      "ended": "结束",
-      "expired": "到期",
-      "rejected": "已拒绝",
-      "prepared": "已就绪",
-      "running": "播放中",
-      "completed": "完成",
-      "blocked": "已拦截",
-      "cancelled": "取消"
-    },
-    "speech": {
-      "speech": {
-        "requested": "请求语音",
-        "first_audio": "首段音频",
-        "finished": "合成完成"
-      },
-      "playback": {
-        "started": "开始播放",
-        "ended": "播放结束",
-        "interrupted": "已中断",
-        "buffering": "缓冲",
-        "resumed": "继续播放",
-        "degraded": "降级"
-      }
-    },
-    "label": {
-      "chosen": "选择 {{clip}}",
-      "refused": "拒绝 {{what}} │ {{reason}}",
-      "dispatched": "派发 {{type}}"
-    },
-    "status": {
-      "ok": "正常",
-      "blocked": "已拦截",
-      "failed": "失败",
-      "cancelled": "取消",
-      "expired": "到期",
-      "unknown": "未知"
-    },
-    "view": {
-      "readFailed": "无法读取该时段的事件",
-      "none_other": "近 {{count}} 分钟无动作事件",
-      "board": "事件线",
-      "range": "时间范围",
-      "lastMinutes_other": "近 {{count}} 分钟",
-      "count_other": "<num>{{count}}</num>条",
-      "hidden_other": "已隐藏 {{count}} 条线",
-      "filter": "筛选事件线",
-      "visible": "可见事件线",
-      "picked": "所选事件",
-      "pickHint": "请选择事件以查看关联因果",
-      "fields": "字段",
-      "causes": "起因",
-      "effects": "后续影响",
-      "noLinks": "无"
-    }
-  },
   "logs": {
     "source": {
       "agentd": "后台服务",
@@ -311,7 +229,6 @@
     "todayErrors_other": "错误<num>{{count}}</num>",
     "keys": {
       "tabs": "切换页签",
-      "event": "切换事件",
       "turn": "切换轮次",
       "expand": "展开一步",
       "latest": "回到最新",

@@ -1,8 +1,8 @@
 // Diag page endpoints in agentd's shapes. `state=error` / `state=empty` / `demo=sparse` in the page URL pick the failure, empty and sparse demos.
 import type { TurnResult, WireTraceTurn } from '../domain';
 import { isoToMs, isoWithOffset } from '../domain/units';
-import type { WireDiagState, WireObservationDetail, WireSummaryRun } from '../domain/wire';
-import { C1, C2, C3, CHARACTER, E1, E2, S_5E10, S_9A41, S_D0C2 } from './fixtures/ids';
+import type { WireDiagState } from '../domain/wire';
+import { C1, C2, C3, CHARACTER, S_5E10, S_9A41, S_D0C2 } from './fixtures/ids';
 import { C1_TURNS } from './fixtures/chatDemo';
 import type { WireCapabilities, WireTraceEvent, WireTurnEvents } from '../pages/diag/wire';
 import { DEFAULT_PLUGINS } from '../shell/plugins';
@@ -12,7 +12,6 @@ import {
   isoAt,
   NOW,
   seeded,
-  TODAY,
   TURN_DOTS,
   TURNS,
   WIRE_CHARACTER_STATE,
@@ -201,6 +200,14 @@ const SPARSE_STATE = (): WireDiagState => {
   return { ...DIAG_STATE, budget: { ...DIAG_STATE.budget, model } };
 };
 
+/** `demo=hooks-off`: no approval hook installed. `demo=usage`: 82% of the $5 cap spent, 35% of the 2M tokens. */
+const demoState = (demo: string | null): WireDiagState => {
+  if (demo === 'sparse') return SPARSE_STATE();
+  if (demo === 'hooks-off') return { ...DIAG_STATE, hooks: { ...DIAG_STATE.hooks, claude: { installed: false, last_at: null } } };
+  if (demo === 'usage') return { ...DIAG_STATE, budget: { ...DIAG_STATE.budget, model: { ...WIRE_DIAG_BUDGET.model!, cost_usd: 4.12, estimated_usd: 0, input_tokens: 610_000, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 90_000 } } };
+  return DIAG_STATE;
+};
+
 const event = (event_id: string, trace_id: string, turn_id: string | null, kind: string, at: number, attrs: Record<string, unknown>, status = 'ok'): WireTraceEvent => ({
   event_id,
   trace_id,
@@ -253,7 +260,7 @@ function eventsOf(r: WireTraceTurn, withText: boolean): WireTraceEvent[] {
   });
 }
 
-/** `/trace/decisions` events, newest first. */
+/** Decision events of the turns, newest first. */
 export const DECISIONS: WireTraceEvent[] = [
   event('d1', 'tr2', 'tr2', 'gate.decided', NOW - 68_000, { kind: 'proactive', level: 'low', speak: false, reason: 'said' }, 'blocked'),
   event('d2', 'tr2', 'tr2', 'judge.decided', NOW - 69_000, { backend: 'haiku', answers: { speak: 'yes' } }),
@@ -273,77 +280,11 @@ function turnEvents(id: string, withText = false): WireTurnEvents | null {
   return { trace_id: id, events, skew_ms: r?.producers.includes('avatar') ? { 'agentd/1': 0, 'avatar/1': 12 } : { 'agentd/1': 0 } };
 }
 
-const OBS_APP: Readonly<Record<string, string>> = { a1a1a1a1a1a1: 'Terminal', a2a2a2a2a2a2: 'Xcode', a3a3a3a3a3a3: 'Safari', a4a4a4a4a4a4: '预览' };
-
-/** `GET /diag/observations/<id>` for a recent request (capture.py `diagnostic_observation`); only an image that was seen carries a description. */
-function observationDetail(id: string): WireObservationDetail | null {
-  const r = DIAG_STATE.observation.recent.find((x) => x.request_id === id);
-  if (!r) return null;
-  const seen = r.mode === 'image' && r.state === 'ready';
-  return {
-    request_id: id,
-    mode: r.mode,
-    status: r.state,
-    reason: r.reason,
-    app: OBS_APP[id] ?? null,
-    requested_at: isoWithOffset(isoToMs(r.at) - 1800),
-    observed_at: r.state === 'ready' ? r.at : null,
-    current: seen,
-    description: seen ? 'Xcode 前台，构建日志停在 HostLink.swift 第 214 行的错误：\n  Cannot find "reconnectDelay" in scope\n左侧导航选中 CompanionCore，右侧没有打开的检查器。' : null,
-    description_truncated: false,
-    content_available: seen,
-    used_in_last_turn: seen,
-  };
-}
-
-const sumRun = (id: string, at: string, outcome: string, ms: number, backend: string, span: [string, string] | null, episode: number | null, kind = 'memory_extract'): WireSummaryRun => ({
-  run_id: id,
-  kind,
-  started_at: at,
-  span_start: span?.[0] ?? null,
-  span_end: span?.[1] ?? null,
-  outcome,
-  error: null,
-  attempt: 1,
-  duration_ms: ms,
-  backend,
-  model: backend === 'codex' ? 'gpt-5-mini' : 'claude-haiku-4-5',
-  episode_id: episode,
-  reasons: [],
-});
-
-/** `GET /summary/runs?date=2026-10-29`, newest first; other days have none. The last hour holds the flow chart's side lanes. */
-const SUMMARY_RUNS: WireSummaryRun[] = [
-  ...[2, 6, 9, 13, 17, 21, 24, 28, 31].map((m, i) => sumRun(`oi-${i}`, isoAt(14, m, 5), i === 3 ? 'failed' : 'completed', 1100 + i * 40, 'claude_agent_sdk', null, null, 'observation_interpret')),
-  sumRun('mr-4', isoAt(14, 26, 8), 'committed', 5400, 'claude_agent_sdk', [isoAt(13, 40), isoAt(14, 26)], null),
-  sumRun('mr-3', isoAt(11, 47), 'failed', 2000, 'codex', null, null),
-  sumRun('mr-2', isoAt(10, 42), 'no_new_knowledge', 3100, 'claude_agent_sdk', [isoAt(9, 55), isoAt(10, 40)], E2),
-  sumRun('mr-1', isoAt(9, 50), 'committed', 6400, 'claude_agent_sdk', [isoAt(9, 2), isoAt(9, 48)], E1),
-];
-
 export const routes: MockRoute[] = [
   {
     method: 'GET',
     path: '/diag/state',
-    handler: () => (hashQuery().get('state') === 'error' ? { status: 0, body: null, error: { code: 'offline' } } : ok(hashQuery().get('demo') === 'sparse' ? SPARSE_STATE() : DIAG_STATE)),
-  },
-  {
-    method: 'GET',
-    path: '/summary/runs',
-    handler: ({ query }) => {
-      const day = query.get('date') ?? TODAY;
-      const kinds = query.get('kinds')?.split(',');
-      const all = hashQuery().get('demo') === 'sparse' ? SUMMARY_RUNS.filter((r) => r.run_id === 'mr-1') : SUMMARY_RUNS;
-      return ok({ date: day, runs: day === TODAY && hashQuery().get('state') !== 'empty' ? all.filter((r) => !kinds || kinds.includes(r.kind)) : [] });
-    },
-  },
-  {
-    method: 'GET',
-    path: '/diag/observations/:id',
-    handler: ({ params }) => {
-      const body = observationDetail(params.id ?? '');
-      return body ? ok(body) : { status: 404, body: { error: 'observation_not_found' } };
-    },
+    handler: () => (hashQuery().get('state') === 'error' ? { status: 0, body: null, error: { code: 'offline' } } : ok(demoState(hashQuery().get('demo')))),
   },
   {
     method: 'GET',
@@ -365,18 +306,6 @@ export const routes: MockRoute[] = [
     handler: ({ params, query }) => {
       const body = turnEvents(params.id ?? '', query.get('with_text') === '1');
       return body ? ok(body) : { status: 404, body: { error: 'unknown_trace' } };
-    },
-  },
-  {
-    method: 'GET',
-    path: '/trace/decisions',
-    handler: ({ query }) => {
-      const since = query.get('since');
-      const from = since != null ? isoToMs(since) : -Infinity;
-      const trace = query.get('trace_id');
-      const request = query.get('request_id');
-      const events = (hashQuery().get('demo') === 'sparse' ? [] : DECISIONS).filter((e) => isoToMs(e.t_wall) >= from && (trace == null || e.trace_id === trace) && (request == null || e.attrs.request_id === request));
-      return ok({ events: events.slice(0, Number(query.get('limit') ?? 100)) });
     },
   },
 ];

@@ -61,11 +61,10 @@ final class DesktopStream: @unchecked Sendable {
             }
             pacer.send = { [weak self, weak pacer] frame, change, now in
                 pacer?.encode(frame, change, at: now, by: encoder, quality: options.quality) { fields in
-                    guard let self else { return false }
+                    guard let self else { return }
                     let seq = self.lock.withLock { self.seq += 1; return self.seq }
                     self.state.send("desktop.video", fields.merging(["seq": seq, "display_id": id, "excluded": frame.sample.excluded]) { $1 },
                                     generation, key: id)
-                    return true
                 }
             }
             return pacer
@@ -80,14 +79,14 @@ final class DesktopStream: @unchecked Sendable {
             await Self.stopAll(dropped)
             var excluded = Set(exclude)
             for (k, id) in ids.enumerated() {
-                excluded.formIntersection(try await captures[k].begin(CaptureTarget(id: id, exclude: exclude, options: options, video: true),
+                excluded.formIntersection(try await captures[k].begin(CaptureTarget(id: id, exclude: exclude, options: options),
                                                                       queue: queue, pacers[k]))
             }
             return excluded.sorted()
         }
         if let failure = startFailure(begun, limit: startLimit, gone: .failure(code: "display_gone", message: "a display in \(ids) is not there")) { throw failure }
         guard case let .success(excluded)? = begun else { throw .cancelled }
-        return .success(["displays": ids, "excluded": excluded, "capturer_pid": Int(getpid())])
+        return .success(["displays": ids, "excluded": excluded])
     }
 
     func stop(_ params: [String: Any]) -> Outcome {

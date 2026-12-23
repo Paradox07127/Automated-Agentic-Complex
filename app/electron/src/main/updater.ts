@@ -1,12 +1,14 @@
 // In-app updates through Velopack from a GitHub repository's releases on the 更新渠道 setting's channel (稳定版 regular
 // releases, 开发版 prereleases too; unset, the channel the build was packed with): a check shortly after start and every
-// 6 hours, a failed one again sooner, and 检查更新 from the menus. A new version is only announced; it downloads after
-// 下载 and applies on 立即重启更新, else at the next launch (velopackStartup's auto-apply).
+// 6 hours, a failed one again sooner, and 检查更新 from the menus. A check on its own tells of a new version once and offers it
+// in 关于, 检查更新 asks in dialogs; it downloads after 下载 and applies on 立即重启更新, else at the next launch
+// (velopackStartup's auto-apply).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { UpdateInfo, UpdateOptions } from 'velopack';
 import { Backoff } from '../common/agentd.ts';
 import { i18n } from '../common/i18n.ts';
+import type { UpdateOffer } from '../../../../protocol/ui-bridge/shell.mts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 
 export const FIRST_CHECK_MS = 30_000;
@@ -15,7 +17,8 @@ export const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 /** The part of velopack's UpdateManager the updater uses. */
 export interface UpdateManagerPort {
   checkForUpdatesAsync(): Promise<UpdateInfo | null>;
-  downloadUpdateAsync(update: UpdateInfo): Promise<void>;
+  /** `progress` in whole percent. */
+  downloadUpdateAsync(update: UpdateInfo, progress: (percent: number) => void): Promise<void>;
   waitExitThenApplyUpdate(update: UpdateInfo): void;
 }
 
@@ -55,6 +58,12 @@ export interface UpdaterOptions {
   manager(prerelease: boolean, options: UpdateOptions): Promise<UpdateManagerPort>;
   /** Called after an update is downloaded for `channel` so a beta build without a saved channel keeps `'beta'` across updates. */
   preserveChannel?(channel: UpdateChannel): void;
+  /** The version last told of, over restarts. */
+  told: { read(): string | undefined; write(version: string): void };
+  /** Puts the new version into 最近消息; false when agentd did not take it. */
+  tell(version: string): Promise<boolean>;
+  /** What 关于 offers now. */
+  offer(update: UpdateOffer | null): void;
   /** A native message box; the index of the button pressed. */
   ask(message: string, detail: string, buttons: string[]): Promise<number>;
   quit(): void;
@@ -62,12 +71,16 @@ export interface UpdaterOptions {
   log(line: string): void;
 }
 
+interface Found { manager: UpdateManagerPort; update: UpdateInfo; version: string; channel: UpdateChannel }
 
 export class Updater {
   private manager: { channel: UpdateChannel; made: Promise<UpdateManagerPort> } | null = null;
   private running: Promise<void> | null = null;
   /** A 检查更新 joined the check in flight: it reports what it found. */
   private manual = false;
+  /** The version the last check found. */
+  private found: Found | null = null;
+  private fetching: { version: string; done: Promise<void> } | null = null;
   private downloaded: string | null = null;
   private timers: ReturnType<typeof setTimeout>[] = [];
   /** Checks failed in a row; the next scheduled retry waits on it. */
@@ -112,16 +125,61 @@ export class Updater {
     return this.running;
   }
 
+  /** 更新渠道 changed since `channel` was read: what a check found on it is the other channel's. */
+  private moved(channel: UpdateChannel): boolean {
+    if (this.o.channel() === channel) return false;
+    this.o.log(`update check: channel changed to ${this.o.channel()}, checking again`);
+    return true;
+  }
+
+  /** 下载 in 关于; rejects with why it failed. */
+  download(): Promise<void> {
+    return this.found && !this.moved(this.found.channel) ? this.fetch(this.found) : this.check(true);
+  }
+
+  /** 立即重启更新 in 关于; throws why it failed. */
+  async install(): Promise<void> {
+    if (!this.found || this.found.version !== this.downloaded || this.moved(this.found.channel)) return this.check(true);
+    this.apply(this.found);
+  }
+
+  private async fetch({ manager, update, version, channel }: Found): Promise<void> {
+    // One download at a time: the other channel's may still run.
+    if (this.fetching && this.fetching.version !== version) await this.fetching.done.catch(() => {});
+    const offer = (state: UpdateOffer['state'], fraction: number) => this.o.offer({ version, state, fraction });
+    this.fetching ??= { version, done: (async () => {
+      offer('downloading', 0);
+      try {
+        await manager.downloadUpdateAsync(update, (percent) => offer('downloading', percent / 100));
+      } catch (e) {
+        offer('found', 0);
+        this.o.log(`update download failed: ${errorText(e)}`);
+        throw e;
+      }
+      this.downloaded = version;
+      this.o.preserveChannel?.(channel);
+      this.o.log(`update ${version} downloaded`);
+      // velopackStartup applies only a newer version, so an older one is never left for the next launch.
+      if (update.IsDowngrade) this.o.offer(null);
+      else offer('ready', 1);
+    })().finally(() => { this.fetching = null; }) };
+    return this.fetching.done;
+  }
+
+  private apply({ manager, update }: Found): void {
+    try {
+      manager.waitExitThenApplyUpdate(update);
+    } catch (e) {
+      this.o.log(`update apply failed: ${errorText(e)}`);
+      throw e;
+    }
+    this.o.quit();
+  }
+
   private async run(): Promise<void> {
-    let found: UpdateInfo | null;
+    let update: UpdateInfo | null;
     let manager: UpdateManagerPort;
     let channel: UpdateChannel;
-    // 更新渠道 changed since this check read it: what it found is the other channel's, so check the new one.
-    const moved = () => {
-      if (this.o.channel() === channel) return false;
-      this.o.log(`update check: channel changed to ${this.o.channel()}, checking again`);
-      return true;
-    };
     try {
       channel = this.o.channel();
       if (this.manager?.channel !== channel) {
@@ -137,7 +195,7 @@ export class Updater {
         });
       }
       manager = await this.manager.made;
-      found = await manager.checkForUpdatesAsync();
+      update = await manager.checkForUpdatesAsync();
       this.failures = 0;
       // A 检查更新 that got through answers for a scheduled retry still waiting.
       clearTimeout(this.retry);
@@ -148,54 +206,55 @@ export class Updater {
       if (this.manual && !this.stopped) await this.o.ask(i18n.t('appMain:updater.checkFailed'), errorText(e), [i18n.t('appMain:dialog.ok')]);
       return;
     }
-    if (moved()) return this.run();
-    if (found === null) {
+    if (this.moved(channel)) return this.run();
+    if (update === null) {
+      this.found = null;
+      this.o.offer(null);
       this.o.log('update check: up to date');
       if (this.manual && !this.stopped) await this.o.ask(i18n.t('appMain:updater.upToDate'), i18n.t('appMain:updater.upToDateDetail'), [i18n.t('appMain:dialog.ok')]);
       return;
     }
-    const version = found.TargetFullRelease.Version;
-    const older = found.IsDowngrade;
+    const version = update.TargetFullRelease.Version;
+    const older = update.IsDowngrade;
+    const found = this.found = { manager, update, version, channel };
     this.o.log(`update check: ${version} available${older ? ', older than this build' : ''}`);
+    if (this.stopped) return;
     // An older 稳定版 on a beta build is found again at every check: only 检查更新 offers it.
-    if (this.stopped || (older && !this.manual)) return;
-    if (this.downloaded === version) {
-      // Downloaded and left for later: only 检查更新 asks again; otherwise it applies at the next launch.
-      if (!this.manual) return;
+    if (older) {
+      if (!this.fetching) this.o.offer(null);
     } else {
+      if (!this.fetching) this.o.offer({ version, state: this.downloaded === version ? 'ready' : 'found', fraction: 0 });
+      if (!this.manual && this.o.told.read() !== version && await this.o.tell(version)) this.o.told.write(version);
+    }
+    if (!this.manual || this.stopped) return;
+    const failed = async (title: string, e: unknown) => {
+      if (!this.stopped) await this.o.ask(title, errorText(e), [i18n.t('appMain:dialog.ok')]);
+    };
+    if (this.downloaded !== version) {
       if (await this.o.ask(
         i18n.t(older ? 'appMain:updater.older' : 'appMain:updater.found', { version }),
         i18n.t(older ? 'appMain:updater.olderDetail' : 'appMain:updater.foundDetail', { version }),
         [i18n.t('appMain:updater.download'), i18n.t('appMain:updater.later')],
       ) !== 0 || this.stopped) return;
-      if (moved()) return this.run();
+      if (this.moved(channel)) return this.run();
       try {
-        await manager.downloadUpdateAsync(found);
+        await this.fetch(found);
       } catch (e) {
-        this.o.log(`update download failed: ${errorText(e)}`);
-        if (!this.stopped) await this.o.ask(i18n.t('appMain:updater.downloadFailed'), errorText(e), [i18n.t('appMain:dialog.ok')]);
-        return;
+        return failed(i18n.t('appMain:updater.downloadFailed'), e);
       }
-      this.downloaded = version;
-      this.o.preserveChannel?.(channel);
-      this.o.log(`update ${version} downloaded`);
     }
     if (this.stopped) return;
-    // velopackStartup applies only a newer version, so an older one is never left for the next launch.
     if (await this.o.ask(
       i18n.t(older ? 'appMain:updater.olderDownloaded' : 'appMain:updater.downloaded', { version }),
       i18n.t(older ? 'appMain:updater.olderDownloadedDetail' : 'appMain:updater.downloadedDetail', { version }),
       older ? [i18n.t('appMain:updater.restart'), i18n.t('appMain:updater.notNow')]
         : [i18n.t('appMain:updater.restartNow'), i18n.t('appMain:updater.nextLaunch')],
     ) !== 0 || this.stopped) return;
-    if (moved()) return this.run();
+    if (this.moved(channel)) return this.run();
     try {
-      manager.waitExitThenApplyUpdate(found);
+      this.apply(found);
     } catch (e) {
-      this.o.log(`update apply failed: ${errorText(e)}`);
-      if (!this.stopped) await this.o.ask(i18n.t('appMain:updater.applyFailed'), errorText(e), [i18n.t('appMain:dialog.ok')]);
-      return;
+      await failed(i18n.t('appMain:updater.applyFailed'), e);
     }
-    this.o.quit();
   }
 }

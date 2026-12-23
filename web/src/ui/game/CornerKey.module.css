@@ -13,6 +13,11 @@
   cursor: pointer;
 }
 
+/* It lies on the stage's grey in both themes. */
+.key:focus-visible {
+  --ef-focus: var(--ef-accent);
+}
+
 .face,
 .light,
 .ic {
@@ -40,11 +45,6 @@
 .key:active .light {
   background: var(--ef-g-icon);
   opacity: 0.5;
-}
-
-.key:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 2px;
 }
 
 .ic {
@@ -128,10 +128,4 @@
 :global(html[data-kit]) .key[data-kind='preview'] .ic {
   inset: 4px;
   mask: url('/game-ui/kit/tab_secmenu_icon_01.png') center / contain no-repeat;
-}
-
-[data-reduce-motion] {
-  .light {
-    transition: none;
-  }
 }

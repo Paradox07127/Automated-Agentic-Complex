@@ -2,7 +2,7 @@
 import { bustBoxPayload } from '../../common/camera-model.ts';
 import { configStore } from '../config-store.ts';
 import type { HostLink } from '../renderer/link.ts';
-import { CameraCloseupDriver, type SessionsWindow, watchSessionsShown } from './closeup.ts';
+import { CameraCloseupDriver, type ChatWindow, watchChatShown } from './closeup.ts';
 import { shellPlatform } from '../platform/index.ts';
 import { AvatarCamera, type CameraPorts } from './gesture.ts';
 import { AvatarPoses } from './pose.ts';
@@ -19,7 +19,7 @@ export interface ShellCamera {
   /** Give its `state` the link's onPoseState. */
   poses: AvatarPoses;
   /** Each main window: its sessions page drives the close-up. */
-  mainWindow(win: SessionsWindow): void;
+  mainWindow(win: ChatWindow): void;
   stop(): void;
 }
 
@@ -41,7 +41,7 @@ export function shellCamera(o: ShellCameraOptions): ShellCamera {
   const poses = new AvatarPoses(o);
   return {
     camera, closeup, poses,
-    mainWindow: (win) => watchSessionsShown(win, (shown) => closeup.panel(shown)),
+    mainWindow: (win) => watchChatShown(win, (shown) => closeup.panel(shown)),
     stop: () => { unlink(); closeup.stop(); },
   };
 }

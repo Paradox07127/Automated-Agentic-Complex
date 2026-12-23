@@ -31,8 +31,8 @@
   }
 }
 
-/* Still in still mode, under Reduce Motion, and in a Region whose slow first read counts the wait in its head instead. */
-:is(:global(.still), [data-reduce-motion], [data-stub='Region'][data-state='slow']) :is(.bar, .block) {
+/* Still in a Region whose slow first read counts the wait in its head instead. */
+[data-stub='Region'][data-state='slow'] :is(.bar, .block) {
   animation: none;
 }
 

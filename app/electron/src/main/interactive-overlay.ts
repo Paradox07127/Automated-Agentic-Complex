@@ -8,6 +8,7 @@ import type { PageSession } from '../common/page.ts';
 import { type Point, type Rect, type ScreenInfo, screenUnderFoot } from '../common/placement.ts';
 import { windowPage } from './page-session.ts';
 import { placementScale } from './platform/screens.ts';
+import type { PageOps } from './ops/context.ts';
 
 export interface OverlayOptions {
   url: string;
@@ -64,7 +65,7 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
   /** Mid-drag click-through stays as it is. */
   protected get dragging(): boolean { return false; }
   /** The page's own ops, beside `window.setInteractiveRegions`. */
-  protected abstract ops(): Record<string, Handler<PageSession>>;
+  protected abstract ops(): PageOps;
   /** A key down while open; false leaves it to the page. */
   protected key(name: string): boolean {
     if (name !== 'Escape') return false;

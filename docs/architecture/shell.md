@@ -9,7 +9,7 @@
 - 页面经自定义协议 `agentic-complex-ui://app/` 提供，CSP 在 `src/common/ui.ts`。主窗口加载 `main.html`，桌面浮层加载 `stack.html`。找不到页面文件时主窗口显示「界面文件缺失」页，托盘照常工作。
 - 主窗口第一次打开时才创建。关闭只是隐藏，2 分钟后释放；页面里有没发出的文字、打开的对话框或进行中的导入时（`web/src/shell/pageInUse.ts`），每 2 分钟再问一次。
 - 托盘菜单列出每个子进程的状态，各行的文字见[发行组件 §3](../components.md#3-缺组件时)。
-- 页面里的 `window.agenticComplex` 把每个 op 经 IPC 送到主进程。主进程按 `protocol/ui-bridge/ops.json` 核对面板和 op 名，再交给 `src/main/ops/` 里的处理函数。不许这个面板用的 op 回 `op_not_allowed`，没有处理函数的回 `not_implemented`。
+- 页面里的 `window.agenticComplex` 把每个 op 经 IPC 送到主进程。主进程按 `protocol/ui-bridge/ops.json` 核对面板和 op 名，再交给 `src/main/ops/` 里的处理函数。不许这个面板用的 op 回 `op_not_allowed`，没有处理函数的回 `not_implemented`。处理函数回什么由页面的桥类型定（`web/src/bridge/protocol.ts`，经 `src/common/op-types.ts`），编译器核对。
 
 ## 源码布局
 
@@ -177,17 +177,15 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 
 TTS（`tts` 口型同步接口、`tts_api` GPT-SoVITS 接口、`tts_openai` OpenAI 兼容接口、`tts_breeze` Breeze 服务）、动作生成服务 ARDY/Kimodo（`motion`）、视频动捕服务（`mocap`）和兼容 OpenAI 的模型 API（`llm`）在 agent 之外运行。config.json 的 `services.<id>` 描述每个服务，设置页的「功能」和「AI 引擎」页改写它。
 
-- 字段：`mode`、`url`、`ssh_host`、`start_script`、`command`（argv 数组）、`cwd`。没写的字段取默认值，未知字段和类型不对的字段使 config.json 不通过校验（`src/common/config.ts` 的 `serviceRecord`）。
-- 五种接法由 `mode` 决定：`off` 关闭；`app` 只给 `mocap`（它的默认值），由 agentd 运行装好的组件 `service.mocap`，见[视频动捕服务](characters.md#视频动捕服务可选扩展)；`url` 直连 `url`，外壳不起进程；`ssh` 经 SSH 转发 `url` 的端口；`local` 由外壳在本机运行 `command`。
-- 校验：`url` 是 http、https、ws 或 wss 地址。`ssh` 和 `local` 下 `url` 必须是回环地址并写端口。`ssh` 下 `ssh_host` 不能为空、不能以 `-` 开头、不能有空白和控制字符。`local` 下 `command` 不能为空。`llm` 走 http 时只许回环地址，别的主机要用 https。
-- 进程管理（`src/main/services/supervisor.ts` 的 `ServiceSupervisor`，每个服务一个）：`ssh` 下用 runtime.python 跑 `app/Resources/parent_watch.py`，由它拉起 `ssh -N -L 127.0.0.1:<端口>:127.0.0.1:<端口> <主机>`；`local` 下由它在 `cwd` 里运行 `command`，端口开始监听才算在运行。外壳退出时进程一起退出。
-- 端口已被占用时：`ssh` 下占着的全是本用户的 ssh 就沿用，状态是 `external`，60 s 后再查；否则状态是「端口 <端口> 被占用」。`local` 下一律是「端口 <端口> 被占用」。`cwd` 不存在时状态是「工作目录不存在 <cwd>」。
+- 字段：`mode`、`url`、`command`（argv 数组）、`cwd`。没写的字段取默认值，未知字段和类型不对的字段使 config.json 不通过校验（`src/common/config.ts` 的 `serviceRecord`）。旧版本存的 `ssh` 记录按 `url` 读，地址不变。
+- 四种接法由 `mode` 决定：`off` 关闭；`app` 只给 `mocap`（它的默认值），由 agentd 运行装好的组件 `service.mocap`，见[视频动捕服务](characters.md#视频动捕服务可选扩展)；`url` 直连 `url`，外壳不起进程；`local` 由外壳在本机运行 `command`。
+- 校验：`url` 是 http、https、ws 或 wss 地址。`local` 下 `url` 必须是回环地址并写端口，`command` 不能为空。`llm` 走 http 时只许回环地址，别的主机要用 https。
+- 进程管理（`src/main/services/supervisor.ts` 的 `ServiceSupervisor`，每个服务一个）：`local` 下用 runtime.python 跑 `app/Resources/parent_watch.py`，由它在 `cwd` 里运行 `command`，端口开始监听才算在运行。外壳退出时进程一起退出。
+- 端口已被占用时状态是「端口 <端口> 被占用」。`cwd` 不存在时状态是「工作目录不存在 <cwd>」。
 - 崩溃后按 agentd 的退避重启。停止时先 SIGTERM，4 s 后 SIGKILL。
-- 外壳管理的服务（`ssh`、`local`）的输出写进 `logs/services.log`；mocap 的 `app` 模式由 agentd 运行，输出追加到状态目录的 `mocap-run/logs/server.out`。
-- 远端脚本：`ssh` 下 `start_script` 非空时，外壳和 agentd 都经 `ssh -o BatchMode=yes -o ConnectTimeout=5 -- <主机> <脚本> ensure|stop|status` 调它。`ensure` 的第一行回 `ready <秒>` 或 `fail <原因>`；`stop` 回 `stopped` 或 `fail <原因>`；`status` 回 `running …` 或 `stopped`。
-- 保存 `ssh` 记录时，`start_script` 或 `ssh_host` 有变，外壳先弹确认框，说明脚本将在哪台主机上执行。
-- bridge op（`protocol/ui-bridge/ops.json`，实现在 `src/main/ops/services.ts`）：`services.read` 读 config.json 里的各个记录，没写的取默认值；`services.save` 存一个记录，并重启这个服务和 agentd；`services.start`、`services.stop`、`services.restart` 启停一个服务，`ssh` 下有脚本时再跑远端的 `ensure` 或 `stop`。`app.runtime` 的 `services` 给出各服务的状态。
-- agentd 的参数：服务不是 `off` 时传 `--<id>-url`；`ssh` 下一律再传 `--<id>-ssh-host`，有 `start_script` 时再传 `--<id>-ensure-host` 和 `--<id>-ensure-script`（C9）。
+- 外壳管理的服务（`local`）的输出写进 `logs/services.log`；mocap 的 `app` 模式由 agentd 运行，输出追加到状态目录的 `mocap-run/logs/server.out`。
+- bridge op（`protocol/ui-bridge/ops.json`，实现在 `src/main/ops/services.ts`）：`services.read` 读 config.json 里的各个记录，没写的取默认值；`services.save` 存一个记录，并重启这个服务和 agentd；`services.start`、`services.stop`、`services.restart` 启停一个服务。`app.runtime` 的 `services` 给出各服务的状态。
+- agentd 的参数：服务不是 `off` 时传 `--<id>-url`（C9）。
 
 ## 单实例与页面守卫
 

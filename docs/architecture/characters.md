@@ -57,7 +57,7 @@ Apple Silicon Mac 上用 Python 3.12 运行一次 `motion/setup_mac.py <部署�
 
 ## 视频动捕服务（可选扩展）
 
-`mocap/` 是视频动作捕捉服务，插件 `motion_capture` 默认关闭。`services.mocap` 默认是 `app`：外壳给 agentd 传 `--mocap-app`，agentd（`agent/agentd/mocap/installed.py`）用组件 `service.mocap` 里的 Python 和模型，运行 app 自带的 `mocap/server.py`（在 agentd 组件的 `payload/services/mocap`）。它在第一次用到时启动，最后一次用完 5 分钟后停下，监听一个空闲的本机端口。组件没装时原因是 `no_service`。也可以像 `tts` 与 `motion` 一样改成直连地址、SSH 或本机命令，连自己部署的服务。角色页「舞蹈 → 视频动捕」支持实时屏幕/窗口共享跟跳与本地视频。
+`mocap/` 是视频动作捕捉服务，插件 `motion_capture` 默认关闭。`services.mocap` 默认是 `app`：外壳给 agentd 传 `--mocap-app`，agentd（`agent/agentd/mocap/installed.py`）用组件 `service.mocap` 里的 Python 和模型，运行 app 自带的 `mocap/server.py`（在 agentd 组件的 `payload/services/mocap`）。它在第一次用到时启动，最后一次用完 5 分钟后停下，监听一个空闲的本机端口。组件没装时原因是 `no_service`。也可以像 `tts` 与 `motion` 一样改成直连地址或本机命令，连自己部署的服务。角色页「舞蹈 → 视频动捕」支持实时屏幕/窗口共享跟跳与本地视频。
 
 | 文件 | 内容 |
 |---|---|

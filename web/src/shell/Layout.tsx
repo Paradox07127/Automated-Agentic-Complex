@@ -1,10 +1,11 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Outlet, useRouterState } from '@tanstack/react-router';
 import { MODAL_ROOT_ID, overlayOpen } from '../ui';
 import { DecoLayer } from '../ui/game';
 import { openTaskChat } from './chatInput';
 import { CmdPalette } from './CmdPalette';
+import type { PluginFlipRequest } from './CmdPalette.data';
 import { CommandBar, topLook } from './CommandBar';
 import { COMPUTER_USE_DEMO, ComputerUseBanner } from './ComputerUseBanner';
 import { useDemo } from './demo';
@@ -33,6 +34,7 @@ export const OPEN_PALETTE = 'ac:open-palette';
 // The 公告 window loads on its first use, or earlier when 主页 is idle.
 const loadHelp = () => import('../features/help/HelpPanel');
 const HelpPanel = lazy(() => loadHelp().then((m) => ({ default: m.HelpPanel })));
+const FlipHost = lazy(() => import('../pages/settings/FlipHost').then((m) => ({ default: m.FlipHost })));
 
 /** Pages whose own ground (设置's frost, 功能's canvas, 记忆's paper, 任务's and 简报's sheets, 信箱's grey) starts at the window's top edge,
  *  under the top, as 角色's stage does: the top has no band of its own. */
@@ -54,6 +56,7 @@ export function Layout() {
   const { theme, still, demo } = useDemo();
   const loaded = useRouterState({ select: (s) => s.status === 'idle' });
   const [palette, setPalette] = useState(false);
+  const [flip, setFlip] = useState<PluginFlipRequest | null>(null);
   const [help, setHelp] = useState<CodexOpenDetail | null>(null);
   const [tabs, setTabs] = useState<HTMLDivElement | null>(null);
   const [right, setRight] = useState<HTMLDivElement | null>(null);
@@ -87,7 +90,7 @@ export function Layout() {
     };
     refresh();
     const offRuntime = getBridge().app.onRuntime((s) => {
-      const up = s.processes.agentd.state === 'running' || s.processes.agentd.state === 'external';
+      const up = s.processes.agentd.state === 'running';
       const pid = s.processes.agentd.pid;
       if (up && (!wasUp || pid !== lastPid)) refresh();
       if (!following && getBridge().surface === 'main' && Object.keys(s.installs).length > 0) {
@@ -161,16 +164,12 @@ export function Layout() {
     [tabs, right, action, bottom, ornate, tone, panel, lattice],
   );
 
-  useEffect(() => {
-    document.documentElement.classList.toggle('still', still);
-  }, [still]);
-
   useEffect(() => setPalette(demo === 'palette'), [demo]);
 
   // The 公告 window listens itself once it is mounted.
   useEffect(() => {
     if (help) return;
-    const onHelp = (ev: Event) => setHelp((ev as CustomEvent<CodexOpenDetail | undefined>).detail ?? {});
+    const onHelp = (ev: Event) => startTransition(() => setHelp((ev as CustomEvent<CodexOpenDetail | undefined>).detail ?? {}));
     window.addEventListener(OPEN_HELP, onHelp);
     return () => window.removeEventListener(OPEN_HELP, onHelp);
   }, [help]);
@@ -232,16 +231,13 @@ export function Layout() {
             </div>
             <div ref={setBottom} className={styles.bottomBar} data-shell="bottom-bar" data-slot="bottom" />
           </main>
-          {palette && <CmdPalette routes={routes} onClose={() => setPalette(false)} />}
+          {palette && <CmdPalette routes={routes} onClose={() => setPalette(false)} onFlip={(f) => startTransition(() => setFlip(f))} />}
+          {flip && <FlipHost request={flip} />}
         </div>
         {!bare && <CommandBar routes={routes} activeId={route?.id} title={route ? pageTitle(route.id) : ''} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} onSearch={() => setPalette(true)} />}
       </div>
       {!guide && <GuideLayer page={route?.id} still={still} demo={demo} />}
-      {help && (
-        <Suspense fallback={null}>
-          <HelpPanel page={route?.id} initialDetail={help} />
-        </Suspense>
-      )}
+      {help && <HelpPanel page={route?.id} initialDetail={help} />}
       <div id={MODAL_ROOT_ID} className={styles.modalRoot} />
       <ToastHost />
     </HeaderSlotContext.Provider>

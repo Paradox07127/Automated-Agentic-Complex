@@ -110,11 +110,6 @@
     bottom: 0;
     background: var(--ef-surface-1);
   }
-
-  /* Left of the details, on as many rows as it takes. */
-  .board[data-picked] .goalBar {
-    right: calc(460px + var(--ef-sp-16));
-  }
 }
 
 .detail {
@@ -210,49 +205,11 @@
   color: var(--ef-kit-tag-ink-light);
 }
 
-.chip:focus-visible,
-.go:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
-.codexBox {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ef-sp-6);
-  margin: var(--ef-sp-8) 0;
-  padding: var(--ef-sp-8);
-  background: var(--ef-surface-1);
-  border: 1px solid var(--ef-line);
-  border-left: 2px solid var(--ef-accent);
-  color: var(--ef-text-1);
-}
-
-/* A few rounds per pick, then at rest: a loop on SVG parts repaints the whole page every frame. */
-.codexVisual svg * {
-  animation-iteration-count: 3;
-}
-
-.codexActs {
+.help {
   display: flex;
   flex-wrap: wrap;
   gap: var(--ef-sp-6);
-}
-
-.nodeInner {
-  display: contents;
-}
-
-.nodeInner[data-dim] > * {
-  opacity: 0.28;
-  transition: opacity 150ms ease;
-}
-
-.goalBar {
-  position: absolute;
-  top: 12px;
-  left: 16px;
-  z-index: 4;
+  margin: var(--ef-sp-4) 0 var(--ef-sp-8);
 }
 
 .warn {

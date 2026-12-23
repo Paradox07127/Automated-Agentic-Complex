@@ -31,14 +31,7 @@
 }
 
 .tab:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: -2px;
-}
-
-[data-reduce-motion] {
-  .tab {
-    transition: none;
-  }
+  outline-offset: -3px;
 }
 
 .tab:not([data-gap], [aria-selected='true']) + .tab:not([data-gap], [aria-selected='true']) {
@@ -90,7 +83,7 @@
 
 /* The yellow block paints over the cell's own ring, so the focused cell draws its ring on the block, in the block's ink. */
 :global(html[data-keyboard]) .tab[aria-selected='true']:focus-visible > .slc {
-  outline: 2px solid var(--ef-tabpc-sel-icon);
+  outline: 3px double var(--ef-tabpc-sel-icon);
   outline-offset: -5px;
 }
 

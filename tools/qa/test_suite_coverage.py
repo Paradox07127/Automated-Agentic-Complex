@@ -72,7 +72,10 @@ class SuiteCoverageTest(unittest.TestCase):
                 continue
             suite = suites[sid]
             for name in sorted(t for t in tracked if gate._under(t, roots) and t.endswith(('.ts', '.tsx', '.mjs'))):
-                for ref in literal.findall((REPO / name).read_text(encoding='utf-8')):
+                text = (REPO / name).read_text(encoding='utf-8')
+                if sid != 'electron-build':  # the only one of these that runs tsc; the others drop type imports unread
+                    text = re.sub(r'^(?:import|export) type [^;]*;', '', text, flags=re.M)
+                for ref in literal.findall(text):
                     for base in (REPO / name).parent, REPO / suite['cwd']:
                         targets = {Path(hit).resolve() for pattern in braces(str(base / ref)) for hit in glob.glob(pattern, recursive=True)}
                         read = sorted(t.relative_to(REPO).as_posix() for t in targets if t.is_relative_to(REPO) and t.relative_to(REPO).as_posix() in tracked)

@@ -2,6 +2,8 @@
   "tray": {
     "home": "打开主页",
     "conversation": "对话",
+    "show": "显示角色",
+    "hide": "隐藏角色",
     "recent": "最近消息",
     "markAllRead": "全部标为已读",
     "resetPosition": "重置角色位置",

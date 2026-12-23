@@ -23,7 +23,7 @@ function reply(over: Record<string, unknown> = {}): Record<string, unknown> {
     },
     mouse_window: { window_id: 640, pid: 702, bounds: { x: 200, y: 120, width: 900, height: 600 }, title: 'notes.txt', app_name: 'TextEdit', app_id: 'com.apple.TextEdit' },
     idle_s: 1.4, locked: false, secure_input: false,
-    focus_role: 'AXTextArea', focus_native_role: 'AXTextArea', focus_window_role: 'AXWindow', focus_window_native_role: 'AXWindow',
+    focus_role: 'AXTextArea', focus_window_role: 'AXWindow',
     focus_window_subrole: 'AXStandardWindow', camera_active: false, mic_active: null,
     audio_clients: [{ pid: 611, app_id: 'com.apple.Safari', name: 'Safari', running_input: false, running_output: true }],
     input_counters: { keys: 120345, left_clicks: 8812, right_clicks: 301, scrolls: 44120, moves: 991203 },

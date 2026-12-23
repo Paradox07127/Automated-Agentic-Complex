@@ -1,7 +1,9 @@
 // `supervisor.*`: restarts of agentd and the avatar renderer, and the usage of every process the app runs.
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import type { Ops, OpsContext } from './context.ts';
+import { type ChildState, stateText } from '../../common/agentd.ts';
+import { sleep } from '../../common/sleep.ts';
+import type { PageOps, OpsContext } from './context.ts';
 import type { HelperResults } from '../../common/ops.generated.ts';
 import { SERVICE_IDS, type ServiceId } from '../../../../../protocol/ui-bridge/shell.mts';
 
@@ -99,17 +101,36 @@ export class ProcessHistory {
   }
 }
 
-export function supervisorOps(ctx: OpsContext): Ops {
+const RESTART_WAIT_MS = 30_000;
+
+/** `restart`s a child and resolves once it runs as a new process; rejects when it fails to start, or after RESTART_WAIT_MS. */
+async function back(state: () => ChildState, pid: () => number | undefined, restart: () => void): Promise<null> {
+  const before = pid();
+  restart();
+  for (const end = performance.now() + RESTART_WAIT_MS; performance.now() < end; await sleep(100)) {
+    const now = state();
+    if (now.kind === 'running' && pid() !== before) return null;
+    if (now.kind === 'failed' || now.kind === 'portInUse') throw new BridgeFailure('failed', stateText(now));
+  }
+  throw new BridgeFailure('failed', 'timeout');
+}
+
+export function supervisorOps(ctx: OpsContext): PageOps {
   const history = ctx.processHistory;
   return {
     'supervisor.state': () => history.all(),
     'supervisor.usage': () => history.read(ctx),
-    'supervisor.restart': ([target]) => {
-      if (!ctx.supervisor) throw new BridgeFailure('failed', i18n.t('appMain:shared.noSupportDir'));
-      if (target === 'avatar' && !ctx.supervisor.restartAvatar) throw new BridgeFailure('not_implemented', 'avatar');
-      if (target !== 'avatar') ctx.supervisor.restart();
-      if (target !== 'agentd') ctx.supervisor.restartAvatar?.();
-      return null;
+    'supervisor.restart': async ([target]) => {
+      const s = ctx.supervisor;
+      if (!s) throw new BridgeFailure('failed', i18n.t('appMain:shared.noSupportDir'));
+      if (target === 'agentd') return back(s.state, s.pid, () => s.restart());
+      if (!s.restartAvatar) throw new BridgeFailure('not_implemented', 'avatar');
+      // Stopped, she has nothing to draw: she is hidden, or has no picture.
+      if (s.avatar().kind === 'stopped') {
+        s.restartAvatar();
+        return null;
+      }
+      return back(s.avatar, () => s.avatarPid?.(), () => s.restartAvatar!());
     },
   };
 }

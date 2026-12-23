@@ -24,8 +24,12 @@ function trayMenu(s: MenuState, ports: TrayPorts): MenuItem[] {
       sublabel: a.time })),
     SEPARATOR, item('markAllRead', i18n.t('menus:tray.markAllRead'), ports.markAllAnnouncementsRead, { enabled: unread > 0 }),
   ];
+  const setHidden = ports.setHidden;
   const e: MenuItem[] = [
-    home, item('conversation', i18n.t('menus:tray.conversation'), page(ports, MENU_ROUTES.conversation), { accelerator: 'Command+2' }), SEPARATOR,
+    home, item('conversation', i18n.t('menus:tray.conversation'), page(ports, MENU_ROUTES.conversation), { accelerator: 'Command+2' }),
+    // Hidden, she has no renderer to connect.
+    item('visibility', i18n.t(s.avatarHidden ? 'menus:tray.show' : 'menus:tray.hide'), setHidden && (() => setHidden(!s.avatarHidden)),
+      { enabled: s.avatarHidden || s.avatarConnected }), SEPARATOR,
     submenu('recent', i18n.t('menus:tray.recent'), recent), SEPARATOR,
   ];
   e.push(item('resetPosition', i18n.t('menus:tray.resetPosition'), ports.resetPosition), item('resetPanels', i18n.t('menus:tray.resetPanels'), ports.resetPanels), SEPARATOR,

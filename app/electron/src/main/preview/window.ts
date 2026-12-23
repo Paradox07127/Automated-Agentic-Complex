@@ -22,7 +22,7 @@ export interface PreviewAddon extends PreviewTransport<PreviewSurface> {
  *  the app. */
 export interface MacAddon {
   rendezvous(): string;
-  start(service: string, onMessage: (json: string, surface: PreviewSurface | null, sequence: number) => void): void;
+  start(onMessage: (json: string, surface: PreviewSurface | null, sequence: number) => void): void;
   send(json: string): boolean;
   stop(): void;
   setPreventsActivation(nativeWindowHandle: Buffer, brushCanvas?: boolean): boolean;
@@ -32,7 +32,7 @@ export interface MacAddon {
 export function macTransport(addon: MacAddon): PreviewAddon {
   return {
     rendezvous: () => addon.rendezvous(),
-    start: (service, onMessage) => addon.start(service, (json, surface, sequence) => {
+    start: (onMessage) => addon.start((json, surface, sequence) => {
       const message = parseJson(json);
       if (isObject(message)) onMessage(message, surface, sequence);
     }),
@@ -43,7 +43,6 @@ export function macTransport(addon: MacAddon): PreviewAddon {
 
 interface WindowPreviewOptions {
   addon: PreviewTransport<PreviewSurface>;
-  service: string;
   window(): BrowserWindow | null;
   log(line: string): void;
 }
@@ -140,7 +139,7 @@ export class WindowPreview {
     this.onScreen = false;
     const active = () => this.offScreen(win) === null;
     const session = this.session = new PreviewSession<PreviewSurface>({
-      transport: this.options.addon, service: this.options.service, log: this.options.log,
+      transport: this.options.addon, log: this.options.log,
       presenter: {
         get active() { return active(); },
         clear: () => { if (!win.isDestroyed()) win.webContents.send(PREVIEW_CLEAR); },

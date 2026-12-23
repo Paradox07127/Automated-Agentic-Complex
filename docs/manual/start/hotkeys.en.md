@@ -50,14 +50,14 @@ While you hold ⌘, the screen shows the key for each place. While you are typin
 1. Find its row and click **Change**.
 2. Press the new combination within 15 seconds. Press Esc to cancel.
 
-When you see that it changed, you are done; it works at once. Click **Undo** if you got it wrong. **Clear** frees the key.
+When the row shows **Saved**, you are done; it works at once. Click **Change** again if you got it wrong. **Clear** frees the key.
 
 A combination needs ⌃, ⌥ or ⌘ (on Windows, Ctrl or Alt; the Windows key cannot be used) plus a letter, a digit or Space; F1 to F12 also work on their own. Only **Hold to Talk** can use the right Option or Ctrl key on its own.
 
 > [!NOTE]
 > On a Mac, talking with the right Option key on its own needs the Input Monitoring permission. A regular combination does not.
 
-To change them all back, click **Restore This Page’s Defaults** at the bottom left of [Settings › Shortcuts](app:settings/keys). It covers only the 4 keys on that page; change the Voice and Read My Screen keys back yourself.
+To change them all back, use [Restore Default Settings](app:settings/about/reset); it restores the other ordinary settings too, see [Search and restore defaults](../basics/settings-search.md).
 
 ## Common problems
 

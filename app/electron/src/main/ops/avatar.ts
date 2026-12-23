@@ -13,6 +13,7 @@ import { chainArgs, chainFailure, chainRefused, chainRejected, chainReply, playC
 import {
   loadOverrides, overridesArg, overridesEmpty, storeOverrides,
 } from '../../common/motion-overrides.ts';
+import type { OpAnswer } from '../../common/op-types.ts';
 import type { EventSource } from '../../common/page.ts';
 import { PlaylistPlayer } from '../../common/playlist.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
@@ -21,7 +22,7 @@ import {
   ActionFailure, type ActionProgress, type ActionSpeed, type HostLink, LINK_TIMING, type LinkEvent, type TransportOp,
 } from '../renderer/link.ts';
 import { playChain } from '../renderer/play-chain.ts';
-import type { Ops, OpsContext } from './context.ts';
+import type { PageOps, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 import { holdingMotions, listed, reloadAvatar } from './holding.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
@@ -31,8 +32,8 @@ export type AvatarHost = Pick<HostLink, 'hello' | 'hidden' | 'currentCharacter' 
   | 'layers' | 'hiddenLayers' | 'lastStats' | 'lastPipeline' | 'lastPlacement' | 'stopSpeech' | 'actions' | 'playAction' | 'stopAction' | 'playListed'
   | 'setMotionOverrides' | 'playChain' | 'on' | 'controlAction' | 'actionProgress' | 'livePlays'>;
 
-/** avatarDetails.ts `AvatarDetails` from the hello's build and capabilities and the last `pipeline` and `placement`. */
-function avatarDetails(host: AvatarHost): Record<string, unknown> {
+/** From the hello's build and capabilities and the last `pipeline` and `placement`. */
+function avatarDetails(host: AvatarHost): OpAnswer<'avatar.details'> {
   const { hello, lastPipeline: p, lastPlacement: place } = host;
   return { renderer: hello?.build?.renderer ?? null, build: hello?.build?.git ?? null,
     pipeline: p && { character: p.character, appearance: p.appearance, fallbackRequested: p.appearance_fallback?.requested ?? null,
@@ -151,7 +152,7 @@ const savedPlaylist = (ctx: OpsContext): Playlist => decodePlaylist(configStore.
 /** The desktop play panel's rule: move motions and ones lacking assets do not play alone. */
 const playsAlone = (a: ActionRow): boolean => a.missing === null && a.section !== 'move';
 
-export function avatarOps(ctx: OpsContext): Ops {
+export function avatarOps(ctx: OpsContext): PageOps {
   const host = (): AvatarHost => {
     if (!ctx.avatar) throw new BridgeFailure('failed', i18n.t('appMain:shared.notConnectedConfig'));
     return ctx.avatar;
@@ -242,27 +243,27 @@ export function avatarOps(ctx: OpsContext): Ops {
   };
 
   /** `motion_tool.py chain` with the proposal in a temporary file. */
-  const runChain = async (proposal: Record<string, unknown>, character: string, check: boolean): Promise<Record<string, unknown>> => {
+  const runChain = async <T>(proposal: Record<string, unknown>, character: string, check: boolean): Promise<T> => {
     const library = ctx.library!;
     const file = join(tmpdir(), `agentic-complex-motion-chain-${randomUUID()}.json`);
     writeFileSync(file, JSON.stringify(proposal));
     try {
       const { last, status, stderr } = await library.runTool('motion_tool.py', chainArgs(dirname(library.catalog!), character, file, check));
       if (status !== 0) throw chainFailure(stderr);
-      return chainReply(last, check);
+      return chainReply(last, check) as T;
     } finally {
       rmSync(file, { force: true });
     }
   };
 
-  const motionChain = (check: boolean) => async ([proposal]: unknown[]) => {
+  const motionChain = <T>(check: boolean) => async ([proposal]: unknown[]): Promise<T> => {
     // The tool refuses a proposal that breaks its shape or names a clip she lacks.
     if (!isObject(proposal)) throw new BridgeFailure('invalid_args', '{schema, character, package_key, edits}');
     const link = ctx.avatar, sw = ctx.switcher;
     if (!ctx.library?.catalog || !link || !sw) throw new BridgeFailure('failed', NO_LINK());
-    if (check) return runChain(proposal, characterOrFail(), true);
+    if (check) return runChain<T>(proposal, characterOrFail(), true);
     return holdingMotions(link, sw, async (character) => {
-      const applied = await runChain(proposal, character, false);
+      const applied = await runChain<T>(proposal, character, false);
       await reloadAvatar(ctx, link);
       return applied;
     });
@@ -296,7 +297,7 @@ export function avatarOps(ctx: OpsContext): Ops {
       const table = await host().actions(current());
       return table.actions.map((a) => {
         const defaultEnabled = a.default_enabled ?? true;
-        const row: Record<string, unknown> = { id: a.id, label: a.name, enabled: table.switches[a.id] ?? defaultEnabled, section: a.section,
+        const row: OpAnswer<'avatar.actions'>[number] = { id: a.id, label: a.name, enabled: table.switches[a.id] ?? defaultEnabled, section: a.section,
           trigger: a.trigger === '' ? null : a.trigger, durationS: a.duration, isNew: false,
           missingReason: a.missing, playable: playsAlone(a), defaultEnabled };
         if (a.missing !== null) row.missing = true;
@@ -365,7 +366,7 @@ export function avatarOps(ctx: OpsContext): Ops {
         if (host().currentCharacter !== character) throw new BridgeFailure('character_changed', CHANGED());
         if (!Object.keys(changes).every((id) => Object.hasOwn(switches, id))) throw new BridgeFailure('invalid_args', 'unknown action');
         const reply = await looks('avatar.setActionSwitches').saveSwitches(character, { ...switches, ...changes });
-        const value: Record<string, unknown> = { switches: reply.switches, adjusted: reply.adjusted };
+        const value: OpAnswer<'avatar.setActionSwitches'> = { switches: reply.switches, adjusted: reply.adjusted };
         if (reply.error !== undefined) value.error = reply.error;
         return value;
       });
@@ -411,7 +412,8 @@ export function avatarOps(ctx: OpsContext): Ops {
       }
       if (!listed(link).includes('actions')) throw new BridgeFailure('stored_not_applied', UNLISTED());
       return link.setMotionOverrides(character, overrides).then(
-        (receipt) => ({ applied: { ...receipt.applied }, adjusted: receipt.adjusted }),
+        // C3's schema pairs each `kind` with its reasons; the generated type does not.
+        (receipt) => ({ applied: { ...receipt.applied }, adjusted: receipt.adjusted as OpAnswer<'avatar.motionOverrides.set'>['adjusted'] }),
         (e: unknown) => {
           if (e instanceof ActionFailure) throw new BridgeFailure('stored_not_applied', e.message);
           throw e;
@@ -435,8 +437,8 @@ export function avatarOps(ctx: OpsContext): Ops {
       if (end.played.phase === 'rejected') throw chainRejected(end.played.reason ?? '');
       return null;
     },
-    'avatar.motionChain.check': motionChain(true),
-    'avatar.motionChain.apply': motionChain(false),
+    'avatar.motionChain.check': motionChain<OpAnswer<'avatar.motionChain.check'>>(true),
+    'avatar.motionChain.apply': motionChain<OpAnswer<'avatar.motionChain.apply'>>(false),
     'avatar.playPlaylist': async ([value]) => {
       const start = asObject(value)?.start ?? 0;
       if (typeof start !== 'number' || !Number.isInteger(start) || start < 0) {

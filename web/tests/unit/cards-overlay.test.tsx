@@ -8,15 +8,15 @@ import { CardsRoot } from '../../src/surfaces/desktop/CardsRoot';
 const card = (rank: number, suit: WireCard['suit'] = 'spades'): WireCard => ({ rank, suit, face_up: true });
 
 const side: WireSide = {
-  hand: [card(9), card(4, 'hearts')], points: 13, score_cap: 21, base_cap: 21, extra_points: 0, base_extra: 0, busted: false, stood: false, timed_out: false, hp: 10,
+  hand: [card(9), card(4, 'hearts')], points: 13, score_cap: 21, base_cap: 21, extra_points: 0, base_extra: 0, busted: false, stood: false, hp: 10,
   hp_lost: 0, deck: [card(9), card(4, 'hearts')], gold: 5, relics: [], relics_used: 0, relic_slots: 4, slotless_relics: [], ready: false, bust_pct: 0, pick_tip: 'bust', remaining: [],
 };
 const game = (o: Partial<WireGame> = {}): WireGame => ({
-  round: 2, turn: 3, phase: 'play', dealer: 'user', legal_actions: ['hit', 'stand'], choice_left_s: 12, max_hp: 10,
+  round: 2, turn: 3, phase: 'play', dealer: 'user', legal_actions: ['hit', 'stand'], max_hp: 10,
   hp_at_stake: 2, sides: { user: side, character: side }, round_winner: null, winner: null, events: [], ...o,
 });
 const shopGame = (o: Partial<WireGame> = {}) => game({
-  phase: 'shop', legal_actions: [], choice_left_s: null, shop_s: 90, shop_left_s: 61,
+  phase: 'shop', legal_actions: [],
   shop: { refresh_cost: 1, slots: [
     { kind: 'relic', id: 'R1', price: 3, full_price: 6, locked: false, sold: false, full: false },
     { kind: 'pack', id: 'PackA', price: 9, full_price: 9, locked: true, sold: false, full: false },
@@ -67,7 +67,7 @@ const press = async (name: string) => {
 
 describe('CardsRoot', () => {
   it('plays a key press and shows the settled round; without the game art the hand reads in words', async () => {
-    const round = game({ phase: 'round_over', legal_actions: [], round_winner: 'user', choice_left_s: null, settle_left_s: 6.9, settle_count_s: 3.9,
+    const round = game({ phase: 'round_over', legal_actions: [], round_winner: 'user', settle_left_s: 6.9, settle_count_s: 3.9,
       sides: { user: { ...side, stood: true, points: 20 }, character: { ...side, busted: true, points: 24, hp: 8, hp_lost: 2 } } });
     const { posted } = await mount(game(), { status: 200, body: { game: round } });
     expect(within(screen.getByRole('list', { name: '你的手牌' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['黑桃 9', '红桃 4']);
@@ -78,7 +78,7 @@ describe('CardsRoot', () => {
 
   it('says why a refused step failed and shows the table as agentd has it now', async () => {
     const { answer } = await mount(game(), { status: 409, body: {}, error: { code: 'illegal_action' } });
-    answer.table = game({ legal_actions: ['advance'], choice_left_s: null });
+    answer.table = game({ legal_actions: ['advance'] });
     await press('抽牌');
     expect(screen.getByRole('status').textContent).toBe('当前无法执行此操作，已重新同步牌桌状态。');
     expect(screen.getByRole('button', { name: '继续' })).toBeTruthy();
@@ -89,7 +89,7 @@ describe('CardsRoot', () => {
     let late = () => {};
     request.mockImplementationOnce(() => new Promise((r) => { late = () => r({ status: 200, body: { game: game() } } as never); }));
     await (kind === 'read' ? feed() : press('停牌'));
-    answer.table = game({ legal_actions: ['advance'], choice_left_s: null });
+    answer.table = game({ legal_actions: ['advance'] });
     await feed();
     late();
     await settle();
@@ -113,7 +113,7 @@ describe('CardsRoot', () => {
     fireEvent.click(within(ask()!).getByRole('button', { name: /继续打牌/ }));
     expect(ask()).toBeNull();
     await press('离场');
-    for (const next of [game({ phase: 'game_over', winner: 'user', legal_actions: [], choice_left_s: null }), game()]) {
+    for (const next of [game({ phase: 'game_over', winner: 'user', legal_actions: [] }), game()]) {
       answer.table = next;
       await feed();
       expect(ask()).toBeNull();

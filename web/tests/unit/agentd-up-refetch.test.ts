@@ -20,7 +20,7 @@ function follow() {
   return { client, push: (state: Parameters<typeof snap>[0]) => push(snap(state)) };
 }
 
-it.each(['running', 'external'] as const)('reads again a page query that failed while agentd was starting once agentd is %s', async (state) => {
+it('reads again a page query that failed while agentd was starting once agentd runs', async () => {
   const { client, push } = follow();
   let up = false;
   const observer = new QueryObserver(client, { queryKey: ['brief', 'day'], queryFn: async () => { if (!up) throw new Error('unreachable'); return 'brief'; } });
@@ -29,7 +29,7 @@ it.each(['running', 'external'] as const)('reads again a page query that failed 
   await settle();
   expect(observer.getCurrentResult().status).toBe('error');
   up = true;
-  push(state);
+  push('running');
   await settle();
   expect(observer.getCurrentResult().data).toBe('brief');
   off();

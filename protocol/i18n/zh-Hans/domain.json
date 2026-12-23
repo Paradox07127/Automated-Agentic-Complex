@@ -332,16 +332,6 @@
       "proactive_on": "开启主动发言"
     }
   },
-  "phase": {
-    "received": "接收输入",
-    "waiting_observation": "等待观察",
-    "assembling": "组装上下文",
-    "calling_model": "调用模型",
-    "streaming": "流式输出",
-    "synthesizing": "语音合成",
-    "playing": "语音播放",
-    "ended": "结束"
-  },
   "pending": {
     "operatorApproval": "角色 │ 请求批准",
     "agentTool": "智能体工具"

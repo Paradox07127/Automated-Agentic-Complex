@@ -2,9 +2,8 @@ import { act, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import type { MockRoute } from '../../src/mock';
-import { NOW } from '../../src/mock/fixtures';
+import { NOW, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { C1 } from '../../src/mock/fixtures/ids';
-import { setDevMode } from '../../src/shell/devMode';
 import { chatBridge, mountChat, sendLive, takesLines } from './chatPage';
 import { pluginsReset } from './plugins';
 
@@ -16,20 +15,15 @@ const fail = (b: ReturnType<typeof chatBridge>, code: string, detail?: string) =
 };
 
 describe('a failed reply says why and what to do', () => {
-  it.each([true, false])('live, with the raw text of the model service only in developer mode (%s)', async (dev) => {
-    setDevMode(dev);
+  it('live, with the text of the model service behind 详情', async () => {
     const b = chatBridge([takesLines()]);
     const row = await sendLive(await mountChat(), '你好', 'line-1');
     const cause = 'https://api.example/v1: 401: {"error":"Invalid API Key"}';
     fail(b, 'credentials_rejected', cause);
     expect(await within(row).findByText(/模型服务不接受当前的 API Key/)).toBeTruthy();
     expect(within(row).queryByText(cause)).toBeNull();
-    const details = within(row).queryByRole('button', { name: '详情' });
-    expect(details != null).toBe(dev);
-    if (details) {
-      fireEvent.click(details);
-      expect(within(row).getByText(cause)).toBeTruthy();
-    }
+    fireEvent.click(within(row).getByRole('button', { name: '详情' }));
+    expect(within(row).getByText(cause)).toBeTruthy();
     fireEvent.click(within(row).getByRole('button', { name: '检查 API Key' }));
     expect(window.location.hash).toContain('item=apikey');
   });
@@ -59,6 +53,23 @@ it('重试 sends a failed line once, however often it is clicked', async () => {
   fireEvent.click(retry);
   await waitFor(() => expect(within(row).queryByRole('button', { name: '重试' })).toBeNull());
   expect(b.of('POST', SEND)).toEqual([{ text: '第一句' }, { text: '第一句' }]);
+});
+
+it('a failure a repeat cannot fix offers only its next step, and 重试 once the engine was mended', async () => {
+  let mended_at: number | null = null;
+  const b = chatBridge([takesLines(), { method: 'GET', path: '/character/runtime', handler: () => ({ status: 200, body: { ...WIRE_RUNTIME, mended_at } }) }]);
+  const row = await sendLive(await mountChat(), '你好', 'line-1');
+  fail(b, 'quota_exhausted');
+  expect(await within(row).findByRole('button', { name: '查看用量' })).toBeTruthy();
+  expect(within(row).getAllByRole('button').filter((k) => k.closest('p'))).toHaveLength(1);
+  // The entry is read again after every run; ready alone says nothing of the account.
+  b.emit('runtime', { revision: 1 });
+  await act(() => new Promise((r) => setTimeout(r, 20)));
+  expect(within(row).queryByRole('button', { name: '重试' })).toBeNull();
+  mended_at = NOW / 1000 + 60;
+  b.emit('runtime', { revision: 2 });
+  fireEvent.click(await within(row).findByRole('button', { name: '重试' }));
+  await waitFor(() => expect(b.of('POST', SEND)).toHaveLength(2));
 });
 
 describe('a reply cut off by the background service does not hang', () => {

@@ -71,8 +71,8 @@ enum Processes {
         var usage: [[String: Any]] = []
         for value in params["pids"] as! [Any] {
             guard let pid = JSON.int(value), pid <= Int(Int32.max), seen.insert(pid).inserted else { continue }
-            guard let (cpu, info) = SystemUsage.rusage(Int32(pid)) else { continue }
-            usage.append(["pid": pid, "cpu_time_ns": Int(cpu), "resident_bytes": Int(clamping: info.ri_resident_size)])
+            guard let (cpu, _) = SystemUsage.rusage(Int32(pid)) else { continue }
+            usage.append(["pid": pid, "cpu_time_ns": Int(cpu)])
         }
         return .success(["usage": usage])
     }

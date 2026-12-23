@@ -1,6 +1,11 @@
 {
-  "list": "更新日志",
+  "tabs": {
+    "label": "信箱的两栏",
+    "messages": "消息",
+    "updates": "更新"
+  },
   "unread_other": "{{count}} 封未读",
+  "unreadMessage_other": "{{count}} 条未读",
   "allRead": "全部已读",
   "caughtUp": "已读完",
   "new": "新的",
@@ -11,18 +16,13 @@
     "other": "版本更新"
   },
   "changes_other": "{{count}} 项",
-  "section": {
-    "new": "新功能",
-    "changes": "改动",
-    "fixes": "修复",
-    "known": "已知问题"
-  },
   "attachment": "邮件附件",
   "releasePage": "发布页",
   "goGithub": "前往 GitHub",
   "download": "下载更新",
   "check": "检查更新",
   "noUnread": "没有未读的邮件",
+  "noUnreadMessage": "没有未读的消息",
   "openFailed": "未能在浏览器中打开：系统没有为这个链接打开浏览器。可复制链接，粘贴到浏览器中打开。",
   "copyLink": "复制链接",
   "readFailed": "未能标为已读：{{reason}}。下次打开仍会显示为未读，可点重试。",
@@ -36,6 +36,8 @@
     "down": "后台服务没有回应，显示的是 {{time}} 保存的内容。可点「检查更新」重试，仍不行请到托盘菜单选「重启后台服务与角色」"
   },
   "none": {
+    "noMessages": "还没有消息，任务做完、提醒到点时会出现在这里",
+    "messagesDown": "后台没有回应，读不到消息",
     "offline": "现在连不上 GitHub，还没有取到更新日志",
     "down": "后台没有回应，读不到更新日志",
     "empty": "还没有版本更新，有新版本时会寄到这里"

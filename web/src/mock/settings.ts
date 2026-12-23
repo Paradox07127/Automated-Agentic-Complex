@@ -25,11 +25,10 @@ const itemLabel = (key: string) => tKey(itemKey(key));
 const optionLabel = (key: string, value: string) => tKey(optionKey(key, value));
 
 const DEMO_SCHEMA: SchemaRow[] = [
-  ...PLUGINS.map((p): Setting => ({ key: pluginKey(p.id), id: pluginKey(p.id), group: 'plugins', kind: 'toggle', default: p.default, restart: 'backend' })),
+  ...PLUGINS.map((p): Setting => ({ key: pluginKey(p.id), id: pluginKey(p.id), kind: 'toggle', default: p.default, restart: 'backend' })),
   ...SETTINGS,
 ].map((s) => ({
   id: s.id,
-  group: s.group,
   get label() {
     return itemLabel(s.key);
   },
@@ -136,7 +135,7 @@ const SCOPES: WireScope[] = [
 const SIGNED_OUT: WireProductLogin = { pending: null, error: null, detail: null, accounts: {} };
 
 export const routes: MockRoute[] = [
-  { method: 'GET', path: '/character/runtime', handler: ({ query }) => ok(savedRuntime(query.get('demo'))) },
+  { method: 'GET', path: '/character/runtime', handler: () => ok(savedRuntime(hashQuery().get('demo'))) },
   { method: 'GET', path: '/character/local-kernels', handler: () => ok({ kernels: [] }) },
   { method: 'GET', path: '/character/acp/agents', handler: () => ok(ACP_AGENTS) },
   {
@@ -158,7 +157,7 @@ export const routes: MockRoute[] = [
   { method: 'POST', path: '/character/login/start', handler: () => ok({ ...SIGNED_OUT, pending: { backend: 'codex', acp_agent: null } }) },
   { method: 'POST', path: '/character/login/cancel', handler: () => ok(SIGNED_OUT) },
   { method: 'POST', path: '/character/login/logout', handler: () => ok(SIGNED_OUT) },
-  { method: 'GET', path: '/model/settings', handler: ({ query }) => ok(models(query.get('demo'))) },
+  { method: 'GET', path: '/model/settings', handler: () => ok(models(hashQuery().get('demo'))) },
   {
     method: 'POST',
     path: '/model/settings',

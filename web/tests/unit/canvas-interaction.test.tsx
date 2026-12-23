@@ -8,7 +8,7 @@ it('keeps a node drag on its own pointer while a second finger presses elsewhere
   const onMove = vi.fn();
   const onView = vi.fn();
   const onSelect = vi.fn();
-  render(<Canvas label="画布" nodes={[{ id: 'a', x: 0, y: 0, w: 100, h: 40, label: '节点 a' }]} view={{ x: 0, y: 0, zoom: 1 }} onView={onView} selected={null} onSelect={onSelect} onMove={onMove} legend={[]} ground="dots" />);
+  render(<Canvas label="画布" nodes={[{ id: 'a', x: 0, y: 0, w: 100, h: 40, label: '节点 a' }]} view={{ x: 0, y: 0, zoom: 1 }} onView={onView} selected={null} onSelect={onSelect} onMove={onMove} onArrange={() => {}} legend={[]} ground="dots" />);
   const a = screen.getByRole('button', { name: '节点 a' });
   const root = screen.getByRole('group', { name: '画布' });
   fireEvent.pointerDown(a, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });

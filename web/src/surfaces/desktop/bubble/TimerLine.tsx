@@ -7,6 +7,7 @@ export function TimerLine({ timer, className }: { timer: CollapseTimer; classNam
     <span
       key={timer.key}
       className={className}
+      data-timer=""
       data-paused={timer.paused ? '' : undefined}
       aria-hidden="true"
       style={{ '--timer-ms': `${timer.ms}ms`, '--timer-from': String(timer.ms / timer.total) } as CSSProperties}

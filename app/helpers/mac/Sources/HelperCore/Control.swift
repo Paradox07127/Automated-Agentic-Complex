@@ -148,7 +148,7 @@ enum ControlInput {
         case "right_click": events = press(.rightMouseDown, .rightMouseUp, .right)
         case "double_click": events = press(.leftMouseDown, .leftMouseUp, .left, 2)
         default:
-            let scroll = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1, wheel1: Int32(max(-600, min(600, deltaY))),
+            let scroll = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1, wheel1: Int32(deltaY),
                                  wheel2: 0, wheel3: 0)
             scroll?.location = point
             events = [scroll]
@@ -308,9 +308,8 @@ enum Control {
     static let lineText = TreeText(names: true, titleScalars: C12Ops.Limits.controlObserveTitleScalars,
                                    valueScalars: C12Ops.Limits.controlObserveValueScalars)
     private static let pressActions: Set<String> = [kAXPressAction, kAXConfirmAction, kAXPickAction]
-    /// One action at a time. Streaming actions are paced by a fresh readback.
+    /// One action at a time.
     private static let acting = NSLock()
-    private static var lastAction: TimeInterval = 0
 
     private static var now: TimeInterval { Date().timeIntervalSince1970 }
 
@@ -500,7 +499,7 @@ enum Control {
         /// The walk kept the focus element itself, though the line budget may have cut its line.
         var focusKept = false
 
-        var imageSensitive: Bool { secure || skipped || stopped || tree.truncated || uncertain || tree.lines.isEmpty }
+        var imageSensitive: Bool { secure || skipped || stopped || uncertain || tree.lines.isEmpty }
 
         /// Whether the selection of the focus, read again after the walk as `id`, may be read: the walk kept it, so nothing
         /// above it may be a password control, and it is none. If it may be one, the picture is sensitive too.
@@ -565,7 +564,7 @@ enum Control {
         let elements = walked.nodes.enumerated().compactMap { id, entry -> [String: Any]? in
             let node = entry.node
             guard node.frame != nil || !node.actions.isEmpty else { return nil }
-            var item: [String: Any] = ["element_id": String(id), "role": node.role, "native_role": node.role, "enabled": !node.disabled,
+            var item: [String: Any] = ["element_id": String(id), "role": node.role, "enabled": !node.disabled,
                                        "actions": node.actions]
             if let frame = node.frame { item["bounds"] = rectJSON(frame.offsetBy(dx: -target.bounds.minX, dy: -target.bounds.minY)) }
             return item
@@ -605,7 +604,7 @@ enum Control {
             throw .failure(code: "element_required", message: "\(action) needs an element_id from the snapshot")
         }
         switch action {
-        case "press": break
+        case "press", "select": break
         case "set_value":
             guard let bytes, bytes <= most else { throw .failure(code: "invalid_text", message: "\(action) needs a text of at most \(most) bytes") }
         case "insert_text":
@@ -613,14 +612,8 @@ enum Control {
         case "key":
             guard let key = params["key"] as? String else { throw .failure(code: "invalid_key", message: "key needs a key name") }
             let modifiers = params["modifiers"] as? [String] ?? []
-            guard Set(modifiers).count == modifiers.count else { throw .failure(code: "invalid_key", message: "key names a modifier twice") }
             if let entry = ControlKeys.refusal(key, modifiers) {
                 throw .failure(code: "action_refused", message: "\((modifiers + [key]).joined(separator: "+")) is refused as \(entry): it acts outside the target window")
-            }
-        case "select":
-            let ends = [params["start"], params["length"]].compactMap { $0 }.count
-            guard bytes.map({ $0 > 0 && ends == 0 }) ?? (ends == 2) else {
-                throw .failure(code: "invalid_range", message: "select needs a non-empty text, or start and length")
             }
         case "drag":
             guard ["x", "y", "to_x", "to_y"].allSatisfy({ params[$0] != nil }) else {
@@ -672,9 +665,6 @@ enum Control {
         acting.lock()
         defer { acting.unlock() }
         let streaming = flag(params, "streaming")
-        // The wait comes before the checks, so that the action goes out on what they saw.
-        let wait = lastAction + TimeInterval(C12Ops.Limits.controlActGapMs) / 1000 - ProcessInfo.processInfo.systemUptime
-        if wait > 0 && !streaming { Thread.sleep(forTimeInterval: wait) }
         guard let snapshot = snapshots.find(params["snapshot_id"] as! String, now: now) else { throw stale }
         try checkSecureInput()
         let target = snapshot.target
@@ -952,7 +942,6 @@ enum Control {
     static func perform(_ request: Request, _ action: () throws(Outcome) -> Bool) throws(Outcome) -> Outcome {
         guard request.commit(), !request.cancelled() else { throw .cancelled }
         snapshots.invalidate()
-        lastAction = ProcessInfo.processInfo.systemUptime
         return .success(["effect": try action() ? "confirmed" : "unverifiable"])
     }
 

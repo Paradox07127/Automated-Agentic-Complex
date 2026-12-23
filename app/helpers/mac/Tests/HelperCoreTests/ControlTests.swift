@@ -172,9 +172,18 @@ final class ControlTests: XCTestCase {
         XCTAssertTrue(read.uncertain)
         let line = TreeLine(depth: 0, id: 0, head: "window", tail: "")
         for walked in [Control.Walked(tree: TreeWalk(lines: [line]), uncertain: true), Control.Walked(tree: TreeWalk(lines: [line]), skipped: true),
-                       Control.Walked(tree: TreeWalk(lines: [line], truncated: true)), Control.Walked(tree: TreeWalk())] {
+                       Control.Walked(tree: TreeWalk(lines: [line]), stopped: true), Control.Walked(tree: TreeWalk())] {
             XCTAssertTrue(walked.imageSensitive)
         }
+    }
+
+    /// Every element is checked for a password control before the line budget cuts the tree.
+    func testALongWindowHasAPictureUnlessAPasswordControlIsPastTheLineBudget() {
+        let rows = (0..<20).map { Probe(["AXButton", nil, "Row \($0)", nil]) }
+        let long = walk(window(rows), maxLines: 5).walked
+        XCTAssertTrue(long.tree.truncated)
+        XCTAssertFalse(long.imageSensitive)
+        XCTAssertTrue(walk(window(rows + [Probe(["AXSecureTextField", nil, nil, nil])]), maxLines: 5).walked.imageSensitive)
     }
 
     func testAnObservationWithoutTextGivesNoneOfTheWindowsText() {
@@ -196,9 +205,7 @@ final class ControlTests: XCTestCase {
             (["action": "insert_text", "text": ""], "invalid_text"), (["action": "insert_text", "text": "bread"], nil),
             (["action": "click", "x": 1], "invalid_point"), (["action": "scroll", "x": 1, "y": 2], "invalid_scroll"),
             (["action": "drag", "x": 1, "y": 2, "to_x": 3], "invalid_point"), (["action": "double_click", "x": 1, "y": 2.5], nil),
-            (["action": "key"], "invalid_key"), (["action": "key", "key": "a", "modifiers": ["cmd", "cmd"]], "invalid_key"),
-            (["action": "select", "element_id": "1", "start": 1], "invalid_range"), (["action": "select", "element_id": "1", "text": ""], "invalid_range"),
-            (["action": "select", "element_id": "1", "start": 0, "length": 0], nil),
+            (["action": "key"], "invalid_key"), (["action": "select", "text": "a"], "element_required"),
         ] as [([String: Any], String?)] {
             XCTAssertEqual(code { try Control.checkParams(params) }, wanted, "\(params.filter { $0.key != "text" })")
         }

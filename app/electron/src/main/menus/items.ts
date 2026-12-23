@@ -9,6 +9,7 @@ export interface MenuPorts {
   quit(): void;
   openAnnouncement?(id: string): void;
   markAllAnnouncementsRead?(): void;
+  setHidden?(hidden: boolean): void;
   resetPosition?(): void;
   switchCharacter?(id: string): void;
   restartChildren?(): void;

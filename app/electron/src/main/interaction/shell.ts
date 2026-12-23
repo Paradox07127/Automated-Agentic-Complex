@@ -22,7 +22,7 @@ interface InteractionOptions {
     playAction(character: string, id: string, speed: number, loop: boolean): Promise<void>;
   } | null;
   desktop(): { readonly quickInputOpen: boolean; openQuickInput(): void; notice(text: string): void; pushState(): void } | null;
-  openSessions(): void;
+  openChat(): void;
   onContextMenu(at: { x: number; y: number }, held: boolean): void;
   onRingPointer(phase: 'move' | 'up', at: { x: number; y: number }): void;
   log(line: string): void;
@@ -86,7 +86,7 @@ export function interactionShell(o: InteractionOptions): Interaction {
       if (e.kind === 'left') leftClicked(e.region);
       else if (e.kind === 'double') {
         clicks = Math.max(clicks - 1, 0);
-        o.openSessions();
+        o.openChat();
       } else rightClicked(e.at, false);
     },
     rightDrag: (e) => (e.phase === 'down' ? rightClicked(e.at, true) : o.onRingPointer(e.phase, e.at)),

@@ -170,7 +170,7 @@
     },
     "automation": {
       "label": "Automation (Terminal)",
-      "feature": "Jump to Terminal",
+      "feature": "Running commands in Terminal",
       "tip": "macOS grants Automation separately for each target app. This only checks whether Agentic Complex may control Terminal (checkable only while Terminal is running). Permissions for other apps in System Settings are separate."
     },
     "browserAutomation": {
@@ -286,7 +286,6 @@
     "noModels": "Model settings haven’t been read yet",
     "notSaved": "“{{what}}” wasn’t saved: {{reason}}",
     "savedNeedsRestart": "Saved. {{list}} takes effect after Agentic Complex restarts",
-    "undoStale": "“{{label}}” has changed again, so it wasn’t undone",
     "changed": "Changed “{{label}}”",
     "restartFailed": "Couldn’t restart the background service: the desktop app isn’t responding",
     "restarting": "The background service is restarting; changes take effect when it’s done",
@@ -298,9 +297,8 @@
       "urlEmpty": "Enter the service address (required), such as http://127.0.0.1:8000",
       "scheme": "The URL must start with http:// or https://",
       "parts": "The URL can’t contain a user name, password, query or fragment",
-      "loopback": "Local and SSH modes need a loopback address with a port",
+      "loopback": "A local command needs a loopback address with a port",
       "https": "Use https:// here: plain http:// only works on this computer or the local network",
-      "sshHost": "Enter the SSH host",
       "command": "Enter the start command"
     },
     "saveReason": {
@@ -337,7 +335,6 @@
   },
   "applyBar": {
     "readOnly": "AI settings are read-only for now",
-    "restarting": "The background service is starting",
     "switching": "Restarting the background service to {{what}}; this usually takes under a minute",
     "switchOn": "turn on “{{name}}”",
     "switchOff": "turn off “{{name}}”",
@@ -349,8 +346,7 @@
     "resetNone": "This page already uses the defaults",
     "resetTitle": "Restore this page’s defaults?",
     "resetCount_one": "{{count}} setting goes back to its default",
-    "resetCount_other": "{{count}} settings go back to their defaults",
-    "resetDone": "This page’s defaults are restored"
+    "resetCount_other": "{{count}} settings go back to their defaults"
   },
   "bandRow": {
     "unread": "Settings not read yet",
@@ -623,8 +619,6 @@
     "liveAppearance": "desktop notes labels font size game match page",
     "liveModel": "Realtime 2.1 Mini desktop collaboration voice cost",
     "liveScope": "collaboration scope screen window display all screens pointer",
-    "liveTransfer": "live collaboration video images transfer h.264",
-    "liveRate": "live collaboration capture frame rate limit 30 60 fps",
     "plugins": {
       "voice": "voice plug-in read replies aloud speak hold to talk microphone TTS",
       "computer_use": "computer use computer control click",
@@ -662,7 +656,7 @@
     "accessibility": "TCC",
     "microphone": "TCC",
     "inputMonitoring": "TCC hold to talk shortcut",
-    "automation": "TCC automation terminal jump to terminal",
+    "automation": "TCC automation terminal run in terminal",
     "browserAutomation": "TCC automation browser Safari Chrome URL",
     "notifications": "TCC system notifications",
     "out": "outbound overview cloud screenshot data flow",
@@ -718,17 +712,17 @@
     "gsvVariant": "fast detailed v5turbo v5dev built-in base model steps voice synthesis",
     "voiceModelSource": "download source mirror hf-mirror Hugging Face Breeze voice model download",
     "voiceInlineSounds": "sounds in speech laugh sigh cough Breeze voice",
-    "svc_tts": "tts TTS voice voice service GPT-SoVITS API OpenAI lip sync URL ssh tunnel local command start script log token API Key test",
-    "svc_motion": "Kimodo motion URL ssh tunnel local command start script log",
+    "svc_tts": "tts TTS voice voice service GPT-SoVITS API OpenAI lip sync URL local command advanced log token API Key test",
+    "svc_motion": "Kimodo motion URL local command advanced log",
     "motionBackend": "motion generate chat motion generated",
     "motionAmbient": "motion idle new motion generate power plugged",
     "motionSteps": "motion generate steps denoising detail speed",
     "motionTextWeight": "motion generate description prompt strength guidance",
     "motionPathWeight": "motion generate path route walk footsteps strength guidance",
     "motionToken": "Kimodo motion token",
-    "svc_mocap": "video motion capture URL ssh tunnel local command start script log built in install download remove",
+    "svc_mocap": "video motion capture URL local command advanced log built in install download remove",
     "mocapToken": "video motion capture token",
-    "svc_llm": "Ollama vLLM compatible API openai model service URL ssh tunnel local command start script log key",
+    "svc_llm": "Ollama vLLM compatible API openai model service URL local command advanced log key",
     "svc_llm_presets": "Ollama LM Studio local model this computer preset fill in no key compatible API",
     "hk_ptt": "voice shortcut",
     "hk_talk": "voice shortcut talk",
@@ -962,7 +956,7 @@
   "rowDesc": {
     "logdir": "Opens the folder with the app’s logs, for troubleshooting",
     "onb": "Runs the first-run setup again: Operator, model connection and voice",
-    "agentd": "Shows whether the background service is running; restart it here when something goes wrong",
+    "agentd": "Shows whether the background service is running",
     "mainEffort": "How much the model thinks before it answers",
     "provider": "Which service the models are called through",
     "capUsd": "Once today’s model spending reaches this, background work such as tidying memory, speaking up unprompted and writing reports pauses; chat and the tasks you assign go on",
@@ -1020,13 +1014,7 @@
     "or": "{{a}} or {{b}}",
     "pill": {
       "granted": "{{perm}} ✓",
-      "sends": "Sends: {{what}}",
-      "sendsNone": "Sends nothing out",
-      "voiceBase": "Download the voice model first ({{size}})",
-      "voiceBaseRuns": "Downloading the voice model",
-      "voiceBaseRunsPct": "Downloading the voice model {{pct}}%",
-      "voiceBaseFailed": "Voice model download failed; voice can't speak · Retry ›",
-      "voiceBaseUnread": "Couldn't read the voice model's state · Read again ›"
+      "sendsNone": "Sends nothing out"
     },
     "cost": {
       "model": "Billed by model usage",
@@ -1058,16 +1046,7 @@
       "voiceProvider": "Voice interface"
     }
   },
-  "card": {
-    "details": "Details",
-    "download": "Download"
-  },
   "featureBoard": {
-    "view": {
-      "label": "View",
-      "canvas": "Canvas",
-      "list": "List"
-    },
     "count": "<n>{{on}}</n>/{{total}} on",
     "sections": {
       "chat": "Chat & Voice",
@@ -1236,19 +1215,6 @@
       "lock": "Needs prereq."
     },
     "hint": "Drag nodes to move · scroll to pan · Ctrl + scroll to zoom",
-    "goal": {
-      "label": "Highlight by goal",
-      "all": "All",
-      "companion": "Chat & Voice",
-      "screen": "Work on Screen Together",
-      "coding": "Coding Tools",
-      "creative": "Dance & Cards"
-    },
-    "tier": {
-      "ready": "Ready to use",
-      "self_host": "Needs own service",
-      "account": "Needs model account"
-    },
     "guide": "Deployment guide",
     "permMissing": "{{perm}} · not granted",
     "permNotConfirmed": "{{perm}} · not confirmed yet",
@@ -1256,20 +1222,8 @@
     "permOptionalMissing": "{{perm}} · optional · not granted",
     "permWhy": "Turned on but not running: {{perms}} is not allowed for this app. Click what is not granted under Permissions in Permissions & cost below to allow it, and it can run.",
     "awarenessPermWhy": "Running in part: {{perms}} is not allowed for this app, so what needs it is not recorded. The apps you use and for how long are still recorded and sent to the model with your chats. Click what is not granted under Permissions in Permissions & cost below to allow it, and it can run in full.",
-    "listCount": "{{on}} on, {{off}} off",
     "customEmpty": "Use “Import plug-in…” to add plug-ins made by others; before installing, you see the permissions each one needs",
-    "needOn": "Needs: {{name}}",
-    "listOr": " or ",
-    "listDesc": {
-      "light_ai": "The Operator talks with you, remembers what you say and speaks up when it fits.",
-      "voice": "The Operator speaks replies aloud; hold a hot key to talk to the Operator.",
-      "screen_awareness": "The Operator knows which window you use and for what, to speak up and write the Daily Report.",
-      "screen_reading": "Press a hot key and the Operator reads the front window once and answers; selected text and the clipboard work too.",
-      "coding_sessions": "The Operator reads the Claude Code and Codex sessions on this computer and keeps track of them for you.",
-      "daily_brief": "The Operator writes a report of each day and week, with a tally of what it did itself.",
-      "personal_agent": "The Operator does longer jobs in the background, on a schedule too.",
-      "computer_use": "The Operator clicks and types for you in app windows not on the exclude list; browser windows are not supported."
-    }
+    "listOr": " or "
   },
   "load": {
     "gpu": "GPU Load",

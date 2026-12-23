@@ -7,7 +7,16 @@
       "selection": "選択した文字",
       "lore": "設定資料",
       "other": "その他のコンテキスト"
-    }
+    },
+    "guess": "推測",
+    "correct": "訂正",
+    "correctHead": "推測を訂正（1 時間この理解を使用）",
+    "undoCorrect": "訂正を取り消す",
+    "task": "タスク",
+    "until": "{{time}} まで",
+    "taskUnread": "現在のタスクを読み込めませんでした。30 秒以内に自動で読み直します",
+    "deny": "否定",
+    "ctx": "文脈"
   },
   "errors": {
     "unknown_fact": "この項目はすでに存在しません",

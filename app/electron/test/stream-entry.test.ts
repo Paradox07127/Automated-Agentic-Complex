@@ -10,8 +10,7 @@ import type { FakeAnswer } from './fake-helper.ts';
 function setup(f: { consented?: boolean; accept?: boolean } = {}) {
   const calls: unknown[] = [];
   const s = { grant: true, saved: true, enabled: true, consented: f.consented ?? true, accept: f.accept ?? true,
-    scope: 'display' as 'display' | 'window' | 'desktop', hold: Promise.resolve(), asked: Promise.resolve(),
-    quality: { fps: 30 as 30 | 60, video: false } };
+    scope: 'display' as 'display' | 'window' | 'desktop', hold: Promise.resolve(), asked: Promise.resolve() };
   const entry = collaborationEntry({
     client: { json: async (_, path, body) => {
       if (path === '/live/key') return { status: 200, body: { has_key: s.saved } };
@@ -24,7 +23,6 @@ function setup(f: { consented?: boolean; accept?: boolean } = {}) {
       return { ok: true, result: { accessibility: 'notApplicable', screenRecording: s.grant ? 'granted' : 'denied' } };
     },
     scope: () => s.scope,
-    quality: () => s.quality,
     consented: () => s.consented,
     notice: async scope => { calls.push('notice:' + scope); await s.asked; return s.accept; },
     consent: () => { calls.push('consent'); s.consented = true; },
@@ -33,7 +31,7 @@ function setup(f: { consented?: boolean; accept?: boolean } = {}) {
   return { entry, calls, s };
 }
 
-test('a start sends the saved scope and quality without a question; revoked grants or a concurrent stop win', async () => {
+test('a start sends the saved scope without a question; revoked grants or a concurrent stop win', async () => {
   const { entry, calls, s } = setup();
   s.enabled = false;
   await entry('start');
@@ -58,9 +56,8 @@ test('a start sends the saved scope and quality without a question; revoked gran
   finish();
   await old;
   s.scope = 'window';
-  s.quality = { fps: 60, video: true };
   await entry('start');
-  assert.deepEqual(calls, [['/live/stop', undefined], ['/live/start', { scope: 'window', fps: 60, video: true }]]);
+  assert.deepEqual(calls, [['/live/stop', undefined], ['/live/start', { scope: 'window', fps: 30, video: false }]]);
 });
 
 test('the first start shows one notice for the saved scope; declining starts nothing and accepting is kept', async () => {
@@ -94,14 +91,13 @@ test('a page may not send the start itself: the route is the host\'s alone', () 
   assert.deepEqual(checked, { ok: false, reply: { status: 0, body: null, error: { code: 'surface_not_allowed', detail: 'main' } } });
 });
 
-test('a restart from a timed-out panel takes the saved quality and cannot revive a closed session', async () => {
-  const { entry, calls, s } = setup();
+test('a restart from a timed-out panel cannot revive a closed session', async () => {
+  const { entry, calls } = setup();
   let visible = false;
-  s.quality = { fps: 60, video: true };
   const resume = { current: () => visible };
   await entry('start', resume);
   assert.deepEqual(calls, []);
   visible = true;
   await entry('start', resume);
-  assert.deepEqual(calls, [['/live/start', { scope: 'display', fps: 60, video: true }]]);
+  assert.deepEqual(calls, [['/live/start', { scope: 'display', fps: 30, video: false }]]);
 });

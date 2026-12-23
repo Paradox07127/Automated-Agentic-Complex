@@ -5,10 +5,10 @@ import type { EpisodeEvidenceResponse } from '../../bridge/agentd-routes.generat
 import i18next from '../../i18n';
 import { unmasked } from '../../i18n/unmask';
 import { formatMs } from '../../domain';
+import { useDevMode } from '../../shell/devMode';
 import { RawFold } from '../../features/trace';
 import { ErrBar, KV, Pill, Sheet, Skel } from '../../ui';
-import { BACKEND } from '../pipeline/labels';
-import { errorText } from './data';
+import { BACKEND, errorText } from './data';
 import s from './Panels.module.css';
 
 const OUTCOME = {
@@ -63,6 +63,7 @@ function lineOf(text: string): { text: string; raw: boolean } {
 
 export function EpisodeEvidence({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { t } = useTranslation(['observe', 'common']);
+  const dev = useDevMode();
   const q = useQuery({
     queryKey: ['observe', 'evidence', id],
     queryFn: () => get<EpisodeEvidenceResponse>(`/episodes/${seg(id ?? '')}/evidence`),
@@ -80,7 +81,7 @@ export function EpisodeEvidence({ id, onClose }: { id: string | null; onClose: (
       ) : !d ? (
         <Skel rows={5} />
       ) : (
-        <RawFold summary={[t('evidence.summary', { count: d.lines.length })]} raw={raw.join('\n')} rawLabel={t('evidence.rawLabel')}>
+        <RawFold summary={[t('evidence.summary', { count: d.lines.length })]} {...(dev && { raw: raw.join('\n') })} rawLabel={t('evidence.rawLabel')}>
           <div className={s.evBody}>
             <KV
               items={[
@@ -88,9 +89,13 @@ export function EpisodeEvidence({ id, onClose }: { id: string | null; onClose: (
                   key: t('evidence.resultKey'),
                   value: Object.hasOwn(OUTCOME, d.run.outcome) ? t(OUTCOME[d.run.outcome as keyof typeof OUTCOME]) : t('evidence.outcomeOther'),
                 },
-                { key: t('evidence.engine'), value: <span title={d.run.backend}>{BACKEND[d.run.backend] ?? t('evidence.engineOther')}</span> },
-                { key: t('evidence.model'), value: d.run.model, mono: true },
-                { key: t('evidence.duration'), value: <span className="num">{formatMs(d.run.duration_ms)}</span> },
+                ...(dev
+                  ? [
+                      { key: t('evidence.engine'), value: <span title={d.run.backend}>{BACKEND[d.run.backend] ?? t('evidence.engineOther')}</span> },
+                      { key: t('evidence.model'), value: d.run.model, mono: true },
+                      { key: t('evidence.duration'), value: <span className="num">{formatMs(d.run.duration_ms)}</span> },
+                    ]
+                  : []),
               ]}
             />
             <ol className={s.evLines}>

@@ -82,18 +82,21 @@ export interface MenuState {
   characters: MenuOption[];
   currentCharacter: string | null;
   characterSwitching: boolean;
+  avatarHidden: boolean;
+  avatarConnected: boolean;
   configError: string | null;
   devMode: boolean;
 }
 
 export const MENU_STATE_DEFAULTS: MenuState = {
   recent: [],
-  characters: [], currentCharacter: null, characterSwitching: false,
+  characters: [], currentCharacter: null, characterSwitching: false, avatarHidden: false, avatarConnected: false,
   configError: null, devMode: false,
 };
 
 export const MENU_ROUTES = {
   home: '/home', conversation: '/chat', diag: '/diag', turns: '/diag?tab=turns', character: '/character', settings: '/settings',
+  update: '/settings?group=about&item=update&focus=set-update',
 } as const;
 
 type MenuBarLevel = 'running' | 'recovering' | 'failed';

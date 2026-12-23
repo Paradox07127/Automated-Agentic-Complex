@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MAX_SAY } from '../../../../../../protocol/ui-bridge/desktop.mts';
+import { MAX_MESSAGE } from '../../../../../../protocol/ui-bridge/desktop.mts';
 import { getBridge, type DesktopCommand, type DropItem, type SayRequest } from '../../../../bridge';
 import i18next from '../../../../i18n';
 
@@ -48,7 +48,7 @@ export function useAttachment(): Attachment | null {
   return attachment;
 }
 
-/** The characters of `typed` with the drop's links, text and unreadable file paths after it; `/say` gets MAX_SAY of them. */
+/** The characters of `typed` with the drop's links, text and unreadable file paths after it; `/say` gets MAX_MESSAGE of them. */
 function withDrop(typed: string, a: ScopeAttachment): string[] {
   const lines = (a.items ?? []).flatMap((i) =>
     i.kind === 'url'
@@ -68,25 +68,25 @@ export function dropSay(r: SayRequest, a?: Attachment | null): SayRequest {
   if (a?.kind === 'selection') return { ...r, quote: { text: a.text, app: a.app } };
   if (a?.kind === 'window') return { ...r, attachWindow: false, look_window: { window_id: a.windowId, pid: a.pid } };
   if (a?.kind !== 'scope') return r;
-  const text = withDrop(r.text, a).slice(0, MAX_SAY).join('');
+  const text = withDrop(r.text, a).slice(0, MAX_MESSAGE).join('');
   return a.scopeId ? { ...r, text, scope_id: a.scopeId } : { ...r, text };
 }
 
 /** Whether `dropSay` cuts the dropped part of what goes with `typed`. */
-export const dropOverflows = (typed: string, a: ScopeAttachment): boolean => withDrop(typed, a).length > MAX_SAY;
+export const dropOverflows = (typed: string, a: ScopeAttachment): boolean => withDrop(typed, a).length > MAX_MESSAGE;
 
-export const ACTIONS = ['explain', 'translate', 'fix', 'ask', 'remember', 'remind'] as const;
+export const ACTIONS = ['explain', 'translate', 'fix', 'remember', 'remind'] as const;
 export type SelectionAction = (typeof ACTIONS)[number];
 
 /** 提醒's times; each is shown as `quickInput.remindAt.*` and said as `quickInput.remindSpoken.*`. */
 export const REMIND_AT = ['minutes10', 'hour1', 'tomorrow9'] as const;
 export type RemindAt = (typeof REMIND_AT)[number];
 
-/** The `/say` request of `action` on `text` in the display language; 提醒 takes `when`. 解释, 翻译, 改错 and 问 go out with
+/** The `/say` request of `action` on `text` in the display language; 提醒 takes `when`. 解释, 翻译 and 改错 go out with
  *  `no_memory`: a one-off look at the selection stays out of memory. */
 export function selectionSay(action: SelectionAction, text: string, when?: RemindAt): SayRequest {
   const t = i18next.t;
   if (action === 'remember') return { text: t('surfaces:quickInput.say.remember', { text }) };
   if (action === 'remind') return { text: t('surfaces:quickInput.say.remind', { when: t(`surfaces:quickInput.remindSpoken.${when!}`), text }) };
-  return { text: action === 'ask' ? text : `${t(`surfaces:quickInput.instruction.${action}`)}\n\n${text}`, no_memory: true };
+  return { text: `${t(`surfaces:quickInput.instruction.${action}`)}\n\n${text}`, no_memory: true };
 }

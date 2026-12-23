@@ -33,7 +33,7 @@ Read it from left to right: when it starts → which motions she does → which 
 | Orange "Hard cut" | The two poses are far apart, so she jumps when they connect |
 | Red "Missing transition" | One is sitting and one is standing, and a stand-up or sit-down clip is missing in between |
 
-Only one group of motions is shown at a time; switch groups in the drop-down at the top. Drag an empty spot or scroll to move the canvas; pinch, or hold ⌘ (Ctrl on Windows) and scroll, to zoom; click "Fit" to see everything. You can drag boxes apart to see better; this doesn't affect the motions.
+Only one group of motions is shown at a time; switch groups in the drop-down at the top. Drag an empty spot or scroll to move the canvas; pinch, or hold ⌘ (Ctrl on Windows) and scroll, to zoom; click "Fit" to see everything. You can drag boxes apart to see better; this doesn't affect the motions. They stay where you put them; click "Tidy up" to put them back.
 
 ## Have her do a motion on her own
 

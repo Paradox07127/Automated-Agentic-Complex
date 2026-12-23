@@ -6,7 +6,8 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import { parseJson } from '../../common/json.ts';
 import { ERROR_FILES, isLogSource, LOG_SOURCES, logSources, parseLog, type RawLine } from '../../common/log-line.ts';
 import { logPath, webLogs } from '../log.ts';
-import type { Ops, OpsContext } from './context.ts';
+import type { OpAnswer } from '../../common/op-types.ts';
+import type { PageOps, OpsContext } from './context.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 import type { LogLine, LogSourceId } from '../../../../../protocol/ui-bridge/shell.mts';
 
@@ -15,6 +16,8 @@ export const MAX_LINES = 1000;
 const MAX_BYTES = 2 * 1024 * 1024;
 /** Lines `logs.errors` reads from the end of each error file. */
 const MAX_ERROR_RECORDS = 500;
+
+type ErrorRow = OpAnswer<'logs.errors'>['records'][number];
 
 /** A regular file's size and mtime; undefined without one. */
 function statFile(path: string) {
@@ -53,7 +56,7 @@ export function readTail(path: string, bytes: number): string {
   return readLines(path, start, st.size, start > 0).rows.map((r) => `${r.text}\n`).join('');
 }
 
-export function logsOps(ctx: OpsContext): Ops {
+export function logsOps(ctx: OpsContext): PageOps {
   const supportDir = () => {
     const support = ctx.config.supportDir;
     if (support === null) throw new BridgeFailure('failed', i18n.t('appMain:shared.noSupportDir'));
@@ -110,11 +113,11 @@ export function logsOps(ctx: OpsContext): Ops {
     // 诊断's 错误: the last records of the shell's and agentd's error files (common/error-record.ts), newest first.
     'logs.errors': () => {
       const dir = join(supportDir(), 'logs');
-      const records = Object.entries(ERROR_FILES).flatMap(([source, file]) =>
+      const records = (Object.entries(ERROR_FILES) as [ErrorRow['source'], string][]).flatMap(([source, file]) =>
         readTail(join(dir, file), MAX_BYTES / 2).split('\n').slice(-MAX_ERROR_RECORDS).reverse().flatMap((line) => {
           const r = asObject(parseJson(line)), at = Date.parse(String(r?.t));
           if (r === null || Number.isNaN(at)) return [];
-          const { component, code, message, detail = null, turn_id = null, trace_id = null, req = null, count = 1 } = r;
+          const { component, code, message, detail = null, turn_id = null, trace_id = null, req = null, count = 1 } = r as unknown as ErrorRow;
           return [{ source, at, component, code, message, detail, turn_id, trace_id, req, count }];
         }));
       return { records: records.sort((a, b) => b.at - a.at) };

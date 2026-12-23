@@ -2,13 +2,12 @@ import { useTranslation } from 'react-i18next';
 import type { DropItem } from '../../../bridge';
 import { Btn } from '../../../ui/Btn';
 import { Icon } from '../../../ui/Icon';
-import { CloseKey } from '../../../ui/game';
-import { Paper } from '../../../ui/Paper';
+import { CloseKey, PopWin } from '../../../ui/game';
 import { selectionSay } from '../cmd/input/selection';
 import type { DropAct, DropKind } from './drop';
-import { MAX_SAY } from '../../../../../protocol/ui-bridge/desktop.mts';
+import { MAX_MESSAGE } from '../../../../../protocol/ui-bridge/desktop.mts';
 import { Tail, type TailSide } from './ConfirmCard';
-import paper from './ConfirmCard.module.css';
+import confirm from './ConfirmCard.module.css';
 import styles from './DropCard.module.css';
 
 interface DropCardProps {
@@ -75,15 +74,37 @@ export function DropCard({ kind, items, truncated, acts, tail, busy, waiting = f
   const label = (a: DropAct) => t(kind === 'folder' && (a === 'read' || a === 'analyze') ? FOLDER_LABEL[a] : LABEL[a]);
   const text = items[0]?.kind === 'text' ? items[0].text : null;
   // The overflow line speaks of a cut text; a drop that left files out says nothing of it.
-  const cut = text != null && (truncated || acts.some((a) => (a === 'explain' || a === 'translate') && [...selectionSay(a, text).text].length > MAX_SAY));
+  const cut = text != null && (truncated || acts.some((a) => (a === 'explain' || a === 'translate') && [...selectionSay(a, text).text].length > MAX_MESSAGE));
   return (
-    <div className={paper.card} data-theme="light" data-region="" data-drop="" role="dialog" aria-label={t('bubble.drop.tag')}>
-      <Paper>
-      <p className={styles.tag}>
-        <span aria-hidden="true">◆</span> {t('bubble.drop.tag')}
-        <CloseKey box={{ width: 22, height: 22 }} label={t('common:actions.close')} onClick={onClose} />
-      </p>
-      <div className={paper.scroll}>
+    <div className={confirm.confirm} data-region="" role="dialog" aria-label={t('bubble.drop.tag')}>
+      <PopWin
+        title={t('bubble.drop.tag')}
+        tail={<Tail to={tail} />}
+        close={
+          <span data-region="">
+            <CloseKey box={{ width: 22, height: 22 }} label={t('common:actions.close')} onClick={onClose} />
+          </span>
+        }
+        actions={
+          <div className={styles.keys}>
+            <Btn variant="secondary" size="sm" loading={busy === 'ask'} disabled={waiting || (busy != null && busy !== 'ask')} onClick={() => onAct('ask')}>
+              {t('bubble.drop.ask')}
+            </Btn>
+            {acts.map((a, n) => (
+              <Btn key={a} variant={n === acts.length - 1 ? 'primary' : 'secondary'} size="sm" loading={busy === a || (waiting && n === acts.length - 1)}
+                disabled={waiting || (busy != null && busy !== a)} onClick={() => onAct(a)}>
+                {label(a)}
+              </Btn>
+            ))}
+          </div>
+        }
+      >
+        {(cut || note) && (
+          <div className={styles.notes}>
+            {cut && <p>{t('quickInput.overflow')}</p>}
+            {note && <p className={confirm.note} role="alert">{note}</p>}
+          </div>
+        )}
         {text != null ? (
           <q className={styles.quote}>{text}</q>
         ) : (
@@ -93,24 +114,7 @@ export function DropCard({ kind, items, truncated, acts, tail, busy, waiting = f
             ))}
           </ul>
         )}
-      </div>
-      {cut && <p className={styles.cut}>{t('quickInput.overflow')}</p>}
-      {note && <p className={paper.err} role="alert">{note}</p>}
-      <div className={styles.row}>
-        <span className={styles.ask}>
-          <Btn variant="text" size="sm" loading={busy === 'ask'} disabled={waiting || (busy != null && busy !== 'ask')} onClick={() => onAct('ask')}>
-            {t('bubble.drop.ask')}
-          </Btn>
-        </span>
-        {acts.map((a, n) => (
-          <Btn key={a} variant={n === acts.length - 1 ? 'primary' : 'secondary'} size="sm" loading={busy === a || (waiting && n === acts.length - 1)}
-            disabled={waiting || (busy != null && busy !== a)} onClick={() => onAct(a)}>
-            {label(a)}
-          </Btn>
-        ))}
-      </div>
-      </Paper>
-      <Tail to={tail} />
+      </PopWin>
     </div>
   );
 }

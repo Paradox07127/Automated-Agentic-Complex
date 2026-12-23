@@ -1,6 +1,6 @@
 // One resident track per selected source. Another consumer never broadens its view.
 import { browserState, mayBePrivate, sampleKnown, type AttentionSample, type BlacklistRules, type Rect } from '../../common/attention.ts';
-import { contains, extent, overlaps, type MediaReader, type MotionRequest, type Part, type Picture, type SourceTile, type VideoPicture } from '../../common/capture.ts';
+import { contains, extent, overlaps, type MediaReader, type MotionRequest, type Part, type Picture, type SourceTile } from '../../common/capture.ts';
 import { readGate } from '../../common/capture-rules.ts';
 import type { ControlTarget } from '../../common/computer-control.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
@@ -173,7 +173,7 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, known
   for (const [i, w] of windows.entries()) {
     const focused = w.windowId === front?.windowId && w.pid === front.pid;
     const gate = readGate({ window: { windowId: w.windowId, pid: w.pid, app: w.appName, title: w.title,
-      bundleId: w.appId, urlHost: focused ? tab.host : null }, secureInput: false,
+      bundleId: w.appId, exe: w.exe, urlHost: focused ? tab.host : null }, secureInput: false,
       incognito: focused ? tab.incognito : mayBePrivate(w.appId) ? null : false },
     { purpose: 'live', rules, ownPids: own, screenOff: false, paused: false, redact: false });
     if (gate.refusal || (!w.appId && !w.appName)) {
@@ -243,8 +243,6 @@ export class FrameHub {
   private desktop: { tiles: SourceTile[]; fps: number; epoch: number } | null = null;
   /** `time`: of the last picture, on the clock of MotionPicture.time; `at`: when it was drawn. */
   private motion: { id: string; stream: string; at: number; time: number; tile: SourceTile | null } | null = null;
-  private windowTrack: number | null = null;
-  private windowGeneration = 0;
   private epoch = 0;
   private opening = Promise.resolve();
   private command = 0;
@@ -254,43 +252,22 @@ export class FrameHub {
 
   private sync(): Promise<void> {
     const serial = ++this.command;
-    if (!this.motion && !this.desktop && !this.windowTrack) {
+    if (!this.motion && !this.desktop) {
       this.p.reader.dispose();
       this.opening = Promise.resolve();
       return this.opening;
     }
     this.opening = this.opening.catch(() => {}).then(async () => {
       if (serial !== this.command) return;
-      await this.p.reader.sources(this.desktop?.tiles.map(t => t.id) ?? [], this.desktop?.fps ?? 30, this.desktop?.epoch ?? this.windowTrack,
+      await this.p.reader.sources(this.desktop?.tiles.map(t => t.id) ?? [], this.desktop?.fps ?? 30, this.desktop?.epoch ?? null,
         this.motion?.id ?? null);
     });
     return this.opening;
   }
 
-  /** Keep the isolated decoder alive for the helper's window, without opening a display track. */
-  windowVideo() {
-    const ticket = this.windowTrack = --this.windowGeneration;
-    const ready = this.sync();
-    void ready.catch(() => {});
-    return {
-      image: async (picture: VideoPicture) => {
-        await ready;
-        await this.opening;
-        if (this.windowTrack !== ticket) return null;
-        const result = await this.p.reader.read(picture);
-        return this.windowTrack === ticket ? result : null;
-      },
-      close: () => {
-        if (this.windowTrack !== ticket) return;
-        this.windowTrack = null;
-        void this.sync().catch(() => {});
-      },
-    };
-  }
-
   /** `oneDisplay`: only the display under the pointer, at full size; the pointer settling on another one changes the view. */
   share(fps: number, side: number, send: (frame: DesktopFrame) => Promise<void>, failed: (reason: string) => void,
-    video = false, oneDisplay = false): () => void {
+    oneDisplay = false): () => void {
     const epoch = ++this.epoch;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const current = () => epoch === this.epoch;
@@ -368,7 +345,7 @@ export class FrameHub {
           last = '';
         }
         const picture = await this.p.reader.read({ tiles: ordered, crop: null, masks: before.masks, allowed: before.allowed,
-          side, video, generation: epoch, purpose: 'desktop', force: force || key !== last || masks !== covered });
+          side, generation: epoch, purpose: 'desktop', force: force || key !== last || masks !== covered });
         if (!current()) return;
         if (picture) {
           // Whether this picture leaves the shell is decided on a tab read after it was taken.

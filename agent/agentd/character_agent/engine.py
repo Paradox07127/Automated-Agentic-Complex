@@ -65,11 +65,13 @@ class Engine:
                                            picked=self._picked)
                           if plugins.on("harness_bridge") else None)
         self._last_public = None
+        self._broken = False
+        self.mended_at = None  # epoch s: from then on a request that failed for the engine's own reason may work
         self._pi_facts = None
         self._acp_probes = {}
         self._kernel_models = {}
         self._acp_logins = {}
-        self.logins = KernelLogin(self.state_dir, on_acp_login=self._acp_signed_in, on_change=self._runtime_changed)
+        self.logins = KernelLogin(self.state_dir, on_acp_login=self._acp_signed_in, on_change=self._runtime_changed, on_login=self.mended)
 
     def _credential(self, config):
         provider = HARNESSES[config["backend"]].provider or config["provider"]
@@ -184,7 +186,12 @@ class Engine:
             else:
                 failure = self._readiness(RuntimeSettings.route(config, purpose), available, pending, wait)[0]
                 routes[purpose] = {**entry, "follows_main": False, "ready": failure is None, "error": failure}
-        value = {**config, "routes": routes, "ready": error is None, "error": error, "auto_selected": auto_selected,
+        if error is None and self._broken:
+            self.mended_at = time.time()
+        # A probe still running says nothing yet.
+        if error is None or not error.endswith(("_pending", "_checking")):
+            self._broken = error is not None
+        value = {**config, "routes": routes, "mended_at": self.mended_at, "ready": error is None, "error": error, "auto_selected": auto_selected,
                 "available_backends": available,
                 "installed_runtimes": self.installed_runtimes() if discover else [],
                 "installed_runtimes_pending": pending,
@@ -201,6 +208,11 @@ class Engine:
         value = self.public(wait=wait)
         value["installed_runtimes"] = self.installed_runtimes(wait=wait)
         return value
+
+    def mended(self):
+        """Its settings or credentials changed, or a test of it passed."""
+        self.mended_at = time.time()
+        self._runtime_changed()
 
     def _runtime_changed(self):
         if self.server.runtime_notice is not None:

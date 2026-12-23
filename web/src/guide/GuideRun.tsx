@@ -8,10 +8,7 @@ import { navigate } from '../shell/nav';
 import { HudBrief } from '../ui/game';
 import styles from './Guide.module.css';
 
-/** A strong step without a target takes a click anywhere only this long after it opens, so a click meant for the last step does not skip it. */
-const ARM_MS = 600;
-
-/** A strong step whose target is not on screen (a pane still opening after the click that moved on) waits this long before the tour ends. */
+/** The page a step's `at` opens has this long to draw the step's target; then the step is passed over. */
 const WAIT_MS = 1500;
 
 /** What ui/overlay.ts's overlayOpen counts as open over the page; that check would count the tour's own card. */
@@ -29,8 +26,6 @@ const WAKE_EVENTS = ['scroll', 'load', 'transitionrun', 'animationstart'] as con
 /** A finite animation or transition is playing (or in its delay): it may move the target with no event while it runs. */
 const moving = () => document.getAnimations?.().some((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity) ?? false;
 
-export type GuideEnd = 'done' | 'skip' | 'missing';
-
 interface GuideRunProps {
   tour: GuideTour;
   /** settings.read's saved values, for `{key:…}` in the text. */
@@ -39,8 +34,8 @@ interface GuideRunProps {
   her: { name: string; head?: string | undefined };
   /** Reads her lines aloud; null keeps her silent. */
   voice: Narrator | null;
-  /** `done` after the last step, `skip` on 跳过 or Esc, `missing` when a strong tour lost its target. */
-  onEnd: (how: GuideEnd) => void;
+  /** After the last step, on 跳过 and on Esc. */
+  onEnd: () => void;
 }
 
 const sameSize = (a: Size, b: Size) => a.width === b.width && a.height === b.height;
@@ -58,31 +53,20 @@ const at = (b: Box): CSSProperties => ({ left: b.left, top: b.top, width: b.widt
 /** One tour on screen: the frame over the step's target, the dimmed rest, and the step's card or her box. */
 export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
   const { t } = useTranslation(['guide', 'common']);
-  const strong = tour.kind === 'strong';
-  // The step it opened at: a strong tour's title and count start there.
-  const [first] = useState(() => nextStep(tour, 0));
-  const [index, setIndex] = useState(first);
-  // The weak steps already shown before this one: the count leaves out the steps passed over.
+  const [index, setIndex] = useState(() => nextStep(tour, 0));
+  // The steps already shown before this one: the count leaves out the steps passed over.
   const [passed, setPassed] = useState(0);
   const step = index >= 0 ? tour.steps[index] : undefined;
   const [box, setBox] = useState<Box | null>(null);
   const [card, setCard] = useState<Size>({ width: 0, height: 0 });
   const [view, setView] = useState<Size>({ width: window.innerWidth, height: window.innerHeight });
-  const [armed, setArmed] = useState(false);
-  // A framed feature switch's `data-guide-switch`: 'on' or 'off' as saved, null for any other target.
-  const [sw, setSw] = useState<string | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const anchor = useRef<HTMLElement | null>(null);
 
   const go = (from: number) => {
-    if (strong) {
-      if (from < tour.steps.length) setIndex(from);
-      else onEnd('done');
-      return;
-    }
     const n = nextStep(tour, from);
-    if (n < 0) return onEnd('done');
+    if (n < 0) return onEnd();
     setIndex(n);
     setPassed((p) => p + 1);
   };
@@ -92,7 +76,7 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
   // Focus returns where it was when the tour ends.
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
-    if (index < 0) live.current.end(strong ? 'missing' : 'done');
+    if (index < 0) live.current.end();
     return () => {
       if (before?.isConnected) before.focus();
     };
@@ -102,10 +86,8 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
   // frames after such a change, until the target has stood still for QUIET_FRAMES.
   useLayoutEffect(() => {
     if (!step) return;
-    if (step.at) navigate(step.at);
     anchor.current = null;
     setBox(null);
-    setSw(null);
     const fitView = () => setView((p) => (sameSize(p, { width: window.innerWidth, height: window.innerHeight }) ? p : { width: window.innerWidth, height: window.innerHeight }));
     const { target } = step;
     if (!target) {
@@ -113,12 +95,13 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
       window.addEventListener('resize', fitView);
       return () => window.removeEventListener('resize', fitView);
     }
+    if (step.at && !anchorOf(target)) navigate(step.at);
     let frame = 0;
     let quiet = 0;
     let left = false;
     let last: Box | null = null;
     let lost: number | null = null;
-    let wasOff = false;
+    let on: string | undefined;
     const sized = new ResizeObserver(() => wake());
     // 'moved' keeps measuring on the next frame; 'left' when the step moved on or the tour ended.
     const measure = (): 'moved' | 'still' | 'left' => {
@@ -128,26 +111,19 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
         if (anchor.current) sized.observe(anchor.current);
       }
       if (!anchor.current) {
-        if (!strong) {
-          live.current.go(index + 1);
-          return 'left';
-        }
-        if (Date.now() - (lost ??= Date.now()) <= WAIT_MS) return 'moved';
-        live.current.end('missing');
-        return 'left';
-      }
-      lost = null;
-      const b = boxOf(anchor.current);
-      const moved = !sameBox(last, b);
-      if (moved) setBox((last = b));
-      // A switch turned on here moves on once that is saved; the step stays while the save runs.
-      const s = anchor.current.getAttribute('data-guide-switch');
-      if (s === 'on' && wasOff) {
+        if (step.at && Date.now() - (lost ??= Date.now()) <= WAIT_MS) return 'moved';
         live.current.go(index + 1);
         return 'left';
       }
-      wasOff ||= s === 'off';
-      setSw(s);
+      lost = null;
+      if (on === 'false' && anchor.current.dataset.on === 'true') {
+        live.current.go(index + 1);
+        return 'left';
+      }
+      on = anchor.current.dataset.on;
+      const b = boxOf(anchor.current);
+      const moved = !sameBox(last, b);
+      if (moved) setBox((last = b));
       fitView();
       return moved || moving() ? 'moved' : 'still';
     };
@@ -185,8 +161,8 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
   // The card shows once its target's box is known: focus goes to it then.
   const shown = step != null && (step.target == null || box != null);
   useEffect(() => {
-    if (shown) (strong && (!step?.next || sw === 'off') ? cardRef.current : nextRef.current)?.focus();
-  }, [index, shown, sw]);
+    if (shown) nextRef.current?.focus();
+  }, [index, shown]);
 
   // Her box's line is read once it shows.
   useEffect(() => {
@@ -195,17 +171,11 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
     return () => voice.stop();
   }, [index, shown, voice]);
 
-  useEffect(() => {
-    setArmed(false);
-    const t = setTimeout(() => setArmed(true), ARM_MS);
-    return () => clearTimeout(t);
-  }, [index]);
-
-  // A click on the target moves on, except on a feature switch, which moves on once saved on; the target still gets it.
+  // A click on the target moves on; the target still gets it, and what it opens is drawn before the next step is chosen.
   useEffect(() => {
     if (!step?.target) return;
     const onClick = (e: MouseEvent) => {
-      if (e.target instanceof Node && anchor.current?.contains(e.target) && !anchor.current.hasAttribute('data-guide-switch')) live.current.go(index + 1);
+      if (e.target instanceof Node && anchor.current?.contains(e.target) && !anchor.current.dataset.on) setTimeout(() => live.current.go(index + 1));
     };
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);
@@ -218,43 +188,31 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
       if (e.key !== 'Escape' || over()) return;
       e.preventDefault();
       e.stopPropagation();
-      live.current.end('skip');
+      live.current.end();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
   if (!step) return null;
-  const aimed = step.target != null;
   // A targeted step waits for its target's box before it shows.
-  if (aimed && !box) return null;
+  if (step.target != null && !box) return null;
   const frame = box && frameOf(box, step.shape === 'circle');
   const isHer = step.speaker === 'her';
   const who = isHer && her.name ? her.name : null;
   const tip = !isHer && frame ? placeTip(frame, card, view) : null;
   const pos = isHer ? placeHer(frame, card, view) : tip ?? { left: 0, top: 0 };
-  const last = strong ? index === tour.steps.length - 1 : nextStep(tour, index + 1) < 0;
-  const count = strong ? `${index - first + 1}/${tour.steps.length - first}` : `${passed + 1}/${passed + 1 + shownAfter(tour, index)}`;
-  // A framed feature switch offers 下一步 only while the feature is on.
-  const button = !strong || (step.next === true && sw !== 'off');
+  const after = shownAfter(tour, index);
   const text = fillKeys(step.text, saved);
-  // A strong step without a target goes on with a click anywhere once armed.
-  const anywhere = strong && !aimed ? () => armed && live.current.go(index + 1) : undefined;
 
   return (
-    <div className={styles.layer} data-guide-layer={tour.kind}>
+    <div className={styles.layer} data-guide-layer="">
       {frame ? (
         <div key={index} className={styles.ring} data-shape={step.shape ?? 'square'} style={at(frame)} aria-hidden="true">
           {step.gesture && <span className={styles.hand} data-gesture={step.gesture} />}
         </div>
       ) : (
         <div className={styles.dim} aria-hidden="true" />
-      )}
-      {strong && (frame ? <Blockers hole={frame} view={view} /> : <div className={`${styles.block} ${styles.all}`} data-guide-block="" onClick={anywhere} aria-hidden="true" />)}
-      {strong && tour.title && index === first && (
-        <div className={styles.title} data-theme="dark" aria-hidden="true">
-          <span>{tour.title}</span>
-        </div>
       )}
       <div
         ref={cardRef}
@@ -273,39 +231,17 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
           </span>
         )}
         <div className={styles.body}>
-          <HudBrief pulse={index} heading={who ?? t('run.label')} count={count}>{text}</HudBrief>
+          <HudBrief pulse={index} heading={who ?? t('run.label')} count={`${passed + 1}/${passed + 1 + after}`}>{text}</HudBrief>
           <div className={styles.foot}>
-            {strong && <span className={styles.hint}>{button ? '' : aimed ? t('run.aimed') : armed ? t('run.armed') : ''}</span>}
-            <Btn size="sm" variant="text" kbd="esc" onClick={() => live.current.end('skip')}>
+            <Btn size="sm" variant="text" kbd="esc" onClick={() => live.current.end()}>
               {t('common:actions.skip')}
             </Btn>
-            {button && (
-              <Btn ref={nextRef} size="sm" variant="primary" onClick={() => live.current.go(index + 1)}>
-                {last ? t('common:actions.finish') : t('common:actions.next')}
-              </Btn>
-            )}
+            <Btn ref={nextRef} size="sm" variant="primary" onClick={() => live.current.go(index + 1)}>
+              {after === 0 ? t('common:actions.finish') : t('common:actions.next')}
+            </Btn>
           </div>
         </div>
       </div>
     </div>
-  );
-}
-
-/** A strong step's four click-catchers round the frame: only the framed target takes clicks. */
-function Blockers({ hole, view }: { hole: Box; view: Size }) {
-  const right = hole.left + hole.width;
-  const bottom = hole.top + hole.height;
-  const parts: Box[] = [
-    { left: 0, top: 0, width: view.width, height: Math.max(0, hole.top) },
-    { left: 0, top: bottom, width: view.width, height: Math.max(0, view.height - bottom) },
-    { left: 0, top: hole.top, width: Math.max(0, hole.left), height: hole.height },
-    { left: right, top: hole.top, width: Math.max(0, view.width - right), height: hole.height },
-  ];
-  return (
-    <>
-      {parts.map((p, i) => (
-        <div key={i} className={styles.block} style={at(p)} data-guide-block="" aria-hidden="true" />
-      ))}
-    </>
   );
 }

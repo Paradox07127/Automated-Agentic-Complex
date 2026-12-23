@@ -2,7 +2,9 @@
 .slab {
   position: relative;
   isolation: isolate;
+  display: block;
   margin-bottom: 6px;
+  padding: 10px 22px 10px 34px;
   border-radius: 3px;
   background: var(--ef-plate-top);
   box-shadow: inset 0 0 0 1px var(--ef-slab-rim), inset 0 1px 0 var(--ef-plate-top);
@@ -86,12 +88,6 @@
 
 .hl {
   animation: flash 1.6s var(--ef-ease-g-fade) both;
-}
-
-/* Full-width block (lists, tables): the row plate without the two columns. */
-.slab {
-  display: block;
-  padding: 10px 22px 10px 34px;
 }
 
 .slab[data-sub] {
@@ -197,11 +193,5 @@
 @container setp (max-width: 1040px) {
   .slab[data-variant='plate'] {
     padding: 12px 14px 12px 22px;
-  }
-}
-
-:where([data-reduce-motion]) {
-  .hl {
-    animation-duration: 0.01s;
   }
 }

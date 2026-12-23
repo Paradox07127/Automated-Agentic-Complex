@@ -13,7 +13,7 @@ When you click the Operator or pat her head, she moves and also says something.
 | --- | --- |
 | Click once | Reacts at once, and says a line a moment later. Her head, face, hands and other spots each get a different reaction |
 | Move the mouse back and forth over the top of her head | A head pat. No need to hold the button. A single click on top of her head does not count |
-| Double-click | Opens the [Daily Report](app:overview) page |
+| Double-click | Opens your [Chat](app:chat) with her |
 | Hold her cheek and drag | Pinches her cheek. Needs **Cheek Pinch Interaction** turned on first |
 | Right-click | Opens the [Quick Wheel](wheel.md) |
 | Rest the mouse on her | Buttons such as **Say something to the Operator** appear beside her |
@@ -51,5 +51,3 @@ All in [Settings › Character & Desktop](app:settings/behavior/beh.touch).
 **Nothing happens when I click her**: Look for a small down arrow to the right of the app icon in the menu bar (on Windows, at the bottom right of the taskbar). If it is there, [click-through](click-through.md) is on. Press {key:hk_pass} to turn it off.
 
 **No buttons appear when I rest the mouse on her**: They do not appear while she walks; wait until she stops. If they still do not appear, check whether **Shortcut Hints on Hover** is on.
-
-**The Daily Report is grey after a double-click**: Turn on [Daily Report](app:features/plugins.daily_brief) first.

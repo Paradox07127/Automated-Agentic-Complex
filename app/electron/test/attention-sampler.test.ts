@@ -28,7 +28,7 @@ function sampleResult(over: Record<string, unknown> = {}): Record<string, unknow
       pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit',
       window: { window_id: 640, pid: 702, bounds: { x: 200, y: 120, width: 900, height: 600 }, title: 'notes.txt', app_name: 'TextEdit', app_id: 'com.apple.TextEdit' },
     },
-    mouse_window: null, focus_role: null, focus_native_role: null, focus_window_role: null, focus_window_native_role: null,
+    mouse_window: null, focus_role: null, focus_window_role: null,
     focus_window_subrole: null, camera_active: false, mic_active: false, audio_clients: [], input_counters: null, input_idles: null,
     video_pids: [], front_gpu_busy: null, capture_indicator: false,
     ...over,
@@ -249,22 +249,18 @@ test('a browser tab answer kept over 5 s is asked again on a beat that reads no 
 
 test('a packaged app excluded by its program file name, or whose program file is not known, is hidden in /context/attention; another one is not', async () => {
   const appId = 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App';
-  const notepad = sampleResult({ front: { pid: 31, name: 'Notepad', app_id: appId,
-    window: { window_id: 5, pid: 31, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'secret.txt', app_name: 'Notepad', app_id: appId } } });
-  const running = (path: string) => ok({ apps: [{ pid: 31, name: 'Notepad', app_id: appId, path, launched_at: 1, regular: true }] });
-  const exe = 'C:\\Program Files\\WindowsApps\\Microsoft.WindowsNotepad_11.2410.21.0_x64__8wekyb3d8bbwe\\Notepad\\Notepad.exe';
-  for (const [bundles, apps, hidden] of [
-    [['notepad.exe'], running(exe), true],
-    [['wordpad.exe'], running(exe), false],
-    [[], running(exe), false],
-    [[], err('unsupported'), true],
-    [[], running('C:\\Program Files\\WindowsApps\\Notepad'), true],
+  const notepad = (exe: string | null) => sampleResult({ front: { pid: 31, name: 'Notepad', app_id: appId, exe,
+    window: { window_id: 5, pid: 31, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'secret.txt', app_name: 'Notepad', app_id: appId, exe } } });
+  for (const [bundles, exe, hidden] of [
+    [['notepad.exe'], 'Notepad.exe', true],
+    [['wordpad.exe'], 'Notepad.exe', false],
+    [[], null, true],
   ] as const) {
-    const t = setup({ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: bundles }), helper: { 'attention.sample': ok(notepad), 'apps.running': apps } });
+    const t = setup({ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: bundles }), helper: { 'attention.sample': ok(notepad(exe)) } });
     t.sampler.agentd(true);
     await t.second();
     await t.second();
-    const at = `${JSON.stringify(bundles)} ${JSON.stringify(apps)}`;
+    const at = `${JSON.stringify(bundles)} ${exe}`;
     assert.ok(t.posts.length >= 2, at);
     assert.deepEqual(t.posts.map((b) => b.front), t.posts.map(() => (hidden ? { app: '<hidden>' } : { app: 'Notepad', bundle_id: appId })), at);
     t.sampler.agentd(false);

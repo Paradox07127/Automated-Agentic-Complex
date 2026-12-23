@@ -6,7 +6,7 @@ from infra.numbers import finite_number
 from infra.platform import SHORTCUT_MODIFIER, USER_MACHINE
 from tool_gateway import desktop
 from tool_gateway.computer_use import (ComputerUseError, ID, KEY_HELP, KEYS, MAX_GOAL, MAX_SCROLL, MAX_STEPS, MODIFIERS,
-                                       SCREENSHOTS_OFF, SHOW_TEXT, TASK_MODES, TEXT, WAIT_DEFAULT, WAIT_MAX, answers, observation_text,
+                                       NO_PICTURE, SHOW_TEXT, TASK_MODES, TEXT, WAIT_DEFAULT, WAIT_MAX, answers, observation_text,
                                        png, schema, snapshot_elements, validate)
 
 log = logging.getLogger(__name__)
@@ -171,7 +171,7 @@ class _Window:
         self.deadline, self.is_current = deadline, is_current
         self.snapshot_id, self.image_size, self.window_size, self.elements, self.pressable = None, None, None, (), ()
         self.allow_images = True
-        self.screenshots_off = False
+        self.withheld = None
         self.acted = False
         self.user_acted = 0
         self.seen = set()
@@ -256,8 +256,8 @@ class _Window:
 
     def screenshot(self):
         result = self._host('desktop_observe', {'target': self.target, 'include_image': True})
-        self.screenshots_off = 'image_withheld' in result
-        if 'image' not in result and not self.screenshots_off:
+        self.withheld = result.get('image_withheld')
+        if 'image' not in result and not self.withheld:
             raise _Stop('invalid_observation')
         return self.take(result)
 
@@ -299,8 +299,8 @@ class _Window:
             return {'x': box['x'] + box['width'] / 2, 'y': box['y'] + box['height'] / 2}
         if not self.allow_images:
             raise _ActionError('element_required', 'Use a control ID from desktop_observe. No pixel targeting on a text-only model.')
-        if self.screenshots_off:
-            raise _ActionError('element_required', SCREENSHOTS_OFF)
+        if self.withheld:
+            raise _ActionError('element_required', NO_PICTURE[self.withheld])
         if self.image_size is None:
             raise _ActionError('screenshot_required', 'Take a screenshot before an action at x, y.')
         x, y = args.get('x'), args.get('y')

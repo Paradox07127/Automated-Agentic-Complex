@@ -249,8 +249,12 @@ def snapshot_elements(elements):
     return table
 
 
-SCREENSHOTS_OFF = ("image none: the user has 「附带截图」 off, so only the controls can be read. When the step needs the picture, or the "
-                   "tree lists no control for it, tell the user to turn on 「附带截图」 under 功能 › 屏幕识读 or 电脑操作.")
+# By desktop_observe's image_withheld.
+NO_PICTURE = {
+    "screenshots_off": "image none: the user has 「附带截图」 off, so only the controls can be read. When the step needs the picture, or the "
+                       "tree lists no control for it, tell the user to turn on 「附带截图」 under 功能 › 屏幕识读 or 电脑操作.",
+    "secure_input": "image none: a password control may be on screen, so there is no picture of this window now. Use element_id.",
+}
 
 
 def observation_text(result):
@@ -263,7 +267,7 @@ def observation_text(result):
     if result.get("user_acted"):
         lines.append("user_acted yes: " + USER_ACTED)
     if result.get("image_withheld"):
-        lines.append(SCREENSHOTS_OFF)
+        lines.append(NO_PICTURE[result["image_withheld"]])
     lines += [header, result.get("tree") or ""]
     if result.get("selected_text"):
         lines.append("selected text: " + json.dumps(result["selected_text"], ensure_ascii=False))
@@ -307,7 +311,7 @@ class ComputerControlClient:
             if found is None:
                 withheld = self.snapshots[params["snapshot_id"]]["withheld"]
                 raise ComputerUseError("invalid_arguments", "That element has no place in this snapshot"
-                                       + (". " + SCREENSHOTS_OFF if withheld else "; give x and y"))
+                                       + (". " + NO_PICTURE[withheld] if withheld else "; give x and y"))
             box = found[0]
             params = {**{k: v for k, v in params.items() if k != "element_id"},
                       "x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
@@ -344,7 +348,7 @@ class ComputerControlClient:
                     kept["expires"] = min(kept["expires"], now)
             flags = {k: params[k] for k in ("include_image",) if k in params} if acted_on is None else acted_on["flags"]
             self.snapshots[result["snapshot_id"]] = {"target": target, "names": names, "elements": snapshot_elements(result.get("elements")),
-                                                     "flags": flags, "withheld": acted_on["withheld"] if acted_on is not None else bool(result.get("image_withheld")),
+                                                     "flags": flags, "withheld": acted_on["withheld"] if acted_on is not None else result.get("image_withheld"),
                                                      "user_inputs": user_inputs(result),
                                                      "tree": result.get("tree") if result.get("mode") == "full" else None,
                                                      "expires": now + lifetime}

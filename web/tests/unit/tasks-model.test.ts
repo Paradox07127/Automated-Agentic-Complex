@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { failMessage } from '../../src/pages/tasks/actions';
 import { stoppable } from '../../src/domain';
 import { indexActiveRuns } from '../../src/domain/adapt';
 import { APPROVALS, DELIVERIES, NOW, QUESTIONS, SESSIONS, TASKS, WIRE_RUNS } from '../../src/mock/fixtures';
@@ -63,4 +64,8 @@ describe('task page model', () => {
     for (const status of ['running', 'returned', 'verifying'] as const) expect(stoppable({ ...character, status }, { sessions: [] })).toBe(true);
     for (const status of ['waiting_user', 'needs_review', 'queued'] as const) expect(stoppable({ ...character, status }, { sessions: [] })).toBe(false);
   });
+});
+
+it('a refused bridge op says its sentence without its code', () => {
+  expect(failMessage(Object.assign(new Error('failed: 未能跳转'), { code: 'failed', detail: '未能跳转' }))).toBe('操作未完成：未能跳转');
 });

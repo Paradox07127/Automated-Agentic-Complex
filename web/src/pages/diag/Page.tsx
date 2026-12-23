@@ -1,43 +1,43 @@
-import { Navigate } from '@tanstack/react-router';
 import { useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDevMode } from '../../shell/devMode';
-import { pageKeysOff, Tabs } from '../../ui';
+import { pageKeysOff, Tabs, type IconName } from '../../ui';
 import { navigate as go } from '../../shell/nav';
-import { useParam } from '../overview/nav';
+import { useParam } from '../../shell/pageHooks';
 import { TraceView } from '../trace/Page';
-import { BehaviorView } from './BehaviorView';
-import { NowView, tabLabel, TABS, type Tab } from './NowView';
+import { NowView } from './NowView';
 
-const asTab = (v: string | null): Tab | null => TABS.find((t) => t.id === v)?.id ?? null;
+type Tab = 'overview' | 'turns' | 'logs';
+const TABS: ReadonlyArray<{ id: Tab; icon: IconName; label: 'overview' | 'chatTurns' | 'logs' }> = [
+  { id: 'overview', icon: 'd-overview', label: 'overview' },
+  { id: 'turns', icon: 'history', label: 'chatTurns' },
+  { id: 'logs', icon: 'file', label: 'logs' },
+];
+const asTab = (v: string | null): Tab => TABS.find((t) => t.id === v)?.id ?? 'overview';
+const setTab = (id: Tab) => go({ page: 'diag', ...(id === 'overview' ? {} : { tab: id }) });
 
-/** A developer page: with 开发者模式 off its URL goes to 主页, as the menus do not list it. */
+/** Out of 开发者模式 every address opens the overview without its internal numbers. */
 export function DiagPage() {
-  return useDevMode() ? <DiagTabs /> : <Navigate to="/home" replace />;
+  return useDevMode() ? <DiagTabs /> : <NowView dev={false} />;
 }
 
 function DiagTabs() {
-  const { t } = useTranslation('diag');
-  const item = useParam('item');
-  const tab: Tab = asTab(useParam('tab')) ?? (item === 'usage' ? 'flow' : item === 'state' ? 'state' : 'overview');
-  const setTab = useCallback((id: Tab) => go({ page: 'diag', ...(id === 'overview' ? {} : { tab: id }) }), []);
-  const tabs = (marks: Partial<Record<Tab, string>> = {}) => (
-    <Tabs label={t('tabs.label')} value={tab} tabs={TABS.map((x) => ({ id: x.id, label: tabLabel(x.id), icon: x.icon, mark: marks[x.id], gap: x.id === 'turns' }))} onChange={(id) => setTab(asTab(id) ?? 'overview')} />
-  );
+  const { t } = useTranslation(['diag', 'common']);
+  const tab = asTab(useParam('tab'));
+  const pick = useCallback((id: string) => setTab(asTab(id)), []);
+  const tabs = <Tabs label={t('tabs.label')} value={tab} tabs={TABS.map((x) => ({ id: x.id, label: t(`common:nav.${x.label}`), icon: x.icon }))} onChange={pick} />;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || pageKeysOff(e)) return;
-      const n = /^[1-9]$/.test(e.key) ? TABS[Number(e.key) - 1] : undefined;
-      if (!n) return;
+      const next = TABS.find((_, i) => e.key === String(i + 1));
+      if (!next) return;
       e.preventDefault();
-      setTab(n.id);
+      setTab(next.id);
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [setTab]);
+  }, []);
 
-  if (tab === 'turns' || tab === 'lanes' || tab === 'logs') return <TraceView tab={tab} tabs={tabs()} />;
-  if (tab === 'behavior') return <BehaviorView tabs={tabs()} />;
-  return <NowView tab={tab} item={item} onTab={setTab} tabs={tabs} />;
+  return tab === 'overview' ? <NowView dev tabs={tabs} /> : <TraceView tab={tab} tabs={tabs} />;
 }

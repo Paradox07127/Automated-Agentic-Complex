@@ -23,11 +23,6 @@
   background: none;
 }
 
-.paper:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: 3px;
-}
-
 .paper h4 {
   margin: 0;
   font-size: 16px;
@@ -108,11 +103,5 @@
   from {
     opacity: 0;
     transform: translateY(10px) scale(0.98);
-  }
-}
-
-:where([data-reduce-motion]) {
-  .paper {
-    animation: none;
   }
 }

@@ -76,7 +76,6 @@ export const isDormant = (f: Fact) => f.stale === true;
 /** Whole calendar days from `then` to `now` (0 = same day). */
 const daysAgo = (then: number, now: number) => Math.round((localMidnight(now) - localMidnight(then)) / DAY);
 
-export const md = (t: number) => `${new Date(t).getMonth() + 1}/${new Date(t).getDate()}`;
 /** 「2026.11.04」. */
 export const ymd = (t: number) => dayKey(t).replaceAll('-', '.');
 
@@ -109,8 +108,6 @@ export function recentText(f: Fact, now: number): string | null {
   const n = sum(usesPerDay(f, now));
   return n === 0 ? null : f.uses.length >= RECENT_CAP && n === f.uses.length ? `${RECENT_CAP}+` : String(n);
 }
-
-export const added14 = (facts: readonly Fact[], now: number) => perDay(facts.filter((f) => !isCandidate(f)).map((f) => f.recorded_at), now);
 
 export const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 

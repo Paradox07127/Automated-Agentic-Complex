@@ -114,7 +114,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 ## 语音
 
-- 启动时给 `--tts-url` 才有语音。TTS 在远端主机时，外壳按 config.json 的 `services.tts`（SSH）转发端口，并把转发后的地址（例如 `http://127.0.0.1:19888`）传给 `--tts-url`。有 `--tts-ensure-host` 和 `--tts-ensure-script` 时，TTS 没起来，agentd 先经 ssh 在这台主机上运行脚本的 `ensure`（协议见[外壳](shell.md#外置服务)）。
+- 启动时给 `--tts-url` 才有语音。外壳传的是 config.json 里 `services.tts` 的地址。
 - 请求带 `Authorization: Bearer <令牌>`。`--tts-token-file` 或 `$AAC_TTS_TOKEN_FILE` 指定凭据引用的基础路径，对应的 `.ref` 文件记录系统凭据标识（C10）。使用与 agentd 相同的签名 Python 运行 `agent/agentd/tools/tts_token.py push --ssh user@host --remote /srv/agentic-complex-tts/state/tts-token` 生成令牌并复制到 TTS 主机，随后重启 TTS 和 agentd。
 - TTS 地址收 `http` 和 `https`。HTTPS 默认 443 端口，初次连接和重连都校验证书和主机名；URL 里的用户信息和其他协议拒收。明文 HTTP 对任何主机都收，令牌和文本不加密。
 - agentd 把 TTS 回的每行转发到 `GET /speech`；它截断的流或上游断开的流补一行 `cancelled`；TTS 在发出任何行之前失败时，在 `/feed` 发 `speech_failed`。

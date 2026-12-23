@@ -17,16 +17,16 @@ import { toast } from '../../shell/toast';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { kernelOff, offReason, openable, PLUGIN_OPEN, pluginSaveChanges, switchRoute, unmet } from '../../shell/switches';
 import { openHelp } from '../../features/help';
-import { CodexSchematic, guideOf, SHOWCASE_ITEMS } from '../../features/codex';
+import { guideOf, SHOWCASE_ITEMS } from '../../features/codex/showcase';
 import { startTour } from '../../guide/GuideLayer';
-import { Btn, KV, Pill, SRow, SRowCompactScope, StatusTag } from '../../ui';
+import { Btn, InfoTip, KV, Pill, SRow, SRowCompactScope, StatusTag } from '../../ui';
 import { FeatureIcon } from '../../ui/game';
 import { sendsOf, Why } from '../settings/Band';
 import { useSettings } from '../settings/ctx';
 import { useFeature } from '../settings/featureState';
 import { usePluginFlip, kernelKnown, switchingOf } from '../settings/flip';
 import { FirstUseLine } from '../settings/firstUse';
-import { permMissingText, unconfirmed } from '../settings/perms';
+import { permMissingText, type PermRow, unconfirmed } from '../settings/perms';
 import { type Components, useMissing } from '../settings/groups/Components';
 import { ForgetRows } from '../settings/groups/Data';
 import { FeatureSettings, NO_ROWS } from '../settings/groups/FeatureRows';
@@ -125,6 +125,19 @@ function CliRow({ path }: { path: string }) {
   );
 }
 
+/** A permission a plug-in needs; one not granted leads to its row. */
+export function PermNeed({ row }: { row: PermRow }) {
+  const { t } = useTranslation('settings');
+  const { goRow } = useSettings();
+  if (row.state === 'granted') return <span>{t('feature.pill.granted', { perm: row.label })}</span>;
+  if (row.state === 'loading' || row.state === 'unread') return <span>{row.label}</span>;
+  return (
+    <button type="button" className={styles.go} onClick={() => goRow(row.kind)}>
+      {permMissingText(row)}
+    </button>
+  );
+}
+
 /** The picked plug-in's details. Its own rows are greyed while it is off; its key turns it on with its missing prerequisites. */
 export function FeatureDetail({ id, graph, items, on, services, components, onPick }: DetailProps) {
   const { t } = useTranslation(['settings', 'common', 'features']);
@@ -161,11 +174,8 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
   const open = isOn || kernel;
   const entries = entriesOf(itemOf(id)!);
   const to = PLUGIN_OPEN[id];
-  const showcase = SHOWCASE_ITEMS.find((s) => s.id === id);
-  const tierLabel = t(`featureBoard.tier.${showcase?.tier ?? 'account'}`);
-  // 开箱即用 beside 服务未连接 would read as a contradiction.
-  const tierShown = !(showcase?.tier === 'ready' && f.state === 'missing_service');
-  const guide = showcase ? guideOf(showcase, model.value('voiceProvider')) : null;
+  const showcase = SHOWCASE_ITEMS.find((s) => s.id === id)!;
+  const guide = guideOf(showcase, model.value('voiceProvider'));
   const openOff = !openable(id, running) ? offReason(id) : f.state === 'missing_prerequisite' ? f.why : null;
   const go = to && (
     <Btn size="sm" go disabled={openOff != null} disabledReason={openOff ?? undefined} onClick={() => navigate(to)}>
@@ -241,8 +251,8 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
           <div className={styles.dt}>
             <h3 className={styles.dname}>
               {nameOf(id)}
+              <InfoTip>{t(`band.${id}.tip`)}</InfoTip>
               <Pill tone={TAG_TONE[state]}>{t(`featureBoard.tagState.${state}`)}</Pill>
-              {tierShown && <Pill tone="neutral">{tierLabel}</Pill>}
               {switching ? (
                 <StatusTag state="waiting" label={t(switching.on ? 'feature.switching.on' : 'feature.switching.off')} />
               ) : f.state !== 'usable' && f.state !== 'off' && (
@@ -255,28 +265,21 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
             <p className={styles.what}>{t(`band.${id}.desc`)}</p>
           </div>
         </header>
-        {showcase && (
-          <div className={styles.codexBox} data-theme="dark">
-            <div className={styles.codexVisual}>
-              <CodexSchematic id={id} />
-            </div>
-            <div className={styles.codexActs}>
-              {showcase.tour && (
-                <Btn size="sm" variant="secondary" icon="play" onClick={() => startTour(showcase.tour!)}>
-                  {t('features:help.teach')}
-                </Btn>
-              )}
-              <Btn size="sm" variant="secondary" icon="help" onClick={() => openHelp({ entryId: showcase.docId })}>
-                {t('features:help.tabs.manual')}
-              </Btn>
-              {guide && (
-                <Btn size="sm" variant="secondary" onClick={() => openHelp(guide)}>
-                  {t('featureBoard.guide')}
-                </Btn>
-              )}
-            </div>
-          </div>
-        )}
+        <div className={styles.help}>
+          {showcase.tour && (
+            <Btn size="sm" variant="secondary" icon="play" onClick={() => startTour(showcase.tour!)}>
+              {t('features:help.teach')}
+            </Btn>
+          )}
+          <Btn size="sm" variant="secondary" icon="help" onClick={() => openHelp({ entryId: showcase.docId })}>
+            {t('features:help.tabs.manual')}
+          </Btn>
+          {guide && (
+            <Btn size="sm" variant="secondary" onClick={() => openHelp(guide)}>
+              {t('featureBoard.guide')}
+            </Btn>
+          )}
+        </div>
         {isOn && f.why && !switching && (
           <div className={styles.why}>
             <Why f={f} plugin={id} />
@@ -354,17 +357,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
               value:
                 missing.length || optional.length
                   ? [
-                      ...missing.map((row) =>
-                        row.state === 'granted' ? (
-                          <span key={row.kind}>{t('feature.pill.granted', { perm: row.label })}</span>
-                        ) : row.state === 'loading' || row.state === 'unread' ? (
-                          <span key={row.kind}>{row.label}</span>
-                        ) : (
-                          <button key={row.kind} type="button" className={styles.go} onClick={() => goRow(row.kind)}>
-                            {permMissingText(row)}
-                          </button>
-                        ),
-                      ),
+                      ...missing.map((row) => <PermNeed key={row.kind} row={row} />),
                       ...optional.map((row) =>
                         (row.state === 'denied' || row.state === 'notDetermined') && !unconfirmed(row) ? (
                           <button key={`optional-${row.kind}`} type="button" className={styles.go} onClick={() => goRow(row.kind)}>
@@ -397,8 +390,8 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
       </div>
       <div className={styles.act}>
         {id === 'screen_awareness' && isOn && <ObservePause />}
-        {/* A tour frames the switch alone; it reads here whether the feature is saved on. */}
-        <span data-guide={`set-${pluginKey(id)}`} data-guide-switch={isOn ? 'on' : 'off'}>
+        {/* A tour frames the switch alone. */}
+        <span data-guide={`set-${pluginKey(id)}`} data-on={isOn}>
           {key}
         </span>
       </div>

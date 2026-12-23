@@ -1,5 +1,5 @@
-// ServiceSupervisor: the ssh tunnel, local command or address of one service of config.json. parent_watch.py is a Node script
-// run with process.execPath as `python`; no ssh starts and no host is reached.
+// ServiceSupervisor: the local command or address of one service of config.json. parent_watch.py is a Node script
+// run with process.execPath as `python`; no host is reached.
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -13,7 +13,7 @@ import { SERVICE_TIMING, type ServiceOptions, ServiceSupervisor } from '../src/m
 import type { ServiceId } from '../../../protocol/ui-bridge/shell.mts';
 import { sleep, until } from './wait.ts';
 
-/** Records its command and working directory in ARGS, then by MODE: `up` listens on the port of `--port` or ssh's `-L` after
+/** Records its command and working directory in ARGS, then by MODE: `up` listens on the port of `--port` after
  *  300 ms, `silent` never does, `crash` and `exit127` exit, `missing` says its command cannot start, as parent_watch.py. */
 const WATCHER = String.raw`
 const args = process.argv.slice(process.argv.indexOf('--') + 1), mode = process.env.SERVICE_MODE;
@@ -25,7 +25,7 @@ if (mode === 'missing') {
   process.exitCode = 127;
   return;
 }
-const port = args.includes('--port') ? args[args.indexOf('--port') + 1] : args[args.indexOf('-L') + 1].split(':')[1];
+const port = args[args.indexOf('--port') + 1];
 if (mode === 'up') setTimeout(() => require('node:net').createServer().listen(Number(port), '127.0.0.1'), 300);
 setInterval(() => {}, 1000);
 `;
@@ -51,23 +51,23 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-/** Service `id` over a config whose `services.<id>` is `record`, on a free port of its own unless `record` names a url; stopped when the test ends. */
+/** Service `id` over a config whose `services.<id>` is a local command on a free port of its own, changed by `record`; stopped when the test ends. */
 async function service(t: TestContext, record: Record<string, unknown>, o: Partial<ServiceOptions> & { mode?: string; on?: (c: Config) => void } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'services-')), watcherScript = join(dir, 'parent_watch.cjs'), args = join(dir, 'args.jsonl');
-  const { mode, on, ...options } = o, id: ServiceId = o.id ?? 'tts', path = join(dir, 'config.json'), url = `http://127.0.0.1:${await freePort()}`;
+  const { mode, on, ...options } = o, id: ServiceId = o.id ?? 'tts', path = join(dir, 'config.json'), port = await freePort();
+  const local = { mode: 'local', url: `http://127.0.0.1:${port}`, command: ['/opt/tts/serve', '--port', String(port)] };
   writeFileSync(watcherScript, WATCHER);
   Object.assign(process.env, { SERVICE_ARGS: args, SERVICE_MODE: mode ?? 'up' });
   /** The config with `record` changed by `over`, then by `change`. */
   const config = (over: object = {}, change = on): Config => {
     writeFileSync(path, JSON.stringify({ characters: [], agentd_dir: dir, python: process.execPath, agentd_port: 48810, support_dir: dir,
-      agentd_state_dir: join(dir, 'state'), voice_provider: 'gsv_remote', services: { [id]: { url, ssh_host: 'gpu-box', ...record, ...over } } }));
+      agentd_state_dir: join(dir, 'state'), voice_provider: 'gsv_remote', services: { [id]: { ...local, ...record, ...over } } }));
     const c = loadConfig(path);
     change?.(c);
     return c;
   };
   const states: string[] = [];
-  // The fake python is node, which takes no `-I -B`: the spawns run as on macOS on every host.
-  const run = new ServiceSupervisor({ id, platform: 'mac', watcherScript, config: config(), ...options, onStatus: (view) => {
+  const run = new ServiceSupervisor({ id, watcherScript, config: config(), ...options, onStatus: (view) => {
     const { state } = view;
     const text = state === null ? 'none' : state.kind === 'failed' ? state.reason : state.kind === 'backoff' ? `backoff ${state.seconds}` : state.kind;
     if (text !== states.at(-1)) states.push(text);
@@ -84,26 +84,11 @@ async function service(t: TestContext, record: Record<string, unknown>, o: Parti
   return { run, dir, config, states, launches, reaches: async (state: string) => assert.ok(await until(20, () => states.includes(state)), `${state}: ${states}`) };
 }
 
-const LOCAL = { mode: 'local', command: ['/opt/tts/serve', '--port'] };
-
-test('her text goes to a port already taken only when this user\'s own ssh holds it', async (t) => {
-  const { port } = await heldPort(t), uid = process.getuid?.();
-  for (const [platform, listed, state] of [['mac', [{ uid, command: 'ssh' }], 'external'], ['mac', [{ uid, command: 'node' }], `端口 ${port} 被占用`],
-    ['mac', [{ uid: -1, command: 'ssh' }], `端口 ${port} 被占用`], ['mac', [], `端口 ${port} 被占用`],
-    ['windows', [{ uid: undefined, command: 'ssh.exe' }], 'external'], ['windows', [{ uid: undefined, command: 'node.exe' }], `端口 ${port} 被占用`]] as const) {
-    const s = await service(t, { mode: 'ssh', url: `http://127.0.0.1:${port}` }, { platform, listeners: async () => listed.map((l) => ({ pid: 1, ...l })) });
-    s.run.start();
-    await s.reaches(state);
-    assert.deepEqual(s.launches(), []);
-  }
-});
-
-test('a tunnel runs once it forwards; after the quit\'s stop nothing starts it again', async (t) => {
-  const s = await service(t, { mode: 'ssh' });
+test('a command runs once it listens; after the quit\'s stop nothing starts it again', async (t) => {
+  const s = await service(t, {});
   s.run.start();
   await s.reaches('running');
   assert.deepEqual(s.states, ['starting', 'running']);
-  assert.equal(s.launches()[0]!.args.at(-1), 'gpu-box');
   const pid = s.run.pid!;
   await s.run.stop();
   assert.throws(() => process.kill(pid, 0));
@@ -132,7 +117,7 @@ test('a local command runs in its folder, not when the folder is gone or the por
 
 test('a crashing service restarts after 1, 2, 4 and 8 s, says so at the 5th crash and is tried again later', async (t) => {
   // Scaled so the 300 s crash window holds the five crashes.
-  const s = await service(t, { mode: 'ssh' }, { mode: 'crash', timeScale: 0.01 });
+  const s = await service(t, {}, { mode: 'crash', timeScale: 0.01 });
   s.run.start();
   await s.reaches('300 秒内崩溃 5 次');
   assert.deepEqual(s.states.filter((x) => x.startsWith('backoff')), ['backoff 1', 'backoff 2', 'backoff 4', 'backoff 8']);
@@ -140,19 +125,19 @@ test('a crashing service restarts after 1, 2, 4 and 8 s, says so at the 5th cras
 });
 
 test('a program that is not there fails at once with its path; one that ends with 127 itself is a crash', async (t) => {
-  const s = await service(t, LOCAL, { mode: 'missing', timeScale: 0.01 });
+  const s = await service(t, {}, { mode: 'missing', timeScale: 0.01 });
   s.run.start();
   await s.reaches('未找到可执行程序：/opt/tts/serve');
   await sleep(200);
   assert.equal(s.launches().length, 1);
-  const own = await service(t, LOCAL, { mode: 'exit127', timeScale: 0.01 });
+  const own = await service(t, {}, { mode: 'exit127', timeScale: 0.01 });
   own.run.start();
   await own.reaches('backoff 1');
 });
 
 test('a service that never listens is stopped and named by its port, unless the user stops it at that moment', async (t) => {
   let onStopped = () => {}, ended: Promise<unknown> | undefined;
-  const s = await service(t, { mode: 'ssh' }, { mode: 'silent', timeScale: 0.01, listenTimeScale: 0.002,
+  const s = await service(t, {}, { mode: 'silent', timeScale: 0.01, listenTimeScale: 0.002,
     onStatus: ({ state }) => { if (state?.kind === 'stopped') onStopped(); } });
   s.run.start();
   assert.ok(await until(10, () => s.run.state.kind === 'failed'));
@@ -166,17 +151,16 @@ test('a service that never listens is stopped and named by its port, unless the 
 
 for (const [id, on] of [['motion', (c: Config, yes: boolean) => { c.plugins = { ...c.plugins, motion_generation: yes }; }],
   ['tts_breeze', (c: Config, yes: boolean) => { c.voiceProvider = yes ? 'breeze_api' : 'breeze_cpp'; }]] as const) {
-  test(`${id}: while its plug-in or voice is not in use nothing runs, here or on the host, and its address is not asked`, async (t) => {
-    const asked: string[] = [], held = await heldPort(t), off = (c: Config) => on(c, false), url = `http://127.0.0.1:${held.port}`;
-    const s = await service(t, { mode: 'ssh', start_script: '/srv/start.sh' }, { id, on: off, timeScale: 0.002,
-      remote: async (_host, _script, action) => { asked.push(action); return { ok: true, line: '' }; } });
+  test(`${id}: while its plug-in or voice is not in use nothing runs, and its address is not asked`, async (t) => {
+    const held = await heldPort(t), off = (c: Config) => on(c, false), url = `http://127.0.0.1:${held.port}`;
+    const s = await service(t, {}, { id, on: off, timeScale: 0.002 });
     s.run.start();
     await sleep(200);
     assert.equal((await s.run.begin()).ok, false);
     assert.equal((await s.run.again()).ok, false);
     await s.run.restart(s.config({ mode: 'url', url }));
     await sleep(SERVICE_TIMING.urlRecheck * 2 * 2);
-    assert.deepEqual([asked, s.launches(), held.asked], [[], [], 0]);
+    assert.deepEqual([s.launches(), held.asked], [[], 0]);
     await s.run.restartIfChanged(s.config({ mode: 'url', url }, (c) => on(c, true)));
     assert.ok(await until(5, () => s.run.view.reachable === true && held.asked > 1));
     await s.run.restartIfChanged(s.config({ mode: 'url', url }));
@@ -187,29 +171,10 @@ for (const [id, on] of [['motion', (c: Config, yes: boolean) => { c.plugins = { 
 }
 
 test('of two saves made while the service still stops, the last one runs', async (t) => {
-  const s = await service(t, { mode: 'ssh' });
+  const s = await service(t, {});
   s.run.start();
   await s.reaches('running');
-  await Promise.all([s.run.restartIfChanged(s.config({ ssh_host: 'other-box' })), s.run.restartIfChanged(s.config())]);
+  await Promise.all([s.run.restartIfChanged(s.config({ command: ['/opt/other'] })), s.run.restartIfChanged(s.config())]);
   assert.ok(await until(10, () => s.run.state.kind === 'running' && s.launches().length === 2));
-  assert.equal(s.launches()[1]!.args.at(-1), 'gpu-box');
-});
-
-test('a stop ends the host\'s start script still running, then runs its stop', async (t) => {
-  const asked: string[] = [];
-  const s = await service(t, { mode: 'ssh', start_script: '/opt/tts/ensure.sh' }, { remote: (_host, _script, action, signal) => {
-    asked.push(action);
-    return new Promise((resolve) => {
-      if (action === 'stop') resolve({ ok: true, line: 'stopped' });
-      signal!.addEventListener('abort', () => {
-        asked.push('aborted');
-        resolve({ ok: false, line: 'fail aborted' });
-      });
-    });
-  } });
-  const starting = s.run.begin();
-  assert.ok(await until(5, () => asked.length === 1));
-  assert.equal((await s.run.end()).ok, true);
-  assert.equal((await starting).ok, false);
-  assert.deepEqual([asked, s.run.view.detail], [['ensure', 'aborted', 'stop'], null]);
+  assert.equal(s.launches()[1]!.args[0], '/opt/tts/serve');
 });

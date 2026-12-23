@@ -87,9 +87,3 @@
 .chips > button:hover {
   background: color-mix(in srgb, var(--ef-cv-white) 14%, var(--ef-cv-chip));
 }
-
-.bar > button:focus-visible,
-.chips > button:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 1px;
-}

@@ -11,7 +11,7 @@ it('reads the overview\'s role again after a switch that ends while its first re
   const client = createQueryClient();
   let first!: (v: object) => void;
   const role = vi.fn((): Promise<object> => (role.mock.calls.length === 1 ? new Promise((ok) => { first = ok; }) : Promise.resolve({ read: 'after' })));
-  new QueryObserver(client, { queryKey: ['overview', null, 'role'], queryFn: role, staleTime: Number.POSITIVE_INFINITY }).subscribe(() => {});
+  new QueryObserver(client, { queryKey: ['overview', 'role'], queryFn: role, staleTime: Number.POSITIVE_INFINITY }).subscribe(() => {});
   let push: (s: RuntimeSnapshot) => void = () => {};
   rereadOnCharacterSwitch(client, (cb) => {
     push = cb;
@@ -21,6 +21,6 @@ it('reads the overview\'s role again after a switch that ends while its first re
   push({ ...before, character: { ...before.character, current: 'a', switching: false } });
   push({ ...before, character: { ...before.character, current: 'b', switching: false } });
   first({ read: 'before' });
-  await vi.waitFor(() => expect(client.getQueryData(['overview', null, 'role'])).toEqual({ read: 'after' }));
+  await vi.waitFor(() => expect(client.getQueryData(['overview', 'role'])).toEqual({ read: 'after' }));
   expect(role).toHaveBeenCalledTimes(2);
 });

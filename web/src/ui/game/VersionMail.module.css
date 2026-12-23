@@ -36,11 +36,6 @@
   filter: brightness(1.14);
 }
 
-.row > button:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
 .row[data-on] > button {
   background: linear-gradient(90deg, #fff 40%, #ececea);
   box-shadow: 0 3px 9px var(--ef-k-b25);

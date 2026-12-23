@@ -1,16 +1,11 @@
 import re
 
+from daemon.constants import MAX_MESSAGE, say_text
 from plugins.manifest import text as pick
-
-MAX_TYPED = 2000  # characters of typed text, as a desktop /say
-
-
-def _typed(value):
-    return isinstance(value, str) and 0 < len(value.strip()) <= MAX_TYPED
 
 
 def _quote(value):
-    return isinstance(value, dict) and set(value) == {"text", "app"} and _typed(value["text"]) \
+    return isinstance(value, dict) and set(value) == {"text", "app"} and say_text(value["text"], MAX_MESSAGE) \
         and isinstance(value["app"], (str, type(None)))
 
 
@@ -27,7 +22,7 @@ def run(server, plugin_id, action_id, typed=None, quote=None, look_window=None):
     if action is None:
         return 404, {"error": "unknown_action"}
     inputs = action["inputs"]
-    if "typed" in inputs and not _typed(typed):
+    if "typed" in inputs and not say_text(typed, MAX_MESSAGE):
         return 400, {"error": "input_missing", "input": "typed"}
     if "selection" in inputs and not _quote(quote):
         return 400, {"error": "input_missing", "input": "selection"}

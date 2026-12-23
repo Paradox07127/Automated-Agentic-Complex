@@ -6,18 +6,22 @@ import Foundation
 import Speech
 
 /// mic.start's `end_silence_ms` and `no_speech_ms` over the input's buffers by their level: a buffer at `speechLevel` or
-/// louder is speech, and speech is heard once it has lasted `minSpeech` without a quieter buffer.
+/// louder is speech, and speech is heard once it has lasted `minSpeech` without a quieter buffer, or once it gave words.
 struct SilenceWatch {
     /// −40 dBFS RMS.
     private static let speechLevel = 0.01
     /// The Windows helper's voice activity detector's shortest speech.
     private static let minSpeech: TimeInterval = 0.25
+    /// Words that stay the same this long, or for a longer `endSilence`, end a take whose level never falls or never rose.
+    private static let wordsRest: TimeInterval = 1.5
     private let endSilence: TimeInterval?
     private let noSpeech: TimeInterval?
     private var elapsed: TimeInterval = 0
     private var speech: TimeInterval = 0
     private var quiet: TimeInterval = 0
     private var heard = false
+    /// Since the words last changed; nil before any.
+    private var unchanged: TimeInterval?
     private var answered = false
 
     init(endSilence: TimeInterval?, noSpeech: TimeInterval?) {
@@ -31,10 +35,14 @@ struct SilenceWatch {
         self.init(endSilence: end.map { Double($0) / 1000 }, noSpeech: none.map { Double($0) / 1000 })
     }
 
+    /// The recognizer's text changed and is not blank.
+    mutating func words() { unchanged = 0 }
+
     /// mic.silence's `heard` once one is due; nil before it and ever after.
     mutating func add(level: Double, seconds: TimeInterval) -> Bool? {
         guard !answered else { return nil }
         elapsed += seconds
+        unchanged = unchanged.map { $0 + seconds }
         if level >= Self.speechLevel {
             speech += seconds
             quiet = 0
@@ -43,22 +51,15 @@ struct SilenceWatch {
             speech = 0
             quiet += seconds
         }
-        if heard, let endSilence, quiet >= endSilence - 1e-9 {
+        if let endSilence, heard && quiet >= endSilence - 1e-9 || (unchanged ?? 0) >= max(endSilence, Self.wordsRest) - 1e-9 {
             answered = true
             return true
         }
-        if !heard, let noSpeech, elapsed >= noSpeech - 1e-9 {
+        if !heard, unchanged == nil, let noSpeech, elapsed >= noSpeech - 1e-9 {
             answered = true
             return false
         }
         return nil
-    }
-
-    /// Ends the watch when the audio stream is permanently lost: returns `heard` once, nil if already answered.
-    mutating func endStream() -> Bool? {
-        guard !answered else { return nil }
-        answered = true
-        return heard
     }
 }
 
@@ -137,10 +138,6 @@ enum Mic {
     /// Pause before treating missing audio tap callbacks as a stalled stream.
     private static let stallGrace: TimeInterval = 1.5
     private static let stallTick: TimeInterval = 0.25
-    fileprivate enum End {
-        case silence(heard: Bool)
-        case lost
-    }
 
     /// Mutable tap state shared across configuration changes so silence detection survives a hot-swap.
     final class Feed: @unchecked Sendable {
@@ -148,9 +145,8 @@ enum Mic {
         private let input: AsyncStream<AnalyzerInput>.Continuation?
         private let levels: Bool
         private var converter: AVAudioConverter?
-        private var watch: SilenceWatch
-        /// mic.start asked for end_silence_ms or no_speech_ms; else `watch` only keeps `heard` for endStream.
-        private let timed: Bool
+        /// Nil unless mic.start asked for end_silence_ms or no_speech_ms.
+        private var watch: SilenceWatch?
         private var lastBufferAt = ProcessInfo.processInfo.systemUptime
         private var lastLevelAt = -TimeInterval.infinity
         private var waiting: Double?
@@ -160,8 +156,7 @@ enum Mic {
             self.converter = converter
             self.input = input
             self.levels = levels
-            self.timed = watch != nil
-            self.watch = watch ?? SilenceWatch(endSilence: nil, noSpeech: nil)
+            self.watch = watch
         }
 
         func restart() { lock.withLock { lastBufferAt = ProcessInfo.processInfo.systemUptime } }
@@ -183,14 +178,14 @@ enum Mic {
             let (heard, writes, converter) = lock.withLock { () -> (Bool?, Bool, AVAudioConverter?) in
                 lastBufferAt = now
                 guard let measured, sampleRate > 0 else { return (nil, false, self.converter) }
-                // A timed watch counts from mic.start's answer on: its one mic.silence cannot go before that.
-                let heard = isLive || !timed ? watch.add(level: measured, seconds: Double(count) / sampleRate) : nil
+                // The watch counts from mic.start's answer on: its one mic.silence cannot go before that.
+                let heard = isLive ? watch?.add(level: measured, seconds: Double(count) / sampleRate) : nil
                 guard levels, now - lastLevelAt >= levelInterval - 1e-9 else { return (heard, false, self.converter) }
                 lastLevelAt = now
                 defer { waiting = measured }
                 return (heard, waiting == nil, self.converter)
             }
-            if let heard { emit(.silence(heard: heard), of: recording) }
+            if let heard { emit("mic.silence", ["heard": heard], of: recording) }
             if writes {
                 writer.async { [self] in
                     guard let level = lock.withLock({ defer { waiting = nil }; return waiting }) else { return }
@@ -219,12 +214,12 @@ enum Mic {
             if status != .error, out.frameLength > 0 { input.yield(AnalyzerInput(buffer: out)) }
         }
 
-        func tickSilence(_ seconds: TimeInterval, for recording: Recording) {
-            guard live(recording), let heard = lock.withLock({ timed ? watch.add(level: 0, seconds: seconds) : nil }) else { return }
-            emit(.silence(heard: heard), of: recording)
-        }
+        func words() { lock.withLock { watch?.words() } }
 
-        func endStream() -> Bool? { lock.withLock { watch.endStream() } }
+        func tickSilence(_ seconds: TimeInterval, for recording: Recording) {
+            guard live(recording), let heard = lock.withLock({ watch?.add(level: 0, seconds: seconds) }) else { return }
+            emit("mic.silence", ["heard": heard], of: recording)
+        }
     }
 
     struct Audio {
@@ -248,12 +243,11 @@ enum Mic {
         let starting = DispatchGroup()
         /// mic.start's answer is out; its events wait for it (guarded by Mic's lock).
         fileprivate var answered = false
-        /// The input ended before mic.start's answer is out (guarded by Mic's lock).
-        fileprivate var pending: End?
+        /// The input was lost before mic.start's answer is out (guarded by Mic's lock).
+        fileprivate var lost = false
         let lock = NSLock()
         /// Guarded by `lock`, as all below.
         var running = false
-        var startedAt: TimeInterval = 0
         var audio = Audio()
         var analyzer: SpeechAnalyzer?
         var analyzerFormat: AVAudioFormat?
@@ -289,22 +283,20 @@ enum Mic {
     static func isCurrent(_ recording: Recording) -> Bool { lock.withLock { current === recording } }
 
     static func answered(_ params: [String: Any]) {
-        let ended = lock.withLock { () -> (Recording, End)? in
+        let lost = lock.withLock { () -> Recording? in
             guard let recording = current, recording.id == params["session"] as? String else { return nil }
             recording.answered = true
             recording.lock.withLock { recording.feed }?.restart()
-            return recording.pending.map { (recording, $0) }
+            return recording.lost ? recording : nil
         }
-        if let (recording, end) = ended { emit(end, of: recording) }
+        if let lost { emit("mic.lost", of: lost) }
     }
 
-    private static func emit(_ end: End, of recording: Recording) {
+    private static func emit(_ event: String, _ data: [String: Bool] = [:], of recording: Recording) {
         writer.async {
-            switch end {
-            case let .silence(heard):
-                Events.emit("mic.silence", ["session": recording.id, "heard": heard], live: { live(recording) })
-            case .lost: Events.emit("mic.lost", ["session": recording.id], live: { live(recording) })
-            }
+            var data: [String: Any] = data
+            data["session"] = recording.id
+            Events.emit(event, data, live: { live(recording) })
         }
     }
 
@@ -340,7 +332,7 @@ enum Mic {
         let device = params["device"] as? String
         let input = synthetic ? nil : MicInputs.choose(device, from: MicInputs.list())
         recording.lock.withLock { recording.askedDevice = device }
-        let got = waitFor(115, cancelled: request.cancelled) {
+        let got = waitFor(10, cancelled: request.cancelled) {
             try await begin(recording, locale: asked, transcribe: transcribe, preview: flag(params, "live_preview"),
                             levels: flag(params, "level_events"), watch: SilenceWatch(params), input: input)
         }
@@ -348,7 +340,7 @@ enum Mic {
         case nil:
             release(recording)
             teardown(recording)
-            throw .failure(code: "timeout", message: "the microphone did not start within 115 s", retryable: true)
+            throw .failure(code: "timeout", message: "the microphone did not start within 10 s", retryable: true)
         case let .failure(error)?:
             teardown(recording)
             switch error {
@@ -365,10 +357,10 @@ enum Mic {
             default:
                 throw asrUnavailable("starting failed: \(error)", retryable: true)
             }
-        case let .success(answer)?:
+        case let .success(locale)?:
             guard kept(recording, request) else { throw .cancelled }
             started = true
-            return .success(["session": id, "locale": answer.locale, "sample_rate": answer.sampleRate, "device": JSON.optional(input?.id)])
+            return .success(["session": id, "locale": locale, "device": JSON.optional(input?.id)])
         }
     }
 
@@ -383,7 +375,7 @@ enum Mic {
     /// Prepares the transcriber, whose assets only speech.fetch installs, and opens `input`, or the default one when it is
     /// nil.
     private static func begin(_ recording: Recording, locale asked: String, transcribe: Bool, preview: Bool, levels: Bool, watch: SilenceWatch?,
-                              input: MicInputs.Input?) async throws -> (locale: String, sampleRate: Int) {
+                              input: MicInputs.Input?) async throws -> String {
         // A start that was cancelled or timed out meanwhile closes what this task opened, also when it then throws.
         defer { if !isCurrent(recording) { teardown(recording) } }
         var locale = Locale(identifier: asked).identifier(.bcp47)
@@ -406,11 +398,16 @@ enum Mic {
             let (stream, input) = AsyncStream.makeStream(of: AnalyzerInput.self)
             let text = Task {
                 // The final pieces; the volatile one after them gives way to the next result.
-                var final = ""
+                var final = "", last = ""
                 do {
                     for try await result in transcriber.results {
                         let sofar = final + String(result.text.characters)
                         if result.isFinal { final = sofar }
+                        let words = sofar.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if words != last {
+                            last = words
+                            if !words.isEmpty { recording.lock.withLock { recording.feed }?.words() }
+                        }
                         Events.emit("speech.partial", ["session": recording.id, "text": sofar], live: { live(recording) })
                     }
                 } catch is CancellationError {
@@ -441,7 +438,7 @@ enum Mic {
             let observer = try startEngine(engine, format: inputFormat, for: recording, feed: feed)
             return Audio(engine: engine, observer: observer, stallTimer: watch != nil ? startStallWatch(for: recording) : nil)
         }
-        return (locale, Int(inputFormat.sampleRate))
+        return locale
     }
 
     static func open(_ recording: Recording, _ start: () throws -> Audio) throws {
@@ -449,7 +446,6 @@ enum Mic {
         let audio = try start()
         recording.lock.withLock {
             recording.audio = audio
-            recording.startedAt = ProcessInfo.processInfo.systemUptime
             recording.running = true
         }
     }
@@ -522,8 +518,7 @@ enum Mic {
         }
     }
 
-    /// Rebuilds the capture engine after a hardware configuration change, or ends the stream so callers never hang waiting
-    /// for `mic.silence`: with mic.lost when the asked input is gone.
+    /// Rebuilds the capture engine after a hardware configuration change, or tells mic.lost.
     static func reconfigure(_ recording: Recording, delays: [TimeInterval] = [0, 0.15, 0.25], reopen: () throws -> Audio?) {
         let kept = { isCurrent(recording) && recording.isRunning }
         var lastError: Error?
@@ -545,21 +540,12 @@ enum Mic {
             }
         }
         guard kept() else { return }
-        let heard = recording.lock.withLock { recording.feed }?.endStream()
-        let end: End
-        if lastError is MicInputs.Gone {
-            logError("the asked microphone is gone; no other input is taken")
-            end = .lost
-        } else {
-            logError("microphone lost after configuration change: \(lastError.map { "\($0)" } ?? "no input device")")
-            guard let heard else { return }
-            end = .silence(heard: heard)
-        }
+        logError("microphone lost after configuration change: \(lastError.map { "\($0)" } ?? "no input device")")
         let answered = lock.withLock {
-            if !recording.answered { recording.pending = end }
+            recording.lost = true
             return recording.answered
         }
-        if answered { emit(end, of: recording) }
+        if answered { emit("mic.lost", of: recording) }
     }
 
     static func rms(_ samples: UnsafePointer<Float>, _ count: Int) -> Double {
@@ -569,19 +555,19 @@ enum Mic {
     }
 
     private static func teardown(_ recording: Recording) {
-        let (analyzer, input, _, _) = stopInput(recording)
+        let (analyzer, input, _) = stopInput(recording)
         input?.finish()
         if let analyzer { Task.detached { await analyzer.cancelAndFinishNow() } }
     }
 
     private static func stopInput(_ recording: Recording)
-        -> (SpeechAnalyzer?, AsyncStream<AnalyzerInput>.Continuation?, Task<String, Never>?, TimeInterval) {
+        -> (SpeechAnalyzer?, AsyncStream<AnalyzerInput>.Continuation?, Task<String, Never>?) {
         let (audio, taken) = recording.lock.withLock {
             defer {
                 (recording.audio, recording.running) = (Audio(), false)
                 (recording.analyzer, recording.input, recording.text) = (nil, nil, nil)
             }
-            return (recording.audio, (recording.analyzer, recording.input, recording.text, recording.startedAt))
+            return (recording.audio, (recording.analyzer, recording.input, recording.text))
         }
         audio.stop()
         return taken
@@ -599,8 +585,7 @@ enum Mic {
             return true
         }
         guard taken else { throw notRecording }
-        let (analyzer, input, text, startedAt) = stopInput(recording)
-        let duration = Int(((ProcessInfo.processInfo.systemUptime - startedAt) * 1000).rounded())
+        let (analyzer, input, text) = stopInput(recording)
         input?.finish()
         var said = ""
         if let analyzer {
@@ -618,7 +603,7 @@ enum Mic {
                 said = final
             }
         }
-        return .success(["session": id, "text": said, "duration_ms": max(0, duration)])
+        return .success(["session": id, "text": said])
     }
 }
 

@@ -116,10 +116,3 @@
   outline: 2px solid var(--yk-ink);
   outline-offset: 2px;
 }
-
-:where([data-reduce-motion]) {
-  .key {
-    transition: none;
-    animation: none;
-  }
-}

@@ -52,7 +52,7 @@ afterEach(() => {
 describe('overview reads', () => {
   it('shows pending from the snapshot parts: approvals, the open question and the unreviewed delivery', async () => {
     serve();
-    const s = overviewOf(await readSnapshot(null, false));
+    const s = overviewOf(await readSnapshot());
     expect(sortPending(s.pending).map((p) => p.id)).toEqual([A1, A2, A3, Q1, `r-${DLV_T1_V2}`]);
     const a2 = s.pending.find((p) => p.id === A2) as Approval;
     // seconds_left 23 of a 55 s window, read at NOW: it opened 32 s ago.
@@ -70,7 +70,7 @@ describe('overview reads', () => {
 
 async function snap(): Promise<OverviewSnapshot> {
   serve();
-  const s = overviewOf(await readSnapshot(null, false));
+  const s = overviewOf(await readSnapshot());
   vi.restoreAllMocks();
   return s;
 }
@@ -129,7 +129,7 @@ describe('overview feed', () => {
     let emit: (e: StreamEvent) => void = () => {};
     const feed = vi.spyOn(getBridge().feed, 'subscribe').mockImplementation((onEvent) => ((emit = onEvent), () => {}));
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-    const hook = renderHook(() => useOverview(null, null, on), { wrapper });
+    const hook = renderHook(() => useOverview(null, on), { wrapper });
     const snapshots = () => spy.mock.calls.filter(([, p]) => p.startsWith('/agent/snapshot')).length;
     return { hook, feed, snapshots, send: (event: string) => act(() => emit({ event, id: null, data: '{}' })) };
   }
@@ -137,7 +137,7 @@ describe('overview feed', () => {
   it('shows no cached request and holds no feed once the plug-ins that own the snapshot are off', async () => {
     const client = createQueryClient();
     serve();
-    client.setQueryData(['overview', null, 'snapshot'], await readSnapshot(null, false));
+    client.setQueryData(['overview', 'snapshot'], await readSnapshot());
     const { hook, feed } = live({ snapshot: false, role: true }, client);
     await waitFor(() => expect(hook.result.current.data.character.name).not.toBeNull());
     expect(hook.result.current.data.pending).toEqual([]);
@@ -147,7 +147,7 @@ describe('overview feed', () => {
   it('reads a cached snapshot again when a page comes back, so a settled or expired approval goes', async () => {
     const client = createQueryClient();
     serve();
-    client.setQueryData(['overview', null, 'snapshot'], await readSnapshot(null, false));
+    client.setQueryData(['overview', 'snapshot'], await readSnapshot());
     vi.restoreAllMocks();
     const { snapshots } = live(undefined, client);
     await waitFor(() => expect(snapshots()).toBe(1));

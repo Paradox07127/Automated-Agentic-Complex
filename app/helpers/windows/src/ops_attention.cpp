@@ -58,6 +58,7 @@ std::atomic<bool> g_started{false};   // the watch window exists
 std::atomic<uint64_t> g_input_watch{0};  // a new watch cannot inherit an earlier pointer gesture
 std::atomic<bool> g_counting{false};  // Raw Input is registered to it
 std::atomic<bool> g_escape{false};    // input.watch's escape: Escape presses are reported
+std::atomic<bool> g_presses_only{false};  // input.watch's presses_only: only mouse_down and mouse_up are reported
 HWND g_window = nullptr;              // the watch window, set before g_started
 std::mutex g_own_lock;
 std::optional<std::vector<DWORD>> g_own;  // the last enabling input.watch's own_pids; none: no event carries own
@@ -102,7 +103,7 @@ DWORD pointer_target() {
 
 // sent: the tick of the last event of a throttled kind.
 void activity(const char* kind, uint64_t* sent, uint64_t now, const char* motion = nullptr, bool escape = false) {
-    if (!g_input) return;
+    if (!g_input || (g_presses_only && std::strncmp(kind, "mouse_", 6) != 0)) return;
     if (sent) {
         if (now - *sent < kActivityMs) return;
         *sent = now;
@@ -198,7 +199,7 @@ void key_action(const RAWKEYBOARD& key, bool modifier, bool synthetic) {
 
 // Relative counts, whatever the pixel scale; absolute pen and remote input has no safe delta and takes over at once.
 void pointer_motion(const RAWMOUSE& mouse, uint64_t now, bool dragging) {
-    if (!g_input) return;
+    if (!g_input || g_presses_only) return;
     enum class Motion { none, nudge, continuous, drag };
     static Motion prior = Motion::none;
     static uint64_t began = 0, previous = 0, watch = 0;
@@ -291,7 +292,7 @@ void raw_input(HRAWINPUT handle) {
     RAWINPUT raw{};
     UINT size = sizeof raw;
     if (GetRawInputData(handle, RID_INPUT, &raw, &size, sizeof(RAWINPUTHEADER)) == static_cast<UINT>(-1)) return;
-    bool dragging = g_input && raw.header.dwType == RIM_TYPEMOUSE &&
+    bool dragging = g_input && !g_presses_only && raw.header.dwType == RIM_TYPEMOUSE &&
                     (key_down(VK_LBUTTON) || key_down(VK_RBUTTON) || key_down(VK_MBUTTON));
     count_input(raw, GetTickCount64(), dragging);
 }
@@ -709,6 +710,7 @@ json::Value front_json(const std::vector<Window>& windows, DWORD pid, HWND front
         {"pid", json::integer(pid)},
         {"name", app.name},
         {"app_id", app.app_id},
+        {"exe", app.exe},
         {"window", best ? window_json(*best, titles, apps) : json::null()},
         {"category", json::null()},  // Windows apps declare none; agentd's app table names them
     });
@@ -821,8 +823,7 @@ Outcome attention_sample(const json::Value& params) {
     result.set("secure_input", focus.blocked ? json::boolean(*focus.blocked) : json::null());
     if (guard) result.set("focus_clear", json::boolean(focus.blocked == false));
     size_t role = 0;
-    for (const char* key : {"focus_role", "focus_native_role", "focus_window_role", "focus_window_native_role",
-                            "focus_window_subrole"}) {
+    for (const char* key : {"focus_role", "focus_window_role", "focus_window_subrole"}) {
         result.set(key, focus.roles[role++]);
     }
     result.set("camera_active", media ? camera_active() : json::null());
@@ -864,6 +865,7 @@ Outcome input_watch(const json::Value& params) {
     // An enable without escape keeps it, also from an earlier enable not answered yet; a stop turns it off.
     const json::Value* escape = params.get("escape");
     g_escape = enabled && (escape ? escape->b : g_escape.load());
+    g_presses_only = flag(params, "presses_only");
     return watch(params, g_input, [] {
         if (!g_input) ++g_input_watch;
         g_input = true;

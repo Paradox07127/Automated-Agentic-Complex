@@ -98,8 +98,8 @@ class CredentialStorageTest(unittest.TestCase):
     def test_a_service_token_goes_only_to_its_endpoint_and_one_moved_while_its_settings_cannot_be_opened_waits(self):
         from daemon.remote_services import clear_moved_credentials
         endpoints = self.state / "service-endpoints.json"
-        a = {"url": "http://127.0.0.1:9100", "ssh_host": "gpu"}
-        b = {**a, "ssh_host": "gpu2"}
+        a = {"url": "http://127.0.0.1:9100"}
+        b = {"url": "http://127.0.0.1:9200"}
         for name, settings, body in (("motion", MotionSettings, {"backend": "generated"}), ("mocap", MocapSettings, {})):
             with self.subTest(service=name):
                 key = f"dummy-private-{name}"

@@ -6,14 +6,6 @@
   "state": {
     "dataAt": "data from <num>{{time}}</num>"
   },
-  "table": {
-    "viewChart": "View as Chart",
-    "viewTable": "View as Table",
-    "time": "Time"
-  },
-  "bracket": {
-    "baseline": "baseline {{value}}"
-  },
   "line": {
     "aria": "{{label}}: {{series}}",
     "stats": "{{label}} latest {{last}}, high {{max}}, low {{min}}"

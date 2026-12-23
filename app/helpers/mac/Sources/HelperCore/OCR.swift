@@ -12,14 +12,14 @@ enum OCR {
         return ["zh-Hans", "en-US"].filter(supported.contains)
     }()
 
-    /// One recognized line: its text, its Vision box (normalized, origin bottom left) and its confidence.
-    private typealias Found = (text: String, box: CGRect, confidence: Double?)
+    /// One recognized line: its text and its Vision box (normalized, origin bottom left).
+    private typealias Found = (text: String, box: CGRect)
 
     /// `ocr_line`s from top to bottom, then left to right, with top-left boxes.
     private static func lines(_ found: [Found]) -> [[String: Any]] {
         found.sorted { $0.box.maxY != $1.box.maxY ? $0.box.maxY > $1.box.maxY : $0.box.minX < $1.box.minX }.map { line in
             let b = line.box
-            return ["text": line.text, "confidence": JSON.optional(line.confidence),
+            return ["text": line.text,
                     "bounds": rectJSON(CGRect(x: b.minX, y: 1 - b.maxY, width: b.width, height: b.height))]
         }
     }
@@ -61,7 +61,7 @@ enum OCR {
                 throw .failure(code: "ocr_unavailable", message: "Vision failed: \(error.localizedDescription)")
             }
             found = (request.results ?? []).compactMap { item in
-                item.topCandidates(1).first.map { ($0.string, item.boundingBox, Double($0.confidence)) }
+                item.topCandidates(1).first.map { ($0.string, item.boundingBox) }
             }
         }
         let lines = lines(found)

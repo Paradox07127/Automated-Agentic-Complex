@@ -306,7 +306,6 @@ export interface PlayBlackjackResponse {
     phase: string;
     dealer: string;
     legal_actions: Array<'hit' | 'stand' | 'advance'>;
-    shop_s: number;
     settle_count_s: number;
     max_hp: number;
     hp_at_stake: number;
@@ -320,7 +319,6 @@ export interface PlayBlackjackResponse {
         base_extra: number;
         busted: boolean;
         stood: boolean;
-        timed_out: boolean;
         hp: number;
         hp_lost: number;
         deck_backs: Array<string | null>;
@@ -346,7 +344,6 @@ export interface PlayBlackjackResponse {
         base_extra: number;
         busted: boolean;
         stood: boolean;
-        timed_out: boolean;
         hp: number;
         hp_lost: number;
         deck_backs: Array<string | null>;
@@ -369,9 +366,7 @@ export interface PlayBlackjackResponse {
     round_winner: string | null;
     winner: string | null;
     events: Array<{ type: string }>;
-    choice_left_s: number | null;
     settle_left_s: number | null;
-    shop_left_s: number | null;
   };
 }
 
@@ -2065,6 +2060,7 @@ export interface CharacterRuntimeResponse {
   ready: boolean;
   error: string | null;
   auto_selected: boolean;
+  mended_at: number | null;
   available_backends: Array<{ id: 'codex' | 'pi' | 'acp' | 'claude'; title: string; available: boolean; reason: string | null }>;
   installed_runtimes: Array<{
     backend: string;
@@ -2802,12 +2798,6 @@ export type SayResponse = {
   runtime: string | null;
 } | { command: 'stop' | 'mute' | 'unmute' | 'deny'; request_id?: string };
 
-/** protocol/C6-agentd-api/schemas/look-preview.json */
-export interface LookPreviewResponse { items: Array<{ id: string; text: string }> }
-
-/** protocol/C6-agentd-api/schemas/look.json */
-export interface LookResponse { text: string; actions: string[] }
-
 /** protocol/C6-agentd-api/schemas/speech-playback.json */
 export interface SpeechPlaybackResponse { applied: boolean; why: string | null }
 
@@ -3418,6 +3408,9 @@ export interface BehaviorSwitchesResponse {
   window_push?: boolean;
 }
 
+/** protocol/C6-agentd-api/schemas/settings-reset.json */
+export interface SettingsResetResponse { rows: string[] }
+
 /** protocol/C6-agentd-api/schemas/settings-changed.json */
 export interface SettingsChangedResponse { ok: true }
 
@@ -3577,6 +3570,7 @@ export interface AgentdResponses {
   'GET /desktop/inbox': DesktopInboxResponse;
   'POST /desktop/inbox/unread': DesktopInboxResponse;
   'POST /desktop/inbox/unread/open': DesktopInboxUnreadOpenResponse;
+  'POST /desktop/inbox/notice': DesktopInboxResponse;
   'POST /desktop/inbox/read': DesktopInboxReadResponse;
   'GET /stack': StackResponse;
   'POST /stack/cards/:card_id/collapse': OkResponse;
@@ -3654,8 +3648,6 @@ export interface AgentdResponses {
   'POST /context/privacy/sync': PrivacySyncResultResponse;
   'POST /chat/prewarm': ChatPrewarmResponse;
   'POST /say': SayResponse;
-  'POST /say/look/preview': LookPreviewResponse;
-  'POST /say/look': LookResponse;
   'POST /speech/cancel': OkResponse;
   'POST /speech/playback': SpeechPlaybackResponse;
   'POST /voice/reset': VoiceResetResponse;
@@ -3770,6 +3762,8 @@ export interface AgentdResponses {
   'PUT /behavior/capabilities': BehaviorCapabilitiesResponse;
   'PUT /behavior/motion_prefs': BehaviorMotionPrefsResponse;
   'PUT /behavior/switches': BehaviorSwitchesResponse;
+  'GET /settings/reset': SettingsResetResponse;
+  'POST /settings/reset': SettingsResetResponse;
   'POST /settings/changed': SettingsChangedResponse;
   'PUT /avatar/visibility': AvatarVisibilityResponse;
   'PUT /character/state/switch': CharacterStateSwitchResponse;
@@ -3813,6 +3807,9 @@ export interface DesktopSessionsSeenRequestRequest { session_id: string; updated
 
 /** protocol/C6-agentd-api/schemas/desktop-inbox-unread-request.json */
 export interface DesktopInboxUnreadRequestRequest { kind: 'line' | 'thought'; id: string; text: string }
+
+/** protocol/C6-agentd-api/schemas/desktop-inbox-notice-request.json */
+export interface DesktopInboxNoticeRequestRequest { id: string; text: string }
 
 /** protocol/C6-agentd-api/schemas/desktop-inbox-read-request.json */
 export type DesktopInboxReadRequestRequest = { id: string } | { all: true };
@@ -3917,17 +3914,6 @@ export interface SayRequestRequest {
   resume_run_id?: string | null;
   expected_outputs?: null | { artifacts: Array<{ path: string; checks?: Record<string, unknown> }> };
 }
-
-/** protocol/C6-agentd-api/schemas/look-preview-request.json */
-export interface LookPreviewRequestRequest {
-  code: string;
-  detail: string | null;
-  records: Array<{ t: string; component: string; code: string; message: string | null; detail: string | null }>;
-  app: { version: string; os: string; processes: Record<string, string> };
-}
-
-/** protocol/C6-agentd-api/schemas/look-request.json */
-export interface LookRequestRequest { code: string; items: Array<{ id: 'error' | 'records' | 'app' | 'status' | 'manual'; text: string }> }
 
 /** protocol/C6-agentd-api/schemas/speech-cancel-request.json */
 export interface SpeechCancelRequestRequest { speech_id?: string; reason?: 'client_cancel' | 'superseded' | 'error' | 'barge_in' }
@@ -4694,6 +4680,7 @@ export interface AgentdRequests {
   'PATCH /memory/tasks/:task_id': MemoryTaskRequestRequest;
   'POST /desktop/sessions/seen': DesktopSessionsSeenRequestRequest;
   'POST /desktop/inbox/unread': DesktopInboxUnreadRequestRequest;
+  'POST /desktop/inbox/notice': DesktopInboxNoticeRequestRequest;
   'POST /desktop/inbox/read': DesktopInboxReadRequestRequest;
   'POST /stack/cards/:card_id/collapse': EmptyRequestRequest;
   'POST /stack/cards/:card_id/presented': StackCardPresentedRequestRequest;
@@ -4718,8 +4705,6 @@ export interface AgentdRequests {
   'POST /integrations/hooks/disconnect': HooksDisconnectRequestRequest;
   'POST /context/privacy/sync': PrivacySyncRequest;
   'POST /say': SayRequestRequest;
-  'POST /say/look/preview': LookPreviewRequestRequest;
-  'POST /say/look': LookRequestRequest;
   'POST /speech/cancel': SpeechCancelRequestRequest;
   'POST /speech/playback': SpeechPlaybackRequestRequest;
   'POST /voice/base/import': VoiceBaseImportRequestRequest;

@@ -1,4 +1,4 @@
-// The fake bridge's imported appearance: the `returns/avatar.json` sample `character.importOutfit` adds, per character.
+// The fake bridge's imported appearance: the sample `character.importOutfit` adds, per character.
 import type { CharacterAppearance, RuntimeSnapshot, BridgeError, AgenticComplexBridge } from '../protocol';
 import { guardCharacter } from './motion';
 

@@ -8,8 +8,6 @@ import type {
   WireConversation,
   WireEpisode,
   WireFact,
-  WireObservationDetail,
-  WireSummaryRun,
   WireTurn,
 } from '../wire';
 
@@ -114,62 +112,4 @@ export function fromEpisode(w: WireEpisode): Episode {
 
 export function fromAttention(w: WireAttention): AppTime[] {
   return w.items.map((i) => ({ app: i.key, seconds: i.seconds }));
-}
-
-/** `/diag/observations/<id>` with epoch-ms times. */
-export interface ObservationDetail {
-  id: string;
-  mode: string;
-  status: string;
-  reason: string | null;
-  app: string | null;
-  requestedAt: number | null;
-  observedAt: number | null;
-  current: boolean;
-  description: string | null;
-  truncated: boolean;
-  usedInLastTurn: boolean | null;
-}
-
-export function fromObservationDetail(w: WireObservationDetail): ObservationDetail {
-  return {
-    id: w.request_id,
-    mode: w.mode,
-    status: w.status,
-    reason: w.reason,
-    app: w.app,
-    requestedAt: w.requested_at == null ? null : isoToMs(w.requested_at),
-    observedAt: w.observed_at == null ? null : isoToMs(w.observed_at),
-    current: w.current,
-    description: w.description,
-    truncated: w.description_truncated,
-    usedInLastTurn: w.used_in_last_turn,
-  };
-}
-
-/** One `/summary/runs` row with epoch-ms times. */
-export interface SummaryRun {
-  id: string;
-  kind: string;
-  at: number;
-  outcome: string;
-  error: string | null;
-  durationMs: number;
-  backend: string;
-  model: string;
-  episodeId: number | null;
-}
-
-export function fromSummaryRun(w: WireSummaryRun): SummaryRun {
-  return {
-    id: w.run_id,
-    kind: w.kind,
-    at: isoToMs(w.started_at),
-    outcome: w.outcome,
-    error: w.error,
-    durationMs: w.duration_ms,
-    backend: w.backend,
-    model: w.model,
-    episodeId: w.episode_id,
-  };
 }

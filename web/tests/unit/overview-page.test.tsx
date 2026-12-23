@@ -112,7 +112,7 @@ it('draws no cached conversation once 对话 is off', async () => {
   setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), p.id !== 'light_ai' && p.id !== 'harness_bridge'])));
   const conv: DayConv = { id: 'conv-old', title: '缓存里的对话', turns: [new Date(dayStart(today())).setHours(12)] };
   const client = createQueryClient();
-  client.setQueryData(['overview', null, 'convs', today()], [conv]);
+  client.setQueryData(['overview', 'convs', today()], [conv]);
   mount('', client);
   expect(within(await events()).queryByText('缓存里的对话')).toBeNull();
 });
@@ -131,23 +131,28 @@ it('reads the turns of a day from every page of a conversation that went on the 
   expect(conv!.turns!.toSorted()).toEqual([at(day, 9) * 1000, at(day, 9, 30) * 1000]);
 });
 
-it('restarts once, says why a reread found it still down, and says when it is back', async () => {
+it('says the backend is coming back, leads to 诊断 once it failed, and goes on by itself when it is back', async () => {
   pluginsOn();
   const bridge = getBridge();
   const conn = vi.spyOn(bridge.agentd, 'connection').mockResolvedValue('offline');
-  const restart = vi.spyOn(bridge.supervisor, 'restart').mockResolvedValue(undefined as never);
+  const snap = await bridge.app.runtime();
+  let push: (s: typeof snap) => void = () => {};
+  vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => ((push = cb), () => {}));
+  let reload = () => {};
+  vi.spyOn(bridge.feed, 'subscribe').mockImplementation((_, again) => ((reload = again), () => {}));
   mount();
-  const btn = await screen.findByRole('button', { name: '重启后台服务' }, { timeout: 3000 });
-  fireEvent.click(btn);
-  fireEvent.click(btn);
-  expect(restart).toHaveBeenCalledTimes(1);
+  await screen.findByText('后台服务正在恢复', undefined, T);
+  expect(screen.queryByRole('button', { name: '打开诊断' })).toBeNull();
+  act(() => push({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'failed' } } }));
+  expect(screen.getByText('后台服务没有恢复')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '打开诊断' })).toBeTruthy();
   const again = screen.getAllByRole('button', { name: '重新读取' })[0]!;
   fireEvent.click(again);
   expect(again.getAttribute('aria-busy')).toBe('true');
   expect(await screen.findByText(/^未能刷新：后台服务未响应/)).toBeTruthy();
   conn.mockResolvedValue('connected');
-  fireEvent.click(screen.getAllByRole('button', { name: '重新读取' })[0]!);
-  expect(await screen.findByText('后台服务已恢复', undefined, { timeout: 3000 })).toBeTruthy();
+  act(() => reload());
+  await waitFor(() => expect(screen.queryByText('后台服务没有恢复')).toBeNull(), T);
 });
 
 it('closing a linked episode drops ep from the address, so a step to another day does not open it again', async () => {

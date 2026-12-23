@@ -34,11 +34,6 @@
   opacity: 1;
 }
 
-.btn:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 1px;
-}
-
 .tip {
   position: fixed;
   z-index: var(--ef-z-tooltip);
@@ -89,11 +84,5 @@
   33%,
   100% {
     color: var(--ef-text-1);
-  }
-}
-
-:is(:global(.still), [data-reduce-motion]) {
-  .tip {
-    animation: none;
   }
 }

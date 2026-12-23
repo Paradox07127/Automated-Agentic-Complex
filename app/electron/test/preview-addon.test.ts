@@ -73,7 +73,7 @@ let host: Host;
 let got: Got[] = [];
 
 test('a start before the hello sends connected after it; the hello reaches nothing, the event and the frame reach JS', { skip: !mac && 'the macOS preview addon runs on macOS only' }, async () => {
-  addon.start(addon.rendezvous(), listen(got));
+  addon.start(listen(got));
   // The page sends at once while the renderer is still starting: up to 16 are kept and follow `connected`.
   for (let i = 0; i < 16; i++) assert.equal(addon.send(`{"op":"view","i":${i}}`), true);
   assert.equal(addon.send('{"op":"view","i":16}'), false, 'past 16 before the hello');
@@ -100,7 +100,7 @@ test('a host that dies while started gives exactly one disconnected; a host spaw
   const first = await spawnHost();
   // The host's hello has gone out; a start that finds it sends connected right away.
   await sleep(200);
-  addon.start(addon.rendezvous(), listen(got));
+  addon.start(listen(got));
   await connectedTo(got);
   got.length = 0;
   first.child.kill('SIGKILL');
@@ -114,9 +114,9 @@ test('a host that dies while started gives exactly one disconnected; a host spaw
   await sleep(300);
   assert.deepEqual(got, [], 'the connection ended with the first host; the second one\'s hello reaches nothing');
   const replaced: Got[] = [];
-  addon.start(addon.rendezvous(), listen(replaced));
+  addon.start(listen(replaced));
   const fresh: Got[] = [];
-  addon.start(addon.rendezvous(), listen(fresh));
+  addon.start(listen(fresh));
   await until(3, () => fresh.some((g) => g.surface !== null));
   await sleep(200);
   assert.deepEqual(replaced, [], 'the replaced start delivers nothing');

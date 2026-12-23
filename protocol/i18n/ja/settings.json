@@ -170,7 +170,7 @@
     },
     "automation": {
       "label": "オートメーション（ターミナル）",
-      "feature": "ターミナルへ移動",
+      "feature": "ターミナルでのコマンド実行",
       "tip": "macOS のオートメーション権限は操作先のアプリごとに許可されます。ここでは Agentic Complex がターミナルを操作できるかだけを確認します（ターミナルの起動中のみ確認できます）。システム設定のほかのアプリの権限はそれぞれ独立しています。"
     },
     "browserAutomation": {
@@ -283,7 +283,6 @@
     "noModels": "モデルの設定をまだ読み込んでいません",
     "notSaved": "「{{what}}」を保存できませんでした：{{reason}}",
     "savedNeedsRestart": "保存しました。{{list}}は Agentic Complex の再起動後に反映されます",
-    "undoStale": "「{{label}}」はその後また変更されたため、元に戻しませんでした",
     "changed": "「{{label}}」を変更しました",
     "restartFailed": "バックグラウンドサービスを再起動できませんでした：デスクトップアプリが応答しません",
     "restarting": "バックグラウンドサービスを再起動中です。完了すると変更が反映されます",
@@ -295,9 +294,8 @@
       "urlEmpty": "サービスのアドレスを入力してください（必須）。例：http://127.0.0.1:8000",
       "scheme": "URL は http:// または https:// で始めてください",
       "parts": "URL にユーザー名、パスワード、クエリ、フラグメントは含められません",
-      "loopback": "ローカルまたは SSH モードでは、ループバックアドレスとポート番号を入力してください",
+      "loopback": "ローカルコマンドには、ループバックアドレスとポート番号を入力してください",
       "https": "https:// を使ってください。暗号化されない http:// はこのPCかLAN内でのみ使えます",
-      "sshHost": "SSH ホストを入力してください",
       "command": "起動コマンドを入力してください"
     },
     "saveReason": {
@@ -334,7 +332,6 @@
   },
   "applyBar": {
     "readOnly": "AI 設定は一時的に読み取り専用です",
-    "restarting": "バックグラウンドサービスを起動しています",
     "switching": "{{what}}ため、バックグラウンドサービスを再起動しています。通常は数十秒で終わります",
     "switchOn": "「{{name}}」をオンにする",
     "switchOff": "「{{name}}」をオフにする",
@@ -345,8 +342,7 @@
     "back": "戻る",
     "resetNone": "このページはすでに既定値です",
     "resetTitle": "このページを既定値に戻しますか？",
-    "resetCount_other": "{{count}} 件の設定を既定値に戻します",
-    "resetDone": "このページを既定値に戻しました"
+    "resetCount_other": "{{count}} 件の設定を既定値に戻します"
   },
   "bandRow": {
     "unread": "設定をまだ読み込んでいません",
@@ -616,8 +612,6 @@
     "liveAppearance": "デスクトップ メモ 注釈 文字サイズ ゲーム ページ",
     "liveModel": "Realtime 2.1 Mini 画面共有 操作 音声 料金",
     "liveScope": "共同作業 範囲 画面 ウィンドウ ディスプレイ すべての画面 ポインタ",
-    "liveTransfer": "共同作業 動画 画像 転送 H.264",
-    "liveRate": "共同作業 フレームレート 取得 上限 30 60 FPS",
     "plugins": {
       "voice": "ボイス プラグイン オペレーターの音声出力 読み上げ 長押しで音声入力 マイク TTS",
       "computer_use": "computer use PC操作 操作 クリック",
@@ -655,7 +649,7 @@
     "accessibility": "TCC",
     "microphone": "TCC",
     "inputMonitoring": "TCC 長押しで音声入力 ショートカット",
-    "automation": "TCC オートメーション ターミナル ターミナルへ移動",
+    "automation": "TCC オートメーション ターミナル ターミナルで実行",
     "browserAutomation": "TCC オートメーション ブラウザ Safari Chrome URL",
     "notifications": "TCC システム通知",
     "out": "外部送信 外部送信の概要 クラウド スクリーンショット 送信先",
@@ -711,17 +705,17 @@
     "gsvVariant": "高速 高精細 v5turbo v5dev アプリ内蔵 ベースモデル ステップ数 音声合成",
     "voiceModelSource": "ダウンロード元 ミラー hf-mirror Hugging Face Breeze 音声モデル ダウンロード",
     "voiceInlineSounds": "笑い声 ため息 せき Breeze 音声",
-    "svc_tts": "tts TTS ボイス 音声サービス GPT-SoVITS API OpenAI リップシンク URL ssh トンネル ローカル コマンド 起動スクリプト ログ トークン API Key テスト",
-    "svc_motion": "Kimodo モーション URL ssh トンネル ローカル コマンド 起動スクリプト ログ",
+    "svc_tts": "tts TTS ボイス 音声サービス GPT-SoVITS API OpenAI リップシンク URL ローカル コマンド 詳細設定 ログ トークン API Key テスト",
+    "svc_motion": "Kimodo モーション URL ローカル コマンド 詳細設定 ログ",
     "motionBackend": "モーション 生成 会話 motion generated",
     "motionAmbient": "モーション 待機 新しい 生成 電源",
     "motionSteps": "モーション 生成 ステップ ノイズ除去 細かさ 速度 steps",
     "motionTextWeight": "モーション 生成 説明 強さ 忠実",
     "motionPathWeight": "モーション 生成 経路 歩く 足取り 強さ",
     "motionToken": "Kimodo モーション トークン token",
-    "svc_mocap": "動画 モーションキャプチャ URL ssh トンネル ローカル コマンド 起動スクリプト ログ 内蔵 インストール ダウンロード 削除",
+    "svc_mocap": "動画 モーションキャプチャ URL ローカル コマンド 詳細設定 ログ 内蔵 インストール ダウンロード 削除",
     "mocapToken": "動画 モーションキャプチャ トークン token",
-    "svc_llm": "Ollama vLLM 互換API openai モデルサービス URL ssh トンネル ローカル コマンド 起動スクリプト ログ key キー",
+    "svc_llm": "Ollama vLLM 互換API openai モデルサービス URL ローカル コマンド 詳細設定 ログ key キー",
     "svc_llm_presets": "Ollama LM Studio ローカルモデル このパソコン プリセット 自動入力 キー不要 互換API",
     "hk_ptt": "ボイス ショートカット",
     "hk_talk": "ボイス ショートカット 話す",
@@ -955,7 +949,7 @@
   "rowDesc": {
     "logdir": "アプリのログが入ったフォルダを開きます。問題を調べるときに使います",
     "onb": "初回設定をもう一度行います：オペレーター、モデルの接続、音声",
-    "agentd": "バックグラウンドサービスが動いているかを表示します。問題があればここで再起動できます",
+    "agentd": "バックグラウンドサービスが動いているかを表示します",
     "mainEffort": "モデルが答える前にどれだけ考えるか",
     "provider": "モデルをどのサービス経由で呼び出すか",
     "capUsd": "当日のモデル費用が上限に達すると、記憶の整理、自発的な声かけ、レポート作成などのバックグラウンド処理を止めます。会話と依頼したタスクは続きます",
@@ -1013,13 +1007,7 @@
     "or": "{{a}} または {{b}}",
     "pill": {
       "granted": "{{perm}} ✓",
-      "sends": "送信：{{what}}",
-      "sendsNone": "外部送信なし",
-      "voiceBase": "先に音声モデルのダウンロードが必要（{{size}}）",
-      "voiceBaseRuns": "音声モデルをダウンロード中",
-      "voiceBaseRunsPct": "音声モデルをダウンロード中 {{pct}}%",
-      "voiceBaseFailed": "音声モデルをダウンロードできず、音声が使えません · 再試行 ›",
-      "voiceBaseUnread": "音声モデルの状態を読み取れません · 再読み込み ›"
+      "sendsNone": "外部送信なし"
     },
     "cost": {
       "model": "モデル使用量に応じて課金",
@@ -1051,16 +1039,7 @@
       "voiceProvider": "音声インターフェース"
     }
   },
-  "card": {
-    "details": "詳細",
-    "download": "ダウンロード"
-  },
   "featureBoard": {
-    "view": {
-      "label": "表示",
-      "canvas": "キャンバス",
-      "list": "リスト"
-    },
     "count": "<n>{{on}}</n>/{{total}} ON",
     "sections": {
       "chat": "会話と音声",
@@ -1229,19 +1208,6 @@
       "lock": "前提が必要"
     },
     "hint": "ノードをドラッグで移動 · ホイールでスクロール · Ctrl + ホイールで拡大縮小",
-    "goal": {
-      "label": "目的で強調表示",
-      "all": "すべて",
-      "companion": "会話と音声",
-      "screen": "画面を見ながら一緒に作業",
-      "coding": "コーディングツール連携",
-      "creative": "ダンスとトランプ"
-    },
-    "tier": {
-      "ready": "すぐに使える",
-      "self_host": "自前のサービスが必要",
-      "account": "モデルアカウントが必要"
-    },
     "guide": "導入ガイド",
     "permMissing": "{{perm}} · 未許可",
     "permNotConfirmed": "{{perm}} · 未確認",
@@ -1249,20 +1215,8 @@
     "permOptionalMissing": "{{perm}} · 任意 · 未許可",
     "permWhy": "オンですが動いていません：このアプリに{{perms}}の許可がありません。下の「権限と費用」の「システム権限」欄で未許可の項目を押して許可すると動きます。",
     "awarenessPermWhy": "一部だけ動いています：このアプリに{{perms}}の許可がないため、それが必要な記録はできません。使っているアプリ名と使用時間は記録され、会話と一緒にモデルへ送られます。下の「権限と費用」の「システム権限」欄で未許可の項目を押して許可すると、すべて動きます。",
-    "listCount": "ON {{on}} 件、OFF {{off}} 件",
     "customEmpty": "「プラグインを読み込む…」で、ほかの人が作ったプラグインを追加できます。インストール前に、必要な権限が表示されます",
-    "needOn": "必要：{{name}}",
-    "listOr": " または ",
-    "listDesc": {
-      "light_ai": "オペレーターがあなたと会話し、話した内容を覚え、ちょうどいい時に話しかけます。",
-      "voice": "オペレーターが声で返事をし、ホットキーを押している間に話しかけられます。",
-      "screen_awareness": "使っているウィンドウと作業をオペレーターが把握し、話しかけや日報に使います。",
-      "screen_reading": "ホットキーで、オペレーターが前面のウィンドウを一度読んで答えます。選択中の文字やクリップボードも読めます。",
-      "coding_sessions": "オペレーターがこのPCの Claude Code と Codex のセッション記録を読み、進み具合を見守ります。",
-      "daily_brief": "毎日の日報と毎週の週報を書き、オペレーターの一日も集計します。",
-      "personal_agent": "オペレーターが長い作業をバックグラウンドで、定時にもこなします。",
-      "computer_use": "除外リストにないアプリのウィンドウで、オペレーターが代わりにクリック・入力します。ブラウザーのウィンドウは対象外です。"
-    }
+    "listOr": " または "
   },
   "load": {
     "gpu": "GPU 負荷",

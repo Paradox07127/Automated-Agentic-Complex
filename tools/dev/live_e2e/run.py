@@ -583,7 +583,7 @@ class Harness:
             found = wait(lambda: item('协作'), 2, 0.05)
             notes.append('轮盘页面没有键盘焦点，按键前用脚本 focus() 了轮盘根节点')
             if found is None:
-                raise NotRun(f'「玩法」下没有「协作」（开发者模式没开？）：{self.wheel_items(page)}')
+                raise NotRun(f'「玩法」下没有「协作」（功能没开？）：{self.wheel_items(page)}')
         number, off = found
         if off:
             raise NotRun(f'「协作」是灰的：{page.evaluate("document.querySelector(\'[data-stub=GameWheel] [data-bad]\')?.textContent")}')

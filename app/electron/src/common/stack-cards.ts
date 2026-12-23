@@ -1,6 +1,7 @@
 import { baseName } from '../../../../protocol/ui-bridge/values.mts';
 import { i18n } from './i18n.ts';
 import { oneOf } from './json.ts';
+import type { Plugins } from './plugins.ts';
 import type { VoiceHint } from './push-to-talk.ts';
 
 type Json = Record<string, unknown>;
@@ -14,9 +15,11 @@ export function mainRoute(path: string, items: [string, string][]): string {
   return query.length === 0 ? path : `${path}?${query.join('&')}`;
 }
 
-export function sessionsRoute(id?: string): string {
-  return id === undefined ? '/overview?focus=running' : mainRoute('/overview', [['sel', id], ['focus', `task-${id}`]]);
-}
+export const sessionsRoute = (id: string): string => mainRoute('/tasks', [['sel', id], ['focus', `task-${id}`]]);
+
+/** Where the reminders are listed with these plug-ins running. */
+export const remindersRoute = (on: Pick<Plugins, 'personal_agent' | 'daily_brief'>): string =>
+  (on.personal_agent ? '/tasks?tab=sched' : on.daily_brief ? '/overview?focus=reminders' : '/home');
 
 export const VOICE_HINT_ID = 'voice-hint';
 

@@ -152,7 +152,7 @@ json::Value value_text(IUIAutomationElement* element, const Info& info, int max_
 
 struct Focus {
     std::optional<bool> blocked;     // a password control (guard: Info::secure) has the focus; empty: UIA cannot tell
-    std::vector<json::Value> roles;  // role, native role, then the window's and its subrole; null where UIA does not answer
+    std::vector<json::Value> roles;  // role, then the window's and its subrole; null where UIA does not answer
 };
 // Not from a UIA thread.
 Focus read_focus(DWORD front, bool guard, bool roles = false);
@@ -316,39 +316,25 @@ inline Info info(IUIAutomationElement* element) {
     return i;
 }
 
-inline const char* const* find_type(CONTROLTYPEID id) {
-    static const char* const types[][2] = {
-        {"Button", "AXButton"}, {"Calendar", "AXUnknown"}, {"CheckBox", "AXCheckBox"}, {"ComboBox", "AXComboBox"},
-        {"Edit", "AXTextField"}, {"Hyperlink", "AXLink"}, {"Image", "AXImage"}, {"ListItem", "AXRow"},
-        {"List", "AXList"}, {"Menu", "AXMenu"}, {"MenuBar", "AXMenuBar"}, {"MenuItem", "AXMenuItem"},
-        {"ProgressBar", "AXProgressIndicator"}, {"RadioButton", "AXRadioButton"}, {"ScrollBar", "AXScrollBar"},
-        {"Slider", "AXSlider"}, {"Spinner", "AXIncrementor"}, {"StatusBar", "AXGroup"}, {"Tab", "AXTabGroup"},
-        {"TabItem", "AXRadioButton"}, {"Text", "AXStaticText"}, {"ToolBar", "AXToolbar"}, {"ToolTip", "AXHelpTag"},
-        {"Tree", "AXOutline"}, {"TreeItem", "AXRow"}, {"Custom", "AXUnknown"}, {"Group", "AXGroup"},
-        {"Thumb", "AXUnknown"}, {"DataGrid", "AXTable"}, {"DataItem", "AXRow"}, {"Document", "AXTextArea"},
-        {"SplitButton", "AXMenuButton"}, {"Window", "AXWindow"}, {"Pane", "AXGroup"}, {"Header", "AXUnknown"},
-        {"HeaderItem", "AXUnknown"}, {"Table", "AXTable"}, {"TitleBar", "AXUnknown"}, {"Separator", "AXUnknown"},
-        {"SemanticZoom", "AXUnknown"}, {"AppBar", "AXUnknown"},
+inline std::string role(CONTROLTYPEID id) {
+    static const char* const roles[] = {
+        // From Button, Calendar, CheckBox … to AppBar.
+        "AXButton", "AXUnknown", "AXCheckBox", "AXComboBox", "AXTextField", "AXLink", "AXImage", "AXRow", "AXList",
+        "AXMenu", "AXMenuBar", "AXMenuItem", "AXProgressIndicator", "AXRadioButton", "AXScrollBar", "AXSlider",
+        "AXIncrementor", "AXGroup", "AXTabGroup", "AXRadioButton", "AXStaticText", "AXToolbar", "AXHelpTag",
+        "AXOutline", "AXRow", "AXUnknown", "AXGroup", "AXUnknown", "AXTable", "AXRow", "AXTextArea", "AXMenuButton",
+        "AXWindow", "AXGroup", "AXUnknown", "AXUnknown", "AXTable", "AXUnknown", "AXUnknown", "AXUnknown",
+        "AXUnknown",
     };
     // The ControlType ids run from UIA_ButtonControlTypeId (50000) to UIA_AppBarControlTypeId in the table's order.
     static_assert(static_cast<size_t>(UIA_AppBarControlTypeId - UIA_ButtonControlTypeId + 1) ==
-                          sizeof types / sizeof types[0] &&
+                          sizeof roles / sizeof roles[0] &&
                       UIA_EditControlTypeId == UIA_ButtonControlTypeId + 4 &&
                       UIA_TextControlTypeId == UIA_ButtonControlTypeId + 20 &&
                       UIA_WindowControlTypeId == UIA_ButtonControlTypeId + 32,
                   "the ControlType table is out of order");
-    if (id < UIA_ButtonControlTypeId || id > UIA_AppBarControlTypeId) return nullptr;
-    return types[id - UIA_ButtonControlTypeId];
-}
-
-inline std::string role(CONTROLTYPEID type) {
-    const char* const* found = find_type(type);
-    return found ? found[1] : "AXUnknown";
-}
-
-inline std::string native_role(CONTROLTYPEID type) {
-    const char* const* found = find_type(type);
-    return found ? found[0] : std::to_string(type);
+    if (id < UIA_ButtonControlTypeId || id > UIA_AppBarControlTypeId) return "AXUnknown";
+    return roles[id - UIA_ButtonControlTypeId];
 }
 
 inline json::Value subrole(const Info& info) {

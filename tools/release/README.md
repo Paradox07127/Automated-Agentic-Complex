@@ -24,6 +24,34 @@ codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Com
 - profile 的 `game_ui` 指游戏界面贴图目录，app 把它作为页面的 `game-ui/` 带上；它不进仓库，公开 profile 没有。profile 指的目录不存在时，出的 app 不带这部分贴图。
 - profile 的 `props` 指牌桌道具包文件 `cardtable.acchar`，打包时写成可下载组件 `props.cardtable`（入口 `package`，载荷里的 `cardtable.acchar`），Windows 同样。这个文件变了就把 `build_components.py` 的 `PROPS_VERSION` 加一，否则装过的人收不到。它不进仓库，公开 profile 没有。profile 指的文件不存在时，这次发行没有这个组件。
 
+## 发布说明
+
+`publish_github.py --notes` 的正文也是应用信箱里这个版本的信。注释在 GitHub 上看不见：`mail:` 是信的标题，`lang:zh`、`lang:en`（有日文时加 `lang:ja`）放在每种语言那一段的前面，信只显示界面语言的那一段，没有就显示英文。「下载」段不进信里。缺 `mail:`、`lang:zh` 或 `lang:en` 时 `--publish` 拒绝发布。
+
+```markdown
+<!-- mail: 中文标题 | English title | 日本語の件名 -->
+
+<!-- lang:zh -->
+## 这次可以试什么
+
+- **……**。
+
+## 修复
+
+## 已知问题
+
+<!-- lang:en -->
+## Download
+
+## What's new
+
+- **…**
+
+## Fixes
+
+## Known issues
+```
+
 ## 准备内核运行时
 
 不构建 app，单独准备并校验 `harness.pi` 和 Python 依赖的缓存：

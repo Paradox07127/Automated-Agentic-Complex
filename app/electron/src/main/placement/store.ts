@@ -62,6 +62,11 @@ export function saveDevMode(supportDir: string, on: boolean): void {
   if (savedDevMode(supportDir) !== on) writeState(supportDir, { ...readState(supportDir), dev_mode: on });
 }
 
+/** The newest version 最近消息 told of. */
+export const updateTold = (supportDir: string) => readState(supportDir).update_told as string | undefined;
+export const saveUpdateTold = (supportDir: string, version: string) =>
+  writeState(supportDir, { ...readState(supportDir), update_told: version });
+
 export function lastCharacter(supportDir: string): string | undefined {
   const last = readState(supportDir).last_character;
   return typeof last === 'string' ? last : undefined;

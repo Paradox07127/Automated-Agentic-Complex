@@ -2,9 +2,9 @@
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { getBridge } from '../../bridge';
 import { AgentdCallError, post, seg } from '../../bridge/agentd';
-import { collapseCard, settleCard } from '../../bridge/stackCards';
+import { collapseCard, settleCard } from '../../bridge/stackWatch';
 import { snoozeReminder } from '../../data/reminders';
-import type { CardAction } from '../../domain/stack';
+import type { CardAction } from '../../domain/cardAction';
 import { failureText } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { navRoute } from '../../shell/nav';

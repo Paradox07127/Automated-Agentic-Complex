@@ -1,8 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, type ReactNode } from 'react';
 import { getBridge, type SettingValue } from '../../bridge';
-import { saveRefused } from '../../bridge/settings';
-import { bridgeFailure } from '../../domain/errorText';
+import { bridgeFailure, saveRefused } from '../../domain/errorText';
 import { CHAR_SETTINGS_KEY as KEY } from '../../features/character/usePreview';
 import i18next from '../../i18n';
 import type { ToastOptions } from '../../shell/toast';

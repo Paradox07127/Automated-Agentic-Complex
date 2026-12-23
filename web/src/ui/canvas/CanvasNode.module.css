@@ -23,11 +23,6 @@
   filter: brightness(1.12);
 }
 
-.node:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
 .node[data-state='lit'] {
   color: var(--ef-cv-white);
   box-shadow:
@@ -137,9 +132,9 @@
   text-align: center;
 }
 
-/* The dashed outlines above take the outline; keyboard focus still wins. */
+/* The dashed outline above takes the outline; keyboard focus still wins. */
 .node[data-shape='gap']:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline: 3px double var(--ef-focus);
   outline-offset: 2px;
 }
 

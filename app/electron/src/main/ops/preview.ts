@@ -8,7 +8,7 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import { finite, isObject, utf8Bytes } from '../../common/json.ts';
 import type { GeneratedFiles } from '../preview/controller.ts';
 import type { CameraView } from '../preview/session.ts';
-import type { Ops, OpsContext } from './context.ts';
+import type { PageOps, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 
 /** A rect of the page's viewport in CSS px. */
@@ -24,7 +24,7 @@ const numbers = (v: unknown, n: number): v is number[] => Array.isArray(v) && v.
 /** A frame of the output: x, y, w, h shares with w, h > 0, inside 0–1. */
 const inside = ([x, y, w, h]: number[]) => x! >= 0 && y! >= 0 && w! > 0 && h! > 0 && x! + w! <= 1 && y! + h! <= 1;
 
-export function previewOps(ctx: OpsContext): Ops {
+export function previewOps(ctx: OpsContext): PageOps {
   const host = (op: string) => {
     if (!ctx.preview) throw new BridgeFailure('not_implemented', op);
     return ctx.preview;

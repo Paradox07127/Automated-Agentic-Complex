@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type Keyboard
 import { useTranslation } from 'react-i18next';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge, type ActionProgress, type MmdDetail, type MmdEntry, type PreviewControl, type PreviewPosition } from '../../bridge';
-import { GameSeg } from '../../ui/game';
 import { PlayKey, type TransportOp } from '../../features/character/Transport';
 import styles from './Timeline.module.css';
 
@@ -21,9 +20,6 @@ interface TimelineProps {
   /** The stage preview shows this dance: the timeline follows its playhead. */
   previewing: boolean;
   onPreview: (c: PreviewControl) => void;
-  baked: boolean;
-  loop: boolean;
-  onLoop: (loop: boolean) => void;
 }
 
 export function Timeline(p: TimelineProps) {
@@ -95,11 +91,6 @@ export function Timeline(p: TimelineProps) {
         <span className={styles.clock} aria-label={tr('timeline.clock')}>
           {`${clock(t)} / ${clock(total)}`}
         </span>
-        {p.baked && (
-          <span className={styles.mode}>
-            <GameSeg size="xs" width={100} label={tr('timeline.playback')} value={p.loop ? 'loop' : 'once'} options={[{ value: 'once', label: tr('timeline.once') }, { value: 'loop', label: tr('timeline.loop') }]} onChange={(v) => p.onLoop(v === 'loop')} />
-          </span>
-        )}
       </div>
       <div className={styles.lanes}>
         <Lane row={1} label={tr('timeline.body')} lane="body" name={tr('timeline.body')}>

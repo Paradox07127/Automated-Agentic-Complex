@@ -6,6 +6,9 @@ def route(h, method, path):
         h.json(200, inbox.view())
     elif path == "/desktop/inbox/unread":
         h.json(200, inbox.add_unread(h.body()))
+    elif path == "/desktop/inbox/notice":
+        body = h.body()
+        h.json(200, inbox.notice(body["id"], body["text"]))
     elif path == "/desktop/inbox/unread/open":
         h.json(200, {"item": inbox.open_unread()})
     else:

@@ -14,6 +14,7 @@ import { MOCAP_SERVICE } from '../../bridge/components';
 import type { WireComponents } from '../../../../protocol/ui-bridge/components.mts';
 import { toast } from '../../shell/toast';
 import i18next from '../../i18n';
+import { useDevMode } from '../../shell/devMode';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { testMocap } from '../settings/api';
@@ -120,6 +121,7 @@ export function MocapTry(p: MocapTryProps) {
   const liveOptsRef = useRef({ includeHands: true, includeFace: true, animeStyle: true });
   liveOptsRef.current = { includeHands, includeFace, animeStyle };
   const enabled = usePlugins().motion_capture;
+  const dev = useDevMode();
 
   const stopLiveStream = (reportError = false) => {
     const streamId = stream.current;
@@ -335,6 +337,7 @@ export function MocapTry(p: MocapTryProps) {
   const busy = now.phase === 'busy';
   const file = sourceMode === 'file';
   const cut = pluginOff ? null : down;
+  const body = t(liveStats?.detected ? 'mocap.bodyLocked' : 'mocap.bodySearching');
   const row = (id: string, title: string, desc: string | undefined, control: ReactNode, children?: ReactNode) => (
     <SRow id={id} title={title} desc={desc} className={`${rowStyles.row} ${styles.row}`} control={control}>
       {children}
@@ -464,8 +467,8 @@ export function MocapTry(p: MocapTryProps) {
             <div role="status" aria-label={t('mocap.statsAria')}>
               <DarkRow
                 mark="ok"
-                title={t('mocap.statsTitle', { fps: liveStats.fps.toFixed(1), ms: liveStats.totalMs })}
-                sub={`${t(liveStats.detected ? 'mocap.bodyLocked' : 'mocap.bodySearching')} │ ${liveStats.detectedFace ? t('mocap.faceControls', { n: liveStats.faceControls }) : t('mocap.noFace')} │ ${t(liveStats.delivered ? 'mocap.deskSync' : 'mocap.analyzeOnly')}`}
+                title={dev ? t('mocap.statsTitle', { fps: liveStats.fps.toFixed(1), ms: liveStats.totalMs }) : body}
+                sub={[...(dev ? [body] : []), !liveStats.detectedFace ? t('mocap.noFace') : dev ? t('mocap.faceControls', { n: liveStats.faceControls }) : t('mocap.faceFound'), t(liveStats.delivered ? 'mocap.deskSync' : 'mocap.analyzeOnly')].join(' │ ')}
               />
             </div>
           )}
@@ -483,8 +486,8 @@ export function MocapTry(p: MocapTryProps) {
             <div className={styles.done} role="group" aria-label={t('mocap.extracted')}>
               <DarkRow
                 mark="ok"
-                title={t('mocap.clipTitle', { seconds: now.clip.seconds.toFixed(1), engine: t(ENGINE_LABEL[now.clip.engine] ?? 'mocap.auto') })}
-                sub={t('mocap.clipSub', { frames: now.clip.quality.self_collision_frames ?? 0, deg: (now.clip.quality.finger_lateral_max_deg ?? 0).toFixed(1) })}
+                title={`${t('mocap.clipTitle', { seconds: now.clip.seconds.toFixed(1) })}${dev ? ` │ ${t(ENGINE_LABEL[now.clip.engine] ?? 'mocap.auto')}` : ''}`}
+                sub={dev && t('mocap.clipSub', { frames: now.clip.quality.self_collision_frames ?? 0, deg: (now.clip.quality.finger_lateral_max_deg ?? 0).toFixed(1) })}
               />
               <div className={styles.keys}>
                 <Btn size="deck" icon="play" disabled={pluginOff != null} disabledReason={pluginOff ?? undefined} onClick={() => play(now.clip.id)}>

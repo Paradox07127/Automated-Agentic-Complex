@@ -9,7 +9,7 @@ export interface PowerStateProps {
   mode: 'page' | 'block';
   title: string;
   reason: ReactNode;
-  action: { label: string; onClick: () => void };
+  action?: { label: string; onClick: () => void } | undefined;
   more?: ReactNode;
   children: ReactNode;
   /** 在桌面浮层上：HUD 底色，字不小于 13 px，按钮用中号；内容只去色、不降透明度，浮层上的字照样读得清 */
@@ -56,7 +56,7 @@ function Word({ state }: { state: PowerStateProps['state'] }) {
 
 export function PowerState({ state, mode, title, reason, action, more, children, hud, guide }: PowerStateProps) {
   const id = useId();
-  const go = (
+  const go = action && (
     <Btn variant="ghost" size={mode === 'page' || hud ? 'md' : 'sm'} go onClick={action.onClick}>
       {action.label}
     </Btn>

@@ -212,30 +212,6 @@
     "notSupported": "このバージョンではまだ対応していません",
     "rendererNoResponse": "オペレーターが応答しません。デスクトップで動作していることを確認してから、もう一度お試しください",
     "notOnDesktop": "オペレーターはまだデスクトップで動作していません。起動してからもう一度お試しください",
-    "cause": {
-      "session_done": "会話が終わったところ",
-      "dispatch_done": "依頼したタスクが完了",
-      "dispatch_failed": "依頼タスク未完了",
-      "task_verified": "タスクが検証を通過",
-      "task_failed": "タスクの実行に失敗",
-      "user_spoke": "あなたと会話",
-      "feedback_useful": "あなたが「役立った」と評価",
-      "short_walk": "少し歩いた",
-      "climb_window_top": "ウィンドウの上に座った",
-      "line": "ひと言話した"
-    },
-    "causeShort": {
-      "session_done": "会話終了",
-      "dispatch_done": "タスク完了",
-      "dispatch_failed": "依頼失敗",
-      "task_verified": "チェック通過",
-      "task_failed": "タスク失敗",
-      "user_spoke": "会話",
-      "feedback_useful": "役立った",
-      "short_walk": "歩く",
-      "climb_window_top": "窓に座った",
-      "line": "発言"
-    },
     "doing": {
       "sit": "座って待機",
       "observe": "画面を観察",
@@ -305,10 +281,6 @@
       "sleep": "睡眠",
       "fly": "空中アーツ",
       "guard": "警戒"
-    },
-    "beatSource": {
-      "rules": "ルール",
-      "hard": "固定ルール"
     },
     "motionWarning": {
       "bones_filled": "モーションファイルに一部のボーンがないため、隣のボーンから補いました",
@@ -555,8 +527,6 @@
     "copyUnsupported": "この環境では診断情報をコピーできません",
     "logsOpened": "ログフォルダを開きました",
     "logsUnsupported": "この環境ではログフォルダを開けません",
-    "restarting": "バックグラウンドサービスを再起動しています",
-    "restartFailed": "アプリが応答しないため、バックグラウンドサービスを再起動できませんでした。アプリを終了して開き直し、改善しない場合は診断情報をコピーしてください",
     "voicePassed": "音声サービスのテストに合格 │ 最初の音声まで {{ms}} ms",
     "voiceFailed": "音声サービスのテストに失敗しました",
     "voiceFailedWhy": "音声サービスのテストに失敗しました：{{why}}",
@@ -566,7 +536,7 @@
     "actions": {
       "copy_diagnostics": "診断情報をコピー",
       "reveal_logs": "ログフォルダを開く",
-      "restart_backend": "バックグラウンドサービスを再起動",
+      "open_diag": "診断を開く",
       "retest_voice": "音声サービスを再テスト",
       "retest_model": "モデル接続を再テスト",
       "open_import": "オペレーターパックをインポート",
@@ -577,20 +547,8 @@
       "open_data_settings": "データ設定を開く",
       "open_tasks": "タスクを開く"
     },
-    "look": {
-      "ask": "オペレーターに見てもらう",
-      "send": "送信",
-      "off": "「AIチャット」がオフです",
-      "down": "バックグラウンドサービスが停止しています",
-      "sending": "オペレーターにこのエラーを見てもらっています…",
-      "items": {
-        "error": "エラー",
-        "records": "最近の記録",
-        "app": "バージョンとプロセス",
-        "status": "バックグラウンドサービスの状態",
-        "manual": "マニュアル項目"
-      }
-    }
+    "ask": "オペレーターに聞く",
+    "askDraft": "さっきエラーが出ました：{{reason}}（{{code}}）。何が起きていて、どう直せばいいですか？"
   },
   "guides": {
     "localModels": {
@@ -599,7 +557,7 @@
     },
     "ttsDeploy": {
       "title": "音声サービスのデプロイとボイスパック",
-      "subtitle": "セルフホストの GPT-SoVITS リップシンクサービス、ボイスパックのアップロード、直接接続 / SSH 接続"
+      "subtitle": "セルフホストの GPT-SoVITS リップシンクサービス、ボイスパックのアップロード、接続方法"
     },
     "motionImport": {
       "title": "外部モーション・ダンスプロジェクトと MMD の取り込み",

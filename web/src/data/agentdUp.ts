@@ -11,7 +11,7 @@ import { AGENTD_CONNECTION_KEY, agentdDown } from './agentdConnection';
 export function refetchFailedWhenAgentdUp(client: QueryClient, onRuntime: (cb: (s: RuntimeSnapshot) => void) => Unsubscribe): Unsubscribe {
   let up = true;
   return onRuntime((s) => {
-    const now = s.processes.agentd.state === 'running' || s.processes.agentd.state === 'external';
+    const now = s.processes.agentd.state === 'running';
     if (now) agentdDown.delete(client);
     else {
       agentdDown.add(client);

@@ -90,12 +90,7 @@
 }
 
 .vh {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  composes: vh from '../../ui/Parts.module.css';
 }
 
 @container op (max-width: 1100px) or (max-height: 560px) {

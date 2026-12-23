@@ -23,7 +23,6 @@
   "round": "Round {{round}}",
   "stake": "Penalty for losing this round",
   "stakeN": "×{{n}}",
-  "countdown": "{{n}} s left",
   "dealer": "Settles first",
   "mark": {
     "bust": "Bust",
@@ -32,10 +31,9 @@
   },
   "status": {
     "none": "Aim closer to the 21-point cap than the Operator, each drawing from a 10-card deck. Going over the cap is a bust; any side that busts or does not hold the highest score loses carrot points, and the first to run out is eliminated.",
-    "turn": "Decide quickly: when time runs out, you stand automatically.",
+    "turn": "Draw or stand.",
     "wait": "You stood. Waiting for the Operator to finish drawing.",
     "waitDone": "Your turn is over. Waiting for the Operator.",
-    "timedOut": "Time expired—you stood automatically. Waiting for the Operator.",
     "roundWon": "You won this round. The Operator loses {{n}} carrot points.",
     "roundLost": "The Operator won this round. You lose {{n}} carrot points.",
     "roundTie": "This round is a tie. Nobody loses carrot points.",
@@ -81,7 +79,6 @@
   "shop": {
     "title": "Shop",
     "sub": "Spend witch gold here",
-    "closes": "The shop closes soon",
     "goldHave": "{{n}} witch gold",
     "refresh": "Refresh",
     "refreshCost": "Refresh, {{n}} witch gold",

@@ -1,4 +1,4 @@
-/* 演出列表 (.cr-set): her section under the library: the heading, one line of loop, speed and 连播, then one dark row per dance (.cr-trk). */
+/* 演出列表 (.cr-set): her section under the library: the heading, the play bar, then one dark row per dance (.cr-trk). */
 .band {
   display: flex;
   flex-direction: column;
@@ -19,14 +19,8 @@
   gap: var(--ef-sp-6) var(--ef-sp-8);
 }
 
-.lab {
-  color: var(--ef-kit-input-ink);
-  font: var(--ef-fw-regular) var(--ef-fs-body) / 1.45 var(--ef-font-sans);
-  white-space: nowrap;
-}
-
 /* 连播 / 停止 at the line's right end. */
-.key {
+.ctl > [data-stub='Btn'] {
   margin-left: auto;
 }
 
@@ -45,8 +39,7 @@
 }
 
 .card:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-accent);
-  outline-offset: calc(var(--ef-lw-focus) * -1);
+  outline-offset: -3px;
 }
 
 .card[data-drag] {

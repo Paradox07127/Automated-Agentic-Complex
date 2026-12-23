@@ -7,8 +7,8 @@ import type { MockRoute } from './types';
 import { C1, C2, C3, C4, C5, C6, C7, C8, CHARACTER } from './fixtures/ids';
 import { hashQuery } from '../ui/pageQuery';
 
-// Chat page endpoints in agentd's shapes (control_panel.py, history.py Conversations). `?fail=1` selects
-// the error demos and `?demo=sparse` the one-conversation list; the page adds them only on the fake bridge.
+// Chat page endpoints in agentd's shapes (control_panel.py, history.py Conversations). `state=error` and
+// `demo=sendfail` in the page URL select the error demos, `demo=sparse` the one-conversation list.
 
 const DAY_S = DAY / 1000;
 
@@ -95,7 +95,7 @@ interface Run {
 export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
   const full = pool(ROWS);
   const sparse = pool([SPARSE_CONV]);
-  // Only the list read carries `?demo=sparse`; the writes after it act on the list it showed.
+  // The writes act on the list last shown.
   let current = full;
   const turns: Record<string, WireTurn[]> = Object.fromEntries(Object.entries(TURNS).map(([id, t]) => [id, [...t]]));
   const runs: Record<string, Run> = {};
@@ -139,8 +139,8 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
       handler: ({ query }) => {
         const character = query.get('character') ?? present();
         if (!CHARACTERS.some((c) => c.id === character)) return bad('unknown_character', 404);
-        if (query.get('fail')) return bad('no_history', 503);
-        current = query.get('demo') === 'sparse' ? sparse : full;
+        if (hashQuery().get('state') === 'error') return bad('no_history', 503);
+        current = hashQuery().get('demo') === 'sparse' ? sparse : full;
         // history.py Conversations list(): pinned first, then newest.
         const listed = current.rows.filter((c) => c.character_id === character).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated_at - a.updated_at);
         return ok({ conversations: listed.map((c) => shown(current, c)), busy: busyFor(current, character), character });
@@ -225,11 +225,11 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
     {
       method: 'POST',
       path: '/conversations/:id/messages',
-      handler: ({ params, query, body }) => {
+      handler: ({ params, body }) => {
         const hit = find(params.id);
         if (!hit) return bad('unknown_conversation', 404);
         const { p, row } = hit;
-        if (query.get('fail')) return bad('no_llm', 503);
+        if (hashQuery().get('demo') === 'sendfail') return bad('no_llm', 503);
         if (row.archived) return bad('archived', 409);
         if (row.character_id !== present()) return ok({ error: 'character_not_present', character_id: row.character_id }, 409);
         if (p.actives[row.character_id] !== row.id) return bad('conversation_not_active', 409);

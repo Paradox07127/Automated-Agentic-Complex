@@ -48,7 +48,6 @@ import { createFakeOnboarding } from './onboarding';
 import { fakeOutfit } from './outfit';
 import { FAKE_RUNNING, releaseMailRoutes } from './releaseMail';
 import { fakeServices } from './services';
-import { traceEventRoutes } from './traceEvents';
 import { voiceRoutes } from './voice';
 import type { PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
 import { MOTION_PROMPT_MAX } from '../../../../protocol/ui-bridge/motion.mts';
@@ -158,6 +157,12 @@ function fakeDetails(): AvatarDetails {
   };
 }
 
+/** `update=found|downloading|ready` in the page address: what 关于 offers. */
+function fakeUpdate(): RuntimeSnapshot['update'] {
+  const state = hashQuery().get('update');
+  return state === 'found' || state === 'downloading' || state === 'ready' ? { version: '0.3.0', state, fraction: state === 'downloading' ? 0.42 : 0 } : null;
+}
+
 function runtimeSnapshot(
   processes: Pick<RuntimeSnapshot['processes'], SupervisorTarget>,
   hidden: boolean,
@@ -174,6 +179,7 @@ function runtimeSnapshot(
     tts: { state: 'off', reason: 'not_configured', retry_after_s: null },
     services,
     installs: {},
+    update: fakeUpdate(),
   };
 }
 
@@ -249,7 +255,9 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   if (gpu === 'background' || gpu === 'settings') avatar.gpu_load = gpu;
   const computerUse: ComputerUseState = { granted: ['observation'], active: false };
   const running = { state: 'running' as const, backoff: null, reason: null, code: null, detail: null };
-  const processes = { agentd: { ...running, pid: 4242 }, avatar: { ...running, pid: 4343 } };
+  // `agentd=failed`: the shell could not bring agentd back.
+  const agentd = hashQuery().get('agentd') === 'failed' ? { ...running, state: 'failed' as const, pid: null, code: 'crash_loop' } : { ...running, pid: 4242 };
+  const processes = { agentd, avatar: { ...running, pid: 4343 } };
   const desktop = createFakeDesktop(hashQuery);
   let character = CHARACTERS.find((c) => c.active)!.id;
   const removed = new Set<string>();
@@ -257,7 +265,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const imports = fakeImports(() => character);
   const outfit = fakeOutfit(() => character, avatar);
   const importing = fakeCharacterImport(imports.progressed, still, hashQuery);
-  const request = createDispatcher([...mockRoutes, ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes, ...importing.routes, ...(opts.routes ?? [])], () => character);
+  const request = createDispatcher([...mockRoutes, ...chat, ...motionGroupRoutes, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes((inbox) => listeners.forEach((l) => l({ event: 'inbox', id: null, data: JSON.stringify(inbox) }))), ...importing.routes, ...(opts.routes ?? [])], () => character);
   // One list for every character, as native's `motion_playlist`.
   let playlist: MotionPlaylist = { items: [], loop: 'off', speed: 1 };
   let playing: number | null = null;

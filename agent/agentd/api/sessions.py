@@ -1,11 +1,9 @@
 import os
 from urllib.parse import parse_qs, urlparse
 
-from daemon.constants import MAX_SAY
+from daemon.constants import MAX_MESSAGE
 
-UNKNOWN_ORIGIN = {"kind": "unknown", "term_program": None, "tty": None, "tmux_pane": None,
-                  "tmux_socket": None, "pid": None, "entrypoint": None, "bundle_id": None,
-                  "wezterm_pane": None, "kitty_window_id": None, "kitty_listen_on": None}
+UNKNOWN_ORIGIN = {"kind": "unknown", "term_program": None, "pid": None, "entrypoint": None, "bundle_id": None}
 
 
 def commitment_seen(server, commitment_id, revision):
@@ -77,7 +75,7 @@ class SessionsMixin:
             result = manager.interrupt(session_id)
         else:
             text = body["text"]
-            if not text.strip() or len(text) > MAX_SAY:
+            if not text.strip() or len(text) > MAX_MESSAGE:
                 return 400, {"error": "invalid_text"}
             with self.server._announce_lock:  # before the turn starts, so its own end is not forgotten
                 self.server._ended.pop(session_id, None)

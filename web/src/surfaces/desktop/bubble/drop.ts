@@ -2,7 +2,7 @@
 import type { DropItem, SayRequest } from '../../../bridge';
 import i18next from '../../../i18n';
 import { selectionSay } from '../cmd/input/selection';
-import { MAX_SAY } from '../../../../../protocol/ui-bridge/desktop.mts';
+import { MAX_MESSAGE } from '../../../../../protocol/ui-bridge/desktop.mts';
 
 /** Several files, one or more folders, one link, one piece of text. */
 export type DropKind = 'files' | 'folder' | 'link' | 'text';
@@ -43,5 +43,5 @@ export function dropSayOf(act: DropAct, kind: DropKind, items: DropItem[], scope
       : act === 'readPage'
         ? { text: i18next.t('surfaces:bubble.drop.say.readPage', { url }), read_url: url }
         : { text: i18next.t(`surfaces:bubble.drop.say.${act}${kind === 'folder' ? 'Folder' : ''}`), ...(scopeId && { scope_id: scopeId }) };
-  return { ...r, text: [...r.text].slice(0, MAX_SAY).join('') };
+  return { ...r, text: [...r.text].slice(0, MAX_MESSAGE).join('') };
 }

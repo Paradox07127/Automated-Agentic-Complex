@@ -1,5 +1,6 @@
 import { Trans, useTranslation } from 'react-i18next';
 import type { MmdDetail, MmdEntry } from '../../bridge';
+import { useDevMode } from '../../shell/devMode';
 import { Btn } from '../../ui';
 import { ReadError } from './Library';
 import styles from './Inspector.module.css';
@@ -21,6 +22,7 @@ interface InspectorProps {
 
 export function Inspector({ entry, detail, readError, onRetry, editOff, onMedia, onRename, onRemove }: InspectorProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
+  const dev = useDevMode();
   const face = detail?.face;
   const cam = detail?.camera;
   const offset = detail?.bgm?.offsetS;
@@ -37,13 +39,15 @@ export function Inspector({ entry, detail, readError, onRetry, editOff, onMedia,
           )}
           {face && (
             <>
-              <span data-fact="face">
-                <Trans t={t} i18nKey="inspector.mapped" count={face.mapped.length} components={b} />
-              </span>
+              {dev && (
+                <span data-fact="face">
+                  <Trans t={t} i18nKey="inspector.mapped" count={face.mapped.length} components={b} />
+                </span>
+              )}
               <span data-fact="blink">{t(face.blinkFromDance ? 'inspector.danceBlink' : 'inspector.autoBlink')}</span>
             </>
           )}
-          {cam && (
+          {dev && cam && (
             <>
               <span data-fact="camera">
                 <Trans t={t} i18nKey="inspector.cuts" count={cam.cuts.length} components={b} />

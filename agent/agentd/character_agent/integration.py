@@ -400,6 +400,7 @@ class CharacterAgentController:
                 self.runtime = None
             self.settings.save(config)
             self._runtime_config = None
+        self.engine.mended()
         if self.jobs and old["interactive_tools"] and not config["interactive_tools"]:
             for job in self.jobs.store.list(states=('waiting_user',), limit=None):
                 self.jobs.cancel(job['job_id'], 'tools_disabled')

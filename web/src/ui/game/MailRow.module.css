@@ -26,11 +26,6 @@
   filter: brightness(1.08);
 }
 
-.row > button:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
 .row[data-on] > button {
   background: var(--ef-k-band);
   color: var(--ef-kit-tag-ink);
@@ -56,12 +51,6 @@
 @keyframes mr-spin {
   to {
     transform: rotate(360deg);
-  }
-}
-
-:is(:global(.still), [data-reduce-motion]) {
-  .spin [data-spin] {
-    animation: none;
   }
 }
 

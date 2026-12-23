@@ -72,13 +72,7 @@
       "off": "Turn Off {{name}}",
       "words": "plugin feature switch",
       "wordsOn": "on enable",
-      "wordsOff": "off disable",
-      "turnedOn": "{{name}} is on; it takes effect after the background service restarts",
-      "turnedOff": "{{name}} is off; it takes effect after the background service restarts",
-      "turnedOnAuto": "{{name}} is on; the background service restarts by itself to apply it",
-      "turnedOffAuto": "{{name}} is off; the background service restarts by itself to apply it",
-      "fail": "Couldn’t save “{{name}}”: {{reason}}. You can switch it on the Features page.",
-      "goCard": "Go to Features"
+      "wordsOff": "off disable"
     },
     "assign": {
       "words": "task new assign dispatch create"
@@ -136,7 +130,7 @@
       "memory": "What the Operator remembers and items awaiting confirmation",
       "tasks": "Assigned tasks: pending, running, and scheduled",
       "features": "Turn each ability on or off",
-      "inbox": "What changed in each version, and a check for new ones",
+      "inbox": "Recent messages, and what changed in each version",
       "settings": "General, Character & Desktop, Graphics, AI Engine, Privacy & Data and Shortcuts",
       "diag": "Check that every part is running"
     }

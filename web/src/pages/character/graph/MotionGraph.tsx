@@ -6,7 +6,7 @@ import { motionGroups, type MotionGroups } from '../../../bridge/motionGroups';
 import { EdgeDeco } from '../../../shell/EdgeDeco';
 import type { ConfirmSpec, Toast } from '../../../shell/feedback';
 import { Btn, CountBadge, ErrBar, Icon, IconBtn, Pill, Row, Select, Skel } from '../../../ui';
-import { Canvas, revealView, type CanvasLegendItem, type CanvasPoint, type CanvasView } from '../../../ui/canvas';
+import { Canvas, revealView, useKept, type CanvasLegendItem, type CanvasPoint, type CanvasView } from '../../../ui/canvas';
 import { pageKeysOff } from '../../../ui/overlay';
 import { Diamond, RoundKey } from '../../../ui/game';
 import { bridgeFailure } from '../../../domain/errorText';
@@ -92,7 +92,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
   const [wire, setWire] = useState<string | null>(null);
   const [side, setSide] = useState<'inspect' | 'check'>('inspect');
   const [cam, setCam] = useState<CanvasView>(HOME_VIEW);
-  const [positions, setPositions] = useState<Record<string, Record<string, CanvasPoint>>>({});
+  const [positions, setPositions] = useKept<Record<string, Record<string, CanvasPoint>>>(`ef.graph.places.${id}`, {});
   const [dropped, setDropped] = useState<ReadonlySet<string>>(() => new Set());
   const [noPlay, setNoPlay] = useState(false);
   const cvRef = useRef<HTMLDivElement>(null);
@@ -360,7 +360,8 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
             }
           }}
           onDropItem={drop}
-          onMove={(m) => setPositions((s) => ({ ...s, [view]: { ...s[view], ...m } }))}
+          onMove={(m) => setPositions({ ...positions, [view]: { ...placed, ...m } })}
+          onArrange={() => setPositions({ ...positions, [view]: NO_POSITIONS })}
           legend={legend}
           ground="dots"
           look="editor"

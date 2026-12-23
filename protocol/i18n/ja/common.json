@@ -94,6 +94,8 @@
     "notConnected": "未接続",
     "notSetUp": "未設定",
     "notRunning": "停止中",
+    "backendRecovering": "バックグラウンドサービスが復旧中です",
+    "backendDown": "バックグラウンドサービスが復旧しませんでした",
     "ready": "準備完了",
     "preparing": "準備中",
     "thinking": "思考中",

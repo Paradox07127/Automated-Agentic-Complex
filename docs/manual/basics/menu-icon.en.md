@@ -24,6 +24,7 @@ Settings and Quit are at the top right. Quit asks you once first, because the ba
 | Menu item | What it does |
 | --- | --- |
 | Open Home, Chat, Recent Messages | Opens that page of the main window |
+| Show Operator, Hide Operator | Brings her back when she is hidden, or takes her off the desktop |
 | Reset Operator Position | Brings her back to the default position when she is off screen or hidden behind something |
 | Reset Desktop Panels | Use it when the [bubbles and cards](../her/bubble.md) are out of place |
 | Switch Operator | Switches at once, without asking |
@@ -31,8 +32,6 @@ Settings and Quit are at the top right. Quit asks you once first, because the ba
 | Check for Updates | [Checks for a new version](news.md) right away |
 | Restart Background Service and Operator | Try this first when she doesn't move or doesn't answer |
 | Quit Agentic Complex | Stops everything |
-
-On a Mac, you can also hold Option and click the icon to open the right-click menu.
 
 ## The icon changes
 

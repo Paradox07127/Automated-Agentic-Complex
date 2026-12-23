@@ -11,7 +11,7 @@ import type { NavTarget } from '../../shell/nav';
 import type { WireCapabilities } from './wire';
 import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
 
-/** The processes with a row: a service only under `ssh` or `local`, `voice` (gsv_server) and `voiceText` (its text sidecar)
+/** The processes with a row: a service only under `local`, `voice` (gsv_server) and `voiceText` (its text sidecar)
  *  only while agentd runs them; supervisor.restart takes none of them. */
 export type ProcKey = Exclude<UsagePartId, 'shell'>;
 
@@ -32,7 +32,6 @@ const KIND_TONE: Record<Kind, VisualStateKey> = {
   stopped: 'stopped',
   backoff: 'warning',
   port_in_use: 'failed',
-  external: 'running',
   failed: 'failed',
 };
 
@@ -71,7 +70,7 @@ function causeOf({ state, code, detail, reason }: RuntimeProcess): Failure | und
 
 const NO_CAUSE = { backoff: null, reason: null, code: null, detail: null };
 
-/** 后台服务, 角色 and the `ssh` and `local` services as the shell runs them, agentd also from the bridge connection, and the voice
+/** 后台服务, 角色 and the `local` services as the shell runs them, agentd also from the bridge connection, and the voice
  *  engine's processes `load` names; CPU and memory from `load`. */
 export function processesOf(rt: Pick<RuntimeSnapshot, 'processes' | 'services'>, load: Load | null | undefined, connection: AgentdConnection | null): DiagProcess[] {
   const row = (key: ProcKey, name: string, sub: string, s: RuntimeProcess): DiagProcess => {

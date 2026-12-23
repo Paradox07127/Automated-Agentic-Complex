@@ -65,7 +65,7 @@ export class ScreenReader implements MediaReader {
     await this.send({ ids, fps, sharing, motion });
   }
 
-  read(request: RenderRequest | VideoPicture) { return this.send<Picture | null>(request); }
+  read(request: RenderRequest) { return this.send<Picture | null>(request); }
 
   motion(request: MotionRequest) { return this.send<MotionPicture>(request); }
 

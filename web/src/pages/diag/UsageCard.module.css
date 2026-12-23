@@ -1,0 +1,103 @@
+/* Model calls today: the cost, bars by call kind, stacked bars by channel. */
+.col {
+  display: grid;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+}
+
+.sums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-24);
+}
+
+.note {
+  margin: 0;
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.calls {
+  display: grid;
+  gap: 6px;
+  padding: var(--ef-sp-12);
+}
+
+.bars {
+  display: grid;
+  gap: 6px;
+}
+
+.bar {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) 56px;
+  gap: 12px;
+  align-items: center;
+  color: var(--ef-text-2);
+  font-size: 12px;
+}
+
+.bt {
+  position: relative;
+  height: 8px;
+  background: color-mix(in srgb, var(--ef-text-1) 6%, transparent);
+}
+
+.bt i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: color-mix(in srgb, var(--ef-text-1) 38%, transparent);
+}
+
+.bar[data-em] .bt i {
+  background: var(--ef-accent);
+}
+
+:global([data-theme='light']) .bar[data-em] .bt i {
+  background: var(--ef-text-1);
+}
+
+.bar[data-em] .bl {
+  color: var(--ef-text-1);
+}
+
+.bl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bv {
+  color: var(--ef-text-1);
+  font-family: var(--ef-font-num);
+  font-weight: var(--ef-fw-semibold);
+  text-align: right;
+}
+
+.stk {
+  display: flex;
+  height: 8px;
+}
+
+.stk i {
+  display: block;
+  height: 100%;
+}
+
+.stk i[data-k='in'] {
+  background: var(--ef-accent);
+}
+
+:global([data-theme='light']) .stk i[data-k='in'] {
+  background: var(--ef-text-1);
+}
+
+.stk i[data-k='cache'] {
+  background: repeating-linear-gradient(-60deg, color-mix(in srgb, var(--ef-text-1) 55%, transparent) 0 2px, transparent 2px 5px);
+}
+
+.stk i[data-k='out'] {
+  background: color-mix(in srgb, var(--ef-text-1) 38%, transparent);
+}

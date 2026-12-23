@@ -25,11 +25,11 @@ function LineText({ bar }: { bar: Bar }) {
   );
 }
 
-/** What follows her line: why it failed, its next step through `go`, 重试 and 查看详情, or that it was cut off. */
+/** What follows her line: why it failed, 重试 or its next step through `go`, and 查看详情, or that it was cut off. */
 function LineEnd({ bar, go, retry, onRead }: { bar: Bar; go: (to: NavTarget) => void; retry: (() => void) | undefined; onRead: (() => void) | undefined }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const fail = bar.phase === 'error' ? failOf(bar) : null;
-  const next = fail?.next;
+  const next = retry ? null : fail?.next;
   return (
     <>
       {fail && <p className={styles.err} data-why="">{fail.reason}</p>}
@@ -48,7 +48,7 @@ function LineEnd({ bar, go, retry, onRead }: { bar: Bar; go: (to: NavTarget) => 
 /**
  * Her line as radio chatter, five lines at most but in the talk window. Streaming, the view follows the newest words; once
  * finished it stays at the end, scrolls, and `onOpen` shows it whole.
- * An error says why, with its next step through `go`, 重试 and, through `onRead`, 查看详情.
+ * An error says why, with 重试 or its next step through `go` and, through `onRead`, 查看详情.
  */
 export function Speech({ bar, onOpen, go, retry, onRead }: { bar: Bar; onOpen?: () => void; go: (to: NavTarget) => void; retry: (() => void) | undefined; onRead?: () => void }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);

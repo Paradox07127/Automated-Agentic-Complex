@@ -8,7 +8,6 @@ input to stderr instead. Without a visible desktop (ssh) the DESKTOP scenarios a
 MODELS; the first run downloads it. app/helpers/mac/Tests/replay.py imports this file on macOS, so nothing here may need
 Windows at import. Ends with `HELPER-WIN: <n> checks, <k> skipped, <m> failed`; exits 1 when one failed.
 """
-import base64
 import contextlib
 import ctypes
 import importlib.util
@@ -706,6 +705,8 @@ def keys(checks, scratch, desktop):
         checks.expect(got == [], 'the agent\'s own keys and clicks are not the user\'s', got)
         got = play('27 -27 mouse', watch)
         checks.expect(got == ['input.activity key escape', 'input.activity mouse_down'], 'the user\'s Escape and click are reported', got)
+        got = play('65 -65 27 -27 mouse', ('input.watch', {'enabled': True, 'escape': True, 'presses_only': True}))
+        checks.expect(got == ['input.activity mouse_down'], 'presses_only leaves the user\'s keys out', got)
         # Return 13, left Windows 91, right Alt 165. L, pressed at the lock screen, would make a shortcut with the Windows key.
         got = [e for e in play('13 -13 91 lock 76 -76', actions, ('input.watch', {'enabled': True})) if 'action' in e]
         checks.expect(got == ['input.action submit return'], 'keys held at a session lock are forgotten', got)
@@ -734,7 +735,8 @@ def windows(checks, scratch, desktop):
                       helper.events)
         bring_front(second.hwnd)
         front = helper.ask('attention.sample', include_titles=True)['front']
-        checks.expect(front['pid'] == me and front['window'].get('title') == second.title, 'attention.sample reads the window in front',
+        checks.expect(front['pid'] == me and front['window'].get('title') == second.title
+                      and front['exe'] == front['window']['exe'] == Path(sys.executable).name, 'attention.sample reads the window in front',
                       front)
         checks.expect(order() == [second.hwnd, first.hwnd], 'windows.list is front to back', order())
 
@@ -841,17 +843,6 @@ def pictures(checks, scratch, desktop):
         user.SetWindowDisplayAffinity(wintypes.HWND(window.hwnd), 0)
         time.sleep(0.2)
         checks.expect('image' in observe(helper, window, include_image=True), 'control.observe has a picture of another window')
-
-        helper.ask('stream.start', pid=me, window_id=window.hwnd, video=True, max_fps=30)
-        for step in ('at first', 'after a move'):
-            if step == 'after a move':
-                user.SetWindowPos(window.hwnd, None, 240, 220, 0, 0, 0x0015)  # not sized, raised or activated
-                time.sleep(0.3)
-                window.write('latin', 'Moved words')
-            now = bounds(helper, window)
-            frame = helper.event('stream.video', bounds=now) or {}
-            units = {unit[0] & 31 for unit in base64.b64decode(frame.get('avc', '')).split(b'\0\0\1')[1:] if unit}
-            checks.expect({5, 7, 8} <= units, f'stream.video gives a whole H.264 key picture {step}', f'{now}, units {units}')
 
 
 def stream_ends(checks, scratch, desktop):

@@ -65,12 +65,6 @@
   animation-play-state: paused;
 }
 
-[data-reduce-motion] {
-  .srcs > :global([data-stub='Row'][aria-pressed='true'])::after {
-    animation: none;
-  }
-}
-
 /* An empty source dims by colour, not opacity, so its words keep 4.5:1 in both themes. */
 .miss {
   color: var(--ef-text-3);

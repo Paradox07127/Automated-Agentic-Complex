@@ -7,7 +7,7 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { WireBlacklist, WireRuntimePublic } from '../../src/domain/wire';
 import { DIAG_STATE } from '../../src/mock/diag';
 import { demoNative } from '../../src/mock/settings';
-import { FeatureList } from '../../src/pages/features/List';
+import { FeatureBoard } from '../../src/pages/features/Board';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
 import { runtimeView, useSettings } from '../../src/pages/settings/ctx';
 import { diagView } from '../../src/pages/settings/diag';
@@ -102,13 +102,30 @@ it('撤销 of a destructive switch turned on asks before it goes off again', asy
   expect(save).toHaveBeenCalledTimes(1);
 });
 
-it('恢复默认 saves the schema defaults: every read switch ends up off', async () => {
+it('恢复默认 puts every setting back but the ones marked to stay, agentd\'s own too', async () => {
   const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-  render(<Harness d={d}><ResetRow /></Harness>);
+  const changed = { login: true, uiLang: 'ja', 'rnd.bloom': false, 'beh.stay': 'stay', n_done: 'silent', voiceProvider: 'openai_speech', update: false };
+  request.mockImplementation((method, p) => Promise.resolve({ status: 200, body: p === '/settings/reset' ? { rows: method === 'GET' ? ['quiet_hours'] : [] } : {} } as never));
+  render(<Harness d={{ ...d, native: { ...d.native, saved: { ...d.native.saved, ...changed } } }}><ResetRow /></Harness>);
   await click(screen.getByRole('button', { name: '恢复默认' }));
+  const ask = screen.getByRole('dialog');
+  expect(ask.textContent).toContain('免打扰时段');
+  expect(sent('POST', '/settings/reset')).toBeUndefined();
+  expect(request.mock.calls.some(([method]) => method === 'POST')).toBe(false);
+  await click(within(ask).getByRole('button', { name: '恢复默认' }));
+  expect(request.mock.calls.filter(([method, p]) => method === 'POST' && p === '/settings/reset')).toHaveLength(1);
+  expect(save.mock.calls).toEqual([[{ wintext: false, web: false, shot: false, n_done: 'card', voiceProvider: 'breeze_cpp', update: true }]]);
+  expect(screen.getByTestId('toast').textContent).toBe('已恢复默认设置');
+});
+
+it('恢复默认 without the background service says which settings it leaves, and resets the rest', async () => {
+  const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+  render(<Harness d={d} agentdOff><ResetRow /></Harness>);
+  await click(screen.getByRole('button', { name: '恢复默认' }));
+  expect(screen.getByRole('dialog').textContent).toMatch(/后台服务未运行.*免打扰时段/);
   await click(within(screen.getByRole('dialog')).getByRole('button', { name: '恢复默认' }));
   expect(save).toHaveBeenCalledWith({ wintext: false, web: false, shot: false });
-  expect(screen.getByTestId('toast').textContent).toBe('已恢复默认设置');
+  expect(request).not.toHaveBeenCalled();
 });
 
 it('deletes all local data only after the confirm, with agentd down too', async () => {
@@ -268,18 +285,6 @@ it('uninstalls the approval hook only after a confirm', async () => {
   expect(sent('POST', '/integrations/hooks/disconnect')).toEqual({ target: 'claude' });
 });
 
-it('恢复这一页的默认值 lists what changes and saves nothing before the confirm', async () => {
-  const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-  const changed = { ...d, native: { ...d.native, saved: { ...d.native.saved, hk_hide: '⌃⌥J' } } };
-  render(<Harness d={changed}><ApplyBar group="keys" /></Harness>);
-  await click(screen.getByRole('button', { name: /恢复这一页的默认值/ }));
-  const ask = screen.getByRole('dialog', { name: '恢复这一页的默认值？' });
-  expect(ask.textContent).toContain('显示或隐藏角色');
-  expect(save).not.toHaveBeenCalled();
-  await click(within(ask).getByRole('button', { name: '恢复默认' }));
-  expect(save.mock.calls.map(([values]) => values)).toEqual([expect.objectContaining({ hk_hide: d.native.rows.hk_hide!.default })]);
-});
-
 describe('hot keys', () => {
   const record = async (combo: string) => {
     const { settings } = window.agenticComplex!;
@@ -335,7 +340,11 @@ it('creates a scope from two picked folders and revokes by scope_id', async () =
 it.each([
   ['voiceProvider', ['openai_speech'], '正在重启后台服务以更改「语音接口」'],
   ['plugins.card_game', [true, false], '正在重启后台服务以关闭「和角色打牌」'],
-] as const)('says the backend restarts for a saved %s until a newer one runs, and offers its restart when it does not come back', async (id, picks, line) => {
+] as const)('says the backend restarts for a saved %s until a newer one runs, and leads to 诊断 when it does not come back', async (id, picks, line) => {
+  const app = window.agenticComplex!.app;
+  const snap = await app.runtime();
+  let push: (s: typeof snap) => void = () => {};
+  vi.spyOn(app, 'onRuntime').mockImplementation((cb) => ((push = cb), () => {}));
   let model!: ReturnType<typeof useSettings>['model'];
   const Model = () => ((model = useSettings().model), null);
   const bar = (over: Partial<SettingsHostProps>) => <Harness d={d} {...over}><Model /><ApplyBar /></Harness>;
@@ -343,8 +352,10 @@ it.each([
   for (const v of picks) await act(async () => void (await model.save({ [id]: v }, id)));
   expect(screen.getByRole('status').textContent).toContain(line);
   rerender(bar({ agentdStartedAt: 1, agentdOff: true }));
-  expect(screen.getByRole('status').textContent).toContain('后台服务未运行');
-  expect(screen.getByRole('button', { name: '重启后台服务' })).toBeTruthy();
+  expect(screen.getByRole('status').textContent).toContain(line);
+  act(() => push({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'failed' } } }));
+  expect(screen.getByRole('status').textContent).toContain('后台服务没有恢复');
+  expect(screen.getByRole('button', { name: '打开诊断' })).toBeTruthy();
   rerender(bar({ agentdStartedAt: Date.now() + 86_400_000 }));
   expect(screen.getByRole('status').textContent).toBe('');
 });
@@ -366,7 +377,7 @@ it('no longer names a saved switch as under way once the restart for it failed',
   expect(model.pending).toEqual({});
 });
 
-it('says it is not running, and lets it be restarted, when the shell could not read its config and never starts it', async () => {
+it('says it did not come back, and leads to 诊断, when the shell could not read its config and never starts it', async () => {
   const app = window.agenticComplex!.app;
   const snap = await app.runtime();
   let push: (s: typeof snap) => void = () => {};
@@ -376,9 +387,8 @@ it('says it is not running, and lets it be restarted, when the shell could not r
   });
   render(<Harness d={d} agentdOff><ApplyBar /></Harness>);
   act(() => push({ ...snap, config_error: 'bad json', processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'stopped' } } }));
-  expect(screen.getByText('后台服务未运行')).toBeTruthy();
-  expect(screen.queryByText('后台服务正在启动')).toBeNull();
-  expect(screen.getByRole('button', { name: '重启后台服务' }).getAttribute('aria-busy')).not.toBe('true');
+  expect(screen.getByText('后台服务没有恢复')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '打开诊断' })).toBeTruthy();
 });
 
 it('asks before 智能体会话 goes off, counting what its reading deletes, then writes both off; cancel writes nothing', async () => {
@@ -387,11 +397,11 @@ it('asks before 智能体会话 goes off, counting what its reading deletes, the
   const preview = vi.spyOn(window.agenticComplex!.settings, 'previewDestructive');
   render(
     <InFeatures>
-      <Harness d={on}><FeatureList /></Harness>
+      <Harness d={on} item="plugins.coding_sessions"><FeatureBoard /></Harness>
     </InFeatures>,
   );
-  const toggle = () => screen.getByRole('switch', { name: '智能体会话' });
-  await screen.findByRole('switch', { name: '智能体会话' });
+  const toggle = () => screen.getByRole('button', { name: '关闭' });
+  await screen.findByRole('button', { name: '关闭' });
   await click(toggle());
   let dialog = await screen.findByRole('dialog');
   expect(preview).toHaveBeenCalledWith('agent_sessions');
@@ -399,7 +409,6 @@ it('asks before 智能体会话 goes off, counting what its reading deletes, the
   await click(within(dialog).getByRole('button', { name: '取消' }));
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(save).not.toHaveBeenCalled();
-  expect(toggle().getAttribute('aria-checked')).toBe('true');
   await click(toggle());
   dialog = await screen.findByRole('dialog');
   await click(within(dialog).getByRole('button', { name: '关闭并删除' }));

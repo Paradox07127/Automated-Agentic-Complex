@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AvatarAction, type DesktopCommand } from '../../../../bridge';
 import type { ShownDesktopState } from '../../hooks/useDesktopState';
-import { useDevMode } from '../../../../shell/devMode';
 import type { WheelPress } from '../../../../ui/game/GameWheel';
 import { actionItems, danceItems, giftOff, liveLabel, placeItems, playItems, poseItems, quietHeld, quietItems, viewItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
 import { CommandRing } from './CommandRing';
@@ -30,7 +29,6 @@ const OPENED_BY = {
 export function RingSlot({ state, command, close }: { state: ShownDesktopState | null; command: DesktopCommand | null; close: () => void }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const bridge = getBridge();
-  const developer = useDevMode();
   const [at, setAt] = useState<{ x: number; y: number } | undefined>(undefined);
   const [press, setPress] = useState<WheelPress | undefined>(undefined);
   const [level, setLevel] = useState<CmdLevel | null>(null);
@@ -124,12 +122,12 @@ export function RingSlot({ state, command, close }: { state: ShownDesktopState |
       };
     const motions = actionItems(state, setlist, names);
     const levels: Record<CmdLevel, (CmdItem | null)[]> = {
-      play: playItems(state, developer && !sharing), quiet: quietItems(state), view: viewItems(state), place: placeItems(state),
+      play: playItems(state), quiet: quietItems(state), view: viewItems(state), place: placeItems(state),
       poses: poseItems(state), dances: danceItems(state, setlist, names), actions: motions,
     };
     const [en, name] = OPENED_BY[level];
     return { items: levels[level], center: { en: en ?? `0${motions.length}`, name: t(name), desc: '' } };
-  }, [level, state, setlist, actions, sharing, developer, t]);
+  }, [level, state, setlist, actions, sharing, t]);
   return (
     <div data-slot="ring" className={styles.box} style={{ width: WHEEL_BOX, height: WHEEL_BOX }}>
       {custom ? (

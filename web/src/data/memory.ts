@@ -4,7 +4,7 @@ import type { MemoryResponse } from '../bridge/agentd-routes.generated';
 import { appNow } from '../bridge/clock';
 import { fromFact, type Fact, type FactCounts } from '../domain';
 
-/** The one cache entry for `GET /memory`: the memory, home, pipeline, observe, chat and trace pages read it. */
+/** The one cache entry for `GET /memory`: the memory, home, observe, chat and trace pages read it. */
 export const FACTS_KEY = ['memory', 'facts'] as const;
 
 /** `GET /memory` with the facts read at `now`; `recording` is the inverse of agentd's `paused`. */

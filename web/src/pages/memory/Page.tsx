@@ -13,7 +13,6 @@ import { useRoster } from '../../data/roster';
 import { dayKey } from '../../domain';
 import { bridgeFailure } from '../../domain/errorText';
 import { useDemo } from '../../shell/demo';
-import { useDevMode } from '../../shell/devMode';
 import { usePageParams } from '../../shell/feedback';
 import { EdgeDeco } from '../../shell/EdgeDeco';
 import { PageHeaderSlot } from '../../shell/headerSlot';
@@ -21,28 +20,28 @@ import { navigate as go } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason, switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
-import { Btn, Menu, SearchField, useKeepFocus } from '../../ui';
+import { Menu, SearchField, useKeepFocus } from '../../ui';
 import { GameSeg, Ground, PowerState, WikiTabs } from '../../ui/game';
-import { PipelineView } from '../pipeline/Page';
 import { Archive } from './Archive';
 import { EVIDENCE_KEYS, RUNS_KEY, useLastConsolidation } from './data';
 import { errorText } from './errors';
 import { isCandidate, profileBlock, SRC, SRC_ORDER, stamp } from './model';
 import { ClearCard } from './Papers';
-import { Off, Unlinked } from './Power';
+import { BackendDown } from '../../features/fix';
+import { Off } from './Power';
 import { Projects } from './Projects';
 import { Review } from './Review';
 import { useWrites } from './useFacts';
 import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 import styles from './Page.module.css';
 
-type View = 'about' | 'projects' | 'activity' | 'pipeline';
+type View = 'about' | 'projects' | 'activity';
 /** The switches worklog.py `tick` needs before it gathers work projects; 记录 on this page is the fourth. */
 const PROJECT_PLUGINS: PluginId[] = ['daily_brief', 'screen_awareness', 'coding_sessions'];
 /** `?view=`; null opens 档案. */
 function viewParam(p: URLSearchParams): View | null {
   const v = p.get('view');
-  return v === 'about' || v === 'projects' || v === 'activity' || v === 'pipeline' ? v : null;
+  return v === 'about' || v === 'projects' || v === 'activity' ? v : null;
 }
 
 function srcQuery(v: string | null): string | null {
@@ -63,7 +62,6 @@ export function MemoryPage() {
   const roster = useRoster(owner != null);
   const who = owner ? (roster.data?.find((c) => c.id === owner)?.name ?? t('page.thisOperator')) : null;
   const runs = useLastConsolidation(plugins.light_ai);
-  const dev = useDevMode();
   const facts = mem.data?.facts;
   const write = useWrites(owner);
   // Undefined until GET /memory answers: the switch shows neither 开 nor 关.
@@ -79,7 +77,7 @@ export function MemoryPage() {
   // 清空 holds the owner it was opened for, and closes (dropping the typed word) once the address names another.
   const [clearing, setClearing] = useState<{ owner: string | null } | null>(null);
   if (clearing && clearing.owner !== owner) setClearing(null);
-  const view: View = picked == null || (picked === 'pipeline' && !dev) ? 'about' : picked;
+  const view: View = picked ?? 'about';
   const work = useQuery({
     queryKey: ['memory', 'tasks'],
     queryFn: async () => (await get<MemoryTasksResponse>('/memory/tasks?status=active,parked,done,uncertain')).tasks,
@@ -96,16 +94,16 @@ export function MemoryPage() {
   useEffect(() => {
     if (!anyPlugin) return;
     const reread = (...keys: QueryKey[]) => keys.forEach((queryKey) => void qc.invalidateQueries({ queryKey }));
-    const rereadAll = () => reread(['memory'], ['pipeline'], EPISODES_KEY);
+    const rereadAll = () => reread(['memory'], EPISODES_KEY);
     return getBridge().feed.subscribe((e) => {
       if (e.event === 'reset') rereadAll();
       if (e.event !== 'memory') return;
       const { action, fact_id: id } = JSON.parse(e.data) as { action: string; fact_id?: string };
-      // A usage-cap refusal changes no rows, only 上次整理 and the 管线 tab's runs.
-      if (action === 'paused') return reread(RUNS_KEY, ['pipeline']);
+      // A usage-cap refusal changes no rows, only 上次整理.
+      if (action === 'paused') return reread(RUNS_KEY);
       reread(FACTS_KEY);
       // Any change but an add redacts every run's quotes in agentd (memory.py `_redact_agent_journal`).
-      if (action !== 'added') reread(...EVIDENCE_KEYS, ['pipeline']);
+      if (action !== 'added') reread(...EVIDENCE_KEYS);
       if (action === 'extracted') reread(RUNS_KEY);
       if (action === 'added' && id) setFresh((s) => new Set(s).add(id));
     }, rereadAll);
@@ -168,33 +166,25 @@ export function MemoryPage() {
   const exportable = facts?.some((f) => !isCandidate(f)) ?? false;
   const clearable = facts?.filter((f) => f.kind !== 'name' && f.kind !== 'birthday') ?? [];
   const actions = (
-    <>
-      {dev && (
-        <Btn size="sm" variant="text" onClick={() => go({ page: 'memory', view: 'pipeline', station: 'mem' })}>
-          {t('page.pipelineLink')}
-        </Btn>
-      )}
-      <Menu
-        label={t('page.manage')}
-        align="right"
-        items={[
-          {
-            kind: 'item',
-            label: who ? t('page.exportOne', { who }) : t('page.exportAll'),
-            disabled: offline || !exportable,
-            reason: t(offline ? 'page.unlinked' : 'page.exportNone'),
-            onSelect: () => void onExport(),
-          },
-          ...(clearable.length > 0 ? [{ kind: 'sep' as const }, { kind: 'item' as const, label: t('page.clearMenu'), danger: true, disabled: offline, reason: t('page.unlinked'), onSelect: () => setClearing({ owner }) }] : []),
-        ]}
-      />
-    </>
+    <Menu
+      label={t('page.manage')}
+      align="right"
+      items={[
+        {
+          kind: 'item',
+          label: who ? t('page.exportOne', { who }) : t('page.exportAll'),
+          disabled: offline || !exportable,
+          reason: t(offline ? 'page.unlinked' : 'page.exportNone'),
+          onSelect: () => void onExport(),
+        },
+        ...(clearable.length > 0 ? [{ kind: 'sep' as const }, { kind: 'item' as const, label: t('page.clearMenu'), danger: true, disabled: offline, reason: t('page.unlinked'), onSelect: () => setClearing({ owner }) }] : []),
+      ]}
+    />
   );
   const tabs = [
     { id: 'about', label: t('common:nav.profile'), icon: 'file' as const, sprite: 'narrate' as const, ...(asks > 0 ? { mark: t('page.pendingMark') } : {}), dormant: profileBlock(plugins)?.reason },
     { id: 'projects', label: t('common:nav.projects'), icon: 'folder' as const, sprite: 'backpack_icon' as const, dormant: projectsOff[0] ? offReason(projectsOff[0]) : undefined },
     { id: 'activity', label: t('common:nav.recap'), icon: 'history' as const, sprite: 'ui_main_menu_date_btn' as const, guide: plugins.screen_awareness ? 'memory-review' : undefined, dormant: plugins.screen_awareness ? undefined : offReason('screen_awareness') },
-    ...(dev ? [{ id: 'pipeline', label: t('page.pipelineTab'), icon: 'hub' as const }] : []),
   ];
   const projects = (
     <Projects
@@ -264,7 +254,6 @@ export function MemoryPage() {
     <div ref={root} className={styles.page} data-page="memory">
       <PageHeaderSlot
         right={
-          view !== 'pipeline' &&
           plugins.light_ai &&
           capped && (
             <span className={styles.capped} role="status" aria-label={t('page.capped')} title={t('page.cappedTitle')}>
@@ -273,7 +262,7 @@ export function MemoryPage() {
             </span>
           )
         }
-        action={view !== 'pipeline' && tools}
+        action={tools}
         {...(view === 'about' ? {} : { title: [t('common:nav.memory'), tabs.find((x) => x.id === view)?.label ?? ''] })}
       />
       <span className={styles.paper}>
@@ -286,11 +275,7 @@ export function MemoryPage() {
       <span className={styles.tabs}>
         <WikiTabs label={t('page.viewTabs')} value={view} onChange={(id) => setPicked(id as View)} tabs={tabs} />
       </span>
-      {view === 'pipeline' ? (
-        <div className={styles.pipe}>
-          <PipelineView />
-        </div>
-      ) : view === 'projects' ? (
+      {view === 'projects' ? (
         projectsOff[0] ? (
           <Off plugin={projectsOff[0]} title={t(`plugins:${projectsOff[0]}`)} reason={t('page.off.projects', { names: nameList(projectsOff), all: nameList(PROJECT_PLUGINS) })}>
             {projects}
@@ -311,9 +296,9 @@ export function MemoryPage() {
           </Off>
         )
       ) : offline ? (
-        <Unlinked title={t('page.unlinkedTitle')} reason={t('page.unlinked')}>
+        <BackendDown mode="page" reason={t('page.unlinked')}>
           {archive}
-        </Unlinked>
+        </BackendDown>
       ) : (
         archive
       )}

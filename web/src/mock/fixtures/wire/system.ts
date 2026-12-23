@@ -76,6 +76,7 @@ export const WIRE_RUNTIME: WireRuntimePublic = {
   ready: true,
   error: null,
   auto_selected: false,
+  mended_at: null,
   available_backends: [
     { id: 'codex', title: 'Codex', available: true, reason: null },
     { id: 'pi', title: 'Pi', available: true, reason: null },

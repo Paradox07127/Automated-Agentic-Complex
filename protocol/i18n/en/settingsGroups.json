@@ -2,8 +2,6 @@
   "liveScreen": {
     "appearanceDesc": "Choose how notes and labels look on your desktop.",
     "appearanceTip": "Match page uses the screen to estimate fonts, sizes and colors. You can dismiss notes without changing the file. Choose before starting a session.",
-    "transferDesc": "H.264 runs locally. Only selected images go to the model. End the collaboration to change this.",
-    "videoError": "Video capture failed. A shared window may be closed or minimized, or the graphics card hit an error. End the collaboration and select Images; on macOS, also check screen recording permission.",
     "modelDesc": "Choose the realtime model for your screen and requests.",
     "modelTip": "Mini costs less. Shared images and submitted text use separate API billing. Dictation runs on your device.",
     "connection": "Connection",
@@ -34,7 +32,6 @@
     "limit": "Check your usage or try again later.",
     "denied": "This key cannot access the model.",
     "failed": "Check your connection and key, then retry.",
-    "rateDesc": "Higher local frame rates use more resources. End the collaboration to change this.",
     "windowCost": "The front window goes to OpenAI when needed. API charges apply.",
     "displayCost": "The display under the pointer goes to OpenAI when needed. API charges apply.",
     "scopeDesc": "Applies from the next start. A display layout change ends collaboration."
@@ -49,7 +46,6 @@
     "choose": "Choose",
     "recheck": "Check Again",
     "goConfigure": "Set Up",
-    "changed": "Changed “{{label}}”",
     "test": "Test",
     "testConnection": "Test Connection",
     "testing": "Testing the connection…",
@@ -106,9 +102,14 @@
   },
   "about": {
     "update": {
-      "desc": "Looks for a new version at start and every 6 hours; it only tells you, and downloads when you agree",
+      "desc": "Looks for a new version at start and every 6 hours, tells you once in Recent Messages, and downloads only when you click Download",
       "check": "Check now",
-      "unsupported": "Only the installed app can check for updates"
+      "unsupported": "Only the installed app can check for updates",
+      "found": "Version {{version}} is available",
+      "download": "Download {{version}}",
+      "downloading": "Downloading {{version}}",
+      "nextLaunch": "{{version}} installs at the next start",
+      "restartNow": "Restart and Update"
     },
     "updateChannel": {
       "desc": "Stable gets regular releases only; Development also gets pre-releases, which come more often and may be less stable"
@@ -289,7 +290,7 @@
     "mocap": {
       "title": "{{what}}?",
       "go": "Download and Install",
-      "none": "No version of the built-in component is published for this computer yet, so it can’t be installed. Pick Address, SSH or Local to connect a motion capture service you run",
+      "none": "No version of the built-in component is published for this computer yet, so it can’t be installed. Pick Address to connect a motion capture service you run",
       "size": "Downloads about {{download}} from the internet and takes about {{disk}} once installed",
       "needsMac": "The first use prepares the models, which may take about a minute",
       "needsWindows": "Needs an NVIDIA graphics card with driver 580 or newer",
@@ -299,7 +300,8 @@
     },
     "load": {
       "app": "App ({{size}} processes)",
-      "note": "CPU uses all cores as the baseline. Each subtotal includes the processes below it, each with its parent process number. GPU estimates may overlap. — means no reading.",
+      "note": "CPU uses all cores as the baseline. GPU estimates may overlap. — means no reading.",
+      "noteProcesses": "Each subtotal includes the processes below it, each with its parent process number.",
       "label": "System load",
       "cpu": "CPU",
       "memory": "Memory",
@@ -355,13 +357,14 @@
       "warnCount_other": "Resets {{count}} settings to their defaults",
       "turnOn": "Turns on: {{names}}",
       "turnOff": "Turns off: {{names}}",
-      "other_one": "{{count}} more option goes back to its default",
-      "other_other": "{{count}} more options go back to their defaults",
-      "note": "Unchanged: model accounts, API Keys, Operator page settings, the login item, and existing chats and memories (apart from the linked data cleared above).",
+      "other": "Back to default: {{names}}",
+      "note": "Unchanged: AI engine, accounts, API Keys and tokens, service addresses, usage limits, display language, start at login, Character & Desktop, Graphics, exclusions, allowed folders, and chats and memories (apart from the linked data cleared above).",
       "done": "Default settings restored",
-      "desc": "Resets Communication, feature switches, Privacy, Shortcuts and appearance; model accounts, Operator settings and existing memories aren’t affected",
+      "desc": "Resets feature switches, voice, notifications, privacy, shortcuts and appearance; accounts, service addresses, Operator, graphics, chats and memories aren’t affected",
       "button": "Reset to Default",
-      "cantReadCurrent": "Couldn’t read the current settings"
+      "cantReadCurrent": "Couldn’t read the current settings",
+      "noteOffline": "The background service isn’t running, so when she speaks first, Do Not Disturb hours, reply language, web access, questions and approvals, history retention and brief settings won’t be reset this time.",
+      "failed": "The other settings couldn’t be reset: {{error}}"
     },
     "retention": "Data Retention",
     "archiveDesc": "How long run records and status logs are kept (the 7-day trend charts use this data)",
@@ -775,9 +778,9 @@
       "weights_missing": "The motion capture service has no model weights"
     },
     "mocapFailNote": {
-      "no_service": "Nothing was tested. Pick Address, SSH or Local above to connect a service you run, save it, then test again",
-      "no_service_app": "Nothing was tested. The built-in motion capture component is not installed yet: install it in the Motion Capture Component row above, then test again. If it can’t be installed, pick Address, SSH or Local to connect a service you run",
-      "no_service_unpublished": "Nothing was tested. This computer has no built-in motion capture component. Pick Address, SSH or Local above to connect a service you run, save it, then test again",
+      "no_service": "Nothing was tested. Pick Address above to connect a service you run, save it, then test again",
+      "no_service_app": "Nothing was tested. The built-in motion capture component is not installed yet: install it in the Motion Capture Component row above, then test again. If it can’t be installed, pick Address to connect a service you run",
+      "no_service_unpublished": "Nothing was tested. This computer has no built-in motion capture component. Pick Address above to connect a service you run, save it, then test again",
       "ensure_failed": "Nothing was tested. Wait a moment and test again; if it still doesn’t start, check the connection type and its settings above, save it, then test again",
       "weights_missing": "The service answered, but it has no model weights, so it can’t capture motion. Put the weights in place on the computer that runs the service, restart it, then test again"
     },
@@ -840,9 +843,9 @@
       "off": "Off",
       "app": "Built In",
       "url": "Address",
-      "ssh": "SSH",
-      "local": "Local"
+      "local": "Local Command"
     },
+    "advanced": "Advanced",
     "builtin": "Built-In",
     "variant": {
       "v5turbo": "Fast turbo",
@@ -854,8 +857,7 @@
       "running": "Running",
       "backoff": "Reconnecting",
       "port_in_use": "Port in use",
-      "failed": "Failed to start",
-      "external": "Using existing forwarding"
+      "failed": "Failed to start"
     },
     "interface": {
       "breeze": "Expressive Chinese and English speech, on the built-in engine (downloads its model the first time) or on a Breeze server you run",
@@ -871,15 +873,12 @@
     "section": "Services",
     "field": {
       "url": "Address",
-      "ssh_host": "SSH Host",
-      "start_script": "Start Script",
       "command": "Command",
       "cwd": "Working Folder"
     },
     "fieldLabel": "{{name}} {{title}}",
     "urlPlaceholder": "http://host:port",
     "localUrlPlaceholder": "http://127.0.0.1:port",
-    "sshUrlHint": "The local tunnel address",
     "stop": "Stop {{name}}",
     "start": "Start {{name}}",
     "notReadState": "Status not read yet",
@@ -1006,8 +1005,7 @@
     "reason": {
       "not_supervised": "the app doesn’t start or stop this connection type",
       "unknown_service": "the app doesn’t recognize this service",
-      "plugin_off": "the feature it needs is off; turn it on in Features",
-      "unknown": "the reason is unknown. Try again; if it keeps failing, copy diagnostic info in Settings › About"
+      "plugin_off": "the feature it needs is off; turn it on in Features"
     },
     "noReply": "the app didn’t respond. Try again; if it keeps failing, copy diagnostic info in Settings › About"
   },

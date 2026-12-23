@@ -59,7 +59,7 @@ export const draftOf = (r: ServiceRecord): ServiceDraft => ({ ...r, command: r.c
 
 /** What a draft saves: the fields without the blanks around them, the command as argv, in one key order. */
 export function recordOf(d: ServiceDraft): ServiceRecord {
-  return { mode: d.mode, url: d.url.trim(), ssh_host: d.ssh_host.trim(), start_script: d.start_script.trim(), command: splitCommand(d.command), cwd: d.cwd.trim() };
+  return { mode: d.mode, url: d.url.trim(), command: splitCommand(d.command), cwd: d.cwd.trim() };
 }
 
 /** The shell's localNetworkURL (config.ts): loopback, RFC1918, Tailscale's 100.64/10 and .local. */
@@ -73,7 +73,7 @@ function localNetwork(u: URL): boolean {
 }
 
 /** The field that keeps service `id`'s record from being saved, and why; null when it can be. */
-export function problem(d: ServiceRecord, id: ServiceId): ['url' | 'ssh_host' | 'command', string] | null {
+export function problem(d: ServiceRecord, id: ServiceId): ['url' | 'command', string] | null {
   if (d.mode === 'off' || d.mode === 'app') return null;
   if (!d.url.trim()) return ['url', i18next.t('settings:services.problem.urlEmpty')];
   let u: URL | null = null;
@@ -90,8 +90,7 @@ export function problem(d: ServiceRecord, id: ServiceId): ['url' | 'ssh_host' | 
     return null;
   }
   if (!isLoopback(d.url) || !u.port) return ['url', i18next.t('settings:services.problem.loopback')];
-  if (d.mode === 'ssh' && !d.ssh_host) return ['ssh_host', i18next.t('settings:services.problem.sshHost')];
-  if (d.mode === 'local' && d.command.length === 0) return ['command', i18next.t('settings:services.problem.command')];
+  if (d.command.length === 0) return ['command', i18next.t('settings:services.problem.command')];
   return null;
 }
 

@@ -1,4 +1,4 @@
-import { lazy, StrictMode, Suspense, type ComponentType } from 'react';
+import { StrictMode, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import './design/tokens.css';
 import './design/base.css';
@@ -39,15 +39,12 @@ const ROOTS: Record<string, () => RootModule> = {
   '/cards': () => import('./surfaces/desktop/CardsRoot').then((m) => ({ default: m.CardsRoot })),
 };
 const loader = ROOTS[path ?? ''];
-const Root = loader ? lazy(loader) : null;
+const Root = loader ? (await loader()).default : null;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <StackErrorBoundary>
-      {/* Nothing until the chunk arrives; native counts the page alive once its Root subscribes to the anchor. */}
-      <Suspense fallback={null}>
-        <LanguageRoot>{Root && <Root />}</LanguageRoot>
-      </Suspense>
+      <LanguageRoot>{Root && <Root />}</LanguageRoot>
     </StackErrorBoundary>
   </StrictMode>,
 );

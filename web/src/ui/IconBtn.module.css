@@ -159,14 +159,6 @@
   color: var(--ef-text-disabled);
 }
 
-[data-reduce-motion] {
-  .btn,
-  .btn::before,
-  .btn::after {
-    transition: none;
-  }
-}
-
 /* The pointer finds it 1 px past each edge: a clear border around the 22 px face, taken back by the margin. */
 .btn[data-shape='square'],
 .btn[data-shape='square']:is(:disabled, [aria-disabled='true']) {

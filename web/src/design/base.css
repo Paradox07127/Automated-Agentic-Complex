@@ -242,17 +242,14 @@ html:not([data-keyboard]) :focus-visible {
   background: transparent;
 }
 
-html.still *,
-html.still *::before,
-html.still *::after {
-  animation-play-state: paused !important;
-  animation-delay: -10s !important;
-  transition: none !important;
-}
-
-/* Reduced motion: looping animations play once and hold, so a spinner or sweep stays visible but still. */
-[data-reduce-motion] *,
-[data-reduce-motion] *::before,
-[data-reduce-motion] *::after {
+/* Reduced motion, and `still=1` in the page's address: animations end at once, so exits still report their end,
+   loops rest, and nothing transitions: a transition of 1 ms on every element would make each measure read the size before a change.
+   A row just jumped to and a time line keep their time: it is what they tell. Modules only add the look a part rests in. */
+[data-reduce-motion] :not([data-nav-hl], [data-hl], [data-timer]),
+[data-reduce-motion] ::before,
+[data-reduce-motion] ::after {
+  animation-duration: 1ms !important;
+  animation-delay: 0s !important;
   animation-iteration-count: 1 !important;
+  transition: none !important;
 }

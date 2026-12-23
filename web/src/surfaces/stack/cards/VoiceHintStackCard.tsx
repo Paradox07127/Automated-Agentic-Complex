@@ -5,7 +5,7 @@ import { getBridge } from '../../../bridge';
 import { cancelVoiceBase, importVoiceBase, retryVoiceBase } from '../../../bridge/agentd';
 import { Btn } from '../../../ui';
 import { LoadBar } from '../../../ui/game/LoadBar';
-import type { Act } from '../../../domain/stack';
+import type { Act } from '../../../domain/cardAction';
 import { HudCard } from '../HudCard';
 import type { DesktopStackCard } from '../model';
 import body from './NoticeBody.module.css';

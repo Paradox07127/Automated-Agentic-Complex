@@ -4,7 +4,7 @@ import i18next from '../../i18n';
 import { pluginKey } from '../../shell/plugins';
 import { Btn } from '../../ui';
 import { pluginSaveChanges } from '../../shell/switches';
-import { useSettings, type RuntimeView } from './ctx';
+import { useSettings, type RuntimeView, type SettingsCtxValue } from './ctx';
 import type { Vals } from './fields';
 import { firstUse, saveChoice } from './firstUse';
 import type { SettingsModel } from './model';
@@ -39,8 +39,9 @@ export const selectedKernel = (model: Pick<SettingsModel, 'value'>, runtime: Run
  * harness_bridge with it for another kernel than Pi, saved at once with undo. Resolves false when nothing was saved: the kernel
  * is not read yet, the save failed or was cancelled at its ask, or the card table is downloaded first.
  */
-export function usePluginFlip() {
-  const { model, runtime, goRow } = useSettings();
+export const usePluginFlip = () => pluginFlip(useSettings());
+
+export function pluginFlip({ model, runtime, goRow }: Pick<SettingsCtxValue, 'model' | 'runtime' | 'goRow'>) {
   const known = kernelKnown(model, runtime);
   const pi = selectedKernel(model, runtime) === 'pi';
   return (id: PluginId, next: boolean, withIds: readonly PluginId[] = []): Promise<boolean> => {
@@ -53,7 +54,7 @@ export function usePluginFlip() {
       const old = Object.fromEntries(Object.keys(changes).map((k) => [k, model.vals[k] ?? null]));
       const what = labelOf(pluginKey('light_ai'));
       return model.save(changes, what).then((ok) => {
-        if (ok) model.notify({ message: i18next.t('settingsGroups:shared.changed', { label: what }), action: { label: i18next.t('common:actions.undo'), onClick: () => void model.save(old, what) } });
+        if (ok) model.notify({ message: i18next.t('settings:model.changed', { label: what }), action: { label: i18next.t('common:actions.undo'), onClick: () => void model.save(old, what) } });
         return ok;
       });
     }

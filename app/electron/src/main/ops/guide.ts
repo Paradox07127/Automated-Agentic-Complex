@@ -1,7 +1,7 @@
 // `guide.*`: the page tours the user finished or skipped, stored as `guide_seen` in config.json (with the shell's
 // `live_consent`, the accepted first-start notice of 协作).
 import { BridgeFailure } from '../../common/bridge.ts';
-import type { Ops, OpsContext } from './context.ts';
+import type { PageOps, OpsContext } from './context.ts';
 import { configStore } from '../config-store.ts';
 
 export function seenIn(path: string): string[] {
@@ -16,7 +16,7 @@ export function markSeen(path: string, id: string): string[] {
   return seen;
 }
 
-export function guideOps(ctx: OpsContext): Ops {
+export function guideOps(ctx: OpsContext): PageOps {
   const path = ctx.config.path;
   return {
     'guide.state': () => ({ seen: seenIn(path) }),

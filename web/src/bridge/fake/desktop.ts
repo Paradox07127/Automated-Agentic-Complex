@@ -6,6 +6,7 @@ import { demoPlugins } from '../../mock/settings';
 import { atS, NOW } from '../../mock/fixtures/clock';
 import type { MockRoute } from '../../mock/types';
 import { pluginState } from '../../shell/plugins';
+import { pageAsks } from '../../ui/pageQuery';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 
 const HASH_PANELS: Record<string, DesktopPanel> = { '/cmd': 'cmd', '/console': 'console', '/bubble': 'bubble', '/chip': 'chip', '/dock': 'dock' };
@@ -23,14 +24,25 @@ function once<T>(value: () => T, cb: (v: T) => void): Unsubscribe {
   return () => void (live = false);
 }
 
-const INBOX: DesktopInboxResponse = { unread: null, recent: [{ id: 'announce-35', text: '「晨间简报」已交付', at: atS(8, 30), session_id: null, unread: false }] };
-
-/** agentd's `/desktop/inbox` routes over one read announcement. */
-export const inboxRoutes: MockRoute[] = [
-  { method: 'GET', path: '/desktop/inbox', handler: () => ({ status: 200, body: INBOX }) },
-  { method: 'POST', path: '/desktop/inbox/unread', handler: () => ({ status: 200, body: INBOX }) },
-  { method: 'POST', path: '/desktop/inbox/read', handler: () => ({ status: 200, body: { session_id: null } }) },
-];
+/** agentd's `/desktop/inbox` routes over three announcements; `publish` puts the list on the feed after a read, as agentd does. */
+export function inboxRoutes(publish: (inbox: DesktopInboxResponse) => void): MockRoute[] {
+  let recent: DesktopInboxResponse['recent'] = [
+    { id: 'announce-37', text: '提醒：下午三点和设计组开会', at: atS(14, 20), session_id: null, unread: true },
+    { id: 'announce-36', text: '「整理十月开销」做完了，结果等你看', at: atS(11, 42), session_id: null, unread: true },
+    { id: 'announce-35', text: '「晨间简报」已交付', at: atS(8, 30), session_id: null, unread: false },
+  ];
+  const view = (): DesktopInboxResponse => ({ unread: null, recent: pageAsks('inbox', 'state') === 'empty' ? [] : recent });
+  return [
+    { method: 'GET', path: '/desktop/inbox', handler: () => (pageAsks('inbox', 'state') === 'error' ? { status: 503, body: { error: 'unavailable' } } : { status: 200, body: view() }) },
+    { method: 'POST', path: '/desktop/inbox/unread', handler: () => ({ status: 200, body: view() }) },
+    { method: 'POST', path: '/desktop/inbox/read', handler: ({ body }) => {
+      const { id } = body as { id?: string };
+      recent = recent.map((m) => (id === undefined || m.id === id ? { ...m, unread: false } : m));
+      publish(view());
+      return { status: 200, body: { session_id: null } };
+    } },
+  ];
+}
 
 /** `demo=thought`: her thought with an offer, for the bubble; `demo=passage`: one longer than the bubble holds. */
 const THOUGHT: DesktopPresenceResponse['thought'] = { id: 'd-bubble-thought', text: '测试又红了，像是同一个超时。', offer: '帮我看看', reply: '好，帮我看看报错', reason: 'error', at: 0, session_id: null };

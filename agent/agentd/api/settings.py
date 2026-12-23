@@ -17,6 +17,11 @@ def _backends_read(agent, saved):
         "deepseek" if h.provider == "acp" else h.provider for h in filter(None, map(HARNESSES.get, kernels))}
 
 
+# The runtime settings 恢复默认设置 puts back, by their row on the settings page
+PLAIN = {"replyLang": "reply_language", "webAccess": "web_access", "k_ask": "interactive_tools",
+         "piApproval": "pi_tool_approval", "archive": "history_retention"}
+
+
 class SettingsMixin:
     def _models_post(self, body):
         from character_agent.harness.transport import failure_detail
@@ -36,6 +41,7 @@ class SettingsMixin:
                     if before["provider"] != after["provider"] or any(
                             before["backends"][name] != after["backends"][name] for name in read & after["backends"].keys()):
                         agent.cancel("credentials_changed")
+                    agent.engine.mended()
             elif path == "/model/catalog":
                 from character_agent.harness import registry
                 engine = self.server.character_agent.engine
@@ -43,6 +49,7 @@ class SettingsMixin:
                     models.catalog(lambda provider: registry.pi_catalog(engine, provider))
             elif path == "/model/test":
                 result = self._model_test()
+                self.server.character_agent.engine.mended()
             elif path == "/model/chatgpt/start":
                 result = models.auth.start(body.get("profile_id"))
             elif path == "/model/chatgpt/cancel":
@@ -145,6 +152,33 @@ class SettingsMixin:
         on, ranges = gate.quiet_settings
         gate.set_quiet(body.get("quiet_enabled", on), body.get("quiet_ranges", ranges))
         self._proactive_settings_get()
+
+    def _plain_settings(self):
+        """The character agent's settings, and those 恢复默认设置 puts back that differ from their default."""
+        from character_agent.services.settings import DEFAULTS, RuntimeSettings
+        agent = self.server.character_agent
+        settings = agent.settings if agent is not None else RuntimeSettings(self.server.state_dir)
+        saved = settings.snapshot()
+        return settings, {row: (key, DEFAULTS[key]) for row, key in PLAIN.items() if saved[key] != DEFAULTS[key]}
+
+    def _settings_reset_get(self):
+        from character_agent.services.observation_briefs import changed_settings
+        self.json(200, {"rows": [*self.server.gate.changed_settings(), *self._plain_settings()[1],
+                                 *changed_settings(self.server.memory)]})
+
+    def _settings_reset_post(self, body):
+        from character_agent.services.observation_briefs import reset_settings
+        self.server.gate.reset_settings()
+        settings, changed = self._plain_settings()
+        if changed:
+            agent = self.server.character_agent
+            defaults = dict(changed.values())
+            if agent is not None:
+                agent.configure(defaults)
+            else:
+                settings.save({**settings.snapshot(), **defaults})
+        reset_settings(self.server.memory)
+        self._settings_reset_get()
 
     def _proactive_stats_get(self):
         query = parse_qs(urlparse(self.path).query, keep_blank_values=True)

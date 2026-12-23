@@ -68,7 +68,7 @@ const services = { preload, client: client as never, addon: null, changed: () =>
   withdraw: (cause: string) => { posts.push({ path: 'withdraw:' + cause }); }, log: () => {}, draftTarget: () => null };
 const panel = new CollaborationPanel(services);
 const win = () => (panel as unknown as { win: BrowserWindow }).win;
-const ON: CollaborationState = { on: true, scope: 'window', phase: 'sharing', receiving: true, pending: 0, fps: 30, video: false,
+const ON: CollaborationState = { on: true, scope: 'window', phase: 'sharing', receiving: true, pending: 0,
   ended: null };
 
 async function run(c: Command): Promise<unknown> {

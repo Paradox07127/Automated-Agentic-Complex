@@ -8,10 +8,9 @@ export type ServicesSaveResult =
   | { ok: false; error: 'invalid_record'; field: string; message: string }
   | { ok: false; error: 'token_not_cleared' | 'write_failed' | 'disk_full'; message: string };
 
-/** `line`: the remote start script's first line, null without one. */
 type ServiceActionResult =
-  | { ok: true; line: string | null }
-  | { ok: false; error: 'not_supervised' | 'unknown_service' | 'plugin_off' | 'ensure_failed' | 'stop_failed'; line: string | null };
+  | { ok: true }
+  | { ok: false; error: 'not_supervised' | 'unknown_service' | 'plugin_off' };
 
 /** Main surface only. */
 export interface ServicesOps {

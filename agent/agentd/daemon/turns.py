@@ -14,6 +14,7 @@ from brain.language import SUPPORTED, mismatch
 from brain.markers import MarkerStream, Unsounded, unsounded
 from character.binding import effective, motion_service_available
 from brain.parser import parse_command
+from character_agent.harness.transport import failure_detail
 from daemon.constants import LINE_ENTRIES
 from observation.facing_decisions import glance_yaw
 from observation.privacy import saved_switch
@@ -731,7 +732,7 @@ class TurnsMixin:
                         self._record_progress(trace, unsounded("".join(spoken)).strip(), "".join(raw))
             except Exception as e:
                 error = str(e) if isinstance(e, ModelError) else getattr(e, "code", None) or type(e).__name__
-                trace["line_detail"] = (getattr(e, "failure", None) or {}).get("detail") or getattr(e, "detail", None)
+                trace["line_detail"] = failure_detail((getattr(e, "failure", None) or {}).get("detail") or getattr(e, "detail", None))
             finally:
                 close = getattr(stream, "close", None)
                 if close is not None:

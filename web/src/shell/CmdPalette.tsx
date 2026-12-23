@@ -1,43 +1,37 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type DesktopState, type SettingValue } from '../bridge';
-import { saveRefused } from '../bridge/settings';
+import { getBridge, type DesktopState } from '../bridge';
 import { openHelp } from '../features/help';
-import { get, post, postJob, put, seg, setQuiet, stopWork } from '../bridge/agentd';
+import { post, postJob, put, seg, setQuiet, stopWork } from '../bridge/agentd';
 import type { ObservationPausedResponse } from '../bridge/agentd-routes.generated';
 import { appNow } from '../bridge/clock';
-import { CARD_TABLE } from '../../../protocol/ui-bridge/components.mts';
 import { keyText } from '../bridge/platformText';
 import { useDeskConversations } from '../data/conversations';
 import { useMemory } from '../data/memory';
-import { refreshRuntime, RUNTIME_KEY, useRuntimePublic } from '../data/runtime';
+import { refreshRuntime, useRuntimePublic } from '../data/runtime';
 import { TASKS_KEY, tasksPage } from '../data/tasksBase';
 import { gameClips } from '../design/gameClips.generated';
 import i18next from '../i18n';
-import { ellipsize, fromRuntimePublic, paused, type Task, type WireRuntimePublic } from '../domain';
+import { ellipsize, fromRuntimePublic, paused, type Task } from '../domain';
 import { useHotkeyLabels, useSavedSettingsRead } from './hotkeys';
 import { canContinue, notStopped, StopConfirm } from '../features/task';
 import { errText } from '../features/error';
 import { Empty, Icon, Kbd, pickTracks, Spinner, useExitFade, useGameClip, useOverlayFocus } from '../ui';
 import { FeatureIcon, FootBar, isKitGlyph, KitGlyph, PalRow } from '../ui/game';
-import { isStill } from '../ui/still';
-import { paletteItems, type PaletteItem, type PaletteRun } from './CmdPalette.data';
+import { paletteItems, type PaletteItem, type PaletteRun, type PluginFlipRequest } from './CmdPalette.data';
 import { PLUGIN_TABLE_KEY, pluginActions, readPluginTable } from './pluginTable';
 import { look, lookTarget, openQuickInput, stopSpeech } from './desktopOps';
 import { endQuiet, quietHeld } from '../surfaces/desktop/cmd/actions';
-import { labelOf } from '../pages/settings/registry';
 import { runtimeProblem } from '../pages/settings/runtimeProblem';
 import { openTaskChat } from './chatInput';
 import { useDevMode } from './devMode';
 import { navigate } from './nav';
-import { pluginState, usePlugins } from './plugins';
+import { usePlugins } from './plugins';
 import { ask, offline, timedOut } from './say';
-import { pluginBlock, pluginSaveChanges, switchRoute } from './switches';
-import type { WireCapabilities } from '../pages/diag/wire';
+import { pluginBlock } from './switches';
 import { toast } from './toast';
 import type { PageRoute } from './types';
-import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import styles from './CmdPalette.module.css';
 
 /** Ends all her wheel's 结束免打扰 does. The wheel resumes 观察 through the shell, which takes that from the desktop panels only. */
@@ -74,69 +68,6 @@ async function recheck(qc: QueryClient) {
     } else toast(i18next.t('shell:palette.recheck.ready', { name: rt.name }), { severity: 'success' });
   } catch (e) {
     toast(i18next.t('shell:palette.recheck.fail', { reason: errText(e) }), { severity: 'danger' });
-  }
-}
-
-/** The values 功能's card switch saves for a plug-in and the prerequisites `withIds` turned on with it; only 「AI 对话」 needs the
- *  kernel: the saved one, else the one agentd runs; rejects when neither is read. */
-async function pluginChanges(qc: QueryClient, id: PluginId, on: boolean, withIds: readonly PluginId[], savedKernel: SettingValue | undefined): Promise<Record<string, SettingValue>> {
-  const kernel = ![id, ...withIds].includes('light_ai')
-    ? 'pi'
-    : savedKernel != null
-      ? String(savedKernel)
-      : await qc.fetchQuery({ queryKey: RUNTIME_KEY, queryFn: () => get<WireRuntimePublic>('/character/runtime'), staleTime: 30_000 }).then((r) => r.backend);
-  const pi = kernel === 'pi';
-  return Object.assign(pluginSaveChanges(id, on, pi), ...withIds.map((p) => pluginSaveChanges(p, true, pi)));
-}
-
-/** 开启 / 关闭 a plug-in, saved as its card on 功能 saves it; the ones whose card asks first go to their card instead. */
-async function flipPlugin(qc: QueryClient, id: PluginId, on: boolean, withIds: readonly PluginId[], savedKernel: SettingValue | undefined) {
-  if ((id === 'screen_awareness' || id === 'coding_sessions') && !on) return navigate(switchRoute(id));
-  const bridge = getBridge();
-  const name = i18next.t(`plugins:${id}`);
-  const fail = (reason: string) =>
-    toast(i18next.t('shell:palette.plugin.fail', { name, reason }), { severity: 'danger', action: { label: i18next.t('shell:palette.plugin.goCard'), onClick: () => navigate(switchRoute(id)) } });
-  try {
-    if (on && [id, ...withIds].includes('voice')) {
-      const slow = await get<WireCapabilities>('/capabilities?voice_speed=1').then((c) => c.voice_slow === true, () => false);
-      if (slow) {
-        navigate(switchRoute('voice'));
-        return;
-      }
-    }
-    if (on && id === 'card_game' && (await bridge.components.list())?.every((c) => c.id !== CARD_TABLE)) {
-      navigate(switchRoute(id));
-      return;
-    }
-    const r = await bridge.settings.save(await pluginChanges(qc, id, on, withIds, savedKernel));
-    if (r.error) {
-      fail(saveRefused(r));
-      return;
-    }
-    if (r.notApplied.length) {
-      toast(i18next.t('settings:model.savedNeedsRestart', { list: r.notApplied.map(labelOf).join(i18next.t('settings:listSep')) }), { severity: 'warning' });
-      return;
-    }
-    const auto = r.restart === 'backend';
-    toast(
-      auto
-        ? i18next.t(on ? 'shell:palette.plugin.turnedOnAuto' : 'shell:palette.plugin.turnedOffAuto', { name })
-        : i18next.t(on ? 'shell:palette.plugin.turnedOn' : 'shell:palette.plugin.turnedOff', { name }),
-      auto
-        ? {}
-        : {
-            action: {
-              label: i18next.t('common:actions.restartBackgroundService'),
-              onClick: () =>
-                void bridge.supervisor.restart('agentd').then(
-                  () => toast(i18next.t('settings:model.restarting'), { severity: 'success' }),
-                  () => toast(i18next.t('settings:model.restartFailed'), { severity: 'danger' }),
-                ),
-            },
-          },
-    );
-  } catch (e) {
-    fail(errText(e));
   }
 }
 
@@ -189,7 +120,7 @@ const PALETTE_OUT = pickTracks(gameClips.popupOut, ['popup']);
 function Popup({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  useGameClip(PALETTE_IN, root, { autoplay: !isStill() });
+  useGameClip(PALETTE_IN, root, { autoplay: true });
   useExitFade(root, PALETTE_OUT);
   useOverlayFocus(panel, onClose);
   // The input is its one tab stop: the arrows pick the rows, and its keys work only while it has focus.
@@ -209,8 +140,8 @@ function Popup({ label, onClose, children }: { label: string; onClose: () => voi
   );
 }
 
-/** ⌘K: jump to a page, search tasks / memory / deliveries (Enter lands on `sel=`), or run an action. */
-export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: () => void }) {
+/** ⌘K: jump to a page, search tasks / memory / deliveries (Enter lands on `sel=`), or run an action. `onFlip` turns a plug-in on or off. */
+export function CmdPalette({ routes, onClose, onFlip }: { routes: PageRoute[]; onClose: () => void; onFlip: (r: PluginFlipRequest) => void }) {
   const { t } = useTranslation(['shell', 'common']);
   const [query, setQuery] = useState('');
   const [selKey, setSelKey] = useState<string | null>(null);
@@ -237,7 +168,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
   const topics = useDeskConversations({ enabled: searching && chatOn, staleTime: 30_000 });
   // Rows' hover moves the selection; the list is built again only when what it lists changes.
   const hits = useMemo(
-    () => paletteItems(query, routes, { tasks: tasks.data?.tasks.filter((x) => x.source !== 'ext') ?? [], facts: memory.data?.facts ?? [], conversations: (chatOn && topics.data) || [] }, keys, plugins, { dev, saved: saved ? pluginState(saved as Record<string, SettingValue | undefined>) : null, pi: kernel == null ? null : String(kernel) === 'pi', quietOn }, pluginActions(table.data), manual),
+    () => paletteItems(query, routes, { tasks: tasks.data?.tasks.filter((x) => x.source !== 'ext') ?? [], facts: memory.data?.facts ?? [], conversations: (chatOn && topics.data) || [] }, keys, plugins, { dev, saved: saved ?? null, pi: kernel == null ? null : String(kernel) === 'pi', quietOn }, pluginActions(table.data), manual),
     [query, routes, tasks.data, memory.data, chatOn, topics.data, keys, plugins, dev, saved, kernel, quietOn, table.data, manual],
   );
   // By key: rows the index read adds later do not move the selection off the row picked.
@@ -257,7 +188,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
     else if (r.kind === 'desktop') void (r.op === 'look' ? look() : r.op === 'stopSpeech' ? stopSpeech() : openQuickInput());
     else if (r.kind === 'quiet') void quiet();
     else if (r.kind === 'quietEnd') void quietEnd(item.label, plugins.screen_awareness);
-    else if (r.kind === 'plugin') void flipPlugin(qc, r.id, r.on, r.with, saved?.kernel as SettingValue | undefined);
+    else if (r.kind === 'plugin') onFlip(r);
     else if (r.kind === 'assign') openTaskChat();
     else if (r.kind === 'ask') void ask(r.text);
     else if (r.kind === 'dispatch') void dispatch(qc, r.text);

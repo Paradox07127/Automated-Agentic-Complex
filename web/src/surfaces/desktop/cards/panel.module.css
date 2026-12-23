@@ -29,40 +29,6 @@
   }
 }
 
-:where([data-reduce-motion]) :is(.fade, .slide) {
-  animation: none;
-}
-
-/* The game's clock at the top middle: the hourglass and the seconds in a white frame. */
-.clock {
-  position: absolute;
-  top: calc(var(--u) * 12);
-  left: 50%;
-  display: inline-flex;
-  align-items: center;
-  gap: calc(var(--u) * 10);
-  min-width: var(--clock-w, calc(var(--u) * 140));
-  height: calc(var(--u) * 50);
-  padding: 0 var(--clock-end, calc(var(--u) * 18)) 0 calc(var(--u) * 18);
-  border: calc(var(--u) * 2) solid color-mix(in srgb, var(--ef-hud-ink) 82%, transparent);
-  border-radius: calc(var(--u) * 8);
-  background: color-mix(in srgb, var(--ef-hud-solid) 92%, transparent);
-  transform: translateX(-50%);
-  font-variant-numeric: tabular-nums;
-}
-
-.clock > img:first-child {
-  height: calc(var(--u) * 20);
-}
-
-.clock b {
-  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 24)) / 1 var(--ef-font-num);
-}
-
-.clock[data-warn] b {
-  color: var(--ef-danger-vivid);
-}
-
 /* A side's HP as carrots. */
 .carrots i {
   width: calc(var(--u) * 13);

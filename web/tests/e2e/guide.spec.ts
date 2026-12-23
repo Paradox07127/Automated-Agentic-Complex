@@ -23,7 +23,7 @@ async function inWindow(page: Page, el: Locator) {
   expect(b!.y + b!.height).toBeLessThanOrEqual(v.height);
 }
 
-for (const tour of TOURS.filter((t) => t.kind === 'weak')) {
+for (const tour of TOURS.filter((t) => !t.start)) {
   test(`${tour.id}: each step frames its anchor and its card stays in the window`, async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 600 });
     await open(page, tour.page, QUERY[tour.id] ?? 'guide=new');
@@ -59,28 +59,13 @@ test('跳过 keeps the tour shut on the next visit; 重看本页导览 opens it 
   await expect(page.locator('main[data-route-id="chat"]')).toBeVisible();
 });
 
-/** The manual entry whose 带我用 starts each strong tour. */
-const ENTRY: Record<string, string> = {
-  'teach-voice': 'voice',
-  'teach-reading': 'screen-reading',
-  'teach-import': 'import-pack',
-  'teach-model': 'ai-chat',
-  'teach-kernel': 'other-kernels',
-  'teach-dance': 'mmd',
-  'teach-cardgame': 'card-game',
-  'teach-live': 'screen-live',
-};
-const STRONG = TOURS.filter((t) => t.kind === 'strong');
-/** Steps (from 0) whose feature the walk turns on when it is off, since its next row needs it on. */
-const TURN_ON: Record<string, number> = { 'teach-model': 0, 'teach-reading': 0, 'teach-cardgame': 0, 'teach-live': 0 };
+/** The manual entry whose 带我用 starts each tour that has one. */
+const ENTRY: Record<string, string> = { 'teach-voice': 'voice', 'teach-import': 'import-pack', 'teach-model': 'ai-chat', 'teach-kernel': 'other-kernels' };
+const ASKED = TOURS.filter((t) => t.start);
 
-/** A step's target, as the tour finds it: its `data-guide` (a feature card's head), else for `set-<row id>` the settings row. */
-const targetOf = (page: Page, id: string) =>
-  page.locator(`[data-guide="${id}"]`).filter({ visible: true }).or(page.locator(`[data-nav-target="${id}"]:not(:has([data-guide="${id}"]))`).filter({ visible: true })).first();
-
-/** From 主页, opens the entry in the 公告 window and starts the entry's strong tour. */
-async function teach(page: Page, tour: string) {
-  await open(page, 'home', 'still=1');
+/** From 主页, opens the entry in the 公告 window and starts its tour. */
+async function teach(page: Page, tour: string, plugins = 'all') {
+  await open(page, 'home', `still=1&plugins=${plugins}`);
   await expect(page.locator('main[data-route-id="home"]')).toBeVisible();
   await page.evaluate((entryId) => void window.dispatchEvent(new CustomEvent('agentic-complex:help-open', { detail: { entryId } })), ENTRY[tour]);
   const panel = page.getByRole('dialog', { name: '公告' });
@@ -88,7 +73,7 @@ async function teach(page: Page, tour: string) {
   await expect(panel).toHaveCount(0);
 }
 
-for (const tour of STRONG) {
+for (const tour of ASKED) {
   test(`${tour.id}: 带我用 opens it on its page; each step's target or 下一步 moves on, its card stays in the window`, async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 600 });
     await teach(page, tour.id);
@@ -97,42 +82,45 @@ for (const tour of STRONG) {
     for (const [i, step] of tour.steps.entries()) {
       await expect(card, `step ${i + 1}`).toContainText(said(tour.id, i + 1).split('{')[0]!, { timeout: 15_000 });
       await inWindow(page, card);
-      const last = i === tour.steps.length - 1;
-      if (step.next && TURN_ON[tour.id] === i) {
-        // On 功能 the detail's key turns the feature on (开启, or 开启 with what it needs) and the tour moves on once that is
-        // saved; 下一步 shows only while it is on.
-        const turnOn = targetOf(page, step.target!).getByRole('button', { name: /^开启/ });
-        await expect(turnOn.or(card.getByRole('button', { name: '下一步' })).first()).toBeVisible();
-        if (await turnOn.count()) {
-          await expect(card.getByRole('button', { name: '下一步' })).toHaveCount(0);
-          await turnOn.click();
-        } else await card.getByRole('button', { name: '下一步' }).click();
-      } else if (step.next) {
-        await expect(targetOf(page, step.target!), `anchor ${step.target}`).toBeVisible();
-        await card.getByRole('button', { name: last ? '完成' : '下一步' }).click();
-      } else if (step.target) {
-        await expect(card.getByRole('button', { name: '下一步' })).toHaveCount(0);
-        await targetOf(page, step.target).click();
-      } else {
-        // A step without a target takes a click anywhere once armed.
-        await expect(card).toContainText(words.run.armed);
-        await page.locator('[data-guide-block]').first().click({ position: { x: 5, y: 5 } });
-      }
+      if (step.gesture) await page.locator(`[data-guide="${step.target}"]`).filter({ visible: true }).click();
+      else await card.getByRole('button', { name: i === tour.steps.length - 1 ? '完成' : '下一步' }).click();
     }
-    await expect(card).toHaveCount(0);
+    await expect(page.locator('[data-guide-layer]')).toHaveCount(0);
+  });
+
+  test(`${tour.id}: 下一步 alone reaches its last step`, async ({ page }) => {
+    await teach(page, tour.id);
+    const card = page.locator(`[data-guide-card="${tour.id}"]`);
+    await expect(card).toBeVisible({ timeout: 15_000 });
+    const done = card.getByRole('button', { name: '完成' });
+    for (let n = 1; n < tour.steps.length && !(await done.isVisible()); n++) {
+      const was = await card.textContent();
+      await card.getByRole('button', { name: '下一步' }).click();
+      await expect(card).not.toHaveText(was!);
+    }
+    await expect(card).toContainText(said(tour.id, tour.steps.length).split('{')[0]!);
+    await done.click();
     await expect(page.locator('[data-guide-layer]')).toHaveCount(0);
   });
 }
 
-test('Esc ends a strong tour midway and leaves the page as it is', async ({ page }) => {
-  const tour = STRONG.find((t) => t.id === 'teach-voice')!;
-  await teach(page, tour.id);
-  const card = page.locator(`[data-guide-card="${tour.id}"]`);
-  await expect(card).toContainText(said(tour.id, 1), { timeout: 15_000 });
-  await card.getByRole('button', { name: '下一步' }).click();
-  await expect(card).toContainText(said(tour.id, 2));
+for (const [tour, feature] of [['teach-voice', 'voice'], ['teach-model', 'light_ai']] as const)
+  test(`${tour}: turning the feature on leads to its choice`, async ({ page }) => {
+    await teach(page, tour, `-${feature}`);
+    const card = page.locator(`[data-guide-card="${tour}"]`);
+    await expect(card).toContainText(said(tour, 1).split('{')[0]!, { timeout: 15_000 });
+    await page.locator(`[data-guide="set-plugins.${feature}"] button`).click();
+    await expect(card).toContainText(said(tour, 2).split('{')[0]!, { timeout: 15_000 });
+  });
+
+test('the page takes clicks beside a tour that is open, and Esc ends the tour and leaves the page as it is', async ({ page }) => {
+  await teach(page, 'teach-voice');
+  const card = page.locator('[data-guide-card="teach-voice"]');
+  await expect(card).toContainText(said('teach-voice', 1), { timeout: 15_000 });
+  await page.locator('[data-node="dance"]').click();
+  await expect(page.getByRole('complementary', { name: '舞蹈' })).toBeVisible();
+  await expect(page.locator('[data-guide-layer]')).toHaveCount(1);
   await page.keyboard.press('Escape');
-  await expect(card).toHaveCount(0);
   await expect(page.locator('[data-guide-layer]')).toHaveCount(0);
-  await expect(page.locator(`main[data-route-id="${tour.page}"]`)).toBeVisible();
+  await expect(page.getByRole('complementary', { name: '舞蹈' })).toBeVisible();
 });

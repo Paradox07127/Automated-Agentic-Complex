@@ -1,14 +1,14 @@
 // 拍照's window over the screen under her foot; Esc and a press outside its bar close it.
 import { mkdirSync } from 'node:fs';
 import { i18n } from '../../common/i18n.ts';
-import { BridgeFailure, type Handler } from '../../common/bridge.ts';
+import { BridgeFailure } from '../../common/bridge.ts';
 import type { Box } from '../../common/c3.ts';
-import type { PageSession } from '../../common/page.ts';
 import type { ScreenInfo } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { InteractiveOverlay, type OverlayOptions, type Region } from '../interactive-overlay.ts';
 import { watch } from '../ops/events.ts';
 import type { HostLink } from '../renderer/link.ts';
+import type { PageOps } from '../ops/context.ts';
 
 export type PhotoTarget = Pick<HostLink, 'capabilities' | 'capture' | 'on'>;
 
@@ -56,7 +56,7 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
     return true;
   }
 
-  protected ops(): Record<string, Handler<PageSession>> {
+  protected ops(): PageOps {
     const opened = () => {
       if (!this.state) throw new BridgeFailure('failed', i18n.t('appMain:photo.ended'));
     };

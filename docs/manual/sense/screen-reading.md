@@ -5,7 +5,6 @@ title: 屏幕识读
 order: 2
 plugin: screen_reading
 target: {"page":"features","item":"plugins.screen_reading"}
-tour: teach-reading
 related: quick-input, screen-awareness
 ---
 
@@ -58,7 +57,7 @@ related: quick-input, screen-awareness
 2. 输入框打开，上面显示你选的内容。
 3. 点「解释」「翻译」「改错」「记住」「提醒」，或者自己打字问。
 
-什么都没选时，会改用剪贴板里的文字。一次最多约 1900 字，超出的部分会被截掉。
+什么都没选时，会改用剪贴板里的文字。一次最多 7900 字，超出的部分会被截掉。
 
 ### 打字问某个应用
 

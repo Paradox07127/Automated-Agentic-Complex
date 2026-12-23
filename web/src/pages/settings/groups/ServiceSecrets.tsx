@@ -347,8 +347,8 @@ export function LlmSecretRows({ pending, record }: { pending: boolean; record: S
   const { t } = useTranslation('settingsGroups');
   const { model, ro, agentdOff, models } = useSettings();
   const inUse = model.vals.kernel === 'pi' && models?.provider === 'compatible';
-  // What agentd's --llm-url and --llm-ssh-host hold, the address the key belongs to; neither while the service is off.
-  const endpoint = record.mode === 'off' ? '' : `${record.url}\n${record.mode === 'ssh' ? record.ssh_host : ''}`;
+  // agentd's --llm-url, the address the key belongs to; none while the service is off.
+  const endpoint = record.mode === 'off' ? '' : record.url;
   const saved = models?.backends.compatible;
   const [keySaves, setKeySaves] = useState(0);
   const { test, testing, runTest } = useModelTest([models?.provider, saved?.has_key, saved?.model, saved?.base_url, endpoint, keySaves].join('\n'));

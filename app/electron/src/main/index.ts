@@ -18,7 +18,7 @@ import { i18n, setCharacterGender } from '../common/i18n.ts';
 import { type ActionPlayed, type Box, boxContains, type UserFps } from '../common/c3.ts';
 import { DesktopPlay, dictation, mainDesktopAction } from '../common/desktop-action.ts';
 import { avatarHovered } from '../common/desktop-hover.ts';
-import { sessionsRoute } from '../common/stack-cards.ts';
+import { remindersRoute } from '../common/stack-cards.ts';
 import { AVATAR_STAGE_TITLES } from '../common/stack-source.ts';
 import type { KeepClearRect } from '../common/keepclear.ts';
 import type { Point } from '../common/placement.ts';
@@ -27,7 +27,7 @@ import {
   componentStoreDir, type Config, IDS, launchCharacter, startupCharacter, statusTitle,
 } from '../common/config.ts';
 import { SharedSource } from '../common/feed.ts';
-import { Inbox, processStatus } from '../common/menus.ts';
+import { Inbox, MENU_ROUTES, processStatus } from '../common/menus.ts';
 import { hookCommand } from '../common/onboarding.ts';
 import { configStore } from './config-store.ts';
 import { PageSession } from '../common/page.ts';
@@ -38,7 +38,6 @@ import { DEV_WEB_FLAG, devWebServer } from '../common/dev-web.ts';
 import { type LookWindow, PushToTalk, replyLocale, voiceFrontWindow } from '../common/push-to-talk.ts';
 import { afterSeconds, sleep } from '../common/sleep.ts';
 import { startInstalls } from '../common/start-installs.ts';
-import { startupWindow } from '../common/startup.ts';
 import { TurnMarks } from '../common/turn-marks.ts';
 import { agentdTts, diagTts, diagVoicePids, RuntimeState, type ServiceView } from '../common/runtime.ts';
 import { current, desktopBubble, desktopHotkeys, settingValues, stayInPlace } from '../common/settings.ts';
@@ -75,7 +74,7 @@ import { shellControl } from './control/shell.ts';
 import { HOST_KEYS, regExe, removeHostKeysSync, syncBrowserHost } from './browser-host.ts';
 import { DesktopAssembly } from './desktop/assembly.ts';
 import { type GroupPorts, PanelGroup } from './desktop/group.ts';
-import { trayClick, trayClickOf } from './desktop/tray.ts';
+import { trayClick } from './desktop/tray.ts';
 import { devReload } from './dev-reload.ts';
 import { devWebResponse } from './dev-web.ts';
 import { DropHandover, opsDance } from './handover/drop.ts';
@@ -85,7 +84,7 @@ import { type ShellHotkeys, shellHotkeys, unregisteredHotkeys } from './hotkeys/
 import { recordCrashes } from './crash.ts';
 import { interactionShell } from './interaction/shell.ts';
 import { appendLog, flushErrors, flushLogs, logPath, recordError } from './log.ts';
-import { closesOnceGone, hideOnClose, keptBounds, mainWindowOpener, mainWindowSize, reloadOnceGone } from './main-window.ts';
+import { closesOnceGone, hideOnClose, keptBounds, mainWindowOpener, mainWindowSize, reloadOnceGone, startupWindow } from './main-window.ts';
 import { appMenu, closeShortcut, pageShortcut } from './menus/app.ts';
 import { SettingsChanges } from './menus/items.ts';
 import { type IconBitmap, iconBitmap, whiteIcon } from './menus/icon.ts';
@@ -114,7 +113,7 @@ import {
   nodePorts, type PackagedLaunch, packagedConfigPath, packagedContents, preparePackaged, type PreparingView, webRoot,
 } from './packaged.ts';
 import { AvatarPlacer } from './placement/controller.ts';
-import { lastCharacter, nextTraceEpoch, savedDevMode, savedDisplayKeys } from './placement/store.ts';
+import { lastCharacter, nextTraceEpoch, savedDevMode, savedDisplayKeys, saveUpdateTold, updateTold } from './placement/store.ts';
 import {
   c3Dip, c3Space, c3Transport, captureBounds, grantPrompts, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays, type Overlay,
   chromiumSwitches, fileFilter, filesOrFolderProperties, forgetLoginItem, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
@@ -148,7 +147,7 @@ import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
 import { currentCharacterOf, handleNudge, handleSettingsChanged, pagesRoot } from './wiring.ts';
 import { uiLanguage, type UiLanguage } from '../../../../protocol/i18n/language.mts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
-import { SERVICE_IDS, type ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
+import { SERVICE_IDS, type ServiceId, UPDATE_MESSAGE } from '../../../../protocol/ui-bridge/shell.mts';
 
 // Before any other startup code: a Velopack hook run (--veloapp-*) must exit without taking the lock, a window or a child.
 // Auto-apply is disabled here so a second launch never spawns Update.exe/UpdateMac over a running instance; it runs below
@@ -257,10 +256,8 @@ function preparingWindow(): PreparingView {
       const html = `<!doctype html><meta charset="utf-8"><title>Agentic Complex</title>
 <body style="font: 15px system-ui; margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center; color: #222; background: #fff">
 <p>${i18n.t('appMain:preparing.line')}</p></body>`;
-      const url = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
-      reloadOnceGone(win, url, (line) => companionLog(`preparing window ${line}`));
       // Rejected when the window closes before the page loads.
-      win.loadURL(url).catch(() => {});
+      win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`).catch(() => {});
     },
     close() {
       if (win && !win.isDestroyed()) win.destroy();
@@ -555,11 +552,10 @@ const addon: PreviewAddon | null = nativeAddon === null ? null : 'mac' in native
   },
 });
 const preview = (() => {
-  const service = addon?.rendezvous() ?? null;
-  if (!config || !hostLink || !addon || service === null) return null;
+  if (!config || !hostLink || !addon || addon.rendezvous() === null) return null;
   const catalog = config.characterCatalog;
   return new PreviewController({
-    view: new WindowPreview({ addon, service, window: () => mainWindow, log }),
+    view: new WindowPreview({ addon, window: () => mainWindow, log }),
     avatar: () => ({ character: shownCharacter() || null, appearance: hostLink.currentAppearance,
       hiddenLayers: hostLink.hiddenLayers }),
     library: async (id) => (catalog ? loadMotionLibrary(catalog, id, shellPlatform()) : null),
@@ -879,7 +875,6 @@ const collaborate = agentdClient && helper && collaboration ? collaborationEntry
   focus: () => collaboration.focus(),
   permissions: () => helper.request('permissions.status', {}),
   scope: () => settingsNow().live_scope as Scope,
-  quality: () => ({ fps: settingsNow().live_rate === '60' ? 60 : 30, video: settingsNow().live_transfer === 'video' }),
   consented: () => seenIn(configPath).includes('live_consent'),
   notice: async scope => {
     const copy = i18n.t('appMain:liveEntry', { returnObjects: true });
@@ -1038,7 +1033,7 @@ const interaction = config && agentdClient !== null ? interactionShell({
   request: agentdClient.text.bind(agentdClient),
   settings: readObject, link: hostLink, desktop: () => desktop,
   saveSettings: saveRows,
-  openSessions: () => openMainAt(sessionsRoute()),
+  openChat: () => openMainAt(MENU_ROUTES.conversation),
   onContextMenu: (at, held) => {
     if (desktop) desktop.openWheel(space.pointFromC3(at), held);
     else companionLog('wheel: no desktop panels to open it in');
@@ -1156,7 +1151,9 @@ async function pick(properties: ('openFile' | 'openDirectory')[], message: strin
   return result.canceled ? null : result.filePaths[0] ?? null;
 }
 
-const stackOps = () => registry(opsContext('stack'));
+let stackRegistry: ReturnType<typeof registry> | undefined;
+/** The desktop panels' and overlays' ops, made at the first use, once what they read is up. */
+const stackOps = () => stackRegistry ??= registry(opsContext('stack'));
 
 /** The microphone inside an input box, of the chat page and of 快速输入. */
 const dictationOps: [string, Handler<PageSession>][] = pushToTalk ? [['desktop.dictate', dictation<PageSession>({
@@ -1265,7 +1262,7 @@ function opsContext(surface: Surface): OpsContext {
     openOnboarding: () => guide.begin(),
     quit: () => app.quit(),
     adjustCamera: camera ? () => camera.camera.begin() : null,
-    checkUpdates,
+    ...(updatesOn && { updater }),
     endOnboarding: (destination) => guide.end(destination),
     openQuickInput: config && (() => { desktop?.openQuickInput(); }),
     greet: config && hostLink && agentdClient !== null ? (destination) => void greetOnDesktop(hostLink, agentdClient, companionLog, destination) : null,
@@ -1408,7 +1405,7 @@ const menus = shellMenus({
   characters: () => config && config.characters.map((c) => ({ id: c.id, name: c.name })),
   currentCharacter: () => shownCharacter(),
   processes: () => processStatus(config === null, agentdState, rendererState, [rendererState, agentdState,
-    ...[...services?.values() ?? []].flatMap((s) => (s.supervised ? [s.state.kind === 'external' ? { kind: 'running' } as const : s.state] : []))]),
+    ...[...services?.values() ?? []].flatMap((s) => (s.supervised ? [s.state] : []))]),
   link: hostLink, switcher: switcher && {
     get busy() { return switcher.held || switcher.busy; },
     async switchOutcome(id) {
@@ -1416,7 +1413,7 @@ const menus = shellMenus({
       if (recovery === null) return switcher.switchOutcome(id);
       return recovery.ok ? { kind: 'switched' } : { kind: 'failed', stage: recovery.stage, reason: recovery.reason };
     },
-  }, observation, pushToTalk,
+  }, observation, pushToTalk, setHidden: (hidden) => { setAvatarHidden(hidden); },
   desktop: () => desktop, placer: () => placer,
   restartChildren: () => {
     void supervisor?.restart();
@@ -1445,6 +1442,12 @@ const updater = new Updater({
   channel: () => settingsNow(PACKED_UPDATE_CHANNEL).update_channel as UpdateChannel,
   manager: (prerelease, options) => githubManager(AAC_UPDATE_REPO!, prerelease, options),
   preserveChannel: preserveBetaChannel,
+  told: { read: () => updateTold(supportDir), write: (version) => saveUpdateTold(supportDir, version) },
+  tell: async (version) => {
+    const body = { id: UPDATE_MESSAGE, text: i18n.t('appMain:updater.found', { version }) };
+    return (await agentdClient?.request('POST', '/desktop/inbox/notice', body).catch(() => null))?.status === 200;
+  },
+  offer: (update) => runtime.set({ update }),
   ask: async (message, detail, buttons) =>
     (await dialog.showMessageBox({ type: 'info', message, detail, buttons, defaultId: 0, cancelId: buttons.length - 1, noLink: true })).response,
   quit: () => app.quit(),
@@ -1494,6 +1497,7 @@ function startDesktop(): void {
     sample: () => placer?.anchorSample() ?? { now: performance.now() / 1000, body: null, bodyAt: null, visual: null, placement: null, dragging: false },
     avatarHidden: () => hostLink?.hidden ?? false,
     frontFullscreen: () => attention?.frontFullscreen ?? false,
+    remindersRoute: () => remindersRoute(supervisor?.plugins ?? DEFAULT_PLUGINS),
     covers: () => (hostLink?.coveredBy ?? []).map((b) => space.rectFromC3(b)),
     reserved: () => collaborationAreas().map(area => area.frame),
     bust: () => {
@@ -1747,7 +1751,8 @@ void app.whenReady().then(async () => {
     });
   }
   await hostLink?.start();
-  if (config && screenKeys && !(await screenKeys.ready(3000, space.screens().map((s) => space.rectToHelper(s.frame)), () => placer?.placeAgain()))) {
+  // The keys only find her saved place again: without one the launch waits for nothing.
+  if (config && screenKeys && placer?.launchPlacement(childCharacter(config)) != null && !(await screenKeys.ready(3000, space.screens().map((s) => space.rectToHelper(s.frame)), () => placer?.placeAgain()))) {
     appendLog(supportDir, 'placement', 'PLACEMENT no display keys from the helper in 3 s: the launch takes no place per display');
   }
   renderer?.start();
@@ -1793,16 +1798,16 @@ void app.whenReady().then(async () => {
   // Windows has no title beside the icon; the tooltip (statusTitle) says 测试 there.
   setTrayTitle(tray, () => (config && supportDir !== DEFAULT_SUPPORT_DIR ? i18n.t('appCommon:test') : ''));
   // No context menu on Windows either: with one set Electron shows it itself on a right click.
-  const click = (right: boolean, keys: { altKey?: boolean }, bounds: Rectangle) => {
-    trayClick(trayClickOf(shellPlatform(), right, keys, bounds), {
+  const click = (right: boolean, bounds: Rectangle) => {
+    trayClick(right, bounds, {
       desktop, toPlacement: (b) => space.fromDip(b),
       popUpMenu: () => tray?.popUpContextMenu(Menu.buildFromTemplate(trayContextMenu(shellPlatform(),
         { ...menus.state(), devMode: savedDevMode(supportDir) ?? CONTENTS === null }, { ...menus.ports(), checkUpdates }))),
       log: companionLog,
     });
   };
-  tray.on('click', (e, bounds) => click(false, e, bounds));
-  tray.on('right-click', (e, bounds) => click(true, e, bounds));
+  tray.on('click', (_e, bounds) => click(false, bounds));
+  tray.on('right-click', (_e, bounds) => click(true, bounds));
   if (themedTrayIcon()) nativeTheme.on('updated', () => menus.refreshIcon());
   menus.refreshIcon();
   // The theme before any window opens; the main window's glass again when the system's reduce transparency changes.

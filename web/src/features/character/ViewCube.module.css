@@ -40,13 +40,6 @@
   transition: none;
 }
 
-[data-reduce-motion] {
-  .box,
-  .letter {
-    transition: none;
-  }
-}
-
 .face {
   position: absolute;
   top: calc(var(--vc-h) * -1);
@@ -108,7 +101,7 @@
 }
 
 .face:focus-visible {
-  outline: 2px solid var(--ef-paper-text);
+  --ef-focus: var(--ef-paper-text);
   outline-offset: -4px;
 }
 

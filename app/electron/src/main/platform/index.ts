@@ -60,56 +60,17 @@ function netstatListeners(stdout: string, port: number): number[] {
   return [...new Set(pids)];
 }
 
-/** The ssh client: on Windows the system's OpenSSH. */
-export function sshPath(platform: ShellPlatform = shellPlatform(), env: NodeJS.ProcessEnv = process.env): string {
-  return platform === 'windows' ? win32.join(windowsFolders(env).systemRoot, 'System32', 'OpenSSH', 'ssh.exe') : '/usr/bin/ssh';
-}
-
-export interface Listener { pid: number; uid: number | undefined; command: string }
-
-/** `lsof -Fpcu` output as listeners; a process missing its uid or command is left out. */
-function lsofListeners(stdout: string): Listener[] {
-  const listeners: Listener[] = [];
-  let pid: number | undefined, uid: number | undefined, command: string | undefined;
-  const flush = () => { if (pid !== undefined && uid !== undefined && command !== undefined) listeners.push({ pid, uid, command }); };
-  for (const line of stdout.split(/\r?\n/)) {
-    if (line.startsWith('p')) {
-      flush();
-      pid = Number(line.slice(1));
-      uid = command = undefined;
-    } else if (line.startsWith('u')) uid = Number(line.slice(1));
-    else if (line.startsWith('c')) command = line.slice(1);
-  }
-  flush();
-  return listeners;
-}
-
-/** The image name in the first CSV field of `tasklist /FO CSV /NH`; undefined for its no-match notice. */
-function tasklistImage(stdout: string): string | undefined {
-  return /^"([^"]*)"/.exec(stdout.trim())?.[1];
-}
-
 const output = (file: string, args: string[]) => new Promise<string | null>((resolve) => {
   execFile(file, args, { windowsHide: true }, (error, stdout) => resolve(error ? null : stdout));
 });
 
-/** The TCP listeners on `port`: lsof's on macOS; on Windows netstat's pids, each named by tasklist and with no uid.
- *  Empty when the command is missing or finds none. */
-export async function portListeners(port: number, platform: ShellPlatform = shellPlatform()): Promise<Listener[]> {
-  if (platform !== 'windows') return lsofListeners(await output('/usr/sbin/lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fpcu']) ?? '');
-  const system32 = win32.join(windowsFolders(process.env).systemRoot, 'System32');
-  const pids = netstatListeners(await output(win32.join(system32, 'netstat.exe'), ['-a', '-n', '-o']) ?? '', port);
-  // A pid tasklist cannot name stays in with no command, so the port is not taken as ours.
-  return Promise.all(pids.map(async (pid) => {
-    const row = await output(win32.join(system32, 'tasklist.exe'), ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH']);
-    return { pid, uid: undefined, command: (row === null ? undefined : tasklistImage(row)) ?? '' };
-  }));
-}
-
-/** Whether a taken port is served only by this user's ssh: by uid and `ssh` on macOS, by the image `ssh.exe` on Windows. */
-export function ownSshListeners(listeners: Listener[], platform: ShellPlatform = shellPlatform(), uid = process.getuid?.()): boolean {
-  const ours = (l: Listener) => (platform === 'windows' ? l.command.toLowerCase() === 'ssh.exe' : l.uid === uid && l.command === 'ssh');
-  return listeners.length > 0 && listeners.every(ours);
+/** The pids that listen on TCP `port`; empty when the system's command is missing or finds none. */
+export async function portListeners(port: number, platform: ShellPlatform = shellPlatform()): Promise<number[]> {
+  if (platform === 'windows') {
+    return netstatListeners(await output(win32.join(windowsFolders(process.env).systemRoot, 'System32', 'netstat.exe'), ['-a', '-n', '-o']) ?? '', port);
+  }
+  const listed = await output('/usr/sbin/lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fp']) ?? '';
+  return [...listed.matchAll(/^p(\d+)$/gm)].map((m) => Number(m[1]));
 }
 
 /** The user's 图片 folder, which Windows may have moved (OneDrive, another drive); `~/Pictures` while the system gives none. */
@@ -152,11 +113,6 @@ export function themedTrayIcon(): boolean {
 /** The title beside the menu bar icon on macOS; Windows has none, and its tooltip says the same. */
 export function setTrayTitle(tray: Pick<Tray, 'setTitle'>, title: () => string): void {
   if (shellPlatform() === 'mac') tray.setTitle(title());
-}
-
-/** Whether a tray click with Option held is a click of its own (it pops the menu up): macOS's; Windows has no option click. */
-export function trayOptionClick(platform: ShellPlatform = shellPlatform()): boolean {
-  return platform === 'mac';
 }
 
 /** Whether the app menu's Command+ key equivalents work: macOS's menu bar has them; Windows has no menu bar, so the main

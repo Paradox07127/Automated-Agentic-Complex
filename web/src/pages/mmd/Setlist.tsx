@@ -1,22 +1,11 @@
 import { useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { MotionPlaylist } from '../../bridge';
 import { Btn, SecHead } from '../../ui';
-import { DarkRow, GameSeg } from '../../ui/game';
+import { DarkRow } from '../../ui/game';
+import { PlayBar } from '../../features/character/PlayBar';
 import { length, ReadError } from './Library';
 import type { Setlist as SetlistState } from './useSetlist';
 import styles from './Setlist.module.css';
-
-const LOOPS = [
-  { value: 'off', key: 'setlist.noLoop' },
-  { value: 'one', key: 'setlist.one' },
-  { value: 'all', key: 'setlist.all' },
-] as const;
-const SPEEDS = [
-  { value: '0.5', label: '0.5×' },
-  { value: '1', label: '1×' },
-  { value: '2', label: '2×' },
-];
 
 interface SetlistCard {
   id: string;
@@ -63,15 +52,7 @@ export function Setlist({ who, cards, list, blocked: off }: SetlistProps) {
         <SecHead title={t('setlist.titleOf', { name: who })} count={t('setlist.sum', { count: items.length, total: Number(total.toFixed(1)) })} variant="panel" hue="ink" />
       </div>
       <div className={styles.ctl}>
-        <span className={styles.lab}>{t('setlist.loop')}</span>
-        <GameSeg size="sm" width="auto" label={t('setlist.loop')} options={LOOPS.map((o) => ({ value: o.value, label: t(o.key), disabled: off != null, ...(off ? { title: off } : {}) }))} value={list.loop} onChange={(v) => list.setLoop(v as MotionPlaylist['loop'])} />
-        <span className={styles.lab}>{t('setlist.speed')}</span>
-        <GameSeg size="sm" width={132} label={t('setlist.speedLabel')} options={SPEEDS.map((o) => ({ ...o, disabled: off != null, ...(off ? { title: off } : {}) }))} value={String(list.speed)} onChange={(v) => list.setSpeed(Number(v) as MotionPlaylist['speed'])} />
-        <span className={styles.key}>
-          <Btn size="sm" disabled={off != null || (!now.playing && items.length === 0)} disabledReason={off ?? t('setlist.addFirst')} onClick={list.toggle}>
-            {now.playing ? t('common:actions.stop') : t('setlist.playAll')}
-          </Btn>
-        </span>
+        <PlayBar size="sm" list modes={list.modes} onModes={list.setModes} modesOff={off != null} label={t('setlist.playAll')} playing={now.playing} off={off ?? (items.length === 0 ? t('setlist.addFirst') : null)} onPlay={list.toggle} onStop={list.toggle} />
       </div>
       {list.readError != null ? (
         <ReadError message={list.readError} onRetry={list.retry} />

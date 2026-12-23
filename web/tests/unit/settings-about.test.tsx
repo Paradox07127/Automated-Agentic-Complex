@@ -1,0 +1,32 @@
+// 设置 › 关于's update row, from what the shell offers.
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import type { UpdateOffer } from '../../../protocol/ui-bridge/shell.mts';
+import { createFakeBridge } from '../../src/bridge/fake';
+import { AboutGroup } from '../../src/pages/settings/groups/About';
+import { SettingsHost } from './settingsHarness';
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  delete window.agenticComplex;
+});
+
+it('offers a found version for download, shows how far it is, then installs on a click', async () => {
+  const { app } = (window.agenticComplex = createFakeBridge({ surface: 'main', still: true }));
+  const snap = await app.runtime();
+  let push: (s: typeof snap) => void = () => {};
+  vi.spyOn(app, 'onRuntime').mockImplementation((cb) => ((push = cb), () => {}));
+  const action = vi.spyOn(app, 'action');
+  render(<SettingsHost><AboutGroup /></SettingsHost>);
+  const offer = (state: UpdateOffer['state'], fraction = 0) => act(async () => push({ ...snap, update: { version: '0.3.0', state, fraction } }));
+  await offer('found');
+  fireEvent.click(screen.getByRole('button', { name: '下载 0.3.0' }));
+  expect(action).toHaveBeenLastCalledWith('download_update');
+  await offer('downloading', 0.4);
+  expect(screen.getByRole('meter', { name: '正在下载 0.3.0' }).getAttribute('aria-valuenow')).toBe('40');
+  await offer('ready');
+  screen.getByText('0.3.0 下次打开时更新');
+  fireEvent.click(screen.getByRole('button', { name: '立即重启更新' }));
+  expect(action).toHaveBeenLastCalledWith('install_update');
+});

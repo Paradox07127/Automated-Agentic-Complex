@@ -19,7 +19,7 @@ export interface Feature {
   why: string | null;
 }
 
-const UP: ReadonlySet<string> = new Set(['running', 'starting', 'external']);
+const UP: ReadonlySet<string> = new Set(['running', 'starting']);
 
 /** Whether the shell sees the service down: off, a `url` its port refused, or a run one not running. */
 function down(rt: RuntimeService | null | undefined): boolean {

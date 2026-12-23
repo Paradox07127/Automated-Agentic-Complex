@@ -20,24 +20,20 @@ Turning it off only hides these pages and settings; nothing is deleted. Settings
 
 ## The Diagnostics page
 
-Click "Diagnostics" on Home. Press Q, E or the number keys to switch tabs:
+Click "Diagnostics" on Home, or the "Service" or "Operator" tag at the top. Without Developer Mode this page shows which parts are running, what was spent today and the recent errors; you can copy the diagnostic info and restart. Click an error to see the reason.
+
+With it on there are three tabs and the internal numbers. Press Q, E or the number keys to switch:
 
 | Tab | What you can see | When to use it |
 | --- | --- | --- |
-| Overview | Whether the background service, AI Engine, desktop Operator and voice are working, and recent errors | Something doesn't work: look here first |
-| Processes | How much processor and memory each process uses, with curves for the last 30 minutes | Your computer gets slow or hot |
-| Frames & Load | Frame rate, graphics card and graphics memory use over the last 60 seconds | She doesn't move smoothly |
-| Pipeline | Where each chat in the last hour got to and where it failed, and how many model calls were made today. Bar charts for 24 hours or 7 days are also available | It keeps failing at the same place, or usage seems high |
-| State | Why she isn't starting conversations right now, and what she is doing | She has been silent for a long time |
+| Overview | Whether each part works, why she isn't starting conversations, how much processor and memory each process uses, today's usage, and recent errors | Something doesn't work, your computer gets slow, or she has been silent for a long time |
 | Chat Turns | The full course of every answer | An answer was slow or failed |
-| Events | What happened, in time order | You want to know what came first |
-| Behavior | Her energy and mood curves, and the reason behind each decision about what to do | You want to know why she made a certain move |
 | Logs | Run logs of each part, which you can filter by source and level and search | Someone asks you for logs |
 
 Press Space to pause updates so you can read the numbers.
 
 > [!WARNING]
-> "Restart Background Service" and "Restart All" at the bottom of the page interrupt running tasks, and those tasks are not redone by themselves. "Reset State…" in "Behavior" clears her energy, mood and history. This can't be undone; memories are not affected.
+> "Restart Background Service" and "Restart All" at the bottom of the page interrupt running tasks, and those tasks are not redone by themselves.
 
 ## Find out why an answer was slow or failed
 
@@ -56,15 +52,9 @@ It also shows how long this answer took, what it cost and which model it used. T
 
 ## Check memory and processor use
 
-1. Open "Processes" on the Diagnostics page.
+1. Open the Diagnostics page and look at "Processes" in "Overview".
 2. Find the row with the largest numbers, and see whether its curve keeps rising.
 3. Click "Logs" in that row to see what it is busy with, or click "Restart" to start it over.
-
-## The memory pipeline
-
-The [Memory](app:memory/about) page gets an extra "Pipeline" tab. It shows how what she sees turns into memories, step by step: Observe, Interpret, Consolidate, and finally the Memory Store.
-
-When you think she should have remembered something but didn't, see which step it stopped at, and whether the screenshot quota for the last 24 hours has run out.
 
 ## Extra settings
 
@@ -73,7 +63,7 @@ When you think she should have remembered something but didn't, see which step i
 | Setting | What it does |
 | --- | --- |
 | [Log Folder](app:settings/about/logdir) | Opens the folder where logs are kept |
-| [Background Service](app:settings/about/agentd) | Shows whether it is running. If it isn't working normally, click "Restart Background Service" |
+| [Background Service](app:settings/about/agentd) | Shows whether it is running. If it isn't working normally, click "Go to Diagnostics" |
 | [Launch Parameters](app:settings/about/devparams) | Read only. To change them, click "Open Config File". Leave them alone if you're not sure what they mean: a mistake there can keep the app from opening |
 
 ### Settings › AI Engine
@@ -92,14 +82,14 @@ Some rows only appear when the matching AI Engine is selected.
 
 ## Other extras
 
-- "Diagnostics", "Chat Turns", "Logs" and "Pipeline" on the right of Home. The "Service" and "Operator" tags at the top can also be clicked.
+- "Diagnostics", "Chat Turns" and "Logs" on the right of Home.
 - The frame rate on the Operator card.
 - The menu of each chat message gets "View This Turn in Diagnostics".
 - "Chat Turns" and "Assign Again" in task details.
 - The view cube on the Operator page, and the time taken by voice previews. Changes to motion switches only take effect after you click "Save".
+- A dance's expression count, camera cuts and field of view; the frame rate, latency and quality figures of motion capture; the AI Engine, model and time in an episode's source.
 - "Logs" next to each service on the Features page.
 - Right-click the app icon: the menu has "Diagnostics" and "Chat Turns".
-- "Collaborate" is always in "Play" on the Quick Wheel.
 
 ## Where the logs are
 

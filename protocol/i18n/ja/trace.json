@@ -163,88 +163,6 @@
     "waiting": "承認待ち {{ms}}",
     "firstToken": "初回トークン {{ms}}"
   },
-  "lanes": {
-    "name": {
-      "in": {
-        "coarse": "粗判定",
-        "content": "内容",
-        "pointer": "カーソル",
-        "attention": "注意",
-        "present": "表示",
-        "touch": "タッチ",
-        "override": "手動",
-        "pause": "一時停止",
-        "turn": "ユーザー発話"
-      },
-      "stage": "ステージ",
-      "decide": "決定",
-      "body": "オペレーター表示",
-      "speech": "ボイス"
-    },
-    "stage": {
-      "offstage": "退場",
-      "quiet": "静か",
-      "normal": "通常",
-      "engaged": "集中"
-    },
-    "phase": {
-      "started": "開始",
-      "cycle_end": "1 周",
-      "ended": "終了",
-      "expired": "期限切れ",
-      "rejected": "再生拒否",
-      "prepared": "準備完了",
-      "running": "再生中",
-      "completed": "完了",
-      "blocked": "ブロック",
-      "cancelled": "キャンセル"
-    },
-    "speech": {
-      "speech": {
-        "requested": "音声要求",
-        "first_audio": "最初の音声",
-        "finished": "合成完了"
-      },
-      "playback": {
-        "started": "再生開始",
-        "ended": "再生終了",
-        "interrupted": "中断",
-        "buffering": "バッファリング",
-        "resumed": "再開",
-        "degraded": "品質低下"
-      }
-    },
-    "label": {
-      "chosen": "{{clip}} を選択",
-      "refused": "{{what}} を拒否 │ {{reason}}",
-      "dispatched": "{{type}} を送信"
-    },
-    "status": {
-      "ok": "正常",
-      "blocked": "ブロック",
-      "failed": "失敗",
-      "cancelled": "キャンセル",
-      "expired": "期限切れ",
-      "unknown": "不明"
-    },
-    "view": {
-      "readFailed": "この期間のイベントを読み込めません",
-      "none_other": "直近 {{count}} 分間にモーションイベントはありません",
-      "board": "イベントライン",
-      "range": "期間",
-      "lastMinutes_other": "直近 {{count}} 分",
-      "count_other": "<num>{{count}}</num> 件",
-      "hidden_other": "{{count}} 本を非表示",
-      "filter": "ラインを絞り込み",
-      "visible": "表示するライン",
-      "picked": "選択中のイベント",
-      "pickHint": "イベントを選ぶと因果関係を表示します",
-      "fields": "フィールド",
-      "causes": "原因",
-      "effects": "結果",
-      "noLinks": "なし"
-    }
-  },
   "logs": {
     "source": {
       "agentd": "サービス",
@@ -311,7 +229,6 @@
     "todayErrors_other": "エラー<num>{{count}}</num>",
     "keys": {
       "tabs": "タブ切り替え",
-      "event": "イベント切り替え",
       "turn": "ターン切り替え",
       "expand": "ステップを展開",
       "latest": "最新へ",

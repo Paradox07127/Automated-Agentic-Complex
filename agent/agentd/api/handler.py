@@ -25,7 +25,6 @@ from api.settings import SettingsMixin
 from api.speech import SpeechMixin
 from api.voice_models import VoiceModelsMixin
 from api.voice_refs import VoiceRefsMixin
-from brain import look
 from brain.language import localized
 from models import capabilities
 from observation.blacklist import ALLOW_FIELDS
@@ -506,14 +505,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
     def _say_post(self, body):
         return self._idempotent(lambda: self._say(body), body)
-
-    def _say_look_preview(self, body):
-        return self.json(*look.preview(self.server, body))
-
-    def _say_look(self, body):
-        if self.server.character_agent is None:
-            return self.json(503, {"error": "character_runtime_unavailable"})
-        return self.json(*look.ask(self.server.character_agent.semantic, self.server.egress, body))
 
     def _context_capture(self, body):
         path = urlparse(self.path).path

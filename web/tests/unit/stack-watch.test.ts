@@ -1,7 +1,7 @@
 import { cleanup } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AgentdResponse, StackPayload } from '../../src/bridge/protocol';
-import { collapseCard, watchStack } from '../../src/bridge/stackCards';
+import { collapseCard, watchStack } from '../../src/bridge/stackWatch';
 import { desktopHarness } from './desktopHarness';
 
 afterEach(() => {

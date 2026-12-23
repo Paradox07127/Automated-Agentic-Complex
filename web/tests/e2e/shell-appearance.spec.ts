@@ -35,3 +35,11 @@ for (const [asked, entry, part] of [
     await expect.poll(moves).toBe(false);
   });
 }
+
+test('less motion brings a card table key in at once', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('stack.html#/cards?demo=peek');
+  const key = page.locator('[data-tone] > button').first();
+  await expect(key).toBeVisible();
+  expect(await key.evaluate((el) => getComputedStyle(el).animationDuration)).toBe('0.001s');
+});

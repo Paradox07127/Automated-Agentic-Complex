@@ -16,7 +16,7 @@ import type { ServiceId, ServiceRecord } from '../../../protocol/ui-bridge/shell
 // findBy*/waitFor give up after 1 s by default, which a loaded gate machine can exceed between a click and its render.
 configure({ asyncUtilTimeout: 3000 });
 
-const OFF: ServiceRecord = { mode: 'off', url: '', ssh_host: '', start_script: '', command: [], cwd: '' };
+const OFF: ServiceRecord = { mode: 'off', url: '', command: [], cwd: '' };
 const ALL_OFF: Record<ServiceId, ServiceRecord> = { tts: OFF, tts_api: OFF, tts_openai: OFF, tts_breeze: OFF, motion: OFF, mocap: OFF, llm: OFF };
 const NONE: Record<ServiceId, RuntimeService | null> = { tts: null, tts_api: null, tts_openai: null, tts_breeze: null, motion: null, mocap: null, llm: null };
 const url = (at: string): ServiceRecord => ({ ...OFF, mode: 'url', url: at });
@@ -62,14 +62,13 @@ afterEach(() => {
 });
 
 describe('what a service record may hold', () => {
-  const draft = (over: Partial<ServiceDraft>): ServiceDraft => ({ mode: 'url', url: '', ssh_host: '', start_script: '', command: '', cwd: '', ...over });
+  const draft = (over: Partial<ServiceDraft>): ServiceDraft => ({ mode: 'url', url: '', command: '', cwd: '', ...over });
 
-  it('refuses an address that would carry a password, leave the tunnel or send text and keys in the clear', async () => {
+  it('refuses an address that would carry a password, run a command for another machine or send text and keys in the clear', async () => {
     const save = vi.spyOn(bridge().services, 'save');
     for (const [id, d] of [
       ['tts', { url: 'http://me:pw@127.0.0.1:9880' }],
       ['tts', { url: 'http://127.0.0.1:9880/?key=1' }],
-      ['tts', { mode: 'ssh', url: 'http://gpu-box:9880', ssh_host: 'gpu-box' }],
       ['motion', { mode: 'local', url: 'http://gpu-box:7860', command: 'run' }],
       ['llm', { url: 'http://llm.example:8000/v1' }],
       ['tts_openai', { url: 'http://api.example.com' }],
@@ -142,14 +141,43 @@ describe('service cards', () => {
     expect(order).toEqual(['tts_api', { voiceProvider: 'gsv_api' }]);
   });
 
-  it('switches at once to an interface that needs nothing more, and back with 撤销', async () => {
+  it('switches at once to an interface that needs nothing more', async () => {
     voice('gsv_api');
     const save = vi.spyOn(bridge().settings, 'save');
     drawCards({ tts_api: url('http://127.0.0.1:9880'), tts_openai: url('http://127.0.0.1:8880') });
     await pickInterface('OpenAI 兼容接口');
     expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'openai_speech' });
-    await click(screen.getByTestId('toast-action'));
+  });
+
+  it('runs a command at the address once 高级 turns it on, and only then', async () => {
+    const save = vi.spyOn(bridge().services, 'save');
+    drawCards({ motion: url('http://127.0.0.1:7860') });
+    const motion = within(card('动作生成服务'));
+    expect(motion.queryByRole('switch', { name: '动作生成服务 本机命令' })).toBeNull();
+    await click(motion.getByRole('button', { name: '高级' }));
+    await click(motion.getByRole('switch', { name: '动作生成服务 本机命令' }));
+    type(motion.getByRole('textbox', { name: '动作生成服务 命令' }), './run.sh --fast');
+    await saveIn('动作生成服务');
+    expect(save).toHaveBeenLastCalledWith('motion', { mode: 'local', url: 'http://127.0.0.1:7860', command: ['./run.sh', '--fast'], cwd: '' });
+  });
+
+  it('goes back to an interface whose command was saved without changing its record', async () => {
+    voice('gsv_cpp');
+    const services = vi.spyOn(bridge().services, 'save');
+    const save = vi.spyOn(bridge().settings, 'save');
+    drawCards({ tts_api: { ...url('http://127.0.0.1:9880'), mode: 'local', command: ['serve'] } });
+    await pickMode('GPT-SoVITS 接口', '地址');
     expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'gsv_api' });
+    expect(services).not.toHaveBeenCalled();
+  });
+
+  it('takes an address again for an interface with no other way to run, after its own was removed', async () => {
+    voice('openai_speech');
+    const services = vi.spyOn(bridge().services, 'save');
+    drawCards({});
+    type(screen.getByRole('textbox', { name: 'OpenAI 兼容接口 地址' }), 'https://api.example.com');
+    await saveIn(VOICE);
+    expect(services).toHaveBeenLastCalledWith('tts_openai', url('https://api.example.com'));
   });
 
   it('asks before an address goes, whose token is deleted with it', async () => {
@@ -181,7 +209,7 @@ describe('service cards', () => {
   it('starts and restarts the service its key names', async () => {
     voice('gsv_remote');
     const { services, app } = bridge();
-    await services.save('tts', { ...OFF, mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'gpu-box' });
+    await services.save('tts', { ...OFF, mode: 'local', url: 'http://127.0.0.1:9880', command: ['serve'] });
     await services.save('motion', { ...OFF, mode: 'local', url: 'http://127.0.0.1:7860', command: ['run'] });
     const runtime = app.runtime.bind(app);
     vi.spyOn(app, 'runtime').mockImplementation(async () => {
@@ -202,14 +230,14 @@ describe('service cards', () => {
 
   it('stops a running service, and says so when it did not stop', async () => {
     voice('gsv_remote');
-    await bridge().services.save('tts', { ...OFF, mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'gpu-box' });
-    const stop = vi.spyOn(bridge().services, 'stop').mockResolvedValue({ ok: false, error: 'stop_failed', line: 'Connection refused' });
+    await bridge().services.save('tts', { ...OFF, mode: 'local', url: 'http://127.0.0.1:9880', command: ['serve'] });
+    const stop = vi.spyOn(bridge().services, 'stop').mockResolvedValue({ ok: false, error: 'not_supervised' });
     function Cards() {
       return <SRowCompactScope><ServiceCards s={useServices()} ids={['tts']} /></SRowCompactScope>;
     }
     draw(<Cards />);
     await click(await waitFor(() => screen.getByRole('button', { name: '停止口型同步接口' })));
     expect(stop).toHaveBeenCalledWith('tts');
-    expect(screen.getByTestId('toast').textContent).toContain('Connection refused');
+    expect(screen.getByTestId('toast').textContent).toContain('未能停止口型同步接口');
   });
 });

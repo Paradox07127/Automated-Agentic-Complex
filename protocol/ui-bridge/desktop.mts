@@ -43,9 +43,9 @@ export function giftAction<T extends { id: string }>(actions: readonly T[]): T |
   return null;
 }
 
-/** agentd's `POST /say` limit in characters (api/speech.py `MAX_SAY`), counted in Unicode scalars once its surrounding
- *  whitespace is off (`say_text`). */
-export const MAX_SAY = 2000;
+/** agentd's limit of what the user says at once (daemon/constants.py `MAX_MESSAGE`), counted in Unicode scalars once its
+ *  surrounding whitespace is off (`say_text`). */
+export const MAX_MESSAGE = 8000;
 
 /** A chip mark's disc, her face's too. */
 const MARK = 34;
@@ -78,8 +78,6 @@ export interface CollaborationState {
     | 'review' | 'manual' | 'practice' | 'paused' | 'stopped' | 'failed' | 'dormant' | 'waking' | 'reconnecting';
   receiving: boolean;
   pending: 0 | 1;
-  fps: 30 | 60;
-  video: boolean;
   ended: string | null;
   capture_error?: string;
 }

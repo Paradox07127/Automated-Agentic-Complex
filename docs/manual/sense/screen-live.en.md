@@ -5,7 +5,6 @@ title: Live Desktop Collaboration
 order: 3
 plugin: screen_live
 target: {"page":"features","item":"plugins.screen_live"}
-tour: teach-live
 related: screen-reading, computer-use
 ---
 
@@ -26,7 +25,7 @@ When you start a collaboration, the Operator can watch your screen while she ans
 5. The first time, it explains which screen she sees and how you are charged. Click “Start collaborating” again.
 6. A collaboration bar appears at the bottom of the screen. Type “Sum up the current screen in one sentence” in it and press Return. When she answers, you are set.
 
-From then on, right-click her and choose “Play › Collaborate” to start.
+From then on, right-click her and choose “Play › Collaborate” to start; while it runs, the same slot is “Stop collaborating”.
 
 ## How to ask, and how to have her act
 
@@ -93,8 +92,6 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 | [Collaboration Scope](app:features/liveScope) | “Pointer display” (default); “Current window” sees only the front window; “All displays”. Takes effect the next time you start |
 | [Collaboration Model](app:features/liveModel) | “Realtime 2.1” (default); “Realtime 2.1 Mini” costs less |
 | [Desktop Annotation Style](app:features/liveAppearance) | “Game” (default); “Match page” makes the font and colors close to the content around them. Choose before you start |
-| [Local picture transfer](app:features/liveTransfer) | “Images” (default); “Video”. The model always receives pictures. End the collaboration to change it |
-| [Capture limit](app:features/liveRate) | “30 FPS” (default); “60 FPS” uses more of your computer. End the collaboration to change it |
 
 ## Privacy and cost
 
@@ -115,8 +112,6 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 **It says “Blocked by privacy settings”**: this window is on the Exclude List, or the app cannot confirm whether the browser is in private mode.
 
 **It says “Target changed. Undo and retry.”**: you switched windows or selection while talking. Click “Undo”, select again and say it again.
-
-**It says “Video capture failed”**: set “Local picture transfer” to “Images” and start again.
 
 **Out of credit or invalid key**: check your balance and key on the OpenAI website, then click “Test Connection”.
 
@@ -215,10 +210,3 @@ Only user settings can be changed, not workspace settings. She stops if the file
 | All displays | The display with the pointer as a large picture, the others as thumbnails | The front window on the display with the pointer |
 
 When she sees a whole display, every browser window except the one in use is blacked out.
-
-## How the picture is sent
-
-- **Images**: takes one picture when needed. The most reliable.
-- **Video**: encodes with H.264 on your computer first, then picks pictures. The model still receives pictures, so it does not cost less.
-
-The capture limit only sets how fast your computer notices that the screen changed. It is not the number of pictures uploaded per second.

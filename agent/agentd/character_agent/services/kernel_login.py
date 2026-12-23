@@ -22,11 +22,12 @@ CODEX_CONFIG = 'cli_auth_credentials_store = "keyring"\n'
 
 
 class KernelLogin:
-    def __init__(self, state_dir, *, open_url=webbrowser.open, on_acp_login=None, on_change=None):
+    def __init__(self, state_dir, *, open_url=webbrowser.open, on_acp_login=None, on_change=None, on_login=None):
         self.root = Path(state_dir) / "kernel-login"
         self.open_url = open_url
         self.on_acp_login = on_acp_login
         self.on_change = on_change
+        self.on_login = on_login
         self.lock = threading.Lock()
         self.attempt = None
         self.error = None
@@ -123,7 +124,9 @@ class KernelLogin:
                 self.attempt = None
                 self.error, self.detail = (None, None) if cancelled else (error, detail)
                 self.status.pop(backend, None)
-            if self.on_change:
+            if self.on_login and not cancelled and error is None:
+                self.on_login()
+            elif self.on_change:
                 self.on_change()
 
     def cancel(self):

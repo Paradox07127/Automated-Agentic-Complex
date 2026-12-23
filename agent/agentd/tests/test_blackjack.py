@@ -68,10 +68,10 @@ def play_out(game, limit=2000):
         snap = game.snapshot()
         if snap['phase'] == 'game_over':
             return snap
-        if snap['phase'] == 'shop':
+        if snap['pending'] is not None:
+            game.shop('pick', choice={'peek': 0, 'rewind': 'keep', 'suit': 'spades'}.get(snap['pending']['kind']))
+        elif snap['phase'] == 'shop':
             game.shop('finish')
-        elif snap['pending'] is not None:
-            game.time_out()
         elif USER in game.choosing():
             game.act(HIT if snap['sides'][USER]['points'] < 15 and HIT in snap['legal_actions'] else STAND)
         elif snap['phase'] == 'round_over':

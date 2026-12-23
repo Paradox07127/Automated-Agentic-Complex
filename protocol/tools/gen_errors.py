@@ -25,8 +25,9 @@ ACTIONS = {"type": "object", "propertyNames": {"pattern": SNAKE + "$"}, "additio
 ROW = strict(
     # A trailing `_` makes the row a prefix row: it stands for every code that starts with it.
     code={"type": "string", "pattern": SNAKE + "_?$"}, component={"enum": COMPONENTS},
-    user_reason=CHINESE, user_next=CHINESE, severity={"enum": SEVERITIES},
+    user_reason=CHINESE, user_next=CHINESE, severity={"enum": SEVERITIES}, retry={"const": True},
     actions={"type": "array", "items": TEXT, "uniqueItems": True})
+ROW["required"].remove("retry")
 ROW["properties"]["package"] = {"const": True}
 SHAPE = strict(schema={"const": SCHEMA}, detail_max={"type": "integer", "minimum": 1}, actions=ACTIONS,
                errors={"type": "array", "items": ROW})
@@ -59,14 +60,16 @@ def render_ts(errors):
         "  | { label: string; kind: 'nav'; target: { page: string; [field: string]: string } }",
         "  | { label: string; kind: 'op'; target: string };",
         "",
-        "/** One row: `user_reason` one Chinese sentence of what went wrong, `user_next` what the user can do, `actions` its fixes in order;",
-        " *  `package` marks the renderer's codes for a character's package it does not load, which a restart loads no better. */",
+        "/** One row: `user_reason` one Chinese sentence of what went wrong, `user_next` what the user can do, `retry` set where sending",
+        " *  the same message again can help, `actions` its fixes in order; `package` marks the renderer's codes for a character's package",
+        " *  it does not load, which a restart loads no better. */",
         "export interface FailureEntry {",
         "  code: FailureCode;",
         "  component: FailureComponent;",
         "  user_reason: string;",
         "  user_next: string;",
         "  severity: FailureSeverity;",
+        "  retry?: true;",
         "  actions: FailureActionId[];",
         "  package?: true;",
         "}",
@@ -87,7 +90,7 @@ def render_py(errors):
     rows = {e["code"]: {k: v for k, v in e.items() if k not in ("code", "package")} for e in errors["errors"]}
     return (f"# {NOTICE}\n# The longest `detail` in characters.\nDETAIL_MAX = {errors['detail_max']}\n"
             f"# action id -> label, kind, target.\nACTIONS = {pprint.pformat(errors['actions'], sort_dicts=False, width=110)}\n"
-            f"# code -> component, user_reason, user_next, severity, actions; a code ending in `_` stands for every code that"
+            f"# code -> component, user_reason, user_next, severity, retry when a repeat can help, actions; a code ending in `_` stands for every code that"
             f" starts with it.\nERRORS = {pprint.pformat(rows, sort_dicts=False, width=110)}\n")
 
 

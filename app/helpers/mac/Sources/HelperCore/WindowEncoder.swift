@@ -14,8 +14,6 @@ enum KeyFrame {
 protocol KeyFrameEncoder: AnyObject {
     func submit(_ pixels: CVPixelBuffer, at uptime: TimeInterval, quality: Double,
                 completion: @escaping @Sendable (KeyFrame) -> Void) -> Bool
-    /// Whether this machine has the encoder at all, asked before a stream starts.
-    func ready() -> Bool
 }
 
 /// One independent H.264 access unit per requested picture. No dependency on a sample the
@@ -53,13 +51,6 @@ final class WindowEncoder: KeyFrameEncoder {
         session = created
         dimensions = (width, height)
         return created
-    }
-
-    /// Whether a hardware H.264 session can be made here; a virtual machine has none.
-    func ready() -> Bool {
-        guard let created = Self.create(64, 64) else { return false }
-        VTCompressionSessionInvalidate(created)
-        return true
     }
 
     /// The capture queue never waits for the compression callback. Only one submission is allowed in flight.

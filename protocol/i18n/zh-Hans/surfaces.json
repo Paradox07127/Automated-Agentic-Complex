@@ -76,7 +76,7 @@
       "other": "提示"
     },
     "offlineCap": "未接入",
-    "offlineTip": "后台服务未运行，点击重启",
+    "offlineTip": "后台服务没有恢复，点击打开诊断",
     "waiting_other": "待批准 {{count}} 项",
     "reminders_other": "提醒 {{count}} 条",
     "unread_other": "未读 {{count}} 条",
@@ -95,8 +95,7 @@
     "loadBackground": "其他程序显卡占用较高，画面可能卡顿",
     "loadSettings": "当前画质超出显卡负载，可在「设置 › 画面」调低",
     "moodDoing": "{{mood}}：{{doing}}",
-    "actionFailed": "操作失败：{{reason}}",
-    "restarting": "正在重启后台服务…"
+    "actionFailed": "操作失败：{{reason}}"
   },
   "dock": {
     "talkHold": "录音中…松开发送",
@@ -206,7 +205,6 @@
     },
     "process": {
       "running": "运行中",
-      "external": "外部运行",
       "starting": "启动中",
       "backoff": "等待重启",
       "portInUse": "另一个程序占用了它需要的端口，正在自动重试；一直不恢复请退出那个程序或重启电脑",
@@ -295,7 +293,6 @@
     "goMmd": "打开舞蹈页",
     "goMmdDesc": "管理舞蹈与演出列表",
     "collaborate": "协作",
-    "setupShare": "协作设置",
     "stopShare": "结束协作",
     "shareHint": "按已设范围开始 │ 单独按量计费",
     "sharePaused": "请先结束免打扰、开会或暂停",
@@ -333,19 +330,15 @@
     "readWindowBare": "读取当前窗口",
     "skipWindow": "不附带此窗口",
     "chars_other": "{{count}} 字",
-    "truncated": "内容过长，已截取前 2000 字",
+    "truncated": "内容过长，已截取前段",
     "skipText": "不附带此段文字",
     "remindWhen": "提醒时间",
     "sending": "正在发送",
     "withText": "文字操作",
-    "sendTo": "发送至{{ta}}",
-    "sendToRemember": "发送至{{ta}} │ 写入记忆",
-    "send": "发送",
     "action": {
       "explain": "解释",
       "translate": "翻译",
       "fix": "改错",
-      "ask": "问{{ta}}",
       "remember": "记住",
       "remind": "提醒"
     },
@@ -371,7 +364,6 @@
     "runtimeUnreadTitle": "未能检查模型状态",
     "runtimeUnread": "原因：{{reason}}。消息仍可发送；点「重试」可再检查一次",
     "lookThese": "请查看这些内容",
-    "tooLong": "最多 {{max}} 字，长文请在对话页发送",
     "pluginOff": "所需功能已关闭，请在「功能」开启后重试",
     "placeholder": "输入想说的话…",
     "replyPlaceholder": "回{{ta}}一句",

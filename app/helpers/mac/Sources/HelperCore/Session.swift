@@ -15,7 +15,6 @@ enum Outcome: Error, @unchecked Sendable {
 /// exit. Requests other than hello, cancel and shutdown run off the reading thread; one lock guards stdout and the
 /// requests in flight, so every request gets exactly one answer and nothing follows the shutdown answer.
 public final class Session: @unchecked Sendable {
-    static let helperVersion = "0.1.0"
 
     private let lock = NSRecursiveLock()  // recursive: an event's `live` may ask whether a request was cancelled
     private var running: [Int: String] = [:]  // id -> op of each request whose handler has not answered yet
@@ -187,16 +186,9 @@ public final class Session: @unchecked Sendable {
         }
         let session: Set = ["hello", "cancel", "shutdown"]
         let ops = C12Ops.ops.map(\.name).filter { session.contains($0) || handlers($0) != nil }
-        let v = ProcessInfo.processInfo.operatingSystemVersion
-        #if arch(arm64)
-        let arch = "arm64"
-        #else
-        let arch = "x86_64"
-        #endif
         ready = true
         answer(id, .success([
-            "protocol": C12Ops.protocolVersion, "platform": "macos", "helper_version": Self.helperVersion,
-            "os_version": "macOS \(v.majorVersion).\(v.minorVersion).\(v.patchVersion)", "arch": arch,
+            "protocol": C12Ops.protocolVersion, "platform": "macos",
             "pid": Int(getpid()), "ops": ops, "events": C12Ops.events.filter { $0.platforms != .windows && handlers($0.op) != nil }.map(\.name),
         ]))
     }

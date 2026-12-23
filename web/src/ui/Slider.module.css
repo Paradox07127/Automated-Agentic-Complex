@@ -65,7 +65,7 @@
 }
 
 .range:focus-visible ~ .knob {
-  outline: 2px solid var(--ef-focus);
+  outline: 3px double var(--ef-focus);
   outline-offset: 3px;
 }
 
@@ -114,11 +114,6 @@
 
 .readout:hover:not(:disabled) {
   border-bottom: 1px solid var(--ef-line-strong);
-}
-
-.readout:focus-visible {
-  outline: 2px solid var(--ef-trace);
-  outline-offset: 1px;
 }
 
 .edit {

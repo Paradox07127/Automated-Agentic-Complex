@@ -564,7 +564,6 @@ json::Value element_json(IUIAutomation* automation, IUIAutomationElement* elemen
     i.secure = secure_or_under(automation, element, i, reads);
     json::Value v = json::object({
         {"role", json::str(role(i.type))},
-        {"native_role", json::str(native_role(i.type))},
         {"subrole", subrole(i)},
     });
     std::string label = win32::utf8(!i.name.empty() ? i.name : i.help);
@@ -616,14 +615,14 @@ Focus read_focus(DWORD front, bool guard, bool roles) {
         if (!roles) return;
         const Info w = info(nearest(automation, element.Get(), UIA_WindowControlTypeId, reads).Get());
         if (reads.timed_out) return;
-        found->roles = {json::str(role(i.type)), json::str(native_role(i.type))};
+        found->roles = {json::str(role(i.type))};
         if (w.type != UIA_WindowControlTypeId) return;
-        for (json::Value v : {json::str(role(w.type)), json::str(native_role(w.type)), subrole(w)}) found->roles.push_back(v);
+        for (json::Value v : {json::str(role(w.type)), subrole(w)}) found->roles.push_back(v);
     };
     // No back-off for a wait that another read made long; a timeout of the app itself backs it off.
     const bool done = !(front && skipped(front)) && call(kSampleMs, 0, work, On::focus);
     Focus focus{found->blocked, done ? found->roles : std::vector<json::Value>()};
-    focus.roles.resize(5);
+    focus.roles.resize(3);
     return focus;
 }
 
@@ -724,7 +723,6 @@ enum Kind { kFocus, kSelection, kTitle, kValue, kWindow, kKinds };
 const char* const kKindNames[kKinds] = {"focus", "selection", "title", "value", "window"};
 
 struct Watch {
-    std::string id;  // "" is the default one
     DWORD pid = 0;
     bool kinds[kKinds] = {};
     bool selected = false, value = false;
@@ -768,35 +766,29 @@ void post_notification(std::shared_ptr<Watch> watch, int kind) {
         });
         if (source.type == json::Type::Str) data.set("source_key", source);
         if (kind == kWindow || kind == kTitle) data.set("window", skip ? json::null() : window_json(watch->pid));
-        if (!watch->id.empty()) data.set("watch_id", json::str(watch->id));
         send_event("ax.notification", std::move(data), watch->live);
     });
 }
 
 std::mutex g_listening_lock;
-std::vector<std::shared_ptr<Watch>> g_listening;  // the subscriptions the shared handlers serve
+std::shared_ptr<Watch> g_listening;  // the committed ax.watch, which the handlers serve; null without one
 
-// One queued read per kind and subscription. sender is null when front came to the front.
+// One queued read per kind. sender is null when front came to the front.
 void notify(DWORD pid, Kind kind, IUIAutomationElement* sender, HWND front) {
-    std::vector<std::shared_ptr<Watch>> due;
+    std::shared_ptr<Watch> watch;
     {
         std::lock_guard<std::mutex> hold(g_listening_lock);
-        for (const std::shared_ptr<Watch>& watch : g_listening) {
-            if (!watch->live || !watch->kinds[kind] || watch->pid != pid) continue;
-            if (front && std::exchange(watch->front, front) == front) continue;
-            due.push_back(watch);
-        }
+        watch = g_listening;
+        if (!watch || !watch->live || !watch->kinds[kind] || watch->pid != pid) return;
+        if (front && std::exchange(watch->front, front) == front) return;
     }
-    if (due.empty()) return;
     json::Value source = element_key(sender);
-    for (const std::shared_ptr<Watch>& watch : due) {
-        {
-            std::lock_guard<std::mutex> hold(watch->source_lock);
-            if (sender) watch->source[kind] = source;
-            if (watch->queued[kind].exchange(true)) continue;
-        }
-        post_notification(watch, kind);
+    {
+        std::lock_guard<std::mutex> hold(watch->source_lock);
+        if (sender) watch->source[kind] = std::move(source);
+        if (watch->queued[kind].exchange(true)) return;
     }
+    post_notification(watch, kind);
 }
 
 // On a UIA event thread: reads only the sender's cache and key.
@@ -832,12 +824,12 @@ private:
     }
 };
 
-// UIA thread only: one set of handlers for all subscriptions.
+// UIA thread only.
 ComPtr<Listener> g_listener;
 ComPtr<IUIAutomationElement> g_root;
 bool g_registered[kKinds] = {};
 
-// Each kind is registered under the desktop once a subscription first asks for it.
+// Each kind is registered under the desktop once a watch first asks for it.
 bool add_handlers(IUIAutomation* automation, const Watch& watch) {
     IUIAutomationCacheRequest* cache = cache_request(automation);
     if (!g_root && FAILED(automation->GetRootElement(&g_root))) return false;
@@ -867,7 +859,7 @@ bool add_handlers(IUIAutomation* automation, const Watch& watch) {
 void drop_idle_handlers(IUIAutomation* automation) {
     {
         std::lock_guard<std::mutex> hold(g_listening_lock);
-        if (!g_listening.empty()) return;
+        if (g_listening) return;
     }
     Listener* listener = g_listener.Get();
     if (g_registered[kWindow]) {
@@ -883,23 +875,9 @@ void drop_idle_handlers(IUIAutomation* automation) {
     for (int kind = 0; kind < kKinds; ++kind) g_registered[kind] = g_registered[kind] && kind == kFocus;
 }
 
-// No event of it is sent once this returns.
-void unsubscribe(const std::shared_ptr<Watch>& watch) {
-    watch->live = false;
-    post([watch](IUIAutomation* automation) {
-        {
-            std::lock_guard<std::mutex> hold(g_listening_lock);
-            g_listening.erase(std::remove(g_listening.begin(), g_listening.end(), watch), g_listening.end());
-        }
-        drop_idle_handlers(automation);
-    });
-}
-
-// Null when UIA refused the handlers.
-std::shared_ptr<Watch> subscribe(DWORD pid, const json::Value& notifications, bool read_selected_text, bool read_value,
-                                 std::string id) {
+// Null when UIA refused the handlers. The watch gets no event before it is g_listening.
+std::shared_ptr<Watch> subscribe(DWORD pid, const json::Value& notifications, bool read_selected_text, bool read_value) {
     auto made = std::make_shared<Watch>();
-    made->id = std::move(id);
     made->pid = pid;
     made->selected = read_selected_text;
     made->value = read_value;
@@ -909,18 +887,14 @@ std::shared_ptr<Watch> subscribe(DWORD pid, const json::Value& notifications, bo
     auto ok = std::make_shared<bool>(false);
     bool finished = call(kWatchMs, 0, [made, ok](IUIAutomation* automation) {
         *ok = add_handlers(automation, *made);
-        if (!*ok) return;
-        std::lock_guard<std::mutex> hold(g_listening_lock);
-        g_listening.push_back(made);
     });
     if (finished && *ok) return made;
     // Queued after the registration, which may still run.
-    unsubscribe(made);
+    post(drop_idle_handlers);
     return nullptr;
 }
 
 std::mutex g_watch_lock;  // held through a whole ax.watch
-std::map<std::string, std::shared_ptr<Watch>> g_watches;
 
 }  // namespace
 
@@ -958,7 +932,6 @@ Outcome focused_read(IUIAutomation* automation, DWORD pid, bool check) {
         focus = json::object({
             {"pid", json::integer(i.pid)},
             {"role", json::str(role(i.type))},
-            {"native_role", json::str(native_role(i.type))},
             {"subrole", subrole(i)},
             {"frame", frame(i)},
             {"caret", can_edit ? caret(element.Get(), i, reads) : json::null()},
@@ -1011,10 +984,7 @@ Outcome ax_selected_text(const json::Value& params) {
     });
 }
 
-// manual_accessibility has no meaning on Windows; asked for, it answers false.
 Outcome ax_watch(const json::Value& params) {
-    const json::Value* given = params.get("watch_id");
-    std::string id = given ? given->s : std::string();
     const json::Value* asked = params.get("pid");
     bool stop = asked->type == json::Type::Null;
     DWORD pid = stop ? 0 : uia::live_pid(*asked);
@@ -1025,12 +995,11 @@ Outcome ax_watch(const json::Value& params) {
         {"watching", json::boolean(!stop)},
         {"pid", stop ? json::null() : json::integer(pid)},
     });
-    if (!id.empty()) result.set("watch_id", json::str(id));
-    // The watch_id's old subscription keeps sending until the new one passes the commit point.
+    // The old watch keeps sending until the new one passes the commit point.
     std::shared_ptr<uia::Watch> watch;
     if (!stop) {
         watch = uia::subscribe(pid, *params.get("notifications"), win32::flag(params, "read_selected_text"),
-                               win32::flag(params, "read_value"), id);
+                               win32::flag(params, "read_value"));
         if (!watch) return failure("internal", "UI Automation did not take the event handlers");
         // As on macOS: the kinds that send, geometry not among them on Windows.
         json::Value subscribed = json::array();
@@ -1045,22 +1014,21 @@ Outcome ax_watch(const json::Value& params) {
         });
         result.set("element", done ? *read : json::null());
         result.set("window", uia::window_json(pid));
-        if (win32::flag(params, "manual_accessibility")) result.set("manual_accessibility", json::boolean(false));
     }
     if (!commit(*this_request())) {
-        if (watch) uia::unsubscribe(watch);
+        if (watch) uia::post(uia::drop_idle_handlers);
         return failure("cancelled", "the request was answered before the watch took effect");
     }
-    auto old = uia::g_watches.find(id);
-    if (old != uia::g_watches.end()) {
-        uia::unsubscribe(old->second);
-        uia::g_watches.erase(old);
-    }
-    if (stop) return success(std::move(result));
-    uia::g_watches[id] = watch;
+    if (watch) watch->front = uia::front_window(pid);
     {
         std::lock_guard<std::mutex> listening(uia::g_listening_lock);
-        watch->front = uia::front_window(pid);
+        // No event of the old watch is sent once this returns.
+        if (uia::g_listening) uia::g_listening->live = false;
+        uia::g_listening = watch;
+    }
+    if (stop) {
+        uia::post(uia::drop_idle_handlers);
+        return success(std::move(result));
     }
     Outcome out = success(std::move(result));
     out.answered = [watch] { watch->live = true; };

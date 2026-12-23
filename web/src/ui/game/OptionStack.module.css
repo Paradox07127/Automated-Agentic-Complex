@@ -466,12 +466,3 @@
     opacity: 0.45;
   }
 }
-
-:is(:global(.still), [data-reduce-motion]) {
-  .stack :is(.opt, .plate, .ico, .name, .note),
-  .stack .opt::after,
-  .opt[data-live] .ico svg,
-  .opt[data-live] .ico[data-sprite] > span {
-    animation: none !important;
-  }
-}

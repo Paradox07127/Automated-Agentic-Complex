@@ -4,19 +4,11 @@ import { codeText, conflictText, serverFaultText } from '../../domain/errorText'
 import i18next from '../../i18n';
 import { getPlugins } from '../../shell/plugins';
 import {
-  characterStateReset,
   fromCharacterState,
-  fromStatePoint,
   fromTaskRow,
-  msToEpochSec,
   type CharacterState,
-  type StatePoint,
   type WireCharacterState,
-  type WireStatePoint,
 } from '../../domain';
-
-/** agentd's upper bound. */
-const HISTORY_LIMIT = 5000;
 
 const noState = (e: unknown) => e instanceof AgentdCallError &&
   ((e.status === 503 && e.code === 'no_state') || (e.status === 409 && e.code === 'no_character'));
@@ -29,22 +21,6 @@ export async function readState(): Promise<CharacterState | null> {
     if (noState(e)) return null;
     throw e;
   }
-}
-
-/** GET /character/state/history for the 24 h ending at `now`, oldest first; empty without a state. */
-export async function readHistory(now: number): Promise<StatePoint[]> {
-  const since = msToEpochSec(now - 24 * 3600_000);
-  try {
-    const r = await get<{ items: WireStatePoint[] }>(`/character/state/history?since=${since}&limit=${HISTORY_LIMIT}`);
-    return r.items.map(fromStatePoint);
-  } catch (e) {
-    if (noState(e)) return [];
-    throw e;
-  }
-}
-
-export async function resetState(s: CharacterState): Promise<CharacterState> {
-  return fromCharacterState(await del<WireCharacterState>('/character/state', characterStateReset(s)));
 }
 
 /** Character tasks running now among the newest 100 (`/agent/tasks`, agentd's page maximum); a switch pauses their input for a moment. None without 派发任务与定时任务. */

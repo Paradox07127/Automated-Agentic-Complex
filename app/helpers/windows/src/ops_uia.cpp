@@ -182,7 +182,6 @@ Outcome hit_read(IUIAutomation* automation, HWND hwnd, DWORD pid, POINT p) {
             Info i = uia::info(element.Get());
             chain.push(json::object({
                 {"role", json::str(uia::role(i.type))},
-                {"native_role", json::str(uia::native_role(i.type))},
                 {"subrole", uia::subrole(i)},
                 {"frame", uia::frame(i)},
             }));

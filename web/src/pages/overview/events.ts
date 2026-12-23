@@ -59,10 +59,10 @@ export function reasonText(reason: string | null, dev: boolean): string {
   return dev ? `${text} │ ${reason}` : text;
 }
 
-/** An error opens its task, else in 开发者模式 its turn; a coding session has nowhere to open. */
+/** An error opens its task, else its turn's steps in 开发者模式 and its record out of it; a coding session has nowhere to open. */
 export function errorOpen(e: WireBriefError, dev: boolean): NavTarget | undefined {
   const turn = e.trace_id ?? e.turn_id;
-  return e.task_id ? { page: 'tasks', sel: toCanonical(e.task_id) } : dev && turn ? { page: 'diag', tab: 'turns', turn } : undefined;
+  return e.task_id ? { page: 'tasks', sel: toCanonical(e.task_id) } : turn ? { page: 'diag', ...(dev && { tab: 'turns' as const }), turn } : undefined;
 }
 
 export function dayEvents({ day, done, pending, convs, dev }: EventInput): DayEvent[] {

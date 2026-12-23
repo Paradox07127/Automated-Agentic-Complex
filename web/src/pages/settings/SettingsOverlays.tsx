@@ -4,15 +4,13 @@ import { gameClips } from '../../design/gameClips.generated';
 import { toast as pushToast } from '../../shell/toast';
 import { Btn, OverlayPortal, pickTracks, useGameClip, useOverlayFocus } from '../../ui';
 import { failure } from './api';
-import { useSettings } from './ctx';
-import type { ConfirmSpec } from './model';
+import type { ConfirmSpec, SettingsModel } from './model';
 import styles from './SettingsOverlays.module.css';
 
 const POPUP_IN = pickTracks(gameClips.popupIn, ['blur', 'band', 'warning', 'btns']);
 
-/** The settings page's confirms on the white paper card; `model.notify` toasts go to the shell's queue. */
-export function SettingsOverlays() {
-  const { model } = useSettings();
+/** The model's confirms on the white paper card; `model.notify` toasts go to the shell's queue. */
+export function SettingsOverlays({ model }: { model: SettingsModel }) {
   const { confirm, toast, notify } = model;
 
   useEffect(() => {
@@ -26,14 +24,13 @@ export function SettingsOverlays() {
   return (
     <OverlayPortal>
       {/* Closes only the confirm it was opened for. */}
-      <Paper key={confirm.title} spec={confirm} onClose={() => model.ask((c) => (c?.title === confirm.title ? null : c))} />
+      <Paper key={confirm.title} spec={confirm} notify={notify} onClose={() => model.ask((c) => (c?.title === confirm.title ? null : c))} />
     </OverlayPortal>
   );
 }
 
 /** The confirm strip. Opens on 取消, so Enter cancels; while the confirmed action runs it cannot be dismissed. */
-function Paper({ spec, onClose }: { spec: ConfirmSpec; onClose: () => void }) {
-  const { model } = useSettings();
+function Paper({ spec, notify, onClose }: { spec: ConfirmSpec; notify: SettingsModel['notify']; onClose: () => void }) {
   const { t } = useTranslation(['settings', 'common']);
   const [busy, setBusy] = useState(false);
   const titleId = useId();
@@ -51,7 +48,7 @@ function Paper({ spec, onClose }: { spec: ConfirmSpec; onClose: () => void }) {
     try {
       await spec.onConfirm();
     } catch (e) {
-      model.notify({ message: t('overlays.failed', { action: spec.confirmLabel, reason: failure(e).reason }), severity: 'danger' });
+      notify({ message: t('overlays.failed', { action: spec.confirmLabel, reason: failure(e).reason }), severity: 'danger' });
     } finally {
       setBusy(false);
       onClose();

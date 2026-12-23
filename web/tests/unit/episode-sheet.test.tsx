@@ -7,6 +7,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { NOW } from '../../src/mock/fixtures';
 import { EpisodeEvidence } from '../../src/pages/observe/EpisodeEvidence';
 import { EpisodeSheet } from '../../src/pages/overview/DayTimeline';
+import { setDevMode } from '../../src/shell/devMode';
 import { pluginsOn, pluginsReset } from './plugins';
 
 const DAY = '2026-10-29';
@@ -16,6 +17,7 @@ beforeEach(() => notifyManager.setScheduler(queueMicrotask));
 
 afterEach(() => {
   pluginsReset();
+  localStorage.removeItem('ef.devMode');
   notifyManager.setScheduler(defaultScheduler);
   cleanup();
   vi.useRealTimers();
@@ -68,4 +70,22 @@ it('evidence agentd refuses for a setting names that setting', async () => {
     </QueryClientProvider>,
   );
   await screen.findByText(/未开启读取窗口文字/);
+});
+
+it.each([[false], [true]])('the source of an episode names its engine, model and time only in developer mode (%s)', async (dev) => {
+  setDevMode(dev);
+  const run = { backend: 'claude_agent_sdk', model: 'model-x', attempt: 1, duration_ms: 6400, outcome: 'committed', reasons: [] };
+  window.agenticComplex = createFakeBridge({
+    surface: 'main',
+    still: true,
+    routes: [{ method: 'GET', path: '/episodes/:id/evidence', handler: () => ({ status: 200, body: { lines: [{ n: 1, tag: 'agent', text: '看过日志' }], run } }) }],
+  });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <EpisodeEvidence id="7" onClose={() => {}} />
+    </QueryClientProvider>,
+  );
+  await screen.findByText('看过日志');
+  expect(screen.getByText('记忆已写入')).toBeTruthy();
+  for (const figure of ['AI 引擎', 'model-x', '用时', '原始事实单']) expect(screen.queryByText(figure) != null).toBe(dev);
 });

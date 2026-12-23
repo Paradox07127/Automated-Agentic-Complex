@@ -31,7 +31,7 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
                 "component": "agentd",
                 "code": "provider_error",
                 "message": "failed auth sk-ant-api03-SUPERSECRETKEY1234567890 at /Users/alice/secret/file.txt",
-                "detail": "peer 192.168.1.42 and 2001:db8::1 failed with api_key=sk-1234567890abcdefghijklmno",
+                "detail": "log at C:\\Users\\tester\\x.log, peer 192.168.1.42 and 2001:db8::1 failed with api_key=sk-1234567890abcdefghijklmno",
                 "api_key": "MUST_BE_STRIPPED",
                 "count": 1,
             }) + "\n",
@@ -48,6 +48,7 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
         self.assertNotIn("sk-1234567890abcdefghijklmno", serialized)
         self.assertNotIn("MUST_BE_STRIPPED", serialized)
         self.assertNotIn("/Users/alice", serialized)
+        self.assertNotIn("tester", serialized)
         self.assertNotIn("192.168.1.42", serialized)
         self.assertNotIn("2001:db8::1", serialized)
         self.assertEqual(len(diag["errors"]), 1)

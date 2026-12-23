@@ -12,7 +12,7 @@ class FakeTransport {
   sent: Message[] = [];
   stops = 0;
   rejectAcks = 0;
-  start(_service: string, onMessage: (message: Message, surface: string | null, sequence: number) => void): void {
+  start(onMessage: (message: Message, surface: string | null, sequence: number) => void): void {
     this.connections.push(onMessage);
   }
   send(json: string): boolean {
@@ -50,7 +50,7 @@ const selection = (o: Partial<PreviewSelection> = {}): PreviewSelection => ({ pa
 
 function session() {
   const transport = new FakeTransport(), presenter = new FakePresenter();
-  const s = new PreviewSession<string>({ transport, service: 'test.preview', presenter, log: () => {} });
+  const s = new PreviewSession<string>({ transport, presenter, log: () => {} });
   return { s, transport, presenter };
 }
 

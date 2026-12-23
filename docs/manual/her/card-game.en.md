@@ -5,7 +5,6 @@ title: Playing cards with her
 order: 9
 plugin: card_game
 target: {"page":"features","item":"plugins.card_game"}
-tour: teach-cardgame
 related: touch, sleep, wheel
 ---
 
@@ -39,7 +38,7 @@ Each of you has 10 Carrot points. Each round, whoever gets closer to the point c
 
 **Draw** shows the chance that the next card makes you bust. Blessing effects are not counted in it.
 
-- You have 20 seconds each time. If you do not choose, you stand automatically.
+- Take as long as you like; she waits for you. If you do nothing for 10 minutes, she leaves the table and the game is gone.
 - If you hit the point cap exactly, you stand automatically.
 - At most 15 cards in hand, and at most 15 turns per round.
 - When you have stood and she is still drawing, click **Continue** to speed up. It also moves on by itself if you do not.
@@ -63,7 +62,7 @@ When two players tie for first, both get the gold for a win. The summary shows f
 
 ## The shop
 
-Each visit lasts 90 seconds. Click an item to select it, then click **Buy**.
+Click an item to select it, then click **Buy**.
 
 | Item | Price (witch gold) | What you get |
 | --- | --- | --- |
@@ -128,7 +127,7 @@ When she buys certain blessings that raise the point cap, she makes a passing re
 She goes back to her usual place.
 
 > [!WARNING]
-> Once you confirm leaving, the game is gone and counts as neither a win nor a loss. Hiding her, switching Operators, turning off this feature or quitting the app also ends the game, and you cannot go on with it.
+> Once you confirm leaving, the game is gone and counts as neither a win nor a loss. Hiding her, switching Operators, turning off this feature, quitting the app or doing nothing for 10 minutes also ends the game, and you cannot go on with it.
 
 ## Common questions
 

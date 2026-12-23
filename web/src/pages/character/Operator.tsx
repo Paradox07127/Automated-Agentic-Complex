@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type ActionSpeed, type AvatarAction, type CharacterEntry } from '../../bridge';
+import { getBridge, type AvatarAction, type CharacterEntry } from '../../bridge';
 import { get, readVoiceBinding, seg } from '../../bridge/agentd';
 import { unloadable, type PackageProfile } from './NameBlock';
 import { bridgeFailure, type Failure } from '../../domain/errorText';
@@ -32,6 +32,7 @@ import { herMotionReason, playHerMotion } from './api';
 import { go, goTo } from './Side';
 import { Stage, StageSkel, type StageMode } from './Stage';
 import { VoicePane } from './VoicePane';
+import { ONCE } from '../../features/character/PlayBar';
 import { Transport, useActionTransport } from '../../features/character/Transport';
 import { blockedReason, deckLine, groupMotions, useMotions } from './useMotions';
 import type { MotionImport } from './useMotionImport';
@@ -118,9 +119,9 @@ export function Operator(p: OperatorProps) {
       if (!p.motionView) setMotionTab('motion');
     }
   }
-  const [speed, setSpeed] = useState('1');
+  const [modes, setModes] = useState(ONCE);
+  const loop = modes.loop === 'one';
   const canAvatar = getBridge().capabilities.avatar;
-  const [loop, setLoop] = useState(false);
   // Only a click on a row plays a motion in the live preview; a new character starts on her idle.
   const [previewAction, setPreviewAction] = useState<{ character: string; id: string; request: number }>();
   const previewRequest = useRef(0);
@@ -198,8 +199,6 @@ export function Operator(p: OperatorProps) {
   const importing = importState.running || p.motionImport.running || outfit.state === 'busy';
   const why = blockedReason(motion, p.offline, switching);
   const blocked = why ?? (importing ? t('heads.importing') : m.previewing ? t('operator.requesting') : null);
-  // A renderer that sends `media` retimes the BGM; without it BGM plays at 1× only.
-  const oneSpeed = motion != null && motion.media == null && (p.library.byId[motion.id]?.hasBgm === true);
   const appearances = ch?.appearances ?? [];
   const lookRow = appearances.find((l) => l.id === look.id) ?? appearances[0];
   const lookId = lookRow?.id ?? '';
@@ -350,95 +349,84 @@ export function Operator(p: OperatorProps) {
     },
   };
 
-  const view = useSectionSwitch(
-    at,
-    {
-      mode,
-      panel: overview ? undefined : 'wide',
-      deck,
-      status: !deck ? null : onGenerate ? deckLine(herWhy, herBlocked, null, false) : deckLine(why, blocked, play, oneSpeed),
-      right: overview ? null : pane === 'voice' ? (
-        <VoicePane character={p.current} toast={p.toast} tab={p.voiceTab} />
-      ) : pane === 'persona' ? (
-        <PersonaPane character={p.current} toast={p.toast} open={p.personaOpen} />
-      ) : (
-        <Panel tabs={tabs} value={tab} onTab={onTab} onReselect={pane === 'import' ? onTab : undefined} pane={pane}>
-          {pane === 'motion' && (
-            // Stays mounted, hidden, under the pane's other tabs: a return to 动作表 does not build every row again.
-            <section className={styles.motions} aria-label={t('operator.tab.library')} hidden={motionTab !== 'motion'}>
-              {unlinked(noAvatar, table)}
-            </section>
-          )}
-          {pane === 'motion' ? motionTab !== 'motion' && (
-            <section className={styles.motions} aria-label={motionTabs[motionTab].label}>
-              {unlinked(noAvatar, motionTabs[motionTab].node)}
-            </section>
-          ) : pane === 'look' ? (
-            <LookPane
-              tab={lt}
-              character={p.current}
-              appearances={appearances}
-              lookId={lookId}
-              onWear={(l) => void wear(l)}
-              layers={layers}
-              onLayer={setLayer}
-              onShowAll={showAll}
-              mods={mods}
-              modsUnreadable={modTable.unreadable}
-              modsFailed={modTable.failed}
-              ro={p.offline ? t('commit.offline') : switching ? t('operator.switching') : null}
-              outfit={{
-                ...outfit,
-                run: () => {
-                  importedFrom.current = place.current;
-                  outfit.run();
-                },
-              }}
-              importing={importState}
-              toast={p.toast}
-              onMods={() => setLookTab('mod')}
-            />
-          ) : (
-            unlinked(
-              noAvatar ?? (p.offline ? t('operator.importPaused') : null),
-              <ImportPane importing={importState} motionImport={p.motionImport} />,
-            )
-          )}
-        </Panel>
-      ),
-      commit: deck && (onGenerate ? (
-        <Commit
-          {...saves}
-          now={her?.prompt ?? null}
-          blocked={herBlocked}
-          onPlay={() => her && playHer(her.id)}
-          looping={m.play?.loop === true}
-          onStop={() => void m.stop()}
-        />
-      ) : (
-        <Commit
-          {...saves}
-          now={pane === 'motion' && motionTab === 'motion' ? (motion?.label ?? null) : null}
-          blocked={blocked}
-          hidden={hidden}
-          onPlay={() => motion && void m.preview(motion, (oneSpeed ? 1 : Number(speed)) as ActionSpeed, loop)}
-          looping={m.play?.loop === true}
-          onStop={() => void m.stop()}
-          player={{
-            speed: oneSpeed ? '1' : speed,
-            onSpeed: setSpeed,
-            oneSpeed,
-            loop,
-            onLoop: setLoop,
-            progress: play && !play.loop ? play.progress : null,
-            clock: play && !play.loop ? play.clock : null,
-            transport: play && transport.progress?.id === play.id ? <Transport progress={transport.progress} onControl={transport.control} seeking={transport.seeking} /> : null,
+  useSectionSwitch(at, opRef);
+  const status = !deck ? null : onGenerate ? deckLine(herWhy, herBlocked, null) : deckLine(why, blocked, play);
+  const right = overview ? null : pane === 'voice' ? (
+    <VoicePane character={p.current} toast={p.toast} tab={p.voiceTab} />
+  ) : pane === 'persona' ? (
+    <PersonaPane character={p.current} toast={p.toast} open={p.personaOpen} />
+  ) : (
+    <Panel tabs={tabs} value={tab} onTab={onTab} onReselect={pane === 'import' ? onTab : undefined} pane={pane}>
+      {pane === 'motion' && (
+        // Stays mounted, hidden, under the pane's other tabs: a return to 动作表 does not build every row again.
+        <section className={styles.motions} aria-label={t('operator.tab.library')} hidden={motionTab !== 'motion'}>
+          {unlinked(noAvatar, table)}
+        </section>
+      )}
+      {pane === 'motion' ? motionTab !== 'motion' && (
+        <section className={styles.motions} aria-label={motionTabs[motionTab].label}>
+          {unlinked(noAvatar, motionTabs[motionTab].node)}
+        </section>
+      ) : pane === 'look' ? (
+        <LookPane
+          tab={lt}
+          character={p.current}
+          appearances={appearances}
+          lookId={lookId}
+          onWear={(l) => void wear(l)}
+          layers={layers}
+          onLayer={setLayer}
+          onShowAll={showAll}
+          mods={mods}
+          modsUnreadable={modTable.unreadable}
+          modsFailed={modTable.failed}
+          ro={p.offline ? t('commit.offline') : switching ? t('operator.switching') : null}
+          outfit={{
+            ...outfit,
+            run: () => {
+              importedFrom.current = place.current;
+              outfit.run();
+            },
           }}
+          importing={importState}
+          toast={p.toast}
+          onMods={() => setLookTab('mod')}
         />
-      )),
-    },
-    opRef,
+      ) : (
+        unlinked(
+          noAvatar ?? (p.offline ? t('operator.importPaused') : null),
+          <ImportPane importing={importState} motionImport={p.motionImport} />,
+        )
+      )}
+    </Panel>
   );
+  const commit = deck && (onGenerate ? (
+    <Commit
+      {...saves}
+      now={her?.prompt ?? null}
+      blocked={herBlocked}
+      onPlay={() => her && playHer(her.id)}
+      looping={m.play?.loop === true}
+      onStop={() => void m.stop()}
+    />
+  ) : (
+    <Commit
+      {...saves}
+      now={pane === 'motion' && motionTab === 'motion' ? (motion?.label ?? null) : null}
+      blocked={blocked}
+      hidden={hidden}
+      onPlay={() => motion && void m.preview(motion, modes.speed, loop)}
+      looping={m.play?.loop === true}
+      onStop={() => void m.stop()}
+      player={{
+        modes,
+        onModes: setModes,
+        progress: play && !play.loop ? play.progress : null,
+        clock: play && !play.loop ? play.clock : null,
+        transport: play && transport.progress?.id === play.id ? <Transport progress={transport.progress} onControl={transport.control} seeking={transport.seeking} /> : null,
+      }}
+    />
+  ));
   useLayoutEffect(() => {
     const el = chainRef.current;
     if (!el) return;
@@ -447,10 +435,8 @@ export function Operator(p: OperatorProps) {
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
-    // The key mounts only once the parts show (view.parts), which can come after the pane switch.
-  }, [chain, view.parts]);
-  const s = view.scene;
-  useSceneReport(opRef, s.deck, p.onScene);
+  }, [chain]);
+  useSceneReport(opRef, deck, p.onScene);
   const packageRun = importState.running && importState.kind === 'package' ? importState : null;
   const who = {
     roster: p.roster,
@@ -468,11 +454,11 @@ export function Operator(p: OperatorProps) {
       ref={opRef}
       className={styles.op}
       data-view="operator"
-      data-mode={s.mode}
-      data-panel={s.panel}
+      data-mode={mode}
+      data-panel={overview ? undefined : 'wide'}
       data-bare={isBare || undefined}
-      data-deck={s.deck || undefined}
-      data-chain={(view.parts && chain) || undefined}
+      data-deck={deck || undefined}
+      data-chain={chain || undefined}
       data-drawer={drawer.open ? undefined : 'closed'}
       data-theme="light"
       style={{ '--chain-w': `${chainW}px` } as CSSProperties}
@@ -481,18 +467,18 @@ export function Operator(p: OperatorProps) {
         tabs={<HeadStrip {...who} listRef={listRef} onImport={() => p.onImportPackage()} onExport={p.onExportPackage} onRemove={p.onRemovePackage} />}
       />
       {isBare && <FullWindow deco="page" />}
-      {view.parts && s.mode === 'overview' && !manage && (
+      {overview && !manage && (
         <CharKeys {...who} onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} name={ch?.name} en={ch?.en} />
       )}
-      {view.parts && s.mode === 'overview' && manage && (
+      {manage && (
         <Manage {...who} onBack={() => go({})} backoff={p.backoff} hidden={hidden} onRestart={wake.onClick} onImport={p.onImportPackage} picking={p.importPicking} onRebuild={p.onRebuild} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} unloadable={cantLoad} />
       )}
       <div ref={midRef} className={styles.mid} data-character-preview="">
         <Stage
-          mode={s.mode}
-          status={s.status}
-          deck={s.deck}
-          name={s.mode === 'overview' && view.parts && !manage ? (ch?.name ?? '') : ''}
+          mode={mode}
+          status={status}
+          deck={deck}
+          name={overview && !manage ? (ch?.name ?? '') : ''}
           en={ch?.en}
           active={ch?.active}
           voice={voice}
@@ -505,7 +491,7 @@ export function Operator(p: OperatorProps) {
             onManage: () => go({ pane: 'manage' }),
             busy: packBusy(who, t),
           }}
-          activity={s.mode === 'overview' ? doing(p.charState?.activity ?? null) : null}
+          activity={overview ? doing(p.charState?.activity ?? null) : null}
           offline={p.offline}
           backoff={p.backoff}
           hidden={hidden}
@@ -525,13 +511,13 @@ export function Operator(p: OperatorProps) {
           bare={isBare}
         />
       </div>
-      {view.parts && plate && ch && (
+      {plate && ch && (
         <div className={plateStyles.plate} data-nameplate-low="">
           <FilePlate name={ch.name} line={t('name.plateVoice', { label: t('name.voice'), voice: voice?.voiceId ?? t('voice.defaultProfile') })} />
         </div>
       )}
-      {view.parts && s.right}
-      {view.parts && chain && (
+      {right}
+      {chain && (
         <div ref={chainRef} className={styles.chain}>
           <ChainKey label={t('operator.tab.chain')} onClick={() => leave(() => go({ pane: 'chain' }), 'operator.leave.toChain')} disabledReason={canAvatar ? undefined : t('operator.noAvatar.dev')} />
         </div>
@@ -547,7 +533,7 @@ export function Operator(p: OperatorProps) {
         onMmd={toMmd}
         onCurrent={drawer.toggle}
       />
-      {view.parts && s.commit}
+      {commit}
     </div>
   );
 }

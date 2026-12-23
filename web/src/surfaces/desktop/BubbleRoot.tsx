@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopAnchor, type DockReason, type SayReplyTo, type UnreadItem } from '../../bridge';
-import { AgentdCallError, post, seg } from '../../bridge/agentd';
-import type { TurnCancelResponse } from '../../bridge/agentd-routes.generated';
-import { collapseCard } from '../../bridge/stackCards';
+import { AgentdCallError, get, post, seg } from '../../bridge/agentd';
+import type { CharacterRuntimeResponse, TurnCancelResponse } from '../../bridge/agentd-routes.generated';
+import { collapseCard } from '../../bridge/stackWatch';
 import { completeReminder } from '../../data/reminders';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
+import { canRetry } from '../../domain/replyFailure';
 import { formatAgo } from '../../domain/time';
 import { unmasked } from '../../i18n/unmask';
 import { navRoute, type NavTarget } from '../../shell/nav';
@@ -163,6 +164,14 @@ export function BubbleRoot() {
   const { bar, side, before, deleted, dispatch, preparing, heldForVoice } = useSpeech(still, hovered || subHover.hovered, state?.playback ?? {}, voiceOn);
   // After useSpeech: the shell replays the events that woke the bubble to the first `/feed` subscriber alone.
   const cards = useBubbleCards(plugins.personal_agent);
+  // When her engine was last mended, epoch s: a line that failed before it can be sent again.
+  const [mendedAt, setMendedAt] = useState<number | null>(null);
+  useEffect(() => {
+    const read = () => void get<CharacterRuntimeResponse>('/character/runtime').then((r) => setMendedAt(r.mended_at), logError);
+    return getBridge().feed.subscribe((e) => {
+      if (e.event === 'runtime') read();
+    }, read);
+  }, []);
   const typing = input.open != null;
   // 对话气泡 off: her lines and thoughts draw nothing here, and her own go unread once finished.
   const quiet = state?.showBubble === false;
@@ -230,11 +239,13 @@ export function BubbleRoot() {
   };
   // Failed lines whose 重试 is going or went: each is sent again once, and once more only if that did not go out.
   const [retried, setRetried] = useState<ReadonlySet<string>>(() => new Set());
-  /** 重试 on her failed answer to a 快速输入 line still in the talk: the same request again. */
+  /** 重试 on her failed answer to a 快速输入 line still in the talk, where it can help: the same request again. */
   const retryOf = (b: Bar) => {
-    const request = talk.rows().flatMap((r) => (r.kind === 'you' && r.sent?.line === b.id ? [r.sent.request] : []))[0];
+    const rows = talk.rows();
+    const failedAt = rows.find((r) => r.kind === 'her' && r.bar.id === b.id)?.at ?? Infinity;
+    const request = rows.flatMap((r) => (r.kind === 'you' && r.sent?.line === b.id ? [r.sent.request] : []))[0];
     // Another window may be in front by now, so a line that took the one in front is not sent again.
-    if (!failedThere(b) || !request || request.attachWindow || retried.has(b.id)) return undefined;
+    if (!failedThere(b) || !canRetry(b.error, failedAt, mendedAt) || !request || request.attachWindow || retried.has(b.id)) return undefined;
     return () => {
       const since = Date.now();
       setRetried((s) => new Set([...s, b.id]));

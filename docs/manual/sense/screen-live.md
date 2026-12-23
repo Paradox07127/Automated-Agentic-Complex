@@ -5,7 +5,6 @@ title: 实时桌面协作
 order: 3
 plugin: screen_live
 target: {"page":"features","item":"plugins.screen_live"}
-tour: teach-live
 related: screen-reading, computer-use
 ---
 
@@ -26,7 +25,7 @@ related: screen-reading, computer-use
 5. 第一次会说明看哪块屏幕、怎么收费，再点一次「开始协作」。
 6. 屏幕底部出现一条协作栏。在里面写「用一句话概括当前画面」，按回车。她回答了，就设好了。
 
-以后右键点她，选「玩法 › 协作」就能开始。
+以后右键点她，选「玩法 › 协作」就能开始；协作中同一个位置变成「结束协作」。
 
 ## 怎么问，怎么让她做
 
@@ -93,8 +92,6 @@ related: screen-reading, computer-use
 | [协作范围](app:features/liveScope) | 「鼠标所在的屏幕」（默认）；「当前窗口」只看最前面的窗口；「所有屏幕」。下次开始时生效 |
 | [协作模型](app:features/liveModel) | 「Realtime 2.1」（默认）；「Realtime 2.1 Mini」费用较低 |
 | [桌面说明风格](app:features/liveAppearance) | 「游戏风格」（默认）；「融入页面」让字体和颜色接近旁边的内容。开始前选好 |
-| [本机画面传输](app:features/liveTransfer) | 「逐帧图片」（默认）；「视频」。发给模型的都是图片。协作结束后才能改 |
-| [本地采集上限](app:features/liveRate) | 「30 FPS」（默认）；「60 FPS」更占电脑。协作结束后才能改 |
 
 ## 隐私与费用
 
@@ -115,8 +112,6 @@ related: screen-reading, computer-use
 **写着「隐私设置禁止此目标」**：这个窗口在排除名单里，或者没法确认浏览器是不是无痕模式。
 
 **写着「目标已变，请撤销重试」**：你说话时换了窗口或选区。点「撤销听写」，重新选好再说。
-
-**写着「视频采集失败」**：把「本机画面传输」改成「逐帧图片」，重新开始。
 
 **额度不足或密钥无效**：到 OpenAI 的网站检查余额和密钥，再点「测试连接」。
 
@@ -215,10 +210,3 @@ related: screen-reading, computer-use
 | 所有屏幕 | 鼠标所在的屏幕是大图，其他是缩略图 | 鼠标所在屏幕最前面的窗口 |
 
 看整块屏幕时，除了正在用的那个浏览器窗口，其他浏览器窗口都会涂黑。
-
-## 画面怎么传
-
-- **逐帧图片**：需要时取一张图，最稳。
-- **视频**：先在本机用 H.264 编码，再挑出图片。发给模型的仍是图片，所以不会更省钱。
-
-采集上限只管本机多快发现画面变了，不等于每秒上传这么多张。

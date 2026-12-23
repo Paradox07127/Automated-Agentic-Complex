@@ -1,4 +1,4 @@
-/* 诊断: five tabs on the console grid; dark name plates, gridded faces, reads on a lighter band. */
+/* 诊断's overview on the console grid: dark name plates, gridded faces, reads on a lighter band. */
 .page {
   --dg-grid: color-mix(in srgb, var(--ef-canvas) 96%, var(--ef-text-1));
   --dg-read: color-mix(in srgb, var(--ef-canvas) 92%, var(--ef-text-1));
@@ -114,8 +114,8 @@
   padding-left: 6px;
 }
 
-/* On 对话轮次 and 事件线 the live lamp is the top's only readout: it keeps its own width and the tabs scroll first. */
-:global(nav:has([data-slot='tabs'] :is([data-tab='turns'], [data-tab='lanes'])[aria-selected='true']) [data-slot='status']) {
+/* On 对话轮次 the live lamp is the top's only readout: it keeps its own width and the tabs scroll first. */
+:global(nav:has([data-slot='tabs'] [data-tab='turns'][aria-selected='true']) [data-slot='status']) {
   contain: none;
 }
 

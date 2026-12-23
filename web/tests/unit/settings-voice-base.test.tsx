@@ -11,7 +11,7 @@ import type { ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 
 configure({ asyncUtilTimeout: 3000 });
 
-const OFF: ServiceRecord = { mode: 'off', url: '', ssh_host: '', start_script: '', command: [], cwd: '' };
+const OFF: ServiceRecord = { mode: 'off', url: '', command: [], cwd: '' };
 const RECORDS = { tts: OFF, tts_api: OFF, tts_openai: OFF, tts_breeze: OFF, motion: OFF, mocap: OFF, llm: OFF };
 const RUNTIMES = { tts: null, tts_api: null, tts_openai: null, tts_breeze: null, motion: null, mocap: null, llm: null };
 const READY: WireVoiceBaseModel = {

@@ -138,8 +138,8 @@
 }
 
 .opt:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: calc(-1 * var(--ef-lw-focus));
+  --ef-focus: currentColor;
+  outline-offset: -3px;
 }
 
 .seg[aria-disabled='true'] .track {
@@ -176,16 +176,4 @@
   display: block;
   position: absolute;
   inset: -1px 0;
-}
-
-:where([data-reduce-motion]) {
-  .opt {
-    transition: none;
-  }
-
-  .opt::before,
-  .track::after {
-    transition: none;
-    animation: none;
-  }
 }

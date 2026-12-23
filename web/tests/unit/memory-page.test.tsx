@@ -9,6 +9,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { v31Id } from '../../src/mock/fixtures/ids';
 import { MemoryPage } from '../../src/pages/memory/Page';
 import { UNDO_MS } from '../../src/pages/memory/Votes';
+import { setDevMode } from '../../src/shell/devMode';
 import { pluginKey } from '../../src/shell/plugins';
 import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset, setPlugins } from './plugins';
@@ -45,11 +46,12 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   pluginsReset();
+  localStorage.clear();
   window.location.hash = '';
 });
 
-function mount(query = '') {
-  const at = `?still=1&view=about${query}`;
+function mount(query = '', view = 'about') {
+  const at = `?still=1&view=${view}${query}`;
   window.location.hash = `#/memory${at}`;
   const root = createRootRoute({
     component: () => (
@@ -295,6 +297,26 @@ describe('what is private', () => {
     answer = (_m, path) => (path.startsWith('/memory/runs/') ? read('GET', path).then((r) => ({ ...r, body: { ...(r.body as object), detail: null, redacted_reason: 'memory_changed' } })) : undefined);
     memoryEvent('deleted', v31Id('p5'));
     await waitFor(() => expect(screen.queryByText(/以后提交前先跑一遍 swift test。/)).toBeNull());
+  });
+
+  it('回顾: her guess of the activity and of the task and the context she keeps are put right without 开发者模式', async () => {
+    setDevMode(false);
+    answer = (_m, path) => (path.startsWith('/observation/sources?') ? { status: 200, body: { items: [], next_cursor: null } } : undefined);
+    mount('', 'activity');
+    fireEvent.click(await screen.findByRole('button', { name: '更正' }, T));
+    fireEvent.click(await screen.findByRole('menuitem', { name: '参加会议' }));
+    await waitFor(() => expect(writes()).toEqual([['PUT', '/context/activity', { activity: 'meeting', minutes: 60 }]]));
+    fireEvent.click(await screen.findByRole('button', { name: '否认' }));
+    await waitFor(() => expect(writes().at(-1)![1]).toMatch(/^\/task-understanding\/[^/]+\/correct$/));
+    expect(writes().at(-1)![2]).toMatchObject({ action: 'reject' });
+    fireEvent.click(screen.getByRole('button', { name: '清除' }));
+    await waitFor(() => expect(writes().slice(2).length).toBeGreaterThan(0));
+    expect(writes().slice(2).every(([m, path]) => m === 'DELETE' && path.startsWith('/context/items/'))).toBe(true);
+  });
+
+  it('?view=pipeline opens the first tab', async () => {
+    mount('', 'pipeline');
+    expect((await screen.findByRole('tab', { name: /^档案/ })).getAttribute('aria-selected')).toBe('true');
   });
 
   it('回顾: a source agentd no longer lets the page read takes its text off the screen', async () => {

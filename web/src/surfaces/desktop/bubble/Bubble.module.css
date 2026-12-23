@@ -86,12 +86,7 @@
 }
 
 .sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  composes: vh from '../../../ui/Parts.module.css';
 }
 
 /* Bottom and right padding hold the button's shadow (2px 6px 8px -1px reaches 13px down, 9px right): the card body scrolls and clips it. */
@@ -199,8 +194,7 @@
 .act:focus-visible,
 .more:focus-visible,
 .say:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: -2px;
+  outline-offset: -3px;
 }
 
 .act:hover,
@@ -226,12 +220,5 @@
 @keyframes fade-in {
   from {
     opacity: 0;
-  }
-}
-
-:is(:global(.still), [data-reduce-motion]) {
-  .fade,
-  .dots > i {
-    animation: none;
   }
 }

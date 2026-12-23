@@ -31,7 +31,6 @@ export async function runCmdAction(item: RunItem, state: RunState): Promise<stri
       case 'stopShare':
         await desktop.action('collaborate', 'stop');
         return null;
-      case 'setupShare':
       case 'goChat':
       case 'goMmd':
       case 'goGenerate':

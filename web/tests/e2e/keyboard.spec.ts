@@ -28,6 +28,27 @@ test.describe('a choice keeps the focus after it is saved', () => {
     });
 });
 
+test('功能 in the smallest window: Tab reaches every feature, Enter opens its details, whose key works, and Esc goes back to it', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await open(page, 'features?plugins=all&still=1');
+  const nodes = page.locator('[data-node]');
+  const names = await nodes.evaluateAll((all) => all.map((n) => (n as HTMLElement).dataset.node!));
+  await nodes.first().focus();
+  for (const name of names) {
+    await expect(page.locator(`[data-node="${name}"]`)).toBeFocused();
+    await expect(page.locator(`[data-node="${name}"]`)).toBeInViewport();
+    await page.keyboard.press('Tab');
+  }
+  await page.locator('[data-node="voice"]').press('Enter');
+  const details = page.getByRole('complementary', { name: '语音' });
+  const off = details.getByRole('button', { name: '关闭', exact: true });
+  await expect(off).toBeInViewport({ ratio: 1 });
+  await off.focus();
+  await page.keyboard.press('Escape');
+  await expect(details).toHaveCount(0);
+  await expect(page.locator('[data-node="voice"]')).toBeFocused();
+});
+
 test('派发任务 on the tasks page puts the focus in the chat’s box, 新建定时任务 in its form', async ({ page }) => {
   await open(page, 'tasks?plugins=all&tab=sched');
   await press(button(page, '新建定时任务'));
@@ -72,7 +93,7 @@ test('the focus stays in the list when the pressed control goes', async ({ page 
   await expect(page.locator('[data-ask]')).toHaveCount(0);
   await expect(page.locator('body')).not.toBeFocused();
 
-  await open(page, 'memory?plugins=all&view=pipeline&station=interp');
+  await open(page, 'memory?plugins=all&view=activity');
   await press(button(page, '否认'));
   await expect(button(page, '否认')).toHaveCount(0);
   await expect(page.locator('body')).not.toBeFocused();

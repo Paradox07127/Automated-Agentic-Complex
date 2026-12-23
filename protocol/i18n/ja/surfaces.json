@@ -76,7 +76,7 @@
       "other": "お知らせ"
     },
     "offlineCap": "未接続",
-    "offlineTip": "バックグラウンドサービスが停止しています。クリックで再起動",
+    "offlineTip": "バックグラウンドサービスが復旧しませんでした。クリックで診断を開く",
     "waiting_other": "承認待ち {{count}} 件",
     "reminders_other": "リマインダー {{count}} 件",
     "unread_other": "未読 {{count}} 件",
@@ -95,8 +95,7 @@
     "loadBackground": "ほかのアプリがGPUを多く使っていて、動きがカクつくことがあります",
     "loadSettings": "画質がGPUの負荷を超えています。「設定 › グラフィック」で下げられます",
     "moodDoing": "{{mood}}：{{doing}}",
-    "actionFailed": "操作に失敗しました：{{reason}}",
-    "restarting": "バックグラウンドサービスを再起動しています…"
+    "actionFailed": "操作に失敗しました：{{reason}}"
   },
   "dock": {
     "talkHold": "録音中…離すと送信",
@@ -206,7 +205,6 @@
     },
     "process": {
       "running": "稼働",
-      "external": "外部で稼働中",
       "starting": "起動中",
       "backoff": "再起動待ち",
       "portInUse": "別のプログラムが必要なポートを使用しています。自動で再試行中です。復旧しない場合はそのプログラムを終了するか、コンピューターを再起動してください",
@@ -295,7 +293,6 @@
     "goMmd": "ダンスページを開く",
     "goMmdDesc": "ダンスと演目リストを管理",
     "collaborate": "協力",
-    "setupShare": "協力の設定",
     "stopShare": "協力を終了",
     "shareHint": "設定範囲で開始 │ 別途従量課金",
     "sharePaused": "サイレント、会議中、または一時停止を解除してください",
@@ -333,19 +330,15 @@
     "readWindowBare": "このウィンドウを読み取る",
     "skipWindow": "このウィンドウを添付しない",
     "chars_other": "{{count}} 文字",
-    "truncated": "長すぎるため、先頭2000文字に切り詰めました",
+    "truncated": "長すぎるため、先頭部分のみ残しました",
     "skipText": "このテキストを添付しない",
     "remindWhen": "リマインド時間",
     "sending": "送信中",
     "withText": "テキスト操作",
-    "sendTo": "オペレーターに送信",
-    "sendToRemember": "オペレーターに送信 │ 記憶に保存",
-    "send": "送信",
     "action": {
       "explain": "説明",
       "translate": "翻訳",
       "fix": "添削",
-      "ask": "オペレーターに質問",
       "remember": "記憶",
       "remind": "リマインド"
     },
@@ -371,7 +364,6 @@
     "runtimeUnreadTitle": "モデルの状態を確認できませんでした",
     "runtimeUnread": "原因：{{reason}}。送信はできます。「再試行」でもう一度確認できます",
     "lookThese": "これらを確認してください",
-    "tooLong": "最大 {{max}} 文字です。長文は会話ページから送信してください",
     "pluginOff": "必要な機能がOFFです。「機能」でONにしてから再試行してください",
     "placeholder": "メッセージを入力…",
     "replyPlaceholder": "オペレーターに返事する",

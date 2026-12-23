@@ -15,7 +15,6 @@ interface Feed {
   /** When its picture was captured at the earliest, which its masks go by; a pushed feed's, when it opened before the first. */
   captured(): number;
 }
-const video = new VideoTrack();
 let sharing: number | null = null;
 const feeds = new Map<string, Feed>();
 let layout: { key: string; value: ReturnType<typeof desktopLayout> } | undefined;
@@ -38,7 +37,6 @@ async function sources(ids: string[], fps: number, owner: number | null, motion:
   const mine = ++asked;
   if (sharing !== owner) {
     // A motion consumer may outlive sharing. Its surface cannot retain desktop content.
-    video.close();
     sharing = owner;
     layout = undefined;
     last = undefined;
@@ -175,13 +173,7 @@ function canvas(key: string, w: number, h: number) {
   return surface;
 }
 
-async function draw(request: RenderRequest | VideoPicture): Promise<Picture | null> {
-  if ('avc' in request) {
-    const { width, height, change, at } = request;
-    const surface = canvas('video', width, height);
-    await video.image(request, surface);
-    return { width, height, change, at, data: await encodeImage(surface, 'desktop') };
-  }
+async function draw(request: RenderRequest): Promise<Picture | null> {
   const { tiles, crop, purpose, side, masks, allowed } = request;
   const pictures = tiles.map(tile => {
     const picture = feeds.get(tile.id)?.picture();
@@ -211,10 +203,8 @@ async function draw(request: RenderRequest | VideoPicture): Promise<Picture | nu
     }
     desktop = layout.value;
   }
-  // AVC 4:2:0 has even dimensions. Pad with the same dark background, never stretch desktop coordinates.
-  const pad = (n: number) => request.video ? n + (n % 2) : n;
-  const width = desktop ? pad(desktop.width) : Math.max(1, Math.round(area.width * scale));
-  const height = desktop ? pad(desktop.height) : Math.max(1, Math.round(area.height * scale));
+  const width = desktop ? desktop.width : Math.max(1, Math.round(area.width * scale));
+  const height = desktop ? desktop.height : Math.max(1, Math.round(area.height * scale));
   const paint = (surface: OffscreenCanvas) => {
     const ctx = surface.getContext('2d', { alpha: false, willReadFrequently: surface.width <= 160 })!;
     ctx.fillStyle = '#101214';
@@ -254,12 +244,7 @@ async function draw(request: RenderRequest | VideoPicture): Promise<Picture | nu
   }
   const surface = canvas(purpose, width, height);
   paint(surface);
-  let sample = surface;
-  if (desktop && request.video) {
-    sample = canvas('video', width, height);
-    await video.image(surface, sample, feeds.get(tiles[0].id)!.fps);
-  }
-  return { width, height, at, data: await encodeImage(sample, purpose), change, views: desktop?.views };
+  return { width, height, at, data: await encodeImage(surface, purpose), change, views: desktop?.views };
 }
 
 let sent: MotionPicture | null = null;
@@ -306,7 +291,6 @@ async function encodeImage(surface: OffscreenCanvas, purpose: RenderRequest['pur
 }
 
 export function installCapture() {
-  window.addEventListener('pagehide', () => video.close(), { once: true });
   ipcRenderer.on(MEDIA_REQUEST, async (_event, n: number, request: MediaMessage) => {
     try {
       const result = 'ids' in request ? await sources(request.ids, request.fps, request.sharing, request.motion)

@@ -14,7 +14,7 @@ afterEach(() => pluginsReset());
 async function mount(search: string, flags = 'still=1&') {
   await pluginsSaved();
   const root = createRootRoute({ component: SettingsPage });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?${flags}view=list${search}`] }) });
+  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?${flags}${search}`] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
@@ -51,7 +51,7 @@ describe('states and navigation', () => {
     };
     try {
       for (let i = 0; i < 2; i++) {
-        await act(async () => void router.history.push('/?view=list&group=keys&item=hk_main'));
+        await act(async () => void router.history.push('/?group=keys&item=hk_main'));
         await act(() => vi.advanceTimersByTimeAsync(2000));
         expect(landed.splice(0)).toContain('set-hk_main open');
         fireEvent.click(fold);

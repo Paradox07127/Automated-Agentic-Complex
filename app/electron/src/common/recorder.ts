@@ -21,9 +21,9 @@ export interface TakeSink {
   level?(level: number): void;
   /** The settled words and those still changing together. */
   partial(text: string): void;
-  /** A tap's end by silence, after speech or without any; without `tap`, the input stopped for good. */
+  /** A tap's end by silence, after speech or without any. */
   silence(heard: boolean): void;
-  /** The chosen microphone went. */
+  /** The microphone went. */
   lost(): void;
 }
 
@@ -53,7 +53,7 @@ interface RecorderPorts {
   log(line: string): void;
 }
 
-interface Take { session: string; sink: TakeSink; opening: AbortController; open: boolean }
+interface Take { session: string; sink: TakeSink; opening: AbortController; open: boolean; said: boolean }
 
 /** Chinese characters and full-width punctuation. */
 const CHINESE = '[\\u3000-\\u303f\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff\\uff00-\\uffef\\u{20000}-\\u{2ffff}]';
@@ -96,15 +96,18 @@ export class Recorder {
     const t = this.take;
     if (t === null || data.session !== t.session) return;
     if (name === 'mic.level') t.sink.level?.(voiceLevel(data.rms as number));
-    else if (name === 'speech.partial') t.sink.partial(data.text as string);
-    else if (name === 'mic.silence') t.sink.silence(data.heard as boolean);
+    else if (name === 'speech.partial') {
+      t.said = (data.text as string).trim() !== '';
+      t.sink.partial(data.text as string);
+    // The first words may come while the helper's `heard` false is on its way.
+    } else if (name === 'mic.silence') t.sink.silence(data.heard as boolean || t.said);
     else if (name === 'mic.lost') t.sink.lost();
   }
 
   /** Null once the microphone is open. */
   async start(sink: TakeSink, o: TakeOptions): Promise<StartFailure | null> {
     if (this.take !== null) return 'mic_busy';
-    const t: Take = { session: `take-${++this.sessions}`, sink, opening: new AbortController(), open: false };
+    const t: Take = { session: `take-${++this.sessions}`, sink, opening: new AbortController(), open: false, said: false };
     this.set(t);
     const why = await this.open(t, o);
     if (why !== null) {

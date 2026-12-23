@@ -772,12 +772,6 @@
   left: calc(50% + 64 * var(--t));
 }
 
-/* Right of the user's cards, over their carrots. */
-.mine > .clock {
-  bottom: calc(max(32px, 34 * var(--t)) + 24 * var(--t));
-  left: calc(50% + 136 * var(--t));
-}
-
 .mine > .row {
   bottom: calc(8 * var(--t));
   left: calc(50% + 132 * var(--t));
@@ -837,7 +831,7 @@
   font-size: max(12px, calc(20 * var(--t)));
 }
 
-/* Why the hand shows in words, over the cards; it wraps before the clock 136 to the right of their middle. */
+/* Why the hand shows in words, over the cards. */
 .artMissing {
   position: absolute;
   bottom: calc(100% + 8 * var(--t));
@@ -1323,34 +1317,6 @@
   }
 }
 
-/* The game's table clock: a dark tile in a white frame, its icon and the seconds; red in the last ones. */
-.clock {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: calc(112 * var(--t));
-  height: calc(42 * var(--t));
-  padding: 0 calc(12 * var(--t)) 0 calc(8 * var(--t));
-  border-radius: calc(10 * var(--t));
-  background: var(--ef-hud-card);
-  box-shadow: 0 0 0 calc(3 * var(--t)) var(--ef-hud-ink), var(--lift);
-  font: var(--ef-fw-semibold) max(12px, calc(26 * var(--t))) / 1 var(--ef-font-num);
-  font-variant-numeric: tabular-nums;
-}
-
-.clock img {
-  height: calc(28 * var(--t));
-}
-
-.clock[data-warn] {
-  box-shadow: 0 0 0 calc(3 * var(--t)) var(--ef-danger-vivid), var(--lift);
-}
-
-.clock[data-warn] b {
-  color: var(--ef-danger-vivid);
-}
-
 /* Over every panel of the table; the dialog fills it. */
 .leaving {
   position: absolute;
@@ -1373,36 +1339,12 @@
   transform: translate(-50%, 100%);
 }
 
-:where([data-reduce-motion]) {
-  .slot[data-fresh] .flip,
-  .bubble,
-  .goldDelta,
-  .status[data-settled] .says,
-  .hp i,
-  .key > button,
-  .key .keySelect,
-  .key .keyLight,
-  .drawCard,
-  .drawEdges i,
-  .tips,
-  .score,
-  .scoreFill,
-  .extra {
-    animation: none;
-  }
-
+[data-reduce-motion] {
   .scoreBurst {
     display: none;
   }
 
   .key[data-state='out'] > button {
     opacity: 0;
-  }
-
-  .key > button,
-  .keyBar,
-  .keyLight,
-  .scoreFill {
-    transition: none;
   }
 }

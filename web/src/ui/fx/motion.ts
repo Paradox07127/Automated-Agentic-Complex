@@ -1,8 +1,6 @@
-import { isStill } from '../still';
-
 /** Jump to end states instead of animating: still screenshots, the reduce-motion switch, or the system setting. */
 export function fxCalm(): boolean {
-  return isStill() || document.body.closest('[data-reduce-motion]') !== null;
+  return document.body.closest('[data-reduce-motion]') !== null;
 }
 
 /** A duration token (`--ef-<name>`) read on an element, in ms; fallback where tokens.css is not loaded. */

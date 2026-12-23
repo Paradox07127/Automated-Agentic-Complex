@@ -3,13 +3,15 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
+import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
+import { BackendDown } from '../../features/fix';
 import { gameClips } from '../../design/gameClips.generated';
 import i18next from '../../i18n';
 import { BLACKLIST_KEY } from '../../data/blacklist';
 import { bridgeFailure } from '../../domain/errorText';
 import { dropRecordReads } from '../../data/accessReset';
 import { DIAG_STATE_KEY } from '../../data/diag';
-import { refreshRuntime, runtimeKey } from '../../data/runtime';
+import { refreshRuntime, RUNTIME_QUERY } from '../../data/runtime';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { EdgeDeco } from '../../shell/EdgeDeco';
@@ -18,7 +20,7 @@ import { navigate as navTo } from '../../shell/nav';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { Banner, Btn, ErrBar, Region, SRowFootScope, type RegionSource, useKeepFocus } from '../../ui';
-import { Ground, PageMark, PowerState } from '../../ui/game';
+import { Ground, PageMark } from '../../ui/game';
 import { startClip } from '../../ui/ToggleClip';
 import { ApplyBar } from './ApplyBar';
 import { runtimeView, SettingsCtx, type PageReset, type Reloadable, type SettingsCtxValue } from './ctx';
@@ -35,14 +37,13 @@ import { useSettingsModel } from './model';
 import type { Native } from './native';
 import { permUsers, usePerms } from './perms';
 import { demoInit } from './demoInit';
-import { DEFAULT_GROUP, DRAWN_WHEN, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, NOT_PI_ROWS, PI_ONLY_ROWS, pluginsSavedOn, rowOf, rowShown, searchSettings, type RegEntry, type RowGroup } from './registry';
+import { DEFAULT_GROUP, entryTarget, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, pluginsSavedOn, rowOf, searchSettings, type RegEntry, type RowGroup } from './registry';
 import type { GroupId } from '../../domain/pageTabs';
 import { SearchResults } from './SearchResults';
 import { SetNav, SetSearch } from './SetNav';
 import { SettingsOverlays } from './SettingsOverlays';
 import { LoadStrip } from './LoadStrip';
 import { useSettingsData } from './useSettingsData';
-import { SHOWN_WHEN } from '../character/sections';
 import styles from './Page.module.css';
 
 const GROUPS: Record<GroupId, ComponentType> = {
@@ -113,9 +114,9 @@ function useSearchParams(features: boolean) {
   }, [search, features]);
 }
 
-// Navigating keeps the view flags so a light-theme or still session stays in that mode, and 功能 in its list.
+// Navigating keeps the view flags so a light-theme or still session stays in that mode.
 const carry = (prev: Record<string, unknown>, next: Record<string, string>): Record<string, unknown> => ({
-  ...next, ...Object.fromEntries(['theme', 'still', 'view'].filter((k) => prev[k] !== undefined).map((k) => [k, prev[k]])),
+  ...next, ...Object.fromEntries(['theme', 'still'].filter((k) => prev[k] !== undefined).map((k) => [k, prev[k]])),
 });
 
 export function SettingsPage() {
@@ -125,25 +126,25 @@ export function SettingsPage() {
 
 /** 设置, or with `features` the 功能 page; `board` replaces the scrolling list. */
 export function SettingsBody({ features = false, board }: { features?: boolean; board?: ReactNode }) {
-  const { t } = useTranslation(['settings', 'common']);
+  const { t } = useTranslation(['settings', 'common', 'settingsGroups']);
   const { state, demo, still } = useDemo();
   const { group, item, away, q: urlQ } = useSearchParams(features);
   const navigate = useNavigate();
   const bridge = getBridge();
   const qc = useQueryClient();
-  const data = useSettingsData(demo);
+  const data = useSettingsData();
   const nativeQ: RegionSource<Native> = state === 'loading' || state === 'error' ? DEMO_NATIVE[state] : data.native;
   const runtime = useMemo(() => (data.runtime.data ? runtimeView(data.runtime.data) : null), [data.runtime.data]);
   const reload = useCallback(
-    (what: Reloadable) => (what === 'purged' ? dropRecordReads(qc) : void qc.invalidateQueries({ queryKey: what === 'runtime' ? runtimeKey(demo) : QUERY[what] })),
-    [qc, demo],
+    (what: Reloadable) => (what === 'purged' ? dropRecordReads(qc) : void qc.invalidateQueries({ queryKey: what === 'runtime' ? RUNTIME_QUERY.queryKey : QUERY[what] })),
+    [qc],
   );
   const merge = useCallback(
     (target: Target, reply: unknown) => {
-      const key = target === 'runtime' ? runtimeKey(demo) : ['settings', target];
+      const key = target === 'runtime' ? RUNTIME_QUERY.queryKey : ['settings', target];
       qc.setQueryData(key, (old: object | undefined) => ({ ...old, ...(reply as object) }));
     },
-    [qc, demo],
+    [qc],
   );
   const model = useSettingsModel(useMemo(() => (import.meta.env.MODE === 'app' ? {} : demoInit(demo)), [demo]), {
     native: nativeQ.data ?? null,
@@ -172,10 +173,10 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   const [runtimeChecking, setRuntimeChecking] = useState(false);
   const recheckRuntime = useCallback(async () => {
     setRuntimeChecking(true);
-    const r = await refreshRuntime(qc, demo).catch(() => null);
+    const r = await refreshRuntime(qc).catch(() => null);
     setRuntimeChecking(false);
     return r ? runtimeView(r) : null;
-  }, [qc, demo]);
+  }, [qc]);
 
   // Each jump is a new history entry, also one to the row the page is on.
   const landing = useRouterState({ select: (s) => s.location.state.__TSR_key });
@@ -246,9 +247,8 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     [go],
   );
   const pickResult = (r: RegEntry) => {
-    if (r.group === '@memory') return navTo({ page: 'memory', view: 'about' });
-    if (r.group === '@mmd') return navTo({ page: 'character', pane: 'mmd' });
-    goRow(r.id);
+    if (r.group.startsWith('@')) navTo(entryTarget(r));
+    else goRow(r.id);
   };
 
   const attention: Record<string, string> = {};
@@ -259,12 +259,14 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     if ((p.state === 'denied' || p.state === 'notDetermined') && users.length) attention[p.kind] = t('perms.attention', { perm: p.label, features: users.join(t('listSep')) });
   }
   const engine = runtime && engineStop(model.vals, runtime, data.models.data ?? null);
+  const update = useRuntimeSnapshot()[0]?.update;
   if (engine) attention[stepRow(engine.step, runtime!.selected === 'pi')] = engine.reason;
   const reasons: Partial<Record<RowGroup, string[]>> = {};
   for (const [id, why] of Object.entries(attention)) {
     const g = groupOf(id);
     if (g) (reasons[g] ??= []).push(why);
   }
+  if (update?.state === 'found') (reasons.about ??= []).push(t('settingsGroups:about.update.found', { version: update.version }));
   const marks = Object.fromEntries(Object.entries(reasons).map(([g, list]) => [g, t('page.attention.group', { list: list.join(t('listSep')) })])) as Partial<Record<GroupId, string>>;
 
   const ctx: SettingsCtxValue = {
@@ -297,14 +299,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     pageReset,
     setPageReset,
   };
-  const pi = model.value('kernel') === 'pi';
-  // useRowShown's answer inside the groups; that hook reads SettingsCtx, which this component provides below, so it would see none here.
-  const shownRow = (id: string) => rowShown(id, pluginsOn, devMode || id === item, pi);
-  const drawn = (id: string) => DRAWN_WHEN[id]?.((v) => model.value(v)) !== false;
-  const results = !features && q.trim()
-    ? searchSettings(q).filter((r) => SHOWN_WHEN[r.id]?.(model.vals) !== false && drawn(r.id) &&!(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && shownRow(r.id)
-      && (r.section !== t('sections.permissions') || r.id === 'perms' || perms.some((p) => p.kind === r.id && p.state !== 'loading')))
-    : null;
+  const results = !features && q.trim() ? searchSettings(q, model.vals, pluginsOn, (id) => devMode || id === item, perms.every((p) => p.state !== 'loading')) : null;
   const view = results ? 'search' : group;
 
   // settingIn on mount; settingChange on the list whenever another group or the search takes it.
@@ -376,15 +371,9 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
         <Group />
       </>
     ) : (
-      <PowerState
-        state="unlinked"
-        mode="block"
-        title={t('page.agentdTitle')}
-        reason={t('page.agentdOff')}
-        action={{ label: t('common:actions.restartBackgroundService'), onClick: () => void model.restartBackend() }}
-      >
+      <BackendDown mode="block" reason={t('page.agentdOff')}>
         <Group />
-      </PowerState>
+      </BackendDown>
     );
   else body = <Group />;
 
@@ -412,17 +401,17 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
             <div className={styles.main} ref={main} onKeyDownCapture={moveRow} onFocus={focusRow}>
               <div className={styles.inner} data-g="content">
                 {roBar}
-                {!features && !results && !away && <LoadStrip />}
+                {group === 'render' && !results && !away && <LoadStrip />}
                 <div key={view} data-group={view} data-g="list">
                   {body}
                 </div>
               </div>
             </div>
           )}
-          <ApplyBar group={results ? null : group} features={features} />
+          <ApplyBar features={features} />
         </SRowFootScope>
       </div>
-      <SettingsOverlays />
+      <SettingsOverlays model={model} />
     </SettingsCtx.Provider>
   );
 }

@@ -18,7 +18,6 @@
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <set>
 #include <string>
 #include <thread>
 #include <utility>
@@ -45,13 +44,11 @@ constexpr size_t kKept = limits::control_observe_snapshots_kept;
 constexpr DWORD kObserveMs = 2500, kActMs = 1500;
 // Between a Chromium process's first read and the one observe answers.
 constexpr DWORD kSettleMs = 1000;
-constexpr auto kActionGap = std::chrono::milliseconds(limits::control_act_gap_ms);
 constexpr int kOwnerDepth = 32;  // ancestors searched for an element's window
 // For a window to come to the front uncovered, as on macOS, and for the keyboard focus to land.
 constexpr DWORD kFrontMs = 1000, kFocusMs = 200;
 constexpr DWORD kTypeMarginMs = 200;  // left of act's time when typing stops, for the key then going out
 constexpr UINT kSendMs = 500;  // each message to a combo box's edit, inside act's kActMs
-constexpr int64_t kScrollLimit = 600;  // |delta_y| in pixels, as on macOS
 // Pixels a wheel line scrolls, as Chromium and Edge scroll a page; a notch (120) scrolls the user's wheel-scroll lines.
 constexpr double kLinePixels = 100.0 / 3.0;
 constexpr DWORD kDragMs = limits::control_act_drag_ms;  // from a drag's down to its up
@@ -203,12 +200,10 @@ Snapshots& snapshots() {
 
 // One action at a time.
 std::mutex g_acting;
-std::atomic<std::chrono::steady_clock::time_point> g_last_action{};
 
 void action_out() {
     ++g_actions;
     snapshots().invalidate();
-    g_last_action = std::chrono::steady_clock::now();
 }
 
 IUIAutomationCacheRequest* control_cache(IUIAutomation* automation) {
@@ -265,7 +260,6 @@ Outcome look(IUIAutomation* automation, const Target& target, bool text, const R
         json::Value entry = json::object({
             {"element_id", json::str(element_id)},
             {"role", json::str(item.node.role)},
-            {"native_role", json::str(uia::native_role(item.type))},
             {"enabled", json::boolean(!item.node.disabled)},
             {"actions", std::move(actions)},
         });
@@ -286,7 +280,8 @@ Outcome look(IUIAutomation* automation, const Target& target, bool text, const R
     }
     out.lines = std::move(lines.lines);
     out.truncated = lines.truncated || read.skipped;
-    out.sensitive = items.secure || out.truncated;
+    // Every element is checked for a password control before the line budget cuts the lines.
+    out.sensitive = items.secure || read.skipped;
     out.populated_document = !out.sensitive && text && read.focused != tree::kNone &&
                              std::any_of(items.items.begin(), items.items.end(), [](const tree::Item& item) {
                                  return item.type == UIA_DocumentControlTypeId && item.has_bounds &&
@@ -592,7 +587,7 @@ std::vector<INPUT> input_records(Pointer kind, const std::vector<POINT>& at, con
         records.push_back(mouse_input(swapped ? MOUSEEVENTF_LEFTUP : MOUSEEVENTF_RIGHTUP));
         break;
     case Pointer::scroll: {
-        LONG turn = wheel_turn(std::clamp(delta_y, -kScrollLimit, kScrollLimit));
+        LONG turn = wheel_turn(delta_y);
         records.push_back(mouse_input(MOUSEEVENTF_WHEEL, 0, 0, static_cast<DWORD>(turn)));
         break;
     }
@@ -1261,20 +1256,21 @@ Outcome control_observe(const json::Value& params) {
     result.set("pointer", std::move(observed.pointer));
     // The main process drops an image the walk cannot vouch for.
     if (image && !observed.sensitive && !win32::capture_protected(hwnd)) {
-        Outcome captured = capture_window(json::object({
-            {"window_id", *params.get("window_id")},
-            {"max_bytes", json::integer(kImageBytes)},
-        }));
+        Outcome captured = capture_window(json::object({{"window_id", *params.get("window_id")}}));
         if (!captured.ok) {
             return captured.code == "capture_failed" ? failure("internal", captured.message, captured.retryable)
                                                      : captured;
+        }
+        const json::Value& picture = *captured.result.get("image");
+        if (static_cast<int64_t>(picture.get("data")->s.size() / 4 * 3) > kImageBytes) {
+            return failure("too_large", "the window image has more than " + std::to_string(kImageBytes) + " bytes");
         }
         // A secure desktop (UAC, the lock screen) or a password control may have taken input while the capture ran.
         if (!input_desktop()) {
             return failure("secure_input", "a secure desktop took input while the window was captured");
         }
         if (std::optional<Outcome> refused = focus_refusal()) return *refused;
-        result.set("image", *captured.result.get("image"));
+        result.set("image", picture);
     }
     auto snapshot = std::make_shared<Snapshot>();
     snapshot->target = target;
@@ -1315,9 +1311,6 @@ Outcome control_act(const json::Value& params) {
         if (action == "scroll" && !delta_y) return failure("invalid_scroll", "scroll needs an integer delta_y");
     } else if (action == "key") {
         if (!key) return failure("invalid_key", "key needs a key name");
-        if (std::set<std::string>(modifiers.begin(), modifiers.end()).size() != modifiers.size()) {
-            return failure("invalid_key", "key names a modifier twice");
-        }
         if (const char* entry = refusal(key->s, modifiers)) {
             std::string combo;
             for (const std::string& m : modifiers) combo += m + "+";
@@ -1335,20 +1328,13 @@ Outcome control_act(const json::Value& params) {
         }
     } else {
         if (!element_id) return failure("element_required", action + " needs an element_id from the snapshot");
-        if (action == "select") {
-            bool by_text = text != nullptr, by_range = start || length;
-            if (by_text == by_range || (by_text ? text->s.empty() : !(start && length))) {
-                return failure("invalid_range", "select needs a non-empty text, or start and length");
-            }
-        } else if (!press && (!text || text->s.size() > kMaxTextBytes)) {
+        if (action != "select" && !press && (!text || text->s.size() > kMaxTextBytes)) {
             return failure("invalid_text",
                            action + " needs a text of at most " + std::to_string(kMaxTextBytes) + " bytes");
         }
     }
     std::lock_guard<std::mutex> hold(g_acting);
-    // The wait comes before the checks, so that the action goes out on what they saw.
     const bool streaming = win32::flag(params, "streaming");
-    if (!streaming) std::this_thread::sleep_until(g_last_action.load() + kActionGap);
     std::shared_ptr<Snapshot> snapshot = snapshots().find(params.get("snapshot_id")->s);
     if (!snapshot) return stale();
     if (!uia::available()) return failure("internal", "UI Automation could not start");

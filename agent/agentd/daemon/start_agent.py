@@ -55,7 +55,7 @@ def start(server, args, store_db, secret_store):
         server.usage.limits = server.character_agent.settings.snapshot
         from character_agent.services.runtime_notice import RuntimeNotice
         server.runtime_notice = RuntimeNotice(server.character_agent.engine.runtime_snapshot, server.feed.publish)
-        server.models.auth.on_change = server.runtime_notice.poke
+        server.models.auth.on_change = server.character_agent.engine.mended
     if plugins.on("harness_bridge"):
         server.character_agent.engine.discovery.warm()  # the runtime probes take seconds; the main window reads them first
     if server.capture is not None and server.capture.vision is not None:

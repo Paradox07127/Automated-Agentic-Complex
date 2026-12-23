@@ -31,9 +31,6 @@
                 ]
               }
             },
-            "shop_s": {
-              "type": "number"
-            },
             "settle_count_s": {
               "type": "number"
             },
@@ -106,9 +103,6 @@
                       "type": "boolean"
                     },
                     "stood": {
-                      "type": "boolean"
-                    },
-                    "timed_out": {
                       "type": "boolean"
                     },
                     "hp": {
@@ -290,7 +284,6 @@
                     "base_extra",
                     "busted",
                     "stood",
-                    "timed_out",
                     "hp",
                     "hp_lost",
                     "deck_backs",
@@ -371,9 +364,6 @@
                     "stood": {
                       "type": "boolean"
                     },
-                    "timed_out": {
-                      "type": "boolean"
-                    },
                     "hp": {
                       "type": "integer"
                     },
@@ -553,7 +543,6 @@
                     "base_extra",
                     "busted",
                     "stood",
-                    "timed_out",
                     "hp",
                     "hp_lost",
                     "deck_backs",
@@ -668,19 +657,7 @@
                 ]
               }
             },
-            "choice_left_s": {
-              "type": [
-                "number",
-                "null"
-              ]
-            },
             "settle_left_s": {
-              "type": [
-                "number",
-                "null"
-              ]
-            },
-            "shop_left_s": {
               "type": [
                 "number",
                 "null"
@@ -693,7 +670,6 @@
             "phase",
             "dealer",
             "legal_actions",
-            "shop_s",
             "settle_count_s",
             "max_hp",
             "hp_at_stake",
@@ -703,9 +679,7 @@
             "round_winner",
             "winner",
             "events",
-            "choice_left_s",
-            "settle_left_s",
-            "shop_left_s"
+            "settle_left_s"
           ],
           "additionalProperties": false
         }
@@ -726,7 +700,6 @@
         "legal_actions": [
           "advance"
         ],
-        "shop_s": 90,
         "settle_count_s": 3.9,
         "max_hp": 10,
         "hp_at_stake": 1,
@@ -749,7 +722,6 @@
             "base_extra": 0,
             "busted": false,
             "stood": true,
-            "timed_out": false,
             "hp": 10,
             "hp_lost": 0,
             "deck_backs": [
@@ -971,7 +943,6 @@
             "base_extra": 0,
             "busted": false,
             "stood": false,
-            "timed_out": false,
             "hp": 10,
             "hp_lost": 0,
             "deck_backs": [
@@ -1178,13 +1149,10 @@
           },
           {
             "type": "stand",
-            "side": "user",
-            "timeout": false
+            "side": "user"
           }
         ],
-        "choice_left_s": null,
-        "settle_left_s": null,
-        "shop_left_s": null
+        "settle_left_s": null
       }
     },
     {

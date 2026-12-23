@@ -10,7 +10,7 @@ import { settle } from './wait.ts';
 const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
 const r = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
 
-const FIELD = { pid: 702, role: 'AXTextField', native_role: 'AXTextField', subrole: null, frame: r(100, 100, 300, 24), caret: null, editable: true };
+const FIELD = { pid: 702, role: 'AXTextField', subrole: null, frame: r(100, 100, 300, 24), caret: null, editable: true };
 
 function setup(y = appKitY) {
   const requests: string[] = [], keepClear: KeepClearRect[][] = [], hides: [boolean, string][] = [];

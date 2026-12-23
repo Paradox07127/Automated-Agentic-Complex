@@ -193,9 +193,7 @@ function buildList(wire: ListWire, roleMissing: boolean, offline: boolean, next:
   };
 }
 
-/** `?fail=1` picks the mock's 404 demo, `?demo=code-review` its coding tasks; real agentd answers an unknown query with 400 invalid_query. */
-const roleQuery = (roleFail: boolean, demo: string | null) => (window.agenticComplex ? '' : roleFail ? 'fail=1&' : demo === 'code-review' ? 'demo=code-review&' : '');
-const readRoles = (roleFail: boolean, demo: string | null) => (q: string) => get<{ tasks: WireTaskRow[]; next_cursor: string | null }>(`/agent/tasks?${roleQuery(roleFail, demo)}${q}`);
+const readRoles = (q: string) => get<{ tasks: WireTaskRow[]; next_cursor: string | null }>(`/agent/tasks?${q}`);
 const readVersions = (q: string) => get<{ deliveries: WireDelivery[]; next_cursor: string | null }>(`/agent/deliveries?${q}`);
 
 /** The plug-ins the task list reads for: `sessions` 智能体会话's `/sessions`, `agent` 派发任务与定时任务's `/tasks` and `/agent/runs`. */
@@ -218,13 +216,12 @@ async function withLiveRuns(rows: readonly WireTaskRow[], runs: WireRun[], conn:
 const off = <T>(body: T): Promise<AgentdResponse<T> & { next: null }> => Promise.resolve({ status: 200, body, next: null });
 
 /** The task list's reads: `/agent/tasks`, `/agent/deliveries`, `/tasks`, `/agent/runs` (派发任务与定时任务) and `/sessions` (智能体会话). */
-export async function loadTasksList(roleFail: boolean, on: ListReads, demo: string | null = null): Promise<TasksListPage> {
-  const demoCode = demo === 'code-review' && !window.agenticComplex;
+export async function loadTasksList(on: ListReads): Promise<TasksListPage> {
   const [conn, role, versions, ledger, sessions, runs] = await Promise.all([
     getBridge().agentd.connection(),
-    on.agent ? pages('tasks', readRoles(roleFail, demo), false) : off<{ tasks: WireTaskRow[] }>({ tasks: [] }),
+    on.agent ? pages('tasks', readRoles, false) : off<{ tasks: WireTaskRow[] }>({ tasks: [] }),
     on.agent ? pages('deliveries', readVersions, false) : off<{ deliveries: WireDelivery[] }>({ deliveries: [] }),
-    on.agent ? get<{ tasks: WireLedgerTask[] }>(`/tasks${demoCode ? '?demo=code-review' : ''}`) : off({ tasks: [] }),
+    on.agent ? get<{ tasks: WireLedgerTask[] }>('/tasks') : off({ tasks: [] }),
     on.sessions ? get<{ sessions: WireSession[] }>('/sessions') : off({ sessions: [] }),
     on.agent ? get<{ runs: WireRun[] }>('/agent/runs') : off({ runs: [] }),
   ]);
@@ -244,15 +241,15 @@ export async function loadTasksList(roleFail: boolean, on: ListReads, demo: stri
 export const TASKS_KEY = ['tasks-page'] as const;
 
 /** The task list's first page: the task page and ⌘K share its entry. */
-export const tasksPage = (on: ListReads, roleFail = false, demo: string | null = null) => ({
-  queryKey: [...TASKS_KEY, roleFail, demo, on.sessions, on.agent],
-  queryFn: () => loadTasksList(roleFail, on, demo),
+export const tasksPage = (on: ListReads) => ({
+  queryKey: [...TASKS_KEY, on.sessions, on.agent],
+  queryFn: () => loadTasksList(on),
 });
 
-export async function loadRestOfList(first: TasksListPage, roleFail: boolean, demo: string | null = null): Promise<TasksListPage> {
+export async function loadRestOfList(first: TasksListPage): Promise<TasksListPage> {
   const [conn, role, versions] = await Promise.all([
     getBridge().agentd.connection(),
-    first.next.tasks ? pages('tasks', readRoles(roleFail, demo), true, first.next.tasks) : off<{ tasks: WireTaskRow[] }>({ tasks: [] }),
+    first.next.tasks ? pages('tasks', readRoles, true, first.next.tasks) : off<{ tasks: WireTaskRow[] }>({ tasks: [] }),
     first.next.deliveries ? pages('deliveries', readVersions, true, first.next.deliveries) : off<{ deliveries: WireDelivery[] }>({ deliveries: [] }),
   ]);
   check([role, versions], conn);

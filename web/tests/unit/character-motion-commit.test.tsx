@@ -51,7 +51,7 @@ describe('the action-switch save', () => {
     looping.unmount();
     expect(stop).toHaveBeenCalledTimes(1);
     const once = hook();
-    await act(async () => once.result.current.preview(nod, 1));
+    await act(async () => once.result.current.preview(nod, 1, false));
     once.unmount();
     expect(stop).toHaveBeenCalledTimes(1);
   });

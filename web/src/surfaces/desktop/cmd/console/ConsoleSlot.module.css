@@ -204,11 +204,6 @@
   white-space: nowrap;
 }
 
-.card :focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
 /* Short screens: the room under the menu bar is less than the full card. */
 .card[data-tight] .head {
   height: 44px;

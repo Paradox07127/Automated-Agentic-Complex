@@ -6,9 +6,10 @@ import type { ShownDesktopState } from '../hooks/useDesktopState';
 import { formatElapsed, nextMorning } from '../../../domain';
 import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
+import type { PluginId } from '../../../../../protocol/plugins/plugins.generated.mts';
 import i18next from '../../../i18n';
 import type { NavTarget } from '../../../shell/nav';
-import { offReason, switchRoute } from '../../../shell/switches';
+import { offReason } from '../../../shell/switches';
 import type { GameWheelItem } from '../../../ui/game/GameWheel';
 import { count } from '../tags/presence';
 
@@ -16,7 +17,7 @@ export type CmdActionId =
   | 'goChat' | 'resize' | 'quiet' | 'quietEnd' | 'hide' | 'photo' | 'home' | 'view' | 'place' | 'roam' | 'actions' | 'stop'
   | 'dances' | 'dance' | 'playlist' | 'goMmd' | 'goGenerate' | 'goMocap' | 'playCards' | 'goFeatures' | 'play' | 'poses' | 'gift' | 'pose'
   | 'framing' | 'adjustCamera' | 'quietFor' | 'quietCustom' | 'meeting' | 'pauseObserve'
-  | 'collaborate' | 'setupShare' | 'stopShare';
+  | 'collaborate' | 'stopShare';
 
 /** The levels under the first, named as the slot that opens each. */
 export type CmdLevel = Extract<CmdActionId, 'quiet' | 'view' | 'place' | 'actions' | 'dances' | 'poses' | 'play'>;
@@ -90,23 +91,17 @@ export function wheelItems(s: DesktopState | null, actions: readonly AvatarActio
   ];
 }
 
-/** 玩法's level. 动作生成 and 视频动捕 stay with their plug-in off, greyed with why, and then open its switch on 功能; 舞蹈, 打牌 and
- *  协作 show while theirs is on. Developer mode shows 协作 always, and adds 协作设置. */
-export function playItems(s: ShownDesktopState | null, developer: boolean): CmdItem[] {
-  const plugins = s?.plugins ?? [];
+/** 玩法's level: what is on, then 更多功能. */
+export function playItems(s: ShownDesktopState | null): CmdItem[] {
+  const on = (id: PluginId) => s?.plugins.includes(id) ?? false;
   const t = i18next.t;
   const held = quietHeld(s, Date.now());
-  const off = !plugins.includes('screen_live') ? offReason('screen_live')
-    : s?.hidden ? t('surfaces:ring.shareHidden')
-    : held.quiet || held.meeting || held.paused ? t('surfaces:ring.sharePaused') : null;
-  const unless = (id: 'motion_generation' | 'motion_capture') => (plugins.includes(id) ? {} : { off: offReason(id), offRuns: true, to: switchRoute(id) });
+  const off = s?.hidden ? t('surfaces:ring.shareHidden') : held.quiet || held.meeting || held.paused ? t('surfaces:ring.sharePaused') : null;
   const items: (CmdItem | false)[] = [
-    (!s || plugins.includes('dance')) && { id: 'goMmd', label: t('common:nav.dance'), icon: 'radio', desc: t('surfaces:ring.goMmdDesc'), to: { page: 'character', pane: 'mmd' } },
-    { id: 'goGenerate', label: t('surfaces:ring.goGenerate'), icon: 'bolt', desc: t('surfaces:ring.goGenerateDesc'), to: { page: 'character', pane: 'motion', view: 'generate' }, ...unless('motion_generation') },
-    { id: 'goMocap', label: t('surfaces:ring.goMocap'), icon: 'eye', desc: t('surfaces:ring.goMocapDesc'), to: { page: 'character', pane: 'mmd', view: 'mocap' }, ...unless('motion_capture') },
-    plugins.includes('card_game') && { id: 'playCards', label: t('surfaces:ring.goPlay'), icon: 'star', desc: t('surfaces:ring.goPlayDesc') },
-    (developer || plugins.includes('screen_live')) && { id: 'collaborate', label: t('surfaces:ring.collaborate'), icon: 'look', desc: t('surfaces:ring.shareHint'), ...(off && { off }) },
-    developer && { id: 'setupShare', label: t('surfaces:ring.setupShare'), icon: 'tune', to: switchRoute('screen_live') },
+    on('motion_generation') && { id: 'goGenerate', label: t('surfaces:ring.goGenerate'), icon: 'bolt', desc: t('surfaces:ring.goGenerateDesc'), to: { page: 'character', pane: 'motion', view: 'generate' } },
+    on('motion_capture') && { id: 'goMocap', label: t('surfaces:ring.goMocap'), icon: 'eye', desc: t('surfaces:ring.goMocapDesc'), to: { page: 'character', pane: 'mmd', view: 'mocap' } },
+    on('card_game') && { id: 'playCards', label: t('surfaces:ring.goPlay'), icon: 'star', desc: t('surfaces:ring.goPlayDesc') },
+    on('screen_live') && { id: 'collaborate', label: t('surfaces:ring.collaborate'), icon: 'look', desc: t('surfaces:ring.shareHint'), ...(off && { off }) },
     { id: 'goFeatures', label: t('surfaces:ring.moreFeatures'), icon: 'hand', desc: t('surfaces:ring.moreFeaturesDesc'), to: { page: 'features' } },
   ];
   return items.filter((i) => i !== false);

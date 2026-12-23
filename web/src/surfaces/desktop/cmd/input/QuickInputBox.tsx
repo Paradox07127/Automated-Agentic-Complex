@@ -5,7 +5,7 @@ import { failureText } from '../../../../domain/errorText';
 import i18next from '../../../../i18n';
 import { Btn, ErrBar, IconBtn } from '../../../../ui';
 import { InputCapsule, PowerState, type PowerStateProps } from '../../../../ui/game';
-import { MAX_SAY } from '../../../../../../protocol/ui-bridge/desktop.mts';
+import { MAX_MESSAGE } from '../../../../../../protocol/ui-bridge/desktop.mts';
 import styles from './QuickInputBox.module.css';
 
 export type SayFailure = Extract<SayResult, { ok: false }>;
@@ -59,16 +59,16 @@ const refusalText = (f: SayFailure): string =>
  *  empty or longer than agentd takes (its say_text counts the text without its surrounding whitespace). */
 export function sayText(text: string, prefix: string | undefined, blank: string | undefined): string | undefined {
   const body = prefix && text.startsWith(prefix) ? text.slice(prefix.length) : text;
-  if ([...text.trim()].length > MAX_SAY) return undefined;
+  if ([...text.trim()].length > MAX_MESSAGE) return undefined;
   return body.trim() !== '' ? text.trim() : blank;
 }
 
 export function QuickInputBox(p: QuickInputBoxProps) {
-  const { t } = useTranslation(['surfaces', 'common', 'plugins', 'shell']);
+  const { t } = useTranslation(['surfaces', 'chat', 'common', 'plugins', 'shell']);
   const onAttach = p.onAttach;
   const rows = Math.min(4, p.text.split('\n').length);
   const said = sayText(p.text, p.prefix, p.blank);
-  const tooLong = [...p.text.trim()].length > MAX_SAY;
+  const tooLong = [...p.text.trim()].length > MAX_MESSAGE;
   const send = () => {
     if (said && !p.sending) p.onSend({ text: said, attachWindow: p.attach });
   };
@@ -152,7 +152,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
       )}
       {tooLong && !err && (
         <div className={styles.err} data-theme="dark">
-          <ErrBar tone="warning" message={t('quickInput.tooLong', { max: MAX_SAY })} detail={t('quickInput.current', { count: [...p.text.trim()].length })} />
+          <ErrBar tone="warning" message={t('chat:composer.tooLong', { max: MAX_MESSAGE })} detail={t('quickInput.current', { count: [...p.text.trim()].length })} />
         </div>
       )}
       {err && (

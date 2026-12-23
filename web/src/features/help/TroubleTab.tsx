@@ -3,11 +3,13 @@ import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import type { ErrorRecordRow } from '../../bridge/logs';
 import { failureWords } from '../../domain/errorText';
 import { intlLocale } from '../../i18n';
+import { openChatDraft } from '../../shell/chatInput';
+import { usePlugins } from '../../shell/plugins';
+import { chatRuns } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { Empty, Fold } from '../../ui';
 import type { CodexEntry } from '../codex/types';
 import { FixActions, OPS } from '../fix';
-import { LookPanel } from '../fix/LookPanel';
 import styles from './HelpPanel.module.css';
 import { EntryStrips, FootKey, GroupRow, Paper, Strip, type HelpActions } from './parts';
 
@@ -80,12 +82,22 @@ export function ErrorPaper({ record, actions }: { record: ErrorRecordRow; action
   const w = failureWords({ code, detail });
   const raw = [w.code, detail].filter(Boolean).join('\n');
   const onNav = () => actions.leave(() => {});
+  const canAsk = chatRuns(usePlugins());
   const copy = () => void OPS['app.action copy_diagnostics']!().then(({ message, ...opts }) => toast(message, opts));
   return (
-    <Paper title={w.reason} foot={<FootKey onClick={copy}>{t('fix.actions.copy_diagnostics')}</FootKey>}>
+    <Paper title={w.reason} foot={
+        <>
+          <FootKey onClick={copy}>{t('fix.actions.copy_diagnostics')}</FootKey>
+          {canAsk && (
+            <FootKey main onClick={() => actions.leave(() => openChatDraft(t('fix.askDraft', { reason: w.reason, code })))}>
+              {t('fix.ask')}
+            </FootKey>
+          )}
+        </>
+      }>
       <div className={styles.fix} data-code={code}>
         {w.next && <p>{w.next}</p>}
-        <LookPanel code={code} detail={detail} onNav={onNav} actions={<FixActions code={code} omit={['copy_diagnostics']} onNav={onNav} />} />
+        <FixActions code={code} omit={['copy_diagnostics']} onNav={onNav} />
         {raw && (
           <Fold label={t('common:actions.details')}>
             <pre data-selectable="">{raw}</pre>

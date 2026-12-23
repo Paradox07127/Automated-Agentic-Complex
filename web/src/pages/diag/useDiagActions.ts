@@ -1,15 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { getBridge } from '../../bridge';
 import { OPS } from '../../features/fix';
 import type { SupervisorTarget } from '../../bridge/protocol';
-import type { RuntimeSnapshot } from '../../bridge/runtimeSnapshot';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next from '../../i18n';
 import { navigate, type NavTarget } from '../../shell/nav';
 import { toast } from '../../shell/toast';
 import { procName, type ProcKey } from './status';
 import { appNow } from '../../bridge/clock';
-import { bridgeFailure } from '../../domain/errorText';
 import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
 
 export type RestartTarget = 'agentd' | 'avatar' | 'all';
@@ -35,105 +33,34 @@ export const confirmOf = (target: RestartTarget): { title: string; note: string;
   confirmLabel: target === 'agentd' ? i18next.t('common:actions.restartBackgroundService') : target === 'avatar' ? i18next.t('diag:shared.restartAvatar') : i18next.t('diag:confirm.all.label'),
 });
 
-/** A bridge op's rejection as one short reason; the shell may not implement the op. A `failed` detail may be a raw exception, so it is not shown. */
-export const why = (e: unknown) => (bridgeFailure(e).code === 'not_implemented' ? i18next.t('diag:actions.notSupported') : i18next.t('diag:actions.failed'));
-
-export function useCopyRaw() {
-  return (text: string) => {
-    getBridge()
-      .clipboard.writeText(text)
-      .then(() => toast(i18next.t('diag:actions.copiedRaw')))
-      .catch((e: unknown) => toast(i18next.t('diag:actions.copyFailed', { why: why(e) }), { severity: 'danger' }));
-  };
-}
-
-/** How long a dispatched restart waits for the shell to show the process up again. */
-const RESTART_WAIT_MS = 60_000;
-
-/** One restart the shell took: each process's state and pid when it was asked, and how each came back. */
-interface Restart {
-  target: RestartTarget;
-  keys: SupervisorTarget[];
-  from: RuntimeSnapshot['processes'] | null;
-  result: Partial<Record<SupervisorTarget, 'ok' | 'failed'>>;
-  timer?: ReturnType<typeof setTimeout>;
-}
-
 const names = (keys: SupervisorTarget[]) => keys.map(procName).join(i18next.t('appCommon:listSeparator'));
 
-/** Restart and copy: every control shows progress in its row and ends with a toast. A restart is done when
- *  the shell's runtime snapshot (`sup`) shows the process running with a new pid, or failed. */
-export function useDiagActions(now: number, sup: RuntimeSnapshot['processes'] | null) {
+/** Restart and copy: every control shows progress in its row and ends with a toast. */
+export function useDiagActions(now: number) {
   const [actions, setActions] = useState<Partial<Record<ProcKey, RowAction>>>({});
-  const mark = useCallback((keys: ProcKey[], a: RowAction) => setActions((x) => ({ ...x, ...Object.fromEntries(keys.map((k) => [k, a])) })), []);
   // Every entry point goes through `restart`: a process in here is not asked again.
-  const inFlight = useRef(new Map<SupervisorTarget, Restart>());
-  const supRef = useRef(sup);
-  supRef.current = sup;
-
-  const settle = useCallback(
-    (r: Restart, key: SupervisorTarget, result: 'ok' | 'failed' | 'unseen') => {
-      if (inFlight.current.get(key) !== r) return;
-      inFlight.current.delete(key);
-      r.result[key] = result === 'ok' ? 'ok' : 'failed';
-      const at = appNow();
-      const text = result === 'ok' ? i18next.t('diag:actions.restarted', { time: formatClock(at) }) : result === 'failed' ? i18next.t('diag:actions.restartFailedMark') : i18next.t('diag:actions.restartUnseen');
-      mark([key], { kind: 'restart', phase: 'done', at, text });
-      if (r.keys.some((k) => !r.result[k])) return;
-      clearTimeout(r.timer);
-      const ok = r.keys.filter((k) => r.result[k] === 'ok');
-      const bad = r.keys.filter((k) => r.result[k] !== 'ok');
-      if (bad.length === 0) toast(r.target === 'all' ? i18next.t('diag:actions.restartedAll', { names: names(ok) }) : i18next.t('diag:actions.restartedNames', { names: names(ok) }), { severity: 'success' });
-      else
-        toast(ok.length ? i18next.t('diag:actions.restartedSome', { ok: names(ok), bad: names(bad) }) : i18next.t('diag:actions.notBack', { names: names(bad) }), {
-          severity: 'danger',
-        });
-    },
-    [mark],
-  );
-
-  useEffect(() => {
-    if (!sup) return;
-    for (const [key, r] of [...inFlight.current]) {
-      const s = sup[key], from = r.from?.[key];
-      if (s.state === 'running' && s.pid != null && s.pid !== from?.pid) settle(r, key, 'ok');
-      else if ((s.state === 'failed' || s.state === 'port_in_use') && (s.state !== from?.state || s.reason !== from.reason)) settle(r, key, 'failed');
-    }
-  }, [sup, settle]);
-  const mounted = useRef(true);
-  useEffect(() => {
-    const pending = inFlight.current;
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      pending.forEach((r) => {
-        clearTimeout(r.timer);
-        });
-    };
-  }, []);
+  const inFlight = useRef(new Set<SupervisorTarget>());
 
   const restart = useCallback(
-    (target: RestartTarget) => {
+    async (target: RestartTarget) => {
       const keys: SupervisorTarget[] = target === 'all' ? ['agentd', 'avatar'] : [target];
       const busy = keys.filter((k) => inFlight.current.has(k));
       if (busy.length > 0) return void toast(i18next.t('diag:actions.restarting', { names: names(busy) }));
-      const r: Restart = { target, keys, from: supRef.current, result: {} };
-      for (const k of keys) inFlight.current.set(k, r);
-      mark(keys, { kind: 'restart', phase: 'busy', at: now });
-      getBridge()
-        .supervisor.restart(target)
-        .then(() => {
-          // The shell only dispatched it; the rows wait for its runtime push.
-          if (!mounted.current || !keys.some((k) => inFlight.current.get(k) === r)) return;
-          r.timer = setTimeout(() => keys.forEach((k) => settle(r, k, 'unseen')), RESTART_WAIT_MS);
-        })
-        .catch((e: unknown) => {
-          for (const k of keys) if (inFlight.current.get(k) === r) inFlight.current.delete(k);
-          mark(keys, { kind: 'restart', phase: 'done', at: now, text: i18next.t('diag:actions.restartFailedMark') });
-          toast(i18next.t('diag:actions.restartFailed', { why: why(e) }), { severity: 'danger' });
-        });
+      const back = await Promise.all(keys.map(async (k) => {
+        inFlight.current.add(k);
+        setActions((x) => ({ ...x, [k]: { kind: 'restart', phase: 'busy', at: now } }));
+        const up = await getBridge().supervisor.restart(k).then(() => true, () => false);
+        inFlight.current.delete(k);
+        const at = appNow();
+        const text = up ? i18next.t('diag:actions.restarted', { time: formatClock(at) }) : i18next.t('diag:actions.restartFailedMark');
+        setActions((x) => ({ ...x, [k]: { kind: 'restart', phase: 'done', at, text } }));
+        return up;
+      }));
+      const ok = keys.filter((_, i) => back[i]), bad = keys.filter((_, i) => !back[i]);
+      if (bad.length === 0) toast(i18next.t(target === 'all' ? 'diag:actions.restartedAll' : 'diag:actions.restartedNames', { names: names(ok) }), { severity: 'success' });
+      else toast(ok.length ? i18next.t('diag:actions.restartedSome', { ok: names(ok), bad: names(bad) }) : i18next.t('diag:actions.notBack', { names: names(bad) }), { severity: 'danger' });
     },
-    [mark, now, settle],
+    [now],
   );
 
   /** The shell builds the report itself; it holds no conversation text. */

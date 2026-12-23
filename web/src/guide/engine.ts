@@ -40,32 +40,22 @@ export function anchorOf(id: string): HTMLElement | null {
   return shownOf(`[data-guide="${CSS.escape(id)}"]`) ?? (id.startsWith('set-') ? shownOf(`[data-nav-target="${CSS.escape(id)}"]`) : null);
 }
 
-/** Whether the step can show now: it has no target, or its target is on screen. */
-const stepShown = (step: GuideStep): boolean => step.target == null || anchorOf(step.target) != null;
+/** Whether the step can show: it has no target, its target is on screen, or its `at` opens the page that has it. */
+const stepShown = (step: GuideStep): boolean => step.target == null || step.at != null || anchorOf(step.target) != null;
 
-/**
- * The step to show at or after `from`, or -1 when the tour is over. A weak tour passes over a step whose target is missing;
- * a strong one passes over it only to a later step whose target is shown (an empty library has the import button alone).
- */
-export function nextStep(tour: GuideTour, from: number): number {
-  for (let i = from; i < tour.steps.length; i += 1) {
-    const step = tour.steps[i]!;
-    if (stepShown(step) && (tour.kind === 'weak' || i === from || step.target != null)) return i;
-  }
-  return -1;
-}
+/** The step to show at or after `from`, or -1 when the tour is over; a step that cannot show is passed over. */
+export const nextStep = (tour: GuideTour, from: number): number => tour.steps.findIndex((s, i) => i >= from && stepShown(s));
 
-/** How many steps after `index` a weak tour will still show: those whose targets are on screen now. */
+/** How many steps after `index` can show now. */
 export const shownAfter = (tour: GuideTour, index: number): number => tour.steps.slice(index + 1).filter(stepShown).length;
 
 /**
- * A tour opens once its first targeted step's target is on screen, so a page still loading does not lose its opening steps;
- * later steps whose targets are missing are passed over. A tour without targets always can.
+ * A page's own tour opens once its first target is on screen, so a page still loading does not lose its opening steps; one asked for
+ * opens at the first target there is (an empty library has the import button alone).
  */
 export function canOpen(tour: GuideTour): boolean {
-  if (tour.kind === 'strong') return nextStep(tour, 0) >= 0;
-  const first = tour.steps.find((s) => s.target != null);
-  return first == null || stepShown(first);
+  const targets = tour.steps.flatMap((s) => s.target ?? []);
+  return (tour.start ? targets : targets.slice(0, 1)).some((id) => anchorOf(id) != null);
 }
 
 /** `{key:<setting id>}` as the key saved for that setting (or fixed window shortcut), written as the 快捷键 page writes it. */

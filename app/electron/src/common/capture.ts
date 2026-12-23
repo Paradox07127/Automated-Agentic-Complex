@@ -17,7 +17,6 @@ export interface RenderRequest {
   purpose: 'desktop' | 'control';
   generation: number;
   force?: boolean;
-  video?: boolean;
 }
 
 /** A part of a picture: its left, top, right and bottom, as fractions of the whole. */
@@ -52,6 +51,7 @@ export interface Picture {
   views?: Rect[];
 }
 
+/** One Annex B H.264 key frame. */
 export interface VideoPicture {
   avc: string;
   width: number;
@@ -94,7 +94,7 @@ export async function pushTo(feed: { open(): boolean; push?(frame: VideoPicture 
 export interface MediaReader {
   // Tracks stop when the last lease goes. The followed window or display has a track of its own.
   sources(ids: string[], fps: number, sharing: number | null, motion: string | null): Promise<void>;
-  read(request: RenderRequest | VideoPicture): Promise<Picture | null>;
+  read(request: RenderRequest): Promise<Picture | null>;
   motion(request: MotionRequest): Promise<MotionPicture>;
   dispose(): void;
 }
@@ -144,7 +144,7 @@ export function withinView(rect: Rect, source: Rect, view: Rect): Rect {
 export const MEDIA_REQUEST = 'collaboration:media';
 export const MEDIA_REPLY = 'collaboration:picture';
 /** What the shell asks of the media page: its sources, a picture, or a pushed feed's next key frame (null ends the feed). */
-export type MediaMessage = RenderRequest | VideoPicture | MotionRequest | { ids: string[]; fps: number; sharing: number | null; motion: string | null }
+export type MediaMessage = RenderRequest | MotionRequest | { ids: string[]; fps: number; sharing: number | null; motion: string | null }
   | { push: string; frame: VideoPicture | null };
 export const PANEL_DRAFT = 'collaboration:draft';
 export type DraftEvent = { id: string } & (

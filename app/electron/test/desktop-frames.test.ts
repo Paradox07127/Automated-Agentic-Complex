@@ -27,7 +27,6 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
     reader: {
       async sources(ids) { tracks.push(ids); },
       async read(req) {
-        if ('avc' in req) return null;
         requests.push(req);
         h.onDraw();
         if (h.still && !req.force) return null;
@@ -181,7 +180,7 @@ test('one display shares only the display under the pointer and follows the poin
     events.push([frame.screens, frame.bounds]);
     if (h.cursor === left) second.resolve();
     h.cursor = left;
-  }, reason => events.push(reason), false, true);
+  }, reason => events.push(reason), true);
   try {
     await second.promise;
     assert.deepEqual(events, [[[right], right], 'view_changed', [[left], left]]);

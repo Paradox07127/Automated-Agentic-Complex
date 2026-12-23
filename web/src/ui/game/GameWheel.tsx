@@ -15,7 +15,6 @@ export interface GameWheelItem {
   desc?: string;
   count?: number;
   off?: string;
-  offRuns?: boolean;
   on?: boolean;
   deeper?: boolean;
 }
@@ -127,7 +126,7 @@ export function GameWheel({ items, center, origin, press, label, level, onRun, o
   const run = (i: number) => {
     const it = live.current.items[i];
     if (!it) return;
-    if (it.off && !it.offRuns) setSel(i);
+    if (it.off) setSel(i);
     else live.current.onRun(it.id, i);
   };
 

@@ -28,19 +28,19 @@ export function Play({ clip, root }: { clip: GameClip; root: RefObject<Element |
 }
 
 /** snsFriendIn on the list and dialog columns; snsDialogChange on head, messages and composer after each switch of conversation. */
-export function useChatMotion(conv: string | null, still: boolean) {
+export function useChatMotion(conv: string | null) {
   const ref = useRef<HTMLDivElement>(null);
-  useGameClip(gameClips.snsFriendIn, ref, { autoplay: !still });
+  useGameClip(gameClips.snsFriendIn, ref, { autoplay: true });
   const [seen, setSeen] = useState({ conv, switched: false });
   if (seen.conv !== conv) setSeen({ conv, switched: seen.switched || seen.conv != null });
-  const node = seen.switched && conv != null && !still ? <Play key={conv} clip={gameClips.snsDialogChange} root={ref} /> : null;
+  const node = seen.switched && conv != null ? <Play key={conv} clip={gameClips.snsDialogChange} root={ref} /> : null;
   return { ref, node };
 }
 
 /** No conversation: snsEmptyIn's backdrop mask and tips bar around the empty state. */
-export function ChatEmpty({ still, children }: { still: boolean; children: ReactNode }) {
+export function ChatEmpty({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
-  useGameClip(gameClips.snsEmptyIn, ref, { autoplay: !still });
+  useGameClip(gameClips.snsEmptyIn, ref, { autoplay: true });
   return (
     <div ref={ref} className={chat.empty}>
       <i className={chat.emptyMask} data-g="mask" aria-hidden="true" />

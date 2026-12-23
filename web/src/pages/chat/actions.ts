@@ -74,8 +74,6 @@ export interface ChatDeps {
   settleReply: (id: string, r: Partial<LiveReply> | null) => void;
   /** `runtime(true)`: 重新检测, the rescanning read. */
   reload: { list: () => void | Promise<unknown>; turns: () => void; tasks: () => void; present: () => void; runtime: (refresh?: boolean) => Promise<ChatRuntime | undefined> };
-  /** Demo `sendfail`: sends fail. */
-  failSend: boolean;
 }
 
 export function createChatActions(d: ChatDeps) {
@@ -101,8 +99,8 @@ export function createChatActions(d: ChatDeps) {
   const deliver = createDeliver(d);
 
   return {
-    send: (text: string, options: Partial<SendOptions> = {}) => deliver(text, options, d.failSend),
-    resend: (text: string, options: Partial<SendOptions> = {}, to?: SendTarget) => deliver(text, options, false, to),
+    send: (text: string, options: Partial<SendOptions> = {}) => deliver(text, options),
+    resend: (text: string, options: Partial<SendOptions> = {}, to?: SendTarget) => deliver(text, options, to),
 
     stop: (t: StopTarget, title: string) =>
       attempt(i18next.t('chat:actions.stopFailed'), async () => {

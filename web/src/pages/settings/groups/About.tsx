@@ -1,19 +1,20 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AppInfo } from '../../../bridge';
-import { useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
+import { useBackendRecovering, useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
 import i18next from '../../../i18n';
 import { setDevMode, useDevMode } from '../../../shell/devMode';
 import { appAction } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { Btn, StatusTag, Switch } from '../../../ui';
+import { Diamond } from '../../../ui/game';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { RowSource } from '../RowSource';
 import { Slab } from '../Slab';
-import { ComponentsSection, useComponents } from './Components';
+import { ComponentsSection, Progress, useComponents } from './Components';
 import { ResetRow } from './Data';
 import type { AppActionName } from '../../../../../protocol/ui-bridge/shell.mts';
 import styles from '../groups.module.css';
@@ -26,14 +27,16 @@ export function AboutGroup() {
   const devMode = useDevMode();
   const bridge = getBridge();
   const [info, setInfo] = useState<AppInfo | null>(null);
-  const agentd = useRuntimeSnapshot()[0]?.processes.agentd;
+  const [runtime] = useRuntimeSnapshot();
+  const agentd = runtime?.processes.agentd, update = runtime?.update;
+  const recovering = useBackendRecovering(agentdOff);
   useEffect(() => {
     // A failed read leaves the plate at「—」.
     void bridge.app.info().then(setInfo, () => {});
   }, [bridge]);
   const running = !agentdOff && agentd?.state === 'running';
-  const act = (name: AppActionName, row: string, done: string, unsupported: string) => () =>
-    appAction(model.notify, name, unsupported, (reason) => t('about.actionFailed', { action: labelOf(row), reason })).then((ok) => { if (ok) model.notify({ message: done }); });
+  const act = (name: AppActionName, row: string, done: string | null, unsupported: string) => () =>
+    appAction(model.notify, name, unsupported, (reason) => t('about.actionFailed', { action: labelOf(row), reason })).then((ok) => { if (ok && done !== null) model.notify({ message: done }); });
 
   return (
     <>
@@ -52,12 +55,27 @@ export function AboutGroup() {
         id="update"
         title={labelOf('update')}
         desc={t('about.update.desc')}
+        state={update?.state === 'found' && <Diamond />}
         control={
           <>
             {c.toggle('update')}
-            <Btn size="sm" onClick={() => void bridge.app.action('check_updates').catch(() => model.notify({ message: t('about.update.unsupported'), severity: 'warning' }))}>
+            {update?.state === 'found' && (
+              <Btn size="sm" variant="primary" onClick={act('download_update', 'update', null, t('about.update.unsupported'))}>
+                {t('about.update.download', { version: update.version })}
+              </Btn>
+            )}
+            {update?.state === 'downloading' && <Progress pct={Math.round(update.fraction * 100)} label={t('about.update.downloading', { version: update.version })} />}
+            {update?.state === 'ready' && (
+              <>
+                <StatusTag state="waiting" label={t('about.update.nextLaunch', { version: update.version })} />
+                <Btn size="sm" onClick={act('install_update', 'update', null, t('about.update.unsupported'))}>
+                  {t('about.update.restartNow')}
+                </Btn>
+              </>
+            )}
+            {!update && <Btn size="sm" onClick={() => void bridge.app.action('check_updates').catch(() => model.notify({ message: t('about.update.unsupported'), severity: 'warning' }))}>
               {t('about.update.check')}
-            </Btn>
+            </Btn>}
           </>
         }
       />
@@ -123,15 +141,12 @@ export function AboutGroup() {
           desc={i18next.t('settings:rowDesc.agentd')}
           control={
             <>
-              <StatusTag state={running ? 'ok' : 'broken'} label={running ? (agentd?.pid ? t('about.agentd.runningPid', { pid: agentd.pid }) : t('common:status.running')) : t('common:status.notRunning')} />
-              {running && devMode && (
-                <Btn size="sm" go onClick={() => goPage({ page: 'diag' })}>
+              <StatusTag state={running ? 'ok' : recovering ? 'waiting' : 'broken'} label={running ? (agentd?.pid ? t('about.agentd.runningPid', { pid: agentd.pid }) : t('common:status.running')) : t(recovering ? 'common:status.backendRecovering' : 'common:status.backendDown')} />
+              {!recovering && (
+                <Btn size="sm" go onClick={() => goPage({ page: 'diag', item: 'agentd' })}>
                   {t('about.agentd.goDiag')}
                 </Btn>
               )}
-              <Btn size="sm" loading={model.restarting} onClick={() => void model.restartBackend()}>
-                {t('common:actions.restartBackgroundService')}
-              </Btn>
             </>
           }
         />

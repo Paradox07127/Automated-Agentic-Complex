@@ -2,7 +2,6 @@
 // row the user saw; after a write, replace the cached row with the reply's (delivery revision and conversation
 // revision go up by one on every write).
 import type { Conversation, Fact } from './context';
-import type { CharacterState } from './system';
 import { msToEpochSec } from './units';
 import type { WireRuntimeSettings } from './wire';
 import type { ActiveRun, Approval, Delivery, Question } from './work';
@@ -45,12 +44,6 @@ export const runCancel = (r: Pick<ActiveRun, 'generation'>) => ({ generation: r.
 
 /** POST /conversations/{id}/cancel. */
 export const conversationCancel = (r: Pick<ActiveRun, 'run_id' | 'generation'>) => ({ run_id: r.run_id, generation: r.generation });
-
-/** DELETE /character/state: the character whose state was read; agentd answers 409 character_changed after a switch. */
-export function characterStateReset(s: Pick<CharacterState, 'character_id'>) {
-  if (!s.character_id) throw new RangeError('no character to reset');
-  return { character_id: s.character_id };
-}
 
 /** POST /memory/{id}/confirm without text; PATCH /memory/{id} with the corrected text. DELETE uses `?expected_version=`. */
 export const factWrite = (f: Fact, text?: string) => ({ expected_version: f.version, ...(text !== undefined ? { text } : {}) });

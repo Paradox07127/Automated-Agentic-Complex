@@ -10,8 +10,9 @@ import { cliScript, hookScript } from '../src/common/onboarding.ts';
 import { AgentdSupervisor, type SupervisorOptions } from '../src/main/agentd/supervisor.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { flushLogs, logPath } from '../src/main/log.ts';
+import { opsContext } from './ops-context.ts';
 import { settle, sleep, until } from './wait.ts';
-import { coalescedRestart } from '../src/main/ops/supervisor.ts';
+import { coalescedRestart, supervisorOps } from '../src/main/ops/supervisor.ts';
 
 /** Appends its arguments to `launches`, answers /health with `health` on `--port`, and exits when its stdin ends (Windows' stop). */
 const fakeAgentd = (launches: string, health: unknown) => String.raw`
@@ -251,6 +252,21 @@ test('on Windows, where agentd is stopped by closing its stdin, a stdin that bre
   } finally {
     Object.defineProperty(process, 'platform', real);
   }
+});
+
+test('a page that asks for a restart hears once the new agentd runs, and hears of one that does not start', async () => {
+  await withAgentd(async ({ dir, supervisor, launches, save, running }) => {
+    supervisor.start();
+    await running(1);
+    const restart = () => supervisorOps(opsContext(dir, { supervisor: { state: () => supervisor.state, pid: () => supervisor.pid, restartSoon: () => {},
+      restart: () => void supervisor.restart(), avatar: () => ({ kind: 'stopped' }) } }))['supervisor.restart']!(['agentd'], undefined as never);
+    const before = supervisor.pid;
+    await restart();
+    assert.deepEqual([supervisor.state.kind, launches().length], ['running', 2]);
+    assert.notEqual(supervisor.pid, before);
+    save({ python: join(dir, 'gone') });
+    await assert.rejects(async () => restart());
+  });
 });
 
 test('switches turned one after another restart the backend once, 0.3 s after the last', (t) => {

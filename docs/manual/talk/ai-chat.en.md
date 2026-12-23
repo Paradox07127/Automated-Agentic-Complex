@@ -33,7 +33,7 @@ Everything is done in [Settings › AI Engine](app:settings/kernel). A row of st
 ![The steps at the top of Settings › AI Engine, all three marked “Done”](../../images/ai-engine-steps.webp)
 
 > [!NOTE]
-> Changes on this page take effect at once. If you picked the wrong engine, account or model, click “Undo” right away. After you enter an API key or a service address, click “Save” next to it.
+> Changes on this page take effect at once. If you picked the wrong engine or account, click “Undo” right away; change anything else back directly. After you enter an API key or a service address, click “Save” next to it.
 
 ### Use a ChatGPT account
 
@@ -90,7 +90,7 @@ All three steps say “Done”, the test row says “Connected” with the time 
 | Talk out loud | Hold {key:hk_ptt}. See [Voice](voice.md) |
 | Long messages, or past chats | Open the “Chat” page in the main window |
 
-Quick Input takes at most 2000 characters at a time. The Chat page takes at most 8000.
+A message can be at most 8000 characters.
 
 **On the Chat page**:
 
@@ -198,10 +198,9 @@ Under “Self-Hosted Model API (Compatible API)”, choose how to connect:
 | How to connect | When to use it | What to fill in |
 | --- | --- | --- |
 | Address | The service runs by itself and the app only connects | Address |
-| Local | You want the app to start the service and restart it if it crashes | Start command, working folder, `http://127.0.0.1:<port>/v1` |
-| SSH | The service runs on another computer and you do not want to open a port to others | SSH host, local address; start script optional |
+| Address, then “Local Command” under “Advanced” | You want the app to start the service and restart it if it crashes | Start command, working folder, `http://127.0.0.1:<port>/v1` |
 
-With SSH, you must be able to sign in to that computer without a password, and both sides use the same port.
+When the service runs on another computer and you do not want to open a port, run `ssh -N -L <port>:127.0.0.1:<port> <that computer>` in a terminal, keep it open, and set the address to `http://127.0.0.1:<port>/v1`.
 
 ### Can the model see pictures?
 

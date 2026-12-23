@@ -18,6 +18,8 @@ export interface AttentionWindow {
   windowId: number | null;
   title: string | null;
   urlHost: string | null;
+  /** The program's file name on Windows, where a packaged app's id names none; null when unknown. */
+  exe?: string | null;
   /** `LSApplicationCategoryType` of the owning app. */
   category?: string | null;
 }
@@ -331,6 +333,7 @@ function own(w: AttentionWindow, ownPids: readonly number[]): boolean {
 export function hides(rules: BlacklistRules, w: AttentionWindow, ownPids: readonly number[]): boolean {
   if (own(w, ownPids)) return true;
   if (w.bundleId !== null && rules.bundles.has(w.bundleId)) return true;
+  if (w.exe != null && rules.bundles.has(w.exe.toLowerCase())) return true;
   if (w.app !== null && rules.names.has(fold(w.app))) return true;
   // Folded and without its root dot, as blacklist.py's normal_host.
   const host = w.urlHost !== null && w.urlHost !== '' ? fold(w.urlHost).replace(/\.$/, '') : null;
@@ -1079,7 +1082,7 @@ export class PresenceEdges {
   }
 }
 
-export interface RawWindow { windowId: number; pid: number; bounds: Rect; title: string | null; appName: string | null; appId: string | null }
+export interface RawWindow { windowId: number; pid: number; bounds: Rect; title: string | null; appName: string | null; appId: string | null; exe?: string | null }
 
 export function decodeRect(v: unknown): Rect | null {
   const o = asObject(v);
@@ -1142,13 +1145,13 @@ export function composeSample(raw: RawAttention, c: SampleContext): AttentionSam
   return {
     ts: raw.ts,
     front: f && {
-      app: f.name, bundleId: f.app_id, pid: f.pid, windowId: f.window?.window_id ?? null,
+      app: f.name, bundleId: f.app_id, exe: f.exe, pid: f.pid, windowId: f.window?.window_id ?? null,
       // A window that may be incognito gets no title; the AX title of the focused window comes before the CG window name.
       title: mayBePrivate(f.app_id) && c.browser.incognito !== false ? null : f.focused_window_title || (f.window?.title ?? null),
       urlHost: c.browser.host, category: f.category,
     },
     frontIncognito: f ? c.browser.incognito : false,
-    mouse: m && { app: m.app_name ?? null, bundleId: m.app_id ?? null, pid: m.pid, windowId: m.window_id, title: null, urlHost: null },
+    mouse: m && { app: m.app_name ?? null, bundleId: m.app_id ?? null, exe: m.exe, pid: m.pid, windowId: m.window_id, title: null, urlHost: null },
     idleSeconds: raw.idle_s, locked: raw.locked, asleep: c.asleep, focusRole: raw.focus_role, secureInput: raw.secure_input !== false,
     fullscreen: fullscreen(frontBounds, raw.screen_mode, c.displays, c.screenModeDecides),
     cameraActive: raw.camera_active, micActive: raw.mic_active, userSpeaking: c.userSpeaking,

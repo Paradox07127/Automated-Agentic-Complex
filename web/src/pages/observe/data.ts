@@ -6,6 +6,9 @@ import { errorText as recordErrorText } from '../memory/errors';
 
 export const TASK_KEY = ['observe', 'task'] as const;
 
+/** Runtime backends (integration.py available_backends). */
+export const BACKEND: Readonly<Record<string, string>> = { claude_agent_sdk: 'Claude Agent SDK', codex: 'Codex', pi: 'Pi', get acp() { return i18next.t('settings:rows.acpAgent'); }, claude: 'Claude Code' };
+
 export const isOne = <T extends string>(list: readonly T[], v: string): v is T => (list as readonly string[]).includes(v);
 
 /** agentd daemon/constants.py CLEARABLE plus `lore`, which only the turn itself drops. */
@@ -15,7 +18,6 @@ const CLEARABLE: ReadonlySet<string> = new Set(['view', 'window_text', 'page', '
 export const itemLabel = (type: string) => i18next.t(isOne(ITEMS, type) ? `observe:now.item.${type}` : 'observe:now.item.other');
 
 export interface NowData {
-  focus: { app: string; dwellS: number | null } | null;
   activity: { code: string; label: string; corrected: boolean } | null;
   items: Array<{ type: string; label: string; clearable: boolean }>;
 }
@@ -25,7 +27,6 @@ export function nowOf(w: Partial<WireDiagState> | undefined): NowData | null {
   const c = w?.context;
   if (!c) return null;
   return {
-    focus: c.window?.app ? { app: c.window.app, dwellS: w.proactive?.focus?.dwell_s ?? null } : null,
     activity: c.activity && { code: c.activity.activity, label: activityLabel(c.activity.activity), corrected: c.activity.corrected },
     items: c.items.filter((i) => !i.expired).map(({ type }) => ({ type, label: itemLabel(type), clearable: CLEARABLE.has(type) })),
   };

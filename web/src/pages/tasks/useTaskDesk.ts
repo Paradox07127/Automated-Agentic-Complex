@@ -14,11 +14,10 @@ const NO_PENDING: PendingBase = { approvals: [], questions: [] };
 const REST_GAP_MS = 30_000;
 
 /** `selected` reads the task the page shows; its run's live events refresh its steps. `select` moves the page's selection. */
-export function useTaskDesk(state: DemoState | null, demo: string | null, selected: () => string | null, select: (id: string | null) => void) {
+export function useTaskDesk(state: DemoState | null, selected: () => string | null, select: (id: string | null) => void) {
   const loading = state === 'loading';
-  const roleFail = state === 'error';
   const live = !loading && state !== 'empty';
-  const list = useTasksList(roleFail, live, demo);
+  const list = useTasksList(live);
   const pend = usePending(live);
   const queryClient = useQueryClient();
   const now = useClock();

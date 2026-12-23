@@ -6,14 +6,6 @@
   "state": {
     "dataAt": "<num>{{time}}</num> 的数据"
   },
-  "table": {
-    "viewChart": "以图查看",
-    "viewTable": "以表格查看",
-    "time": "时间"
-  },
-  "bracket": {
-    "baseline": "基线 {{value}}"
-  },
   "line": {
     "aria": "{{label}}：{{series}}",
     "stats": "{{label}} 最新 {{last}}，最高 {{max}}，最低 {{min}}"

@@ -8,6 +8,7 @@ import { type Setting, SETTINGS } from '../../../../protocol/settings/settings.g
 import { UNSURE } from './push-to-talk.ts';
 import { contextPolicy, revokedKinds } from './screen-context.ts';
 import { i18n, tKey } from './i18n.ts';
+import type { OpAnswer } from './op-types.ts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** A config.json value a setting stores. */
@@ -52,7 +53,7 @@ export function optionLabel(key: string, value: string): string {
 const CHARACTER = SETTINGS.findIndex((s) => s.id === 'beh.sit');
 export const ROWS: readonly Setting[] = [
   ...SETTINGS.slice(0, CHARACTER),
-  ...PLUGINS.map((p): Setting => ({ key: `plugins.${p.id}`, id: `plugins.${p.id}`, group: 'plugins', kind: 'toggle', default: p.default, restart: 'backend' })),
+  ...PLUGINS.map((p): Setting => ({ key: `plugins.${p.id}`, id: `plugins.${p.id}`, kind: 'toggle', default: p.default, restart: 'backend' })),
   ...SETTINGS.slice(CHARACTER),
 ];
 
@@ -178,20 +179,16 @@ function accepts(row: Setting, value: SettingValue): boolean {
 const webValue = (row: Setting, value: SettingValue, platform: ShellPlatform): SettingValue =>
   (isHotkey(row) && typeof value === 'string' ? webHotkey(value, platform) ?? value : value);
 
-/** protocol.ts `SettingSchema[]`, plus `default` and `restart`; without `glass` (the system draws no window glass) 窗口背景
- *  defaults to 不透明. */
-export function schema(platform: ShellPlatform, glass = true): Record<string, unknown>[] {
+/** Without `glass` (the system draws no window glass) 窗口背景 defaults to 不透明. */
+export function schema(platform: ShellPlatform, glass = true): OpAnswer<'settings.schema'> {
   return ROWS.map((row) => {
     const def = !glass && row.id === 'winBg' ? 'opaque' : defaultOf(row, platform);
     const label = platform === 'windows' && row.windowsTitle ? tKey(`settingsItems:itemsWindows.${row.key}`) : itemLabel(row.key);
-    const entry: Record<string, unknown> = { id: row.id, group: row.group, label, default: webValue(row, def, platform), kind: row.kind };
+    const entry = { id: row.id, label, default: webValue(row, def, platform), restart: row.restart, ...(row.revoke && { destructive: true }) };
     if (row.kind === 'choice' || row.kind === 'dropdown') {
-      entry.kind = 'select';
-      entry.options = row.options.map((value) => ({ value, label: optionLabel(row.key, value) }));
-    } else if (row.kind === 'slider') Object.assign(entry, { min: row.min, max: row.max, step: row.step, format: row.format });
-    entry.restart = row.restart;
-    if (row.revoke) entry.destructive = true;
-    return entry;
+      return { ...entry, kind: 'select', options: row.options.map((value) => ({ value, label: optionLabel(row.key, value) })) };
+    }
+    return row.kind === 'slider' ? { ...entry, kind: row.kind, min: row.min, max: row.max, step: row.step, format: row.format } : { ...entry, kind: row.kind };
   });
 }
 
@@ -240,12 +237,12 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
   return { values, broken, unregistered, kept, loginFromSystem: login !== null };
 }
 
-/** protocol.ts `SettingsSnapshot`; without `glass` 窗口背景 reads 不透明 with the reason. `refusedCodes` has the helper's error
+/** Without `glass` 窗口背景 reads 不透明 with the reason. `refusedCodes` has the helper's error
  *  code for names in `refused`, by config key: a `permission_denied` row says so and gets `statusActions`, errors.json action
  *  ids, which the snapshot holds only when some row has one. */
 export function snapshot(saved: Record<string, SettingValue>, login: boolean | null, cameraBust: boolean,
   platform: ShellPlatform, refused: Record<string, string> = {}, glass = true, packed: 'stable' | 'beta' = 'stable',
-  refusedCodes: Record<string, string> = {}): Record<string, unknown> {
+  refusedCodes: Record<string, string> = {}): OpAnswer<'settings.read'> {
   const state = current(saved, login, platform, refused, packed);
   const statuses: Record<string, string> = {}, statusActions: Record<string, string[]> = {};
   for (const [id, raw] of Object.entries(state.broken)) statuses[id] = i18n.t('settingsItems:messages.brokenHotkey', { raw });
@@ -279,9 +276,6 @@ function describe(raw: unknown): string {
   if (typeof raw === 'boolean' || typeof raw === 'number') return String(raw);
   return JSON.stringify(raw) ?? String(raw);
 }
-
-/** A `services` `ssh_host` ssh would read as an option, or one with a space or control character. */
-export const unsafeSshHost = (host: string) => /^-|[\s\p{Cc}]/u.test(host);
 
 /** A refused save batch; `message` is the page's `error`. */
 export class Rejection extends Error {}

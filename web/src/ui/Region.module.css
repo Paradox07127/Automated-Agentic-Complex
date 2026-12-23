@@ -64,11 +64,6 @@
   cursor: pointer;
 }
 
-.link:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 1px;
-}
-
 /* Header slot: the refresh bar sits in the top-right corner and takes no room. */
 .spin {
   position: absolute;

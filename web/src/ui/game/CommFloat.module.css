@@ -335,7 +335,3 @@
   background: #444;
   color: #fff;
 }
-
-:is(:global(.still), [data-reduce-motion]) .block[data-speaking] > .figures {
-  animation: none;
-}

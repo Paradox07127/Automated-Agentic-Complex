@@ -6,10 +6,10 @@ import i18next from '../../i18n';
 import { navigate, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { Btn } from '../../ui';
-import { MicroLabel, StatusLamp } from '../../ui/game';
+import { GameFrame, MicroLabel, StatusLamp } from '../../ui/game';
 import { readProactiveStats } from '../settings/api';
 import { reasonOf } from './reason';
-import styles from './State.module.css';
+import styles from './GatePanel.module.css';
 
 interface GatePanelProps {
   waiting: HeldLines[];
@@ -50,86 +50,88 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
   const responded = replied + accepted;
 
   return (
-    <div className={styles.rows}>
-      {gateHolds(gate).map((held, i) => (
-        <div key={held} className={styles.gr}>
-          <StatusLamp state="warning" label={held} />
-          {i === 0 && !gate.enabled && (
-            <Btn size="sm" go onClick={() => navigate(SPEAK_WHEN)}>
-              {t('common:actions.goToSettings')}
-            </Btn>
-          )}
-        </div>
-      ))}
-      {waiting.map((w) => (
-        <div key={w.key} className={styles.gr}>
-          <span className={styles.k}>{w.label}</span>
-          <span className={styles.v}>{t('gate.waitsFor', { what: w.waits.join(i18next.t('appCommon:listSeparator')) })}</span>
-        </div>
-      ))}
-      <div className={styles.gr}>
-        <span className={styles.k}>{t('gate.today')}</span>
-        <span className={styles.v}>
-          <b className="num">{gate.today}</b>
-          <span className={styles.dim}>
-            <Trans t={t} i18nKey="gate.blockedCount" values={{ n: gate.blocked_today }} components={{ num: <b className="num" /> }} />
-          </span>
-        </span>
-      </div>
-      {!gate.quiet_now && (
-        <div className={styles.gr}>
-          <span className={styles.k}>{t('gate.quiet.name')}</span>
-          <span className={styles.v}>{gate.quiet_hours.length > 0 ? t('gate.quiet.set') : t('gate.quiet.unset')}</span>
-        </div>
-      )}
-      {!stats.data && stats.isError && (
-        <>
-          <MicroLabel>LAST 7 DAYS</MicroLabel>
-          <div className={styles.gr}>
-            <span className={styles.dim}>{i18next.t('ui:readFailed', { reason: reasonOf(stats.error) })}</span>
-            <Btn size="sm" variant="text" icon="refresh" onClick={() => void stats.refetch()}>
-              {t('common:actions.retry')}
-            </Btn>
+    <GameFrame title={t('gate.name')} micro="GATE" label={t('gate.name')}>
+      <div className={styles.rows}>
+        {gateHolds(gate).map((held, i) => (
+          <div key={held} className={styles.gr}>
+            <StatusLamp state="warning" label={held} />
+            {i === 0 && !gate.enabled && (
+              <Btn size="sm" go onClick={() => navigate(SPEAK_WHEN)}>
+                {t('common:actions.goToSettings')}
+              </Btn>
+            )}
           </div>
-        </>
-      )}
-      {stats.data && (
-        <>
-          <MicroLabel>LAST 7 DAYS</MicroLabel>
-          <span className={styles.dim}>
-            <Trans
-              t={t}
-              i18nKey="gate.week.summary"
-              values={{ shown, responded, rate: pct(responded, shown), accepted }}
-              components={{ num: <span className="num" /> }}
-            />
+        ))}
+        {waiting.map((w) => (
+          <div key={w.key} className={styles.gr}>
+            <span className={styles.k}>{w.label}</span>
+            <span className={styles.v}>{t('gate.waitsFor', { what: w.waits.join(i18next.t('appCommon:listSeparator')) })}</span>
+          </div>
+        ))}
+        <div className={styles.gr}>
+          <span className={styles.k}>{t('gate.today')}</span>
+          <span className={styles.v}>
+            <b className="num">{gate.today}</b>
+            <span className={styles.dim}>
+              <Trans t={t} i18nKey="gate.blockedCount" values={{ n: gate.blocked_today }} components={{ num: <b className="num" /> }} />
+            </span>
           </span>
-          {entries.length > 0 && (
-            <table className={styles.st7} aria-label={t('gate.week.table')}>
-              <thead>
-                <tr>
-                  <th scope="col">{t('gate.week.trigger')}</th>
-                  <th scope="col">{t('gate.week.shown')}</th>
-                  <th scope="col">{t('gate.week.responded')}</th>
-                  <th scope="col">{t('gate.week.accepted')}</th>
-                  <th scope="col">{t('gate.week.rate')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {entries.map(([trigger, v]) => (
-                  <tr key={trigger}>
-                    <td>{trigger}</td>
-                    <td className="num">{v.shown}</td>
-                    <td className="num">{v.replied + v.accepted}</td>
-                    <td className="num">{v.accepted}</td>
-                    <td className="num">{pct(v.replied + v.accepted, v.shown)}</td>
+        </div>
+        {!gate.quiet_now && (
+          <div className={styles.gr}>
+            <span className={styles.k}>{t('gate.quiet.name')}</span>
+            <span className={styles.v}>{gate.quiet_hours.length > 0 ? t('gate.quiet.set') : t('gate.quiet.unset')}</span>
+          </div>
+        )}
+        {!stats.data && stats.isError && (
+          <>
+            <MicroLabel>LAST 7 DAYS</MicroLabel>
+            <div className={styles.gr}>
+              <span className={styles.dim}>{i18next.t('ui:readFailed', { reason: reasonOf(stats.error) })}</span>
+              <Btn size="sm" variant="text" icon="refresh" onClick={() => void stats.refetch()}>
+                {t('common:actions.retry')}
+              </Btn>
+            </div>
+          </>
+        )}
+        {stats.data && (
+          <>
+            <MicroLabel>LAST 7 DAYS</MicroLabel>
+            <span className={styles.dim}>
+              <Trans
+                t={t}
+                i18nKey="gate.week.summary"
+                values={{ shown, responded, rate: pct(responded, shown), accepted }}
+                components={{ num: <span className="num" /> }}
+              />
+            </span>
+            {entries.length > 0 && (
+              <table className={styles.st7} aria-label={t('gate.week.table')}>
+                <thead>
+                  <tr>
+                    <th scope="col">{t('gate.week.trigger')}</th>
+                    <th scope="col">{t('gate.week.shown')}</th>
+                    <th scope="col">{t('gate.week.responded')}</th>
+                    <th scope="col">{t('gate.week.accepted')}</th>
+                    <th scope="col">{t('gate.week.rate')}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </>
-      )}
-    </div>
+                </thead>
+                <tbody>
+                  {entries.map(([trigger, v]) => (
+                    <tr key={trigger}>
+                      <td>{trigger}</td>
+                      <td className="num">{v.shown}</td>
+                      <td className="num">{v.replied + v.accepted}</td>
+                      <td className="num">{v.accepted}</td>
+                      <td className="num">{pct(v.replied + v.accepted, v.shown)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </>
+        )}
+      </div>
+    </GameFrame>
   );
 }

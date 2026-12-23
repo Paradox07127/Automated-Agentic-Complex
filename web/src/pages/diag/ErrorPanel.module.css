@@ -33,13 +33,16 @@
   cursor: pointer;
 }
 
+.head[data-plain] {
+  grid-template-columns: 48px 92px minmax(0, 1fr);
+}
+
 .head:hover {
   background: var(--ef-overlay-hover);
 }
 
 .head:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: -2px;
+  outline-offset: -3px;
 }
 
 .head[aria-expanded='true'] {

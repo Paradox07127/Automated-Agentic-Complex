@@ -2,26 +2,16 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { appNow } from '../../bridge/clock';
 import { unmarked } from '../../domain/markers';
-import { failedOf, modelTrouble, NEXT } from '../../domain/replyFailure';
-import { FixActions } from '../../features/fix';
-import { TroubleLink } from '../../features/help';
-import { useDevMode } from '../../shell/devMode';
-import { navigate } from '../../shell/nav';
-import { Btn } from '../../ui';
+import { canRetry, failedOf } from '../../domain/replyFailure';
 import { Bubble } from '../../ui/game';
 import type { SendResult } from './Composer';
 import type { MessageMenuProps } from './MessageMenu';
 import { useRowIn } from './motion';
+import { ReplyFailure } from './ReplyFailure';
 import { SideMessage } from './SideMessage';
 import { TextMessage } from './TextMessage';
 import type { LiveReply } from './useChatFeed';
 import styles from './Messages.module.css';
-
-/** The next step offered under a failure of `code`; one into diagnostics only in dev mode. */
-export function nextOf(code: string, dev: boolean) {
-  const next = NEXT[code];
-  return next && (next.to.page !== 'diag' || dev) ? next : undefined;
-}
 
 interface LiveTailProps extends Pick<MessageMenuProps, 'onOpenTrace'> {
   /** 引用回复 on the user's half (`user`) or her reply (`reply`) of line `r`. */
@@ -44,6 +34,8 @@ interface LiveTailProps extends Pick<MessageMenuProps, 'onOpenTrace'> {
   onRetry: (reply: LiveReply) => Promise<SendResult>;
   /** A line of this topic is being sent: 重试 waits for it. */
   sending: boolean;
+  /** The runtime entry's `mended_at`. */
+  mendedAt?: number | null | undefined;
   /** 语音 is on without a voice model: the last reply, once ended, says it came as text only. */
   textOnly?: boolean;
 }
@@ -80,13 +72,10 @@ function Thinking({ headUrl, roleName, since }: { headUrl: string | undefined; r
 }
 
 /** The end of the stream: each line sent here with its live reply, then the run end (end line) and a gap note (system band). */
-export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, runEnd, onFront, onQueue, queueOff, onRetry, sending, onQuote, textOnly, onOpenTrace }: LiveTailProps) {
+export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, runEnd, onFront, onQueue, queueOff, onRetry, sending, mendedAt, onQuote, textOnly, onOpenTrace }: LiveTailProps) {
   const { t } = useTranslation(['chat', 'common', 'domain']);
-  const dev = useDevMode();
   // Lines whose 重试 is going ('going') or went ('sent'): each is sent again once; a retry the user called off ('kept') may be asked again.
   const [retried, setRetried] = useState<Record<string, 'going' | 'sent'>>({});
-  /** Lines whose model service text is unfolded under 详情. */
-  const [raw, setRaw] = useState<Record<string, boolean>>({});
   const retry = (r: LiveReply) => {
     if (sending || retried[r.line_id]) return;
     setRetried((m) => ({ ...m, [r.line_id]: 'going' }));
@@ -97,7 +86,6 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, r
       {replies.map((r, i) => {
         const text = r.text || unmarked(r.items, r.final);
         const failed = !r.cancelled && r.error ? failedOf(r) : null;
-        const next = failed?.code ? nextOf(failed.code, dev) : undefined;
         const thinking = r.note == null && !r.final && !text && !r.failure;
         // agentd takes a quote only of a turn in its history: one answered by a server line_id, kept when its line ends.
         const quote = (part: 'user' | 'reply') => (onQuote && r.final && !r.line_id.startsWith('local-') ? { onQuote: (q: string) => onQuote(r, part, q) } : {});
@@ -116,26 +104,14 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, r
             {r.final && !r.cancelled && !r.error && !r.asking && r.note == null && !r.side && !text.trim() && !r.guide_actions?.length && <p className={styles.note}>■ {t('domain:reply.empty')}</p>}
             {failed && (
               <p className={styles.note}>
-                ■ {failed.reason}
-                {next && (
-                  <Btn size="sm" variant="text" onClick={() => navigate(next.to)}>
-                    {next.label}
-                  </Btn>
-                )}
-                {retried[r.line_id] !== 'sent' && (
-                  <Btn size="sm" variant="text" loading={sending || retried[r.line_id] === 'going'} onClick={() => retry(r)}>
-                    {t('common:actions.retry')}
-                  </Btn>
-                )}
-                {/* The next step's settings row opens the engine and tests it; the stored turn offers neither beside it. */}
-                {failed.code && <FixActions code={failed.code} omit={next?.to.page === 'settings' ? ['open_kernel', 'retest_model'] : undefined} />}
-                {modelTrouble(failed.code) && <TroubleLink entry="model-offline" />}
-                {dev && failed.detail && (
-                  <Btn size="sm" variant="text" aria-expanded={!!raw[r.line_id]} onClick={() => setRaw((m) => ({ ...m, [r.line_id]: !m[r.line_id] }))}>
-                    {t('common:actions.details')}
-                  </Btn>
-                )}
-                {dev && failed.detail && raw[r.line_id] && <span className={styles.cause}>{failed.detail}</span>}
+                <ReplyFailure
+                  reason={failed.reason}
+                  code={failed.code}
+                  detail={failed.detail}
+                  helps={canRetry(failed.code, r.at, mendedAt)}
+                  retry={retried[r.line_id] === 'sent' ? undefined : () => retry(r)}
+                  busy={sending || retried[r.line_id] === 'going'}
+                />
               </p>
             )}
           </div>

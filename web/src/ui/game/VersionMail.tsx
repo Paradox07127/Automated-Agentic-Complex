@@ -5,20 +5,20 @@ import styles from './VersionMail.module.css';
 /** From this many changes on the slot's edge is gold, as the game's rare items have it. */
 const BIG = 15;
 
-/** 信箱里的一封版本更新（游戏邮箱 mailcell） */
+/** 信箱里的一行：版本更新或一条消息（游戏邮箱 mailcell） */
 export interface VersionMailProps {
   title: string;
   sub: string;
   tag?: string | undefined;
-  count: number;
-  countLabel: string;
+  /** 右端格子里的改动条数 */
+  changes?: { count: number; label: string };
   isNew: boolean;
   newLabel: string;
   selected: boolean;
   onPress: () => void;
 }
 
-export function VersionMail({ title, sub, tag, count, countLabel, isNew, newLabel, selected, onPress }: VersionMailProps) {
+export function VersionMail({ title, sub, tag, changes, isNew, newLabel, selected, onPress }: VersionMailProps) {
   return (
     <span className={styles.row} data-stub="VersionMail" data-on={selected || undefined} data-read={!isNew || undefined}>
       <button type="button" aria-pressed={selected} aria-description={isNew ? newLabel : undefined} title={title} onClick={onPress}>
@@ -32,12 +32,14 @@ export function VersionMail({ title, sub, tag, count, countLabel, isNew, newLabe
             {sub}
           </small>
         </span>
-        <span className={styles.slot} data-big={count >= BIG || undefined}>
-          <span className={styles.cube} aria-hidden="true">
-            <Icon name="data" size={24} />
+        {changes && (
+          <span className={styles.slot} data-big={changes.count >= BIG || undefined}>
+            <span className={styles.cube} aria-hidden="true">
+              <Icon name="data" size={24} />
+            </span>
+            <em>{changes.label}</em>
           </span>
-          <em>{countLabel}</em>
-        </span>
+        )}
       </button>
       {isNew && <NewTag />}
     </span>

@@ -1,20 +1,19 @@
 import { Fragment, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Btn, StatusTag } from '../../ui';
-import { DeckBar, GameSeg } from '../../ui/game';
+import { DeckBar } from '../../ui/game';
+import { PlayBar, type PlayModes } from '../../features/character/PlayBar';
 import { useClock, type PlayClock } from './useMotions';
 import styles from './Commit.module.css';
 
 /** The speed, mode and progress of a play the page drives. */
 interface Player {
-  speed: string;
-  onSpeed: (s: string) => void;
-  oneSpeed: boolean;
-  loop: boolean;
-  onLoop: (loop: boolean) => void;
+  modes: PlayModes;
+  onModes: (m: PlayModes) => void;
   /** 0–1 of the desktop play, the yellow line on the deck's top edge; null draws none. */
   progress: number | null;
   clock: PlayClock | null;
+  /** The seek bar while it plays, in place of the modes. */
   transport: ReactNode;
 }
 
@@ -37,13 +36,10 @@ interface CommitProps {
   player?: Player;
 }
 
-const SPEEDS = ['0.5', '1', '2'].map((s) => ({ value: s, label: `${s}×` }));
-
 export function Commit({ player, ...p }: CommitProps) {
   const { t } = useTranslation(['character', 'common']);
   const progress = useClock(player?.clock) ?? player?.progress ?? null;
   const n = p.changes.length;
-  const off = p.blocked != null;
   const lock = { disabled: p.lock != null, disabledReason: p.lock ?? undefined };
   const now = p.offline ? (
     <span className={styles.ro}>
@@ -70,20 +66,11 @@ export function Commit({ player, ...p }: CommitProps) {
     t('commit.noSel')
   );
   const saving = n > 0 && !p.offline;
-  const variant = !player || saving ? 'ghost' : 'primary';
-  const key = p.looping ? (
-    <Btn variant={variant} size="deck" tail="stop" onClick={p.onStop}>
-      {t('common:actions.stop')}
-    </Btn>
-  ) : (
-    <Btn variant={variant} size="deck" go disabled={off} disabledReason={p.blocked ?? undefined} onClick={p.onPlay}>
-      {p.hidden ? t('commit.showAndPreview') : t('commit.preview')}
-    </Btn>
-  );
+  const transport = saving ? null : player?.transport;
   return (
     <div className={styles.deck} data-commit="" data-switch="band">
       <DeckBar label={t('commit.preview')} now={now} progress={progress} looping={p.looping}>
-        {saving ? (
+        {saving && (
           <>
             <Btn size="sm" {...lock} onClick={p.onUndo}>
               {t('common:actions.undo')}
@@ -91,29 +78,19 @@ export function Commit({ player, ...p }: CommitProps) {
             <Btn variant="primary" size="deck" loading={p.saving} {...lock} onClick={p.onSave}>
               {t('common:actions.save')}
             </Btn>
-            {key}
-          </>
-        ) : (
-          <>
-            {player &&
-              (player.transport || (
-                <>
-                  <GameSeg label={t('commit.speed')} width={126} value={player.speed} onChange={player.onSpeed} disabled={off || player.oneSpeed} options={SPEEDS} />
-                  <GameSeg
-                    label={t('commit.mode')}
-                    width={96}
-                    value={player.loop ? 'loop' : 'once'}
-                    onChange={(v) => player.onLoop(v === 'loop')}
-                    options={[
-                      { value: 'once', label: t('commit.once') },
-                      { value: 'loop', label: t('commit.loop') },
-                    ]}
-                  />
-                </>
-              ))}
-            {key}
           </>
         )}
+        {transport}
+        <PlayBar
+          modes={saving || transport ? undefined : player?.modes}
+          onModes={player?.onModes}
+          variant={!player || saving ? 'ghost' : 'primary'}
+          label={p.hidden ? t('commit.showAndPreview') : t('commit.preview')}
+          playing={p.looping}
+          off={p.blocked}
+          onPlay={p.onPlay}
+          onStop={p.onStop}
+        />
       </DeckBar>
     </div>
   );

@@ -7,7 +7,9 @@ import support
 from api import play as play_api
 from daemon.agentd_server import AgentdServer
 from infra import plugins
+from play import blackjack as bj
 from play.table import Table
+from test_blackjack import Rigged
 from test_play_director import Timers, start
 from test_plugin_routes import request
 
@@ -37,6 +39,7 @@ class PlayRoutesTest(unittest.TestCase):
     def test_a_timer_step_taken_before_a_leave_is_not_published_after_it(self):
         support.enable_plugins(self, "card_game")
         start(self.server)
+        self.call("POST", "/play/blackjack/act", {"action": "stand"})  # she draws on alone
         table, left = self.server.card_table, []
         stepped = table.stepped
 
@@ -48,7 +51,35 @@ class PlayRoutesTest(unittest.TestCase):
         timer.cancelled = True
         timer.fn(*timer.args)
         self.assertEqual(left, [(200, {"game": None})])
-        self.assertEqual(self.feed(), [("start", True), ("leave", False)])
+        self.assertEqual(self.feed(), [("start", True), ("act", True), ("leave", False)])
+
+    def test_she_leaves_the_table_once_the_user_did_nothing_for_ten_minutes(self):
+        support.enable_plugins(self, "card_game")
+        start(self.server)
+        table = self.server.card_table
+        table.game = game = bj.Game(Rigged([2, 3, 4], [2, 3, 4]))
+        now = [0.0]
+        table._clock = lambda: now[0]
+        waiting = lambda: [t for t in self.turns.made if t.started and not t.cancelled]
+        table.begin(game)
+        [first] = waiting()
+        now[0] = 500.0
+        self.assertEqual(self.call("POST", "/play/blackjack/act", {"action": "hit"})[0], 200)
+        [second] = waiting()
+        self.assertEqual((first.interval, second.interval), (600.0, 600.0))
+        first.fn(*first.args)  # it had fired while the step ran
+        self.assertIs(table.game, game)
+        game.phase, game.summary = "round_over", True
+        game.end_summary()
+        table.begin(game)
+        now[0] += 5.0
+        her = next(t for t in waiting() if t.args[1] == "her")
+        her.fn(*her.args)
+        away = next(t for t in waiting() if t.args[1] == "away")
+        self.assertEqual(away.interval, 595.0)  # her shopping does not count
+        away.fn(*away.args)
+        self.assertIsNone(table.game)
+        self.assertEqual(self.feed()[-1], ("leave", False))
 
     def test_every_route_answers_plugin_off_and_starts_no_game(self):
         with patch.dict(plugins.resolved, card_game=False):

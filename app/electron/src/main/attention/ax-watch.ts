@@ -6,11 +6,8 @@ interface AxWatchSubscriber {
   notifications: readonly string[];
   readSelectedText?: boolean;
   readValue?: boolean;
-  manualAccessibility?: boolean;
   onNotification(data: Record<string, unknown>): void;
 }
-
-const WATCH_ID = 'shared';
 
 export class AxWatchMux {
   private readonly helperRef: HelperPort;
@@ -63,17 +60,15 @@ export class AxWatchMux {
       if (!this.watching) return null;
       this.watching = false;
       this.watchedKey = null;
-      return this.helperRef.request('ax.watch', { watch_id: WATCH_ID, pid: null, notifications: [] });
+      return this.helperRef.request('ax.watch', { pid: null, notifications: [] });
     }
     const pid = this.subscribers.get('attention')?.pid ?? active[0]!.pid;
     const samePid = active.filter((s) => s.pid === pid);
     const params = {
-      watch_id: WATCH_ID,
       pid,
       notifications: [...new Set(samePid.flatMap((s) => s.notifications))].sort(),
       ...(samePid.some((s) => s.readSelectedText) && { read_selected_text: true }),
       ...(samePid.some((s) => s.readValue) && { read_value: true }),
-      ...(samePid.some((s) => s.manualAccessibility) && { manual_accessibility: true }),
     };
     const key = JSON.stringify(params);
     if (key === this.watchedKey) return this.answer;

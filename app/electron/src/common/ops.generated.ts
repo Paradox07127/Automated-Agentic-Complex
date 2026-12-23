@@ -21,11 +21,13 @@ export type C12Window = {
   title?: string | null;
   app_name?: string | null;
   app_id?: string | null;
+  exe?: string | null;
 };
 export type C12Front = {
   pid: number;
   name: string | null;
   app_id: string | null;
+  exe?: string | null;
   window: C12Window | null;
   category?: string | null;
   focused_window_title?: string | null;
@@ -51,7 +53,6 @@ export type C12InputIdles = { key: number; pointer: number; scroll: number; clic
 export type C12Focus = {
   pid: number;
   role: string | null;
-  native_role: string | null;
   subrole: string | null;
   frame: C12Rect;
   caret: C12Rect | null;
@@ -60,10 +61,9 @@ export type C12Focus = {
   selection_empty?: boolean;
   caret_offset?: number;
 };
-export type C12AxHit = { role: string | null; native_role: string | null; subrole: string | null; frame: C12Rect | null };
+export type C12AxHit = { role: string | null; subrole: string | null; frame: C12Rect | null };
 export type C12AxElement = {
   role: string | null;
-  native_role: string | null;
   subrole: string | null;
   label: string | null;
   value_length: number | null;
@@ -75,18 +75,11 @@ export type C12AxElement = {
 };
 export type C12AxWindow = { title: string | null; doc: string | null };
 export type C12Image = { format: 'png' | 'jpeg'; width: number; height: number; data: string };
-export type C12OcrLine = { text: string; bounds: C12Rect; confidence?: number | null };
+export type C12OcrLine = { text: string; bounds: C12Rect };
 export type C12ControlTarget = { pid: number; app_id: string; window_id: number; bounds: C12Rect; launched_at: number };
-export type C12ControlElement = {
-  element_id: string;
-  role: string;
-  native_role: string;
-  enabled: boolean;
-  actions: string[];
-  bounds?: C12Rect;
-};
+export type C12ControlElement = { element_id: string; role: string; enabled: boolean; actions: string[]; bounds?: C12Rect };
 export type C12ClipItem = { types: string[]; file?: string; url?: string; text?: string };
-export type C12ProcessUsage = { pid: number; cpu_time_ns: number; resident_bytes: number };
+export type C12ProcessUsage = { pid: number; cpu_time_ns: number };
 export type C12SystemGpu = {
   app_percent: number | null;
   busy_percent: number | null;
@@ -106,16 +99,7 @@ export type C12MemberUsage = {
 
 /** ops.json "ops" by name: the result each answers. */
 export interface HelperResults {
-  'hello': {
-    protocol: number;
-    platform: 'macos' | 'windows';
-    helper_version: string;
-    os_version: string;
-    arch: string;
-    pid: number;
-    ops: string[];
-    events: string[];
-  };
+  'hello': { protocol: number; platform: 'macos' | 'windows'; pid: number; ops: string[]; events: string[] };
   'cancel': { cancelled: boolean };
   'shutdown': Record<string, unknown>;
   'screens.list': { screens: C12Screen[] };
@@ -131,9 +115,7 @@ export interface HelperResults {
     locked: boolean;
     secure_input: boolean | null;
     focus_role: string | null;
-    focus_native_role: string | null;
     focus_window_role: string | null;
-    focus_window_native_role: string | null;
     focus_window_subrole: string | null;
     camera_active: boolean | null;
     mic_active: boolean | null;
@@ -170,22 +152,20 @@ export interface HelperResults {
   'ax.watch': {
     watching: boolean;
     pid: number | null;
-    watch_id?: string;
     element?: C12AxElement | null;
     window?: C12AxWindow | null;
-    manual_accessibility?: boolean;
     subscribed?: string[];
   };
   'capture.window': { image: C12Image; scale: number };
   'ocr.recognize': { text: string; lines: C12OcrLine[]; languages: string[] };
-  'stream.start': { window_id: number; capturer_pid: number; replaced: boolean };
+  'stream.start': { window_id: number; replaced: boolean };
   'stream.stop': { stopped: boolean };
-  'desktop.start': { displays: number[]; excluded: number[]; capturer_pid: number };
+  'desktop.start': { displays: number[]; excluded: number[] };
   'desktop.stop': { stopped: boolean };
   'mic.devices': { devices: C12AudioDevice[] };
   'audio.outputs': { devices: C12AudioDevice[] };
-  'mic.start': { session: string; locale: string; sample_rate: number; device: string | null };
-  'mic.stop': { session: string; text: string; duration_ms: number };
+  'mic.start': { session: string; locale: string; device: string | null };
+  'mic.stop': { session: string; text: string };
   'speech.model': { state: 'ready' | 'missing' | 'unsupported'; bytes: number | null; source: string };
   'speech.fetch': { session: string };
   'ptt.register': { registered: boolean };
@@ -223,10 +203,9 @@ export interface HelperResults {
   };
   'permissions.request': { state: 'granted' | 'denied' | 'notDetermined' | 'notApplicable' };
   'permissions.owner': { app: string | null };
-  'clipboard.read': { items: C12ClipItem[]; concealed: boolean; truncated: boolean };
+  'clipboard.read': { items: C12ClipItem[] };
   'apps.running': { apps: C12App[] };
   'apps.activate': { activated: boolean; pid: number | null };
-  'terminal.focus': { focused: boolean };
   'console.focus': {
     window: 'console' | 'terminal' | 'app' | null;
     pid: number | null;
@@ -249,28 +228,28 @@ export type HelperOp = keyof HelperResults;
 
 const isC12Rect = (v: unknown): v is C12Rect => isObject(v) && typeof v.x === 'number' && typeof v.y === 'number' && typeof v.width === 'number' && typeof v.height === 'number';
 const isC12Screen = (v: unknown): v is C12Screen => isObject(v) && Number.isInteger(v.display_id) && isC12Rect(v.frame) && isC12Rect(v.visible) && typeof v.scale === 'number' && typeof v.primary === 'boolean' && (v.dock === undefined || isC12Rect(v.dock)) && (v.stable_key === undefined || typeof v.stable_key === 'string');
-const isC12Window = (v: unknown): v is C12Window => isObject(v) && Number.isInteger(v.window_id) && Number.isInteger(v.pid) && isC12Rect(v.bounds) && (v.layer === undefined || Number.isInteger(v.layer)) && (v.alpha === undefined || typeof v.alpha === 'number') && (v.title === undefined || (typeof v.title === 'string' || v.title === null)) && (v.app_name === undefined || (typeof v.app_name === 'string' || v.app_name === null)) && (v.app_id === undefined || (typeof v.app_id === 'string' || v.app_id === null));
-const isC12Front = (v: unknown): v is C12Front => isObject(v) && Number.isInteger(v.pid) && (typeof v.name === 'string' || v.name === null) && (typeof v.app_id === 'string' || v.app_id === null) && (v.window === null || isC12Window(v.window)) && (v.category === undefined || (typeof v.category === 'string' || v.category === null)) && (v.focused_window_title === undefined || (typeof v.focused_window_title === 'string' || v.focused_window_title === null));
+const isC12Window = (v: unknown): v is C12Window => isObject(v) && Number.isInteger(v.window_id) && Number.isInteger(v.pid) && isC12Rect(v.bounds) && (v.layer === undefined || Number.isInteger(v.layer)) && (v.alpha === undefined || typeof v.alpha === 'number') && (v.title === undefined || (typeof v.title === 'string' || v.title === null)) && (v.app_name === undefined || (typeof v.app_name === 'string' || v.app_name === null)) && (v.app_id === undefined || (typeof v.app_id === 'string' || v.app_id === null)) && (v.exe === undefined || (typeof v.exe === 'string' || v.exe === null));
+const isC12Front = (v: unknown): v is C12Front => isObject(v) && Number.isInteger(v.pid) && (typeof v.name === 'string' || v.name === null) && (typeof v.app_id === 'string' || v.app_id === null) && (v.exe === undefined || (typeof v.exe === 'string' || v.exe === null)) && (v.window === null || isC12Window(v.window)) && (v.category === undefined || (typeof v.category === 'string' || v.category === null)) && (v.focused_window_title === undefined || (typeof v.focused_window_title === 'string' || v.focused_window_title === null));
 const isC12AudioClient = (v: unknown): v is C12AudioClient => isObject(v) && Number.isInteger(v.pid) && (typeof v.app_id === 'string' || v.app_id === null) && (typeof v.name === 'string' || v.name === null) && typeof v.running_input === 'boolean' && (typeof v.running_output === 'boolean' || v.running_output === null);
 const isC12InputCounters = (v: unknown): v is C12InputCounters => isObject(v) && Number.isInteger(v.keys) && Number.isInteger(v.left_clicks) && Number.isInteger(v.right_clicks) && Number.isInteger(v.scrolls) && Number.isInteger(v.moves);
 const isC12InputIdles = (v: unknown): v is C12InputIdles => isObject(v) && typeof v.key === 'number' && typeof v.pointer === 'number' && typeof v.scroll === 'number' && typeof v.click === 'number';
-const isC12Focus = (v: unknown): v is C12Focus => isObject(v) && Number.isInteger(v.pid) && (typeof v.role === 'string' || v.role === null) && (typeof v.native_role === 'string' || v.native_role === null) && (typeof v.subrole === 'string' || v.subrole === null) && isC12Rect(v.frame) && (v.caret === null || isC12Rect(v.caret)) && typeof v.editable === 'boolean' && (v.element_key === undefined || (typeof v.element_key === 'string' || v.element_key === null)) && (v.selection_empty === undefined || typeof v.selection_empty === 'boolean') && (v.caret_offset === undefined || Number.isInteger(v.caret_offset));
-const isC12AxHit = (v: unknown): v is C12AxHit => isObject(v) && (typeof v.role === 'string' || v.role === null) && (typeof v.native_role === 'string' || v.native_role === null) && (typeof v.subrole === 'string' || v.subrole === null) && (v.frame === null || isC12Rect(v.frame));
-const isC12AxElement = (v: unknown): v is C12AxElement => isObject(v) && (typeof v.role === 'string' || v.role === null) && (typeof v.native_role === 'string' || v.native_role === null) && (typeof v.subrole === 'string' || v.subrole === null) && (typeof v.label === 'string' || v.label === null) && (Number.isInteger(v.value_length) || v.value_length === null) && (typeof v.window_title === 'string' || v.window_title === null) && (v.doc === undefined || (typeof v.doc === 'string' || v.doc === null)) && (v.selected_text === undefined || (typeof v.selected_text === 'string' || v.selected_text === null)) && (v.element_key === undefined || typeof v.element_key === 'string') && (v.value === undefined || (typeof v.value === 'string' || v.value === null));
+const isC12Focus = (v: unknown): v is C12Focus => isObject(v) && Number.isInteger(v.pid) && (typeof v.role === 'string' || v.role === null) && (typeof v.subrole === 'string' || v.subrole === null) && isC12Rect(v.frame) && (v.caret === null || isC12Rect(v.caret)) && typeof v.editable === 'boolean' && (v.element_key === undefined || (typeof v.element_key === 'string' || v.element_key === null)) && (v.selection_empty === undefined || typeof v.selection_empty === 'boolean') && (v.caret_offset === undefined || Number.isInteger(v.caret_offset));
+const isC12AxHit = (v: unknown): v is C12AxHit => isObject(v) && (typeof v.role === 'string' || v.role === null) && (typeof v.subrole === 'string' || v.subrole === null) && (v.frame === null || isC12Rect(v.frame));
+const isC12AxElement = (v: unknown): v is C12AxElement => isObject(v) && (typeof v.role === 'string' || v.role === null) && (typeof v.subrole === 'string' || v.subrole === null) && (typeof v.label === 'string' || v.label === null) && (Number.isInteger(v.value_length) || v.value_length === null) && (typeof v.window_title === 'string' || v.window_title === null) && (v.doc === undefined || (typeof v.doc === 'string' || v.doc === null)) && (v.selected_text === undefined || (typeof v.selected_text === 'string' || v.selected_text === null)) && (v.element_key === undefined || typeof v.element_key === 'string') && (v.value === undefined || (typeof v.value === 'string' || v.value === null));
 const isC12AxWindow = (v: unknown): v is C12AxWindow => isObject(v) && (typeof v.title === 'string' || v.title === null) && (typeof v.doc === 'string' || v.doc === null);
 const isC12Image = (v: unknown): v is C12Image => isObject(v) && (['png', 'jpeg'] as unknown[]).includes(v.format) && Number.isInteger(v.width) && Number.isInteger(v.height) && typeof v.data === 'string';
-const isC12OcrLine = (v: unknown): v is C12OcrLine => isObject(v) && typeof v.text === 'string' && isC12Rect(v.bounds) && (v.confidence === undefined || (typeof v.confidence === 'number' || v.confidence === null));
+const isC12OcrLine = (v: unknown): v is C12OcrLine => isObject(v) && typeof v.text === 'string' && isC12Rect(v.bounds);
 const isC12AudioDevice = (v: unknown): v is C12AudioDevice => isObject(v) && typeof v.id === 'string' && typeof v.name === 'string' && typeof v.default === 'boolean';
 const isC12ControlTarget = (v: unknown): v is C12ControlTarget => isObject(v) && Number.isInteger(v.pid) && typeof v.app_id === 'string' && Number.isInteger(v.window_id) && isC12Rect(v.bounds) && typeof v.launched_at === 'number';
-const isC12ControlElement = (v: unknown): v is C12ControlElement => isObject(v) && typeof v.element_id === 'string' && typeof v.role === 'string' && typeof v.native_role === 'string' && typeof v.enabled === 'boolean' && Array.isArray(v.actions) && v.actions.every((i1: unknown) => typeof i1 === 'string') && (v.bounds === undefined || isC12Rect(v.bounds));
+const isC12ControlElement = (v: unknown): v is C12ControlElement => isObject(v) && typeof v.element_id === 'string' && typeof v.role === 'string' && typeof v.enabled === 'boolean' && Array.isArray(v.actions) && v.actions.every((i1: unknown) => typeof i1 === 'string') && (v.bounds === undefined || isC12Rect(v.bounds));
 const isC12ClipItem = (v: unknown): v is C12ClipItem => isObject(v) && Array.isArray(v.types) && v.types.every((i1: unknown) => typeof i1 === 'string') && (v.file === undefined || typeof v.file === 'string') && (v.url === undefined || typeof v.url === 'string') && (v.text === undefined || typeof v.text === 'string');
 const isC12App = (v: unknown): v is C12App => isObject(v) && Number.isInteger(v.pid) && (typeof v.name === 'string' || v.name === null) && (typeof v.app_id === 'string' || v.app_id === null) && (v.path === undefined || (typeof v.path === 'string' || v.path === null)) && (v.launched_at === undefined || (typeof v.launched_at === 'number' || v.launched_at === null)) && (v.regular === undefined || typeof v.regular === 'boolean');
-const isC12ProcessUsage = (v: unknown): v is C12ProcessUsage => isObject(v) && Number.isInteger(v.pid) && Number.isInteger(v.cpu_time_ns) && Number.isInteger(v.resident_bytes);
+const isC12ProcessUsage = (v: unknown): v is C12ProcessUsage => isObject(v) && Number.isInteger(v.pid) && Number.isInteger(v.cpu_time_ns);
 const isC12SystemGpu = (v: unknown): v is C12SystemGpu => isObject(v) && (typeof v.app_percent === 'number' || v.app_percent === null) && (typeof v.busy_percent === 'number' || v.busy_percent === null) && (Number.isInteger(v.memory_total_bytes) || v.memory_total_bytes === null) && (Number.isInteger(v.memory_used_bytes) || v.memory_used_bytes === null);
 const isC12MemberUsage = (v: unknown): v is C12MemberUsage => isObject(v) && Number.isInteger(v.root_pid) && Number.isInteger(v.parent_pid) && typeof v.name === 'string' && Number.isInteger(v.pid) && Number.isInteger(v.cpu_time_ns) && Number.isInteger(v.memory_bytes) && (typeof v.gpu_percent === 'number' || v.gpu_percent === null) && (Number.isInteger(v.gpu_memory_bytes) || v.gpu_memory_bytes === null);
 
 const RESULTS: { readonly [K in HelperOp]: (v: Record<string, unknown>) => boolean } = {
-  'hello': (v) => Number.isInteger(v.protocol) && (['macos', 'windows'] as unknown[]).includes(v.platform) && typeof v.helper_version === 'string' && typeof v.os_version === 'string' && typeof v.arch === 'string' && Number.isInteger(v.pid) && Array.isArray(v.ops) && v.ops.every((i1: unknown) => typeof i1 === 'string') && Array.isArray(v.events) && v.events.every((i1: unknown) => typeof i1 === 'string'),
+  'hello': (v) => Number.isInteger(v.protocol) && (['macos', 'windows'] as unknown[]).includes(v.platform) && Number.isInteger(v.pid) && Array.isArray(v.ops) && v.ops.every((i1: unknown) => typeof i1 === 'string') && Array.isArray(v.events) && v.events.every((i1: unknown) => typeof i1 === 'string'),
   'cancel': (v) => typeof v.cancelled === 'boolean',
   'shutdown': () => true,
   'screens.list': (v) => Array.isArray(v.screens) && v.screens.every((i1: unknown) => isC12Screen(i1)),
@@ -278,7 +257,7 @@ const RESULTS: { readonly [K in HelperOp]: (v: Record<string, unknown>) => boole
   'windows.nudge': (v) => typeof v.moved === 'boolean',
   'windows.at_point': (v) => (v.window === null || isC12Window(v.window)),
   'workspace.watch': (v) => typeof v.watching === 'boolean' && (v.front_pid === undefined || (Number.isInteger(v.front_pid) || v.front_pid === null)),
-  'attention.sample': (v) => typeof v.ts === 'number' && (v.front === null || isC12Front(v.front)) && (v.mouse_window === null || isC12Window(v.mouse_window)) && (typeof v.idle_s === 'number' || v.idle_s === null) && typeof v.locked === 'boolean' && (typeof v.secure_input === 'boolean' || v.secure_input === null) && (typeof v.focus_role === 'string' || v.focus_role === null) && (typeof v.focus_native_role === 'string' || v.focus_native_role === null) && (typeof v.focus_window_role === 'string' || v.focus_window_role === null) && (typeof v.focus_window_native_role === 'string' || v.focus_window_native_role === null) && (typeof v.focus_window_subrole === 'string' || v.focus_window_subrole === null) && (typeof v.camera_active === 'boolean' || v.camera_active === null) && (typeof v.mic_active === 'boolean' || v.mic_active === null) && (Array.isArray(v.audio_clients) && v.audio_clients.every((i1: unknown) => isC12AudioClient(i1)) || v.audio_clients === null) && (v.input_counters === null || isC12InputCounters(v.input_counters)) && (v.input_idles === null || isC12InputIdles(v.input_idles)) && (Array.isArray(v.video_pids) && v.video_pids.every((i1: unknown) => Number.isInteger(i1)) || v.video_pids === null) && (typeof v.front_gpu_busy === 'number' || v.front_gpu_busy === null) && (typeof v.capture_indicator === 'boolean' || v.capture_indicator === null) && (['windowed', 'fullscreen', 'exclusive', 'presentation', null] as unknown[]).includes(v.screen_mode) && (v.focus_clear === undefined || typeof v.focus_clear === 'boolean'),
+  'attention.sample': (v) => typeof v.ts === 'number' && (v.front === null || isC12Front(v.front)) && (v.mouse_window === null || isC12Window(v.mouse_window)) && (typeof v.idle_s === 'number' || v.idle_s === null) && typeof v.locked === 'boolean' && (typeof v.secure_input === 'boolean' || v.secure_input === null) && (typeof v.focus_role === 'string' || v.focus_role === null) && (typeof v.focus_window_role === 'string' || v.focus_window_role === null) && (typeof v.focus_window_subrole === 'string' || v.focus_window_subrole === null) && (typeof v.camera_active === 'boolean' || v.camera_active === null) && (typeof v.mic_active === 'boolean' || v.mic_active === null) && (Array.isArray(v.audio_clients) && v.audio_clients.every((i1: unknown) => isC12AudioClient(i1)) || v.audio_clients === null) && (v.input_counters === null || isC12InputCounters(v.input_counters)) && (v.input_idles === null || isC12InputIdles(v.input_idles)) && (Array.isArray(v.video_pids) && v.video_pids.every((i1: unknown) => Number.isInteger(i1)) || v.video_pids === null) && (typeof v.front_gpu_busy === 'number' || v.front_gpu_busy === null) && (typeof v.capture_indicator === 'boolean' || v.capture_indicator === null) && (['windowed', 'fullscreen', 'exclusive', 'presentation', null] as unknown[]).includes(v.screen_mode) && (v.focus_clear === undefined || typeof v.focus_clear === 'boolean'),
   'presence.watch': (v) => typeof v.watching === 'boolean',
   'browser.front_tab': (v) => (typeof v.url_host === 'string' || v.url_host === null) && (typeof v.incognito === 'boolean' || v.incognito === null) && (v.window_id === undefined || (Number.isInteger(v.window_id) || v.window_id === null)),
   'input.modifiers': (v) => typeof v.alt === 'boolean' && typeof v.shift === 'boolean' && typeof v.control === 'boolean' && typeof v.meta === 'boolean',
@@ -292,17 +271,17 @@ const RESULTS: { readonly [K in HelperOp]: (v: Record<string, unknown>) => boole
   'ax.window_tree': (v) => typeof v.matched === 'boolean' && typeof v.tree_id === 'string' && (['full', 'diff', 'no_change'] as unknown[]).includes(v.mode) && typeof v.text === 'string' && Number.isInteger(v.lines) && typeof v.truncated === 'boolean' && typeof v.secure === 'boolean',
   'ax.selected_text': (v) => (typeof v.text === 'string' || v.text === null) && (v.refused === undefined || typeof v.refused === 'boolean'),
   'ax.video_rect': (v) => (v.rect === null || isC12Rect(v.rect)),
-  'ax.watch': (v) => typeof v.watching === 'boolean' && (Number.isInteger(v.pid) || v.pid === null) && (v.watch_id === undefined || typeof v.watch_id === 'string') && (v.element === undefined || (v.element === null || isC12AxElement(v.element))) && (v.window === undefined || (v.window === null || isC12AxWindow(v.window))) && (v.manual_accessibility === undefined || typeof v.manual_accessibility === 'boolean') && (v.subscribed === undefined || Array.isArray(v.subscribed) && v.subscribed.every((i1: unknown) => typeof i1 === 'string')),
+  'ax.watch': (v) => typeof v.watching === 'boolean' && (Number.isInteger(v.pid) || v.pid === null) && (v.element === undefined || (v.element === null || isC12AxElement(v.element))) && (v.window === undefined || (v.window === null || isC12AxWindow(v.window))) && (v.subscribed === undefined || Array.isArray(v.subscribed) && v.subscribed.every((i1: unknown) => typeof i1 === 'string')),
   'capture.window': (v) => isC12Image(v.image) && typeof v.scale === 'number',
   'ocr.recognize': (v) => typeof v.text === 'string' && Array.isArray(v.lines) && v.lines.every((i1: unknown) => isC12OcrLine(i1)) && Array.isArray(v.languages) && v.languages.every((i1: unknown) => typeof i1 === 'string'),
-  'stream.start': (v) => Number.isInteger(v.window_id) && Number.isInteger(v.capturer_pid) && typeof v.replaced === 'boolean',
+  'stream.start': (v) => Number.isInteger(v.window_id) && typeof v.replaced === 'boolean',
   'stream.stop': (v) => typeof v.stopped === 'boolean',
-  'desktop.start': (v) => Array.isArray(v.displays) && v.displays.every((i1: unknown) => Number.isInteger(i1)) && Array.isArray(v.excluded) && v.excluded.every((i1: unknown) => Number.isInteger(i1)) && Number.isInteger(v.capturer_pid),
+  'desktop.start': (v) => Array.isArray(v.displays) && v.displays.every((i1: unknown) => Number.isInteger(i1)) && Array.isArray(v.excluded) && v.excluded.every((i1: unknown) => Number.isInteger(i1)),
   'desktop.stop': (v) => typeof v.stopped === 'boolean',
   'mic.devices': (v) => Array.isArray(v.devices) && v.devices.every((i1: unknown) => isC12AudioDevice(i1)),
   'audio.outputs': (v) => Array.isArray(v.devices) && v.devices.every((i1: unknown) => isC12AudioDevice(i1)),
-  'mic.start': (v) => typeof v.session === 'string' && typeof v.locale === 'string' && Number.isInteger(v.sample_rate) && (typeof v.device === 'string' || v.device === null),
-  'mic.stop': (v) => typeof v.session === 'string' && typeof v.text === 'string' && Number.isInteger(v.duration_ms),
+  'mic.start': (v) => typeof v.session === 'string' && typeof v.locale === 'string' && (typeof v.device === 'string' || v.device === null),
+  'mic.stop': (v) => typeof v.session === 'string' && typeof v.text === 'string',
   'speech.model': (v) => (['ready', 'missing', 'unsupported'] as unknown[]).includes(v.state) && (Number.isInteger(v.bytes) || v.bytes === null) && typeof v.source === 'string',
   'speech.fetch': (v) => typeof v.session === 'string',
   'ptt.register': (v) => typeof v.registered === 'boolean',
@@ -314,10 +293,9 @@ const RESULTS: { readonly [K in HelperOp]: (v: Record<string, unknown>) => boole
   'permissions.status': (v) => (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.accessibility) && (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.screenRecording) && (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.microphone) && (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.automation) && (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.inputMonitoring) && (v.speech === undefined || (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.speech)) && (v.notifications === undefined || (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.notifications)) && (v.browserAutomation === undefined || (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.browserAutomation)),
   'permissions.request': (v) => (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.state),
   'permissions.owner': (v) => (typeof v.app === 'string' || v.app === null),
-  'clipboard.read': (v) => Array.isArray(v.items) && v.items.every((i1: unknown) => isC12ClipItem(i1)) && typeof v.concealed === 'boolean' && typeof v.truncated === 'boolean',
+  'clipboard.read': (v) => Array.isArray(v.items) && v.items.every((i1: unknown) => isC12ClipItem(i1)),
   'apps.running': (v) => Array.isArray(v.apps) && v.apps.every((i1: unknown) => isC12App(i1)),
   'apps.activate': (v) => typeof v.activated === 'boolean' && (Number.isInteger(v.pid) || v.pid === null),
-  'terminal.focus': (v) => typeof v.focused === 'boolean',
   'console.focus': (v) => (['console', 'terminal', 'app', null] as unknown[]).includes(v.window) && (Number.isInteger(v.pid) || v.pid === null) && typeof v.activated === 'boolean' && (typeof v.tab_selected === 'boolean' || v.tab_selected === null),
   'process.usage': (v) => Array.isArray(v.usage) && v.usage.every((i1: unknown) => isC12ProcessUsage(i1)),
   'system.usage': (v) => Number.isInteger(v.at_ns) && Number.isInteger(v.cpu_busy_ns) && Number.isInteger(v.cpu_total_ns) && Number.isInteger(v.memory_total_bytes) && Number.isInteger(v.memory_used_bytes) && (v.gpu === null || isC12SystemGpu(v.gpu)) && Array.isArray(v.usage) && v.usage.every((i1: unknown) => isC12MemberUsage(i1)),

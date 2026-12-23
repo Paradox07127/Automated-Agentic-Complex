@@ -1,97 +1,59 @@
-// `full` demo: the hourly stage aggregate and the process history show only with the mock data.
 import { composeHealth } from '../../domain/adapt';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
-import { UsagePanel, useLoad } from '../../features/usage/ComponentsLoad';
 import { getBridge } from '../../bridge';
 import { AgentdCallError, resetVoice } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import { keyText } from '../../bridge/platformText';
 import { DIAG_STATE_KEY } from '../../data/diag';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
-import { formatAgo } from '../../domain/time';
 import { formatDuration, type RenderSample, type WireDiagState, type WireVoice } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { ttsText, voiceLamp, voiceState } from '../../domain/voiceState';
-import { HOUR, isoToMsOrNull } from '../../domain/units';
-import i18next from '../../i18n';
-import { Btn, Empty, ErrBar, Kbd, Menu, pageKeysOff, Skel, type IconName } from '../../ui';
+import { HOUR } from '../../domain/units';
+import { Btn, Kbd, type KbdItem, Menu, pageKeysOff } from '../../ui';
 import { StatusLamp } from '../../ui/game';
-import { fxCalm } from '../../ui/fx/motion';
 import { useDemo } from '../../shell/demo';
 import { Confirm } from '../../shell/feedback';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { toast } from '../../shell/toast';
 import { navigate as go } from '../../shell/nav';
-import { useNow } from '../overview/nav';
-import { demo as slot } from './demoSlot';
-import { flowOf, liveEdgeOf, nodeOfKind, waitingApprovals, type NodeId } from './flow';
-import { FlowSection, type FailRow } from './FlowSection';
-import { bucketsOf, HourBars } from './HourBars';
-import { InternalState } from './InternalState';
-import { Overview, RestartAgentd, rowsOf, type DiagTab, type OverviewProps } from './Overview';
-import { Processes } from './Processes';
+import { useNow, useParam } from '../../shell/pageHooks';
+import { useOverview } from '../overview/useOverview';
+import { Overview, rowsOf, type OverviewProps } from './Overview';
 import { renderWhy } from './renderWhy';
-import { overBudget, Resources } from './Resources';
 import { issuesOf, processesOf } from './status';
-import { UsageCard } from './UsageCard';
-import { useAgentdRuntime, useDecisions, useDiagSnap, useDiagStream, useFailEvents, useRenderStats, useSideReads, useTurns } from './useDiag';
-import { confirmOf, serviceSettings, useDiagActions, viewLogs, type RestartTarget } from './useDiagActions';
-import { seedOf, useProcSamples } from './useProcSamples';
-import { sourceLabel } from './model';
+import { useAgentdRuntime, useDiagSnap, useDiagStream, useRenderStats, useSideReads, useTurns } from './useDiag';
+import { confirmOf, useDiagActions, type RestartTarget } from './useDiagActions';
 import { reasonOf } from './reason';
 import type { WireDiagItem } from './wire';
 import styles from './Diag.module.css';
 
-type BackTab = 'turns' | 'lanes' | 'behavior' | 'logs';
-export type Tab = DiagTab | BackTab;
-// Two groups, 现在 then 回看; the first 回看 tab opens the second group.
-export const TABS: ReadonlyArray<{ id: Tab; icon: IconName; wm: string }> = [
-  { id: 'overview', icon: 'd-overview', wm: 'DIAG' },
-  { id: 'proc', icon: 'd-proc', wm: 'PROC' },
-  { id: 'render', icon: 'd-render', wm: 'FRAME' },
-  { id: 'flow', icon: 'd-flow', wm: 'FLOW' },
-  { id: 'state', icon: 'd-state', wm: 'STATE' },
-  { id: 'turns', icon: 'history', wm: 'TRACE' },
-  { id: 'lanes', icon: 'hub', wm: 'TRACE' },
-  { id: 'behavior', icon: 'hand', wm: 'BEHAVIOR' },
-  { id: 'logs', icon: 'file', wm: 'LOG' },
-];
-export const tabLabel = (id: Tab): string =>
-  id === 'overview' ? i18next.t('common:nav.overview') : id === 'turns' ? i18next.t('common:nav.chatTurns') : id === 'logs' ? i18next.t('common:nav.logs') : i18next.t(`diag:tabs.${id}`);
 const ROW_ITEMS = new Set(['agentd', 'avatar', 'voice']);
 /** Trace kinds that add a turn to the list or settle one. */
 const LIST_KINDS = new Set(['input.received', 'model.finished', 'playback.ended', 'playback.interrupted', 'cancel.acked', 'turn.settled']);
 /** The turn list is read again at most once in this long; events inside it share one read at its end. */
 const TURNS_READ_MS = 1000;
 const VOICE_SETTINGS = { page: 'features', item: 'tts' } as const;
-const USER = new Set(['text', 'voice']);
-/** Failed turns whose events are read, newest first: the rows a node's failure table shows on one screen; older ones stay on 模型. */
-const FAIL_READS = 12;
-/** What 总览 shows of the renderer's samples: its frame rate and P95 readings and the seconds over budget. */
+/** One frame at 60 fps. */
+const FRAME_BUDGET_MS = 16.7;
+/** Seconds of the samples whose P95 frame time went over the budget. */
+const overBudget = (samples: readonly RenderSample[]) => samples.filter((s) => s.p95_ms != null && s.p95_ms > FRAME_BUDGET_MS).length;
+/** What the page shows of the renderer's samples: its frame rate and P95 readings and the seconds over budget. */
 const overviewReads = (samples: readonly RenderSample[]) => {
   const last = samples.at(-1);
   return `${last?.fps != null ? Math.round(last.fps) : ''}│${last?.p95_ms?.toFixed(1) ?? ''}│${overBudget(samples)}`;
 };
 
-export interface NowViewProps {
-  tab: DiagTab;
-  item: string | null;
-  onTab: (id: Tab) => void;
-  tabs: (marks: Partial<Record<Tab, string>>) => ReactNode;
-}
-
-export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
+/** `dev`: 开发者模式, with the tabs, the processes' curves, the turns and what holds her speech back. */
+export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
   const { t } = useTranslation(['diag', 'common']);
   const { state, demo, still } = useDemo();
   const qc = useQueryClient();
-  const full = demo === 'full';
-  const [paused, setPaused] = useState(demo === 'paused');
+  const item = useParam('item');
+  const [paused, setPaused] = useState(dev && demo === 'paused');
   const [highlight, setHighlight] = useState<string | null>(null);
-  const [range, setRange] = useState<'24h' | '7d'>('24h');
-  const [metric, setMetric] = useState<'cpu' | 'mem'>('cpu');
-  const [node, setNode] = useState<NodeId | null>(null);
   const [confirm, setConfirm] = useState<RestartTarget | null>(demo === 'confirm' ? 'all' : null);
 
   const enabled = state !== 'loading';
@@ -99,18 +61,14 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const now = useNow(base, still);
   const ds = useDiagSnap(enabled);
   const live = enabled && !paused;
-  const procsShown = tab === 'proc' || tab === 'overview';
-  const side = useSideReads(enabled, tab);
-  const turns = useTurns(range, enabled);
-  const decisions = useDecisions(enabled);
+  const side = useSideReads(enabled);
+  const turns = useTurns(enabled && dev);
+  const { data: work } = useOverview(state, { snapshot: dev, role: false });
   const renderAvailable = getBridge().capabilities.avatar;
-  const samples = useRenderStats(renderAvailable && !paused, tab === 'overview' || tab === 'render', tab === 'overview' ? overviewReads : undefined);
+  const samples = useRenderStats(renderAvailable && !paused, overviewReads);
   const shell = useRuntimeSnapshot()[0];
   const runtime = enabled ? shell : null;
-  const act = useDiagActions(now, runtime?.processes ?? null);
-  const seed = useMemo(() => seedOf(full), [full]);
-  const load = useLoad(live && procsShown);
-  const procSamples = useProcSamples(load, base, seed);
+  const act = useDiagActions(now);
 
   const turnsRead = useRef<{ at: number; timer?: ReturnType<typeof setTimeout> }>({ at: -TURNS_READ_MS });
   useEffect(() => {
@@ -118,8 +76,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
     return () => clearTimeout(r.timer);
   }, []);
   const onItem = useCallback(
-    (kind: 'trace' | 'decision', it: WireDiagItem) => {
-      if (kind === 'decision') return void qc.invalidateQueries({ queryKey: ['diag', 'decisions'] });
+    (_kind: 'trace' | 'decision', it: WireDiagItem) => {
       const r = turnsRead.current;
       if (!LIST_KINDS.has(it.kind) || r.timer) return;
       const read = () => {
@@ -181,12 +138,8 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
     return () => clearTimeout(id);
   }, [highlight, still]);
 
-  const setTab = useCallback((id: DiagTab) => {
-    setNode(null);
-    onTab(id);
-  }, [onTab]);
   const togglePause = useCallback(() => {
-    // The stream sent nothing while paused, and resubscribing brings only a fresh state: turns and approvals are read again here.
+    // The stream sent nothing while paused, and resubscribing brings only a fresh state: turns are read again here.
     if (paused) void qc.invalidateQueries({ queryKey: ['diag'] });
     setPaused((v) => !v);
   }, [paused, qc]);
@@ -200,72 +153,19 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const offline = connection === 'offline';
   const staleAt = offline ? (ds.data ? ds.at : 0) : null;
   const unreadAt = ds.isError && !offline && d ? ds.at : null;
-  const procs = runtime ? processesOf(runtime, load, side.connection.data ?? null) : null;
+  const procs = runtime ? processesOf(runtime, null, side.connection.data ?? null) : null;
 
   const since = now - HOUR;
-  const allTurns = useMemo(() => turns.data?.turns ?? [], [turns.data]);
-  const { hourTurns, failed, recentFailed } = useMemo(() => {
-    const hourTurns = allTurns.filter((t) => t.started_at >= since);
-    const failed = hourTurns.filter((t) => t.result === 'failed');
-    return { hourTurns, failed, recentFailed: [...failed].sort((a, b) => b.started_at - a.started_at).slice(0, FAIL_READS) };
-  }, [allTurns, since]);
-  const failReads = useFailEvents(recentFailed.map((t) => t.id));
-  // useQueries hands back a new array each render; the reads' update times say when one changed.
-  const failReadsAt = failReads.map((q) => q.dataUpdatedAt).join();
-  const { failAt, failRows, unplaced } = useMemo(() => {
-    const failAt: Record<string, NodeId> = {};
-    const failRows: Array<FailRow & { node: NodeId }> = [];
-    const unplaced = new Set<string>();
-    failReads.forEach((q, i) => {
-      const t = recentFailed[i];
-      if (!t) return;
-      if (!q.data) return void unplaced.add(t.id);
-      const bad = q.data.events.find((e) => e.status === 'failed');
-      const at = bad ? nodeOfKind(bad.kind) : null;
-      if (at) failAt[t.id] = at;
-      const code = bad?.attrs.code ?? bad?.attrs.error ?? bad?.kind ?? i18next.t('common:status.failed');
-      failRows.push({ id: t.id, turn_id: t.turn_id, at: t.started_at, src: sourceLabel(USER.has(t.source) ? 'text' : 'proactive'), code: String(code), node: at ?? 'model' });
-    });
-    return { failAt, failRows, unplaced };
-  }, [recentFailed, failReadsAt]);
-  const failsUnread = failReads.filter((q) => q.isError && !q.data);
-  const hooks = d?.hooks;
-  const hookLast = isoToMsOrNull(hooks?.claude.last_at);
-  const hookSub = !hooks ? t('flow.hook.readFailed') : hooks.claude.installed ? (hookLast != null ? formatAgo(now - hookLast) : t('flow.hook.installed')) : t('flow.hook.notInstalled');
-  const approvals = useMemo(() => waitingApprovals(decisions.data ?? [], since), [decisions.data, since]);
-  const voiceDown = health?.voice.state === 'unreachable';
-  const stages = d?.stages;
-  const { nodes, edges } = useMemo(
-    () =>
-      flowOf({
-        turns: allTurns,
-        decisions: decisions.data ?? [],
-        since,
-        failAt,
-        unplaced,
-        voiceDown,
-        approvals,
-        hookSub,
-        hourly: full ? (slot.full?.hourly ?? null) : null,
-        p50: Object.fromEntries(Object.entries(stages?.nodes ?? {}).map(([id, s]) => [id, s.p50_ms])),
-      }),
-    [allTurns, decisions.data, since, failAt, unplaced, voiceDown, approvals, hookSub, full, stages],
-  );
-  const belt = paused || offline ? null : liveEdgeOf(d?.turn.phase);
-  const liveAt = belt ? (nodes.find((n) => n.id === belt[1])?.label ?? null) : null;
-  const worst = nodes.filter((n) => (n.stat?.fail ?? 0) > 0).sort((a, b) => (b.stat?.fail ?? 0) - (a.stat?.fail ?? 0))[0];
-  const hourTotal = full ? (slot.full?.hourly.ctx.count ?? hourTurns.length) : hourTurns.length;
-  const hourFails = full ? nodes.reduce((a, n) => a + (n.stat?.fail ?? 0), 0) : failed.length;
-  const turnsUnread = turns.isError && !turns.data ? reasonOf(turns.error) : null;
+  const hourTurns = (turns.data ?? []).filter((x) => x.started_at >= since);
 
   const caps = side.caps.data ?? null;
   // A shell without this permission (Windows) leaves it out.
   const screenOff = side.perms.data?.screenRecording === 'denied' || side.perms.data?.screenRecording === 'notDetermined';
   const why = renderWhy(renderAvailable, health?.avatar ?? null, side.avatar.data ?? null);
   const loading = !enabled || (!ds.data && !ds.isError);
-  const calm = still || fxCalm();
 
   const ov: OverviewProps = {
+    dev,
     loading,
     health,
     staleAt,
@@ -282,28 +182,38 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
     p95: last?.p95_ms ?? null,
     over: overBudget(samples),
     renderWhy: why,
-    flow: { turns: hourTotal, fails: hourFails, worst: worst ? { label: worst.label, n: worst.stat?.fail ?? 0 } : null, approvals, unread: turnsUnread },
+    flow: {
+      turns: hourTurns.length,
+      fails: hourTurns.filter((x) => x.result === 'failed').length,
+      approvals: work.pending.filter((x) => x.kind === 'approval' && !x.resolved).length,
+      unread: turns.isError && !turns.data ? reasonOf(turns.error) : null,
+    },
+    stateUnread: ds.isError && !d ? reasonOf(ds.error) : null,
     source: side.app.data ?? null,
     highlight,
     go,
-    onTab: setTab,
     onRestart: setConfirm,
     onVoiceReset: reconnectVoice,
+    turn: useParam('turn'),
+    processes: {
+      runtime,
+      connection: side.connection.data ?? null,
+      live,
+      base,
+      full: demo === 'full',
+      uptime: health?.agentd.up && health.agentd.started_at ? { agentd: formatDuration(now - health.agentd.started_at) } : {},
+      agentdGone: staleAt != null,
+      actions: act.actions,
+    },
   };
   const rows = loading ? { link: [], run: [] } : rowsOf(ov);
   const linkOk = rows.link.filter((r) => r.state === 'ok').length;
   const linkBad = rows.link.filter((r) => r.state === 'failed').length;
 
-  // Space pauses, Esc first clears the picked flow node.
   useEffect(() => {
+    if (!dev) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || pageKeysOff(e)) return;
-      if (e.key === 'Escape' && node) {
-        e.preventDefault();
-        e.stopPropagation();
-        setNode(null);
-        return;
-      }
       if (e.key === ' ' && !offline && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         togglePause();
@@ -311,24 +221,15 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [node, offline, togglePause]);
-
-  const gone = staleAt != null && tab !== 'overview' && (
-    <ErrBar message={t('shared.agentdNotResponding')} staleAt={staleAt || undefined} extra={<RestartAgentd onClick={() => setConfirm('agentd')} />} />
-  );
-  const marks: Partial<Record<Tab, string>> = {
-    ...(health?.avatar && procs?.find((p) => p.key === 'avatar')?.tone === 'failed' ? { proc: t('now.avatarDown') } : {}),
-    ...(staleAt != null ? { proc: t('shared.agentdNotResponding') } : {}),
-    ...(hourFails > 0 && !offline ? { flow: t('now.hourFails', { count: hourFails }) } : {}),
-  };
+  }, [dev, offline, togglePause]);
 
   return (
-    <div className={styles.page} data-page="diag" data-tab={tab}>
+    <div className={styles.page} data-page="diag" data-tab="overview">
       <span className={styles.wm} aria-hidden="true">
-        {TABS.find((t) => t.id === tab)?.wm}
+        DIAG
       </span>
       <PageHeaderSlot
-        tabs={tabs(marks)}
+        {...(tabs ? { tabs } : {})}
         right={
           <span className={styles.reads}>
             {!loading && (
@@ -356,19 +257,25 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
               variant="bar"
               held
               items={[
-                { keys: ['Q', 'E'], label: t('now.keys.switchTab') },
-                { keys: ['1', '9'], label: t('now.keys.jumpTab'), more: true },
-                { keys: ['Space'], label: t('common:actions.pause'), more: true },
-                { keys: ['esc'], label: node ? t('shared.deselect') : t('common:nav.home') },
-              ].map((it) => ({ ...it, keys: it.keys.map((k) => keyText(k)) }))}
+                ...(dev
+                  ? [
+                      { keys: ['Q', 'E'], label: t('now.keys.switchTab') },
+                      { keys: ['1', '3'], label: t('now.keys.jumpTab'), more: true },
+                      { keys: ['Space'], label: t('common:actions.pause'), more: true },
+                    ]
+                  : []),
+                { keys: ['esc'], label: t('common:nav.home') },
+              ].map((it: KbdItem) => ({ ...it, keys: it.keys.map((k) => keyText(k)) }))}
             />
           </span>
         }
         actions={
           <>
-            <Btn icon={paused ? 'play' : 'stop'} disabled={offline} disabledReason={t('shared.agentdGone')} onClick={togglePause}>
-              {paused ? t('common:actions.continue') : t('common:actions.pause')}
-            </Btn>
+            {dev && (
+              <Btn icon={paused ? 'play' : 'stop'} disabled={offline} disabledReason={t('shared.agentdGone')} onClick={togglePause}>
+                {paused ? t('common:actions.continue') : t('common:actions.pause')}
+              </Btn>
+            )}
             <Btn icon="copy" onClick={act.copyDiag}>
               {t('now.copyDiag')}
             </Btn>
@@ -385,83 +292,14 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
           </>
         }
       />
-      {tab === 'overview' && <Overview {...ov} rows={rows} />}
-      {tab === 'proc' && (
-        <div className={styles.view}>
-          {gone}
-          <UsagePanel view={load} />
-          <Processes
-            rows={procs}
-            samples={procSamples}
-            now={procSamples.at(-1)?.at ?? now}
-            metric={metric}
-            onMetric={setMetric}
-            uptime={health?.agentd.up && health.agentd.started_at ? { agentd: formatDuration(now - health.agentd.started_at) } : {}}
-            agentdGone={staleAt != null}
-            actions={act.actions}
-            highlight={highlight === 'agentd' || highlight === 'avatar' ? highlight : null}
-            onRestart={setConfirm}
-            onLogs={viewLogs}
-            onService={serviceSettings}
-          />
-        </div>
-      )}
-      {tab === 'render' && (
-        <div className={styles.view}>
-          {loading ? <Skel rows={2} shape="cards" /> : <Resources samples={samples} renderWhy={why} details={side.avatar.data ?? null} onProc={() => setTab('proc')} onLogs={() => viewLogs('avatar')} />}
-        </div>
-      )}
-      {tab === 'flow' && (
-        <div className={styles.view}>
-          {gone}
-          <FlowSection
-            nodes={nodes}
-            edges={edges}
-            loading={loading || turns.isPending}
-            error={turnsUnread}
-            decisionsUnread={decisions.isError && !decisions.data ? reasonOf(decisions.error) : null}
-            onRetryDecisions={() => void decisions.refetch()}
-            onRetry={() => void turns.refetch()}
-            failsUnread={failsUnread.length ? { count: failsUnread.length, why: reasonOf(failsUnread[0]!.error) } : null}
-            onRetryFails={() => failsUnread.forEach((q) => void q.refetch())}
-            turns={hourTotal}
-            fails={hourFails}
-            liveAt={liveAt}
-            live={belt}
-            dead={offline}
-            calm={calm}
-            sel={node}
-            onPick={(id) => setNode((x) => (x === id ? null : id))}
-            onClear={() => setNode(null)}
-            onStation={(station) => go({ page: 'memory', view: 'pipeline', station })}
-            failsOf={(id) => failRows.filter((f) => f.node === id)}
-            approvals={approvals}
-            go={go}
-          >
-            <HourBars buckets={bucketsOf(allTurns, range, turns.data?.end ?? now)} range={range} onRange={setRange} onPick={(turn) => go({ page: 'diag', tab: 'turns', turn })} truncated={turns.data?.truncated ?? false} />
-            <UsageCard budget={d?.budget ?? null} loading={loading} unread={ds.isError && !d ? reasonOf(ds.error) : null} />
-          </FlowSection>
-        </div>
-      )}
-      {tab === 'state' && (
-        <div className={styles.view}>
-          {gone}
-          {d ? (
-            <InternalState d={d} />
-          ) : loading ? (
-            <Skel rows={3} shape="cards" />
-          ) : (
-            <Empty size="compact" title={t('now.stateGone')} desc={staleAt ? t('now.stateGoneSince', { time: formatClock(staleAt) }) : t('now.stateGoneHint')} />
-          )}
-        </div>
-      )}
+      <Overview {...ov} rows={rows} />
       {confirm && (
         <Confirm
           {...confirmOf(confirm)}
           onCancel={() => setConfirm(null)}
           onConfirm={() => {
             setConfirm(null);
-            act.restart(confirm);
+            void act.restart(confirm);
           }}
         />
       )}

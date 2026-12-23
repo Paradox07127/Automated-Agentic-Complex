@@ -89,13 +89,12 @@
   padding: 0;
   overflow-y: auto;
   list-style: none;
-  outline: none;
   scrollbar-width: thin;
 }
 
 .col:focus-visible {
-  outline: 2px solid var(--ef-dropdown-opt-text);
-  outline-offset: -2px;
+  --ef-focus: var(--ef-dropdown-opt-text);
+  outline-offset: -3px;
 }
 
 .opt {
@@ -116,10 +115,4 @@
 .opt[aria-selected='true'] {
   background: var(--ef-dropdown-sel);
   color: var(--ef-dropdown-sel-text);
-}
-
-:is(:global(.still), [data-reduce-motion]) {
-  .pop[data-closing] {
-    animation: none;
-  }
 }

@@ -212,30 +212,6 @@
     "notSupported": "当前版本暂不支持",
     "rendererNoResponse": "角色没有回应，请确认角色在桌面上运行后重试",
     "notOnDesktop": "角色还没在桌面上运行，请先启动角色再试",
-    "cause": {
-      "session_done": "对话刚结束",
-      "dispatch_done": "委派的任务已完成",
-      "dispatch_failed": "委派的任务未完成",
-      "task_verified": "任务已通过验证",
-      "task_failed": "任务执行失败",
-      "user_spoke": "与你对话",
-      "feedback_useful": "已标记为有用",
-      "short_walk": "短距离走动",
-      "climb_window_top": "坐到了窗口顶部",
-      "line": "主动发言"
-    },
-    "causeShort": {
-      "session_done": "会话完成",
-      "dispatch_done": "任务完成",
-      "dispatch_failed": "派发失败",
-      "task_verified": "检查通过",
-      "task_failed": "任务出错",
-      "user_spoke": "对话",
-      "feedback_useful": "反馈有用",
-      "short_walk": "走动",
-      "climb_window_top": "坐到窗顶",
-      "line": "发言"
-    },
     "doing": {
       "sit": "坐着待机",
       "observe": "观察屏幕",
@@ -305,10 +281,6 @@
       "sleep": "睡觉",
       "fly": "空中施术",
       "guard": "戒备"
-    },
-    "beatSource": {
-      "rules": "规则",
-      "hard": "硬规则"
     },
     "motionWarning": {
       "bones_filled": "动作文件缺少部分骨骼，已按相邻骨骼推算",
@@ -555,8 +527,6 @@
     "copyUnsupported": "当前环境暂不支持复制诊断信息",
     "logsOpened": "已打开日志目录",
     "logsUnsupported": "当前环境暂不支持打开日志目录",
-    "restarting": "后台服务正在重启",
-    "restartFailed": "没能重启后台服务，应用没有响应。请退出并重新打开应用；仍不行请复制诊断信息",
     "voicePassed": "语音服务测试通过 │ 首包延迟 {{ms}} ms",
     "voiceFailed": "语音服务测试未通过",
     "voiceFailedWhy": "语音服务测试未通过：{{why}}",
@@ -566,7 +536,7 @@
     "actions": {
       "copy_diagnostics": "复制诊断信息",
       "reveal_logs": "打开日志目录",
-      "restart_backend": "重启后台服务",
+      "open_diag": "打开诊断",
       "retest_voice": "重新测试语音服务",
       "retest_model": "重新测试模型连接",
       "open_import": "导入角色包",
@@ -577,20 +547,8 @@
       "open_data_settings": "打开数据设置",
       "open_tasks": "打开任务页"
     },
-    "look": {
-      "ask": "让{{ta}}看看",
-      "send": "发送",
-      "off": "「AI 对话」已关闭",
-      "down": "后台服务未运行",
-      "sending": "正在请{{ta}}看这条错误…",
-      "items": {
-        "error": "错误",
-        "records": "最近记录",
-        "app": "版本与进程",
-        "status": "后台状态",
-        "manual": "手册条目"
-      }
-    }
+    "ask": "问{{ta}}",
+    "askDraft": "刚才出了个错：{{reason}}（{{code}}）。这是怎么回事，怎么修？"
   },
   "guides": {
     "localModels": {
@@ -599,7 +557,7 @@
     },
     "ttsDeploy": {
       "title": "语音服务部署与声线微调指南",
-      "subtitle": "自建 GPT-SoVITS 口型同步服务、声线包上传与直连/SSH 接入"
+      "subtitle": "自建 GPT-SoVITS 口型同步服务、声线包上传与接入"
     },
     "motionImport": {
       "title": "外部动作、舞蹈工程与 MMD 导入",

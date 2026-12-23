@@ -45,6 +45,7 @@
     "itemUnread": "{{kind}}：{{title}} {{at}} {{unread}}",
     "empty": "没有新消息",
     "readAll": "全部已读",
+    "all": "查看全部",
     "prev": "上一条",
     "next": "下一条"
   },

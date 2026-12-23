@@ -7,7 +7,7 @@
       "invalid_limit": "条数超出范围",
       "not_found": "后台服务不支持此操作。请重启后台服务后再试；仍不行请在「设置 › 关于」复制诊断信息"
     },
-    "offline": "后台服务未运行，请重启后台服务后再试",
+    "offline": "后台服务未运行，请等它恢复后再试",
     "notSent": "请求未能发送",
     "status": "后台服务返回了错误，原因未知。请重试；仍失败请在「设置 › 关于」复制诊断信息",
     "noReason": "原因未知。请再试一次；反复出现时在「诊断」复制诊断信息"
@@ -576,7 +576,6 @@
     "missing": "{{reason}} │ 不支持预览",
     "looping": "循环中 │ {{label}}",
     "playing": "桌面播放中 │ {{label}}",
-    "bgm": "含背景音乐 │ 仅支持 1× 播放",
     "hidden": "播放失败：角色仍处于隐藏状态，请先通过角色菜单显示角色",
     "unconfirmed": "播放失败：角色没有响应，请确认角色已显示后再试",
     "stopFailed": "停止失败：{{reason}}"
@@ -650,13 +649,8 @@
     "catalogChangedUnread": "角色目录已更新，但未能重新加载。",
     "stateFailed": "读取角色状态失败：{{reason}}",
     "rereading": "正在重新读取…",
-    "agentd": "后台服务",
     "agentdDown": "后台服务未运行，当前显示断开前的角色状态与参数{{at}}",
-    "recordedAt": "（记录时间：{{time}}）",
-    "reconnecting": "正在重新连接后台服务…",
-    "agentdRestarting": "正在重启…",
-    "agentdBack": "后台服务已恢复",
-    "agentdNotBack": "后台服务重启后 30 秒仍未连上，原因未知。请重启应用"
+    "recordedAt": "（记录时间：{{time}}）"
   },
   "voice": {
     "param": {

@@ -7,7 +7,7 @@ import { appNow } from '../../bridge/clock';
 import { CONVERSATIONS_KEY } from '../../data/conversations';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { bridgeFailure, codeText } from '../../domain/errorText';
-import { failedOf, modelTrouble } from '../../domain/replyFailure';
+import { canRetry, failedOf } from '../../domain/replyFailure';
 import { pronounOf } from '../../i18n';
 import { stopSpeech } from '../../shell/desktopOps';
 import { toast } from '../../shell/toast';
@@ -27,12 +27,12 @@ import { ChatReadBanner } from './ChatReadBanner';
 import { Composer } from './Composer';
 import { DeleteCard, SwapCard, type SwapAsk } from './ConvDialogs';
 import { ConvList } from './ConvList';
-import { LiveTail, nextOf } from './LiveTail';
+import { LiveTail } from './LiveTail';
 import { Examples, MessageList, timeLine, useOneTabStop, walkLines } from './MessageList';
 import { ChatEmpty, useChatMotion } from './motion';
 import { RosterEnd } from './RosterEnd';
 import { chatStream, runEndLabel } from './stream';
-import { demoQuery, kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, usePiKeyMissing, usePresent, useRuntime, useTurns, type ChatCharacter, type ChatTasks } from './useChatData';
+import { kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, usePiKeyMissing, usePresent, useRuntime, useTurns, type ChatCharacter, type ChatTasks } from './useChatData';
 import { useChatFeed } from './useChatFeed';
 import { useTurnDemo, useTraceRows, useTurnFacts } from './useTurnData';
 import styles from './Chat.module.css';
@@ -53,7 +53,7 @@ const ENGINE_CHECKED: ReadonlySet<string> = new Set(['pi_connection_missing', 'n
 
 export function ChatPage() {
   const { t } = useTranslation(['chat', 'common']);
-  const { state, demo, still, off, live, src } = useTurnDemo();
+  const { state, demo, off, live, src } = useTurnDemo();
   const dev = useDevMode();
   const q = usePageParams();
   const qc = useQueryClient();
@@ -66,7 +66,7 @@ export function ChatPage() {
   const character = pickedChar ?? present ?? chars.data?.shown ?? charList[0]?.id ?? null;
   const who = charList.find((c) => c.id === character);
   const queueOff = character != null && present != null && character !== present ? t('page.notOnDesk', { ta: pronounOf(who?.gender) }) : null;
-  const convs = useConversations(character, state === 'error', !off, demoQuery(demo === 'sparse', '&demo=sparse'));
+  const convs = useConversations(character, !off);
   const [picked, setPicked] = useState<string | null>(q.get('conv'));
   // The turn a link points at: it is marked and scrolled to.
   const linked = () => (q.get('turn') ? { turn: q.get('turn')!, conv: q.get('conv') } : null);
@@ -90,7 +90,7 @@ export function ChatPage() {
   convRef.current = slot;
   const turns = useTurns(live ? conv : null);
   const { query: tasksQ, refetch: refetchTasks } = useChatTasks(conv, live);
-  const { query: runtime, recheck: recheckRuntime } = useRuntime(demo === 'kernel', live);
+  const { query: runtime, recheck: recheckRuntime } = useRuntime(live);
   const plugins = usePlugins();
   const lookOff = pluginBlock('screen_reading', plugins)?.reason ?? null;
   const traceRows = useTraceRows(live, src);
@@ -103,7 +103,7 @@ export function ChatPage() {
   const ask = (who: ChatCharacter, text: string) =>
     new Promise<boolean>((settle) => setSwapAsk({ who, from: charList.find((c) => c.id === present) ?? null, text, settle }));
   const scroller = useRef<HTMLDivElement>(null);
-  const motion = useChatMotion(conv, still);
+  const motion = useChatMotion(conv);
 
   /** `newest`: a line ended, which changes only the newest page of turns. */
   const reloadTurns = (newest = false) => {
@@ -167,7 +167,6 @@ export function ChatPage() {
     const code = r.final && !r.cancelled && r.error ? failedOf(r).code : null;
     if (code) liveCodes.current.set(r.line_id, code);
   }
-  // The model service's own text is raw (addresses, status, JSON): only developer mode shows it.
   const failureOf = (turnId: string) => {
     const found = wire.findIndex((w) => w.turn_id === turnId);
     const stored = wire[found]?.failure;
@@ -179,8 +178,9 @@ export function ChatPage() {
     const said = turn && (turn.source === 'text' || turn.source === 'voice') ? turn.user_text : undefined;
     // A line already sent again and answered is not offered again.
     const answered = wire.slice(at + 1).some((w) => w.user_text === said && w.state !== 'failed');
-    const retry = said && !answered ? { retry: () => void resend.current(said) } : {};
-    return f ? { reason: f.reason, detail: dev ? f.detail : null, next: nextOf(f.code, dev) ?? null, trouble: modelTrouble(f.code), ...retry } : { reason: t('turn.failedUnknown'), detail: null, next: null, ...retry };
+    // A reply that came after it shows the engine answers again.
+    const helps = canRetry(f?.code, (turn?.started_at ?? 0) * 1000, turn && runtime.data?.wire.mended_at) || (turn != null && wire.slice(at + 1).some((w) => w.state === 'completed'));
+    return { reason: f?.reason ?? t('turn.failedUnknown'), code: f?.code ?? null, detail: f?.detail ?? null, helps, ...(said && !answered ? { retry: () => void resend.current(said) } : {}) };
   };
   const memsOf = (turnId: string | undefined) => ({ mems: facts.data?.get(turnId ?? '') });
 
@@ -235,7 +235,6 @@ export function ChatPage() {
         return read;
       },
     },
-    failSend: demo === 'sendfail',
   });
   // A stored reply's retry keeps the closure of the render it first showed in (TextMessage sameRow): it sends with this render's.
   const resend = useRef(actions.resend);
@@ -334,7 +333,7 @@ export function ChatPage() {
   const onOpenTrace = dev ? openTrace : undefined;
   const tail = (
     <>
-      <LiveTail replies={replies} roleName={roleName} headUrl={who?.head} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} incomplete={feed.incomplete && replies.some((r) => !r.final)} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => actions.resend(r.said, r.options)} sending={sending} textOnly={textOnly} onQuote={history ? undefined : quoteLive} onOpenTrace={onOpenTrace} />
+      <LiveTail replies={replies} roleName={roleName} headUrl={who?.head} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} incomplete={feed.incomplete && replies.some((r) => !r.final)} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => actions.resend(r.said, r.options)} sending={sending} mendedAt={runtime.data?.wire.mended_at} textOnly={textOnly} onQuote={history ? undefined : quoteLive} onOpenTrace={onOpenTrace} />
       {asks.map((q) => <ChatApproval key={q.id} item={q} onDone={refetchTasks} />)}
     </>
   );
@@ -424,7 +423,7 @@ export function ChatPage() {
         {current && !empty && state == null && <SnsHead title={current.title} meta={t('head.meta', { name: roleName, count: current.turn_count })} menu={<MoreMenu label={t('topics.manage', { title: current.title })} items={manageItems(current)} />} />}
         {convs.data && state !== 'empty' && <ChatReadBanner errors={[convs.error, turns.query.error, tasksQ.error]} disconnected={convs.data.offline} agentd={agentdDown} readAt={convs.dataUpdatedAt} onRetry={reloadAll} />}
         {fresh && replies.length === 0 ? (
-          <ChatEmpty still={still}>
+          <ChatEmpty>
             <Examples onPick={(text) => setDraft({ text, topic: slot })} />
           </ChatEmpty>
         ) : (

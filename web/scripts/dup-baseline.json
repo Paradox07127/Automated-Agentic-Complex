@@ -9,7 +9,6 @@
  "src/pages/diag/Diag.module.css src/pages/trace/Bars.module.css 79ee13d48a6d584a",
  "src/pages/diag/Flow.module.css src/ui/game/GameFrame.module.css 29660328ab3c6a2e",
  "src/pages/settings/Outbound.module.css src/pages/settings/groups/KernelSteps.module.css 8b76e38fbebc4ff4",
- "src/pages/settings/band.module.css src/pages/settings/groups/Services.module.css a8b88df27103bb53",
  "src/pages/trace/Lanes.module.css src/pages/trace/Trace.module.css bd3c066bcc341203",
  "src/shell/CmdPalette.module.css src/ui/game/PalList.module.css 8834eef06f1a3717",
  "src/surfaces/desktop/CameraRoot.tsx src/surfaces/desktop/PhotoRoot.tsx d99e77ab51fc6e87",

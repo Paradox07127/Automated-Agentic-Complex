@@ -14,12 +14,12 @@ import { fromRuntimePublic, isAgentdTask, runFailure, type PlanStep, type Task, 
 import type { FeedPlan } from './model';
 
 /** The first page of tasks and deliveries, then every other page in the background; `data` is the first page with the later pages last read after it, `key` the first's query key. */
-export function useTasksList(roleFail: boolean, enabled: boolean, demo: string | null) {
+export function useTasksList(enabled: boolean) {
   const qc = useQueryClient();
   const plugins = usePlugins();
   const on = { sessions: plugins.coding_sessions, agent: plugins.personal_agent };
-  const page = tasksPage(on, roleFail, demo);
-  const key = useMemo(() => page.queryKey, [roleFail, demo, on.sessions, on.agent]);
+  const page = tasksPage(on);
+  const key = useMemo(() => page.queryKey, [on.sessions, on.agent]);
   const first = useQuery({ ...page, enabled, staleTime: Number.POSITIVE_INFINITY });
   const more = first.data != null && (first.data.next.tasks != null || first.data.next.deliveries != null);
   const rest = useQuery({
@@ -29,7 +29,7 @@ export function useTasksList(roleFail: boolean, enabled: boolean, demo: string |
       const firstRead = qc.getQueryCache().find<TasksListPage>({ queryKey: key, exact: true });
       if (firstRead?.state.fetchStatus === 'fetching') await firstRead.fetch().catch(() => undefined);
       const head = qc.getQueryData<TasksListPage>(key);
-      return head ? loadRestOfList(head, roleFail, demo) : Promise.reject(new Error(i18next.t('tasks:data.noFirstPage')));
+      return head ? loadRestOfList(head) : Promise.reject(new Error(i18next.t('tasks:data.noFirstPage')));
     },
     enabled: enabled && more,
     staleTime: Number.POSITIVE_INFINITY,

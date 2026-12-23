@@ -1,5 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import type { AgentdResponse } from '../../src/bridge/protocol';
@@ -13,6 +14,11 @@ import { pluginsBody, STAGED_PLUGIN } from '../../src/mock/plugins';
 import { runtime } from '../../src/mock/runtime';
 import { GuideActions } from '../../src/features/message/GuideActions';
 import { CmdPalette, stopTask } from '../../src/shell/CmdPalette';
+import type { PluginFlipRequest } from '../../src/shell/CmdPalette.data';
+import i18next from '../../src/i18n';
+import { setDevMode } from '../../src/shell/devMode';
+import { labelOf } from '../../src/pages/settings/registry';
+import { FlipHost } from '../../src/pages/settings/FlipHost';
 import { visibleRoutes } from '../../src/shell/registry';
 import { toast as pushToast } from '../../src/shell/toast';
 import { state } from './desktopHarness';
@@ -21,6 +27,7 @@ import { WithQuery } from './withQuery';
 // Loaded here, not inside a test: a cold load on a busy machine outlasts the wait of the first test that needs it.
 import '../../src/features/codex/data';
 import '../../src/locales/en';
+import '../../src/locales/ja';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
@@ -43,10 +50,14 @@ function serve(answer: (method: string, path: string) => AgentdResponse<unknown>
 const posts = (spy: ReturnType<typeof serve>, to: string) => spy.mock.calls.filter(([m, p]) => m === 'POST' && p === to);
 const lastToast = () => vi.mocked(pushToast).mock.calls.at(-1);
 
+function Palette({ onClose }: { onClose: () => void }) {
+  const [flip, setFlip] = useState<PluginFlipRequest | null>(null);
+  return <><CmdPalette routes={visibleRoutes(true)} onClose={onClose} onFlip={setFlip} />{flip && <FlipHost request={flip} />}</>;
+}
 function mount(query = '') {
   const onClose = vi.fn();
-  render(<CmdPalette routes={visibleRoutes(true)} onClose={onClose} />, { wrapper: WithQuery });
-  const input = screen.getByRole('combobox', { name: '命令' });
+  render(<Palette onClose={onClose} />, { wrapper: WithQuery });
+  const input = screen.getByRole('combobox');
   if (query) fireEvent.change(input, { target: { value: query } });
   return { input, onClose };
 }
@@ -83,24 +94,56 @@ it('while the saved settings are not read, a plug-in switch saves nothing', asyn
   expect(save).not.toHaveBeenCalled();
 });
 
-it('开启语音 on a slow machine saves nothing and opens its card, which asks first', async () => {
+it('a plug-in switched in ⌘K is saved at once, and 撤销 puts it back', async () => {
+  await getBridge().settings.save({ 'plugins.dance': true });
+  const save = vi.spyOn(getBridge().settings, 'save');
+  mount('舞蹈');
+  await choose(/^关闭 舞蹈/);
+  await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'plugins.dance': false }));
+  await waitFor(() => expect(lastToast()?.[1]?.action?.label).toBe('撤销'));
+  await act(async () => lastToast()![1]!.action!.onClick!());
+  expect(save).toHaveBeenLastCalledWith({ 'plugins.dance': true });
+});
+
+it('开启语音 on a slow machine asks before it saves', async () => {
   serve((_, path) => (path.startsWith('/capabilities') ? { status: 200, body: { voice_slow: true } } : null));
   setPlugins({ 'plugins.voice': false });
   await getBridge().settings.save({ 'plugins.voice': false });
   const save = vi.spyOn(getBridge().settings, 'save');
   mount('语音');
   await choose(/^开启 语音/);
-  await waitFor(() => expect(window.location.hash).toMatch(/item=plugins\.voice/));
+  const ask = await screen.findByRole('dialog', { name: '仍要开启语音？' });
   expect(save).not.toHaveBeenCalled();
+  await act(async () => fireEvent.click(within(ask).getByRole('button', { name: '仍然开启' })));
+  await waitFor(() => expect(save).toHaveBeenCalledWith({ 'plugins.voice': true }));
 });
 
-it.each([['屏幕感知', 'screen_awareness'], ['智能体会话', 'coding_sessions']])('关闭 %s saves nothing and opens its card, which asks about the records it made', async (name, id) => {
-  await getBridge().settings.save({ [`plugins.${id}`]: true });
+it.each([['屏幕感知', 'screen_awareness'], ['智能体会话', 'coding_sessions']])('关闭 %s asks about the records it made before it saves', async (name, id) => {
+  await getBridge().settings.save({ [`plugins.${id}`]: true, ...(id === 'coding_sessions' && { agent_sessions: true }) });
   const save = vi.spyOn(getBridge().settings, 'save');
   mount(name);
   await choose(new RegExp(`^关闭 ${name}`));
-  await waitFor(() => expect(window.location.hash).toContain(`item=plugins.${id}`));
+  const cancel = await screen.findByRole('button', { name: '取消' });
+  await act(async () => fireEvent.click(cancel));
   expect(save).not.toHaveBeenCalled();
+});
+
+it.each(['zh-Hans', 'en', 'ja'])('a setting is found by its name in %s and opens its row', async (lang) => {
+  await i18next.changeLanguage(lang);
+  try {
+    mount(labelOf('uiZoom'));
+    await choose(new RegExp(`^${labelOf('uiZoom')}`));
+    await waitFor(() => expect(window.location.hash).toMatch(/settings\?.*item=uiZoom/));
+  } finally {
+    await i18next.changeLanguage('zh-Hans');
+  }
+});
+
+it('⌘K lists a developer setting only in 开发者模式', async () => {
+  setDevMode(false);
+  mount(labelOf('logdir'));
+  await screen.findByRole('option', { name: /^派一个任务/ });
+  expect(screen.queryByRole('option', { name: new RegExp(`^${labelOf('logdir')}`) })).toBeNull();
 });
 
 it.each([
@@ -209,7 +252,7 @@ it('her memories and topics are read only once a letter is typed', async () => {
 it('a memory deleted on the memory page is gone from search at once', async () => {
   const client = createQueryClient();
   const text = WIRE_FACTS[0]!.text;
-  render(<QueryClientProvider client={client}><CmdPalette routes={visibleRoutes(true)} onClose={() => {}} /></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><Palette onClose={() => {}} /></QueryClientProvider>);
   fireEvent.change(screen.getByRole('combobox', { name: '命令' }), { target: { value: text } });
   const rows = () => screen.queryAllByRole('option').filter((o) => o.textContent!.startsWith(text));
   await waitFor(() => expect(rows()).toHaveLength(1));

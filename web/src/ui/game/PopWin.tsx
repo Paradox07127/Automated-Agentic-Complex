@@ -9,12 +9,15 @@ export interface PopWinProps {
   children?: ReactNode;
   actions?: ReactNode;
   close?: ReactNode;
+  /** Drawn from the window's bottom edge, under its keys. */
+  tail?: ReactNode;
 }
 
-export function PopWin({ title, aside, children, actions, close }: PopWinProps) {
+export function PopWin({ title, aside, children, actions, close, tail }: PopWinProps) {
   return (
     <div className={styles.card} data-stub="PopWin" data-actions={actions ? '' : undefined}>
       <section className={styles.win} data-theme="light">
+        {tail}
         <p className={styles.band} data-drag="">
           {title}
           {aside != null && <span className={styles.aside}>{aside}</span>}

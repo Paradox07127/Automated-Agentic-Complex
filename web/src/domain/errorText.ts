@@ -173,3 +173,9 @@ export function callErrorText(
     (own(err.code) ?? codeText(err.code) ?? own('rejected') ?? i18next.t('domain:errorText.call.refused', { status: err.status }))
   );
 }
+
+/** What every page says when the shell refused a settings.save. */
+export function saveRefused({ error, message }: { error?: string; message?: string }): string {
+  console.warn('settings.save refused', error, message);
+  return message ?? codeText(error) ?? i18next.t('shell:saveRefused');
+}

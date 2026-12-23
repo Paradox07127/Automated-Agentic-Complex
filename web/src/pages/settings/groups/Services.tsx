@@ -11,7 +11,7 @@ import type { RuntimeChildState, RuntimeService } from '../../../bridge/runtimeS
 import type { VisualStateKey } from '../../../domain/states';
 import { pluginKey, usePlugins } from '../../../shell/plugins';
 import { voiceInterface, voiceLamp, VOICE_INTERFACES, type VoiceInterface } from '../../../domain/voiceState';
-import { Btn, Field, IconBtn, Select, StatusTag, useCompact } from '../../../ui';
+import { Btn, Field, Fold, IconBtn, Select, StatusTag, Switch, useCompact } from '../../../ui';
 import { GameSeg } from '../../../ui/game';
 import { useSettings } from '../ctx';
 import { draftOf, problem, recordOf, serviceName, serviceRow, useCredentialAsk, useSaveService, type ServiceDraft, type ServiceRejected } from '../servicesDraft';
@@ -43,14 +43,14 @@ const SERVICES = ['tts', 'motion', 'mocap', 'llm'] as const;
 
 export type ServiceCard = (typeof SERVICES)[number];
 
-const MODES: ServiceMode[] = ['off', 'url', 'ssh', 'local'];
-const MOCAP_MODES: ServiceMode[] = ['off', 'app', 'url', 'ssh', 'local'];
-/** A voice interface's service has no 关闭: picking another interface stops using it. */
-const SERVICE_MODES = MODES.filter((m) => m !== 'off');
-const modeLabel = (mode: ServiceMode) => i18next.t(`settingsGroups:services.mode.${mode}`);
-const modeOptions = (modes: ServiceMode[]) => modes.map((value) => ({ value, label: modeLabel(value) }));
+/** The 接法 a card offers; a `local` record is an address whose command, under 高级, the shell runs. */
+type Connect = Exclude<ServiceMode, 'local'>;
+const connectOf = (mode: ServiceMode): Connect => (mode === 'local' ? 'url' : mode);
+const MODES: Connect[] = ['off', 'url'];
+const MOCAP_MODES: Connect[] = ['off', 'app', 'url'];
+const modeOptions = (modes: Connect[]) => modes.map((value) => ({ value, label: i18next.t(`settingsGroups:services.mode.${value}`) }));
 const BUILTIN = 'builtin';
-const builtinModes = () => [{ value: BUILTIN, label: i18next.t('settingsGroups:services.builtin') }, ...modeOptions(SERVICE_MODES)];
+const builtinModes = () => [{ value: BUILTIN, label: i18next.t('settingsGroups:services.builtin') }, ...modeOptions(['url'])];
 const gsvVariants = () => (['v5turbo', 'v5dev'] as const).map((value) => ({ value, label: i18next.t(`settingsGroups:services.variant.${value}`) }));
 
 const STATE = {
@@ -60,7 +60,6 @@ const STATE = {
   backoff: 'waiting',
   port_in_use: 'broken',
   failed: 'broken',
-  external: 'ok',
 } as const satisfies Record<RuntimeChildState, VisualStateKey>;
 /** The plug-in a service serves; with it off the shell neither runs nor checks the service. */
 const OWNER = new Map<string, PluginId>(PLUGINS.flatMap((p) => p.required_services.map((s) => [s, p.id] as const)));
@@ -120,7 +119,7 @@ export function ServicesGroup({ ids, records, runtimes, disabled, components, ..
 type RunProps = Pick<ServicesGroupProps, 'onRun' | 'onLogs' | 'disabled'>;
 type ServiceProps = RunProps & { id: ServiceId; use: string; record: ServiceRecord; runtime: RuntimeService | null; components?: Components };
 
-const REMOVED: ServiceDraft = { mode: 'off', url: '', ssh_host: '', start_script: '', command: '', cwd: '' };
+const REMOVED: ServiceDraft = { mode: 'off', url: '', command: '', cwd: '' };
 
 /** One service's card: its record, or the fields typed over it until 保存. `onSaved` runs after 保存 saved them, `onRemove` after 移除 emptied the record. */
 function useServiceCard(id: ServiceId, record: ServiceRecord, { disabled, unreachable = false, onSaved, onRemove }: { disabled: boolean; unreachable?: boolean; onSaved?: () => unknown; onRemove?: () => unknown }) {
@@ -144,7 +143,9 @@ function useServiceCard(id: ServiceId, record: ServiceRecord, { disabled, unreac
     setRefused(undefined);
     setTyped(next && { id: of, draft: next });
   };
-  const put = (patch: Partial<ServiceDraft>) => hold({ ...draft, ...patch });
+  /** What the fields save: a voice interface that only runs at an address shows them while its record is off. */
+  const next: ServiceDraft = draft.mode === 'off' ? { ...draft, mode: 'url' } : draft;
+  const put = (patch: Partial<ServiceDraft>) => hold({ ...next, ...patch });
   /** Resolves whether the record was saved; refused, what was typed stays. */
   const save = async (next: ServiceDraft) => {
     hold(next);
@@ -162,8 +163,8 @@ function useServiceCard(id: ServiceId, record: ServiceRecord, { disabled, unreac
     return ok;
   };
   /** A mode with fields waits for 保存; 关闭 and 应用内置 have none and are saved at once. */
-  const pickMode = (mode: ServiceMode) => {
-    if (mode !== 'off' && mode !== 'app') return put({ mode });
+  const pickMode = (mode: Connect) => {
+    if (mode === 'url') return connectOf(record.mode) === 'url' ? hold(null) : put({ mode });
     if (mode === record.mode) return hold(null);
     const go = () => drop({ ...saved, mode });
     if (record.mode === 'off' || record.mode === 'app') void go();
@@ -183,14 +184,13 @@ function useServiceCard(id: ServiceId, record: ServiceRecord, { disabled, unreac
     </p>
   );
 
-  const lastField = draft.mode === 'ssh' ? 'start_script' : draft.mode === 'local' ? 'cwd' : 'url';
-  const field = (key: 'url' | 'ssh_host' | 'start_script' | 'cwd' | 'command', placeholder?: string, hint?: string) => {
+  const field = (key: 'url' | 'cwd' | 'command', placeholder?: string) => {
     const title = t(`services.field.${key}`);
     const fieldRow = (
       <SetRow
         id={`svc_${id}_${key}`}
         title={title}
-        desc={bad(key) ?? hint}
+        desc={bad(key)}
         descTone={bad(key) ? 'bad' : undefined}
         control={
           <>
@@ -209,8 +209,8 @@ function useServiceCard(id: ServiceId, record: ServiceRecord, { disabled, unreac
                 {t('common:actions.remove')}
               </Btn>
             )}
-            {key === lastField && (
-              <Btn loading={saving} disabled={disabled || !dirty} onClick={() => void save(draft).then((ok) => ok && onSaved?.())}>
+            {key === 'url' && (
+              <Btn loading={saving} disabled={disabled || (!dirty && next === draft)} onClick={() => void save(next).then((ok) => ok && onSaved?.())}>
                 {t('common:actions.save')}
               </Btn>
             )}
@@ -224,19 +224,16 @@ function useServiceCard(id: ServiceId, record: ServiceRecord, { disabled, unreac
   };
   const fields = (
     <>
-      {field('url', draft.mode === 'url' ? t('services.urlPlaceholder') : t('services.localUrlPlaceholder'), draft.mode === 'ssh' ? t('services.sshUrlHint') : undefined)}
-      {draft.mode === 'ssh' && (
-        <>
-          {field('ssh_host')}
-          {field('start_script')}
-        </>
-      )}
-      {draft.mode === 'local' && (
-        <>
-          {field('command')}
-          {field('cwd')}
-        </>
-      )}
+      {field('url', draft.mode === 'local' ? t('services.localUrlPlaceholder') : t('services.urlPlaceholder'))}
+      <Fold key={id} id={`${row}_advanced`} label={t('services.advanced')} defaultOpen={record.mode === 'local'}>
+        <SetRow
+          id={`${row}_local`}
+          title={t('services.mode.local')}
+          control={<Switch checked={draft.mode === 'local'} label={t('services.fieldLabel', { name, title: t('services.mode.local') })} disabled={locked} onChange={(on) => put({ mode: on ? 'local' : 'url' })} />}
+        />
+        {draft.mode === 'local' && field('command')}
+        {draft.mode === 'local' && field('cwd')}
+      </Fold>
     </>
   );
   return { row, name, dirty, draft, locked, hold, pickMode, fields };
@@ -247,7 +244,7 @@ function useRun(id: ServiceId, record: ServiceRecord, runtime: RuntimeService | 
   const name = serviceName(id);
   const offReason = t('shared.cantOperate');
   // The lamp and the run controls describe the saved record, which is what runs.
-  const runs = record.mode === 'ssh' || record.mode === 'local';
+  const runs = record.mode === 'local';
   const managed = runs && !pluginOff;
   // A reply about another mode describes what ran before the last save.
   const rt = runtime?.mode === record.mode ? runtime : null;
@@ -258,7 +255,7 @@ function useRun(id: ServiceId, record: ServiceRecord, runtime: RuntimeService | 
     <>
       {managed && <StatusTag state={kind ? STATE[kind] : 'idle'} label={kind ? t(`services.state.${kind}`) : t('shared.unread')} />}
       {managed && rt?.pid != null && <span className={styles.pid}>PID {rt.pid}</span>}
-      {managed && kind !== 'external' &&
+      {managed &&
         (live ? (
           <IconBtn icon="stop" label={t('services.stop', { name })} disabled={disabled} disabledReason={offReason} onClick={() => onRun('stop', id)} />
         ) : (
@@ -317,7 +314,7 @@ function Service({ id, use, record, runtime, components, ...run }: ServiceProps)
     lamp = reachable === null ? <StatusTag state="waiting" label={t('services.checking')} />
       : <StatusTag state={reachable ? 'ok' : 'broken'} label={reachable ? t('services.reachable') : t('services.unreachable')} />;
   }
-  const connect = <GameSeg label={t('services.connectMode', { name })} value={draft.mode} options={modeOptions(id === 'mocap' ? MOCAP_MODES : MODES)} disabled={locked} onChange={(v) => pickMode(v as ServiceMode)} />;
+  const connect = <GameSeg label={t('services.connectMode', { name })} value={connectOf(draft.mode)} options={modeOptions(id === 'mocap' ? MOCAP_MODES : MODES)} disabled={locked} onChange={(v) => pickMode(v as Connect)} />;
   const body = draft.mode !== 'off' && (
     <>
       {draft.mode === 'app' ? components && <MocapServiceLine c={components} /> : fields}
@@ -331,7 +328,7 @@ function Service({ id, use, record, runtime, components, ...run }: ServiceProps)
     return (
       <>
         <SetRow id={row} title={name} desc={use} control={connect} />
-        {(lamp || managed || ((record.mode === 'ssh' || record.mode === 'local') && run.onLogs)) && (
+        {(lamp || managed || (record.mode === 'local' && run.onLogs)) && (
           <div className={styles.state}>
             {lamp}
             {controls}
@@ -431,19 +428,19 @@ function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
     else useService(i);
   };
 
-  const modeValue = builtIn ? BUILTIN : card.draft.mode !== 'off' ? card.draft.mode : '';
+  const modeValue = builtIn ? BUILTIN : card.draft.mode !== 'off' ? 'url' : '';
   const setMode = (v: string) => {
     if (!via) return;
     if (v === BUILTIN) {
       card.hold(null);
       return void setProvider(via.builtin!);
     }
-    if (v === record.mode && via.provider !== saved) {
+    if (record.mode !== 'off' && via.provider !== saved) {
       card.hold(null);
       return void speak(via.provider);
     }
     if (builtIn) setHeld(via.provider === saved ? null : via.provider);
-    card.pickMode(v as ServiceMode);
+    card.pickMode('url');
   };
   const label = VOICE_INTERFACES.find((i) => i.value === picked)?.label ?? '';
   const engineJob = useFirstUses((s) => s[VOICE_ENGINE]?.job);
@@ -456,7 +453,7 @@ function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
     return gib === null ? null : memoryGibText(gib);
   };
 
-  const runMode = via && (
+  const runMode = via?.builtin && (
     <SetRow
       id="voiceMode"
       title={t('services.runMode')}
@@ -465,7 +462,7 @@ function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
         <GameSeg
           label={t('services.runModeOf', { name: label })}
           value={modeValue}
-          options={via.builtin ? builtinModes() : modeOptions(SERVICE_MODES)}
+          options={builtinModes()}
           disabled={locked}
           onChange={setMode}
         />
@@ -490,7 +487,7 @@ function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
           />
         </>
       )}
-      {id && card.draft.mode !== 'off' && (
+      {id && (!via?.builtin || card.draft.mode !== 'off') && (
         <>
           {card.fields}
           {/* The voice on this interface is chosen per character, on her 声线. */}
@@ -506,7 +503,7 @@ function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
               }
             />
           )}
-          <TtsSecretRows key={`${id} ${record.url}`} pending={card.dirty || held !== null} waiting={waiting} service={id} />
+          {card.draft.mode !== 'off' && <TtsSecretRows key={`${id} ${record.url}`} pending={card.dirty || held !== null} waiting={waiting} service={id} />}
         </>
       )}
     </>

@@ -115,7 +115,3 @@
   cursor: default;
 }
 
-.send:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: var(--ef-sp-1);
-}

@@ -28,9 +28,3 @@
 .face [data-tint='blue'] {
   color: var(--ef-mission-accent);
 }
-
-:is(:global(.still), [data-reduce-motion]) {
-  .face {
-    animation: none;
-  }
-}

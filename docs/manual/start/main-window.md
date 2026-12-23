@@ -58,7 +58,7 @@ related: first-steps, menu-icon, settings-search, hotkeys, bubble
 | 功能 | [功能](app:features)页，打开和关闭所有功能 |
 | 隐私 | [设置 › 隐私与数据](app:settings/privacy) |
 
-打开了[开发者模式](../basics/developer-mode.md)，这里还会多出「诊断」「对话轮次」「日志」「管线」。
+打开了[开发者模式](../basics/developer-mode.md)，这里还会多出「诊断」「对话轮次」「日志」。
 
 ## 上面一排
 
@@ -68,7 +68,7 @@ related: first-steps, menu-icon, settings-search, hotkeys, bubble
 
 | 标签 | 说明 | 点它 |
 | --- | --- | --- |
-| 后台 | 对话、记忆和任务都靠它运行 | 只有开发者模式下能点，打开诊断 |
+| 后台 | 对话、记忆和任务都靠它运行 | 打开诊断：在运行什么、花了多少、最近的错误 |
 | 角色 | 桌面上的她 | 同上 |
 | 语音 | 她的声音 | 到[功能 › 语音](app:features/tts) |
 | 动作生成、视频动捕 | 打开了对应功能才出现 | 到那个功能的服务设置 |

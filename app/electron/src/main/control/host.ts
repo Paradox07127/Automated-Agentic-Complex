@@ -567,12 +567,14 @@ export class ControlHost {
       ...(text && streaming && { selection_range: true }) }, signal);
     // A share stopped or paused during the walk no longer vouches for the window's picture: cut it again from the share now.
     const cropped = !!crop, first = crop;
+    // A partial or unknown tree cannot vouch for a picture, a shared crop's included.
+    let sensitive = r.image_sensitive !== false;
     if (crop) crop = await this.ports.sharedCrop?.(target);
     if (crop && crop !== first) {
       // The window changed during the walk: what is in the new cut is walked again.
       const again = await this.call('control.observe', { pid: target.pid, window_id: target.windowId, lifetime_ms: SNAPSHOT_MS,
         include_text: false, include_image: false }, signal);
-      if (again.image_sensitive !== false) throw new ControlError('secure_input', 'secureInput');
+      sensitive ||= again.image_sensitive !== false;
     }
     const current = await this.current(target, signal);
     if ((crop || streaming) && !sameFrame(current, target)) throw new ControlError('target_changed', 'targetChangedGeometry');
@@ -580,10 +582,7 @@ export class ControlHost {
     // Nothing is awaited after this: a share stopped until here gives no picture.
     if (crop && !await this.ports.sharedCrop?.(target)) crop = null;
     throwIfAborted(signal);
-    // A shared crop must pass the native control walk too. A partial or unknown tree
-    // cannot vouch for the image, even when control.observe did not capture it itself.
     const shown = pictured();
-    if (shown && r.image_sensitive !== false) throw new ControlError('secure_input', 'secureInput');
     this.dropObservations((o) => o.session === session && sameTarget(o.target, target));
     this.observed.set(r.snapshot_id, { session, target, checked: current, at: this.ports.now(), elements: new Set(r.elements.map((e) => e.element_id)), text, input,
       takeover, streaming, focused: r.focused, heard, named: false });
@@ -596,7 +595,8 @@ export class ControlHost {
     const picture = crop ? { format: 'png', data: crop } : r.image;
     // The helper took no picture of its own when the first cut held.
     if (image && (!shown || (cropped && !crop))) result.image_withheld = 'screenshots_off';
-    if (shown && picture) {
+    else if (shown && sensitive) result.image_withheld = 'secure_input';
+    else if (shown && picture) {
       result.image = { mime_type: picture.format === 'jpeg' ? 'image/jpeg' : 'image/png', data: picture.data };
     }
     return result;
@@ -688,7 +688,6 @@ export class ControlHost {
     if (streaming) {
       this.writer = session;
       helperParams.streaming = true;
-      helperParams.action_id = actionId;
     }
     // Retire the grant before entering native code. A reply lost in transit never makes it reusable.
     if (streaming) this.dropObservations(o => o.session === session);

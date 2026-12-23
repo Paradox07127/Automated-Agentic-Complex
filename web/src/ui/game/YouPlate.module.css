@@ -46,11 +46,6 @@
   box-shadow: inset var(--ef-sp-5) 0 0 var(--ef-kit-wrow-bar), var(--ef-shadow-g-drop);
 }
 
-.plate > button:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
 .plate small {
   display: block;
   margin-bottom: var(--ef-sp-5);

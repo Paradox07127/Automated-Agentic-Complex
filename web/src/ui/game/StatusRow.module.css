@@ -52,11 +52,6 @@ button.item:hover {
   background: color-mix(in srgb, var(--ef-g-btn-hover) 75%, transparent);
 }
 
-button.item:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
 .item[data-failed] {
   border-left-color: var(--ef-g-yellow);
 }

@@ -3,42 +3,32 @@ import { Trans, useTranslation } from 'react-i18next';
 import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { pluginKey, usePlugins } from '../../shell/plugins';
-import { Chips, pageKeysOff } from '../../ui';
+import { pageKeysOff } from '../../ui';
 import { FeatureIcon, TechTag } from '../../ui/game';
-import { boundsOf, Canvas, fitView, layout, type CanvasGroupProps, type CanvasJoinSpec, type CanvasNodeSpec, type CanvasPoint, type CanvasView } from '../../ui/canvas';
+import { boundsOf, Canvas, fitView, layout, useKept, type CanvasGroupProps, type CanvasJoinSpec, type CanvasNodeSpec, type CanvasPoint, type CanvasView } from '../../ui/canvas';
 import { useSettings } from '../settings/ctx';
 import { FeatureServices, usePluginsState } from '../settings/featureState';
 import { useComponents } from '../settings/groups/Components';
 import { useServices } from '../settings/groups/ServicesData';
 import { cardOf, useRowShown } from '../settings/registry';
-import { SHOWCASE_ITEMS, type CodexGoal } from '../../features/codex';
 import { FeatureDetail } from './Detail';
 import { effectOf, iconOf, nameOf, type FeatureEntry } from './entries';
 import { PluginDetail } from './PluginDetail';
 import { PluginImport } from './PluginImport';
 import { featureGraph, homeLayout, NODE, SECTIONS, type FeatureGraph } from './graph';
-import { ViewSeg } from './ViewSeg';
 import styles from './board.module.css';
 
-/** A plug-in's switch as saved, before the backend restarts into it; the running one while config.json is unread. */
-export function useSavedOn(): (id: string) => boolean {
-  const { model } = useSettings();
+/** Whether each feature is on: a built-in's switch as saved, before the backend restarts into it (the running one while config.json is unread). */
+function useFeatureOn(entries: FeatureEntry[]): (id: string) => boolean {
+  const { vals } = useSettings().model;
   const running = usePlugins();
   return useMemo(() => {
-    const vals = model.vals;
+    const users = new Map(entries.flatMap((e) => (e.user ? [[e.id, e.user.on && e.user.state !== 'broken'] as const] : [])));
     return (id: string) => {
       const v = vals[pluginKey(id as PluginId)];
-      return typeof v === 'boolean' ? v : running[id as PluginId] === true;
+      return users.get(id) ?? (typeof v === 'boolean' ? v : running[id as PluginId] === true);
     };
-  }, [model.vals, running]);
-}
-
-export function useFeatureOn(entries: FeatureEntry[]): (id: string) => boolean {
-  const saved = useSavedOn();
-  return useMemo(() => {
-    const users = new Map(entries.flatMap((e) => (e.user ? [[e.id, e.user.on && e.user.state !== 'broken'] as const] : [])));
-    return (id: string) => users.get(id) ?? saved(id);
-  }, [entries, saved]);
+  }, [entries, vals, running]);
 }
 
 /** Height kept clear at the bottom of the first view, over the fit's own margin, for the legend. */
@@ -46,13 +36,13 @@ const LEGEND_ROW = 24;
 /** The first view's margin round the frames. */
 const FIT_PAD = 16;
 
-function NodeBody({ entry, state, dim }: { entry: FeatureEntry; state: FeatureGraph['nodes'][number]['state']; dim?: boolean }) {
+function NodeBody({ entry, state }: { entry: FeatureEntry; state: FeatureGraph['nodes'][number]['state'] }) {
   const { t } = useTranslation(['settings', 'userPlugins']);
   const [icon, size] = iconOf(entry.icon);
   const broken = entry.user?.state === 'broken';
   const name = nameOf(entry.id, entry.user);
   return (
-    <span className={styles.nodeInner} data-dim={dim || undefined}>
+    <>
       <FeatureIcon name={icon} src={entry.user?.icon} size={size} tile="node" state={state} />
       <span className={styles.tx}>
         <b className={styles.name} title={name}>{name}</b>
@@ -61,12 +51,12 @@ function NodeBody({ entry, state, dim }: { entry: FeatureEntry; state: FeatureGr
       <span className={styles.tag}>
         <TechTag state={state}>{broken ? t('userPlugins:detail.brokenTag') : t(`featureBoard.state.${state}`)}</TechTag>
       </span>
-    </span>
+    </>
   );
 }
 
 /** The canvas's nodes: the built-ins, then the user's own. */
-export function useFeatureEntries(): FeatureEntry[] {
+function useFeatureEntries(): FeatureEntry[] {
   const shown = useRowShown();
   const q = usePluginsState();
   return useMemo(() => {
@@ -89,9 +79,7 @@ export function FeatureBoard() {
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
   const graph = useMemo(() => featureGraph(entries, on), [entries, on]);
   const home = useMemo(() => homeLayout(entries), [entries]);
-  const [moved, setMoved] = useState<Record<string, CanvasPoint>>({});
-  const [goal, setGoal] = useState<CodexGoal>('all');
-  const goalSet = useMemo(() => (goal === 'all' ? null : new Set<string>(SHOWCASE_ITEMS.filter((s) => s.goal === goal).map((s) => s.id))), [goal]);
+  const [moved, setMoved] = useKept<Record<string, CanvasPoint>>('ef.features.places', {});
 
   // A link to a plug-in or one of its rows picks its node; otherwise the first one.
   // A node's own switch picks that node: cardOf sends plugins.harness_bridge to 「AI 对话」, where 设置 draws it.
@@ -112,10 +100,10 @@ export function FeatureBoard() {
       state: n.state,
       label: t('featureBoard.nodeLabel', { name: nameOf(n.id, byId.get(n.id)?.user), state: t(`featureBoard.state.${n.state}`) }),
       ...(n.section === 'custom' ? { badge: t('featureBoard.plugin') } : {}),
-      children: <NodeBody entry={byId.get(n.id)!} state={n.state} dim={goalSet != null && !goalSet.has(n.id)} />,
+      children: <NodeBody entry={byId.get(n.id)!} state={n.state} />,
     }));
     // `lang`: the text again in another display language.
-  }, [graph, home, moved, lang, byId, goalSet]);
+  }, [graph, home, moved, lang, byId]);
   const groups = useMemo(
     (): CanvasGroupProps[] =>
       graph.sections.flatMap((s) => {
@@ -135,10 +123,8 @@ export function FeatureBoard() {
     ],
     [lang],
   );
-  const arrange = useMemo(() => () => home, [home]);
   // The first view: every frame with its title, above the legend along the bottom (the canvas's own fit would run under it).
   const box = useRef<HTMLDivElement>(null);
-  const goals = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<CanvasView>();
   const fitted = useRef<{ w: number; h: number }>(null);
   const fit = () => {
@@ -146,12 +132,10 @@ export function FeatureBoard() {
     if (!el || el.clientWidth === 0 || (fitted.current?.w === el.clientWidth && fitted.current.h === el.clientHeight)) return;
     fitted.current = { w: el.clientWidth, h: el.clientHeight };
     const frames = [...layout(nodes, joins, graph.wires, groups).frames.values()];
-    // The goal filters float over the canvas's top: the frames start below them.
-    const top = goals.current ? goals.current.offsetTop + goals.current.offsetHeight : 0;
-    const whole = fitView(frames, { w: el.clientWidth, h: el.clientHeight - LEGEND_ROW - top }, FIT_PAD);
+    const whole = fitView(frames, { w: el.clientWidth, h: el.clientHeight - LEGEND_ROW }, FIT_PAD);
     // Room to spare: at 100 %, from the top left, as the game's tech tree opens.
     const b = boundsOf(frames);
-    setView(whole.zoom < 1 ? { ...whole, y: whole.y + top } : { x: FIT_PAD + 4 - b.x, y: top + FIT_PAD - b.y, zoom: 1 });
+    setView(whole.zoom < 1 ? whole : { x: FIT_PAD + 4 - b.x, y: FIT_PAD - b.y, zoom: 1 });
   };
   const refit = useRef(fit);
   useLayoutEffect(() => {
@@ -183,21 +167,12 @@ export function FeatureBoard() {
             <span className={styles.count}>
               <Trans t={t} i18nKey="featureBoard.count" values={{ on: lit, total: graph.nodes.length }} components={{ n: <b className={styles.num} /> }} />
             </span>
-            <ViewSeg view="canvas" />
             <PluginImport on={on} onInstalled={pick} />
           </span>
         }
       />
       <div className={styles.board} data-picked={picks ?? undefined}>
         <div ref={box} className={styles.canvas} data-guide="features-canvas">
-          <div ref={goals} className={styles.goalBar}>
-            <Chips
-              label={t('featureBoard.goal.label')}
-              options={(['all', 'companion', 'screen', 'coding', 'creative'] as const).map((id) => ({ value: id, label: t(`featureBoard.goal.${id}`) }))}
-              value={goal}
-              onPick={(id) => setGoal(id as CodexGoal)}
-            />
-          </div>
           <Canvas
             label={t('common:nav.features')}
             view={view}
@@ -209,8 +184,8 @@ export function FeatureBoard() {
             selected={picks}
             focusWires
             onSelect={pick}
-            onMove={(m) => setMoved((was) => (m === home ? {} : { ...was, ...m }))}
-            arrange={arrange}
+            onMove={(m) => setMoved({ ...moved, ...m })}
+            onArrange={() => setMoved({})}
             legend={legend}
             hint={t('featureBoard.hint')}
             ground="hatch"

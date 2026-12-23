@@ -8,7 +8,7 @@ import { AGENT_NAME, deliveryDecision, interactionDismiss, type Approval, type A
 import { roleView } from '../../features/approval/approvalView';
 import { answer as sendAnswer, decide as sendDecision } from '../../features/approval/decide';
 import { notStopped } from '../../features/task';
-import { codeText, conflictText, failureText } from '../../domain/errorText';
+import { bridgeFailure, codeText, conflictText, failureText } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { isPluginOff } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
@@ -73,7 +73,11 @@ const hasReason = (code: string): code is (typeof REASON_CODES)[number] => (REAS
 
 /** Toast text for a failed write: offline, someone else's change, or a short reason; null when its plug-in is off. */
 export function failMessage(e: unknown): string | null {
-  if (!(e instanceof AgentdCallError)) return e instanceof Error && e.message ? i18next.t('tasks:actions.incompleteWith', { message: e.message }) : i18next.t('tasks:actions.incomplete');
+  if (!(e instanceof AgentdCallError)) {
+    // A refused bridge op's message is its code before its sentence.
+    const message = bridgeFailure(e).detail ?? (e instanceof Error ? e.message : '');
+    return message ? i18next.t('tasks:actions.incompleteWith', { message }) : i18next.t('tasks:actions.incomplete');
+  }
   if (isPluginOff(e)) return null;
   if (e.code === 'offline') return i18next.t('tasks:actions.offline');
   if (isConflict(e)) return conflictText();

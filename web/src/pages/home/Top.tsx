@@ -6,7 +6,6 @@ import type { RuntimeChildState, RuntimeService, RuntimeSnapshot } from '../../b
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { voiceShort } from '../../domain/voiceState';
 import i18next from '../../i18n';
-import { useDevMode } from '../../shell/devMode';
 import { navigate as go, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { chatRuns, switchRoute } from '../../shell/switches';
@@ -18,7 +17,6 @@ type Lamp = 'ok' | 'paused' | 'failed' | 'idle';
 
 const PROCESS = {
   running: ['ok', 'common:status.running'],
-  external: ['ok', 'home:status.process.external'],
   starting: ['idle', 'home:status.process.starting'],
   backoff: ['paused', 'home:status.process.backoff'],
   port_in_use: ['failed', 'home:status.process.portInUse'],
@@ -44,7 +42,7 @@ const CONN = {
 
 /** 后台: the process's state, unless it runs and the page's reads of it are not through. */
 function backend(state: RuntimeChildState | undefined, conn: Conn): [Lamp, string] {
-  if (state && state !== 'running' && state !== 'external') return processState(state);
+  if (state && state !== 'running') return processState(state);
   return conn !== 'ok' || !state ? [CONN[conn][0], i18next.t(CONN[conn][1])] : processState(state);
 }
 
@@ -89,26 +87,25 @@ const SERVICE_PLUGINS = PLUGINS.flatMap((p) => (p.id === 'voice' ? [] : p.requir
 /** The components the shell runs, each with its state, across the top of the watch, then each plug-in on that runs on a
  *  service; without app.runtime, 后台 alone; last 屏幕感知; AI 引擎 before them all while chat cannot run.
  *  A tab goes where its state is set: AI 引擎, 语音, the services and 屏幕感知 to their settings,
- *  后台 and 角色 to their 诊断 row in 开发者模式 only, as the console's cells do. */
+ *  后台 and 角色 to their 诊断 row. */
 export function Status({ box, conn }: { box: Box; conn: Conn }) {
   const [rt] = useRuntimeSnapshot();
   const plugins = usePlugins();
-  const dev = useDevMode();
   const [desk, setDesk] = useState<DesktopState | null>(null);
   useEffect(() => getBridge().desktop.onState(setDesk), []);
   // The read is off with chat, but the shared entry another page read stays: plugin_off there is no fault.
-  const chat = useKernelRead(null, (r) => r.routes.chat).data;
+  const chat = useKernelRead((r) => r.routes.chat).data;
   const engine = chatRuns(plugins) ? kernel(chat) : undefined;
-  const rows: Array<[string, [Lamp, string], NavTarget | null]> = [];
+  const rows: Array<[string, [Lamp, string], NavTarget]> = [];
   // First: a row too long for one line wraps its last tabs onto a line over it.
   if (engine) rows.push([i18next.t('home:status.kernel.label'), engine, { page: 'settings', group: 'kernel' }]);
-  rows.push([i18next.t('home:status.backend'), backend(rt?.processes.agentd.state, conn), dev ? { page: 'diag', item: 'agentd' } : null]);
+  rows.push([i18next.t('home:status.backend'), backend(rt?.processes.agentd.state, conn), { page: 'diag', item: 'agentd' }]);
   if (rt) {
     rows.push(
       // Her page holds 显示角色.
       rt.visibility.hidden
         ? [i18next.t('common:nav.operator'), ['idle', i18next.t('home:status.process.hidden')], { page: 'character' }]
-        : [i18next.t('common:nav.operator'), processState(rt.processes.avatar.state), dev ? { page: 'diag', item: 'avatar' } : null],
+        : [i18next.t('common:nav.operator'), processState(rt.processes.avatar.state), { page: 'diag', item: 'avatar' }],
       [i18next.t('plugins:voice'), [TTS_LAMP[rt.tts.state], voiceShort(rt.tts.state, rt.tts.reason)], { page: 'features', item: 'tts' }],
     );
     // The shell does not know whether the app's own service (应用内置) is installed.
@@ -123,7 +120,7 @@ export function Status({ box, conn }: { box: Box; conn: Conn }) {
         name,
         failed: tone === 'failed',
         state: <StatusLamp size="sm" state={tone} label={state} />,
-        ...(to ? { onClick: () => go(to) } : {}),
+        onClick: () => go(to),
       }))}
     />
   );

@@ -6,15 +6,12 @@ import { isObject, parseJson } from './json.ts';
 import { PushSource } from './push.ts';
 import type { SwitchFailure } from './switch.ts';
 import type { StartInstalls } from '../../../../protocol/ui-bridge/components.mts';
-import { SERVICE_IDS, type ServiceId, type ServiceMode } from '../../../../protocol/ui-bridge/shell.mts';
+import { SERVICE_IDS, type ServiceId, type ServiceMode, type UpdateOffer } from '../../../../protocol/ui-bridge/shell.mts';
 
 type RuntimeChild = 'agentd' | 'avatar';
 
-/** `external`, which only an ssh service reaches: its port already had this user's ssh listener. */
-export type SlotState = ChildState | { kind: 'external' };
-
 interface ProcessStage {
-  state: SlotState;
+  state: ChildState;
   pid: number | null;
 }
 
@@ -42,8 +39,8 @@ const NO_TTS: TtsView = { phase: 'unknown', reason: null, retryAfterS: null };
 /** One of `services` as the shell runs it. */
 export interface ServiceView {
   mode: ServiceMode;
-  /** The tunnel's or the local process's; null under `url` and `off`. */
-  state: SlotState | null;
+  /** The local process's; null in other modes. */
+  state: ChildState | null;
   pid: number | null;
   /** The last failure's text. */
   detail: string | null;
@@ -74,6 +71,7 @@ interface Runtime {
   tts: TtsView;
   services: Record<ServiceId, ServiceView>;
   installs: StartInstalls;
+  update: UpdateOffer | null;
 }
 
 function initialRuntime(): Runtime {
@@ -84,6 +82,7 @@ function initialRuntime(): Runtime {
     visibility: { hidden: false }, avatar: { character: null, appearance: null, scale: 1, speaking: false, gpuLoad: null }, tts: NO_TTS,
     services: Object.fromEntries(SERVICE_IDS.map((id) => [id, { mode: 'off', state: null, pid: null, detail: null, reachable: null }])) as Record<ServiceId, ServiceView>,
     installs: {},
+    update: null,
   };
 }
 
@@ -118,12 +117,12 @@ export function diagVoicePids(body: unknown): VoicePids | null {
   return { server: pid(processes.server), sidecar: pid(processes.sidecar) };
 }
 
-const WIRE_STATE: Record<SlotState['kind'], string> = {
-  stopped: 'stopped', starting: 'starting', running: 'running', backoff: 'backoff', portInUse: 'port_in_use', failed: 'failed', external: 'external',
-};
+const WIRE_STATE = {
+  stopped: 'stopped', starting: 'starting', running: 'running', backoff: 'backoff', portInUse: 'port_in_use', failed: 'failed',
+} as const satisfies Record<ChildState['kind'], string>;
 
 /** A slot's state on the wire: `kind` snake_case, with `seconds` in backoff and `reason` when failed. */
-function wireState(state: SlotState): { kind: string; seconds?: number; reason?: string } {
+function wireState(state: ChildState): { kind: (typeof WIRE_STATE)[ChildState['kind']]; seconds?: number; reason?: string } {
   return { kind: WIRE_STATE[state.kind], ...(state.kind === 'backoff' && { seconds: state.seconds }),
     ...(state.kind === 'failed' && { reason: state.reason }) };
 }
@@ -148,6 +147,7 @@ function runtimeJson(s: Runtime) {
     services: Object.fromEntries(SERVICE_IDS.map((id) => [id, { ...s.services[id], state: s.services[id].state && wireState(s.services[id].state) }])) as
       Record<ServiceId, Omit<ServiceView, 'state'> & { state: ReturnType<typeof wireState> | null }>,
     installs: s.installs,
+    update: s.update,
   };
 }
 

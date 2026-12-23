@@ -1,7 +1,7 @@
 import { act as flush, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { DesktopCommand } from '../../src/bridge/protocol';
+import type { DesktopCommand, SayResult } from '../../src/bridge/protocol';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { stubMatchMedia } from './mediaStub';
 
@@ -40,15 +40,37 @@ async function openInput(attached: DesktopCommand) {
 }
 
 describe('what 快速输入 opened with', () => {
-  it('shows the exact text the hot key read and sends nothing; 翻译 sends exactly its preview, out of memory', async () => {
+  it.each([
+    ['解释', '解释这段文字\n\n', true],
+    ['翻译', '翻译这段文字：中文译为英文，其他语言译为中文\n\n', true],
+    ['改错', '修正这段文字中的错别字与语病，仅返回修改后的文字\n\n', true],
+    ['记住', '记住 ', false],
+  ])('shows the exact text the hot key read; one press on %s sends it', async (action, before, noMemory) => {
     const { say, dialog, press } = await openInput(SELECTION);
     expect(dialog.querySelector('[data-attachment-text]')?.textContent).toBe(SELECTION.text);
-    await press('翻译');
-    const preview = dialog.querySelector('[data-say-preview]')!.textContent!;
-    expect(preview.endsWith(`\n\n${SELECTION.text}`)).toBe(true);
     expect(say).not.toHaveBeenCalled();
-    await press('发送');
-    expect(say).toHaveBeenCalledExactlyOnceWith({ text: preview, no_memory: true, surface: 'quick_input' });
+    await press(action);
+    expect(say).toHaveBeenCalledExactlyOnceWith({ text: before + SELECTION.text, ...(noMemory && { no_memory: true }), surface: 'quick_input' });
+  });
+
+  it('提醒 sends once a time is picked', async () => {
+    const { say, press } = await openInput(SELECTION);
+    await press('提醒');
+    expect(say).not.toHaveBeenCalled();
+    await press('1 小时');
+    expect(say).toHaveBeenCalledExactlyOnceWith({ text: `提醒我1小时后 ${SELECTION.text}`, surface: 'quick_input' });
+  });
+
+  it('an action on its way takes no second press, and one that failed keeps the selection', async () => {
+    const { say, dialog, press } = await openInput(SELECTION);
+    let answer = (_: SayResult) => {};
+    say.mockImplementation(() => new Promise((r) => (answer = r)));
+    await press('翻译');
+    await press('记住');
+    expect(say).toHaveBeenCalledTimes(1);
+    await flush(async () => answer({ ok: false, reason: 'agentd' }));
+    within(dialog).getByRole('alert');
+    expect(dialog.querySelector('[data-attachment-text]')?.textContent).toBe(SELECTION.text);
   });
 
   it.each([

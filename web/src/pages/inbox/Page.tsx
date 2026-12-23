@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
+import { readMessages, useMessages } from '../../data/messages';
 import { useReleaseMail } from '../../data/releaseMail';
 import { gameClips } from '../../design/gameClips.generated';
 import { bridgeFailure, callErrorText } from '../../domain/errorText';
 import { isoToMs } from '../../domain/units';
 import { language } from '../../i18n';
 import { usePageParams } from '../../shell/feedback';
+import { navigate } from '../../shell/nav';
 import { toast } from '../../shell/toast';
 import { Btn, delayClip, Empty, pageKeysOff, Skel, useGameClip } from '../../ui';
-import { Diamond, Ground, VersionMail } from '../../ui/game';
+import { Diamond, Ground, VersionMail, WikiTabs } from '../../ui/game';
 import { Mail, type VersionNote } from './Mail';
 import { readNote } from './notes';
 import { dayText, timeText } from './when';
@@ -22,7 +24,94 @@ type Trouble = 'offline' | 'down';
 const CELL_STEP_MS = 33;
 const CELLS = 10;
 
+type Tab = 'messages' | 'updates';
+
 export function InboxPage() {
+  const { t } = useTranslation('inbox');
+  const q = usePageParams();
+  const linked: Tab = q.get('tab') === 'updates' || q.has('sel') ? 'updates' : 'messages';
+  const [tab, setTab] = useState(linked);
+  useEffect(() => setTab(linked), [q, linked]);
+  const inbox = useMessages();
+  const updates = useReleaseMail().unread;
+  const messages = inbox.messages?.filter((m) => m.unread).length ?? 0;
+  const tabs = (
+    <WikiTabs
+      label={t('tabs.label')}
+      value={tab}
+      onChange={(id) => setTab(id as Tab)}
+      tabs={[
+        { id: 'messages', label: t('tabs.messages'), icon: 'bell', mark: messages > 0 ? t('unreadMessage', { count: messages }) : undefined },
+        { id: 'updates', label: t('tabs.updates'), icon: 'mail', mark: updates > 0 ? t('unread', { count: updates }) : undefined },
+      ]}
+    />
+  );
+  return tab === 'messages' ? <Messages tabs={tabs} inbox={inbox} unread={messages} /> : <Updates tabs={tabs} />;
+}
+
+function Messages({ tabs, inbox: { messages, failed }, unread }: { tabs: ReactNode; inbox: ReturnType<typeof useMessages>; unread: number }) {
+  const { t } = useTranslation(['inbox', 'common']);
+  const root = useRef<HTMLDivElement>(null);
+  useGameClip(gameClips.mailIn, root, { autoplay: true });
+  const read = (which: Parameters<typeof readMessages>[0]): void =>
+    void readMessages(which).then(
+      (to) => to && navigate(to),
+      (e: unknown) => toast(t('readFailed', { reason: callErrorText(e) }), { severity: 'danger', action: { label: t('common:actions.retry'), onClick: () => read(which) } }),
+    );
+  return (
+    <div ref={root} className={styles.page} data-page="inbox">
+      <Deco />
+      <section className={styles.col} aria-label={t('tabs.messages')}>
+        <Head tabs={tabs} count={messages && messages.length > 0 ? (unread > 0 ? t('unreadMessage', { count: unread }) : t('caughtUp')) : null} />
+        {messages && messages.length > 0 ? (
+          <div className={styles.list} data-g="list">
+            {messages.map((m, i) => (
+              <Cell key={m.id} i={i} tag={m.id}>
+                <VersionMail title={m.text} sub={timeText(m.at * 1000)} isNew={m.unread} newLabel={t('new')} selected={false} onPress={() => read({ id: m.id })} />
+              </Cell>
+            ))}
+          </div>
+        ) : (
+          <div className={styles.none}>{messages || failed ? <Empty icon="bell" title={t(messages ? 'none.noMessages' : 'none.messagesDown')} /> : <Skel rows={5} height={70} />}</div>
+        )}
+      </section>
+      <div className={styles.foot}>
+        <span className={styles.keys} data-g="listBtns">
+          <AllRead unread={unread} none={t('noUnreadMessage')} onRead={() => read({ all: true })} />
+        </span>
+      </div>
+      <Tail />
+    </div>
+  );
+}
+
+/** The tabs over the list, on its rule. */
+function Head({ tabs, count }: { tabs: ReactNode; count: string | null }) {
+  return (
+    <header className={styles.hd} data-g="title">
+      {tabs}
+      <span role="status">{count}</span>
+    </header>
+  );
+}
+
+function AllRead({ unread, none, onRead }: { unread: number; none: string; onRead: () => void }) {
+  const { t } = useTranslation('inbox');
+  return (
+    <span className={styles.dotted}>
+      <Btn tail={false} disabled={unread === 0} disabledReason={none} onClick={onRead}>
+        {t('allRead')}
+      </Btn>
+      {unread > 0 && (
+        <i>
+          <Diamond />
+        </i>
+      )}
+    </span>
+  );
+}
+
+function Updates({ tabs }: { tabs: ReactNode }) {
   const { t } = useTranslation(['inbox', 'common', 'settingsGroups']);
   const { status, mails: releases, read, checkedAt, sync, markRead } = useReleaseMail();
   const [busy, setBusy] = useState(true);
@@ -70,16 +159,7 @@ export function InboxPage() {
 
   const foot = (
     <span className={styles.keys} data-g="listBtns">
-      <span className={styles.dotted}>
-        <Btn tail={false} disabled={unread.length === 0} disabledReason={t('noUnread')} onClick={() => markAsRead(unread.map((m) => m.id))}>
-          {t('allRead')}
-        </Btn>
-        {unread.length > 0 && (
-          <i>
-            <Diamond />
-          </i>
-        )}
-      </span>
+      <AllRead unread={unread.length} none={t('noUnread')} onRead={() => markAsRead(unread.map((m) => m.id))} />
       <Btn variant="secondary" tail={false} loading={checking} onClick={check}>
         {t('check')}
       </Btn>
@@ -90,6 +170,7 @@ export function InboxPage() {
       <Box
         mails={mails}
         read={read}
+        tabs={tabs}
         foot={foot}
         count={unread.length > 0 ? t('unread', { count: unread.length }) : t('caughtUp')}
         stale={trouble && checkedAt ? t(`stale.${trouble}`, { time: timeText(isoToMs(checkedAt)) }) : null}
@@ -101,22 +182,25 @@ export function InboxPage() {
   return (
     <div className={styles.page} data-page="inbox">
       <Deco />
-      <div className={styles.none}>
-        {loading ? (
-          <Skel rows={5} height={70} />
-        ) : trouble ? (
-          <Empty
-            icon="mail"
-            title={t(`none.${trouble}`)}
-            action={
-              <Btn loading={busy} onClick={() => void look(true)}>
-                {t('common:actions.retry')}
-              </Btn>
-            }
-          />
-        ) : (
-          <Empty icon="mail" title={t('none.empty')} />
-        )}
+      <div className={styles.col}>
+        <Head tabs={tabs} count={null} />
+        <div className={styles.none}>
+          {loading ? (
+            <Skel rows={5} height={70} />
+          ) : trouble ? (
+            <Empty
+              icon="mail"
+              title={t(`none.${trouble}`)}
+              action={
+                <Btn loading={busy} onClick={() => void look(true)}>
+                  {t('common:actions.retry')}
+                </Btn>
+              }
+            />
+          ) : (
+            <Empty icon="mail" title={t('none.empty')} />
+          )}
+        </div>
       </div>
       <div className={styles.foot}>{foot}</div>
       <Tail />
@@ -127,6 +211,7 @@ export function InboxPage() {
 interface BoxProps {
   mails: readonly VersionNote[];
   read: ReadonlySet<string>;
+  tabs: ReactNode;
   foot: ReactNode;
   count: string;
   /** How old the mails are, while new ones cannot be fetched. */
@@ -137,7 +222,7 @@ interface BoxProps {
 }
 
 /** The list, the open mail and the keys. The first mail is open until another is picked or linked to (`?sel=<tag>`). */
-function Box({ mails, read, foot, count, stale, onRead, onOpen, onDownload }: BoxProps) {
+function Box({ mails, read, tabs, foot, count, stale, onRead, onOpen, onDownload }: BoxProps) {
   const { t } = useTranslation(['inbox', 'settingsItems']);
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -188,11 +273,8 @@ function Box({ mails, read, foot, count, stale, onRead, onOpen, onDownload }: Bo
     <div ref={root} className={styles.page} data-page="inbox">
       <Deco />
       <div className={styles.main}>
-        <section className={styles.col} aria-label={t('list')}>
-          <header className={styles.hd} data-g="title">
-            <h2>{t('list')}</h2>
-            <span role="status">{count}</span>
-          </header>
+        <section className={styles.col} aria-label={t('tabs.updates')}>
+          <Head tabs={tabs} count={count} />
           {stale && (
             <p className={styles.stale} role="status">
               {stale}
@@ -205,8 +287,7 @@ function Box({ mails, read, foot, count, stale, onRead, onOpen, onDownload }: Bo
                   title={m.note.title}
                   sub={`${dayText(isoToMs(m.published_at))} · ${channel(m)}`}
                   tag={m.current ? t('tag') : undefined}
-                  count={m.note.count}
-                  countLabel={t('changes', { count: m.note.count })}
+                  changes={{ count: m.note.count, label: t('changes', { count: m.note.count }) }}
                   isNew={!read.has(m.id)}
                   newLabel={t('new')}
                   selected={m === cur}

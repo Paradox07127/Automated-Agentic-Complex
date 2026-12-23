@@ -259,22 +259,10 @@
   },
   "jump": {
     "cantStart": "{{file}} を起動できません",
-    "timedOut": "タイムアウト",
     "exitCode": "終了コード {{code}}",
     "helperFailed": "システム側の処理が応答しなかったため、セッションに移動できませんでした。アプリを再起動してからお試しください。",
-    "noTmux": "tmux が見つかりません",
-    "tmuxError": "tmux エラー：{{error}}",
-    "tmuxNoClient": "tmux セッションにターミナルが接続されていません",
-    "tmuxSwitchFailed": "tmux の切り替えに失敗しました：{{error}}",
-    "noCli": "{{name}} のコマンドラインツールが見つかりません",
-    "switchFailed": "{{name}} の切り替えに失敗しました：{{error}}",
-    "notActivated": "{{name}} のペインを切り替えましたが、{{name}} を前面に出せませんでした",
     "notRunning": "{{name}} は起動していません",
-    "automation": "システム設定で Agentic Complex による {{name}} の操作を許可してください",
-    "appError": "{{name}} エラー：{{error}}",
-    "sessionNotFoundIn": "{{name}} にこのセッションが見つかりません",
     "desktopActivated": "Desktop にこのセッションが見つからないため、Desktop を前面に出しました",
-    "tmuxNoTerminal": "tmux のペインを切り替えましたが、外側のターミナルが見つかりません",
     "noApp": "プロセス {{pid}} のアプリが見つかりません",
     "processGone": "セッションのプロセスは終了しています。ターミナルが閉じられた可能性があります",
     "foregroundRefused": "Windows がセッションのウィンドウを前面に出しませんでした。タスクバーでクリックしてください",
@@ -294,7 +282,7 @@
   "permissions": {
     "openFailed": "システム設定を自動で開けませんでした。手動でプライバシー設定を開いてください",
     "usage": {
-      "NSAppleEventsUsageDescription": "設定に応じて、最前面のブラウザで開いているサイトを読み取ったり、セッションに移動したりします。",
+      "NSAppleEventsUsageDescription": "設定に応じて、最前面のブラウザで開いているサイトを読み取ったり、確認済みのコマンドをターミナルで実行したりします。",
       "NSMicrophoneUsageDescription": "長押しで話している間、音声を文字に変換します。",
       "NSSpeechRecognitionUsageDescription": "長押しで話している間、このMac上で音声を文字に変換します。"
     }
@@ -304,7 +292,6 @@
     "notPreviewable": "このモーションは単独でプレビューできません"
   },
   "services": {
-    "confirmSsh": "保存すると、オンデマンド起動スクリプト {{script}} が SSH 経由で {{host}} 上で実行されます。保存しますか？",
     "confirmLocal": "保存すると、コマンド {{command}} がこのPCで実行されます。保存しますか？",
     "confirmLocalIn": "保存すると、コマンド {{command}} がこのPCの {{cwd}} で実行されます。保存しますか？",
     "portInUse": "ポート {{port}} は使用中です",

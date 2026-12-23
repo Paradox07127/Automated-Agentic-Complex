@@ -59,15 +59,15 @@ class ModelsTest(unittest.TestCase):
 
     def test_a_moved_llm_endpoint_clears_only_the_compatible_key(self):
         from daemon.remote_services import clear_moved_credentials
-        tunnel = {"url": "http://127.0.0.1:11434/v1", "ssh_host": "gpu"}
-        other_host = {**tunnel, "ssh_host": "gpu2"}
-        direct = {"url": "https://llm.example/v1", "ssh_host": ""}
-        off = {"url": "", "ssh_host": ""}
+        local = {"url": "http://127.0.0.1:11434/v1"}
+        by_ssh = {**local, "ssh_host": "gpu"}  # an earlier version's record
+        direct = {"url": "https://llm.example/v1"}
+        off = {"url": ""}
         endpoints = Path(self.tmp.name) / "service-endpoints.json"
         clear = lambda: self.settings.clear_key("compatible")  # noqa: E731
         # (endpoint at the last start or None for a first start, endpoint now, whether the key stays)
-        for last, now, kept in ((None, tunnel, True), (tunnel, tunnel, True), (tunnel, other_host, False),
-                                (tunnel, direct, False), (tunnel, off, False)):
+        for last, now, kept in ((None, local, True), (local, local, True), (by_ssh, local, True),
+                                (local, direct, False), (local, off, False)):
             with self.subTest(last=last, now=now):
                 endpoints.unlink(missing_ok=True)
                 self.config("compatible", api_key="compatible-key")

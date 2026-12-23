@@ -51,7 +51,7 @@ function missing(why: string | null | undefined): string {
   if (why == null) return i18next.t('memory:source.noQuote');
   if (why === 'expired') return i18next.t('memory:source.expired');
   const known = CLEARED.find((c) => c === why);
-  return known ? i18next.t('memory:source.cleared', { why: i18next.t(`pipeline:sheet.redactedWhy.${known}`) }) : i18next.t('memory:source.clearedAny');
+  return known ? i18next.t('memory:source.cleared', { why: i18next.t(`memory:source.redactedWhy.${known}`) }) : i18next.t('memory:source.clearedAny');
 }
 
 /**

@@ -18,7 +18,6 @@ import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { adoptPasted, dropOldPasted, PASTED_KEEP_MS } from '../src/main/ops/adopt.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
-import { systemCommands } from '../src/main/ops/jump.ts';
 import { localPath, shellPlatform } from '../src/main/platform/index.ts';
 import { opsContext } from './ops-context.ts';
 
@@ -254,20 +253,17 @@ test('a helper that does not answer leaves the devices and grants unknown, not e
   for (const op of ['settings.speakers', 'settings.microphones', 'permissions.status']) assert.equal(await call(op), 'unavailable', op);
 });
 
-const RUNS = { mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'gpu-box', start_script: '/opt/ensure.sh' };
 const LOCAL = { mode: 'local', url: 'http://127.0.0.1:9880', command: ['/bin/sh', '-c', 'x'], cwd: '/srv' };
 
-test('services.save asks before a new script, command or folder runs; a no, a bad host or an unreadable file writes and starts nothing', async (t) => {
+test('services.save asks before a new command or folder runs; a no or an unreadable file writes and starts nothing', async (t) => {
   const dir = scratch(t), path = join(dir, 'config.json'), asked: string[] = [], started: string[] = [];
   let answer = false, meanwhile = JSON.stringify({ mute: true, services: { motion: { mode: 'url', url: 'http://gpu:48830' } } });
   const done = async () => ({ ok: true as const, line: null });
   const call = caller(opsContext(dir, { confirm: async (text) => { asked.push(text); if (answer) writeFileSync(path, meanwhile); return answer; },
     services: { view: () => ({ mode: 'off', state: null, pid: null, detail: null, reachable: null }), start: done, stop: done, restart: done, saved: (id) => { started.push(id); } } }));
   const save = async (record: object) => errorOf(await call('services.save', 'tts', record));
-  assert.equal(await save({ ...RUNS, ssh_host: '-oProxyCommand=touch x' }), 'invalid_record');
-  assert.equal(await save(RUNS), 'declined');
   assert.equal(await save(LOCAL), 'declined');
-  assert.ok(asked[0]!.includes('/opt/ensure.sh') && asked[0]!.includes('gpu-box') && asked[1]!.includes('/bin/sh -c x') && asked[1]!.includes('/srv'));
+  assert.ok(asked[0]!.includes('/bin/sh -c x') && asked[0]!.includes('/srv'));
   assert.deepEqual([configOf(dir), started], [{}, []]);
 
   answer = true;
@@ -276,14 +272,10 @@ test('services.save asks before a new script, command or folder runs; a no, a ba
   assert.deepEqual([mute, services.tts!.command, Object.keys(services).sort(), started], [true, LOCAL.command, ['motion', 'tts'], ['tts']], 'config.json as it is once she said yes');
   answer = false;
   assert.equal(await save(LOCAL), undefined, 'unchanged');
-  for (const changed of [{ ...LOCAL, command: ['/bin/sh', '-c', 'y'] }, { ...LOCAL, cwd: '/tmp' }, RUNS]) assert.equal(await save(changed), 'declined');
-  answer = true;
-  assert.equal(await save(RUNS), undefined);
-  answer = false;
-  assert.equal(await save({ ...RUNS, ssh_host: 'other' }), 'declined');
+  for (const changed of [{ ...LOCAL, command: ['/bin/sh', '-c', 'y'] }, { ...LOCAL, cwd: '/tmp' }]) assert.equal(await save(changed), 'declined');
   answer = true;
   meanwhile = 'not json';
-  assert.equal(await save(LOCAL), 'config_unreadable');
+  assert.equal(await save({ ...LOCAL, cwd: '/tmp' }), 'config_unreadable');
   assert.equal(readFileSync(path, 'utf8'), 'not json');
 });
 
@@ -293,8 +285,8 @@ test('a voice service at another address loses the token installed for the old o
     const dir = scratch(t, { services: { [id]: { mode: 'url', url } } }), path = join(dir, 'config.json');
     const token = (of: string) => join(dir, `${of}-token.ref`);
     const call = caller(opsContext(dir));
-    for (const [record, cleared] of [[{ mode: 'url', url: `${url}/v2` }, false], [{ mode: 'url', url: other }, true], [{ mode: 'ssh', url, ssh_host: 'a' }, true],
-      [{ mode: 'ssh', url, ssh_host: 'b' }, true], [{ mode: 'local', url, command: ['serve'] }, true], [{ mode: 'url', url }, true], [{ mode: 'off', url }, true],
+    for (const [record, cleared] of [[{ mode: 'url', url: `${url}/v2` }, false], [{ mode: 'url', url: other }, true],
+      [{ mode: 'local', url, command: ['serve'] }, true], [{ mode: 'url', url }, true], [{ mode: 'off', url }, true],
       [{ mode: 'url', url }, false]] as const) {
       for (const of of ids) writeFileSync(token(of), of);
       assert.deepEqual(await call('services.save', id, record), { ok: true, ...(cleared && { ttsTokenCleared: true }) }, JSON.stringify(record));
@@ -362,24 +354,24 @@ async function jumpTo(t: TestContext, origin: Record<string, unknown>, over: Par
   return caller(opsContext(scratch(t), { agentd: fakeAgentd(() => ({ status: 200, body: { sessions: [{ session_id: 's', own: false, cwd: '/w', origin }] } })), ...over }))('open.jumpToSession', 's');
 }
 
-test('a jump to a tmux session switches the client the user looks at', { skip: process.platform === 'win32' }, async (t) => {
-  const ran: string[][] = [];
-  const clients = ' 11 300\n/dev/ttys001 12 200\n/dev/ttys002 13 100\n';
-  assert.equal(await jumpTo(t, { tmux_socket: '/tmp/s', tmux_pane: '%1' }, {
-    commands: { executable: (paths) => paths[0]!, run: async (_file, args) => { ran.push(args); return { ok: true, stdout: clients }; } },
-    helper: { request: async (_op: string, p: { pid: number }) => ({ ok: true, result: { activated: p.pid === 12 } }) } as unknown as OpsContext['helper'],
-  }), null);
-  assert.deepEqual(ran[1]!.slice(2), ['switch-client', '-c', '/dev/ttys001', '-t', '%1']);
-});
-
-test('a jump starts no closed terminal, and a terminal command that hangs ends', async (t) => {
-  const asked: string[] = [];
-  await jumpTo(t, { term_program: 'iTerm.app', tty: '/dev/ttys001' }, { helper: { request: async (op: string) => {
-    asked.push(op);
-    return { ok: true, result: { apps: [], focused: true } };
-  } } as unknown as OpsContext['helper'] });
-  assert.deepEqual(asked, ['apps.running']);
-  assert.equal((await systemCommands.run(process.execPath, ['-e', 'setTimeout(() => {}, 30_000)'], 200)).ok, false);
+test('a jump to a terminal session only brings the terminal to the front', async (t) => {
+  const pid = 88123, by = (app_id: string) => ({ app_id });
+  for (const [origin, wanted] of [
+    [{ term_program: 'Apple_Terminal', bundle_id: 'com.apple.Terminal', tty: '/dev/ttys001' }, by('com.apple.Terminal')],
+    [{ term_program: 'iTerm.app', bundle_id: 'com.googlecode.iterm2', tty: '/dev/ttys001' }, by('com.googlecode.iterm2')],
+    [{ term_program: 'ghostty', bundle_id: 'com.mitchellh.ghostty' }, by('com.mitchellh.ghostty')],
+    [{ term_program: 'WezTerm', bundle_id: 'com.github.wez.wezterm', wezterm_pane: '3' }, by('com.github.wez.wezterm')],
+    [{ bundle_id: 'net.kovidgoyal.kitty', kitty_window_id: '1', kitty_listen_on: 'unix:/tmp/k' }, by('net.kovidgoyal.kitty')],
+    [{ kind: 'tmux', bundle_id: 'com.apple.Terminal', tmux_socket: '/tmp/s', tmux_pane: '%1' }, by('com.apple.Terminal')],
+    [{ kind: 'terminal', term_program: 'Apple_Terminal', tty: '/dev/ttys001' }, { pid, ancestors: true }],
+  ] as const) {
+    const did: unknown[] = [];
+    assert.equal(await jumpTo(t, { ...origin, pid }, {
+      commands: { executable: (paths) => paths[0]!, run: async (file) => { did.push(file); return { ok: true }; } },
+      helper: { request: async (op: string, params: unknown) => { did.push([op, params]); return { ok: true, result: { activated: true, apps: [] } }; } } as unknown as OpsContext['helper'],
+    }), null, JSON.stringify(origin));
+    assert.deepEqual(did, [['apps.activate', wanted]]);
+  }
 });
 
 test('computerUse.stop stops the control', async (t) => {

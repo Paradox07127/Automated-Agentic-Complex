@@ -26,18 +26,29 @@ test('menus: with a config error 打开主页, 诊断 and 退出 still work', ()
   assert.deepEqual(calls, ['/home', '/diag', 'quit']);
 });
 
-test('最近消息: a pick marks that one read at agentd and opens its session, one without a session leads nowhere', async () => {
+test('最近消息: a pick marks that one read at agentd and opens its session, one without a session leads nowhere, a new version to 关于', async () => {
   const posts: string[] = [], calls: string[] = [];
   const recent = new Inbox({ json: async (_method, path, body) => { posts.push(`${path} ${JSON.stringify(body)}`); return { status: 200, body: {} }; } }, () => {});
   recent.receive({ event: 'inbox', id: '1', data: JSON.stringify({ unread: null, recent: [
-    { id: 'b', text: '第 2 条', at: 2, session_id: null, unread: true }, { id: 'a', text: '第 1 条', at: 1, session_id: 'own:a&b', unread: true }] }) });
+    { id: 'b', text: '第 2 条', at: 2, session_id: null, unread: true }, { id: 'a', text: '第 1 条', at: 1, session_id: 'own:a&b', unread: true },
+    { id: 'app-update', text: '发现新版本 0.3.0', at: 0, session_id: null, unread: true }] }) });
   const menu = trayContextMenu('mac', { ...MENU_STATE_DEFAULTS, recent: recent.rows() },
     { ...ports(), openAnnouncement: (id) => { openAnnouncement(recent, (route) => calls.push(route), id); } });
   const rows = find(menu, '最近消息').submenu as MenuItem[];
   click(find(rows, '● 第 1 条'));
   click(find(rows, '● 第 2 条'));
-  assert.deepEqual(calls, ['/overview?sel=own:a%26b&focus=task-own:a%26b']);
-  assert.deepEqual(posts, ['/desktop/inbox/read {"id":"a"}', '/desktop/inbox/read {"id":"b"}']);
+  click(find(rows, '● 发现新版本 0.3.0'));
+  assert.deepEqual(calls, ['/tasks?sel=own:a%26b&focus=task-own:a%26b', '/settings?group=about&item=update&focus=set-update']);
+  assert.deepEqual(posts, ['/desktop/inbox/read {"id":"a"}', '/desktop/inbox/read {"id":"b"}', '/desktop/inbox/read {"id":"app-update"}']);
+});
+
+test('the tray menu brings her back while hidden and hides her while she is there', () => {
+  const asked: boolean[] = [];
+  const menu = (state: object) => trayContextMenu('windows', { ...MENU_STATE_DEFAULTS, ...state }, { ...ports(), setHidden: (hidden) => asked.push(hidden) });
+  click(find(menu({ avatarHidden: true }), '显示角色'));
+  click(find(menu({ avatarConnected: true }), '隐藏角色'));
+  assert.deepEqual(asked, [false, true]);
+  assert.equal(find(menu({}), '隐藏角色').enabled, false);
 });
 
 test('menus: ⌘W closes the focused window, never a desktop overlay', () => {

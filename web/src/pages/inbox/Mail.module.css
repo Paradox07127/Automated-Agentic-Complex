@@ -135,8 +135,7 @@
 }
 
 .text:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: -2px;
+  outline-offset: -3px;
 }
 
 .text::-webkit-scrollbar {
@@ -152,73 +151,8 @@
   background: color-mix(in srgb, var(--ef-text-1) 60%, transparent);
 }
 
-.text h3 {
-  display: flex;
-  gap: var(--ef-sp-8);
-  align-items: baseline;
-  margin: var(--ef-sp-10) 0 var(--ef-sp-4);
-  font: var(--ef-fw-semibold) var(--ef-fs-title-2) / 1.6 var(--ef-font-sans);
-}
-
-.text section:first-child h3 {
-  margin-top: 0;
-}
-
-.text h3 small {
-  color: var(--ef-text-2);
-  font: var(--ef-fw-medium) var(--ef-fs-caption) / 1.6 var(--ef-font-sans);
-}
-
-.text p {
-  margin: 0 0 var(--ef-sp-6);
-  font: var(--ef-fw-regular) var(--ef-fs-text) / 1.62 var(--ef-font-sans);
-}
-
-.text p b {
-  font-weight: var(--ef-fw-semibold);
-}
-
-.under {
-  margin: 0 0 var(--ef-sp-6);
-}
-
-.under > div {
+.text > div {
   font-size: var(--ef-fs-text);
-  line-height: 1.62;
-}
-
-.text code {
-  padding: 0 var(--ef-sp-4);
-  border-radius: var(--ef-r-g3);
-  background: var(--ef-k-b08);
-  font: inherit;
-}
-
-:global([data-theme='dark']) .text code {
-  background: var(--ef-k-w10);
-}
-
-.text a {
-  color: inherit;
-  text-decoration: underline var(--ef-g-yellow) 2px;
-  text-underline-offset: 3px;
-}
-
-.text a:hover {
-  color: var(--ef-accent-text);
-}
-
-.text a:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: 1px;
-}
-
-/* An issue's number after an entry. */
-.text a[data-issue] {
-  margin-left: var(--ef-sp-4);
-  color: var(--ef-text-2);
-  font-size: var(--ef-fs-caption);
-  text-decoration: underline 1px;
 }
 
 /* The attachment: a dashed line, the grey band and the GitHub card standing out over it. */
@@ -292,11 +226,6 @@
   translate: 0 -3px;
 }
 
-.card:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
 .card > svg {
   margin-top: -14px;
 }
@@ -311,12 +240,6 @@
   font: var(--ef-fw-medium) var(--ef-fs-eyebrow) / 17px var(--ef-font-sans);
   text-align: center;
   white-space: nowrap;
-}
-
-:where([data-reduce-motion]) {
-  .card {
-    transition: none;
-  }
 }
 
 @media (max-width: 900px) {

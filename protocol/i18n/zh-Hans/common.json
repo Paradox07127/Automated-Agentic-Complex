@@ -94,6 +94,8 @@
     "notConnected": "未接入",
     "notSetUp": "未配置",
     "notRunning": "未运行",
+    "backendRecovering": "后台服务正在恢复",
+    "backendDown": "后台服务没有恢复",
     "ready": "就绪",
     "preparing": "准备中",
     "thinking": "思考中",

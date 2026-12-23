@@ -12,7 +12,6 @@ import { demoNative } from '../../src/mock/settings';
 import type { MockRoute } from '../../src/mock/types';
 import { BriefHealth } from '../../src/pages/observe/BriefHealth';
 import { BriefsSec } from '../../src/pages/observe/BriefsSec';
-import { FeatureList } from '../../src/pages/features/List';
 import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset } from './plugins';
 import { FeatureRows, InFeatures, SettingsHost } from './settingsHarness';
@@ -65,7 +64,6 @@ describe('settings › 观察 › 每日简报', () => {
     render(
       <InFeatures>
         <SettingsHost native={native} recheckPerms={async () => 'denied'}>
-          <FeatureList />
           <FeatureRows />
         </SettingsHost>
       </InFeatures>,

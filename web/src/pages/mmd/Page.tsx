@@ -24,6 +24,7 @@ import type { SwitchState } from '../character/useSwitch';
 import { Off } from '../memory/Power';
 import { motionImportReason, PLAY_REFUSED, playRefusedSeverity, playStopped } from '../../features/character/labels';
 import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
+import { ONCE, PlayBar } from '../../features/character/PlayBar';
 import { useActionTransport } from '../../features/character/Transport';
 import { currentOf, RUNTIME_DOWN, useHostCharacter, useMmdSync } from '../../features/character/useHostCharacter';
 import { importStageLabel, useImportState } from '../../features/character/useImportState';
@@ -144,7 +145,8 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   useSceneReport(opRef, false, shell.onScene);
   const [filter, setFilter] = useState<MmdFilter>('all');
   const [query, setQuery] = useState('');
-  const [loop, setLoop] = useState(false);
+  const [modes, setModes] = useState(ONCE);
+  const loop = modes.loop === 'one';
   // The dance the desktop loops for her: 停止桌面播放 takes the place of 桌面播放. A switch, her stopping or another play on the desktop ends the loop.
   const [looping, setLooping] = useState<{ character: string; id: string } | null>(null);
   if (looping && (looping.character !== current || offline)) setLooping(null);
@@ -224,7 +226,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   };
   const play = (id: string) => {
     const of = current;
-    void (loop ? getBridge().avatar.playAction(id, 1, { loop: true }) : getBridge().avatar.playAction(id, 1)).then(
+    void getBridge().avatar.playAction(id, modes.speed, { loop }).then(
       () => setLooping(loop ? { character: of, id } : null),
       (e: unknown) => {
         const code = bridgeFailure(e).code ?? '';
@@ -324,9 +326,6 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                   detail={detail}
                   previewing={canAvatar && baked && !desk}
                   onPreview={controlStage}
-                  baked={baked}
-                  loop={loop}
-                  onLoop={setLoop}
                 />
               </div>
             )}
@@ -352,14 +351,8 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                     </>
                   }
                   actions={
-                    !picked || !baked ? undefined : onDesk ? (
-                      <Btn variant="secondary" size="deck" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={stop}>
-                        {t('page.stopDesk')}
-                      </Btn>
-                    ) : (
-                      <Btn variant="primary" size="deck" tail="chev" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={() => play(picked.id)}>
-                        {t('page.playDesk')}
-                      </Btn>
+                    picked && baked && (
+                      <PlayBar variant="primary" modes={modes} onModes={setModes} label={t('page.playDesk')} stopLabel={t('page.stopDesk')} playing={onDesk} off={playOff} onPlay={() => play(picked.id)} onStop={stop} />
                     )
                   }
                 />

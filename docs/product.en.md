@@ -152,7 +152,7 @@ Replies are spoken by the provider chosen under **Features › Voice**, shared a
 
 - **Breeze (default)**: clones the character's voice from a reference clip on this machine; it speaks Chinese and English, not Japanese, has an emotion strength per character, and can let her now and then make inline sounds such as a laugh or a sigh. The first use needs a speech model downloaded in **Features › Voice** (about 3.6 GB for the default; never downloaded by itself; a local `.gguf` file can be imported instead); the default model takes about 3.8 GB of memory (macOS) or 4.7 GB of graphics memory (Windows) while running. Each character's reference clip is chosen, or your own uploaded, in the voice tab of the character page.
 - **Built-in GPT-SoVITS engine (`gsv.cpp`)**: likewise synthesizes locally, with the shared base model prompted by the reference audio inside a character package (`v5turbo` fast / `v5dev` detailed modes). Asks before downloading the ~2.6 GB shared base model on first use, or imports the files offline from a local folder.
-- **External / self-hosted TTS services**: connects to standard GPT-SoVITS `/tts` APIs, OpenAI-compatible `/v1/audio/speech` endpoints, or the self-hosted NVIDIA GPU lip-sync TTS service ([Deploying the voice service](guides/tts-deploy.en.md)) via direct URL, SSH tunnel (with optional on-demand start script), or local command.
+- **External / self-hosted TTS services**: connects to standard GPT-SoVITS `/tts` APIs, OpenAI-compatible `/v1/audio/speech` endpoints, or the self-hosted NVIDIA GPU lip-sync TTS service ([Deploying the voice service](guides/tts-deploy.en.md)) via direct URL or local command.
 - **Volume & downloadable components**: adjust global speech volume and text-only mode in **Features › Voice**, per-character loudness compensation in **Character › Voice › Voice Style**, the voice models and the shared base model in the model section of **Features › Voice**, and the other optional components in **Settings › About › 组件**.
 - **No silent fallback**: when speech cannot play, replies appear as text only with the exact reason stated under **Features › Voice**—never falling back silently to OS text-to-speech.
 
@@ -180,7 +180,7 @@ All permissions are requested on demand and inspectable under **Settings › Pri
 | Microphone (plus Speech Recognition & Input Monitoring) | Push-to-talk voice input | macOS / Windows (platform-specific items) |
 | Accessibility | Window text reading, gentle window nudging, computer use | macOS (UI Automation on Windows) |
 | Screen Recording | Screen awareness, screen reading, and screenshots | macOS |
-| Automation | Terminal jump & browser integration | macOS |
+| Automation | Running commands in Terminal, browser integration | macOS |
 | Notifications | When using native OS notifications | macOS / Windows |
 
 OS permissions bound what the app can access; in-app plug-ins and privacy switches further control what is actually collected and sent.
@@ -209,8 +209,8 @@ All global shortcuts can be customized under **Settings › Shortcuts**:
 
 When diagnosing rendering issues, unwired controls, AI Engine errors, or unexpected token usage (ideally alongside an AI coding assistant):
 
-- **Developer mode**: enable under **Settings › About › Troubleshooting** to unlock **Diagnostics** (`诊断`), **Memory › Pipeline** (`管线`), and per-purpose AI Engine routing. You can also re-run **First-run setup** from the same section.
-- **Diagnostics (`诊断`)** (developer mode): inspect subprocess health, connections, today's model call counts and estimated cost, recent turns, failures, and detailed turn/event/log views.
+- **Developer mode**: enable under **Settings › About › Troubleshooting** to unlock the internal numbers, turns and logs of **Diagnostics** (`诊断`), and per-purpose AI Engine routing. You can also re-run **First-run setup** from the same section.
+- **Diagnostics (`诊断`)**: which parts run, recent errors and today's cost, with copy and restart; in developer mode also subprocess health, connections, today's model call counts and estimated cost, recent turns, failures, and detailed turn/log views.
 - **Standard troubleshooting tools** (no developer mode required): **Copy diagnostic summary** (version, platform, process states, and error-code counts only—no raw logs, chat text, or memories) under **Settings › About › Troubleshooting**. The Log Folder row that opens the logs directory shows only in developer mode.
 
 See [Components and installation](components.en.md) and [Repository and runtime architecture](architecture/overview.en.md) for bundle layout, upgrades, and degraded behavior.

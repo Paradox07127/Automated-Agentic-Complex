@@ -46,6 +46,7 @@
     "itemUnread": "{{kind}}: {{title}} {{at}} {{unread}}",
     "empty": "No new messages",
     "readAll": "Read All",
+    "all": "View all",
     "prev": "Previous",
     "next": "Next"
   },

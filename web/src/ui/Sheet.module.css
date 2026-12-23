@@ -153,11 +153,3 @@
     transform: translateX(100%);
   }
 }
-
-:is(:global(.still), [data-reduce-motion]) {
-  .scrim,
-  .panel,
-  .dock {
-    animation: none;
-  }
-}

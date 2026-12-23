@@ -1,68 +1,26 @@
-// Section switches of the character area (PhaseCharInfo.OnPageChange): the leaving section plays its out clip, the wait is
-// max(200 ms, out), then the entering section plays its in clip; a new switch cancels the run. The rail and the stage stay.
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { gameClips, type GameClip } from '../../design/gameClips.generated';
-import { animate, fxCalm } from '../../ui/fx';
+// The game's section switch (PhaseCharInfo.OnPageChange) without its out clip and wait: the new section plays its in clip at once,
+// from a part of the way in, so that the first frame shows it.
+import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { gameClips as c, type GameClip } from '../../design/gameClips.generated';
+import { fxCalm, playOnce } from '../../ui/fx';
 import { keyframes, targets } from '../../ui/fx/useGameClip';
-import { runsEnd } from '../../ui/ToggleClip';
 
-/** waitOutDuration's floor. */
-const WAIT = 200;
-/** The profile panel's block starts (top, right, content, left). */
-const BLOCKS = [0, 83, 167, 333];
+/** Where in its clip the panel or the band starts: at the clip's own start it is not visible. */
+const LEAD = 0.4;
+/** charRowIn holds this long before its rows move, in ms. */
+const ROW_HOLD = 183;
 /** charRowIn starts its five rows 50 ms apart; later rows start with the fifth. */
 const ROW = 50;
 const ROWS_STAGGERED = 5;
 const ROW_SEL = '[data-motion], [data-look], [data-layer], [id^="set-"]';
 
-/** The tracks of `key` on the part itself, or with no key every track on its `[data-g]` nodes under the part. */
-type Use = { clip: GameClip; key?: string };
+const INFO = ':scope [data-stage][data-mode="overview"] > [data-g="info"]';
+const PANEL = '[data-switch="panel"]';
+const BAND = '[data-switch="band"]';
 
-interface PartSpec {
-  sel: string;
-  out: Use;
-  in: Use;
-  staggered?: boolean;
-}
-
-const c = gameClips;
-const PARTS: readonly PartSpec[] = [
-  { sel: ':scope [data-stage][data-mode="overview"] > [data-g="info"]', out: { clip: c.charGyroOut, key: 'left' }, in: { clip: c.charBasicIn } },
-  { sel: '[data-switch="panel"]', out: { clip: c.charRightOut, key: 'panel' }, in: { clip: c.charRightIn, key: 'panel' }, staggered: true },
-  { sel: '[data-switch="band"]', out: { clip: c.charListNewOut, key: 'band' }, in: { clip: c.charListNewIn, key: 'band' } },
-];
-
-type Phase = 'idle' | 'out' | 'gap' | 'in';
-
-interface Run {
-  to: string;
-  shown: string;
-  phase: Phase;
-  n: number;
-  /** It cut a run that was drawing: the parts it finds mid-out come in from where they stand. */
-  cut: boolean;
-}
-
-/** Calm, or no Web Animations (jsdom): nothing plays, so nothing waits. */
-const instant = () => fxCalm() || typeof document.body.animate !== 'function';
-
-/** Plays `use` on el after `delay`; `from` replaces the first frame of el's own tracks (a run cut mid-way). */
-function play(el: Element, use: Use, delay: number, fill: FillMode, from?: Record<string, string>): Animation[] {
-  const runs: Animation[] = [];
-  for (const t of use.clip.tracks) {
-    const on = use.key != null ? (t.key === use.key ? [el] : []) : targets(el, t.key);
-    for (const node of on) {
-      const kf = keyframes(t);
-      const now = node === el ? from?.[t.property] : undefined;
-      if (now) kf[0] = { ...kf[0], [t.property]: now };
-      const a = animate(node, kf, { duration: use.clip.duration, delay, fill });
-      if (a) runs.push(a);
-    }
-  }
-  return runs;
-}
-
-const found = (root: Element) => PARTS.flatMap((spec) => [...root.querySelectorAll(spec.sel)].map((el) => ({ el, spec })));
+/** Plays `tracks` of the clip on el: those of `key`, or with no key every one on its `[data-g]` nodes under el. */
+const play = (el: Element, clip: GameClip, key?: string, delay = 0, tracks = clip.tracks): Animation[] =>
+  tracks.flatMap((t) => (key == null ? targets(el, t.key) : t.key === key ? [el] : []).flatMap((node) => playOnce(node, keyframes(t), { duration: clip.duration, delay }) ?? []));
 
 function rows(el: Element): Element[] {
   const box = el.getBoundingClientRect();
@@ -72,101 +30,28 @@ function rows(el: Element): Element[] {
   });
 }
 
-/**
- * The section sequencer. `key` and `scene` are the section the page is on and what it draws; it returns the scene to draw
- * now (the leaving one until its out clip and the wait are over) and whether its parts are drawn (not during the wait).
- * The in clip's length goes to `--switch-in` on root, for the stage's own easing.
- */
-export function useSectionSwitch<S>(key: string, scene: S, root: RefObject<HTMLElement | null>): { scene: S; parts: boolean } {
-  const [run, setRun] = useState<Run>({ to: key, shown: key, phase: 'idle', n: 0, cut: false });
-  const kept = useRef(scene);
-  const outs = useRef(new Map<Element, Animation[]>());
-  const ins = useRef(new Set<Element>());
-  if (key !== run.to) {
-    const n = run.n + 1;
-    if (instant()) setRun({ to: key, shown: key, phase: 'idle', n, cut: false });
-    else if (run.phase === 'idle') setRun({ to: key, shown: run.shown, phase: 'out', n, cut: false });
-    else setRun({ to: key, shown: key, phase: 'in', n, cut: run.phase !== 'gap' });
-  }
-  const current = run.shown === run.to;
-  // Out and the wait are one step: its timers live until the in clip or a new switch.
-  const waiting = run.phase === 'out' || run.phase === 'gap';
-  const entering = run.phase === 'in';
-
+/** Plays the in clips of the section under root whenever `key` changes; a new switch cancels the clips still running. */
+export function useSectionSwitch(key: string, root: RefObject<HTMLElement | null>): void {
+  const last = useRef(key);
+  const runs = useRef<Animation[]>([]);
   useLayoutEffect(() => {
-    if (current) kept.current = scene;
-  });
-
-  // What stayed of the leaving section (a node both draw, the stage's name column that is now its status slot) goes back to
-  // rest: live, its out clip gone.
-  const rest = () => {
-    for (const [part, a] of outs.current) {
-      part.toggleAttribute('inert', false);
-      for (const x of a) x.cancel();
-    }
-    outs.current.clear();
-  };
-
-  // A switch that went to idle at once (reduced motion turned on mid-way) plays no in clip.
-  useLayoutEffect(() => {
-    if (run.phase === 'idle') rest();
-  }, [run.n, run.phase]);
-
-  useLayoutEffect(() => {
+    if (last.current === key) return;
+    last.current = key;
+    for (const a of runs.current) a.cancel();
+    runs.current = [];
     const el = root.current;
-    if (!el || !waiting) return;
-    let out = 0;
-    for (const { el: part, spec } of found(el)) {
-      part.toggleAttribute('inert', true);
-      outs.current.set(part, play(part, spec.out, 0, 'forwards'));
-      out = Math.max(out, spec.out.clip.duration);
-    }
-    const n = run.n;
-    const gone = setTimeout(() => setRun((r) => (r.n === n ? { ...r, phase: 'gap' } : r)), out);
-    const next = setTimeout(() => setRun((r) => (r.n === n ? { ...r, shown: r.to, phase: 'in' } : r)), Math.max(WAIT, out));
-    return () => {
-      clearTimeout(gone);
-      clearTimeout(next);
-    };
-  }, [run.n, waiting, root]);
-
-  useLayoutEffect(() => {
-    const el = root.current;
-    if (!el || !entering) return;
-    const parts = found(el);
+    if (!el || fxCalm()) return;
+    const [info, panel, band] = [INFO, PANEL, BAND].map((sel) => el.querySelector(sel));
     // Set before anything reads layout, so the stage's transition starting in this frame takes it.
-    const longest = Math.max(0, ...parts.map((p) => p.spec.in.clip.duration));
+    const longest = Math.max(info ? c.charBasicIn.duration : 0, panel ? c.charRightIn.duration : 0, band ? c.charListNewIn.duration : 0);
     if (longest) el.style.setProperty('--switch-in', `${Math.round(longest)}ms`);
-    const runs: Animation[] = [];
-    for (const { el: part, spec } of parts) {
-      part.toggleAttribute('inert', false);
-      const cut = run.cut ? outs.current.get(part) : undefined;
-      let mine: Animation[];
-      if (cut) {
-        // Cut mid-out: the in clip starts where the out clip stands.
-        const s = getComputedStyle(part);
-        const from = { opacity: s.opacity, translate: s.translate };
-        for (const a of cut) a.cancel();
-        mine = play(part, spec.in, 0, 'backwards', from);
-      } else if (ins.current.has(part)) {
-        // Cut mid-in on a node both sections draw: it is already coming in.
-        continue;
-      } else if (spec.staggered) {
-        mine = [...part.children].flatMap((b, i) => play(b, spec.in, BLOCKS[Math.min(i, BLOCKS.length - 1)]!, 'backwards'));
-        rows(part).forEach((r, i) => mine.push(...play(r, { clip: c.charRowIn, key: 'row' }, ROW * Math.min(i, ROWS_STAGGERED - 1), 'backwards')));
-      } else mine = play(part, spec.in, 0, 'backwards');
-      ins.current.add(part);
-      void Promise.all(mine.map((a) => a.finished.then(() => a.cancel(), () => undefined))).then(() => ins.current.delete(part));
-      runs.push(...mine);
+    if (info) runs.current.push(...play(info, c.charBasicIn));
+    if (band) runs.current.push(...play(band, c.charListNewIn, 'band', -LEAD * c.charListNewIn.duration));
+    if (panel) {
+      for (const b of panel.children) runs.current.push(...play(b, c.charRightIn, 'panel', -LEAD * c.charRightIn.duration));
+      // The rows only slide: their own fade on top of the panel's would hide them for longer.
+      const slide = c.charRowIn.tracks.filter((t) => t.property === 'translate');
+      rows(panel).forEach((r, i) => runs.current.push(...play(r, c.charRowIn, 'row', ROW * Math.min(i, ROWS_STAGGERED - 1) - ROW_HOLD, slide)));
     }
-    rest();
-    const n = run.n;
-    let live = true;
-    void runsEnd(runs).then(() => live && setRun((r) => (r.n === n ? { ...r, phase: 'idle' } : r)));
-    return () => {
-      live = false;
-    };
-  }, [run.n, entering, run.cut, root]);
-
-  return { scene: current ? scene : kept.current, parts: run.phase !== 'gap' };
+  }, [key, root]);
 }

@@ -7,7 +7,7 @@ import type { ConversationsResponse } from '../../bridge/agentd-routes.generated
 import { appNow } from '../../bridge/clock';
 import { CONVERSATIONS_KEY } from '../../data/conversations';
 import { ROSTER_KEY, readRoster } from '../../data/roster';
-import { refreshRuntime, runtimeQuery, useRuntimePublic } from '../../data/runtime';
+import { refreshRuntime, RUNTIME_QUERY, useRuntimePublic } from '../../data/runtime';
 import { TasksLoadError } from '../../data/tasksBase';
 import { usePlugins } from '../../shell/plugins';
 import {
@@ -35,9 +35,6 @@ import i18next from '../../i18n';
 import { readModels } from '../settings/api';
 import { providerName } from '../settings/groups/KernelSteps';
 
-/** Demo query parameters go to the fake bridge only; agentd answers an unknown query with 400. */
-export const demoQuery = (on: boolean, q: string) => (on && !window.agenticComplex ? q : '');
-
 /** A failed read: `offline` (or an offline agentd) is a disconnect, anything else says why in words. */
 function loadError(e: unknown, conn: AgentdConnection, what: string): TasksLoadError {
   const code = e instanceof AgentdCallError ? e.code : null;
@@ -56,13 +53,13 @@ interface ConvIndex {
   offline: boolean;
 }
 
-/** Her conversations; `demo` is a fake-bridge query for a demo list (`&demo=sparse`), empty otherwise. */
-export function useConversations(character: string | null, fail: boolean, enabled: boolean, demo = '') {
+/** Her conversations. */
+export function useConversations(character: string | null, enabled: boolean) {
   return useQuery({
-    queryKey: [...CONVERSATIONS_KEY, character, fail, demo],
+    queryKey: [...CONVERSATIONS_KEY, character],
     queryFn: async (): Promise<ConvIndex> => {
       const conn = await getBridge().agentd.connection();
-      const body = await get<ConversationsResponse>(`/conversations?character=${encodeURIComponent(character ?? '')}${demoQuery(fail, '&fail=1') || demo}`).catch((e: unknown) => {
+      const body = await get<ConversationsResponse>(`/conversations?character=${encodeURIComponent(character ?? '')}`).catch((e: unknown) => {
         throw loadError(e, conn, i18next.t('chat:load.conversations'));
       });
       const now = appNow();
@@ -207,14 +204,13 @@ const UNREADY_BACKOFF_MS = [3000, 6000, 15_000, 30_000] as const;
 const chatRuntime = (wire: WireRuntimePublic): ChatRuntime => ({ wire, info: fromRuntimePublic(wire) });
 
 /** `GET /character/runtime`, the shared entry agentd's runtime notices reread: whether the role can answer, and the kernel chain when it cannot. */
-export function useRuntime(loggedOutDemo: boolean, enabled: boolean) {
+export function useRuntime(enabled: boolean) {
   const qc = useQueryClient();
-  const demo = loggedOutDemo ? 'logged-out' : null;
   const unreadyTries = useRef(0);
   const counted = useRef(0);
-  useRuntimePublic({ demo, enabled });
+  useRuntimePublic({ enabled });
   const query = useQuery({
-    ...runtimeQuery(demo),
+    ...RUNTIME_QUERY,
     select: chatRuntime,
     enabled,
     // An unready kernel is reread on focus or remount: the user may have logged in elsewhere.
@@ -233,7 +229,7 @@ export function useRuntime(loggedOutDemo: boolean, enabled: boolean) {
   /** 重新检测: the rescanning read, which replaces the shared entry. */
   const recheck = async (): Promise<ChatRuntime> => {
     unreadyTries.current = 0;
-    return chatRuntime(await refreshRuntime(qc, demo));
+    return chatRuntime(await refreshRuntime(qc));
   };
   return { query, recheck };
 }

@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { getBridge, type SettingSchema } from '../../bridge';
+import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import type { Opt, Vals } from './fields';
 
 export type SchemaRow = SettingSchema;
@@ -26,7 +27,7 @@ export async function loadNative(qc: QueryClient): Promise<Native> {
 
 export const optionsOf = (row: SchemaRow | undefined): Opt[] => row?.options ?? [];
 
-/** Schema defaults of the rows in these groups (「恢复默认」). */
-export function defaultsOf(native: Native, groups: readonly string[]): Vals {
-  return Object.fromEntries(Object.values(native.rows).filter((r) => groups.includes(r.group)).map((r) => [r.id, r.default]));
-}
+const KEPT: ReadonlySet<string> = new Set(SETTINGS.filter((s) => s.keep).map((s) => s.id));
+
+/** The schema defaults 恢复默认设置 saves. */
+export const defaultsOf = (native: Native): Vals => Object.fromEntries(Object.values(native.rows).filter((r) => !KEPT.has(r.id)).map((r) => [r.id, r.default]));

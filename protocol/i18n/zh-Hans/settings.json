@@ -170,7 +170,7 @@
     },
     "automation": {
       "label": "自动化（终端）",
-      "feature": "跳转至终端",
+      "feature": "在终端运行命令",
       "tip": "macOS 的自动化权限按目标应用分别授予。此处仅检测 Agentic Complex 是否具备控制「终端」的权限（仅在终端运行中时可检测）。系统设置中其他关联应用的权限相互独立。"
     },
     "browserAutomation": {
@@ -283,7 +283,6 @@
     "noModels": "尚未读取模型设置",
     "notSaved": "未能保存「{{what}}」：{{reason}}",
     "savedNeedsRestart": "已保存，{{list}}须重启 Agentic Complex 后生效",
-    "undoStale": "「{{label}}」已被再次修改，未执行撤销",
     "changed": "已更改「{{label}}」",
     "restartFailed": "未能重启后台服务：桌面端无响应",
     "restarting": "后台服务正在重启，完成后改动生效",
@@ -295,9 +294,8 @@
       "urlEmpty": "请填写服务地址（必填），例如 http://127.0.0.1:8000",
       "scheme": "地址须以 http:// 或 https:// 开头",
       "parts": "地址不得包含用户名、密码、查询参数或片段标识符",
-      "loopback": "本地或 SSH 模式须填写回环地址与端口号",
+      "loopback": "本机命令须填写回环地址与端口号",
       "https": "请改用 https://：不加密的 http:// 只能用于本机或局域网",
-      "sshHost": "请填写 SSH 主机",
       "command": "请填写启动命令"
     },
     "saveReason": {
@@ -334,7 +332,6 @@
   },
   "applyBar": {
     "readOnly": "AI 设置暂时只读",
-    "restarting": "后台服务正在启动",
     "switching": "正在重启后台服务以{{what}}，通常需要几十秒",
     "switchOn": "开启「{{name}}」",
     "switchOff": "关闭「{{name}}」",
@@ -345,8 +342,7 @@
     "back": "返回",
     "resetNone": "这一页已经是默认值",
     "resetTitle": "恢复这一页的默认值？",
-    "resetCount_other": "将把 {{count}} 项设置恢复为默认值",
-    "resetDone": "已恢复这一页的默认值"
+    "resetCount_other": "将把 {{count}} 项设置恢复为默认值"
   },
   "bandRow": {
     "unread": "尚未读取设置",
@@ -616,8 +612,6 @@
     "liveAppearance": "桌面 便签 文字 字号 游戏风格 融入页面",
     "liveModel": "Realtime 2.1 Mini 桌面 协作 语音 费用",
     "liveScope": "协作 范围 屏幕 窗口 显示器 所有屏幕 鼠标",
-    "liveTransfer": "实时协作 视频 图片 传输 H.264",
-    "liveRate": "实时协作 帧率 采集 30 60 FPS",
     "plugins": {
       "voice": "语音插件 角色语音输出 朗读 按住语音输入 麦克风 TTS",
       "computer_use": "computer use 电脑操作 控制 点击",
@@ -655,7 +649,7 @@
     "accessibility": "TCC",
     "microphone": "TCC",
     "inputMonitoring": "TCC 按住语音输入 快捷键",
-    "automation": "TCC 自动化 终端 跳转至终端",
+    "automation": "TCC 自动化 终端 在终端运行",
     "browserAutomation": "TCC 自动化 浏览器 Safari Chrome 网址",
     "notifications": "TCC 系统通知",
     "out": "外发 外发总览 云端 截图 流向",
@@ -711,17 +705,17 @@
     "gsvVariant": "快速 细腻 v5turbo v5dev 应用内置 底模 步数 语音合成",
     "voiceModelSource": "下载来源 镜像 hf-mirror Hugging Face Breeze 语音模型 下载",
     "voiceInlineSounds": "句中声音 笑 叹气 咳嗽 Breeze 语音",
-    "svc_tts": "tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 口型同步接口 地址 ssh 隧道 本机 命令 启动脚本 日志 令牌 API Key 测试",
-    "svc_motion": "Kimodo 动作 地址 ssh 隧道 本机 命令 启动脚本 日志",
+    "svc_tts": "tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 口型同步接口 地址 本机 命令 高级 日志 令牌 API Key 测试",
+    "svc_motion": "Kimodo 动作 地址 本机 命令 高级 日志",
     "motionBackend": "动作 生成 对话 motion generated",
     "motionAmbient": "动作 空闲 自己 新动作 生成 电源",
     "motionSteps": "动作 生成 步数 去噪 细致 速度 steps",
     "motionTextWeight": "动作 生成 描述 贴合 强度 引导",
     "motionPathWeight": "动作 生成 路线 走路 脚步 强度 引导",
     "motionToken": "Kimodo 动作 令牌 token",
-    "svc_mocap": "视频 动捕 地址 ssh 隧道 本机 命令 启动脚本 日志 内置 安装 下载 移除",
+    "svc_mocap": "视频 动捕 地址 本机 命令 高级 日志 内置 安装 下载 移除",
     "mocapToken": "视频 动捕 令牌 token",
-    "svc_llm": "Ollama vLLM 兼容 API openai 模型服务 地址 ssh 隧道 本机 命令 启动脚本 日志 key 密钥",
+    "svc_llm": "Ollama vLLM 兼容 API openai 模型服务 地址 本机 命令 高级 日志 key 密钥",
     "svc_llm_presets": "Ollama LM Studio 本地模型 本机 预设 一键 填入 无需密钥 兼容 API",
     "hk_ptt": "语音 快捷键",
     "hk_talk": "语音 快捷键 说话",
@@ -955,7 +949,7 @@
   "rowDesc": {
     "logdir": "打开保存运行日志的文件夹，排查问题时使用",
     "onb": "重新执行首次设置向导：选择角色、配置模型与语音",
-    "agentd": "查看后台服务运行状态，异常时可在此重启",
+    "agentd": "查看后台服务运行状态",
     "mainEffort": "控制模型生成回复前的推理深度",
     "provider": "选择调用模型所使用的服务提供方",
     "capUsd": "当日模型费用达到上限后，整理记忆、主动搭话、写简报等后台工作暂停；对话和派发的任务不受影响",
@@ -1013,13 +1007,7 @@
     "or": "{{a}} 或 {{b}}",
     "pill": {
       "granted": "{{perm}} ✓",
-      "sends": "送出：{{what}}",
-      "sendsNone": "不外发",
-      "voiceBase": "要先下载声音模型 {{size}}",
-      "voiceBaseRuns": "声音模型下载中",
-      "voiceBaseRunsPct": "声音模型下载中 {{pct}}%",
-      "voiceBaseFailed": "声音模型没下载成功，语音用不了 · 重试 ›",
-      "voiceBaseUnread": "读不到声音模型的状态 · 再读一次 ›"
+      "sendsNone": "不外发"
     },
     "cost": {
       "model": "按模型用量计费",
@@ -1051,16 +1039,7 @@
       "voiceProvider": "语音接口"
     }
   },
-  "card": {
-    "details": "细项",
-    "download": "下载"
-  },
   "featureBoard": {
-    "view": {
-      "label": "查看方式",
-      "canvas": "画布",
-      "list": "列表"
-    },
     "count": "已开启 <n>{{on}}</n>/{{total}}",
     "sections": {
       "chat": "对话与语音",
@@ -1229,19 +1208,6 @@
       "lock": "缺前提"
     },
     "hint": "拖节点换位置 · 滚轮平移 · Ctrl + 滚轮缩放",
-    "goal": {
-      "label": "按目标高亮",
-      "all": "全部",
-      "companion": "陪聊与语音",
-      "screen": "看屏幕一起做事",
-      "coding": "接编码工具",
-      "creative": "跳舞与打牌"
-    },
-    "tier": {
-      "ready": "开箱即用",
-      "self_host": "需自建服务",
-      "account": "需模型账号"
-    },
     "guide": "部署指南",
     "permMissing": "{{perm}} · 未授权",
     "permNotConfirmed": "{{perm}} · 尚未确认",
@@ -1249,20 +1215,8 @@
     "permOptionalMissing": "{{perm}} · 可选 · 未授权",
     "permWhy": "已打开但没在运行：系统还没给本应用{{perms}}权限。在下方「权限与费用」的「系统权限」一栏点未授权的项去授权，授权后才能运行。",
     "awarenessPermWhy": "部分运行：系统还没给本应用{{perms}}权限，需要这项权限的记录暂时做不了；你在用的应用名和使用时长仍会记录，并随对话发给模型。在下方「权限与费用」的「系统权限」一栏点未授权的项去授权，授权后才能完整运行。",
-    "listCount": "开着 {{on}} 项，关着 {{off}} 项",
     "customEmpty": "用「导入插件…」可以装上别人做的插件，装之前会先给你看它要的权限",
-    "needOn": "要开：{{name}}",
-    "listOr": " 或 ",
-    "listDesc": {
-      "light_ai": "{{ta}}能和你对话、记住你说过的事，合适的时候主动搭话。",
-      "voice": "{{ta}}用声音说出回复，你按住快捷键对{{ta}}说话。",
-      "screen_awareness": "{{ta}}知道你在用哪个窗口、在做什么，用来主动搭话和写每日简报。",
-      "screen_reading": "按快捷键，{{ta}}读一次前台窗口并回答；也可读选中的文字或剪贴板。",
-      "coding_sessions": "{{ta}}读本机 Claude Code 和 Codex 的会话记录，替你盯它们的进度。",
-      "daily_brief": "每天写好前一天的日报，每周写好周报，还统计{{ta}}这一天做了什么。",
-      "personal_agent": "让{{ta}}在后台办比较长的事，也可以定时办。",
-      "computer_use": "在排除名单以外的应用窗口里，{{ta}}替你点击和输入；浏览器窗口除外。"
-    }
+    "listOr": " 或 "
   },
   "load": {
     "gpu": "显卡负载",

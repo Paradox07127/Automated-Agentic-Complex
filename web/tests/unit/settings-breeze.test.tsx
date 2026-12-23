@@ -12,7 +12,7 @@ import type { ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 configure({ asyncUtilTimeout: 3000 });
 
 const MODEL: WireVoiceModel = { id: 'q8_0', name: 'Q8_0', precision: 'q8_0', bytes: 3_568_844_480, estimate_gib: 4.7, default: true, installed: false, current: false, source: null };
-const OFF: ServiceRecord = { mode: 'off', url: '', ssh_host: '', start_script: '', command: [], cwd: '' };
+const OFF: ServiceRecord = { mode: 'off', url: '', command: [], cwd: '' };
 const RECORDS = { tts: OFF, tts_api: OFF, tts_openai: OFF, tts_breeze: OFF, motion: OFF, mocap: OFF, llm: OFF };
 const RUNTIMES = { tts: null, tts_api: null, tts_openai: null, tts_breeze: null, motion: null, mocap: null, llm: null };
 

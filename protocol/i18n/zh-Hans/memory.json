@@ -2,7 +2,6 @@
   "contentEmpty": "内容不能为空",
   "page": {
     "thisOperator": "该角色",
-    "pipelineLink": "整理记录 ›",
     "manage": "管理",
     "exportOne": "导出 {{who}} 的记忆",
     "exportAll": "导出全部记忆",
@@ -10,7 +9,6 @@
     "exportFile": "记忆.json",
     "clearMenu": "清空记忆…",
     "pendingMark": "存在待确认项",
-    "pipelineTab": "管线",
     "viewTabs": "记忆视图",
     "record": "自动记录",
     "resume": "继续记录",
@@ -25,8 +23,7 @@
       "screen_awareness": "屏幕感知尚未开启。请在「功能 › 屏幕感知」中开启，开启后将读取屏幕内容并整理为工作片段。",
       "light_ai": "AI 对话已关闭，不会记录新的记忆；已有的记忆仍可查看、导出和删除。在「功能」中开启后即可继续记录并整理。"
     },
-    "unlinkedTitle": "后台服务",
-    "unlinked": "后台服务未运行，无法读取或写入记忆；请重启后台服务后恢复。",
+    "unlinked": "无法读取或写入记忆",
     "recOn": "开",
     "recOff": "关"
   },
@@ -47,7 +44,7 @@
       "clear": "未能清空：{{reason}}"
     },
     "exportReason": {
-      "offline": "后台服务未运行，请重启后台服务后再导出",
+      "offline": "后台服务未运行，请等它恢复后再导出",
       "failed": "后台服务未能提供导出内容，或文件未能写入所选位置；请再试一次，若已选过保存位置请换一个"
     },
     "remembered": "已记住：{{text}}",
@@ -134,12 +131,6 @@
     "nameNote": "角色这样称呼你",
     "noNameHint": "在对话中提及一次即可自动记录"
   },
-  "power": {
-    "restartRequested": "后台服务正在重新启动，连接恢复后本页会自动重新读取",
-    "restartFailed": "未能重启后台服务：{{reason}}。可前往诊断页查看后台服务状态",
-    "restarting": "正在重启…",
-    "openDiag": "查看诊断"
-  },
   "tag": {
     "locked": "已锁定",
     "quiet": "不再提及",
@@ -213,7 +204,14 @@
     "obsSummary": "观察摘要：{{title}}",
     "obsFallback": "屏幕观察片段",
     "external": "由外部智能体接入工具写入，无对话或屏幕观察出处",
-    "quote": "「{{quote}}」"
+    "quote": "「{{quote}}」",
+    "redactedWhy": {
+      "context_revoked": "来源权限已撤回",
+      "scope_revoked": "资料授权已撤回",
+      "context_changed": "隐私设置已变更",
+      "memory_changed": "关联记忆已更正或删除",
+      "history_cleared": "聊天记录已清除"
+    }
   },
   "papers": {
     "deleteTitle": "删除该条记忆？",

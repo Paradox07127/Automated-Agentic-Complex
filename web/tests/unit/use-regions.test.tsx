@@ -52,3 +52,14 @@ it.each(['data-side', 'data-tip', 'data-mirror', 'data-tail'])('takes clicks whe
   await act(async () => {});
   expect(sent.mock.calls.at(-1)?.[0]).toEqual([{ x: 300, y: 40, width: 200, height: 80 }]);
 });
+
+it('takes clicks on what a hover shows under reduced motion, which no transition announces', async () => {
+  document.body.toggleAttribute('data-reduce-motion', true);
+  const sent = mount();
+  const { container } = render(<Panel><div data-region="" /></Panel>);
+  const card = container.querySelector<HTMLElement>('[data-region]')!;
+  vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 40, 200, 80));
+  card.dispatchEvent(new Event('pointerover', { bubbles: true }));
+  await vi.waitFor(() => expect(sent.mock.calls.at(-1)?.[0]).toEqual([{ x: 10, y: 40, width: 200, height: 80 }]));
+  document.body.toggleAttribute('data-reduce-motion', false);
+});

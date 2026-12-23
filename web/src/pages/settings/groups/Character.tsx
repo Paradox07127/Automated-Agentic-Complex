@@ -128,21 +128,27 @@ export function CharGroup({ tab }: { tab: CharTab }) {
         () => toast(t('character.restarting')),
         () => toast(t('character.restartFailed'), { severity: 'danger' }),
       );
-  const save = (changes: Record<string, SettingValue>, fail: string, say: PushToast = toast) => {
+  /** `row`: where the saved mark shows, with no notice unless the save changed several values. */
+  const save = (changes: Record<string, SettingValue>, fail: string, row?: string, undo?: () => void) => {
     // Merge the complete preset at once, including the restart badges of the rows that changed.
     const preset = qualityPreset(changes[QUALITY]);
     const applied = { ...changes };
     if (preset) {
       for (const [row, key] of Object.entries(QUALITY_ROWS)) if (n.rows[row] && n.saved[row] !== preset[key]) applied[row] = preset[key];
-    } else if (!(QUALITY in changes) && TIER_ROWS.some((row) => row in changes && changes[row] !== n.saved[row])) {
+    } else if (!(QUALITY in changes) && n.saved[QUALITY] !== 'custom' && TIER_ROWS.some((row) => row in changes && changes[row] !== n.saved[row])) {
       applied[QUALITY] = 'custom';
     }
     const ids = Object.keys(applied);
     const k = ++sent.current;
+    const say: PushToast = (message, o) => {
+      if (o?.severity || !row) toast(message, o);
+      else if (undo && ids.length > 1) toast(message, { action: { label: t('common:actions.undo'), onClick: undo } });
+    };
     setSaving((c) => c + 1);
     return saveSettings(changes, { ok: t('common:status.saved'), fail }, n.rows, say).then((ok) => {
       setSaving((c) => c - 1);
       if (!ok) return false;
+      if (row) model.flash(row);
       const fresh = ids.filter((id) => k > (merged.current[id] ?? 0));
       for (const id of fresh) merged.current[id] = k;
       merge(Object.fromEntries(fresh.map((id) => [id, applied[id]!])));
@@ -166,8 +172,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
           ? void save({ [id]: old, [QUALITY]: was(QUALITY) }, t('character.saveFailed', { label }))
           : void set(id, old);
     const undo = () => (now.current?.saved[id] === v ? back() : toast(t('character.changedAgain', { label })));
-    const say: PushToast = (message, o) => (o?.severity ? toast(message, o) : toast(message, { action: { label: t('common:actions.undo'), onClick: undo } }));
-    return save({ [id]: v }, t('character.saveFailed', { label }), say);
+    return save({ [id]: v }, t('character.saveFailed', { label }), id, undo);
   };
   reset.current = () =>
     model.ask({
@@ -191,7 +196,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
         n={n}
         tab={tab}
         set={set}
-        setMany={(changes, label) => save(changes, t('character.saveFailed', { label }))}
+        setMany={(row, changes, label) => save(changes, t('character.saveFailed', { label }), row)}
         pending={new Set(Object.keys(pending))}
         offline={offline}
         toast={toast}

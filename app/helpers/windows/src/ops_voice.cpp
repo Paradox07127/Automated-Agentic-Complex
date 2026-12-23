@@ -418,7 +418,6 @@ struct Session {
     std::atomic<bool> live{false};  // mic.start has answered; its events go out until mic.stop
     std::atomic<bool> stop{false};
     std::atomic<bool> stream_lost{false};  // capture_thread could not recover the audio device
-    std::atomic<bool> device_gone{false};  // with stream_lost: the asked device went, so mic.lost, no mic.silence
     Handle go{CreateEventW(nullptr, TRUE, FALSE, nullptr)};    // set when it may record, or with stop to end
     Handle done{CreateEventW(nullptr, TRUE, FALSE, nullptr)};  // set with stop
     std::thread capture, level_sender, partial_sender;
@@ -427,7 +426,6 @@ struct Session {
     std::vector<float> audio;  // with transcribe: the samples recorded since the VAD was last given them
     double squares = 0;        // since the last mic.level
     size_t squared = 0;
-    uint64_t started_ms = 0;
     bool answered = false;  // guarded by g_mic_lock
 };
 
@@ -481,10 +479,6 @@ void play_wav(std::shared_ptr<Session> s, std::promise<Opened> opened, const std
     }
     opened.set_value({});
     WaitForSingleObject(s->go.Get(), INFINITE);
-    {
-        std::lock_guard<std::mutex> hold(s->lock);
-        s->started_ms = GetTickCount64();
-    }
     const size_t chunk = kSampleRate / 20, total = static_cast<size_t>(wave->num_samples);
     size_t at = 0;
     while (WaitForSingleObject(s->done.Get(), 50) == WAIT_TIMEOUT && !start_cancelled(s)) {
@@ -522,12 +516,6 @@ HRESULT open_capture(IMMDeviceEnumerator* devices, const std::string& asked, HAN
     if (SUCCEEDED(hr)) hr = client->SetEventHandle(ready);
     if (SUCCEEDED(hr)) hr = client->GetService(IID_PPV_ARGS(&reader));
     return hr;
-}
-
-void send_silence_event(Session& s, bool heard) {
-    if (s.silence_sent) return;
-    s.silence_sent = true;
-    send_event("mic.silence", json::object({{"session", json::str(s.id)}, {"heard", json::boolean(heard)}}), s.live);
 }
 
 // Reopens the input after a change or a loss. All WASAPI calls stay on this thread.
@@ -589,18 +577,13 @@ void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
     }
     const bool usable = result.code.empty();
     opened.set_value(result);
-    if (usable) {
-        WaitForSingleObject(s->go.Get(), INFINITE);
-        std::lock_guard<std::mutex> hold(s->lock);
-        s->started_ms = GetTickCount64();
-    }
+    if (usable) WaitForSingleObject(s->go.Get(), INFINITE);
     constexpr DWORD kReopenDelaysMs[] = {0, 150, 300};
     constexpr int kMaxEmptyReopens = 3;
     int reopens_without_audio = 0;
     while (usable && !s->stop) {
         if (FAILED(hr)) {
             drop();
-            bool gone = false;
             if (reopens_without_audio++ < kMaxEmptyReopens) {
                 for (DWORD delay : kReopenDelaysMs) {
                     if (WaitForSingleObject(s->done.Get(), delay) != WAIT_TIMEOUT) break;
@@ -618,20 +601,15 @@ void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
                     ResetEvent(ready.Get());
                     hr = open();
                     if (SUCCEEDED(hr)) break;
-                    gone = !found && !s->device.empty();
                 }
             }
             if (FAILED(hr)) {
                 if (s->stop) break;
-                if (gone) std::fprintf(stderr, "ac-helper: the asked microphone is gone; no other is taken\n");
-                else std::fprintf(stderr, "ac-helper: microphone lost (%s)\n", hresult_text(hr).c_str());
+                std::fprintf(stderr, "ac-helper: microphone lost (%s)\n", hresult_text(hr).c_str());
                 std::fflush(stderr);
-                s->device_gone = gone;
                 s->stream_lost = true;
-                if (!gone && s->transcribe) break;  // send_partials says so
                 while (!s->live && WaitForSingleObject(s->done.Get(), 50) == WAIT_TIMEOUT) {}
-                if (gone) send_event("mic.lost", json::object({{"session", json::str(s->id)}}), s->live);
-                else send_silence_event(*s, false);
+                send_event("mic.lost", json::object({{"session", json::str(s->id)}}), s->live);
                 break;
             }
         }
@@ -678,10 +656,13 @@ void send_levels(std::shared_ptr<Session> s) {
 }
 
 void send_silence(Session& s, const Segments& segments) {
+    if (s.silence_sent) return;
     bool heard = segments.heard();
     bool due = heard ? s.end_silence && segments.quiet() >= s.end_silence
                      : s.no_speech && segments.fed() >= s.no_speech;
-    if (due) send_silence_event(s, heard);
+    if (!due) return;
+    s.silence_sent = true;
+    send_event("mic.silence", json::object({{"session", json::str(s.id)}, {"heard", json::boolean(heard)}}), s.live);
 }
 
 // SenseVoice does not stream: the speech going on is decoded again.
@@ -695,7 +676,7 @@ void send_partials(std::shared_ptr<Session> s) {
             sampled = GetTickCount64();
             continue;
         }
-        bool lost = s->stream_lost.load();
+        if (s->stream_lost) break;  // mic.stop decodes what is left in audio
         audio.clear();
         {
             std::lock_guard<std::mutex> hold(s->lock);
@@ -709,10 +690,6 @@ void send_partials(std::shared_ptr<Session> s) {
         if (!audio.empty()) {
             segments.feed(audio.data(), audio.size());
             send_silence(*s, segments);
-        }
-        if (lost) {
-            if (!s->device_gone) send_silence_event(*s, segments.heard());
-            break;
         }
         if (audio.empty()) continue;
         ULONGLONG now = GetTickCount64();
@@ -977,7 +954,6 @@ Outcome mic_start(const json::Value& params) {
     Outcome out = success(json::object({
         {"session", json::str(s->id)},
         {"locale", json::str(locale)},
-        {"sample_rate", json::integer(kSampleRate)},
         {"device", open.device.empty() ? json::null() : json::str(open.device)},
     }));
     // Under the session lock, right after the answer.
@@ -1040,7 +1016,6 @@ Outcome mic_stop(const json::Value& params) {
         }
         s = std::move(g_current);
     }
-    uint64_t stopped = GetTickCount64();
     finish(s);
     std::string text;
     if (s->segments && !flag(params, "discard")) {
@@ -1051,7 +1026,6 @@ Outcome mic_stop(const json::Value& params) {
     return success(json::object({
         {"session", json::str(id)},
         {"text", json::str(std::move(text))},
-        {"duration_ms", json::integer(s->started_ms ? static_cast<int64_t>(stopped - s->started_ms) : 0)},
     }));
 }
 

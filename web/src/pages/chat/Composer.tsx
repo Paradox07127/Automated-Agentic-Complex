@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { MAX_MESSAGE } from '../../../../protocol/ui-bridge/desktop.mts';
 import { IMAGE_FILE_TYPES, MAX_IMAGE_BYTES, MAX_SCOPE_FILES } from '../../../../protocol/ui-bridge/shell.mts';
 import { getBridge, type DesktopState, type PickedHandle } from '../../bridge';
 import type { DroppedHandle } from '../../bridge/adopt';
@@ -134,9 +135,6 @@ const IMAGE = new RegExp(`\\.(${IMAGE_FILE_TYPES.join('|')})$`, 'i');
 
 /** A typing pause this long warms the quick session before 发送. */
 const PREWARM_PAUSE_MS = 600;
-
-/** agentd's text limit (invalid_text). */
-export const MAX_TEXT = 8000;
 
 /** The draft's files other than those the line took. */
 const unsent = (cur: Draft, sent: Draft) => cur.files.filter((f) => !sent.files.some((s) => s.handle === f.handle));
@@ -328,7 +326,7 @@ export function Composer(p: ComposerProps) {
   const said = d.text.trim();
   const send = async () => {
     if (said === '' || p.sending || p.busy || speaking.current || inflight.current.has(key)) return;
-    if ([...said].length > MAX_TEXT) return setNote(t('composer.tooLong', { max: MAX_TEXT }));
+    if ([...said].length > MAX_MESSAGE) return setNote(t('composer.tooLong', { max: MAX_MESSAGE }));
     // A kept scope goes in place of files; files picked since wait in the tray for the next line. With personal_agent off agentd
     // takes neither, so the line goes without them and they wait too.
     const withheld = !canAttach && (d.files.length > 0 || d.scope != null);

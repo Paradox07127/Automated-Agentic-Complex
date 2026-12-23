@@ -24,7 +24,6 @@
       "badUrl": "Service {{id}} has an invalid address",
       "needsHttps": "Service {{id}} needs an https:// address (http works on this computer or the local network)",
       "needsLocal": "Service {{id}} needs an address on this computer, with a port",
-      "badSsh": "Service {{id}} has an invalid SSH host: it can’t be empty, start with -, or contain spaces or control characters",
       "noCommand": "Service {{id}} has no command"
     },
     "typeError": "Field {{path}} has the wrong type",
@@ -117,8 +116,7 @@
       "micAllowed": "Microphone access granted; hold to talk again",
       "recognitionFailed": "Speech recognition failed; message not sent",
       "notStarted": "Voice input couldn’t start",
-      "micLost": "The microphone you chose is gone; pick another in Settings or plug it back in, then press again",
-      "micSilent": "The microphone stopped picking up sound, so this wasn’t sent. Check that it isn’t muted or unplugged, then hold to talk again",
+      "micLost": "The microphone is gone; pick another in Settings or plug it back in, then press again",
       "micDenied": "No microphone access. Allow Agentic Complex to use the microphone in your system settings, then try again",
       "modelNeeded": "The speech recognition model needs to be downloaded first. Choose Download on the card beside your Operator, then hold to talk",
       "downloading": "The speech recognition model is still downloading; hold to talk again once it’s done",
