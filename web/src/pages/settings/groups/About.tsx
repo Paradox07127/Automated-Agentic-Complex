@@ -79,7 +79,7 @@ export function AboutGroup() {
           </>
         }
       />
-      {model.value('update') === true && <SetRow id="updateChannel" title={labelOf('updateChannel')} desc={t('about.updateChannel.desc')} indent control={c.seg('updateChannel')} />}
+      <SetRow id="updateChannel" title={labelOf('updateChannel')} desc={t('about.updateChannel.desc')} indent control={c.seg('updateChannel')} />
 
       <RowSource of="agentd">
         <ComponentsSection c={components} />
@@ -108,26 +108,7 @@ export function AboutGroup() {
             </Btn>
           }
         />
-        <SetRow
-          id="fonts"
-          title={labelOf('fonts')}
-          desc={t('about.fonts.desc')}
-          control={
-            <Btn
-              size="sm"
-              onClick={() =>
-                model.ask({
-                  title: t('about.fonts.title'),
-                  note: t('about.fonts.note'),
-                  confirmLabel: t('about.fonts.ok'),
-                  onConfirm: () => {},
-                })
-              }
-            >
-              {t('common:actions.view')}
-            </Btn>
-          }
-        />
+        <SetRow id="fonts" title={labelOf('fonts')} desc={t('about.fonts.desc')} info={t('about.fonts.note')} control={null} />
         <SetRow
           id="dev"
           title={labelOf('dev')}

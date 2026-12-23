@@ -131,9 +131,7 @@
     },
     "fonts": {
       "desc": "HarmonyOS Sans SC │ HarmonyOS Sans Fonts License Agreement; Material Symbols │ Apache 2.0",
-      "title": "Font Licenses",
-      "note": "This app uses the HarmonyOS Sans SC font (Copyright 2021 Huawei Device Co., Ltd.), bundled unmodified under the HarmonyOS Sans Fonts License Agreement; the license text ships with the app at licenses/HarmonyOS-Sans-LICENSE.txt. Material Symbols is used under the Apache License 2.0.",
-      "ok": "OK"
+      "note": "This app uses the HarmonyOS Sans SC font (Copyright 2021 Huawei Device Co., Ltd.), bundled unmodified under the HarmonyOS Sans Fonts License Agreement; the license text ships with the app at licenses/HarmonyOS-Sans-LICENSE.txt. Material Symbols is used under the Apache License 2.0."
     },
     "dev": {
       "desc": "Shows the Diagnostics page and developer settings",

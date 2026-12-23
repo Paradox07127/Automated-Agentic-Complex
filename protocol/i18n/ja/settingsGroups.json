@@ -130,9 +130,7 @@
     },
     "fonts": {
       "desc": "HarmonyOS Sans SC │ HarmonyOS Sans フォントライセンス契約；Material Symbols │ Apache 2.0",
-      "title": "フォントライセンス",
-      "note": "本アプリは HarmonyOS Sans SC フォント（Copyright 2021 Huawei Device Co., Ltd.）を使用し、HarmonyOS Sans Fonts License Agreement に従い改変せずに同梱しています。ライセンス本文は licenses/HarmonyOS-Sans-LICENSE.txt に同梱されています。Material Symbols は Apache License 2.0 に従います。",
-      "ok": "OK"
+      "note": "本アプリは HarmonyOS Sans SC フォント（Copyright 2021 Huawei Device Co., Ltd.）を使用し、HarmonyOS Sans Fonts License Agreement に従い改変せずに同梱しています。ライセンス本文は licenses/HarmonyOS-Sans-LICENSE.txt に同梱されています。Material Symbols は Apache License 2.0 に従います。"
     },
     "dev": {
       "desc": "診断ページと開発者向け設定を表示します",
