@@ -66,6 +66,31 @@ final class MediaTests: XCTestCase {
         wait(for: [written], timeout: 1)
     }
 
+    /// speech.started tells of speech once, also of speech from before mic.start's answer.
+    @available(macOS 26, *)
+    func testTheFirstSpeechIsToldOnce() throws {
+        let recording = try XCTUnwrap(Mic.reserve("v-speech"))
+        defer { Mic.release(recording) }
+        let got = Recorder(), sent = expectation(description: "speech.started")
+        Events.connect { name, data, live in
+            guard name == "speech.started", live() else { return }
+            got.add("\(data["session"]!)")
+            sent.fulfill()
+        }
+        defer { Events.connect { _, _, _ in } }
+        let feed = Mic.feeder(recording, converter: nil, input: nil, levels: false)
+        let loud = try buffer(1600, level: 0.25, Tone.format), quiet = try buffer(1600, level: 0, Tone.format)
+        for _ in 0..<4 { feed(loud) }
+        Thread.sleep(forTimeInterval: 0.1)
+        XCTAssertEqual(got.names, [], "nothing goes out before mic.start answers")
+        Mic.answered(["session": "v-speech"])
+        feed(quiet)
+        for _ in 0..<4 { feed(loud) }
+        wait(for: [sent], timeout: 1)
+        Thread.sleep(forTimeInterval: 0.1)
+        XCTAssertEqual(got.names, ["v-speech"])
+    }
+
     /// end_silence_ms counts once speech lasted the shortest speech; no_speech_ms only while none did; one answer only.
     func testSilenceEndsAfterSpeechOrWithoutAny() {
         var watch = SilenceWatch(endSilence: 0.8, noSpeech: 8)

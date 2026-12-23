@@ -22,6 +22,8 @@ struct SilenceWatch {
     private var heard = false
     /// Since the words last changed; nil before any.
     private var unchanged: TimeInterval?
+    /// Speech was heard, by its level or its words.
+    var spoken: Bool { heard || unchanged != nil }
     private var answered = false
 
     init(endSilence: TimeInterval?, noSpeech: TimeInterval?) {
@@ -145,10 +147,13 @@ enum Mic {
         private let input: AsyncStream<AnalyzerInput>.Continuation?
         private let levels: Bool
         private var converter: AVAudioConverter?
-        /// Nil unless mic.start asked for end_silence_ms or no_speech_ms.
-        private var watch: SilenceWatch?
+        private var watch: SilenceWatch
+        /// mic.start asked for end_silence_ms or no_speech_ms; else `watch` only tells the first speech.
+        private let timed: Bool
         private var lastBufferAt = ProcessInfo.processInfo.systemUptime
         private var lastLevelAt = -TimeInterval.infinity
+        /// speech.started went out.
+        private var told = false
         private var waiting: Double?
 
         init(converter: AVAudioConverter?, input: AsyncStream<AnalyzerInput>.Continuation?, levels: Bool,
@@ -156,7 +161,8 @@ enum Mic {
             self.converter = converter
             self.input = input
             self.levels = levels
-            self.watch = watch
+            self.watch = watch ?? SilenceWatch(endSilence: nil, noSpeech: nil)
+            self.timed = watch != nil
         }
 
         func restart() { lock.withLock { lastBufferAt = ProcessInfo.processInfo.systemUptime } }
@@ -175,15 +181,20 @@ enum Mic {
             let isLive = live(recording)
             let now = ProcessInfo.processInfo.systemUptime
             let measured = buffer.floatChannelData.flatMap { count > 0 ? rms($0[0], count) : nil }
-            let (heard, writes, converter) = lock.withLock { () -> (Bool?, Bool, AVAudioConverter?) in
+            let (heard, starts, writes, converter) = lock.withLock { () -> (Bool?, Bool, Bool, AVAudioConverter?) in
                 lastBufferAt = now
-                guard let measured, sampleRate > 0 else { return (nil, false, self.converter) }
-                // The watch counts from mic.start's answer on: its one mic.silence cannot go before that.
-                let heard = isLive ? watch?.add(level: measured, seconds: Double(count) / sampleRate) : nil
-                guard levels, now - lastLevelAt >= levelInterval - 1e-9 else { return (heard, false, self.converter) }
+                guard let measured, sampleRate > 0 else { return (nil, false, false, self.converter) }
+                // A timed watch counts from mic.start's answer on: its one mic.silence cannot go before that.
+                let heard = isLive || !timed ? watch.add(level: measured, seconds: Double(count) / sampleRate) : nil
+                let starts = isLive && watch.spoken && !told
+                told = told || starts
+                guard levels, now - lastLevelAt >= levelInterval - 1e-9 else { return (heard, starts, false, self.converter) }
                 lastLevelAt = now
                 defer { waiting = measured }
-                return (heard, waiting == nil, self.converter)
+                return (heard, starts, waiting == nil, self.converter)
+            }
+            if starts {
+                writer.async { Events.emit("speech.started", ["session": recording.id], live: { live(recording) }) }
             }
             if let heard { emit("mic.silence", ["heard": heard], of: recording) }
             if writes {
@@ -214,10 +225,10 @@ enum Mic {
             if status != .error, out.frameLength > 0 { input.yield(AnalyzerInput(buffer: out)) }
         }
 
-        func words() { lock.withLock { watch?.words() } }
+        func words() { lock.withLock { watch.words() } }
 
         func tickSilence(_ seconds: TimeInterval, for recording: Recording) {
-            guard live(recording), let heard = lock.withLock({ watch?.add(level: 0, seconds: seconds) }) else { return }
+            guard live(recording), let heard = lock.withLock({ watch.add(level: 0, seconds: seconds) }) else { return }
             emit("mic.silence", ["heard": heard], of: recording)
         }
     }
