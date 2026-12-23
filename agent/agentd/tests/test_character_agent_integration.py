@@ -1060,7 +1060,7 @@ class IntegrationLifecycleTests(unittest.TestCase):
 
     def _expired_default_scope(self):
         f = self.fixture
-        scope = f.controller.workspace.create_scope([str(f.inputs)], str(f.root / 'out'), ttl=10)
+        scope = f.controller.workspace.create_scope(output_root=str(f.root / 'out'), files=[str(f.inputs)])
         f.controller.settings.save({**f.controller.settings.snapshot(), 'scope_id': scope['scope_id']})
         f.controller.workspace.clock = lambda: scope['expires_at'] + 1
         return scope

@@ -1,8 +1,5 @@
-"""One bounded, metadata-only projection of role work for UI and avatar intent.
-
-Run completion describes the model loop, not task verification or user acceptance.
-Semantic maintenance runs have no `running` event and never animate as user work.
-"""
+"""What the character is working on now, for the UI and her body: metadata only. Background runs have no `running` event
+and are left out."""
 from copy import deepcopy
 import json
 import time
@@ -16,6 +13,7 @@ PHASES = {'tool_started': 'running_tool', 'verifying': 'thinking',
 OUTCOMES = {'answered': ('done', 'acknowledge'), 'succeeded': ('done', 'celebrate'),
             'needs_review': ('awaiting_input', 'uncertain'), 'failed': ('error', 'apologize'),
             'background_pending': ('thinking', 'think')}
+RANK = {'awaiting_approval': 0, 'awaiting_input': 1, 'thinking': 2, 'running_tool': 2, 'error': 3, 'background': 5}  # others 4
 
 
 def project(store, character_id, now=None):
@@ -68,7 +66,6 @@ def _read_projection(store, character_id, now):
           AND r.state NOT IN ('cancelled','interrupted')
         ORDER BY i.created_at DESC LIMIT 32
     """, (character_id, now)).fetchall()
-    # An expiring row can free a slot in a limited SQL result, even if it did not produce a candidate.
     deadline = min(
         (row['ended_at'] + 8 for row in rows if row['state'] not in ACTIVE and row['ended_at'] is not None),
         default=float('inf'),
@@ -87,7 +84,7 @@ def _read_projection(store, character_id, now):
         intent = outcome = None
         expires = None
         if row['state'] == 'waiting_user':
-            # The interaction row below is the authority; an expired question is not live work.
+            # Its question, unless expired, is in pending below.
             continue
         if row['state'] not in ACTIVE:
             expires = row['ended_at'] + 8
@@ -115,25 +112,12 @@ def _read_projection(store, character_id, now):
                                  tool=row['title'].split(':', 1)[0][:128] if row['kind'] == 'approval' and row['title'] else None))
     if not candidates:
         return None, deadline
-    # Questions/approvals remain actionable while another run works. Stable IDs break ties.
-    chosen = min(candidates, key=lambda r: (_rank(r['state']), -r['since'], r['run_id']))
+    chosen = min(candidates, key=lambda r: (RANK.get(r['state'], 4), -r['since'], r['run_id']))
     chosen['additional_runs'] = len({r['run_id'] for r in candidates}) - 1
     chosen['background_runs'] = sum(r['state'] == 'background' for r in candidates)
     chosen['background'] = [{'run_id': r['run_id'], 'generation': r['run_generation']}
                             for r in candidates if r['state'] == 'background']
     return chosen, deadline
-
-
-def _rank(state):
-    if state in ('awaiting_approval', 'awaiting_input'):
-        return 0 if state == 'awaiting_approval' else 1
-    if state == 'error':
-        return 3
-    if state in ('thinking', 'running_tool'):
-        return 2
-    if state == 'background':
-        return 5
-    return 4
 
 
 def _focus(row, state, phase, expires, *, intent=None, outcome=None, tool=None, backend=None):

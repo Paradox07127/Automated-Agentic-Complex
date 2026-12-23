@@ -1,5 +1,4 @@
-"""Product runtime settings. Credentials remain in the existing model settings."""
-import math
+"""The kernel settings of the character's runs, in character-runtime.json."""
 import os
 from pathlib import Path
 import threading
@@ -29,12 +28,19 @@ ROUTES = ("chat", "background", "judge", "understand", "memory", "computer")
 EFFORTS = (None, "low", "medium", "high", "xhigh", "max")
 
 
-def _acp_registry_ids():
+def _agent_problem(config):
+    """Whether config's acp_agent is unknown, or missing on the acp backend."""
     from character_agent.harness.acp_agents import registry
-    return {agent["id"] for agent in registry()["agents"]}
+    return (config["acp_agent"] is not None or config["backend"] == "acp") \
+        and config["acp_agent"] not in [agent["id"] for agent in registry()["agents"]]
 
 
-# history_retention -> seconds that trace events, run items and the character state log are kept; None keeps all
+def _name(value):
+    """Whether value can be a provider's or model's name."""
+    return isinstance(value, str) and len(value) <= 128 and not any(c.isspace() for c in value)
+
+
+# history_retention -> seconds that trace events, run items and the character state log are kept; None: for good
 RETENTION = {"keep": None, "7d": 7 * 86400, "30d": 30 * 86400}
 
 
@@ -107,8 +113,7 @@ class RuntimeSettings:
             raise ValueError("local_no_auth_requires_pi")
         if result["auth_source"] == "product_login" and result["backend"] not in ("codex", "claude"):
             raise ValueError("unsupported_auth_source")
-        if not isinstance(result["provider"], str) or len(result["provider"]) > 128 or \
-                any(c.isspace() for c in result["provider"]):
+        if not _name(result["provider"]):
             raise ValueError("invalid_provider")
         if result["backend"] == "codex" and result["provider"] not in ("", "openai"):
             raise ValueError("provider_not_supported_by_harness")
@@ -120,8 +125,7 @@ class RuntimeSettings:
                 raise ValueError("unsupported_auth_source")
         if result["acp_launcher"] not in ("local", "npx", "uvx"):
             raise ValueError("invalid_acp_launcher")
-        if (result["acp_agent"] is not None or result["backend"] == "acp") and (
-                not isinstance(result["acp_agent"], str) or result["acp_agent"] not in _acp_registry_ids()):
+        if _agent_problem(result):
             raise ValueError("invalid_acp_agent")
         if result["backend"] == "acp":
             # The ACP agent owns its credentials and model connection.
@@ -134,62 +138,55 @@ class RuntimeSettings:
         routes = result["routes"]
         if not isinstance(routes, dict) or set(routes) - set(ROUTES):
             raise ValueError("invalid_routes")
-        for purpose, entry in routes.items():
+        for entry in routes.values():
             if not isinstance(entry, dict) or set(entry) != {"backend", "acp_agent", "model", "effort"}:
                 raise ValueError("invalid_routes")
             if entry["backend"] not in BACKENDS:
                 raise ValueError("invalid_route_backend")
-            if (entry["acp_agent"] is not None or entry["backend"] == "acp") and (
-                    not isinstance(entry["acp_agent"], str) or entry["acp_agent"] not in _acp_registry_ids()):
+            if _agent_problem(entry):
                 raise ValueError("invalid_acp_agent")
             # None: the main model on the main kernel, else the kernel's own.
-            model = entry["model"]
-            if model is not None and (not isinstance(model, str) or not 1 <= len(model) <= 128 or any(c.isspace() for c in model)):
+            if entry["model"] is not None and (not entry["model"] or not _name(entry["model"])):
                 raise ValueError("invalid_route_model")
-            # This purpose's effort in place of the main one. None: the product default (the purpose's own for semantic
-            # work, low for her own lines on chat while the main effort is None too, else the harness's own).
+            # In place of the main one. None: the purpose's own for semantic work, else the harness's.
             if entry["effort"] not in EFFORTS:
                 raise ValueError("invalid_route_effort")
-        executable = result["executable"]
-        if executable is not None and (not isinstance(executable, str) or not os.path.isabs(executable)
-                                       or len(executable) > 4096):
-            raise ValueError("invalid_runtime_executable")
-        workspace = result["workspace_dir"]
-        if workspace is not None and (not isinstance(workspace, str) or not os.path.isabs(workspace)
-                                      or len(workspace) > 4096):
-            raise ValueError("invalid_workspace_dir")
-        # The effort of the purposes without a routes entry; semantic work keeps its own whatever it is. None: the
-        # product default (low for her own lines, else the harness's own).
+        for key, code in (("executable", "invalid_runtime_executable"), ("workspace_dir", "invalid_workspace_dir")):
+            path = result[key]
+            if path is not None and (not isinstance(path, str) or not os.path.isabs(path) or len(path) > 4096):
+                raise ValueError(code)
+        # The effort of the purposes without a routes entry, but semantic work's. None: low for her own lines, else the
+        # harness's own.
         if result["effort"] not in EFFORTS:
             raise ValueError("invalid_runtime_effort")
-        # models_by_backend: the model last picked on each other kernel, back in model when the user switches to it.
+        # models_by_backend: the model last picked on each other kernel.
         kept = result["models_by_backend"]
         if not isinstance(kept, dict) or set(kept) - set(BACKENDS):
             raise ValueError("invalid_models_by_backend")
         for model in (result["model"], *kept.values()):
-            if not isinstance(model, str) or len(model) > 128 or any(c.isspace() for c in model):
+            if not _name(model):
                 raise ValueError("invalid_runtime_model")
         if result["scope_id"] is not None and (not isinstance(result["scope_id"], str) or
                                                not 1 <= len(result["scope_id"]) <= 128):
             raise ValueError("invalid_scope_id")
         for flag in ("interactive_tools", "pi_tool_approval"):
             if type(result[flag]) is not bool: raise ValueError("invalid_" + flag)
-        if not isinstance(result["history_retention"], str) or result["history_retention"] not in RETENTION:
+        if result["history_retention"] not in list(RETENTION):
             raise ValueError("invalid_history_retention")
-        if not isinstance(result["reply_language"], str) or result["reply_language"] not in language.SETTINGS:
+        if result["reply_language"] not in list(language.SETTINGS):
             raise ValueError("invalid_reply_language")
         budget = result["max_budget_usd"]
-        if type(budget) not in (int, float) or not math.isfinite(budget) or not 0 < budget <= 100:
+        if type(budget) not in (int, float) or not 0 < budget <= 100:
             raise ValueError("invalid_max_budget_usd")
         budget = result["daily_budget_usd"]
-        if budget is not None and (type(budget) not in (int, float) or not math.isfinite(budget) or not 0 < budget <= 10000):
+        if budget is not None and (type(budget) not in (int, float) or not 0 < budget <= 10000):
             raise ValueError("invalid_daily_budget_usd")
         tokens = result["daily_token_cap"]
         if tokens is not None and (type(tokens) is not int or not 0 < tokens <= 10**12):
             raise ValueError("invalid_daily_token_cap")
         rate = result["unpriced_usd_per_mtok"]
         if not isinstance(rate, dict) or set(rate) != {"input", "output"} or any(
-                type(v) not in (int, float) or not math.isfinite(v) or not 0 <= v <= 1000 for v in rate.values()):
+                type(v) not in (int, float) or not 0 <= v <= 1000 for v in rate.values()):
             raise ValueError("invalid_unpriced_usd_per_mtok")
         return result
 
@@ -234,12 +231,11 @@ class RuntimeSettings:
             # Before the copy set aside too: on Windows a new file takes its directory's access list.
             ensure_state_dir(self.path.parent)
             if self.error:
-                # Callers merge a change onto the snapshot, here the defaults.
                 data = self._read()
                 if data is None:
                     raise ValueError(self.error)
                 if data is not False:
-                    # It reads again: refused once, so the next merge is onto what it holds.
+                    # It reads again: refused once, as this change was merged onto the defaults.
                     self.data, self.error = self.readable(data), None
                     raise ValueError("runtime_settings_unreadable")
                 try:
@@ -251,7 +247,7 @@ class RuntimeSettings:
         return self.snapshot()
 
     def apply_default(self, values):
-        """Replace the unsaved in-memory choice; never writes the configuration file."""
+        """Replace the choice in memory while none is saved."""
         value = self.validate(values)
         with self.lock:
             if not self.saved:

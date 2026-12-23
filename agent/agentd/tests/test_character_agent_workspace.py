@@ -37,7 +37,7 @@ class WorkspaceTests(WorkspaceCase):
         self.service.revoke_scope(self.scope)
         self.assertCode('scope_revoked', lambda: self.call('artifact_write', {'path': 'x.md', 'content': 'x'}))
         self.assertTrue(self.service.list_scopes()[0]['revoked'])
-        scope = self.service.create_scope([str(self.inputs)], str(self.output), ttl=1)
+        scope = self.service.create_scope(output_root=str(self.output), files=[str(self.inputs)])
         self.service.clock = lambda: scope['expires_at'] + 1
         self.assertCode('scope_expired', lambda: self.service.validate_scope(scope['scope_id']))
 

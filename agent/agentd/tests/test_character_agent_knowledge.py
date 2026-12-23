@@ -120,12 +120,12 @@ class KnowledgeTests(unittest.TestCase):
             def context(self, sources=None):
                 return {"available": True, "current_sources": [{"id": r["id"], "preview": r["text"]} for r in frames.values()]}
 
-            def read(self, ident, *_):
-                return {"observation_id": ident, "text": frames[ident]["text"]}
+            def read(self, observation_id, **_):
+                return {"observation_id": observation_id, "text": frames[observation_id]["text"]}
 
-            def changes(self, ident, *_):
-                return {"observation_id": ident, "previous_id": frames[ident]["previous_id"], "previous_available": True,
-                        "text": "+" + frames[ident]["text"]}
+            def changes(self, observation_id, **_):
+                return {"observation_id": observation_id, "previous_id": frames[observation_id]["previous_id"],
+                        "previous_available": True, "text": "+" + frames[observation_id]["text"]}
 
         self.permissions["observations"] = True
         egress = EgressPolicy(redact=False)

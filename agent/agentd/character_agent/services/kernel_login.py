@@ -1,6 +1,5 @@
-"""Sign-in started from the app. Codex and Claude Code sign in to Agentic Complex's own profile of each
-(NATIVE_HOME_VAR); an ACP agent signs in to its own login; DeepSeek Harness's account signs in through the DeepSeek
-desktop client. The kernels store the credentials: nothing here reads them."""
+"""Sign-in started from the app. Codex and Claude Code sign in to the app's own profile of each, an ACP agent to its own
+login, DeepSeek Harness through the DeepSeek desktop client. The kernels store the credentials: nothing here reads them."""
 import json
 from pathlib import Path
 import queue
@@ -37,7 +36,7 @@ class KernelLogin:
         self.probing = set()
 
     def home(self, backend):
-        """Agentic Complex's own profile directory of Codex or Claude Code, or "deepseek": DeepSeek Harness's."""
+        """The app's own profile directory of backend: codex, claude or deepseek."""
         path = self.root / backend
         make_private_dir(self.root)
         make_private_dir(path)
@@ -46,8 +45,7 @@ class KernelLogin:
         return path
 
     def deepseek_patch(self):
-        """A dsh patch that keeps its credential file in the app's own empty one: a key stored in ~/.dsh would otherwise
-        outrank the DEEPSEEK_API_KEY the app passes."""
+        """A dsh patch to the app's own empty credential file: a key in ~/.dsh would outrank the DEEPSEEK_API_KEY passed."""
         return deepseek.credentials_patch(self.home("deepseek"))
 
     def _env(self, backend):
@@ -106,7 +104,7 @@ class KernelLogin:
 
     def start(self, backend, cli=None, *, agent=None, method=None):
         """Starts one sign-in: Codex or Claude Code with executable `cli`, "deepseek" with dsh argv `cli`, or ACP `agent`
-        ({id, command[, env]}) with one of its `authMethods` entries `method`. The browser and the kernel finish it."""
+        ({id, command[, env]}) with one of its `authMethods` entries `method`."""
         with self.lock:
             if self.attempt:
                 raise ValueError("login_pending")
@@ -127,7 +125,7 @@ class KernelLogin:
             error = "login_failed"
         finally:
             with self.lock:
-                cancelled = self.attempt is not None and self.attempt.get("cancelled")
+                cancelled = self.attempt.get("cancelled")
                 self.attempt = None
                 self.error, self.detail = (None, None) if cancelled else (error, detail)
                 self.status.pop(backend, None)
@@ -205,7 +203,6 @@ class KernelLogin:
             self.on_acp_login(agent["id"], True)
 
     def _cancel(self):
-        """The running attempt's cancel Event; raises when the attempt is already cancelled."""
         with self.lock:
             cancel = self.attempt["cancel"]
         if cancel.is_set():
@@ -282,7 +279,7 @@ def _lines(proc):
 
 
 def _next(lines, wanted, timeout, raw=False):
-    """The first line that `wanted` accepts: a JSON object, or with `raw` the bytes (None at the end of output)."""
+    """The first line `wanted` accepts: a JSON object, or with `raw` the bytes, None at the end of output."""
     deadline = time.monotonic() + timeout
     while True:
         try:

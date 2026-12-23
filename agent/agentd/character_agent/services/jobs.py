@@ -1,9 +1,4 @@
-"""Durable product jobs, not another model/tool loop. Each job uses its own harness.
-
-The shared-store state and outbox commit together. RunStore/TaskLedger remain
-authoritative for execution and verification; startup reconciles their outcome.
-No SDK call is made while a database or scheduler lock is held.
-"""
+"""Durable background jobs, each run by its own harness. A job's state and its event commit together."""
 import json
 import logging
 from pathlib import Path
@@ -18,7 +13,7 @@ def encode(value):
 
 
 LOG = logging.getLogger(__name__)
-IDLE_WAIT = 5  # seconds an idle worker waits for a change before it looks again (retries, leases, goal changes)
+IDLE_WAIT = 5  # seconds an idle worker waits for a change before it looks again
 JOB_COLUMNS = ('job_id', 'goal_id', 'title', 'state', 'run_id', 'previous_run_id',
                'payload', 'result', 'created_at', 'updated_at', 'conversation_id', 'source_turn_id', 'generation')
 
@@ -47,7 +42,7 @@ class JobStore:
             (job_id, run_id, generation, conversation_id, payload.get('character_id'), payload.get('source_run_id'), at, first_event_seq))
 
     def create_goal(self, title, objective):
-        if not isinstance(title, str) or not 1 <= len(title.strip()) <= 200 or not isinstance(objective, str) or not 1 <= len(objective.strip()) <= 8000:
+        if not 1 <= len(title.strip()) <= 200 or not 1 <= len(objective.strip()) <= 8000:
             raise ValueError('invalid_goal')
         ident, now = uuid.uuid4().hex, self.clock()
         with self.lock:
@@ -66,8 +61,6 @@ class JobStore:
         return [self.goal(i) for i in ids]
 
     def update_goal(self, ident, revision, state):
-        if type(revision) is not int or state not in ('active', 'paused', 'completed', 'cancelled'):
-            raise ValueError('invalid_goal_update')
         with self.lock:
             row = self.db.execute('SELECT revision FROM personal_goals WHERE goal_id=?', (ident,)).fetchone()
             if not row: raise ValueError('unknown_goal')
@@ -93,10 +86,8 @@ class JobStore:
         self.notify()  # a waiting worker reads after this transaction, since it needs self.lock
 
     def submit(self, title, payload, goal_id=None, *, conversation_id=None, source_turn_id=None, require_conversation=False):
-        if not isinstance(title, str) or not 1 <= len(title.strip()) <= 200 or not isinstance(payload, dict):
+        if not 1 <= len(title.strip()) <= 200:
             raise ValueError('invalid_job')
-        if goal_id is not None and (not isinstance(goal_id,str) or not 1 <= len(goal_id) <= 128):
-            raise ValueError('invalid_job_goal')
         ident, run, now = uuid.uuid4().hex, 'bg-' + uuid.uuid4().hex, self.clock()
         with self.lock:
             if require_conversation and self.db.execute(
@@ -121,7 +112,6 @@ class JobStore:
         return job_record(row, private)
 
     def list(self, *, goal_id=None, states=None, limit=100, private=False):
-        """Bound public views; control operations explicitly request all matching work."""
         clauses, args = [], []
         if goal_id is not None:
             clauses.append('goal_id=?'); args.append(goal_id)
@@ -132,14 +122,12 @@ class JobStore:
         if clauses: sql += ' WHERE ' + ' AND '.join(clauses)
         sql += ' ORDER BY created_at DESC,rowid DESC'
         if limit is not None:
-            if type(limit) is not int or limit < 1: raise ValueError('invalid_limit')
             sql += ' LIMIT ?'; args.append(limit)
         with self.lock:
             rows = self.db.execute(sql, args).fetchall()
         return [job_record(row, private) for row in rows]
 
     def results_since(self, cutoff, limit=100):
-        """Recent completions include long-running jobs created before the public page."""
         with self.lock:
             rows = self.db.execute("SELECT * FROM personal_jobs WHERE updated_at>=? "
                 "AND state IN ('succeeded','needs_review','failed','accepted','rejected') ORDER BY updated_at DESC, "
@@ -171,7 +159,7 @@ class JobStore:
         queued = ("SELECT j.job_id FROM personal_jobs j LEFT JOIN personal_goals g ON g.goal_id=j.goal_id "
                   "WHERE j.state='queued' AND (j.goal_id IS NULL OR g.state='active') ORDER BY j.created_at,j.rowid LIMIT 1")
         with self.lock:
-            # An idle worker's look opens no write transaction; the claim reads again under one.
+            # An idle worker's look opens no write transaction.
             if self.db.execute(queued).fetchone() is None:
                 return None
             self.db.execute('BEGIN IMMEDIATE')
@@ -186,8 +174,6 @@ class JobStore:
         return job_record(claimed, private=True)
 
     def settle(self, ident, state, result=None, *, from_states=('running',), expected_run_id=None, expected_generation=None):
-        if state not in ('succeeded', 'needs_review', 'failed', 'cancelled', 'interrupted', 'waiting_user'):
-            raise ValueError('invalid_job_state')
         with self.lock:
             sql = 'UPDATE personal_jobs SET state=?,result=?,updated_at=? WHERE job_id=? AND state IN (' + ','.join('?' for _ in from_states) + ')'
             args = [state, encode(result) if result is not None else None, self.clock(), ident, *from_states]
@@ -203,7 +189,7 @@ class JobStore:
         return bool(changed)
 
     def resume(self, ident, *, text='', config=None, consent_epoch=None, start_fresh=False):
-        if not isinstance(text, str) or len(text) > 8000: raise ValueError('invalid_job_revision')
+        if len(text) > 8000: raise ValueError('invalid_job_revision')
         with self.lock:
             row = self.db.execute('SELECT state,run_id,payload,goal_id FROM personal_jobs WHERE job_id=?', (ident,)).fetchone()
             if row is None: raise ValueError('unknown_job')
@@ -230,8 +216,7 @@ class JobStore:
         return self.get(ident)
 
     def retag_last_shutdown(self, reason, *, since):
-        """Gives reason to the jobs the last shutdown interrupted: those a shutdown stopped after since, when the process
-        it ended started, and after every other job event."""
+        """Gives reason to the jobs the last shutdown interrupted, after since and after every other job event."""
         with self.lock:
             last = self.db.execute("SELECT COALESCE(MAX(at),0) FROM personal_job_events WHERE state!='interrupted'").fetchone()[0]
             for job_id, result in self.db.execute("SELECT job_id,result FROM personal_jobs WHERE state='interrupted' AND updated_at>=?",
@@ -255,9 +240,7 @@ class JobStore:
             self.db.commit()
 
     def _review_result(self, ident, run_id, generation, state, decision, now):
-        """Under the delivery's shared-store transaction; never creates a second execution result."""
-        if not self.db.in_transaction or state not in ('accepted', 'rejected'):
-            raise ValueError('job_review_transaction_required')
+        """Under the delivery's shared-store transaction."""
         row = self.db.execute('SELECT run_id,generation,state,result FROM personal_jobs WHERE job_id=?', (ident,)).fetchone()
         if row is None or (row[0], row[1]) != (run_id, generation): raise ValueError('job_version_changed')
         if row[2] not in ('needs_review', 'succeeded'): raise ValueError('job_not_reviewable')
@@ -271,7 +254,7 @@ class JobCoordinator:
     def __init__(self, store, execute, cancel_runner, emit=lambda e: None, concurrency=2, recover=None):
         self.store, self.execute, self.cancel_runner, self.emit = store, execute, cancel_runner, emit
         self.concurrency = concurrency
-        # (job) settles a running job that no worker holds and no lease covers
+        # (job): settles a running job that no worker holds and no lease covers
         self.recover = recover or (lambda job: self.store.settle(job['job_id'], 'interrupted', {'reason': 'process_restarted'},
                                                                  expected_run_id=job['run_id']))
         self.lock = threading.RLock(); self.stopped = threading.Event()
@@ -358,8 +341,7 @@ class JobCoordinator:
                 expected_run_id=run_id, expected_generation=generation)
             for active_run, (job_id, cancel) in self.cancels.items():
                 if job_id == ident and (run_id is None or changed and active_run == run_id):
-                    # A worker can finish before cancel_runner acquires its lock.
-                    # Publish the reason and outcome before the cancellation bit.
+                    # The reason and outcome before the event the worker waits on.
                     cancel.reason, cancel.interrupted = reason, interrupted
                     cancel.set()
         if changed: self.cancel_runner(ident)

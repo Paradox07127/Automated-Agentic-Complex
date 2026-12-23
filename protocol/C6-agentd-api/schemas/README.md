@@ -17,6 +17,7 @@ A schema uses only this subset of JSON Schema (`agent/agentd/infra/schema.py` re
 | `const` | the value is exactly this |
 | `anyOf` | the value fits at least one of these schemas (unions) |
 | `examples` | at least one real value, at the top level; tests check that each fits |
+| `description` | text for a model or a reader; it checks nothing |
 | `minimum` `maximum` `exclusiveMinimum` | a number's bounds |
 | `minLength` `maxLength` | a string's length in characters |
 | `maxBytes` | (this project's) a string's length in UTF-8 bytes, without a NUL: the renderer keeps it as a C string of that size |

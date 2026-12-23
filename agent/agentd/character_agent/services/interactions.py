@@ -1,4 +1,4 @@
-"""Product-owned questions and exact-call approvals, independent of vendor sessions."""
+"""The app's own question and approval cards."""
 import json
 import threading
 import time
@@ -79,8 +79,7 @@ class InteractionService:
         return [q['question'] for row in rows for q in json.loads(row[0])['questions']]
 
     def pending_approvals(self, character_id=None):
-        """The approval cards waiting for the user, oldest first: run_id, title and waited_s; with character_id, only
-        that character's runs'. A card without a title is "a tool call"."""
+        """The approval cards waiting for the user, oldest first: run_id, title and waited_s."""
         with self.lock:
             now=self.clock()
             rows=self.db.execute("SELECT run_id,data,created_at FROM character_interactions WHERE kind='approval' "
@@ -108,7 +107,7 @@ class InteractionService:
         with self.lock:
             if not valid() or self.stopped.is_set(): raise ValueError("interaction_cancelled")
             run=self.store.get(run_id)
-            # Zero denotes a question with no expiry.
+            # expires_at 0: a question does not expire.
             self.db.execute("INSERT INTO character_interactions(request_id,run_id,kind,state,revision,data,created_at,expires_at,conversation_id) "
                 "VALUES(?,?,?,'pending',1,?,?,?,?)",
                 (ident,run_id,kind,raw,now,now+self.wait_seconds if kind=='approval' else 0,run['conversation_id'] if run else None))
@@ -142,10 +141,15 @@ class InteractionService:
             if expired:self.emit({'request_id':ident,'kind':'approval','state':'expired'})
 
     def catalog_changed(self,server,catalog):
-        """Revoke all tools pinned to an older catalog as soon as a source is discovered."""
+        """The grants given under another catalog of server end."""
         with self.lock:
             self.session_grants={key:value for key,value in self.session_grants.items()
                                  if key[1]!=server or value['catalog']==catalog}
+
+    def _grant_owner(self,run_id):
+        """Whose session grants a run shares: its conversation's, else its own."""
+        run=self.store.get(run_id)
+        return ('conversation',run['conversation_id']) if run and run['conversation_id'] else ('run',run_id)
 
     def approve(self,run_id,preview,*,language=None,**context):
         """language: the reply language code for the card's question."""
@@ -155,8 +159,7 @@ class InteractionService:
         if not context['valid']() or self.stopped.is_set():raise ValueError('approval_expired')
         if preview.get('server'):self.catalog_changed(preview['server'],preview.get('catalog_sha256'))
         with self.lock:
-            run=self.store.get(run_id)
-            owner=('conversation',run['conversation_id']) if run and run['conversation_id'] else ('run',run_id)
+            owner=self._grant_owner(run_id)
             key=(owner,preview.get('server'),preview.get('tool'))
             catalog=preview.get('catalog_sha256')
             offered=bool(preview.get('tool')) and (not preview.get('server') or bool(catalog)) \
@@ -167,7 +170,7 @@ class InteractionService:
         if offered and grant:
             if not context['valid']() or self.stopped.is_set():raise ValueError('approval_expired')
             self.emit({'request_id':grant['request_id'],'kind':'approval','state':'allowed_session',
-                       'session_allowed':True,'conversation_id':run['conversation_id'] if run else None,
+                       'session_allowed':True,'conversation_id':owner[1] if owner[0]=='conversation' else None,
                        'run_id':run_id,'tool':preview['tool'],'server':preview.get('server'),'at':self.clock()})
             return {'request_id':grant['request_id'],'input_sha256':preview_digest,'session_allowed':True}
         answers=['allow','allow_session','deny'] if offered else ['allow','deny']
@@ -211,20 +214,17 @@ class InteractionService:
         return {**receipt,'resume_required':not bool(live)}
 
     def resume_answer(self, receipt):
-        ident = receipt['request_id']
-        if receipt['kind']=='question' and self.resume:
-            try:
-                self.resume(ident, receipt['revision'])
-            except ValueError as error:
-                if str(error) != 'character_busy':
-                    raise
-                # The answer is committed. A different active turn delays continuation,
-                # so acknowledge it and leave the explicit Continue action available.
-                result = self.get(ident) or receipt
-                return {**result, 'answer':receipt['answer'], 'resume_required':True, 'resume_reason':str(error)}
-            result = self.get(ident) or receipt
-            return {**result, 'answer': receipt['answer'], 'resume_required': result['state']=='answered'}
-        return receipt
+        ident, busy = receipt['request_id'], {}
+        if receipt['kind']!='question' or not self.resume: return receipt
+        try:
+            self.resume(ident, receipt['revision'])
+        except ValueError as error:
+            if str(error) != 'character_busy':
+                raise
+            # The answer is committed; the page's Continue sends it once the other turn is over.
+            busy = {'resume_required':True, 'resume_reason':'character_busy'}
+        result = self.get(ident) or receipt
+        return {**result, 'answer':receipt['answer'], 'resume_required':result['state']=='answered', **busy}
 
     def claim(self, ident, revision):
         with self.lock:
@@ -251,8 +251,8 @@ class InteractionService:
         self.emit({'request_id':ident,'kind':row['kind'],'state':'dismissed'})
 
     def retire_questions(self, job_id, *, keep_run=None):
-        """Closes the job's questions still waiting for an answer or for their resume: the job went on without them, or
-        ended. keep_run: the run the job went on in, whose questions stay."""
+        """Closes the job's questions still waiting: it went on without them, or ended. keep_run: the run it went on in,
+        whose questions stay."""
         with self.lock:
             ids=[r[0] for r in self.db.execute("SELECT request_id FROM character_interactions WHERE kind='question' "
                 "AND state IN ('pending','answered') AND json_extract(data,'$.job_id')=? AND run_id IS NOT ?",(job_id,keep_run))]
@@ -263,17 +263,13 @@ class InteractionService:
 
     def invalidate(self, *, run_ids=None):
         with self.lock:
-            if run_ids is None:self.session_grants.clear()
-            else:
-                owners=set()
-                for run_id in run_ids:
-                    run=self.store.get(run_id)
-                    owners.add(('conversation',run['conversation_id']) if run and run['conversation_id'] else ('run',run_id))
-                self.session_grants={key:value for key,value in self.session_grants.items() if key[0] not in owners}
             if run_ids is None:
+                self.session_grants.clear()
                 rows=list(self.db.execute('SELECT request_id,kind FROM character_interactions'))
                 self.db.execute('DELETE FROM character_interactions')
             else:
+                owners=set(map(self._grant_owner,run_ids))
+                self.session_grants={key:value for key,value in self.session_grants.items() if key[0] not in owners}
                 rows=[]
                 for run_id in run_ids:
                     rows.extend(self.db.execute('SELECT request_id,kind FROM character_interactions WHERE run_id=?',(run_id,)))
@@ -295,8 +291,7 @@ REFUSED = {'denied': 'user_declined', 'expired': 'approval_expired', 'dismissed'
 
 
 def approved(interactions, run_id, title, raw_input, **context):
-    """A single-use approval card titled title: 'allowed', 'denied', 'expired' when nobody answered it in time, or
-    'dismissed' when the user closed the request."""
+    """A single-use approval card: 'allowed', 'denied', 'expired' unanswered, or 'dismissed' when the user closed it."""
     try:
         interactions.approve(run_id, {'source': 'agentd', 'title': title, 'kind': 'other', 'raw_input': raw_input},
                              single_only=True, **context)
@@ -331,7 +326,7 @@ class QuestionTurn:
 
 
 def native_questions(questions):
-    """Normalize vendor question cards, retaining opaque IDs for the response mapping."""
+    """A kernel's question card as ask()'s questions, keeping its ids."""
     if not isinstance(questions, list) or not 1 <= len(questions) <= 3:
         raise ValueError('invalid_questions')
     normalized = []

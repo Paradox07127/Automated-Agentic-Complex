@@ -1,4 +1,4 @@
-"""Run-scoped focus-session tools over the daemon's Focus, the same session POST/GET/DELETE /focus serve."""
+"""Focus-session tools of one run, over the session /focus serves."""
 from datetime import datetime
 import math
 
@@ -36,12 +36,9 @@ class FocusTurn:
                  'left: do not ask whether they are sure or whether to end it early, and do not offer to let it run on. Do not call it otherwise. Fails with no_focus when none runs.', {}),
         ]
 
-    def call(self, name, args, _tool_call_id=None):
+    def call(self, name, args):
         try:
-            definitions = {t['name']: t['input_schema'] for t in self.tool_definitions()}
-            if name not in definitions:
-                raise ValueError('unknown_focus_tool')
-            _validate_arguments(args, definitions[name])
+            _validate_arguments(args, {t['name']: t['input_schema'] for t in self.tool_definitions()}[name])
             if not self.current():
                 raise ValueError('run_cancelled')
             server = self.controller.server

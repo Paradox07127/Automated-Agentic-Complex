@@ -1,15 +1,13 @@
-"""L1, L2 and L3 of the work memory: each closed segment of the coding agents' live hooks gets one semantic run
-(purpose worklog_fast), whose reply is checked item by item and stored as its session summary; the summaries no task
-card holds go to cards in rounds of one run (purpose worklog_deep), whose reply is used whole or not at all; a day and a
-week get one run each (purpose worklog_deep), whose reply is checked item by item."""
+"""The work memory: a session summary of each closed segment of the coding agents' live hooks, task cards the summaries go
+to, and a summary of each day and week."""
 import datetime
 import json
 import logging
-from pathlib import Path
 import threading
 import time
 
 from character_agent.services.observation import judged
+from character_agent.services.observation_briefs import local_timezone
 from character_agent.services.semantic import room
 from character_agent.services.worklog_digest import digest, segments
 from infra import canonical_json
@@ -18,7 +16,7 @@ from personal.worklog import TASK_FIELDS
 from sessions.git_state import Landed, snapshot
 
 LOG = logging.getLogger(__name__)
-PURPOSE = "worklog_fast"
+FAST, DEEP = "worklog_fast", "worklog_deep"  # the purposes of a session summary, and of cards, days and weeks
 TICK = 60
 RECENT = 24 * 3600  # segments that ended before this were stored when they closed
 ATTEMPTS = 3
@@ -32,7 +30,6 @@ STATUSES = ("done", "ongoing", "needs_you", "blocked", "abandoned", "unknown")
 AUTHORITIES = ("user_said", "tool_verified", "agent_claimed", "observed", "inferred", "user_corrected")
 MOST = {"did": 8, "next_steps": 3}
 TITLE = (2, 40)
-TASKS_PURPOSE = "worklog_deep"
 TASK_STATUSES = ("active", "done", "parked", "uncertain")
 GOAL_AUTHORITIES = ("user_said", "inferred")
 TASKS_EVERY = 30 * 60  # unassigned summaries wait at most this long for a round
@@ -44,9 +41,8 @@ ROUND_CARDS = 20
 PARKED_SHOWN = 7 * 86400  # parked cards the round still sees
 DONE_TITLES = (3 * 86400, 10)  # how recent and how many done cards the round sees the titles of
 CARD_TEXT = 120  # characters of each card text the round sees
-DAY_PURPOSE = "worklog_deep"
 BACKFILL_HOUR = 4  # from this local hour the day before is summarized for good
-REFRESH = (3, 2 * 3600, 6)  # new summaries, seconds since the last refresh, refreshes a day: today's partial summary
+REFRESH = (3, 2 * 3600, 6)  # today's partial summary: new summaries, seconds since the last refresh, refreshes a day
 DAY_SESSIONS = (60, 200)  # latest summaries of a day the call sees, characters of each
 WEEK_DAY = 4  # Friday; after the report time on it the week is summarized
 HEADLINE = 60
@@ -142,39 +138,26 @@ def _items(value):
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
 
-def _texts(value, most):
-    """The first most kept texts of a list, each _clean."""
-    return [text for item in value if (text := _clean(item))][:most] if isinstance(value, list) else []
-
-
 def _hhmm(ts):
     return datetime.datetime.fromtimestamp(ts).strftime("%H:%M")
-
-
-def _timezone():
-    """The system timezone's name: its zoneinfo key when /etc/localtime links to one."""
-    key = Path("/etc/localtime").resolve().as_posix().partition("zoneinfo/")[2]
-    return key or datetime.datetime.now().astimezone().tzname()
 
 
 class WorkLogService:
     def __init__(self, controller, clock=time.time):
         self.controller, self.server, self.clock = controller, controller.server, clock
-        # One store with the HTTP routes and the privacy deletes, so a delete's generation stops this service's writes.
         self.log = self.server.worklog
         self.stopped = threading.Event()
         self.worker = None
         self.tick_lock = threading.Lock()
         # (kind, session_key, start) -> (frame ids, row) of segments stored since the last delete
         self.held, self.held_generation = {}, None
-        # Summaries a round was asked about start another only after TASKS_EVERY, so a rejected round is not
-        # repeated each tick.
+        # When the last round ran, and the summaries it was asked about, which start another only after TASKS_EVERY.
         self.tasks_at, self.tasks_asked = 0.0, set()
-        # Whether the last tick saw the stage offstage, and when the stage last left offstage, after which one round is due.
+        # Whether the last tick saw the stage offstage, and when it last left it, after which one round is due.
         self.away, self.back_at = False, 0.0
         self.refreshed = (None, 0)  # (local date, partial summaries made of it)
         self.days_tried = {}  # (period, date, partial) -> (failed calls, when the last was asked)
-        self.capped = {}  # purpose -> the time before which a purpose the usage cap refused is not asked again
+        self.capped = {}  # purpose -> the time before which the usage cap keeps it from being asked again
         self.landed = Landed()
 
     def start(self):
@@ -196,9 +179,6 @@ class WorkLogService:
             self.worker.join(timeout=1)
 
     def tick(self, now):
-        """Store the segments that closed within RECENT and ask for the summaries they wait for, oldest first,
-        until the usage cap or an unavailable model stops it; then run a task round when one is due, or else park the
-        cards the rules park and ask for the day and week summaries due."""
         if not self.tick_lock.acquire(blocking=False):
             return
         try:
@@ -210,7 +190,6 @@ class WorkLogService:
                 self.back_at = now
             self.away = away
             observations = self.controller.observations
-            # Hidden, she does no background work; the frames wait and are summarized once she is shown.
             if observations is None or self.server.memory.paused() or self.server.screen_paused() \
                     or not observations.allowed(("agent_sessions",)):
                 return
@@ -223,7 +202,7 @@ class WorkLogService:
             self.days_tried = {key: value for key, value in self.days_tried.items() if key[1] >= oldest}
             attention = self.server.attention
             runs = attention.afk_runs(since, now) if attention is not None else []
-            # The stored away runs, not the live stage: a restart must cut the same segments, or stored ones go pending again.
+            # The stored away runs, not the live stage: a restart must cut the same segments.
             away_runs = [(start, end) for start, end, kind in runs if kind == "afk"]
             for segment in segments(self._frames(observations, since), runs, now,
                                     lambda at: any(start <= at <= end for start, end in away_runs)):
@@ -246,7 +225,7 @@ class WorkLogService:
             self.tick_lock.release()
 
     def _frames(self, observations, since):
-        """The character's live hook frames since since that pass consent and the blacklist, without their text."""
+        """The character's live hook frames after since that may be read, without their text."""
         with observations.lock:
             rows = observations.db.execute(
                 "SELECT id,character_id,at,requires,consent_epoch,metadata FROM observation_frames"
@@ -267,17 +246,17 @@ class WorkLogService:
                 verdicts[requires] = observations.allowed(frame["requires"])
             if verdicts[requires]:
                 kept.append(frame)
-        if consent.snapshot() != before:  # consent changed while they were judged: each is judged again as it is now
+        if consent.snapshot() != before:  # consent changed while they were judged
             return [frame for frame in frames if observations._allowed_row(frame)]
         return kept
 
     def run_session(self, segment, now):
-        """Store a closed segment and, while its summary waits, ask for it once. Its row's state after, or
-        "usage_cap" / "unavailable" when no call could be made."""
+        """Store a closed segment and, while its summary waits, ask for it once: its row's state after, or "usage_cap" /
+        "unavailable" when no call could be made."""
         key = (segment["kind"], segment["session_key"], segment["start"])
         held = self.held.get(key)
         if held is None:
-            # After a restart the stored row stands in: text past TEXT_KEEP_S is blank, so a new digest would differ.
+            # After a restart: text past TEXT_KEEP_S is blank, so a new digest would differ.
             stored = next((row for row in self.log.sessions_on(datetime.date.fromtimestamp(segment["start"]).isoformat())
                            if (row["kind"], row["session_key"], row["start"]) == key), None)
             held = (stored["sources"], stored) if stored is not None else None
@@ -285,11 +264,11 @@ class WorkLogService:
         if before is not None and not (before["state"] == "pending" or before["state"] == "failed"
                                        and before["attempts"] < ATTEMPTS and now - before["updated_at"] >= RETRY):
             return before["state"]
-        # A session the lists hide now is neither stored again nor summarized: it comes back as it was once they let it.
+        # A session the lists hide now is neither stored again nor summarized.
         if self.log.session_hidden(*key):
             return "skipped"
-        if before is not None and self.capped.get(PURPOSE, 0.0) > now:
-            return "usage_cap"  # its stored row waits as it is: _call would ask nothing before the cap ends
+        if before is not None and self.capped.get(FAST, 0.0) > now:
+            return "usage_cap"
         generation = self.log.generation
         observations = self.controller.observations
         frames = [row for frame in segment["frames"] if (row := observations.get(frame["id"])) is not None]
@@ -308,7 +287,6 @@ class WorkLogService:
         # A new row is judged only once stored: its project and folder may be what the lists hide.
         if self.log.session_hidden(*key):
             return "skipped"
-        # Past the lists: a summary they hide once made is held as made, not as the pending row before it.
         row = self.log.stored_session(ident)
         if row is None:  # a delete came between
             return "skipped"
@@ -338,10 +316,9 @@ class WorkLogService:
                 "next_steps": [step["text"] for step in body.get("next_steps", [])], "requires": row["requires"]}
 
     def _call(self, purpose, system, material, schema, generation):
-        """One semantic run with material: (outcome, model, the reply object, the reply language). outcome is
-        "usage_cap" or "unavailable" when no answer came to judge, else "failed" or "completed". A purpose the usage
-        cap refused is not asked again before the next local hour, or local midnight over the daily budget.
-        generation: the log's generation read before material was, so a delete since cancels the run."""
+        """One semantic run: (outcome, model, the reply object, the reply language). outcome is "usage_cap" or
+        "unavailable" when no answer came to judge, else "failed" or "completed". generation: the log's, read before
+        material was, so a delete since cancels the run."""
         now = self.clock()
         if self.capped.get(purpose, 0.0) > now:
             return "usage_cap", None, None, None
@@ -357,38 +334,33 @@ class WorkLogService:
         except ValueError as error:
             code = str(error)
             if code == "usage_cap":
-                meter = self.server.usage
-                # Over the daily budget nothing is admitted before local midnight.
-                step = datetime.timedelta(days=1) if meter is not None and meter.capped(purpose) \
-                    else datetime.timedelta(hours=1)
+                # Over the daily budget nothing is admitted before local midnight, over the hourly cap before the next hour.
+                daily = self.server.usage.capped(purpose)
                 start = datetime.datetime.fromtimestamp(now).replace(minute=0, second=0, microsecond=0)
-                if step.days:
-                    start = start.replace(hour=0)
-                self.capped[purpose] = (start + step).timestamp()
-            return "usage_cap" if code == "usage_cap" else "unavailable" if code in UNAVAILABLE else "failed", None, None, reply
+                start = start.replace(hour=0) + datetime.timedelta(days=1) if daily else start + datetime.timedelta(hours=1)
+                self.capped[purpose] = start.timestamp()
+                return code, None, None, reply
+            return "unavailable" if code in UNAVAILABLE else "failed", None, None, reply
         return "completed", result["model"], result["value"], reply
 
     def _ask(self, ident, segment, material, generation, git=None):
         """One model call for the segment; "usage_cap" or "unavailable" when none was made, else the state stored.
-        git: the snapshot of its cwd, kept in the summary for the rules and never shown to a model."""
-        outcome, model, value, reply = self._call(PURPOSE, INSTRUCTIONS, material, SCHEMA, generation)
+        git: the snapshot of its cwd, kept in the summary and never shown to a model."""
+        outcome, model, value, reply = self._call(FAST, INSTRUCTIONS, material, SCHEMA, generation)
         if outcome in ("usage_cap", "unavailable"):
             return outcome
-        if outcome == "failed":
-            self.log.complete_segment(ident, None, "failed", model=model, generation=generation)
-            return "failed"
-        result = self.validate_session(value, material, reply)
-        if result is not None and segment["cut"] == "length":
-            result["status"] = "ongoing"  # the session goes on in the next segment
-        if result is not None and git is not None:
-            result["git"] = git
+        result = None if value is None else self.validate_session(value, material, reply)
+        if result is not None:
+            if segment["cut"] == "length":
+                result["status"] = "ongoing"  # the session goes on in the next segment
+            if git is not None:
+                result["git"] = git
         state = "completed" if result is not None else "failed"
         self.log.complete_segment(ident, result, state, model=model, generation=generation)
         return state
 
     def validate_session(self, value, material, reply):
-        """The summary to store of value, the model's reply to material; None without a usable title. An item that
-        fails a check goes alone: an empty text, an unknown authority, evidence outside material's lines."""
+        """The summary to store of value, the model's reply to material; None without a usable title. A bad item goes alone."""
         title = _clean(value.get("title"))
         if not TITLE[0] <= len(title) <= room(TITLE[1], reply):
             return None
@@ -400,7 +372,7 @@ class WorkLogService:
                for item in _items(value.get("did"))]
         did = [item for item in did if item["text"] and item["authority"] in AUTHORITIES and item["evidence"]
                and cited(item["evidence"])][:MOST["did"]]
-        # A batch whose prompts all came from an orchestrating agent has no user's words.
+        # Without a user line no words are the user's.
         worker = material["kind"] == "worker_batch" and not any(line["tag"] == "user" for line in lines.values())
         for item in did:
             if worker and item["authority"] == "user_said":
@@ -416,9 +388,6 @@ class WorkLogService:
                 "next_steps": steps, "task_hint": _clean(value.get("task_hint")), "project": _clean(value.get("project"))}
 
     def _tasks_due(self, now):
-        """Whether a task round is due: summaries wait for a card and, while the user is offstage, TASKS_AWAY has
-        passed since the last round; else no round came since the stage left offstage, TASKS_EVERY has passed, or
-        the summaries no round was asked about yet are TASKS_BATCH or hold one with a TASKS_SOON status."""
         pending = self.log.pending_sessions()
         fresh = [s for s in pending if s["id"] not in self.tasks_asked]
         if self.away:
@@ -427,9 +396,7 @@ class WorkLogService:
                                   or len(fresh) >= TASKS_BATCH or any(s["status"] in TASKS_SOON for s in fresh))
 
     def merge_tasks(self, now):
-        """One task round: the ROUND_SESSIONS oldest summaries waiting for a card go to cards by one model call,
-        then the rules park cards. "completed"; "rejected" when validate_tasks refuses the reply; "failed";
-        "skipped" with nothing waiting or after a delete; "usage_cap" / "unavailable" when no call was made."""
+        """One task round: the ROUND_SESSIONS oldest summaries waiting for a card go to cards by one model call."""
         generation = self.log.generation
         sessions = self.log.pending_sessions(ROUND_SESSIONS)
         if not sessions:
@@ -452,7 +419,7 @@ class WorkLogService:
                           "verified": sum(d.get("authority") == "tool_verified" for d in s["body"].get("did", []))}
                          for s in sessions],
             "done_recently": [c["title"] for c in done]}
-        outcome, _, value, reply = self._call(TASKS_PURPOSE, TASK_INSTRUCTIONS, material, TASK_SCHEMA, generation)
+        outcome, _, value, reply = self._call(DEEP, TASK_INSTRUCTIONS, material, TASK_SCHEMA, generation)
         if outcome in ("usage_cap", "unavailable"):
             return outcome
         self.tasks_at = now
@@ -469,10 +436,9 @@ class WorkLogService:
         return "completed"
 
     def validate_tasks(self, value, sessions, cards, reply):
-        """The plan of value, the model's reply about sessions and cards: {"new": {ref: fields}, "updates": {card id
-        or ref: fields}, "assign": {session id: card id or ref}, "merge": [(from, into)]}. None, rejecting the round,
-        unless every session goes to exactly one of cards or a valid new card and every id named is one of them.
-        A hedged or empty progress, a hedged next_step or blockers is left out; an edited card is not merged away."""
+        """{"new": {ref: fields}, "updates": {card id or ref: fields}, "assign": {session id: card id or ref}, "merge":
+        [(from, into)]} of value, the model's reply; None, rejecting the round, unless every session goes to exactly one
+        card and every id named is known. A card the user edited is not merged away."""
         known = {c["id"]: c for c in cards}
         new = {}
         for item in _items(value.get("new_tasks")):
@@ -525,8 +491,7 @@ class WorkLogService:
                 "merge": merge}
 
     def _apply(self, plan, sessions, cards, done, generation):
-        """Write plan: new cards, updates, assignments, then merges; False when a delete came between. done: the done
-        cards whose titles the round was shown."""
+        """Write plan; False when a delete came between. done: the done cards whose titles the round was shown."""
         rows = {s["id"]: s for s in sessions}
         known = {c["id"]: c for c in cards}
         # A card's text may come from any input of the round, so each card the round writes takes all their consents.
@@ -559,8 +524,6 @@ class WorkLogService:
         return True
 
     def summarize_due(self, now):
-        """Ask for the summaries _days_due names, a failed one at most ATTEMPTS times RETRY apart, until the usage
-        cap or an unavailable model stops it."""
         for period, date, partial in self._days_due(now):
             key = (period, date, partial)
             tried, at = self.days_tried.get(key, (0, 0.0))
@@ -575,10 +538,8 @@ class WorkLogService:
                 self.refreshed = (date, (self.refreshed[1] if self.refreshed[0] == date else 0) + 1)
 
     def _days_due(self, now):
-        """(period, date, partial) of the summaries due at now: from BACKFILL_HOUR the day before while it has no
-        final summary; today, while the user is not offstage, once REFRESH[0] completed summaries are in no summary of
-        it, REFRESH[1] after the last and at most REFRESH[2] times; the week of the latest Friday past its report time while it has none. A day
-        waits while one of its summaries waits for a card."""
+        """(period, date, partial) of the summaries due at now: the day before, today's refresh and the latest week past its
+        Friday report time. A day waits while one of its session summaries waits for a card."""
         local = datetime.datetime.fromtimestamp(now)
         today = local.date()
         due = []
@@ -588,7 +549,7 @@ class WorkLogService:
             rows = [s for s in self.log.sessions_on(date) if s["state"] == "completed"]
             return None if any(s["task_id"] is None for s in rows) else rows
         yesterday = (today - datetime.timedelta(days=1)).isoformat()
-        # A summary the lists hide now is neither redone nor refreshed: it comes back as it was once they let it.
+        # A summary the lists hide now is neither redone nor refreshed.
         if local.hour >= BACKFILL_HOUR and completed(yesterday) is not None:
             row = self.log.day(yesterday)
             if row["partial"] if row is not None else not self.log.day_exists(yesterday):
@@ -609,10 +570,6 @@ class WorkLogService:
         return due
 
     def summarize_day(self, date, partial=False):
-        """One call for the summary of the local date date (ISO) from its DAY_SESSIONS[0] latest completed session
-        summaries, the cards they went to and the day before's headline; partial: today's refresh. "completed";
-        "rejected" when validate_day refuses the reply; "failed"; "skipped" without summaries or after a delete;
-        "usage_cap" / "unavailable" when no call was made."""
         generation = self.log.generation
         sessions = [s for s in self.log.sessions_on(date) if s["state"] == "completed"][-DAY_SESSIONS[0]:]
         if not sessions:
@@ -634,8 +591,6 @@ class WorkLogService:
                                sessions + cards + ([before] if before else []), generation)
 
     def summarize_week(self, monday):
-        """One call for the summary of the week from monday (ISO) from its completed day summaries, the cards whose
-        last session ended in it and the week before's headline; the outcomes are summarize_day's."""
         generation = self.log.generation
         start = datetime.date.fromisoformat(monday)
         days = [day for n in range(7) if (day := self.log.day((start + datetime.timedelta(days=n)).isoformat()))
@@ -661,12 +616,11 @@ class WorkLogService:
                 "progress": _cut(card["progress"]), "next_step": _cut(card["next_step"])}
 
     def _summarize(self, period, date, partial, instructions, material, sources, rows, generation):
-        """The call of summarize_day and summarize_week, and the summary it stores; rows: the inputs, whose
-        consents it takes; generation: the log's, read before them. "skipped" while the lists hide the stored one,
-        which a new one would replace."""
+        """The call of summarize_day and summarize_week, and the summary it stores; rows: the inputs, whose consents it
+        takes. "skipped" while the lists hide the stored one, which a new one would replace, or after a delete."""
         if self.log.day(date, period) is None and self.log.day_exists(date, period):
             return "skipped"
-        outcome, model, value, reply =self._call(DAY_PURPOSE, instructions, material, DAY_SCHEMA, generation)
+        outcome, model, value, reply = self._call(DEEP, instructions, material, DAY_SCHEMA, generation)
         if outcome in ("usage_cap", "unavailable"):
             return outcome
         if value is None:
@@ -676,7 +630,7 @@ class WorkLogService:
             return "rejected"
         inject = "; ".join([result["headline"]] + [f"{p['project']}: {p['summary']}" if p["project"] else p["summary"]
                                                    for p in result["projects"]])
-        summary = {"timezone": _timezone(), "headline": result["headline"],
+        summary = {"timezone": local_timezone(), "headline": result["headline"],
                    "body": {key: result[key] for key in ("projects", "open_loops")},
                    "inject": inject.encode()[:INJECT_BYTES].decode(errors="ignore"), "partial": partial,
                    "sources": sources, "requires": sorted({r for row in rows for r in row["requires"]})}
@@ -685,15 +639,13 @@ class WorkLogService:
         return "completed"
 
     def validate_day(self, value, reply):
-        """The day or week summary of value, the model's reply; None without a usable headline. An empty project
-        summary or open loop goes alone."""
+        """The day or week summary of value, the model's reply; None without a usable headline."""
         headline = _clean(value.get("headline"))
         if not TITLE[0] <= len(headline) <= room(HEADLINE, reply):
             return None
-        projects = []
-        for item in _items(value.get("projects")):
-            summary = _clean(item.get("summary"))
-            if not summary:
-                continue
-            projects.append({"project": _clean(item.get("project")), "summary": summary})
-        return {"headline": headline, "projects": projects, "open_loops": _texts(value.get("open_loops"), OPEN_LOOPS)}
+        loops = value.get("open_loops")
+        loops = [text for item in loops if (text := _clean(item))] if isinstance(loops, list) else []
+        return {"headline": headline,
+                "projects": [{"project": _clean(item.get("project")), "summary": summary}
+                             for item in _items(value.get("projects")) if (summary := _clean(item.get("summary")))],
+                "open_loops": loops[:OPEN_LOOPS]}

@@ -1,10 +1,5 @@
-"""Role-owned memory tools and an inspectable generation journal, outside SDK state.
-
-An added fact is the user's own when evidence_quote is a verbatim excerpt of the current
-user message; any other is a candidate, never silently a confirmed user fact. Correcting
-or forgetting a fact waits for the user's single-use approval card.
-Mutations and their receipts commit in the same transaction as the fact.
-"""
+"""memory_propose and the journal of the runs that read or write memory. An added fact is the user's own only when
+evidence_quote is in the current user message; correcting or forgetting one waits for the user's approval card."""
 import hashlib
 import json
 import sqlite3
@@ -18,11 +13,11 @@ from personal.memory import KINDS, normalized_text
 from tool_gateway.registry import tool_error
 from brain.language import localized
 from infra.canonical_json import dump
+from infra.schema import first_problem
 
 DETAIL_KEEP = 48 * 3600
 RUN_KEEP = 30 * 86400
-# The single-use approval card for her correcting or forgetting a fact, by display language code: its title, then the name of
-# each text `_card` gives.
+# The approval card's title, then the name of each text `_card` gives, by display language code.
 CHANGE_CARD = {'zh-Hans': {'correct': ('更正记忆', '原来', '改为'), 'forget': ('忘记记忆', '内容')},
                'en': {'correct': ('Correct memory', 'Now', 'New'), 'forget': ('Forget memory', 'Memory')},
                'ja': {'correct': ('記憶を訂正する', '現在', '変更後'), 'forget': ('記憶を忘れる', '内容')}}
@@ -30,13 +25,10 @@ CHANGE_CARD = {'zh-Hans': {'correct': ('更正记忆', '原来', '改为'), 'for
 
 class MemoryJournal:
     def __init__(self, memory, clock=time.time, *, interactions, language=lambda: None):
-        """interactions: the approval cards correct and forget wait for; None asks no one.
-        language: the display language code for those cards, which are part of the app."""
+        """interactions: the approval cards correct and forget wait for; None asks no one. language: their language code."""
         self.memory, self.clock = memory, clock
         self.interactions, self.language = interactions, language
         with self.memory.lock:
-            # No SDK session survives an agentd process restart. Close its audit
-            # span too, and let _purge apply the normal interrupted-content rule.
             self.memory.db.execute("UPDATE memory_agent_runs SET state='interrupted',finished_at=? WHERE state='running'",
                                    (self.clock(),))
             self._purge()
@@ -77,7 +69,7 @@ class MemoryJournal:
         db.execute("DELETE FROM memory_agent_runs WHERE started_at<?", (now - RUN_KEEP,))
 
     def list(self, limit=50, kinds=None):
-        """Newest first; kinds, when given, keeps the runs of those purposes (prompt_version without its -v2)."""
+        """Newest first; kinds: only the runs of those purposes (prompt_version without its -v2)."""
         versions = [] if kinds is None else [v for kind in kinds for v in (kind, kind + '-v2')]
         where = ' WHERE prompt_version IN (' + ','.join('?' * len(versions)) + ')' if kinds is not None else ''
         with self.memory.lock:
@@ -90,7 +82,6 @@ class MemoryJournal:
         return [dict(zip(keys, row)) for row in rows]
 
     def index(self, start, end, kinds):
-        """Content-free daily projection for the timeline's run inspector."""
         with self.memory.lock:
             rows=self.memory.db.execute("SELECT r.run_id,r.backend,r.model,r.started_at,r.finished_at,r.state,r.prompt_version,"
                 "MIN(e.start),MAX(e.end),MIN(e.id),(SELECT json_extract(v.metadata,'$.reason') FROM memory_agent_events v "
@@ -186,7 +177,6 @@ class MemoryTurn:
             if not self.allowed or self.memory._paused() or not current():
                 return
             self.epoch = self.memory.content_epoch
-            # Preserve the assembled request and visible output, never a pretend chain of thought.
             request = dump(self.request)
             detail = {"user_input": self.text, "request": request, "request_truncated": False,
                       "proposals": [], "context_refs": [], "output": None}
@@ -199,11 +189,7 @@ class MemoryTurn:
             self.opened = True
 
     def assembled(self, *, prompt, system_prompt, history, tools, continuation=None):
-        """Bind the journal to the actual product request just before inference.
-
-        Checkpoints and extension tools are assembled after open(). Recording the
-        controller's earlier context alone omitted what the adapter actually saw.
-        """
+        """Record the request as the adapter gets it, with what was added after open()."""
         request = {'system_prompt':system_prompt, 'prompt':prompt, 'history':history, 'tools':tools,
                    'continuation':continuation or {}}
         raw = dump(request)
@@ -232,10 +218,8 @@ class MemoryTurn:
                 self.memory.db.commit()
 
     def commit_extraction(self, receipt, proposals):
-        """Join the caller's domain transaction; never commit a detached audit receipt."""
+        """Within the caller's transaction."""
         db = self.memory.db
-        if not db.in_transaction:
-            raise RuntimeError('memory_transaction_required')
         row = db.execute('SELECT detail FROM memory_agent_runs WHERE run_id=?', (self.run_id,)).fetchone()
         if not self._valid() or row is None or row[0] is None:
             raise ValueError('memory_journal_unavailable')
@@ -247,15 +231,6 @@ class MemoryTurn:
             (outcome,dump(detail),self.journal.clock(),self.run_id))
         self._event('memory_commit', {'outcome':outcome,'stored':len(receipt['accepted']),'rejected':len(receipt['rejected'])})
         return outcome
-
-    def outcome(self, state):
-        if state == 'rejected':
-            self.finish(state)
-            return
-        with self.memory.lock:
-            if self._valid():
-                self.memory.db.execute('UPDATE memory_agent_runs SET state=? WHERE run_id=?',(state,self.run_id))
-                self.memory.db.commit()
 
     def _valid(self):
         return self.opened and self.allowed and self.current() and not self.memory._paused() and self.epoch == self.memory.content_epoch
@@ -272,7 +247,9 @@ class MemoryTurn:
                 db.execute("UPDATE memory_agent_runs SET detail=? WHERE run_id=?", (dump(detail), self.run_id))
 
     def call(self, name, args, call_id=None):
-        if not isinstance(args, dict):
+        if isinstance(args, dict):  # a model may send null for an argument it leaves out
+            args = {key: value for key, value in args.items() if value is not None}
+        if first_problem(self.tool_definitions()[0]['input_schema'], args) is not None:
             return tool_error("invalid_memory_proposal")
         digest = hashlib.sha256(dump(args).encode()).hexdigest()
         with self.memory.lock:
@@ -297,8 +274,7 @@ class MemoryTurn:
             changed = False
             try:
                 with db:
-                    # One transaction holds the fact and its receipt. IMMEDIATE takes the write lock before
-                    # the reads, against any other connection to the file (the agentd stores share this one).
+                    # IMMEDIATE takes the write lock before the reads, against another connection to the file.
                     db.execute("BEGIN IMMEDIATE")
                     db.execute("SAVEPOINT role_memory_change")
                     try:
@@ -311,7 +287,7 @@ class MemoryTurn:
                         self.memory.revision, self.memory.content_epoch = revision, epoch
                         self.epoch = epoch
                     db.execute("RELEASE role_memory_change")
-                    metadata = {"operation": args.get("operation") if args.get("operation") in ("add", "correct", "forget") else "invalid",
+                    metadata = {"operation": args["operation"],
                                 "outcome": "rejected" if result.get("error") else result["outcome"],
                                 "reason": result.get("error", {}).get("code"),
                                 **{k: result[k] for k in ("fact_id", "version") if k in result}}
@@ -332,20 +308,18 @@ class MemoryTurn:
 
     def _is_explicit_change(self, args):
         quote = args.get("evidence_quote")
-        return isinstance(quote, str) and len(quote.strip()) >= 2 and quote in self.text
+        return quote is not None and len(quote.strip()) >= 2 and quote in self.text
 
     def _is_explicit_correction(self, args):
-        """The user's own words in the current message state the new text."""
-        text = args.get("text")
-        return self._is_explicit_change(args) and isinstance(text, str) and bool(text.strip()) \
+        text = args.get("text", "")
+        return self._is_explicit_change(args) and bool(text.strip()) \
             and normalized_text(text) in normalized_text(args["evidence_quote"])
 
     def _card(self, args):
-        """Under lock: what the approval card for a correct or forget shows (the fact's text, then the new text; for a forget,
-        the fact's text and, one per line, every fact its episodes take with it, then the (fact_id, version) of each, which
-        the card leaves out and the approval is bound to), or None when none is due: another operation, explicit
-        correction, no approval service, or a call the store refuses anyway."""
-        op = args.get('operation')
+        """Under lock: the texts the approval card shows (a correct: the fact, the new text; a forget: the fact and every
+        fact its episodes take with it), then for a forget the (fact_id, version) of each, which the approval is bound to.
+        None when no card is due: an add, an explicit correction, or a call the store refuses anyway."""
+        op = args['operation']
         if op not in ('correct', 'forget') or self.journal.interactions is None:
             return None
         db = self.memory.db
@@ -365,19 +339,11 @@ class MemoryTurn:
 
     def _change(self, args, approved=None):
         """approved: the card (of _card) the user allowed this correct or forget on."""
-        allowed = {"operation", "text", "kind", "scope", "evidence_quote", "fact_id", "expected_version", "target_quote"}
-        scope = args.get("scope", "shared")
-        if set(args) - allowed or scope not in ("shared", "character"):
-            raise ValueError("invalid_memory_proposal")
-        op, quote, text = args.get("operation"), args.get("evidence_quote"), args.get("text", "")
-        if op not in ("add", "correct", "forget") or not isinstance(text, str) or len(text) > 2000 \
-                or (quote is not None and (not isinstance(quote, str) or not 2 <= len(quote) <= 2000)):
+        op, text, kind = args["operation"], args.get("text", ""), args.get("kind", "fact")
+        if "evidence_quote" in args and len(args["evidence_quote"]) < 2:
             raise ValueError("unsupported_user_evidence")
         if op != "forget" and not text.strip():
             raise ValueError("memory_requires_verbatim_evidence")
-        kind = args.get("kind", "fact")
-        if kind not in KINDS:
-            raise ValueError("invalid_kind")
         db = self.memory.db
         ident, version = args.get("fact_id"), args.get("expected_version")
         explicit_change = False
@@ -385,17 +351,14 @@ class MemoryTurn:
             row = db.execute("SELECT version,kind,text,owner FROM facts WHERE fact_id=? AND state='active' AND (owner IS NULL OR owner=?)", (ident,self.character_id)).fetchone()
             if row is None:
                 raise ValueError("unknown_fact")
-            if isinstance(version, bool) or version != row[0]:
+            if version != row[0]:
                 raise ValueError("memory_version_changed")
             if self.memory._locked(ident) or op == "forget" and any(map(self.memory._locked, self.memory._cascade(ident))):
                 raise ValueError("memory_locked")
             explicit_change = op == "correct" and self._is_explicit_correction(args)
-            # No card was shown: the fact only now matches expected_version; or the forget would now take other facts than it showed.
+            # The fact only now matches expected_version, or the forget would now take other facts than the card showed.
             if self.journal.interactions is not None and not explicit_change and (not approved or op == "forget" and self._card(args) != approved):
                 raise ValueError("memory_version_changed")
-            target = args.get("target_quote")
-            if target is not None and (not isinstance(target, str) or len(target) > 2000):
-                raise ValueError("memory_target_not_authorized")
             kind = row[1]
         if op == "add":
             if ident is not None or version is not None:
@@ -405,7 +368,7 @@ class MemoryTurn:
             # Her own guess must not bring back words the user had erased; the user asking again may.
             if not explicit and self.memory._suppressed(text):
                 raise ValueError('previously_rejected')
-            owner = self.character_id if scope == "character" else None
+            owner = self.character_id if args.get("scope") == "character" else None
             old = db.execute("SELECT fact_id,version FROM facts WHERE text=? AND kind=? AND source=? AND state=? AND owner IS ?",
                              (text, kind, source, state, owner)).fetchone()
             if old:
@@ -428,8 +391,6 @@ class MemoryTurn:
         else:
             self.memory._tombstone([ident])
             db.execute("UPDATE facts SET text=NULL,state='deleted' WHERE fact_id=?", (ident,))
-            # Keep reference-only use IDs until the controller retracts prior
-            # turns. Erasing them first would lose the history-erasure links.
             self.memory._redact_agent_journal()
             self.epoch = self.memory.content_epoch
             self.changed.append((ident, True))

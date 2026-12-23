@@ -137,12 +137,12 @@ class BriefTests(unittest.TestCase):
     def test_quiet_ending_before_commit_does_not_deadlock_memory_lock(self):
         self.ready(); self.segment(); self.reply=self.findings()
         lock=threading.Lock(); self.server.memory.lock=self.service.lock=lock
-        checked=self.service._dependencies_valid
-        def quiet_ends(deps):
+        checked=self.service._sources_now
+        def quiet_ends(*args):
             self.server.quiet_until=self.server.clock()-1
-            return checked(deps)
+            return checked(*args)
         done=[]
-        with patch.object(self.service,'_dependencies_valid',side_effect=quiet_ends):
+        with patch.object(self.service,'_sources_now',side_effect=quiet_ends):
             worker=threading.Thread(target=lambda:done.append(self.service.run_once('daily','2026-10-30')),daemon=True)
             worker.start(); worker.join(2)
             # Unstick a self-deadlocked worker so tearDown can close the store.

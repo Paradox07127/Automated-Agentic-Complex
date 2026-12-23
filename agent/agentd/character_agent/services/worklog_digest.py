@@ -1,6 +1,6 @@
-"""Live hook frames of the coding agents cut into L1 segments and pressed into a bounded model input; deterministic,
-no model call. A frame is a dict as ObservationService.get gives it: id, at, requires, metadata (app is the agent,
-doc the cwd, label the session id, role the hook kind, subrole the tool) and, for digest, text (the hook's JSON)."""
+"""Live hook frames of the coding agents cut into L1 segments and pressed into a bounded model input. A frame is as
+ObservationService.get gives it: metadata's app is the agent, doc the cwd, label the session id, role the hook kind,
+subrole the tool; digest reads its text too, the hook's JSON."""
 import datetime
 import json
 import re
@@ -22,9 +22,7 @@ COMMAND_TEXT = 160
 LINE_TEXT = 300
 PREVIOUS_TEXT = 200
 TOOLS_KEPT = 20
-# the first prompt stays besides
 LATEST = {"user": 6, "orchestrator": 6, "agent": 6, "check": 20, "edit": 20, "cmd": 20, "fail": 20}
-# oldest first within a tag, the first prompt last
 DROP_ORDER = ("cmd", "edit", "fail", "check", "agent", "orchestrator", "user")
 PROMPT_TAGS = ("user", "orchestrator")  # a worker batch's prompts are the orchestrating agent's tasks
 EXIT = re.compile(r"(?:Error: )?Exit code:? (\d+)")
@@ -44,7 +42,6 @@ def _role(frame):
 
 
 def _posix(cwd):
-    """cwd with a Windows path's separators as "/"."""
     return cwd.replace("\\", "/")
 
 
@@ -114,9 +111,8 @@ def _segment(kind, agent, key, cwd, frames, closed, cut, runs, sessions=1):
 
 def segments(frames, attention_runs, now, offstage=lambda at: False):
     """The agent-session segments and worker batches of frames by start; a closed one is ready for its L1 summary.
-    attention_runs: (start, end, "afk" | "not-afk") of the user's presence. offstage(at): whether the user was away
-    at the time at; it must give the same answer for a time on every call, or stored segments are cut
-    anew. A subagent's frames carry its parent's session id, so they are in its parent's segments."""
+    attention_runs: (start, end, "afk" | "not-afk") of the user's presence. offstage(at): whether the user was away; it
+    must give the same answer for a time on every call, or stored segments are cut anew."""
     sessions = {}
     for frame in sorted(frames, key=lambda f: (f["at"], f["id"])):
         sessions.setdefault((frame["metadata"].get("app"), frame["metadata"].get("label")), []).append(frame)
@@ -213,7 +209,7 @@ def _kept(lines):
 
 
 def _fit(made):
-    """made with lines dropped by DROP_ORDER until it is at most LIMIT characters as JSON."""
+    """made with lines dropped by DROP_ORDER, the first prompt last, until it is at most LIMIT characters as JSON."""
     lines = made["lines"]
     first = next((line for line in lines if line["tag"] in PROMPT_TAGS), None)
     order = [line for tag in DROP_ORDER for line in lines if line["tag"] == tag and line is not first]
@@ -231,8 +227,7 @@ def _in_worktree(cwd):
 
 
 def digest(segment, previous):
-    """The L1 model input of segment, whose frames carry their text; at most LIMIT characters as JSON.
-    previous: title, status and next_steps (texts) of the summary before it in its session, or None."""
+    """The L1 model input of segment. previous: title, status and next_steps of the summary before it in its session."""
     lines, tools, subagents = [], {}, 0
     for frame in segment["frames"]:
         role, tool = _role(frame), frame["metadata"].get("subrole")

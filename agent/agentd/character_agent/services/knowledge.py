@@ -1,8 +1,5 @@
-"""Read-only, provenance-aware access to the personal assistant's existing stores.
-
-No SDK state is authoritative here. Re-read source rows and permission decisions
-on every call, and keep dependencies for material actually returned to a run.
-"""
+"""Read-only access to the personal assistant's stores for one run. Rows and permissions are read again on every call, and
+what is returned to the run is kept as its dependencies."""
 import base64
 import datetime
 import hashlib
@@ -16,8 +13,7 @@ from infra.canonical_json import digest
 from personal.history import SOURCES as HISTORY_SOURCES, terms
 from personal.memory import _CJK_FUNCTION_CHARS, _CJK_STOP_BIGRAMS, _LATIN_STOP, TRUSTED
 from tool_gateway.registry import tool_error
-from character_agent.services.observation import TRANSPORT
-from character_agent.services.personal import activity_assessment
+from character_agent.services.observation import ObservationService, stable
 from character_agent.services.workspace import _validate_arguments
 
 
@@ -47,19 +43,13 @@ _HIRAGANA = re.compile(r"[぀-ゟ]+")
 RECALL = re.compile(r"上次|之前|那天|还记得|记不记得|前几天|昨天|last time|remember|the other day|yesterday|この前|前に|覚えて|昨日", re.I)
 
 
+# Compact, unlike infra.canonical_json: budgets count its characters, and checkpoints keep its hashes.
 def _json(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
 def _digest(value):
     return hashlib.sha256(_json(value).encode()).hexdigest()
-
-
-def _bounded_int(value, default, low, high):
-    value = default if value is None else value
-    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
-        raise ValueError("invalid_limit")
-    return value
 
 
 def _tokens(text):
@@ -72,8 +62,7 @@ def _tokens(text):
 
 
 def _content(term):
-    """Whether a term of terms() names something: a CJK bigram with no function character that is neither an everyday
-    bigram nor all hiragana, or a Latin or digit word of MIN_WORD_CHARS or more that is not a function word."""
+    """Whether a term of terms() names something."""
     if term.isascii():
         return len(term) >= MIN_WORD_CHARS and term not in _LATIN_STOP
     return len(term) == 2 and not _CJK_FUNCTION_CHARS & set(term) and term not in _CJK_STOP_BIGRAMS \
@@ -95,12 +84,8 @@ def _related(query, row):
 
 
 class KnowledgeService:
-    """All configured sources remain subject to a fresh permitted(source, row).
-
-    Without a callback only direct user facts, conversation history and reminders
-    are exposed. Observational sources require explicit permission. Memory.paused
-    controls automatic storage in the existing product, not reading old facts.
-    """
+    """permitted(source, row) is asked at every read; without it only the user's own facts, conversation history and
+    reminders are exposed."""
 
     def __init__(self, memory=None, history=None, episodes=None, commitments=None,
                  egress=None, permitted=None, character_id=None, behavior_context=None, clock=time.time, task_understanding=None, observation_briefs=None, observations=None, worklog=None):
@@ -113,14 +98,13 @@ class KnowledgeService:
         self.observation_briefs = observation_briefs
         self.observations = observations
         self.worklog = worklog
-        self.lore = None  # the mouth's Lorebook lore_read reads, set by the turn (turn_context.build_turn_prompts)
+        self.lore = None  # the Lorebook lore_read reads, set by the turn
         self.observation_images = set()
         self._dependencies, self._overflow = {}, False
         self._lock = threading.RLock()
 
     @staticmethod
     def tool_definitions():
-        from character_agent.services.observation import ObservationService
         sources = {"type": "array", "items": {"type": "string", "enum": list(SOURCES)}, "minItems": 1, "maxItems": len(SOURCES)}
         properties = {"query": {"type": "string", "maxLength": 2000, "description": "A few concrete words likely to appear in the record (person, project, topic, date); matching is by shared words. Empty lists the most recent items."},
                       "sources": {**sources, "description": "Limit the search to these sources; omit to search all permitted ones. commitments are reminders."},
@@ -170,7 +154,7 @@ class KnowledgeService:
         return source not in DERIVED
 
     def sanitize(self, value, part="knowledge", depth=0, *, complete=False):
-        """Mask/bound already-authorized context; this does not grant source access."""
+        """value with every string masked, and cut to depth 12 and 100 items a level unless complete."""
         if isinstance(value,dict) and value.get('source')=='observations': complete=True
         if depth > 12 and not complete:
             return "[nested content omitted]"
@@ -181,7 +165,7 @@ class KnowledgeService:
         if isinstance(value, dict):
             identifiers={'id','source_id','observation_id','previous_id','reference','version','revision','hash','source_sha256','image_sha256','content_hash'}
             def clean(key,item):
-                # Generated opaque IDs are protocol addresses. A phone-like numeric run inside a UUID is not a phone number.
+                # A phone-like run of digits inside a generated id is not a phone number.
                 if part == 'orchestration' and isinstance(item, str):
                     if key == 'job_id' and re.fullmatch(r'[a-f0-9]{32}', item): return item
                     if key == 'run_id' and re.fullmatch(r'bg-[a-f0-9]{32}', item): return item
@@ -233,22 +217,23 @@ class KnowledgeService:
                                 "uncertainty": "Fulfilled means the reminder was delivered, not that the user completed the underlying activity."})
 
     def _behavior(self):
-        if self.behavior_context is None:
+        value = self.behavior_context() if self.behavior_context is not None else {"available": False}
+        if not value["available"] or not value["observed_at"] - 5 <= self.clock() < value["expires_at"]:
             return None
-        assessment = activity_assessment(self.behavior_context(), self.clock())
-        if not assessment["available"]:
-            return None
+        at = value["observed_at"]
         return self._record("behavior", "current", text="Recent activity cues; not a judgement of the user's psychology or personality.",
-                            authority="inferred_hypothesis", version=assessment["observed_at"], at=assessment["observed_at"],
-                            evidence=assessment["assessment"].get("source_refs", []), details=assessment)
+                            authority="inferred_hypothesis", version=at, at=at,
+                            details={"available": True, "authority": "inferred_hypothesis", "observed_at": at, "expires_at": value["expires_at"],
+                                     "assessment": {key: value[key] for key in ("mode", "state", "thread", "on_mind", "blocker", "activity",
+                                                                                "evidence") if key in value},
+                                     "uncertainty": "Activity clues are provisional; they do not establish feelings, personality, "
+                                                    "intentions, consent, or completed actions."})
 
     def _task_context(self):
         if self.task_understanding is None: return None
         context = self.task_understanding()
         if not context.get('available'): return None
-        # Task evidence changes when the hypothesis changes, not every time an
-        # unrelated frame arrives or a queue-age timer advances. Live capture
-        # coverage is available separately through observation_status/read.
+        # Without what changes with every frame, so the version is the hypotheses'.
         context={key:context[key] for key in ('available','character_id','consent_epoch','version',
             'hypotheses','segments','task_corrections','uncertainties') if key in context}
         hypotheses = context.get('hypotheses', [])
@@ -269,8 +254,7 @@ class KnowledgeService:
         return None
 
     def _raw_rows(self, source, query="", profile=False, visible=None, fts_scores=None):
-        """Yield a bounded candidate set. Item permission is checked before serialization.
-        visible and fts_scores: memory's Memory.visible rows and FTS scores for query, when the caller already read them."""
+        """visible and fts_scores: Memory.visible's rows and the FTS scores for query, when the caller already read them."""
         if not self._allowed(source):
             return
         if source == "memory" and self.memory is not None:
@@ -290,8 +274,6 @@ class KnowledgeService:
             yield from candidates[:MAX_SCAN]
         elif source == "history" and self.history is not None:
             if query.strip():
-                # Query the existing FTS index before bounding candidate count;
-                # long-term history is not restricted to the last 1,000 turns.
                 for match in self.history.search(query, k=MAX_SCAN, skip_recent=0, character_id=self.character_id):
                     row = self._raw_read(source, match["turn_id"])
                     if row is not None:
@@ -309,8 +291,6 @@ class KnowledgeService:
                 if before is None:
                     break
         elif source == "episodes" and self.episodes is not None:
-            # The existing store has no bounded reverse-page API. Fetch IDs under
-            # its lock, then use get() so its current summary/version shape wins.
             if query.strip():
                 ids = [row["id"] for row in self.episodes.search(query, k=MAX_SCAN, character_id=self.character_id)]
             else:
@@ -382,8 +362,6 @@ class KnowledgeService:
         if source == 'briefs' and self.observation_briefs is not None:
             row = self.observation_briefs.get(ident)
             return self._brief(row) if row is not None else None
-        # Direct reads cover an explicitly selected item outside a search's scan
-        # window without making the entire source available to the model.
         if source == "history" and self.history is not None:
             from personal.history import SELECT, COLUMNS
             with self.history.lock:
@@ -402,20 +380,14 @@ class KnowledgeService:
 
     @staticmethod
     def _stable_record(row):
-        # Same immutable revision, seen again: update visible last-seen time and capture bookkeeping
-        # without invalidating a model's already-read content dependency.
-        if row.get('source')!='observations': return row
+        # The same revision captured again leaves a dependency on its content valid.
+        if row['source']!='observations': return row
         row={key:value for key,value in row.items() if key!='recorded_at'}
-        metadata=(row.get('details') or {}).get('metadata')
-        if isinstance(metadata,dict):
-            stable={k:v for k,v in metadata.items() if k not in TRANSPORT}
-            if isinstance(stable.get('coverage'),dict):
-                stable['coverage']={k:v for k,v in stable['coverage'].items() if k!='capture_duration_ms'}
-            # A newer capture of the window compacts an older frame's tree to this hash and count.
-            if isinstance(stable.get('nodes'),list):
-                nodes=stable.pop('nodes');stable.update(nodes_sha256=digest(nodes),nodes_count=len(nodes))
-            row['details']={**row['details'],'metadata':stable}
-        return row
+        metadata=stable(row['details']['metadata'])
+        # A newer capture of the window compacts an older frame's tree to this hash and count.
+        if isinstance(metadata.get('nodes'),list):
+            nodes=metadata.pop('nodes');metadata.update(nodes_sha256=digest(nodes),nodes_count=len(nodes))
+        return {**row,'details':{**row['details'],'metadata':metadata}}
 
     def _remember(self, row, clean):
         with self._lock:
@@ -442,28 +414,20 @@ class KnowledgeService:
             self._dependencies.pop(("memory", fact_id), None)
 
     def valid(self, dependencies=None, *, strict=True):
+        """strict False: the VOLATILE sources need only still be permitted, and their rows still exist."""
         for dep in self.dependencies() if dependencies is None else dependencies:
-            if not isinstance(dep, dict) or dep.get("source") not in SOURCES:
-                return False
             source = dep["source"]
-            if not strict and source in VOLATILE:
-                if not self._allowed(source):
-                    return False
-                # Rows (not expiring snapshots) must still exist and pass their own permission.
-                if source in ("commitments", "tasks", "days"):
-                    try:
-                        if self._raw_read(source, dep["id"]) is None:
-                            return False
-                    except (ValueError, TypeError, KeyError):
-                        return False
-                continue
-            try:
-                row = self._raw_read(source, dep["id"])
-                if row is None or any(dep.get(k) != value for k, value in self._dependency(row).items()):
-                    return False
-                if dep.get("export_hash") != _digest(self._stable_record(self.sanitize(row))):
-                    return False  # redaction policy can change after the read
-            except (ValueError, TypeError, KeyError):
+            if not self._allowed(source):
+                return False
+            loose = not strict and source in VOLATILE
+            if loose and source in ("behavior", "task_context"):
+                continue  # expiring snapshots
+            row = self._raw_read(source, dep["id"])
+            if row is None:
+                return False
+            # The redaction policy can change after the read.
+            if not loose and (any(dep.get(k) != value for k, value in self._dependency(row).items())
+                              or dep.get("export_hash") != _digest(self._stable_record(self.sanitize(row)))):
                 return False
         return True
 
@@ -498,13 +462,11 @@ class KnowledgeService:
         cursor = args.get("cursor")
         if cursor is not None:
             try:
-                if not isinstance(cursor, str) or len(cursor) > 1024:
-                    raise ValueError()
-                cursor_data = json.loads(base64.urlsafe_b64decode(cursor.encode()))
+                cursor_data = json.loads(base64.urlsafe_b64decode(cursor))
                 if cursor_data["query"] != query_key or cursor_data["snapshot"] != snapshot:
                     return tool_error("cursor_stale")
-                offset = _bounded_int(cursor_data["offset"], 0, 0, len(rows))
-            except (ValueError, KeyError, TypeError, UnicodeError):
+                offset = cursor_data["offset"]
+            except (ValueError, KeyError, TypeError):
                 return tool_error("invalid_cursor")
         items, truncated = [], False
         next_offset = offset
@@ -512,13 +474,11 @@ class KnowledgeService:
         for row in rows[offset:]:
             if len(items) >= limit or budget < 256:
                 break
-            clean = self.sanitize(row)
-            full_clean = clean
-            clean, clipped = self._fit(clean, budget)
+            full_clean = self.sanitize(row)
+            clean, clipped = self._fit(full_clean, budget)
             if clean is None:
                 break
-            # Permission is rechecked immediately before material leaves. A
-            # concurrent deletion is also detected by valid() at dispatch.
+            # Permission is rechecked immediately before material leaves.
             if row["source"] == "memory" and self.memory is not None:
                 if memory is None:
                     memory = {fact["fact_id"]: fact for fact in self.memory.visible(self.character_id)} \
@@ -546,6 +506,14 @@ class KnowledgeService:
         except (ValueError, TypeError, KeyError):
             return tool_error("invalid_arguments")
 
+    def _use_observation(self, ident):
+        """Records observation ident as read by the run; False when it cannot be read."""
+        row=self.observations.get(ident)
+        if row is not None:
+            record=self._observation(row)
+            self._remember(record,self.sanitize(record))
+        return row is not None
+
     def _call(self, name, args):
         schemas = {d["name"]: d["input_schema"] for d in self.tool_definitions()}
         if name not in schemas:
@@ -554,33 +522,23 @@ class KnowledgeService:
         if name.startswith('observation_'):
             if self.observations is None or not self._allowed('observations'): return tool_error('source_not_permitted')
             source_id=args.get('observation_id')
-            row=self.observations.get(source_id) if source_id else None
-            if source_id and row is None: return tool_error('source_unavailable')
-            if row is not None:
-                record=self._observation(row)
-                self._remember(record,self.sanitize(record))
-            result=None
-            if name=='observation_status':
-                analysed=[];result=self.observations.context(analysed);carried=[r['id'] for r in result.get('current_sources',[])]+analysed
-            if name=='observation_search':
-                result=self.observations.search(**args);carried=[r['id'] for r in result['items']]
-            if name=='observation_read':
-                result=self.observations.read(source_id,args.get('offset',0),args.get('max_chars',16000),args.get('query'),args.get('part','text'));carried=[]
-            if name=='observation_changes':
-                result=self.observations.changes(source_id,args.get('max_chars',16000),args.get('offset',0))
-                carried=[result['previous_id']] if result.get('previous_available') else []
-            if result is not None:
-                for ident in carried:
-                    row=self.observations.get(ident)
-                    if row is None: return tool_error('source_changed')
-                    record=self._observation(row)
-                    self._remember(record,self.sanitize(record))
-                return self.sanitize(result,part='observations')
+            if source_id and not self._use_observation(source_id): return tool_error('source_unavailable')
             if name=='observation_image':
                 result=self.observations.image(source_id)
                 if 'content' in result: self.observation_images.add(source_id)
                 return result
-            if name=='observation_refresh': return self.observations.refresh(args.get('mode','text'),source_id)
+            if name=='observation_refresh': return self.observations.refresh(**args)
+            carried=[]
+            if name=='observation_status':
+                result=self.observations.context(carried);carried+=[r['id'] for r in result.get('current_sources',[])]
+            elif name=='observation_search':
+                result=self.observations.search(**args);carried=[r['id'] for r in result['items']]
+            elif name=='observation_read': result=self.observations.read(**args)
+            else:
+                result=self.observations.changes(**args)
+                if result.get('previous_available'): carried=[result['previous_id']]
+            if not all(map(self._use_observation,carried)): return tool_error('source_changed')
+            return self.sanitize(result,part='observations')
         if name == "lore_read":
             entries = self.lore.entries if self.lore is not None else []
             entry = next((e for e in entries if e["keys"][0] == args["topic"]), None)
@@ -614,7 +572,6 @@ class KnowledgeService:
     def _ranked(self, query, sources):
         visible = self.memory.visible(self.character_id) if "memory" in sources and self.memory is not None else None
         fts_scores = self._memory_fts_scores(query) if visible is not None else {}
-        # Memory.visible's evidence score: what the user said again weighs more, halving every REINFORCE_HALF_LIFE.
         evidence = {f["fact_id"]: f["score"] for f in visible or ()}
         ranked = []
         for source in sources:
@@ -632,8 +589,7 @@ class KnowledgeService:
         return [row for _, row in ranked]
 
     def related_facts(self, query, exclude, *, limit, max_chars):
-        """User-stated or confirmed memory facts _relevant to query, ranked as knowledge_search ranks them; none
-        marked quiet, as these go into the turn unasked."""
+        """The user's own memory facts _relevant to query; none marked quiet, as these go into the turn unasked."""
         if not query.strip():
             return []
         rows = [row for row in self._ranked(query, ["memory"]) if row["authority"] in TRUSTED and row["id"] not in exclude
@@ -641,8 +597,7 @@ class KnowledgeService:
         return self._page(rows, {"limit": limit, "max_chars": max_chars}, _digest(["related_facts", query])).get("items", [])
 
     def recalled_episode(self, query, *, max_chars):
-        """When query recalls an earlier time (RECALL), the episode most related to the rest of it and _relevant to it,
-        with the local date it started; else None."""
+        """The episode most related to a query that recalls an earlier time, with the local date it started; else None."""
         if not RECALL.search(query):
             return None
         words = RECALL.sub(" ", query)

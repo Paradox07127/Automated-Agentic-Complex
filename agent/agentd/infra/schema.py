@@ -17,7 +17,7 @@ KINDS = {
 KEYWORDS = frozenset(("type", "properties", "required", "additionalProperties", "items", "enum", "const", "anyOf",
                       "examples", "minimum", "maximum", "exclusiveMinimum", "minLength", "maxLength", "maxBytes", "pattern",
                       "minItems", "maxItems", "uniqueItems", "prefixItems", "maxProperties", "propertyNames",
-                      "dependentRequired", "x-capability", "contentEncoding"))
+                      "dependentRequired", "x-capability", "contentEncoding", "description"))
 
 
 def load(path):

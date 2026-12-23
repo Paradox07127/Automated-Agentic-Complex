@@ -87,15 +87,10 @@ class DispatchTurn:
         return {'cwd': self._directory(str(self.controller.settings.workspace())),
                 'cwd_from': {'source': 'agent', 'project': project, 'matched': 'workspace'}}
 
-    def call(self, name, args, _tool_call_id=None):
+    def call(self, name, args):
         try:
-            definitions = {t['name']: t['input_schema'] for t in self.tool_definitions()}
-            if name not in definitions:
-                raise ValueError('unknown_dispatch_tool')
-            _validate_arguments(args, definitions[name])
-            server = getattr(self.controller, 'server', None)
-            if server is None or server.tasks is None or server.dispatcher.tasks is None:
-                raise ValueError('dispatch_unavailable')
+            _validate_arguments(args, {t['name']: t['input_schema'] for t in self.tool_definitions()}[name])
+            server = self.controller.server
             if name == 'dispatch_status':
                 if not self.current():
                     raise ValueError('run_cancelled')

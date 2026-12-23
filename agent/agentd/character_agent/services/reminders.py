@@ -57,10 +57,8 @@ class ReminderTurn:
 
     @staticmethod
     def _time(value, now):
-        if not isinstance(value, str):
-            raise ValueError('invalid_reminder_time')
         try:
-            when = datetime.fromisoformat(value.replace('Z', '+00:00'))
+            when = datetime.fromisoformat(value or '')
         except ValueError:
             raise ValueError('invalid_reminder_time') from None
         if when.tzinfo is None:
@@ -72,8 +70,7 @@ class ReminderTurn:
 
     @staticmethod
     def _trigger(value, repeat):
-        """The store's trigger: session_done with agent (None: either) and an optional session_id, or
-        approval_waiting with minutes; a trigger never repeats."""
+        """The store's trigger; agent None: either. A trigger never repeats."""
         if repeat is None and value['kind'] == 'session_done' and 'minutes' not in value:
             return {'kind': 'session_done', 'agent': value.get('agent'),
                     **({'session_id': value['session_id']} if 'session_id' in value else {})}
@@ -88,12 +85,9 @@ class ReminderTurn:
                 'delivery_evidence': 'not_confirmed' if item['seen_at'] is None else 'card_shown',
                 'underlying_task_completed': None}
 
-    def call(self, name, args, _tool_call_id=None):
+    def call(self, name, args):
         try:
-            definitions = {t['name']: t['input_schema'] for t in self.tool_definitions()}
-            if name not in definitions:
-                raise ValueError('unknown_reminder_tool')
-            _validate_arguments(args, definitions[name])
+            _validate_arguments(args, {t['name']: t['input_schema'] for t in self.tool_definitions()}[name])
             store = self.controller.server.commitments
             if store is None:
                 raise ValueError('reminders_unavailable')

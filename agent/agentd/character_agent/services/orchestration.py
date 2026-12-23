@@ -1,8 +1,16 @@
-"""Run-scoped goal/job tools. Workers cannot recursively create more workers."""
+"""The goal, job, schedule, settings, reminder, focus and dispatch tools of one run."""
 import hashlib
 
-from character_agent.services.interactions import REFUSED, approved
+from brain import language as reply_language
 from brain.language import localized
+from character.proactive import MUTABLE
+from character_agent.services.dispatch_tool import DispatchTurn
+from character_agent.services.focus_tool import FocusTurn
+from character_agent.services.interactions import REFUSED, approved
+from character_agent.services.reminders import ReminderTurn
+from character_agent.services.workspace import _validate_arguments
+from observation.privacy import PAUSE_MAX
+from personal.schedules import validate_trigger
 from tool_gateway.registry import paged, tool
 
 
@@ -14,9 +22,7 @@ SCHEDULE_ACTIONS = {
     'ja': {'enable': 'スケジュールを有効にする：{}', 'disable': 'スケジュールを無効にする：{}', 'edit': 'スケジュールを編集：{}',
            'delete': 'スケジュールを削除：{}', 'run_now': 'スケジュールを今すぐ実行：{}'},
 }
-
-
-# Single-use approval card titles for changes to the user's own work, by reply language code.
+# Approval card titles for changes to the user's own work, by reply language code.
 WORK_CARD = {
     'zh-Hans': {'continue': '继续任务：{}（{}）', 'completed': '完成目标：{}', 'cancelled': '取消目标：{}'},
     'en': {'continue': 'Continue task: {} ({})', 'completed': 'Complete goal: {}', 'cancelled': 'Cancel goal: {}'},
@@ -43,18 +49,12 @@ class OrchestrationTurn:
         self.current = lambda: False
         self.spawned = []
         self._writes = {}
-        from character_agent.services.reminders import ReminderTurn
-        self.reminders = ReminderTurn(controller, source_run_id)
-        from character_agent.services.focus_tool import FocusTurn
-        self.focus = FocusTurn(controller)
-        from character_agent.services.dispatch_tool import DispatchTurn
-        self.dispatch = DispatchTurn(controller, text if utterance is None else utterance, source_run_id, character_id)
+        self.parts = (ReminderTurn(controller, source_run_id), FocusTurn(controller),
+                      DispatchTurn(controller, text if utterance is None else utterance, source_run_id, character_id))
 
     def open(self, current):
         self.current = current
-        self.reminders.open(current)
-        self.focus.open(current)
-        self.dispatch.open(current)
+        for part in self.parts: part.open(current)
 
     def tool_definitions(self):
         """The tools this controller can carry out: job tools need its job store, dispatch the task ledger."""
@@ -71,12 +71,6 @@ class OrchestrationTurn:
         text = {'type': 'string', 'minLength': 1, 'maxLength': 2000}
         ident = {'type': 'string', 'minLength': 1, 'maxLength': 128}
         page = {'offset': {'type': 'integer', 'minimum': 0, 'maximum': 90}, 'limit': {'type': 'integer', 'minimum': 1, 'maximum': 10}}
-        from character_agent.services.reminders import ReminderTurn
-        from character_agent.services.focus_tool import FocusTurn
-        from character_agent.services.dispatch_tool import DispatchTurn
-        from observation.privacy import PAUSE_MAX
-        from brain import language
-        from character.proactive import MUTABLE
         minute = {'type': 'integer', 'minimum': 0, 'maximum': 1439}
         settings = {'companion_mode': {'type': 'boolean', 'description': 'Whether you may speak up on your own.'},
                     'quiet_enabled': {'type': 'boolean', 'description': 'Whether quiet hours hold your own lines.'},
@@ -87,7 +81,7 @@ class OrchestrationTurn:
                         'items': {'type': 'string', 'enum': list(MUTABLE)}},
                     'observation_pause_minutes': {'type': 'integer', 'minimum': 0, 'maximum': PAUSE_MAX,
                         'description': 'Pause watching the screen for this many minutes from now; 0 resumes.'},
-                    'reply_language': {'type': 'string', 'enum': list(language.SETTINGS),
+                    'reply_language': {'type': 'string', 'enum': list(reply_language.SETTINGS),
                         'description': 'auto follows the user\'s language; harness leaves it to the kernel.'}}
         schedule = {'title': {'type': 'string', 'minLength': 1, 'maxLength': 200, 'description': 'Short name shown on the schedules page.'},
                   'instruction': {**text, 'description': 'What each run should do, complete enough to work without this conversation.'},
@@ -101,16 +95,15 @@ class OrchestrationTurn:
                       'weekday': {'type': 'integer', 'minimum': 1, 'maximum': 7, 'description': 'weekly: the one day it runs, Monday=1.'},
                       'target': {'type': 'string', 'enum': ['claude', 'codex'], 'description': 'session_done: which agent; omit for either.'},
                       'project': {'type': 'string', 'description': 'session_done: project folder name; omit for any.'}}}}
-        settings_tools = [
-            tool('settings_read', 'Read the settings you may change with settings_update: companion mode (speaking up on your own), '
-                 'quiet hours, muted line kinds with the kinds allowed, the observation pause and quiet ends, and the reply language '
-                 'with the values allowed. Other settings are not readable or changeable here.'),
-            tool('settings_update', 'Change one or more of the settings settings_read returns when the user asks; give only those to change. '
-                 'Applies directly and returns the new settings.', settings)]
         base = [*ReminderTurn.tool_definitions(), *FocusTurn.tool_definitions(), *(DispatchTurn.tool_definitions() if dispatch else [])]
         if not jobs:
             return base
         return [*base,
+            tool('settings_read', 'Read the settings you may change with settings_update: companion mode (speaking up on your own), '
+                 'quiet hours, muted line kinds with the kinds allowed, the observation pause and quiet ends, and the reply language '
+                 'with the values allowed. Other settings are not readable or changeable here.'),
+            tool('settings_update', 'Change one or more of the settings settings_read returns when the user asks; give only those to change. '
+                 'Applies directly and returns the new settings.', settings),
             tool('schedule_propose', 'Propose a recurring background task that you will run on your own at a set local time (daily or weekly) '
                  'or each time a Claude/Codex session finishes, e.g. "every weekday at 9:00 summarise yesterday\'s commits". '
                  'To notify the user at a time use reminder_create, and for a long-term objective without a timetable use goal_create. '
@@ -127,7 +120,6 @@ class OrchestrationTurn:
                  {'schedule_id': {**ident, 'description': 'The schedule\'s schedule_id.'},
                   'action': {'type': 'string', 'enum': ['enable', 'disable', 'edit', 'delete', 'run_now']}, **schedule},
                  ('schedule_id', 'action')),
-            *settings_tools,
             tool('goals_list', 'Read a bounded page of the user\'s durable goals with goal_id, title, current version and status '
                  '(active, paused, completed, cancelled). Use it when the user asks about their goals, and before goal_update, '
                  'which needs the goal_id and current version. Follow next_offset for more.', page),
@@ -168,12 +160,9 @@ class OrchestrationTurn:
         ]
 
     def call(self, name, args, tool_call_id=None):
-        if name in {t['name'] for t in self.reminders.tool_definitions()}:
-            value = self.reminders.call(name, args, tool_call_id)
-        elif name in {t['name'] for t in self.focus.tool_definitions()}:
-            value = self.focus.call(name, args, tool_call_id)
-        elif name in {t['name'] for t in self.dispatch.tool_definitions()}:
-            value = self.dispatch.call(name, args, tool_call_id)
+        part = next((part for part in self.parts if name in [t['name'] for t in part.tool_definitions()]), None)
+        if part is not None:
+            value = part.call(name, args)
         elif name in CREATES:
             key = hashlib.sha256(repr([self.source_run_id, name, args]).encode()).hexdigest()
             value = self._writes.get(key) or self._dispatch(name, args)
@@ -186,11 +175,8 @@ class OrchestrationTurn:
     def _dispatch(self, name, args):
         c = self.controller
         if not self.current(): return {'error': {'code': 'run_cancelled'}}
-        definitions = {d['name']: d['input_schema'] for d in self.tool_definitions()}
-        from character_agent.services.workspace import _validate_arguments
         try:
-            if name not in definitions: raise ValueError('unknown_orchestration_tool')
-            _validate_arguments(args, definitions[name])
+            _validate_arguments(args, {d['name']: d['input_schema'] for d in self.tool_definitions()}.get(name, False))
             if name == 'desktop_live':
                 return self.live_offer()
             if name == 'settings_read':
@@ -202,7 +188,6 @@ class OrchestrationTurn:
                 if store is None:
                     raise ValueError('no_schedules')
                 if name == 'schedule_propose':
-                    from personal.schedules import validate_trigger
                     enabled = bool(args.get('enabled'))
                     history = c.server.history
                     conversation_id = history.conversations.active if history else None
@@ -295,8 +280,7 @@ class OrchestrationTurn:
         return self._approved(localized(WORK_CARD, language)[action].format(*names), args, language)
 
     def _schedule_update(self, store, args):
-        """One schedule change behind a single-use approval card, through the store calls the /schedules routes make."""
-        from personal.schedules import validate_trigger
+        """One schedule change behind a single-use approval card."""
         c, ident, action = self.controller, args['schedule_id'], args['action']
         changes = {k: args[k] for k in ('title', 'instruction', 'trigger') if k in args}
         if (action == 'edit') != bool(changes):
@@ -332,17 +316,14 @@ class OrchestrationTurn:
         return {'schedule': store.update(ident, changes, expected={key: item[key] for key in SCHEDULE_SHOWN})}
 
     def _settings_read(self):
-        from brain.language import SETTINGS
-        from character.proactive import MUTABLE
         c = self.controller
         gate, observed = c.server.gate, c.server.observation_state()
         on, ranges = gate.quiet_settings
         return {'companion_mode': gate.companion, 'quiet_enabled': on, 'quiet_ranges': ranges, 'muted': sorted(gate.muted),
                 'mutable_kinds': list(MUTABLE), 'paused_until': observed['paused_until'], 'quiet_until': observed['quiet_until'],
-                'reply_language': c.settings.snapshot()['reply_language'], 'reply_languages': list(SETTINGS)}
+                'reply_language': c.settings.snapshot()['reply_language'], 'reply_languages': list(reply_language.SETTINGS)}
 
     def _settings_update(self, args):
-        """Apply validated runtime settings directly through the /proactive, /observation and /character/runtime calls."""
         c = self.controller
         if not args:
             raise ValueError('invalid_settings_update')

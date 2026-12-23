@@ -1,10 +1,5 @@
-"""Durable delivery receipts over the existing task, job and run ledgers.
-
-Execution truth remains in TaskLedger/JobStore. This ledger records what reached
-the UI and what the user accepted; merely viewing a result grants no authority.
-"""
+"""What of a task's results reached the UI and what the user accepted; the task and job stores keep the execution."""
 import base64
-from collections import Counter
 from contextlib import nullcontext
 import hashlib
 import json
@@ -12,6 +7,7 @@ import re
 import time
 
 from brain.language import localized
+from character_agent.services.jobs import job_record
 
 
 TERMINAL_RESULTS = frozenset(('succeeded', 'needs_review', 'failed', 'accepted', 'rejected'))
@@ -55,12 +51,11 @@ def forget_index(db, run_ids=(), *, conversation_id=None):
 
 
 def _page(rows, cursor, limit, scope, key):
-    if type(limit) is not int or not 1 <= limit <= 100:
+    if not 1 <= limit <= 100:
         raise DeliveryError('invalid_limit', 400)
     after = None
     if cursor:
         try:
-            if not isinstance(cursor, str) or len(cursor) > 2048: raise ValueError()
             value = json.loads(base64.urlsafe_b64decode(cursor.encode()))
             if value.get('v') != 1 or value.get('scope') != scope or not isinstance(value.get('after'), list): raise ValueError()
             after = tuple(value['after'])
@@ -92,8 +87,7 @@ def _delivery(cursor, row):
 class DeliveryService:
     def __init__(self, memory, run_store, tasks, jobs, *, validate_scope, scope_lock=nullcontext(), clock=time.time,
                  emit=lambda event: None):
-        """scope_lock: the lock validate_scope takes. A job writing a file reads the shared store under it, so it is taken
-        after the RunStore lock and before the shared-store lock."""
+        """scope_lock: the lock validate_scope takes; taken after the RunStore lock and before the shared-store lock."""
         self.db, self.lock = memory.db, memory.lock
         self.runs, self.tasks, self.jobs = run_store, tasks, jobs
         self.clock, self.emit = clock, emit
@@ -105,7 +99,6 @@ class DeliveryService:
         return None if row is None else _delivery(cursor, row)
 
     def _emit(self, value):
-        # Durable state commits before this notification. Snapshot is authoritative.
         self.emit({key: value.get(key) for key in ('delivery_id', 'canonical_task_id', 'run_id', 'conversation_id',
             'character_id', 'generation', 'revision', 'state', 'redacted')})
 
@@ -133,33 +126,21 @@ class DeliveryService:
                 () if character_id is None else (character_id,))
             return [_delivery(cursor, row) for row in cursor.fetchall()]
 
-    def _job_rows(self):
-        from character_agent.services.jobs import job_record
-        return [job_record(row, private=True) for row in self.db.execute('SELECT * FROM personal_jobs')]
-
-    def _ownership(self):
-        """Called with RunStore then shared-store lock, matching produce/decision ordering."""
+    def _canonical(self):
+        """(task rows, runs by id, the run ids of each job); the caller holds the RunStore lock, then the shared-store one.
+        Task rows carry no source_run_id until _sources() loads it."""
+        from sessions.tasks import SELECT, _row
         runs = {row['run_id']: dict(row) for row in self.runs.db.execute(
             'SELECT run_id,task_id,conversation_id,character_id,generation,state,scope_id,started_at,ended_at,delivery_revoked '
             'FROM character_runs WHERE NOT run_is_retiring(run_id)')}
-        jobs = self._job_rows()
+        jobs = [job_record(row, private=True) for row in self.db.execute('SELECT * FROM personal_jobs')]
         attempts = {}
         for job_id, run_id in self.db.execute('SELECT job_id,run_id FROM personal_job_runs'):
-            attempts.setdefault(job_id, set()).add(run_id)
-        job_runs, task_jobs = {}, {}
-        for job in jobs:
-            for ident in attempts.get(job['job_id'], ()):
-                job_runs[ident] = job['job_id']
-                if runs.get(ident, {}).get('task_id'): task_jobs[runs[ident]['task_id']] = job['job_id']
-            if (job.get('result') or {}).get('task_id'): task_jobs[job['result']['task_id']] = job['job_id']
-        return runs, jobs, job_runs, task_jobs
-
-    def _canonical(self):
-        """Task rows carry no source_run_id until _sources() loads it for the rows a caller returns."""
-        runs, jobs, job_runs, task_jobs = self._ownership()
+            if run_id in runs: attempts.setdefault(job_id, set()).add(run_id)
+        job_tasks = {runs[ident]['task_id'] for owned in attempts.values() for ident in owned} | {
+            (job['result'] or {}).get('task_id') for job in jobs}
         task_runs = {}
         for run in runs.values(): task_runs.setdefault(run['task_id'], []).append(run)
-        from sessions.tasks import SELECT, _row
         task_rows = [_row(row) for row in self.db.execute(SELECT)] if self.tasks else []
         cursor = self.db.execute('SELECT * FROM personal_deliveries')
         deliveries = {(row['canonical_task_id'], row['run_id'], row['generation']): row
@@ -167,16 +148,15 @@ class DeliveryService:
         values = []
         for job in jobs:
             run = runs.get(job['run_id'])
-            task_id = run['task_id'] if run else (job.get('result') or {}).get('task_id')
-            value = {'canonical_task_id': 'job:' + job['job_id'], 'task_id': task_id, 'job_id': job['job_id'],
+            task_id = run['task_id'] if run else (job['result'] or {}).get('task_id')
+            values.append({'canonical_task_id': 'job:' + job['job_id'], 'task_id': task_id, 'job_id': job['job_id'],
                 'goal_id': job['goal_id'], 'run_id': job['run_id'], 'source_run_id': job['source_turn_id'],
                 'parent_run_id': (job['payload'] or {}).get('source_run_id'), 'conversation_id': job['conversation_id'],
                 'character_id': run['character_id'] if run else (job['payload'] or {}).get('character_id'),
                 'generation': job['generation'], 'title': job['title'], 'state': job['state'],
-                'created_at': job['created_at'], 'updated_at': job['updated_at']}
-            values.append(value)
+                'created_at': job['created_at'], 'updated_at': job['updated_at']})
         for task in task_rows:
-            if task['task_id'] in task_jobs: continue
+            if task['task_id'] in job_tasks: continue
             owned = task_runs.get(task['task_id'])
             run = max(owned, key=lambda r: (r['started_at'], r['run_id'])) if owned else None
             values.append({'canonical_task_id': 'task:' + task['task_id'], 'task_id': task['task_id'], 'job_id': None,
@@ -184,26 +164,32 @@ class DeliveryService:
                 'conversation_id': run['conversation_id'] if run else None, 'character_id': run['character_id'] if run else None,
                 'generation': run['generation'] if run else 0, 'title': task['title'], 'state': task['state'],
                 'created_at': task['created_at'], 'updated_at': task['updated_at']})
-        job_run_counts = Counter(job_runs[run_id] for run_id in runs if run_id in job_runs)
         for value in values:
-            value['run_count'] = job_run_counts[value['job_id']] if value['job_id'] else len(task_runs.get(value['task_id'], ()))
+            owned = attempts.get(value['job_id'], set()) if value['job_id'] else \
+                {run['run_id'] for run in task_runs.get(value['task_id'], ())}
+            value['run_count'] = len(owned)
             delivery = deliveries.get((value['canonical_task_id'], value['run_id'], value['generation']))
             value['delivery'] = delivery
             value['revision'] = delivery['revision'] if delivery else 0
             value['verification_source'] = delivery['verification_source'] if delivery else None
-            owned = {run_id for run_id, job_id in job_runs.items() if job_id == value['job_id']} if value['job_id'] else \
-                {run['run_id'] for run in task_runs.get(value['task_id'], ())}
             # A run whose words were taken back may have no delivery row to carry the redaction.
             taken_back = any(runs[run_id]['delivery_revoked'] for run_id in owned | {value['run_id']} if run_id in runs) \
                 and self._continues_taken_back(value['run_id'], runs)
             value['redacted'] = bool(delivery and delivery['redacted']) or taken_back
             # A revoked folder hides what the delivery held, not the task's name (integration._cancel keeps it too).
             if taken_back: value['title'] = ''
-        return values, runs, job_runs
+        return values, runs, attempts
+
+    def _task_runs(self, canonical_task_id):
+        """(the task, its runs by id), under _canonical's locks; (None, {}) for an unknown task."""
+        tasks, runs, attempts = self._canonical()
+        task = next((row for row in tasks if row['canonical_task_id'] == canonical_task_id), None)
+        if task is None: return None, {}
+        if task['job_id']: return task, {ident: runs[ident] for ident in attempts.get(task['job_id'], ())}
+        return task, {ident: run for ident, run in runs.items() if run['task_id'] == task['task_id']}
 
     def _continues_taken_back(self, run_id, runs):
-        """Whether run_id, or a run it went on from by its checkpoint, had its words taken back; an attempt started
-        afresh after one was does not carry it."""
+        """Whether run_id, or a run it went on from by its checkpoint, had its words taken back."""
         seen = set()
         while run_id in runs and run_id not in seen:
             if runs[run_id]['delivery_revoked']: return True
@@ -212,7 +198,6 @@ class DeliveryService:
         return False
 
     def _sources(self, rows):
-        """Fills source_run_id of _canonical() task rows from their latest run's checkpoint."""
         for row in rows:
             if row['job_id'] is None and row['run_id']:
                 row['source_run_id'] = (self.runs.load_checkpoint(run_id=row['run_id']) or {}).get('source_run_id')
@@ -251,11 +236,9 @@ class DeliveryService:
                 raise DeliveryError('delivery_owner_changed')
             self._sources([task])
             result = run.get('result') or {}
-            from character_agent.services.jobs import job_record
             job = job_record(self.db.execute('SELECT * FROM personal_jobs WHERE job_id=?', (task['job_id'],)).fetchone(),
                              private=True) if task['job_id'] else None
             if not summary and job: summary = (job.get('result') or {}).get('reply') or ''
-            if not isinstance(summary, str): raise DeliveryError('invalid_delivery_summary', 400)
             artifacts = [{key: item[key] for key in ARTIFACT_FIELDS if key in item}
                          for item in result.get('artifacts', [])[:12] if isinstance(item, dict)]
             payload = {'summary': summary[:4000], 'artifacts': artifacts}
@@ -279,14 +262,11 @@ class DeliveryService:
 
     @staticmethod
     def _version(value, revision, generation):
-        if type(revision) is not int or revision < 1 or type(generation) is not int or generation < 0:
-            raise DeliveryError('invalid_delivery_revision', 400)
         if value['revision'] != revision or value['generation'] != generation:
             raise DeliveryError('delivery_version_changed')
         if value['redacted']: raise DeliveryError('delivery_revoked')
 
     def receipt(self, ident, action, *, expected_revision, generation):
-        if action not in ('presented', 'viewed'): raise DeliveryError('invalid_delivery_receipt', 400)
         with self.lock:
             value = self._row(ident)
             if value is None: raise DeliveryError('unknown_delivery', 404)
@@ -294,7 +274,6 @@ class DeliveryService:
             field = action + '_at'
             if value[field] is not None: return value
             now = self.clock()
-            # A detail view establishes presentation as well.
             presented = value['presented_at'] if value['presented_at'] is not None else now
             viewed = now if action=='viewed' else value['viewed_at']
             state = value['state'] if value['state'] in ('accepted', 'rejected') else action
@@ -308,8 +287,7 @@ class DeliveryService:
         return value
 
     def opened(self, ident, artifact_id):
-        """The user opened one of its artifacts. Opening decides nothing, so the revision stays and receipts or a
-        decision sent at it still apply."""
+        """The user opened one of its artifacts; the revision stays, so a receipt or decision sent at it still applies."""
         with self.lock:
             value = self._row(ident)
             if value is None: raise DeliveryError('unknown_delivery', 404)
@@ -326,8 +304,7 @@ class DeliveryService:
         return value
 
     def artifact_rewritten(self, run_id, artifact):
-        """A delivered artifact got a new version after delivery (a revert): its delivery names the current version.
-        Like opening, this decides nothing, so the revision stays."""
+        """A revert gave a delivered artifact a new version: its delivery names it, at the same revision."""
         with self.lock:
             row = self.db.execute('SELECT delivery_id FROM personal_deliveries WHERE run_id=? AND redacted=0', (run_id,)).fetchone()
             value = row and self._row(row[0])
@@ -341,8 +318,7 @@ class DeliveryService:
         self._emit(value)
 
     def told(self, ident):
-        """She said this delivery's result in its conversation. Revision 0 is outside the row's own revisions,
-        so the row, its state and the UI's expected revision stay as they were."""
+        """She said this delivery's result in its conversation; recorded at revision 0, outside the row's own."""
         with self.lock:
             self.db.execute('INSERT OR IGNORE INTO personal_delivery_events VALUES(?,0,?,?,?)',
                             (ident, 'told', self.clock(), 'role'))
@@ -354,7 +330,6 @@ class DeliveryService:
                                    (ident,)).fetchone() is not None
 
     def decide(self, canonical_task_id, ident, action, *, expected_revision, generation):
-        if action not in ('accept', 'reject'): raise DeliveryError('invalid_delivery_decision', 400)
         with self.runs.lock, self.scope_lock, self.lock:
             value = self._row(ident)
             if value is None: raise DeliveryError('unknown_delivery', 404)
@@ -397,11 +372,8 @@ class DeliveryService:
         """language: the reply language code for the step summaries."""
         summaries = localized(STEP_SUMMARIES, language)
         with self.runs.lock, self.lock:
-            tasks, runs, job_runs = self._canonical()
-            task = next((row for row in tasks if row['canonical_task_id'] == canonical_task_id), None)
+            task, runs = self._task_runs(canonical_task_id)
             if task is None: raise DeliveryError('unknown_task', 404)
-            ids = {run_id for run_id, job_id in job_runs.items() if job_id == task['job_id']} if task['job_id'] else \
-                {run_id for run_id, run in runs.items() if run['task_id'] == task['task_id']}
             values = []
             if task['job_id']:
                 attempts = [dict(zip(('run_id', 'generation', 'first_event_seq'), row)) for row in self.db.execute(
@@ -412,9 +384,7 @@ class DeliveryService:
                     values.append({'step_id': 'job:' + event_id, 'run_id': owner['run_id'], 'generation': owner['generation'],
                         'kind': 'lifecycle', 'status': _code(state), 'phase': _code(state), 'name': None,
                         'summary': _code(state) or summaries['job'], 'at': at})
-            for run_id in ids:
-                run = runs.get(run_id)
-                if run is None: continue
+            for run_id, run in runs.items():
                 for seq, kind, metadata, at in self.runs.db.execute(
                         'SELECT seq,kind,metadata,at FROM character_run_events WHERE run_id=?', (run_id,)):
                     meta = json.loads(metadata)
@@ -433,12 +403,8 @@ class DeliveryService:
     def task_runs(self, canonical_task_id):
         """The task's run ids, oldest first; None for an unknown task."""
         with self.runs.lock, self.lock:
-            tasks, runs, job_runs = self._canonical()
-            task = next((row for row in tasks if row['canonical_task_id'] == canonical_task_id), None)
-            if task is None: return None
-            ids = {run_id for run_id, job_id in job_runs.items() if job_id == task['job_id']} if task['job_id'] else \
-                {run_id for run_id, run in runs.items() if run['task_id'] == task['task_id']}
-        return sorted(ids & runs.keys(), key=lambda run_id: (runs[run_id]['started_at'], run_id))
+            task, runs = self._task_runs(canonical_task_id)
+        return None if task is None else sorted(runs, key=lambda run_id: (runs[run_id]['started_at'], run_id))
 
     def revoke(self, run_ids=(), *, scope_id=None):
         with self.lock:

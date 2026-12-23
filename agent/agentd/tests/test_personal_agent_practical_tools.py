@@ -41,13 +41,13 @@ class ReminderToolsTests(unittest.TestCase):
 
     def test_saved_receipt_survives_restart_and_semantic_retry(self):
         args = self.create_args()
-        first = self.turn().call('reminder_create', args, 'call-one')
+        first = self.turn().call('reminder_create', args)
         self.assertTrue(first['saved'])
         self.assertEqual(first['reminder']['state'], 'armed')
         other = open_store(self.path)
         try:
             self.controller.server.commitments = Commitments(other, clock=lambda: self.now)
-            retry = self.turn().call('reminder_create', args, 'new-call-id')
+            retry = self.turn().call('reminder_create', args)
             self.assertEqual(first, retry)
             self.assertEqual(len(self.controller.server.commitments.list()), 1)
         finally:

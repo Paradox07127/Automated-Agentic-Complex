@@ -1,8 +1,4 @@
-"""Plain text and metadata of a PDF, Word, Excel or PowerPoint file, split by page, sheet or slide.
-
-Only reads; the caller decides which paths may be read. The file is read once into memory
-and every parser works on those bytes.
-"""
+"""Plain text and metadata of a PDF, Word, Excel or PowerPoint file; the caller decides which paths may be read."""
 from __future__ import annotations
 
 import io
@@ -31,11 +27,8 @@ class DocumentError(ValueError):
 
 
 def extract(path, *, pages=None, max_chars=MAX_CHARS, max_bytes=MAX_BYTES):
-    """{format, title, unit, count, sections: [{index, name, text}], truncated} of the file at path.
-
-    pages is a 1-based inclusive (first, last) range of pages, sheets or slides; a last past the end
-    stops at the end. Text past max_chars in total is cut off and truncated is True.
-    """
+    """{format, title, unit, count, sections: [{index, name, text}], truncated} of the file at path. pages: the 1-based
+    inclusive (first, last) pages, sheets or slides. Text past max_chars in total is cut off."""
     path = Path(path)
     kind = FORMATS.get(path.suffix.lower())
     if kind is None: raise DocumentError('document_unsupported')
@@ -46,7 +39,7 @@ def extract(path, *, pages=None, max_chars=MAX_CHARS, max_bytes=MAX_BYTES):
     except OSError as error:
         raise DocumentError('document_unreadable') from error
     if len(data) > max_bytes: raise DocumentError('document_too_large')
-    if kind != 'pdf': data = _checked_zip(data, MAX_UNZIPPED_BYTES)
+    if kind != 'pdf': data = _checked_zip(data)
     try:
         if kind == 'pdf':
             with _PDFIUM: return _pdf(data, pages, max_chars)
@@ -57,14 +50,14 @@ def extract(path, *, pages=None, max_chars=MAX_CHARS, max_bytes=MAX_BYTES):
         raise DocumentError('document_unreadable') from error
 
 
-def _checked_zip(data, limit):
-    """data as a stream, once the sizes its entries declare add up to no more than limit; zipfile reads no entry past its declared size."""
+def _checked_zip(data):
+    """data as a stream, if its entries' declared sizes fit; zipfile reads no entry past its declared size."""
     stream = io.BytesIO(data)
     try:
         with zipfile.ZipFile(stream) as archive: total = sum(entry.file_size for entry in archive.infolist())
     except (zipfile.BadZipFile, ValueError) as error:
         raise DocumentError('document_unreadable') from error
-    if total > limit: raise DocumentError('document_too_large')
+    if total > MAX_UNZIPPED_BYTES: raise DocumentError('document_too_large')
     stream.seek(0)
     return stream
 

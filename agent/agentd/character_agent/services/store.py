@@ -1,4 +1,4 @@
-"""Durable product run records, distinct from SDK transcripts and UI speech history."""
+"""The app's own records of the character's runs."""
 import json
 import sqlite3
 import threading
@@ -33,6 +33,9 @@ RUN_STORE_SCHEMA = """
       conversation_id TEXT, generation INTEGER NOT NULL DEFAULT 0);
 """
 
+# The tables a run has rows in.
+RUN_TABLES = ("character_run_items", "character_run_events", "character_effects", "character_checkpoints",
+              "character_interactions", "character_runs")
 TERMINAL = frozenset(("completed", "failed", "cancelled", "interrupted"))
 EVENT_METADATA = frozenset(("backend", "model", "tool", "tool_call_id", "task_id", "ok", "error", "outcome",
                             "revision", "source_run_id", "attempt", "tool_inventory_verified", "tool_count",
@@ -54,8 +57,7 @@ def _run(row):
 
 class RunStore:
     def __init__(self, path, retention=lambda: None, *, accepts_run=lambda _: True):
-        """retention() -> seconds a run item is kept after its last update, and an ended run with its records after
-        it ended; None keeps them all."""
+        """retention(): seconds a run item is kept after its last update, and a run after it ended; None keeps all."""
         self.retention = retention
         self.accepts_run = accepts_run
         self.db = open_private_db(path, RUN_STORE_SCHEMA, row_factory=sqlite3.Row)
@@ -86,11 +88,9 @@ class RunStore:
                     ended = (f"SELECT run_id FROM character_runs WHERE state IN ({','.join('?' * len(TERMINAL))}) "
                              "AND ended_at<?")
                     expired = [row[0] for row in self.db.execute(ended, (*TERMINAL, cutoff))]
-                    for table in ('character_run_events', 'character_effects', 'character_checkpoints',
-                                  'character_interactions', 'character_runs'):
+                    for table in RUN_TABLES[1:]:
                         self.db.execute(f"DELETE FROM {table} WHERE run_id IN ({ended})", (*TERMINAL, cutoff))
                     self.db.commit()
-                    # Only a run gone from the database stops needing its taken-back items kept blank.
                     self._redacted_runs.difference_update(expired)
             finally:
                 self._item_expiry = threading.Timer(3600, self._expire_items)
@@ -187,7 +187,7 @@ class RunStore:
             self.db.commit()
 
     def event(self, run_id, kind, metadata):
-        """Metadata only: callers must never pass model text, credentials, or tool bodies."""
+        """metadata: never model text, credentials or tool bodies."""
         if not isinstance(metadata, dict) or set(metadata) - EVENT_METADATA or any(
                 not (v is None or isinstance(v, (str, int, float, bool))) or
                 isinstance(v, str) and len(v) > 256 for v in metadata.values()):
@@ -238,7 +238,7 @@ class RunStore:
         return [dict(row) for row in rows]
 
     def hide_conversation_deletion(self, conversation_id, run_ids):
-        """Keep an accepted deletion out of projections while its run ledger is being cleared."""
+        """Keep an accepted deletion out of every read until forget_runs() clears it."""
         with self.lock:
             self._retiring_conversations.add(conversation_id)
             self._retiring_runs.update(run_ids)
@@ -246,8 +246,7 @@ class RunStore:
 
     def forget_runs(self, run_ids, *, conversation_id=None):
         with self.lock:
-            # A conversation's completion receipt lives in another database.
-            # Flush this commit before the receipt can replace its replay record.
+            # A conversation's deletion receipt is in another database: this commit reaches the disk before it.
             synchronous = self.db.execute("PRAGMA synchronous").fetchone()[0]
             if conversation_id is not None:
                 self.db.execute("PRAGMA synchronous=FULL")
@@ -258,8 +257,7 @@ class RunStore:
                             'SELECT run_id FROM character_runs WHERE conversation_id=?', (conversation_id,))}
                         self.db.execute('DELETE FROM character_interactions WHERE conversation_id=?', (conversation_id,))
                     for ident in run_ids:
-                        for table in ('character_run_items', 'character_run_events', 'character_effects',
-                                      'character_checkpoints', 'character_runs', 'character_interactions'):
+                        for table in RUN_TABLES:
                             self.db.execute(f'DELETE FROM {table} WHERE run_id=?', (ident,))
             finally:
                 if conversation_id is not None:
@@ -269,37 +267,18 @@ class RunStore:
             self._redacted_runs.difference_update(run_ids)
 
     def guide_actions_for_runs(self, run_ids):
-        """run_id -> non-empty guide_actions list stored in character_runs.result; omits runs without any."""
-        ids = [ident for ident in dict.fromkeys(run_ids) if ident]
-        if not ids:
-            return {}
+        """run_id -> the guide_actions of its result, for the runs with any."""
+        ids = list(set(run_ids))
         with self.lock:
             if self._closed:
                 return {}
-            placeholders = ",".join("?" * len(ids))
-            rows = self.db.execute(
-                f"SELECT run_id, result FROM character_runs WHERE run_id IN ({placeholders}) AND result IS NOT NULL",
-                ids,
-            ).fetchall()
-        found = {}
-        for row in rows:
-            try:
-                parsed = json.loads(row["result"])
-            except (TypeError, ValueError):
-                continue
-            actions = parsed.get("guide_actions") if isinstance(parsed, dict) else None
-            if isinstance(actions, list) and actions:
-                found[row["run_id"]] = actions
-        return found
+            rows = self.db.execute("SELECT run_id,json_extract(result,'$.guide_actions') FROM character_runs WHERE run_id IN "
+                                   f"({','.join('?' * len(ids))})", ids).fetchall()
+        return {run_id: json.loads(actions) for run_id, actions in rows if actions not in (None, "[]")}
 
     def forget(self):
         with self.lock:
-            self.db.execute("DELETE FROM character_run_items")
-            self.db.execute("DELETE FROM character_run_events")
-            self.db.execute("DELETE FROM character_runs")
-            self.db.execute("DELETE FROM character_effects")
-            self.db.execute("DELETE FROM character_checkpoints")
-            self.db.execute("DELETE FROM character_interactions")
+            for table in RUN_TABLES: self.db.execute(f"DELETE FROM {table}")
             self.db.commit()
             self._redacted_runs.clear()
             self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")

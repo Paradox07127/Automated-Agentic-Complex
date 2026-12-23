@@ -1,10 +1,5 @@
-"""Scoped text workspaces and independently checked artifacts for character runs.
-
-No shell, arbitrary Python expressions, or model-selected filesystem roots. UI code
-creates scopes; model tools only consume their IDs. All model-bound text uses egress.
-"""
-from __future__ import annotations
-
+"""Scoped text workspaces and checked artifacts of character runs. The UI creates scopes, model tools only take their ids,
+and all text bound for a model goes through egress."""
 import csv
 import hashlib
 import io
@@ -19,6 +14,7 @@ import threading
 import time
 from infra import paths
 from infra.platform import name_alias
+from infra.schema import first_problem
 from infra.store import open_private_db
 from infra.canonical_json import dump
 
@@ -41,7 +37,6 @@ BINARY_SUFFIXES = NON_TEXT_READ_SUFFIXES | {
     '.ttf', '.otf', '.woff', '.woff2', '.eot', '.sqlite', '.sqlite3', '.db',
 }
 READ_SUFFIXES = TEXT_SUFFIXES | NON_TEXT_READ_SUFFIXES
-_UNSET = object()
 WORKSPACE_SCHEMA = '''
     CREATE TABLE IF NOT EXISTS scopes(id TEXT PRIMARY KEY, data TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS expectations(run_id TEXT PRIMARY KEY, data TEXT NOT NULL);
@@ -52,7 +47,6 @@ WORKSPACE_SCHEMA = '''
     CREATE TABLE IF NOT EXISTS effects(id TEXT PRIMARY KEY, run_id TEXT, digest TEXT, state TEXT, receipt TEXT);
 '''
 MAX_BYTES = 1024 * 1024
-MAX_FILES = 256
 MAX_TEXT = 32000
 
 
@@ -174,8 +168,8 @@ def _raw(path):
 
 
 def _keep_version(path, version, digest, beside=None):
-    """Copies path, which must still hash to digest, to .versions/<name>.v<version> beside it (or beside the file
-    beside names), durably."""
+    """Copies path, which must still hash to digest, durably to .versions/<name>.v<version> beside it or beside the file
+    beside."""
     beside = beside or path
     try:
         data = _raw(path)
@@ -200,30 +194,7 @@ def _schema(properties, required=()):
 
 
 def _validate_arguments(value, schema):
-    if 'enum' in schema and value not in schema['enum']:
-        raise WorkspaceError('invalid_arguments')
-    kind = schema.get('type')
-    if kind == 'object':
-        if not isinstance(value, dict) or set(value) - set(schema['properties']) or set(schema.get('required', [])) - set(value):
-            raise WorkspaceError('invalid_arguments')
-        for key, item in value.items(): _validate_arguments(item, schema['properties'][key])
-    elif kind == 'array':
-        if not isinstance(value, list) or not schema.get('minItems', 0) <= len(value) <= schema.get('maxItems', MAX_FILES):
-            raise WorkspaceError('invalid_arguments')
-        for item in value: _validate_arguments(item, schema['items'])
-    elif kind == 'string':
-        if not isinstance(value, str) or not schema.get('minLength', 0) <= len(value) <= schema.get('maxLength', MAX_BYTES):
-            raise WorkspaceError('invalid_arguments')
-    elif kind in ('integer', 'number'):
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or kind == 'integer' and type(value) is not int:
-            raise WorkspaceError('invalid_arguments')
-        if value < schema.get('minimum', -math.inf) or value > schema.get('maximum', math.inf):
-            raise WorkspaceError('invalid_arguments')
-    elif kind == 'boolean':
-        if type(value) is not bool:
-            raise WorkspaceError('invalid_arguments')
-    else:
-        raise WorkspaceError('invalid_arguments')
+    if first_problem(schema, value) is not None: raise WorkspaceError('invalid_arguments')
 
 
 CHECKS_SCHEMA = _schema({
@@ -231,7 +202,7 @@ CHECKS_SCHEMA = _schema({
     'required_columns': {'description':'CSV artifact only. Omit for Markdown or other formats.', 'type': 'array', 'items': {'type': 'string'}, 'maxItems': 64},
     'numeric_columns': {'description':'CSV artifact only. Omit for Markdown or other formats.', 'type': 'array', 'items': {'type': 'string'}, 'maxItems': 64},
     'row_count': {'description':'CSV artifact only. Omit for Markdown or other formats.', 'type': 'integer', 'minimum': 1, 'maximum': 10000},
-    'required_inline_source_ids': {'description':'Require literal IDs inside output text ONLY when the user explicitly requests inline citations. Do not use for fixed numeric CSV without citation columns.', 'type':'array', 'items':{'type':'string'}, 'maxItems':MAX_FILES},
+    'required_inline_source_ids': {'description':'Require literal IDs inside output text ONLY when the user explicitly requests inline citations. Do not use for fixed numeric CSV without citation columns.', 'type':'array', 'items':{'type':'string'}, 'maxItems':256},
     'calculations': {'description':'CSV artifact only. Omit for Markdown or other formats.', 'type': 'array', 'maxItems': 16, 'items': _schema({
         'column': {'type': 'string'},
         'sum': {'type': 'array', 'minItems': 1, 'maxItems': 16, 'items': _schema({
@@ -241,39 +212,21 @@ CHECKS_SCHEMA = _schema({
 })
 
 
-def _check_spec(spec):
-    """Bounded declarative assertions, deliberately no expression evaluator."""
-    try: _validate_arguments(spec, CHECKS_SCHEMA)
-    except WorkspaceError: raise WorkspaceError('invalid_checks') from None
+def _check_spec_for_path(path, spec):
+    if first_problem(CHECKS_SCHEMA, spec) is not None: raise WorkspaceError('invalid_checks')
     for key in ('required_sections', 'required_columns', 'numeric_columns', 'required_inline_source_ids'):
         if any(not x or len(x) > 512 for x in spec.get(key, [])):
             raise WorkspaceError('invalid_checks')
     for calc in spec.get('calculations', []):
+        if not calc.get('tolerance', 0) <= 0.01: raise WorkspaceError('invalid_checks')  # NaN passes the schema
         for term in calc['sum']:
             if ('column' in term) == ('constant' in term) or term.get('column') == '':
                 raise WorkspaceError('invalid_checks')
-            if any(abs(term[key]) > 1e12 for key in ('constant', 'multiply') if key in term):
+            if any(not abs(term[key]) <= 1e12 for key in ('constant', 'multiply') if key in term):
                 raise WorkspaceError('invalid_checks')
-    return spec
-
-
-CSV_CHECKS = ('required_columns','numeric_columns','row_count','calculations')
-
-
-def _requires_csv(spec):
-    return any(bool(spec.get(key)) for key in CSV_CHECKS)
-
-
-def _check_spec_for_path(path, spec):
-    _check_spec(spec)
-    if PurePosixPath(path).suffix.lower() != '.csv' and _requires_csv(spec):
+    if PurePosixPath(path).suffix.lower() != '.csv' and any(
+            spec.get(key) for key in ('required_columns', 'numeric_columns', 'row_count', 'calculations')):
         raise WorkspaceError('checks_require_csv_artifact')
-    return spec
-
-
-def _directories(scope):
-    """Directory roots, then each dropped file's directory."""
-    return [*(root['path'] for root in scope['roots']), *(f['directory'] for f in scope.get('files', []))]
 
 
 class WorkspaceService:
@@ -285,7 +238,7 @@ class WorkspaceService:
         self.db = open_private_db(self.directory / paths.WORKSPACE_DB, WORKSPACE_SCHEMA, row_factory=sqlite3.Row)
 
     def forget(self):
-        """Remove private indexes and revoke scopes; user deliverable files remain user-owned."""
+        """The records and scopes go; the files written stay the user's."""
         with self.lock:
             for table in ("scopes", "expectations", "cancelled_runs", "artifacts", "effects"):
                 self.db.execute("DELETE FROM " + table)
@@ -296,23 +249,15 @@ class WorkspaceService:
         with self.lock:
             self.db.close()
 
-    def _export(self, text):
-        return self.egress.observed(text)
-
-    def create_scope(self, roots=(), output_root=None, *, files=(), ttl=_UNSET):
-        if not isinstance(roots, (list, tuple)) or len(roots) > 16 or not roots and not files:
+    def create_scope(self, roots=(), output_root=None, *, files=()):
+        """A grant of the folders roots, or of dropped files and folders, which ends after a day."""
+        if len(roots) > 16 or not roots and not files:
             raise WorkspaceError('invalid_roots')
-        if not isinstance(files, (list, tuple)) or len(files) > 16:
+        if len(files) > 16:
             raise WorkspaceError('invalid_files')
-        if ttl is _UNSET:
-            ttl = 86400 if files else None
-        if ttl is not None and (isinstance(ttl, bool) or not isinstance(ttl, (int, float)) or not 0 < ttl <= 7 * 86400):
-            raise WorkspaceError('invalid_expiry')
         scope_id = secrets.token_hex(16)
         dropped, unsupported, folders = [], [], []
         for value in files:
-            if not isinstance(value, str):
-                raise WorkspaceError('invalid_file')
             p = Path(value)
             if not p.is_absolute():
                 raise WorkspaceError('invalid_file')
@@ -329,49 +274,40 @@ class WorkspaceService:
             dropped.append({'path': str(p), 'directory': str(p.parent)})
         if files and not dropped and not roots and not folders:
             raise WorkspaceError('no_supported_files')
-        if output_root is None:
-            output_root = self.directory / 'drop-outputs' / scope_id
         selected = []
         for value in roots:
-            if not isinstance(value, (str, Path)):
-                raise WorkspaceError('invalid_root')
             p = Path(value).expanduser()
             if not p.is_absolute() or not p.is_dir():
                 raise WorkspaceError('invalid_root')
             selected.append({'path': str(p.resolve())})
         for folder in folders:
-            if folder['path'] not in [root['path'] for root in selected]:
+            if folder not in selected:
                 selected.append(folder)
         if len(selected) > 16:
             raise WorkspaceError('invalid_roots')
-        if not isinstance(output_root, (str, Path)):
-            raise WorkspaceError('invalid_output_root')
+        if output_root is None: output_root = self.directory.absolute() / 'drop-outputs' / scope_id
         p = Path(output_root).expanduser()
         if not p.is_absolute():
             raise WorkspaceError('invalid_output_root')
         p.mkdir(parents=True, exist_ok=True, mode=0o700)
-        output = {'path': str(p.resolve())}
-        now = self.clock()
-        data = {'scope_id': scope_id, 'revision': 1, 'kind': 'drop' if files else 'directory', 'roots': selected,
-                'files': dropped, 'output': output, 'created_at': now,
-                'expires_at': None if ttl is None else now + ttl}
-        with self.lock:
-            self.db.execute('INSERT INTO scopes(id,data) VALUES (?,?)', (data['scope_id'], dump(data)))
-            self.db.commit()
+        data = self._add_scope(scope_id, 'drop' if files else 'directory', selected, dropped, p.resolve(),
+                               86400 if files else None)
         return {**data, 'unsupported': unsupported}
 
-    def create_output_scope(self):
-        """A scope with none of the user's material, only an output directory of the app's own: for work given no
-        folder. It is no grant of the user's, so list_scopes leaves it out. Its directory is made by the first write."""
-        scope_id = secrets.token_hex(16)
-        # Joined, not resolved: validate_scope refuses it once any part under the state directory is a link.
-        output = self.directory.resolve() / 'job-outputs' / scope_id
-        data ={'scope_id': scope_id, 'revision': 1, 'kind': 'output', 'roots': [], 'files': [],
-                'output': {'path': str(output)}, 'created_at': self.clock(), 'expires_at': None}
+    def _add_scope(self, scope_id, kind, roots, files, output, ttl):
+        now = self.clock()
+        data = {'scope_id': scope_id, 'revision': 1, 'kind': kind, 'roots': roots, 'files': files,
+                'output': {'path': str(output)}, 'created_at': now, 'expires_at': None if ttl is None else now + ttl}
         with self.lock:
             self.db.execute('INSERT INTO scopes(id,data) VALUES (?,?)', (scope_id, dump(data)))
             self.db.commit()
         return data
+
+    def create_output_scope(self):
+        """A scope of only an output directory of the app's own, made by the first write: for work given no folder."""
+        scope_id = secrets.token_hex(16)
+        # Joined, not resolved: validate_scope refuses it once any part under the state directory is a link.
+        return self._add_scope(scope_id, 'output', [], [], self.directory.resolve() / 'job-outputs' / scope_id, None)
 
     def discard_output_scope(self, scope_id):
         """Removes an output scope no job came to hold."""
@@ -400,17 +336,19 @@ class WorkspaceService:
         with self.lock:
             self.get_scope(scope_id)
             self.db.execute('UPDATE scopes SET revoked=1 WHERE id=?', (scope_id,)); self.db.commit()
-        return {'scope_id': scope_id, 'revoked': True}
 
     def validate_scope(self, scope_id):
         scope = self.get_scope(scope_id)
         if scope['revoked']: raise WorkspaceError('scope_revoked')
         if scope.get('expires_at') is not None and self.clock() >= scope['expires_at']: raise WorkspaceError('scope_expired')
-        # The app's own output directory may not be made yet.
-        for directory in [*_directories(scope), *(() if scope.get('kind') == 'output' else (scope['output']['path'],))]:
-            if not Path(directory).is_dir(): raise WorkspaceError('scope_changed', 'Selected directory is unavailable')
-        if scope.get('kind') == 'output' and Path(scope['output']['path']).resolve() != Path(scope['output']['path']):
-            raise WorkspaceError('path_not_allowed', 'The path resolves outside the selected directory')
+        output = scope['output']['path']
+        directories = [*(root['path'] for root in scope['roots']), *(f['directory'] for f in scope.get('files', []))]
+        if scope.get('kind') == 'output':  # the app's own output directory may not be made yet
+            if Path(output).resolve() != Path(output):
+                raise WorkspaceError('path_not_allowed', 'The path resolves outside the selected directory')
+        else: directories.append(output)
+        if not all(Path(directory).is_dir() for directory in directories):
+            raise WorkspaceError('scope_changed', 'Selected directory is unavailable')
         return scope
 
     def cancel_run(self, run_id):
@@ -423,13 +361,8 @@ class WorkspaceService:
             raise WorkspaceError('run_cancelled')
 
     def set_expectations(self, run_id, expected):
-        """Trusted host contract; not registered as a model tool."""
-        if not isinstance(expected, dict) or set(expected) != {'artifacts'} or not isinstance(expected['artifacts'], list):
-            raise WorkspaceError('invalid_expectations')
-        if not 1 <= len(expected['artifacts']) <= 32: raise WorkspaceError('invalid_expectations')
-        for artifact in expected['artifacts']:
-            if not isinstance(artifact, dict) or set(artifact) - {'path', 'checks'}: raise WorkspaceError('invalid_expectations')
-            _relative(artifact.get('path')); _check_spec_for_path(artifact['path'],artifact.get('checks', {}))
+        """The artifacts run_id has to write; the request's checks are validated where it enters (routes validate_say)."""
+        for artifact in expected['artifacts']: _relative(artifact['path'])
         with self.lock:
             old = self.db.execute('SELECT data FROM expectations WHERE run_id=?', (run_id,)).fetchone()
             if old and old[0] != dump(expected): raise WorkspaceError('expectations_frozen')
@@ -464,12 +397,12 @@ class WorkspaceService:
 
     def write_artifact(self, scope_id, run_id, path, content, *, expected_version=None,
                        is_current=lambda: True, effect_id=None, previous_run_id=None):
-        """previous_run_id: the run this one continues; a first write of a path that run wrote, still as it wrote it,
-        is that artifact's next version, its previous version kept beside the new file."""
+        """previous_run_id: the run this one continues; a first write of a path that run wrote, and nobody changed since,
+        is that artifact's next version."""
         path = _relative(path)
-        if not isinstance(content, str) or len(content.encode()) > MAX_BYTES: raise WorkspaceError('invalid_content')
-        if '\x00' in content: raise WorkspaceError('unsupported_encoding')
         data = content.encode(); digest = _hash(data)
+        if len(data) > MAX_BYTES: raise WorkspaceError('invalid_content')
+        if '\x00' in content: raise WorkspaceError('unsupported_encoding')
         supplied_effect = effect_id
         with self.lock:
             self._current(run_id, is_current); scope = self.validate_scope(scope_id)
@@ -487,7 +420,7 @@ class WorkspaceService:
                 if previous['state'] != 'failed':
                     raise WorkspaceError('effect_unknown', 'Reconcile the prepared effect before retrying')
                 # A failed effect never wrote the target: try it again, keeping its receipt until the retry prepares.
-            old =self._artifact(run_id, path)
+            old = self._artifact(run_id, path)
             if old and old['scope_id'] != scope_id: raise WorkspaceError('scope_conflict')
             output = scope['output']
             relative = self._run_path(run_id, path)
@@ -504,7 +437,7 @@ class WorkspaceService:
                 if current_hash != old['sha256']: raise WorkspaceError('artifact_changed')
                 if digest == old['sha256']:
                     return {**self._public(old), 'effect_id': effect_id, 'unchanged': True}
-                if type(expected_version) is not int or expected_version != old['version']:
+                if expected_version != old['version']:
                     raise WorkspaceError('version_conflict', 'Read the artifact and pass its current expected_version')
             elif expected_version not in (None, 0, *((prior['version'],) if prior else ())): raise WorkspaceError('version_conflict')
             version = old['version'] + 1 if old else prior['version'] + 1 if prior else 1
@@ -537,8 +470,7 @@ class WorkspaceService:
                     self.db.execute('INSERT INTO effects VALUES (?,?,?,?,?)',
                                     (effect_id, run_id, operation, 'prepared', dump({**receipt, 'checks': checks}))); self.db.commit()
                 except BaseException:
-                    # Neither half may outlive the other: a later commit would carry a lone DELETE with it.
-                    self.db.rollback(); raise
+                    self.db.rollback(); raise  # a later commit would carry a lone DELETE with it
                 prepared = True
                 if old:
                     _replace(temp, target, old['sha256']); committed = True
@@ -554,8 +486,7 @@ class WorkspaceService:
                 return receipt
             except Exception as failure:
                 if not committed:
-                    # A refused link or replace never wrote the target. Any other failure may be a crash part-way:
-                    # that effect stays prepared for reconcile().
+                    # A refused link or replace never wrote the target; any other failure stays prepared for reconcile().
                     refused = isinstance(failure, (PermissionError, WorkspaceError))
                     if prepared and not refused and isinstance(failure, OSError):
                         # A full disk or an I/O error does not say whether the target was written: look at it.
@@ -576,7 +507,7 @@ class WorkspaceService:
         self.db.commit()
 
     def reconcile(self, run_id):
-        """No automatic replay: confirm matching files or retain an unknown effect."""
+        """Commit the prepared effects whose file matches; the others stay unknown."""
         outcomes = []
         with self.lock:
             for row in self.db.execute('SELECT * FROM effects WHERE run_id=? AND state=?', (run_id, 'prepared')).fetchall():
@@ -598,7 +529,7 @@ class WorkspaceService:
             if not row or scope_id is not None and row['scope_id'] != scope_id: raise WorkspaceError('unknown_artifact')
             out = self.validate_scope(row['scope_id'])['output']
             text, digest, _ = _read(out['path'], self._run_path(run_id, path))
-            return {**self._public(row), 'text': self._export(text)[:MAX_TEXT], 'current_sha256': digest,
+            return {**self._public(row), 'text': self.egress.observed(text)[:MAX_TEXT], 'current_sha256': digest,
                     'changed': digest != row['sha256'], 'truncated': len(text) > MAX_TEXT}
 
     def revert_artifact(self, run_id, path, *, scope_id, expected_version):
@@ -607,7 +538,7 @@ class WorkspaceService:
         with self.lock:
             row = self._artifact(run_id, path)
             if not row or row['scope_id'] != scope_id: raise WorkspaceError('unknown_artifact')
-            if type(expected_version) is not int or expected_version != row['version']:
+            if expected_version != row['version']:
                 raise WorkspaceError('version_conflict', 'Read the artifact and pass its current expected_version')
             previous = row['version'] - 1
             if previous < 1: raise WorkspaceError('no_previous_version')
@@ -624,7 +555,7 @@ class WorkspaceService:
     def _selected_file(self, scope, value):
         """The scope's file at value: a dropped file by its own path, or a path under a selected folder, absolute or
         relative to it."""
-        if not isinstance(value, str) or not value or '\x00' in value:
+        if not value or '\x00' in value:
             raise WorkspaceError('invalid_path')
         path = Path(value)
         if path.is_absolute():
@@ -650,8 +581,9 @@ class WorkspaceService:
             value = documents.extract(target, pages=pages, max_chars=MAX_TEXT)
         except documents.DocumentError as error:
             raise WorkspaceError(error.code) from error
-        return {**value, 'path': str(target), 'title': value['title'] and self._export(value['title']),
-                'sections': [{**section, 'name': section['name'] and self._export(section['name']), 'text': self._export(section['text'])}
+        clean = self.egress.observed
+        return {**value, 'path': str(target), 'title': value['title'] and clean(value['title']),
+                'sections': [{**section, 'name': section['name'] and clean(section['name']), 'text': clean(section['text'])}
                              for section in value['sections']]}
 
     def run_artifacts(self, run_id):
@@ -690,13 +622,12 @@ class WorkspaceService:
             if not row or scope_id is not None and row['scope_id'] != scope_id: raise WorkspaceError('unknown_artifact')
             assertions = json.loads(row['checks'])
             if checks:
-                # Once an assertion has been registered, later calls cannot silently weaken it.
+                # A registered assertion cannot be weakened by a later call.
                 for key, value in checks.items():
                     if key in assertions and assertions[key] != value: raise WorkspaceError('checks_conflict')
                     assertions[key] = value
             scope_id = row['scope_id']; findings = []
             try:
-                # Verify raw local bytes; egress applies only when returning text to the model.
                 scope = self.validate_scope(scope_id)
                 text, digest, _ = _read(scope['output']['path'], self._run_path(run_id, path))
                 findings.append({'check': 'artifact_current', 'ok': digest == row['sha256']})
@@ -705,7 +636,7 @@ class WorkspaceService:
                     findings.extend(validate_text(path, text, spec))
             except WorkspaceError as error:
                 findings.append({'check': error.code, 'ok': False})
-            result = {'ok': bool(findings) and all(x['ok'] for x in findings), 'checks': findings,
+            result = {'ok': all(x['ok'] for x in findings), 'checks': findings,
                       'artifact_id': row['id'], 'version': row['version'], 'sha256': row['sha256'],
                       'semantic_review': 'not_established_by_structural_checks'}
             self.db.execute('UPDATE artifacts SET checks=?,validation=?,self_checked=? WHERE id=?',
@@ -725,7 +656,7 @@ class WorkspaceService:
                 # A refused write no later write of that path has gone past.
                 if versions.get(receipt['path'], 0) < receipt['version']:
                     checks.append({'check': 'write_committed', 'path': receipt['path'], 'ok': False})
-            expected =self.db.execute('SELECT data FROM expectations WHERE run_id=?', (run_id,)).fetchone()
+            expected = self.db.execute('SELECT data FROM expectations WHERE run_id=?', (run_id,)).fetchone()
             if expected:
                 actual = {a['path'] for a in artifacts}
                 for a in json.loads(expected[0])['artifacts']:
@@ -736,7 +667,7 @@ class WorkspaceService:
                 results.append(self.verify_artifact(run_id, artifact['path'], scope_id=scope_id, model_requested=False))
             checks.extend({'check': 'artifact_verified', 'artifact_id': r['artifact_id'], 'ok': r['ok']} for r in results)
             self_checked = bool(artifacts) and all(a['self_checked'] for a in artifacts)
-            return {'ok': bool(artifacts) and bool(checks) and all(c['ok'] for c in checks),
+            return {'ok': bool(artifacts) and all(c['ok'] for c in checks),
                     'checks': checks, 'artifacts': self.run_artifacts(run_id), 'self_checked': self_checked,
                     'semantic_review': 'not_established_by_structural_checks'}
 
@@ -768,11 +699,9 @@ class WorkspaceService:
         ]
 
     def call(self, name, args, *, scope_id, run_id, is_current=lambda: True, effect_id=None, previous_run_id=None):
-        definitions = {d['name']: d for d in self.tool_definitions()}
-        if name not in definitions: raise WorkspaceError('unknown_tool')
-        _validate_arguments(args, definitions[name]['input_schema'])
+        _validate_arguments(args, {d['name']: d['input_schema'] for d in self.tool_definitions()}[name])
         if name == 'document_read':
-            # Parsing a large file takes a while; it holds no lock.
+            # Parsing a large file holds no lock.
             with self.lock: self._current(run_id, is_current)
             return self.read_document(scope_id, **args)
         with self.lock:
@@ -784,11 +713,9 @@ class WorkspaceService:
 
 
 def validate_text(path, text, spec):
-    """Pure, bounded structural/data checks. No LLM, subprocess or eval."""
     out = []; suffix = PurePosixPath(path).suffix.lower()
     for section in spec.get('required_sections', []):
         out.append({'check': 'required_section', 'section': section, 'ok': section in text})
-    # Only an explicit content requirement demands inline IDs.
     for ref in dict.fromkeys(spec.get('required_inline_source_ids', [])):
         out.append({'check': 'source_reference', 'source_id': ref, 'ok': ref in text})
     if suffix == '.json':
@@ -820,7 +747,6 @@ def validate_text(path, text, spec):
             expected = sum((number(row[t['column']]) if 'column' in t else t['constant']) * t.get('multiply', 1) for t in calc['sum'])
             return math.isfinite(expected) and abs(number(row[calc['column']]) - expected) <= calc.get('tolerance', 0.000001)
         except (KeyError, ValueError, TypeError): return False
-    # One finding per column or calculation, so a large CSV cannot flood the tool result.
     def tally(check, column, passes):
         failed = [index for index, row in enumerate(records, 1) if not passes(row)]
         out.append({'check': check, 'column': column, 'failed': len(failed), 'rows': failed[:20], 'ok': not failed})
