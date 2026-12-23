@@ -1623,7 +1623,7 @@ class CharacterAgentController:
             if self.store.get(run['run_id'])['state'] != 'waiting_user': return False
             self.store.finish(run['run_id'], 'cancelled', task_id=run['task_id'], dependencies=run['dependencies'],
                 result={'error': error})
-        if run['task_id'] and self.server.tasks.get(run['task_id'])['state'] == 'waiting_user':
+        if run['task_id'] and self.server.tasks and self.server.tasks.get(run['task_id'])['state'] == 'waiting_user':
             self.server.tasks.transition(run['task_id'], 'cancelled')
         if self.workspace: self.workspace.cancel_run(run['run_id'])
         self.interactions.invalidate(run_ids={run['run_id']})
