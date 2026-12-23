@@ -7,7 +7,6 @@
     "copy": "Copy",
     "copied": "Copied. Paste it.",
     "selected": "Selected. Press copy.",
-    "practice": "Your turn. I'll check.",
     "computer_use_off": "Turn on Computer Control in Features",
     "frame_timeout": "No picture. Show the window.",
     "transcription_failed": "Missed that. Say it again.",
@@ -366,8 +365,7 @@
     "observed_other": "Returned {{count}} controls; actions apply to this observation only",
     "executing": "Running {{action}} (your own input can take over and stop it at any time)",
     "actConfirmed": "Result read back and confirmed; observe again before the next action",
-    "actSent": "Action sent; the result is unverified, so observe again to check",
-    "sameWindows": "Two windows look the same. Say which one to use"
+    "actSent": "Action sent; the result is unverified, so observe again to check"
   },
   "controlError": {
     "compositionActive": "Finish composing your text first",
@@ -405,7 +403,6 @@
     "targetRequired": "Name the app by bundle_id or pid",
     "targetAmbiguous": "More than one app matches, or it is not running",
     "targetNotFound": "No running app is called \"{{app}}\"",
-    "windowLookalike": "Another window has the same app and title: window_id {{windows}}. Ask the user which one to use, then observe that window again",
     "windowAmbiguous": "Name one visible window_id; no other window is picked for you",
     "targetChangedGeometry": "The target process, window or size changed. Look again",
     "userTookInput": "The user used the keyboard or mouse, so this action stopped. Look again and go on once the user has stopped",

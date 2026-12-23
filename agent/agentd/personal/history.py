@@ -17,12 +17,15 @@ MODEL_REPLY = "CASE WHEN state = 'interrupted' THEN COALESCE(raw_reply, reply) E
 MODEL_COLUMNS = ", ".join(MODEL_REPLY if c == "reply" else "h." + c for c in COLUMNS)
 SELECT = f"SELECT {MODEL_COLUMNS} FROM history_turns h"
 PAGE_MAX = 200
+WINDOW_EVENT_CHARS = 8000
 HEARD = "state IN ('completed', 'interrupted')"
 FINISHED = "event_id NOT IN (SELECT value FROM json_each(?))"
 # A ready-made line has no persona revision. Of the rituals only the day's report is more than a greeting.
 EXCHANGE = ("persona_revision IS NOT NULL AND source != 'tap'"
             """ AND (source != 'ritual' OR user_text LIKE '<event kind="report"%')""")
 RUNNING = "running:"
+QUOTE = "quote:"  # + event id -> {"text", "app"}: what the user had selected
+QUOTED = f"(SELECT value FROM conversation_settings WHERE key = '{QUOTE}' || h.event_id)"
 TOKEN = re.compile("[\u3040-\u309f\u30a0-\u30ff\u30fc\u3400-\u9fff\uf900-\ufaff]+|[0-9a-z]+")
 
 
@@ -61,7 +64,7 @@ class History:
         return json.dumps(list(self.unfinished))
 
     def record(self, *, turn_id, source, character_id, persona_revision, user_text, reply, state, started_at,
-               raw_reply=None, conversation_id=None, resume_run_id=None, unfinished=False):
+               raw_reply=None, conversation_id=None, resume_run_id=None, unfinished=False, quote=None):
         event_id = str(uuid.uuid4())
         with self.lock, self.db:
             row_id = self.db.execute(
@@ -71,6 +74,8 @@ class History:
             self._index(row_id, user_text, state, reply, raw_reply)
             conversation_id = conversation_id or self.conversations._active(character_id)
             self.db.execute("INSERT INTO conversation_turns VALUES(?,?)", (event_id, conversation_id))
+            if quote:
+                self.db.execute("INSERT INTO conversation_settings VALUES(?,?)", (QUOTE + event_id, json.dumps(quote, ensure_ascii=False)))
             if unfinished:
                 self.unfinished.add(event_id)
                 self.db.execute("INSERT INTO conversation_settings VALUES(?,?)", (RUNNING + event_id, ""))
@@ -124,20 +129,30 @@ class History:
         return rows
 
     def window(self, character_id, max_turns, names):
+        """The user's last max_turns turns with the newest WINDOW_EVENT_CHARS of events among them, oldest first."""
+        turns, chars, asked = [], 0, 0
         with self.lock:
             # The API refuses an empty assistant turn before the last message.
-            rows = self.db.execute("SELECT turn_id, character_id, user_text, COALESCE(raw_reply, reply)"
-                                   f" FROM history_turns WHERE {HEARD} AND {EXCHANGE}"
-                                   " AND TRIM(COALESCE(raw_reply, reply), char(32, 9, 10, 13, 12288)) != ''"
-                                   " AND event_id IN (SELECT event_id FROM conversation_turns WHERE conversation_id=?)"
-                                   " ORDER BY id DESC LIMIT ?",
-                                   (self.conversations._selected(character_id), max_turns)).fetchall()
-        turns = []
-        for turn_id, cid, user_text, reply in reversed(rows):
-            if cid != character_id:
-                reply = f"(said by {names.get(cid, cid)}) {reply}"
-            turns.append((turn_id, [{"role": "user", "content": user_text}, {"role": "assistant", "content": reply}]))
-        return turns
+            for turn_id, source, cid, user_text, reply, quote in self.db.execute(
+                    f"SELECT turn_id, source, character_id, user_text, COALESCE(raw_reply, reply), {QUOTED}"
+                    f" FROM history_turns h WHERE {HEARD} AND {EXCHANGE}"
+                    " AND TRIM(COALESCE(raw_reply, reply), char(32, 9, 10, 13, 12288)) != ''"
+                    " AND event_id IN (SELECT event_id FROM conversation_turns WHERE conversation_id=?)"
+                    " ORDER BY id DESC", (self.conversations._selected(character_id),)):
+                if quote:
+                    user_text += f'\n(Quoted selection: "{json.loads(quote)["text"]}")'
+                said = source in ("text", "voice")
+                if not said:
+                    chars += len(user_text) + len(reply)
+                    if chars > WINDOW_EVENT_CHARS:
+                        continue
+                if cid != character_id:
+                    reply = f"(said by {names.get(cid, cid)}) {reply}"
+                turns.append((turn_id, [{"role": "user", "content": user_text}, {"role": "assistant", "content": reply}]))
+                asked += said
+                if asked == max_turns:
+                    break
+        return turns[::-1]
 
     def page(self, before=None, limit=50, model=False):
         if not 1 <= limit <= PAGE_MAX:
@@ -156,6 +171,8 @@ class History:
         with self.lock, self.db:
             remembered = self.db.execute(f"SELECT 1 FROM history_turns WHERE turn_id = ? AND {HEARD}", (turn_id,)).fetchone()
             if blank:
+                self.db.execute("DELETE FROM conversation_settings WHERE key IN"
+                                " (SELECT ? || event_id FROM history_turns WHERE turn_id = ?)", (QUOTE, turn_id))
                 said = self.db.execute("SELECT t.conversation_id, h.user_text FROM history_turns h JOIN conversation_turns t"
                                        " USING (event_id) WHERE h.turn_id = ? AND h.source IN ('text', 'voice')",
                                        (turn_id,)).fetchall()
@@ -328,8 +345,8 @@ class Conversations:
         with self.lock:
             if not self.exists(ident):
                 raise ValueError('unknown_conversation')
-            cursor = self.db.execute("SELECT " + columns + " FROM history_turns h CROSS JOIN conversation_turns t ON t.event_id=h.event_id WHERE t.conversation_id=? AND h." + FINISHED + " AND (? IS NULL OR h.id<?) ORDER BY h.id DESC LIMIT ?", (ident, self.history._running(), before, before, limit + 1))
-            rows = [dict(zip(COLUMNS, row)) for row in cursor.fetchall()]
+            cursor = self.db.execute("SELECT " + columns + ", " + QUOTED + " FROM history_turns h CROSS JOIN conversation_turns t ON t.event_id=h.event_id WHERE t.conversation_id=? AND h." + FINISHED + " AND (? IS NULL OR h.id<?) ORDER BY h.id DESC LIMIT ?", (ident, self.history._running(), before, before, limit + 1))
+            rows = [{**dict(zip(COLUMNS, row)), 'quote': row[-1] and json.loads(row[-1])} for row in cursor.fetchall()]
         return {'turns': list(reversed(rows[:limit])), 'before': rows[limit - 1]['id'] if len(rows) > limit else None}
 
     def turn(self, ident, turn_id, states=None, model=False):
@@ -396,6 +413,7 @@ class Conversations:
                 self._forget_details(run_ids, task_ids)
                 self._delete_jobs('conversation_id=?', (ident,))
                 self.db.execute('DELETE FROM history_fts WHERE rowid IN (SELECT h.id FROM history_turns h JOIN conversation_turns t ON h.event_id=t.event_id WHERE t.conversation_id=?)', (ident,))
+                self.db.execute('DELETE FROM conversation_settings WHERE key IN (SELECT ? || event_id FROM conversation_turns WHERE conversation_id=?)', (QUOTE, ident))
                 self.db.execute('DELETE FROM history_turns WHERE event_id IN (SELECT event_id FROM conversation_turns WHERE conversation_id=?)', (ident,))
                 self.db.execute('DELETE FROM conversation_turns WHERE conversation_id=?', (ident,))
                 self.db.execute('DELETE FROM conversations WHERE id=?', (ident,))

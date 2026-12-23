@@ -6,11 +6,11 @@ import { Confirm } from '../../shell/feedback';
 /** A stopped character ledger task continues from its checkpoint (http.py); a stopped job or run does not (jobs.py resume). */
 export const canContinue = (t: Task): boolean => t.job_id == null && t.target === 'character' && t.task_id != null;
 
-const ENDED = new Set<Task['status']>(['succeeded', 'accepted', 'rejected', 'failed', 'denied', 'expired', 'cancelled']);
+const ENDED = new Set<Task['status']>(['succeeded', 'failed', 'denied', 'expired', 'cancelled']);
 
 /** Why a job cancel answered cancelled:false: jobs.py settles only a queued, running, interrupted or waiting_user job. */
 export const notStopped = (t: Task): string =>
-  i18next.t(`features:task.stop.notStopped.${t.status === 'needs_review' ? 'needsReview' : ENDED.has(t.status) ? 'ended' : 'changed'}`);
+  i18next.t(`features:task.stop.notStopped.${ENDED.has(t.status) ? 'ended' : 'changed'}`);
 
 /** 停止任务确认：全站一个动词、一个确认框；默认焦点在「不停止」；写明产物保留，以及之后能不能「继续」。 */
 export interface StopConfirmProps {

@@ -100,15 +100,14 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 
 ## 账本
 
-`EffectLedger` 是 `<state_dir>/character-agent/runs.sqlite` 里 `character_effects` 表的记账 API（`prepare` / `settle` / `effect` / `effects` / `unsettled` / `reconcile`）：效果只经它准备和结清。`RunStore` 另外直接改这张表两处：打开时把未结清的 `prepared` 标为 `unknown`，删除运行时连同它的效果一起删。
+`EffectLedger` 是 `<state_dir>/character-agent/runs.sqlite` 里 `character_effects` 表的记账 API（`prepare` / `settle` / `effect` / `effects` / `unsettled` / `acknowledge`）：效果只经它准备和结清。`RunStore` 另外直接改这张表两处：打开时把未结清的 `prepared` 标为 `unknown`，删除运行时连同它的效果一起删。
 
 | 写入方 | 工具 | `run_id` | 回执 |
 |---|---|---|---|
 | 角色 run（`runtime.py`） | `desktop_act`, `desktop_task` | 角色 run id | `{"effect", "tool"}`；`effect` 为 `confirmed` 时 `committed`，否则 `unknown` |
 
 - 同一 effect id 再次调用时，`committed` 返回原回执，其它状态返回 `effect_unknown`；输入或 run 不同则 `effect_conflict`。
-- 处理器抛异常时记为 `unknown`；进程退出则留在 `prepared`，由重启清扫处理。角色 run 有未结清的效果时不能续跑（`effect_unknown`）。
-- 工作区的 `effects` 表是产物写入的预写日志，只经 `EffectLedger.reconcile` 读取。
+- 处理器抛异常时记为 `unknown`；进程退出则留在 `prepared`，由重启清扫处理。续跑一个角色 run 时，`acknowledge` 结清它没确认到结果的效果，并把工具名交给提示：那一步可能已经做过，先看屏幕。
 
 ## 注册表
 
@@ -120,10 +119,10 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 | `desktop` | `desktop_status`, `desktop_observe`, `desktop_act`, `desktop_task` | `none`, `native_panel` | `character`, `own_session` | `actions` |
 | `desktop` | `desktop_show`, `desktop_wait_user` | `none`, `native_panel` | `character` | `actions`, `read_only` |
 | `embodied` | `avatar_face`, `avatar_motions_list`, `avatar_motion`, `avatar_move`, `avatar_outfits_list`, `avatar_outfit` | `none` | `character` | `actions`, `embodied_only`；`avatar_outfit` 只在 `actions` |
-| `workspace` | `artifact_write`, `artifact_read`, `artifact_verify`, `document_read` | `scope` | `character`, `character_background` | `actions`, `background` |
+| `workspace` | `artifact_write`, `artifact_read`, `document_read` | `scope` | `character`, `character_background` | `actions`, `background` |
 | `task` | `task_plan`, `artifact_read_previous` | `run_actions`, `scope` | `character`, `character_background` | `actions`, `background` |
 | `memory` | `memory_propose` | `run_actions` | `character` | `actions` |
-| `orchestration` | `dispatch_session`, `dispatch_status`, `reminders_list`, `reminder_create`, `reminder_update`, `focus_start`, `focus_status`, `focus_stop`, `goals_list`, `goal_create`, `goal_update`, `background_start`, `background_status`, `background_cancel`, `task_continue`, `schedule_propose`, `schedules_list`, `schedule_update`, `settings_read`, `settings_update` | `none`, `card`, `run_actions` | `character` | `actions` |
+| `orchestration` | `dispatch_session`, `dispatch_status`, `reminders_list`, `reminder_create`, `reminder_update`, `focus_start`, `focus_status`, `focus_stop`, `background_start`, `background_status`, `background_cancel`, `task_continue`, `schedule_propose`, `schedules_list`, `schedule_update`, `settings_read`, `settings_update` | `none`, `card`, `run_actions` | `character` | `actions` |
 | `interaction` | `ask_user` | `none` | `character`, `character_background` | `actions`, `background` |
 | `web` | `web_search`, `web_fetch` | `none`, `card` | `character`, `character_background` | `actions`, `read_only`, `background` |
 
@@ -136,7 +135,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 ### 启用
 
 1. 功能 里打开「屏幕识读」（`plugins.screen_reading`）或「电脑操作」（`plugins.computer_use`，默认都是 `false`）。打开就是同意：不再逐窗口或逐会话弹授权。任一项开着就能观察、读值；窗口图片另要「附带截图」（`share_screenshots`）开着；只有「电脑操作」开着才能动手（按、填、选、插入文字、按键、点、拖、滚）。agentd 只在启动时「电脑操作」开着才注入桌面工具；执行端在每次请求和动作前回读两个开关，关着时返回 `disabled`，说明去设置的哪里打开。
-2. 会话要指定目标应用的 bundle ID（Windows 上是 exe 名；不分大小写，也可以写用户看到的应用名）或 PID；多窗口时还要 `window_id`。`desktop_status(target)` 只列这个应用的窗口号与几何，不带标题；应用和标题都与另一个窗口相同的标 `same_title`，对这种窗口动手会被拒绝（`target_ambiguous`，写明另一个窗口号），让她先问用户：只有在这个对话里用户再说一句话之后、观察时写明了 `window_id` 的动作才放行（同一轮里重试或先调 `desktop_status` 都不算；拿不到用户说话的会话，如 own 会话，到释放前一直拒），她的任务已经在操作的窗口除外；回答里的应用是它自己的标识，`app_names` 另给 exe 名和显示名，供 agentd 核对它请求的名字；排除名单对应用的标识、exe 名和显示名都查；它还报告 `enabled`（能否动手）、`reading`（能否观察）、系统的辅助功能与屏幕录制授权和本会话是否被停止。
+2. 会话要指定目标应用的 bundle ID（Windows 上是 exe 名；不分大小写，也可以写用户看到的应用名）或 PID；多窗口时还要 `window_id`。`desktop_status(target)` 只列这个应用的窗口号与几何，不带标题；应用和标题都与另一个窗口相同的标 `same_title`；有这样的窗口时，不写 `window_id` 的观察会被拒绝（`target_ambiguous`），写明了哪一个就能观察和动手；回答里的应用是它自己的标识，`app_names` 另给 exe 名和显示名，供 agentd 核对它请求的名字；排除名单对应用的标识、exe 名和显示名都查；它还报告 `enabled`（能否动手）、`reading`（能否观察）、系统的辅助功能与屏幕录制授权和本会话是否被停止。
 3. 系统权限（辅助功能、屏幕录制）由系统授予，绕不过；缺辅助功能时返回 `ax_permission_required`，并说明去系统设置哪里允许。执行端不自己弹系统授权。
 4. 观察返回快照号和带行号的控件文字树；动作必须指向本会话一张未过期的快照，窗口没换、坐标动作时窗口没移动；动作返回稳定后的窗口和新快照。`effect` 为 `confirmed`：助手读回了设的值或选区，或者动作后稳定下来的窗口相对动作前那张快照有差异；两样都没有才是 `unverifiable`，它只说明动作发出了，不能当作完成。角色的任务按每个动作的回执判：全部 `confirmed` 才算完成；有 `unverifiable` 或发出前就被拒的（`dispatched: false`）为待复核；有结果不明的为失败，而且不能续做。
 5. 用户介入分两种。停止（顶栏「电脑操作进行中」的「停止」，即 `computerUse.stop`）立即中止手上的动作或它的等稳定，被停止的会话在 agentd 释放它或这个对话里用户下一句话开始之前观察和动作都返回 `stopped`，整个任务作废；这个提示从任务的第一个动作起一直在，到这一轮结束、会话被释放或停止为止；`desktop_cancel` 中止该会话手上的动作。接手：打开了「电脑操作」时，执行端从会话第一次读窗口起监听用户的按键、点击和滚动（只开「屏幕识读」的会话在 agentd 的读带 `watch_input` 时也监听，用于 `desktop_wait_user`；会话释放后没有会话要监听时关），用户一动，手上的动作立即中止（`user_paused`），旧观察全部作废；下一个动作要在用户静止 `USER_QUIET_MS` 之后（鼠标移动后 180 ms、按键后 600 ms、点击或滚动后 800 ms；几次输入取最晚的截止，后来的移动不缩短点击的等待），否则仍是 `user_paused`；用户在两次动作之间动的，该会话的下一个动作（即使先重新观察过）也返回一次 `user_paused`，不会漏掉；还没有会话动过手时的输入同样算数：动作所用的快照读取之后用户动过，或离用户上次动不到 `USER_QUIET_MS`，会话的第一个动作也返回 `user_paused`。agentd 收到 `user_paused` 不把它当失败交给模型，而是按动作前那张快照的读法（`include_text`、`include_image`）把窗口重读一遍，连同 `user_acted: true` 作为这次 `desktop_act` 的结果，由模型对照目标决定继续还是问用户。指引框过这个动作的位置时，动作没做成（出错、被拒、`user_acted`）指引就在动作返回时结束这处指引（`Guide.after_act(ran=False)`），她派去「按」的浮游单位当即被叫回，不演完这一下。系统指针不动；需要前台的动作先把目标窗口带到最前（见下表）。

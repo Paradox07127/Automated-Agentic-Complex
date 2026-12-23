@@ -1,4 +1,4 @@
-// Appearance, layers, mod settings and action switches from the renderer and saved config.
+// Appearance, layers and mod settings from the renderer and saved config, and the two settings among her motions.
 import { MAX_LINE } from './c3.ts';
 import { motionID } from './character.ts';
 import { isObject, utf8Bytes } from './json.ts';
@@ -10,8 +10,6 @@ export type ModValues = Record<string, number>;
 export interface Adjusted { id: string; reason: string }
 /** C3 `mod_settings`; `req` null for her own report. */
 export interface ModReceipt { req: number | null; character: string; appearance: string; values: ModValues; adjusted: { id: string; reason: 'defaulted' | 'unsupported' }[] }
-/** C3 `action_switches`. */
-export interface SwitchReply { character: string; switches: Record<string, boolean>; adjusted: Adjusted[]; error?: string }
 
 const MAX_MODS = 64;
 
@@ -53,12 +51,26 @@ export function withModSettings(config: Record<string, unknown>, character: stri
   return { ...config, mod_settings: all };
 }
 
-/** The user's table for the character; null when there is none. */
-export function storedSwitches(config: Record<string, unknown>, character: string): Record<string, boolean> | null {
-  const table = isObject(config.action_switches) ? config.action_switches[character] : undefined;
-  return isObject(table) && Object.values(table).every((v) => typeof v === 'boolean') ? table as Record<string, boolean> : null;
-}
+/** The rows of every character's motion list that are settings → their config.json keys; agentd keeps her motions' switches. */
+export const SETTING_ROWS: Readonly<Record<string, string>> = { look_cursor: 'look_at_cursor', drag_sway: 'drag_inertia' };
 
-export function withSwitches(config: Record<string, unknown>, character: string, switches: Record<string, boolean>): Record<string, unknown> {
-  return { ...config, action_switches: { ...(isObject(config.action_switches) ? config.action_switches : {}), [character]: switches } };
+export const settingRows = (config: Record<string, unknown>): Record<string, boolean> =>
+  Object.fromEntries(Object.entries(SETTING_ROWS).map(([id, key]) => [id, config[key] !== false]));
+
+/** Config.json without the setting rows it kept per character: one that is off for a character turns the setting off. Null when it keeps none. */
+export function foldSettingRows(config: Record<string, unknown>): Record<string, unknown> | null {
+  if (!isObject(config.action_switches)) return null;
+  const next: Record<string, unknown> = { ...config }, tables: Record<string, unknown> = {};
+  let found = false;
+  for (const [character, table] of Object.entries(config.action_switches)) {
+    const rest = isObject(table) ? { ...table } : {};
+    for (const [id, key] of Object.entries(SETTING_ROWS)) {
+      if (!(id in rest)) continue;
+      found = true;
+      if (rest[id] === false) next[key] = false;
+      delete rest[id];
+    }
+    if (Object.keys(rest).length > 0) tables[character] = rest;
+  }
+  return found ? { ...next, action_switches: tables } : null;
 }

@@ -44,6 +44,8 @@ export interface Bar {
   /** An error bar's code: the line's `error`, or `LOST` when the feed broke off. */
   error: string | null;
   held: boolean;
+  /** Its run lost the network and is trying again. */
+  offline?: boolean;
   /** ms left in the current phase; Infinity while agentd works on the line, which it always ends itself. */
   left: number;
   /** The line's `speak` and the first `utterance_id` it carried; absent on a thinking bar. */
@@ -77,6 +79,7 @@ export type CommAction =
   | { type: 'accepted'; id: string; side: boolean; plugin?: string | undefined; conversation: string | null }
   /** The line's run stopped to ask the user a question: its question card answers, and its final comes empty. */
   | { type: 'asking'; id: string }
+  | { type: 'network'; id: string; offline: boolean }
   | { type: 'tick'; dt: number }
   | { type: 'hold'; id: string; held: boolean }
   | { type: 'close'; id: string }
@@ -209,6 +212,8 @@ function reduce(s: CommState, a: CommAction): CommState {
       return onAccepted(s, a);
     case 'asking':
       return s.bars.some((b) => b.id === a.id && !b.text.trim()) ? { ...s, bars: s.bars.filter((b) => b.id !== a.id) } : s;
+    case 'network':
+      return { ...s, bars: s.bars.map((b) => (b.id === a.id ? { ...b, offline: a.offline } : b)) };
     case 'tick':
       return onTick(s, a.dt);
     case 'hold':

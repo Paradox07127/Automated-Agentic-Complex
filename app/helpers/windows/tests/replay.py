@@ -527,8 +527,8 @@ def crash(checks, scratch, desktop):
 
 
 def control_pipe(checks, scratch, desktop):
-    """Only a client with the token control.listen was given gets a request through and an answer back."""
-    name, token = rf'\\.\pipe\c12-replay-{os.getpid()}-control', 'a' * 64
+    """A client's request goes through and its answer comes back."""
+    name = rf'\\.\pipe\c12-replay-{os.getpid()}-control'
     request = {'id': 'r1', 'session_id': 's1', 'method': 'desktop_status', 'params': {}}
 
     def client(message):
@@ -543,18 +543,14 @@ def control_pipe(checks, scratch, desktop):
         return answers
 
     with session(checks, 'control pipe') as helper, session(checks, 'second control pipe') as second:
-        got = helper.ask('control.listen', endpoint=name, token=token)
+        got = helper.ask('control.listen', endpoint=name)
         checks.expect(got == {'endpoint': name}, 'control.listen', got)
-        got = second.ask('control.listen', endpoint=name, token=token)
+        got = second.ask('control.listen', endpoint=name)
         checks.expect(got == {'error': 'already_running'}, 'no second helper takes the pipe', got)
-        for wrong in ({}, {'token': 'b' * 64}):
-            got = soon(lambda answers=client(dict(request, **wrong)): answers, 10)
-            checks.expect(got and got[0].get('error', {}).get('code') == 'unauthorized',
-                          f'a client with token {wrong} is refused', got)
-        answers = client(dict(request, token=token))
+        answers = client(request)
         event = helper.event('control.request', 10) or {}
         checks.expect(event.get('request') == request and sum(e['event'] == 'control.request' for e in helper.events) == 1,
-                      'only the request with the token goes through, without it', helper.events)
+                      'the request goes through once', helper.events)
         helper.ask('control.respond', conn=event['conn'], response={'id': 'r1', 'result': {'enabled': True}})
         checks.expect(soon(lambda: answers, 10) == [{'id': 'r1', 'result': {'enabled': True}}], 'the client gets the answer',
                       answers)

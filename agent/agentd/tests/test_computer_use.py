@@ -17,10 +17,10 @@ from unittest.mock import Mock, patch
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from support import needs_modes, until  # noqa: E402
+from support import until  # noqa: E402
 from infra.store import open_store
 from sessions.approvals import ApprovalBroker
-from tool_gateway.computer_use import ComputerControlConfig, ComputerControlClient, ComputerUseError, SERVER_NAME, control_token_path
+from tool_gateway.computer_use import ComputerControlConfig, ComputerControlClient, ComputerUseError, SERVER_NAME
 from sessions.own import OwnSession, SessionManager, SessionRun, real_argv
 
 if sys.platform == "win32":
@@ -44,10 +44,8 @@ SOCKET_DIR = None if sys.platform == "win32" else "/tmp"  # a Unix socket path m
 class Native:
     """The desktop endpoint in the shell's place: a Unix socket in folder, on Windows a named pipe (folder unused)."""
 
-    def __init__(self, folder, *, token=None):
+    def __init__(self, folder):
         self.requests, self.reply, self.observations = [], None, 0
-        self.token = token
-        self.token_file = None
         self.stopped = threading.Event()
         if sys.platform == "win32":
             self.path = f"\\\\.\\pipe\\cc-test-{os.getpid()}-{secrets.token_hex(4)}"
@@ -60,24 +58,11 @@ class Native:
             self.socket.listen()
             self.socket.settimeout(.1)
             self.thread = threading.Thread(target=self.run, daemon=True)
-        if token is not None:
-            self.write_token(token)
         self.config = ComputerControlConfig(self.path)
         self.thread.start()
 
-    def write_token(self, token):
-        self.token = token
-        self.token_file = control_token_path(self.path)
-        self.token_file.parent.mkdir(parents=True, exist_ok=True)
-        self.token_file.write_text(token, encoding="utf-8")
-        if sys.platform != "win32":
-            os.chmod(self.token_file, 0o600)
-
     def answer(self, request):
         self.requests.append(request)
-        if self.token is not None and not secrets.compare_digest(str(request.get("token") or ""), self.token):
-            return {"id": request.get("id"),
-                    "error": {"code": "unauthorized", "message": "Desktop control authentication failed", "retryable": False}}
         if self.reply is not None:
             return self.reply(request)
         if request["method"] == "desktop_observe":
@@ -146,11 +131,6 @@ class Native:
 
     def close(self):
         self.stopped.set()
-        if self.token_file is not None:
-            try:
-                self.token_file.unlink(missing_ok=True)
-            except OSError:
-                pass
         if sys.platform == "win32":
             # Wakes run_pipe's blocking ConnectNamedPipe.
             try:
@@ -359,48 +339,3 @@ class OwnComputerEndToEndTest(unittest.TestCase):
                 time.sleep(.05)  # let this task's bounded cancel reach the fake native endpoint before closing it
                 native.close()
                 store.close()
-
-
-class ControlTokenAuthTest(unittest.TestCase):
-    def test_control_token_path_matches_posix_and_windows_pipes(self):
-        self.assertEqual(control_token_path("/Users/me/run/computer-control.sock"), Path("/Users/me/run/computer-control.token"))
-        self.assertEqual(control_token_path("/tmp/cc/control"), Path("/tmp/cc/control.token"))
-        with patch("tool_gateway.computer_use.user_app_dir", return_value=Path("/local")):
-            self.assertEqual(
-                control_token_path(r"\\.\pipe\agentic-complex-0123456789abcdef-computer-control"),
-                Path("/local/run/agentic-complex-0123456789abcdef-computer-control.token"),
-            )
-
-    def test_client_sends_token_from_file_and_reloads_on_unauthorized_after_rotation(self):
-        with tempfile.TemporaryDirectory(prefix="cc-auth-", dir=SOCKET_DIR) as folder:
-            first_token = secrets.token_hex(32)
-            native = Native(folder, token=first_token)
-            try:
-                client = ComputerControlClient(native.config, "own:auth", allow_control=True)
-                status = client.call("desktop_status", {})
-                self.assertEqual(status, {"enabled": True})
-                self.assertEqual(native.requests[-1].get("token"), first_token)
-
-                # Helper restarts with a rotated token and writes the new token file.
-                second_token = secrets.token_hex(32)
-                native.write_token(second_token)
-                status2 = client.call("desktop_status", {})
-                self.assertEqual(status2, {"enabled": True})
-                # First attempt used stale cached token (rejected unauthorized), second reloaded and succeeded.
-                self.assertEqual([r.get("token") for r in native.requests[-2:]], [first_token, second_token])
-            finally:
-                native.close()
-
-    @needs_modes
-    def test_client_refuses_a_world_readable_token_file(self):
-        with tempfile.TemporaryDirectory(prefix="cc-mode-", dir=SOCKET_DIR) as folder:
-            native = Native(folder, token=secrets.token_hex(32))
-            try:
-                os.chmod(native.token_file, 0o644)
-                client = ComputerControlClient(native.config, "own:auth")
-                with self.assertRaises(ComputerUseError) as error:
-                    client.call("desktop_status", {})
-                self.assertEqual(error.exception.code, "bridge_unavailable")
-                self.assertEqual(native.requests, [])
-            finally:
-                native.close()

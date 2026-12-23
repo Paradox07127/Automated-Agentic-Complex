@@ -1,12 +1,11 @@
-// agentd task, pending, session and goal rows → domain objects.
+// agentd task, pending and session rows → domain objects.
 import i18next from '../../i18n';
 import type { CanonicalTaskId, DeliveryId, TaskKey } from '../ids';
 import { toCanonical } from '../ids';
-import type { SessionState, TaskSource, TaskStatus, VerificationSource } from '../states';
-import { isReviewableDelivery } from '../status';
+import type { SessionState, TaskSource, TaskStatus } from '../states';
 import { secToMs, secToMsOrNull } from '../units';
 import type { WireApproval, WireDelivery, WireInteraction, WireLedgerTask, WireRun, WireSession, WireTaskRow } from '../wire';
-import type { Approval, Artifact, Delivery, Question, Review, Session, Task, TaskVerify } from '../work';
+import type { Approval, Artifact, Delivery, Question, Session, Task, TaskVerify } from '../work';
 import { sessionName } from './names';
 import { pathParts } from '../../../../protocol/ui-bridge/values.mts';
 
@@ -16,8 +15,6 @@ export const AGENT_NAME: Readonly<Record<string, string>> = {
   agentd: 'Agentic Complex',
 };
 const agentName = (key: string) => AGENT_NAME[key] ?? key;
-
-const verification = (v: string | null): VerificationSource => (v === 'automatic_checks' ? 'auto' : 'unverified');
 
 /** `/approvals` card read at `fetchedAtMs`. */
 export function fromApproval(w: WireApproval, fetchedAtMs: number): Approval {
@@ -108,8 +105,6 @@ function fromArtifact(w: WireDelivery['artifacts'][number]): Artifact {
     path: w.path,
     absolute_path: w.absolute_path,
     version: w.version,
-    self_checked: w.self_checked,
-    validation: w.validation ?? null,
     opened: w.opened_at != null,
   };
 }
@@ -128,15 +123,13 @@ export function fromDelivery(w: WireDelivery): Delivery {
     outcome: w.outcome,
     redacted: w.redacted,
     state: w.state,
-    verification_source: verification(w.verification_source),
     produced_at: secToMs(w.produced_at),
     presented_at: secToMsOrNull(w.presented_at),
-    decided_at: secToMsOrNull(w.decided_at),
     artifacts: w.artifacts.map(fromArtifact),
   };
 }
 
-const TERMINAL: ReadonlySet<string> = new Set(['succeeded', 'accepted', 'rejected', 'failed', 'denied', 'expired', 'cancelled', 'interrupted']);
+const TERMINAL: ReadonlySet<string> = new Set(['succeeded', 'failed', 'denied', 'expired', 'cancelled', 'interrupted']);
 const CODE_TARGETS: ReadonlySet<string> = new Set(['claude', 'codex']);
 
 function sourceOf(jobId: string | null, target: string | undefined): TaskSource {
@@ -158,7 +151,6 @@ export function fromTaskRow(row: WireTaskRow, ledger?: WireLedgerTask, run?: Wir
   const verify = verifyOf(ledger?.result);
   const currentRun = run?.run_id === row.run_id ? run : undefined;
   const ended = secToMsOrNull(currentRun?.ended_at);
-  const produced = delivery?.run_id === row.run_id ? delivery?.produced_at : undefined;
   return {
     id: row.canonical_task_id as CanonicalTaskId,
     task_id: row.task_id,
@@ -168,7 +160,6 @@ export function fromTaskRow(row: WireTaskRow, ledger?: WireLedgerTask, run?: Wir
     revision: row.revision,
     delivery,
     redacted: row.redacted,
-    verification_source: row.verification_source == null ? null : verification(row.verification_source),
     character_id: row.character_id,
     updated_at: updated,
     ...(target === 'claude' || target === 'codex' || target === 'character' ? { target } : {}),
@@ -179,13 +170,12 @@ export function fromTaskRow(row: WireTaskRow, ledger?: WireLedgerTask, run?: Wir
     status: row.state as TaskStatus,
     created_at: secToMs(row.created_at),
     started_at: currentRun ? secToMs(currentRun.started_at) : null,
-    ended_at: ended ?? (TERMINAL.has(row.state) ? updated : row.state === 'needs_review' ? produced ?? null : null),
+    ended_at: ended ?? (TERMINAL.has(row.state) ? updated : null),
     ...(row.conversation_id ? { conversation_id: row.conversation_id } : {}),
     ...(ledger?.cwd ? { cwd: ledger.cwd } : {}),
     steps: [],
     ...(delivery?.summary ? { summary: delivery.summary } : {}),
     ...(verify ? { verify } : {}),
-    ...(ledger?.result?.delivery_id ? { delivery_id: ledger.result.delivery_id as DeliveryId } : {}),
   };
 }
 
@@ -202,7 +192,6 @@ export function fromLedgerTask(l: WireLedgerTask): Task {
     revision: 0,
     delivery: null,
     redacted: false,
-    verification_source: null,
     character_id: null,
     updated_at: updated,
     ...(l.target === 'claude' || l.target === 'codex' || l.target === 'character' ? { target: l.target } : {}),
@@ -216,53 +205,8 @@ export function fromLedgerTask(l: WireLedgerTask): Task {
     cwd: l.cwd,
     steps: [],
     ...(verify ? { verify } : {}),
-    ...(l.result?.delivery_id ? { delivery_id: l.result.delivery_id as DeliveryId } : {}),
   };
 }
-
-/** A coding task waiting for 验收: its delivery is its verify result, settled at `/tasks/:id/accept|reject` (api/sessions.py _task_review). */
-export const isCodingReview = (t: Task): t is Task & { task_id: string; delivery_id: DeliveryId } =>
-  t.source === 'code' && t.target !== 'character' && t.status === 'needs_review' && t.task_id != null && t.delivery_id != null;
-
-/** The 待处理 item of a coding task waiting for 验收. */
-export function fromCodingReview(t: Task & { task_id: string; delivery_id: DeliveryId }): Review {
-  return {
-    id: `c-${t.task_id}`,
-    kind: 'review',
-    task_id: t.id as CanonicalTaskId,
-    delivery_id: t.delivery_id,
-    title: t.title,
-    source: `${t.agent ?? i18next.t('domain:pending.agentTool')} │ ${t.title}`,
-    since: t.updated_at,
-    revision: 0,
-    generation: 0,
-    verification_source: 'unverified',
-  };
-}
-
-/** The 待处理 item of a delivery waiting for accept / reject; its title falls back to the delivery's own when the task is unknown. */
-export function fromDeliveryReview(d: Delivery, task: Task | undefined): Review {
-  const title = task?.title || d.title;
-  return {
-    id: `r-${d.id}`,
-    kind: 'review',
-    task_id: d.task_id,
-    delivery_id: d.id,
-    title: `${title} v${d.version}`,
-    source: i18next.t('overview:load.reviewSource', { title }),
-    since: d.presented_at ?? d.produced_at,
-    revision: d.revision,
-    generation: d.generation,
-    verification_source: d.verification_source,
-  };
-}
-
-/** The 待处理 items of the results waiting for the user: each task's current delivery, and the coding tasks. */
-export const reviewsOf = (tasks: readonly Task[]): Review[] =>
-  tasks.flatMap((t) => {
-    if (t.delivery && isReviewableDelivery(t.delivery, t)) return [fromDeliveryReview(t.delivery, t)];
-    return isCodingReview(t) ? [fromCodingReview(t)] : [];
-  });
 
 /** A session as its own task row: an external one as `ext:<display_session>`, an own one no dispatch card names under its session id. */
 function sessionTask(s: Session): Task {
@@ -275,7 +219,6 @@ function sessionTask(s: Session): Task {
     revision: 0,
     delivery: null,
     redacted: false,
-    verification_source: null,
     character_id: null,
     updated_at: s.since,
     title: s.title,

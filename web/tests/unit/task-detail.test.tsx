@@ -74,7 +74,7 @@ it('恢复至 v1 asks first, then writes that file back once', async () => {
   expect(screen.queryByRole('dialog', { name: /恢复至 v1/ })).toBeNull();
   const v2 = pick(DELIVERIES, DLV_T1_V2);
   const a = v2.artifacts.find((x) => x.name === '2026-W44 周报.md')!;
-  expect(writes()).toEqual([{ method: 'POST', path: '/agent/artifacts/revert', body: { run_id: v2.run_id, path: a.path, expected_version: a.version } }]);
+  expect(writes()).toEqual([{ method: 'POST', path: '/agent/artifacts/revert', body: { run_id: v2.run_id, path: a.path } }]);
   await act(async () => land());
   await screen.findByText(/现为 v3/);
 });

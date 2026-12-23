@@ -68,6 +68,7 @@ class Engine:
         self._broken = False
         self.mended_at = None  # epoch s: from then on a request that failed for the engine's own reason may work
         self._pi_facts = None
+        self._served = {}  # (address, model) -> the context window its server was seen to hold, in tokens
         self._acp_probes = {}
         self._kernel_models = {}
         self._acp_logins = {}
@@ -419,7 +420,7 @@ class Engine:
             value = {"provider": provider, "auth_source": "api_key", "base_url": base_url}
         elif provider == "chatgpt":
             value = {"provider": "chatgpt", "auth_source": "api_key", "base_url": backend["base_url"].rstrip("/"),
-                     "api": "openai-responses", "max_output_tokens": backend["max_output_tokens"]}
+                     "api": "openai-responses"}
         elif provider == "pi_catalog" and backend["pi_provider"]:
             value = {"provider": backend["pi_provider"], "base_url": "",
                      "auth_source": "user_config" if backend.get("user_key") else "api_key"}
@@ -455,13 +456,14 @@ class Engine:
         if auth == "existing_login":
             raise ValueError("native_login_requires_native_provider")
         return {"provider": "compatible", "auth_source": auth, "base_url": endpoint, "api": "openai-completions",
-                "supports_images": compatible["supports_images"], "max_output_tokens": compatible["max_output_tokens"]}
+                "supports_images": compatible["supports_images"]}
 
     def _pi_ready(self, event):
         self._pi_facts = {key: event[key] for key in ("sdk_version", "builtin_tools", "builtin_tools_unavailable", "shell",
                                                        "tool_approval", "workspace_dir")}
+        self._runtime_changed()
 
-    def _session_factory(self, definitions, config, actor_id=None, native_tools=True, max_turns=None, private_workspace=False,
+    def _session_factory(self, definitions, config, actor_id=None, native_tools=True, private_workspace=False,
                          retry=True):
         if not plugins.on("light_ai" if config["backend"] == "pi" else "harness_bridge"):
             raise ValueError("plugin_off")
@@ -476,8 +478,6 @@ class Engine:
         common = dict(state_dir=runner_root,
             api_key=key, model=self._model(config), workspace_dir=str(workspace), native_tools=native_tools)
         if config["backend"] == "pi":
-            if max_turns is not None:
-                common["max_turns"] = max_turns
             if not retry:
                 common["retry"] = False
         else:
@@ -493,4 +493,8 @@ class Engine:
             connection = self._pi_connection(config)
         except ValueError:
             return None
-        return served_window(connection['base_url'], self._model(config)) if connection['provider'] == 'compatible' else None
+        if connection['provider'] != 'compatible':
+            return None
+        key = connection['base_url'], self._model(config)
+        self._served[key] = served_window(*key)
+        return self._served[key]

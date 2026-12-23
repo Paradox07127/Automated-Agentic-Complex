@@ -53,6 +53,7 @@ def start(server, args, motion_settings, mocap_settings):
                               lambda: server.characters.package(server.character), state_dir / "motion-cache",
                               offer=server.spatial.offer, stage=lambda: server.spatial.motion_stage(), trace=server._trace,
                               generation=server.spatial.generation,
+                              titles=lambda: server.characters.motion_titles(server.character),
                               client=None if server.vram_handoff is None
                               else HandedOff(HttpMotionProvider(), server.vram_handoff),
                               service_url=args.motion_url if generation else None,

@@ -59,9 +59,9 @@ def route(h, method, path):
 # phase -> (the mode it comes in, None for any; the keys it needs; the keys it may have) beside session_id, mode, phase
 _PHASES = {
     "panel": (None, "", ""), "presence": ("ask", "", ""),
-    "bars": ("auto", "token seq bars", ""), "evidence": ("auto", "token seq lines", ""),
+    "evidence": ("auto", "token seq lines", ""),
     **dict.fromkeys(("armed", "unwatched", "nudge"), ("act", "token", "")),
-    **dict.fromkeys(("decline", "practice", "dismiss"), (None, "token", "")),
+    **dict.fromkeys(("decline", "dismiss"), (None, "token", "")),
     "confirm": (None, "token", "text"), "interrupt": (None, "token", "input"),
     "draft_begin": ("auto", "draft_id", "target unbound"),
     **dict.fromkeys(("draft_ready", "draft_discard"), ("auto", "draft_id", "")),
@@ -77,8 +77,6 @@ def _input(body):
     needs = set(needs.split())
     if mode not in (None, body["mode"]) or not needs <= has <= needs | set(may.split()) or {"target", "unbound"} <= has:
         return False
-    if phase == "bars":
-        return len(body["bars"]) in (0, 2)
     if phase == "evidence":
         return valid_lines(body["lines"])
     if phase == "confirm":

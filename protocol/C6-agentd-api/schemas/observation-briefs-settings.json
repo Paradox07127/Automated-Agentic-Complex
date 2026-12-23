@@ -6,22 +6,17 @@
     },
     "minute": {
       "type": "number"
-    },
-    "timezone": {
-      "type": "string"
     }
   },
   "required": [
     "weekly",
-    "minute",
-    "timezone"
+    "minute"
   ],
   "additionalProperties": false,
   "examples": [
     {
       "weekly": true,
-      "minute": 540,
-      "timezone": "America/New_York"
+      "minute": 540
     }
   ]
 }

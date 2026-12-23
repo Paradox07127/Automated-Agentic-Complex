@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type MotionOverrides } from '../../../bridge';
+import { getBridge, type AvatarAction, type MotionOverrides } from '../../../bridge';
+import { get } from '../../../bridge/agentd';
+import type { BehaviorActionSwitchesResponse } from '../../../bridge/agentd-routes.generated';
 import { motionGroups, type MotionGroups } from '../../../bridge/motionGroups';
 import { EdgeDeco } from '../../../shell/EdgeDeco';
 import type { ConfirmSpec, Toast } from '../../../shell/feedback';
@@ -14,7 +16,7 @@ import { failure } from '../api';
 import { go } from '../Side';
 import { proposedSegs } from './chainEdit';
 import { indexGraph } from './chainPath';
-import { blendsOf, chainOn, setPool, withEdit, type GraphDraft } from './draft';
+import { blendsOf, setPool, withEdit, type GraphDraft } from './draft';
 import { clipName, groupName, readGraph, type MotionGraph as Graph } from './graph';
 import { GraphInspector, MAX_ENTRIES, type GraphCtx } from './GraphInspector';
 import { DRAG_TYPE, GraphLibrary } from './GraphLibrary';
@@ -25,6 +27,7 @@ import { libraryItems, type LibraryItem } from './library';
 import { candidates, packEntries, poolsOf, type Pool } from './pools';
 import { checkGraph, refusals, type GraphProblem } from './problems';
 import { useGraphEdit } from './useGraphEdit';
+import { useMotions } from '../useMotions';
 import styles from './MotionGraph.module.css';
 
 interface MotionGraphProps {
@@ -38,6 +41,7 @@ interface MotionGraphProps {
 
 const KEPT = { staleTime: Infinity, refetchOnWindowFocus: 'always' } as const;
 const NO_POSITIONS: Record<string, CanvasPoint> = {};
+const NO_ACTIONS: AvatarAction[] = [];
 const HOME_VIEW: CanvasView = { x: 12, y: 0, zoom: 1 };
 
 export function MotionGraph(p: MotionGraphProps) {
@@ -51,6 +55,8 @@ function Reader(p: MotionGraphProps) {
   const graph = useQuery({ queryKey: ['character', 'motion-graph', id], queryFn: () => readGraph(id), enabled: id !== '', ...KEPT });
   const ov = useQuery({ queryKey: ['character', 'motion-overrides', id], queryFn: () => getBridge().avatar.motionOverrides.get(id), enabled: id !== '', ...KEPT });
   const groups = useQuery({ queryKey: ['character', 'motion-groups', id], queryFn: () => motionGroups(id), enabled: id !== '', ...KEPT });
+  const actions = useQuery({ queryKey: ['character', 'motions', id], queryFn: () => getBridge().avatar.actions(), enabled: id !== '' });
+  const switches = useQuery({ queryKey: ['character', 'motions', id, 'switches'], queryFn: () => get<BehaviorActionSwitchesResponse>(`/behavior/action_switches?character_id=${id}`), enabled: id !== '' });
   const back = <RoundKey kind="back" label={t('graph.back')} onClick={() => go({ pane: 'motion' })} />;
   const graphFailed = graph.isError && <ErrBar message={t('settings.readGraphFailed', { reason: failure(graph.error).text })} onRetry={() => void graph.refetch()} />;
   const ovFailed = ov.isError && <ErrBar message={t('settings.readOverridesFailed', { reason: shellReason(ov.error) })} onRetry={() => void ov.refetch()} />;
@@ -59,7 +65,7 @@ function Reader(p: MotionGraphProps) {
   else if (graph.data === null) body = <p className={styles.hint}>{t('settings.noGraph')}</p>;
   // A failed read again keeps the editor and its draft; the error shows over the inspector.
   else if (graph.data && ov.data) {
-    return <Editor {...p} g={graph.data} stored={ov.data} mg={groups.data} readError={<>{graphFailed}{ovFailed}</>} groupsError={groups.isError ? groups.error : null} onRetryGroups={() => void groups.refetch()} />;
+    return <Editor {...p} g={graph.data} stored={ov.data} actions={actions.data ?? NO_ACTIONS} table={switches.data} mg={groups.data} readError={<>{graphFailed}{ovFailed}</>} groupsError={groups.isError ? groups.error : null} onRetryGroups={() => void groups.refetch()} />;
   } else body = graphFailed || ovFailed || <Skel rows={6} label={t('settings.loading')} />;
   return (
     <section className={styles.root} aria-label={t('graph.title')} data-motion-graph="" data-theme="dark">
@@ -73,16 +79,29 @@ function Reader(p: MotionGraphProps) {
 interface EditorProps extends MotionGraphProps {
   g: Graph;
   stored: MotionOverrides;
+  actions: AvatarAction[];
+  /** agentd's switches; undefined until read. */
+  table: BehaviorActionSwitchesResponse | undefined;
   mg: MotionGroups | undefined;
   readError: ReactNode;
   groupsError: unknown;
   onRetryGroups: () => void;
 }
 
-function Editor({ character: id, name, switching, offline, toast, ask, g, stored, mg, readError, groupsError, onRetryGroups }: EditorProps) {
+function Editor({ character: id, name, switching, offline, toast, ask, g, stored, actions, table, mg, readError, groupsError, onRetryGroups }: EditorProps) {
   const { t } = useTranslation(['motions', 'common']);
   const qc = useQueryClient();
-  const ix = useMemo(() => indexGraph(g), [g]);
+  const ix = useMemo(() => indexGraph(g, new Map(actions.map((a) => [a.id, a.label]))), [g, actions]);
+  const actionOf = useMemo(() => {
+    const by = new Map(actions.flatMap((a) => (a.missing ? [] : (a.clips ?? []).map((c) => [c, a] as const))));
+    const held = new Set(Object.values(table?.clips ?? {}).flat());
+    return (chain: string): AvatarAction | undefined => {
+      if (by.has(chain) || !table || held.has(chain)) return by.get(chain);
+      const base = ix.clips.get(chain)?.uses.some((u) => u.type === 'base' || u.type === 'bridge' || u.type === 'binding');
+      return { id: chain, label: clipName(ix, chain), enabled: table.switches[chain] ?? true, ...(base && { requiredReason: 'base' }) };
+    };
+  }, [actions, table, ix]);
+  const switches = useMotions({ character: id, actions, toast });
   const pools = useMemo(() => poolsOf(g, mg), [g, mg]);
   const views = useMemo(() => viewsOf(g, ix, pools), [g, ix, pools]);
   const firstView = pools.find((x) => x.kind === 'tier')?.group ?? views[0]?.id ?? '';
@@ -99,7 +118,6 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
     character: id,
     stored,
     packageKey: g.package_key,
-    chains: Object.keys(g.chains),
     nameOf: (k) => nameOf(k),
     toast,
     ask,
@@ -116,7 +134,10 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
   const groupTitle = (x: string) => groupName(g, x);
   const entriesIn = (d: GraphDraft) => (pool: Pool) => (pool.key in d.over.pools ? d.over.pools[pool.key] : stored.pools[pool.key]) ?? packEntries(pool);
   const entriesOf = entriesIn(draft);
-  const on = chainOn(stored, draft);
+  const chainOn = (chain: string) => {
+    const a = actionOf(chain);
+    return a == null || switches.value(a);
+  };
   const blends = useMemo(() => blendsOf(stored, draft), [stored, draft]);
   const lock = offline ? t('shared.processNotRunning') : switching ? t('shared.switching') : edit.busy ? t('settings.saving') : null;
 
@@ -133,11 +154,11 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
         : null
     : (pickedWire?.chain ?? null);
 
-  const text = { g, ix, nameOf, groupTitle, chainOn: on };
+  const text = { g, ix, nameOf, groupTitle, chainOn };
   const drawn = useMemo(() => {
     const c = canvasOf(laid, text, chainOfSel);
     return { ...c, nodes: c.nodes.map((n) => ({ ...n, ...placed[n.id] })) };
-  }, [laid, placed, chainOfSel]);
+  }, [laid, placed, chainOfSel, actionOf, switches.value]);
   const checked = useMemo(() => checkGraph(g, ix, draft.edits), [g, ix, draft.edits]);
   const problems: GraphProblem[] = [...refusals(edit.refused, draft.edits), ...checked.problems];
 
@@ -249,7 +270,9 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
     nameOf,
     groupTitle,
     entriesOf,
-    chainOn: on,
+    actionOf,
+    isOn: switches.value,
+    onSwitch: switches.apply,
     change: edit.change,
     insert,
     toast,

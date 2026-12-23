@@ -262,11 +262,23 @@ class SessionsTest(unittest.TestCase):
         own = self.wait(lambda: [s for s in self.request("GET", "/sessions")[1]["sessions"] if s["own"]])
         self.assertEqual(own[0]["target"], "codex")
         self.idle(own[0]["session_id"])
-        [review] = self.wait(lambda: self.announcements())
-        self.assertEqual((review["kind"], review["detail"]), ("dispatch_review", "答：看看测试"))
+        [done] = self.wait(lambda: self.announcements())
+        self.assertEqual((done["kind"], done["detail"]), ("dispatch_done", "答：看看测试"))
         task = tasks.get(card["request_id"])
-        self.assertEqual((task["state"], task["session_id"]), ("needs_review", own[0]["session_id"]))
+        self.assertEqual((task["state"], task["session_id"]), ("succeeded", own[0]["session_id"]))
         self.assertEqual(own[0]["task_id"], card["request_id"])
+        path = f"/sessions/{own[0]['session_id']}/messages"
+        self.assertEqual(self.request("POST", path, {"text": "标题改成蓝色"})[0], 202)
+        self.wait(lambda: len(self.announcements()) == 2)
+        done = self.announcements()[-1]
+        self.assertEqual((done["kind"], done["detail"]), ("dispatch_done", "答：标题改成蓝色"))
+        self.assertEqual(self.request("POST", path, {"text": "写文件"})[0], 202)
+        self.wait(self.server.broker.pending)
+        self.assertEqual(tasks.get(card["request_id"])["state"], "running")
+        self.server.sessions.sessions[own[0]["session_id"]].backend.proc.kill()
+        self.wait(lambda: len(self.announcements()) == 3)
+        self.assertEqual(self.announcements()[-1]["kind"], "dispatch_failed")
+        self.assertEqual(tasks.get(card["request_id"])["state"], "failed")
 
     def test_a_reminder_for_codex_comes_due_when_her_own_codex_is_done(self):
         enable_plugins(self, "personal_agent")

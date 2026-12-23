@@ -75,8 +75,7 @@ class DaemonBoundariesTest(unittest.TestCase):
 
     def test_history_only_preserves_personal_work(self):
         jobs = self.c.jobs.store
-        goal = jobs.create_goal('Report', 'Write the report')
-        job = jobs.submit('Draft', {}, goal['goal_id'])
+        job = jobs.submit('Draft', {})
         scope = self.c.workspace.create_scope([str(self.root)])['scope_id']
         with self.db:
             self.db.execute("INSERT INTO personal_deliveries(delivery_id,canonical_task_id,run_id,character_id,"
@@ -94,7 +93,6 @@ class DaemonBoundariesTest(unittest.TestCase):
         h.json.assert_called_once_with(200, {'facts_deleted': 0})
         self.assertEqual(self.server.history.page(model=True)[0], [])
         self.assertEqual(self.c.memory_journal.list(), [])
-        self.assertEqual(jobs.goal(goal['goal_id']), goal)
         self.assertEqual(jobs.get(job['job_id']), job)
         self.assertIsNotNone(self.c.workspace.get_scope(scope))
         self.assertEqual(self.c.deliveries.get('result'), delivery)

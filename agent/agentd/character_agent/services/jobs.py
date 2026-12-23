@@ -7,6 +7,8 @@ import time
 import traceback
 import uuid
 
+from sessions.tasks import DONE_BEFORE
+
 
 def encode(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False)
@@ -22,6 +24,8 @@ def job_record(row, private=False):
     if row is None:
         return None
     result = dict(zip(JOB_COLUMNS, row))
+    if result['state'] in DONE_BEFORE: result['state'] = 'succeeded'
+    del result['goal_id']
     result['result'] = json.loads(result['result']) if result['result'] else None
     if private:
         result['payload'] = json.loads(result['payload']) if result['payload'] else None
@@ -40,39 +44,6 @@ class JobStore:
         self.db.execute('INSERT OR IGNORE INTO personal_job_runs VALUES(?,?,?,?,?,?,?,0)',
             (job_id, run_id, generation, conversation_id, payload.get('character_id'), payload.get('source_run_id'), at))
 
-    def create_goal(self, title, objective):
-        if not 1 <= len(title.strip()) <= 200 or not 1 <= len(objective.strip()) <= 8000:
-            raise ValueError('invalid_goal')
-        ident, now = uuid.uuid4().hex, self.clock()
-        with self.lock:
-            self.db.execute("INSERT INTO personal_goals VALUES(?,?,?,'active',1,?,?)", (ident, title, objective, now, now))
-            self.db.commit()
-        return self.goal(ident)
-
-    def goal(self, ident):
-        with self.lock:
-            row = self.db.execute('SELECT * FROM personal_goals WHERE goal_id=?', (ident,)).fetchone()
-        return dict(zip(('goal_id', 'title', 'objective', 'state', 'revision', 'created_at', 'updated_at'), row)) if row else None
-
-    def goals(self):
-        with self.lock:
-            ids = [r[0] for r in self.db.execute('SELECT goal_id FROM personal_goals ORDER BY updated_at DESC LIMIT 100')]
-        return [self.goal(i) for i in ids]
-
-    def update_goal(self, ident, revision, state):
-        with self.lock:
-            row = self.db.execute('SELECT revision FROM personal_goals WHERE goal_id=?', (ident,)).fetchone()
-            if not row: raise ValueError('unknown_goal')
-            if row[0] != revision: raise ValueError('goal_version_changed')
-            if state == 'completed':
-                states = [r[0] for r in self.db.execute('SELECT state FROM personal_jobs WHERE goal_id=?', (ident,))]
-                if not states or any(s not in ('succeeded', 'accepted') for s in states): raise ValueError('goal_results_not_verified')
-            self.db.execute('UPDATE personal_goals SET state=?,revision=revision+1,updated_at=? WHERE goal_id=?',
-                            (state, self.clock(), ident))
-            self.db.commit()
-        self.notify()
-        return self.goal(ident)
-
     def notify(self):
         with self.changed:
             self.revision += 1
@@ -84,7 +55,7 @@ class JobStore:
                         (uuid.uuid4().hex, ident, seq, state, self.clock()))
         self.notify()  # a waiting worker reads after this transaction, since it needs self.lock
 
-    def submit(self, title, payload, goal_id=None, *, conversation_id=None, source_turn_id=None, require_conversation=False):
+    def submit(self, title, payload, *, conversation_id=None, source_turn_id=None, require_conversation=False):
         if not 1 <= len(title.strip()) <= 200:
             raise ValueError('invalid_job')
         ident, run, now = uuid.uuid4().hex, 'bg-' + uuid.uuid4().hex, self.clock()
@@ -92,14 +63,11 @@ class JobStore:
             if require_conversation and self.db.execute(
                     'SELECT 1 FROM conversations WHERE id=?', (conversation_id,)).fetchone() is None:
                 raise ValueError('schedule_conversation_unavailable')
-            if goal_id is not None:
-                row = self.db.execute('SELECT state FROM personal_goals WHERE goal_id=?', (goal_id,)).fetchone()
-                if row is None or row[0] != 'active': raise ValueError('goal_not_active')
             pending = self.db.execute("SELECT COUNT(*) FROM personal_jobs WHERE state IN ('queued','running')").fetchone()[0]
             if pending >= 20: raise ValueError('background_queue_full')
-            self.db.execute("INSERT INTO personal_jobs(job_id,goal_id,title,state,run_id,payload,created_at,updated_at,conversation_id,source_turn_id) "
-                            "VALUES(?,?,?,'queued',?,?,?,?,?,?)",
-                            (ident, goal_id, title, run, encode(payload), now, now, conversation_id, source_turn_id))
+            self.db.execute("INSERT INTO personal_jobs(job_id,title,state,run_id,payload,created_at,updated_at,conversation_id,source_turn_id) "
+                            "VALUES(?,?,'queued',?,?,?,?,?,?)",
+                            (ident, title, run, encode(payload), now, now, conversation_id, source_turn_id))
             self._remember_run(ident, run, 0, conversation_id, payload, now)
             self._event(ident, 'queued')
             self.db.commit()
@@ -110,12 +78,20 @@ class JobStore:
             row = self.db.execute('SELECT * FROM personal_jobs WHERE job_id=?', (ident,)).fetchone()
         return job_record(row, private)
 
-    def list(self, *, goal_id=None, states=None, limit=100, private=False):
+    def by_run(self, run_id, private=False):
+        """The job whose current run this is; None for a run it has been resumed from."""
+        with self.lock:
+            row = self.db.execute('SELECT j.* FROM personal_job_runs r JOIN personal_jobs j ON j.job_id=r.job_id '
+                                  'WHERE r.run_id=? AND j.run_id=r.run_id', (run_id,)).fetchone()
+        return job_record(row, private)
+
+    def list(self, *, conversation_id=None, states=None, limit=100, private=False):
         clauses, args = [], []
-        if goal_id is not None:
-            clauses.append('goal_id=?'); args.append(goal_id)
+        if conversation_id is not None:
+            clauses.append('conversation_id=?'); args.append(conversation_id)
         if states is not None:
             if not states: return []
+            if 'succeeded' in states: states = (*states, *DONE_BEFORE)
             clauses.append('state IN (' + ','.join('?' for _ in states) + ')'); args.extend(states)
         sql = 'SELECT * FROM personal_jobs'
         if clauses: sql += ' WHERE ' + ' AND '.join(clauses)
@@ -128,10 +104,9 @@ class JobStore:
 
     def results_since(self, cutoff, limit=100):
         with self.lock:
-            rows = self.db.execute("SELECT * FROM personal_jobs WHERE updated_at>=? "
-                "AND state IN ('succeeded','needs_review','failed','accepted','rejected') ORDER BY updated_at DESC, "
+            rows = self.db.execute("SELECT * FROM personal_jobs WHERE updated_at>=? AND state IN ('succeeded','failed',?,?,?) ORDER BY updated_at DESC, "
                 "(SELECT MAX(e.rowid) FROM personal_job_events e WHERE e.job_id = personal_jobs.job_id) DESC LIMIT ?",
-                (cutoff,limit)).fetchall()
+                (cutoff, *DONE_BEFORE, limit)).fetchall()
         return [job_record(row, private=True) for row in rows]
 
     def source_parents(self):
@@ -141,8 +116,7 @@ class JobStore:
         return [row[0] for row in rows]
 
     def claim(self):
-        queued = ("SELECT j.job_id FROM personal_jobs j LEFT JOIN personal_goals g ON g.goal_id=j.goal_id "
-                  "WHERE j.state='queued' AND (j.goal_id IS NULL OR g.state='active') ORDER BY j.created_at,j.rowid LIMIT 1")
+        queued = "SELECT job_id FROM personal_jobs WHERE state='queued' ORDER BY created_at,rowid LIMIT 1"
         with self.lock:
             if self.db.execute(queued).fetchone() is None:
                 return None
@@ -173,12 +147,9 @@ class JobStore:
     def resume(self, ident, *, text='', config=None, consent_epoch=None, start_fresh=False):
         if len(text) > 8000: raise ValueError('invalid_job_revision')
         with self.lock:
-            row = self.db.execute('SELECT state,run_id,payload,goal_id FROM personal_jobs WHERE job_id=?', (ident,)).fetchone()
+            row = self.db.execute('SELECT state,run_id,payload FROM personal_jobs WHERE job_id=?', (ident,)).fetchone()
             if row is None: raise ValueError('unknown_job')
-            if row[0] not in ('interrupted', 'needs_review', 'failed', 'waiting_user', 'rejected') or row[2] is None: raise ValueError('job_not_resumable')
-            if row[3] is not None:
-                goal = self.db.execute('SELECT state FROM personal_goals WHERE goal_id=?', (row[3],)).fetchone()
-                if not goal or goal[0] != 'active': raise ValueError('goal_not_active')
+            if row[0] not in ('interrupted', 'failed', 'waiting_user', 'succeeded', *DONE_BEFORE) or row[2] is None: raise ValueError('job_not_resumable')
             payload = json.loads(row[2])
             # A taken-back turn's words were blanked from what it dispatched: only the user's new words can go on.
             if not payload.get('user_request') and not text.strip(): raise ValueError('job_not_resumable')
@@ -219,16 +190,6 @@ class JobStore:
         with self.lock:
             for table in ('personal_job_leases', 'personal_job_events', 'personal_job_runs', 'personal_jobs', 'personal_goals'): self.db.execute('DELETE FROM ' + table)
             self.db.commit()
-
-    def _review_result(self, ident, run_id, generation, state, decision, now):
-        """Under the delivery's shared-store transaction."""
-        row = self.db.execute('SELECT run_id,generation,state,result FROM personal_jobs WHERE job_id=?', (ident,)).fetchone()
-        if row is None or (row[0], row[1]) != (run_id, generation): raise ValueError('job_version_changed')
-        if row[2] not in ('needs_review', 'succeeded'): raise ValueError('job_not_reviewable')
-        result = json.loads(row[3]) if row[3] else {}
-        result['user_acceptance'] = {**decision, 'state': state}
-        self.db.execute('UPDATE personal_jobs SET state=?,result=?,updated_at=? WHERE job_id=?', (state, encode(result), now, ident))
-        self._event(ident, state)
 
 
 class JobCoordinator:
@@ -278,7 +239,7 @@ class JobCoordinator:
                 try:
                     try:
                         value = self.execute(job, cancel)
-                        state = value.pop('job_state', 'needs_review')
+                        state = value.pop('job_state')
                     except Exception as exc:
                         # Exception messages can contain user material or credentials.
                         state, value = 'failed', {'error': type(exc).__name__, 'reason': None}

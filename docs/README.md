@@ -18,7 +18,7 @@
 
 - [仓库与运行架构](architecture/overview.md)：公开目录分工、运行时进程拓扑、外置服务接法与发行产物结构。
 - [Electron 外壳与平台 Helper](architecture/shell.md)：主进程、透明桌面浮层、`ac-helper`、隐私与电脑控制规则、快捷键与 Windows 差异（3D 渲染器为闭源组件，源码不在公开仓库）。
-- [agentd 后台服务](architecture/agentd.md)：Python 分层架构、角色主会话、可替换内核、本机 `gsv.cpp` 引擎、可下载组件与观察简报。
+- [agentd 后台服务](architecture/agentd.md)：Python 分层架构、角色主会话、可替换内核、本机 `gsv.cpp` 引擎、可下载组件与日报。
 - [网页 UI](architecture/web-ui.md)：React 前端结构、界面视觉规则、URL 演示状态、假桥与自动化校验。
 - [工具网关与授权路径](architecture/tool-gateway.md)：工具授权方法、电脑操作的执行规则、租约时长与撤销机制。
 - [角色包、动作生成与视频动捕](architecture/characters.md)：角色包构建工具、原生包格式、文本动作生成服务与视频动捕服务说明。

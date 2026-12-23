@@ -111,7 +111,7 @@ class TraceEndpointTest(TraceServerCase):
 def codex_reply(session, prompt, options):
     yield {"type": "ready", "model": "gpt-test", "effort": "low", "tool_names": []}
     yield {"type": "text_delta", "text": "Hello"}
-    yield {"type": "result", "success": True, "final_text": "Hello", "session_id": "thread-1", "cost_usd": 0.0123,
+    yield {"type": "result", "success": True, "text": "Hello", "session_id": "thread-1", "cost_usd": 0.0123,
            "usage": {"input_tokens": 2, "output_tokens": 1, "cache_read_input_tokens": 5,
                      "cache_creation_input_tokens": 3, "reasoning_output_tokens": 7}}
 

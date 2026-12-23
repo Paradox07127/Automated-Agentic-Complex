@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromCodingReview, fromLedgerTask, fromRuntimePublic, fromSession, fromTaskRow, isCodingReview, mergeTasks, turnsToMessages } from '../../src/domain/adapt';
+import { fromLedgerTask, fromRuntimePublic, fromSession, fromTaskRow, mergeTasks, turnsToMessages } from '../../src/domain/adapt';
 import { WIRE_LEDGER, WIRE_RUNTIME, WIRE_SESSIONS, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
 import { S_5E10, T1, T2, T7 } from '../../src/mock/fixtures/ids';
 import { turnState } from '../../src/pages/chat/stream';
@@ -18,12 +18,6 @@ it.each([
 
 describe('tasks', () => {
   const ledger = WIRE_LEDGER.find((l) => `task:${l.task_id}` === T7)!;
-
-  it('a coding review is settled against the delivery its result names', () => {
-    const delivery_id = 'delivery-0123456789abcdef0123456789abcdef';
-    const t = fromLedgerTask({ ...ledger, state: 'needs_review', result: { exit_code: null, output_tail: null, reason: null, delivery_id } });
-    expect(isCodingReview(t) && fromCodingReview(t)).toMatchObject({ delivery_id, task_id: T7 });
-  });
 
   it('a task that agentd lists in two places is one row', () => {
     const all = mergeTasks(WIRE_TASK_ROWS.map((r) => fromTaskRow(r)), WIRE_LEDGER.map(fromLedgerTask), WIRE_SESSIONS.map(fromSession));

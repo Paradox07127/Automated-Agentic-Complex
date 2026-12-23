@@ -206,7 +206,7 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         self.written=text
 
     def keep(self,signature):
-        """Each row stored() looks for that is missing; the stored observation and the brief kept under signature."""
+        """Each row stored() looks for that is missing; the stored observation kept under signature."""
         s,now,there=self.server,time.time(),self.stored()
         events=[event for entry,event in ((('typed_text','attention'),{'ts':now,'kind':'value','app':'Fixture','value':'SYNTHETIC_TYPED'}),
                                           (('agent_sessions','attention'),{'ts':now,'kind':'agent','app':'Fixture'})) if not there[entry]]
@@ -222,16 +222,11 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         with s.memory.lock:
             if not there['observations','memory']:
                 s.memory.db.execute('INSERT INTO observation_frames VALUES (?,?,?,?,?,?,?,?,?,?,?)',('frame','c',1.0,'o','k','r',0,'[]','{}','h',None))
-            s.memory.db.execute('DELETE FROM observation_briefs')
-            s.memory.db.execute('INSERT INTO observation_briefs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                                ('brief','c','daily','2026-01-01','UTC',0.0,1.0,1.0,'completed',1,'{}','[]',0))
             s.memory.db.commit()
         s.memory.set_setting('observation_permission_signature',signature)
-        s.memory.set_setting('observation_brief_scope',json.dumps([signature,0]))  # written with the rows' epoch
 
     def stored(self):
-        """{(kind, store): whether its row is still there}; the stored observation under ('observations', 'memory'), the
-        brief's report under ('brief', 'memory')."""
+        """{(kind, store): whether its row is still there}; the stored observation under ('observations', 'memory')."""
         a,db=self.attention.db,self.server.memory.db
         count=lambda db,sql:db.execute(sql).fetchone()[0]>0  # noqa: E731
         episodes={json.loads(t)[0]['requires'][0] for (t,) in db.execute('SELECT threads FROM episodes')}
@@ -240,8 +235,7 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
                 ('typed_text','attention'):count(a,'SELECT COUNT(*) FROM events_raw WHERE value IS NOT NULL'),
                 ('agent_sessions','attention'):count(a,"SELECT COUNT(*) FROM events_raw WHERE kind='agent'"),
                 ('page_text','attention'):count(a,'SELECT COUNT(*) FROM context'),
-                ('observations','memory'):count(db,'SELECT COUNT(*) FROM observation_frames'),
-                ('brief','memory'):count(db,"SELECT COUNT(*) FROM observation_briefs WHERE state='completed' AND body IS NOT NULL")}
+                ('observations','memory'):count(db,'SELECT COUNT(*) FROM observation_frames')}
 
     def empty(self):
         s=self.server
@@ -249,7 +243,7 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
             self.attention.db.execute('DELETE FROM events_raw');self.attention.db.execute('DELETE FROM context');self.attention.db.commit()
         s.episodes.clear();self.work.clear()
         with s.memory.lock:
-            delete_stored(s.memory.db);s.memory.db.execute('DELETE FROM observation_briefs');s.memory.db.commit()
+            delete_stored(s.memory.db);s.memory.db.commit()
 
     @staticmethod
     def scope(saved):
@@ -258,13 +252,13 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         level=saved.get('screen_context_level','focused')
         return {**{kind:switch(kind) for kind in KINDS},'window_text':switch('window_text') and level in ('focused','window')},level
 
-    def settled(self,saved,awareness,brief,kept_under,before):
+    def settled(self,saved,awareness,kept_under,before):
         """What each store of before holds once a start reads saved as the user's own switches."""
         scope=self.scope(saved)
         allowed={**scope[0],**{kind:awareness and scope[0][kind] for kind in AWARE}}
         # what was kept under one scope stays under another unless a kind or the whole window goes
         narrows=lambda kept,now:any(kept[0][k] and not now[0][k] for k in KINDS) or kept[1]=='window'!=now[1]  # noqa: E731
-        keeps={'observations':not narrows(kept_under,scope),'brief':not brief or not narrows(kept_under,(allowed,scope[1]))}
+        keeps={'observations':not narrows(kept_under,scope)}
         return {entry:there and keeps.get(entry[0],allowed.get(entry[0])) for entry,there in before.items()}
 
     def start(self,awareness,brief,files,settings):
@@ -273,7 +267,6 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         from daemon.arguments import parse_args
         from daemon.start_observation import LOG, startup_privacy
         from character_agent.services.observation import ObservationService
-        from character_agent.services.observation_briefs import ObservationBriefs
         from infra import plugins
         s=self.server
         with patch.dict(plugins.resolved,{'screen_awareness':awareness,'daily_brief':brief}),patch.object(LOG,'warning') as warning:
@@ -291,7 +284,6 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
             s.capture.vision=object() if s.share_screenshots or s.share_background_screenshots else None
             s.worklog=WorkLog(s.memory.db,lambda:s.character,lock=s.memory.lock) if brief else None
             startup_privacy(s)
-            if brief: ObservationBriefs(NS(server=s))
             if awareness: ObservationService(NS(server=s))
             s.sync_privacy()
             return s.consent.snapshot()[0],warning.called
@@ -318,7 +310,7 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
             elif any(self.stored().values()): self.empty()
             before=self.stored()
             shared,logged=self.start(awareness,brief,files,settings)
-            self.assertEqual(self.stored(),self.settled(settings,awareness,brief,kept_under,before) if known else before,label)
+            self.assertEqual(self.stored(),self.settled(settings,awareness,kept_under,before) if known else before,label)
             self.assertEqual(logged,not known,f'logged: {label}')
             if not known: self.assertFalse(any(shared.values()),f'shares while unknown: {label}')
             after=self.stored()
@@ -331,7 +323,7 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
             else:  # the next start that reads decides by what it reads
                 again=('defaults','defaults',False) if files[2] else FILES['normal']
                 self.start(awareness,brief,again,settings)
-                self.assertEqual(self.stored(),self.settled(SHELL_DEFAULTS if files[2] else settings,awareness,brief,kept_under,before),
+                self.assertEqual(self.stored(),self.settled(SHELL_DEFAULTS if files[2] else settings,awareness,kept_under,before),
                                  f'read again: {label}')
 
 

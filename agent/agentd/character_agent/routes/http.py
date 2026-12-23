@@ -2,7 +2,7 @@
 import re
 from urllib.parse import parse_qs, unquote, urlparse
 
-from character_agent.services.workspace import WorkspaceError, _check_spec_for_path, _relative
+from character_agent.services.workspace import WorkspaceError, _relative
 from character_agent.services.deliveries import DeliveryError
 from character_agent.harness import acp_agents, model_list
 from character_agent.harness.registry import HARNESSES
@@ -10,9 +10,8 @@ from character_agent.engine import KernelNotReady
 from brain.language import localized
 from infra import plugins
 from infra.secrets import ModelError
-from route_registry import (CANONICAL_TASK_DECISION_PATH, CANONICAL_TASK_DETAIL_PATH, CHARACTER_TASK_PATH,
-                            DELIVERY_OPENED_PATH, INTERACTION_PATH, JOB_ACTION_PATH,
-                            MEMORY_RUN_PATH, RUN_CANCEL_PATH, RUN_ITEMS_PATH, SCOPE_REVOKE_PATH)
+from route_registry import (CANONICAL_TASK_DETAIL_PATH, CHARACTER_TASK_PATH, DELIVERY_OPENED_PATH, INTERACTION_PATH,
+                            JOB_ACTION_PATH, MEMORY_RUN_PATH, RUN_CANCEL_PATH, RUN_ITEMS_PATH, SCOPE_REVOKE_PATH)
 
 CONTINUE_TEXT = {"zh-Hans": "请继续这项任务，并检查结果。",
                  "en": "Please continue this task and check the result.",
@@ -50,7 +49,7 @@ def snapshot_part(server, part):
             return 200, {'requests': [row for row in controller.interactions.list()
                                       if row['kind'] == 'approval' or plugins.on('personal_agent')]}
         if part == 'personal_tasks':
-            return 200, _deliveries(controller).tasks_page(limit=50, waiting=True)
+            return 200, _deliveries(controller).tasks_page(limit=50)
         if part == 'deliveries':
             return 200, _deliveries(controller).list(cursor=None, limit=50)
     except DeliveryError as error:
@@ -67,8 +66,7 @@ def route(handler, method, path):
     job = JOB_ACTION_PATH.fullmatch(path)
     run = RUN_CANCEL_PATH.fullmatch(path)
     run_items = RUN_ITEMS_PATH.fullmatch(path)
-    canonical = path.split('/')[2:] if any(p.fullmatch(path) for p in (
-        CANONICAL_TASK_DETAIL_PATH, CANONICAL_TASK_DECISION_PATH)) else None
+    canonical = path.split('/')[3] if CANONICAL_TASK_DETAIL_PATH.fullmatch(path) else None
     delivery = path.split('/')[3] if DELIVERY_OPENED_PATH.fullmatch(path) else None
     h, server = handler, handler.server
     def reply(status, data):
@@ -81,7 +79,7 @@ def route(handler, method, path):
     try:
         if canonical or delivery or path in ('/agent/tasks', '/agent/deliveries'):
             service = _deliveries(controller)
-            ident = unquote(canonical[1]) if canonical else None
+            ident = unquote(canonical) if canonical else None
             if ident is not None and not re.fullmatch(r'(job|task):[A-Za-z0-9_-]{1,160}', ident):
                 raise DeliveryError('invalid_canonical_task', 400)
             if method == 'GET':
@@ -95,14 +93,9 @@ def route(handler, method, path):
                 if tasks: return reply(200, service.tasks_page(**options, **filters, run_ids=query.get('run_id')))
                 if path == '/agent/deliveries': return reply(200, service.list(**options, **filters))
                 return reply(200, service.detail(ident))
-            body = h.body()
-            if delivery:
-                return reply(200, {'delivery': service.opened(delivery, body['artifact_id'])})
-            return reply(200, service.decide(ident, body['delivery_id'], canonical[2],
-                                             **{key: body[key] for key in ('expected_revision', 'generation')}))
+            return reply(200, {'delivery': service.opened(delivery, h.body()['artifact_id'])})
         if method == "GET":
             if path == '/agent/interactions': return reply(*snapshot_part(server, 'interactions'))
-            if path == '/agent/goals': return reply(200, {'goals': _jobs(controller).store.goals()})
             if path == "/character/local-kernels":
                 return reply(200, controller.engine.local_kernels())
             if path == "/character/acp/agents":
@@ -188,7 +181,7 @@ def route(handler, method, path):
                     validate_say(body)
                     try:
                         return 202, controller.submit_job(body['title'], body['text'], body['text'],
-                            body['scope_id'] if 'scope_id' in body else controller.settings.snapshot().get('scope_id'), goal_id=body.get('goal_id'),
+                            body['scope_id'] if 'scope_id' in body else controller.settings.snapshot().get('scope_id'),
                             expected_outputs=body.get('expected_outputs'), conversation_id=None)
                     except KernelNotReady as error:
                         return 503, {'error': error.code, 'runtime': error.runtime}
@@ -215,11 +208,7 @@ def route(handler, method, path):
             h._idempotent(create, body)
             return True
         if path == "/agent/artifacts/revert":
-            artifact = next((a for a in controller.workspace.run_artifacts(body["run_id"]) if a["path"] == body["path"]), None)
-            if artifact is None:
-                return reply(404, {"error": "unknown_artifact"})
-            value = controller.workspace.revert_artifact(body["run_id"], body["path"], scope_id=artifact["scope_id"],
-                                                         expected_version=body["expected_version"])
+            value = controller.workspace.revert_artifact(body["run_id"], body["path"])
             if controller.deliveries is not None:
                 controller.deliveries.artifact_rewritten(body["run_id"], value)
             return reply(200, value)
@@ -239,17 +228,16 @@ def route(handler, method, path):
         if item is None or item["target"] != "character":
             return reply(404, {"error": "unknown_character_task"})
         if task[2] == "cancel":
-            if body or item["state"] not in ("running", "returned", "verifying"):
+            if body or item["state"] != "running":
                 return reply(409, {"error": "invalid_state"})
             if not controller.cancel_task(task[1]):
                 return reply(409, {"error": "task_not_active"})
             return reply(202, {"task_id": task[1], "cancellation_requested": True})
-        if item["state"] == "accepted":
-            return reply(409, {"error": "task_already_accepted"})
-        for background in controller.jobs.store.list(limit=None):
-            run = controller.store.get(background['run_id'])
-            if run and run.get('task_id') == task[1]:
-                return reply(202, controller.job_runner.resume_job(background['job_id'], text=body.get('text', '')))
+        with controller.store.lock:
+            runs = [row[0] for row in controller.store.db.execute(
+                'SELECT run_id FROM character_runs WHERE task_id=? ORDER BY started_at DESC', (task[1],))]
+        for background in filter(None, map(controller.jobs.store.by_run, runs)):
+            return reply(202, controller.job_runner.resume_job(background['job_id'], text=body.get('text', '')))
         if controller.busy():
             return reply(409, {"error": "character_busy"})
         checkpoint = controller.store.load_checkpoint(task_id=task[1])
@@ -275,5 +263,4 @@ def validate_say(body):
             raise ValueError("invalid_expected_outputs")
         for artifact in expected["artifacts"]:
             _relative(artifact["path"])
-            _check_spec_for_path(artifact["path"], artifact.get("checks", {}))
     return {key: body.get(key) for key in ("scope_id", "expected_outputs", "resume_run_id")}

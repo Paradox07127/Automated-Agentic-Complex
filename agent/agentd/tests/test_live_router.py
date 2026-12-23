@@ -13,8 +13,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402
 import test_live_commands as fixtures  # noqa: E402
 from live import router  # noqa: E402
-from live.commands import Command  # noqa: E402
-from live.desktop import Refused, check_intent  # noqa: E402
 from test_live_session import FakeRouter  # noqa: E402
 
 
@@ -97,25 +95,6 @@ class RouterTest(unittest.TestCase):
         self.assertEqual([e["type"] for e in sockets[0].sent if e["type"] == "response.create"], [])
 
 
-class ProhibitionTest(unittest.TestCase):
-    def test_granted_skips_only_the_verb_gates_and_keeps_every_prohibition(self):
-        insert = Command("insert", ("hello",), 1, 1)
-        with self.assertRaises(Refused):
-            check_intent(insert, "帮我把这个表填完")
-        check_intent(insert, "帮我把这个表填完", granted=True)
-        check_intent(Command("click", ("Next",), 1, 1), "把这个向导走完", granted=True)
-        check_intent(Command("scroll", (10, 10, 300), 1, 1), "往下", granted=True)
-        for goal, command in (("把这个表填完，不要发送", Command("click", ("Send",), 1, 1)),
-                              ("把这个表填完，不要保存", Command("key", ("cmd+s",), 1, 1)),
-                              ("别点，告诉我 Next 在哪", Command("click", ("Next",), 1, 1)),
-                              ("剩下的我来", Command("click", ("Next",), 1, 1)),
-                              ("在后台把这个表填完", Command("insert", ("hello",), 1, 1)),
-                              ("把这个向导走完", Command("key", ("cmd+a",), 1, 1)),
-                              ("把这个向导走完", Command("drag", (1, 1, 5, 5), 1, 1))):
-            with self.subTest(goal=goal, op=command.op), self.assertRaises(Refused):
-                check_intent(command, goal, granted=True)
-
-
 class SessionRoutingTest(unittest.TestCase):
     def stream(self, fake, frame=True):
         """test_live_commands' desktop stream, its session started with fake as its router."""
@@ -155,17 +134,18 @@ class SessionRoutingTest(unittest.TestCase):
         for target in ('"Notes"', '{"kind":"file","value":"a"}', '{"kind":"app"}', '{"kind":"app","value":3}'):
             self.assertIsNone(router.parse('{"route":"act","view":false,"target":' + target + '}'), target)
 
-    def test_a_negation_wins_over_the_routers_act(self):
-        fake = FakeRouter({"route": "act", "view": True})
-        s = self.stream(fake)
-        s.actions = {"1": "Next"}
-        s.request("别点，告诉我 Next 在哪", "auto")
-        self.assertTrue(support.wait_for(lambda: s.live._live.turn is not None), s.events)
-        self.assertEqual(len(fake.calls), 1)
-        self.assertNotEqual(s.live._live.turn.mode, "act")
-        s.emit("click", "Next")
-        s.done()
-        self.assertEqual(s.dispatches, [])
+    def test_the_limits_the_user_named_reach_her_work_and_hold_for_a_correction(self):
+        self.assertEqual(router.parse('{"route":"act","view":true,"asks":["send"],"bans":["save"]}')["asks"], ["send"])
+        for limits in ('"asks":["save"]', '"asks":"send"', '"bans":["click"]'):
+            self.assertIsNone(router.parse('{"route":"act","view":true,' + limits + "}"), limits)
+        s = self.stream(FakeRouter({"route": "act", "view": True, "bans": ["send", "delete"]}))
+        s.request("把回复写好，先别发，也别删草稿", "auto")
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn), s.events)
+        first = s.live._live.turn
+        s.router.always = {"route": "act", "view": True, "asks": ["delete"]}
+        s.request("语气再客气点，草稿删掉吧", "auto")
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn not in (None, first)), s.events)
+        self.assertEqual((s.live._live.turn.asks, s.live._live.turn.bans), ({"delete"}, {"send"}))
 
     def test_a_stop_typed_while_the_router_decides_starts_no_turn(self):
         fake = FakeRouter({"route": "act", "view": True})

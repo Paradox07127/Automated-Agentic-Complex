@@ -9,9 +9,9 @@ import secrets
 
 from brain.egress import redact
 from infra.platform import make_private_dir, open_private_file, serve_ipc
-from live.desktop import VSCODE_APPS, Refused, permits, window_title
+from live.desktop import VSCODE_APPS, Refused, window_title
 from live.guidance import localized
-from brain.request_bounds import forbids_save, outside
+from brain.request_bounds import outside
 
 
 _KINDS = ("boolean", "number", "object", "string")
@@ -27,7 +27,7 @@ def eligible(text):
 
 def action_requested(text):
     goal = outside(text)
-    return bool(permits(text) and not forbids_save(text) and not re.search(r"workspace|工作区|ワークスペース|只预览|preview only|プレビューのみ", goal, re.I)
+    return bool(not re.search(r"workspace|工作区|ワークスペース|只预览|preview only|プレビューのみ", goal, re.I)
                 and re.search(r"改|调|设为|替换|写入|启用|禁用|关闭|开启|更新|配置|"
                               r"\b(?:make|modify|edit|change|set|update|enable|disable|configure|replace|turn)\b|"
                               r"設定|変更|置換", goal, re.I))

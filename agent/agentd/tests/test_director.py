@@ -276,7 +276,12 @@ class LeavingSeatTest(DirectedCase):
         self.assertEqual([m["behavior_id"] for m in self.sent if m.get("within") == first], gestures)
         self.receipt(first, "completed")
         self.run_clock(5)
-        sit()
+        second = sit()
+        gestures = [m["behavior_id"] for m in self.sent if m.get("within") == second]
+        self.receipt(gestures[-1], "completed")
+        self.spatial.body_action({"kind": "give_way_stand", "phase": "started", "window_id": None, "reason": None})
+        self.run_clock(30)
+        self.assertEqual([m["behavior_id"] for m in self.sent if m.get("within") == second], gestures)
 
 
 class FullscreenTest(DirectedCase):

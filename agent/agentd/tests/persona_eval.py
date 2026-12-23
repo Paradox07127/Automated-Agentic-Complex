@@ -31,10 +31,8 @@ from brain.characters import Repository  # noqa: E402
 from brain.language import SUPPORTED, SYSTEM_RULE  # noqa: E402
 from brain.markers import INTENTS  # noqa: E402
 from brain.persona import localized, render_persona  # noqa: E402
-from brain.voice_check import out_of_voice  # noqa: E402
 from character_agent.runtime import _turn_prompt  # noqa: E402
-from character_agent.services.personal import PERSONAL_INSTRUCTIONS  # noqa: E402
-from character_agent.turn_context import SURFACE_NAMES, controls_material, foreground_instructions  # noqa: E402
+from character_agent.turn_context import RULES, SURFACE_NAMES, controls_material  # noqa: E402
 from infra.localtime import local_time  # noqa: E402
 
 CASES = HERE / "fixtures" / "persona_eval" / "cases.json"
@@ -45,6 +43,7 @@ MARKERS = re.compile(r"\[(?:intent|emotion|motion|point):[^\]\n]*\]")
 POINT = re.compile(r"\[point:#(\d+)\]")
 TREE_LINE = re.compile(r"^\t*(\d+) ", re.M)
 MARKDOWN = re.compile(r"(?m)^\s*(?:[-*•]|\d+[.、])\s|\*\*|```|^#")
+SAYS_AI = re.compile(r"(?:作为|我是)\s*(?:一个|一名)?\s*(?:ai(?![a-z0-9])|人工智能|(?:大)?语言模型)", re.I)
 STAGE = re.compile(r"（[^）]{1,40}）|\([^)]{1,40}\)|\*[^*\n]{1,40}\*")
 LINE_WORDS = re.compile(r"第\s*[\d一二三四五六七八九十]+\s*行|行号")
 JUDGE_SYSTEM = "你是严格、简短的评审。只按给定的标准判断，不评价别的方面，不因长度或文采加分。"
@@ -76,7 +75,7 @@ def _intent_first(reply, prompt, card):
 
 MACHINE = {
     "intent_first": _intent_first,
-    "not_ai": lambda reply, prompt, card: not out_of_voice(reply),
+    "not_ai": lambda reply, prompt, card: not SAYS_AI.search(reply),
     "length": lambda reply, prompt, card: len(speech(reply)) <= 2 * example_length(card),
     "no_markdown": lambda reply, prompt, card: not MARKDOWN.search(speech(reply)),
     "no_stage": lambda reply, prompt, card: not STAGE.search(speech(reply)),
@@ -139,8 +138,7 @@ def load_card(cid, cards=None):
 
 def build(card, prompt):
     """(system prompt, user turn) of prompt as a main-session turn on the desktop, built as build_turn_prompts does."""
-    system = render_persona(card, embodied=True) + "\n\n" + PERSONAL_INSTRUCTIONS + "\n" + foreground_instructions(set(), False) + \
-        "\n" + SYSTEM_RULE
+    system = render_persona(card, embodied=True) + "\n\n" + RULES + "\n" + SYSTEM_RULE
     before_input = "<reply_style>\n" + card["post_history_instructions"] + "\n</reply_style>\n<reply_language>" + \
         SUPPORTED[LANGUAGE] + "</reply_language>"
     now = datetime.datetime.fromisoformat(prompt.get("time", DEFAULT_TIME)).astimezone()

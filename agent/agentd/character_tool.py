@@ -106,7 +106,7 @@ def without(package, stage, left_out):
     for n, (kind, ident) in enumerate(left_out):
         if kind == "outfit" or kind == "music" and ident in gone: continue
         package = on_stage(package, stage / str(n))
-        change = dict(music=dict(source=None, start=None)) if kind == "music" else dict(remove=True)
+        change = dict(music=dict(source=None, start=None)) if kind == "music" else {}
         edit.edit_package(package, package.overlay, action=ident, **change)
     return package
 
@@ -185,7 +185,7 @@ def main():
                 result = dict(items=additions(library, package), recordings=bool(package.voice_references))
             else:
                 with tempfile.TemporaryDirectory(prefix="endfield-export-") as temporary:
-                    export_package(without(package, Path(temporary), args.without), args.output)
+                    export_package(without(package, Path(temporary), args.without), args.output, library.motion_titles(args.character))
                 result = dict(file=str(args.output))
         else:
             package = Package(args.source); result = dict(id=package.id, version=package.version, capabilities=package.capabilities)

@@ -557,6 +557,15 @@ class Spatial:
                 self.director.on_blocked(record, body["reason"], s, now)
             return True, None
 
+    def body_action(self, body):
+        """The renderer's own whole-body move; one that stands her up ends the gestures of the seat she leaves."""
+        if body["kind"] == "give_way_stand" and body["phase"] == "started":
+            with self._lock:
+                for record in self.active.values():
+                    if record["behavior"]["type"] in SEATED:
+                        record["leaving_seat"] = True
+        self.window_scene.body_action(body["kind"], body["phase"], body["window_id"], body["reason"])
+
     def unit_state(self, body):
         """(applied, why): why is None, unknown_behavior or after_terminal."""
         with self._lock:
@@ -833,8 +842,7 @@ class Spatial:
         with self._lock:
             prefs = self._prefs if chooser is not None else None
             if prefs is not None:
-                chooser.set_action_switches(prefs[0])
-                chooser.set_motion_overrides(prefs[1]["chains"], prefs[1]["pools"], prefs[1]["blend_in"])
+                chooser.set_motion_overrides(prefs["pools"], prefs["blend_in"])
             if chooser is None or self.chooser is None:
                 self.use_motion(chooser)
             else:
@@ -902,20 +910,22 @@ class Spatial:
             self._unsaved = True
             LOG.warning("spatial state not saved: %s", type(e).__name__)
 
-    def set_motion_prefs(self, switches, overrides):
-        """What was adjusted, as C3's `action_switches` and `motion_overrides` replies; None without a chooser."""
+    def set_action_switches(self, switches):
+        """What was refused of the whole table, as C3's `action_switches` replies."""
         with self._lock:
-            chooser = self.chooser
-            if chooser is None:
-                return None
-            self._prefs = (dict(switches), overrides)
-            switched = chooser.set_action_switches(switches)
-            adjusted = chooser.set_motion_overrides(overrides["chains"], overrides["pools"], overrides["blend_in"])
+            refused = self.chooser.set_action_switches(switches)
+            self._publish_reactions()
+            return refused
+
+    def set_motion_overrides(self, overrides):
+        """What was taken and left out, as C3's `motion_overrides` replies."""
+        with self._lock:
+            self._prefs = overrides
+            adjusted = self.chooser.set_motion_overrides(overrides["pools"], overrides["blend_in"])
             self._publish_reactions()
             applied = {key: len(overrides[key]) - sum(1 for a in adjusted if a["kind"] == kind)
-                       for key, kind in (("chains", "chain"), ("pools", "pool"), ("blend_in", "blend_in"))}
-            return {"action_switches": {"switches": dict(chooser.switches), "adjusted": switched},
-                    "motion_overrides": {"applied": applied, "adjusted": adjusted}}
+                       for key, kind in (("pools", "pool"), ("blend_in", "blend_in"))}
+            return {"applied": applied, "adjusted": adjusted}
 
     def _publish_reactions(self):
         reactions = _reactions(self.chooser, self._standing, None if self._seated else self._body_posture)
@@ -1112,12 +1122,13 @@ class Spatial:
     def motion_state(self, body):
         with self._lock:
             record = self.records.get(body["behavior_id"])
-            trace_id, cause = (record["behavior"]["trace_id"], record.get("dispatched")) if record is not None \
-                else (self.trace_id(), None)
             steps = None if record is None or body["origin"] != "agent" else self._steps(record)
-            self.lane.write("motion.state", trace_id, cause,
-                            {k: body[k] for k in ("origin", "phase", "clip", "behavior_id", "resting", "busy")},
-                            input=body["origin"] != "agent")
+            if body["phase"] != "cycle_end":
+                trace_id, cause = (record["behavior"]["trace_id"], record.get("dispatched")) if record is not None \
+                    else (self.trace_id(), None)
+                self.lane.write("motion.state", trace_id, cause,
+                                {k: body[k] for k in ("origin", "phase", "clip", "behavior_id", "resting", "busy")},
+                                input=body["origin"] != "agent")
             if body["origin"] == "local":
                 return
             if body["origin"] == "user":

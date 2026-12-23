@@ -23,8 +23,7 @@ def rec(ts, app="Code", kind="click", title="build.py"):
 
 
 def answer(title):
-    return {"title": title, "summary": "The build passed.", "threads": [{"name": "Build", "points": ["ran build.py"]}],
-            "not_seen": []}
+    return {"title": title, "summary": "The build passed.", "threads": [{"name": "Build", "points": ["ran build.py"]}]}
 
 
 class SummaryTest(unittest.TestCase):

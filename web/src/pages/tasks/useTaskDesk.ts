@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { joinTasks, PENDING_KEY, usePending, type PendingBase, type TasksList, type TasksListPage } from '../../data/tasksBase';
-import { createTasksActions, type DecideFailCode } from './actions';
+import { createTasksActions } from './actions';
 import { useNow } from '../../shell/clock';
 import { deriveView, emptyLocal, withFeed, type TasksLocal } from './model';
 import { runGroups } from './rows';
@@ -66,11 +66,6 @@ export function useTaskDesk(selected: () => string | null, select: (id: string |
   const pendData = pend.data;
   const data = useMemo(() => (listData || pendData ? withFeed(joinTasks(listData ?? EMPTY_LIST, pendData ?? NO_PENDING), plans, tools) : null), [listData, pendData, plans, tools]);
   const [local, setLocal] = useState<TasksLocal>(emptyLocal);
-  // A failed decision belongs to the task it was sent for; another task's detail does not show it.
-  const [decided, setDecided] = useState<{ sel: string | null; code: DecideFailCode } | null>(null);
-  const decideFailFor = (id: string) => (decided?.sel === id ? decided.code : null);
-  const setDecideFail = (code: DecideFailCode | null, taskId: string | null = null) => setDecided(code ? { sel: taskId, code } : null);
-  const [busy, setBusy] = useState(false);
 
   const view = useMemo(() => (data ? deriveView(data, local) : null), [data, local]);
   const runs = useMemo(() => (view ? runGroups(view, now) : []), [view, now]);
@@ -83,12 +78,7 @@ export function useTaskDesk(selected: () => string | null, select: (id: string |
         setLocal,
         order,
         selected,
-        select: (id) => {
-          setDecideFail(null);
-          select(id);
-        },
-        setDecideFail,
-        setBusy,
+        select,
         reload,
       })
     : null;
@@ -109,8 +99,6 @@ export function useTaskDesk(selected: () => string | null, select: (id: string |
     /** 进行中's groups. */
     runs,
     actions,
-    decideFailFor,
-    busy,
   };
 }
 

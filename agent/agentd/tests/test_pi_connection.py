@@ -34,7 +34,7 @@ for line in sys.stdin:
              tool_approval=native and message["config"]["tool_approval"],
              workspace_dir=message["config"]["workspace_dir"] if native else None)
     elif message["type"] == "query":
-        emit(type="result", run_id=message["run_id"], success=True, subtype="success", final_text="ok")
+        emit(type="result", run_id=message["run_id"], success=True, subtype="success", text="ok")
     elif message["type"] == "close":
         break
 '''
@@ -68,14 +68,14 @@ class PiConnectionCase(unittest.TestCase):
         package.mkdir(parents=True); (package / "package.json").write_text("{}", encoding="utf-8")
         self.rows = []
         c = self.engine = Engine.__new__(Engine)
-        c.server = SimpleNamespace(models=self.models)
+        c.server = SimpleNamespace(models=self.models, runtime_notice=None)
         c.state_dir = self.root / "personal"
         c.settings = RuntimeSettings(c.state_dir)
         c.settings.data["workspace_dir"] = str(self.root / "workspace")
         c.harness_sites = {"harness.pi": str(site)}
         c.session_factory_override = None
         c._auto_chosen = False
-        c._pi_facts = None
+        c._pi_facts, c._served = None, {}
         c.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {"runtimes": self.rows, "scanned_at": 0})
 
     def tearDown(self):

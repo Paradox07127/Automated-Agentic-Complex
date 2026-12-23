@@ -57,7 +57,7 @@ Click a motion box, and its settings appear on the right:
 | Replace, Insert before | Swap out this clip, or add one before it. Not for the first clip | All clips |
 | Insert After | Add a clip with a similar pose after it | All clips |
 | What starts this chain | Change its weight in each trigger | Triggers you can change |
-| When Any Pool Draws It | When off, no trigger draws it | Except the ones marked as base motions |
+| Motion switches | When off, no trigger draws it. Takes effect at once without saving. For a motion that is also under "On / Off" in [Motions](motions.md), it is the same switch | Except the ones marked "Required" |
 | Remove from graph | Takes this chain out of the triggers you can change. The motion itself stays | |
 
 **Fill a missing transition**: click the red "Missing transition", choose one under "Matching transition clips", and click "Insert". When the gap is at the very start of a chain, you can't insert there; you can only take the chain out of the trigger, or use a trigger whose pose fits.
@@ -76,7 +76,7 @@ After you click "Save", one of two things happens, depending on what you changed
 
 | What you changed | When saving |
 | --- | --- |
-| Weights, the motions in a trigger, Blend in, switches | Takes effect at once |
+| Weights, the motions in a trigger, Blend in | Takes effect at once |
 | Replace, insert, how long to hold | The Operator pack must be rebuilt; you are asked first. It usually takes 1 to 2 minutes, and she leaves the desktop for a while |
 
 Before saving, use "Undo" and "Redo" at the top to step back. After saving:
@@ -91,7 +91,7 @@ Before saving, use "Undo" and "Redo" at the top to step back. After saving:
 
 ## A change wasn't accepted
 
-The app checks changes that need a rebuild before saving. If there is a problem, it doesn't rebuild, and "Check" opens on the right; the items marked "Refused" are the reason. Fix them and save again, or click "Undo" to step back. Weights, Blend in and switches you changed in the same go aren't affected; they are already saved.
+The app checks changes that need a rebuild before saving. If there is a problem, it doesn't rebuild, and "Check" opens on the right; the items marked "Refused" are the reason. Fix them and save again, or click "Undo" to step back. Weights and Blend in you changed in the same go aren't affected; they are already saved.
 
 | Message | Meaning |
 | --- | --- |

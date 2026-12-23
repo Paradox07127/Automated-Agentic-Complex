@@ -69,7 +69,7 @@ class AcpChainTest(Chain, AcpHarnessCase):
 
     def make_session(self, definitions, harness_tools):
         store = self.runtime.store
-        controller = SimpleNamespace(python=sys.executable, store=store, interactions=None, _acp_logins={},
+        controller = SimpleNamespace(python=sys.executable, store=store, interactions=None, _acp_logins={}, _runtime_changed=lambda: None,
                                      _harness_permission=lambda request, source, name: None)
         config = {**DEFAULTS, **ACP, "_turn_effort": None}
         common = dict(state_dir=self.root / "runner" / "acp", api_key="", model="",

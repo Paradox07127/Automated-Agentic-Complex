@@ -2,7 +2,7 @@
 // platform helper that hands agentd's requests to the host as `control.request` events and returns the host's
 // `control.respond` answers in agentd's place, and a fake clock. Nothing here observes, acts on or reads a real window.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -11,9 +11,8 @@ import { type BlacklistRules, parseBlacklist } from '../src/common/attention.ts'
 import { err, type FakeAnswer, ok } from './fake-helper.ts';
 import type { StreamEvent } from '../src/common/page.ts';
 import { controlEndpoint } from '../src/common/agentd.ts';
-import { type ControlTarget, controlTokenPath } from '../src/common/computer-control.ts';
+import type { ControlTarget } from '../src/common/computer-control.ts';
 import { ControlHost } from '../src/main/control/host.ts';
-import { shellPlatform } from '../src/main/platform/index.ts';
 import { settle, until } from './wait.ts';
 
 // Deny mode with no rules: every window but our own is read.
@@ -637,31 +636,6 @@ test('Stop between two acts refuses the next until the user speaks to that sessi
   } finally { h.cleanup(); }
 });
 
-test('two windows with the same app and title: she acts in one only on a read naming it, once the user spoke after she was told', async () => {
-  const { h } = await sameWindows(), chat = { session_id: 'character:c1' }, one = { pid: 1, window_id: 11 }, two = { pid: 2, window_id: 22 };
-  const act = async (target: Record<string, unknown>, extra = chat) =>
-    h.ask('desktop_act', { snapshot_id: await h.observe(target, extra), ...PRESS }, extra);
-  const refused = async (what: string, target: Record<string, unknown>, extra = chat) => {
-    const error = (await act(target, extra)).error;
-    assert.deepEqual([error?.code, error?.dispatched, h.sent('control.act').length], ['target_ambiguous', false, 0], what);
-  };
-  try {
-    assert.equal((await h.ask('desktop_observe', { pid: 1 }, chat)).error?.code, 'target_ambiguous', 'a pid does not say which');
-    await refused('not told yet', one);
-    await refused('the same act again', one);
-    h.host.feed(userLine({ side: true }));
-    await refused('a side line', one);
-    // The user's answer comes after the turn that asked ended.
-    h.host.feed(agentRun('completed'));
-    await h.ask('desktop_release', {}, chat);
-    h.host.feed(userLine());
-    await refused('a session with no lines on the feed', one, { session_id: 'own-1' });
-    assert.ok((await act(two)).result, 'the user spoke since');
-    assert.ok((await act(one)).result);
-    assert.ok((await act({ pid: 4, window_id: 44 })).result, 'another app\'s window with the same title is no lookalike');
-  } finally { h.cleanup(); }
-});
-
 test('a window of the app whose title cannot be read does not make her ask which one, nor marks the named one as a double', async () => {
   const { h, all } = await sameWindows(), chat = { session_id: 'character:c1' };
   (all.windows[1] as { title: string | null }).title = null;
@@ -686,29 +660,15 @@ async function sameWindows(o: Parameters<typeof setup>[0] = {}, names: Record<nu
   return { h, all, form };
 }
 
-test('a read taken before the user answered which of two same windows does not act on that answer; one taken after does', async () => {
-  const { h } = await sameWindows(), chat = { session_id: 'character:c1' };
-  try {
-    await h.ask('desktop_status', { target: { pid: 1 } }, chat);
-    const early = await h.observe({ pid: 1, window_id: 11 }, chat);
-    h.host.feed(userLine());
-    const error = (await h.ask('desktop_act', { snapshot_id: early, ...PRESS }, chat)).error;
-    assert.deepEqual([error?.code, error?.dispatched, h.sent('control.act').length], ['target_ambiguous', false, 0]);
-    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe({ pid: 1, window_id: 11 }, chat), ...PRESS }, chat)).result);
-  } finally { h.cleanup(); }
-});
-
-test('desktop_status names another process\'s same window only when the rules let that process be read, and reads no other app\'s titles', async () => {
+test('of two same windows she acts in the one she names at once; without a name neither is read, and the list marks both', async () => {
   const { h, form } = await sameWindows({ blacklist: parseBlacklist({ mode: 'deny', app_names: ['Secret Form'] }) }, { 2: 'Secret Form' });
-  const chat = { session_id: 'character:c1' };
   const own = (w: ReturnType<typeof form>) => ({ window_id: w.window_id, pid: w.pid, bundle_id: w.app_id, bounds: w.bounds, same_title: true });
   try {
-    assert.deepEqual((await h.ask('desktop_status', { target: { pid: 1 } }, chat)).result?.windows, [own(form(1, 11))]);
-    assert.equal((await h.ask('desktop_observe', { pid: 1 }, chat)).error?.code, 'target_ambiguous', 'the hidden window still looks the same');
-    assert.equal((await h.ask('desktop_act', { snapshot_id: await h.observe({ pid: 1, window_id: 11 }, chat), ...PRESS }, chat)).error?.code,
-      'target_ambiguous');
+    assert.equal((await h.ask('desktop_observe', { pid: 1 })).error?.code, 'target_ambiguous', 'a pid does not say which');
+    assert.deepEqual((await h.ask('desktop_status', { target: { pid: 1 } })).result?.windows, [own(form(1, 11))], 'the rules hide the other');
     h.state.blacklist = NO_RULES;
-    assert.deepEqual((await h.ask('desktop_status', { target: { pid: 1 } }, chat)).result?.windows, [own(form(1, 11)), own(form(2, 22))]);
+    assert.deepEqual((await h.ask('desktop_status', { target: { pid: 1 } })).result?.windows, [own(form(1, 11)), own(form(2, 22))]);
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe({ pid: 1, window_id: 11 }), ...PRESS })).result);
     const titled = h.sent('windows.list').filter(([, p]) => p.include_titles === true);
     assert.ok(titled.length > 0 && titled.every(([, p]) => p.pid === 1 || p.pid === 2), JSON.stringify(titled));
   } finally { h.cleanup(); }
@@ -841,22 +801,20 @@ test('an answer for a helper that went never reaches the new helper\'s same conn
   } finally { h.cleanup(); }
 });
 
-test('the control token is readable by this user only, changes with each helper and goes when the host stops', async () => {
-  const h = await setup();
-  try {
-    const tokenFile = controlTokenPath(h.endpoint, ''), first = readFileSync(tokenFile, 'utf8');
-    assert.equal(first, h.sent('control.listen')[0][1].token);
-    if (shellPlatform() === 'mac') {
-      assert.deepEqual([statSync(tokenFile).mode & 0o777, statSync(dirname(tokenFile)).mode & 0o777], [0o600, 0o700]);
-    }
-    h.host.helper(false);
-    assert.equal(existsSync(tokenFile), false);
-    h.host.helper(true);
-    await h.advance(0);
-    assert.notEqual(readFileSync(tokenFile, 'utf8'), first);
-    await h.host.stop();
-    assert.equal(existsSync(tokenFile), false);
-  } finally { h.cleanup(); }
+test('an old token file goes once this helper listens, and stays while another one does', async () => {
+  for (const listens of [true, false]) {
+    const h = await setup();
+    try {
+      const token = `${h.endpoint.slice(0, -5)}.token`;
+      mkdirSync(dirname(token), { recursive: true });
+      writeFileSync(token, 'old');
+      if (!listens) h.helper['control.listen'] = err('already_running');
+      h.host.helper(true);
+      await h.advance(0);
+      assert.equal(existsSync(token), !listens);
+      assert.deepEqual(h.sent('control.listen').at(-1)?.[1], { endpoint: h.endpoint });
+    } finally { h.cleanup(); }
+  }
 });
 
 test('secure input the helper does not know is asked once more; only a known false lets the shell read or act', async () => {
@@ -896,53 +854,6 @@ test('Stop: an act waiting on the helper sends nothing after it, and the session
   } finally { h.cleanup(); }
 });
 
-test('the user\'s answer about two same windows counts after agentd released the session in between, once, and not after agentd restarts', async () => {
-  const appId = 'com.example.Form';
-  const form = (pid: number, window_id: number, title: string) =>
-    ({ window_id, pid, bounds: { x: pid, y: 0, width: 800, height: 600 }, layer: 0, title, app_name: 'Form', app_id: appId });
-  const h = await setup(), chat = { session_id: 'character:c1' };
-  const windows = [form(1, 11, 'Form'), form(2, 22, 'Form'), form(5, 55, 'Draft'), form(6, 66, 'Draft')];
-  h.helper['apps.running'] = (p) => ok({ apps: [1, 2, 5, 6].filter((pid) => p.pid === undefined || pid === p.pid)
-    .map((pid) => ({ pid, name: 'Form', app_id: appId, launched_at: 1000, regular: true })) });
-  h.helper['windows.list'] = (p) => ok({ windows: windows.filter((w) => p.pid === undefined || w.pid === p.pid) });
-  const act = async (target: Record<string, unknown>) => h.ask('desktop_act', { snapshot_id: await h.observe(target, chat), ...PRESS }, chat);
-  const refused = async (what: string, target: Record<string, unknown>) =>
-    assert.equal((await act(target)).error?.code, 'target_ambiguous', what);
-  const turnEnds = async () => {
-    h.host.feed(agentRun('completed'));
-    assert.deepEqual((await h.ask('desktop_release', {}, chat)).result, { released: true });
-  };
-  try {
-    await refused('not answered yet', { pid: 1, window_id: 11 });
-    await turnEnds();
-    h.host.feed(userLine());
-    assert.ok((await act({ pid: 1, window_id: 11 })).result, 'the user answered after the release');
-    await refused('another pair the user was never asked about', { pid: 5, window_id: 55 });
-
-    await turnEnds();
-    h.host.feed(userLine({ line_id: 'l2' }));
-    assert.ok((await act({ pid: 5, window_id: 55 })).result, 'the pair she was told of before the release');
-    await refused('an answer used before a release does not carry past it', { pid: 1, window_id: 11 });
-
-    // An answer she never acted on ends with its turn too: later lines about other things do not renew it.
-    h.host.feed(userLine({ line_id: 'l2b' }));
-    await h.ask('desktop_release', {}, chat);
-    h.host.feed(userLine({ line_id: 'l2c' }));
-    await refused('an answer not used in its turn does not wait for a later one', { pid: 1, window_id: 11 });
-
-    h.host.agentd(false);
-    h.host.agentd(true);
-    h.host.feed(userLine({ line_id: 'l3' }));
-    await refused('a new agentd starts with nothing told', { pid: 1, window_id: 11 });
-
-    // desktop_status alone never refused her: what it told does not wait past the release for the user's next line.
-    await h.ask('desktop_status', { target: { pid: 5 } }, chat);
-    await turnEnds();
-    h.host.feed(userLine({ line_id: 'l4' }));
-    await refused('desktop_status before a release', { pid: 5, window_id: 55 });
-  } finally { h.cleanup(); }
-});
-
 test('an act ends every look of its session and every session\'s look at that window, not another session\'s at another window', async () => {
   const h = await setup(), notes = { pid: 800, window_id: 77 }, guide = { session_id: 'guide' };
   const code = async (snapshot_id: string, extra = {}) => (await h.ask('desktop_act', { snapshot_id, ...PRESS }, extra)).error?.code;
@@ -964,17 +875,6 @@ test('agentd gone: its writer and sessions end, the input watch stops, and the n
     const r = await h.ask('desktop_act', { snapshot_id: await h.observe({ ...TARGET, streaming: true }, other), ...PRESS }, other);
     assert.ok(r.result?.action_id, JSON.stringify(r));
     assert.equal(h.sent('control.act').length, 2);
-  } finally { h.cleanup(); }
-});
-
-test('a control.listen that failed leaves the token file of another running instance', async () => {
-  const h = await setup({ helper: { 'control.listen': err('already_running') } });
-  try {
-    const token = controlTokenPath(h.endpoint, '');
-    mkdirSync(dirname(token), { recursive: true });
-    writeFileSync(token, 'theirs');
-    await h.host.stop();
-    assert.equal(readFileSync(token, 'utf8'), 'theirs');
   } finally { h.cleanup(); }
 });
 

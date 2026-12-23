@@ -85,8 +85,8 @@ export interface OpsContext {
   voicePids?: (() => Promise<VoicePids | null>) | null;
   /** The shell's ProcessHistory, one for every surface. */
   processHistory: ProcessHistory;
-  /** Her appearance, layers, action switches and mod settings. */
-  looks?: Pick<AvatarLooks, 'setAppearance' | 'setLayers' | 'saveSwitches' | 'modSettings' | 'saveModSettings'> | null;
+  /** Her appearance, layers and mod settings. */
+  looks?: Pick<AvatarLooks, 'setAppearance' | 'setLayers' | 'modSettings' | 'saveModSettings'> | null;
   /** The character switch and its package reservation. */
   switcher?: Pick<CharacterSwitch, 'busy' | 'held' | 'current' | 'hold' | 'switchOutcome'> &
     Partial<Pick<CharacterSwitch, 'emptied'>> | null;

@@ -262,9 +262,9 @@ class Gate:
                 return reason
             return self.own_reason(category, level, subject, value)
 
-    def user_reason(self, level=None):
-        """The reason for what the user is doing or where she stands, or None."""
-        if self.dnd:
+    def user_reason(self, level=None, body=False):
+        """The reason for what the user is doing or where she stands, or None. body: a motion, which do-not-disturb allows."""
+        if self.dnd and not body:
             return "dnd"
         if self.meeting:
             return "meeting"

@@ -45,7 +45,7 @@ class LiveSettingsTest(unittest.TestCase):
                                      log=support.NO_LOG)
         server.egress = EgressPolicy()
         server.character_agent = SimpleNamespace(semantic=object(), cancel=lambda reason: None, busy=lambda: False, close=lambda: None,
-                                                 refresh_presentation=lambda: None, observation_briefs=None)  # the ticker's
+                                                 refresh_presentation=lambda: None)  # the ticker's
         server.capture = build_capture(server.feed, None, self.tmp, False, support.budget_store(self))
         self.plugins(True)
 
@@ -99,6 +99,16 @@ class LiveSettingsTest(unittest.TestCase):
                 self.assertEqual(gate.admit("comment", "P2", subject="s", retry=lambda: woken.append(1)), (False, "typing"))
                 end()
                 self.assertEqual(woken, [1])
+
+    def test_do_not_disturb_holds_her_lines_and_leaves_her_where_she_is(self):
+        gate, now = self.server.gate, self.server.user_now
+        self.server.set_quiet_until(self.server.clock() + 600)
+        self.assertEqual((gate.check("comment"), gate.check("comment", level="P1"), gate.user_reason(body=True)),
+                         ("dnd", "dnd", None))
+        self.assertTrue(self.server.observation_paused())
+        self.assertEqual(now.snapshot()["stage"], "normal")
+        self.server.set_quiet_until(None)
+        self.assertEqual((now.snapshot()["stage"], gate.check("comment")), ("normal", None))
 
     def test_each_sharing_switch_with_its_plugin(self):
         for key, kind in SWITCHES.items():

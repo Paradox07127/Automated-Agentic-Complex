@@ -41,7 +41,6 @@ std::atomic<bool> g_live{false};  // control.request events go out
 std::mutex g_lock;
 bool g_taken = false;  // a control.listen succeeded or is past its first check
 std::wstring g_name;
-std::string g_token;
 std::vector<BYTE> g_user;                  // this process's TOKEN_USER
 PSECURITY_DESCRIPTOR g_security = nullptr;  // this user only; kept for every pipe instance
 FileHandle g_first;                         // control.listen's instance until the accept thread takes it
@@ -142,25 +141,6 @@ bool same_user(HANDLE pipe, const std::vector<BYTE>& user) {
     return !theirs.empty() && EqualSid(sid_of(theirs), sid_of(user));
 }
 
-// In constant time.
-bool constant_time_equal(const std::string& expected, const std::string& actual) {
-    volatile int diff = expected.size() != actual.size();
-    for (size_t i = 0; i < expected.size(); ++i) diff = diff | (expected[i] ^ (i < actual.size() ? actual[i] : 0));
-    return diff == 0;
-}
-
-// The last value of key, as json::Value::get gives it; every occurrence goes.
-bool take_field(json::Value& obj, const std::string& key, json::Value& out) {
-    bool found = false;
-    for (auto at = obj.keys.begin(); (at = std::find(at, obj.keys.end(), key)) != obj.keys.end(); found = true) {
-        auto value = obj.values.begin() + (at - obj.keys.begin());
-        out = std::move(*value);
-        obj.values.erase(value);
-        at = obj.keys.erase(at);
-    }
-    return found;
-}
-
 // Until control.respond has answered conn or the client hangs up; more bytes from the client are dropped.
 void wait_answer(int64_t conn, HANDLE pipe, HANDLE done, HANDLE event) {
     for (;;) {
@@ -192,30 +172,15 @@ void wait_answer(int64_t conn, HANDLE pipe, HANDLE done, HANDLE event) {
 
 void serve(FileHandle pipe) {
     std::vector<BYTE> user;
-    std::string expected_token;
     {
         std::lock_guard<std::mutex> hold(g_lock);
         user = g_user;
-        expected_token = g_token;
     }
     Handle event(CreateEventW(nullptr, TRUE, FALSE, nullptr)), done(CreateEventW(nullptr, TRUE, FALSE, nullptr));
     std::string line;
-    json::Value request, provided;
-    bool taken = same_user(pipe.Get(), user) && read_line(pipe.Get(), event.Get(), line) &&
-                 json::parse(line, request) && request.type == json::Type::Obj;
-    const bool has_token = taken && take_field(request, "token", provided);
-    if (taken && !expected_token.empty() &&
-        (!has_token || provided.type != json::Type::Str || !constant_time_equal(expected_token, provided.s))) {
-        taken = false;
-        const json::Value* id = request.get("id");
-        json::Value error = json::object({
-            {"code", json::str("unauthorized")},
-            {"message", json::str("Desktop control authentication failed")},
-            {"retryable", json::boolean(false)},
-        });
-        json::Value reply = json::object({{"id", id ? *id : json::null()}, {"error", std::move(error)}});
-        write_all(pipe.Get(), event.Get(), json::dump(reply) + "\n", GetTickCount64() + kIoMs);
-    }
+    json::Value request;
+    const bool taken = same_user(pipe.Get(), user) && read_line(pipe.Get(), event.Get(), line) &&
+                       json::parse(line, request) && request.type == json::Type::Obj;
     int64_t conn = 0;
     {
         // The slot is for reading: the main process bounds the requests it runs and lets desktop_cancel past them.
@@ -274,7 +239,7 @@ void start_accepting() {
     std::thread(accept_loop, std::move(g_first), g_name, g_security, g_stop.Get()).detach();
 }
 
-Outcome listen(const std::wstring& name, std::string token) {
+Outcome listen(const std::wstring& name) {
     if (!pipe_name(name)) return unavailable("the endpoint is not a name \\\\.\\pipe\\<name>");
     std::vector<BYTE> user = token_user(GetCurrentProcess());
     std::unique_ptr<void, decltype(&LocalFree)> security(user.empty() ? nullptr : only_user(user), LocalFree);
@@ -293,7 +258,6 @@ Outcome listen(const std::wstring& name, std::string token) {
     }
     std::lock_guard<std::mutex> hold(g_lock);
     g_name = name;
-    g_token = std::move(token);
     g_user = std::move(user);
     g_security = security.release();
     g_first = std::move(pipe);
@@ -304,14 +268,13 @@ Outcome listen(const std::wstring& name, std::string token) {
 }  // namespace
 
 Outcome control_listen(const json::Value& params) {
-    std::string token = params.get("token") ? params.get("token")->s : std::string();
     {
         std::lock_guard<std::mutex> hold(g_lock);
         if (g_taken) return failure("already_running", "this helper listens already");
         g_taken = true;
     }
     const std::string& endpoint = params.get("endpoint")->s;
-    Outcome out = listen(win32::wide(endpoint), std::move(token));
+    Outcome out = listen(win32::wide(endpoint));
     if (!out.ok) {
         std::lock_guard<std::mutex> hold(g_lock);
         g_taken = false;
@@ -345,6 +308,5 @@ Outcome control_respond(const json::Value& params) {
 void control_stop() {
     std::lock_guard<std::mutex> hold(g_lock);
     g_live = false;
-    g_token.clear();
     if (g_stop.IsValid()) SetEvent(g_stop.Get());
 }

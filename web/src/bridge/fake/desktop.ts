@@ -100,15 +100,12 @@ export function createFakeDesktop(
     const row = ({ title }: { title: string }) => ({ title });
     const questions = of('question');
     const approvals = of('approval');
-    const results = of('review');
     const pending: DesktopPresenceResponse['pending'] = {
       questions: questions.slice(0, 3).map(row),
       approvals: approvals.slice(0, 3).map(row),
-      results: results.slice(0, 3).map(row),
       reminders: [],
       questions_more: Math.max(0, questions.length - 3),
       approvals_more: Math.max(0, approvals.length - 3),
-      results_more: Math.max(0, results.length - 3),
       observed_waiting: 0,
     };
     return {

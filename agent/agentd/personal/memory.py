@@ -1,6 +1,7 @@
 import functools
 import hashlib
 import json
+import math
 import re
 import threading
 import time
@@ -8,7 +9,8 @@ import unicodedata
 import uuid
 
 from infra import localtime
-from personal.episodes import SELECT as SELECT_EPISODE, judges, _hidden as episode_hidden
+from observation.blacklist import judges
+from personal.episodes import SELECT as SELECT_EPISODE, _hidden as episode_hidden
 from personal.history import match_query, terms
 
 SOURCES = ("asserted_by_user", "observed_context", "inferred_hypothesis", "confirmed_by_user")
@@ -22,6 +24,7 @@ REINFORCE_HALF_LIFE = 30 * 86400
 RELEVANT = 0.15  # one bigram shared with a fact of up to six bigrams
 MENTION_RUN, MENTION_OVERLAP = 4, 0.3  # CJK characters in a row, or the share of tokens and bigrams
 RECENT_USES = 5
+CAME_KEEP_S = 30 * 86400  # seconds the time of a character before is kept, as long as the summaries
 CLEARS = {"facts": " WHERE kind NOT IN ('name', 'birthday')", "all": " WHERE 1"}
 _CJK_RUN = re.compile(r"[\u3040-\u309f\u30a0-\u30ff\u30fc\u3400-\u9fff\uf900-\ufaff]+")
 _CJK_OR_WORD = re.compile(r"[\u3040-\u309f\u30a0-\u30ff\u30fc\u3400-\u9fff\uf900-\ufaff]+|[^\W\u3040-\u309f\u30a0-\u30ff\u30fc\u3400-\u9fff\uf900-\ufaff]+")
@@ -98,6 +101,14 @@ def _cited(evidence):
     return [ref[len("episode:"):].split("@", 1)[0] for ref in json.loads(evidence) if ref.startswith("episode:")]
 
 
+WINDOWS = "windows:"  # evidence: the [app, bundle_id, url_host, title] of the windows a fact was read from, as JSON
+
+
+def _seen_hidden(hides, evidence):
+    return any(hides(dict(zip(("app", "bundle_id", "url_host", "title"), window))) for ref in json.loads(evidence)
+               if ref.startswith(WINDOWS) for window in json.loads(ref[len(WINDOWS):]))
+
+
 CHARACTER_OWNER_PREFIX = "character:"
 
 
@@ -115,7 +126,7 @@ class Memory:
     """A method whose name starts with _ runs under self.lock."""
     def __init__(self, db, lock=None, clock=time.time):
         self.db, self.clock = db, clock
-        self.lock = threading.Lock() if lock is None else lock
+        self.lock = threading.RLock() if lock is None else lock
         # None: no lists, nothing is hidden
         self.blacklist = None
         self.revision = 0
@@ -281,19 +292,27 @@ class Memory:
             self.revision += 1
         return fact_ids
 
-    def delete_derived(self, episode_ids=None, revoked=()):
-        """episode_ids None: any episode."""
+    def delete_derived(self, episode_ids=None, revoked=(), hides=None):
+        """episode_ids None: any episode, and whatever else was seen on the screen."""
         with self.lock:
-            return self._retire_all(self._derived(episode_ids, revoked))
+            return self._retire_all(self._derived(episode_ids, revoked, hides))
 
-    def _derived(self, episode_ids, revoked=()):
+    def _derived(self, episode_ids, revoked=(), hides=None):
         ids = None if episode_ids is None else set(map(str, episode_ids))
         marks = {f"requires:{kind}" for kind in revoked}
         rows = self.db.execute("SELECT fact_id, evidence FROM facts WHERE state IN ('active', 'candidate')"
                                " AND source IN (?, ?)", OBSERVED).fetchall()
         return [fact_id for fact_id, evidence in rows
-                if (cited := _cited(evidence)) and (ids is None or not ids.isdisjoint(cited))
-                or not marks.isdisjoint(json.loads(evidence))]
+                if (any(ref.startswith(("episode:", "requires:", WINDOWS)) for ref in json.loads(evidence)) if ids is None
+                    else not ids.isdisjoint(_cited(evidence)))
+                or not marks.isdisjoint(json.loads(evidence)) or hides is not None and _seen_hidden(hides, evidence)]
+
+    def gone_episodes(self, fact_ids):
+        """Ids of the episodes these facts cite that are no longer stored."""
+        with self.lock:
+            cited = {ident for evidence, in self.db.execute("SELECT evidence FROM facts WHERE fact_id IN (SELECT value FROM json_each(?))",
+                                                            (json.dumps(list(fact_ids)),)) for ident in _cited(evidence)}
+            return cited - {str(ident) for ident, in self.db.execute("SELECT id FROM episodes")}
 
     def derived_preview(self, episode_ids, gone=(), revoked=()):
         with self.lock:
@@ -312,7 +331,8 @@ class Memory:
         hidden = {row[0] for row in self.db.execute(f"SELECT j.value, d.* FROM json_each(?) j JOIN ({SELECT_EPISODE}) d"
                                                     " ON d.id = j.value", (json.dumps(wanted),))
                   if episode_hidden(hides, row[1:], hides_text) is not False}
-        return lambda source, evidence: source in OBSERVED and any(ident in hidden for ident in cited(evidence))
+        return lambda source, evidence: source in OBSERVED and (any(ident in hidden for ident in cited(evidence))
+                                                                or _seen_hidden(hides, evidence))
 
     def active(self, *, owner=None):
         return self._records('active', owner)
@@ -380,7 +400,7 @@ class Memory:
         now = self.clock()
         for fact in facts:
             fact["locked"], fact["quiet"] = bool(fact["locked"]), bool(fact["quiet"])
-            fact["evidence"] = json.loads(fact["evidence"])
+            fact["evidence"] = [ref for ref in json.loads(fact["evidence"]) if not ref.startswith(WINDOWS)]
             fact["stale"] = (fact["last_used_at"] or fact["recorded_at"]) < now - STALE_AFTER
             fact["score"] = fact.pop("reinforcement") * \
                 0.5 ** (max(0, now - (fact.pop("reinforced_at") or now)) / REINFORCE_HALF_LIFE)
@@ -445,6 +465,21 @@ class Memory:
             self.db.execute("INSERT OR REPLACE INTO memory_settings (key, value) VALUES ('paused', ?)",
                             ("1" if on else "0",))
             self.db.commit()
+
+    def character_came(self, character_id):
+        """Keeps from when on each character is the one on the desktop; the time character_id came, 0 for the first."""
+        came, now = json.loads(self.setting("character_came") or "[]"), self.clock()
+        if not came or came[-1][1] != character_id:
+            came = [entry for entry, later in zip(came, came[1:] + [[now]]) if later[0] > now - CAME_KEEP_S] \
+                + [[now if came else 0, character_id]]
+            self.set_setting("character_came", json.dumps(came))
+        return came[-1][0]
+
+    def was_there(self, character_id):
+        """(start, end) -> whether character_id was the one on the desktop all that time."""
+        came = json.loads(self.setting("character_came") or "null") or [[0, character_id]]
+        spans = [(since, until) for (since, who), (until, _) in zip(came, came[1:] + [[math.inf, None]]) if who == character_id]
+        return lambda start, end: any(since <= start and end <= until for since, until in spans)
 
     def setting(self, key):
         with self.lock:
@@ -550,7 +585,7 @@ class Memory:
             else:
                 self._forget_words(fact_id)
                 self._redact_agent_journal()
-                evidence = json.dumps([ref for ref in json.loads(evidence) if not ref.startswith("episode:")])
+                evidence = json.dumps([ref for ref in json.loads(evidence) if not ref.startswith(("episode:", WINDOWS))])
                 reinforcement, reinforced_at = 0, None
             self._supersede(fact_id)
             self._insert(fact_id, version + 1, kind, text, source, evidence, occurred_at, reinforcement, reinforced_at,

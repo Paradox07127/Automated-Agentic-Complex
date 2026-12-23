@@ -32,7 +32,7 @@ LOOK_WAIT = 20.0  # seconds a 「看一下」 line waits for the image descripti
 LOOK_POLL_MIN = 0.005  # seconds
 LOOK_POLL_MAX = 0.05  # seconds
 SIDE_SPEECH_WAIT = 5.0  # seconds a side line's reply waits for the speech before it to end
-PROGRESS_GAP = 0.1  # seconds after the history row's last write that a reply still short of a clause end is written
+PROGRESS_GAP = 1.0  # seconds between two writes of an unfinished reply to its history row
 # how long the host keeps her speaking after a text-only line: ms per shown character, at most ms
 TEXT_HOLD_MS, TEXT_HOLD_MAX_MS = 60, 3000
 OBSERVED = {"ready": "ok", "declined": "ok", "unavailable": "ok", "cancelled": "cancelled", "expired": "expired"}
@@ -83,7 +83,7 @@ class TurnsMixin:
                 command = None
             elif command["action"] == "stop" and not (self.busy() or self._live_lines):
                 command = None
-        if not plugins.on("screen_reading") and (look or look_window or quote):
+        if not plugins.on("screen_reading") and (look or look_window):
             return 409, {"error": "plugin_off", "plugin": "screen_reading"}
         if not plugins.on("personal_agent") and (scope_id or expected_outputs or resume_run_id):
             return 409, {"error": "plugin_off", "plugin": "personal_agent"}
@@ -688,7 +688,7 @@ class TurnsMixin:
                 stream = prepared.stream(text, "")
             else:
                 stream = (scripted,)
-            progressed = self.clock()
+            progressed = -PROGRESS_GAP
             try:
                 if self._stale(cancel, generation):
                     cancel.set()
@@ -717,8 +717,8 @@ class TurnsMixin:
                     clauses = splitter.feed(piece[0], at_felt)
                     voice(clauses)  # first: show's cue reads the clauses it cut
                     show(seen)
-                    if clauses or self.clock() - progressed >= PROGRESS_GAP:
-                        progressed = self.clock()
+                    if time.monotonic() - progressed >= PROGRESS_GAP:
+                        progressed = time.monotonic()
                         self._record_progress(trace, unsounded("".join(spoken)).strip(), "".join(raw))
             except Exception as e:
                 error = str(e) if isinstance(e, ModelError) else getattr(e, "code", None) or type(e).__name__
@@ -854,7 +854,7 @@ class TurnsMixin:
                         turn_id=trace["turn_id"], source=source, character_id=character, persona_revision=revision,
                         user_text=_kept(source, text), reply=reply, state=state, started_at=started_at,
                         raw_reply=raw_reply, conversation_id=trace.get("conversation_id"),
-                        resume_run_id=trace.get("resume_run_id"), unfinished=begin)
+                        resume_run_id=trace.get("resume_run_id"), unfinished=begin, quote=trace.get("quote"))
                     if begin:
                         trace["history_event"] = event_id
                 if trace["turn_id"] in self._erased:

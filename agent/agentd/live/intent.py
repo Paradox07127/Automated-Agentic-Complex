@@ -151,6 +151,17 @@ def stops(text):
     return bool(_STOP.fullmatch(text.strip().lower().replace("’", "'")))
 
 
+_TAKEOVER = re.compile(
+    r"(?:(?:停|等等|好了?|行了?|算了|ok|okay|stop|wait)[\s，,。.、！!]*)?(?:"
+    r"(?:我自己|(?:剩下|后面|接下来)的?(?:就?让?)?我(?:自己)?)来(?:吧|做|弄|操作)?|我来(?:吧|做|弄|操作)?|(?:让)?我接手(?:吧|了)?|"
+    r"(?:i['’]?ll|let me) (?:take over(?: from here)?|do (?:it|the rest)(?: myself)?|take it from here)|"
+    r"(?:あとは|残りは)?(?:自分で|私が)やり(?:ます|ますね)|(?:あとは|残りは)?(?:自分で|私が)やる(?:よ|ね)?|引き継ぎます)[\s。.！!]*", re.I)
+
+
+def takes_over(text):
+    return bool(_TAKEOVER.fullmatch(text.strip()))
+
+
 def no_view(text):
     words = outside(text)
     if _NO_VIEW.search(words):

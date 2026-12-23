@@ -76,7 +76,7 @@ export interface CollaborationState {
   on: boolean;
   scope: 'display' | 'desktop' | 'window';
   phase: 'idle' | 'starting' | 'waiting' | 'sharing' | 'listening' | 'transcribing' | 'responding' | 'acting'
-    | 'review' | 'manual' | 'practice' | 'paused' | 'stopped' | 'failed' | 'dormant' | 'waking' | 'reconnecting';
+    | 'review' | 'manual' | 'paused' | 'stopped' | 'failed' | 'dormant' | 'waking' | 'reconnecting';
   receiving: boolean;
   pending: 0 | 1;
   ended: string | null;

@@ -197,9 +197,6 @@
     "quitWarn": "The background service and the desktop Operator will stop too",
     "quit": "Quit",
     "keys": "Quick Access",
-    "waiting": {
-      "reviews": "Awaiting Review"
-    },
     "process": {
       "running": "Running",
       "starting": "Starting",
@@ -439,7 +436,6 @@
     "listening": "Recording",
     "transcribing": "Transcribing",
     "responding": "Responding",
-    "practice": "Your turn",
     "paused": "Paused",
     "error": "Check collaboration settings",
     "focus": "Open collaboration bar"

@@ -34,7 +34,7 @@ import { lastAppearance } from '../renderer/looks.ts';
 import { LiveFollow } from '../stream/follow.ts';
 import { type CatalogEntry, loadCatalogCharacter, readCatalogDocument, readCatalogEntry, readEntryJson } from '../catalog.ts';
 import type { CharacterPackage } from '../character-package.ts';
-import type { AvatarHost } from './avatar.ts';
+import { type AvatarHost, SWITCHES } from './avatar.ts';
 import type { OpsContext, PageOps, ToolResult } from './context.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
 import type { ImportedMotion, MmdDetail, PackageCleanup } from '../../../../../web/src/bridge/protocol.ts';
@@ -544,7 +544,7 @@ export function shellMmdSync(o: ShellMmdSyncOptions): { sync: MmdSync; events: P
   const sync = new MmdSync({
     run: async (character, progress, signal) => {
       if (stamps()[character] === danceStamp(o.catalog, character)) {
-        return { character, version: '', baked: [], renamed: [], music: [], removed: [], failed: [] };
+        return { character, version: '', baked: [], music: [], removed: [], failed: [] };
       }
       const { last, status, stderr } = await o.runTool('motion_tool.py', mmdSyncArgs(dirname(o.catalog), character), progress, signal);
       if (status === 0) {
@@ -627,8 +627,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     return { ok: false, reason: CATALOG_CHANGED } as const;
   }
 
-  /** `body` on `expected` while the switch is held, then the renderer restarts. */
-  function edit<T extends object>(expected: string, body: (character: string[]) => Promise<T>) {
+  /** `body` on `expected` while the switch is held; then the renderer restarts, unless `reload` is false. */
+  function edit<T extends object>(expected: string, body: (character: string[]) => Promise<T>, reload = true) {
     const hold = ctx.switcher?.hold();
     return replying(async () => {
       const library = libraryDir(ctx);
@@ -637,7 +637,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const character = await expectCurrent(ctx, expected);
       return withoutSync(ctx, async () => {
         const result = await body(forHer(library, character));
-        if (ctx.avatar) await reloadAvatar(ctx, ctx.avatar);
+        if (reload && ctx.avatar) await reloadAvatar(ctx, ctx.avatar);
         return { ...result, ok: true as const };
       });
     }).finally(() => hold?.release());
@@ -1216,20 +1216,16 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     'character.renameMotion': ([of, id, title]) => {
       const expected = motionID(of), action = motionID(id), name = motionTitle(title);
       if (expected === null || action === null || name === null) throw new BridgeFailure('bad_args', 'character.renameMotion');
-      return edit(expected, async (her) => ({ id: action, title: (await run(ctx, 'motion_tool', ['rename', ...her, `--action=${action}`, `--title=${name}`])).title as string }));
+      return edit(expected, async (her) => ({ id: action, title: (await run(ctx, 'motion_tool', ['rename', ...her, `--action=${action}`, `--title=${name}`])).title as string }), false);
     },
     'character.removeMotion': ([of, id]) => {
       const expected = motionID(of), action = motionID(id);
       if (expected === null || action === null) throw new BridgeFailure('bad_args', 'character.removeMotion');
       return edit(expected, async (her) => {
         await run(ctx, 'motion_tool', ['remove', ...her, `--action=${action}`]);
-        // So the stored switch table does not keep ids past C3's 192-entry cap.
-        configStore.update(ctx.config.path, (config) => {
-          const table = asObject(asObject(config.action_switches)?.[expected]);
-          if (table === null || !(action in table)) return null;
-          delete table[action];
-          return config;
-        });
+        // Forgets its switch, so the same motion imported again is on.
+        await ctx.agentd?.json('PUT', SWITCHES, { character_id: expected, switches: { [action]: true } })
+          .catch((e: unknown) => ctx.log(`switch of ${action} not forgotten: ${errorText(e)}`));
         return { id: action };
       });
     },

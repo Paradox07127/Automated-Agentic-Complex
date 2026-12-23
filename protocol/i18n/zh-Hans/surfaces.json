@@ -191,9 +191,6 @@
     "quitWarn": "后台服务与桌面角色将一并停止",
     "quit": "退出",
     "keys": "常用入口",
-    "waiting": {
-      "reviews": "待复核"
-    },
     "process": {
       "running": "运行中",
       "starting": "启动中",
@@ -428,7 +425,6 @@
     "listening": "协作录音中",
     "transcribing": "正在听写",
     "responding": "正在回答",
-    "practice": "轮到你了",
     "paused": "协作已暂停",
     "error": "协作中断，请检查设置",
     "focus": "打开协作栏"

@@ -90,50 +90,6 @@ class MocapServerTests(unittest.TestCase):
             token_file.write_text(self.token + '\n', encoding='utf-8')
             self._serve_main('--token-file', str(token_file), then=requests)
 
-    def test_a_start_removes_only_upload_folders_a_run_made_and_left(self):
-        def tree(root):
-            return {str(p.relative_to(root)): p.read_bytes() if p.is_file() else None for p in Path(root).rglob('*')}
-
-        def made(root, *names, release=True):
-            folder, lock = server._open_upload_folder(root)
-            self.addCleanup(lock.close)
-            for name in names:
-                Path(folder, name).write_bytes(b'video')
-            if release:
-                lock.close()
-            return Path(folder).name
-        with tempfile.TemporaryDirectory() as root:
-            two_days_ago = time.time() - 48 * 3600
-            project = Path(root, f'{server.UPLOAD_PREFIX}project')  # a user's folder that happens to take the prefix
-            project.mkdir()
-            (project / 'notes.txt').write_text('mine', encoding='utf-8')
-            (project / 'video.mp4').write_bytes(b'mine')
-            os.utime(project, (two_days_ago, two_days_ago))
-            unlocked = Path(root, f'{server.UPLOAD_PREFIX}x')  # holds a file named lock that no one holds
-            unlocked.mkdir()
-            (unlocked / server.UPLOAD_LOCK).touch()
-            (unlocked / 'notes.txt').write_text('mine', encoding='utf-8')
-            unmarked = Path(root, f'{server.UPLOAD_PREFIX}older')  # only names a run writes, but no mark
-            unmarked.mkdir()
-            (unmarked / server.UPLOAD_LOCK).touch()
-            (unmarked / f'{server.UPLOAD_PREFIX}a.mp4').write_bytes(b'video')
-            left = made(root, f'{server.UPLOAD_PREFIX}a.mp4', f'{server.UPLOAD_PREFIX}b.mov')
-            held = made(root, f'{server.UPLOAD_PREFIX}a.mp4', release=False)
-            extra = made(root, f'{server.UPLOAD_PREFIX}a.mp4', 'notes.txt')
-            Path(root, made(root), server.UPLOAD_MARK).write_bytes(b'someone else\n')
-            loose = Path(root, f'{server.UPLOAD_PREFIX}old.mp4')  # cannot be told from a user's file of that name
-            loose.write_bytes(b'video')
-            os.utime(loose, (two_days_ago, two_days_ago))
-            before = tree(root)
-            self.assertTrue(any(name.startswith(left + os.sep) for name in before))
-
-            with mock.patch.object(tempfile, 'tempdir', root):
-                self._serve_main()
-
-            self.assertEqual(tree(root), {name: data for name, data in before.items()
-                                          if name != left and not name.startswith(left + os.sep)})
-            self.assertTrue(Path(root, held).is_dir() and Path(root, extra).is_dir() and project.is_dir())
-
     def test_a_stop_signal_removes_the_upload_being_analyzed(self):
         servers, seen, done = [], [], threading.Event()
         self.addCleanup(done.set)
@@ -171,7 +127,7 @@ class MocapServerTests(unittest.TestCase):
             give_up.cancel()
             self.assertEqual(gave_up, [])
             self.assertEqual(len(seen), 1)
-            self.assertTrue(seen[0].name.startswith(server.UPLOAD_PREFIX))
+            self.assertEqual(seen[0].parent.parent, Path(tmp))
             self.assertEqual(os.listdir(tmp), [])
             done.set()
             client.join(10)

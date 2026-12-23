@@ -30,7 +30,16 @@
                     "type": "string"
                   },
                   "checks": {
-                    "type": "object"
+                    "type": "object",
+                    "properties": {
+                      "required_sections": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -45,12 +54,6 @@
           ],
           "additionalProperties": false
         }
-      ]
-    },
-    "goal_id": {
-      "type": [
-        "string",
-        "null"
       ]
     }
   },

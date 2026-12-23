@@ -44,9 +44,6 @@ export const C6 = 'c6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a6';
 export const C7 = 'c7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b7';
 export const C8 = 'c8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c8';
 
-export const G1 = 'a9e1b2c3d4e5f60718293a4b5c6d7e01';
-export const G2 = 'a9e2c3d4e5f6071829304a5b6c7d8e02';
-
 /** Today's episodes (int ids; the domain keeps `String(id)`). */
 export const E1 = 1201;
 export const E2 = 1202;
@@ -54,8 +51,8 @@ export const E3 = 1203;
 export const E4 = 1204;
 export const E5 = 1205;
 
-/** `?demo=code-review`: coding tasks only the ledger knows, one waiting for 验收 with no check command, one whose check failed. */
-export const CODE_REVIEW = 'task:1b2c3d4e5f6a7b81';
+/** `?demo=code-ended`: coding tasks only the ledger knows, one done, one that failed. */
+export const CODE_DONE = 'task:1b2c3d4e5f6a7b81';
 export const CODE_FAILED = 'task:2c3d4e5f6a7b8c92';
 
 /** Fact id in agentd's 32-hex form for a fixture key (`a3` → `f31a3…`). */

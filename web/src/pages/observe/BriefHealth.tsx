@@ -7,34 +7,26 @@ import { FixActions } from '../../features/fix';
 import i18next, { intlLocale, tKey } from '../../i18n';
 import { Btn, ErrBar } from '../../ui';
 import { toast } from '../../shell/toast';
-import { briefError, dateLabel, NOT_WRITTEN, periodName } from './useBriefs';
+import { briefError, dateLabel, periodName } from './useBriefs';
 
-const STATE = { completed: 'observe:health.state.completed', empty: 'observe:health.state.empty', queued: 'observe:health.state.queued',
-  running: 'observe:health.state.running', failed: 'observe:health.state.failed', interrupted: 'observe:health.state.interrupted',
-  cancelled: 'common:status.canceled', invalidated: 'observe:health.state.invalidated' } as const;
 const hasOwnWords = (code: string) => i18next.exists(`observe:health.error.${code}`);
 
 export function BriefHealth({ attempts, onRetry }: { attempts: ObservationBriefsResponse['attempts'] | undefined;
   onRetry: (period: string, date: string) => Promise<unknown> }) {
   const { t } = useTranslation(['observe', 'common']);
   const [busy, setBusy] = useState<string | null>(null);
-  const latest = ['daily','weekly'].flatMap((period) => attempts?.find((a) => a.period === period) ?? []);
-  const retry = async (a: (typeof latest)[number]) => {
+  const failed = attempts?.filter((a) => a.state === 'failed') ?? [];
+  const retry = async (a: (typeof failed)[number]) => {
     setBusy(a.id);
     try { await onRetry(a.period,a.date); toast(t('health.retryRequested')); }
     catch (e) { toast(t('health.retryFailed', { reason: briefError(e) }), { severity: 'danger' }); }
     finally { setBusy(null); }
   };
-  const stateText = (state: string) => (Object.hasOwn(STATE, state) ? t(STATE[state as keyof typeof STATE]) : state);
-  const failed = latest.filter((a) => NOT_WRITTEN.includes(a.state));
-  const empty = latest.find((a) => a.period === 'daily' && a.state === 'empty');
-  if (failed.length === 0 && !empty) return null;
-  return <div aria-label={t('health.label')} role="status">{empty && <ErrBar tone="warning" message={`${t('briefs.period.daily')} ${dateLabel('daily', empty.date)} │ ${t('health.empty')}`} />}
-    {failed.map((a) => <div key={a.id} title={a.validation_path ? t('health.failedField', { path: a.validation_path }) : undefined}>
-    <ErrBar message={[`${periodName(a.period)} ${dateLabel(a.period, a.date)}`, stateText(a.state), t('health.attempts', { count: a.attempts }),
+  if (failed.length === 0) return null;
+  return <div aria-label={t('health.label')} role="status">{failed.map((a) =>
+    <ErrBar key={a.id} message={[`${periodName(a.period)} ${dateLabel(a.period, a.date)}`, t('health.failed'), t('health.attempts', { count: a.attempts }),
       a.error_code && (hasOwnWords(a.error_code) ? tKey(`observe:health.error.${a.error_code}`) : (codeText(a.error_code) ?? t('health.errorOther'))),
-      a.automatic_retry && a.retry_at != null ? t('health.retryAt', { time: new Date(secToMs(a.retry_at)).toLocaleString(intlLocale()) }) : a.can_retry ? t('health.retryStopped') : null].filter(Boolean).join(' │ ')}
+      a.retry_at != null ? t('health.retryAt', { time: new Date(secToMs(a.retry_at)).toLocaleString(intlLocale()) }) : t('health.retryStopped')].filter(Boolean).join(' │ ')}
       extra={<>{a.error_code && !hasOwnWords(a.error_code) && <FixActions code={a.error_code} />}
-        {a.can_retry && <Btn size="sm" variant="text" disabled={busy != null} loading={busy === a.id} onClick={() => void retry(a)}>{t('health.retry')}</Btn>}</>} />
-  </div>)}</div>;
+        <Btn size="sm" variant="text" disabled={busy != null} loading={busy === a.id} onClick={() => void retry(a)}>{t('health.retry')}</Btn></>} />)}</div>;
 }

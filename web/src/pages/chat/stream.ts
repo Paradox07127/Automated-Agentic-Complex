@@ -11,12 +11,10 @@ export const turnState = (state: string): string | undefined => (among(TURN_STAT
 const TURN_SOURCE = ['voice', 'proactive', 'announce', 'ritual', 'gift', 'tap'] as const;
 export const turnSource = (source: string): string | undefined => (among(TURN_SOURCE, source) ? i18next.t(`chat:turn.source.${source}`) : undefined);
 
-const OUTCOME = ['succeeded', 'failed', 'needs_review'] as const;
-
-/** 「已完成 · 通过」 style line for a run's end (`agent_run` phase and outcome). */
+/** The word for a run's end (`agent_run` phase and outcome). */
 export function runEndLabel(phase: string, outcome: string | null): string {
   if (phase !== 'completed') return turnState(phase) ?? phase;
-  return outcome && among(OUTCOME, outcome) ? i18next.t('chat:turn.completedWith', { outcome: i18next.t(`chat:turn.outcome.${outcome}`) }) : i18next.t('common:status.completed');
+  return i18next.t(outcome === 'failed' ? 'common:status.failed' : 'common:status.completed');
 }
 
 /** The conversation stream: its turns as agentd stored them, with the topic's waiting requests placed at their times. */

@@ -67,7 +67,7 @@ src/
   data/     agentd queries shared across pages
   ui/       base components
   charts/   charts
-  features/ composites shared across pages: approval character codex delivery error fix help kernel message task trace usage
+  features/ composites shared across pages: approval character codex error fix help kernel message task trace usage
   domain/   state unions, entity types, time formats and the like
   mock/fixtures/  shared mock data
 tests/      unit/ (vitest)  e2e/ (Playwright)
@@ -141,13 +141,6 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Data: imports `docs/` files at build time (Markdown with `?raw`, images from `docs/images`) and `protocol/ids.json`. It calls neither agentd nor the bridge.
 - Tests: unit `markdown-view`, `manual`, `help-panel`.
 
-### `features/delivery/`
-
-- Does: delivery composites `failedChecks` (`ArtifactChecks.tsx`) and `useDeliveryVisibility`.
-- Entry: library, imported from `features/delivery/index.ts`.
-- Data: calls neither agentd nor the bridge.
-- Tests: unit `task-detail`.
-
 ### `features/error/`
 
 - Does: the shared error notice `ErrorNotice` and `errText`.
@@ -192,7 +185,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `features/task/`
 
-- Does: task composites `RejectBox` and `StopConfirm`.
+- Does: task composites `NoteBox` and `StopConfirm`.
 - Entry: library, imported from `features/task/index.ts`.
 - Data: calls neither agentd nor the bridge.
 - Tests: none of its own.
@@ -290,10 +283,10 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `pages/observe/`
 
-- Does: observation parts: the list, one item, hide and generate of observation briefs; episode detail and evidence; brief health. It has no page of its own.
+- Does: observation parts: the list, one item, hide and generate of daily and weekly reports; episode detail and evidence; brief health. It has no page of its own.
 - Entry: no `route.ts`. `pages/overview` (`DayView.tsx`, `DayTimeline.tsx`) and `pages/memory` (`NowGuess` in `Review.tsx`) import it.
-- Data: agentd `/task-understanding`, `POST /task-understanding/:id/correct`, `/blacklist`, `/context/activity`, `DELETE /context/items/:type`, `/observation/briefs`, `GET`/`DELETE /observation/briefs/:id`, `GET /episodes/:id/evidence`, `DELETE /episodes/:id`; bridge `feed.subscribe`; `data/accessReset`, `data/blacklist`, `data/diag`, `data/memory`.
-- Tests: unit `observe-actions`, `observe-briefs-feed`, `briefs`; no direct e2e.
+- Data: agentd `/task-understanding`, `POST /task-understanding/:id/correct`, `/blacklist`, `/context/activity`, `DELETE /context/items/:type`, `/observation/briefs`, `DELETE /observation/briefs/:id`, `GET /episodes/:id/evidence`, `DELETE /episodes/:id`; bridge `feed.subscribe`; `data/accessReset`, `data/blacklist`, `data/diag`, `data/memory`.
+- Tests: unit `observe-actions`, `briefs`; no direct e2e.
 
 ### `pages/onboarding/` (First setup)
 
@@ -304,7 +297,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `pages/overview/` (Daily brief)
 
-- Does: a stats page like Screen Time, for one day, 7 days or 30 days. The URL holds `range=` and `date=`. The page shows observation briefs and the episode timeline.
+- Does: a stats page like Screen Time, for one day, 7 days or 30 days. The URL holds `range=` and `date=`. The page shows the daily report and the episode timeline.
 - Entry: `main.html#/overview`; `order` 10, hotkey `⌘1`. `plugin` is `daily_brief`; `OverviewGate` in `Gate.tsx` opens it.
 - Data: agentd `/brief/day`, `/brief/range`, `/memory/sessions`, `/agent/snapshot`, `/agent/runs`, `/sessions`, `/diag/state`, `/attention/summary`; bridge `feed.subscribe`; `data/conversations`, `data/diag`, `data/episodes`, `data/memory`, `data/roster`, `data/runTools`, `data/runtime`, `data/runtimeSnapshot`.
 - Tests: unit `overview-page`, `overview-wiring`, `episode-sheet`, `today`; e2e `overview`, `today`, `command-palette`, `computer-use-banner`, `nav`, `shell-appearance`; `e2e:smoke`.
@@ -320,8 +313,8 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: the tabs 进行中 (Running), 定时 (Scheduled) and 已完成 (Done). The list is on the left, the detail on the right, and the actions in the bottom bar. The URL holds `tab=` and `sel=`.
 - Entry: `main.html#/tasks`; `order` 40, hotkey `⌘5`. `pluginsAny` is `personal_agent`, `coding_sessions`; `TasksGate` in `Gate.tsx` opens it.
-- Data: agentd `/sessions`, `/sessions/:id/lines`, `/desktop/sessions/seen`, `/agent/artifacts/revert`, `/agent/jobs`, `/commitments`, `/agent/scopes`, `/schedules`, `/feed`; per task it reads `/agent/tasks/:id/detail` (`useTasksData.ts`); the actions send `/tasks/:id/cancel|continue|accept|reject`, `/agent/tasks/:id/accept|reject`, `/agent/runs/:id/cancel`, `/agent/interactions/:id/dismiss`, `/agent/deliveries/:id/opened` (`actions.ts`); `/character/runtime` through `data/runtime`; bridge `feed.subscribe`, `files.pickFolder`, `clipboard.writeText`, `open.artifact`, `open.jumpToSession`, `open.revealInFinder`, `capabilities.nativeFilePicker`, `capabilities.revealInFinder`; `data/conversations`, `data/runTools`, `data/runtime`, `data/tasksBase`.
-- Tests: unit `tasks-drafts`, `tasks-load`, `tasks-model`, `tasks-wiring`, `task-detail`, `schedules`, `plugin-off`; e2e `task-detail`, `coding-task-review`; `e2e:smoke`.
+- Data: agentd `/sessions`, `/sessions/:id/lines`, `/desktop/sessions/seen`, `/agent/artifacts/revert`, `/agent/jobs`, `/commitments`, `/agent/scopes`, `/schedules`, `/feed`; per task it reads `/agent/tasks/:id/detail` (`useTasksData.ts`); the actions send `/tasks/:id/cancel|continue`, `/agent/jobs/:id/resume`, `/sessions/:id/messages`, `/agent/runs/:id/cancel`, `/agent/interactions/:id/dismiss`, `/agent/deliveries/:id/opened` (`actions.ts`); `/character/runtime` through `data/runtime`; bridge `feed.subscribe`, `files.pickFolder`, `clipboard.writeText`, `open.artifact`, `open.jumpToSession`, `open.revealInFinder`, `capabilities.nativeFilePicker`, `capabilities.revealInFinder`; `data/conversations`, `data/runTools`, `data/runtime`, `data/tasksBase`.
+- Tests: unit `tasks-drafts`, `tasks-load`, `tasks-model`, `tasks-wiring`, `task-detail`, `schedules`, `plugin-off`; e2e `task-detail`, `coding-task-done`; `e2e:smoke`.
 
 ### `pages/trace/`
 
@@ -459,7 +452,7 @@ export const routes: MockRoute[] = [
 Shared mock data (`src/mock/fixtures/`):
 
 - "Now" is fixed at 2026-10-29 14:32:10 local time (`NOW`). Times are local milliseconds, written with `at(h, m, s)`.
-- Each fact is written once and derived elsewhere: `PENDING` (approvals, questions and reviews) is the one source for the overview, pending tasks and the desktop card stack.
+- Each fact is written once and derived elsewhere: `PENDING` (approvals and questions) is the one source for the overview, pending tasks and the desktop card stack.
 - Pick single records with `pick(LIST, id)`, which throws when nothing matches.
 
 ## Bridge

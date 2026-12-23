@@ -55,5 +55,9 @@ class EffectLedger:
             rows = self.db.execute("SELECT * FROM character_effects WHERE run_id=? ORDER BY at", (run_id,)).fetchall()
         return [{**dict(row), "receipt": json.loads(row["receipt"]) if row["receipt"] else None} for row in rows]
 
-    def unsettled(self, run_id):
-        return [e for e in self.effects(run_id) if e["state"] != "committed"]
+    def acknowledge(self, run_id):
+        """The tools whose effect in that run was never confirmed. The user's going on settles them: no later run is told again."""
+        left = [e for e in self.effects(run_id) if e["state"] not in ("committed", "acknowledged")]
+        for effect in left:
+            self.settle(effect["effect_id"], "acknowledged", effect["receipt"])
+        return [e["tool"] for e in left]

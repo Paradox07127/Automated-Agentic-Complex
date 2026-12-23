@@ -25,11 +25,9 @@ SUSTAINED = 60.0  # without key counts, a run of input this long is typing
 # seconds a new stage holds before it takes effect, and out of quiet; an immediate one takes effect at once
 STAGE_ENTER, QUIET_LEAVE = 3.0, 5.0
 FOCUS_SWITCHES = 1
-ENGAGED = 60.0  # seconds a return keeps her engaged
-LATE_NIGHT = (23, 6)  # local hours [from, to): the night band of character.character_state.energy_target
 TICK = 1.0
-FLAGS = ("fullscreen", "music", "late_night", "user_speaking", "focused")
-SET = ("dnd", "focus_timer", "hidden")
+FLAGS = ("fullscreen", "music", "user_speaking", "focused")
+SET = ("dnd", "hidden")
 
 
 def _freeze(state):
@@ -40,8 +38,7 @@ def _signals(state):
     flags, overrides = state["flags"], state["overrides"]
     values = {"presence": state["presence"], "doing": state["doing"], "input_active": state["input_active"],
               "typing": state["typing"], "absent": state["absence"] is not None, **{k: flags[k] for k in FLAGS},
-              "dnd": overrides["dnd_until"] is not None,
-              "focus_timer": overrides["focus_timer"], "hidden": overrides["hidden"]}
+              "dnd": overrides["dnd_until"] is not None, "hidden": overrides["hidden"]}
     return {key: "unknown" if value is None else value for key, value in values.items()}
 
 
@@ -66,13 +63,11 @@ class UserNow:
         self._typing = False
         self._stage_hard = False
         self._focus_doing = None
-        self._returned_at = None
         self._turn = None  # [live() of the latest turn the user started, ts it was first seen over or None]
         self._turned_at = float("-inf")
-        self._overrides = {"dnd_until": None, "focus_timer": False, "hidden": False}
+        self._overrides = {"dnd_until": None, "hidden": False}
         self._state = {"revision": 0, "presence": "unknown", "doing": "idle", "input_active": False, "typing": False,
-                       "flags": {"fullscreen": False, "music": False, "late_night": False, "user_speaking": False,
-                                 "focused": None},
+                       "flags": {"fullscreen": False, "music": False, "user_speaking": False, "focused": None},
                        "overrides": dict(self._overrides),
                        "stage": "normal", "absence": None}
         self._snapshot = _freeze(self._state)
@@ -142,7 +137,7 @@ class UserNow:
             self.tick(self.clock())
 
     def set_overrides(self, **changes):
-        """dnd_until (clock time or None), focus_timer and hidden: each one given changes."""
+        """dnd_until (clock time or None) and hidden: each one given changes."""
         with self._lock:
             self._overrides.update(changes)
             events = self._judge(deepcopy(self._state), self.clock())
@@ -205,9 +200,7 @@ class UserNow:
         self._observe(state, ts)
         dnd = self._overrides["dnd_until"]
         state["overrides"] = {**self._overrides, "dnd_until": dnd if dnd is not None and ts < dnd else None}
-        hour = time.localtime(ts).tm_hour
-        state["flags"]["late_night"] = hour >= LATE_NIGHT[0] or hour < LATE_NIGHT[1]
-        state["stage"] = self._settle(state["stage"], *self._stage(state, ts), ts)
+        state["stage"] = self._settle(state["stage"], *self._stage(state), ts)
         return self._commit(state, ts, source)
 
     def _observe(self, state, ts):
@@ -234,7 +227,7 @@ class UserNow:
                 state["absence"] = {"id": f"{self._boot}-{self._absences}",
                                     "since": max(beat["ts"] - (idle or 0), self._turned_at)}
             elif presence == "present" and state["absence"] is not None:
-                state["absence"], self._returned_at = None, ts
+                state["absence"] = None
             state["input_active"] = presence == "present" and idle is not None and idle <= TYPING_IDLE
             if presence != "present" or idle is None or idle >= TYPING_REST:
                 self._input_since = None
@@ -271,16 +264,14 @@ class UserNow:
         signal = state["presence"] == "present" and switches < FOCUS_SWITCHES and doing == self._focus_doing
         state["flags"]["focused"] = self._hold("focused", held, signal, ts, HOLD["focused"][0 if signal else 1])
 
-    def _stage(self, state, ts):
+    def _stage(self, state):
         flags, doing, overrides = state["flags"], state["doing"], state["overrides"]
         if overrides["hidden"] or doing == "sharing" or state["presence"] in ABSENT:
             return "offstage", True
-        if doing == "meeting" or overrides["dnd_until"] is not None:
+        if doing == "meeting":
             return "quiet", True
         if flags["focused"] or doing == "watching" or flags["fullscreen"] and doing == "gaming":
             return "quiet", False
-        if self._returned_at is not None and ts - self._returned_at <= ENGAGED:
-            return "engaged", False
         return "normal", False
 
     def _settle(self, current, stage, immediate, ts):

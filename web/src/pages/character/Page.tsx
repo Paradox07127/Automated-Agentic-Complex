@@ -151,6 +151,10 @@ export function CharacterPage() {
   const name = roster?.find((c) => c.id === cur)?.name ?? '';
   const motions = useQuery({ queryKey: ['character', 'motions', cur], queryFn: () => getBridge().avatar.actions(), enabled: roster != null && host.shown != null });
   const qc = useQueryClient();
+  // 看向鼠标 and 拖动惯性 among her motions are these two settings.
+  useEffect(() => getBridge().settings.onChange(({ ids }) => {
+    if (ids.includes('beh.mouse') || ids.includes('beh.inertia')) void qc.invalidateQueries({ queryKey: ['character', 'motions'] });
+  }), [qc]);
   // What config.json keeps of a character goes with her package.
   const refreshCharacters = () => {
     void qc.invalidateQueries({ queryKey: ['character'] });
@@ -208,7 +212,7 @@ export function CharacterPage() {
   // A package installed over hers keeps her id: what the page read of her is read again, and the operator starts anew.
   const [replaced, setReplaced] = useState(0);
   const [imported, setImported] = useState(0);
-  // The dance page takes the place of 动作编排, whose unsaved edits would go with them.
+  // The dance page takes the place of 动作编排, whose unsaved edits would go with it.
   const leave = (go: () => void) => {
     if (!document.querySelector('[data-motion-graph] [data-unsaved]')) return go();
     fb.ask({ title: t('motions:graph.leave.title'), danger: true, confirmLabel: t('operator.leave.confirm'), onConfirm: go });

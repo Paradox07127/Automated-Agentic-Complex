@@ -89,7 +89,7 @@ export function Attached({ attachment: a, typed, sending, onDrop, onSend }: Atta
               label={t('quickInput.remindWhen')}
               options={REMIND_AT.map((id) => ({ value: id, label: t(`quickInput.remindAt.${id}`) }))}
               value={sending ? picked : null}
-              onPick={(v) => go(v, selectionSay('remind', a.text, v as RemindAt))}
+              onPick={(v) => go(v, selectionSay('remind', a.text, a.app, v as RemindAt))}
             />
             <Btn variant="text" size="sm" disabled={sending} disabledReason={t('quickInput.sending')} onClick={() => setReminding(false)}>
               {t('common:actions.back')}
@@ -100,7 +100,7 @@ export function Attached({ attachment: a, typed, sending, onDrop, onSend }: Atta
             label={t('quickInput.withText')}
             options={ACTIONS.map((value) => ({ value, label: t(`quickInput.action.${value}`) }))}
             value={sending ? picked : null}
-            onPick={(v) => (v === 'remind' ? !sending && setReminding(true) : go(v, selectionSay(v as SelectionAction, a.text)))}
+            onPick={(v) => (v === 'remind' ? !sending && setReminding(true) : go(v, selectionSay(v as SelectionAction, a.text, a.app)))}
           />
         )}
       </div>

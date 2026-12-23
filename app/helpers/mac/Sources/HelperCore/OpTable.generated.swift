@@ -772,25 +772,21 @@ enum C12Ops {
                     guard field152 is String else { return "control.listen.params.endpoint: expected string" }
                     if let text = field152 as? String, text.unicodeScalars.count < 1 { return "control.listen.params.endpoint: shorter than 1 characters" }
                 }
-                if let field153 = fields151["token"] {
-                    guard field153 is String else { return "control.listen.params.token: expected string" }
-                    if let text = field153 as? String, text.unicodeScalars.count < 1 { return "control.listen.params.token: shorter than 1 characters" }
-                }
             }
             return nil
         }
         static func controlRespond(_ params: [String: Any]) -> String? {
             let value: Any = params
             guard value is [String: Any] else { return "control.respond.params: expected object" }
-            if let fields154 = value as? [String: Any] {
-                guard fields154["conn"] != nil else { return "control.respond.params: missing conn" }
-                guard fields154["response"] != nil else { return "control.respond.params: missing response" }
-                if let field155 = fields154["conn"] {
-                    guard JSON.int(field155) != nil else { return "control.respond.params.conn: expected integer" }
-                    if let n = JSON.int(field155), n < 1 { return "control.respond.params.conn: below 1" }
+            if let fields153 = value as? [String: Any] {
+                guard fields153["conn"] != nil else { return "control.respond.params: missing conn" }
+                guard fields153["response"] != nil else { return "control.respond.params: missing response" }
+                if let field154 = fields153["conn"] {
+                    guard JSON.int(field154) != nil else { return "control.respond.params.conn: expected integer" }
+                    if let n = JSON.int(field154), n < 1 { return "control.respond.params.conn: below 1" }
                 }
-                if let field156 = fields154["response"] {
-                    guard field156 is [String: Any] else { return "control.respond.params.response: expected object" }
+                if let field155 = fields153["response"] {
+                    guard field155 is [String: Any] else { return "control.respond.params.response: expected object" }
                 }
             }
             return nil
@@ -798,13 +794,13 @@ enum C12Ops {
         static func permissionsStatus(_ params: [String: Any]) -> String? {
             let value: Any = params
             guard value is [String: Any] else { return "permissions.status.params: expected object" }
-            if let fields157 = value as? [String: Any] {
-                if let field158 = fields157["kinds"] {
-                    guard field158 is [Any] else { return "permissions.status.params.kinds: expected array" }
-                    if let items159 = field158 as? [Any] {
-                        for (k160, item161) in items159.enumerated() {
-                            guard item161 is String else { return "permissions.status.params.kinds[\(k160)]" + ": expected string" }
-                            if let text = item161 as? String, !["accessibility", "screenRecording", "microphone", "automation", "browserAutomation", "inputMonitoring", "notifications"].contains(text) { return "permissions.status.params.kinds[\(k160)]" + ": expected one of accessibility, screenRecording, microphone, automation, browserAutomation, inputMonitoring, notifications" }
+            if let fields156 = value as? [String: Any] {
+                if let field157 = fields156["kinds"] {
+                    guard field157 is [Any] else { return "permissions.status.params.kinds: expected array" }
+                    if let items158 = field157 as? [Any] {
+                        for (k159, item160) in items158.enumerated() {
+                            guard item160 is String else { return "permissions.status.params.kinds[\(k159)]" + ": expected string" }
+                            if let text = item160 as? String, !["accessibility", "screenRecording", "microphone", "automation", "browserAutomation", "inputMonitoring", "notifications"].contains(text) { return "permissions.status.params.kinds[\(k159)]" + ": expected one of accessibility, screenRecording, microphone, automation, browserAutomation, inputMonitoring, notifications" }
                         }
                     }
                 }
@@ -814,11 +810,11 @@ enum C12Ops {
         static func permissionsRequest(_ params: [String: Any]) -> String? {
             let value: Any = params
             guard value is [String: Any] else { return "permissions.request.params: expected object" }
-            if let fields162 = value as? [String: Any] {
-                guard fields162["kind"] != nil else { return "permissions.request.params: missing kind" }
-                if let field163 = fields162["kind"] {
-                    guard field163 is String else { return "permissions.request.params.kind: expected string" }
-                    if let text = field163 as? String, !["accessibility", "screenRecording", "microphone", "automation", "browserAutomation", "inputMonitoring", "notifications"].contains(text) { return "permissions.request.params.kind: expected one of accessibility, screenRecording, microphone, automation, browserAutomation, inputMonitoring, notifications" }
+            if let fields161 = value as? [String: Any] {
+                guard fields161["kind"] != nil else { return "permissions.request.params: missing kind" }
+                if let field162 = fields161["kind"] {
+                    guard field162 is String else { return "permissions.request.params.kind: expected string" }
+                    if let text = field162 as? String, !["accessibility", "screenRecording", "microphone", "automation", "browserAutomation", "inputMonitoring", "notifications"].contains(text) { return "permissions.request.params.kind: expected one of accessibility, screenRecording, microphone, automation, browserAutomation, inputMonitoring, notifications" }
                 }
             }
             return nil
@@ -831,9 +827,9 @@ enum C12Ops {
         static func clipboardRead(_ params: [String: Any]) -> String? {
             let value: Any = params
             guard value is [String: Any] else { return "clipboard.read.params: expected object" }
-            if let fields164 = value as? [String: Any] {
-                if let field165 = fields164["first_only"] {
-                    guard JSON.isBool(field165) else { return "clipboard.read.params.first_only: expected boolean" }
+            if let fields163 = value as? [String: Any] {
+                if let field164 = fields163["first_only"] {
+                    guard JSON.isBool(field164) else { return "clipboard.read.params.first_only: expected boolean" }
                 }
             }
             return nil
@@ -841,13 +837,13 @@ enum C12Ops {
         static func appsRunning(_ params: [String: Any]) -> String? {
             let value: Any = params
             guard value is [String: Any] else { return "apps.running.params: expected object" }
-            if let fields166 = value as? [String: Any] {
-                if let field167 = fields166["regular_only"] {
-                    guard JSON.isBool(field167) else { return "apps.running.params.regular_only: expected boolean" }
+            if let fields165 = value as? [String: Any] {
+                if let field166 = fields165["regular_only"] {
+                    guard JSON.isBool(field166) else { return "apps.running.params.regular_only: expected boolean" }
                 }
-                if let field168 = fields166["pid"] {
-                    guard JSON.int(field168) != nil else { return "apps.running.params.pid: expected integer" }
-                    if let n = JSON.int(field168), n < 1 { return "apps.running.params.pid: below 1" }
+                if let field167 = fields165["pid"] {
+                    guard JSON.int(field167) != nil else { return "apps.running.params.pid: expected integer" }
+                    if let n = JSON.int(field167), n < 1 { return "apps.running.params.pid: below 1" }
                 }
             }
             return nil
@@ -855,17 +851,17 @@ enum C12Ops {
         static func appsActivate(_ params: [String: Any]) -> String? {
             let value: Any = params
             guard value is [String: Any] else { return "apps.activate.params: expected object" }
-            if let fields169 = value as? [String: Any] {
-                if let field170 = fields169["pid"] {
-                    guard JSON.int(field170) != nil else { return "apps.activate.params.pid: expected integer" }
-                    if let n = JSON.int(field170), n < 1 { return "apps.activate.params.pid: below 1" }
+            if let fields168 = value as? [String: Any] {
+                if let field169 = fields168["pid"] {
+                    guard JSON.int(field169) != nil else { return "apps.activate.params.pid: expected integer" }
+                    if let n = JSON.int(field169), n < 1 { return "apps.activate.params.pid: below 1" }
                 }
-                if let field171 = fields169["app_id"] {
-                    guard field171 is String else { return "apps.activate.params.app_id: expected string" }
-                    if let text = field171 as? String, text.unicodeScalars.count < 1 { return "apps.activate.params.app_id: shorter than 1 characters" }
+                if let field170 = fields168["app_id"] {
+                    guard field170 is String else { return "apps.activate.params.app_id: expected string" }
+                    if let text = field170 as? String, text.unicodeScalars.count < 1 { return "apps.activate.params.app_id: shorter than 1 characters" }
                 }
-                if let field172 = fields169["ancestors"] {
-                    guard JSON.isBool(field172) else { return "apps.activate.params.ancestors: expected boolean" }
+                if let field171 = fields168["ancestors"] {
+                    guard JSON.isBool(field171) else { return "apps.activate.params.ancestors: expected boolean" }
                 }
             }
             guard ["pid", "app_id"].filter({ params[$0] != nil }).count == 1 else { return "apps.activate.params needs exactly one of pid, app_id" }
@@ -874,11 +870,11 @@ enum C12Ops {
         static func consoleFocus(_ params: [String: Any]) -> String? {
             let value: Any = params
             guard value is [String: Any] else { return "console.focus.params: expected object" }
-            if let fields173 = value as? [String: Any] {
-                guard fields173["pid"] != nil else { return "console.focus.params: missing pid" }
-                if let field174 = fields173["pid"] {
-                    guard JSON.int(field174) != nil else { return "console.focus.params.pid: expected integer" }
-                    if let n = JSON.int(field174), n < 1 { return "console.focus.params.pid: below 1" }
+            if let fields172 = value as? [String: Any] {
+                guard fields172["pid"] != nil else { return "console.focus.params: missing pid" }
+                if let field173 = fields172["pid"] {
+                    guard JSON.int(field173) != nil else { return "console.focus.params.pid: expected integer" }
+                    if let n = JSON.int(field173), n < 1 { return "console.focus.params.pid: below 1" }
                 }
             }
             return nil
@@ -886,14 +882,14 @@ enum C12Ops {
         static func processUsage(_ params: [String: Any]) -> String? {
             let value: Any = params
             guard value is [String: Any] else { return "process.usage.params: expected object" }
-            if let fields175 = value as? [String: Any] {
-                guard fields175["pids"] != nil else { return "process.usage.params: missing pids" }
-                if let field176 = fields175["pids"] {
-                    guard field176 is [Any] else { return "process.usage.params.pids: expected array" }
-                    if let items177 = field176 as? [Any] {
-                        for (k178, item179) in items177.enumerated() {
-                            guard JSON.int(item179) != nil else { return "process.usage.params.pids[\(k178)]" + ": expected integer" }
-                            if let n = JSON.int(item179), n < 1 { return "process.usage.params.pids[\(k178)]" + ": below 1" }
+            if let fields174 = value as? [String: Any] {
+                guard fields174["pids"] != nil else { return "process.usage.params: missing pids" }
+                if let field175 = fields174["pids"] {
+                    guard field175 is [Any] else { return "process.usage.params.pids: expected array" }
+                    if let items176 = field175 as? [Any] {
+                        for (k177, item178) in items176.enumerated() {
+                            guard JSON.int(item178) != nil else { return "process.usage.params.pids[\(k177)]" + ": expected integer" }
+                            if let n = JSON.int(item178), n < 1 { return "process.usage.params.pids[\(k177)]" + ": below 1" }
                         }
                     }
                 }
@@ -903,14 +899,14 @@ enum C12Ops {
         static func systemUsage(_ params: [String: Any]) -> String? {
             let value: Any = params
             guard value is [String: Any] else { return "system.usage.params: expected object" }
-            if let fields180 = value as? [String: Any] {
-                guard fields180["pids"] != nil else { return "system.usage.params: missing pids" }
-                if let field181 = fields180["pids"] {
-                    guard field181 is [Any] else { return "system.usage.params.pids: expected array" }
-                    if let items182 = field181 as? [Any] {
-                        for (k183, item184) in items182.enumerated() {
-                            guard JSON.int(item184) != nil else { return "system.usage.params.pids[\(k183)]" + ": expected integer" }
-                            if let n = JSON.int(item184), n < 1 { return "system.usage.params.pids[\(k183)]" + ": below 1" }
+            if let fields179 = value as? [String: Any] {
+                guard fields179["pids"] != nil else { return "system.usage.params: missing pids" }
+                if let field180 = fields179["pids"] {
+                    guard field180 is [Any] else { return "system.usage.params.pids: expected array" }
+                    if let items181 = field180 as? [Any] {
+                        for (k182, item183) in items181.enumerated() {
+                            guard JSON.int(item183) != nil else { return "system.usage.params.pids[\(k182)]" + ": expected integer" }
+                            if let n = JSON.int(item183), n < 1 { return "system.usage.params.pids[\(k182)]" + ": below 1" }
                         }
                     }
                 }
@@ -923,62 +919,62 @@ enum C12Ops {
     enum Shapes {
         static func rect(_ value: Any, _ path: String) -> String? {
             guard value is [String: Any] else { return path + ": expected object" }
-            if let fields185 = value as? [String: Any] {
-                guard fields185["x"] != nil else { return path + ": missing x" }
-                guard fields185["y"] != nil else { return path + ": missing y" }
-                guard fields185["width"] != nil else { return path + ": missing width" }
-                guard fields185["height"] != nil else { return path + ": missing height" }
-                if let field186 = fields185["x"] {
-                    guard JSON.number(field186) != nil else { return path + ".x: expected number" }
+            if let fields184 = value as? [String: Any] {
+                guard fields184["x"] != nil else { return path + ": missing x" }
+                guard fields184["y"] != nil else { return path + ": missing y" }
+                guard fields184["width"] != nil else { return path + ": missing width" }
+                guard fields184["height"] != nil else { return path + ": missing height" }
+                if let field185 = fields184["x"] {
+                    guard JSON.number(field185) != nil else { return path + ".x: expected number" }
                 }
-                if let field187 = fields185["y"] {
-                    guard JSON.number(field187) != nil else { return path + ".y: expected number" }
+                if let field186 = fields184["y"] {
+                    guard JSON.number(field186) != nil else { return path + ".y: expected number" }
                 }
-                if let field188 = fields185["width"] {
-                    guard JSON.number(field188) != nil else { return path + ".width: expected number" }
+                if let field187 = fields184["width"] {
+                    guard JSON.number(field187) != nil else { return path + ".width: expected number" }
                 }
-                if let field189 = fields185["height"] {
-                    guard JSON.number(field189) != nil else { return path + ".height: expected number" }
+                if let field188 = fields184["height"] {
+                    guard JSON.number(field188) != nil else { return path + ".height: expected number" }
                 }
             }
             return nil
         }
         static func point(_ value: Any, _ path: String) -> String? {
             guard value is [String: Any] else { return path + ": expected object" }
-            if let fields190 = value as? [String: Any] {
-                guard fields190["x"] != nil else { return path + ": missing x" }
-                guard fields190["y"] != nil else { return path + ": missing y" }
-                if let field191 = fields190["x"] {
-                    guard JSON.number(field191) != nil else { return path + ".x: expected number" }
+            if let fields189 = value as? [String: Any] {
+                guard fields189["x"] != nil else { return path + ": missing x" }
+                guard fields189["y"] != nil else { return path + ": missing y" }
+                if let field190 = fields189["x"] {
+                    guard JSON.number(field190) != nil else { return path + ".x: expected number" }
                 }
-                if let field192 = fields190["y"] {
-                    guard JSON.number(field192) != nil else { return path + ".y: expected number" }
+                if let field191 = fields189["y"] {
+                    guard JSON.number(field191) != nil else { return path + ".y: expected number" }
                 }
             }
             return nil
         }
         static func image(_ value: Any, _ path: String) -> String? {
             guard value is [String: Any] else { return path + ": expected object" }
-            if let fields193 = value as? [String: Any] {
-                guard fields193["format"] != nil else { return path + ": missing format" }
-                guard fields193["width"] != nil else { return path + ": missing width" }
-                guard fields193["height"] != nil else { return path + ": missing height" }
-                guard fields193["data"] != nil else { return path + ": missing data" }
-                if let field194 = fields193["format"] {
-                    guard field194 is String else { return path + ".format: expected string" }
-                    if let text = field194 as? String, !["png", "jpeg"].contains(text) { return path + ".format: expected one of png, jpeg" }
+            if let fields192 = value as? [String: Any] {
+                guard fields192["format"] != nil else { return path + ": missing format" }
+                guard fields192["width"] != nil else { return path + ": missing width" }
+                guard fields192["height"] != nil else { return path + ": missing height" }
+                guard fields192["data"] != nil else { return path + ": missing data" }
+                if let field193 = fields192["format"] {
+                    guard field193 is String else { return path + ".format: expected string" }
+                    if let text = field193 as? String, !["png", "jpeg"].contains(text) { return path + ".format: expected one of png, jpeg" }
                 }
-                if let field195 = fields193["width"] {
-                    guard JSON.int(field195) != nil else { return path + ".width: expected integer" }
-                    if let n = JSON.int(field195), n < 1 { return path + ".width: below 1" }
+                if let field194 = fields192["width"] {
+                    guard JSON.int(field194) != nil else { return path + ".width: expected integer" }
+                    if let n = JSON.int(field194), n < 1 { return path + ".width: below 1" }
                 }
-                if let field196 = fields193["height"] {
-                    guard JSON.int(field196) != nil else { return path + ".height: expected integer" }
-                    if let n = JSON.int(field196), n < 1 { return path + ".height: below 1" }
+                if let field195 = fields192["height"] {
+                    guard JSON.int(field195) != nil else { return path + ".height: expected integer" }
+                    if let n = JSON.int(field195), n < 1 { return path + ".height: below 1" }
                 }
-                if let field197 = fields193["data"] {
-                    guard field197 is String else { return path + ".data: expected string" }
-                    if let text = field197 as? String, !OpTable.isBase64(text) { return path + ".data: not base64" }
+                if let field196 = fields192["data"] {
+                    guard field196 is String else { return path + ".data: expected string" }
+                    if let text = field196 as? String, !OpTable.isBase64(text) { return path + ".data: not base64" }
                 }
             }
             return nil

@@ -7,7 +7,6 @@
     "copy": "コピー",
     "copied": "コピー済み。貼り付けを",
     "selected": "選択済み。キーでコピー",
-    "practice": "どうぞ。結果を確認します",
     "computer_use_off": "「機能」でPC操作をオンに",
     "frame_timeout": "画面が途切れました。再表示を",
     "transcription_failed": "聞き取れません。もう一度",
@@ -365,8 +364,7 @@
     "observed_other": "{{count}} 個のコントロールを返しました。操作はこの観察に対してのみ行います",
     "executing": "{{action}} を実行中（入力操作でいつでも引き継いで中止できます）",
     "actConfirmed": "結果を読み返して確認しました。次の操作の前にもう一度観察してください",
-    "actSent": "操作を送信しました。結果は未検証のため、もう一度観察して確認してください",
-    "sameWindows": "同じウィンドウが二つあります。どちらを使うか教えてください"
+    "actSent": "操作を送信しました。結果は未検証のため、もう一度観察して確認してください"
   },
   "controlError": {
     "compositionActive": "文字の変換を確定してから続けてください",
@@ -404,7 +402,6 @@
     "targetRequired": "アプリを bundle_id か pid で指定してください",
     "targetAmbiguous": "アプリが一つに絞れないか、起動していません",
     "targetNotFound": "「{{app}}」は起動していません",
-    "windowLookalike": "アプリとタイトルが同じウィンドウがほかにあります：window_id {{windows}}。どちらを操作するかユーザーに確かめてから、そのウィンドウを観察し直してください",
     "windowAmbiguous": "表示中の window_id を一つ指定してください。別のウィンドウは選びません",
     "targetChangedGeometry": "対象のプロセス、ウィンドウまたはサイズが変わりました。もう一度確認してください",
     "userTookInput": "ユーザーがキーボードかマウスを使ったため、この操作は止まりました。もう一度確認し、ユーザーの手が止まってから続けてください",
