@@ -121,7 +121,7 @@ When you change the main “Voice” switch or the interface, the background ser
 | It says | What to do |
 | --- | --- |
 | Breeze voice model not installed yet | Click “Download”, or import a `.gguf` file you already downloaded |
-| This Operator has no reference audio yet | In “Voice Style” on [Operator › Voice](app:character/voice), upload a WAV of 2 to 30 seconds and enter exactly what it says |
+| This Operator has no reference audio yet | In “Voice Style” on [Operator › Voice](app:character/voice), upload an audio file of 2 to 30 seconds and enter exactly what it says |
 | Breeze doesn’t support this language yet | This voice style is Japanese. Switch to the GPT-SoVITS API |
 | Service unavailable, Connection lost, or Response timed out | The service you host is not running or too busy. Check the service, then click “Reconnect” |
 | Invalid token | Enter the token again. When you change the address, the old token is cleared |

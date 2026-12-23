@@ -26,6 +26,16 @@
   transition: box-shadow var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
+.changed {
+  display: inline-flex;
+}
+
+/* The yellow diamond would vanish on the chosen chip's yellow. */
+.chip:active .changed > i,
+.chip[aria-pressed='true'] .changed > i {
+  background: var(--ef-on-accent);
+}
+
 /* Hover only shades the chip; yellow stays the mark of the chosen one. */
 .chip:hover:not([aria-pressed='true']) {
   box-shadow: inset 0 0 0 999px var(--ef-slab-hover);

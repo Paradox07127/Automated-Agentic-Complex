@@ -1,4 +1,4 @@
-import os
+import base64
 from urllib.parse import parse_qs, urlparse
 
 from voice.references import References, Refused
@@ -24,13 +24,15 @@ class VoiceRefsMixin:
         self.json(200, {"references": references.list(cid, language)})
 
     def _voice_references_add(self, cid, body):
-        if not os.path.isabs(body["path"]) or not os.path.isfile(body["path"]):
+        try:
+            pcm = base64.b64decode(body["pcm_base64"], validate=True)
+        except ValueError:
             return self.json(400, {"error": "invalid_payload"})
         references = self._references(cid)
         if references is None:
             return self.json(404, {"error": "unknown_character"})
         try:
-            entry = references.add(cid, body["path"], body["text"], body["language"])
+            entry = references.add(cid, pcm, body["name"], body["text"], body["language"])
         except Refused as error:
             return self.json(400, {"error": error.reason})
         if cid == self.server.character:

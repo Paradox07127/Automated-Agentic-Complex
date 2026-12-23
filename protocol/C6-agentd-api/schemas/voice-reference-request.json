@@ -1,7 +1,10 @@
 {
   "type": "object",
   "properties": {
-    "path": {
+    "pcm_base64": {
+      "type": "string"
+    },
+    "name": {
       "type": "string"
     },
     "text": {
@@ -15,14 +18,16 @@
     }
   },
   "required": [
-    "path",
+    "pcm_base64",
+    "name",
     "text",
     "language"
   ],
   "additionalProperties": false,
   "examples": [
     {
-      "path": "/Users/demo/clips/mine.wav",
+      "pcm_base64": "AAAAAA==",
+      "name": "mine",
       "text": "用户的一段",
       "language": "zh"
     }

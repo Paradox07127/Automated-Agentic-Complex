@@ -311,6 +311,15 @@
       "rules": "规则",
       "hard": "硬规则"
     },
+    "motionWarning": {
+      "bones_filled": "动作文件缺少部分骨骼，已按相邻骨骼推算",
+      "unmapped_bones": "部分骨骼与角色骨架不对应，未应用",
+      "expressions_not_applied": "动作中的表情未应用",
+      "bone_moves_ignored": "动作中骨骼的缩放或位移未应用",
+      "look_at_ignored": "动作中的视线未应用",
+      "fingers_rest": "动作不含手指动作，手指保持自然姿势",
+      "other": "动作中有一项内容未能按原样导入"
+    },
     "motionImport": {
       "too_many_actions": "动作表已满（192 条），请先删除不用的动作再导入",
       "too_many_media": "动作配套媒体已满（128 条），请先删除不用的动作再导入",

@@ -4705,7 +4705,7 @@ export type PlayBlackjackShopRequestRequest = { action: 'buy' | 'lock'; slot: nu
 export interface VoiceTestRequest { url?: string; token?: string }
 
 /** protocol/C6-agentd-api/schemas/voice-reference-request.json */
-export interface VoiceReferenceRequestRequest { path: string; text: string; language: 'zh' | 'en' }
+export interface VoiceReferenceRequestRequest { pcm_base64: string; name: string; text: string; language: 'zh' | 'en' }
 
 /** protocol/C6-agentd-api/schemas/voice-token-request.json */
 export interface VoiceTokenRequestRequest { token: string; service?: 'tts_api' | 'tts_openai' | 'tts_breeze' }

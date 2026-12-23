@@ -71,7 +71,7 @@ async function wear(appearance: string) {
 }
 
 describe('角色页 · 模组设置', () => {
-  it('changes nothing and offers a retry while the stored values cannot be read', async () => {
+  it('changes nothing while the stored values cannot be read, without a retry key, and reads them again when the tab opens again', async () => {
     const get = vi.spyOn(bridge.avatar.modSettings, 'get').mockRejectedValueOnce({ code: 'failed', detail: 'config.json' });
     const set = vi.spyOn(bridge.avatar.modSettings, 'set');
     await bridge.avatar.setAppearance('imported_summer');
@@ -82,8 +82,11 @@ describe('角色页 · 模组设置', () => {
     expect(isDisabled(arrow('裙长', '下一个'))).toBe(true);
     fireEvent.click(arrow('裙长', '下一个'));
     expect(set).not.toHaveBeenCalled();
-    await act(async () => void fireEvent.click(within(bar).getByRole('button', { name: '重试' })));
-    expect(get).toHaveBeenCalledTimes(2);
+    expect(within(bar).queryByRole('button')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: '服装' }));
+    await waitFor(() => expect(screen.queryByRole('group', { name: '模组设置' })).toBeNull());
+    fireEvent.click(screen.getByRole('tab', { name: '模组开关' }));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(isDisabled(arrow('裙长', '下一个'))).toBe(false));
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -107,6 +110,14 @@ describe('角色页 · 模组设置', () => {
     expect(showing('背包')).toBe(false);
     expect(isDisabled(reset('衣服'))).toBe(true);
     expect(isDisabled(reset('道具'))).toBe(false);
+  });
+
+  it('marks the group whose setting is off its default', async () => {
+    await wear('imported_summer');
+    const marked = () => within(within(mods()).getByRole('group', { name: '跳到类别' })).queryAllByRole('button', { name: /已改/ }).length;
+    expect(marked()).toBe(0);
+    fireEvent.click(arrow('裙长', '下一个'));
+    await settled('skirt', () => expect(marked()).toBe(1));
   });
 
   it('runs every change asked while one is applied, in order, once it answers', async () => {

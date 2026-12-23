@@ -142,7 +142,7 @@ class BreezeEngineTest(unittest.TestCase):
         self.speak(engine)
         choose("reference-2")
         self.speak(engine)
-        added = references.add("voiced", wav(self.dir / "mine.wav"), "我自己的参考。", "zh")
+        added = references.add("voiced", bytes(3 * 48000), "mine", "我自己的参考。", "zh")
         choose(added["id"])
         self.speak(engine)
         references.remove("voiced", added["id"])

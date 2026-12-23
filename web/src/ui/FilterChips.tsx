@@ -1,10 +1,14 @@
 import { useRef, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Diamond } from './game/Marks';
 import styles from './FilterChips.module.css';
 
 interface FilterChip {
   value: string;
   label: string;
   count?: number;
+  /** Something under it is off its default: a diamond at its end. */
+  changed?: boolean;
 }
 
 export interface FilterChipsProps {
@@ -18,6 +22,7 @@ export interface FilterChipsProps {
 }
 
 export function FilterChips({ label, options, value, onChange, onPick, look = 'chip' }: FilterChipsProps) {
+  const { t } = useTranslation('game');
   const group = useRef<HTMLDivElement>(null);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -44,6 +49,11 @@ export function FilterChips({ label, options, value, onChange, onPick, look = 'c
         >
           {o.label}
           {o.count !== undefined && <span className={styles.count}>{o.count}</span>}
+          {o.changed && (
+            <span className={styles.changed} role="img" title={t('changed')} aria-label={t('changed')}>
+              <Diamond tone="yellow" size={6} />
+            </span>
+          )}
         </button>
       ))}
     </div>

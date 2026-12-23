@@ -93,26 +93,17 @@ export function GenerateTry(p: GenerateTryProps) {
       );
   };
 
-  if (!enabled)
+  if (enabled && off === null) return null;
+  if (!enabled || off)
     return (
       <div className={styles.pane}>
-        <div className={styles.connect} data-generate="plugin-off">
-          <p className={styles.why}>{offReason('motion_generation')}</p>
-          <Btn variant="primary" go onClick={() => navigate(switchRoute('motion_generation'))}>
-            {t('generate.turnOn')}
+        <div className={styles.connect} data-generate={enabled ? 'off' : 'plugin-off'}>
+          <p className={styles.why}>{enabled ? t('generate.noService') : offReason('motion_generation')}</p>
+          <Btn variant="primary" go onClick={() => navigate(enabled ? { page: 'features', item: 'svc_motion' } : switchRoute('motion_generation'))}>
+            {t(enabled ? 'generate.connect' : 'generate.turnOn')}
           </Btn>
         </div>
-        <HerMotions character={p.character} stamp={p.stamp} toast={p.toast} selected={p.selected} onSelect={p.onSelect} off={offReason('motion_generation')} />
-      </div>
-    );
-  if (off === null) return null;
-  if (off)
-    return (
-      <div className={styles.connect} data-generate="off">
-        <p className={styles.why}>{t('generate.noService')}</p>
-        <Btn variant="primary" go onClick={() => navigate({ page: 'features', item: 'svc_motion' })}>
-          {t('generate.connect')}
-        </Btn>
+        <HerMotions character={p.character} stamp={p.stamp} toast={p.toast} selected={p.selected} onSelect={p.onSelect} off={enabled ? undefined : offReason('motion_generation')} />
       </div>
     );
   const busy = now.phase === 'busy';

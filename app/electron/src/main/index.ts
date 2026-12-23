@@ -1242,7 +1242,6 @@ function opsContext(surface: Surface): OpsContext {
         scope_file: () => pick(['openFile'], i18n.t('appMain:picker.scopeFile'), [{ name: i18n.t('appMain:picker.files'), extensions: SCOPE_FILE_TYPES }]),
         mocap_video: () => pick(['openFile'], i18n.t('appMain:picker.mocapVideo'), [{ name: i18n.t('appMain:picker.video'), extensions: ['mp4', 'mov', 'webm', 'mkv', 'avi'] }]),
         voice_model: () => pick(['openFile'], i18n.t('appMain:picker.voiceModel'), [{ name: i18n.t('appMain:picker.voiceModelType'), extensions: ['gguf'] }]),
-        voice_reference: () => pick(['openFile'], i18n.t('appMain:picker.voiceReference'), [{ name: i18n.t('appMain:picker.audio'), extensions: ['wav'] }]),
         // macOS's panel takes the package or its folder; Windows's takes files only, and plugin_folder asks for a folder.
         plugin_package: () => pick(filesOrFolderProperties(false).filter((p) => p !== 'multiSelections'), i18n.t('appMain:picker.plugin'),
           [fileFilter(i18n.t('appMain:picker.pluginType'), ['acplugin', 'zip'])]),

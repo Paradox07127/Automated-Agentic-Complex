@@ -1,13 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { NodeChain, type ChainNode } from '../../charts';
-import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from './switchStages';
 import { FixActions, NOTICE_OFFERS } from '../../features/fix';
 import { ErrorNotice } from '../../features/error';
 import { Btn, IconBtn } from '../../ui';
-import { useExitFade } from '../../ui/overlay';
 import { Diamond, LoadBar, PowerState } from '../../ui/game';
-import { NameBlock, OfflineRow, SwitchRow, UnloadableRow, type NameFacts, type PackActions, type UnloadableActions, type VoiceBinding } from './NameBlock';
+import { NameBlock, OfflineRow, SwitchStatus, UnloadableRow, type NameFacts, type PackActions, type UnloadableActions, type VoiceBinding } from './NameBlock';
 import { useInspect } from './useInspect';
 import { useLivePreview } from '../../features/character/usePreview';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
@@ -127,7 +124,7 @@ export function Stage(p: StageProps) {
             </PowerState>
           </div>
         )}
-        {!overview && p.sw.phase !== 'idle' && <SwitchOverlay sw={p.sw} currentName={p.currentName} onRetry={p.onRetry} onDismiss={p.onDismiss} />}
+        {!overview && p.sw.phase !== 'idle' && <SwitchStatus onStage sw={p.sw} currentName={p.currentName} onRetry={p.onRetry} onDismiss={p.onDismiss} />}
         {dev && p.characterId && !blocked && !p.bare && <ViewCube turn={inspect.turn} tilt={inspect.tilt} aim={inspect.aim} spin={inspect.spin} />}
         {p.characterId && inspect.moved && !p.bare && (
           <span className={styles.reset}>
@@ -152,7 +149,7 @@ export function Stage(p: StageProps) {
           )}
           {p.offline && p.characterId !== '' && !p.manage && (p.unloadable ? <UnloadableRow title={t('name.unloadable')} {...p.unloadable} />
             : <OfflineRow backoff={p.backoff} hidden={p.hidden === true} onRestart={p.onRestart} />)}
-          {p.sw.phase !== 'idle' && <SwitchRow sw={p.sw} currentName={p.currentName} onRetry={p.onRetry} onDismiss={p.onDismiss} />}
+          {p.sw.phase !== 'idle' && <SwitchStatus sw={p.sw} currentName={p.currentName} onRetry={p.onRetry} onDismiss={p.onDismiss} />}
         </div>
       )}
       {overview && (
@@ -187,53 +184,4 @@ function useHeldLoad(progress: number | null, failed: boolean): { fraction: numb
   }
   if (progress == null && !(held && !failed)) return null;
   return { fraction: progress ?? 1, onDone: () => (progress == null ? setHeld(false) : setSwept(true)) };
-}
-
-function SwitchOverlay({ sw, currentName, onRetry, onDismiss }: { sw: Exclude<SwitchState, { phase: 'idle' }>; currentName: string; onRetry: () => void; onDismiss: () => void }) {
-  const { t } = useTranslation(['character', 'common']);
-  // The shell reports a stage only when a switch fails, so a running switch shows no progress.
-  const at = sw.phase === 'failed' ? sw.stage : null;
-  const nodes: ChainNode[] =
-    at == null
-      ? []
-      : SWITCH_STAGES.map((stage, i) => ({
-          label: SWITCH_STAGE_LABELS[stage],
-          state: i === at ? 'broken' : i < at ? 'done' : 'unreachable',
-          sub: i === at ? t('stage.stoppedHere') : i < at ? t('stage.done') : '',
-        }));
-  const failed = sw.phase === 'failed';
-  const ref = useRef<HTMLDivElement>(null);
-  useExitFade(ref);
-  return (
-    <div ref={ref} className={styles.ovl} data-theme="dark" role={failed ? 'alert' : 'status'}>
-      <b>{failed ? t('stage.switchFailed', { name: sw.target.name }) : t('name.switching', { name: sw.target.name })}</b>
-      <span className={styles.cap}>{failed ? t('name.still', { name: currentName }) : t('name.inputPaused')}</span>
-      {!failed && <LoadBar fraction={0} indeterminate tone="dark" bare />}
-      {nodes.length > 0 && (
-        <div className={styles.chain}>
-          <NodeChain label={t('heads.switchTo', { name: sw.target.name })} nodes={nodes} />
-        </div>
-      )}
-      {failed && (
-        <>
-          {sw.failure ? (
-            <div className={styles.ovlNotice}>
-              <ErrorNotice onDark failure={sw.failure} component={sw.component} />
-              <FixActions code={sw.failure.code} omit={NOTICE_OFFERS} />
-            </div>
-          ) : (
-            <span className={styles.fail}>■ {sw.reason}</span>
-          )}
-          <div className={styles.ovlRow}>
-            <Btn size="sm" variant="ghost" onClick={onDismiss}>
-              {t('common:actions.close')}
-            </Btn>
-            <Btn size="sm" variant="secondary" onClick={onRetry}>
-              {t('common:actions.retry')}
-            </Btn>
-          </div>
-        </>
-      )}
-    </div>
-  );
 }

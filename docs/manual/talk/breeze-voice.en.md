@@ -30,7 +30,7 @@ Download and switch models in [Features › Voice › Voice model](app:features/
 When the Operator pack comes with reference audio, it works right away. To use a different one:
 
 1. Open [Operator › Voice](app:character/voice) and go to “Voice Style”.
-2. Click “Choose File” and pick a WAV.
+2. Click “Choose File” and pick an audio file (WAV, MP3, M4A, OGG or FLAC).
 3. In “Reference Transcript”, enter exactly what it says, word for word, and click “Add”.
 4. Click “Use” for it in the list, then go to the “Audio Log” and click “Preview”.
 

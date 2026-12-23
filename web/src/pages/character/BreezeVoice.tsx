@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { getBridge } from '../../bridge';
 import { AgentdCallError, del, post, put, readBreezeReferences, readBreezeVoice, readVoiceReference, seg } from '../../bridge/agentd';
-import type { PickedHandle } from '../../bridge/protocol';
 import { usePcmPlayer } from './usePcmPlayer';
+import { decodeMono, toBase64 } from '../../domain/pcm';
 import { voiceUnsupported } from '../../domain/voiceState';
 import type { WireBreezeReference, WireBreezeTuning, WireBreezeVoice } from '../../domain/wire';
 import i18next from '../../i18n';
@@ -26,9 +25,14 @@ interface BreezeVoiceProps {
 
 type Lang = 'zh' | 'en';
 const EMOTIONS = ['happy', 'sad', 'angry', 'surprised', 'afraid', 'shy', 'worried', 'puzzled', 'serious', 'confident', 'sulky', 'disdain', 'hurt', 'sleepy'] as const;
-const REFUSALS = ['too_short', 'too_long', 'no_text', 'unsupported_format'] as const;
+const REFUSALS = ['too_short', 'too_long', 'no_text'] as const;
 /** The clip length agentd takes, in seconds (voice/references.py SHORTEST_S, LONGEST_S). */
 const CLIP_S = { min: 2, max: 30 };
+/** The rate of the samples agentd takes (voice/references.py RATE). */
+const CLIP_RATE = 24000;
+const FORMATS = '.wav,.mp3,.m4a,.ogg,.flac';
+/** Decoding a larger file would take gigabytes; no clip of 30 s comes near it. */
+const MAX_FILE_BYTES = 64 * 1024 * 1024;
 const SETTLE_MS = 400;
 
 export const refsKey = (character: string, lang: Lang) => ['character', 'voice', character, 'breeze', 'references', lang];
@@ -79,12 +83,13 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
   const player = usePcmPlayer();
   // Only the newest play plays.
   const asked = useRef(0);
+  const input = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<WireBreezeTuning | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadingClip, setLoadingClip] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [asking, setAsking] = useState<WireBreezeReference | null>(null);
-  const [picked, setPicked] = useState<PickedHandle | null>(null);
+  const [picked, setPicked] = useState<{ file: string; pcm: Int16Array } | null>(null);
   const [words, setWords] = useState('');
   const [refused, setRefused] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -189,25 +194,26 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
       (e: unknown) => setError(failed(t('breeze.delete'), e)),
     ).finally(() => setDeletingId((id) => (id === clip.id ? null : id)));
   };
-  const draftOf = (file: PickedHandle | null) => {
-    setPicked(file);
+  const draftOf = (clip: typeof picked) => {
+    setPicked(clip);
     setWords('');
     setRefused(null);
   };
-  const pick = async () => {
+  const pick = async (file: File) => {
     setError(null);
-    try {
-      const file = await getBridge().files.pickFile({ purpose: 'voice_reference' });
-      if (file) draftOf(file);
-    } catch (e) {
-      setError(failed(t('breeze.upload'), e));
-    }
+    const refuse = (why: 'too_short' | 'too_long' | 'unsupported_format') => setError(t(`breeze.refused.${why}`, CLIP_S));
+    if (file.size > MAX_FILE_BYTES) return refuse('too_long');
+    const pcm = await decodeMono(await file.arrayBuffer(), CLIP_RATE).catch(() => null);
+    if (!pcm) return refuse('unsupported_format');
+    if (pcm.length < CLIP_S.min * CLIP_RATE) return refuse('too_short');
+    if (pcm.length > CLIP_S.max * CLIP_RATE) return refuse('too_long');
+    draftOf({ file: file.name, pcm });
   };
   const add = () => {
     if (!picked) return;
     setError(null);
     setAdding(true);
-    post<WireBreezeReference>(`/characters/${seg(characterId)}/voice/references`, { path: picked, text: words, language: lang }).then(
+    post<WireBreezeReference>(`/characters/${seg(characterId)}/voice/references`, { pcm_base64: toBase64(picked.pcm), name: picked.file.replace(/\.[^.]+$/, ''), text: words, language: lang }).then(
       () => {
         setAdding(false);
         draftOf(null);
@@ -230,7 +236,7 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
         key={c.id}
         id={`breeze_ref_${c.id}`}
         title={spoken(c)}
-        desc={c.duration_s != null ? t('breeze.clipDesc', { text: spoken(c), seconds: c.duration_s.toFixed(1) }) : spoken(c)}
+        desc={c.duration_s != null ? t('breeze.clipDesc', { seconds: c.duration_s.toFixed(1) }) : undefined}
         className={`${rowStyles.row} ${styles.fit}`}
         data-clip={c.id}
         data-current={on || undefined}
@@ -323,16 +329,30 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
               tip={t('breeze.uploadTip')}
               className={`${rowStyles.row} ${styles.fit}`}
               control={
-                <Btn variant="secondary" icon="upload" disabled={adding} onClick={() => void pick()}>
-                  {t('breeze.pickFile')}
-                </Btn>
+                <>
+                  <input
+                    ref={input}
+                    type="file"
+                    hidden
+                    accept={FORMATS}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void pick(file);
+                      // The same file picked again reports a change only from an empty input.
+                      e.target.value = '';
+                    }}
+                  />
+                  <Btn variant="secondary" icon="upload" disabled={adding} onClick={() => input.current?.click()}>
+                    {t('breeze.pickFile')}
+                  </Btn>
+                </>
               }
             />
             {picked && (
               <SRow
                 id="breeze_upload_words"
                 title={t('breeze.words')}
-                desc={t('breeze.wordsDesc', { file: picked.displayName })}
+                desc={t('breeze.wordsDesc', { file: picked.file })}
                 className={rowStyles.row}
                 indent
                 control={

@@ -64,7 +64,6 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
   const [stored, setStored] = useState<{ character: string; values: Record<string, ModSettingValues> }>();
   // Why the stored values could not be read: until a read succeeds the rows are read only, or a change would send defaults for the rest.
   const [unread, setUnread] = useState<{ character: string; why: string } | null>(null);
-  const [reads, setReads] = useState(0);
   const [marks, setMarks] = useState<{ appearance: string; notes: Record<string, string>; fail: (Change & { text: string }) | null }>();
   const [run, setRun] = useState<{ ids: string[]; what: string } | null>(null);
   const [prev, setPrev] = useState<{ appearance: string; values: Record<string, number> }>();
@@ -107,7 +106,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
     return () => {
       live = false;
     };
-  }, [character, reads]);
+  }, [character]);
 
   acts.current = null;
   if (stored?.character !== character || settings.length === 0) return null;
@@ -246,11 +245,11 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
   return (
     <div ref={root} className={`${pane.look} ${styles.mods}`} role="group" aria-label={t('mods.label')} data-off={off || undefined} onKeyDown={onKey}>
       <div className={pane.scroll}>
-        {failedRead && <ErrBar message={t('mods.readFailed', { error: failedRead })} onRetry={() => setReads((n) => n + 1)} />}
+        {failedRead && <ErrBar message={t('mods.readFailed', { error: failedRead })} />}
         {failBar(null)}
         <FilterChips
           label={t('mods.jump')}
-          options={groups.map((g) => ({ value: g.category, label: g.title, count: g.rows.length }))}
+          options={groups.map((g) => ({ value: g.category, label: g.title, count: g.rows.length, changed: g.rows.some(moved) }))}
           value={here ? [here] : []}
           onPick={(c) => {
             setAt(c);

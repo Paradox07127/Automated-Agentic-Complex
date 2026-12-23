@@ -117,7 +117,7 @@ function initialSwitch(demo: string | null, roster: Roster | undefined): SwitchS
   const target = roster?.find((c) => c.id === (demo === 'switchfail' ? slot.switchReject?.id : 'voice_a'));
   if (!target) return { phase: 'idle' };
   if (demo === 'switching') return { phase: 'running', target };
-  if (demo === 'switchfail') return { phase: 'failed', target, stage: SWITCH_STAGES.indexOf(slot.switchReject!.stage), reason: slot.switchReject!.reason };
+  if (demo === 'switchfail') return { phase: 'failed', target, stage: SWITCH_STAGES.indexOf(slot.switchReject!.stage), reason: slot.switchReject!.reason, failure: parseFailure(slot.switchReject!.reason), component: 'renderer' };
   return { phase: 'idle' };
 }
 

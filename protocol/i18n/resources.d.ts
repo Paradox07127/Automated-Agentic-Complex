@@ -483,8 +483,6 @@ export interface Resources {
       "runtime": "选择角色运行时的可执行文件",
       "voiceModel": "选择 Breeze 模型文件（.gguf）",
       "voiceModelType": "模型文件",
-      "voiceReference": "选择参考音频（WAV）",
-      "audio": "音频",
       "plugin": "选择插件包（.acplugin）或插件文件夹",
       "pluginType": "插件包"
     },
@@ -1246,10 +1244,9 @@ export interface Resources {
       "switching": "正在切换至 {{name}}",
       "inputPaused": "输入暂停",
       "still": "当前仍为 {{name}}",
-      "stillWhy": "当前仍为 {{name}} │ ■ {{reason}}",
       "switchFailed": "未能切换至 {{name}}",
-      "stoppedHere": "，中止于此步骤",
-      "stepDone": "，已完成",
+      "stoppedHere": "中止于此步骤",
+      "stepDone": "完成",
       "hidden": "角色已隐藏",
       "show": "显示角色",
       "hide": "隐藏角色",
@@ -1271,9 +1268,6 @@ export interface Resources {
       "offlinePaused": "角色画面未运行，实时预览已暂停",
       "none": "无角色，选择角色或重新导入",
       "resetView": "镜头回正",
-      "stoppedHere": "中止于此步骤",
-      "done": "完成",
-      "switchFailed": "切换至 {{name}} 未完成",
       "hiddenPaused": "角色已隐藏，实时预览已暂停"
     },
     "operator": {
@@ -1588,12 +1582,12 @@ export interface Resources {
       "deleting": "正在删除参考音频",
       "uploaded": "已添加参考音频",
       "deleted": "已删除参考音频",
-      "clipDesc": "{{text}} │ {{seconds}} 秒",
+      "clipDesc": "{{seconds}} 秒",
       "deleteTitle": "确认删除此参考音频？",
       "deleteNote": "将永久删除「{{text}}」的音频及对应文本，无法恢复。",
       "deleteCurrent": "此音频正在使用中。删除后将自动切换为其余可用的参考音频。",
       "upload": "上传参考音频",
-      "uploadDesc": "选择 WAV 音频文件并填写对应台词",
+      "uploadDesc": "选择 WAV、MP3、M4A、OGG 或 FLAC 音频并填写台词",
       "uploadTip": "建议选择 3–15 秒（支持 2–30 秒）无背景音乐和杂音的清晰人声，使用{{ta}}日常语气效果最佳。",
       "pickFile": "选择文件",
       "words": "参考音频台词",
@@ -1606,7 +1600,7 @@ export interface Resources {
         "too_short": "音频时长不足，至少需要 {{min}} 秒。",
         "too_long": "音频时长过长，最多支持 {{max}} 秒。",
         "no_text": "尚未填写参考音频台词。",
-        "unsupported_format": "仅支持 WAV 格式的音频文件。"
+        "unsupported_format": "仅支持 WAV、MP3、M4A、OGG 和 FLAC 格式的音频文件。"
       },
       "failed": "{{what}}失败：{{error}}",
       "readFailed": "读取 Breeze 设置失败：{{error}}",
@@ -3953,6 +3947,15 @@ export interface Resources {
       "beatSource": {
         "rules": "规则",
         "hard": "硬规则"
+      },
+      "motionWarning": {
+        "bones_filled": "动作文件缺少部分骨骼，已按相邻骨骼推算",
+        "unmapped_bones": "部分骨骼与角色骨架不对应，未应用",
+        "expressions_not_applied": "动作中的表情未应用",
+        "bone_moves_ignored": "动作中骨骼的缩放或位移未应用",
+        "look_at_ignored": "动作中的视线未应用",
+        "fingers_rest": "动作不含手指动作，手指保持自然姿势",
+        "other": "动作中有一项内容未能按原样导入"
       },
       "motionImport": {
         "too_many_actions": "动作表已满（192 条），请先删除不用的动作再导入",

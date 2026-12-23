@@ -46,6 +46,23 @@ const MOTION_IMPORT_REASON: Record<string, string> = labelTable(
 export const motionImportReason = (reason: string, detail: string | undefined): string =>
   MOTION_IMPORT_REASON[reason] ?? (reason === 'internal' && detail ? detail : hostReason(reason));
 
+const MOTION_WARNING: Record<string, string> = labelTable(
+  ['bones_filled', 'unmapped_bones', 'expressions_not_applied', 'bone_moves_ignored', 'look_at_ignored', 'fingers_rest', 'other'] as const,
+  (id) => i18next.t(`features:character.motionWarning.${id}`),
+);
+const MOTION_WARNING_AS: Record<string, string> = {
+  synthesized_bones: 'bones_filled', shoulder_synthesized: 'bones_filled', hand_tip_synthesized: 'bones_filled', toe_synthesized: 'bones_filled',
+  scale_ignored: 'bone_moves_ignored', translation_ignored: 'bone_moves_ignored', expression_clamped: 'expressions_not_applied',
+};
+
+/** An import report's warnings (motion_import: `code` or `code: names`) in words, each once. */
+export const motionWarnings = (warnings: readonly string[]): string[] => [
+  ...new Set(warnings.map((w) => {
+    const code = w.split(':')[0]!;
+    return MOTION_WARNING[MOTION_WARNING_AS[code] ?? code] ?? MOTION_WARNING.other!;
+  })),
+];
+
 const MOTION_FORMAT: Record<string, string> = { vmd: 'VMD', bvh: 'BVH', gltf: 'glTF', vrma: 'VRMA', fbx: 'FBX' };
 
 export const motionFormatLabel = (format: string): string =>

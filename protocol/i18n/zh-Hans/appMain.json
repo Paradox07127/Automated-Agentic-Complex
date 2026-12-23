@@ -209,8 +209,6 @@
     "runtime": "选择角色运行时的可执行文件",
     "voiceModel": "选择 Breeze 模型文件（.gguf）",
     "voiceModelType": "模型文件",
-    "voiceReference": "选择参考音频（WAV）",
-    "audio": "音频",
     "plugin": "选择插件包（.acplugin）或插件文件夹",
     "pluginType": "插件包"
   },

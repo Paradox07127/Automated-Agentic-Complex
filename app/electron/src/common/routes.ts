@@ -123,8 +123,6 @@ export function swapHandles(method: string, route: string, json: Record<string, 
     body.path = path(body.path, typeof handle === 'string' && picked.get(handle)?.purpose === 'plugin_folder' ? 'plugin_folder' : 'plugin_package', 'path');
   } else if (key === 'POST /voice/models/import') {
     body.path = path(body.path, 'voice_model', 'path');
-  } else if (key === 'POST ^/characters/([a-z0-9_-]{1,64})/voice/references$') {
-    body.path = path(body.path, 'voice_reference', 'path');
   } else if (key === 'POST /say') {
     if ('cwd' in body) throw new HandleRequired('cwd');
   }

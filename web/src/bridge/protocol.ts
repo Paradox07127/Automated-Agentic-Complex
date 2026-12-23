@@ -261,9 +261,9 @@ export interface AgenticComplexBridge {
   voice: VoiceOps;
   mmd: MmdOps;
   files: FileAdopt & {
-    /** voice_model: a Breeze .gguf for POST /voice/models/import; voice_reference: a WAV clip for POST /characters/:id/voice/references;
+    /** voice_model: a Breeze .gguf for POST /voice/models/import;
      *  plugin_package: an .acplugin or .zip for POST /plugins/install, or a folder too with `capabilities.filesOrFolderPicker`. */
-    pickFile(o: { purpose: 'runtime_executable' | 'scope_file' | 'mocap_video' | 'voice_model' | 'voice_reference' | 'plugin_package' }): Promise<PickedHandle | null>;
+    pickFile(o: { purpose: 'runtime_executable' | 'scope_file' | 'mocap_video' | 'voice_model' | 'plugin_package' }): Promise<PickedHandle | null>;
     /** plugin_folder: a plug-in folder for POST /plugins/install. */
     pickFolder(o: { purpose: 'scope_root' | 'scope_output' | 'session_cwd' | 'voice_base' | 'plugin_folder' }): Promise<PickedHandle | null>;
     /** `with_text=1` on a trace turn asks natively first; false when declined or the save panel was cancelled. */

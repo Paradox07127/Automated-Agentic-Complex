@@ -159,6 +159,19 @@ describe('角色的动作 under 生成', () => {
     await waitFor(() => expect(items()).toHaveLength(1));
   });
 
+  it('plays and deletes the saved motions while no service is set', async () => {
+    vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts: record('off'), tts_api: record('off'), tts_openai: record('off'), tts_breeze: record('off'), motion: record('off'), mocap: record('off'), llm: record('off') });
+    const play = vi.spyOn(bridge.avatar.preview, 'playGenerated').mockResolvedValue(undefined as never);
+    render(<Try />);
+    await screen.findByRole('button', { name: /连接/ });
+    await show('收藏');
+    await click(within(item('gm-000000000000000a')).getByRole('button', { name: /A girl bows/ }));
+    expect(play).toHaveBeenCalledWith('gm-000000000000000a');
+    await click(within(item('gm-000000000000000a')).getByRole('button', { name: '删除' }));
+    await click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除' }));
+    expect(calls).toEqual([['DELETE', '/motions/library/gm-000000000000000a', undefined]]);
+  });
+
   it('makes a clip from the words, picks it and plays it once; one that lands after the character changed is dropped', async () => {
     motionOn();
     let answer: (r: { ok: true; id: string; seconds: number }) => void = () => {};

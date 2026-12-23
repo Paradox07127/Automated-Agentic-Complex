@@ -127,6 +127,14 @@ describe('motion library', () => {
     expect(remove).toHaveBeenCalledWith('si', ID);
   });
 
+  it('says again on its row what an import left out, and nothing on a clean one', () => {
+    const show = (warnings: string[]) => <MotionTable groups={GROUPS} sel="" onSel={() => {}} onImport={() => {}} library={{ ...lib('si'), byId: { [ID]: { ...BVH, warnings } } }} onRemove={() => {}} offline={false} lock={false} />;
+    const { rerender } = render(show(['shoulder_synthesized', 'synthesized_bones: Neck1', 'unmapped_bones']));
+    expect(within(rowOf()!).getByRole('img', { name: /导入提示/ }).getAttribute('title')).toBe('动作文件缺少部分骨骼，已按相邻骨骼推算\n部分骨骼与角色骨架不对应，未应用');
+    rerender(show([]));
+    expect(within(rowOf()!).queryByRole('img', { name: /导入提示/ })).toBeNull();
+  });
+
   it('drops an open rename and the picks when the character changes, so neither acts on the new one', async () => {
     const onRemove = vi.fn();
     const table = (character: string) => <MotionTable groups={GROUPS} sel="" onSel={() => {}} onImport={() => {}} library={lib(character)} onRemove={onRemove} offline={false} lock={false} />;

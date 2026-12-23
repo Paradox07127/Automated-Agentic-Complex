@@ -57,8 +57,8 @@ export const routes: MockRoute[] = [
     method: 'POST',
     path: '/characters/:character_id/voice/references',
     handler: ({ params, body }) => {
-      const sent = body as { path: { displayName: string }; text: string; language?: string };
-      const clip: Clip = { id: `user-${(0x10000000 + ++n).toString(16)}`, name: sent.path.displayName.replace(/\.wav$/i, ''), text: sent.text.trim(), source: 'user', language: sent.language ?? 'zh', duration_s: 5 };
+      const sent = body as { pcm_base64: string; name: string; text: string; language: string };
+      const clip: Clip = { id: `user-${(0x10000000 + ++n).toString(16)}`, name: sent.name, text: sent.text.trim(), source: 'user', language: sent.language, duration_s: atob(sent.pcm_base64).length / 48000 };
       mine(params.character_id ?? '').push(clip);
       return { status: 201, body: clip };
     },

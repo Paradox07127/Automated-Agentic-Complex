@@ -5,6 +5,7 @@ import { Btn, Empty, ErrBar, FilterChips, Pill, SearchField, SecHead, SRow, SRow
 import { DarkRow, Diamond, FootBar, GameSeg, PickBar, PickBox, ReqMark } from '../../ui/game';
 import { useCompact } from './compact';
 import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
+import { motionWarnings } from '../../features/character/labels';
 import type { MotionLibrary } from '../../features/character/useMotionLibrary';
 import styles from './MotionTable.module.css';
 
@@ -42,6 +43,7 @@ interface LineProps {
   a: AvatarAction;
   selected: boolean;
   src: Source;
+  warnings: readonly string[] | undefined;
   section: string;
   compact: boolean;
   multi: boolean;
@@ -49,8 +51,10 @@ interface LineProps {
 }
 
 /** One motion row; memo, so a new selection draws only the rows it changes. */
-const Line = memo(function Line({ a, selected, src, section, compact, multi, onPick }: LineProps) {
+const Line = memo(function Line({ a, selected, src, warnings, section, compact, multi, onPick }: LineProps) {
   const { t } = useTranslation('character');
+  const notes = warnings?.length ? motionWarnings(warnings) : null;
+  const noted = notes && t('look.warnings', { count: notes.length });
   const locked = multi && src === 'own';
   const len = a.durationS != null ? t('motionTable.len', { s: a.durationS.toFixed(1) }) : t('motionTable.lasting');
   const chips = compact
@@ -67,6 +71,13 @@ const Line = memo(function Line({ a, selected, src, section, compact, multi, onP
           onPress={locked ? undefined : () => onPick(a.id)}
           title={<span title={a.label}>{a.label}</span>}
           tag={<Pill tone={TONE[src]}>{t(`motionTable.source.${src}`)}</Pill>}
+          label={
+            notes && (
+              <span role="img" title={notes.join('\n')} aria-label={`${noted} ${notes.join(' ')}`}>
+                <Pill tone="warn">{compact ? `▲ ${notes.length}` : noted}</Pill>
+              </span>
+            )
+          }
           meta={compact ? undefined : <span title={section}>{section}</span>}
           chips={chips}
           len={len}
@@ -185,6 +196,7 @@ export function MotionTable(p: MotionTableProps) {
             a={a}
             selected={multi ? picked.has(a.id) : p.sel === a.id}
             src={src}
+            warnings={lib[a.id]?.warnings}
             section={section}
             compact={compact}
             multi={multi}

@@ -10,8 +10,8 @@ export type SwitchState =
   | { phase: 'idle' }
   | { phase: 'running'; target: CharacterProfile }
   /** `stage` indexes SWITCH_STAGES; null when the shell did not get as far as a stage. `reason` is `failure` in one line;
-   *  `component` is the part a code the table lacks is put down to; both are absent in a state a demo opens. */
-  | { phase: 'failed'; target: CharacterProfile; stage: number | null; reason: string; failure?: Failure; component?: FailureComponent };
+   *  `component` is the part a code the table lacks is put down to. */
+  | { phase: 'failed'; target: CharacterProfile; stage: number | null; reason: string; failure: Failure; component: FailureComponent };
 
 /** The head a switch goes to: '' for one from the tray, whose target the page does not know, so every head is locked. */
 export const pendingHead = (s: SwitchState, switching: boolean): string | null => (s.phase === 'running' ? s.target.id : switching ? '' : null);

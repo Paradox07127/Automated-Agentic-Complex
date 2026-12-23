@@ -167,15 +167,28 @@ describe('BreezeVoice playing a clip', () => {
 });
 
 describe('BreezeVoice upload draft', () => {
-  const file = { handle: 'h1', displayName: 'take.wav' };
-  const pickBtn = () => screen.findByRole('button', { name: /选择文件/ });
+  /** Picks a stereo file Chromium decodes to `seconds` at half scale on the left alone; null: one it cannot decode. */
+  const pick = async (seconds: number | null) => {
+    vi.stubGlobal('OfflineAudioContext', class {
+      rate: number;
+      constructor(_channels: number, _length: number, rate: number) {
+        this.rate = rate;
+      }
+      decodeAudioData = async () => {
+        if (seconds === null) throw new DOMException('no decoder', 'EncodingError');
+        const length = seconds * this.rate;
+        return { length, numberOfChannels: 2, getChannelData: (c: number) => new Float32Array(length).fill(c === 0 ? 0.5 : 0) };
+      };
+    });
+    await screen.findByRole('button', { name: /选择文件/ });
+    await act(async () => void fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(['x'], 'take.m4a')] } }));
+  };
   const wordsBox = () => screen.findByRole('textbox', { name: '参考音频台词' }) as Promise<HTMLInputElement>;
   const addBtn = () => screen.getByRole('button', { name: /添加/ });
 
   it('keeps a long transcript whole', async () => {
     draw();
-    vi.spyOn(window.agenticComplex!.files, 'pickFile').mockResolvedValue(file);
-    await click(await pickBtn());
+    await pick(2);
     const box = await wordsBox();
     const text = 'a'.repeat(600);
     // A browser cuts a paste at the field's maxLength.
@@ -183,9 +196,33 @@ describe('BreezeVoice upload draft', () => {
     await click(addBtn());
     await waitFor(() => expect(calls.filter(([m]) => m === 'POST').map(([, , b]) => (b as { text: string }).text)).toEqual([text]));
   });
+
+  it('says why a clip is refused, and sends a good one as 24 kHz mono samples', async () => {
+    draw();
+    for (const [seconds, why] of [[1.9, /时长不足/], [30.1, /时长过长/], [null, /仅支持/]] as const) {
+      await pick(seconds);
+      expect((await screen.findByRole('alert')).textContent).toMatch(why);
+      expect(screen.queryByRole('textbox', { name: '参考音频台词' })).toBeNull();
+    }
+    await pick(3);
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.change(await wordsBox(), { target: { value: '你好' } });
+    await click(addBtn());
+    await waitFor(() => expect(calls.some(([m]) => m === 'POST')).toBe(true));
+    const sent = calls.find(([m]) => m === 'POST')![2] as { pcm_base64: string; name: string };
+    const bytes = Uint8Array.from(atob(sent.pcm_base64), (c) => c.charCodeAt(0));
+    expect([sent.name, bytes.length, new DataView(bytes.buffer).getInt16(0, true)]).toEqual(['take', 144000, 8192]);
+  });
 });
 
 describe('BreezeVoice clips', () => {
+  it('says the words of a clip once', async () => {
+    clips = [PACKAGE[0]!, MINE];
+    draw();
+    for (const { id, text } of [PACKAGE[0]!, MINE]) expect((await row(id)).textContent!.split(text!)).toHaveLength(2);
+    expect((await row(MINE.id)).textContent).toContain('7.8 秒');
+  });
+
   it('deletes the user clip only after the confirm', async () => {
     clips = [...PACKAGE, MINE];
     draw();

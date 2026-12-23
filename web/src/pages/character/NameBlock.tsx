@@ -1,17 +1,20 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CharacterEntry } from '../../bridge';
+import { NodeChain, type ChainNode } from '../../charts';
 import type { Failure } from '../../domain/errorText';
 import { ErrorNotice } from '../../features/error';
 import { toast } from '../../shell/toast';
 import { Btn, Pill, type MenuItem } from '../../ui';
-import { FactCells, FactName, FactPairs, MoreMenu, PanelHead } from '../../ui/game';
+import { FactCells, FactName, FactPairs, LoadBar, MoreMenu, PanelHead } from '../../ui/game';
+import { useExitFade } from '../../ui/overlay';
 import { sizeText, voiceLanguage } from './labels';
 import { CODE_NAME, PROFILE_CHIPS, PROFILE_KEYS } from './profileLabels';
 import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from './switchStages';
 import { FixActions, NOTICE_OFFERS } from '../../features/fix';
 import type { SwitchState } from './useSwitch';
 import styles from './NameBlock.module.css';
+import stage from './Stage.module.css';
 import rows from './StateRows.module.css';
 
 export interface VoiceBinding {
@@ -196,41 +199,89 @@ export function UnloadableRow({ title, failure, onReimport, onSwitchAway, busy }
   );
 }
 
-export function SwitchRow({ sw, currentName, onRetry, onDismiss }: { sw: Exclude<SwitchState, { phase: 'idle' }>; currentName: string; onRetry: () => void; onDismiss: () => void }) {
+interface SwitchStatusProps {
+  sw: Exclude<SwitchState, { phase: 'idle' }>;
+  currentName: string;
+  /** Over the stage of a detail page; else the row under the name block. */
+  onStage?: boolean;
+  onRetry: () => void;
+  onDismiss: () => void;
+}
+
+/** A running or failed switch. The shell reports a stage only when it fails, so a running one shows no progress. */
+export function SwitchStatus({ sw, currentName, onStage, onRetry, onDismiss }: SwitchStatusProps) {
   const { t } = useTranslation(['character', 'common']);
-  if (sw.phase === 'running')
+  const veil = useRef<HTMLDivElement>(null);
+  useExitFade(veil);
+  const failed = sw.phase === 'failed' ? sw : null;
+  const at = failed?.stage ?? null;
+  const title = t(failed ? 'name.switchFailed' : 'name.switching', { name: sw.target.name });
+  const sub = !failed ? t('name.inputPaused') : currentName ? t('name.still', { name: currentName }) : undefined;
+  const nodes: ChainNode[] = at == null ? [] : SWITCH_STAGES.map((id, i) => ({
+    label: SWITCH_STAGE_LABELS[id],
+    state: i === at ? 'broken' : i < at ? 'done' : 'unreachable',
+    sub: i === at ? t('name.stoppedHere') : i < at ? t('name.stepDone') : '',
+  }));
+  const notice = failed && (
+    <>
+      <ErrorNotice onDark={onStage} failure={failed.failure} component={failed.component} />
+      <FixActions code={failed.failure.code} omit={NOTICE_OFFERS} />
+    </>
+  );
+  const retry = (
+    <Btn variant={onStage ? 'secondary' : 'primary'} size="sm" onClick={onRetry}>
+      {t('common:actions.retry')}
+    </Btn>
+  );
+  const close = (
+    <Btn variant={onStage ? 'ghost' : undefined} size="sm" onClick={onDismiss}>
+      {t('common:actions.close')}
+    </Btn>
+  );
+  const role = failed ? 'alert' : 'status';
+  if (onStage)
     return (
-      <div className={rows.state} role="status">
-        <StateRow title={t('name.switching', { name: sw.target.name })} sub={t('name.inputPaused')} />
+      <div ref={veil} className={stage.ovl} data-theme="dark" role={role}>
+        <b>{title}</b>
+        <span className={stage.cap}>{sub}</span>
+        {!failed && <LoadBar fraction={0} indeterminate tone="dark" bare />}
+        {nodes.length > 0 && (
+          <div className={stage.chain}>
+            <NodeChain label={t('heads.switchTo', { name: sw.target.name })} nodes={nodes} />
+          </div>
+        )}
+        {failed && (
+          <>
+            <div className={stage.ovlNotice}>{notice}</div>
+            <div className={stage.ovlRow}>
+              {close}
+              {retry}
+            </div>
+          </>
+        )}
       </div>
     );
-  const at = sw.stage;
-  const sub = currentName ? (sw.failure ? t('name.still', { name: currentName }) : t('name.stillWhy', { name: currentName, reason: sw.reason }))
-    : sw.failure ? undefined : sw.reason;
   return (
-    <div className={rows.state} role="alert">
-      <StateRow title={t('name.switchFailed', { name: sw.target.name })} sub={sub}>
-        {sw.failure && <ErrorNotice failure={sw.failure} component={sw.component} />}
-        {sw.failure && <FixActions code={sw.failure.code} omit={NOTICE_OFFERS} />}
-        {at != null && (
+    <div className={rows.state} role={role}>
+      <StateRow title={title} sub={sub}>
+        {notice}
+        {nodes.length > 0 && (
           <span className={rows.chain}>
-            {SWITCH_STAGES.map((stage, i) => (
-              <span key={stage} className={rows.node} data-state={i === at ? 'broken' : i < at ? 'done' : 'unreachable'}>
-                {SWITCH_STAGE_LABELS[stage]}
-                {i <= at && <span className={rows.vh}>{i === at ? t('name.stoppedHere') : t('name.stepDone')}</span>}
+            {nodes.map((n) => (
+              <span key={n.label} className={rows.node} data-state={n.state}>
+                {n.label}
+                {n.sub && <span className={rows.vh}> {n.sub}</span>}
               </span>
             ))}
           </span>
         )}
       </StateRow>
-      <div className={rows.acts}>
-        <Btn variant="primary" size="sm" onClick={onRetry}>
-          {t('common:actions.retry')}
-        </Btn>
-        <Btn size="sm" onClick={onDismiss}>
-          {t('common:actions.close')}
-        </Btn>
-      </div>
+      {failed && (
+        <div className={rows.acts}>
+          {retry}
+          {close}
+        </div>
+      )}
     </div>
   );
 }

@@ -387,7 +387,6 @@ export function Operator(p: OperatorProps) {
               mods={mods}
               modsUnreadable={modTable.unreadable}
               modsFailed={modTable.failed}
-              onRetryMods={() => void modTable.reload()}
               ro={p.offline ? t('commit.offline') : switching ? t('operator.switching') : null}
               outfit={{
                 ...outfit,

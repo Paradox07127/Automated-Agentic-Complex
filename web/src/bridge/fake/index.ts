@@ -532,8 +532,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     },
     mmd: imports.mmd,
     files: {
-      pickFile: async (o) => (o.purpose === 'voice_reference' ? { handle: 'demo-clip', displayName: 'take.wav', size: 480_044 }
-        : o.purpose === 'plugin_package' ? { handle: 'demo-plugin', displayName: 'polite-rewrite.acplugin', size: 24_576 }
+      pickFile: async (o) => (o.purpose === 'plugin_package' ? { handle: 'demo-plugin', displayName: 'polite-rewrite.acplugin', size: 24_576 }
         : o.purpose === 'voice_model' ? { handle: 'demo-model', displayName: 'breeze-Q4_K_M.gguf', size: 1_073_741_824 } : null),
       pickFolder: async () => null,
       saveAgentdExport: async () => false,

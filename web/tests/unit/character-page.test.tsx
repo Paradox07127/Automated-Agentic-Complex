@@ -10,6 +10,7 @@ import { MotionEditDialog } from '../../src/features/character/MotionEditDialog'
 import type { MotionLibrary } from '../../src/features/character/useMotionLibrary';
 import { MOTIONS } from '../../src/mock/character';
 import { CharacterPage } from '../../src/pages/character/Page';
+import { SwitchStatus } from '../../src/pages/character/NameBlock';
 import { useSwitch } from '../../src/pages/character/useSwitch';
 import { setNavRouter } from '../../src/shell/nav';
 import { ToastHost } from '../../src/shell/toast';
@@ -292,4 +293,19 @@ it('does not rename a motion on the Enter that ends an IME composition', () => {
   expect(rename).not.toHaveBeenCalled();
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
   expect(rename).toHaveBeenCalledWith('m', 'shi');
+});
+
+it('reads the same over the stage as under the name block when a switch stopped, with both keys', () => {
+  const sw = { phase: 'failed' as const, target: { id: 'voice_a', name: '佩丽卡', en: '', active: false }, stage: 1, reason: '', failure: { code: 'pack_clip_missing' }, component: 'renderer' as const };
+  const retry = vi.fn();
+  const dismiss = vi.fn();
+  for (const onStage of [true, false]) {
+    const { unmount } = render(<SwitchStatus sw={sw} currentName="祀" onStage={onStage} onRetry={retry} onDismiss={dismiss} />);
+    const alert = screen.getByRole('alert');
+    for (const words of ['未能切换至 佩丽卡', '当前仍为 祀', '角色包缺少它要用的动作文件', '中止于此步骤']) expect(alert.textContent).toContain(words);
+    fireEvent.click(within(alert).getByRole('button', { name: '重试' }));
+    fireEvent.click(within(alert).getByRole('button', { name: '关闭' }));
+    unmount();
+  }
+  expect([retry.mock.calls.length, dismiss.mock.calls.length]).toEqual([2, 2]);
 });

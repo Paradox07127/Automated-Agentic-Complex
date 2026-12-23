@@ -19,7 +19,7 @@ interface HerMotionsProps {
   selected: string | null;
   onSelect: (m: { id: string; seconds: number; prompt: string } | null) => void;
   /** Why 动作生成 is off: agentd then lists and deletes her motions but refuses to play, keep or add one. */
-  off?: string;
+  off?: string | undefined;
 }
 
 export function HerMotions(p: HerMotionsProps) {

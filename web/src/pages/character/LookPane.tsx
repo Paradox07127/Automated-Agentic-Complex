@@ -35,7 +35,6 @@ interface LookPaneProps {
   mods: ModSettingRow[] | undefined;
   modsUnreadable: boolean;
   modsFailed: string | null;
-  onRetryMods: () => void;
   /** Why it is read only (角色未运行, 切换中); null when it is not. */
   ro: string | null;
   outfit: OutfitImport;
@@ -269,7 +268,7 @@ export function LookPane(p: LookPaneProps) {
           <ModSettings character={p.character} appearance={worn ?? { id: p.lookId, name: p.lookId }} settings={p.mods} ro={p.ro} toast={p.toast} />
         </>
       )}
-      {p.tab === 'mod' && !p.mods && p.modsFailed != null && <ErrBar message={t('look.modsFailed', { error: p.modsFailed })} onRetry={p.onRetryMods} />}
+      {p.tab === 'mod' && !p.mods && p.modsFailed != null && <ErrBar message={t('look.modsFailed', { error: p.modsFailed })} />}
       {removeLook && (
         <Confirm
           danger

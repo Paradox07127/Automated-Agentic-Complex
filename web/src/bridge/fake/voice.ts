@@ -1,4 +1,5 @@
 // agentd's voice tuning routes for the fake bridge: GET/PUT /characters/:id/voice, POST /voice/preview, GET /voice/reference.
+import { toBase64 } from '../../domain/pcm';
 import type { WireCharacterVoice, WireGsvApiVoice, WireOpenaiVoice, WireVoiceProfile, WireVoiceTuning } from '../../domain/wire';
 import { NO_VOICE } from '../../mock/fixtures';
 import type { MockRoute } from '../../mock/types';
@@ -42,12 +43,7 @@ const OPENAI_VOICES = ['af_heart', 'zf_xiaoxiao', 'jf_alpha'];
 /** `seconds` of a 440 Hz sine, s16le mono, as base64. */
 function sine(rate: number, seconds: number): string {
   const n = Math.round(rate * seconds);
-  const bytes = new Uint8Array(n * 2);
-  const view = new DataView(bytes.buffer);
-  for (let i = 0; i < n; i++) view.setInt16(i * 2, Math.round(Math.sin((2 * Math.PI * 440 * i) / rate) * 0.3 * 32767), true);
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
+  return toBase64(Int16Array.from({ length: n }, (_, i) => Math.round(Math.sin((2 * Math.PI * 440 * i) / rate) * 0.3 * 32767)));
 }
 
 type Saved = Pick<WireCharacterVoice, 'tuning' | 'gsv_api' | 'openai_speech'>;

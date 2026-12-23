@@ -313,6 +313,15 @@
       "rules": "Rules",
       "hard": "Hard rules"
     },
+    "motionWarning": {
+      "bones_filled": "The motion file lacks some bones; they follow the bones next to them",
+      "unmapped_bones": "Some bones do not match the Operator’s skeleton and were left out",
+      "expressions_not_applied": "The expressions in the motion were not applied",
+      "bone_moves_ignored": "Bone scaling or shifts in the motion were not applied",
+      "look_at_ignored": "The gaze in the motion was not applied",
+      "fingers_rest": "The motion has no finger movement; the fingers keep a natural pose",
+      "other": "One part of the motion could not be imported as it was"
+    },
     "motionImport": {
       "too_many_actions": "The motion table is full (192); delete motions you don’t use, then import again",
       "too_many_media": "Motion media is full (128); delete motions you don’t use, then import again",

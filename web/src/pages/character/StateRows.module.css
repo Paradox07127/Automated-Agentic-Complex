@@ -1,4 +1,4 @@
-/* The dark state rows under the overview name block (OfflineRow, SwitchRow): DarkRow's warn recipe (row and lead colours, the
+/* The dark state rows under the overview name block (OfflineRow, SwitchStatus): DarkRow's warn recipe (row and lead colours, the
    orange edge on the lead), drawn here because the failed switch needs a wrapping reason and the stage chain as a third line. */
 .state {
   display: grid;
