@@ -23,7 +23,7 @@ class Rigged(random.Random):
         self.dealer = dealer
 
     def choice(self, seq):
-        return self.dealer
+        return self.dealer if self.dealer in seq else super().choice(seq)
 
     def shuffle(self, deck):
         if len(deck) != 52:

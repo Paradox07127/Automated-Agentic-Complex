@@ -1,7 +1,6 @@
 """The motion backend switch: `game` plays the pack's authored gestures, `generated` asks the motion service for a clip.
-The service's address is agentd's --motion-url. `ambient`: with the generated backend she pre-generates idle motions of her
-own now and then (motion/ambient.py). `parameters`: how the service generates, by provider.PARAMETERS; one absent is the
-service's own default."""
+`ambient`: she pre-generates idle motions of her own (motion/ambient.py). `parameters`: how the service generates, by
+provider.PARAMETERS; one absent is the service's own default."""
 import math
 
 from infra.token_settings import TokenSettings
@@ -28,23 +27,14 @@ class MotionSettings(TokenSettings):
         return {"backend": self.backend, "ambient": self.ambient, "parameters": self.parameters}
 
     def public(self):
-        """GET /motion/settings: the settings without the token."""
         with self._lock:
-            return {"backend": self.backend, "token_set": self.token() is not None, "ambient": self.ambient,
-                    "parameters": self.parameters}
+            return {"backend": self.backend, "token_set": self.token() is not None, **self._fields()}
 
     def update(self, body, ranges=None):
-        """PUT /motion/settings {backend, token?, ambient?, parameters?}: (status, reply). A token "" removes the saved one;
-        ambient or parameters left out stay as saved, parameters given replace all the saved ones. ranges: {name: {min, max}}
-        the service declared, which parameters given keep within."""
-        if not isinstance(body, dict) or "backend" not in body or set(body) - {"backend", "token", "ambient", "parameters"}:
-            return 400, {"error": "invalid_payload"}
-        if body["backend"] not in BACKENDS:
-            return 400, {"error": "invalid_backend"}
+        """PUT /motion/settings: (status, reply). A token "" removes the saved one; ambient or parameters left out stay
+        as saved, parameters given replace all the saved ones. ranges: {name: {min, max}} the service declared."""
         if self._bad_token(body):
             return 400, {"error": "invalid_token"}
-        if "ambient" in body and not isinstance(body["ambient"], bool):
-            return 400, {"error": "invalid_ambient"}
         if "parameters" in body and not (_parameters(body["parameters"]) and all(
                 r["min"] <= body["parameters"].get(k, r["min"]) <= r["max"] for k, r in (ranges or {}).items())):
             return 400, {"error": "invalid_parameters"}

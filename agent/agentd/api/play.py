@@ -25,7 +25,7 @@ def route(h, method, path):
         server = h.server
         table.stepped = lambda body, cause, rev: _stepped(server, body, cause, rev)
         table.bought = lambda relic: _bought(server, relic)
-        body, game = table.start(begin=False)
+        body, game = table.start()
         h.json(200, body)
         if not seat(server).open_table(lambda ok: _opened(server, game, ok)) \
                 and (begun := table.begin(game)) is not None:

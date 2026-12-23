@@ -65,9 +65,10 @@ class ProviderTest(unittest.TestCase):
         self.assertEqual(self.client.health(self.url, self.token)["model"], "independent adapter")
         self.assertEqual(self.client.skeleton(self.url, self.token), self.state["skeleton"])
         geometry = {"root": [{"t": 0, "x": 0, "z": 0}]}
-        result = self.client.generate(self.url, self.token, [("A person holds a rail", 2)], seed=0, constraints=geometry)
+        result = self.client.generate(self.url, self.token, [("A person holds a rail", 2)], timeout=2, seed=0,
+                                      constraints=geometry)
         self.assertEqual(result, self.state["generate"])
-        self.client.generate(self.url, self.token, [("A person sits down", 2)])
+        self.client.generate(self.url, self.token, [("A person sits down", 2)], timeout=2)
         self.assertEqual(self.requests, [{"prompt": "A person holds a rail", "seconds": 2, "seed": 0, "constraints": geometry},
                                          {"prompt": "A person sits down", "seconds": 2}])
 

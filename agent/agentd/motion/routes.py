@@ -1,6 +1,5 @@
-"""GET/PUT /motion/settings, POST /motion/test, POST /motions/generate and /motions/try, GET /motions/<id>/meta|keys|tracks,
-and her library: GET /motions/library, PUT/DELETE /motions/library/<id>, POST /motions/library/<id>/play and /table;
-server.motion is the Performer."""
+"""The motion service's settings, test, generate and try routes, and her motion library; server.motion is the
+Performer."""
 from character.binding import effective, motion_service_available
 from motion import performer
 from route_registry import MOTION_FILE_PATH, MOTION_LIBRARY_PATH, MOTION_LIBRARY_PLAY_PATH, MOTION_LIBRARY_TABLE_PATH, \
@@ -8,8 +7,8 @@ from route_registry import MOTION_FILE_PATH, MOTION_LIBRARY_PATH, MOTION_LIBRARY
 
 
 def _generate(h, motion):
-    body = h.body_or_none()
-    if performer.check(body):
+    body = h.body()
+    if not performer.check(body):
         h.json(400, {"error": "invalid_motion_request"})
     elif effective(h.server)["motion"]["driver"] != "generated":
         motion.refuse(body, "game_backend")
@@ -23,8 +22,8 @@ def _generate(h, motion):
 
 
 def _try(h, motion):
-    body = h.body_or_none()
-    if performer.check_try(body):
+    body = h.body()
+    if not performer.check_try(body):
         h.json(400, {"error": "invalid_motion_try"})
         return
     try:
@@ -33,10 +32,6 @@ def _try(h, motion):
         h.json(409 if error.reason == "no_service" else 502, {"error": error.reason})
         return
     h.json(200, {"motion": found})
-
-
-def _test(h, motion):
-    h.json(200, motion.test_service(h.body().get("token")))
 
 
 def _library_item(h, motion, method, motion_id):
@@ -71,10 +66,7 @@ def route(h, method, path):
         _library_item(h, motion, method, item[1])
     elif play is not None:
         played = motion.play_kept(play[1], h.server.turn_generation)
-        if played is None:
-            h.json(404, {"error": "unknown_motion"})
-        else:
-            h.json(200, played)
+        h.json(*(404, {"error": "unknown_motion"}) if played is None else (200, played))
     elif table is not None:
         added = motion.add_to_table(table[1], h.server.characters.catalog.parent)
         if added is None:
@@ -84,7 +76,7 @@ def route(h, method, path):
         else:
             h.json(409, {"error": added["reason"], "detail": added["detail"]})
     elif path == "/motion/test":
-        _test(h, motion)
+        h.json(200, motion.test_service(h.body().get("token")))
     elif path == "/motions/generate":
         _generate(h, motion)
     elif path == "/motions/try":
@@ -106,7 +98,7 @@ def route(h, method, path):
     elif method == "GET":
         h.json(200, {**motion.settings.public(), "ranges": motion.ranges()})
     else:
-        body = h.body_or_none()
+        body = h.body()
         was = motion.settings.backend
         status, reply = motion.settings.update(body, motion.ranges())
         if status == 200 and motion.settings.backend != was and h.server.mouth is not None:

@@ -1,4 +1,4 @@
-"""A motion ZIP unpacked safely, a dropped folder walked, and MMD import inputs sorted into bodies, faces, cameras and audio by content."""
+"""Motion import inputs: a ZIP unpacked safely, a dropped folder walked, MMD files sorted by content."""
 import os
 from pathlib import Path
 import re
@@ -44,7 +44,7 @@ def extract(zip_path: Path, dest: Path) -> list[Path]:
 
 
 def walk(folder: Path) -> list[Path]:
-    """The files below folder, sorted, leaving out hidden entries and __MACOSX; bad_source when a link or junction is among them."""
+    """The files below folder, sorted, without hidden entries and __MACOSX; bad_source when a link is among them."""
     files, total = [], 0
     for top, dirs, names in os.walk(folder):
         dirs[:] = [d for d in dirs if not (d.startswith(".") or d == "__MACOSX")]
@@ -68,8 +68,8 @@ def placed(path):
 
 
 def labels(stems):
-    """Each stem's part that differs from the others' once their common prefix and suffix, cut back to a separator, are
-    removed; the whole stem when there is one or nothing differs."""
+    """Each stem without the prefix and suffix they all share, cut at a separator; the whole stem when nothing
+    differs."""
     if len(stems) < 2: return list(stems)
     prefix = os.path.commonprefix(stems)
     prefix = prefix[:max(prefix.rfind(c) for c in SEPARATORS) + 1]
@@ -80,8 +80,8 @@ def labels(stems):
 
 
 def classify(paths, read) -> dict:
-    """mmd-scan's bodies, faces, cameras, audio, ignored and suggested for these files.
-    read(path) -> dict(bones, cameras, morphs (distinct names), model, frames (last frame)); ValueError when it does not parse."""
+    """mmd-scan's bodies, faces, cameras, audio, ignored and suggested for these files. read(path) -> dict(bones,
+    cameras, morphs (distinct names), model, frames (last frame)); ValueError when it does not parse."""
     bodies, faces, cameras, audio, ignored = [], [], [], [], []
     for path in paths:
         suffix = path.suffix.lower()

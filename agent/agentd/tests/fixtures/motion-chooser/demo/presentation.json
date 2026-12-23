@@ -3,9 +3,20 @@
   "id": "demo",
   "animation": {
     "palette_contract": {"file": "animation/palette-contract.json"},
-    "data": [{"file": "animation/intent-motion-map.json"}, {"file": "animation/motion-bindings.json"}, {"file": "animation/actions.json"}]
+    "data": [
+      {"file": "animation/intent-motion-map.json"},
+      {"file": "animation/motion-bindings.json"},
+      {"file": "animation/actions.json"},
+      {"file": "animation/supplemental-clips.json"},
+      {"file": "animation/motion-graph.json"},
+      {"file": "animation/pose-families.json"}
+    ]
   },
   "interaction": {
-    "data": [{"file": "interaction/motion-metadata.json"}, {"file": "interaction/blend-times.json"}, {"file": "interaction/actions.json"}]
+    "data": [
+      {"file": "interaction/motion-metadata.json"},
+      {"file": "interaction/blend-times.json"},
+      {"file": "interaction/actions.json"}
+    ]
   }
 }

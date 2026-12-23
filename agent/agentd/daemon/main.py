@@ -68,7 +68,7 @@ from sessions.tasks import TaskLedger
 from infra.tokens import ensure_state_dir, read_token, write_secret
 from traces.trace_store import TraceStore
 from tools import agentic_complex, install_hooks
-from motion.provider import GENERATE_TIMEOUT, HttpMotionProvider, ServiceError
+from motion.provider import HttpMotionProvider, ServiceError
 from voice.providers.breeze_cpp_proc import BreezeSpeed, list_devices
 from voice.providers.gsv_cpp_proc import VoiceSpeed
 from voice.breeze_models import BreezeModels
@@ -400,10 +400,9 @@ class HandedOff:
     def __init__(self, client, handoff):
         self.client, self.handoff = client, handoff
 
-    def generate(self, *args, timeout=None, **kwargs):
-        budget = GENERATE_TIMEOUT if timeout is None else timeout
-        deadline = time.monotonic() + budget
-        release = self.handoff.hold(budget)
+    def generate(self, *args, timeout, **kwargs):
+        deadline = time.monotonic() + timeout
+        release = self.handoff.hold(timeout)
         try:
             left = deadline - time.monotonic()
             if left <= 0:
@@ -599,7 +598,7 @@ def main(secret_store=None):
             root = repository.package(cid).root
         except ValueError:
             return []
-        return catalog.phrases(catalog.load(root))
+        return catalog.phrases(catalog.playable(root))
     factory = lambda cid: Mouth(persona=repository.card_file(cid), lore=repository.lore_file(cid),
                                 motion_phrases=motion_phrases(cid))  # noqa: E731
     # No character: no mouth, and the routes in needs_character routes answer 409 no_character.

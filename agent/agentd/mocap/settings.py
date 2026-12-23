@@ -1,4 +1,4 @@
-"""Persisted settings and Bearer credential for the external video mocap service (--mocap-url)."""
+"""The saved options and Bearer token of the video mocap service."""
 from infra.token_settings import TokenSettings
 
 ENGINES = ("auto", "instant", "gemx_fah")
@@ -21,19 +21,10 @@ class MocapSettings(TokenSettings):
         return {key: getattr(self, key) for key in DEFAULT}
 
     def public(self):
-        """GET /mocap/settings payload without exposing the secret token."""
         with self._lock:
             return {**self._fields(), "token_set": self.token() is not None}
 
     def update(self, body):
-        """PUT /mocap/settings {engine?, anime_style?, include_hands?, include_face?, token?}."""
-        if not isinstance(body, dict):
-            return 400, {"error": "invalid_payload"}
-        if body.get("engine", self.engine) not in ENGINES:
-            return 400, {"error": "invalid_engine"}
-        for key in ("anime_style", "include_hands", "include_face"):
-            if key in body and not isinstance(body[key], bool):
-                return 400, {"error": f"invalid_{key}"}
         if self._bad_token(body):
             return 400, {"error": "invalid_token"}
 

@@ -63,11 +63,11 @@ def groups_pack(root):
     edit("animation/intent-motion-map.json", motion_map)
     edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
         {n: {"stance_start": r[2], "stance_end": r[3]} for n, r in ADDED.items()}))
-    edit("presentation.json", lambda d: (d.update(id="hero"), d["animation"]["data"].append({"file": "animation/motion-graph.json"})))
+    edit("presentation.json", lambda d: d.update(id="hero"))
     manifest = json.loads((pack / "actor" / "manifest.json").read_text(encoding="utf-8"))["clips"]
     groups = dict(DEMO_GROUPS, **{n: r[5] for n, r in ADDED.items()})
     members = {"relax_loop", "pose_hold", "pose_end"}
-    graph = {"schema": "endfield-motion-graph/v1", "character": "hero",
+    graph = {"schema": "endfield-motion-graph/v1", "character": "hero", "edges": [],
              "clips": [{"name": c["name"], "group": groups.get(c["name"], "idle"), "loop": c["loop"],
                         "length_s": c["length"]} for c in manifest],
              "chains": {c["name"]: [{"clip": c["name"]}] for c in manifest if c["name"] not in members}}

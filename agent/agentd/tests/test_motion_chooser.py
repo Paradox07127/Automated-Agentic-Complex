@@ -56,15 +56,16 @@ def prefs_pack(root):
     edit("animation/palette-contract.json",
          lambda d: d["clips"].extend({"name": c["name"], "loop": False} for c in added))
     edit("animation/intent-motion-map.json", motion_map)
+    edit("animation/pose-families.json", lambda d: d["clips"].update({c["name"]: d["clips"]["nod"] for c in added}))
     edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
         crouch={"stance_start": "floor", "stance_end": "stand"}, glance={"stance_start": "stand", "stance_end": "stand"},
         kneel={"stance_start": "stand", "stance_end": "floor"}))
     for section, section_rows in ROWS.items():
         edit(f"{section}/actions.json", lambda d, r=section_rows: d.update(actions=r))
-    edit("presentation.json", lambda d: d["animation"]["data"].append({"file": "animation/motion-graph.json"}))
     edges = [{"from": b, "to": "kneel", "kind": "start", "blend_s": 0.25} for b in ("base_loop", "relax_loop")]
     (pack / "animation" / "motion-graph.json").write_text(json.dumps(
-        {"schema": "endfield-motion-graph/v1", "chains": {c: {} for c in CHAINS}, "edges": edges}), encoding="utf-8")
+        {"schema": "endfield-motion-graph/v1", "chains": {c: {} for c in CHAINS}, "clips": [],
+         "edges": edges}), encoding="utf-8")
     return pack
 
 
@@ -102,7 +103,6 @@ def families_pack(root):
     edit("animation/intent-motion-map.json", motion_map)
     edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
         {n: {"stance_start": r[2], "stance_end": r[3]} for n, r in FAMILY_CLIPS.items()}))
-    edit("presentation.json", lambda d: d["animation"]["data"].append({"file": "animation/pose-families.json"}))
     rows = {n: r[5] for n, r in FAMILY_CLIPS.items()}
     rows.update({c: ("dialog", "dialog", 0, 0) for c in ("nod", "tap", "wave")},
                 sit_enter=("dialog", "sit", 0, 0), sit_loop=("sit", "sit", 0, 0))
@@ -165,10 +165,9 @@ def transitions_pack(root):
     edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
         {n: {"stance_start": "stand", "stance_end": "stand"} for n in TRANSITIONS}))
     edit("animation/pose-families.json", families)
-    edit("presentation.json", lambda d: d["animation"]["data"].append({"file": "animation/motion-graph.json"}))
     edges = [("base_loop", "lean_in", "base", 0.4, 0.0), ("relax_loop", "lean_out", "end", 0.3, 0.0),
              ("base_loop", "far_in", "start", 0.2, 0.0), ("relax_loop", "base_loop", "base", 0.6, 10.0)]
-    (pack / "animation" / "motion-graph.json").write_text(json.dumps({"chains": {}, "edges": [
+    (pack / "animation" / "motion-graph.json").write_text(json.dumps({"chains": {}, "clips": [], "edges": [
         {"from": a, "to": b, "kind": kind, "blend_s": blend, "runtime_gap_cm": gap} for a, b, kind, blend, gap in edges]}),
         encoding="utf-8")
     return pack
@@ -437,7 +436,7 @@ class MotionSettingsTest(unittest.TestCase):
         rows = json.loads(metadata.read_text(encoding="utf-8"))
         rows["clips"]["glance"]["stance_end"] = "air"
         rows["clips"]["crouch"].update(stance_start="stand", stance_end="move")
-        rows["clips"]["nod"].update(stance_end="move", root_motion={"yaw": [0, 90], "x": [0, 0]})
+        rows["clips"]["nod"].update(stance_end="move", root_motion={"yaw": [0, 90], "x": [0, 0], "z": [0, 0]})
         metadata.write_text(json.dumps(rows), encoding="utf-8")
         mapping = root / "animation/intent-motion-map.json"
         rows = json.loads(mapping.read_text(encoding="utf-8"))

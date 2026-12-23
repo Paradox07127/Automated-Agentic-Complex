@@ -1,25 +1,12 @@
 """Twenty-one between the user and the character as the game's 巫数乱斗 plays it, with its gold, shop and relics: the
 rules and the game state machine.
 
-At the game's start a random dealer is picked and one shuffled 52-card deck is dealt out, DECK_SIZE cards to each seat,
-one at a time round the seats from the dealer; that deck is the seat's own for the whole game and nobody deals after.
-Every round each seat's deck is shuffled and each seat draws FORCED_DRAWS cards from it; then each turn every seat still
-in the round chooses at once whether to draw, and the choices are revealed seat by seat from the dealer, who only sets
-that order and moves on one seat each round. A seat that stands draws no more this round; one still over its own cap
-once the draw's relics have acted is bust and stands. When nobody still chooses, or after TURN_LIMIT turns, the round is
-settled: first place (ties all count as first; a bust seat never is) loses no HP, the others lose the settle table's HP,
-and every seat gets the table's gold for its place. A seat at 0 HP is out, and the game ends when at most one is left:
-that one wins, or, all out in the same round, they all tie. Otherwise the shop opens (play/shop.py): each seat buys
-relics (play/relics.py), card packs and card changes until both are done or SHOP_S runs out, and the next round starts
-with every card back in its owner's deck.
+One shuffled 52-card deck is dealt out, DECK_SIZE cards to each seat; that deck is the seat's own for the whole game.
+Each round every seat draws FORCED_DRAWS cards, then each turn the seats still in choose at once whether to draw,
+revealed from the dealer, who moves on one seat each round. The settle takes HP from every seat but the first place and
+pays gold by place; the shop opens between rounds. Extra points count only at the settle.
 
-A seat's cap is its permanent cap plus this round's changes; its points are its hand's plus what relics added, and its
-extra points count only at the settle. An enhanced card does its part when drawn: gold pays GOLD_CARD and kingdom raises
-this round's cap by KINGDOM_CAP, each then plain; rewind lets its seat discard it. The user answers a choice the game
-waits for (`pending`) with pick; the character's choices come from play/character_policy.py.
-Pure logic: the caller injects a random.Random, so the same seed plays the same game, and keeps the time limits
-(CHOICE_S, then time_out(); SHOP_S, then shop_timeout(); her shop steps, character_step() after next_step_s(); a settled
-round's summary, end_summary() after SETTLE_IN_S + SETTLE_COUNT_S)."""
+Pure logic: the caller injects a random.Random, so the same seed plays the same game, and keeps the time limits."""
 from play import character_policy, relics
 from play.shop import (ENHANCES, HAND_CAP, HIT, KINGDOM_CAP, RELIC_SLOTS, SHOP_S, SLOTLESS, STAND, SUITS, Visit, card,
                        card_points, change_offer, changed, full, option_view, pack_offer, shown, slots_used)
@@ -28,19 +15,17 @@ USER, CHARACTER = "user", "character"
 SEATS = (USER, CHARACTER)  # round the table: the order of the deal and of a turn's reveal from the dealer
 ADVANCE = "advance"
 BUY, LOCK, REFRESH, FINISH, PICK = "buy", "lock", "refresh", "finish", "pick"
-SHOP_ACTIONS = (BUY, LOCK, REFRESH, FINISH, PICK)
 SCORE_CAP = 21  # a seat's permanent cap until a relic changes it
 MAX_HP = 10  # CardGameBlackjackConst.initialHp
 DECK_SIZE = 10
 FORCED_DRAWS = 1  # the game's count is the server's; one is ours
 CHOICE_S = 20  # seconds a choice waits; the game's limit is the server's
 TURN_LIMIT = 15  # turns in a round before it settles as it stands; the game's count is the server's
-# A settled round's summary, as the game's round settle panel times it: its rows play in (START_SETTLE_ANI_TIME 0.8, the
-# rows, the HP, SETTLE_ANI_WAIT_TIME 1.0), then it counts FINISH_RANK_PHASE_WAIT_TIME down to the shop or the game's result.
+# A settled round's summary as the game's settle panel times it: its rows play in (START_SETTLE_ANI_TIME 0.8, the rows,
+# the HP, SETTLE_ANI_WAIT_TIME 1.0), then it counts FINISH_RANK_PHASE_WAIT_TIME down.
 SETTLE_IN_S, SETTLE_COUNT_S = 3.0, 3.9
 GOLD_CARD = 5
-# CardGameBlackjackRoundSettleTable for two seats: (from round, HP every seat but the first loses, gold of the first,
-# of the second, of a bust seat)
+# CardGameBlackjackRoundSettleTable for two seats, as _settle_row names its columns
 SETTLE = ((1, 1, 6, 5, 3), (2, 2, 6, 5, 3), (4, 3, 6, 5, 3), (6, 3, 8, 7, 5), (7, 3, 9, 8, 6), (8, 3, 10, 9, 7))
 DEFAULTS = {"peek": 0, "rewind": "keep", "pack": None, "change": None, "suit": SUITS[0]}  # a choice not made in time
 
@@ -60,17 +45,8 @@ def hand_points(hand, cap=SCORE_CAP):
 
 
 def _settle_row(round_no):
+    """SETTLE's (from round, HP lost, gold of the first, of the second, of a bust seat) for round_no."""
     return next(row for row in reversed(SETTLE) if round_no >= row[0])
-
-
-def hp_loss(round_no):
-    """HP every seat but the first place loses in round round_no."""
-    return _settle_row(round_no)[1]
-
-
-def settle_gold(round_no, place):
-    """Gold of a seat at place 1 or 2 in round round_no; place 0 is a bust seat."""
-    return _settle_row(round_no)[(4, 2, 3)[place]]
 
 
 def _deck_order(c):
@@ -116,10 +92,8 @@ class _Seat:
 
 
 class Game:
-    """One game. act() takes the user's choice for the current turn and time_out() answers it as a timeout; advance()
-    plays a turn the user sits out; end_summary() ends a settled round's summary; shop() takes the user's shop steps and
-    answers a choice waiting; character_step() takes her next shop step. snapshot() is the JSON-ready state with the
-    events of the last step."""
+    """One game; snapshot() is its JSON-ready state with the events of the last step. The user's choices raise
+    IllegalAction when they do not fit now, which leaves the game as it was."""
 
     def __init__(self, rng):
         self._rng = rng
@@ -150,8 +124,6 @@ class Game:
         return [name for name, seat in self._seats.items() if seat.hp > 0 and not seat.stood]
 
     def act(self, action):
-        if action not in (HIT, STAND):
-            raise IllegalAction(f"unknown action {action!r}")
         user = self._seats[USER]
         if USER not in self.choosing() or user.pending is not None:
             raise IllegalAction("the user does not choose now")
@@ -161,7 +133,7 @@ class Game:
         self._play_turn({USER: action})
 
     def time_out(self):
-        """The user's choice not made in time: a choice waiting takes its default, else the user stands."""
+        """The user's choice not made in time: a pending one takes its default, else the user stands."""
         if USER not in self.choosing():
             raise IllegalAction("the user does not choose now")
         self._step()
@@ -173,6 +145,7 @@ class Game:
             self._play_turn({USER: STAND}, timeout=True)
 
     def advance(self):
+        """Plays a turn the user sits out."""
         choosing = self.choosing()
         if not choosing or USER in choosing:
             raise IllegalAction("nothing to advance")
@@ -180,7 +153,6 @@ class Game:
         self._play_turn({})
 
     def end_summary(self):
-        """The settled round's summary has had its time: the shop opens, or after the game's last round its result shows."""
         if not self.summary:
             raise IllegalAction("no summary is up")
         self._step()
@@ -189,20 +161,19 @@ class Game:
             self._open_shop()
 
     def shop(self, action, slot=None, choice=None):
-        """The user's step: buy, lock or unlock a slot, refresh, finish shopping, or pick (the answer to `pending`, in
-        any phase)."""
+        """The user's step in the shop, or pick, the answer to `pending` in any phase."""
         user = self._seats[USER]
         if action == PICK:
             if user.pending is None:
                 raise IllegalAction("nothing waits for a pick")
-            self._check_choice(USER, choice)
+            self._check_choice(choice)
             self._step()
             in_play = self.phase == "play"
             self._resolve(USER, choice)
             if in_play:
                 self._drain()
         else:
-            if action not in SHOP_ACTIONS or self.phase != "shop" or user.visit.ready or user.pending is not None:
+            if self.phase != "shop" or user.visit.ready or user.pending is not None:
                 raise IllegalAction(f"{action!r} is not a shop step now")
             self._check_shop(USER, action, slot)
             self._step()
@@ -210,7 +181,6 @@ class Game:
         self._tidy()
 
     def character_step(self):
-        """Her next step in the shop."""
         if self.phase != "shop" or self._seats[CHARACTER].visit.ready:
             raise IllegalAction("she is not shopping")
         self._step()
@@ -224,7 +194,7 @@ class Game:
         return self._plan[0]["after_s"]
 
     def shop_timeout(self):
-        """The shop's time is over: a choice waiting takes its default and everyone still shopping is done."""
+        """A choice waiting takes its default and everyone still shopping is done."""
         if self.phase != "shop":
             raise IllegalAction("the shop is not open")
         self._step()
@@ -256,7 +226,7 @@ class Game:
             "shop_s": SHOP_S,
             "settle_count_s": SETTLE_COUNT_S,
             "max_hp": MAX_HP,
-            "hp_at_stake": hp_loss(self.round),
+            "hp_at_stake": _settle_row(self.round)[1],
             "sides": {name: self._side(name) for name in SEATS},
             "shop": {**user.visit.view(user.relics), "pending": pending} if self.phase == "shop" else None,
             "pending": pending,
@@ -272,7 +242,7 @@ class Game:
         self._events, self.bought = [], []
 
     def _emit(self, event):
-        """Her steps in the shop stay hers: of them only her being ready shows."""
+        """Her steps in the shop stay hidden: of them only her being ready shows."""
         if self.phase == "shop" and event.get("side") == CHARACTER and event["type"] != "ready":
             return
         self._events.append(event)
@@ -293,33 +263,31 @@ class Game:
         for seat in self._seats.values():
             self._fold(seat)
             seat.new_round()
-        self._emit({"type": "round_start", "round": self.round, "dealer": self.dealer, "hp_at_stake": hp_loss(self.round)})
+        self._emit({"type": "round_start", "round": self.round, "dealer": self.dealer,
+                    "hp_at_stake": _settle_row(self.round)[1]})
         for name in self._order():
             self._fire(name, "round_start")
         for seat in self._seats.values():
             self._rng.shuffle(seat.deck)
-        self._queue = [("draw", name, True) for _draw in range(FORCED_DRAWS) for name in self._order()] + [("dealt", None, None)]
+        self._queue = [("draw", name, True) for _draw in range(FORCED_DRAWS) for name in self._order()]
+        self._queue.append(("dealt", None, None))
         self._drain()
 
     def _fold(self, seat):
         """Hand and discards back into the deck; temporary cards leave."""
         seat.deck = [c for c in seat.deck + seat.hand + seat.discards
-                     if not c["temp"] and not any(c is gone for gone in seat.doomed)]
+                     if not c["temp"] and c not in seat.doomed]
         seat.hand, seat.discards, seat.doomed = [], [], []
 
     def _play_turn(self, choices, timeout=False):
         """choices: the user's, when the user chooses; every other seat that chooses picks its own now."""
         for name in self.choosing():
             if name not in choices:
-                choices[name] = self._her_choice(name)
+                choices[name] = character_policy.draw_or_stand(self._view(name)) if self._seats[name].can_draw() \
+                    else STAND
         self._queue = [("stand", name, timeout and name == USER) if choices[name] == STAND else ("draw", name, False)
                        for name in self._order() if name in choices] + [("end", None, None)]
         self._drain()
-
-    def _her_choice(self, name):
-        if not self._seats[name].can_draw():
-            return STAND
-        return character_policy.draw_or_stand(self._view(name))
 
     def _drain(self):
         """Plays the queue until it is done or the user has a choice to make."""
@@ -350,8 +318,8 @@ class Game:
         self._take(name, seat.deck.pop(0), forced)
 
     def _take(self, name, c, forced):
-        """c, off the seat's deck, into its hand: its enhancement, the draw's relics, a rewind's choice, then the check
-        of the cap."""
+        """c, off the deck, into the hand: its enhancement, the draw's relics, a rewind's choice, then the check of the
+        cap."""
         seat = self._seats[name]
         seat.hand.append(c)
         seat.drawn.append(c)
@@ -363,8 +331,7 @@ class Game:
             c["enh"] = None
             seat.round_cap += KINGDOM_CAP
         self._fire(name, "draw", card=c)
-        held = any(other is c for other in seat.hand)
-        if c["enh"] == "rewind" and held:
+        if c["enh"] == "rewind" and c in seat.hand:
             self._ask(name, {"kind": "rewind", "card": c})  # its answer checks the cap
             return
         self._check(name)
@@ -381,7 +348,7 @@ class Game:
 
     def _discard(self, name, c):
         seat = self._seats[name]
-        at = next(k for k, held in enumerate(seat.hand) if held is c)
+        at = seat.hand.index(c)
         seat.discards.append(seat.hand.pop(at))
         self._emit({"type": "discard", "side": name, "card": shown(c), "at": at})
 
@@ -392,12 +359,12 @@ class Game:
         scores = {name: self._seats[name].points + self._extra(name) for name in playing if not self._seats[name].bust}
         top = max(scores.values(), default=None)
         first = [name for name, score in scores.items() if score == top]
-        loss, lost = hp_loss(self.round), {}
+        _, loss, *gold = _settle_row(self.round)
+        lost = {}
         for name in playing:
             seat = self._seats[name]
-            place = 1 if name in first else 0 if seat.bust else 2
-            self._gold(name, settle_gold(self.round, place), "settle")
-            if place != 1:
+            self._gold(name, gold[0 if name in first else 2 if seat.bust else 1], "settle")
+            if name not in first:
                 seat.lost = lost[name] = min(loss, seat.hp)
                 seat.hp -= seat.lost
         self.round_winner = first[0] if len(first) == 1 else None
@@ -417,7 +384,7 @@ class Game:
     # Gold, cards and relics.
 
     def _gold(self, name, delta, reason):
-        """Changes the seat's gold by delta (R99's owner gains none; gold never goes below 0); the change made."""
+        """Changes the seat's gold by delta (R99's owner gains none; never below 0); the change made."""
         seat = self._seats[name]
         if delta > 0 and "R99" in seat.relics:
             return 0
@@ -442,14 +409,10 @@ class Game:
 
     def _delete(self, name, c):
         seat = self._seats[name]
-        if any(held is c for held in seat.hand):
+        if c in seat.hand:
             seat.doomed.append(c)
-            return
-        for cards in (seat.deck, seat.discards):
-            for k, held in enumerate(cards):
-                if held is c:
-                    cards.pop(k)
-                    return
+        else:
+            (seat.deck if c in seat.deck else seat.discards).remove(c)
 
     def _gain_relic(self, name, relic):
         seat = self._seats[name]
@@ -482,12 +445,10 @@ class Game:
         self._seats[name].pending = pending
         if name == USER:
             return
-        choice = character_policy.answer(self._view(name), self._pending_view(pending))
-        self._check_choice(name, choice)
-        self._resolve(name, choice)
+        self._resolve(name, character_policy.answer(self._view(name), self._pending_view(pending)))
 
-    def _check_choice(self, name, choice):
-        seat = self._seats[name]
+    def _check_choice(self, choice):
+        seat = self._seats[USER]
         pending = seat.pending
         kind = pending["kind"]
         if kind in ("peek", "pack"):
@@ -512,7 +473,7 @@ class Game:
         kind = pending["kind"]
         if kind == "peek":
             c = pending["offer"][choice]
-            seat.deck.pop(next(k for k, held in enumerate(seat.deck) if held is c))
+            seat.deck.remove(c)
             self._take(name, c, pending["forced"])
         elif kind == "rewind":
             if choice == "discard":
@@ -531,7 +492,8 @@ class Game:
                 seat.deck.pop(choice["card"])
             else:
                 seat.deck[choice["card"]] = new
-            self._emit({"type": "card_change", "side": name, "card": shown(old), "to": None if new is None else shown(new)})
+            self._emit({"type": "card_change", "side": name, "card": shown(old),
+                        "to": None if new is None else shown(new)})
 
     # The shop.
 
@@ -557,7 +519,7 @@ class Game:
         seat = self._seats[name]
         visit = seat.visit
         if action in (BUY, LOCK):
-            if type(slot) is not int or not 0 <= slot < len(visit.slots) or visit.slots[slot]["sold"]:
+            if not 0 <= slot < len(visit.slots) or visit.slots[slot]["sold"]:
                 raise IllegalAction(f"slot {slot!r} has nothing to {action}")
             if action == BUY and seat.gold < visit.price(slot):
                 raise IllegalAction("not enough gold")
@@ -607,9 +569,10 @@ class Game:
         try:
             self._check_shop(CHARACTER, step["action"], step.get("slot"))
             self._shop_action(CHARACTER, step["action"], step.get("slot"))
-        except IllegalAction:
+        except IllegalAction:  # planned before a step that spent the gold or took the slot
             pass
-        if self.phase == "shop" and not self._seats[CHARACTER].visit.ready and (step["action"] == REFRESH or not self._plan):
+        if self.phase == "shop" and not self._seats[CHARACTER].visit.ready \
+                and (step["action"] == REFRESH or not self._plan):
             self._tidy()
             self._plan = character_policy.shop_steps(self._view(CHARACTER), self._rng)
 

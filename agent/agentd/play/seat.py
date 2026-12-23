@@ -1,7 +1,5 @@
-"""Her seat at the card table: starting a game opens the table room in the renderer, leaving it, the game's end or her
-hiding closes it. Each opening and closing reaches the shell as one /feed `room` event whose receipt
-(POST /play/blackjack/receipts) says whether the renderer did it. From the opening until the close the table holds her
-body. Kept in memory only, and only while card_game is on and she is shown."""
+"""Her seat at the card table: starting a game opens the table room in the renderer; leaving it, the game's end or her
+hiding closes it. Each opening and closing is one /feed `room` event, whose receipt says whether the renderer did it."""
 import re
 import secrets
 import threading
@@ -24,11 +22,10 @@ def valid_receipt(body):
 
 
 class Seat:
-    def __init__(self, publish, trace, visible, enabled=lambda: plugins.on(PLUGIN), *, hold, timer=threading.Timer):
+    def __init__(self, publish, trace, visible, *, hold, timer=threading.Timer):
         """publish(data): one /feed `room` event. trace(attrs): one cardtable.room trace event. visible(): she is shown.
-        hold(held): the table holds her body from now on (True) or no longer (False). timer has threading.Timer's
-        signature, for tests."""
-        self.publish, self.trace, self.visible, self.enabled, self.hold = publish, trace, visible, enabled, hold
+        hold(held): the table holds her body from now on (True) or no longer (False)."""
+        self.publish, self.trace, self.visible, self.hold = publish, trace, visible, hold
         self._timer = timer
         self._lock = threading.Lock()
         self._sent = OrderedDict()  # request_ids a receipt can still answer
@@ -41,8 +38,9 @@ class Seat:
         """The table for a started game, once: nothing while it is open, the plug-in is off or she is hidden. True while
         the open waits for its receipt, sent now or before; on_open then hears it in place of any earlier start's."""
         with self._lock:
-            if self._opened is None and self.enabled() and self.visible():
-                self._opened, self._confirmed = self._send({"open": ROOM, "station": STATION, "stage": STAGE}, "start"), False
+            if self._opened is None and plugins.on(PLUGIN) and self.visible():
+                self._opened = self._send({"open": ROOM, "station": STATION, "stage": STAGE}, "start")
+                self._confirmed = False
                 self.hold(True)
                 self._deadline = self._timer(OPEN_S, self._expire, args=(self._opened,))
                 self._deadline.daemon = True
@@ -74,7 +72,7 @@ class Seat:
 
     def seated(self):
         """She sits at the open table, as the renderer's receipt confirmed."""
-        return self._confirmed and self.enabled()
+        return self._confirmed and plugins.on(PLUGIN)
 
     def receipt(self, body):
         """The shell's receipt of a `room` event (valid_receipt's shape); True when it answers a request of this

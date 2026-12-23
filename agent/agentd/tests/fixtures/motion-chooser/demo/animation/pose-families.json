@@ -1,0 +1,24 @@
+{
+  "schema": "endfield-pose-families/v1",
+  "hub": "overview",
+  "bases": {"overview": "base_loop"},
+  "bridges": {},
+  "family_gaps_cm": {},
+  "clips": {
+    "base_loop": {"start": "overview", "end": "overview", "start_cm": 0, "end_cm": 0},
+    "relax_loop": {"start": "overview", "end": "overview", "start_cm": 0, "end_cm": 0},
+    "to_relax": {"start": "overview", "end": "overview", "start_cm": 0, "end_cm": 0},
+    "nod": {"start": "overview", "end": "overview", "start_cm": 0, "end_cm": 0},
+    "shrug": {"start": "overview", "end": "overview", "start_cm": 0, "end_cm": 0},
+    "stretch": {"start": "overview", "end": "overview", "start_cm": 0, "end_cm": 0},
+    "wave": {"start": "overview", "end": "overview", "start_cm": 0, "end_cm": 0},
+    "tap": {"start": "overview", "end": "overview", "start_cm": 0, "end_cm": 0},
+    "think_loop": {"start": "overview", "end": "overview", "start_cm": 0, "end_cm": 0},
+    "cheer": {"start": "overview", "end": "overview", "start_cm": 0, "end_cm": 0},
+    "point": {"start": "overview", "end": "overview", "start_cm": 0, "end_cm": 0},
+    "pat_react": {"start": "overview", "end": "overview", "start_cm": 0, "end_cm": 0},
+    "look_left": {"start": "overview", "end": "overview", "start_cm": 0, "end_cm": 0},
+    "sit_enter": {"start": "overview", "end": "sit", "start_cm": 0, "end_cm": 0},
+    "sit_loop": {"start": "sit", "end": "sit", "start_cm": 0, "end_cm": 0}
+  }
+}

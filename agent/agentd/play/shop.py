@@ -1,11 +1,9 @@
-"""The shop between two rounds of twenty-one, by the game's ids: a seat's shelf, its prices, refreshes and locks, and
-what a card pack shows and a card change offers. A shelf's relic slots are typed as the game's goods table types them: a
-recommended slot rolls one of the genre pools (CardGameShopGoodsTable's SmallCardRelic … ColorRelic, a relic's genre
-being its id's decade), weighted to the genres its seat owns; a common slot rolls the general and special relics (R9x);
-a random slot any relic. The game publishes neither its weights and odds nor its later refresh costs; ours: GENRE_WEIGHT,
-every good equally likely, a good discounted by DISCOUNT gold with chance DISCOUNT_P, a shelf never offers a relic its
-seat owns or shows twice, refreshes cost 0, 1, 2 … in a visit (the game was seen at 0 then 1), and locks end with the
-visit."""
+"""The shop between two rounds of twenty-one, by the game's ids. A shelf's relic slots are typed as the game's goods
+table types them: a recommended slot rolls one of the genre pools (CardGameShopGoodsTable's SmallCardRelic …
+ColorRelic, a relic's genre being its id's decade), a common slot the general and special relics (R9x), a random slot
+any relic. The game publishes neither its weights and odds nor its later refresh costs; ours: GENRE_WEIGHT, every good
+equally likely, DISCOUNT_P, a shelf never offers a relic its seat owns or shows twice, refreshes cost 0, 1, 2 … in a
+visit (the game was seen at 0 then 1), and locks end with the visit."""
 import itertools
 
 SHOP_S = 90  # the shop's time; then everyone still shopping is done
@@ -36,12 +34,12 @@ PACKS = {
 }
 PACK_CARDS = 3
 _ENH_IDS = {"colorful": "Colorful", "gold": "Mining", "rewind": "TransBack", "kingdom": "Royal"}
-OPTIONS = {  # a card change's option: (what it changes, to what); None deletes the card
+OPTIONS = {  # a card change's option: (what it changes, to what)
     **{f"EnhanceChange_{_ENH_IDS[enh]}": ("enh", enh) for enh in ENHANCES},
     **{f"SuitChange_{suit.capitalize()}": ("suit", suit) for suit in SUITS},
     **{f"FreeChange_{_ENH_IDS[enh]}": ("enh", enh) for enh in ENHANCES},
     **{f"FreeChange_{suit.capitalize()}": ("suit", suit) for suit in SUITS},
-    "FreeChange_Ace": ("rank", 1), "FreeChange_Rank7": ("rank", 7), "FreeChange_Delete": None,
+    "FreeChange_Ace": ("rank", 1), "FreeChange_Rank7": ("rank", 7), "FreeChange_Delete": ("delete", None),
 }
 CHANGES = {name: [option for option in OPTIONS if option.startswith(prefix)]
            for name, prefix in (("EnhanceCardChange", "EnhanceChange_"), ("SuitCardChange", "SuitChange_"),
@@ -58,8 +56,8 @@ def card_points(rank):
 
 
 def card(rank, suit, enh=None, temp=False):
-    """A card of a seat's deck; temp: it leaves at the round's end; uid: no other card has it, whatever changes it, and a
-    card made later has a larger one."""
+    """A card of a seat's deck; temp: it leaves at the round's end; uid: no other card has it, and a card made later
+    has a larger one."""
     return {"rank": rank, "suit": suit, "enh": enh, "temp": temp, "uid": next(_UIDS)}
 
 
@@ -73,7 +71,6 @@ def slots_used(owned):
 
 
 def full(owned, relic):
-    """The relic needs a slot its owner does not have."""
     return relic not in SLOTLESS and slots_used(owned) >= RELIC_SLOTS
 
 
@@ -82,20 +79,10 @@ def relic_pool(relic):
     return SPECIAL_POOL if relic in SLOTLESS else GENRE_POOLS[int(relic[1])]
 
 
-def _weighted(rng, weights):
-    """A key of weights at random, each as likely as its weight."""
-    at = rng.random() * sum(weights.values())
-    for key, weight in weights.items():
-        at -= weight
-        if at < 0:
-            return key
-    return key
-
-
 class Visit:
-    """One seat's shelf in one shop: slots of {kind, slot_type, id, pool, discount, locked, sold}. The first shop offers
-    SHELF_RELICS relics; later ones add goods, and a seat with every relic slot used gets five goods and no relic. pool:
-    the relics a shelf may offer."""
+    """One seat's shelf in one shop: slots of {kind, slot_type, id, pool, discount, locked, sold}; id None: no relic
+    left. The first shop offers relics only, a seat with every relic slot used goods only. pool: the relics a shelf may
+    offer."""
 
     def __init__(self, rng, first, owned, pool):
         self.pool = pool
@@ -105,7 +92,7 @@ class Visit:
             self.kinds = list(GOODS)
         else:
             self.kinds = ["relic"] * SHELF_RELICS + list(GOODS[:2])
-        self.slots = [None] * len(self.kinds)
+        self.slots = [{"locked": False}] * len(self.kinds)
         self.refreshes = 0
         self.relic_bought = False
         self.ready = False
@@ -113,28 +100,24 @@ class Visit:
 
     def roll(self, rng, owned):
         """Every slot but the locked ones again; a relic is one its seat does not own and the shelf does not show."""
-        shown = {slot["id"] for slot in self.slots if slot is not None and slot["locked"]}
+        shown = {slot["id"] for slot in self.slots if slot["locked"]}
         pool = [relic for relic in self.pool if relic not in owned and relic not in shown]
-        relic_slot = 0
         for k, kind in enumerate(self.kinds):
-            slot_type = RELIC_SLOT_TYPES[relic_slot] if kind == "relic" else kind
-            relic_slot += kind == "relic"
-            if self.slots[k] is not None and self.slots[k]["locked"]:
+            if self.slots[k]["locked"]:
                 continue
-            discount = 0
+            slot_type, relics, discount = kind, None, 0
             if kind == "relic":
+                slot_type = RELIC_SLOT_TYPES[k]
                 ident = self._relic(rng, slot_type, pool, owned)
-                if ident is None:
-                    self.slots[k] = {"kind": kind, "slot_type": slot_type, "id": None, "pool": None, "discount": 0,
-                                     "locked": False, "sold": True}
-                    continue
-                pool.remove(ident)
+                if ident is not None:
+                    pool.remove(ident)
+                    relics = relic_pool(ident)
             else:
-                ident = GOODS_IDS[kind][rng.randrange(len(GOODS_IDS[kind]))]
-                discount = DISCOUNT if rng.random() < DISCOUNT_P else 0
-            self.slots[k] = {"kind": kind, "slot_type": slot_type, "id": ident,
-                             "pool": relic_pool(ident) if kind == "relic" else None, "discount": discount,
-                             "locked": False, "sold": False}
+                ident = rng.choice(GOODS_IDS[kind])
+                if rng.random() < DISCOUNT_P:
+                    discount = DISCOUNT
+            self.slots[k] = {"kind": kind, "slot_type": slot_type, "id": ident, "pool": relics, "discount": discount,
+                             "locked": False, "sold": ident is None}
 
     @staticmethod
     def _relic(rng, slot_type, pool, owned):
@@ -145,11 +128,11 @@ class Visit:
                       for name in GENRE_POOLS.values() if name not in COMMON_POOLS
                       and any(relic_pool(relic) == name for relic in pool)}
             if genres:
-                genre = _weighted(rng, genres)
+                genre, = rng.choices(list(genres), genres.values())
                 pool = [relic for relic in pool if relic_pool(relic) == genre]
         elif slot_type == "common":
             pool = [relic for relic in pool if relic_pool(relic) in COMMON_POOLS] or pool
-        return pool[rng.randrange(len(pool))] if pool else None
+        return rng.choice(pool) if pool else None
 
     def full_price(self, k):
         kind = self.slots[k]["kind"]
@@ -169,10 +152,8 @@ class Visit:
 
 def pack_offer(rng, pack):
     """The PACK_CARDS different cards the pack shows."""
-    pool = PACKS[pack]
-    picks = [pool[k] for k in rng.sample(range(len(pool)), PACK_CARDS)]
-    enhanced = pack == "EnhancedCardPack"
-    return [card(rank, suit, ENHANCES[rng.randrange(len(ENHANCES))] if enhanced else None) for rank, suit in picks]
+    picks = rng.sample(PACKS[pack], PACK_CARDS)
+    return [card(rank, suit, rng.choice(ENHANCES) if pack == "EnhancedCardPack" else None) for rank, suit in picks]
 
 
 def change_offer(rng, change, deck_size):
@@ -185,16 +166,11 @@ def change_offer(rng, change, deck_size):
 
 
 def option_view(option):
-    """The option as the snapshot shows it: {"type": rank|suit|enh|delete, "value"}."""
-    if OPTIONS[option] is None:
-        return {"type": "delete", "value": None}
     what, to = OPTIONS[option]
     return {"type": what, "value": to}
 
 
 def changed(old, option):
     """The card after the option, None when it deletes it; the same card when it changes nothing."""
-    if OPTIONS[option] is None:
-        return None
     what, to = OPTIONS[option]
-    return {**old, what: to}
+    return None if what == "delete" else {**old, what: to}

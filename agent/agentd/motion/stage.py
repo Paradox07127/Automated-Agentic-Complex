@@ -1,9 +1,9 @@
-"""Whether a generated motion that goes somewhere stays on the desktop stage from where she stands, and where to send one
-that would leave it. stage, from the renderer's body_state: {x (metres right of the middle of her display), depth (metres
-behind the front line), near, far (the depths she may stand at), width (the ground's width at depth 0, metres), z0 (the
-camera's distance to depth 0), least (her shortest walk)} and, while she is kept in place, within (metres she may go from where she stands); the
-ground she sees widens with depth as z0 + depth. A path [[x, z], ...] is the motion's
-travel in metres from where it starts, +x her right and +z her front as she faces the viewer: her right is screen left."""
+"""Whether a generated motion that goes somewhere stays on the desktop stage, and where to send one that would leave
+it. stage, from the renderer's body_state: {x (metres right of the middle of her display), depth (metres behind the
+front line), near, far (the depths she may stand at), width (the ground's width at depth 0, metres), z0 (the camera's
+distance to depth 0), least (her shortest walk)} and, while she is kept in place, within (metres she may go); the
+ground she sees widens with depth as z0 + depth. A path [[x, z], ...] is in metres from where the motion starts, +x her
+right and +z her front as she faces the viewer: her right is screen left."""
 import math
 import re
 
@@ -36,8 +36,8 @@ def apart(stage, target):
 
 
 def way_for(stage, path, text):
-    """path turned and shortened, the nearest to it that stays WAY_MARGIN_M inside the stage all along; None when there is
-    none. text: what the motion was asked as."""
+    """path turned and shortened, the nearest to it that stays on the stage all along, or None. text: what was asked
+    for."""
     turns = TURNS[:1] if _DIRECTED.search(text) else TURNS
     tight = {**stage, "near": stage["near"] + WAY_MARGIN_M, "far": stage["far"] - WAY_MARGIN_M,
              "width": stage["width"] - 2 * WAY_MARGIN_M}

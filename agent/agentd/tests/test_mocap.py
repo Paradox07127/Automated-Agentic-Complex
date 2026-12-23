@@ -274,7 +274,8 @@ class CaptureCharacterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "sample.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42test-video")
-            fit = lambda npz, clip_id, anime_style, include_hands: ({"length": 1.0}, b"keys", None, {"frames": 30, "hand_frames": 0})  # noqa: E731
+            made = {"frames": 30, "fps": 30, "hand_frames": 0}
+            fit = lambda npz, clip_id, anime_style, include_hands: ({"length": 1.0}, b"keys", None, made)  # noqa: E731
             retarget = lambda package, cache_dir: type("Fit", (), {"rig_package": "a@1.0.0", "retarget_npz": staticmethod(fit)})()  # noqa: E731
             service = MocapService(MocapSettings(root, MemorySecrets()), lambda: SimpleNamespace(id="a", key=("a",)),
                                    root / "cache", service_url="http://127.0.0.1:1", retarget=retarget)

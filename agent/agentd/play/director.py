@@ -1,12 +1,8 @@
 """The card table's director: each step of the game of twenty-one to her face, her gaze and her body.
 
-A step's events play one after another, BEAT apart; each beat is an `expression` tag, a `gaze` target and an action row
-of her package, any of them absent. Nobody deals: each side draws from its own deck, and she raises a hand at each of her
-draws and stands. The first beat of a round's start, a draw, a discard, a bust and a round's end also sends the whole
-table as a `cards` event (a discard's beat sends nothing else), whose deal is always null: the renderer flies a drawn card
-from the top of its seat's own deck to that seat's hand itself, and a round's end puts each hand back on its own deck. Every card row tells its enhancement, back cards too;
-`busted` tells each seat that has busted, from its bust to the round's end. A newer step drops the beats an older one has
-still to play. Every C1 command sent is traced as face.expression, gaze.target or table.cards."""
+A step's events play one after another, BEAT apart; a newer step drops the beats an older one has still to play. The
+first beat of each of CARD_EVENTS also sends the whole table as a `cards` event, whose deal is always null: the renderer
+flies a drawn card from its seat's own deck itself."""
 import threading
 
 from play.blackjack import CHARACTER, USER
@@ -45,13 +41,11 @@ def _busted(game, n, side):
 
 
 def table(game, n):
-    """The `cards` event's {"cards", "deal", "busted"} once events[n] of the step `game` (its snapshot) has played. Each
-    seat's deck holds the back cards of the cards it has not drawn, order 0 its bottom, each with its enhancement; her hand
-    is her drawn cards face up, the user's hand the back cards drawn off the top of the user's deck; a card discarded this
-    round is gone, with its enhancement. Back cards number by the order of the uids of the cards on the table, so a card
-    keeps its id through a round, a card gained later taking the next. Once the round has ended each hand and discard lies
-    face down on top of its own deck again. A face her hand already shows once, and any card past u63, stays off the
-    table. busted: per seat (her, user), _busted."""
+    """The `cards` event's {"cards", "deal", "busted"} once events[n] of the step `game` (its snapshot) has played. A
+    deck holds the back cards not drawn, order 0 its bottom; her hand is face up, the user's face down. Back cards
+    number by the order of the uids on the table, so a card keeps its id through a round and a card gained later takes
+    the next. Once the round has ended each hand and discard lies face down on its own deck. A face her hand already
+    shows once, and any card past u63, stays off the table."""
     events, later = game["events"][:n + 1], game["events"][n + 1:]
     back = any(e["type"] == "round_end" for e in events)
     seats = []
@@ -98,7 +92,8 @@ def table(game, n):
         rows += [{"id": ident, "face": "down", "place": deck_place, "order": k, "enh": enh}
                  for k, (ident, enh) in enumerate(deck)]
     rows = [row for row in rows if not row["id"].startswith("u") or int(row["id"][1:]) < BACKS]
-    return {"cards": rows[:BACKS], "deal": None, "busted": {"her": _busted(game, n, CHARACTER), "user": _busted(game, n, USER)}}
+    return {"cards": rows[:BACKS], "deal": None,
+            "busted": {"her": _busted(game, n, CHARACTER), "user": _busted(game, n, USER)}}
 
 
 def beats(event, game):
@@ -135,10 +130,8 @@ def beats(event, game):
 
 
 class Director:
-    """publish(event, data): the /events publish; trace(kind, trace_id, attrs=...): the trace sink; perform(action_id,
-    trace_id): her package's action row, when it has that row; generation(): the turn generation; new_trace() -> a
-    trace id; dancing(): the user's play plays a dance, and a beat sends her no face or gaze; timer(seconds, fn, args):
-    threading.Timer's signature, for later beats."""
+    """perform(action_id, trace_id): her package's action row, when it has that row; dancing(): the user's play plays a
+    dance, and a beat sends her no face or gaze; timer(seconds, fn, args): threading.Timer's signature."""
 
     def __init__(self, publish, trace, perform, generation, new_trace, dancing, timer=threading.Timer):
         self._publish, self._trace, self._perform = publish, trace, perform

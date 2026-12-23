@@ -542,7 +542,7 @@ class HandoverTest(SpatialCase):
         self.run_clock(spatial.MOTION_WAKE)
         self.assertIsNone(chooser.requested)
         self.run_clock(1)
-        self.assertEqual([m["clip"] for m in self.after(renewal)], [{"id": "relax_loop"}, {"id": "cheer"}])
+        self.assertEqual([m["clip"] for m in self.after(renewal)], [{"id": "base_loop"}, {"id": "cheer"}])
         self.assertValid()
 
     def choose(self, clip, why):

@@ -1,0 +1,22 @@
+{
+  "schema": "endfield-motion-graph/v1",
+  "chains": {
+    "base_loop": {},
+    "relax_loop": {},
+    "to_relax": {},
+    "nod": {},
+    "shrug": {},
+    "stretch": {},
+    "wave": {},
+    "tap": {},
+    "think_loop": {},
+    "cheer": {},
+    "point": {},
+    "pat_react": {},
+    "look_left": {},
+    "sit_enter": {},
+    "sit_loop": {}
+  },
+  "edges": [],
+  "clips": []
+}

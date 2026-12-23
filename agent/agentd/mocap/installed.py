@@ -1,6 +1,6 @@
-"""The mocap service installed on this machine as the component service.mocap (--mocap-app), run while something uses it. The
-component has a Python with its packages, InstantHMR's code and the models (tools/release/build_mocap_component.py); the
-service's own code is the app's, so the two ends of its protocol always match."""
+"""The mocap service installed on this machine as the component service.mocap (--mocap-app), run while something uses
+it. The component has its Python, models and InstantHMR's code; the service's own code is the app's, so both ends of
+its protocol match."""
 from collections import namedtuple
 from contextlib import contextmanager
 import os
@@ -15,7 +15,6 @@ from voice.providers.local_proc import (FAILED, HOST, READY, STOPPED, Supervisor
 
 AGENTD = Path(__file__).resolve().parents[1]
 COMPONENT = "service.mocap"
-WINDOWS = "windows-x64"
 # What mocap/server.py prints once it listens, with the port the system gave it.
 LISTENING = re.compile(rf"mocap service listening on (http://{re.escape(HOST)}:\d+) ")
 # The fields of the voice engines' status, which Supervisor sets.
@@ -29,17 +28,16 @@ def server_script():
 
 
 class Server(Supervisor):
-    """The service on a loopback port it binds itself, from the first running() until IDLE_S after the last one ended: its
-    models take over 1 GB of memory. payload() is the installed component's payload directory, None without one."""
+    """The service on a loopback port it binds itself, from the first running() until IDLE_S after the last one ended:
+    its models take over 1 GB of memory. payload() is the installed component's payload directory, None without one."""
     NAME = "mocap"
     READY_S = 60.0  # seconds a start gets; the models load later, at the first picture
     IDLE_S = 300.0
 
-    def __init__(self, root, payload, script=None, platform=COMPONENT_PLATFORM):
+    def __init__(self, root, payload, script=None):
         super().__init__(Path(root), Status(STOPPED, None, None, None, None, None))
         self.payload = payload
         self.script = script or server_script()
-        self.platform = platform
         self._use = threading.Lock()  # held through a start and an idle stop, which a start would otherwise miss
         self._users = 0
         self._idle = None  # the Timer of the idle stop
@@ -72,12 +70,11 @@ class Server(Supervisor):
         return self._closed or self.payload() is None
 
     def _command(self, payload):
-        """(argv, environment) of the service on the free port the system gives it."""
         # -B: the app's folder, which the script is in, is signed and stays as it is.
         args = ["-I", "-B", "-X", "utf8", plain_path(self.script), "--backend", "instant", "--port", "0",
                 "--weights-dir", plain_path(payload / "weights"), "--instanthmr-dir", plain_path(payload / "InstantHMR")]
         env = child_environment(self.root / "tmp")
-        if self.platform == WINDOWS:
+        if COMPONENT_PLATFORM == "windows-x64":
             env["PATH"] = plain_path(payload / "cuda") + os.pathsep + env["PATH"]  # where onnxruntime looks for CUDA
             # agentd's job object ends the service with agentd.
             return [plain_path(payload / "python/python.exe"), *args, "--device", "cuda"], env

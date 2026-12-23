@@ -1,11 +1,8 @@
 """The relics of twenty-one's shop, by the game's ids only: what each one does at which trigger, as the game's own
-descriptions say (the catalogue's semantics). A handler, at one of the triggers gain, round_start, draw, bust,
-settle, shop_enter, card_gained or purchase, gets the firing's Effects, which applies each change to its seat and lists
-it for the seat's `relic` event; a relic absent from HANDLERS is not built yet and never shows on a shelf.
+descriptions say. A handler gets the firing's Effects; a relic absent from HANDLERS never shows on a shelf.
 
 A seat's 牌库 in the descriptions is every card it owns (draw pile, hand and discards); "未抽出" is the draw pile. A card
-with the colorful enhancement counts as every suit. Where the game has four seats and we two, "所有玩家" and "所有其他玩家"
-are both seats and the other seat."""
+with the colorful enhancement counts as every suit. "所有玩家" and "所有其他玩家" are both seats and the other one."""
 from play import shop
 
 CHOOSES_SUIT = frozenset({"R71", "R72", "R74", "R76"})  # relics that ask their owner for a suit when gained
@@ -17,35 +14,26 @@ RANDOM = "random"  # Effects.gain's enhancement: one of shop.ENHANCES at random
 
 
 class Effects:
-    """What one firing of one relic does to its seat in game (blackjack.Game, through its own hooks); effects lists
-    each change for the `relic` event."""
+    """What one firing of one relic does to its seat in game (blackjack.Game); effects lists each change for its
+    event."""
 
     def __init__(self, game, name, relic):
         self.game, self.name, self.relic = game, name, relic
         self.seat, self.rng = game._seats[name], game._rng
-        self.effects, self.saved = [], False
-
-    @property
-    def hand(self):
-        return self.seat.hand
-
-    @property
-    def deck(self):
-        return self.seat.deck
+        self.hand, self.deck = self.seat.hand, self.seat.deck
+        self.effects, self.saved = [], False  # saved: the bust this firing answers does not happen
 
     @property
     def owned(self):
-        return self.seat.deck + self.seat.hand + self.seat.discards
+        return self.deck + self.hand + self.seat.discards
 
     @property
     def unheld(self):
-        """The seat's cards out of its hand: those a relic changes at random, so that no change moves this round's
-        points."""
-        return self.seat.deck + self.seat.discards
+        """Cards out of the hand: those a relic changes at random, so that no change moves this round's points."""
+        return self.deck + self.seat.discards
 
     @property
     def over(self):
-        """How far the points are over the cap; 0 or less when they are not."""
         return self.seat.points - self.seat.cap
 
     @property
@@ -57,22 +45,17 @@ class Effects:
     def suit_chosen(self):
         return self.seat.state[self.relic]["suit"]
 
-    def times_per_round(self, n):
+    def limited(self, n=1):
         """True for the first n firings of this relic's limited part in a round."""
         state = self.seat.state[self.relic]
         if state["used"] != self.game.round:
             state["used"], state["times"] = self.game.round, 0
-        if state["times"] >= n:
-            return False
         state["times"] += 1
-        return True
-
-    def once_per_round(self):
-        return self.times_per_round(1)
+        return state["times"] <= n
 
     def pick(self, cards, n=1):
         """n different cards of cards at random (fewer when there are fewer)."""
-        return [cards[k] for k in self.rng.sample(range(len(cards)), min(n, len(cards)))]
+        return self.rng.sample(cards, min(n, len(cards)))
 
     def _log(self, kind, value):
         self.effects.append({"type": kind, "value": value})
@@ -113,11 +96,11 @@ class Effects:
             self._log("hp", applied)
 
     def gain(self, rank, enh=RANDOM, suit=None, temp=False, shuffle=False):
-        """A card of rank (a random suit unless given; a random enhancement unless given) into the deck: at its bottom, or
-        at a random place when shuffled in."""
-        suit = suit or shop.SUITS[self.rng.randrange(len(shop.SUITS))]
+        """A card of rank into the deck: at its bottom, or at a random place when shuffled in; suit None: a random
+        one."""
+        suit = suit or self.rng.choice(shop.SUITS)
         if enh == RANDOM:
-            enh = shop.ENHANCES[self.rng.randrange(len(shop.ENHANCES))]
+            enh = self.rng.choice(shop.ENHANCES)
         new = shop.card(rank, suit, enh, temp)
         self._log("gain", shop.shown(new))
         self.game._gain_card(self.name, new, self.rng.randrange(len(self.deck) + 1) if shuffle else None)
@@ -142,17 +125,13 @@ class Effects:
         self._log("suit", shop.shown(c))
 
     def delete(self, c):
-        """c leaves the seat's cards; one in hand stays there, counted, until the round's cards go back."""
+        """c leaves the seat's cards; one in hand stays there, counted, until the round's end."""
         self._log("delete", shop.shown(c))
         self.game._delete(self.name, c)
 
     def discard(self, c):
         self._log("discard", shop.shown(c))
         self.game._discard(self.name, c)
-
-    def save(self):
-        """The bust this firing answers does not happen."""
-        self.saved = True
 
 
 def number_card(card):
@@ -165,12 +144,10 @@ def face(card):
 
 
 def suited(card, suit):
-    """The card is of suit, or colorful."""
     return card["suit"] == suit or card["enh"] == "colorful"
 
 
 def one_suit(cards):
-    """Every card of cards can be one suit."""
     return len({card["suit"] for card in cards if card["enh"] != "colorful"}) <= 1
 
 
@@ -193,7 +170,7 @@ def _plain(fx, enh):
 def _r21_settle(fx):
     if len(fx.hand) >= 4:
         for card in fx.hand:
-            fx.enhance(card, shop.ENHANCES[fx.rng.randrange(len(shop.ENHANCES))])
+            fx.enhance(card, fx.rng.choice(shop.ENHANCES))
 
 
 def _r22_draw(fx, card):
@@ -251,7 +228,7 @@ def _r36_draw(fx, card):
 
 
 def _r37_bust(fx):
-    if fx.over > 0 and fx.once_per_round():
+    if fx.over > 0 and fx.limited():
         fx.hp(1)
         fx.cap(2)
         fx.gold(3)
@@ -263,7 +240,7 @@ def _r41_settle(fx):
         fx.gold(3)
     else:
         for card in fx.pick(fx.unheld):
-            fx.rank(card, FACES[fx.rng.randrange(len(FACES))])
+            fx.rank(card, fx.rng.choice(FACES))
 
 
 def _r42_round_start(fx):
@@ -284,11 +261,11 @@ def _r43_settle(fx):
 
 def _r43_gain(fx):
     for _ in range(2):
-        fx.gain(FACES[fx.rng.randrange(len(FACES))])
+        fx.gain(fx.rng.choice(FACES))
 
 
 def _r44_bust(fx):
-    if fx.over >= 9 and fx.once_per_round():
+    if fx.over >= 9 and fx.limited():
         fx.cap(10, this_round=True)
 
 
@@ -306,7 +283,7 @@ def _r46_settle(fx):
 
 
 def _r47_draw(fx, card):
-    if all(face(held) for held in fx.hand) and fx.times_per_round(3):
+    if all(face(held) for held in fx.hand) and fx.limited(3):
         fx.cap(3, this_round=True)
         fx.gold(1)
 
@@ -344,8 +321,8 @@ def _r54_settle(fx):
 
 
 def _r55_bust(fx):
-    if 0 < fx.over and fx.seat.points <= 24 and fx.once_per_round():
-        fx.save()
+    if 0 < fx.over and fx.seat.points <= 24 and fx.limited():
+        fx.saved = True
         fx.set_points(21)
         for card in fx.pick([card for card in fx.unheld if card["rank"] != 7]):
             fx.rank(card, 7)
@@ -444,18 +421,11 @@ def _r81_settle(fx):
         fx.extra(n, this_round=True)
 
 
-def _suit_cap(*suits):
+def _suited_draw(change, *suits):
     def draw(fx, card):
         for suit in suits:
             if suited(card, suit):
-                fx.cap(1, this_round=True)
-    return draw
-
-
-def _suit_extra(suit):
-    def draw(fx, card):
-        if suited(card, suit):
-            fx.extra(1, this_round=True)
+                change(fx, 1, this_round=True)
     return draw
 
 
@@ -481,9 +451,9 @@ def _r95_draw(fx, card):
 
 
 def _r96_bust(fx):
-    if fx.over > 0 and fx.once_per_round():
+    if fx.over > 0 and fx.limited():
         fx.set_points(fx.over)  # the points over the cap become the points
-        fx.save()
+        fx.saved = True
 
 
 def _r98_purchase(fx):
@@ -538,12 +508,14 @@ HANDLERS = {
     "R76": {"round_start": _r76_round_start},
     "R77": {"draw": _r77_draw},
     "R81": {"settle": _r81_settle, "shop_enter": lambda fx: _plain(fx, "colorful")},
-    "R82": {"draw": _suit_cap("hearts", "diamonds")},
-    "R83": {"draw": _suit_cap("spades", "clubs")},
-    "R84": {"draw": _suit_extra("hearts"), "settle": _three_of("hearts", lambda fx: _plain(fx, "colorful"))},
-    "R85": {"draw": _suit_extra("spades"), "settle": _three_of("spades", _r85_then)},
-    "R86": {"draw": _suit_extra("diamonds"), "settle": _three_of("diamonds", lambda fx: fx.cap(1))},
-    "R87": {"draw": _suit_extra("clubs"), "settle": _three_of("clubs", lambda fx: fx.gain(1, "colorful"))},
+    "R82": {"draw": _suited_draw(Effects.cap, "hearts", "diamonds")},
+    "R83": {"draw": _suited_draw(Effects.cap, "spades", "clubs")},
+    "R84": {"draw": _suited_draw(Effects.extra, "hearts"),
+            "settle": _three_of("hearts", lambda fx: _plain(fx, "colorful"))},
+    "R85": {"draw": _suited_draw(Effects.extra, "spades"), "settle": _three_of("spades", _r85_then)},
+    "R86": {"draw": _suited_draw(Effects.extra, "diamonds"), "settle": _three_of("diamonds", lambda fx: fx.cap(1))},
+    "R87": {"draw": _suited_draw(Effects.extra, "clubs"),
+            "settle": _three_of("clubs", lambda fx: fx.gain(1, "colorful"))},
     "R91": {"gain": _cap(4)},
     "R92": {"gain": lambda fx: fx.extra(3)},
     "R93": {"settle": lambda fx: fx.gold(3)},

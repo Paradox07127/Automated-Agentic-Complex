@@ -61,7 +61,7 @@ class FakeClient:
         return b"NPZ " + parts[0][0].encode()
 
     def health(self, url, token):
-        return {"ok": True, "format": "endfield-soma30-npz/v1", "busy": False, "model": "ARDY-test"}
+        return {"model": "ARDY-test"}
 
     def skeleton(self, url, token):
         return {"joints": ["Hips", "Spine"]}
