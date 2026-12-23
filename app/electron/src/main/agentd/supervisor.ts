@@ -353,7 +353,9 @@ export class AgentdSupervisor {
       this.quitReasons.delete(gen);
       const how = signal !== null ? `signal=${constants.signals[signal] ?? signal}` : `status=${code}`;
       const outcome = quit !== undefined ? `closed(quit) child=agentd reason=${quit.reason}` : `exit child=agentd ${how}`;
-      const cause = quit === undefined ? exitCause(output, logStart) : null;
+      const found = quit === undefined ? exitCause(output, logStart) : null;
+      // A signal's end leaves agentd's last output unrelated to it, unless that is agentd's own error line.
+      const cause = signal !== null && found !== null && errorLineFailure(found) === null ? null : found;
       if (quit?.logged !== true) {
         this.log(`${outcome} runtime=${((performance.now() - began) / 1000).toFixed(3)}s${cause === null ? '' : ` cause=${cause.split('\n').at(-1)}`}`);
       }

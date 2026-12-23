@@ -37,7 +37,8 @@ interface AgentdCard extends Json {
 }
 
 /** What a native card was built from. */
-type Record_ = { kind: 'notice' } | { kind: 'computerUse' } | { kind: 'voiceHint'; hint: VoiceHint };
+/** The base model card's notice keeps agentd's voice state wire, which builds it again in another display language. */
+type Record_ = { kind: 'notice'; wire?: unknown } | { kind: 'computerUse' } | { kind: 'voiceHint'; hint: VoiceHint };
 interface Entry { record: Record_; card: Json; at: number; title: string; collapsed: boolean; until: number | null }
 
 /** StackSource.AvatarLoading; `title` is the stage's, e.g. 正在加载角色; a failure's `code` and `detail` where known. */
@@ -146,6 +147,17 @@ export class StackSource implements EventSource {
   constructor(options: StackSourceOptions) {
     this.options = options;
     this.clock = options.clock ?? Date.now;
+    i18n.on('languageChanged', () => this.relocalize());
+  }
+
+  /** The voice hint and base model cards on the stack again, in the display language just set. */
+  private relocalize(): void {
+    for (const e of this.entries.values()) {
+      const card = e.record.kind === 'voiceHint' ? voiceCard(e.record.hint)
+        : e.record.kind === 'notice' && e.record.wire !== undefined ? voiceBaseCard(e.record.wire) : null;
+      if (card) Object.assign(e, { card, title: card.title as string });
+    }
+    this.publish();
   }
 
   /** agentd runs: its stack is read now and on each reload of `feed`, whose `stack` events carry it after. */
@@ -311,7 +323,7 @@ export class StackSource implements EventSource {
     }
     this.baseAsked = asked;
     if (JSON.stringify(this.entries.get(id)?.card) === JSON.stringify(card)) return;
-    this.put(id, { kind: 'notice' }, card, card.title as string);
+    this.put(id, { kind: 'notice', wire }, card, card.title as string);
   }
 
   /** P3 屏幕识读 receipt naming the window read; it lasts `LOOK_LIFE_MS`. */

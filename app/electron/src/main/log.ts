@@ -47,7 +47,7 @@ let exitHookInstalled = false;
 function installExitHook(): void {
   if (exitHookInstalled) return;
   exitHookInstalled = true;
-  process.once('exit', flushLogsSync);
+  process.once('exit', () => flushLogsSync());
 }
 
 function channelFor(path: string): LogChannel {
@@ -147,14 +147,20 @@ function enqueue(path: string, text: string): void {
   }
 }
 
-/** Synchronous best-effort flush on process exit for lines still buffered in memory. */
-function flushLogsSync(): void {
+/** Synchronous best-effort flush on process exit for lines still buffered in memory; with `toStderr` the lines that cannot
+ *  be appended go to stderr, which a launch's own output keeps. */
+export function flushLogsSync(toStderr = false): void {
   flushErrors();
   for (const [path, ch] of channels) {
     if (ch.pending.length === 0) continue;
     const batch = ch.pending.splice(0).join('');
     try {
       appendFileSync(path, batch, { mode: 0o600 });
+    } catch {
+      if (toStderr) process.stderr.write(batch);
+      continue;
+    }
+    try {
       chmodSync(path, 0o600);
     } catch { /* exiting */ }
   }

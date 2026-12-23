@@ -1,9 +1,10 @@
 // One shell per support dir (src/main/single-instance.ts) over a fake lock.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { appendLog, flushLogs, logPath } from '../src/main/log.ts';
 import { singletonLockHeld } from '../src/main/platform/index.ts';
 import { diskFreeBytes, singleInstance, type SingleInstanceOptions } from '../src/main/single-instance.ts';
 import { settle } from './wait.ts';
@@ -65,6 +66,34 @@ test('a lock refused on a full disk with no running instance says so in a native
     assert.deepEqual(alerts, alerted, where);
     assert.deepEqual(lines, [alerted.length > 0 ? `NO_SPACE pid=12 app=/A.app: the single-instance lock cannot be made, the disk is full`
       : 'LOCKED pid=12 app=/A.app: another instance holds the single-instance lock'], where);
+  }
+});
+
+test('NO_SPACE is in the log before the alert shows; a log it cannot be written to puts it on stderr, other unwritten lines do not', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'no-space-'));
+  const write = process.stderr.write;
+  let stderr = '';
+  process.stderr.write = ((chunk: string | Uint8Array) => { stderr += chunk.toString(); return true; }) as typeof process.stderr.write;
+  try {
+    writeFileSync(join(dir, 'file'), '');
+    const launch = (supportDir: string, at: (alerted: string) => void) => singleInstance({ requestLock: () => false, on: fakeApp().on,
+      ready: Promise.resolve(), showMain: () => {}, pid: 12, appPath: '/A.app', log: (l) => appendLog(supportDir, 'companion', l),
+      freeBytes: () => 0, language: () => 'en', lockHeld: () => false, alert: () => at(stderr) });
+    let logged = '';
+    assert.equal(launch(join(dir, 'roomy'), () => { logged = readFileSync(logPath(join(dir, 'roomy'), 'companion'), 'utf8'); }), false);
+    assert.match(logged, /companion: NO_SPACE pid=12 app=\/A\.app: /);
+    assert.equal(stderr, '');
+    // A support dir under a plain file can have no logs.
+    let before = '';
+    assert.equal(launch(join(dir, 'file', 'support'), (seen) => { before = seen; }), false);
+    assert.match(before, /companion: NO_SPACE pid=12 app=\/A\.app: the single-instance lock cannot be made, the disk is full\n$/);
+    stderr = '';
+    appendLog(join(dir, 'file', 'support'), 'companion', 'a later line');
+    await flushLogs();
+    assert.equal(stderr, '');
+  } finally {
+    process.stderr.write = write;
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

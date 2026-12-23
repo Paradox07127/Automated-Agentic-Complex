@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ComputerUseActivity } from '../src/common/computer-control.ts';
+import { i18n } from '../src/common/i18n.ts';
 import type { SystemNote } from '../src/common/notify.ts';
 import type { Cancel, EventSource, StreamEvent } from '../src/common/page.ts';
 import { voiceCard } from '../src/common/stack-cards.ts';
@@ -279,4 +280,27 @@ test('a drop is a card of its paths names handles and kinds only', () => {
   h.source.collapse(id);
   assert.equal(h.card(id), undefined);
   assert.equal(h.history[0]!.title, '拖给角色 · 4 项');
+});
+
+test('the voice model cards are in the display language they show in, and change with it', async () => {
+  const h = new Harness();
+  h.listen();
+  try {
+    await i18n.changeLanguage('en');
+    h.source.setVoiceBase({ reason: 'base_absent', bytes_total: 2_600_000_000, sources: ['github.com', 'huggingface.co'] });
+    h.source.setVoiceHint({ kind: 'downloadAsk', bytes: 239_549_735, source: 'huggingface.co' });
+    assert.deepEqual([h.card('voice-base')!.title, h.card('voice-base')!.text, h.card('voice-hint')!.title],
+      ['Download Voice Synthesis Model', 'About 2.6 GB, from GitHub, Hugging Face. Until then the Operator replies in text only.',
+        'Download Speech Recognition Model']);
+    const pushes = h.pushes.length;
+    await i18n.changeLanguage('ja');
+    assert.deepEqual([h.card('voice-base')!.title, h.card('voice-hint')!.title], ['音声合成モデルのダウンロードが必要です', '音声認識モデルのダウンロードが必要です']);
+    assert.ok(h.pushes.length > pushes, 'the pages get the cards again');
+    // Closing the ask still keeps that ask away.
+    h.source.collapse('voice-base');
+    h.source.setVoiceBase({ reason: 'base_absent', bytes_total: 2_600_000_000, sources: ['github.com', 'huggingface.co'] });
+    assert.equal(h.card('voice-base'), undefined);
+  } finally {
+    await i18n.changeLanguage('zh-Hans');
+  }
 });

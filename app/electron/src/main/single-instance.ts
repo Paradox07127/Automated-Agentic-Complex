@@ -3,6 +3,7 @@
 import { statfsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { i18n } from '../common/i18n.ts';
+import { flushLogsSync } from './log.ts';
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
 
 /** Free bytes under this: Electron's refused lock may be one it could not make, not another instance's. */
@@ -36,6 +37,8 @@ export function singleInstance(o: SingleInstanceOptions): boolean {
     const free = o.freeBytes();
     if (free !== null && free < FULL_DISK_BYTES && !o.lockHeld()) {
       o.log(`NO_SPACE pid=${o.pid} app=${o.appPath}: the single-instance lock cannot be made, the disk is full`);
+      // Written before the alert, which the caller's exit follows; on a disk too full for it, on stderr.
+      flushLogsSync(true);
       const lng = o.language();
       o.alert(i18n.t('appMain:diskFull.title', { lng }), i18n.t('appMain:diskFull.detail', { lng }));
       return false;
