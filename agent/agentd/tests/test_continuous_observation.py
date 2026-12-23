@@ -8,6 +8,7 @@ import threading
 import time
 import unittest
 from unittest.mock import patch
+import uuid
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import test_character_agent_semantic as fixture
@@ -96,6 +97,18 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(self.o.latest(),[])
         ident=self.o.ingest_text({**body,'snapshot_page':0,'text':'first half, '})
         self.assertEqual(self.o.get(ident)['text'],'first half, second half')
+
+    def test_a_page_sent_again_within_one_clock_tick_joins_by_its_newest_revision(self):
+        self.ready();now=time.time();self.o.clock=lambda:now
+        body={'app':'Xcode','bundle_id':'fixture.editor','window_id':7,'pid':1,'source':'ax',
+            'snapshot_pages':2,'snapshot_id':'1','coverage':{'status':'complete','scope':'window'}}
+        # Each frame id sorts before the one stored ahead of it, so the store's index order is not the arrival order.
+        ids=iter(uuid.UUID(int=n) for n in range(2**64,0,-1))
+        with patch('character_agent.services.observation.uuid.uuid4',lambda:next(ids)):
+            self.o.ingest_text({**body,'snapshot_page':0,'text':'old half, '})
+            self.o.ingest_text({**body,'snapshot_page':0,'text':'new half, '})
+            ident=self.o.ingest_text({**body,'snapshot_page':1,'text':'end'})
+        self.assertEqual(self.o.get(ident)['text'],'new half, end')
 
     def test_pages_read_before_a_character_or_consent_change_are_not_joined_after_it(self):
         for name,change in (('character',lambda:setattr(self.server,'character','birch')),
@@ -383,6 +396,45 @@ class ObservationTests(unittest.TestCase):
         # A work event changed while agentd was down still takes its briefs with it.
         with self.db: self.db.execute("UPDATE observation_work_events SET body=json_set(body,'$.summary','改过的摘要')")
         self.assertEqual(restart_as_aster().list(),[])
+
+    def test_a_start_that_cannot_read_the_switches_reads_nothing_stored_before_it_and_deletes_none(self):
+        self.ready();ident=self.source();self.reply=self.finding(ident);self.o.run_once()
+        [event]=self.o.events();consent=self.server.consent
+        stored=self.db.execute('SELECT consent_epoch FROM observation_frames WHERE id=?',(ident,)).fetchone()[0]
+        def restart(unread):
+            consent.epoch,consent.unread_at_start=stored,unread  # the new process's own counter, as the old one's was
+            self.c.observations=self.o=ObservationService(self.c)
+        self.addCleanup(setattr,consent,'unread_at_start',False)
+        restart(True)
+        self.assertEqual((self.o.get(ident),self.o.get(event['id']),self.o.search('Compile')['items'],self.o.events(),
+                          self.o.read(ident),self.o.understanding()['tasks']),
+                         (None,None,[],[],{'error':{'code':'source_unavailable'}},[]))
+        with patch.object(self.o,'clock',lambda:time.time()+FRAME_KEEP_S+60):  # a work event outlives its frames
+            self.assertEqual(self.o.events(),[])
+        # What this start reads itself is read.
+        later=self.source('Linker warning: unused symbol',key='terminal')
+        self.assertEqual([i['id'] for i in self.o.search('Linker')['items']],[later])
+        self.assertEqual(self.db.execute('SELECT count(*) FROM observation_frames').fetchone()[0],2)
+        restart(False)
+        self.assertEqual((self.o.get(ident)['id'],[e['id'] for e in self.o.events()]),(ident,[event['id']]))
+
+    def test_a_search_a_pause_or_revocation_comes_during_returns_nothing(self):
+        self.ready();ident=self.source();reply=self.finding(ident)
+        reply['work_events'].append({**reply['work_events'][0],'title':'检查链接结果'})
+        self.reply=reply;self.o.run_once()
+        self.assertEqual(len(self.o.search('检查',kind='work_events')['items']),2)
+        get,consent=self.o.get,self.server.consent
+        for case,change,undo in (('paused',lambda:setattr(self.server,'paused_until',time.time()+60),
+                                  lambda:setattr(self.server,'paused_until',None)),
+                                 ('revoked',lambda:setattr(consent,'epoch',consent.epoch+1),lambda:None)):
+            with self.subTest(case):
+                def changed_after_the_first(ident,**kwargs):
+                    row=get(ident,**kwargs)
+                    if ident.startswith('work-'): change()
+                    return row
+                with patch.object(self.o,'get',changed_after_the_first):
+                    self.assertEqual(self.o.search('检查',kind='work_events')['items'],[])
+                undo()
 
     def test_an_update_keeps_a_store_whose_grants_stand_and_a_lost_grant_or_lower_level_empties_it(self):
         self.ready()

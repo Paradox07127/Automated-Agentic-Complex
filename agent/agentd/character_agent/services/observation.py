@@ -205,6 +205,7 @@ class ObservationService:
         self.memo={}  # shared with the scopes
         self.listeners=[]  # callables(character_id, body) told of each committed analysis; shared with the scopes
         self.reading=frozenset()  # ids of the frames the running analysis reads; set on the owner
+        self.unverified=frozenset()  # ids of the frames and work events a start that could not read the switches holds back
         self._restore_permissions()
         with self.lock:
             old=self.db.execute('SELECT body FROM observation_analyses WHERE character_id=? ORDER BY rowid DESC LIMIT 1',(self.character,)).fetchone()
@@ -372,7 +373,12 @@ class ObservationService:
         if old is None: return
         with self.server.consent.lock:
             permissions,epoch=self.server.consent.snapshot()
-            if not self.server.consent.known(): return  # no switch is known to be off; a start that reads compares
+            known=self.server.consent.known()
+        if not known:
+            # No switch is known to be off, nor on: what is stored stays, unread, for a start that reads to compare.
+            with self.lock:
+                self.unverified=frozenset(r[0] for table in ('observation_frames','observation_work_events') for r in self.db.execute('SELECT id FROM '+table))
+            return
         with self.lock:
             if not same_scope(old,permissions,self.server.consent.level):
                 delete_stored(self.db)
@@ -474,7 +480,8 @@ class ObservationService:
         keys=dump(['page:'+key+':'+snapshot+':'+str(i) for i in range(count)])
         ident=self.ingest(origin,body['text'],metadata=meta,source_key='page:'+key+':'+snapshot+':'+str(page))
         with self.lock:
-            ids=[r[0] for r in self.db.execute('SELECT id FROM observation_frames WHERE character_id=? AND source_key IN (SELECT value FROM json_each(?))',
+            # In storing order, so the newest revision of a page sent again is the one joined.
+            ids=[r[0] for r in self.db.execute('SELECT id FROM observation_frames WHERE character_id=? AND source_key IN (SELECT value FROM json_each(?)) ORDER BY rowid',
                 (self.character,keys))]
         rows=[r for ident in ids if (r:=self.get(ident)) is not None]
         pages={r['metadata']['snapshot_page']:r for r in rows if r['metadata']['snapshot_pages']==count}
@@ -666,6 +673,7 @@ class ObservationService:
                     'requires': [], 'metadata': {'authority': 'observed_analysis',
                         'coverage': {'status': 'complete', 'scope': 'timeline_summary'}, 'segment': seg},
                     'content_hash': digest(text), 'previous_id': None, 'text': text}
+        if ident in self.unverified: return None
         if isinstance(ident,str) and ident.startswith('work-'):
             with self.lock:
                 event=self.db.execute('SELECT character_id,at,body,dependencies FROM observation_work_events WHERE id=?',(ident,)).fetchone()
@@ -748,7 +756,7 @@ class ObservationService:
         coverage = 'retained_authorized_observations_and_work_events'
         if not self.allowed():
             return {'items': [], 'next_cursor': None, 'coverage': coverage}
-        now, character = self.clock(), self.character
+        now, character, epoch = self.clock(), self.character, self.server.consent.snapshot()[1]
         batch_size = 64
         results = []
         # One read per cited id for the whole search: the events of one analysis cite the same frames.
@@ -801,6 +809,9 @@ class ObservationService:
             # Advance past every checked row, including revoked ones. The public
             # cursor still points at the last item returned to the caller.
             ident, before = scanned[-1]
+        # The reads share one memo: a pause or revocation since the first holds every one of them.
+        if not self.allowed() or self.server.consent.snapshot()[1] != epoch:
+            return {'items': [], 'next_cursor': None, 'coverage': coverage}
         more = len(results) > limit
         results = results[:limit]
         next_cursor = base64.urlsafe_b64encode(dump([results[-1]['at'], results[-1]['id'], signature]).encode()).decode() if more else None
@@ -916,7 +927,8 @@ class ObservationService:
             rows = self.db.execute('SELECT id,at,title,body,dependencies,analysis_id,character_id FROM observation_work_events WHERE character_id=? AND at>=? AND at<? ORDER BY at DESC LIMIT ?',
                 (self.character,since,until,limit)).fetchall()
         return [dict(json.loads(body),id=ident,at=at,title=title,analysis_id=analysis,character_id=owner,dependencies=json.loads(deps))
-                for ident,at,title,body,deps,analysis,owner in rows if self.valid_dependencies(json.loads(deps),allow_expired=True)]
+                for ident,at,title,body,deps,analysis,owner in rows
+                if ident not in self.unverified and self.valid_dependencies(json.loads(deps),allow_expired=True)]
 
     def pending(self, limit=10):
         character=self.character

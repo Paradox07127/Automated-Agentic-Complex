@@ -17,7 +17,7 @@ import codex_hook_forward  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.tokens import write_secret  # noqa: E402
-from support import enable_plugins, environment_proxy, serve_in_thread, wait_for  # noqa: E402
+from support import deny_blacklist, enable_plugins, environment_proxy, serve_in_thread, wait_for  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 
@@ -150,6 +150,9 @@ class OriginServerTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
+        # Lists that read and hide no coding session: without lists to read, every session is hidden.
+        self.server.state_dir = Path(self.tmp.name)
+        deny_blacklist(self.server.state_dir / "blacklist.json")
         from sessions.own import SessionManager
         self.server.sessions = SessionManager(self.server.broker, self.server.announce, Path(self.tmp.name),
                                               f"http://127.0.0.1:{self.server.server_port}", HOOK, hook_timeout=10)

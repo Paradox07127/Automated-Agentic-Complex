@@ -395,6 +395,9 @@ class C6SchemaTest(unittest.TestCase):
         self.server._stopped.set()
         self.server._ticker.join(2)
         self.server.server_port = 48810
+        # Lists that read and hide no coding session: without lists to read, every session is hidden.
+        self.server.state_dir = state
+        deny_blacklist(state / "blacklist.json")
         credentials = MemorySecrets()
         credentials.put("chatgpt-" + PROFILE, b'{"access_token":"fake"}')
         self.server.models = ModelSettings(state, credentials)

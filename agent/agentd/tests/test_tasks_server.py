@@ -20,7 +20,7 @@ from infra.platform import command_line  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
 import test_server  # noqa: E402
-from support import enable_plugins, serve_in_thread  # noqa: E402
+from support import deny_blacklist, enable_plugins, serve_in_thread  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 
@@ -42,6 +42,9 @@ class TaskServerTest(unittest.TestCase):
     def start(self):
         """A server with its own ledger on the shared db, as main() builds one."""
         server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
+        # Lists that read and hide no coding session: without lists to read, every session is hidden.
+        server.state_dir = Path(self.tmp.name)
+        deny_blacklist(server.state_dir / "blacklist.json")
         db = open_store(self.path)
         self.addCleanup(db.close)
         manager = SessionManager(server.broker, server.announce, Path(self.tmp.name),

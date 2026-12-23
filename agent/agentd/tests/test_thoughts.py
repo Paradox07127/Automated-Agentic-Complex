@@ -247,7 +247,9 @@ class ThoughtWiringTest(unittest.TestCase):
     def hook(self, name, ts, sessions_shared=True, **extra):
         """A hook event, with page text shared and coding sessions as sessions_shared."""
         self.server.consent = NS(snapshot=lambda: ({"agent_sessions": sessions_shared, "page_text": True}, 0))
-        self.server.attention = NS(lock=threading.Lock(), _secure=False, _raw_hidden=lambda metadata: False)
+        self.server.attention = NS(lock=threading.Lock(), _secure=False,
+                                   blacklist=NS(rules=lambda: {}, hides=lambda window, rules: False,
+                                                hides_text=lambda text, rules: False))
         self.server.ingest(normalize_claude({"hook_event_name": name, "session_id": "A", "cwd": "/work/SECRET-PROJECT",
                                              **extra}, now=ts))
 

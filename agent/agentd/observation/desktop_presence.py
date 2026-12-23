@@ -192,6 +192,8 @@ def _session_rows(server, language):
         if row['source'] == 'claude' and row['session_id'] in native:
             hooks[native[row['session_id']].session_id] = row
             continue
+        if server._session_hidden(row):  # a session the lists hide is no row here, as in /sessions
+            continue
         own_app = own_app_wait(row) is not None
         if own_app:
             observed_waiting += 1  # its own app asks; Agentic Complex cannot answer, so it is no approval here

@@ -74,7 +74,7 @@ class DiagnosticsMixin:
                                              "effective_state": s["effective_state"],
                                              "observed_at": wall(s["observed_at"]),
                                              "stale": s["effective_state"] == "stale"}
-                                            for s in self.registry.snapshot()["sessions"]]},
+                                            for s in self.registry.snapshot()["sessions"] if not self._session_hidden(s)]},
                   "budget": self._diag_budget(), "connections": self._diag_connections(),
                   "context": self._diag_context(False, scene, records), "behavior": self._diag_behavior(),
                   "character_state": self.character_state(), "interaction": self.interaction.describe(),

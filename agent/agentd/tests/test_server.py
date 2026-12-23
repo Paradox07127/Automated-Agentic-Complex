@@ -126,6 +126,9 @@ class ServerTest(unittest.TestCase):
         support.enable_plugins(self)
         broker = ApprovalBroker(hook_timeout=WINDOW + 0.5, margin=0.5)
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI, broker=broker, events_token=EVENTS)
+        # Lists that read and hide no coding session: without lists to read, every session is hidden.
+        self.server.state_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        support.deny_blacklist(self.server.state_dir / "blacklist.json")
         self.port = self.server.server_port
         self.thread = support.serve_in_thread(self.server)
 

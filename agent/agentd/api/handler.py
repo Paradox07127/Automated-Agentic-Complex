@@ -504,7 +504,11 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(200, self.server.character_state())
 
     def _state(self):
-        return self.json(200, {**self.server.registry.snapshot(), "character": self.server.character,
+        snapshot = self.server.registry.snapshot()
+        hidden = {s["display_session"] for s in snapshot["sessions"] if self.server._session_hidden(s)}
+        return self.json(200, {**snapshot, "sessions": [s for s in snapshot["sessions"] if s["display_session"] not in hidden],
+                                "outcomes": [o for o in snapshot["outcomes"] if o["display_session"] not in hidden],
+                                "character": self.server.character,
                                 "character_generation": self.server.character_generation,
                                 "switching": self.server.switch_state(),
                                 "turn_generation": self.server.turn_generation,

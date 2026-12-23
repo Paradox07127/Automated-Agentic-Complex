@@ -190,8 +190,9 @@ class RitualsGlueMixin:
         return self._day_read(lambda root, own: day_summary.segments(root, day, own))
 
     def day_session_summary(self, day):
+        from daemon.main import named_sessions  # daemon.main imports this module
         return self._day_read(lambda root, own: day_summary.summarize(
-            root, day, self.registry.snapshot() if root is not None else {"sessions": []}, own))
+            root, day, named_sessions(self) if root is not None else {"sessions": []}, own))
 
     def day_arc(self, day):
         """What the user worked on local date day ("YYYY-MM-DD"): the headline, project summaries and open loops of

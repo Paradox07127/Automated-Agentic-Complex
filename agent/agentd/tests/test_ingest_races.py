@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import sys
 import threading
@@ -167,6 +168,77 @@ class IngestRacesTest(test_server.FeedServerCase):
         self.assertTrue(self.log("UserPromptSubmit", session="B", prompt="notes"))
         display = next(s.display_id for s in self.server.registry.sessions.values() if s.session_id == "B")
         self.assertEqual(seen, [("signal", "B"), ("thought", display)])
+
+    def test_without_screen_awareness_a_logged_session_hidden_by_its_prompt_stays_out_of_the_context(self):
+        from sessions.logs import SessionLogs
+        state = Path(self.tmp.name)
+        self.server.attention, self.server.state_dir = None, state
+        self.server.session_logs = SessionLogs(lambda *_: None, hides=self.server.title_hidden)
+        Blacklist(state / "blacklist.json").add("title_patterns", "bank")
+        self.server.share_agent_sessions = True
+        self.server.sync_privacy()
+        self.assertTrue(self.log("UserPromptSubmit", session="gardensession", cwd="/x/gardenproj", prompt="my bank login"))
+        self.assertTrue(self.log("UserPromptSubmit", session="orchardsession", cwd="/x/orchard", prompt="notes"))
+        context = self.server.context("hi")
+        self.assertIn("orchard", context)
+        self.assertNotIn("gardenproj", context)
+
+    def test_while_no_lists_can_be_read_a_session_is_hidden_by_its_title_and_from_the_list(self):
+        self.server.share_agent_sessions = True
+        self.server.sync_privacy()
+        self.server.sessions = types.SimpleNamespace(native_ids=dict, sessions={}, own_id=lambda sid: sid, reap=lambda: None)
+        self.server.attention, self.server.state_dir = None, None
+        self.assertTrue(self.server.title_hidden("claude", "notes"))
+        self.assertTrue(self.log("UserPromptSubmit", session="gardensession", cwd="/x/gardenproj", prompt="notes"))
+        self.assertNotIn("garden", json.dumps(self.request("GET", "/sessions")[1]["sessions"]))
+        self.server.state_dir = Path(self.tmp.name)  # its blacklist.json hides no coding session
+        self.assertFalse(self.server.title_hidden("claude", "notes"))
+        self.assertTrue(self.log("UserPromptSubmit", session="orchardsession", cwd="/x/orchard", prompt="notes"))
+        self.assertIn("orchard", json.dumps(self.request("GET", "/sessions")[1]["sessions"]))
+
+    def test_the_lists_hide_a_session_by_its_folder_project_kept_title_or_log_from_every_reader(self):
+        from sessions.logs import SessionLogs
+        from test_registry import claude  # noqa: E402
+        self.server.share_agent_sessions = True
+        self.server.share_typed_text = True
+        self.server.sync_privacy()
+        self.server.sessions = types.SimpleNamespace(native_ids=dict, sessions={}, own_id=lambda sid: sid, reap=lambda: None)
+        self.server.session_logs = logs = SessionLogs(lambda *_: None, hides=self.server.title_hidden)
+        lists = self.server.attention.blacklist
+        for name in ("garden", "orchard"):
+            self.server.registry.ingest(claude("PermissionRequest", self.now, session=name + "session", cwd=f"/x/{name}proj",
+                                               tool_name="Bash"))
+
+        def readers():
+            judged = {"signal": [s for s in self.server.registry.snapshot()["sessions"] if self.server._signals_allowed(s)],
+                      "/sessions": self.request("GET", "/sessions")[1]["sessions"],
+                      "/state": self.request("GET", "/state")[1]["sessions"],
+                      "diagnostics": self.server.diag_state()["sessions"]["sessions"]}
+            text = {name: json.dumps(rows) for name, rows in judged.items()}
+            text["day summary"] = json.dumps(self.server.day_session_summary(time.strftime("%Y-%m-%d")))
+            text["context"] = self.server.context("hi")
+            return text
+        for name, text in readers().items():
+            self.assertIn("orchard", text, name)
+        for case, hide, undo in (
+                ("a title rule naming the folder", lambda: lists.add("title_patterns", "^/x/garden"),
+                 lambda: lists.remove("title_patterns", "^/x/garden")),
+                ("a title rule naming the project", lambda: lists.add("title_patterns", "^gardenproj$"),
+                 lambda: lists.remove("title_patterns", "^gardenproj$")),
+                ("the name /rename gave it", lambda: (lists.add("title_patterns", "bank"),
+                                                      logs._titles.update({("claude", "gardensession"): "bank stuff"})),
+                 lambda: (lists.remove("title_patterns", "bank"), logs._titles.clear())),
+                ("its kept title", lambda: (lists.add("title_patterns", "bank"),
+                                            self.server.registry.set_title(("claude", "gardensession"), "my bank")),
+                 lambda: lists.remove("title_patterns", "bank")),
+                ("hidden by the session logs", lambda: logs.hide("claude", "gardensession"),
+                 lambda: logs._hidden.clear())):
+            with self.subTest(case):
+                hide()
+                for name, text in readers().items():
+                    self.assertNotIn("garden", text, name)
+                    self.assertIn("orchard", text, name)
+                undo()
 
 
 class SessionReactionTest(test_server.FeedServerCase):

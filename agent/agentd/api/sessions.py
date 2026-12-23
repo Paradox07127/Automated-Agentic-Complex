@@ -45,6 +45,8 @@ class SessionsMixin:
             if s["source"] == "claude" and s["session_id"] in own:
                 states[own[s["session_id"]].session_id] = s["effective_state"]
                 continue
+            if self.server._session_hidden(s):
+                continue
             external.append({"session_id": s["display_session"], "own": False, "target": s["source"],
                              "cwd": s["cwd"], "title": None, "state": s["effective_state"], "last_line": None,
                              "started_at": None, "updated_at": s["since"], "observed_at": s["observed_at"],

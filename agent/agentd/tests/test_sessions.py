@@ -22,7 +22,7 @@ from sessions.own import CodexProcess, OwnSession, SessionManager, child_env  # 
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
 import test_server  # noqa: E402
-from support import enable_plugins, serve_in_thread  # noqa: E402
+from support import deny_blacklist, enable_plugins, serve_in_thread  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 FAKES = Path(__file__).resolve().parent / "fakes"
@@ -197,6 +197,9 @@ class SessionsTest(unittest.TestCase):
         enable_plugins(self, "coding_sessions")
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
+        # Lists that read and hide no coding session: without lists to read, every session is hidden.
+        self.server.state_dir = Path(self.tmp.name)
+        deny_blacklist(self.server.state_dir / "blacklist.json")
         self.server.broker.window = 5.0
         self.server.sessions = SessionManager(
             self.server.broker, self.server.announce, Path(self.tmp.name),

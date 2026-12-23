@@ -101,7 +101,8 @@ class PendingPresenceTests(unittest.TestCase):
             commitments=Commitments(self.db, clock=lambda: self.now), _mouth_lock=threading.Lock(), rituals=None,
             focus=Focus(clock=lambda: self.now), consent=SimpleNamespace(snapshot=lambda: ({'typed_text': True}, 1)),
             _streaming_lines=0, thoughts=None, voice=NoVoice(), muted=False, observation_paused=lambda: False,
-            interaction=SimpleNamespace(proactive_speech=True), gate=SimpleNamespace(enabled=True), attention=None)
+            interaction=SimpleNamespace(proactive_speech=True), gate=SimpleNamespace(enabled=True), attention=None,
+            _session_hidden=lambda row: False)
         self.server.registry.titles = dict
 
     def test_proactive_speech_is_off_while_light_ai_is_off(self):

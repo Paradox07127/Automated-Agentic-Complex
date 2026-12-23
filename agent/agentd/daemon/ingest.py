@@ -70,19 +70,37 @@ class IngestMixin:
             self.thoughts.notice(turned, {"session_id": after.display_id, "state": after.state})
 
     def _signals_allowed(self, row):
-        """row: an event or registry session dict; a "title" in it is judged as the window title."""
+        """row: an event or registry session dict. Whether the coding-session consent, pause, secure input and the
+        lists (_session_hidden) let her name its session."""
         if self.observation_paused() or self.resetting or not self.consent.snapshot()[0]["agent_sessions"]:
             return False
         attention = self.attention
-        if attention is None:  # screen awareness off: the stored lists still name what the user hides
-            lists, window, cwd = self.stored_blacklist(), _session_window(row), row.get("cwd")
-            rules = lists.rules() if lists is not None else None
-            # A title rule hides a session by its folder or project too, as the work log reads it.
-            return rules is not None and not lists.hides(
-                {"app": window["app"], "bundle_id": window["bundle_id"], "url_host": None, "title": window["window"]}, rules) \
-                and not any(lists.hides_text(text, rules) for text in (cwd, cwd and project(cwd)) if text)
-        with attention.lock:
-            return not attention._secure and not attention._raw_hidden(_session_window(row))
+        if attention is not None:
+            with attention.lock:
+                if attention._secure:
+                    return False
+        return not self._session_hidden(row)
+
+    def _session_hidden(self, row):
+        """Whether the lists hide row's session, an event or registry session dict: by its app and each name it goes by
+        (a "title" in row, the name /rename gave it, its kept title), or by a title rule naming its folder or project, as
+        the work log reads it. One the session logs hid stays hidden, and so does every one while no lists can be read;
+        without screen awareness the stored lists still name what the user hides."""
+        source, session_id, cwd = row["source"], row["session_id"], row.get("cwd")
+        logs = self.session_logs
+        if logs is not None and logs.hidden(source, session_id):
+            return True
+        lists = self.stored_blacklist()
+        rules = lists.rules() if lists is not None else None
+        if rules is None:
+            return True
+        with self.registry.cv:
+            session = self.registry.sessions.get((source, session_id))
+            kept = session and session.title
+        named = clean_title(logs.title(source, session_id)) if logs is not None else None
+        windows = [_session_window({**row, "title": title}) for title in {row.get("title"), named, kept}]
+        return any(lists.hides({"app": w["app"], "bundle_id": w["bundle_id"], "url_host": None, "title": w["window"]}, rules)
+                   for w in windows) or any(lists.hides_text(text, rules) for text in (cwd, cwd and project(cwd)) if text)
 
     def observe_agent_event(self, event, body, logged=False):
         """An observe-only event from a hook, or from a session log when logged: record_agent_event, then ingest with
@@ -112,8 +130,6 @@ class IngestMixin:
         logs = self.session_logs
         if logs is not None and logs.hidden(event.source, event.session_id):
             return True
-        if self.attention is None:
-            return False
         with self.registry.cv:
             session = self.registry.sessions.get(event.key)
             kept = session and session.title
@@ -124,10 +140,10 @@ class IngestMixin:
         return True
 
     def title_hidden(self, source, title):
-        """Whether the blacklist hides source's coding session by this title; SessionLogs asks it of a /rename name."""
-        attention = self.attention
-        return attention is not None and attention.blacklist.hides(
-            {"app": source, "bundle_id": None, "url_host": None, "title": clean_title(title)})
+        """Whether the lists hide source's coding session by this title, all of them while no lists can be read;
+        SessionLogs asks it of a /rename name."""
+        lists = self.stored_blacklist()
+        return lists is None or lists.hides({"app": source, "bundle_id": None, "url_host": None, "title": clean_title(title)})
 
     def _log_title(self, event, named, prompt, generation):
         """After the event put its session in the registry: the session's title, the name /rename gave it or else its

@@ -19,7 +19,7 @@ from character_agent.integration import CharacterAgentController
 from daemon.agentd_server import AgentdServer
 from infra.store import open_store
 from personal.history import History
-from support import enable_plugins, HANG, dev_character
+from support import deny_blacklist, enable_plugins, HANG, dev_character
 from personal.memory import Memory
 from test_character_agent_runtime import FakeSession
 from test_character_agent_runtime import chat
@@ -37,6 +37,7 @@ class DispatchToolTests(unittest.TestCase):
         with patch('socketserver.TCPServer.server_bind'), patch('socketserver.TCPServer.server_activate'):
             self.server = AgentdServer(('127.0.0.1', 48810), 'hook', 'ui')
         self.addCleanup(self.server.server_close)
+        self.server.state_dir = self.root; deny_blacklist(self.root / 'blacklist.json')  # lists that can be read and hide no session
         self.server.history, self.server.memory, self.server.tasks = History(self.db, character_id="birch"), Memory(self.db), TaskLedger(self.db)
         self.server.egress = EgressPolicy()
         self.server.mouth = Mouth(**dev_character())
@@ -85,7 +86,8 @@ class DispatchToolTests(unittest.TestCase):
         return self.invoke({'backend': 'codex', 'prompt': '修复断线，运行测试并汇报结果', **args})[0]
 
     def known(self, paths, focus=None):
-        snapshot = {'sessions': [{'cwd': str(p), 'display_session': 'codex:' + str(i), 'effective_state': 'idle'}
+        snapshot = {'sessions': [{'cwd': str(p), 'source': 'codex', 'session_id': str(i), 'display_session': 'codex:' + str(i),
+                                  'effective_state': 'idle'}
                                  for i, p in enumerate(paths)],
                     'focus': {'display_session': focus, 'state': 'idle'}, 'outcomes': []}
         patcher = patch.object(self.server.registry, 'snapshot', return_value=snapshot)

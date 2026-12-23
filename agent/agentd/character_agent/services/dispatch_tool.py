@@ -57,7 +57,9 @@ class DispatchTurn:
             return {'cwd': self._directory(args['cwd']),
                     'cwd_from': {'source': 'agent', 'project': project, 'matched': 'cwd'}}
         snapshot = server.registry.snapshot()
-        paths = [s['cwd'] for s in snapshot['sessions'] if s.get('cwd')]
+        # A session the lists hide lends no folder: neither by its project name nor as the focus.
+        shown = [s for s in snapshot['sessions'] if not server._session_hidden(s)]
+        paths = [s['cwd'] for s in shown if s.get('cwd')]
         with server.tasks.lock:
             paths += [row[0] for row in server.tasks.db.execute(
                 'SELECT cwd FROM own_sessions UNION SELECT cwd FROM tasks').fetchall()]
@@ -75,7 +77,7 @@ class DispatchTurn:
             if matches:
                 return {'cwd': matches[0], 'cwd_from': {'source': 'agent', 'project': project, 'matched': 'project'}}
         focus = snapshot['focus']['display_session']
-        focused = next((s.get('cwd') for s in snapshot['sessions'] if s['display_session'] == focus), None)
+        focused = next((s.get('cwd') for s in shown if s['display_session'] == focus), None)
         if focused:
             try:
                 return {'cwd': self._directory(focused),
