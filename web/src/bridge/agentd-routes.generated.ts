@@ -1026,15 +1026,7 @@ export interface DiagStateResponse {
       at: string;
       expires_at: string;
     } | null;
-    activity: {
-      activity: string;
-      confidence: number;
-      corrected: boolean;
-      until: string | null;
-      mode: string;
-      state: string;
-      evidence: string[];
-    } | null;
+    activity: { activity: string; confidence: number; corrected: boolean; until: string | null; mode: string } | null;
     rejected: { request_id: string; state: string; detail: string; at: string; reason: string } | null;
     sources: { screenshots: string; window_text: string; page_text: string };
     updated_at: string;

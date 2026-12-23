@@ -1216,15 +1216,6 @@
             },
             "mode": {
               "type": "string"
-            },
-            "state": {
-              "type": "string"
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
             }
           },
           "required": [
@@ -1232,9 +1223,7 @@
             "confidence",
             "corrected",
             "until",
-            "mode",
-            "state",
-            "evidence"
+            "mode"
           ],
           "additionalProperties": false
         },
@@ -2069,11 +2058,7 @@
           "confidence": 0.9,
           "corrected": false,
           "until": null,
-          "mode": "coding",
-          "state": "unknown",
-          "evidence": [
-            "front_coding"
-          ]
+          "mode": "coding"
         },
         "rejected": {
           "request_id": "1a3cde56c4a8",

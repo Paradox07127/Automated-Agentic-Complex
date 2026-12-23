@@ -19,6 +19,7 @@ from motion.settings import MotionSettings  # noqa: E402
 import support  # noqa: E402
 from support import wait_for  # noqa: E402
 import test_server  # noqa: E402
+from test_spatial import BODY  # noqa: E402
 
 UI, EVENTS = support.UI, "events-token"
 SERVICE_URL = "http://127.0.0.1:48830"  # --motion-url
@@ -115,6 +116,7 @@ class MotionCase(unittest.TestCase):
 
     def performer(self, package=None, **client):
         self.client = FakeClient(self.clock, **client)
+        self.server.spatial.body_report(BODY)
         self.server.motion = Performer(self.settings, self.server.registry.publish_event,
                                        package or (lambda: fixture_package(self.state / "pkg")), self.state / "cache",
                                        offer=self.server.spatial.offer, trace=self.trace, client=self.client, retarget=FakeRetarget, clock=self.clock,

@@ -281,7 +281,7 @@ class Proactive:
     def _stuck(self):
         scene = self.activity()
         now = self.monotonic()
-        stuck = scene is not None and scene.get("state") == "stuck"
+        stuck = scene is not None and scene.get("stuck")
         work = None if stuck or scene is None else self._work_stuck(now)
         with self._lock:
             resets = self._resets

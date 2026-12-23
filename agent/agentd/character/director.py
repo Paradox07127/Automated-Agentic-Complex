@@ -192,7 +192,6 @@ class Director:
         # scope -> (_key or None for any, why, context): an intent in scope is held back while _lasts
         self._latched = {}
         self.level = None
-        self._level_since = None  # clock time of the poll that came to it
         self._window_climb = None
         self._focus = None  # {window_id, since, moved: None until it stays FOCUS_SETTLE}
         self._settled = None
@@ -244,10 +243,7 @@ class Director:
         return self._asked is not None
 
     def set_interaction(self, interaction):
-        if interaction is self.interaction:
-            return False
         self.interaction = interaction
-        return True
 
     def window_climb(self, target, now):
         if target is None:
@@ -403,12 +399,11 @@ class Director:
         if facts is not None:
             facts = {**facts, "needs_user": _needs_user(s), "fullscreen": s["fullscreen"]}
         self._facts = facts
-        previous, stale = self.level, None
+        previous = self.level
         above = self._level(s)
-        if above == previous == "held" and self.port.release_stale_hold(now - self._level_since):
-            above, stale = self._level(s), "stale_hold"
         hard = None if facts is None else self._spell_of(
-            self.routine.hard(now, facts, seated, self.port.offers, start=above == "routine"), now)
+            self.routine.hard(now, facts, seated, self.port.offers,
+                              start=above == "routine" or above == "quiet" and s["fullscreen"]), now)
         self._asleep = hard is not None and hard[0] == "sleep"
         self._meeting = facts is not None and facts["meeting"]
         rest = self._rest(s, now)
@@ -419,12 +414,14 @@ class Director:
             self._latched.pop(("sent", "rest"), None)
         self.level = level = "hard" if above == "routine" and hard is not None and hard[0] in HOLDING else above
         self._glance_turn(s, now)
-        if level == "give_way" and self.port.stage() != "offstage":
+        if level == "give_way" and self.port.stage() != "offstage" or level == "quiet" and s["fullscreen"]:
             aside = self._guiding is not None and self._guiding["place"].get("gesture") == "live"
             if aside:
                 self._guide_aside(s, now)
             if not aside or event is None or not set(event["channels"]) & set(EYES):
                 self._row(event, s, now)
+            if level == "quiet":
+                self._edge_walk(s, now)
         elif level in ("give_way", "offstage", "guide"):
             self._renew(s, now, (rest,), seated)
             if level == "guide":
@@ -456,8 +453,7 @@ class Director:
                                               for r in self.port.active.values()):
                 self.level = "idle"
         if self.level != previous:
-            self._level_since = now
-            self.port.trace_level(previous, self.level, stale or self._why(s, hard))
+            self.port.trace_level(previous, self.level, self._why(s, hard))
         if facts is not None:
             self._show(s, now, facts, hard)
             if self.ambient is not None:
@@ -478,10 +474,12 @@ class Director:
         stage = self.port.stage()
         if self.port.body_taken():
             return "held"
-        if self.port.gives_way(s):
+        if self.port.gives_way():
             return "give_way"
         if stage == "offstage":
             return "offstage"
+        if s["fullscreen"]:
+            return "quiet"
         if self.port.returning():
             return "returned"
         if self._guiding is not None:
@@ -496,24 +494,26 @@ class Director:
 
     def _why(self, s, hard):
         level = self.level
-        if level == "give_way":
-            return "fullscreen" if s["fullscreen"] else "give_way"
+        if level == "quiet":
+            return "fullscreen" if s["fullscreen"] else "stage"
         if level == "speech":
             return next(key for key in ("user_speaking", "voicing", "speaking") if s[key])
         if level == "hard":
             return f"{hard[0]}:{hard[1]}"
         if level == "routine":
             return "routine" if self.routine.plan is None else "routine:" + self.routine.plan["name"]
-        return {"held": "body_taken", "offstage": "stage", "quiet": "stage", "returned": "return", "guide": "pointing",
+        return {"held": "body_taken", "give_way": "give_way", "offstage": "stage", "returned": "return", "guide": "pointing",
                 "attend": "needs_user", "idle": "nothing_runs"}[level]
 
     def _row(self, event, s, now):
         if event is None:
             return
-        lapsed = [r for r in self.port.active.values() if r["behavior"]["behavior_id"] in self._rows]
-        admitted, _, behavior_id = self._offer(event, s, now, "row", lapsed)
+        admitted, _, behavior_id = self._offer(event, s, now, "row", self._row_records())
         if admitted:
             self._rows.add(behavior_id)
+
+    def _row_records(self):
+        return [r for r in self.port.active.values() if r["behavior"]["behavior_id"] in self._rows]
 
     def _offer(self, spec, s, now, slot=None, lapsed=()):
         """(admitted, reason, behavior id) of spec sent through the port, or (False, what held it back, None)."""
@@ -698,7 +698,7 @@ class Director:
         if held is not None:
             self._untaken(edge, spec, held)
             return
-        admitted, _, behavior_id = self._offer(spec, s, now)
+        admitted, _, behavior_id = self._offer(spec, s, now, lapsed=self._row_records())
         if admitted:
             edge.update(pending=False, walk=behavior_id)
 

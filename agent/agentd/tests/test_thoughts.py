@@ -69,7 +69,7 @@ class ThoughtsTest(unittest.TestCase):
         self.now = T0
         self.gate = Gate(enabled=True, spawn=lambda f: f())
         self.client, self.published = FakeSemantic(), []
-        self.scene = {"activity": "editing_code", "confidence": 0.8, "mode": "coding", "state": "flowing"}
+        self.scene = {"activity": "editing_code", "confidence": 0.8, "mode": "coding"}
         self.rows = [session("claude:A", "thinking", "/work/SECRET-PROJECT")]
         self.allowed = True
         self.contexts = []

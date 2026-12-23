@@ -44,7 +44,7 @@ class RowTest(test_spatial.SpatialCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.spatial.use_motion(MotionChooser(greeting_pack(tmp.name)))
-        self.spatial.set_capabilities("aster", {"face": None})
+        self.connect("aster", {"face": None})
         self.returning = Return(self.spatial, lambda: self.greet, clock=lambda: self.now)
         self.spatial.consumed.seen = self.returning.ended
         self.run_clock(1)
@@ -90,6 +90,7 @@ class ServerCase(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.server.spatial.observe = lambda: test_spatial.situation()
         self.server.spatial.use_motion(MotionChooser(greeting_pack(tmp.name)))
+        self.server.spatial.body_report(test_spatial.BODY)
         self.server.spatial.stage = lambda: "engaged"
         self.server.spatial.motion_step()
         self.config = Path(tmp.name) / "config.json"

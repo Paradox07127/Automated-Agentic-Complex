@@ -248,7 +248,7 @@ class DiagnosticsMixin:
                                             "expires_at": wall(selection["ts"] + SELECTION_FRESH)},
                 "activity": scene and {"activity": scene["activity"], "confidence": scene["confidence"],
                                        "corrected": scene["corrected"], "until": until and wall(until),
-                                       "mode": scene["mode"], "state": scene["state"], "evidence": scene["evidence"]},
+                                       "mode": scene["mode"]},
                 "rejected": self._rejected(records),
                 "sources": {"screenshots": connected(capture is not None and capture.vision is not None),
                             "window_text": connected(capture is not None and capture.share_text),

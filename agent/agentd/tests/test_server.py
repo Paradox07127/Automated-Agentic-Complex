@@ -1203,7 +1203,7 @@ class UserStateForgetTest(ObservedCase):
     """Deleting observations or revoking consent also drops the user state held in memory."""
 
     def held(self):
-        state = {"mode": "coding", "state": "stuck", "evidence": [], "thread": "repo", "on_mind": None,
+        state = {"mode": "coding", "stuck": True, "thread": "repo", "on_mind": None,
                  "blocker": "error: x"}
         self.server.user_state.update(state, self.now - 2)
         return self.server.user_state.update({**state, "mode": "away", "blocker": None}, self.now - 1,
@@ -1220,7 +1220,7 @@ class UserStateForgetTest(ObservedCase):
                 self.assertIsNotNone(self.held())
                 call()
                 self.assertIsNone(self.server.user_state.update(
-                    {"mode": "reading", "state": "unknown", "evidence": [], "thread": None, "on_mind": None,
+                    {"mode": "reading", "stuck": False, "thread": None, "on_mind": None,
                      "blocker": None}, self.now)["before_away"])
 
 

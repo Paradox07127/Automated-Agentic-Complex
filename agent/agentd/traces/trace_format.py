@@ -48,10 +48,6 @@ def _each(ok):
     return lambda v: isinstance(v, list) and all(map(ok, v))
 
 
-def _table(ok):
-    return lambda v: isinstance(v, dict) and all(isinstance(k, str) and ok(x) for k, x in v.items())
-
-
 def _matches(pattern):
     return lambda v: isinstance(v, str) and bool(pattern.fullmatch(v))
 
@@ -95,8 +91,6 @@ def _signal_value(v):
 _opt_str, _opt_int, _opt_text, _opt_number = _opt(_str), _opt(_int), _opt(_text), _opt(finite_number)
 _strs = _each(_str)
 
-OBSERVED_BY = ("poll", "step", "receipt", "offer", "facing", "panel", "typing")
-SPEECH = {"speech_id": _str, "clause_id": _opt_str}
 SPEECH = {"speech_id": _str, "clause_id": _opt_str}
 KINDS = {
     "input.received": {"source": _enum("text", "voice", "proactive", "announce", "ritual", "gift", "tap", "background"), "text": _opt_text},
@@ -167,28 +161,11 @@ KINDS = {
     "motion.state": {"origin": _enum("agent", "local", "user"),
                      "phase": _enum("started", "cycle_end", "ended", "expired", "rejected"), "clip": _str,
                      "behavior_id": _opt_str},
-    "spatial.began": {"epoch": _int, "preset": _str, "stage": _enum(*STAGES)},
-    "situation.observed": {"by": _enum(*OBSERVED_BY), "fullscreen": _bool, "user_speaking": _bool, "speaking": _bool,
-                           "voicing": _bool, "typing": _bool, "line_id": _opt_str, "absence_since": _opt_number,
-                           "session": _opt_str, "state": _str, "needs_user": _bool, "related": _strs,
-                           "window_id": _opt_int, "activity": _opt_str,
-                           "idle": _enum(None, "active", "quiet"), "turn_traced": _bool},
-    "motion.chooser": {"pack": _opt_str, "seeds": _opt(_table(_int)),
-                       "kept": _opt(lambda v: _dict(v) and _str(v.get("clip")) and _int(v.get("until_ms")))},
-    "motion.intent": {"intent": _str, "state": _opt_str, "display_session": _opt_str},
-    "motion.input": {"item": lambda v: _dict(v) and _str(v.get("kind"))},
-    "motion.prefs": {"action_switches": _table(_bool), "motion_overrides": _table(_dict)},
-    "motion.return": {"row": _opt_str, "away_s": finite_number, "ended": _int, "why": _opt_str},
     "motion.panel": {"panel": _str, "open": _bool, "side": _enum("left", "right"), "facing_yaw": _opt_number,
                      "look": _opt_str, "why": _opt_str},
-    "user.typing": {},
     "motion.returned": {"row": _opt_str, "played": _strs, "why": _opt_str},
     "window.decided": {"why": _str, "peek": lambda v: finite_number(v) and -1 <= v <= 1, "push": _enum(-1, 0, 1),
                        "covered": _opt_int, "mask": _each(_int)},
-    "behavior.switches": {"switches": _table(_bool)},
-    "behavior.capabilities": {"character": _opt_str, "capabilities": _table(_opt_str)},
-    "behavior.cancel_all": {"reason": _str},
-    "interaction.preset": {"preset": _str},
     "proactive.feedback": {"line_id": _str, "value": _enum("useful", "dont_disturb", "dismissed", "less")},
     "dispatch.proposed": {"request_id": _str},
     "dispatch.decided": {"request_id": _str, "decision": _str},

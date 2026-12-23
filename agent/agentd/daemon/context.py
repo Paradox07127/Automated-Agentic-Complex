@@ -185,7 +185,7 @@ class ContextMixin:
 
     def _consented_state(self, current):
         page, typed = self.page_text_allowed(), self.consent.snapshot()[0]["typed_text"]
-        return {"mode": current["mode"], "state": current["state"], "evidence": current["evidence"],
+        return {"mode": current["mode"], "stuck": current["stuck"],
                 "thread": current["thread"] if page else None, "on_mind": current["on_mind"] if typed else None,
                 "blocker": current["blocker"] if typed else None}
 
@@ -227,8 +227,8 @@ class ContextMixin:
             text += "".join(f"; {fact}" for fact in scene["facts"]
                             if not TOLD_FACTS.match(fact) and not (named and WINDOW_FACTS.match(fact)))
         note(("activity", None))
-        text += f"\nInferred state: {scene['mode']}"
-        text += f", {scene['state']}" if scene["state"] != "unknown" else ""
+        text += f"\nUser's mode: {scene['mode']}"
+        text += ", stuck" if scene["stuck"] else ""
         text += f", working on: {scene['thread']}" if scene["thread"] else ""
         if scene["on_mind"]:
             mind = scene["on_mind"]

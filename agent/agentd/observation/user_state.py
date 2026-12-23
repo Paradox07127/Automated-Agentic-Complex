@@ -4,7 +4,7 @@ import re
 import threading
 
 from character.behavior import category
-from observation.activity import FAILURE_EVENTS, FAILURE_KEYWORDS, MODE, SWITCHES, _host_in
+from observation.activity import FAILURE_EVENTS, FAILURE_KEYWORDS, MODE, _host_in
 from observation.blacklist import HIDDEN
 
 MODE_NAMES = {"coding": "writing code", "reading": "reading", "writing": "writing or messaging", "relaxing": "relaxing",
@@ -14,7 +14,7 @@ RELAX_HOSTS = ("weibo.com", "xiaohongshu.com", "reddit.com", "x.com", "twitter.c
                "instagram.com")
 RELAX_MODES = {"reading", "other"}
 CODE_KINDS = {"coding", "terminal"}
-TYPED_WINDOW = 300.0  # seconds of value events for music, flowing and backspace
+TYPED_WINDOW = 300.0  # seconds of value events for music and backspace
 ERROR_WINDOW = 600.0  # seconds of value events and failures for repeat_error and fail_loop
 ERROR_TAIL = 20
 REPEAT_MIN = 2
@@ -23,14 +23,11 @@ STUCK_CLUES = 2
 FAIL_LOOP = 2
 BACKSPACE_EVENTS = 3
 BACKSPACE_SHARE = 0.4  # shrink over the positive growth
-FLOW_EVENTS = 3
-FLOW_SWITCHES = 2
-IDLE_STILL = 120.0  # seconds on one front window
 ON_MIND_WINDOW = 120.0
 ON_MIND_MAX = 60
 BLOCKER_MAX = 80
 THREAD_DEPTH = 8
-HOLD = 30.0  # seconds a new mode or state must last before it takes effect
+HOLD = 30.0  # seconds a new mode or stuck must last before it takes effect
 IMMEDIATE = {"away", "meeting"}
 SUCCESS = "done"
 SEARCH_ROLES = {"AXSearchField", "AXComboBox"}
@@ -45,51 +42,31 @@ def derive(events, inputs, scene, now):
     focus = inputs["focus"]
     hidden = focus is None or focus.get("app") == HIDDEN["app"]
     kind = None if hidden else category(focus)
-    counts = [e["input"] for e in (inputs["presence"]["inputs"] if inputs["presence"] else []) if "input" in e]
-    last = counts[-1] if counts else {}
     typed = [(e, gain) for e, gain in _typed(events) if now - e["ts"] <= TYPED_WINDOW]
-    net = sum(gain for _, gain in typed)
-    marks = _outcomes(inputs, scene, now)
-    mode, code = _mode(scene, inputs, focus, hidden, kind, typed)
-    evidence = [code] if code else []
-    errors = _errors(events, now)
-    repeats = {line: seen for line, seen in errors.items() if len(seen) >= REPEAT_MIN}
-    state, blocker = "unknown", None
-    clues = _clues(typed, marks, repeats) if mode == "coding" else []
-    if len(clues) >= STUCK_CLUES or "repeat_error" in clues and max(map(len, repeats.values())) >= REPEAT_ALONE:
-        state = "stuck"
-        evidence += clues
+    mode = _mode(scene, inputs, focus, hidden, kind, typed)
+    repeats = {line: seen for line, seen in _errors(events, now).items() if len(seen) >= REPEAT_MIN}
+    clues = _clues(typed, _outcomes(inputs, scene, now), repeats) if mode == "coding" else 0
+    stuck = clues >= STUCK_CLUES or clues > 0 and max(map(len, repeats.values()), default=0) >= REPEAT_ALONE
+    blocker = None
+    if stuck:
         blocker = max((seen[-1] for seen in repeats.values()), default=(None, None))[1]
         blocker = blocker and blocker[:BLOCKER_MAX]
-    elif mode in ("coding", "writing") and len(typed) >= FLOW_EVENTS and net > 0 \
-            and last.get("switches_60s", 0) <= FLOW_SWITCHES and _settled(marks, now - TYPED_WINDOW):
-        state = "flowing"
-        evidence.append("steady_typing")
-    elif (scene["activity"] == "switching" or last.get("switches_60s", 0) >= SWITCHES) \
-            and not errors and not any(failed for _, failed in marks):
-        state = "searching"
-        evidence.append("switching")
-    elif mode != "away" and (inputs["dwell_s"] or 0.0) >= IDLE_STILL and last.get("keys_60s") == 0 \
-            and last.get("scrolls_30s") == 0:
-        state = "idle"
-        evidence.append("still")
     task = scene["interpreted"]
     if blocker is None and task is not None and task["state"] == "blocked":
         blocker = task["title"][:BLOCKER_MAX]
-    return {"mode": mode, "state": state, "thread": _thread(events, focus, hidden) or scene["subject"],
-            "on_mind": _on_mind(events, focus, kind, now), "blocker": blocker, "evidence": evidence}
+    return {"mode": mode, "stuck": stuck, "thread": _thread(events, focus, hidden) or scene["subject"],
+            "on_mind": _on_mind(events, focus, kind, now), "blocker": blocker}
 
 
 def _mode(scene, inputs, focus, hidden, kind, typed):
-    """(mode, the code of the rule that named it or None)."""
     mode = MODE[scene["activity"]]
     host = None if hidden else focus.get("url_host") or (
         (inputs["page"] or {}).get("url_host") if kind == "browsing" else None)
     if mode in RELAX_MODES and _host_in(host, RELAX_HOSTS):
-        return "relaxing", "relax_host"
+        return "relaxing"
     if mode in RELAX_MODES and kind == "media" and not typed:
-        return "relaxing", "music"
-    return mode, None if mode == "other" else f"scene_{mode}"
+        return "relaxing"
+    return mode
 
 
 def _typed(events):
@@ -132,25 +109,18 @@ def _outcomes(inputs, scene, now):
     return marks
 
 
-def _settled(marks, since):
-    recent = [failed for ts, failed in marks if ts >= since]
-    return not any(recent) or not recent[-1]
-
-
 def _clues(typed, marks, repeats):
-    clues = []
-    if repeats:
-        clues.append("repeat_error")
+    clues = 1 if repeats else 0
     run = 0
     for _, failed in marks:
         run = run + 1 if failed else 0
         if run >= FAIL_LOOP:
-            clues.append("fail_loop")
+            clues += 1
             break
     shrink = sum(e.get("shrink") or 0 for e, _ in typed)
     if len(typed) >= BACKSPACE_EVENTS and shrink > 0 \
             and shrink >= BACKSPACE_SHARE * sum(max(gain, 0) for _, gain in typed):
-        clues.append("backspace")
+        clues += 1
     return clues
 
 
@@ -222,10 +192,10 @@ class UserState:
 
     def update(self, derived, now, at_once=False, absence=None):
         """at_once: the user corrected the activity. absence: user_now's {id, since} or None."""
-        key = (derived["mode"], derived["state"])
+        key = (derived["mode"], derived["stuck"])
         with self._lock:
             current = self._current
-            if current is not None and key == (current["mode"], current["state"]):
+            if current is not None and key == (current["mode"], current["stuck"]):
                 self._pending, self._current = None, dict(derived)
             else:
                 immediate = at_once or current is None or derived["mode"] in IMMEDIATE or current["mode"] in IMMEDIATE

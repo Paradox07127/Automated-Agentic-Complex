@@ -28,15 +28,11 @@ REMOTE_PRODUCERS = ("companion", "avatar")
 REMOTE_KINDS = frozenset({"playback.started", "playback.ended", "playback.interrupted", "playback.buffering",
                           "playback.resumed", "playback.degraded", "motion.started", "motion.ended", "ui.submitted",
                           "ui.ack", "ui.first_text", "trace.dropped"})
-REPLAY_INPUTS = frozenset({"spatial.began", "situation.observed", "motion.chooser", "motion.intent", "motion.input",
-                           "motion.prefs", "motion.return", "motion.panel", "user.typing",
-                           "behavior.switches", "behavior.capabilities", "behavior.cancel_all", "interaction.preset",
-                           "body.state"})
 LOCAL_PRODUCERS = ("agentd", "tts")
 PURGE_EVERY = 3600
 HOLD_ROWS = 50
 HOT = 30 * 86400  # seconds an event stays in trace_events before it moves to the cold archive, while history is kept
-DIAG_KINDS = ("body.state", "motion.chosen", "motion.input", "motion.intent", "motion.state")
+DIAG_KINDS = ("body.state", "motion.chosen", "motion.state")
 DIAG_HOT = 7 * 86400
 FORGET_CHUNK = 500  # turn_ids per query, under SQLite's bound-parameter limit
 ARCHIVE_CHUNK = 500
@@ -44,7 +40,7 @@ DAILY_CAP = 50000
 DROPPED_EVERY = 1000
 KEPT_KINDS = {"input.received", "gate.decided", "judge.decided", "behavior.ticked", "behavior.receipt", "egress.checked", "trace.dropped",
               "proactive.feedback", "signal.changed", "stage.changed", "director.level", "behavior.dispatched",
-              "pause.changed", "meeting.changed", "glance", *REPLAY_INPUTS}
+              "pause.changed", "meeting.changed", "glance"}
 KEPT_PREFIXES = ("dispatch.", "approval.", "cancel.")
 _UNCAPPED_KINDS = sorted({*KEPT_KINDS, *ENDS})
 _UNCAPPED = " OR ".join([f"kind IN ({', '.join('?' * len(_UNCAPPED_KINDS))})",

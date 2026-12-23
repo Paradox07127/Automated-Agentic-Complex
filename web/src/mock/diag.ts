@@ -78,7 +78,7 @@ export const DIAG_STATE: WireDiagState = {
       window: { app: 'Terminal', title: { len: 18, head: 'demo-ap' } },
       page: null,
       selection: null,
-      activity: { activity: 'editing_code', confidence: 0.82, corrected: false, until: null, mode: 'coding', state: 'flowing', evidence: ['scene_coding'] },
+      activity: { activity: 'editing_code', confidence: 0.82, corrected: false, until: null, mode: 'coding' },
       rejected: null,
       sources: { screenshots: 'connected', window_text: 'connected', page_text: 'not_connected' },
     },

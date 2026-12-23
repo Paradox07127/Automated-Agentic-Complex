@@ -10,7 +10,6 @@ import c1
 from fsutil import atomic_write_json, read_json
 from character.director import ONE_SHOT_WAIT, SEATED, Director, _asked, _key, _needs_user, _spec, _speech
 from character.interactions import PRESETS
-from character.routine import QUIET
 from infra import plugins
 from infra.loop_failures import LoopFailures
 from traces.motion_lane import MotionLane
@@ -25,10 +24,9 @@ LOG = logging.getLogger(__name__)
 POLL = 1.0  # seconds
 LASTING = ("unsupported", "switch_off")
 EXIT_WAIT = 10.0  # seconds an expired floor sit holds her body without the renderer's terminal receipt
-LOCAL_BUSY_MAX = 15.0  # seconds the user's play asked for holds her body without the renderer's word
 RETURN_WAIT = 5.0  # seconds a return waits for the chooser to be ready
 RETURN_PARTS = ("face", "welcome", "report")
-# seconds a busy refusal and her local reaction last at most without a body_state
+# seconds a busy refusal lasts at most without a body_state
 BUSY_FOR = 10.0
 # seconds without a cover before her give-way ends, so that two start at least ten seconds apart
 GIVE_WAY_CLEAR = 9.0
@@ -202,12 +200,9 @@ class Spatial:
         self._staged = None
         self._hold_at = 0.0
         self._held = False
-        self._user_play = False
-        self._user_play_since = None
-        self._user_clip = None
+        self._user_play = False  # the shell asked for a play of the user's and no body_state has shown it yet
+        self._user_clip = None  # the clip that play reported started
         self._table = None
-        self._local_busy = False
-        self._local_at = 0.0
         self._covered_at = -math.inf
         self._chains_off = False
         self._waiting = None
@@ -228,8 +223,6 @@ class Spatial:
         self._returned = []
         self.last_return = None
         self._return_played = None
-        self._began = False
-        self._observed = None
         self._clips = {}  # (origin, behavior_id, clip) -> clock time it started
         self._lock = threading.RLock()
         self._wake = threading.Event()
@@ -239,7 +232,6 @@ class Spatial:
 
     def run(self, stop, skip=lambda: False):
         threading.Thread(target=self._motion_loop, args=(stop, skip), daemon=True).start()
-        self.begin()
         failures = LoopFailures(LOG)
         while True:
             self._wake.wait(POLL if self.avatar_visible() else None)
@@ -257,18 +249,6 @@ class Spatial:
         self._wake.set()
         self._motion_wake.set()
 
-    def begin(self):
-        with self._lock:
-            self._began, self._observed = True, None
-            self._trace_input("spatial.began", {
-                "epoch": self.epoch, "preset": self.director.interaction.name,
-                "stage": self.stage()})
-            self._trace_chooser(None if self._held else self._kept_base)
-            self._trace_input("behavior.switches", {"switches": dict(self.switches)})
-            if self.capabilities is not None:
-                self._trace_input("behavior.capabilities", {"character": self.capability_character,
-                                                            "capabilities": dict(self.capabilities)})
-
     def window_climb(self, target):
         with self._lock:
             self.director.window_climb(target, self.clock())
@@ -278,12 +258,11 @@ class Spatial:
             seen, switches = self._seen or {}, self.switches
             return {"typing": bool(seen.get("typing")), "stay": switches["stay_in_place"],
                     "bust": switches.get("bust_framing", False), "reduce_motion": switches.get("reduce_motion", False),
-                    "push": switches.get("window_push", False)}
+                    "push": switches.get("window_push", False), "hold_edge": switches["hold_window_edge"]}
 
     def trace_window(self, attrs):
         with self._lock:
-            if self._began:
-                self.lane.write("window.decided", self.trace_id(), None, attrs)
+            self.lane.write("window.decided", self.trace_id(), None, attrs)
 
     def end_window_seat(self):
         self._cancel_each(lambda r: r["behavior"]["type"] in SEATED
@@ -302,10 +281,9 @@ class Spatial:
         s = self._seen = self.observe()
         facts = self.director.facts and self.director.facts()  # outside the lock: it reads the registry and stores
         with self._lock:
-            self._trace_observed(s, "poll")
             now = self.clock()
             if self.chooser is not None and s["voicing"] != self._voice:
-                self._motion({"kind": "voice", "on": s["voicing"]})
+                self.motion({"kind": "voice", "on": s["voicing"]})
             for record in list(self.active.values()):
                 expired = record["behavior"]["expires_at_ms"] <= now * 1000
                 played = record["length"] is not None \
@@ -395,8 +373,8 @@ class Spatial:
         state = self.body_state.read()[0]
         return state is not None and block in state["blocks"]
 
-    def gives_way(self, s):
-        return bool(s["fullscreen"]) or self._covered() or self.clock() - self._covered_at < GIVE_WAY_CLEAR
+    def gives_way(self):
+        return self._covered() or self.clock() - self._covered_at < GIVE_WAY_CLEAR
 
     def running(self):
         with self._lock:
@@ -418,7 +396,7 @@ class Spatial:
         """yaw 0 faces the user."""
         if not self.facing_available() or self.forbidden('face', None, False):
             return {'accepted':False,'reason':'facing_unavailable'}
-        if self.gives_way(s):
+        if s["fullscreen"] or self.gives_way():
             return {'accepted':False,'reason':'give_way'}
         if self.body_taken() or any(_holds_body(r['behavior']) for r in self.active.values()):
             return {'accepted':False,'reason':'body_busy'}
@@ -445,9 +423,8 @@ class Spatial:
         with self._lock:
             same = self.capability_character == character and self.capabilities == capabilities
             self.body_state.lost()
-            self._trace_input("behavior.capabilities", {"character": character, "capabilities": dict(capabilities)})
             end([r for r in self.active.values() if r["phase"] is None], "expired")
-            self._chains_off = self._local_busy = False
+            self._chains_off = False
             self._unsupported.clear()
             self.director.forget()
             if same:
@@ -475,27 +452,24 @@ class Spatial:
 
     def set_interaction(self, interaction):
         with self._lock:
-            if self.director.set_interaction(interaction):
-                self._trace_input("interaction.preset", {"preset": interaction.name})
+            self.director.set_interaction(interaction)
 
     def set_switches(self, switches):
         with self._lock:
             self.switches = dict(switches)
-            self._trace_input("behavior.switches", {"switches": dict(switches)})
             self._cancel_each(lambda r: self.forbidden(r["behavior"]["type"], r["behavior"]["target"], False),
                               "switch_off", "set_switches")
             return dict(self.switches)
 
     def cancel_all(self, reason):
         with self._lock:
-            self._trace_input("behavior.cancel_all", {"reason": reason})
             for record in list(self.active.values()):
                 self.cancel(record, reason, "cancel_all")
             self.director.forget()
             self._unsupported.clear()
             self._came_free()
             self._waiting, self._refused_local = None, []
-            self._chains_off = self._local_busy = False
+            self._chains_off = False
             self._drop_deferred("expired")
             if reason == "character_switch":
                 self.capabilities = None
@@ -508,8 +482,6 @@ class Spatial:
         s = self.observe() if body["phase"] == "blocked" or body["phase"] in c1.ENDED and self._deferred \
             else None
         with self._lock:
-            if s is not None:
-                self._trace_observed(s, "receipt")
             if body.get("reason") == "connection_lost":
                 self.body_state.lost(body["at_ms"])
             record = self.records.get(body["behavior_id"])
@@ -533,6 +505,8 @@ class Spatial:
                 record["outcome"] = "lost" if body.get("reason") == "connection_lost" else OUTCOMES[phase]
                 self.active.pop(body["behavior_id"], None)
                 self.records.move_to_end(body["behavior_id"])
+            if phase == "rejected" and body.get("reason") == "target_gone" and "within" in record["spec"]:
+                self.records[record["spec"]["within"]]["leaving_seat"] = True
             if phase == "rejected" and record["ended"] is None:
                 replaced = record["behavior"]["replaces"]
                 self._restore(replaced, now)
@@ -574,14 +548,9 @@ class Spatial:
                     and body["behavior_id"] == self._base_id and record["spec"].get("loop") \
                     and self.chooser.pack.posture(record["spec"]["clip"]["id"]) != "stand":
                 self._unchoose(record, phase, body.get("reason"))
-            if phase == "cancelled" and body.get("reason") == "user_play":
-                if not self._user_play:
-                    self._user_play_since = self.clock()
-                self._user_play = True
             if body.get("reason") == "connection_lost":
                 self._unsupported.clear()
-                self._local_busy = self._chains_off = False
-                self._user_play_over()
+                self._chains_off = False
             if phase in c1.ENDED and s is not None:
                 self._flush_deferred(s, now)
             if phase == "blocked":
@@ -663,7 +632,7 @@ class Spatial:
                 return False, "unsupported"
             if self.forbidden(kind, target, False):
                 return False, "switch_off"
-            if self._user_play and (_holds_body(spec) or self.dancing()):
+            if self._user_plays() and (_holds_body(spec) or self.dancing()):
                 return False, "user_play"
             if self._table is not None and not self._table_own(spec):
                 return False, "table"
@@ -671,7 +640,7 @@ class Spatial:
                 return False, "local"
             if body and kind not in IN_PLACE and self._blocked("body_locked:give_way") \
                     or spec.get("chosen") and spec["layer"] == "base" and not spec.get("rest") and "within" not in spec \
-                    and self.gives_way(s):
+                    and self.gives_way():
                 return False, "give_way"
             stage = self.stage()
             edge = target is not None and target["kind"] == "edge"
@@ -730,7 +699,6 @@ class Spatial:
         """Never call it holding registry.cv: it takes the Spatial lock, then registry.cv. receipt() runs under it."""
         s = self.observe()
         with self._lock:
-            self._trace_observed(s, "offer")
             now = self.clock()
             refused = self.admit(spec, s, now)[1]
             if spec.get("asked") and (refused in (None, "posture") or refused == "busy" and self._held_off(spec)):
@@ -774,7 +742,7 @@ class Spatial:
                 self.last_return["why"] = "stage"
                 self._return_over()
             if name == "stage.quiet":
-                self._motion({"kind": "quiet"})
+                self.motion({"kind": "quiet"})
             self._stage_revision += 1
             self._save()
             self.publish("snapshot", self._snapshot())
@@ -783,7 +751,6 @@ class Spatial:
     def panel(self, kind, opened, side):
         s = self.observe()
         with self._lock:
-            self._trace_observed(s, "panel")
             yaw = self.body_state.facing_yaw
             look = None if yaw is None or not opened else "look." + _own_side(side == "right", yaw)
             chooser, now, choices = self.chooser, self.clock(), []
@@ -811,8 +778,6 @@ class Spatial:
             return
         s = self.observe()
         with self._lock:
-            self._trace_observed(s, "typing")
-            self._trace_input("user.typing", {})
             self.director.typing(s, self.clock())
 
     def computer_use(self, app, window_id):
@@ -845,7 +810,7 @@ class Spatial:
             self._hold_at, self._seated, self._voice, self._held = 0.0, False, False, False
             self._enter, self._within, self._variant, self._user_play = chooser is not None, None, None, False
             self._user_clip = None
-            self._local_busy, self._waiting, self._refused_local = False, None, []
+            self._waiting, self._refused_local = None, []
             self.director.reset()
             self.window_scene.reset()
             self._came_free()
@@ -854,7 +819,6 @@ class Spatial:
             self._clauses.clear()
             self._standing, self._body_posture = True, "stand"
             self._reactions, self._prefs = reactions, None
-            self._trace_chooser(None)
             if replaced:
                 self.publish("snapshot", self._snapshot(self._reactions or {}))
 
@@ -889,7 +853,6 @@ class Spatial:
                 self.director.forget()
                 if clip in chooser.pack.lengths:
                     chooser.report_playhead(clip, time_s)
-                self._trace_chooser(None)
                 self._reactions = None
                 self._publish_reactions()
                 self._seated = self._voice = False
@@ -938,7 +901,6 @@ class Spatial:
             chooser = self.chooser
             if chooser is None:
                 return None
-            self._trace_input("motion.prefs", {"action_switches": dict(switches), "motion_overrides": overrides})
             self._prefs = (dict(switches), overrides)
             switched = chooser.set_action_switches(switches)
             adjusted = chooser.set_motion_overrides(overrides["chains"], overrides["pools"], overrides["blend_in"])
@@ -983,18 +945,11 @@ class Spatial:
         if not self.avatar_visible():
             self._hidden_intent.append((self.clock(), item))  # the motion thread pops _intents under a lock this lacks
             return
-        self._trace_input("motion.intent", {k: v for k, v in item.items() if k != "kind"})
         self._intents.append((self.clock(), item))
         self._motion_wake.set()
 
     def motion(self, item):
         """Never call it holding registry.cv: it takes the Spatial lock, then registry.cv."""
-        with self._lock:
-            if self.chooser is not None:
-                self._trace_input("motion.input", {"item": dict(item)})
-            self._motion(item)
-
-    def _motion(self, item):
         with self._lock:
             if self.chooser is None:
                 return
@@ -1038,7 +993,6 @@ class Spatial:
         """decision: Return's {row, away_s, ended, why}; why None: a face, the welcome and the report gesture in turn.
         Returns the record diag() shows, which receipts update; played(part) is called under the lock as a part runs."""
         with self._lock:
-            self._trace_input("motion.return", {k: decision[k] for k in ("row", "away_s", "ended", "why")})
             if self.returning():
                 self.last_return["why"] = self.last_return["why"] or "replaced"
                 self._return_over()
@@ -1153,28 +1107,18 @@ class Spatial:
             record = self.records.get(body["behavior_id"])
             trace_id, cause = (record["behavior"]["trace_id"], record.get("dispatched")) if record is not None \
                 else (self.trace_id(), None)
-            freed = body["origin"] == "local" and self._local_busy and not body["busy"]
             steps = None if record is None or body["origin"] != "agent" else self._steps(record)
-            over = body["origin"] == "user" and (body["phase"] == "ended"
-                                                 or body["phase"] != "started" and not body["busy"])
             self.lane.write("motion.state", trace_id, cause,
                             {k: body[k] for k in ("origin", "phase", "clip", "behavior_id", "resting", "busy")},
                             input=body["origin"] != "agent")
             if body["origin"] == "local":
-                self._local_busy = body["busy"]
-                if body["busy"]:
-                    self._local_at = self.clock()
-                if freed:
-                    self._came_free()
-                    self._local_over()
                 return
             if body["origin"] == "user":
                 if body["phase"] == "started":
-                    self._user_play, self._user_clip = True, body["clip"]
+                    self._user_clip = body["clip"]
                     if self.dancing():
                         self._cancel_each(lambda r: True, "replaced", "user_play")
-                elif over:
-                    self._came_free()
+                elif body["phase"] == "ended" or not body["busy"]:
                     self._user_play_over()
                 return
             if self.chooser is not None and steps is not None:
@@ -1204,11 +1148,10 @@ class Spatial:
             if self.chooser is not None:
                 self.chooser.set_framing(self._framing())
                 self._publish_reactions()
-            if before in ("user", "drag") and state["holder"] not in ("user", "drag") and self._user_play:
-                self._came_free()
+            if state["holder"] == "user":
+                self._user_play = False
+            elif state["holder"] != "drag" and (before == "user" or self._user_clip is not None):
                 self._user_play_over()
-            if before in TAKEN and state["holder"] not in TAKEN:
-                self._local_busy = False
             if before == "drag" and state["holder"] != "drag":
                 self.director.dropped(self.clock())
             if taken and not self._taken_from_chooser():
@@ -1219,17 +1162,17 @@ class Spatial:
     def user_play(self, playing):
         with self._lock:
             if not playing:
-                self._user_play_over()
+                if self._user_plays():
+                    self._user_play_over()
                 return
             self._user_play = True
-            self._user_play_since = self.clock()
             for record in list(self.active.values()):
                 if _holds_body(record["behavior"]):
                     self.cancel(record, "replaced", "user_play")
 
     def dancing(self):
         with self._lock:
-            return self._user_play and (self._user_clip or "").startswith(DANCE_CLIP)
+            return (self._user_clip or "").startswith(DANCE_CLIP)
 
     def table(self, actions):
         """The card table's seat holds her body (play/seat.py). actions: its performs' action ids, None at its close."""
@@ -1257,26 +1200,23 @@ class Spatial:
             self._hold_at = 0.0
             self._hold(self._seen, self.clock())
 
+    def _user_plays(self):
+        return self._user_play or self._user_clip is not None or self.body_state.holder == "user"
+
     def _user_play_over(self):
-        if self._user_play:
-            self._user_play, self._user_clip, self._user_play_since = False, None, None
-            self.director.forget()
-            if self.chooser is not None:
-                self.chooser.interrupt(*self._played())
+        self._user_play, self._user_clip = False, None
+        self._came_free()
+        self.director.forget()
+        if self.chooser is not None:
+            self.chooser.interrupt(*self._played())
 
     def motion_step(self):
-        observed = self._seen is None
-        if observed:
+        if self._seen is None:
             self._seen = self.observe()
         with self._lock:
-            if observed:
-                self._trace_observed(self._seen, "step")
             if self.chooser is None:
                 return
             now = self.clock()
-            if self._local_busy and not self.body_state.known and now - self._local_at >= BUSY_FOR:
-                self._local_busy = False
-                self._local_over()
             self._advance(now)
             self.director.on_loop(now, self._seen)
             sit = self._sit()
@@ -1361,12 +1301,11 @@ class Spatial:
 
     def _yields(self):
         return self._blocked("body_locked:give_way") \
-            or self._seen is not None and not self._seated and self.gives_way(self._seen)
+            or self._seen is not None and not self._seated and self.gives_way()
 
     def _gate(self):
         s = self._seen
-        if self.stage() == "offstage" or self._table is not None or self._user_play or self._taken_from_chooser() \
-                or self._yields():
+        if self.stage() == "offstage" or self.body_taken() or self._yields():
             return "stage"
         if s is not None and self.speaking(s) and not self.chooser.speaking:
             return "speech"
@@ -1461,7 +1400,7 @@ class Spatial:
         left = self._return_left(base) if not overlay and _chained(choice) and choice["step"] == "exit" else 0.0
         if left > 0:
             spec.update(start="after_exit", lifetime=spec["lifetime"] + left)
-        if self._user_play and not overlay:
+        if self._user_plays() and not overlay:
             admitted, refused = False, "user_play"
             self._trace_chosen(chosen, "base", None, spec, refused)
         elif self.busy_on(spec["type"], spec["target"], now, _key(spec)):
@@ -1501,12 +1440,12 @@ class Spatial:
     def _choose_within(self, choice, source, blend, s, now, chosen):
         clip, why = choice["clip"], choice["why"]
         sit = next((r for r in self.active.values() if r["behavior"]["type"] in SEATED), None)
-        if self._user_play:
+        if self._user_plays():
             self._trace_chosen(chosen, "base", None, self._chosen_spec(clip, "base", source or self._source(choice), why,
                                                                        blend), "user_play")
             self.chooser.refused(choice["plan"], "user_play")
             return
-        if sit is None or not self.chooser.seated:
+        if sit is None or sit.get("exiting") or sit.get("leaving_seat") or not self.chooser.seated:
             self._trace_chosen(chosen, None, None)
             return
         within = self.active.get(self._within)
@@ -1549,8 +1488,7 @@ class Spatial:
         return max(0.0, self.chooser.pack.lengths[base["spec"]["clip"]["id"]] - played)
 
     def _hold(self, s, now):
-        if self._user_play or self._table is not None or self._taken_from_chooser() \
-                or self._blocked("body_locked:give_way") or any(r.get("exiting") for r in self.active.values()):
+        if self.body_taken() or self._blocked("body_locked:give_way") or any(r.get("exiting") for r in self.active.values()):
             return
         base = self.active.get(self._base_id)
         steps = self._steps(base)
@@ -1583,7 +1521,7 @@ class Spatial:
         spec = self._chosen_spec(clip, "base", self._source(), "hold", blend)
         if self.busy_on(spec["type"], spec["target"], now, _key(spec)):
             return
-        if not spec.get("rest") and self.gives_way(s):
+        if not spec.get("rest") and self.gives_way():
             return
         r = self.chooser.requested
         if r is not None and clip != r.start and clip in pack.chain(r.start) and clip not in pack.idle_bases:
@@ -1815,25 +1753,15 @@ class Spatial:
         return self.window_scene.state(window_id)
 
     def body_taken(self):
-        return self._user_play or self._table is not None or self._taken_from_chooser()
-
-    def release_stale_hold(self, held_s):
-        user_held_s = held_s if self._user_play_since is None else min(held_s, self.clock() - self._user_play_since)
-        if user_held_s < LOCAL_BUSY_MAX or not self._user_play or self.body_state.holder in TAKEN \
-                or not self.body_state.known and self._user_clip is not None:
-            return False
-        self._came_free()
-        self._user_play_over()
-        return True
+        return self._user_plays() or self._table is not None or self._taken_from_chooser()
 
     def trace_level(self, previous, level, reason):
         self.lane.write("director.level", self.trace_id(), None, {"from": previous, "to": level, "reason": reason})
 
     def _taken_from_chooser(self):
+        """Also until the renderer's first body_state: nothing goes out to a body nobody has reported."""
         state = self.body_state.read()[0]
-        if state is not None:
-            return state["holder"] in TAKEN
-        return self._local_busy
+        return state is None or state["holder"] in TAKEN
 
     def returning(self):
         return self._return is not None or self._return_wait is not None
@@ -2029,34 +1957,6 @@ class Spatial:
         if refused is not None:
             self._trace_refused(spec, refused, trace_id, event_id)
         return event_id
-
-    def _trace_input(self, kind, attrs):
-        if self._began:
-            self.lane.write(kind, self.trace_id(), None, attrs)
-
-    def _trace_chooser(self, kept):
-        chooser = self.chooser
-        self._trace_input("motion.chooser", {
-            "pack": chooser and chooser.pack.id, "seeds": chooser and dict(chooser.seeds),
-            "kept": kept and {"clip": kept["clip"], "until_ms": kept["until_ms"]}})
-
-    def _trace_observed(self, s, by):
-        """No text goes in: idle_s only as active or quiet, the turn's trace only as whether there is one."""
-        if not self._began:
-            return
-        idle, absence = s.get("idle_s"), s.get("absence")
-        observed = {"fullscreen": bool(s["fullscreen"]), "user_speaking": bool(s["user_speaking"]),
-                    "speaking": bool(s["speaking"]), "voicing": bool(s["voicing"]),
-                    "voice_started": bool(s.get("voice_started")), "typing": bool(s["typing"]),
-                    "line_id": s["line_id"], "absence_since": absence and absence["since"], "session": s["session"],
-                    "state": s["state"], "needs_user": bool(s["needs_user"]), "related": list(s["related"]),
-                    "window_id": s["window_id"],
-                    "activity": s.get("activity"),
-                    "idle": None if idle is None else "quiet" if idle >= QUIET else "active",
-                    "turn_traced": bool(s.get("turn_trace"))}
-        if observed != self._observed:
-            self._observed = observed
-            self._trace_input("situation.observed", {"by": by, **observed})
 
     def _trace_refused(self, spec, reason, trace_id, cause):
         self.lane.write("behavior.refused", trace_id, cause, {

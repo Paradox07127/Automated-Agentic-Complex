@@ -450,7 +450,7 @@ class WindowScene:
 
     def _rest_hand(self, scene, ctx, now, reply, recheck):
         if (scene["her"] != "free" or ctx["reduce_motion"] or ctx["typing"]
-                or ctx["bust"] or scene["window_drag"] or reply["covered"] or self._contact
+                or ctx["bust"] or not ctx["hold_edge"] or scene["window_drag"] or reply["covered"] or self._contact
                 or reply["why"] not in ("front", "rest")):
             self._support = None
             return

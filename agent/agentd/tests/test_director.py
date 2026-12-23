@@ -16,6 +16,7 @@ from daemon.agentd_server import StateView  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
 from test_guide import FakeClient, FakeTimer, observed  # noqa: E402
+from test_motion_chooser import families_pack  # noqa: E402
 from test_spatial import PACK, Prefer, SpatialCase, perform  # noqa: E402
 
 
@@ -228,4 +229,57 @@ class AskedRiseTest(DirectedCase):
         [sent] = self.performs()
         self.assertNotIn("asked", sent)
         self.assertEqual(self.heard, [("running", None)])
+        self.assertValid()
+
+
+class LeavingSeatTest(DirectedCase):
+    def test_a_seat_the_renderer_is_leaving_gets_no_more_gestures_and_the_next_one_does(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        self.spatial.use_motion(MotionChooser(families_pack(root)))
+        self.use(Prefer())
+
+        def sit():
+            self.do("quiet_sit")
+            sat = next(m["behavior_id"] for m in reversed(self.sent) if m["type"] == "sit")
+            for _ in range(300):
+                self.run_clock(0.1)
+                if self.sent[-1].get("within") == sat:
+                    return sat
+            self.fail("no gesture in this seat")
+
+        first = sit()
+        gestures = [m["behavior_id"] for m in self.sent if m.get("within") == first]
+        self.assertEqual(self.receipt(gestures[-1], "rejected", "target_gone"), (True, None))
+        self.run_clock(30)
+        self.assertEqual([m["behavior_id"] for m in self.sent if m.get("within") == first], gestures)
+        self.receipt(first, "completed")
+        self.run_clock(5)
+        sit()
+
+
+class FullscreenTest(DirectedCase):
+    def test_a_fullscreen_video_keeps_her_at_the_edge_but_not_frozen_in_one_pose(self):
+        self.spatial.use_motion(MotionChooser(PACK))
+        self.directed()
+        self.do("walk")
+        self.spatial.stage = lambda: "quiet"
+        self.spatial.stage_event("stage.quiet")
+        sent = len(self.sent)
+        for second in range(600):
+            self.run_clock(1)
+            self.do(("walk", "window_top", "window_edge", "quiet_sit"), 0, fullscreen=True)
+            walk = next((m for m in self.sent if m["behavior_id"] in self.unity and m["type"] == "short_walk"), None)
+            if walk is not None and second > 10:
+                self.receipt(walk["behavior_id"], "completed")
+        shown = self.sent[sent:]
+        self.assertEqual([m["target"] for m in shown if m["type"] not in ("idle", "perform")], [director.EDGE])
+        self.assertGreater(len({m["clip"]["id"] for m in shown if m.get("layer") == "base"}), 1)
+        self.assertFalse(self.spatial._face(self.s, 0.0, "", 10, "user", "user_return", {})["accepted"])
+        self.spatial.stage = lambda: "normal"
+        self.spatial.stage_event("stage.normal")
+        self.step(fullscreen=False)
+        self.run_clock(30)
+        self.do("walk")
+        self.assertEqual(self.sent[-1]["trigger"], {"source": "tick", "event": "routine:walk"})
         self.assertValid()
