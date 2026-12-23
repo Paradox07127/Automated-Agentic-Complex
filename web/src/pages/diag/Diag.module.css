@@ -81,7 +81,7 @@
   color: var(--ef-g-reddot);
 }
 
-/* Readouts at the header's right end: the shell header is dark in both themes. */
+/* Readouts at the header's right end, in the header's ink: light on dark, dark on light. */
 .reads {
   display: flex;
   align-items: center;
