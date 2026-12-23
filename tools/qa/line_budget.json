@@ -1,8 +1,8 @@
 {
  "agent/agentd": {
   "generated": 3000,
-  "product": 82069,
-  "test": 43725
+  "product": 82070,
+  "test": 43726
  },
  "app/electron": {
   "generated": 1036,
@@ -238,6 +238,20 @@
    "from": 18475,
    "to": 18489,
    "why": "Find what was said, from the topic search"
+  },
+  {
+   "area": "agent/agentd",
+   "kind": "product",
+   "from": 82069,
+   "to": 82070,
+   "why": "Breeze starts without its warm-up; GPT-SoVITS notes align in one more rule"
+  },
+  {
+   "area": "agent/agentd",
+   "kind": "test",
+   "from": 43725,
+   "to": 43726,
+   "why": "Breeze starts without its warm-up; GPT-SoVITS notes align in one more rule"
   }
  ]
 }
