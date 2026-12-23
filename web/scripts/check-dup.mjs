@@ -100,7 +100,8 @@ export function scan(web) {
   if (!css) return null;
   const lines = new Map();
   const fragment = (f) => {
-    const file = relative(web, f.name).split('\\').join('/');
+    // jscpd names a Windows file with a `\\?\` before the drive.
+    const file = relative(web, f.name.replace(/^\\\\\?\\/, '')).split('\\').join('/');
     if (!lines.has(file)) lines.set(file, readFileSync(join(web, file), 'utf8').split('\n'));
     return { file, start: f.start, end: f.end, text: lines.get(file).slice(f.start - 1, f.end).join('\n') };
   };
