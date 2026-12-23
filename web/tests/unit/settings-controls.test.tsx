@@ -50,7 +50,7 @@ describe('NumberField', () => {
 describe('TimeField', () => {
   it('saves a time still being set when the page goes away with it', () => {
     const onChange = vi.fn();
-    const { unmount } = render(<TimeField label="简报生成时间" precision="hour" value={9 * 60} onChange={onChange} />);
+    const { unmount } = render(<TimeField label="简报生成时间" value={9 * 60} onChange={onChange} />);
     const h = screen.getByRole('spinbutton', { name: '简报生成时间 时' });
     h.focus();
     fireEvent.keyDown(h, { key: 'ArrowUp' });

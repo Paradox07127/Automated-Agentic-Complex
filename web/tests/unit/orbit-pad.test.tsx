@@ -5,8 +5,8 @@ import { OrbitPad, type OrbitAxis } from '../../src/ui';
 
 afterEach(cleanup);
 
-const yaw: OrbitAxis = { label: '水平', value: 0, min: -40, max: 40, step: 5, defaultValue: 0 };
-const pitch: OrbitAxis = { label: '俯仰', value: 0, min: -20, max: 20, step: 5, defaultValue: 0 };
+const yaw: OrbitAxis = { label: '水平', value: 0, min: -40, max: 40, step: 5, defaultValue: 0, format: String };
+const pitch: OrbitAxis = { label: '俯仰', value: 0, min: -20, max: 20, step: 5, defaultValue: 0, format: String };
 
 function draw(over: Partial<Parameters<typeof OrbitPad>[0]> = {}) {
   // Unanswered saves: the dot stays where it was asked to go.

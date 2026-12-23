@@ -88,10 +88,9 @@ describe('CommandBar', () => {
     expect(onChange).toHaveBeenLastCalledWith('3');
   });
 
-  // keys={false}: only the command bar answers Q / E, not the tab row's own listener.
   const barTabs = (onChange: (id: string) => void, field?: ReactNode) => () => (
     <>
-      <PageHeaderSlot tabs={<Tabs keys={false} value="2" onChange={onChange} tabs={['一', '二', '三'].map((label, i) => ({ id: String(i + 1), label }))} />} />
+      <PageHeaderSlot tabs={<Tabs value="2" onChange={onChange} tabs={['一', '二', '三'].map((label, i) => ({ id: String(i + 1), label, icon: 'check' as const }))} />} />
       {field}
     </>
   );
@@ -156,7 +155,7 @@ describe('CommandBar', () => {
     };
   }
   const threeTabs = (value: string) => () => (
-    <PageHeaderSlot tabs={<Tabs keys={false} value={value} onChange={() => {}} tabs={['一', '二', '三'].map((label, i) => ({ id: String(i + 1), label }))} />} />
+    <PageHeaderSlot tabs={<Tabs value={value} onChange={() => {}} tabs={['一', '二', '三'].map((label, i) => ({ id: String(i + 1), label, icon: 'check' as const }))} />} />
   );
 
   it('moves a scroll arrow in over the blank a hidden cut tab leaves and clips the plate there, leaving its width and scroll alone', async () => {
