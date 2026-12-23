@@ -301,7 +301,7 @@ class SwitchesMixin:
             now = self.clock()
             if self.quiet_until is not None and now < self.quiet_until:
                 return
-            end = None if now < self._hours_skipped or self.live.active() else self._hours_end()
+            end = None if now < self._hours_skipped else self._hours_end()
             # past: in the hour that a clock change repeats, the end lies in its first pass
             if end is not None and end <= now:
                 end = None
