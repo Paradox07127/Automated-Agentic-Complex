@@ -218,8 +218,8 @@ class CharacterLibraryTests(unittest.TestCase):
             stage = self.root / "motion"; (stage / "provenance").mkdir(parents=True)
             write_json(stage / "provenance/vmd-dance.json", {"action": "mmd_dance"})
             library.publish_overlay("fixture", stage, built_from=library.package("fixture").key_text)
-        with self.assertRaisesRegex(PackageError, "upgrade_base_changed"):
-            outfit_tool.locked(library, library.package("fixture"), build)
+        with self.assertRaisesRegex(PackageError, "upgrade_base_changed"), outfit_tool.locked(library) as stages, \
+                outfit_tool.publishing(library, library.package("fixture"), stages) as (staged, _): build(staged)
         self.assertTrue((library.package("fixture").root / "provenance/vmd-dance.json").is_file())
 
     def test_the_protocol_package_and_installed_library_open_the_same_persona(self):

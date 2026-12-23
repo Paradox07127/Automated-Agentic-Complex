@@ -85,6 +85,7 @@ def need(value, reason):
 def package_failure(error):
     """(errors.json code, one-line detail or None) of a failed package check; invalid_package where it has no code."""
     if isinstance(error, CatalogSyncUnconfirmed): return "catalog_sync_unconfirmed", error.character
+    if isinstance(error, OSError) and error.errno == errno.ENOSPC: return "disk_full", None
     message = " ".join(plain_text(str(error)).split())
     code, _, rest = message.partition(":")
     if code in ERRORS: detail = rest.strip() or None
@@ -100,6 +101,11 @@ def own_model(document):
     """Whether the character.json document is of a character made from the user's own model."""
     origin = document.get("origin")
     return isinstance(origin, dict) and origin.get("kind") == "model"
+
+
+def need_space(folder, size):
+    free = shutil.disk_usage(folder).free
+    need(size <= free, "disk_full: needs %d MB, %d MB free" % (size / 1024**2 + 1, free / 1024**2))
 
 
 def json_bytes(value):
@@ -872,7 +878,7 @@ class Library:
             n += 1; stem = f"{package.version}-{n}"
         destination = parent / (stem + SUFFIX)
         size = package.path.stat().st_size
-        if size > shutil.disk_usage(parent).free: raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), plain_path(package.path))
+        need_space(parent, size)
         fd, temporary = tempfile.mkstemp(prefix=".import-", suffix=".tmp", dir=parent)
         try:
             with os.fdopen(fd, "wb") as out, package.path.open("rb") as src:
@@ -1027,20 +1033,22 @@ def carry(library, base, previous, chained, progress):
         if had: left.append(name)
         print("%s: %s not carried over: %s: %s" % (base.id, what, type(error).__name__, plain_text(str(error))), file=sys.stderr)
     held, made = set(outfit_tool.imported(base)), set(outfit_tool.imported(previous)) if previous is not None else set()
-    names = {e["appearance"]: e["name"] for e in live["outfit"]}
-    if made - names.keys():
+    known = {e["appearance"]: e for e in live["outfit"]}
+    if made - known.keys():
         for row in read_json(previous.resolve(previous.native_entry["presentation"]))["appearances"]:
-            if row["id"] in made - names.keys():
-                names[row["id"]], origin = row.get("name") or row["id"], row.get("source") or {}
-                records["outfit"]["imports"].append(dict(appearance=row["id"], name=names[row["id"]], folder=origin.get("folder", ""),
-                                                         created_at=origin.get("imported_at", ""), removed_at=None))
+            if row["id"] in made - known.keys():
+                origin = row.get("source") or {}
+                known[row["id"]] = dict(appearance=row["id"], name=row.get("name") or row["id"], folder=origin.get("folder", ""),
+                                        created_at=origin.get("imported_at", ""), removed_at=None)
+                records["outfit"]["imports"].append(known[row["id"]])
     actions = {row["id"] for row in read_json(motion_tool.pack_folder(base)[1] / "animation/actions.json")["actions"]} if live["motion"] else ()
-    outfits = [a for a in names if a not in held]
+    outfits = [e for a, e in known.items() if a not in held]
     takes = [e for e in live["motion"] if e["format"] != "vmd" and e["action"] not in actions]
-    for n, appearance in enumerate(outfits):
+    for n, entry in enumerate(outfits):
         progress(n / len(outfits + takes))
-        try: outfit_tool.carry(library, base, previous if appearance in made else None, appearance)
-        except outfit_tool.IMPORT_ERRORS as error: leave(names[appearance], "outfit " + appearance, error, appearance in made)
+        had = entry["appearance"] in made
+        try: outfit_tool.carry(library, base, previous if had else None, entry)
+        except outfit_tool.IMPORT_ERRORS as error: leave(entry["name"], "outfit " + entry["appearance"], error, had)
     sources = library.import_index(base.id, "motion").parent
     for n, entry in enumerate(takes, len(outfits)):
         progress(n / len(outfits + takes))

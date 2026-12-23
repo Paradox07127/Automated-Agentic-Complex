@@ -1,11 +1,11 @@
 """Import and remove EFMI mod appearances of an installed character; the shell runs it by script path.
 
 On success stdout ends with one JSON result line, after import's progress lines; on failure the last stderr line is
-{"ok": false, "reason", "detail"}. The mod's files are never kept: the library records only its folder name, name and
-time.
+{"ok": false, "reason", "detail"}. The library keeps a copy of the mod's folder, from which a later package gets the outfit.
 """
 import argparse
 import contextlib
+import errno
 import json
 import os
 from pathlib import Path
@@ -17,13 +17,16 @@ AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
 from character import pack_rows
 from character.outfit_reasons_generated import IMPORT_REASONS
-from character_library import Library, PackageError, PackagePath, read_json, relative, write_json
-from infra.platform import lock_file, plain_path
+from character_library import Library, PackageError, PackagePath, file_manager_file, need_space, read_json, relative, write_json
+from infra.platform import lock_file, long_path, plain_path
 from motion.zip_import import Failure, fail
-from motion_tool import Progress, content_module, on_stage
+from motion_tool import Progress, content_module, now, publishing
+from resource_store import clone_or_copy
 
 # What a malformed import or a file missing from it raises.
 IMPORT_ERRORS = (Failure, ValueError, LookupError, TypeError, FileNotFoundError)
+# The mod folder being imported, in the directory outfit changes are staged in.
+SOURCE = ".source"
 STAGES = (("read", .2), ("compose", .25), ("write", .25), ("publish", .3))
 
 
@@ -136,8 +139,13 @@ def graft(package, donor, appearance):
     finish(d, package)
 
 
+def source_dir(library, character, appearance):
+    """Where the mod folder of an outfit is kept."""
+    return library.imports_dir(character) / "outfit" / appearance.removeprefix("mod_")
+
+
 def made_dir(library, character, appearance):
-    """Where the finished files of an outfit character's package lacks are kept."""
+    """Where the finished files of an outfit character's package lacks are kept when its mod folder is not."""
     return library.imports_dir(character) / "outfit" / (appearance.removeprefix("mod_") + ".made")
 
 
@@ -170,73 +178,128 @@ def undone(overlay):
         raise
 
 
-def carry(library, package, previous, appearance):
-    """Write the user's appearance into package's overlay, from previous, the package that has it, or else from its kept files.
-    One of IMPORT_ERRORS says why package cannot take it: its overlay is as before, and the outfit's files are kept."""
-    entry = made_dir(library, package.id, appearance) / "entry.json"
+def make(package, source, record, progress=None):
+    """Write the outfit of record into package's overlay from its mod folder source, which is named after it (new_id); the report."""
+    report = content_module("import_outfit").import_outfit(package, source, name=record["name"], progress=progress)
+    if report["appearance"]["id"] != record["appearance"]: raise ValueError("validate_failed: %s came out as %s" % (record["appearance"], report["appearance"]["id"]))
+    # The user's name of the folder, not the kept copy's.
+    report["source"]["folder"] = record["folder"]
+    write_json(package.overlay / ("provenance/outfit-" + record["appearance"] + ".json"), report)
+    pack = package.native_entry["presentation"]["file"]
+    document = read_json(package.root / pack)
+    next(row for row in document["appearances"] if row["id"] == record["appearance"])["source"]["folder"] = record["folder"]
+    write_json(package.overlay / pack, document)
+    return report
+
+
+def carry(library, package, previous, record):
+    """Write the outfit of record into package's overlay: from previous, the package that has it, or its finished files, else from
+    its mod folder. One of IMPORT_ERRORS says why package cannot take it: its overlay is as before, and what the outfit is made of
+    is kept."""
+    appearance = record["appearance"]
+    entry, source = made_dir(library, package.id, appearance) / "entry.json", source_dir(library, package.id, appearance)
     try:
         if previous is None and not entry.is_file(): fail("not_imported", "no file of it is kept")
         with undone(package.overlay): graft(package, previous or SimpleNamespace(root=entry.parent, native_entry=read_json(entry)), appearance)
     except IMPORT_ERRORS:
+        if source.is_dir():
+            with undone(package.overlay): make(package, source, record)
+            return
         if previous is not None: keep_made(library, previous, appearance)
         raise
 
 
-def locked(library, package, build, progress=lambda stage, fraction: None, record=lambda published: None):
-    """build(staged) runs under the library's outfit lock."""
+@contextlib.contextmanager
+def locked(library):
+    """The directory to stage an outfit change of library in, for the one that runs."""
     stages = library.root / ".outfit-stage"; stages.mkdir(exist_ok=True)
     with (stages / ".lock").open("a", encoding="utf-8") as lock:
         try: lock_file(lock, blocking=False)
         except BlockingIOError: fail("busy", "another outfit import is running in " + plain_path(library.root))
-        stage = stages / package.id
-        # key_text reads the live overlay, so it is taken before the build.
-        built_from = package.key_text
-        try:
-            build(on_stage(package, stage))
-            progress("publish", 0)
-            published = library.publish_overlay(package.id, stage, built_from=built_from)
-            record(published)
-            return published
-        finally: shutil.rmtree(stage, ignore_errors=True)
+        try: yield stages
+        finally: shutil.rmtree(stages / SOURCE, ignore_errors=True)
+
+
+def refused(error):
+    reason = str(error).split(":")[0]
+    fail(reason if reason in (*IMPORT_REASONS, "disk_full") else "unsupported_mod", error)
+
+
+def copy_source(source, target):
+    """target: a copy of the mod folder source, without links."""
+    files, size = [], 0
+    for folder, folders, names in os.walk(source):
+        folders[:] = [name for name in folders if not (path := Path(folder, name)).is_symlink() and not path.is_junction()]
+        files += [path for name in names if not file_manager_file(name) and not (path := Path(folder, name)).is_symlink()]
+    need_space(target.parent, sum(path.stat().st_size for path in files))
+    for path in files:
+        copy = target / path.relative_to(source)
+        copy.parent.mkdir(parents=True, exist_ok=True); clone_or_copy(path, copy)
+
+
+def new_id(library, package, folder, records):
+    """The id import_outfit gives an outfit whose folder is named after it, apart from every outfit of the user."""
+    copy = content_module("package_copy")
+    pack = read_json(package.resolve(package.native_entry["presentation"]))
+    taken = {row["id"].casefold() for row in pack["appearances"]} | {entry["appearance"] for entry in records}
+    name = copy.slug(folder, "outfit")
+    # Room for unique's number within the length slug leaves.
+    if "mod_" + name in taken: name = copy.unique(name[:copy.SLUG_MAX - 4].rstrip("_"), lambda name: "mod_" + name in taken)
+    return "mod_" + name
 
 
 def run_import(args):
+    """Import the mod folder source: as the outfit appearance when it is given or an outfit of this folder waits, else as a new one."""
     progress = Progress().span(STAGES); progress("read", 0)
     library = Library(args.library)
     package = find(library, args.character)
-    report, imports = {}, library.read_imports(package.id, "outfit")
-    def build(staged):
-        try: report.update(content_module("import_outfit").import_outfit(staged, args.source, name=args.name,
-                                                                        progress=progress))
-        except ValueError as error:
-            reason = str(error).split(":")[0]
-            fail(reason if reason in IMPORT_REASONS else "unsupported_mod", error)
-        same = next((e for e in imports["imports"] if e["appearance"] == report["appearance"]["id"]), None)
-        if same is not None and same["folder"] != report["source"]["folder"]: fail("duplicate_appearance", same["name"])
-    def record(published):
-        entry = dict(appearance=report["appearance"]["id"], name=report["appearance"]["name"],
-                     folder=report["source"]["folder"], created_at=report["source"]["imported_at"], removed_at=None)
-        imports["imports"] = [e for e in imports["imports"] if e["appearance"] != entry["appearance"]] + [entry]
+    module, source = content_module("import_outfit"), Path(long_path(args.source.resolve()))
+    try: mod = module.eff_mod.load_eff(source) if module.is_eff(source) else module.efmi_mod.load_mod(source)
+    except ValueError as error: refused(error)
+    folder, present = mod.root.name, imported(package)
+    with locked(library) as stages:
+        imports = library.read_imports(package.id, "outfit")
+        records = {entry["appearance"]: entry for entry in imports["imports"]}
+        if args.appearance and args.appearance not in records: fail("not_imported", args.appearance)
+        same = next((entry for entry in records.values() if entry["folder"] == folder), None)
+        if same is not None and (same["appearance"] != args.appearance if args.appearance else same["appearance"] in present):
+            fail("duplicate_appearance", same["name"])
+        record = records.get(args.appearance) or same or dict(
+            appearance=new_id(library, package, folder, imports["imports"]), created_at=now(), removed_at=None,
+            name=args.name or getattr(mod, "name", None) or getattr(mod, "id", None) or folder)
+        record["folder"] = folder
+        kept = source_dir(library, package.id, record["appearance"])
+        copy, warnings = stages / SOURCE / kept.name, []
+        copy.mkdir(parents=True)
+        try: copy_source(mod.root, copy)
+        except ValueError as error: refused(error)
+        # An outfit her package has only gets its folder back.
+        if record["appearance"] not in present:
+            with publishing(library, package, stages) as (staged, _):
+                try: warnings = make(staged, copy, record, progress)["warnings"]
+                except ValueError as error: refused(error)
+                progress("publish", 0)
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        shutil.rmtree(kept, ignore_errors=True); os.rename(copy, kept)
+        imports["imports"] = list(dict(records, **{record["appearance"]: record}).values())
         write_json(library.import_index(package.id, "outfit"), imports)
-        shutil.rmtree(made_dir(library, package.id, entry["appearance"]), ignore_errors=True)
-    published = locked(library, package, build, progress, record)
+        shutil.rmtree(made_dir(library, package.id, record["appearance"]), ignore_errors=True)
     progress("publish", 1)
-    return dict(ok=True, character=package.id, version=published.version, appearance=report["appearance"],
-                warnings=report.get("warnings", []))
+    return dict(ok=True, character=package.id, version=package.version,
+                appearance=dict(id=record["appearance"], name=record["name"]), warnings=warnings)
 
 
 def run_remove(args):
     library = Library(args.library)
     package = find(library, args.character)
-    index = library.import_index(package.id, "outfit")
-    imports = library.read_imports(package.id, "outfit")
-    kept = [entry for entry in imports["imports"] if entry["appearance"] != args.appearance]
-    def forget(published):
-        if len(kept) < len(imports["imports"]): write_json(index, dict(imports, imports=kept))
-        shutil.rmtree(made_dir(library, package.id, args.appearance), ignore_errors=True)
-    if args.appearance in imported(package): locked(library, package, lambda staged: unimport(staged, [args.appearance]), record=forget)
-    elif len(kept) < len(imports["imports"]): forget(package)
-    else: fail("not_imported", "%s has no imported appearance %s" % (package.id, args.appearance))
+    with locked(library) as stages:
+        imports = library.read_imports(package.id, "outfit")
+        kept = [entry for entry in imports["imports"] if entry["appearance"] != args.appearance]
+        if args.appearance in imported(package):
+            with publishing(library, package, stages) as (staged, _): unimport(staged, [args.appearance])
+        elif len(kept) == len(imports["imports"]): fail("not_imported", "%s has no imported appearance %s" % (package.id, args.appearance))
+        if len(kept) < len(imports["imports"]): write_json(library.import_index(package.id, "outfit"), dict(imports, imports=kept))
+        for folder in (source_dir, made_dir): shutil.rmtree(folder(library, package.id, args.appearance), ignore_errors=True)
     return dict(ok=True, character=package.id, version=package.version, appearance=dict(id=args.appearance))
 
 
@@ -246,7 +309,7 @@ def main():
     sub = commands.add_parser("import")
     for name in ("library", "source"): sub.add_argument("--" + name, type=Path, required=True)
     sub.add_argument("--character", required=True)
-    sub.add_argument("--name")
+    sub.add_argument("--name"); sub.add_argument("--appearance", help="the outfit of the user this is the folder of")
     sub = commands.add_parser("remove")
     sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--character", required=True); sub.add_argument("--appearance", required=True)
@@ -255,6 +318,7 @@ def main():
         print(json.dumps({"import": run_import, "remove": run_remove}[args.command](args), ensure_ascii=False))
         return 0
     except Failure as error: reason, detail = error.reason, str(error)
+    except OSError as error: reason, detail = "disk_full" if error.errno == errno.ENOSPC else "internal", "%s: %s" % (type(error).__name__, error)
     except Exception as error: reason, detail = "internal", "%s: %s" % (type(error).__name__, error)
     print(json.dumps(dict(ok=False, reason=reason, detail=detail), ensure_ascii=False), file=sys.stderr)
     return 2
