@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build_components
+from test_harness_runtime import prepared_fixture
 
 # voice/gsv/build_mac.sh's interface: it writes OUT_DIR/gsv_server. This one also counts its runs beside itself.
 FAKE_GSV_BUILD = ('#!/bin/bash\nset -e\necho built >> "$(dirname "$0")/builds"\n'
@@ -91,6 +92,12 @@ class BuildComponentsTests(unittest.TestCase):
         self.gsv = fake_gsv(self, self.root)
         fake_breeze(self, self.root)
 
+    def test_a_left_out_path_that_a_new_package_version_moved_fails_the_build(self):
+        prepared = prepared_fixture(self.root / 'prepared') / 'voice-site'
+        (prepared / 'jieba/analyse').unlink()
+        with self.assertRaisesRegex(ValueError, 'site_unused_path_missing: jieba/analyse'):
+            build_components.stage_site(prepared, self.stage / 'site', 'macos-arm64')
+
     def test_a_changed_patch_builds_the_engine_again(self):
         patch_file = self.gsv / 'patches/0001-fix.patch'; patch_file.parent.mkdir()
         patch_file.write_text('one', encoding='utf-8')
@@ -101,7 +108,8 @@ class BuildComponentsTests(unittest.TestCase):
         self.assertEqual((self.gsv / 'builds').read_text(encoding='utf-8'), 'built\n' * 2)
 
     def test_the_windows_voice_servers_have_their_dlls_beside_them(self):
-        build_components.stage_gsv(self.stage / 'gsv', 'windows-x64', '3.12.10')
+        prepared = prepared_fixture(self.root / 'windows', 'win32-x64')
+        build_components.stage_gsv(self.stage / 'gsv', 'windows-x64', '3.12.10', prepared, sys.executable)
         build_components.stage_breeze(self.stage / 'breeze', 'windows-x64', '20261121.1')
         runtime = {Path(name).name for name in VC_RUNTIME}
         for name, files in (('gsv', {*build_components.GSV_WINDOWS_FILES, *runtime}), ('breeze', {'breeze-server.exe', *runtime})):
@@ -110,6 +118,7 @@ class BuildComponentsTests(unittest.TestCase):
 
     def test_a_failed_windows_build_or_a_vc_runtime_off_its_pin_is_refused(self):
         build = self.gsv / 'build_windows.py'
+        prepared = prepared_fixture(self.root / 'windows', 'win32-x64')
         dll = self.root / 'Visual Studio/VC/Redist/MSVC/14.44.1/x64/Microsoft.VC143.OpenMP/vcomp140.dll'
         for damage, change, error in (
                 ('build fails', lambda: build.write_text('raise SystemExit(3)\n', encoding='utf-8'), 'voice_gsv_build_failed: .*build_windows.py exited 3'),
@@ -119,7 +128,7 @@ class BuildComponentsTests(unittest.TestCase):
                 saved = {path: path.read_bytes() for path in (build, dll)}
                 change()
                 with self.assertRaisesRegex(ValueError, error):
-                    build_components.stage_gsv(self.root / damage, 'windows-x64', '3.12.10')
+                    build_components.stage_gsv(self.root / damage, 'windows-x64', '3.12.10', prepared, sys.executable)
                 for path, data in saved.items(): path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(data)
                 shutil.rmtree(self.root / 'gsv cache', ignore_errors=True)
 

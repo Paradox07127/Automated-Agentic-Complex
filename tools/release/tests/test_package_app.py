@@ -51,7 +51,7 @@ class SingleAppStageTests(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
         self.sign = self.enterContext(patch.object(package_app, 'sign_payload', create=True))
-        self.enterContext(patch.object(package_app, 'strip_local_symbols'))
+        self.enterContext(patch.object(package_app, 'slim_binaries'))
         fake_gsv(self, self.root)
         fake_breeze(self, self.root)
         fake_meshoptimizer_license(self, self.root)

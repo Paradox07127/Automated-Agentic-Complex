@@ -28,9 +28,11 @@ LOCKS = ('agent/agentd/requirements-character-agent.lock', 'app/packaging/requir
          'agent/agentd/character_agent/harness/pi_install_runtime.py', 'app/packaging/requirements-voice-frontend.lock')
 # The locks agentd's development venv holds too (tools/qa/gate_daemon.py VENV_LOCKS).
 PYTHON_LOCKS = LOCKS[:2]
-# The voice text frontend's lock: only in the release's python-site, installed after PYTHON_LOCKS without dependency
-# resolution, since g2p-en declares distance (GPL) and never imports it.
+# The voice text frontend's lock, installed without dependency resolution: g2p-en declares distance (GPL), nltk joblib and
+# onnxruntime packaging, protobuf and flatbuffers, which the text sidecar never imports.
 VOICE_LOCK = LOCKS[5]
+# The prepared runtime's site directories and the locks each holds: agentd's packages, and those only the text sidecar needs.
+SITES = {'python-site': PYTHON_LOCKS, 'voice-site': (VOICE_LOCK,)}
 # The wheels the voice lock pins that PyPI has only as sdists: build_voice_wheels.py builds them into VOICE_WHEELS/<platform>,
 # platform a key of VOICE_WHEELS_LOCK's platforms; jieba's wheel has one name and other bytes on each platform.
 VOICE_WHEELS_LOCK = 'app/packaging/voice-frontend-wheels.lock.json'
@@ -67,9 +69,9 @@ def voice_wheels(root=ROOT, platform=HOST):
     return [{key: entry[key] for key in ('name', 'version', 'sdist')} | entry['platforms'][platform] for entry in lock['wheels']]
 
 
-def python_pins(root=ROOT):
+def python_pins(locks=PYTHON_LOCKS, root=ROOT):
     pins = {}
-    for name in (*PYTHON_LOCKS, VOICE_LOCK):
+    for name in locks:
         for line in (root / name).read_text(encoding='utf-8').splitlines():
             if not line.strip() or line.lstrip().startswith('#'): continue
             match = re.fullmatch(r'([A-Za-z0-9_.-]+)==([^ ]+)( ; sys_platform == "win32")? (--hash=sha256:[0-9a-f]{64})(?: --hash=sha256:[0-9a-f]{64})*', line.strip())
@@ -91,7 +93,6 @@ def verify_python_site(site, pins):
         if actual.get(name) != version: raise ValueError('python_dependency_mismatch: ' + name)
     extra = actual.keys() - pins.keys()
     if extra: raise ValueError('unlocked_python_distributions: ' + ', '.join(sorted(extra)))
-    return actual
 
 
 def inventory_tree(directory):
@@ -127,7 +128,7 @@ def validate_runtime(directory, root=ROOT, *, execute=False, platform=HOST):
     if manifest.get('locks') != lock_hashes(root):
         raise ValueError('harness_runtime_locks_stale')
     if inventory_tree(directory) != manifest.get('files'): raise ValueError('harness_runtime_integrity_mismatch')
-    verify_python_site(directory / 'python-site', python_pins(root))
+    for site, locks in SITES.items(): verify_python_site(directory / site, python_pins(locks, root))
     lock = json.loads((root / LOCKS[3]).read_text(encoding='utf-8'))
     if manifest.get('node_version') != lock['version']: raise ValueError('node_version_mismatch')
     package = json.loads((directory / 'pi-runtime/node_modules/@earendil-works/pi-coding-agent/package.json').read_text(encoding='utf-8'))
@@ -136,15 +137,6 @@ def validate_runtime(directory, root=ROOT, *, execute=False, platform=HOST):
         if not (directory / relative).is_file(): raise ValueError('harness_runtime_incomplete')
     if execute: verify_node(directory / LAYOUT[platform]['node'], lock['version'], platform)
     return manifest
-
-
-def copy_python_site(overlay, destination):
-    """Copy the site prepared from the hash-locked wheels to the fresh runtime prefix."""
-    # pip --target puts console-script launchers in <overlay>/bin; they name the build host's python by absolute path
-    # and nothing in the runtime runs them.
-    shutil.copytree(overlay, destination, symlinks=True,
-                    ignore=lambda directory, names: [name for name in names if name == '__pycache__' or name.endswith('.pyc')
-                                                     or Path(directory) == overlay and name == 'bin'])
 
 
 def check_voice_wheels(wheels, root=ROOT, platform=HOST):
@@ -156,16 +148,15 @@ def check_voice_wheels(wheels, root=ROOT, platform=HOST):
                              'build it with tools/release/build_voice_wheels.py')
 
 
-def install_python_site(pip_python, site, wheels, root=ROOT):
-    """pip install PYTHON_LOCKS into site, then VOICE_LOCK without dependencies with wheels as a source; hashes required,
-    wheels only: the built ones are wheels too, so nothing is built here."""
+def install_python_sites(pip_python, staging, wheels, root=ROOT):
+    """pip install each of SITES into staging, the voice site without dependencies and with wheels as a source; hashes
+    required, wheels only: the built ones are wheels too, so nothing is built here."""
     command = [str(pip_python), '-I', '-m', 'pip', '--isolated', 'install', '--require-hashes', '--only-binary=:all:',
                '--no-compile', '--disable-pip-version-check', '--index-url', 'https://pypi.org/simple']
-    subprocess.run([*command, '--target', str(site), *[arg for name in PYTHON_LOCKS for arg in ('-r', str(root / name))]],
-                   check=True, timeout=300)
-    # The second install into the same target leaves the first one's bin/ in place and warns; nothing ships bin/.
-    subprocess.run([*command, '--no-deps', '--find-links', str(wheels), '--target', str(site), '-r', str(root / VOICE_LOCK)],
-                   check=True, timeout=600)
+    for site, locks in SITES.items():
+        subprocess.run([*command, *(['--no-deps', '--find-links', str(wheels)] if site == 'voice-site' else []),
+                        '--target', str(staging / site), *[arg for name in locks for arg in ('-r', str(root / name))]],
+                       check=True, timeout=600)
 
 
 def prepare(destination, python, root=ROOT, wheels=None):
@@ -194,13 +185,12 @@ def prepare(destination, python, root=ROOT, wheels=None):
         source = temporary / 'extract' / lock['archive'].removesuffix('.zip').removesuffix('.tar.gz')
         shutil.move(source, staging / 'node')
         verify_node(staging / layout['node'], lock['version'])
-        site = staging / 'python-site'
         # The development uv venv need not contain pip. Bootstrap only a
         # disposable installer venv, never mutate the developer interpreter.
         installer = temporary / 'installer'
         subprocess.run([str(python), '-I', '-m', 'venv', str(installer)], check=True, timeout=60)
-        install_python_site(installer / layout['venv_python'], site, wheels, root)
-        verify_python_site(site, python_pins(root))
+        install_python_sites(installer / layout['venv_python'], staging, wheels, root)
+        for site, locks in SITES.items(): verify_python_site(staging / site, python_pins(locks, root))
         sys.path.insert(0, str(root / 'agent/agentd'))
         from character_agent.harness.pi_install_runtime import install_runtime
         install_runtime(staging / 'pi-runtime', staging / layout['npm'], platform=HOST,

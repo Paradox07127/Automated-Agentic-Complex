@@ -26,7 +26,7 @@ SENTENCES = {'zh': ('今天的巡检路线已经整理好了，我们出发吧�
              'mixed': ('我今天用 Python 写了一个小工具。', 'zh')}
 # A zh text with English and the Chinese text before its English; the segmenter alone takes 下载完成， for Japanese.
 MIXED_ZH = ('下载完成，文件在桌面上，名字叫 report_final_v2.pdf。', '下载完成，文件在桌面上，名字叫 ')
-# Runs before text_sidecar.py: puts the site first, fails and logs every non-loopback socket.
+# Runs before text_sidecar.py: puts the voice site first, fails and logs every non-loopback socket.
 BOOT = r'''
 import runpy, site, socket, sys
 _site, _script = sys.argv[1:3]
@@ -72,7 +72,7 @@ def frontend_site():
     want = sha256_file(REPO / VOICE_LOCK)
     for manifest in sorted((REPO / '.local' / 'cache' / 'personal-agent-runtime').glob('*/manifest.json')):
         if json.loads(manifest.read_text(encoding='utf-8')).get('locks', {}).get(VOICE_LOCK) == want:
-            return manifest.parent / 'python-site'
+            return manifest.parent / 'voice-site'
     return None
 
 
@@ -193,7 +193,7 @@ class OfflineSidecarTest(unittest.TestCase):
     def setUpClass(cls):
         site = frontend_site()
         if site is None:
-            raise unittest.SkipTest(f'no python-site with {VOICE_LOCK}; set GSV_FRONTEND_SITE or prepare the runtime')
+            raise unittest.SkipTest(f'no voice-site with {VOICE_LOCK}; set GSV_FRONTEND_SITE or prepare the runtime')
         base = frontend_base()
         tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
         tree = stage_frontend.stage(tmp / 'Agentic Complex 测试' / 'text-frontend')

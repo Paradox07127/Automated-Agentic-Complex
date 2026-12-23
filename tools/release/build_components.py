@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
 from character_library import write_json
 import component_manifest
-from harness_runtime import LAYOUT, copy_python_site, python_pins
+from harness_runtime import LAYOUT
 from infra.platform import lock_file
 from source_fingerprint import BROWSER_HOST_FILES, CONTENT_PACKAGES, CONTENT_SOURCES, digest
 
@@ -51,36 +51,28 @@ BREEZE_CACHE = ROOT / '.local/cache/breeze-server'
 ELECTRON_APP_FILES = ('dist/main.mjs', 'dist/preload.cjs', 'dist/native/preview.node')
 
 
-def check_manifest_file(source, name, what):
-    """Raise unless name is a relative path whose file lies inside source with no symlink on the way."""
-    relative = PurePosixPath(name)
-    if (not name or relative.is_absolute() or '..' in relative.parts or '\\' in name or ':' in name
-            or (source.resolve() / relative).resolve() != source.resolve() / relative):
-        raise ValueError(what + ' file outside its directory: ' + name)
-
-
-def copy_ui_art(source, target, skipped=()):
-    """Copy the files art-manifest.json lists but skipped; web pages load them from ui/art/."""
-    manifest_path = source / 'art-manifest.json'
-    manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
-    for entry in manifest['files']: check_manifest_file(source, entry['file'], 'UI art')
-    files = [entry['file'] for entry in manifest['files'] if entry['file'] not in skipped]
+def copy_ui_art(source, target):
+    """Copy the files art-manifest.json lists but UI_ART_SKIPPED; web pages load them from ui/art/."""
+    files = {entry['file'] for entry in json.loads((source / 'art-manifest.json').read_text(encoding='utf-8'))['files']}
     for file in files:
+        # Only a relative path with no symlink on the way.
+        if (not file or PurePosixPath(file).is_absolute() or '\\' in file or ':' in file
+                or (source.resolve() / file).resolve() != source.resolve() / file):
+            raise ValueError('UI art file outside its directory: ' + file)
+    for file in files - set(UI_ART_SKIPPED):
         (target / file).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source / file, target / file)
-    return dict(files=len(files), manifest_sha256=digest(manifest_path))
 
 
-def stage_ui(web_dist, ui_art, target, skipped_art=(), game_ui=None):
-    """Copy ui/ and ui-bridge/ into target, the game UI art `game_ui` into ui/game-ui/; return the UI art receipt."""
+def stage_ui(web_dist, ui_art, target, game_ui=None):
+    """Copy ui/ and ui-bridge/ into target and the game UI art `game_ui` into ui/game-ui/."""
     ui = target / 'ui'
     shutil.copytree(web_dist, ui)
-    ui_art_receipt = copy_ui_art(ui_art, ui / 'art', skipped_art) if ui_art else None
+    if ui_art: copy_ui_art(ui_art, ui / 'art')
     if game_ui and Path(game_ui).is_dir(): shutil.copytree(game_ui, ui / 'game-ui')
     elif game_ui: print('no game UI art at ' + str(game_ui) + ': the app ships without the card table art', flush=True)
     (target / 'ui-bridge').mkdir()
     shutil.copy2(ROOT / 'protocol/ui-bridge/routes.json', target / 'ui-bridge/routes.json')
-    return ui_art_receipt
 
 
 def stage_props(props, payload, version):
@@ -155,29 +147,53 @@ def python_version(executable):
                                    text=True, encoding='utf-8', errors='replace').strip()
 
 
+# Parts of the locked packages no code of the app loads, as globs below each prepared site, for every platform and for one.
+# onnxruntime's extension module holds the runtime itself; jieba reads its .p tables under Jython; build, src and example come
+# with cn2an's wheel; cryptography needs only cffi's extension module.
+SITE_UNUSED = {
+    'python-site': {
+        'all': ('cffi', 'pycparser', 'docx/templates/default-docx-template', 'lxml/html/_difflib.*', 'lxml/html/diff.*',
+                'lxml/isoschematron', 'lxml/objectify.*', 'lxml/sax.*', 'numpy/f2py', 'pydantic/v1'),
+        'windows-x64': ('pythonwin', 'PyWin32.chm', 'win32comext', 'win32/Demos', 'win32/test', 'win32com/test', 'win32com/demos',
+                        'win32com/HTML', 'adodbapi', 'isapi')},
+    'voice-site': {
+        'all': ('build', 'src', 'example', 'jieba/analyse', 'jieba/lac_small', 'jieba/finalseg/*.p', 'jieba/posseg/*.p',
+                'nltk/app', 'nltk/draw', 'nltk/test', 'onnxruntime/quantization', 'onnxruntime/tools', 'onnxruntime/transformers',
+                'opencc/clib/bin', 'pyopenjtalk/htsvoice'),
+        'macos-arm64': ('onnxruntime/capi/libonnxruntime.*.dylib',),
+        'windows-x64': ('onnxruntime/capi/onnxruntime.dll',)}}
+# Type stubs, what a C or Cython build reads, and dist-info files neither an import nor importlib.metadata reads.
+SITE_UNUSED_FILES = ('*.pyi', 'py.typed', '*.c', '*.h', '*.hpp', '*.pyx', '*.pxd', '*.pxi', '*.a', '*.lib',
+                     'RECORD', 'INSTALLER', 'REQUESTED', 'WHEEL')
+# The packages agentd imports at its start: only these ship their bytecode in runtime.python. The others load on demand,
+# where compiling them takes under 0.3 s.
+START_PACKAGES = ('anyio', 'certifi', 'h11', 'httpcore', 'httpx', 'idna', 'urllib3')
+
 # Standard library left out of python312.zip: getpath finds the prefix by os.py, and venv copies the scripts beside its __file__.
 STDLIB_UNZIPPED = ('os.py', 'venv')
-# Each .pyc names its source by its path in the zip, not the build host's. A timestamp .pyc would not match the .py's zip
-# date, and zipimport would compile the .py again on every start.
+# Each .pyc names its source by its path in the zip, not the build host's.
 COMPILE_STDLIB = ('import pathlib, py_compile, sys\n'
                   'root = pathlib.Path(sys.argv[1])\n'
                   'for source in root.rglob("*.py"):\n'
                   '    py_compile.compile(str(source), str(source.with_suffix(".pyc")), source.relative_to(root).as_posix(),\n'
                   '                       doraise=True, invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)\n')
 # The runtime runs with -B and cannot write __pycache__ into the signed app, so without these every start compiles agentd
-# and its site again. Unchecked hash: the build's file dates do not survive signing and installing.
+# and what it imports again. Unchecked hash: the build's file dates do not survive signing and installing.
 COMPILE_TREE = ('import importlib.util, pathlib, py_compile, sys\n'
                 'root = pathlib.Path(sys.argv[1])\n'
-                'for source in root.rglob("*.py"):\n'
+                'for source in [source for name in sys.argv[2:] for source in (root / name).rglob("*.py")]:\n'
                 '    py_compile.compile(str(source), importlib.util.cache_from_source(str(source)), source.relative_to(root).as_posix(),\n'
                 '                       doraise=True, invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)\n')
-# Dist-info files neither an import nor importlib.metadata reads.
-DIST_INFO_UNUSED = ('RECORD', 'INSTALLER', 'REQUESTED', 'WHEEL')
+
+
+def remove_empty_directories(root):
+    for directory in sorted((path for path in root.rglob('*') if path.is_dir()), reverse=True):
+        if not any(directory.iterdir()): directory.rmdir()
 
 
 def zip_stdlib(python, stdlib, archive):
-    """Move the .py files under stdlib, less _sysconfigdata_*.py and STDLIB_UNZIPPED, into archive, each with the .pyc the
-    interpreter python compiles from it. Runs before site-packages is copied in; extension modules are no .py files."""
+    """Move the .py files under stdlib, less _sysconfigdata_*.py and STDLIB_UNZIPPED, into archive as the .pyc the interpreter
+    python compiles from each. Runs before site-packages is copied in; extension modules are no .py files."""
     sources = sorted(path.relative_to(stdlib) for path in stdlib.rglob('*.py'))
     sources = [relative for relative in sources
                if relative.parts[0] not in STDLIB_UNZIPPED and not relative.parts[0].startswith('_sysconfigdata_')]
@@ -189,32 +205,35 @@ def zip_stdlib(python, stdlib, archive):
         subprocess.check_call([str(python), '-I', '-B', '-c', COMPILE_STDLIB, str(temporary)])
         with zipfile.ZipFile(archive, 'x') as packed:
             for relative in sources:
-                for name in (relative, relative.with_suffix('.pyc')):
-                    packed.writestr(zipfile.ZipInfo(name.as_posix()), (temporary / name).read_bytes(), zipfile.ZIP_DEFLATED)
-    for directory in sorted((path for path in stdlib.rglob('*') if path.is_dir()), reverse=True):
-        if not any(directory.iterdir()): directory.rmdir()
+                name = relative.with_suffix('.pyc')
+                packed.writestr(zipfile.ZipInfo(name.as_posix()), (temporary / name).read_bytes(), zipfile.ZIP_DEFLATED)
+    remove_empty_directories(stdlib)
 
 
-def compile_tree(python, root):
-    subprocess.check_call([str(python), '-I', '-B', '-c', COMPILE_TREE, str(root)])
+def compile_tree(python, root, packages=('.',)):
+    subprocess.check_call([str(python), '-I', '-B', '-c', COMPILE_TREE, str(root), *packages])
 
 
-def strip_python_site(site):
-    """Remove test suites, type stubs and DIST_INFO_UNUSED from site; nothing in the runtime loads them."""
-    for tests in sorted(site.rglob('tests')):
-        if tests.is_dir(): shutil.rmtree(tests)
-    for stub in [*site.rglob('*.pyi'), *site.rglob('py.typed')]: stub.unlink()
-    for info in site.glob('*.dist-info'):
-        for name in DIST_INFO_UNUSED: (info / name).unlink(missing_ok=True)
+def stage_site(prepared_site, site, platform):
+    """Copy prepared_site, one of SITE_UNUSED, into site without its unused parts, test suites and SITE_UNUSED_FILES."""
+    # pip --target puts console-script launchers in bin/; they name the build host's python by absolute path.
+    shutil.copytree(prepared_site, site, symlinks=True, ignore=lambda directory, names: [
+        *shutil.ignore_patterns('__pycache__', '*.pyc', 'tests', *SITE_UNUSED_FILES)(directory, names),
+        *(['bin'] if Path(directory) == prepared_site else [])])
+    unused = SITE_UNUSED[prepared_site.name]
+    for pattern in unused['all'] + unused.get(platform, ()):
+        found = list(site.glob(pattern))
+        # A new version of the package moved it.
+        if not found: raise ValueError(f'site_unused_path_missing: {pattern} in {prepared_site}')
+        for path in found: shutil.rmtree(path) if path.is_dir() else path.unlink()
+    remove_empty_directories(site)
 
 
-def stage_runtime_python(stage, *, python, prepared_site, pins):
+def stage_runtime_python(stage, *, python, prepared_site):
     """Stage the stripped CPython prefix with its standard library in lib/python312.zip, and locked site-packages."""
-    stage, python, prepared_site = map(Path, (stage, python, prepared_site))
-    prepared_site = prepared_site.resolve()
-    version = python_version(python.resolve() / 'bin/python3')
-    runtime = stage / 'runtime.python/payload'
     python = python.resolve()
+    version = python_version(python / 'bin/python3')
+    runtime = stage / 'runtime.python/payload'
     skipped = {python / relative for relative in PYTHON_SKIPPED}
     # __pycache__: the build host's own runs compiled it, and each .pyc names its source by the host's path.
     shutil.copytree(python, runtime, symlinks=True, ignore=lambda directory, names: [
@@ -225,29 +244,27 @@ def stage_runtime_python(stage, *, python, prepared_site, pins):
         sysconfig.write_text(sysconfig.read_text(encoding='utf-8').replace(str(python), '/install'), encoding='utf-8')
     zip_stdlib(python / 'bin/python3', runtime / 'lib/python3.12', runtime / 'lib/python312.zip')
     runtime_site = runtime / 'lib/python3.12/site-packages'
-    copy_python_site(prepared_site, runtime_site)
-    strip_python_site(runtime_site)
-    compile_tree(python / 'bin/python3', runtime_site)
+    stage_site(prepared_site, runtime_site, 'macos-arm64')
+    compile_tree(python / 'bin/python3', runtime_site, START_PACKAGES)
     wrapper = runtime / 'bin/agentic-complex-python'
     wrapper.write_text('#!/bin/sh\nexec "$(dirname "$0")/python3" -I -B "$@"\n', encoding='utf-8'); wrapper.chmod(0o755)
-    shutil.copytree(prepared_site / ('numpy-' + pins['numpy'] + '.dist-info/licenses'), runtime / 'licenses/numpy')
     return dict(id='runtime.python', version=version, entrypoints={'python': 'bin/agentic-complex-python'},
                 provides={}, requires={})
 
 
 # Base prefix parts a relocated python.exe does not run from; Scripts' launchers name the build host's python.exe by path.
-# The Lib/ packages are ones agentd never imports.
+# The Lib/ packages are ones agentd never imports, Tk's among them.
 WINDOWS_PYTHON_SKIPPED = ('Doc', 'include', 'libs', 'Scripts', 'Tools', 'Lib/site-packages', 'Lib/test',
-                          'Lib/ensurepip', 'Lib/venv', 'Lib/pydoc_data', 'Lib/lib2to3')
-# The app icon's sources: the Windows exe and Setup.exe take their icon from the UI art directory, and no page loads them.
-WINDOWS_UI_ART_SKIPPED = ('brand/AppIcon-1024.png', 'brand/AppIcon.icns')
+                          'Lib/ensurepip', 'Lib/venv', 'Lib/pydoc_data', 'Lib/lib2to3', 'tcl', 'Lib/tkinter', 'Lib/idlelib',
+                          'Lib/turtledemo', 'DLLs/_tkinter.pyd', 'DLLs/tcl86t.dll', 'DLLs/tk86t.dll')
+# The app icon's sources: the packagers take the icon from the UI art directory, and no page loads them.
+UI_ART_SKIPPED = ('brand/AppIcon-1024.png', 'brand/AppIcon.icns')
 
 
-def stage_runtime_python_windows(stage, *, python, prepared_site, pins):
+def stage_runtime_python_windows(stage, *, python, prepared_site):
     """runtime.python from a Windows CPython base prefix: python.exe at the payload root and the locked site in
     Lib/site-packages, where site reads pywin32.pth; no wrapper, the shell passes -I -B itself."""
-    stage, python, prepared_site = map(Path, (stage, python, prepared_site))
-    python = python.resolve(); prepared_site = prepared_site.resolve()
+    python = python.resolve()
     version = python_version(python / 'python.exe')
     skipped = {python / relative for relative in WINDOWS_PYTHON_SKIPPED}
     runtime = stage / 'runtime.python/payload'
@@ -255,13 +272,8 @@ def stage_runtime_python_windows(stage, *, python, prepared_site, pins):
         name for name in names if name == '__pycache__' or name.endswith('.pyc') or Path(directory, name) in skipped])
     zip_stdlib(python / 'python.exe', runtime / 'Lib', runtime / 'python312.zip')
     runtime_site = runtime / 'Lib/site-packages'
-    copy_python_site(prepared_site, runtime_site)
-    strip_python_site(runtime_site)
-    compile_tree(python / 'python.exe', runtime_site)
-    # pywin32's Pythonwin IDE and help file: nothing in the runtime loads them.
-    shutil.rmtree(runtime_site / 'pythonwin')
-    (runtime_site / 'PyWin32.chm').unlink()
-    shutil.copytree(prepared_site / ('numpy-' + pins['numpy'] + '.dist-info/licenses'), runtime / 'licenses/numpy')
+    stage_site(prepared_site, runtime_site, 'windows-x64')
+    compile_tree(python / 'python.exe', runtime_site, START_PACKAGES)
     return dict(id='runtime.python', version=version, entrypoints={'python': 'python.exe'}, provides={}, requires={})
 
 
@@ -345,13 +357,15 @@ def stage_text_frontend(target):
     subprocess.run([sys.executable, '-I', str(script), str(target)], check=True)
 
 
-def stage_gsv(payload, platform, python_version):
+def stage_gsv(payload, platform, python_version, prepared, python):
     """voice.gsv in payload: gsv_server in bin/ (on Windows the exe built from source and its ggml DLLs, with the VC++ runtime
-    beside them), the text sidecar runtime.python runs in text-frontend/ and the licenses in LICENSES/; return its
-    arguments for write_component."""
+    beside them), the text sidecar runtime.python runs in text-frontend/, its own packages from prepared's voice-site in
+    text-frontend/site/, compiled by python, and the licenses in LICENSES/; return its arguments for write_component."""
     payload = Path(payload); payload.mkdir(parents=True)
     lock = json.loads((GSV / 'lock.json').read_text(encoding='utf-8'))
     stage_text_frontend(payload / 'text-frontend')
+    stage_site(prepared / 'voice-site', payload / 'text-frontend/site', platform)
+    compile_tree(python, payload / 'text-frontend/site')
     binaries = payload / 'bin'; binaries.mkdir()
     licenses = [path for path in sorted((GSV / 'LICENSES').iterdir()) if path.is_file()]
     if platform == 'windows-x64':
@@ -421,9 +435,7 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     harness_platform, stage_python, fbx_name, music_name, lzfse_name, image_name, fbx_model_name = PLATFORMS[platform]
     # The release entry validated the prepared runtime.
     manifest = json.loads((prepared / 'manifest.json').read_text(encoding='utf-8'))
-    pins = python_pins()
-    prepared_site = prepared / 'python-site'
-    component = stage_python(stage, python=python, prepared_site=prepared_site, pins=pins)
+    component = stage_python(stage, python=python, prepared_site=prepared / 'python-site')
     python_version = component['version']
     components = [component]
     pi = stage / 'harness.pi/payload'
@@ -438,7 +450,8 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     stage_agentd(service / 'agentd')
     stage_docs(service / 'agentd/docs')
     stage_mocap(service / 'services/mocap')
-    compile_tree(stage / 'runtime.python/payload' / component['entrypoints']['python'], service / 'agentd')
+    runtime_python = stage / 'runtime.python/payload' / component['entrypoints']['python']
+    compile_tree(runtime_python, service / 'agentd')
     (service / 'browser').mkdir()
     for relative in BROWSER_HOST_FILES: shutil.copy2(ROOT / relative, service / 'browser' / Path(relative).name)
     stage_content(service / 'content')
@@ -461,9 +474,9 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
                      'image_lib': 'tools/' + image_name, 'fbx_model_tool': 'tools/' + fbx_model_name,
                      **({'music_tool': 'tools/' + music_name} if music_name else {})},
         provides={'C6': '1', 'C9': '1'}, requires={'runtime.python': python_version}))
-    components.append(stage_gsv(stage / 'voice.gsv/payload', platform, python_version))
+    components.append(stage_gsv(stage / 'voice.gsv/payload', platform, python_version, prepared, runtime_python))
     components.append(stage_breeze(stage / 'voice.breeze/payload', platform, build_version))
-    stage_ui(web_dist, ui_art, stage / 'web-ui/payload', WINDOWS_UI_ART_SKIPPED if platform == 'windows-x64' else (), game_ui)
+    stage_ui(web_dist, ui_art, stage / 'web-ui/payload', game_ui)
     components.append(dict(id='web-ui', version=build_version, entrypoints={'index': 'ui/main.html'},
                            provides={}, requires={}))
     if props and (component := stage_props(props, stage / 'props.cardtable/payload', build_version)): components.append(component)

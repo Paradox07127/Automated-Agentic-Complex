@@ -68,31 +68,28 @@ Agent runtime (app/packaging/node-runtime.lock.json, agent/agentd/character_agen
   graceful-fs, hosted-git-info, isexe, semver, signal-exit, which, yaml. ISC.
   @isaacs/nonrecursive-glob-match, lru-cache, minimatch. BlueOak-1.0.0.
   tslib. 0BSD.
-Python (agent/agentd/requirements-character-agent.lock, app/packaging/requirements-content.lock,
-app/packaging/requirements-voice-frontend.lock: the runtime.python component)
+Python (agent/agentd/requirements-character-agent.lock and app/packaging/requirements-content.lock: the runtime.python
+component; app/packaging/requirements-voice-frontend.lock: the voice.gsv component)
   CPython. Python Software Foundation License 2.0.
-  annotated-types, anyio, attrs, charset-normalizer, cn2an, colorlog, et_xmlfile, fast-langdetect, fasttext-predict,
-    h11, inflect, jaraco.functools, jieba, jsonschema, jsonschema-specifications, mcp, mcp-types, more-itertools,
-    onnxruntime, openpyxl, proces, pydantic, pydantic_core, PyJWT, pyopenjtalk, pypinyin, python-docx, pytz,
-    referencing, rpds-py, split-lang, truststore, typeguard, typing-inspection, tzlocal, urllib3. MIT.
+  annotated-types, anyio, charset-normalizer, cn2an, colorlog, et_xmlfile, fast-langdetect, fasttext-predict, h11,
+    inflect, jaraco.functools, jieba, mcp-types, more-itertools, onnxruntime, openpyxl, proces, pydantic,
+    pydantic_core, PyJWT, pyopenjtalk, pypinyin, python-docx, pytz, split-lang, typeguard, typing-inspection, tzlocal,
+    urllib3. MIT.
   cffi. MIT-0.
-  click, cloudpickle, dateparser, httpcore, httpcore2, httpx, httpx2, idna, joblib, lxml, protobuf, pycparser,
-    python-dateutil, sse-starlette, starlette, uvicorn, websockets. BSD 3-Clause.
+  dateparser, httpcore, httpx, idna, lxml, pycparser, python-dateutil, websockets. BSD 3-Clause.
   ToJyutping. BSD 2-Clause.
   colorama (Windows only). BSD.
-  budoux, courlan, flatbuffers, g2p-en, htmldate, nltk, OpenCC, opentelemetry-api, python-multipart, requests,
-    robust-downloader, trafilatura, tzdata, wordsegment. Apache-2.0.
+  budoux, courlan, g2p-en, htmldate, nltk, OpenCC, requests, robust-downloader, trafilatura, tzdata, wordsegment.
+    Apache-2.0.
   regex. Apache-2.0 and CNRI-Python.
   cryptography. Apache-2.0 or BSD 3-Clause.
-  packaging. Apache-2.0 or BSD 2-Clause.
-  sniffio. MIT or Apache-2.0.
   defusedxml, typing_extensions, pywin32 (Windows only). Python Software Foundation License.
   certifi. MPL-2.0. tqdm. MPL-2.0 and MIT.
     Their MPL-2.0 files ship unmodified; their source is at https://github.com/certifi/python-certifi and
     https://github.com/tqdm/tqdm, and in the source distribution of each version on PyPI.
   numpy. BSD 3-Clause, with bundled components under their own licences.
   pypdfium2. BSD 3-Clause and Apache-2.0, with PDFium and its components under their own licences.
-  The wheels of flatbuffers, jieba and wordsegment carry no licence text; it is at each package's source.
+  The wheels of jieba and wordsegment carry no licence text; it is at each package's source.
 Local voice engines (voice/gsv/lock.json, voice/breeze/lock.json)
   gsv.cpp, llama.cpp and ggml (their texts gsv.cpp-MIT.txt, ggml-llama.cpp-MIT.txt and ggml-MIT.txt). MIT.
   Breeze-TTS-2.cpp. Apache-2.0.

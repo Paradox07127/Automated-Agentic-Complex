@@ -21,7 +21,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
 from character_library import Library, write_json
 from release import release_guard
-from harness_runtime import LAYOUT
 import build_components
 import component_manifest
 from package_windows import flip_fuses, velopack_sdk_files
@@ -33,9 +32,15 @@ def sign_payload(payload):
     subprocess.run(['bash', str(ROOT / 'tools/platform/sign_bundle.sh'), '--payload', str(payload)], check=True)
 
 
-def strip_local_symbols(binary):
-    """Remove the local and debug symbols of a staged Mach-O; the build's dSYM stays outside the app."""
-    subprocess.run(['strip', '-x', str(binary)], check=True)
+def slim_binaries(root):
+    """Keep only the arm64 code, without local and debug symbols, of root, a staged Mach-O, or of each one below it; the
+    build's dSYM stays outside the app."""
+    for path in [root, *root.rglob('*')]:
+        if path.is_symlink() or not path.is_file(): continue
+        with path.open('rb') as file: magic = file.read(4)
+        if magic == b'\xca\xfe\xba\xbe': subprocess.run(['lipo', str(path), '-thin', 'arm64', '-output', str(path)], check=True)
+        elif magic != b'\xcf\xfa\xed\xfe': continue
+        subprocess.run(['strip', '-x', str(path)], check=True)
 
 
 def usage_descriptions(language):
@@ -47,7 +52,7 @@ def usage_descriptions(language):
 USAGE_DESCRIPTIONS = usage_descriptions('zh-Hans')
 # Each kept Resources/<language>.lproj and the display language of its prompts; Electron ships those directories empty.
 USAGE_LANGUAGES = dict(en='en', ja='ja', zh_CN='zh-Hans', zh_TW='zh-Hans')
-# The velopack SDK with its macOS module, a universal Mach-O that sign_bundle.sh signs with the app.
+# The velopack SDK with its macOS module, which sign_bundle.sh signs with the app.
 VELOPACK_SDK_FILES = velopack_sdk_files('velopack_nodeffi_osx.node')
 # Electron's own app (loaded when Resources/app is missing) and its icon.
 ELECTRON_DROPPED = ('Resources/default_app.asar', 'Resources/electron.icns')
@@ -81,7 +86,7 @@ def stage_electron_host(host, electron_app, electron_dir, helper, identity, prod
         plist.write_bytes(plistlib.dumps(info))
     build_components.stage_electron_app(host / 'Resources/app', electron_dir, VELOPACK_SDK_FILES, product_name, app_version)
     shutil.copy2(helper, host / 'MacOS/ac-helper')
-    strip_local_symbols(host / 'MacOS/ac-helper')
+    for path in ('MacOS/ac-helper', 'Resources/app'): slim_binaries(host / path)
     shutil.copy2(ROOT / 'app/Resources/parent_watch.py', host / 'Resources/parent_watch.py')
     first = ['MacOS/AgenticComplex', 'MacOS/ac-helper']
     rest = [path.relative_to(host).as_posix() for path in host.iterdir() if path.name not in ('MacOS', 'Resources')]
@@ -109,11 +114,10 @@ def stage(args):
     catalog = library.snapshot()
     out.mkdir(parents=True)
     identity = build_components.DEFAULT_ID
-    port = build_components.DEFAULT_PORT
     product_name = args.product_name or 'Agentic Complex'
     app_version = args.app_version or build_components.DEFAULT_APP_VERSION
     app = out / 'Agentic Complex.app'
-    contents = app / 'Contents'; resources = contents / 'Resources'; macos = contents / 'MacOS'
+    contents = app / 'Contents'; resources = contents / 'Resources'
     resources.mkdir(parents=True)
     with tempfile.TemporaryDirectory(prefix='.components-', dir=out) as temporary:
         component_stage = Path(temporary)
@@ -122,28 +126,20 @@ def stage(args):
             ui_art=args.ui_art, build_version=args.build_version,
             fbx_tool=args.fbx_tool, lzfse_lib=args.lzfse_lib, image_lib=args.image_lib, fbx_model_tool=args.fbx_model_tool,
             game_ui=args.game_ui, props=args.props)
-        strip_local_symbols(component_stage / 'harness.pi/payload' / LAYOUT['darwin-arm64']['node'])
+        slim_binaries(component_stage)
         host = component_stage / 'host/payload'; host_resources = host / 'Resources'
         host_paths = stage_electron_host(host, args.electron_app, args.electron_dir, args.helper, identity,
                                          product_name, app_version)
-        ui = component_stage / 'web-ui/payload/ui'
-        app_icon = (ui / 'art/brand/AppIcon.icns').is_file()
-        if app_icon:
-            shutil.copy2(ui / 'art/brand/AppIcon.icns', host_resources / 'AppIcon.icns')
-            host_paths.append('Resources/AppIcon.icns')
-        ui_art = None
+        # The release entry refuses UI art without its icon.
         if args.ui_art:
-            ui_art = dict(files=sum(path.is_file() for path in (ui / 'art').rglob('*')),
-                          manifest_sha256=digest(args.ui_art / 'art-manifest.json'))
-        node_version = subprocess.check_output(['node', '--version'], text=True, encoding='utf-8', errors='replace').strip()
+            shutil.copy2(args.ui_art / 'brand/AppIcon.icns', host_resources / 'AppIcon.icns')
+            host_paths.append('Resources/AppIcon.icns')
         # Without --host (a public checkout has no renderer) the app has no renderer component and runs text-only characters.
         renderer = component_stage / 'renderer/payload' if args.host else None
-        renderer_paths = []
         if renderer:
             (renderer / 'MacOS').mkdir(parents=True)
             shutil.copy2(args.host.resolve(), renderer / 'MacOS/AgenticComplexMetalAvatar')
-            strip_local_symbols(renderer / 'MacOS/AgenticComplexMetalAvatar')
-            renderer_paths = ['MacOS/AgenticComplexMetalAvatar']
+            slim_binaries(renderer / 'MacOS/AgenticComplexMetalAvatar')
         baseline = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True, encoding='utf-8', errors='replace').strip()
         sources, fingerprint = source_fingerprint.compute(ROOT)
         write_json(out / 'source-manifest.json', dict(schema='endfield-release-source/v1', baseline=baseline, files=sources, fingerprint=fingerprint))
@@ -151,30 +147,27 @@ def stage(args):
                       CFBundleVersion=args.build_version,
                       AgenticComplexBuildGit=baseline, AgenticComplexGitCommit=baseline, AgenticComplexBuildFingerprint=fingerprint)
         (host / 'Info.plist').write_bytes(plistlib.dumps(electron_info(plistlib.loads((host / 'Info.plist').read_bytes()),
-            identity, product_name, app_version, common, app_icon)))
+            identity, product_name, app_version, common, args.ui_art)))
         # @electron/fuses takes an .app; point its Contents at the unsigned payload the manifest will hash.
         fuse_app = component_stage / app.name
         fuse_app.mkdir(); (fuse_app / 'Contents').symlink_to(host, target_is_directory=True)
         fuses = flip_fuses(fuse_app)
         for component in components: sign_payload(component_stage / component['id'] / 'payload')
-        write_json(resources / 'distribution.json', build_components.distribution(identity, 'portable', port, args.build_version, catalog))
+        write_json(resources / 'distribution.json', build_components.distribution(identity, 'portable', build_components.DEFAULT_PORT, args.build_version, catalog))
         components.extend([
             dict(id='host', version=args.build_version, entrypoints={'executable': 'MacOS/AgenticComplex'},
                  provides={}, requires={'C6': '1', 'C9': '1'}, placed={path: path for path in host_paths})])
         if renderer:
             components.append(dict(id='renderer', version=args.build_version, entrypoints={'executable': 'MacOS/AgenticComplexMetalAvatar'},
-                                   provides={}, requires={}, placed={path: path for path in renderer_paths}))
+                                   provides={}, requires={}, placed={'MacOS/AgenticComplexMetalAvatar': 'MacOS/AgenticComplexMetalAvatar'}))
         references = build_components.write_manifests(component_stage, components)
         build_components.place_components(component_stage, components, resources, contents)
         host_ref = next(ref for ref in references if ref['id'] == 'host')
         refs = [ref for ref in references if ref['id'] != 'host']
         component_manifest.write_lock(resources / 'composition.lock.json', 'portable', host_ref, refs)
         write_json(out / 'staging-manifest.json', dict(schema='endfield-character-distribution-stage/v1',
-            baseline=baseline, app=app.name, distribution_id=identity, layout='portable', port=port, single_app=True,
-            companion_sha256=digest(macos / 'AgenticComplex'), host_sha256=digest(macos / 'AgenticComplexMetalAvatar') if renderer else None,
-            ui_sha256=component_manifest.tree_sha256(ui), ui_art=ui_art, node_version=node_version, host=host_ref, components=refs, electron_fuses=fuses,
-            self_contained_runtime=True, personal_agent_runtime=harness_receipt,
-            installed_app_modified=False, notarized=False))
+            baseline=baseline, app=app.name, layout='portable', host=host_ref, components=refs, electron_fuses=fuses,
+            personal_agent_runtime=harness_receipt))
     print(app, flush=True)
 
 

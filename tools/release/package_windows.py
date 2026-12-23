@@ -63,12 +63,12 @@ SHORTCUT_APP_ID = 'local.agenticcomplex.companion'
 # A SemVer2 MAJOR.MINOR.PATCH, and dot-separated numbers without leading zeros.
 APP_VERSION = re.compile(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)')
 BUILD_VERSION = re.compile(r'(0|[1-9]\d*)(\.(0|[1-9]\d*))*')
-# What agentd, its harness and mcp's Windows stdio client (pywin32) import from runtime.python; agentd imports no anthropic SDK.
-# Then the voice text frontend's imports, but g2p_en: its import downloads NLTK data that is not there.
-RUNTIME_IMPORTS = ('ssl, sqlite3, ctypes, httpx, jwt, mcp, numpy, pydantic_core, cryptography, win32api, win32job, '
-                   'pypdfium2, docx, openpyxl, lxml, trafilatura, '
-                   'onnxruntime, opencc, fasttext, jieba, pyopenjtalk, nltk, pypinyin, cn2an, ToJyutping, wordsegment, inflect, '
-                   'fast_langdetect, split_lang, requests')
+# What agentd imports from runtime.python.
+RUNTIME_IMPORTS = ('ssl, sqlite3, ctypes, httpx, jwt.algorithms, mcp_types, numpy, win32api, win32com.client, '
+                   'pypdfium2, docx, openpyxl, lxml.html, trafilatura, dateparser')
+# The voice text frontend's imports, but g2p_en: its import downloads NLTK data that is not there.
+VOICE_IMPORTS = ('onnxruntime, opencc, fasttext, jieba.posseg, pyopenjtalk, nltk, pypinyin, cn2an, ToJyutping, wordsegment, '
+                 'inflect, fast_langdetect, split_lang, requests')
 # The UI art's square icon, from which the macOS release's AppIcon.icns is made too.
 ICON_SOURCE = 'brand/AppIcon-1024.png'
 NOTIFICATION_ICON = 'resources/AppIcon.png'
@@ -194,10 +194,11 @@ def vpk_pack(vpk, package, releases, version, title, icon, channel):
             if path.is_file()]
 
 
-def check_runtime_python(python):
-    """Run the shipped python.exe with only SYSTEMROOT and APPDATA in its environment: it must import RUNTIME_IMPORTS and
-    have its prefix and every sys.path entry in its own directory, so no installed Python is needed."""
-    code = 'import json, sys, ' + RUNTIME_IMPORTS + '; print(json.dumps([sys.prefix, sys.path]))'
+def check_runtime_python(python, imports, *sites):
+    """Run the shipped python.exe with only SYSTEMROOT and APPDATA in its environment: it must import imports, with sites on
+    its path, and have its prefix and every other sys.path entry in its own directory, so no installed Python is needed."""
+    sites = [str(site) for site in sites]
+    code = f'import json, sys; sys.path += {sites}; import {imports}; print(json.dumps([sys.prefix, sys.path]))'
     done = subprocess.run([str(python), '-I', '-B', '-c', code], env={'SYSTEMROOT': os.environ.get('SYSTEMROOT', 'C:\\Windows'),
                                # import nltk fails without it: its default download directory is under APPDATA.
                                **{key: os.environ[key] for key in ('APPDATA',) if key in os.environ}},
@@ -207,7 +208,7 @@ def check_runtime_python(python):
     prefix, path = json.loads(done.stdout)
     home = os.path.normcase(str(python.parent))
     if os.path.normcase(prefix) != home: raise ValueError('runtime_python_prefix: ' + prefix)
-    outside = [entry for entry in path if os.path.normcase(entry) != home and not os.path.normcase(entry).startswith(home + os.sep)]
+    outside = [entry for entry in path if entry not in sites and os.path.normcase(entry) != home and not os.path.normcase(entry).startswith(home + os.sep)]
     if outside: raise ValueError('runtime_python_path_outside: ' + ', '.join(outside))
 
 
@@ -259,7 +260,9 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
             [ref for ref in references if ref['id'] != 'host'], platform=PLATFORM)
     finally:
         shutil.rmtree(component_stage)
-    check_runtime_python(resources / 'components/runtime.python/payload/python.exe')
+    python = resources / 'components/runtime.python/payload/python.exe'
+    check_runtime_python(python, RUNTIME_IMPORTS)
+    check_runtime_python(python, VOICE_IMPORTS, resources / 'components/voice.gsv/payload/text-frontend/site')
     too_long = [p for p in (path.relative_to(package).as_posix() for path in package.rglob('*') if path.is_file())
                 if len(p) > MAX_RELATIVE_PATH]
     if too_long:

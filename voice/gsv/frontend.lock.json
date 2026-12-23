@@ -10,7 +10,8 @@
     "0003-offline.patch": "74a5fa0c4a634d70fdb751e00c69843465d71f9964ce3db49906548337f9fbf6",
     "0004-read-only.patch": "32873e195f6557331fdcf9ef7db378754df90ac8d97e0820743fc94da1979191",
     "0005-memory-trim.patch": "aee5e3bf197c1e0e0bb4e50e16f9aa239a199c7327078dd2c2b304ecfa5ca3b5",
-    "0006-zh-english.patch": "e95b8445d415f5886820d8af59b71567ab332c45545dde0cfae9d9c4e8d56138"
+    "0006-zh-english.patch": "e95b8445d415f5886820d8af59b71567ab332c45545dde0cfae9d9c4e8d56138",
+    "0007-site.patch": "60ef0bafeed9a43540c6c836d9d8298877f0537203e1b2bd2d47856b8411e63b"
   },
   "nltk_data": [
     {

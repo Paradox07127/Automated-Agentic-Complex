@@ -12,7 +12,7 @@ import build_components
 import package_windows
 import windows_exe
 from character_library import container
-from test_harness_runtime import prepared_fixture, write_manifest
+from test_harness_runtime import prepared_fixture
 from test_build_components import fake_breeze, fake_gsv
 
 FUSES = {'file': '', 'version': '1', 'fuses': {'RunAsNode': 'disabled'}}
@@ -49,11 +49,6 @@ class PackageWindowsTests(unittest.TestCase):
             (python / relative).parent.mkdir(parents=True, exist_ok=True); (python / relative).write_text('# python ' + relative, encoding='utf-8')
         self.python = python
         self.prepared = prepared_fixture(self.root / 'harness', platform='win32-x64')
-        # pywin32's IDE and help file, which every Windows site has.
-        for relative in ('pythonwin/win32ui.pyd', 'PyWin32.chm'):
-            (self.prepared / 'python-site' / relative).parent.mkdir(exist_ok=True)
-            (self.prepared / 'python-site' / relative).write_text('site ' + relative, encoding='utf-8')
-        write_manifest(self.prepared)
         self.web = self.root / 'web'; self.web.mkdir()
         for name in ('main.html', 'stack.html'): (self.web / name).write_text('web ' + name, encoding='utf-8')
         electron = self.root / 'electron-v45.4.1-win32-x64'
@@ -104,7 +99,7 @@ class PackageWindowsTests(unittest.TestCase):
         zip_stdlib, compile_tree = build_components.zip_stdlib, build_components.compile_tree
         with patch.object(build_components, 'python_version', return_value='3.12.10'), \
                 patch.object(build_components, 'zip_stdlib', side_effect=lambda python, *a: zip_stdlib(Path(sys.executable), *a)), \
-                patch.object(build_components, 'compile_tree', side_effect=lambda python, root: compile_tree(Path(sys.executable), root)), \
+                patch.object(build_components, 'compile_tree', side_effect=lambda python, *a: compile_tree(Path(sys.executable), *a)), \
                 patch.object(package_windows, 'brand', return_value=BRANDING), \
                 patch.object(package_windows, 'flip_fuses', return_value=FUSES), \
                 patch.object(package_windows, 'RENDERER_LICENSES', self.renderer_licenses), \
@@ -129,7 +124,9 @@ class PackageWindowsTests(unittest.TestCase):
                      'resources/components/agentd/payload/browser/native_host.py',
                      *('resources/components/agentd/payload/tools/' + tool for tool in ('music-decode.exe', 'image-decode.dll', 'fbx-model.exe'))):
             self.assertTrue((package / name).is_file(), name)
-        check.assert_called_once_with(package / runtime)
+        site = package / 'resources/components/voice.gsv/payload/text-frontend/site'
+        check.assert_called_with(package / runtime, package_windows.VOICE_IMPORTS, site)
+        self.assertTrue(site.is_dir())
 
     def test_an_existing_output_or_a_renderer_without_shaders_is_refused(self):
         self.output.mkdir()

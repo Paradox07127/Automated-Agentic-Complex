@@ -1,0 +1,12 @@
+Load the packages only the sidecar needs from site/ beside frontend/, where the app ships them.
+
+--- a/tools/text_sidecar.py
++++ b/tools/text_sidecar.py
+@@ -26,6 +26,7 @@
+ ROOT = os.path.dirname(HERE)
+ sys.path.insert(0, HERE)
+ sys.path.insert(0, ROOT)
++sys.path.append(os.path.join(ROOT, "site"))
+ 
+ # The sidecar is started with no console (pythonw) or a piped one, so Python picks the ANSI code
+ # page for stdout/stderr. Any log line containing Chinese/Japanese text then raises

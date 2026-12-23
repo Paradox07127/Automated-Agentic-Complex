@@ -6,7 +6,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from harness_runtime import (HOST, LAYOUT, check_voice_wheels, inventory_tree, lock_hashes, pi_version, python_pins, sha,
+from build_components import PLATFORMS, SITE_UNUSED
+from harness_runtime import (HOST, LAYOUT, SITES, check_voice_wheels, inventory_tree, lock_hashes, pi_version, python_pins, sha,
                              validate_runtime, verify_node)
 
 
@@ -29,9 +30,12 @@ def write_manifest(directory):
 def prepared_fixture(directory, platform=HOST):
     """Synthetic packaging fixture; never presented as an executable runtime."""
     directory.mkdir(parents=True)
-    for name, version in python_pins().items(): distribution(directory / 'python-site', name, version)
-    notice = directory / 'python-site' / ('numpy-' + python_pins()['numpy'] + '.dist-info/licenses/LICENSE.txt')
-    notice.parent.mkdir(); notice.write_text('synthetic numpy notice', encoding='utf-8')
+    component_platform = next(key for key, value in PLATFORMS.items() if value[0] == platform)
+    for site, locks in SITES.items():
+        for name, version in python_pins(locks).items(): distribution(directory / site, name, version)
+        for unused in SITE_UNUSED[site]['all'] + SITE_UNUSED[site].get(component_platform, ()):
+            path = directory / site / unused.replace('*', '1'); path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('unused', encoding='utf-8')
     node = directory / LAYOUT[platform]['node']; node.parent.mkdir(parents=True)
     node.write_bytes(b'synthetic executable'); node.chmod(0o755)
     (directory / 'node/LICENSE').write_text('synthetic node notice', encoding='utf-8')
