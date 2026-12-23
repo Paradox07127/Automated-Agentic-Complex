@@ -26,8 +26,8 @@
     {"t": 96, "every": 2, "until": 98, "kind": "attention", "ramp": {"input.key_idle_s": 1.0, "input.click_idle_s": 1.0}, "body": {"front": {"app": "Google Chrome", "bundle_id": "com.google.Chrome", "pid": 501, "window_id": 101, "title": "Feed item 19", "url_host": "news.example.org"}, "mouse": null, "idle_s": 0.4, "locked": false, "asleep": false, "secure_input": false, "fullscreen": false, "camera_active": false, "mic_active": false, "user_speaking": false, "front_audio_out": false, "front_gpu": 0.05, "focus_window": {"role": "AXWindow", "subrole": "AXStandardWindow"}, "input": {"key_idle_s": 97.0, "pointer_idle_s": 0.4, "scroll_idle_s": 0.5, "click_idle_s": 97.0, "keys_10s": 0, "keys_60s": 0, "clicks_10s": 0, "scrolls_30s": 75, "moves_10s": 15, "switches_60s": 0}, "front_video": false, "screen_captured": false}}
   ],
   "checks": [
-    {"t": 6, "activity": "browsing", "doing": "browsing"},
-    {"t": 60, "activity": "reading", "doing": "reading", "mode": "reading"},
-    {"t": 98, "activity": "reading", "doing": "reading", "mode": "reading"}
+    {"t": 6, "activity": "other"},
+    {"t": 60, "activity": "reading"},
+    {"t": 98, "activity": "reading"}
   ]
 }

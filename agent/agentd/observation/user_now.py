@@ -7,14 +7,10 @@ from types import MappingProxyType
 from traces.motion_lane import MotionLane
 from traces.trace_store import new_trace_id
 
-PRESENCE = ("asleep", "locked", "away", "present", "unknown")  # the first that holds wins
-DOING = ("sharing", "meeting", "gaming", "watching", "typing", "reading", "browsing", "idle")
-SENSED_DOING = ("sharing", "meeting", "gaming", "watching")
-CONTENT_KINDS = ("game",)
 ABSENT = ("asleep", "locked", "away")
-# (enter, leave) seconds: a move up PRESENCE or DOING waits the new value's enter, one down the old value's leave
-HOLD = {"default": (3, 5), "sharing": (0, 0), "meeting": (0, 0), "locked": (0, 0), "asleep": (0, 0),
-        "focused": (600, 60)}
+AT_ONCE = ("away", "sharing", "meeting")  # these begin and end without the hold
+HOLD = 3.0  # seconds another judgement must last before it takes effect
+FOCUSED_ENTER, FOCUSED_LEAVE = 600, 60
 AWAY_AFTER = 180.0  # HID idle seconds
 TURN_PRESENT = 60.0  # seconds past the end of a turn the user started in which HID idle alone is not away
 GAP = 5.0  # beats further apart than this leave presence unknown, unless a lock or sleep edge came first
@@ -25,6 +21,8 @@ SUSTAINED = 60.0  # without key counts, a run of input this long is typing
 # seconds a new stage holds before it takes effect, and out of quiet; an immediate one takes effect at once
 STAGE_ENTER, QUIET_LEAVE = 3.0, 5.0
 FOCUS_SWITCHES = 1
+READ_DWELL = 20.0  # seconds on one browser window without a key before it counts as reading
+SOUND_KEYS_IDLE = 10.0  # seconds without a key before sound alone counts as watching
 TICK = 1.0
 FLAGS = ("fullscreen", "music", "user_speaking", "focused")
 SET = ("dnd", "hidden")
@@ -32,6 +30,46 @@ SET = ("dnd", "hidden")
 
 def _freeze(state):
     return MappingProxyType({k: MappingProxyType(dict(v)) if isinstance(v, dict) else v for k, v in state.items()})
+
+
+def judge(presence, typing, beat, gpu_busy, front, correction, ts):
+    """(away, sharing, meeting, gaming, watching, coding, typing, reading or other; what shows it or None). front: what observation.activity.front() gives, or None."""
+    if presence in ABSENT:
+        return "away", "presence"
+    window = front and front["window"]
+    if correction is not None and ts < correction["until"] and correction["window"] in (None, window):
+        return correction["activity"], "user"
+    if beat is None:
+        return "other", None
+    on = lambda key: beat.get(key) is True  # noqa: E731
+    mode, kind = beat.get("screen_mode"), front and front["kind"]
+    key_idle = (beat.get("input") or {}).get("key_idle_s")
+    if on("screen_captured") or mode == "presentation":
+        return "sharing", "screen"
+    if on("camera_active") or on("mic_active"):
+        return "meeting", "camera" if on("camera_active") else "microphone"
+    if kind == "game":
+        return "gaming", "app"
+    if kind in (None, "other") and not on("front_video") and (mode == "exclusive" or on("fullscreen") and gpu_busy):
+        return "gaming", "graphics"
+    if on("front_video") or kind == "video":
+        return "watching", "app" if kind == "video" else "video"
+    if front and kind is None:
+        return "other", "withheld"
+    if front and front["video_page"]:
+        return "watching", "page"
+    if "front_video" not in beat and on("front_audio_out") and key_idle is not None and key_idle >= SOUND_KEYS_IDLE \
+            and (kind == "media" or kind == "browsing" and on("fullscreen")):
+        return "watching", "sound"
+    if kind in ("coding", "terminal"):
+        return "coding", "app"
+    if typing:
+        return "typing", "keys"
+    if kind == "reading":
+        return "reading", "app"
+    if kind == "browsing" and ts - front["since"] >= READ_DWELL and (key_idle is None or key_idle >= READ_DWELL):
+        return "reading", "page"
+    return "other", None
 
 
 def _signals(state):
@@ -56,8 +94,8 @@ class UserNow:
         self._slept_at = None
         self._input_at = None
         self._gpu = deque(maxlen=GPU_BEATS)
-        self._content = None
-        self._concluded = None
+        self._front = None  # (ts, front) of the last beat that told the front window
+        self.correction = None
         self._pending = {}
         self._input_since = None
         self._typing = False
@@ -66,7 +104,7 @@ class UserNow:
         self._turn = None  # [live() of the latest turn the user started, ts it was first seen over or None]
         self._turned_at = float("-inf")
         self._overrides = {"dnd_until": None, "hidden": False}
-        self._state = {"revision": 0, "presence": "unknown", "doing": "idle", "input_active": False, "typing": False,
+        self._state = {"revision": 0, "presence": "unknown", "doing": "other", "why": None, "input_active": False, "typing": False,
                        "flags": {"fullscreen": False, "music": False, "user_speaking": False, "focused": None},
                        "overrides": dict(self._overrides),
                        "stage": "normal", "absence": None}
@@ -108,20 +146,18 @@ class UserNow:
             events = self._judge(state, ts)
         self._notify(events)
 
-    def content(self, ts, kind):
+    def look(self, ts, front):
+        """The front window at the beat of ts."""
         with self._lock:
-            if self._overrides["dnd_until"] is not None:
-                return
-            self._content = (ts, kind)
+            self._front = (ts, front)
             events = self._judge(deepcopy(self._state), ts, "content")
         self._notify(events)
 
-    def activity(self, ts, doing):
+    def correct(self, correction):
+        """The user's own word for what they do: {activity, window (as in a front's, None: any), until}, or None."""
         with self._lock:
-            if self._overrides["dnd_until"] is not None:
-                return
-            self._concluded = (ts, doing)
-            events = self._judge(deepcopy(self._state), ts, "content")
+            self.correction = correction
+            events = self._judge(deepcopy(self._state), self.clock(), "override")
         self._notify(events)
 
     def tick(self, now):
@@ -172,7 +208,7 @@ class UserNow:
         self._input_since, self._typing, self._focus_doing = None, False, None
         if not (state["presence"] in ("locked", "asleep") and (self._lock_edge or self._sleep_edge)):
             state["presence"] = "unknown"
-        state.update(doing="idle", input_active=False, typing=False)
+        state.update(doing="other", why=None, input_active=False, typing=False)
         state["flags"].update(fullscreen=False, music=False, user_speaking=False, focused=None)
 
     def _hold(self, name, current, target, ts, delay):
@@ -186,15 +222,6 @@ class UserNow:
             return current
         del self._pending[name]
         return target
-
-    def _move(self, name, order, current, target, ts):
-        if current == "unknown":
-            delay = 0
-        elif order.index(target) < order.index(current):
-            delay = HOLD.get(target, HOLD["default"])[0]
-        else:
-            delay = HOLD.get(current, HOLD["default"])[1]
-        return self._hold(name, current, target, ts, delay)
 
     def _judge(self, state, ts, source="coarse"):
         self._observe(state, ts)
@@ -221,7 +248,8 @@ class UserNow:
                 self._pending.pop("presence", None)
                 presence = state["presence"] = raw
             else:
-                presence = state["presence"] = self._move("presence", PRESENCE, state["presence"], raw, ts)
+                sure = state["presence"] in ("unknown", "locked", "asleep") or raw in ("locked", "asleep")
+                presence = state["presence"] = self._hold("presence", state["presence"], raw, ts, 0 if sure else HOLD)
             if presence in ABSENT and state["absence"] is None:
                 self._absences += 1
                 state["absence"] = {"id": f"{self._boot}-{self._absences}",
@@ -243,15 +271,13 @@ class UserNow:
                     self._typing or counts.get("keys_10s", 0) >= TYPING_KEYS and key_idle <= TYPING_IDLE)
             state["flags"].update(fullscreen=flag("fullscreen"), user_speaking=flag("user_speaking"),
                                   music=flag("front_audio_out") and not flag("front_video"))
-        kind = self._content[1] if self._content is not None and ts - self._content[0] <= GAP else None
-        concluded = self._concluded[1] if self._concluded is not None and ts - self._concluded[0] <= GAP else "idle"
-        signals = {"sharing": flag("screen_captured") or mode == "presentation",
-                   "meeting": flag("camera_active") or flag("mic_active"),
-                   "gaming": kind == "game" or (flag("fullscreen") and sum(self._gpu) >= GPU_MIN or mode == "exclusive")
-                   and not flag("front_video") and concluded not in ("watching", "browsing", "reading"),
-                   "watching": flag("front_video")}
-        target = next((name for name in SENSED_DOING if signals[name]), concluded)
-        doing = state["doing"] = self._move("doing", DOING, state["doing"], target, ts)
+        fresh = self._front is not None and ts - self._front[0] <= GAP and self._overrides["dnd_until"] is None
+        front = self._front[1] if fresh else None
+        target, why = judge(state["presence"], state["typing"], beat, sum(self._gpu) >= GPU_MIN, front, self.correction, ts)
+        at_once = {state["doing"], target} & set(AT_ONCE) or "user" in (state["why"], why)
+        doing = state["doing"] = self._hold("doing", state["doing"], target, ts, 0 if at_once else HOLD)
+        if doing == target:
+            state["why"] = why
         switches = (beat.get("input") or {}).get("switches_60s") if beat is not None else None
         if switches is None:
             self._pending.pop("focused", None)
@@ -262,7 +288,7 @@ class UserNow:
             self._focus_doing = doing
             self._pending.pop("focused", None)
         signal = state["presence"] == "present" and switches < FOCUS_SWITCHES and doing == self._focus_doing
-        state["flags"]["focused"] = self._hold("focused", held, signal, ts, HOLD["focused"][0 if signal else 1])
+        state["flags"]["focused"] = self._hold("focused", held, signal, ts, FOCUSED_ENTER if signal else FOCUSED_LEAVE)
 
     def _stage(self, state):
         flags, doing, overrides = state["flags"], state["doing"], state["overrides"]

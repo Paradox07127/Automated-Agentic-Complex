@@ -20,7 +20,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | `daemon/` | `main.py`（启动顺序、服务循环）、`arguments.py`（命令行参数），以及每个启动部分一个的 `start_*.py`；`agentd_server.py` 的 `AgentdServer` 和 `StateView`；按关注点分开的 mixin，例如 `announce`、`turns`、`speech_control`、`context`、`switches`、`ingest`、`character_switch`、`rituals_glue`、`memory_sync`、`tracing`、`diagnostics`、`lifecycle`；桌面的未读与最近消息（`inbox`）和卡片栈（`stack_view`）；`agentd-error.jsonl` 的写入（`error_record`）；共用常量 `constants.py` |
 | `infra/` | SQLite 存储、表结构与重置策略（`store`）、0600 令牌文件（`tokens`）、系统凭据存放（`secrets`）、状态路径（`paths`）、按需启动外置服务（`service_ensure`）、动作与动捕服务的 HTTP 请求（`service_http`）、提示里的本地时间（`localtime`）、平台差异（`platform/`） |
 | `sessions/` | 事件归一化、会话登记、审批与危险判定（`approvals`、`danger`）、自有会话与派活（`own`、`dispatch`、`tasks`）、会话摘要、harness 账本与日报 |
-| `observation/` | 注意力时间线与黑名单、截图与看图（`capture`）、隐私与授权（`privacy`）、现场判断与用户状态、桌面时间线（`timeline`）、桌面呈现、空间行为与朝向 |
+| `observation/` | 注意力时间线与黑名单、截图与看图（`capture`）、隐私与授权（`privacy`）、用户此刻在做什么的唯一判断（`user_now`）和它所在的窗口与会话（`activity`）、桌面时间线（`timeline`）、桌面呈现、空间行为与朝向 |
 | `personal/` | 事实记忆、个人时段、聊天记录与对话、提醒、定时任务、点按仪式、工作记忆 |
 | `character/` | 她自己的状态（`character_state`）、行为 tick（`behavior`）、主动说话的闸门与判断（`gate`、`judge`、`proactive`）、想法（`thoughts`）、互动档位（`interactions`）、给外壳的编号事件（`feed`）、角色绑定和动作图、mod 设置路由 |
 | `voice/` | C2 语音转发（`speech`）、按分句切回复（`clauses`）、声音来源、语音测试 |
@@ -244,6 +244,8 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 截图上限：滚动 24 小时内用户要看的和后台的合计 ≤ 200 张，「屏幕感知」开着时 ≤ 1500 张；后台的另外要求和上一张间隔 ≥ 5 s，且滚动 1 小时内已有的不到 20 张。
 - 持续观察把窗口文字、截图和会话 hook 载荷存进共享库，分层保留：截图保留 2 小时，文字和完整元数据保留 24 小时，之后元数据只留少数键，帧的哈希行保留 30 天；hook 载荷里超过 4096 字的字符串只留头尾各 2048 字；每 10 分钟的一次小结（`observation/summary.py`，用途 `observation_summary`）读时间线的记录、这段时间最多 4 张截图和她手上的任务列表，写出小结，同时返回有变化的任务（标题、状态 `working|blocked|waiting|result`、进展、下一步）；不为任务另外调用模型。
 - 任务存在 `observation_analyses`，按角色分开，每条记着写出它的十分钟小结；其中任何一份小结没了，任务就不再读出。任务最后一次有进展后 8 小时不再给出。用户改过的标题以后的小结不改，否认过的任务 24 小时内不再出现。小结晚于那段时间结束 5 分钟才写成时，只更新列表，不通知主动开口。
+- 用户在做什么只有一份判断：`observation/user_now.py` 的 `judge()`，取值 `away`、`sharing`、`meeting`、`gaming`、`watching`、`coding`、`typing`、`reading`、`other`，并记下依据（`why`）。它由外壳每拍的 `/user/coarse`、最前面的窗口、浏览器当前页和用户的更正算出，不读自己上一次的结论；新结论持续 3 秒才生效，离开、共享屏幕、开会和用户的更正立即生效。被排除的窗口和密码框不给出种类。更正只对当时那个窗口有效。
+- 会话在等批准、命令失败是附在判断旁边的事实，不是一种活动。`GET /diag/state` 的 `context.activity` 给出当前判断和依据。
 - `share_window_text`：现场情况里带上焦点窗口最近 300 s 内收到的文字。图片请求按原因看两个开关：用户要看的（`look`、`look_window`）看 `share_screenshots`，后台的（`judge`、`observation_refresh`）看 `share_background_screenshots`，后者只在「屏幕感知」开着时有效。图交给角色内核的模型描述；`share_screenshots` 关着时要看的窗口记为 `vision_off`，改要窗口文字。存下的每帧截图记着它靠哪个开关，关掉那个开关后不再可读，由它得出的摘要一并删除。收回任一共享权限时，持续观察存下的内容全部删除；「屏幕感知」关着时改了共享范围也删，只关「屏幕感知」不删。
 
 ## 交互档位

@@ -24,6 +24,7 @@ from observation.capture import CaptureManager  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from observation.blacklist import DEFAULTS, Blacklist  # noqa: E402
+from observation.timeline import Timeline  # noqa: E402
 from brain import characters  # noqa: E402
 from brain.provider import Mouth  # noqa: E402
 from brain.language import ReplyLanguage  # noqa: E402
@@ -647,7 +648,7 @@ class SayTest(FeedServerCase):
         self.server.broker.open("claude", "secretsession", tool_name="Bash", tool_summary="cat ~/.ssh/id_rsa")
         ended = self.server.broker.open("claude", "secretsession", tool_name="Read", tool_summary="cat ~/.ssh/id_ed25519")
         self.server.broker.decide(ended.request_id, ended.generation, "allow")
-        context = self.server.context("hi")
+        context = self.server.context()
         for secret in ("secretproj", "secretsession", "id_rsa", "id_ed25519", "Bash"):
             self.assertNotIn(secret, context)
         self.assertIn("Sessions: 1", context)
@@ -1037,7 +1038,7 @@ class AttentionServerTest(FeedServerCase):
             with self.subTest(case):
                 self.coding_sessions()
                 hide()
-                context = self.server.context("hi")
+                context = self.server.context()
                 self.assert_names_no_hidden_session(context)
                 self.assertNotIn("garden", context)
 
@@ -1055,7 +1056,7 @@ class AttentionServerTest(FeedServerCase):
                  card("C", "/w/garden-notes", "/w/garden-notes/plan.md", decision="allow")]
         with unittest.mock.patch.object(self.server.broker, "pending", lambda: pending), \
                 unittest.mock.patch.object(self.server.broker, "recent", lambda seconds: ended):
-            context = self.server.context("hi")
+            context = self.server.context()
         self.assertIn("Sessions: garden notes done", context)
         self.assertIn("Pending approvals (1): garden notes wants Write: /w/garden-notes/todo.md", context)
         self.assertIn("Recent approvals: garden notes wants Write: /w/garden-notes/plan.md: approved", context)
@@ -1175,12 +1176,12 @@ class RawEventsServerTest(ObservedCase):
 class UserStateForgetTest(ObservedCase):
     """Deleting observations or revoking consent also drops the user state held in memory."""
 
+    def before_away(self, state, absence=None):
+        return self.server.before_away.update({"stuck": False, "thread": None, "on_mind": None, "blocker": None, **state}, self.now, absence)
+
     def held(self):
-        state = {"mode": "coding", "stuck": True, "thread": "repo", "on_mind": None,
-                 "blocker": "error: x"}
-        self.server.user_state.update(state, self.now - 2)
-        return self.server.user_state.update({**state, "mode": "away", "blocker": None}, self.now - 1,
-                                             absence={"id": "1-1", "since": self.now - 1})["before_away"]
+        self.before_away({"activity": "coding", "stuck": True, "thread": "repo"})
+        return self.before_away({"activity": "away"}, {"id": "1-1", "since": self.now})
 
     def test_each_way_of_forgetting_drops_the_held_state(self):
         forget = {"observation": lambda: self.request("DELETE", "/observation?range=15m"),
@@ -1192,9 +1193,66 @@ class UserStateForgetTest(ObservedCase):
             with self.subTest(name):
                 self.assertIsNotNone(self.held())
                 call()
-                self.assertIsNone(self.server.user_state.update(
-                    {"mode": "reading", "stuck": False, "thread": None, "on_mind": None,
-                     "blocker": None}, self.now)["before_away"])
+                self.assertIsNone(self.before_away({"activity": "reading"}))
+
+
+class HeldSceneTest(ObservedCase):
+    """The scene is asked for many times a second; the stores are read again only for what may have changed it."""
+
+    def setUp(self):
+        super().setUp()
+        self.server._stopped.set()  # its ticks would beat and ask by themselves
+        self.server._ticker.join(2)
+        s = self.server
+        s.timeline = Timeline(self.state / "timeline.sqlite", s.attention.blacklist, clock=s.clock)
+        self.addCleanup(s.timeline.close)
+        s.share_page_text = s.share_typed_text = s.share_agent_sessions = True
+        s.sync_privacy()
+        read, self.reads = s.attention.recent_events, 0
+
+        def counted(*args, **kwargs):
+            self.reads += 1
+            return read(*args, **kwargs)
+        s.attention.recent_events = counted
+        self.beat()
+
+    def beat(self, title="server.py"):
+        self.now += 0.01
+        front = {"app": "Code", "bundle_id": "com.microsoft.VSCode", "pid": 1, "window_id": 3, "title": title}
+        self.assertEqual(self.request("POST", "/user/coarse", {"ts": self.now, "idle_s": 0, "locked": False, "asleep": False, "window": {
+            "front": front, "mouse": None, "secure_input": False}})[0], 200)
+
+    def test_the_stores_are_read_once_until_something_they_give_changes(self):
+        s = self.server
+        for name, change in {
+                "a beat": lambda: self.beat("other.py"),
+                "a deletion": lambda: s.attention.delete_since(self.now - 60),
+                "typed text off": s.attention.clear_typed_text,
+                "page text off": s.attention.clear_browser_text,
+                "sessions off": lambda: setattr(s, "share_agent_sessions", False),
+                "an exclusion": lambda: s.attention.blacklist.add("app_names", "Mail"),
+                "a timeline deletion": s.timeline.clear,
+                "a second": lambda: setattr(self, "now", self.now + 1)}.items():
+            with self.subTest(name):
+                s.activity()
+                self.reads = 0
+                for _ in range(10):
+                    s.activity()
+                self.assertEqual(self.reads, 0)
+                change()
+                self.reads = 0
+                for _ in range(10):
+                    s.activity()
+                self.assertEqual(self.reads, 1)
+
+    def test_a_correction_and_a_pause_show_at_once(self):
+        self.assertEqual(self.server.activity()["activity"], "other")
+        self.assertEqual(self.request("PUT", "/context/activity", {"activity": "reading", "minutes": 5})[0], 200)
+        scene = self.server.activity()
+        self.assertEqual((scene["activity"], scene["corrected"]), ("reading", True))
+        self.assertIsNotNone(scene["now"])
+        self.server.set_quiet_until(self.now + 60)
+        self.assertIsNone(self.server.activity()["now"])
 
 
 class AwarenessOffDeleteTest(FeedServerCase):

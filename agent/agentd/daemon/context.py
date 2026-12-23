@@ -4,7 +4,6 @@ import re
 import time
 
 from observation import activity
-from character.behavior import category
 from character.thoughts import session_names
 from infra.localtime import local_time, midnight
 from daemon.constants import VIEW_FRESH, RAW_KINDS
@@ -16,7 +15,6 @@ from observation.timeline import READS, SEGMENT_S
 from observation.user_now import ABSENT
 from api.views import _window_id
 
-RECALL = re.compile(r"刚才(那|的)?(个)?(网)?页|上一页|之前(那|的)(个)?(网)?页")
 USER_KINDS = RAW_KINDS + ("prompt",)
 APPROVAL_RECENT = 600.0  # seconds a decided or retired card stays in the mouth's context
 APPROVAL_SHOWN = 3
@@ -26,13 +24,11 @@ APPROVAL_RESULTS = {"allow": "approved", "allow_session": "approved (and the sam
                     "session_ended": "withdrawn, the session ended"}
 SOURCES = {"prompt": "a prompt to an AI", "search": "a search box", "field": "an input field"}
 FRONT_WINDOW_CHARS = 3000
+HELD_S = 1.0
 RECENT_SCREEN = 3600.0  # seconds back her chat looks for the last summary
 SINCE_CHARS = 1500
-# Scene facts other lines of the context say.
+# Scene facts the lines on the front window say too.
 WINDOW_FACTS = re.compile(r"The foreground window is .* in front for \d+ s$|The browser's current page is ", re.S)
-TOLD_FACTS = re.compile(r"The user is at the computer|Keyboard input keeps going$|The foreground window is the terminal session |"
-                        r"The browser page .* is the service session |\".*\" in the window title matches |"
-                        r"The window text shows the working directory ", re.S)
 INTERRUPTED = "The user cut off your last line: answer what they say now, without repeating the cut-off line."
 
 
@@ -54,17 +50,13 @@ def _consented(record, page, typed):
 
 
 class ContextMixin:
-    _scene = None
+    _held = None  # (what it was read from, clock time, what _stored() read)
     _presence = None  # (presence, clock time) of user_now's presence as situation() first saw it
 
     def situation(self):
-        """States, counts and an app category only, never titles or text."""
-        window = self.attention.focus() if self.attention is not None else None
-        declared = self.attention.app_category(window) if window is not None else None
-        if declared is not None:
-            window = {**window, "category": declared}
+        """States and counts only, never titles or text."""
         focus = self.registry.body_focus()
-        scene, user, now = self._scene, self.user_now.snapshot(), self.clock()
+        user, now = self.user_now.snapshot(), self.clock()
         presence = {"present": "active", "unknown": "unknown"}.get(user["presence"], "afk")
         if self._presence is None or self._presence[0] != presence:
             self._presence = (presence, now)
@@ -72,14 +64,13 @@ class ContextMixin:
         jobs = getattr(self.character_agent, "jobs", None)
         return {"hour": datetime.datetime.now().hour, "focus_state": focus["state"],
                 "pending": len(self.broker.pending()), "presence": presence,
-                "presence_s": now - since, "category": category(window),
-                "focus": self.focus.running(), "busy_since": focus["busy_since"], "tool_since": focus["tool_since"],
+                "presence_s": now - since, "focus": self.focus.running(), "busy_since": focus["busy_since"], "tool_since": focus["tool_since"],
                 "own_job": bool(jobs and jobs.store.list(states=("queued", "running"), limit=1)),
-                "scene": scene and scene["activity"], "meeting": user["doing"] in ("meeting", "sharing"),
+                "doing": user["doing"], "meeting": user["doing"] in ("meeting", "sharing"),
                 "typing": user["typing"]}
 
     def spatial_situation(self):
-        scene = self._scene = self.activity()
+        scene = self.activity()
         if self.thoughts is not None:
             self.thoughts.observe(scene)
         run = self.attention.dwell() if self.attention is not None else None
@@ -93,7 +84,7 @@ class ContextMixin:
                 "typing": user["typing"], "music": user["flags"]["music"], "absence": user["absence"] and dict(user["absence"]),
                 "session": focus["session"], "needs_user": focus["needs_user"],
                 "state": focus["state"], "related": scene["related_session_ids"] if scene is not None else [],
-                "window_id": window_id if _window_id(window_id) else None, "activity": scene and scene["activity"],
+                "window_id": window_id if _window_id(window_id) else None, "activity": user["doing"], "failed": scene is not None and scene["failed"],
                 "idle_s": self.attention.idle_s() if self.attention is not None else None}
         if trace is not None and not trace["done"] and self._traced(trace):
             situation["turn_trace"] = (trace["trace_id"], trace["turn_id"], self._trace_epoch())
@@ -103,8 +94,8 @@ class ContextMixin:
             and saved_value(self.privacy_config, 'render_facing_mode') == 'auto'
         return situation
 
-    def context(self, said=None, look=None, refused=None, used=None, now=None, directives=None, quoted=None):
-        """quoted: a list that takes the text read from the user's window, selection and pages instead of the answer."""
+    def context(self, reads=False, look=None, refused=None, used=None, now=None, directives=None, quoted=None):
+        """reads: she can call knowledge_read this turn. quoted: a list that takes the text read from the user's window, selection and pages instead of the answer."""
         if used is not None:
             used.append(("sessions", None))
         now = now or datetime.datetime.now().astimezone()
@@ -126,7 +117,7 @@ class ContextMixin:
                  snapshot["focus"]["state"] != "idle" and f"Focus: {focus}{snapshot['focus']['state']}",
                  self._approvals_context(snapshot, titles, shows) if shared else waiting and f"Pending approvals: {waiting}",
                  interrupted,
-                 self._attention_context(said, look, refused, used, directives=directives, quoted=quoted))
+                 self._attention_context(reads, look, refused, used, directives=directives, quoted=quoted))
         return "\n".join(line for line in lines if line)
 
     def _approvals_context(self, snapshot, titles, shown):
@@ -161,29 +152,32 @@ class ContextMixin:
     def activity(self):
         if self.attention is None:
             return None
-        correction = self.correction
-        inputs = activity.snapshot(self.attention, self.registry, self.capture, self.sessions,
-                                   self.user_now.snapshot(), self.gate.fullscreen)
-        scene = activity.assemble(inputs, correction=correction)
-        if correction is not None and not scene["corrected"] and self.correction is correction:
-            self.correction = None
-        now = inputs["now"]
-        self.user_now.activity(now, activity.DOING.get(scene["activity"], "idle"))
+        user, now, stored = self.user_now.snapshot(), self.attention.clock(), self._stored()
+        inputs = activity.snapshot(stored, now, self.registry, self.capture, self.sessions)
+        scene = activity.assemble(inputs, user)
         with self._state_lock:  # a forget_user_state() meanwhile would be undone by update()
-            kinds = USER_KINDS if self.external_session_activity_allowed() else RAW_KINDS
-            events = self.attention.recent_events(now - user_state.ERROR_WINDOW, kinds=kinds)
-            derived = user_state.derive(events, inputs, scene, now)
-            current = self.user_state.update(derived, now, at_once=scene["corrected"],
-                                             absence=self.user_now.snapshot()["absence"])
-        before = current["before_away"]
-        return {**scene, **self._consented_state(current),
-                "before_away": before and {**self._consented_state(before), "ts": before["ts"]}, "now": self._now()}
+            state = {"activity": user["doing"], **user_state.derive(stored["user_events"], inputs, scene, now)}
+            before = self.before_away.update(state, now, user["absence"])
+        return {**scene, **self._consented_state(state),
+                "before_away": before and {**self._consented_state(before), "ts": before["ts"]}, "now": self._now(stored["desktop"])}
 
-    def _now(self):
+    def _stored(self):
+        """What the scene reads from the stores: read again once they, the exclusions or the switches change, and after
+        HELD_S for what only grows old."""
+        attention, timeline, now = self.attention, self.timeline, self.attention.clock()
+        kinds = USER_KINDS if self.external_session_activity_allowed() else RAW_KINDS
+        made_of = (attention.revision, attention.blacklist.rules(), kinds, timeline and (timeline.revision, timeline.state))
+        held = self._held
+        if held is None or held[0] != made_of or not 0 <= now - held[1] < HELD_S:
+            stored = {**activity.read(attention), "desktop": timeline and timeline.now(),
+                      "user_events": attention.recent_events(now - user_state.ERROR_WINDOW, kinds=kinds)}
+            held = self._held = made_of, now, stored
+        return held[2]
+
+    def _now(self, now):
         """Without page_text no title, page, target or selected text; typed text only with typed_text."""
         if self.timeline is None or self.observation_paused():
             return None
-        now = self.timeline.now()
         page, typed = self.page_text_allowed(), self.consent.snapshot()[0]["typed_text"]
         if page and typed:
             return now
@@ -214,21 +208,21 @@ class ContextMixin:
 
     def forget_user_state(self):
         with self._state_lock:
-            self.user_state.clear()
+            self.before_away.clear()
 
     def _consented_state(self, current):
         page, typed = self.page_text_allowed(), self.consent.snapshot()[0]["typed_text"]
         on_mind = current["on_mind"]
-        return {"mode": current["mode"], "stuck": current["stuck"], "thread": current["thread"] if page else None,
+        return {"activity": current["activity"], "stuck": current["stuck"], "thread": current["thread"] if page else None,
                 "on_mind": on_mind if typed or on_mind and on_mind["source"] == "prompt" else None,
                 "blocker": current["blocker"] if typed else None}
 
-    def _attention_context(self, said=None, look=None, refused=None, used=None, directives=None, quoted=None):
+    def _attention_context(self, reads=False, look=None, refused=None, used=None, directives=None, quoted=None):
         self.sync_privacy()
         read = [] if quoted is None else quoted
         note = used.append if used is not None else lambda _: None
         front = self.capture.window_text() if self.capture is not None else None
-        text = self._screen_context(said, note, front, read, directives=directives) if self.attention is not None else ""
+        text = self._screen_context(reads, note, front, read, directives=directives) if self.attention is not None else ""
         if refused is not None:
             text += f"\nCould not see the user's window this time (reason: {refused})"
         elif look is not None:
@@ -251,25 +245,24 @@ class ContextMixin:
             note(("window_text", None))
         return text if quoted is not None else text + "".join(read)
 
-    def _screen_context(self, said, note, front, read, directives=None):
+    def _screen_context(self, reads, note, front, read, directives=None):
         """front: the front window, whose title and text the caller adds, or None; read takes the text read from the screen."""
         scene = self.activity()
         current = scene["now"] if scene["now"] is not None and scene["now"]["basis"] else None
         text = f"Scene: {scene['activity']}"
+        text += ", stuck" if scene["stuck"] else ""
+        text += f", working on: {scene['thread']}" if scene["thread"] else ""
         if self.page_text_allowed():  # facts carry window titles
             named = front or current and current["app"]
             text += "".join(f"; {fact}" for fact in scene["facts"]
-                            if not TOLD_FACTS.match(fact) and not (named and WINDOW_FACTS.match(fact)))
+                            if not (named and WINDOW_FACTS.match(fact)))
         note(("activity", None))
-        text += f"\nUser's mode: {scene['mode']}"
-        text += ", stuck" if scene["stuck"] else ""
-        text += f", working on: {scene['thread']}" if scene["thread"] else ""
         if scene["on_mind"]:
             mind = scene["on_mind"]
             text += (f"; recently typed: \"{mind['text']}\" ({SOURCES[mind['source']]}, "
                      + (f"{minutes} min ago" if (minutes := round((self.attention.clock() - mind['ts']) / 60)) else "just now") + ")")
         text += f"; stuck on: \"{scene['blocker']}\"" if scene["blocker"] else ""
-        if scene["mode"] == "relaxing":
+        if scene["activity"] in ("watching", "gaming"):
             relax_note = "The user is relaxing: keep to light topics and don't bring up work, code or to-dos; answer as usual if they ask about work."
             if directives is not None:
                 directives.append(relax_note)
@@ -311,9 +304,8 @@ class ContextMixin:
                 else:
                     read.append(f"\nWeb page the user is reading ({page['url_host'] or 'browser'} \"{page['title'] or ''}\"): {shown}")
                 note(("page", None))
-            page = self.attention.recent_page() if said and RECALL.search(said) else None
+            page = self.attention.recent_page(self.character_since) if reads and not self.observation_paused() else None
             if page:
-                read.append(f"\nWeb page the user read at {datetime.datetime.fromtimestamp(page['ts']):%H:%M} "
-                            f"({page['url_host'] or 'browser'} \"{page['title'] or ''}\"): {page['text'][:1500]}")
-                note(("page", None))
+                text += f"\nWeb page read before this one, at {_clock(page['ts'])}: \"{page['title'] or ''}\" " \
+                        f"({page['url_host'] or 'browser'}); its text: knowledge_read, source observations, id page:{page['id']}"
         return text

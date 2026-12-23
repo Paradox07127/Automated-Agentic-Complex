@@ -1191,8 +1191,11 @@
             "activity": {
               "type": "string"
             },
-            "confidence": {
-              "type": "number"
+            "why": {
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "corrected": {
               "type": "boolean"
@@ -1202,17 +1205,13 @@
                 "string",
                 "null"
               ]
-            },
-            "mode": {
-              "type": "string"
             }
           },
           "required": [
             "activity",
-            "confidence",
+            "why",
             "corrected",
-            "until",
-            "mode"
+            "until"
           ],
           "additionalProperties": false
         },
@@ -2042,10 +2041,9 @@
         },
         "activity": {
           "activity": "typing",
-          "confidence": 0.9,
+          "why": "keys",
           "corrected": false,
-          "until": null,
-          "mode": "coding"
+          "until": null
         },
         "rejected": {
           "request_id": "1a3cde56c4a8",

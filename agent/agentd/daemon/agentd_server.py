@@ -38,7 +38,7 @@ from sessions.registry import Registry
 from sessions.dispatch import Dispatcher
 from observation.spatial import Spatial
 from observation.user_now import UserNow
-from observation.user_state import UserState
+from observation.user_state import BeforeAway
 from traces.motion_lane import MotionLane
 from traces.stage_times import StageTimes
 from infra import plugins
@@ -245,8 +245,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._quiets = []  # [start, end] of each in the last RAW_PAST seconds, for events sent after it
         self._settings_saves = {}  # request id -> Future of the shell's answer
         self._hides = []
-        self.correction = None  # {"activity", "until", "focus_id"}, or None
-        self.user_state = UserState()
+        self.before_away = BeforeAway()
         self._state_lock = threading.Lock()
         self.episodes = None
         self.worklog = None

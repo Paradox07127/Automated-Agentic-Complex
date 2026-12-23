@@ -1,4 +1,3 @@
-import math
 import datetime
 from pathlib import Path
 import math
@@ -7,7 +6,11 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from observation.user_now import UserNow  # noqa: E402
+from observation.user_now import UserNow, judge  # noqa: E402
+
+
+def window(kind, wid=1, since=0.0, video_page=False):
+    return {"window": ["x.app", wid], "kind": kind, "since": since, "video_page": video_page}
 
 
 class UserNowTest(unittest.TestCase):
@@ -77,9 +80,55 @@ class UserNowTest(unittest.TestCase):
     def test_dnd_takes_no_conclusion_read_before_it_and_still_sees_a_call(self):
         self.beat()
         self.now.set_overrides(dnd_until=math.inf)
-        self.now.activity(self.ts, "reading")
-        self.assertEqual([self.beat(1)["doing"] for _ in range(4)], ["idle"] * 4)
+        self.now.look(self.ts, window("reading"))
+        self.assertEqual([self.beat(1)["doing"] for _ in range(4)], ["other"] * 4)
         self.assertEqual(self.beat(1, mic_active=True)["doing"], "meeting")
+
+    def seen(self, seconds, front, **fields):
+        """seconds of beats with front in front."""
+        for _ in range(seconds):
+            self.beat(1, **fields)
+            self.now.look(self.ts, front)
+        return self.now.snapshot()["doing"]
+
+    def test_a_wrong_judgement_does_not_outlive_its_window_by_more_than_the_hold(self):
+        busy = {"fullscreen": True, "front_gpu": 0.9}
+        self.assertEqual(self.seen(8, window("other"), **busy), "gaming")  # an unknown full-screen app that is no game
+        self.assertEqual(self.seen(3, window("coding", wid=2), **busy), "gaming")
+        self.assertEqual(self.seen(1, window("coding", wid=2), **busy), "coding")
+        self.assertEqual(self.seen(8, window("reading", wid=3), **busy), "reading")
+
+    def test_a_correction_counts_at_once_for_its_window_until_it_ends_and_leaves_being_away(self):
+        self.seen(8, window("video"))
+        self.assertEqual(self.now.snapshot()["stage"], "quiet")
+        self.now.correct({"activity": "coding", "window": ["x.app", 1], "until": self.ts + 60})
+        state = self.now.snapshot()
+        self.assertEqual((state["doing"], state["why"]), ("coding", "user"))
+        self.assertEqual(self.seen(8, window("video")), "coding")
+        self.assertEqual(self.now.snapshot()["stage"], "normal")
+        self.assertEqual(self.seen(1, window("reading", wid=2)), "reading")
+        self.assertEqual(self.seen(1, window("video")), "coding")
+        self.assertEqual(self.seen(1, window("video"), locked=True), "away")
+        self.assertEqual(self.seen(60, window("video")), "watching")
+
+    def test_the_judgement_names_what_shows_it(self):
+        beat = {"idle_s": 0}
+        for front, fields, expected in (
+                (window("spreadsheet"), {"screen_mode": "presentation"}, ("sharing", "screen")),
+                (window("other"), {"screen_mode": "exclusive"}, ("gaming", "graphics")),
+                (window("coding"), {"screen_mode": "exclusive"}, ("coding", "app")),
+                (window("game"), {}, ("gaming", "app")),
+                (window("browsing", video_page=True), {}, ("watching", "page")),
+                (window("media"), {"front_audio_out": True, "input": {"key_idle_s": 30}}, ("watching", "sound")),
+                (window("browsing", since=90), {}, ("other", None)),
+                (window("browsing", since=70), {}, ("reading", "page")),
+                (window("browsing", since=70), {"input": {"key_idle_s": 1}}, ("other", None)),
+                (window(None), {}, ("other", "withheld")),
+                (None, {"camera_active": True}, ("meeting", "camera"))):
+            with self.subTest(expected=expected, fields=fields):
+                self.assertEqual(judge("present", False, {**beat, **fields}, False, front, None, 100), expected)
+        self.assertEqual(judge("present", True, beat, False, window("chat"), None, 100), ("typing", "keys"))
+        self.assertEqual(judge("present", True, beat, False, window(None), None, 100), ("other", "withheld"))
 
 
 if __name__ == "__main__":

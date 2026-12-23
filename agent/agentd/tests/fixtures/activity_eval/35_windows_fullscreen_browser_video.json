@@ -7,8 +7,8 @@
     {"t": 0, "every": 2, "until": 238, "kind": "attention", "ramp": {"idle_s": 1.0, "input.key_idle_s": 1.0, "input.pointer_idle_s": 1.0, "input.scroll_idle_s": 1.0, "input.click_idle_s": 1.0}, "body": {"front": {"app": "Google Chrome", "bundle_id": "chrome.exe", "pid": 5242, "window_id": 393242, "title": "Video B - Google Chrome", "url_host": "example-video.test"}, "mouse": null, "idle_s": 5.0, "locked": false, "asleep": false, "secure_input": false, "fullscreen": true, "camera_active": false, "mic_active": false, "user_speaking": false, "front_audio_out": true, "front_gpu": 0.7, "screen_mode": "fullscreen", "focus_window": {"role": "AXWindow", "subrole": "AXStandardWindow"}, "input": {"key_idle_s": 5.0, "pointer_idle_s": 5.0, "scroll_idle_s": 5.0, "click_idle_s": 5.0, "keys_10s": 0, "keys_60s": 0, "clicks_10s": 0, "scrolls_30s": 0, "moves_10s": 0, "switches_60s": 0}, "front_video": true}}
   ],
   "checks": [
-    {"t": 20, "activity": "watching_video", "doing": "watching"},
-    {"t": 120, "activity": "watching_video", "doing": "watching", "mode": "relaxing"},
-    {"t": 238, "activity": "watching_video", "doing": "watching", "mode": "relaxing", "can_interrupt": false}
+    {"t": 20, "activity": "watching"},
+    {"t": 120, "activity": "watching"},
+    {"t": 238, "activity": "watching", "can_interrupt": false}
   ]
 }

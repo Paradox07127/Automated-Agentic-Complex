@@ -110,7 +110,7 @@ class IngestRacesTest(test_server.FeedServerCase):
         self.server.registry.ingest(claude("SessionStart", time.time(), session="gardensession", cwd="/x/gardenproj"))
         self.server.broker.open("claude", "gardensession", tool_name="Write", tool_summary="/x/gardenproj/todo.md")
         self.assertTrue(self.log("UserPromptSubmit", session="gardensession", cwd="/x/gardenproj", prompt="tidy"))
-        context = self.server.context("hi")
+        context = self.server.context()
         self.assertIn("Sessions: tidy", context)
         self.assertIn("Pending approvals (1): tidy wants Write: /x/gardenproj/todo.md", context)
         # Signals and thoughts about a session stay off without screen awareness.
@@ -128,11 +128,11 @@ class IngestRacesTest(test_server.FeedServerCase):
                  lambda: setattr(self.server, "share_agent_sessions", True))):
             with self.subTest(case):
                 hide()
-                context = self.server.context("hi")
+                context = self.server.context()
                 for secret in ("gardenproj", "gardensession", "todo.md"):
                     self.assertNotIn(secret, context)
                 undo()
-                self.assertIn(" thinking", self.server.context("hi"))
+                self.assertIn(" thinking", self.server.context())
 
 
 if __name__ == "__main__":

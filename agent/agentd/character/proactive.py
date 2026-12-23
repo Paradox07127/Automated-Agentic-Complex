@@ -13,17 +13,16 @@ from character.thoughts import _thread, session_names
 from observation.blacklist import HIDDEN
 from observation.timeline import SEGMENT_S
 from sessions.registry import own_app_wait
-from observation.user_state import MODE_NAMES
+from observation.user_state import DOING_NAMES
 
 LEVEL = "P2"
 DWELL = 180  # seconds on one focus run before the judge is asked once
-UNKNOWN_DWELL = 2 * DWELL
 DIALOG_ROLES = {"AXSheet"}
 DIALOG_SUBROLES = {"AXDialog", "AXSystemDialog"}
 WANT_COMMENT = {"id": "want_comment", "type": "yes_no",
                 "text": "The user has stayed in the same window this long; is it a good moment for the desktop character to "
-                        "speak up on its own? From the given app category, minutes in the window, hour, activity, the "
-                        "kinds of the latest actions in the window and the seconds since the last one (null: none "
+                        "speak up on its own? From the given app category, minutes in the window, hour, activity, whether a "
+                        "command failed there, the kinds of the latest actions in the window and the seconds since the last one (null: none "
                         "recorded), weigh "
                         "the cost of interrupting against the value of speaking: interrupting costs a lot during focused "
                         "writing, coding, watching video or a meeting, or a late-night push; speaking has value when a long "
@@ -72,11 +71,10 @@ class Proactive:
     def __init__(self, store, gate, publish, busy, *, claim, activity, sessions, log, judge=None, clock=time.time,
                  spawn=_thread,
                  user=lambda: PROMPT_USER, language=lambda: None, work=lambda cwds: "",
-                 monotonic=time.monotonic, presence=lambda: "unknown"):
+                 monotonic=time.monotonic):
         """claim(line_id, text, recheck, reason, material=) -> whether it started; material is not kept in history."""
         self.store, self.gate, self.publish, self.busy = store, gate, publish, busy
         self.user, self.language, self.work = user, language, work
-        self.presence = presence
         self.judge, self.clock, self.spawn = judge, clock, spawn
         self.monotonic = monotonic  # for elapsed seconds; observations and logs use clock()
         self.activity, self.claim, self.sessions = activity, claim, sessions
@@ -213,8 +211,8 @@ class Proactive:
         material = before and "; ".join(([f"Doing before leaving: {before['thread']}"] if before["thread"] else [])
                                         + ([f"stuck on \"{before['blocker']}\""] if before["blocker"] else [])) or None
         user = self.user()
-        was = ". ".join(([f"Before leaving, {user} was {MODE_NAMES[before['mode']]}"]
-                         if before is not None and before["mode"] != "other" else [])
+        was = ". ".join(([f"Before leaving, {user} was {DOING_NAMES[before['activity']]}"]
+                         if before is not None and before["activity"] != "other" else [])
                         + (["What exactly they were doing before leaving is in the live material"] if material else []))
         head = f"{user} was away for {round(away_s / 60)} minutes and just came back to the computer."
         if not news and was:
@@ -390,8 +388,7 @@ class Proactive:
         self._nudge("alert", window_id, None, False, None)
 
     def _interruptible(self, scene):
-        return scene is None or scene["can_interrupt"] \
-            or scene["activity"] == "unknown" and not scene["holds"] and self.presence() == "present"
+        return scene is None or scene["can_interrupt"]
 
     def _judge_valid(self):
         return not (self.gate.user_speaking or self.gate.meeting or self.gate.fullscreen)
@@ -421,10 +418,7 @@ class Proactive:
         with self._lock:
             if self._asked == start:
                 return
-        scene = self.activity()
-        if seconds < UNKNOWN_DWELL and scene is not None and scene["activity"] == "unknown":
-            return
-        reason = self._comment_hold(scene)
+        reason = self._comment_hold(self.activity())
         if reason is not None:
             self._hold_comment(start, data, reason)
             return
@@ -462,7 +456,7 @@ class Proactive:
             if current and current["app"] else []
         state = {"category": category({**data, "category": self.store.app_category(data)}),
                  "dwell_min": round(seconds / 60),
-                 "hour": self._now().hour, "activity": scene and scene["activity"],
+                 "hour": self._now().hour, "activity": scene and scene["activity"], "failed": scene is not None and scene["failed"],
                  "actions": [a["kind"] for a in done], "idle_s": round(now - done[-1]["ts"]) if done else None}
         if not self._says_yes(WANT_COMMENT, state, key, lambda: same_run() and self._judge_valid()):
             return

@@ -1,20 +1,16 @@
 import functools
 import os
 import re
-import threading
 
 from character.behavior import category
-from observation.activity import FAILURE_EVENTS, FAILURE_KEYWORDS, MODE, _host_in
+from observation.activity import FAILURE_EVENTS, FAILURE_KEYWORDS
 from observation.blacklist import HIDDEN
 
-MODE_NAMES = {"coding": "writing code", "reading": "reading", "writing": "writing or messaging", "relaxing": "relaxing",
-              "meeting": "in a meeting", "away": "away", "other": "doing something else"}
+DOING_NAMES = {"coding": "writing code", "reading": "reading", "typing": "writing or messaging", "watching": "watching a video",
+               "gaming": "playing a game", "meeting": "in a meeting", "sharing": "sharing their screen"}
 
-RELAX_HOSTS = ("weibo.com", "xiaohongshu.com", "reddit.com", "x.com", "twitter.com", "douyin.com", "tiktok.com",
-               "instagram.com")
-RELAX_MODES = {"reading", "other"}
 CODE_KINDS = {"coding", "terminal"}
-TYPED_WINDOW = 300.0  # seconds of value events for music and backspace
+TYPED_WINDOW = 300.0  # seconds of value events for backspace
 ERROR_WINDOW = 600.0  # seconds of value events and failures for repeat_error and fail_loop
 ERROR_TAIL = 20
 REPEAT_MIN = 2
@@ -27,8 +23,6 @@ ON_MIND_WINDOW = 120.0
 ON_MIND_MAX = 60
 BLOCKER_MAX = 80
 THREAD_DEPTH = 8
-HOLD = 30.0  # seconds a new mode or stuck must last before it takes effect
-IMMEDIATE = {"away", "meeting"}
 SUCCESS = "done"
 SEARCH_ROLES = {"AXSearchField", "AXComboBox"}
 SEARCH_LABELS = ("搜索", "search", "查找", "検索")
@@ -43,27 +37,15 @@ def derive(events, inputs, scene, now):
     hidden = focus is None or focus.get("app") == HIDDEN["app"]
     kind = None if hidden else category(focus)
     typed = [(e, gain) for e, gain in _typed(events) if now - e["ts"] <= TYPED_WINDOW]
-    mode = _mode(scene, inputs, focus, hidden, kind, typed)
     repeats = {line: seen for line, seen in _errors(events, now).items() if len(seen) >= REPEAT_MIN}
-    clues = _clues(typed, _outcomes(inputs, scene, now), repeats) if mode == "coding" else 0
+    clues = _clues(typed, _outcomes(inputs, scene, now), repeats) if scene["activity"] == "coding" else 0
     stuck = clues >= STUCK_CLUES or clues > 0 and max(map(len, repeats.values()), default=0) >= REPEAT_ALONE
     blocker = None
     if stuck:
         blocker = max((seen[-1] for seen in repeats.values()), default=(None, None))[1]
         blocker = blocker and blocker[:BLOCKER_MAX]
-    return {"mode": mode, "stuck": stuck, "thread": _thread(events, focus, hidden) or scene["subject"],
+    return {"stuck": stuck, "thread": _thread(events, focus, hidden) or scene["subject"],
             "on_mind": _on_mind(events, focus, kind, now), "blocker": blocker}
-
-
-def _mode(scene, inputs, focus, hidden, kind, typed):
-    mode = MODE[scene["activity"]]
-    host = None if hidden else focus.get("url_host") or (
-        (inputs["page"] or {}).get("url_host") if kind == "browsing" else None)
-    if mode in RELAX_MODES and _host_in(host, RELAX_HOSTS):
-        return "relaxing"
-    if mode in RELAX_MODES and kind == "media" and not typed:
-        return "relaxing"
-    return mode
 
 
 def _typed(events):
@@ -103,7 +85,7 @@ def _errors(events, now):
 def _outcomes(inputs, scene, now):
     marks = sorted((e["ts"], e["kind"] in FAILURE_EVENTS) for e in inputs["events"]
                    if (e["kind"] in FAILURE_EVENTS or e["kind"] == SUCCESS) and now - e["ts"] <= ERROR_WINDOW)
-    if scene["activity"] == "build_failed" and not any(failed for _, failed in marks):
+    if scene["failed"] and not any(failed for _, failed in marks):
         marks.append((now, True))
     return marks
 
@@ -176,35 +158,19 @@ def _source(event, focus, kind):
     return None
 
 
-class UserState:
+class BeforeAway:
+    """What the user did before they last left."""
+
     def __init__(self):
-        self._lock = threading.Lock()
-        self._current = None
-        self._pending = None
-        self._present = None
-        self._before = None
-        self._absence = None
+        self.clear()
 
     def clear(self):
-        with self._lock:
-            self._current = self._pending = self._present = self._before = self._absence = None
+        self._present = self._before = self._absence = None
 
-    def update(self, derived, now, at_once=False, absence=None):
-        """at_once: the user corrected the activity. absence: user_now's {id, since} or None."""
-        key = (derived["mode"], derived["stuck"])
-        with self._lock:
-            current = self._current
-            if current is not None and key == (current["mode"], current["stuck"]):
-                self._pending, self._current = None, dict(derived)
-            else:
-                immediate = at_once or current is None or derived["mode"] in IMMEDIATE or current["mode"] in IMMEDIATE
-                if not immediate and (self._pending is None or self._pending[0] != key):
-                    self._pending = (key, now)
-                if immediate or now - self._pending[1] >= HOLD:
-                    self._pending, self._current = None, dict(derived)
-            if absence is not None and absence["id"] != self._absence:
-                self._before, self._absence = self._present, absence["id"]
-            elif absence is None and self._current["mode"] != "away":
-                self._present = {**self._current, "ts": now}
-            return {**self._current, "thread": derived["thread"], "on_mind": derived["on_mind"],
-                    "before_away": self._before}
+    def update(self, scene, now, absence):
+        """scene: {activity, thread, on_mind, stuck, blocker}; absence: user_now's {id, since} or None."""
+        if absence is None:
+            self._present = {**scene, "ts": now}
+        elif absence["id"] != self._absence:
+            self._before, self._absence = self._present, absence["id"]
+        return self._before

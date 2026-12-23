@@ -963,7 +963,7 @@ export interface DiagStateResponse {
       at: string;
       expires_at: string;
     } | null;
-    activity: { activity: string; confidence: number; corrected: boolean; until: string | null; mode: string } | null;
+    activity: { activity: string; why: string | null; corrected: boolean; until: string | null } | null;
     rejected: { request_id: string; state: string; detail: string; at: string; reason: string } | null;
     sources: { screenshots: string; window_text: string; page_text: string };
     updated_at: string;
@@ -3969,7 +3969,7 @@ export interface MocapSettingsRequestRequest {
 
 /** protocol/C6-agentd-api/schemas/context-activity-request.json */
 export type ContextActivityRequestRequest = { activity: null } | {
-  activity: 'editing_code' | 'terminal' | 'using_assistant' | 'writing' | 'chatting' | 'browsing' | 'reading' | 'designing' | 'spreadsheet' | 'managing_files' | 'build_failed' | 'comparing_sources' | 'watching_video' | 'waiting_approval' | 'typing' | 'away' | 'with_character' | 'unreadable' | 'meeting' | 'gaming' | 'switching';
+  activity: 'sharing' | 'meeting' | 'gaming' | 'watching' | 'coding' | 'typing' | 'reading' | 'other';
   minutes: number;
 };
 

@@ -43,8 +43,7 @@ def start(server, store_db):
                                      activity=server.activity, claim=server.claim_line,
                                      sessions=lambda: named_sessions(server),
                                      log=server.proactive_log, user=server.user_title,
-                                     language=server.character_agent.semantic.reply,
-                                     presence=lambda: server.user_now.snapshot()["presence"], work=work)
+                                     language=server.character_agent.semantic.reply, work=work)
 
     if light:
         server.thoughts = Thoughts(server.gate, server._proactive_publish, server.character_agent.semantic,

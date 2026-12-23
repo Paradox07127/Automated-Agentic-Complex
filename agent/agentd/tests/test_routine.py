@@ -18,7 +18,7 @@ import test_spatial  # noqa: E402
 def facts(**over):
     """The behavior snapshot (the server's situation()): the user is there, no session works, nothing waits."""
     return {"focus_state": "idle", "busy_since": None, "tool_since": None, "pending": 0, "presence": "active",
-            "presence_s": 30.0, "focus": False, "own_job": False, "scene": None, "meeting": False, "fullscreen": False,
+            "presence_s": 30.0, "focus": False, "own_job": False, "doing": "other", "meeting": False, "fullscreen": False,
             "typing": False, **over}
 
 
@@ -41,7 +41,7 @@ class DayTest(unittest.TestCase):
 
     def spatial(self, rng):
         self.registry, self.now = Registry(epoch=7), support.local(19, 9)
-        self.s = test_spatial.situation(activity="editing_code", idle_s=1.0)
+        self.s = test_spatial.situation(activity="coding", idle_s=1.0)
         return Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: 1, 7, clock=lambda: self.now,
                        rng=rng, routine=Routine(rng=rng))
 

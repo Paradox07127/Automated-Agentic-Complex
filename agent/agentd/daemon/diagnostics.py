@@ -241,7 +241,8 @@ class DiagnosticsMixin:
         window = attention.focus() if attention is not None else None
         page = attention.current_page() if attention is not None else None
         selection = attention.latest_selection() if attention is not None else None
-        until = (self.correction or {}).get("until") if scene and scene["corrected"] else None
+        correction = self.user_now.correction
+        until = correction and scene and scene["corrected"] and correction["until"]
         connected = lambda ok: "connected" if ok else "not_connected"  # noqa: E731
         return {"items": shown,
                 "window": window and {"app": window.get("app"), "title": text(window.get("title"))},
@@ -251,9 +252,8 @@ class DiagnosticsMixin:
                 "selection": selection and {"url_host": selection["url_host"], "title": text(selection["title"]),
                                             "text": text(selection["text"]), "at": wall(selection["ts"]),
                                             "expires_at": wall(selection["ts"] + SELECTION_FRESH)},
-                "activity": scene and {"activity": scene["activity"], "confidence": scene["confidence"],
-                                       "corrected": scene["corrected"], "until": until and wall(until),
-                                       "mode": scene["mode"]},
+                "activity": scene and {"activity": scene["activity"], "why": scene["why"],
+                                       "corrected": scene["corrected"], "until": wall(until) if until else None},
                 "rejected": self._rejected(records),
                 "sources": {"screenshots": connected(capture is not None and capture.vision is not None),
                             "window_text": connected(capture is not None and capture.share_text),

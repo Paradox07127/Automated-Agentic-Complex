@@ -79,9 +79,9 @@ class Ambient:
             return "away"
         if s["typing"] or facts["typing"]:
             return "typing"
-        if facts["meeting"] or facts["category"] == "meeting" or s.get("activity") == "meeting":
+        if facts["meeting"]:
             return "meeting"
-        if facts["category"] == "game" or s.get("activity") == "gaming":
+        if s["activity"] == "gaming":
             return "game"
         if s["fullscreen"]:
             return "fullscreen"

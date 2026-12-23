@@ -81,7 +81,7 @@ For how long other records are kept, see [Local Data](../privacy/local-data.md).
 
 Clearing activity records also takes back the replies that read observations. The words in the chat bubbles stay. But their step text on the Tasks and diagnostics pages, and the titles, instructions and results of the background tasks they sent, are emptied. Unfinished tasks stop, and what they delivered is marked “withdrawn”. Clearing recent observations takes back only replies of that period that are still running and read observations.
 
-The left side of “Recap” shows what she takes you to be doing. Click “Correct” in the “Guess” row to set what you are really doing, for one hour; click “Deny” in the “Task” row to drop a task she guessed wrong; click “Clear” in the “Context” row to clear the window, window text, web page and selected text she holds. None of them deletes observation records or daily reports.
+The left side of “Recap” shows what she takes you to be doing. Click “Correct” in the “Guess” row to set what you are really doing in that window, for one hour; click “Deny” in the “Task” row to drop a task she guessed wrong; click “Clear” in the “Context” row to clear the window, window text, web page and selected text she holds. None of them deletes observation records or daily reports.
 
 To stop her from recording an app, add it to the [Exclude List](../privacy/filters.md).
 

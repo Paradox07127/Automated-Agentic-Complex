@@ -201,8 +201,7 @@ class AttentionTest(unittest.TestCase):
     def test_input_never_reaches_sqlite(self):
         sensed = {"input": {"keys_10s": 31, "key_idle_s": 0.4, "moves_10s": 7}, "front_audio_out": True}
         self.feed(T0, 2, {**CODE, "category": "public.app-category.developer-tools"}, **sensed)
-        self.assertEqual(self.store.inputs(300)[-1],
-                         {"ts": T0 + 2, **sensed, "category": "public.app-category.developer-tools"})
+        self.assertEqual(self.store.app_category(CODE), "public.app-category.developer-tools")
         self.store.close()
         db = sqlite3.connect(str(self.path))
         self.addCleanup(db.close)
@@ -258,7 +257,6 @@ MARK = re.compile(r"zq[bcdfghjkmnpqrstvwxz]{10}")  # what test_clear_properties.
 LISTS_SEEDS = range(10)
 LISTS_STEPS = 16
 INTEGRATION = "integration-token"
-RECALL_LINE = "刚才那个网页说了什么"  # asks for the page read before too
 # What the app, her model and an outside agent read of what was observed; the blacklist page itself lists the entries.
 LISTS_READS = ("/observation/sources", "/observation/briefs", "/task-understanding", "/episodes", "/brief/day",
                "/trace/events", "/memory/export", "/memory/projects", "/memory/sessions")
@@ -419,7 +417,7 @@ class ListsRun:
 
     def chat(self):
         world = self.world
-        status, body = world.request("POST", "/say", {"text": RECALL_LINE, "source": "text"})
+        status, body = world.request("POST", "/say", {"text": "看到什么", "source": "text"})
         assert status == 202, (status, body)
         assert wait_for(lambda: not world.server._live_lines, HANG)
         return []
@@ -545,12 +543,12 @@ class ListsRun:
             [knowledge.call("knowledge_read", {"source": "episodes", "id": str(i)}) for i in self.episode_ids],
             server.episodes.between(now - 86400, now + 1), server.day_arc(today.isoformat()),
             log.inject(now), log.sessions(), log.sessions_on(today.isoformat()), log.day(today.isoformat())])
-        places["turn context"] = server.context(said=RECALL_LINE)
+        places["turn context"] = server.context(reads=True)
         places["model prompts"] = "\n".join(prompts)
         places["current window"] = dump([attention.focus(), attention.focus_snapshot(), attention.dwell(),
                                          [attention.front_window(window["app"]) for _, window in self.items
                                           if window.get("app")]])
-        places["pages"] = dump([attention.current_page(), attention.latest_selection(), attention.recent_page()])
+        places["pages"] = dump([attention.current_page(), attention.latest_selection(), page := attention.recent_page(0), page and attention.page(page["id"])])
         places["typed"] = dump(attention.recent_events(0))
         places["timeline"] = dump([timeline.now(), [timeline.records(s["segment"]) for s in timeline.segments()],
                                    timeline.summaries()])

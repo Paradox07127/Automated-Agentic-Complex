@@ -111,9 +111,9 @@ def probe():
                                "mouse": None, "secure_input": False}})
             # Today starts before the beats even just after midnight.
             with patch("daemon.context.midnight", return_value=now - 3600):
-                snapshot["context"] = server.context("hi")
+                snapshot["context"] = server.context()
                 server.gate.set_muted({"break"})
-                snapshot["context_break_muted"] = server.context("hi")
+                snapshot["context_break_muted"] = server.context()
         if kept := os.environ.get("TEST_KEPT"):
             from support import add_episode
             observations, consents = agent.observations, ("background_screenshots", "screenshots", "window_text")

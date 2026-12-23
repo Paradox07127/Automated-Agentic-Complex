@@ -10,7 +10,6 @@ import time
 from brain.persona import PROMPT_USER, USER_SLOT
 from character_agent.services.semantic import room
 from infra.localtime import wall
-from observation.activity import CONFIDENCE
 from observation.user_now import ABSENT
 
 CATEGORY = "thought"
@@ -24,9 +23,7 @@ OFFER_CHARS = 60
 RECENT = 5
 SIMILAR = 0.5  # character-bigram Jaccard over which a thought repeats one of them
 PROMPTED = 60.0  # seconds after a prompt in which a session's start is no trigger: it would echo the prompt
-PASSING = ("unreadable", "with_character", "switching")
 OBSERVED_CHARS = 1500  # of the observed summary sent; window text can run to 12000
-MIN_CONFIDENCE = min(value for kind, value in CONFIDENCE.items() if kind != "none")
 REASONS = {"started": "a session started working",
            "needs_input": "a session stopped to wait for {user_title}'s reply or approval", "error": "a session stopped on an error",
            "activity": "{user_title} moved on to something else",
@@ -135,13 +132,11 @@ class Thoughts:
         if scene is None:
             return
         was = self._seen
-        if scene["activity"] not in PASSING:
-            self._seen = scene["activity"]
-        if self.presence() in ABSENT:
+        if scene["activity"] == "other":
             return
-        if scene["activity"] != was and was != "away" and scene["confidence"] >= MIN_CONFIDENCE \
-                and scene["activity"] not in ("away", "unknown") + PASSING:
-            self.notice("activity", {"activity": scene["activity"], "confidence": scene["confidence"]})
+        self._seen = scene["activity"]
+        if "away" not in (was, self._seen) and self._seen != was:
+            self.notice("activity")
 
     def notice(self, reason, detail=None):
         with self._lock:
@@ -261,7 +256,7 @@ class Thoughts:
             trigger += f": {names[where]}" if where in names else ""
             work = self.work([s["cwd"] for s in rows if where and s["display_session"] == where and s["cwd"]])
         else:
-            observed = f"Scene: {scene['activity'] if scene else 'unknown'}"
+            observed = f"Scene: {scene['activity'] if scene else 'other'}"
             listed = ", ".join(s["effective_state"] for s in rows[:8])
         observed += f"\nTracked sessions: {listed or 'none'}{seen}"
         if work:

@@ -255,6 +255,13 @@ class ObservationService:
                     'source_key': ident, 'revision': digest(text),
                     'requires': [], 'metadata': {'authority': 'observed_analysis', 'segment': seg, 'app': ', '.join(dict.fromkeys(w[0] for w in row['windows'] if w[0]))},
                     'content_hash': digest(text), 'previous_id': None, 'text': text}
+        if isinstance(ident, str) and ident.startswith('page:'):
+            attention=self.server.attention
+            if attention is None or not ident[5:].isdecimal() or not self.allowed(('page_text',)) or self.character!=self.server.character: return None
+            page=attention.page(int(ident[5:]))
+            if page is None or page['ts']<self.server.character_since: return None
+            return {'id':ident,'character_id':self.character,'at':page['ts'],'origin':'browser_page','source_key':ident,'revision':digest(page['text']),
+                    'requires':['page_text'],'metadata':{'app':page['url_host'],'title':page['title']},'content_hash':digest(page['text']),'previous_id':None,'text':page['text']}
         if ident in self.unverified: return None
         with self.lock:
             row = self.db.execute('SELECT f.id,f.character_id,f.at,f.origin,f.source_key,f.revision,f.requires,f.metadata,f.content_hash,f.previous_id,c.text'+(',c.image' if include_image else '')+' FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash WHERE f.id=? AND f.rowid>'+GONE_ROWID,(ident,)).fetchone()
@@ -428,7 +435,7 @@ class ObservationService:
 
     def reclaim(self):
         scene=self.server.activity()
-        if RECLAIMED.is_set() or not scene or 'away' not in (scene.get('activity'),scene.get('mode')): return
+        if RECLAIMED.is_set() or not scene or scene['activity']!='away': return
         if time.monotonic()-self.reclaim_checked<RECLAIM_CHECK: return
         self.reclaim_checked=time.monotonic()
         with self.lock:

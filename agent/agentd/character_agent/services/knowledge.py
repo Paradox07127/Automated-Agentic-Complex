@@ -207,7 +207,7 @@ class KnowledgeService:
         if not value["available"] or not value["observed_at"] - 5 <= self.clock() < value["expires_at"]:
             return None
         cues = [f"{key}: {value[key] if isinstance(value[key], str) else _json(value[key])}"
-                for key in ("mode", "stuck", "thread", "on_mind", "blocker", "activity") if value.get(key)]
+                for key in ("stuck", "thread", "on_mind", "blocker", "activity") if value.get(key)]
         return self._record("behavior", "current", "\n".join(["What the user seems to be doing (a guess):", *cues]),
                             version=value["observed_at"], at=value["observed_at"])
 
