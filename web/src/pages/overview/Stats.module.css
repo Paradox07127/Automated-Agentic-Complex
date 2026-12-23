@@ -45,6 +45,14 @@
   gap: var(--ef-sp-12);
 }
 
+/* On the light top bar the range switch takes the paper look, as on the features page (ViewSeg). */
+:global([data-theme='light']) .head {
+  --plate-seg-track: var(--ef-kit-seg-paper-track);
+  --plate-seg-knob: var(--ef-kit-seg-paper-knob);
+  --plate-seg-knob-ink: var(--ef-kit-seg-paper-knob-ink);
+  --plate-seg-ink: var(--ef-kit-seg-paper-ink);
+}
+
 .date {
   display: inline-flex;
   align-items: center;
