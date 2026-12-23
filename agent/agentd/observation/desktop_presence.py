@@ -107,7 +107,7 @@ def snapshot(server, now=None):
                 approvals.append({'title': None, 'since': row['created_at']})
     asking = set()
     with server.broker.cv:
-        for row in server.broker.pending():
+        for row in reversed(server.broker.pending()):  # two of one clock tick stay newest first too
             approvals.append({'title': (row['tool_name'] or row['kind']) + ': ' + (row['tool_summary'] or ''),
                               'since': row['created_at']})
             asking.add(row['display_session'])
