@@ -5,6 +5,7 @@ import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { storedSwitches, withSwitches } from '../../common/looks.ts';
 import { GUIDE_SETTINGS } from '../../common/onboarding.ts';
+import type { OpAnswer } from '../../common/op-types.ts';
 import {
   allowsRightOption, behaviorSwitches, idsOfKeys, isHotkeyRow, parseChanges, planSave, Rejection, ROWS, rowById, schema,
   type SettingValue, settingValues, snapshot, validateHotkey, webHotkey, withSettings,
@@ -16,7 +17,7 @@ import { logPath, webLogs } from '../log.ts';
 import { DEFAULTS_MARK } from '../packaged.ts';
 import { stopDances } from './avatar.ts';
 import { danceOn } from './character.ts';
-import type { Ops, OpsContext } from './context.ts';
+import type { PageOps, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 import { clearPasted } from './adopt.ts';
 import { listed } from './holding.ts';
@@ -50,7 +51,7 @@ function wipeLocalFiles(supportDir: string): number {
   return count;
 }
 
-/** protocol.ts `AudioDevice[]`: the helper's devices, read without opening one; throws while it does not answer. */
+/** The helper's devices, read without opening one; throws while it does not answer. */
 async function audioDevices(ctx: OpsContext, op: 'mic.devices' | 'audio.outputs') {
   const reply = await ctx.helper?.request(op, {});
   if (!reply?.ok) {
@@ -61,9 +62,9 @@ async function audioDevices(ctx: OpsContext, op: 'mic.devices' | 'audio.outputs'
 }
 
 /** A settings.save that wrote nothing: `error` a code of protocol/errors/errors.json, or `refused` with the sentence the page shows. */
-const refusal = (error: string, message?: string) => ({ restart: 'none', notApplied: [], error, ...(message !== undefined && { message }) });
+const refusal = (error: string, message?: string): OpAnswer<'settings.save'> => ({ restart: 'none', notApplied: [], error, ...(message !== undefined && { message }) });
 
-export function settingsOps(ctx: OpsContext): Ops {
+export function settingsOps(ctx: OpsContext): PageOps {
   const path = ctx.config.path, platform = ctx.platform;
   const refused = () => ctx.unregisteredHotkeys?.() ?? {};
   const load = () => {
@@ -130,7 +131,7 @@ export function settingsOps(ctx: OpsContext): Ops {
     }
   };
   let saving: Promise<unknown> = Promise.resolve();
-  const write = async (changes: Record<string, SettingValue>): Promise<Record<string, unknown>> => {
+  const write = async (changes: Record<string, SettingValue>): Promise<OpAnswer<'settings.save'>> => {
     let saved: Record<string, SettingValue>;
     try {
       saved = load();

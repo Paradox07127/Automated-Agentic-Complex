@@ -1,19 +1,21 @@
 // macOS only: Windows' privacy pages have no list to drop an app into. Frames are DIP, top-left origin.
 import type { NativeImage, Rectangle } from 'electron';
 import type { DragGrantKind, GrantGuideState } from '../../../../../protocol/ui-bridge/shell.mts';
-import type { Handler } from '../../common/bridge.ts';
-import type { PageSession } from '../../common/page.ts';
+import type { OpAnswer } from '../../common/op-types.ts';
 import { PushSource } from '../../common/push.ts';
 import { InteractiveOverlay, type OverlayOptions, type Region, within } from '../interactive-overlay.ts';
 import { watch } from '../ops/events.ts';
+import type { PageOps } from '../ops/context.ts';
 
 interface GrantGuideOptions extends OverlayOptions {
   workArea(r: Rectangle): Rectangle;
   settingsWindow(): Promise<{ bounds: Rectangle; front: boolean } | null>;
-  state(kind: string): Promise<string>;
+  state(kind: string): Promise<GrantState>;
   owner(): Promise<{ path: string; name: string; icon: NativeImage } | null>;
   drops: boolean;
 }
+
+type GrantState = OpAnswer<'permissions.guide'>;
 
 const FOLLOW_MS = 150;
 const GRANT_MS = 1000;
@@ -48,7 +50,7 @@ export class GrantGuide extends InteractiveOverlay<GrantGuideOptions> {
   private timers: ReturnType<typeof setInterval>[] = [];
   private missingSince = 0;
   private reading = false;
-  private finish: ((state: string) => void) | null = null;
+  private finish: ((state: GrantState) => void) | null = null;
 
   constructor(options: Omit<GrantGuideOptions, 'toDip' | 'fromC3'>) {
     super({ ...options, toDip: (r) => ({ x: r.x, y: r.y, width: r.w, height: r.h }), fromC3: (b) => b });
@@ -57,7 +59,7 @@ export class GrantGuide extends InteractiveOverlay<GrantGuideOptions> {
   get drops(): boolean { return this.o.drops; }
   get open(): boolean { return this.state !== null; }
 
-  async begin(kind: DragGrantKind, from: Rectangle): Promise<string> {
+  async begin(kind: DragGrantKind, from: Rectangle): Promise<GrantState> {
     this.stop();
     const [owner, settings] = await Promise.all([this.o.owner(), this.waitForSettings()]);
     if (!owner || !settings) return this.o.state(kind);
@@ -131,7 +133,7 @@ export class GrantGuide extends InteractiveOverlay<GrantGuideOptions> {
     setTimeout(() => this.stop(result), LEAVE_MS);
   }
 
-  protected ops(): Record<string, Handler<PageSession>> {
+  protected ops(): PageOps {
     return {
       'grant.onState': watch('grant.onState', this.states),
       'grant.drag': () => {

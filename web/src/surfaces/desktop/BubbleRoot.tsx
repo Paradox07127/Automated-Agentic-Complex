@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopAnchor, type DockReason, type SayReplyTo, type UnreadItem } from '../../bridge';
 import { AgentdCallError, post, seg } from '../../bridge/agentd';
 import type { TurnCancelResponse } from '../../bridge/agentd-routes.generated';
-import { collapseCard } from '../../bridge/stackCards';
+import { collapseCard } from '../../bridge/stackWatch';
 import { completeReminder } from '../../data/reminders';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { formatAgo } from '../../domain/time';

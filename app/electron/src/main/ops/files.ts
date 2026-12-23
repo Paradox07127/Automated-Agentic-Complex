@@ -5,9 +5,10 @@ import { stat } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
+import type { PageSession } from '../../common/page.ts';
 import { isExportPath } from '../../common/routes.ts';
 import { parseJson } from '../../common/json.ts';
-import type { Ops, OpsContext } from './context.ts';
+import type { PageOps, OpsContext } from './context.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
 
@@ -16,8 +17,8 @@ const FOLDER_PURPOSES = ['scope_root', 'scope_output', 'session_cwd', 'voice_bas
 export type FilePurpose = (typeof FILE_PURPOSES)[number];
 export type FolderPurpose = (typeof FOLDER_PURPOSES)[number];
 
-export function filesOps(ctx: OpsContext): Ops {
-  const pick = <P extends string>(purposes: readonly P[], ask: (purpose: P) => Promise<string | null>, file: boolean): Ops[string] => async ([options], page) => {
+export function filesOps(ctx: OpsContext): PageOps {
+  const pick = <P extends string>(purposes: readonly P[], ask: (purpose: P) => Promise<string | null>, file: boolean) => async ([options]: unknown[], page: PageSession) => {
     const purpose = purposes.find((p) => p === asObject(options)?.purpose);
     if (purpose === undefined) throw new BridgeFailure('invalid_args', 'purpose');
     const generation = page.generation;

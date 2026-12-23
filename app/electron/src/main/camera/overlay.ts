@@ -1,18 +1,18 @@
 // 调整镜头's window over the screen under her foot. Esc and a press outside the regions cancel; Return reaches the page, whose
 // number boxes keep their own. Frames are in the placement space (y up) unless named DIP.
 import { i18n } from '../../common/i18n.ts';
-import { BridgeFailure, type Handler } from '../../common/bridge.ts';
+import { BridgeFailure } from '../../common/bridge.ts';
 import type { Box } from '../../common/c3.ts';
 import type { CameraValue } from '../../../../../protocol/ui-bridge/desktop.mts';
 import { cameraArea, CameraMode, type Framing } from '../../common/camera-model.ts';
 import { placementToCss } from '../../common/desktop-layout.ts';
-import type { PageSession } from '../../common/page.ts';
 import type { ScreenInfo } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { finite, InteractiveOverlay, type OverlayOptions, type Region } from '../interactive-overlay.ts';
 import { watch } from '../ops/events.ts';
 import type { AvatarCamera } from './gesture.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
+import type { PageOps } from '../ops/context.ts';
 
 export type CameraTarget = Pick<AvatarCamera, 'live' | 'cancelled' | 'commit'>;
 
@@ -59,7 +59,7 @@ export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions
     this.show(win, visible);
   }
 
-  protected ops(): Record<string, Handler<PageSession>> {
+  protected ops(): PageOps {
     const editing = (): CameraMode => {
       if (!this.mode) throw new BridgeFailure('failed', i18n.t('appMain:camera.ended'));
       return this.mode;

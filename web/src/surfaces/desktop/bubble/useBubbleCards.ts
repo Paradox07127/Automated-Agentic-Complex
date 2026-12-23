@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { getBridge, type DropItem } from '../../../bridge';
-import { watchStack } from '../../../bridge/stackCards';
+import { watchStack } from '../../../bridge/stackWatch';
 import { AgentdCallError, call, get } from '../../../bridge/agentd';
 import type { AgentScopeResponse, CharacterRuntimeResponse } from '../../../bridge/agentd-routes.generated';
 import i18next from '../../../i18n';

@@ -7,8 +7,9 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import { isServiceId, SERVICE_DEFAULTS, serviceRecord, ServiceRecordError, storedServiceRecord }
   from '../../common/config.ts';
 import { isObject } from '../../common/json.ts';
+import type { OpAnswer } from '../../common/op-types.ts';
 import { GUIDE_SERVICE, GUIDE_SERVICE_MODES } from '../../common/onboarding.ts';
-import type { Ops, OpsContext } from './context.ts';
+import type { PageOps, OpsContext } from './context.ts';
 import { configStore } from '../config-store.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 import { SERVICE_IDS, type ServiceId, type ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
@@ -19,7 +20,7 @@ const endpoint = (r: ServiceRecord) => JSON.stringify([origin(r.url), r.mode ===
 
 const isVoice = (id: ServiceId): id is Extract<ServiceId, `tts${string}`> => id.startsWith('tts');
 
-export function servicesOps(ctx: OpsContext): Ops {
+export function servicesOps(ctx: OpsContext): PageOps {
   const path = ctx.config.path, guide = ctx.surface === 'onboarding';
   /** config.json's `services` record of `id`; one over public http is kept for the user to change. */
   const stored = (raw: Record<string, unknown>, id: ServiceId, warnings?: string[]): ServiceRecord => {
@@ -46,11 +47,11 @@ export function servicesOps(ctx: OpsContext): Ops {
     }
     if (kept !== undefined) throw new BridgeFailure('op_not_allowed', `services.save ${GUIDE_SERVICE} kept ${kept}`);
   };
-  const run = (act: 'start' | 'stop' | 'restart'): Ops[string] => ([id]) => {
+  const run = (act: 'start' | 'stop' | 'restart'): NonNullable<PageOps['services.start']> => ([id]) => {
     if (!isServiceId(id)) return { ok: false, error: 'unknown_service', line: null };
     return ctx.services ? ctx.services[act](id) : { ok: false, error: 'not_supervised', line: null };
   };
-  const save = async (id: ServiceId, record: ServiceRecord): Promise<Record<string, unknown>> => {
+  const save = async (id: ServiceId, record: ServiceRecord): Promise<OpAnswer<'services.save'>> => {
     let old!: ServiceRecord;
     // Saving over an unreadable file would drop every other key.
     const read = (): boolean => {
@@ -112,9 +113,9 @@ export function servicesOps(ctx: OpsContext): Ops {
     'services.read': () => {
       try {
         const raw = configStore.readStrict(path);
-        if (!guide) return Object.fromEntries(SERVICE_IDS.map((id) => [id, stored(raw, id)]));
+        if (!guide) return Object.fromEntries(SERVICE_IDS.map((id) => [id, stored(raw, id)])) as Record<ServiceId, ServiceRecord>;
         const { mode, url } = stored(raw, GUIDE_SERVICE);
-        return { [GUIDE_SERVICE]: { mode, url } };
+        return { [GUIDE_SERVICE]: { mode, url } } as OpAnswer<'services.read'>;
       } catch (e) {
         if (e instanceof ServiceRecordError) throw new BridgeFailure('invalid_record', e.message);
         throw new BridgeFailure('config_unreadable', 'config.json');

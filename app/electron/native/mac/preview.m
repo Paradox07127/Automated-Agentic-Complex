@@ -1,7 +1,7 @@
 // macOS Node-API addon for the character preview’s Mach connection and non-activating windows.
 // This process checks in
 // `<bundle id>.preview.<pid>`; the renderer gets the name as `--agentic-complex-preview-rendezvous`, looks it up and says `hello`
-// with its own receive port. rendezvous(), start(name, onMessage), send(json), stop(),
+// with its own receive port. rendezvous(), start(onMessage), send(json), stop(),
 // setPreventsActivation(nativeWindowHandle).
 #import <AppKit/AppKit.h>
 #import <IOSurface/IOSurface.h>
@@ -290,24 +290,22 @@ static napi_value RendezvousJS(napi_env env, napi_callback_info info) {
   return result;
 }
 
-// start(name: string, onMessage: (json: string, surface: object | null, sequence: number) => void): name is rendezvous()'s. Drops
+// start(onMessage: (json: string, surface: object | null, sequence: number) => void): drops
 // any earlier connection and sends the host `connected`, or does so right after the next hello when no host has said one. The
 // host's dead port, and a new host's hello, come as `{"event":"disconnected"}`.
 static napi_value Start(napi_env env, napi_callback_info info) {
-  size_t argc = 2;
-  napi_value argv[2];
+  size_t argc = 1;
+  napi_value argv[1];
   napi_get_cb_info(env, info, &argc, argv, NULL, NULL);
-  char name[512];
-  size_t length = 0;
   napi_valuetype type = napi_undefined;
-  if (argc == 2) napi_typeof(env, argv[1], &type);
-  if (argc < 2 || !StringArg(env, argv[0], name, sizeof(name), &length) || length == 0 || type != napi_function) {
-    Throw(env, "start(name, onMessage)");
+  if (argc == 1) napi_typeof(env, argv[0], &type);
+  if (type != napi_function) {
+    Throw(env, "start(onMessage)");
     return NULL;
   }
   generation++;
   if (receiver) napi_delete_reference(env, receiver);
-  napi_create_reference(env, argv[1], 1, &receiver);
+  napi_create_reference(env, argv[0], 1, &receiver);
   if (!tsfn) {
     napi_value resource;
     napi_create_string_utf8(env, "preview", NAPI_AUTO_LENGTH, &resource);

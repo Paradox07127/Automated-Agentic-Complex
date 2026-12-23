@@ -38,7 +38,6 @@ import { DEV_WEB_FLAG, devWebServer } from '../common/dev-web.ts';
 import { type LookWindow, PushToTalk, replyLocale, voiceFrontWindow } from '../common/push-to-talk.ts';
 import { afterSeconds, sleep } from '../common/sleep.ts';
 import { startInstalls } from '../common/start-installs.ts';
-import { startupWindow } from '../common/startup.ts';
 import { TurnMarks } from '../common/turn-marks.ts';
 import { agentdTts, diagTts, diagVoicePids, RuntimeState, type ServiceView } from '../common/runtime.ts';
 import { current, desktopBubble, desktopHotkeys, settingValues, stayInPlace } from '../common/settings.ts';
@@ -85,7 +84,7 @@ import { type ShellHotkeys, shellHotkeys, unregisteredHotkeys } from './hotkeys/
 import { recordCrashes } from './crash.ts';
 import { interactionShell } from './interaction/shell.ts';
 import { appendLog, flushErrors, flushLogs, logPath, recordError } from './log.ts';
-import { closesOnceGone, hideOnClose, keptBounds, mainWindowOpener, mainWindowSize, reloadOnceGone } from './main-window.ts';
+import { closesOnceGone, hideOnClose, keptBounds, mainWindowOpener, mainWindowSize, reloadOnceGone, startupWindow } from './main-window.ts';
 import { appMenu, closeShortcut, pageShortcut } from './menus/app.ts';
 import { SettingsChanges } from './menus/items.ts';
 import { type IconBitmap, iconBitmap, whiteIcon } from './menus/icon.ts';
@@ -257,10 +256,8 @@ function preparingWindow(): PreparingView {
       const html = `<!doctype html><meta charset="utf-8"><title>Agentic Complex</title>
 <body style="font: 15px system-ui; margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center; color: #222; background: #fff">
 <p>${i18n.t('appMain:preparing.line')}</p></body>`;
-      const url = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
-      reloadOnceGone(win, url, (line) => companionLog(`preparing window ${line}`));
       // Rejected when the window closes before the page loads.
-      win.loadURL(url).catch(() => {});
+      win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`).catch(() => {});
     },
     close() {
       if (win && !win.isDestroyed()) win.destroy();
@@ -555,11 +552,10 @@ const addon: PreviewAddon | null = nativeAddon === null ? null : 'mac' in native
   },
 });
 const preview = (() => {
-  const service = addon?.rendezvous() ?? null;
-  if (!config || !hostLink || !addon || service === null) return null;
+  if (!config || !hostLink || !addon || addon.rendezvous() === null) return null;
   const catalog = config.characterCatalog;
   return new PreviewController({
-    view: new WindowPreview({ addon, service, window: () => mainWindow, log }),
+    view: new WindowPreview({ addon, window: () => mainWindow, log }),
     avatar: () => ({ character: shownCharacter() || null, appearance: hostLink.currentAppearance,
       hiddenLayers: hostLink.hiddenLayers }),
     library: async (id) => (catalog ? loadMotionLibrary(catalog, id, shellPlatform()) : null),
@@ -1155,7 +1151,9 @@ async function pick(properties: ('openFile' | 'openDirectory')[], message: strin
   return result.canceled ? null : result.filePaths[0] ?? null;
 }
 
-const stackOps = () => registry(opsContext('stack'));
+let stackRegistry: ReturnType<typeof registry> | undefined;
+/** The desktop panels' and overlays' ops, made at the first use, once what they read is up. */
+const stackOps = () => stackRegistry ??= registry(opsContext('stack'));
 
 /** The microphone inside an input box, of the chat page and of 快速输入. */
 const dictationOps: [string, Handler<PageSession>][] = pushToTalk ? [['desktop.dictate', dictation<PageSession>({

@@ -4,7 +4,7 @@ import { useEffect, type ReactNode } from 'react';
 import { getBridge } from '../../bridge';
 import { AgentdCallError, get, post } from '../../bridge/agentd';
 import { CARD_TABLE, offerOf, RUNNING, type StartInstalls, VOICE_ENGINE, type WireComponentEntry, type WireComponentIndex, type WireComponents } from '../../../../protocol/ui-bridge/components.mts';
-import { saveRefused } from '../../bridge/settings';
+import { saveRefused } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
 import { Btn } from '../../ui';

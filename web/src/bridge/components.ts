@@ -1,4 +1,4 @@
-// `components.list` (app/electron/src/main/ops/components.ts), re-exported by protocol.ts; agentd's own catalog is
+// `components.list` (app/electron/src/main/ops/app.ts), re-exported by protocol.ts; agentd's own catalog is
 // protocol/ui-bridge/components.mts.
 
 /** A component the shell launches with: the app's own copy, or the one agentd installed in the component store. */

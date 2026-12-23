@@ -4,16 +4,15 @@
 // process and prints the texture's pixel. Windows only.
 import assert from 'node:assert/strict';
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { buildPreviewAddonWin } from '../native/win/build.mjs';
+import { buildPreviewAddonWin, vcvars } from '../native/win/build.mjs';
 import { type PipeAddon, PipeTransport } from '../src/main/preview/pipe.ts';
 import type { PreviewSurface } from '../src/main/preview/session.ts';
 import { previewPipePath } from '../src/main/renderer/link.ts';
-import { buildFakeEfw } from './preview-fake-efw.ts';
 import { until } from './wait.ts';
 
 const win = process.platform === 'win32';
@@ -22,6 +21,22 @@ const SKIP = win ? false : 'the Windows preview addon builds and runs on Windows
 const COLOR = '224,128,32,255';
 let dir: string, addon: PipeAddon, fakeEfw: string;
 const children: ChildProcess[] = [];
+
+/** The fake efw built into `dir`. */
+function buildFakeEfw(dir: string): string {
+  const exe = join(dir, 'preview-fake-efw.exe');
+  const script = join(dir, 'fake-efw.bat');
+  writeFileSync(script, ['@echo off', `call "${vcvars()}" >nul || exit /b 1`,
+    `cl /nologo /std:c++17 /O2 /EHsc /W4 /WX /utf-8 /DUNICODE /D_UNICODE "${join(import.meta.dirname, 'native', 'preview-fake-efw.cpp')}"`
+      + ` /Fo"${dir}\\\\" /Fe"${exe}" /link d3d11.lib dxgi.lib || exit /b 1`].join('\r\n') + '\r\n');
+  try {
+    execFileSync('cmd.exe', ['/d', '/c', script], { cwd: dir, encoding: 'utf8', timeout: 300_000 });
+  } catch (e) {
+    const { stdout, stderr } = e as { stdout?: string; stderr?: string };
+    throw new Error(`preview-fake-efw.cpp did not build:\n${stdout ?? ''}${stderr ?? ''}`);
+  }
+  return exe;
+}
 
 before(() => {
   if (!win) return;
@@ -72,7 +87,7 @@ test('the pipe serves one efw at a time: kept sends after connected, a ring\'s h
     const t = new PipeTransport({ addon, name, gpu: async () => hardware, log: (l) => logs.push(l) });
     assert.equal(t.rendezvous(), name);
     const got: Got[] = [];
-    t.start(name, listen(got));
+    t.start(listen(got));
     assert.equal(t.send(JSON.stringify({ op: 'view', turn: 0 })), true);
     assert.equal(t.send(JSON.stringify({ op: 'load', load_id: 1, output: [256, 240] })), true);
     const efw = await spawnEfw(name);
@@ -92,14 +107,14 @@ test('the pipe serves one efw at a time: kept sends after connected, a ring\'s h
     t.stop();
     assert.ok(await until(5, () => ops(efw).includes('disconnected')));
     const again: Got[] = [];
-    t.start(name, listen(again));
+    t.start(listen(again));
     assert.ok(await until(5, () => ops(efw).filter((o) => o === 'connected').length === 2), 'connected at once to the efw that said hello');
     efw.child.kill();
     assert.ok(await until(5, () => again.some((g) => g.message.event === 'disconnected')), 'the efw\'s end is one disconnected');
     assert.equal(again.filter((g) => g.message.event === 'disconnected').length, 1);
 
     const next: Got[] = [];
-    t.start(name, listen(next));
+    t.start(listen(next));
     assert.equal(t.send(JSON.stringify({ op: 'load', load_id: 2, output: [320, 240] })), true);
     const efw2 = await spawnEfw(name);
     assert.ok(await until(10, () => next.some((g) => g.surface !== null)), efw2.out().join('|'));

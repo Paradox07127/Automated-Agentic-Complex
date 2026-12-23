@@ -1,7 +1,7 @@
 import { appNow } from '../../bridge/clock';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { getBridge, type PickedHandle, type SettingValue } from '../../bridge';
-import { saveRefused } from '../../bridge/settings';
+import { saveRefused } from '../../domain/errorText';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import type { Severity } from '../../domain';
 import type { WireRuntimePublic } from '../../domain/wire';

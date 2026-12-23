@@ -8,7 +8,7 @@ import { jumpPlan, type SessionInfo } from '../../common/session-jump.ts';
 import { sessionsRoute } from '../../common/stack-cards.ts';
 import { localPath, terminalLaunch } from '../platform/index.ts';
 import { appleScriptError } from '../platform/jump.ts';
-import type { Ops, OpsContext } from './context.ts';
+import type { PageOps, OpsContext } from './context.ts';
 import { jump, JUMPED, systemCommands } from './jump.ts';
 
 const ARTIFACT_EXTENSIONS = new Set([
@@ -30,7 +30,7 @@ async function existingArtifact(path: string): Promise<string | null> {
   }
 }
 
-export function openOps(ctx: OpsContext): Ops {
+export function openOps(ctx: OpsContext): PageOps {
   return {
     'open.url': async ([text]) => {
       const url = URL.parse(String(text));

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CHIP_COLUMN, CHIP_PANEL } from '../../../../protocol/ui-bridge/desktop.mts';
 import { getBridge, type DesktopAnchor } from '../../bridge';
-import { watchStack } from '../../bridge/stackCards';
+import { watchStack } from '../../bridge/stackWatch';
 import { useBackendRecovering } from '../../data/runtimeSnapshot';
 import { navRoute } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';

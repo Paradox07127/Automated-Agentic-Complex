@@ -9,6 +9,7 @@ import { i18n } from '../../common/i18n.ts';
 import { type ChildState, crashState, launchFailure } from '../../common/agentd.ts';
 import { type Config, firstMissingFrom, serviceInUse, servicePort } from '../../common/config.ts';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
+import type { OpAnswer } from '../../common/op-types.ts';
 import type { ServiceView, SlotState } from '../../common/runtime.ts';
 import { ChildSupervisor, portAvailable } from '../agentd/supervisor.ts';
 import { appendLog } from '../log.ts';
@@ -78,7 +79,7 @@ function runRemote(host: string, script: string, action: RemoteAction, platform:
 }
 
 /** What `services.start`, `services.stop` and `services.restart` answer. */
-export type ServiceActionResult = { ok: true; line: string | null } | { ok: false; error: string; line: string | null };
+export type ServiceActionResult = OpAnswer<'services.start'>;
 
 export interface ServiceOptions {
   id: ServiceId;

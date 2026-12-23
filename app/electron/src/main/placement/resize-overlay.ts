@@ -1,11 +1,11 @@
 import { i18n } from '../../common/i18n.ts';
 import { ResizeMode, SCALE_MAX } from '../../common/avatar-resize.ts';
-import { BridgeFailure, type Handler } from '../../common/bridge.ts';
-import type { PageSession } from '../../common/page.ts';
+import { BridgeFailure } from '../../common/bridge.ts';
 import { PushSource } from '../../common/push.ts';
 import { finite, InteractiveOverlay, type OverlayOptions } from '../interactive-overlay.ts';
 import { watch } from '../ops/events.ts';
 import type { AvatarPlacer } from './controller.ts';
+import type { PageOps } from '../ops/context.ts';
 
 type ResizeTarget = Pick<AvatarPlacer, 'resizeStart' | 'resizePreview' | 'resizeGround' | 'resizeCommit' | 'followResize'>;
 
@@ -45,7 +45,7 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
     return true;
   }
 
-  protected ops(): Record<string, Handler<PageSession>> {
+  protected ops(): PageOps {
     const editing = (): ResizeMode => {
       if (!this.mode) throw new BridgeFailure('failed', i18n.t('appMain:resize.ended'));
       return this.mode;

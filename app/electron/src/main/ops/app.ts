@@ -1,4 +1,4 @@
-// `app.*`.
+// `app.*` and `components.list`.
 import { readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -13,7 +13,7 @@ import { crashDumps } from '../crash.ts';
 import { logPath } from '../log.ts';
 import { saveDevMode } from '../placement/store.ts';
 import { buildRecord } from '../platform/index.ts';
-import type { Ops, OpsContext } from './context.ts';
+import type { PageOps, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 import { readTail } from './logs.ts';
 
@@ -39,7 +39,7 @@ export function bundleBuild(contents: string | null, log: (line: string) => void
   return record.build(text) ?? '';
 }
 
-export function appOps(ctx: OpsContext): Ops {
+export function appOps(ctx: OpsContext): PageOps {
   const supportDir = () => {
     if (ctx.config.supportDir === null) throw new BridgeFailure('failed', i18n.t('appMain:shared.noSupportDirConfig'));
     return ctx.config.supportDir;
@@ -131,6 +131,7 @@ export function appOps(ctx: OpsContext): Ops {
       }
       throw new BridgeFailure('not_implemented', String(name));
     },
+    'components.list': () => ctx.components(),
     'app.setDevMode': ([on]) => {
       if (typeof on !== 'boolean') throw new BridgeFailure('invalid_args', 'on must be a boolean');
       saveDevMode(supportDir(), on);

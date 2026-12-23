@@ -3,6 +3,7 @@ import type { FilePurpose, FolderPurpose } from './files.ts';
 import type { ChildState } from '../../common/agentd.ts';
 import type { Handler, Surface } from '../../common/bridge.ts';
 import type { Failure } from '../../common/c3.ts';
+import type { OpAnswer, OpName } from '../../common/op-types.ts';
 import type { EventSource, PageSession } from '../../common/page.ts';
 import type { ImportProgress } from '../../common/import-state.ts';
 import type { MmdSync } from '../../common/mmd-sync.ts';
@@ -34,7 +35,10 @@ import type { ServiceId, ShellPlatform } from '../../../../../protocol/ui-bridge
 export type Op = Handler<PageSession>;
 /** A tool's last stdout line that is not progress, its exit status and, when that is not 0, the end of its stderr. */
 export interface ToolResult { last: string; status: number; stderr: string }
+/** ops/character.ts's handlers; every other file's are `PageOps`. */
 export type Ops = Record<string, Op>;
+/** Handlers by op name, each answering what the page's bridge type says. */
+export type PageOps = { [N in OpName]?: (args: unknown[], page: PageSession) => OpAnswer<N> | Promise<OpAnswer<N>> };
 
 export interface OpsContext {
   surface: Surface;
@@ -164,7 +168,7 @@ export interface OpsContext {
   /** Tells `settingsChanges` which config keys a save wrote. */
   settingsChanged?: ((keys: string[]) => void) | null;
   /** `app.runtime`'s wire and `app.onRuntime`'s source. */
-  runtime?: { snapshot(): unknown; events: EventSource } | null;
+  runtime?: { snapshot(): OpAnswer<'app.runtime'>; events: EventSource } | null;
   look?: (() => Promise<LookResult>) | null;
   lookTarget?: (() => Promise<LookTarget>) | null;
   computerUse?: ComputerUseHost | null;

@@ -9,7 +9,7 @@ export interface LayerOption { id: string; name: string; appearances?: string[] 
 export type ModValues = Record<string, number>;
 export interface Adjusted { id: string; reason: string }
 /** C3 `mod_settings`; `req` null for her own report. */
-export interface ModReceipt { req: number | null; character: string; appearance: string; values: ModValues; adjusted: Adjusted[] }
+export interface ModReceipt { req: number | null; character: string; appearance: string; values: ModValues; adjusted: { id: string; reason: 'defaulted' | 'unsupported' }[] }
 /** C3 `action_switches`. */
 export interface SwitchReply { character: string; switches: Record<string, boolean>; adjusted: Adjusted[]; error?: string }
 

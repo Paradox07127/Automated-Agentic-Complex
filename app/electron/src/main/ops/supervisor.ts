@@ -3,7 +3,7 @@ import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { type ChildState, stateText } from '../../common/agentd.ts';
 import { sleep } from '../../common/sleep.ts';
-import type { Ops, OpsContext } from './context.ts';
+import type { PageOps, OpsContext } from './context.ts';
 import type { HelperResults } from '../../common/ops.generated.ts';
 import { SERVICE_IDS, type ServiceId } from '../../../../../protocol/ui-bridge/shell.mts';
 
@@ -115,7 +115,7 @@ async function back(state: () => ChildState, pid: () => number | undefined, rest
   throw new BridgeFailure('failed', 'timeout');
 }
 
-export function supervisorOps(ctx: OpsContext): Ops {
+export function supervisorOps(ctx: OpsContext): PageOps {
   const history = ctx.processHistory;
   return {
     'supervisor.state': () => history.all(),

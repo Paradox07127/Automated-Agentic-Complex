@@ -3,19 +3,19 @@
 // for: the helper does both. Windows' is the toast setting of the app, which the helper reads and the user changes in Settings.
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
+import type { OpAnswer } from '../../common/op-types.ts';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import { DRAG_GRANTS, type DragGrantKind, PERMISSION_KINDS, type PermissionKind, type ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 import { finite } from '../interactive-overlay.ts';
 import { grantPrompts } from '../platform/index.ts';
-import type { Ops, OpsContext } from './context.ts';
+import type { PageOps, OpsContext } from './context.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
-type WebState = 'granted' | 'denied' | 'notDetermined' | 'unsupported';
+type WebState = OpAnswer<'permissions.request'>;
 
 /** The kinds the helper was asked for; macOS shows its prompt only for the first request. */
 const asked = new Set<string>();
 
-/** A helper reading as protocol.ts `PermissionState`. */
 function webState(kind: string, reading: unknown): WebState {
   if (reading === 'notApplicable') return 'unsupported';
   // The system cannot tell a refused screen recording or accessibility grant from one never asked; one we asked for is refused.
@@ -34,8 +34,8 @@ export async function helperStatus(ctx: Pick<OpsContext, 'helper' | 'log'>): Pro
   return null;
 }
 
-/** One grant's protocol.ts `PermissionState` now. */
-export async function readGrant(ctx: Pick<OpsContext, 'helper' | 'log'>, kind: string): Promise<string> {
+/** One grant now. */
+export async function readGrant(ctx: Pick<OpsContext, 'helper' | 'log'>, kind: string): Promise<WebState> {
   const status = await helperStatus(ctx);
   return status ? webState(kind, status[kind]) : 'unsupported';
 }
@@ -91,7 +91,7 @@ export async function openSettings(ctx: OpsContext, pane: string, ask = true): P
   }
 }
 
-export function permissionsOps(ctx: OpsContext): Ops {
+export function permissionsOps(ctx: OpsContext): PageOps {
   const prompts = grantPrompts(ctx.platform);
   // Windows has a grant for the microphone and the toast setting only, so the page lists no other.
   const kinds = prompts ? PERMISSION_KINDS : ['microphone', 'notifications'];

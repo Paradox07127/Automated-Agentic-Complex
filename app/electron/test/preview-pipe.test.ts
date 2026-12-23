@@ -81,7 +81,7 @@ const frame = (sequence: number, r: number, slot: number) => ({ event: 'frame', 
 test('a hello on one of several adapters that show the GPU process\'s card connects', async () => {
   const { t, pipe, listen } = transport();
   pipe.adapterList = [ADAPTER, { ...ADAPTER, luid: '00000000:00035e59' }, { ...ADAPTER, luid: '00000000:0003335a' }, WARP];
-  t.start('s', listen);
+  t.start(listen);
   pipe.lines(pipe.connect(), hello('00000000:00035e59'));
   await settle();
   assert.deepEqual(pipe.ops(), ['connected']);
@@ -90,14 +90,14 @@ test('a hello on one of several adapters that show the GPU process\'s card conne
 test('a line longer than the add-on takes, 8192 bytes, is refused whole', () => {
   const { t, pipe, listen } = transport();
   pipe.connect();
-  t.start('s', listen);
+  t.start(listen);
   assert.equal(t.send('字'.repeat(2731)), false);
   assert.equal(t.send('"' + 'x'.repeat(8190) + '"'), true);
 });
 
 test('a new hello ends the started connection with one `disconnected` and closes the old efw\'s handles', async () => {
   const { t, pipe, got, listen } = transport();
-  t.start('s', listen);
+  t.start(listen);
   const c = pipe.connect();
   pipe.lines(c, hello());
   await settle();
@@ -107,13 +107,13 @@ test('a new hello ends the started connection with one `disconnected` and closes
   assert.deepEqual(got.map((g) => g.message), [{ event: 'disconnected' }]);
   assert.deepEqual(pipe.closed.sort(), [1004, 1008, 1012, 9001]);
   assert.deepEqual(pipe.ops(), ['connected'], 'no connected until the page starts again');
-  t.start('s', listen);
+  t.start(listen);
   assert.deepEqual(pipe.ops(), ['connected', 'connected']);
   // The efw's end, then a restarted efw on the next connection.
   pipe.end(c);
   await settle();
   assert.deepEqual(got.map((g) => g.message.event), ['disconnected', 'disconnected']);
-  t.start('s', listen);
+  t.start(listen);
   const d = pipe.connect();
   pipe.lines(d, hello());
   await settle();
@@ -128,7 +128,7 @@ test('under the session, a frame of an older ring is acked and not drawn', async
   const { t, pipe } = transport();
   const drawn: PreviewSurface[] = [];
   const presenter = { active: true, clear() {}, present(surface: PreviewSurface, done: (d: boolean) => void) { drawn.push(surface); done(true); } };
-  const s = new PreviewSession<PreviewSurface>({ transport: t, service: t.rendezvous()!, presenter, log: () => {} });
+  const s = new PreviewSession<PreviewSurface>({ transport: t, presenter, log: () => {} });
   const loaded = s.load(selection());
   const c = pipe.connect();
   pipe.lines(c, hello());

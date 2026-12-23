@@ -3,13 +3,12 @@
 // through agentd itself; clicks pass through all of it but the keys it reports. A press elsewhere is the app's under it and
 // leaves the window up. `seat()` tells the page where she sits. Frames are in the placement space (y up) unless named page.
 import type { CardsSeat } from '../../../../protocol/ui-bridge/desktop.mts';
-import type { Handler } from '../common/bridge.ts';
 import type { Box } from '../common/c3.ts';
-import type { PageSession } from '../common/page.ts';
 import { sameRect, type ScreenInfo } from '../common/placement.ts';
 import { PushSource } from '../common/push.ts';
 import { InteractiveOverlay, type OverlayOptions } from './interactive-overlay.ts';
 import { watch } from './ops/events.ts';
+import type { PageOps } from './ops/context.ts';
 
 /** No `presses`: a press outside the keys must not take the table down. */
 interface CardsOverlayOptions extends Omit<OverlayOptions, 'presses'> {
@@ -59,7 +58,7 @@ export class CardsOverlayWindow extends InteractiveOverlay<CardsOverlayOptions> 
     return this.underFoot(this.o.figure(), this.o.screens());
   }
 
-  protected ops(): Record<string, Handler<PageSession>> {
+  protected ops(): PageOps {
     return { 'cards.onSeat': watch('cards.onSeat', this.seats) };
   }
 

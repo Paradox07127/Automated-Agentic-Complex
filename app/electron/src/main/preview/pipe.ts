@@ -116,7 +116,7 @@ export class PipeTransport implements PreviewAddon {
     return this.listening ? this.options.name : null;
   }
 
-  start(_service: string, onMessage: (message: Json, surface: PreviewSurface | null, sequence: number) => void): void {
+  start(onMessage: (message: Json, surface: PreviewSurface | null, sequence: number) => void): void {
     this.rendezvous();
     this.generation += 1;
     this.receiver = onMessage;

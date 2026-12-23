@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBridge, type SettingValue } from '../../bridge';
 import { get } from '../../bridge/agentd';
-import { saveRefused } from '../../bridge/settings';
+import { saveRefused } from '../../domain/errorText';
 import type { WireRuntimePublic, WireRuntimeSettings } from '../../domain';
 import { runtimeErrorOr } from '../../domain/runtimeError';
 import { useDemo } from '../../shell/demo';

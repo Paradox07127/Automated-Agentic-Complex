@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { startupWindow } from '../src/common/startup.ts';
+import { startupWindow } from '../src/main/main-window.ts';
 import { activateRole, blockedStartupRole } from '../src/main/role-recovery.ts';
 import { lastCharacter, saveLastCharacter } from '../src/main/placement/store.ts';
 

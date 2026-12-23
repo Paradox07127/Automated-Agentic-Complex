@@ -17,7 +17,7 @@ export interface PreviewSurface {
 /** The addon's client end of the service; a connection that fails or ends reports `{"event":"disconnected"}`, with a `reason`
  *  for the page when the service is there but cannot serve this process. */
 export interface PreviewTransport<S> {
-  start(service: string, onMessage: (message: Record<string, unknown>, surface: S | null, sequence: number) => void): void;
+  start(onMessage: (message: Record<string, unknown>, surface: S | null, sequence: number) => void): void;
   send(json: string): boolean;
   stop(): void;
 }
@@ -91,7 +91,6 @@ export function previewOutput(rect: { w: number; h: number }, scale: number): [n
 interface SessionOptions<S> {
   transport: PreviewTransport<S>;
   /** `<bundle id>.preview`. */
-  service: string;
   presenter: PreviewPresenter<S>;
   log(line: string): void;
   /** The service went away under a preview on screen: ask for the page's last show again, so it loads with the settings as they are now. */
@@ -323,7 +322,7 @@ export class PreviewSession<S> {
   private connect(): boolean {
     if (this.connected) return false;
     const id = ++this.connectionID;
-    this.options.transport.start(this.options.service, (message, surface, sequence) => {
+    this.options.transport.start((message, surface, sequence) => {
       if (id === this.connectionID) this.receive(message, surface, sequence);
     });
     this.connected = true;

@@ -120,12 +120,12 @@ export function diagVoicePids(body: unknown): VoicePids | null {
   return { server: pid(processes.server), sidecar: pid(processes.sidecar) };
 }
 
-const WIRE_STATE: Record<SlotState['kind'], string> = {
+const WIRE_STATE = {
   stopped: 'stopped', starting: 'starting', running: 'running', backoff: 'backoff', portInUse: 'port_in_use', failed: 'failed', external: 'external',
-};
+} as const satisfies Record<SlotState['kind'], string>;
 
 /** A slot's state on the wire: `kind` snake_case, with `seconds` in backoff and `reason` when failed. */
-function wireState(state: SlotState): { kind: string; seconds?: number; reason?: string } {
+function wireState(state: SlotState): { kind: (typeof WIRE_STATE)[SlotState['kind']]; seconds?: number; reason?: string } {
   return { kind: WIRE_STATE[state.kind], ...(state.kind === 'backoff' && { seconds: state.seconds }),
     ...(state.kind === 'failed' && { reason: state.reason }) };
 }

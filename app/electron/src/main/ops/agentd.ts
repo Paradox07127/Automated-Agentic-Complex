@@ -4,7 +4,7 @@ import { checkRequest, type HandleRequired, rejected, RouteTable, swapHandles } 
 import { parseJson } from '../../common/json.ts';
 import { markNow } from '../../common/turn-marks.ts';
 import { NotSentError, TimedOutError } from '../agentd/client.ts';
-import type { Ops, OpsContext } from './context.ts';
+import type { PageOps, OpsContext } from './context.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
 
@@ -20,7 +20,7 @@ function pageHeaders(headers: unknown): Record<string, string> | null {
   return typeof key === 'string' && IDEMPOTENCY_KEY.test(key) ? { 'Idempotency-Key': key } : null;
 }
 
-export function agentdOps(ctx: OpsContext): Ops {
+export function agentdOps(ctx: OpsContext): PageOps {
   const table = new RouteTable(ctx.routes);
   return {
     /** protocol.ts `AgentdResponse`; a request the bridge does not send has status 0 and an error. */

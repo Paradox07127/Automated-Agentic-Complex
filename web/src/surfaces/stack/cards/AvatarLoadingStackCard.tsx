@@ -5,7 +5,7 @@ import { getBridge } from '../../../bridge';
 import { useDevMode } from '../../../shell/devMode';
 import { Btn } from '../../../ui';
 import { ErrorNotice } from '../../../features/error';
-import type { Act } from '../../../domain/stack';
+import type { Act } from '../../../domain/cardAction';
 import { HudCard } from '../HudCard';
 import type { DesktopStackCard } from '../model';
 import styles from './DesktopNotice.module.css';

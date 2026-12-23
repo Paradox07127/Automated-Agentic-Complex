@@ -1,12 +1,12 @@
 // Her annotations' window, over the display of her first annotation and there only while she has annotations up. A press inside
 // a box still reaches the app under it and is told to agentd. Frames are in the placement space (y up) unless named page.
-import { BridgeFailure, type Handler } from '../common/bridge.ts';
+import { BridgeFailure } from '../common/bridge.ts';
 import type { HelperY } from '../common/attention.ts';
 import {
   type Annotation, boxAt, globalToPage, pageAnnotation, type PageSpace, placeAnnotations, pointerStart,
 } from '../common/annotations.ts';
 import type { Box } from '../common/c3.ts';
-import type { PageSession, StreamEvent } from '../common/page.ts';
+import type { StreamEvent } from '../common/page.ts';
 import { type Point, type Rect, type ScreenInfo, screenFor } from '../common/placement.ts';
 import { PushSource } from '../common/push.ts';
 import { type RawWindow, readWindows } from '../common/surfaces.ts';
@@ -15,6 +15,7 @@ import { InteractiveOverlay, type OverlayOptions, within } from './interactive-o
 import { watch } from './ops/events.ts';
 import { handleAnnotations } from './wiring.ts';
 import type { AnnotationStyle } from '../../../../protocol/ui-bridge/annotations.mts';
+import type { PageOps } from './ops/context.ts';
 
 export type GoneReason = 'user' | 'window_gone' | 'overlay_lost';
 
@@ -115,7 +116,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     this.syncPoll();
   }
 
-  protected ops(): Record<string, Handler<PageSession>> {
+  protected ops(): PageOps {
     return {
       'annotate.onState': watch('annotate.onState', this.states),
       'annotate.dismiss': ([id]) => {

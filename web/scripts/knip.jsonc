@@ -4,8 +4,6 @@
 // scripts/ and src/design/gen-tokens.ts.
 {
   "$schema": "../node_modules/knip/schema-jsonc.json",
-  // app/electron/test/returns.test.ts imports it from outside web/, where knip does not look.
-  "entry": ["tests/unit/shape.ts"],
   // TypeScript reads each .d.mts as the types of the .mjs next to it; nothing imports one by name. A generator may write a file
   // before a page reads it.
   "ignoreFiles": ["scripts/*.d.mts", "src/**/*.generated.ts"],
