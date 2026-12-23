@@ -152,6 +152,37 @@ class ServerTest(unittest.TestCase):
         stopper.join(5)
         self.assertFalse(stopper.is_alive())
 
+    def test_every_part_stops_once_in_order_though_one_raises_and_a_second_close_waits_for_the_first(self):
+        server, stopped = AgentdServer(("127.0.0.1", 0), HOOK, UI, tick_interval=0.01), []
+
+        def part(name, method, **more):
+            return SimpleNamespace(**{method: lambda *_, **__: stopped.append(name)}, **more)
+
+        def fail(*_):
+            stopped.append("sessions")
+            raise RuntimeError("fixture")
+        thread = lambda name: SimpleNamespace(join=lambda _: stopped.append(name))  # noqa: E731
+        ticker = server._ticker
+        server.live = part("live", "stop", active=lambda: False)
+        server.sessions = SimpleNamespace(close=fail, reap=lambda: None, sessions={})
+        server.character_agent = part("agent", "close", refresh_presentation=lambda: None, observation_briefs=None, jobs=None)
+        server.state = part("state", "flush")
+        server.session_logs = part("log reader", "stop", join=lambda _: stopped.append("log thread"))
+        server.spatial_thread, server.summarizer = thread("spatial"), SimpleNamespace(thread=thread("summaries"))
+        server._ticker = SimpleNamespace(join=lambda s: (ticker.join(s), stopped.append("ticker")))
+        server.attention, server.timeline = part("attention", "close"), part("timeline", "close")
+        server.voice, server.mocap = part("voice", "close"), part("mocap", "close")
+        server.errors = part("errors", "flush")
+        with self.assertLogs("daemon.lifecycle", "ERROR") as logged:
+            began = time.monotonic()
+            server.server_close()  # it never served
+            server.server_close()
+            self.assertLess(time.monotonic() - began, 2)
+        # attention closes after the threads that read it, the timeline after the threads that write it
+        self.assertEqual(stopped, ["live", "sessions", "agent", "state", "log reader", "log thread", "spatial", "ticker",
+                                   "attention", "summaries", "timeline", "voice", "mocap", "errors"])
+        self.assertIn("sessions failed", logged.output[0])
+
     def test_shutdown_writes_her_state(self):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(tmp.cleanup)
@@ -939,12 +970,14 @@ class SpeechStreamTest(FeedServerCase):
         self.server.rebuild_voice = lambda cid: setattr(self.server, "speech", new)
         conn, response = self.open_speech()
         hello = json.loads(response.fp.readline())
+        self.assertEqual(response.fp.readline(), b"\n")  # an idle stream shows at once that it is alive
         self.server._follow_voice()
-        self.assertEqual(response.fp.readline(), b"", "the stream on the replaced relay ends before its heartbeat")
+        self.assertEqual(response.fp.readline(), b"", "the stream on the replaced relay ends before its next heartbeat")
         conn.close()
         conn, response = self.open_speech(f"?after={hello['stream_epoch']}-{hello['latest_seq']}")
         self.assertEqual(json.loads(response.fp.readline())["event"], "stream.hello")
         self.assertEqual(json.loads(response.fp.readline())["event"], "stream.reset")
+        self.assertEqual(response.fp.readline(), b"\n")
         new.lines.publish(None, {"event": "speech.begin", "seq": 0})
         line = json.loads(response.fp.readline())
         conn.close()
@@ -985,7 +1018,8 @@ class AttentionServerTest(FeedServerCase):
         hidden = set()
         self.server.session_logs = SimpleNamespace(
             running=True, title=lambda source, session_id: None, hidden=lambda *key: key in hidden,
-            hide=lambda *key: hidden.add(key), start=lambda titles_allowed: None, stop=hidden.clear)
+            hide=lambda *key: hidden.add(key), start=lambda titles_allowed: None, stop=hidden.clear,
+            join=lambda timeout: None)
         self.server.attention.blacklist.add("title_patterns", "bank")
         asks = {"hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion"}
         for session, cwd, prompt, end in (("A", "/w/vault-ledger", "bank transfer", {"hook_event_name": "Stop"}),

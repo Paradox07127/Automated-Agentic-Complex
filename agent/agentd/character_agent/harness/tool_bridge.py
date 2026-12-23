@@ -12,7 +12,7 @@ import threading
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from infra.mcp_stdio import Later, RpcError, negotiated_version, serve_stdio
+from infra.mcp_stdio import Later, serve_stdio
 from infra.platform import connect_ipc, serve_ipc
 
 BRIDGE = Path(__file__).resolve()
@@ -147,19 +147,8 @@ def main():
     except (OSError, ValueError) as error:
         sys.exit(f"MCP bridge refused: {error}")
 
-    def handle(method, params):
-        if method == "initialize":
-            return {"protocolVersion": negotiated_version(params),
-                    "capabilities": {"tools": {}}, "serverInfo": {"name": "agentic_complex", "version": "1"}}
-        if method == "ping":
-            return {}
-        if method == "tools/list":
-            return {"tools": upstream.tools}
-        if method == "tools/call":
-            return Later(lambda: upstream.call(params.get("name"), params.get("arguments", {})))
-        raise RpcError(-32601, "Method not found")
-
-    serve_stdio(sys.stdin.buffer, sys.stdout, handle, MAX_FRAME)
+    serve_stdio(sys.stdin.buffer, sys.stdout, "agentic_complex", upstream.tools,
+                lambda name, arguments: Later(lambda: upstream.call(name, arguments)), MAX_FRAME)
 
 
 if __name__ == "__main__":
