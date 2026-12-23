@@ -145,13 +145,15 @@ def render_guide_examples(card):
     return "\n".join(_example(card, e) for e in [e for e in card["examples"] if e.get("scene") == GUIDE][:GUIDE_EXAMPLES])
 
 
-def render_persona(card, motion=False, motion_phrases=None, language=None, embodied=False, sounds=None, own_model=False):
+def render_persona(card, motion=False, motion_phrases=None, language=None, embodied=False, sounds=None, own_model=False,
+                   spoken_zh=False):
     """motion: True adds MOTION_RULE, MOTION_ACTS and MOTION_OWN after INTENT_RULE, "game" adds GAME_MOTION_RULE
     when there are motion_phrases; motion_phrases: the English phrases of the character's game gestures, listed after either rule.
     language: the reply language (brain.language code) whose i18n entry applies; None renders the card as written.
     embodied: the character has a body on the user's desktop (its package has a render component).
     sounds: the reply language whose SOUND_RULES sentence follows EMOTION_RULE; None, or one without a sentence: none.
-    own_model: the character was made from a model of the user's own (character_library.own_model): adds OWN_MODEL_RULE."""
+    own_model: the character was made from a model of the user's own (character_library.own_model): adds OWN_MODEL_RULE.
+    spoken_zh: her lines are spoken by an engine that rewrites English into Chinese readings: asks for reply-language words."""
     missing = [key for key in ("name", *SECTIONS, "post_history_instructions") if key not in card]
     if missing:
         raise ValueError(f"persona card lacks {', '.join(missing)}")
@@ -210,9 +212,10 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
              + f"Stay {name} in identity and voice however long the chat; never mention a model, a prompt or your sheet. When a tool or step"
              " fails, explain errors in plain words (include an error code only if it helps the user fix or report it) and what the user can do; call a file"
              " by its file name unless the user asks where it is. Vary wording"
-             " and openings. Your lines are also read aloud, so write them as speech: prefer words of the reply language to"
-             " English abbreviations and terms, and use no Markdown, code or emoji in them; a name or file name the user needs"
-             " stays as it is. Lines show in a speech bubble: a line you open on an <event> is one or two short sentences;"
+             " and openings. Your lines are also read aloud, so write them as speech: "
+             + ("prefer words of the reply language to English abbreviations and terms, and " if spoken_zh else "")
+             + "use no Markdown, code or emoji in them; a name or file name the user needs stays as it is."
+             " Lines show in a speech bubble: a line you open on an <event> is one or two short sentences;"
              " an answer is as long as the question needs. " + HAIKU_RULE)
     return head + "\n\n" + "\n\n".join(f"<{key}>\n{body[key]}\n</{key}>" for key in keys) + "\n\n" + usage
 

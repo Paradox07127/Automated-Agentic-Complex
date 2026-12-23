@@ -151,6 +151,19 @@ class TurnContextTests(unittest.TestCase):
         self.assertEqual(missing['error'], 'unknown_topic')
         self.assertIn(topic, missing['topics'])
 
+    def test_only_a_voice_that_rewrites_english_asks_her_for_reply_language_words(self):
+        terms = 'prefer words of the reply language to English abbreviations and terms, and '
+        rest = ('Your lines are also read aloud, so write them as speech: {}use no Markdown, code or emoji in them; a name or'
+                ' file name the user needs stays as it is.')
+        for provider, muted, asked in ((None, False, False), ('breeze_cpp', False, False), ('gsv_cpp', False, True),
+                                       ('gsv_cpp', True, False), ('breeze_api', False, False), ('openai_speech', False, True)):
+            with self.subTest(provider=provider, muted=muted):
+                self.server.speech = provider and SimpleNamespace(interrupted=lambda: None, language=None,
+                                                                  engine=SimpleNamespace(provider=provider))
+                self.server.muted = muted
+                self.prepare('你好')
+                self.assertIn(rest.format(terms if asked else ''), self.sessions[-1].calls[-1]['system_prompt'])
+
     def waiting_card(self, run_id, title, character_id=None):
         """A run of character_id (hers by default) waiting on an approval card titled title until the test ends."""
         done = threading.Event()

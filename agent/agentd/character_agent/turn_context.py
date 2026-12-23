@@ -13,6 +13,7 @@ from infra import plugins
 from infra.platform import USER_MACHINE
 from live.language import forbids_live, outside, read_only
 from observation.privacy import saved_switch
+from voice.voice_provider import ENGINE_INFO
 
 SIDE_INSTRUCTIONS = (
     "<side_session>\n"
@@ -425,8 +426,10 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     profile = knowledge.call("personal_profile", {"limit": PROFILE_LIMIT, "max_chars": PROFILE_CHARS}).get("items", [])
     sounds = server.speech is not None and server.speech.engine.provider in ("breeze_cpp", "breeze_api") \
         and saved_switch(server.privacy_config, "voice_inline_sounds")
+    spoken_zh = server.speech is not None and not server.muted \
+        and ENGINE_INFO[server.speech.engine.provider].shaper == "spoken_zh"
     system = render_persona(card, motion, phrases, embodied=embodied, own_model=own_model,
-                            sounds=controller.reply_language.current(setting) if sounds else None) + \
+                            sounds=controller.reply_language.current(setting) if sounds else None, spoken_zh=spoken_zh) + \
         ("" if mode == "embodied_only" else "\n\n" + PERSONAL_INSTRUCTIONS) + \
         ("\n" + SIDE_INSTRUCTIONS if side else "" if mode == "embodied_only" else "\n" + foreground_instructions(offered))
     if not trace.get("remember", True):
