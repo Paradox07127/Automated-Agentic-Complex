@@ -68,6 +68,6 @@ agentd's component store installs components downloaded from the catalog under `
 
 `service.mocap` holds the video motion capture service's Python, packages, InstantHMR code and models (on Windows also the CUDA libraries onnxruntime needs). The user installs it from the motion capture service's card, where the connection is 应用内置, and agentd runs it. `python3 -I tools/release/build_mocap_component.py --version <version> --out <dir>`, run on the system it is for (an Apple Silicon Mac, or Windows with an NVIDIA GPU), writes the archive and its catalog entry and checks that the models run on the GPU; its locks are `mocap/requirements-instant-*.lock`, and it needs Python 3.12.
 
-The catalog is `components-index.json` at `--component-index <url>`, downloaded over HTTPS; each component archive is checked against the catalog's `sha256`.
+The catalog is `components-index.json` at `--component-index <url>`, downloaded over HTTPS; a packaged app uses the one of its own release; each component archive is checked against the catalog's `sha256`.
 
 Packaging a release writes the first two to `components/` in the release directory: for each, `<id>-<version>-<platform>.tar.gz` and its catalog entry `<id>-<platform>.json`. `tools/release/publish_github.py` uploads them and adds the entries to that release's `components-index.json`; `service.mocap` is added with `--component <entry>`.

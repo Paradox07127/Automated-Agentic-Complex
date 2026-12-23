@@ -68,6 +68,6 @@ agentd 的组件商店把从目录下载的组件装在本地支持目录的 `co
 
 `service.mocap` 是视频动捕服务的 Python、依赖包、InstantHMR 代码和模型（Windows 上还有 onnxruntime 要的 CUDA 库），用户在「动捕服务」里选「应用内置」后安装，由 agentd 运行。`python3 -I tools/release/build_mocap_component.py --version <版本> --out <目录>` 在对应的系统上（Apple 芯片的 Mac，或带 NVIDIA 显卡的 Windows）打出压缩包和它的目录条目，并确认模型跑在显卡上；依赖锁是 `mocap/requirements-instant-*.lock`，要用 Python 3.12 运行。
 
-目录是 `--component-index <url>` 处的 `components-index.json`，经 HTTPS 下载；每个组件压缩包靠目录里的 `sha256` 校验。
+目录是 `--component-index <url>` 处的 `components-index.json`，经 HTTPS 下载；打包的 app 用它自己那次发布里的那一份；每个组件压缩包靠目录里的 `sha256` 校验。
 
 发行打包时把前两个写进发行目录的 `components/`：每个一份 `<id>-<版本>-<平台>.tar.gz` 和一份目录条目 `<id>-<平台>.json`。`tools/release/publish_github.py` 上传它们，并把条目并进这个 release 的 `components-index.json`；`service.mocap` 用 `--component <条目>` 另加。

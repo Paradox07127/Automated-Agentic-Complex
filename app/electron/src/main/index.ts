@@ -140,7 +140,7 @@ import { diskFreeBytes, singleInstance } from './single-instance.ts';
 import { TitleOverlay, titleNames, titleScreen } from './title/overlay.ts';
 import { ServiceSupervisor } from './services/supervisor.ts';
 import { uiServer, type UiServe } from './ui-scheme.ts';
-import { githubManager, packedChannel, type UpdateChannel, Updater } from './updater.ts';
+import { githubManager, packedRelease, type UpdateChannel, Updater } from './updater.ts';
 import { velopackStartup } from './velopack.ts';
 import { installedWindowsLauncher, windowsDesktopShortcut } from './platform/windows-installation.ts';
 import { portableWindowsCopy, registerNotifications } from './platform/windows-notifications.ts';
@@ -190,9 +190,9 @@ const settingsNow = (packed: UpdateChannel = 'stable') => current(settingValues(
 
 const RESOURCES = process.resourcesPath;
 const CONTENTS = packagedContents(RESOURCES);
-const PACKED_CHANNEL = packedChannel(dirname(process.execPath));
+const PACKED = packedRelease(dirname(process.execPath));
 /** 更新渠道 while none is saved. */
-const PACKED_UPDATE_CHANNEL: UpdateChannel = PACKED_CHANNEL?.endsWith('-beta') ? 'beta' : 'stable';
+const PACKED_UPDATE_CHANNEL: UpdateChannel = PACKED?.channel.endsWith('-beta') ? 'beta' : 'stable';
 const propsFile = () => (composition === null ? propsPackage(resolve(import.meta.dirname, '../../..'), process.env.AAC_PROPS) : composition.cardTable);
 const after = (ms: number, fn: () => void) => afterSeconds(ms / 1000, fn);
 /** Off with `--no-attention` (test and host runs): no window, input or screen of the user's is read, no hot key taken. */
@@ -505,8 +505,9 @@ let voiceAsked = false;
 const supervisor = config && new AgentdSupervisor({
   config, reload: () => recompose(loadConfig(configPath)), launcherScript: config.agentdLauncher ?? LAUNCHER, pythonFlags: PYTHON_FLAGS,
   ...(packaged?.composition.hostRequires.C6 !== undefined && { c6Contract: packaged.composition.hostRequires.C6 }),
-  ...(CONTENTS !== null && typeof AAC_UPDATE_REPO === 'string'
-    && { componentIndex: `${AAC_UPDATE_REPO}/releases/latest/download/components-index.json` }),
+  // This build's own release: a newer one's engines can need a newer bundled Python, and releases/latest skips prereleases.
+  ...(typeof AAC_UPDATE_REPO === 'string' && PACKED !== null
+    && { componentIndex: `${AAC_UPDATE_REPO}/releases/download/v${PACKED.version}/components-index.json` }),
   character: (c) => activatingAgentdRole ?? childCharacter(c),
   privacyConfigPath: configPath, uiLanguage: uiLanguageNow, resolveProxy: (url) => session.defaultSession.resolveProxy(url), onStatus: (state) => {
     agentdState = state;
@@ -1478,7 +1479,7 @@ const menus = shellMenus({
   notice: (id, title) => desktop?.source.addFailure(id, title),
   setIcon: (icon: IconBitmap) => tray?.setImage(trayIcon(icon)),
 });
-const updatesOn = CONTENTS !== null && !explicitConfig && typeof AAC_UPDATE_REPO === 'string' && PACKED_CHANNEL !== null;
+const updatesOn = CONTENTS !== null && !explicitConfig && typeof AAC_UPDATE_REPO === 'string' && PACKED !== null;
 /** A beta build without a saved channel saves its own, or a stable release from the beta feed would move the user to 稳定版. */
 const preserveBetaChannel = (channel: UpdateChannel): void => {
   if (channel !== 'beta' || readObject().update_channel !== undefined) return;
@@ -1492,7 +1493,7 @@ if (updatesOn && config !== null) preserveBetaChannel(PACKED_UPDATE_CHANNEL);
 const updater = new Updater({
   enabled: updatesOn,
   auto: () => readObject().auto_update_check !== false,
-  packed: PACKED_CHANNEL,
+  packed: PACKED?.channel ?? null,
   channel: () => settingsNow(PACKED_UPDATE_CHANNEL).update_channel as UpdateChannel,
   manager: (prerelease, options) => githubManager(AAC_UPDATE_REPO!, prerelease, options),
   preserveChannel: preserveBetaChannel,

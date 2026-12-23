@@ -1,8 +1,11 @@
 // main/updater.ts on a fake UpdateManager and fake dialogs.
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { UpdateInfo } from 'velopack';
-import { CHECK_EVERY_MS, FIRST_CHECK_MS, Updater, type UpdaterOptions } from '../src/main/updater.ts';
+import { CHECK_EVERY_MS, FIRST_CHECK_MS, packedRelease, Updater, type UpdaterOptions } from '../src/main/updater.ts';
 import { settle } from './wait.ts';
 
 /** An updater that finds `found` (null none, an error offline); each dialog answers `answer`: 0 its first button, 1 its second. */
@@ -25,6 +28,14 @@ function harness(o: Partial<UpdaterOptions> = {}) {
     quit: () => h.calls.push('quit'), log: () => {}, ...o });
   return Object.assign(h, { updater, take: () => h.calls.splice(0) });
 }
+
+test('a build knows its channel and the release it came from', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'packed-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  assert.equal(packedRelease(dir), null);
+  writeFileSync(join(dir, 'sq.version'), '<package><metadata><id>app</id><version>0.3.0-beta.2</version><channel>win-x64-beta</channel></metadata></package>');
+  assert.deepEqual(packedRelease(dir), { channel: 'win-x64-beta', version: '0.3.0-beta.2' });
+});
 
 test('an update is downloaded and installed only when the user says so each time', async () => {
   const h = harness();

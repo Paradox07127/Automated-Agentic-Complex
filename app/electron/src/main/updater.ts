@@ -21,15 +21,18 @@ export interface UpdateManagerPort {
 
 export type UpdateChannel = 'stable' | 'beta';
 
-/** The `<channel>` of the sq.version vpk writes beside its executable (`osx-arm64-stable`, `win-x64-beta`); null without one. */
-export function packedChannel(executableDir: string): string | null {
+/** What the sq.version vpk writes beside the executable says of this build: its channel (`osx-arm64-stable`, `win-x64-beta`) and
+ *  the version whose release it came from; null without one. */
+export function packedRelease(executableDir: string): { channel: string; version: string } | null {
   let manifest: string;
   try {
     manifest = readFileSync(join(executableDir, 'sq.version'), 'utf8');
   } catch {
     return null;
   }
-  return /<channel>([^<]*)<\/channel>/.exec(manifest)?.[1] ?? null;
+  const field = (name: string) => new RegExp(`<${name}>([^<]*)</${name}>`).exec(manifest)?.[1];
+  const channel = field('channel'), version = field('version');
+  return channel !== undefined && version !== undefined ? { channel, version } : null;
 }
 
 /** The manager on `repo`'s releases, prereleases too when `prerelease`. */
@@ -43,7 +46,7 @@ export interface UpdaterOptions {
   enabled: boolean;
   /** 自动检查更新, read at each scheduled check; off leaves only 检查更新. */
   auto(): boolean;
-  /** packedChannel of the running build; null only where `enabled` is false. */
+  /** packedRelease's channel of the running build; null only where `enabled` is false. */
   packed: string | null;
   /** 更新渠道, read at each check. */
   channel(): UpdateChannel;
