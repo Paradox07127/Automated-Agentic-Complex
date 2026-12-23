@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { windowsOnly } from '../../../bridge/platformText';
 import { GameSeg } from '../../../ui/game';
-import { Btn, Switch, TimeField, timeText } from '../../../ui';
+import { Btn, StatusTag, Switch, TimeField, timeText } from '../../../ui';
 import { failure, readBriefSettings, saveBriefSettings, type BriefSettings } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { unreadText } from '../diag';
 import { ExcludeList } from '../ExcludeList';
+import { useSwitching } from '../flip';
 import { optionsOf } from '../native';
 import { labelOf, useRowShown } from '../registry';
 import { RowSource } from '../RowSource';
@@ -52,9 +53,9 @@ function WinTextRow() {
 const STATUS = 'status';
 
 /** 每日简报's rows, from agentd's brief settings: the weekly report and the hour both are written. Read again when agentd comes
- *  back; a failed read leaves them at「未读取」with its reason and 重试. */
+ *  back; a failed read leaves them at「未读取」with its reason and 重试, or at 正在开启… while the restart turning it on runs. */
 function BriefRows() {
-  const { t } = useTranslation(['settingsGroups', 'common']);
+  const { t } = useTranslation(['settingsGroups', 'common', 'settings']);
   const { model, agentdOff } = useSettings();
   const shown = useRowShown();
   const briefsOn = shown('brief_weekly');
@@ -62,6 +63,8 @@ function BriefRows() {
   const [readFailed, setReadFailed] = useState<string | null>(null);
   const [reads, setReads] = useState(0);
   const [reading, setReading] = useState(false);
+  // The backend restarting into 每日简报 answers no brief settings: read again once the restart is over.
+  const turning = useSwitching(model).some((s) => s.id === 'daily_brief' && s.on);
 
   useEffect(() => {
     if (!briefsOn) return;
@@ -83,7 +86,7 @@ function BriefRows() {
     return () => {
       live = false;
     };
-  }, [agentdOff, briefsOn, reads]);
+  }, [agentdOff, briefsOn, reads, turning]);
 
   const notSaved = (id: string) => (e: unknown) =>
     model.notify({ message: t('see.notSaved', { label: labelOf(id), error: failure(e).text }), severity: 'danger', persistent: true });
@@ -95,7 +98,9 @@ function BriefRows() {
       },
       notSaved(id),
     );
-  const unread = (id: string) => (
+  const unread = (id: string) => turning ? (
+    <StatusTag state="waiting" label={t('settings:feature.switching.on')} />
+  ) : (
     <>
       <span className={styles.t3} title={readFailed ? t('see.unreadFailed', { label: labelOf(id), error: readFailed }) : t('see.unreadTitle', { label: labelOf(id) })}>
         {t('see.unread')}

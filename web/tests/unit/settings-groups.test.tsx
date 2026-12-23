@@ -25,6 +25,8 @@ import i18n from '../../src/i18n';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { DataSections } from '../../src/pages/settings/groups/Data';
 import { diagView } from '../../src/pages/settings/diag';
+import { SWITCH_RESTART_MS } from '../../src/pages/settings/flip';
+import { pluginKey } from '../../src/shell/plugins';
 import { MocapTokenRow, MotionTokenRow } from '../../src/pages/settings/groups/ServiceSecrets';
 
 const SpeakGroup = () => (
@@ -687,6 +689,43 @@ describe('rows for 简报时间 and 代理', () => {
       expect(await screen.findByRole('switch', { name: '启用每周简报' })).toBeTruthy();
       expect(row('brief_weekly').textContent).not.toContain('未读取');
       expect(within(row('brief_weekly')).queryByRole('button', { name: '重试' })).toBeNull();
+    });
+
+    // The backend restarts into a 每日简报 just turned on and answers no brief settings until it is back.
+    describe('while the restart 每日简报 was just turned on with runs', () => {
+      let fail = true;
+      beforeEach(() => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        fail = true;
+        localStorage.setItem('ef.settings.pendingRestart', JSON.stringify({ [pluginKey('daily_brief')]: { at: Date.now(), old: false } }));
+        const bridge = window.agenticComplex!;
+        const real = bridge.agentd.request.bind(bridge.agentd);
+        vi.spyOn(bridge.agentd, 'request').mockImplementation((m, p, b, h) =>
+          fail && m === 'GET' && p === '/observation/briefs/settings' ? Promise.resolve({ status: 503, body: { error: 'observation_briefs_unavailable' }, error: { code: 'observation_briefs_unavailable' } } as never) : real(m, p, b, h));
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+        localStorage.removeItem('ef.settings.pendingRestart');
+      });
+
+      it('says the rows are being turned on, not that they were not read, and shows them once the backend answers', async () => {
+        await mount('&item=briefHour');
+        await waitFor(() => expect(row('brief_weekly')?.textContent).toContain('正在开启…'));
+        expect(row('briefHour').textContent).toContain('正在开启…');
+        expect(row('brief_weekly').textContent).not.toContain('未读取');
+        expect(within(row('brief_weekly')).queryByRole('button', { name: '重试' })).toBeNull();
+        fail = false;
+        await act(() => vi.advanceTimersByTimeAsync(SWITCH_RESTART_MS));
+        expect(await screen.findByRole('switch', { name: '启用每周简报' })).toBeTruthy();
+      });
+
+      it('offers 重试 once the restart window is over and the rows still cannot be read', async () => {
+        await mount('&item=briefHour');
+        await waitFor(() => expect(row('brief_weekly')?.textContent).toContain('正在开启…'));
+        await act(() => vi.advanceTimersByTimeAsync(SWITCH_RESTART_MS));
+        expect(await within(row('brief_weekly')).findByRole('button', { name: '重试' })).toBeTruthy();
+        expect(row('brief_weekly').textContent).not.toContain('正在开启…');
+      });
     });
   });
 });
