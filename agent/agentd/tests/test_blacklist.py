@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from daemon.error_record import ErrorLog  # noqa: E402
 from infra.platform import make_private_dir  # noqa: E402
-from observation.blacklist import DEFAULTS, HIDDEN, Blacklist  # noqa: E402
+from observation.blacklist import DEFAULTS, HIDDEN, Blacklist, entry_hides  # noqa: E402
 from support import assert_private  # noqa: E402
 
 
@@ -155,6 +155,9 @@ class BlacklistTest(unittest.TestCase):
                 bl.add("title_patterns", rule)
                 self.assertTrue(bl.hides_text("C:\\work\\secret-garden"))
                 self.assertFalse(bl.hides_text("C:\\work\\orchard"))
+                for folder, hidden in (("secret-garden", True), ("orchard", False)):
+                    window = {"app": "Editor", "bundle_id": "editor.exe", "url_host": None, "title": f"plan.txt - C:\\work\\{folder}"}
+                    self.assertEqual((bl.hides(window), entry_hides("title_patterns", rule, window)), (hidden, hidden))
                 bl.remove("title_patterns", rule)
 
 
