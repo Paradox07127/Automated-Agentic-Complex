@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type ComputerUseState } from '../bridge';
+import { bridgeFailure } from '../domain/errorText';
 import { Banner, Btn } from '../ui';
 import { toast } from './toast';
 
@@ -23,7 +24,8 @@ export function ComputerUseBanner({ demo }: { demo?: ComputerUseState }) {
     });
     cu.state()
       .then((s) => !pushed && setState(s))
-      .catch((e) => console.error('computer use state read failed', e));
+      // A shell without computer control does not implement the op.
+      .catch((e) => bridgeFailure(e).code !== 'not_implemented' && console.error('computer use state read failed', e));
     return () => {
       pushed = true;
       off();

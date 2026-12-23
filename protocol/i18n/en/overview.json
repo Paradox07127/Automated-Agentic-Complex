@@ -24,6 +24,7 @@
     "title": "Observation Report │ {{date}}",
     "full": "All Reports ›",
     "what": "observation reports",
+    "all": "Observation Reports",
     "empty": "No observation report for this day",
     "pending": "Written at {{time}}",
     "details": "Observed Details",

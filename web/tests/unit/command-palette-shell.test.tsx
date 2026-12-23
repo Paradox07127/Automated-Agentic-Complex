@@ -2,14 +2,17 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import type { AgentdResponse } from '../../src/bridge/protocol';
-import type { Task } from '../../src/domain';
-import { pick, TASKS } from '../../src/mock/fixtures';
+import { readConversations } from '../../src/data/conversations';
+import { fromConversation, type Task } from '../../src/domain';
+import i18n from '../../src/i18n';
+import { pick, TASKS, WIRE_CONVERSATIONS } from '../../src/mock/fixtures';
 import { T1, T3 } from '../../src/mock/fixtures/ids';
 import { CmdPalette, stopTask } from '../../src/shell/CmdPalette';
 import { loadPaletteIndex } from '../../src/shell/CmdPalette.data';
 import { setPlugins } from '../../src/shell/plugins';
 import { visibleRoutes } from '../../src/shell/registry';
 import { toast as pushToast } from '../../src/shell/toast';
+import { state } from './desktopHarness';
 import { pluginsOn, pluginsReset } from './plugins';
 import { WithQuery } from './withQuery';
 
@@ -143,4 +146,25 @@ it.each([
   await waitFor(() => expect(lastToast()?.[0]).toMatch(text));
   expect(lastToast()![1]!.action!.label).toBe(look);
   expect(posts(spy, path)).toHaveLength(1);
+});
+
+it('while quiet time runs, 免打扰 ends it', async () => {
+  vi.spyOn(getBridge().desktop, 'onState').mockImplementation((cb) => (cb(state({ quietUntil: Date.now() + 60_000 })), () => {}));
+  const spy = serve();
+  mount('免打扰');
+  await choose(/^结束免打扰/);
+  await waitFor(() => expect(lastToast()?.[0]).toBe('免打扰已结束'));
+  expect(spy.mock.calls.filter(([, p]) => p === '/observation/quiet').map((c) => c[2])).toEqual([{ until: null }]);
+});
+
+it('a topic nobody named has its name in the display language in every list', async () => {
+  const row = { ...WIRE_CONVERSATIONS[0]!, title: '新对话' };
+  serve((_, path) => (path === '/conversations' ? { status: 200, body: { conversations: [row], busy: false } } : null));
+  await i18n.changeLanguage('en');
+  try {
+    const lists = [(await readConversations()).conversations, (await loadPaletteIndex()).conversations, [fromConversation(row, Date.now())]];
+    expect(lists.map((l) => l[0]!.title)).toEqual(['New Topic', 'New Topic', 'New Topic']);
+  } finally {
+    await i18n.changeLanguage('zh-Hans');
+  }
 });

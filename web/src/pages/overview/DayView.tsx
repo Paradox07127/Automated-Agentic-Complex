@@ -280,7 +280,7 @@ function ObsBrief({ date, isToday }: { date: string; isToday: boolean }) {
       </Region>
       {!r && <BriefHealth attempts={b.list.data?.attempts.filter((a) => a.period === 'daily' && a.date === of)} onRetry={b.generate} />}
       {all && (
-        <Sheet open title={ot('what')} width={480} onClose={() => setAll(false)}>
+        <Sheet open title={ot('all')} width={480} onClose={() => setAll(false)}>
           <BriefsSec no="01" />
         </Sheet>
       )}

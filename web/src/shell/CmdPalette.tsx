@@ -1,16 +1,16 @@
-import { Fragment, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type SettingValue } from '../bridge';
+import { getBridge, type DesktopState, type SettingValue } from '../bridge';
 import { saveRefused } from '../bridge/settings';
 import { openHelp } from '../features/help';
-import { AgentdCallError, get, post, postJob, put, seg } from '../bridge/agentd';
+import { AgentdCallError, get, post, postJob, seg, setQuiet } from '../bridge/agentd';
 import { appNow } from '../bridge/clock';
 import { keyText } from '../bridge/platformText';
 import { refreshRuntime, RUNTIME_KEY, useRuntimePublic } from '../data/runtime';
 import { gameClips } from '../design/gameClips.generated';
 import i18next from '../i18n';
-import { ellipsize, fromRuntimePublic, quiet as quietBody, runCancel, splitCanonical, type Task, type WireRuntimePublic } from '../domain';
+import { ellipsize, fromRuntimePublic, runCancel, splitCanonical, type Task, type WireRuntimePublic } from '../domain';
 import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN } from '../domain/runtimeError';
 import { useHotkeyLabels, useSavedSettingsRead } from './hotkeys';
 import { canContinue, notStopped, StopConfirm } from '../features/task';
@@ -21,6 +21,8 @@ import { isStill } from '../ui/still';
 import { paletteItems, usePaletteIndex, type PaletteItem, type PaletteRun } from './CmdPalette.data';
 import { PLUGIN_TABLE_KEY, pluginActions, readPluginTable } from './pluginTable';
 import { look, lookTarget, openQuickInput, stopSpeech, useDesktopOff } from './desktopOps';
+import { quietHeld } from '../surfaces/desktop/cmd/actions';
+import { runCmdAction } from '../surfaces/desktop/cmd/ring/run';
 import { dailyOnAfter } from '../pages/settings/flip';
 import { labelOf } from '../pages/settings/registry';
 import { useDevMode } from './devMode';
@@ -35,7 +37,7 @@ import styles from './CmdPalette.module.css';
 
 async function quiet() {
   try {
-    await put('/observation/quiet', quietBody(appNow() + 30 * 60_000));
+    await setQuiet(appNow() + 30 * 60_000);
     toast(i18next.t('shell:palette.quiet.done'));
   } catch (e) {
     toast(i18next.t('shell:palette.quiet.fail', { reason: errText(e) }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void quiet() } });
@@ -244,12 +246,15 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
   const runtimeKernel = useRuntimePublic({ select: (r) => r.backend }).data;
   const kernel = saved?.kernel ?? runtimeKernel;
   const qc = useQueryClient();
+  const [desk, setDesk] = useState<DesktopState | null>(null);
+  useEffect(() => getBridge().desktop.onState(setDesk), []);
+  const quietOn = quietHeld(desk, Date.now()).quiet;
   const table = useQuery({ queryKey: PLUGIN_TABLE_KEY, queryFn: readPluginTable, staleTime: 10_000 });
   const manual = useQuery({ queryKey: ['manual'], queryFn: () => import('../features/codex/data'), staleTime: Number.POSITIVE_INFINITY }).data;
   // Rows' hover moves the selection; the list is built again only when what it lists changes.
   const hits = useMemo(
-    () => paletteItems(query, routes, data.data, off, keys, plugins, { dev, saved: saved ? pluginState(saved as Record<string, SettingValue | undefined>) : null, pi: kernel == null ? null : String(kernel) === 'pi' }, pluginActions(table.data), manual),
-    [query, routes, data.data, off, keys, plugins, dev, saved, kernel, table.data, manual],
+    () => paletteItems(query, routes, data.data, off, keys, plugins, { dev, saved: saved ? pluginState(saved as Record<string, SettingValue | undefined>) : null, pi: kernel == null ? null : String(kernel) === 'pi', quietOn }, pluginActions(table.data), manual),
+    [query, routes, data.data, off, keys, plugins, dev, saved, kernel, quietOn, table.data, manual],
   );
   // By key: rows the index read adds later do not move the selection off the row picked.
   const sel = Math.max(0, hits.findIndex((h) => h.key === selKey));
@@ -267,6 +272,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
     if (r.kind === 'nav') navigate(r.target);
     else if (r.kind === 'desktop') void (r.op === 'look' ? look() : r.op === 'stopSpeech' ? stopSpeech() : openQuickInput());
     else if (r.kind === 'quiet') void quiet();
+    else if (r.kind === 'quietEnd') void runCmdAction({ id: 'quietEnd', label: item.label }, desk).then((text) => text && toast(text));
     else if (r.kind === 'plugin') void flipPlugin(qc, r.id, r.on, r.with, saved?.kernel as SettingValue | undefined);
     else if (r.kind === 'ask') void ask(r.text);
     else if (r.kind === 'dispatch') void dispatch(qc, r.text);

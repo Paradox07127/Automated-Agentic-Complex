@@ -61,7 +61,7 @@ When a moon icon appears next to her, it is on.
 | In a Meeting | Until you click "End DND" | She doesn't start conversations and doesn't observe the screen. Cards and sounds stay as usual |
 | Pause Observing | 1 hour later | Only stops observing the screen; everything else stays as usual. Grayed out when [Screen Awareness](../sense/screen-awareness.md) is off |
 
-To end it early, click the moon icon, or click "End DND" on the wheel.
+To end it early, click the moon icon, or click "End DND" on the wheel. For one set for a length of time, you can also press {key:hk_cmdk} in the main window and choose "End DND".
 
 After the app restarts, Do Not Disturb set for a length of time and Pause Observing continue until their planned end. "In a Meeting" is not kept.
 

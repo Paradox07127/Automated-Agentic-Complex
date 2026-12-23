@@ -289,6 +289,7 @@
     "empty": "No answer this time: the model returned no content. Send your message again; if it keeps happening, switch models in Settings › AI Engine."
   },
   "conversation": {
+    "unnamed": "New Topic",
     "group": {
       "pinned": "Pinned",
       "today": "Today",

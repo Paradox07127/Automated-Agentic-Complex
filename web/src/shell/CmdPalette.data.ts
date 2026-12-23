@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { request } from '../bridge/agentd';
 import type { AgentTasksResponse, ConversationsResponse, MemoryResponse } from '../bridge/agentd-routes.generated';
 import { appNow } from '../bridge/clock';
-import { effectiveState, fromDelivery, fromFact, fromLedgerTask, fromSession, fromTaskRow, mergeTasks, type Delivery, type Fact, type Task, type WireConversation, type WireLedgerTask, type WireSession } from '../domain';
+import { effectiveState, fromDelivery, fromFact, fromLedgerTask, fromSession, fromTaskRow, mergeTasks, topicTitle, type Delivery, type Fact, type Task, type WireConversation, type WireLedgerTask, type WireSession } from '../domain';
 import type { HotkeyLabels } from './hotkeys';
 import i18next from '../i18n';
 import { settingPath } from '../domain/pageTabs';
@@ -61,7 +61,7 @@ export async function loadPaletteIndex(): Promise<PaletteIndex> {
     ),
     deliveries: rows.flatMap((r) => (r.delivery ? [fromDelivery(r.delivery)] : [])),
     facts: (memory?.facts ?? []).map((f) => fromFact(f, appNow())),
-    conversations: topics?.conversations ?? [],
+    conversations: (topics?.conversations ?? []).map((c) => ({ ...c, title: topicTitle(c.title) })),
     missing,
   };
 }
@@ -78,6 +78,7 @@ export type PaletteRun =
   /** Needs a native op this shell does not have, or a plug-in that is off: shown disabled with the reason, sends nothing. */
   | { kind: 'off'; reason: string }
   | { kind: 'quiet' }
+  | { kind: 'quietEnd' }
   | { kind: 'recheck' }
   /** Saves a plug-in's switch as its card on 功能 does, `with` (prerequisites to turn on) saved with it. */
   | { kind: 'plugin'; id: PluginId; on: boolean; with: PluginId[] }
@@ -161,7 +162,7 @@ const switchable = (id: PluginId) => id !== 'harness_bridge';
 /** Items in display order: pages (and, with a query, the places inside them), then search hits (only with a query), then actions;
  *  `off` says which desktop ops this shell lacks, `keys` the saved hotkeys, `plugins` which pages and actions are 已关闭, `saved`
  *  the switches config.json holds (what 开启 / 关闭 flips; null while unread), `pi` whether the kernel is Pi (which needs light_ai alone;
- *  null while the kernel is unread), `manual` the manual's texts once loaded. */
+ *  null while the kernel is unread), `quietOn` whether quiet time runs, `manual` the manual's texts once loaded. */
 export function paletteItems(
   query: string,
   routes: PageRoute[],
@@ -169,7 +170,7 @@ export function paletteItems(
   off: Partial<Record<DesktopOp, string>>,
   keys: HotkeyLabels,
   plugins: PluginState,
-  { dev, saved, pi }: { dev: boolean; saved: PluginState | null; pi: boolean | null },
+  { dev, saved, pi, quietOn }: { dev: boolean; saved: PluginState | null; pi: boolean | null; quietOn: boolean },
   pluginActions: readonly PluginAction[],
   manual?: typeof import('../features/codex/data'),
 ): PaletteItem[] {
@@ -233,7 +234,9 @@ export function paletteItems(
   const actions: PaletteItem[] = [
     { key: 'quick-input', group: actionGroup, label: t('shell:palette.quickInput.label'), shortcut: keys.hk_quick, words: t('shell:palette.quickInput.words'), ...desktop('quickInput', t('shell:palette.quickInput.hint'), off) },
     { key: 'look', group: actionGroup, label: t('plugins:screen_reading'), shortcut: keys.hk_look, words: t('shell:palette.look.words'), ...blocked(pluginBlock('screen_reading', plugins), () => desktop('look', t('shell:palette.look.hint'), off)) },
-    { key: 'quiet', group: actionGroup, label: t('shell:palette.quiet.label'), hint: t('shell:palette.quiet.hint'), words: t('shell:palette.quiet.words'), run: { kind: 'quiet' as const } },
+    { key: 'quiet', group: actionGroup, words: t('shell:palette.quiet.words'), ...(quietOn
+      ? { label: t('surfaces:ring.quietEnd'), hint: t('surfaces:ring.quietEndDesc'), run: { kind: 'quietEnd' as const } }
+      : { label: t('shell:palette.quiet.label'), hint: t('shell:palette.quiet.hint'), run: { kind: 'quiet' as const } }) },
     { key: 'recheck', group: actionGroup, label: t('shell:palette.recheck.label'), words: t('shell:palette.recheck.words'), ...(engineOff ? closed(offReason(engineOff)) : { hint: settingPath('kernel'), run: { kind: 'recheck' as const } }) },
     { key: 'assign', group: actionGroup, label: t('common:actions.assignTask'), shortcut: '⌘N', words: t('shell:palette.assign.words'), ...blocked(pluginBlock('personal_agent', plugins), () => ({ hint: t('common:nav.tasks'), run: { kind: 'nav' as const, target: { page: 'tasks', create: 'role', focus: 'task-create' } as NavTarget } })) },
     { key: 'codex-open', group: actionGroup, label: t('features:help.title'), hint: t('features:help.tabs.manual'), icon: 'help' as const, words: t('shell:palette.codex.words'), run: { kind: 'codex' as const } },

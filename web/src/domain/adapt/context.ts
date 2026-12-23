@@ -17,12 +17,15 @@ import type {
 
 const sameLocalDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
 
+/** agentd (personal/history.py) names a new topic 「新对话」 in every language; shown in the display language. */
+export const topicTitle = (title: string): string => (title === '新对话' ? i18next.t('domain:conversation.unnamed') : title);
+
 export function fromConversation(w: WireConversation, nowMs: number): Conversation {
   const updated = secToMs(w.updated_at);
   return {
     id: w.id,
     character_id: w.character_id,
-    title: w.title,
+    title: topicTitle(w.title),
     group: i18next.t(`domain:conversation.group.${w.pinned ? 'pinned' : sameLocalDay(updated, nowMs) ? 'today' : 'earlier'}`),
     updated_at: updated,
     created_at: secToMs(w.created_at),

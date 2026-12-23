@@ -11,22 +11,22 @@ export type PushToast = (message: string, opts?: ToastOptions) => void;
 interface Item extends ToastOptions {
   id: number;
   message: string;
-  /** Read at push time: the label is in the language of that moment. */
-  undo: boolean;
 }
 
 const MAX = 3;
 let seq = 0;
 
 const useQueue = create<{ items: Item[] }>(() => ({ items: [] }));
+// A toast's text is in the language it was pushed in.
+i18next.on('languageChanged', () => useQueue.setState({ items: [] }));
 
 const isUndo = (x: ToastOptions) => x.action?.label === i18next.t('common:actions.undo');
 
 /** A new 撤销 toast replaces the one still showing: only the latest change can be undone from here. */
 export const toast: PushToast = (message, opts = {}) => {
   seq += 1;
-  const item = { id: seq, message, ...opts, undo: isUndo(opts) };
-  useQueue.setState((s) => ({ items: [...(item.undo ? s.items.filter((x) => !x.undo) : s.items), item].slice(-MAX) }));
+  const item = { id: seq, message, ...opts };
+  useQueue.setState((s) => ({ items: [...(isUndo(item) ? s.items.filter((x) => !isUndo(x)) : s.items), item].slice(-MAX) }));
 };
 
 function dismiss(id: number): void {
@@ -42,7 +42,7 @@ export function ToastHost() {
   if (items.length === 0) return null;
   return (
     <div className={styles.host} aria-live="polite">
-      {items.map(({ id, undo: _undo, ...t }) => (
+      {items.map(({ id, ...t }) => (
         <Toast key={id} {...t} onClose={() => dismiss(id)} />
       ))}
     </div>

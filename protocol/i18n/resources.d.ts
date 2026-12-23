@@ -3104,6 +3104,7 @@ export interface Resources {
       "empty": "这次没有回答：模型这次没有返回任何内容。请再发一次；反复出现时，在「设置 › AI 引擎」换个模型。"
     },
     "conversation": {
+      "unnamed": "新对话",
       "group": {
         "pinned": "置顶",
         "today": "今天",
@@ -6143,6 +6144,7 @@ export interface Resources {
       "title": "观察日报 │ {{date}}",
       "full": "全部简报 ›",
       "what": "观察日报",
+      "all": "观察日报",
       "empty": "当日无观察日报",
       "pending": "将于 {{time}} 生成",
       "details": "观察细节",

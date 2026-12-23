@@ -5,7 +5,7 @@ import { toCanonical } from '../../domain/ids';
 import { secToMs } from '../../domain/units';
 import type { WireBriefError } from '../../domain/wire';
 import type { Task } from '../../domain/work';
-import { tKey } from '../../i18n';
+import i18next, { tKey } from '../../i18n';
 import type { BriefDay } from './briefDay';
 import type { DayConv } from './loadBrief';
 import type { NavTarget } from './nav';
@@ -54,7 +54,8 @@ const waits = (item: PendingItem) => (item.kind === 'review' ? 'review' : item.k
 
 export function reasonText(reason: string | null, dev: boolean): string {
   if (!reason) return '';
-  const text = codeText(reason) ?? tKey('overview:errors.reasonUnknown');
+  const brief = `observe:health.error.${reason}`;
+  const text = codeText(reason) ?? tKey(i18next.exists(brief) ? brief : 'overview:errors.reasonUnknown');
   return dev ? `${text} │ ${reason}` : text;
 }
 

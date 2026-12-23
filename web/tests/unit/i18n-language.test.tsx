@@ -3,6 +3,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import i18n, { language } from '../../src/i18n';
 import { LanguageRoot } from '../../src/shell/LanguageRoot';
+import { toast, ToastHost } from '../../src/shell/toast';
 
 const chunk = vi.hoisted(() => ({ failed: undefined as (() => void) | undefined, asked: undefined as (() => void) | undefined, hold: undefined as Promise<void> | undefined }));
 /** The first import of the en tables fails, as a chunk renamed by an update does. */
@@ -54,4 +55,12 @@ it('ends on the language asked for last when it changes again before the first o
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(language()).toBe('zh-Hans');
   expect(document.documentElement.lang).toBe('zh-CN');
+});
+
+it('closes the toasts written in the language before', async () => {
+  render(<ToastHost />);
+  act(() => toast('已修改'));
+  expect(screen.getByText('已修改')).toBeTruthy();
+  await act(() => i18n.changeLanguage('en'));
+  expect(screen.queryByText('已修改')).toBeNull();
 });
