@@ -54,6 +54,18 @@ it('a click on the framed target goes on to the step it opened; a step whose pag
   await waitFor(() => expect(screen.getByRole('dialog').textContent).toContain('四'), { timeout: 3000 });
 });
 
+it('a step at a switch waits until it is saved on', async () => {
+  anchor('switch');
+  const key = document.querySelector<HTMLElement>('[data-guide="switch"]')!;
+  key.dataset.on = 'false';
+  run([{ target: 'switch', speaker: 'tip', text: '一' }, { speaker: 'her', text: '二' }]);
+  fireEvent.click(key);
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.getByRole('dialog').textContent).toContain('一');
+  key.dataset.on = 'true';
+  await waitFor(() => expect(screen.getByRole('dialog').textContent).toContain('二'));
+});
+
 it('opens no tour until the saved volume is read, so her line plays at it', async () => {
   played.length = 0;
   vi.stubGlobal('AudioContext', FakeAudio);

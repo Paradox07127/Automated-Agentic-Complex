@@ -64,8 +64,8 @@ const ENTRY: Record<string, string> = { 'teach-voice': 'voice', 'teach-import': 
 const ASKED = TOURS.filter((t) => t.start);
 
 /** From 主页, opens the entry in the 公告 window and starts its tour. */
-async function teach(page: Page, tour: string) {
-  await open(page, 'home', 'still=1&plugins=all');
+async function teach(page: Page, tour: string, plugins = 'all') {
+  await open(page, 'home', `still=1&plugins=${plugins}`);
   await expect(page.locator('main[data-route-id="home"]')).toBeVisible();
   await page.evaluate((entryId) => void window.dispatchEvent(new CustomEvent('agentic-complex:help-open', { detail: { entryId } })), ENTRY[tour]);
   const panel = page.getByRole('dialog', { name: '公告' });
@@ -103,6 +103,15 @@ for (const tour of ASKED) {
     await expect(page.locator('[data-guide-layer]')).toHaveCount(0);
   });
 }
+
+for (const [tour, feature] of [['teach-voice', 'voice'], ['teach-model', 'light_ai']] as const)
+  test(`${tour}: turning the feature on leads to its choice`, async ({ page }) => {
+    await teach(page, tour, `-${feature}`);
+    const card = page.locator(`[data-guide-card="${tour}"]`);
+    await expect(card).toContainText(said(tour, 1).split('{')[0]!, { timeout: 15_000 });
+    await page.locator(`[data-guide="set-plugins.${feature}"] button`).click();
+    await expect(card).toContainText(said(tour, 2).split('{')[0]!, { timeout: 15_000 });
+  });
 
 test('the page takes clicks beside a tour that is open, and Esc ends the tour and leaves the page as it is', async ({ page }) => {
   await teach(page, 'teach-voice');

@@ -161,7 +161,7 @@ export interface FeatureSettingsProps {
 /** The plug-ins that have no rows of their own. */
 export const NO_ROWS: ReadonlySet<PluginId> = new Set(['external_access', 'card_game', 'dance']);
 
-/** A plug-in's own settings rows by its id, its switch left out: under its card's 细项 on the list and in its details on the canvas. */
+/** A plug-in's own settings rows by its id, its switch left out: in its details on the canvas. */
 export function FeatureSettings({ plugin, services, components }: FeatureSettingsProps) {
   const { t } = useTranslation('settingsGroups');
   const c = useControls();

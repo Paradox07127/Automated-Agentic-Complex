@@ -115,9 +115,9 @@ function useSearchParams(features: boolean) {
   }, [search, features]);
 }
 
-// Navigating keeps the view flags so a light-theme or still session stays in that mode, and 功能 in its list.
+// Navigating keeps the view flags so a light-theme or still session stays in that mode.
 const carry = (prev: Record<string, unknown>, next: Record<string, string>): Record<string, unknown> => ({
-  ...next, ...Object.fromEntries(['theme', 'still', 'view'].filter((k) => prev[k] !== undefined).map((k) => [k, prev[k]])),
+  ...next, ...Object.fromEntries(['theme', 'still'].filter((k) => prev[k] !== undefined).map((k) => [k, prev[k]])),
 });
 
 export function SettingsPage() {

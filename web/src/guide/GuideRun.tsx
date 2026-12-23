@@ -101,6 +101,7 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
     let left = false;
     let last: Box | null = null;
     let lost: number | null = null;
+    let on: string | undefined;
     const sized = new ResizeObserver(() => wake());
     // 'moved' keeps measuring on the next frame; 'left' when the step moved on or the tour ended.
     const measure = (): 'moved' | 'still' | 'left' => {
@@ -115,6 +116,11 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
         return 'left';
       }
       lost = null;
+      if (on === 'false' && anchor.current.dataset.on === 'true') {
+        live.current.go(index + 1);
+        return 'left';
+      }
+      on = anchor.current.dataset.on;
       const b = boxOf(anchor.current);
       const moved = !sameBox(last, b);
       if (moved) setBox((last = b));
@@ -169,7 +175,7 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
   useEffect(() => {
     if (!step?.target) return;
     const onClick = (e: MouseEvent) => {
-      if (e.target instanceof Node && anchor.current?.contains(e.target)) setTimeout(() => live.current.go(index + 1));
+      if (e.target instanceof Node && anchor.current?.contains(e.target) && !anchor.current.dataset.on) setTimeout(() => live.current.go(index + 1));
     };
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);

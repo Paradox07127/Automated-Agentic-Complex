@@ -391,7 +391,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
       <div className={styles.act}>
         {id === 'screen_awareness' && isOn && <ObservePause />}
         {/* A tour frames the switch alone. */}
-        <span data-guide={`set-${pluginKey(id)}`}>
+        <span data-guide={`set-${pluginKey(id)}`} data-on={isOn}>
           {key}
         </span>
       </div>

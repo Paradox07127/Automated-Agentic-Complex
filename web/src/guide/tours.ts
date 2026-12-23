@@ -20,7 +20,7 @@ export interface GuideStep {
   at?: NavTarget;
 }
 
-/** Every step goes on with 下一步 or a click on its target; one whose target is not on screen is passed over. */
+/** Every step goes on with 下一步 or a click on its target (a switch, which carries `data-on`: once it is saved on); one whose target is not on screen is passed over. */
 export interface GuideTour {
   id: string;
   page: PageId;
@@ -94,7 +94,7 @@ export const TOURS: readonly GuideTour[] = [
     start: { page: 'features', item: 'voiceProvider' },
     steps: [
       { target: 'set-plugins.voice', speaker: 'tip' },
-      { target: 'set-voiceProvider', speaker: 'tip' },
+      { target: 'set-voiceProvider', speaker: 'tip', at: { page: 'features', item: 'voiceProvider' } },
       { speaker: 'her' },
     ],
   }),
