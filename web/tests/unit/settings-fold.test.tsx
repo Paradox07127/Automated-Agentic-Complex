@@ -57,7 +57,7 @@ describe('服务 cards of a feature that is off or not in use', () => {
   const draw = (over: Over = {}, records = RECORDS) =>
     render(
       <Host {...over}>
-        <ServicesGroup ids={['tts', 'motion', 'mocap', 'llm']} records={records} runtimes={NONE} onStart={vi.fn()} onStop={vi.fn()} onRestart={vi.fn()} disabled={false} />
+        <ServicesGroup ids={['tts', 'motion', 'mocap', 'llm']} records={records} runtimes={NONE} onRun={vi.fn()} disabled={false} />
       </Host>,
     );
   const modes = (name: string) => screen.queryByRole('radiogroup', { name: `${name} 连接方式` });
