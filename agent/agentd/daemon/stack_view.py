@@ -123,7 +123,7 @@ def _delivery_json(row, d):
         "title": _delivery_title(row, d), "summary": d.get("summary") or "", "outcome": d.get("outcome") or "",
         "redacted": d.get("redacted") or False, "state": d["state"],
         "verification_source": _verification(d.get("verification_source") or row.get("verification_source")),
-        "produced_at": ms(d.get("produced_at")), "presented_at": at("presented_at"), "viewed_at": at("viewed_at"),
+        "produced_at": ms(d.get("produced_at")),
         "decided_at": at("decided_at"), "artifacts": _artifacts(d.get("artifacts")),
     }
 
@@ -132,7 +132,7 @@ def review_card(row, d):
     title, ident = _delivery_title(row, d), f"r-{d['delivery_id']}"
     item = {"id": ident, "kind": "review", "task_id": d.get("canonical_task_id") or row["canonical_task_id"],
             "delivery_id": d["delivery_id"], "title": f"{title} v{d.get('delivery_version') or 1}", "source": "",
-            "since": ms(d.get("presented_at") or d.get("produced_at")), "revision": d["revision"], "generation": d["generation"],
+            "since": ms(d.get("produced_at")), "revision": d["revision"], "generation": d["generation"],
             "verification_source": _verification(d.get("verification_source") or row.get("verification_source"))}
     return {"id": ident, "kind": "review", "source": "delivery", "item": item, "delivery": _delivery_json(row, d),
             "summary": d.get("summary") or "", "lifeS": 60, "lifeTotalS": 60}
@@ -151,7 +151,7 @@ def coding_card(t):
             "since": since, "revision": 0, "generation": 0, "verification_source": "unverified"}
     delivery = {"id": "", "task_id": task, "version": 1, "revision": 0, "generation": 0, "run_id": result.get("run_id") or "",
                 "job_id": None, "title": title, "summary": "", "outcome": "", "redacted": False, "state": "produced",
-                "verification_source": "unverified", "produced_at": since, "presented_at": None, "viewed_at": None,
+                "verification_source": "unverified", "produced_at": since,
                 "decided_at": None, "artifacts": _artifacts(result.get("artifacts"))}
     return {"id": ident, "kind": "review", "source": "coding", "item": item, "delivery": delivery, "summary": "",
             "lifeS": 60, "lifeTotalS": 60}
@@ -174,8 +174,8 @@ class StackView:
         self._retired = set()
         self._away = {}
         self._unposted = {}
-        self._presented = set()
-        self._watched = False
+        # A finished result from before this start had its card then.
+        self._since = clock() - DELIVERY_LIFE
         self._last = None
         self._synced = set()
 
@@ -220,7 +220,6 @@ class StackView:
         self._forget({row["delivery"]["delivery_id"] for row in rows if row.get("delivery") and _is_hidden(row)} & self._held(), feed)
         listed = {row["delivery"]["delivery_id"] for row in rows if row.get("delivery")}
         self._retired &= listed
-        self._presented = {mark for mark in self._presented if mark.rpartition("#")[0] in listed}
         self._let_go("d-", {f"d-{d}" for d in listed})
         fresh = []
         for row in rows:
@@ -228,19 +227,15 @@ class StackView:
             if _is_hidden(row) or not d or d["state"] in ("accepted", "rejected"):
                 continue
             review, done = f"r-{d['delivery_id']}", f"d-{d['delivery_id']}"
-            known = self._delivery_of(self._entries.get(review) or self._entries.get(done))
-            if known and known["generation"] == d["generation"] and known["revision"] > d["revision"]:
-                d, row = known, {**row, "delivery": known}
             key, title = f"{d['delivery_id']}#{d['revision']}#{d['generation']}", _delivery_title(row, d)
             if awaits_review(row):
                 fresh.append((review, key, {"kind": "review", "row": row, "delivery": d}, review_card(row, d),
-                              ms(d.get("presented_at") or d.get("produced_at")), f"{title} v{d.get('delivery_version') or 1}"))
-            elif d["delivery_id"] not in self._retired and (d["state"] == "produced" or done in self._entries) \
+                              ms(d.get("produced_at")), f"{title} v{d.get('delivery_version') or 1}"))
+            elif d["delivery_id"] not in self._retired and (d["produced_at"] >= self._since or done in self._entries) \
                     and self._away.get(done) is None:
                 fresh.append((done, key, {"kind": "delivery", "row": row, "delivery": d}, delivery_card(row, d),
                               ms(d.get("produced_at")), title))
         self._sync("deliveries", fresh, now)
-        self._present_shown()
 
     def _sync_reminders(self, rows, now):
         def covered(c):
@@ -286,43 +281,6 @@ class StackView:
     def _entry(record, card, at, title, part, key, until=None):
         return {"record": record, "card": card, "at": at, "title": title, "part": part, "key": key, "live": True,
                 "collapsed": False, "receipt": None, "outcome": None, "until": until}
-
-    @staticmethod
-    def _delivery_of(e):
-        return e["record"]["delivery"] if e is not None and e["record"]["kind"] in ("review", "delivery") else None
-
-    def _present_shown(self):
-        if not self._watched:
-            return
-        for e in list(self._entries.values()):
-            r = e["record"]
-            if not e["live"] or r["kind"] not in ("review", "delivery"):
-                continue
-            d = r["delivery"]
-            mark = f"{d['delivery_id']}#{d['revision']}"
-            if d["state"] != "produced" or d.get("presented_at") is not None or mark in self._presented:
-                continue
-            self._presented.add(mark)
-            try:
-                after = self._sources.present(r["row"], d)
-            except Exception:
-                LOG.warning("stack: delivery %s not marked presented", d["delivery_id"], exc_info=True)
-                continue
-            if after is not None:
-                self._presented.add(f"{after['delivery_id']}#{after['revision']}")
-                self._replace({**r["row"], "delivery": after}, after)
-
-    def _replace(self, row, d):
-        for ident in (f"r-{d['delivery_id']}", f"d-{d['delivery_id']}"):
-            e = self._entries.get(ident)
-            known = self._delivery_of(e)
-            if not e or not e["live"] or not known or known["generation"] != d["generation"] or known["revision"] >= d["revision"]:
-                continue
-            review = e["record"]["kind"] == "review"
-            e.update(record={"kind": e["record"]["kind"], "row": row, "delivery": d},
-                     card=review_card(row, d) if review else delivery_card(row, d),
-                     key=f"{d['delivery_id']}#{d['revision']}#{d['generation']}")
-
 
     def announce(self, data):
         with self._lock:
@@ -440,8 +398,9 @@ class StackView:
     def clear(self, seq):
         with self._lock:
             for kept in (self._entries, self._history, self._notes, self._note_runs,
-                         self._unlisted, self._retired, self._away, self._unposted, self._presented):
+                         self._unlisted, self._retired, self._away, self._unposted):
                 kept.clear()
+            self._since = self._clock()
             self._changed()
             return self._inbox.clear(seq)
 
@@ -555,11 +514,8 @@ class StackView:
                     self._vanish(ident, now)
 
 
-    def view(self, watched=False):
+    def view(self):
         with self._lock:
-            if watched and not self._watched:
-                self._watched = True
-                self._present_shown()
             return {**self._view(), "now": ms(self._clock())}
 
     def _view(self):

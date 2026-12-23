@@ -226,7 +226,6 @@ export interface Delivery {
   state: DeliveryState;
   verification_source: VerificationSource;
   produced_at: number;
-  presented_at: number | null;
   decided_at: number | null;
   artifacts: Artifact[];
 }

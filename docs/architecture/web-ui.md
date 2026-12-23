@@ -146,7 +146,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 ### `features/delivery/`
 
-- 作用：交付结果的复合件：`failedChecks`（`ArtifactChecks.tsx`）和 `useDeliveryVisibility`。
+- 作用：交付结果的复合件：`failedChecks`（`ArtifactChecks.tsx`）。
 - 入口：库，从 `features/delivery/index.ts` 导入。
 - 数据：不调 agentd，也不调桥。
 - 测试：单测 `task-detail`。
@@ -323,7 +323,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 - 作用：页签「进行中」「定时」「已完成」。左边是列表，右边是详情，底栏放动作。URL 带 `tab=`、`sel=`。
 - 入口：`main.html#/tasks`；`order` 40，快捷键 `⌘5`。`pluginsAny` 是 `personal_agent`、`coding_sessions`，经 `Gate.tsx` 的 `TasksGate` 打开。
-- 数据：agentd `/sessions`、`/sessions/:id/lines`、`/desktop/sessions/seen`、`/agent/artifacts/revert`、`/agent/jobs`、`/commitments`、`/agent/scopes`、`/schedules`、`/feed`；每个任务读 `/agent/tasks/:id/detail`（`useTasksData.ts`）；动作发 `/tasks/:id/cancel|continue|accept|reject`、`/agent/tasks/:id/accept|reject`、`/agent/runs/:id/cancel`、`/agent/interactions/:id/dismiss`、`/agent/deliveries/:id/opened`（`actions.ts`）和 `/agent/deliveries/:id/presented|viewed`（`live.ts`）；`/character/runtime` 经 `data/runtime`；桥 `feed.subscribe`、`files.pickFolder`、`clipboard.writeText`、`open.artifact`、`open.jumpToSession`、`open.revealInFinder`、`capabilities.nativeFilePicker`、`capabilities.revealInFinder`；`data/conversations`、`data/runTools`、`data/runtime`、`data/tasksBase`。
+- 数据：agentd `/sessions`、`/sessions/:id/lines`、`/desktop/sessions/seen`、`/agent/artifacts/revert`、`/agent/jobs`、`/commitments`、`/agent/scopes`、`/schedules`、`/feed`；每个任务读 `/agent/tasks/:id/detail`（`useTasksData.ts`）；动作发 `/tasks/:id/cancel|continue|accept|reject`、`/agent/tasks/:id/accept|reject`、`/agent/runs/:id/cancel`、`/agent/interactions/:id/dismiss`、`/agent/deliveries/:id/opened`（`actions.ts`）；`/character/runtime` 经 `data/runtime`；桥 `feed.subscribe`、`files.pickFolder`、`clipboard.writeText`、`open.artifact`、`open.jumpToSession`、`open.revealInFinder`、`capabilities.nativeFilePicker`、`capabilities.revealInFinder`；`data/conversations`、`data/runTools`、`data/runtime`、`data/tasksBase`。
 - 测试：单测 `tasks-drafts`、`tasks-load`、`tasks-model`、`tasks-wiring`、`task-detail`、`schedules`、`plugin-off`；e2e `task-detail`、`coding-task-review`；`e2e:smoke`。
 
 ### `pages/trace/`
@@ -376,7 +376,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 - 作用：她身边的状态列。它标出她在做什么：免打扰、已静音、录音、思考或执行、观察桌面、专注、后台任务、显卡负载高、完成。断开时显示插头，点它重启 agentd。旁边是 `TaskTrack`。
 - 入口：`stack.html#/chip`，`ChipRoot.tsx`。
-- 数据：桥 `window.onPointer`、`window.setContentSize`、`window.openMain`、`desktop.action`、`desktop.notice`、`desktop.onState`（`useDesktopState`）、`supervisor.restart`；`watchStack`（`bridge/stackWatch.ts`）读 agentd `/stack?watched=1` 和桥 `stack.onCards`、`feed.subscribe`，给出待审批数、录音和看屏标记；`useComm`、`useRitual`、`TaskTrack` 也用 `feed.subscribe`；共用钩子 `usePresence` 收桥 `desktop.onPresence`；插件开关来自 `shell/plugins` 的 `usePlugins`。
+- 数据：桥 `window.onPointer`、`window.setContentSize`、`window.openMain`、`desktop.action`、`desktop.notice`、`desktop.onState`（`useDesktopState`）、`supervisor.restart`；`watchStack`（`bridge/stackWatch.ts`）读 agentd `/stack` 和桥 `stack.onCards`、`feed.subscribe`，给出待审批数、录音和看屏标记；`useComm`、`useRitual`、`TaskTrack` 也用 `feed.subscribe`；共用钩子 `usePresence` 收桥 `desktop.onPresence`；插件开关来自 `shell/plugins` 的 `usePlugins`。
 - 测试：单测 `status-chip`、`task-track`；e2e `desktop-panels`。
 
 #### `cmd`

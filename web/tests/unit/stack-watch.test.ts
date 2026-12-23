@@ -15,7 +15,7 @@ const VOICE = { id: 'voice-hint', kind: 'notice', variant: 'voice', at: 6, title
 
 it('a stack read answered after a newer stack event brings no settled approval back', async () => {
   let answer: (r: AgentdResponse<unknown>) => void = () => {};
-  const h = desktopHarness('', { 'GET /stack?watched=1': () => new Promise((r) => (answer = r)) });
+  const h = desktopHarness('', { 'GET /stack': () => new Promise((r) => (answer = r)) });
   let shown: StackPayload['cards'] = [];
   const stop = watchStack((p) => (shown = p.cards));
   await h.push.cards(VOICE);

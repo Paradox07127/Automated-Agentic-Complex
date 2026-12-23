@@ -57,14 +57,6 @@ class DeliveryTests(unittest.TestCase):
     def version(delivery):
         return {'expected_revision': delivery['revision'], 'generation': delivery['generation']}
 
-    def test_a_delivery_shown_on_the_desktop_is_never_accepted_by_it(self):
-        job, delivery = self.produce_job()
-        self.assertEqual(delivery['state'], 'produced')
-        presented = self.service.presented(delivery['delivery_id'], **self.version(delivery))
-        self.assertEqual((presented['state'], presented['decision_source']), ('presented', None))
-        self.assertEqual(self.jobs.get(job['job_id'])['state'], 'needs_review')
-        self.assertEqual(self.tasks.get(job['task_id'])['state'], 'needs_review')
-
     def test_the_newest_page_lists_every_older_result_that_waits_and_no_superseded_or_decided_one(self):
         old, _ = self.produce_job()
         _, accepted = self.produce_job()

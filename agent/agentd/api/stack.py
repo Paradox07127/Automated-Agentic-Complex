@@ -1,4 +1,4 @@
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import unquote, urlparse
 
 from api.sessions import commitment_seen
 from character_agent.routes.http import _deliveries, snapshot_part
@@ -15,7 +15,7 @@ NOTIFY_KEYS = {"done": "notify_done", "waiting": "notify_approval", "error": "no
 def route(h, method, path):
     view = h.server.stack_view
     if method == "GET":
-        return h.json(200, view.view(watched=parse_qs(urlparse(h.path).query).get("watched") == ["1"]))
+        return h.json(200, view.view())
     ident = unquote(path.split("/")[3])
     done = view.collapse(ident) if STACK_COLLAPSE_PATH.fullmatch(path) else view.presented(ident, h.body()["posted"])
     if done:
@@ -82,15 +82,6 @@ class ServerSources:
         rows = self.server.commitments.list(COMMITMENT_STATES)
         silent = notify(self.server)["modes"]["reminder"] == "silent"
         return [c for c in rows if c["state"] != "triggered"] if silent else rows
-
-    def present(self, row, delivery):
-        controller = self.server.character_agent
-        if controller is None:
-            return None
-        try:
-            return _deliveries(controller).presented(delivery["delivery_id"], expected_revision=delivery["revision"], generation=delivery["generation"])
-        except DeliveryError:
-            return None
 
     def seen(self, commitment_id, revision):
         commitment_seen(self.server, commitment_id, revision)

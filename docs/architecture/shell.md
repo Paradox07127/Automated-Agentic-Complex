@@ -71,7 +71,7 @@
 - macOS 上面板是 `type: 'panel'` 加 `setPreventsActivation`，显示在所有 Space 和全屏 app 之上（`platform/index.ts` 的 `overlayOptions`、`makeOverlay`）。
 - 面板平时点穿（`setIgnoreMouseEvents(true, {forward: true})`）。主进程每 1/30 s 查一次指针，指针在页面报的交互区里才接点击。页面经 `window.setInteractiveRegions`、`window.setContentSize` 报交互区和内容大小。
 - 位置跟着她走：身体框来自 C3 的 `hit_capsules` 和 `placement`，规则在 `common/desktop-follow.ts` 和 `common/desktop-layout.ts`，算出的锚点推给页面的 `window.onAnchor`。
-- 卡片由 agentd 出（`daemon/stack_view.py`：审批、编码验收、问题、交付、提醒和各类提示），页面读 `GET /stack?watched=1`，之后跟 feed 的 `stack` 事件；带 `watched=1` 的读取把交付记为已显示。外壳的 `common/stack-source.ts` 读不带参数的 `GET /stack`，只管菜单栏计数、提示音和系统通知，并自己发几种卡（按住说话的提示、拖给她的东西、通知）。读取期间来了 `stack` 事件时，读到的旧结果丢弃。
+- 卡片由 agentd 出（`daemon/stack_view.py`：审批、编码验收、问题、交付、提醒和各类提示），页面读 `GET /stack`，之后跟 feed 的 `stack` 事件。外壳的 `common/stack-source.ts` 也读 `GET /stack`，只管菜单栏计数、提示音和系统通知，并自己发几种卡（按住说话的提示、拖给她的东西、通知）。读取期间来了 `stack` 事件时，读到的旧结果丢弃。
 - 键盘：面板平时不取焦点；打开命令层时面板直接成为 key。成为 key 用面板窗口的 `focus()`，不激活本 app，前台 app 不变。`window.releaseKey` 交还键盘。
 - 拖动：页面报 `drag: true` 的交互区可以拖动面板。松手时离默认位置不到 12 pt 回到默认位置；离她的身体框超过 400 pt 就钉在那里；否则记下相对她的一侧和间距（最多 96 pt），之后跟着她走都保持这个偏移。偏移跨启动保留，按 `desktopPanelOffset.v3.<面板>` 存在支持目录的 `desktop-offsets.json`。
 

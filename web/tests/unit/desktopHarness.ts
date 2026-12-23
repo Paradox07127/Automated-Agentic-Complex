@@ -6,7 +6,7 @@ import type { AgentdResponse, DesktopAnchor, DesktopCommand, DesktopState, Stack
 type Answer = AgentdResponse<unknown> | (() => Promise<AgentdResponse<unknown>>);
 
 const READS: Record<string, unknown> = {
-  '/stack?watched=1': { cards: [], history: [], pending_count: 0, notes: [], now: 0 },
+  '/stack': { cards: [], history: [], pending_count: 0, notes: [], now: 0 },
   '/character/runtime': { web_access: 'search', routes: { chat: { ready: true, error: null } } },
 };
 

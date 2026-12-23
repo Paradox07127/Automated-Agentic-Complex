@@ -130,7 +130,6 @@ export function fromDelivery(w: WireDelivery): Delivery {
     state: w.state,
     verification_source: verification(w.verification_source),
     produced_at: secToMs(w.produced_at),
-    presented_at: secToMsOrNull(w.presented_at),
     decided_at: secToMsOrNull(w.decided_at),
     artifacts: w.artifacts.map(fromArtifact),
   };
@@ -250,7 +249,7 @@ export function fromDeliveryReview(d: Delivery, task: Task | undefined): Review 
     delivery_id: d.id,
     title: `${title} v${d.version}`,
     source: i18next.t('overview:load.reviewSource', { title }),
-    since: d.presented_at ?? d.produced_at,
+    since: d.produced_at,
     revision: d.revision,
     generation: d.generation,
     verification_source: d.verification_source,

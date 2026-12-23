@@ -57,9 +57,6 @@ class Sources:
             return value
         return read
 
-    def present(self, row, delivery):
-        return {**delivery, "revision": delivery["revision"] + 1, "state": "presented", "presented_at": 1000.0}
-
     def seen(self, commitment_id, revision):
         pass
 
@@ -103,6 +100,17 @@ class StackViewTest(unittest.TestCase):
         self.now = 1003.0
         self.view.refresh()
         self.assertEqual(self.cards()["a1"]["outcome"], {"kind": "expired", "at": 1003_000})
+
+    def test_a_finished_result_shows_once_and_not_again_after_a_restart(self):
+        self.sources.rows["tasks"] = [produced()]
+        self.view.refresh()
+        self.assertEqual(list(self.cards()), ["d-delivery-1"])
+        self.now += 31
+        self.view.refresh()
+        self.assertEqual((self.cards(), self.view.view()["history"][0]["card"]["id"]), ({}, "d-delivery-1"))
+        restarted = StackView(lambda *_: None, self.sources, lambda: self.settings, self.inbox, clock=lambda: self.now)
+        restarted.refresh()
+        self.assertEqual(restarted.view()["cards"], [])
 
     def test_a_revoked_delivery_leaves_the_stack_its_history_and_the_feed_with_nothing_of_its_payload(self):
         feed, stopped = Feed(), threading.Event()

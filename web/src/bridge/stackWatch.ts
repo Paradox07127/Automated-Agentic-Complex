@@ -66,7 +66,7 @@ export function watchStack(cb: (p: StackPayload) => void): Unsubscribe {
   };
   const read = () => {
     const mine = ++turn;
-    void get<StackResponse>('/stack?watched=1').then((body) => {
+    void get<StackResponse>('/stack').then((body) => {
       if (mine === turn) take(body);
     }, (e: unknown) => {
       // Unreachable or refused: the shell's `offline` says so; the cards it gave last stay.
