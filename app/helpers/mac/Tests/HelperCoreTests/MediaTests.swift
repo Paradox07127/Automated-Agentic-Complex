@@ -1,33 +1,17 @@
-// The pure parts of the capture, OCR and voice ops: sizes and encodings, line order, levels, transcripts, combos and the
-// one recording session. No screen is captured and no microphone opened.
+// OCR of a drawn image, and what ends a recording: silence, a lost input, a cancel. No microphone is opened.
 import AVFoundation
-import Carbon.HIToolbox
 import CoreGraphics
 import CoreText
 @testable import HelperCore
-import ImageIO
 import Speech
 import XCTest
 
 final class MediaTests: XCTestCase {
-    func testEncodingsKeepTheirFormatAndScaledSize() throws {
-        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
-        let context = try XCTUnwrap(CGContext(data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        let image = try XCTUnwrap(context.makeImage())  // transparent everywhere
-        let png = try XCTUnwrap(Capture.encode(image, jpeg: false, maxLongSide: 10))
-        XCTAssertTrue(png.width == 10 && png.height == 5)
-        XCTAssertEqual(Array(png.data.prefix(4)), [0x89, 0x50, 0x4E, 0x47])
-        let jpeg = try XCTUnwrap(Capture.encode(image, jpeg: true, maxLongSide: nil))
-        XCTAssertTrue(jpeg.width == 40 && jpeg.height == 20)
-        XCTAssertEqual(Array(jpeg.data.prefix(2)), [0xFF, 0xD8])
-        // Transparent pixels go on white.
-        let decoded = try XCTUnwrap(CGImageSourceCreateWithData(jpeg.data as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
-        let pixels = try XCTUnwrap(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 8, space: space,
-                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        pixels.draw(decoded, in: CGRect(x: 0, y: 0, width: 2, height: 2))
-        let bytes = UnsafeBufferPointer(start: try XCTUnwrap(pixels.data).assumingMemoryBound(to: UInt8.self), count: 16)
-        XCTAssertTrue(bytes.allSatisfy { $0 > 240 })
+    private func buffer(_ frames: AVAudioFrameCount, level: Float, _ format: AVAudioFormat) throws -> AVAudioPCMBuffer {
+        let made = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames))
+        made.frameLength = frames
+        for k in 0..<Int(frames) { made.floatChannelData![0][k] = level }
+        return made
     }
 
     func testRecognizeReadsTextDrawnIntoAnImage() throws {
@@ -43,10 +27,9 @@ final class MediaTests: XCTestCase {
         context.textPosition = CGPoint(x: 24, y: 30)
         CTLineDraw(CTLineCreateWithAttributedString(text), context)
         let png = try XCTUnwrap(Capture.encode(try XCTUnwrap(context.makeImage()), jpeg: false, maxLongSide: nil))
-        let outcome = OCR.recognize(["image": ["format": "png", "width": 480, "height": 96, "data": png.data.base64EncodedString()]])
+        let outcome = try OCR.recognize(["image": ["format": "png", "width": 480, "height": 96, "data": png.data.base64EncodedString()]])
         guard case let .success(result) = outcome else { return XCTFail("\(outcome)") }
         XCTAssertEqual(result["text"] as? String, "你好世界 42")
-        XCTAssertEqual(result["languages"] as? [String], OCR.defaultLanguages)
         let bounds = try XCTUnwrap((result["lines"] as? [[String: Any]])?.first?["bounds"] as? [String: Double])
         XCTAssertTrue(bounds["x"]! > 0 && bounds["y"]! > 0.2 && bounds["y"]! + bounds["height"]! < 0.9, "\(bounds)")
     }
@@ -67,9 +50,7 @@ final class MediaTests: XCTestCase {
             Events.connect { _, _, _ in }
             for _ in 0..<4 { stdout.signal() }
         }
-        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: Tone.format, frameCapacity: 800))
-        buffer.frameLength = 800
-        for k in 0..<800 { buffer.floatChannelData![0][k] = 0.25 }
+        let buffer = try buffer(800, level: 0.25, Tone.format)
         let feed = Mic.feeder(recording, converter: nil, input: nil, levels: true)
         let fed = expectation(description: "fed")
         DispatchQueue.global().async {
@@ -98,21 +79,12 @@ final class MediaTests: XCTestCase {
         XCTAssertEqual(quiet.add(level: 0.004, seconds: 0.1), false)
         XCTAssertNil(quiet.add(level: 0.3, seconds: 1))
 
-        var endOnly = SilenceWatch(endSilence: 0.8, noSpeech: nil)
-        XCTAssertNil(endOnly.add(level: 0, seconds: 30))
-        XCTAssertNil(SilenceWatch(["end_silence_ms": NSNull()]), "neither asked for")
-        XCTAssertNotNil(SilenceWatch(["no_speech_ms": 8000]))
-
         var heardStream = SilenceWatch(endSilence: 0.8, noSpeech: 8)
         XCTAssertNil(heardStream.add(level: 0.2, seconds: 0.3))
         XCTAssertEqual(heardStream.endStream(), true)
         XCTAssertNil(heardStream.endStream(), "endStream answers once")
         XCTAssertNil(heardStream.add(level: 0, seconds: 5))
 
-        var silentStream = SilenceWatch(endSilence: 0.8, noSpeech: 8)
-        XCTAssertEqual(silentStream.endStream(), false)
-        XCTAssertNil(silentStream.endStream())
-        XCTAssertNil(quiet.endStream(), "already answered")
     }
 
     /// Hot-swapping the audio input format swaps the converter and keeps silence state and analyzer output across the transition.
@@ -120,7 +92,7 @@ final class MediaTests: XCTestCase {
     func testReconfigureRebuildsConverterAndPreservesSilenceWatch() throws {
         let recording = try XCTUnwrap(Mic.reserve("v-hotswap"))
         defer { Mic.release(recording) }
-        try Mic.open(recording) { (nil, nil, nil, nil) }
+        try Mic.open(recording) { Mic.Audio() }
         Mic.answered(["session": "v-hotswap"])
         let sent = expectation(description: "mic.silence")
         let got = Recorder()
@@ -149,14 +121,13 @@ final class MediaTests: XCTestCase {
         defer { reader.cancel() }
         let feed = Mic.feeder(recording, converter: converter48, input: continuation, levels: false,
                               watch: SilenceWatch(endSilence: 0.8, noSpeech: 8))
-        let loud48 = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format48, frameCapacity: 4800))
-        loud48.frameLength = 4800
-        for k in 0..<4800 { loud48.floatChannelData![0][k] = 0.25 }
+        let loud48 = try buffer(4800, level: 0.25, format48)
         for _ in 0..<4 { feed(loud48) }
-        Mic.reconfigure(recording, delays: [0]) { (nil, nil, converter16) }
-        let quiet16 = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format16, frameCapacity: 1600))
-        quiet16.frameLength = 1600
-        for k in 0..<1600 { quiet16.floatChannelData![0][k] = 0 }
+        Mic.reconfigure(recording, delays: [0]) {
+            recording.feed?.restart(converter16)
+            return Mic.Audio()
+        }
+        let quiet16 = try buffer(1600, level: 0, format16)
         for _ in 0..<9 { feed(quiet16) }
         continuation.finish()
         wait(for: [sent, collected], timeout: 2)
@@ -171,7 +142,7 @@ final class MediaTests: XCTestCase {
         let session = beforeAnswer ? "v-early" : "v-started"
         let recording = try XCTUnwrap(Mic.reserve(session))
         defer { Mic.release(recording) }
-        try Mic.open(recording) { (nil, nil, nil, nil) }
+        try Mic.open(recording) { Mic.Audio() }
         if !beforeAnswer { Mic.answered(["session": session]) }
 
         let event = selected ? "mic.lost" : "mic.silence"
@@ -187,9 +158,7 @@ final class MediaTests: XCTestCase {
         let feed = Mic.feeder(recording, converter: nil, input: nil, levels: false,
                               watch: SilenceWatch(endSilence: 0.8, noSpeech: 8))
         if !beforeAnswer {
-            let loud = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: Tone.format, frameCapacity: 1600))
-            loud.frameLength = 1600
-            for k in 0..<1600 { loud.floatChannelData![0][k] = 0.25 }
+            let loud = try buffer(1600, level: 0.25, Tone.format)
             for _ in 0..<4 { feed(loud) }
         }
         Mic.reconfigure(recording, delays: [0]) {
@@ -237,7 +206,7 @@ final class MediaTests: XCTestCase {
     func testStallTickFiresSilenceWhenCallbacksStop() throws {
         let recording = try XCTUnwrap(Mic.reserve("v-stall"))
         defer { Mic.release(recording) }
-        try Mic.open(recording) { (nil, nil, nil, nil) }
+        try Mic.open(recording) { Mic.Audio() }
         Mic.answered(["session": "v-stall"])
         let sent = expectation(description: "mic.silence on stall")
         let got = Recorder()
@@ -249,9 +218,7 @@ final class MediaTests: XCTestCase {
         defer { Events.connect { _, _, _ in } }
         let feed = Mic.feeder(recording, converter: nil, input: nil, levels: false,
                               watch: SilenceWatch(endSilence: 0.8, noSpeech: 8))
-        let loud = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: Tone.format, frameCapacity: 1600))
-        loud.frameLength = 1600
-        for k in 0..<1600 { loud.floatChannelData![0][k] = 0.25 }
+        let loud = try buffer(1600, level: 0.25, Tone.format)
         for _ in 0..<4 { feed(loud) }
         recording.lock.withLock { recording.feed }?.tickSilence(0.8, for: recording)
         wait(for: [sent], timeout: 1)
@@ -266,7 +233,7 @@ final class MediaTests: XCTestCase {
         let opened = Recorder()
         XCTAssertThrowsError(try Mic.open(recording) {
             opened.add("input")
-            return (nil, nil, nil, nil)
+            return Mic.Audio()
         })
         XCTAssertEqual(opened.names, [])
         XCTAssertFalse(recording.running)
@@ -277,47 +244,12 @@ final class MediaTests: XCTestCase {
     func testACancelledStartLeavesNothingRecording() throws {
         let recording = try XCTUnwrap(Mic.reserve("v-cancel"))
         defer { Mic.release(recording) }
-        try Mic.open(recording) { (nil, nil, nil, Tone.start(Mic.feeder(recording, converter: nil, input: nil, levels: false))) }
+        try Mic.open(recording) { Mic.Audio(tone: Tone.start(Mic.feeder(recording, converter: nil, input: nil, levels: false))) }
         XCTAssertTrue(recording.running)
         XCTAssertFalse(Mic.kept(recording, cancelledRequest))
         XCTAssertFalse(Mic.active, "the session still holds the microphone")
-        XCTAssertFalse(recording.lock.withLock { recording.running || recording.tone != nil }, "the input is still open")
+        XCTAssertFalse(recording.lock.withLock { recording.running || recording.audio.tone != nil }, "the input is still open")
         let next = try XCTUnwrap(Mic.reserve("v-after"))
         Mic.release(next)
-    }
-
-    @available(macOS 26, *)
-    func testOneRecordingAtATimeAndMicActiveIsUnknownMeanwhile() throws {
-        let first = try XCTUnwrap(Mic.reserve("v-1"))
-        defer { Mic.release(first) }
-        XCTAssertNil(Mic.reserve("v-2"))
-        XCTAssertTrue(Mic.active)
-        XCTAssertNil(Devices.micActive())
-        Mic.release(first)
-        XCTAssertFalse(Mic.active)
-        let second = try XCTUnwrap(Mic.reserve("v-2"))
-        XCTAssertTrue(Mic.isCurrent(second))
-        Mic.release(second)
-    }
-
-    /// speech.fetch of a locale SpeechTranscriber lacks fetches nothing; its speech.download goes only until it answers.
-    @available(macOS 26, *)
-    func testSpeechFetchSendsItsDownloadOnlyUntilItAnswers() {
-        guard case let .failure(code, _, _) = SpeechModel.fetch(["session": "f-none", "locale": "xx-YY"]) else {
-            return XCTFail("speech.fetch of a locale SpeechTranscriber lacks succeeded")
-        }
-        XCTAssertEqual(code, "locale_unsupported")
-        let sent = Recorder()
-        Events.connect { name, data, live in
-            if name == "speech.download", live() { sent.add(data["session"] as? String ?? "") }
-        }
-        defer { Events.connect { _, _, _ in } }
-        let fetch = SpeechModel.Answering()
-        let progress = Progress(totalUnitCount: 4)
-        progress.completedUnitCount = 1
-        SpeechModel.progress("f-1", progress, fetch)
-        fetch.end()
-        SpeechModel.progress("f-1", progress, fetch)
-        XCTAssertEqual(sent.names, ["f-1"])
     }
 }

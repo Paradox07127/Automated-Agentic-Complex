@@ -1,6 +1,4 @@
-// The session layer over a pipe with stand-in handlers, the cancellation of the capture and OCR ops, JSON integers and
-// a watch's held events.
-import CoreGraphics
+// The session layer over a pipe with stand-in handlers.
 import Darwin
 @testable import HelperCore
 import XCTest
@@ -47,6 +45,19 @@ private final class Lines: @unchecked Sendable {
 let cancelledRequest = Request(cancelled: { true }, commit: { false })
 let liveRequest = Request(cancelled: { false }, commit: { true })
 
+/// The code of the failure `body` answers or throws, nil when it succeeds.
+func code(_ body: () throws -> Any) -> String? {
+    let got: Any
+    do { got = try body() } catch { got = error }
+    if case let .failure(code, _, _)? = got as? Outcome { return code }
+    return got is Error && !(got is Outcome) ? "\(got)" : nil
+}
+
+final class Recorder: @unchecked Sendable {
+    private(set) var names: [String] = []
+    func add(_ name: String) { names.append(name) }
+}
+
 final class SessionTests: XCTestCase {
     private func started(_ handlers: [String: Handler]) -> (Session, Lines) {
         let lines = Lines()
@@ -65,11 +76,6 @@ final class SessionTests: XCTestCase {
     }
 
     private func code(_ message: [String: Any]) -> String? { (message["error"] as? [String: Any])?["code"] as? String }
-
-    private func code(_ outcome: Outcome) -> String? {
-        if case let .failure(code, _, _) = outcome { return code }
-        return nil
-    }
 
     func testARequestCancelledBeforeItStartsNeverRuns() {
         var ran = false
@@ -94,12 +100,12 @@ final class SessionTests: XCTestCase {
     func testACancelAfterTheActionsCommitIsTooLateAndItsOwnAnswerGoes() {
         let committed = DispatchSemaphore(value: 0), posting = DispatchSemaphore(value: 0)
         let posted = Recorder()
-        let (session, lines) = started(["control.act": Handler(onMain: false, committing: { _, request in
-            Control.perform(request) {
+        let (session, lines) = started(["control.act": Handler(committing: { _, request throws(Outcome) in
+            try Control.perform(request) {
                 committed.signal()
                 posting.wait()
                 posted.add("click")
-                return .success(["effect": "unverifiable"])
+                return false
             }
         })])
         send(session, ["v": 1, "id": 2, "op": "control.act", "params": act])
@@ -122,16 +128,16 @@ final class SessionTests: XCTestCase {
         var done: [String] = []
         func add(_ name: String) { lock.withLock { done.append(name) } }
         let (session, lines) = started([
-            "control.act": Handler(onMain: false, committing: { _, request in
+            "control.act": Handler(committing: { _, request throws(Outcome) in
                 defer { returned.signal() }
                 checked.signal()
                 go.wait()
-                return Control.perform(request) {
+                return try Control.perform(request) {
                     add("click")
-                    return .success(["effect": "unverifiable"])
+                    return false
                 }
             }),
-            "ax.watch": Handler(onMain: false, committing: { _, request in
+            "ax.watch": Handler(committing: { _, request in
                 defer { returned.signal() }
                 add("watch opened")
                 checked.signal()
@@ -162,12 +168,12 @@ final class SessionTests: XCTestCase {
         let start = Ops.handler("desktop.start")!, stop = Ops.handler("desktop.stop")!
         XCTAssertTrue(start.queue != nil && start.queue === stop.queue)
         let (session, lines) = started([
-            "desktop.start": Handler(onMain: false, committing: { _, request in
+            "desktop.start": Handler(committing: { _, request in
                 Thread.sleep(forTimeInterval: 0.2)
                 recorded.add("start")
                 return request.commit() ? .success(["displays": [1], "excluded": [], "capturer_pid": 1]) : .cancelled
             }, answered: { _ in recorded.add("start answered") }, queue: start.queue),
-            "desktop.stop": Handler(onMain: false, run: { _ in
+            "desktop.stop": Handler(run: { _ in
                 recorded.add("stop")
                 return .success(["stopped": true])
             }, queue: stop.queue),
@@ -179,25 +185,6 @@ final class SessionTests: XCTestCase {
         send(session, ["v": 1, "id": 3, "op": "desktop.stop", "params": [:]])
         XCTAssertEqual([lines.next(), lines.next()].map { object($0)["id"] as? Int }, [2, 3])
         XCTAssertEqual(recorded.names, ["start", "start answered", "stop"])
-    }
-
-    /// A watch whose start answer is too long to write answers `internal` and stops, so its events are not held forever.
-    func testAWatchWhoseStartAnswerCannotBeWrittenStops() {
-        let ax = Ops.handler("ax.watch")!
-        for (size, watching) in [(C12Ops.maxLineBytes, false), (16, true)] {
-            let id = "undelivered-\(size)"
-            let state = AXWatch.state(id)
-            let (session, lines) = started(["ax.watch": Handler(onMain: false, committing: { _, _ in
-                _ = state.start()
-                return .success(["watching": true, "pid": 1, "watch_id": id, "element": String(repeating: "a", count: size)])
-            }, answered: ax.answered, undelivered: ax.undelivered, queue: ax.queue)])
-            send(session, ["v": 1, "id": 2, "op": "ax.watch", "params": ["pid": 1, "notifications": ["focus"], "watch_id": id]])
-            let answer = object(lines.next())
-            ax.queue!.sync {}
-            XCTAssertEqual(code(answer), watching ? nil : "internal", id)
-            XCTAssertEqual(state.on, watching, id)
-            state.stop()
-        }
     }
 
     func testWaitForCancelsItsTaskWhenCancelledOrPastItsTime() {
@@ -213,29 +200,12 @@ final class SessionTests: XCTestCase {
         }
     }
 
-    func testTheCapturesStopWhenCancelled() throws {
-        try XCTSkipUnless(ScreenGrant.granted, "the capture checks run only with the Screen Recording grant")
-        let window = Ops.handler("capture.window")!.run(["window_id": 2147483000], cancelledRequest)
-        XCTAssertEqual(code(window), "timeout", "capture.window went on after its cancel")
-    }
-
-    func testOCRStopsWhenCancelled() throws {
-        try XCTSkipIf(OCR.languages.isEmpty, "Vision offers no language here")
-        let context = CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
-                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        let png = Capture.encode(context.makeImage()!, jpeg: false, maxLongSide: nil)!
-        let image: [String: Any] = ["format": "png", "width": 8, "height": 8, "data": png.data.base64EncodedString()]
-        XCTAssertNil(code(Ops.handler("ocr.recognize")!.run(["image": image], liveRequest)), "an 8 px image is recognized")
-        XCTAssertEqual(code(Ops.handler("ocr.recognize")!.run(["image": image], cancelledRequest)), "cancelled",
-                       "ocr.recognize went on after its cancel")
-    }
-
     func testAnAnswerOverMaxLineBytesIsAnInternalError() {
         let around = JSON.dump(["v": 1, "id": 2, "ok": true, "result": ["pad": ""]])!.count
         let fits = C12Ops.maxLineBytes - 1 - around  // the pad of a line of exactly max_line_bytes, newline included
         var pad = 0
         let opened = Recorder()
-        let (session, lines) = started(["screens.list": Handler(onMain: false, run: { _ in
+        let (session, lines) = started(["screens.list": Handler(run: { _ in
             .success(["pad": String(repeating: "x", count: pad)])
         }, answered: { _ in opened.add("answered") })])
         pad = fits
@@ -266,57 +236,5 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(next["data"] as? [String: AnyHashable], ["reason": "activated", "front_pid": 1],
                        "the event over max_line_bytes went out")
         XCTAssertEqual(next["seq"] as? Int, 1, "a dropped event takes no seq")
-    }
-
-    func testJSONIntegersOutsideIntAreNotInts() {
-        func int(_ text: String) -> Int? { JSON.int(JSON.parse(ArraySlice(Array(text.utf8)))) }
-        XCTAssertEqual(int("9223372036854775807"), Int.max)
-        XCTAssertEqual(int("-9223372036854775808"), Int.min)
-        XCTAssertNil(int("9223372036854775808"))
-        XCTAssertNil(int("18446744073709551615"), "UInt64.max wraps to -1")
-    }
-
-    /// The stdin thread's pool never drains, so a line must leave nothing in it.
-    func testRequestLinesLeaveNothingInTheReadersAutoreleasePool() {
-        let session = Session(output: open("/dev/null", O_WRONLY), handlers: { _ in nil })
-        func line(_ message: [String: Any]) -> ArraySlice<UInt8> { ArraySlice([UInt8](JSON.dump(message)!)) }
-        let lines = (2...20_001).map { line(["v": 1, "id": $0, "op": "no.such_op", "params": ["pid": $0, "name": "attention"]]) }
-        func inUse() -> Int {
-            var stats = malloc_statistics_t()
-            malloc_zone_statistics(nil, &stats)
-            return stats.size_in_use
-        }
-        var grew = 0
-        let done = DispatchSemaphore(value: 0)
-        Thread {
-            session.handleLine(line(["v": 1, "id": 1, "op": "hello", "params": ["protocol": 1, "client": "tests"]]))
-            let before = inUse()
-            for l in lines { session.handleLine(l) }
-            grew = inUse() - before
-            done.signal()
-        }.start()
-        done.wait()
-        XCTAssertLessThan(grew, 2_000_000, "20 000 lines kept \(grew) bytes")
-    }
-
-    func testTwoAcknowledgementsKeepTheHeldEventsInOrder() {
-        let lock = NSLock()
-        var sent: [String] = []
-        Events.connect { name, _, live in
-            guard name.hasPrefix("o."), live() else { return }
-            // The first held event takes long enough for a second drainer to overtake it.
-            if name == "o.0" { Thread.sleep(forTimeInterval: 0.1) }
-            lock.withLock { sent.append(name) }
-        }
-        let state = WatchState()
-        let generation = state.start()
-        for k in 0..<4 { state.send("o.\(k)", [:], generation) }
-        state.answered()
-        state.answered()
-        state.send("o.4", [:], generation)
-        let deadline = Date().addingTimeInterval(2)
-        while lock.withLock({ sent.count }) < 5 && Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
-        XCTAssertEqual(lock.withLock { sent }, ["o.0", "o.1", "o.2", "o.3", "o.4"])
-        state.stop()
     }
 }

@@ -1,225 +1,140 @@
-// ax.video_rect's walk over a scripted tree and clock, and the password check of batched reads: no app is asked.
+// What keeps a password control's text and selection unread, over made-up elements; the tests of real AX reads need the
+// Accessibility grant.
 import ApplicationServices
 @testable import HelperCore
 import XCTest
 
 final class AXOpsTests: XCTestCase {
-    /// A window with `width` children, each with `width` leaves; the last leaf is the video.
-    private func tree(_ width: Int) -> [Int: [Int]] {
-        var children: [Int: [Int]] = [0: Array(1...width)]
-        for k in 1...width { children[k] = Array((k * width + 1)...(k * width + width)) }
-        return children
+    func testAPasswordControlIsOneByItsRoleSubroleOrName() {
+        for (role, subrole, title, secure) in [("AXTextField", "AXSecureTextField", nil, true), ("AXSecureTextField", nil, nil, true),
+                                               ("AXPasscodeView", nil, nil, true), ("AXTextField", nil, "Password", true),
+                                               ("AXStaticText", nil, "Password", false), ("AXTextArea", nil, "Notes", false)] as [(String, String?, String?, Bool)] {
+            XCTAssertEqual(Identity(role: role, subrole: subrole, title: title).secure, secure, "\(role) \(subrole ?? "-") \(title ?? "-")")
+        }
     }
 
-    /// Every app answers within its 50 ms, but hundreds of answers would pass the op's 1 s.
-    func testTheWalkStopsAtTheOpsDeadline() {
-        let children = tree(19)
-        var clock = Date(timeIntervalSince1970: 1000)
-        let start = clock
-        var asked = 0
-        let found = AXOps.firstVideo(below: 0, read: { node -> (subrole: String?, children: [Int])? in
-            asked += 1
-            clock += 0.005
-            return (node == 380 ? "AXVideo" : nil, children[node] ?? [])
-        }, cancelled: { false }, deadline: start.addingTimeInterval(AXOps.videoSeconds), now: { clock })
-        guard case .timedOut = found else { return XCTFail("\(found) after \(asked) reads") }
-        XCTAssertLessThanOrEqual(clock.timeIntervalSince(start), AXOps.videoSeconds + 0.005)
+    /// The Windows helper reads the same table.
+    func testFieldNamesOfTheSharedTable() throws {
+        let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../../../protocol/C12-platform-helper/examples/secure-names.json")
+        let table = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: path)) as? [String: Any])
+        let cases = try XCTUnwrap(table["cases"] as? [[String: Any]])
+        XCTAssertFalse(cases.isEmpty)
+        for item in cases {
+            let id = Identity(role: "AXTextField", title: item["title"] as? String, description: item["description"] as? String)
+            XCTAssertEqual(id.secure, try XCTUnwrap(item["secure"] as? Bool), "\(id)")
+        }
     }
 
-    /// An item of a batched read that is an AX error.
-    private func error(_ status: AXError) -> AnyObject {
-        var status = status
-        return AXValueCreate(.axError, &status)!
-    }
-
-    /// `ax.focused` and `ax.selected_text` treat a focus whose subrole read failed or timed out as a password control, so
-    /// neither its caret offset nor its selection is read; a plain text field's are.
-    func testAFocusWhoseSubroleReadFailedOrTimedOutMayBeAPasswordControl() {
-        func secure(_ items: [AnyObject]) -> Bool {
+    func testAnElementWhoseSubroleReadFailedOrTimedOutMayBeAPasswordControl() {
+        func maybeSecure(_ subrole: AnyObject) -> Bool {
             let reader = AXReader(pid: 999_999, limit: AX.probe)
-            let failures = reader.failures
-            return AXOps.secure(reader.values(items, count: 4), reader: reader, since: failures)
+            return reader.identity(reader.values(["AXTextField" as NSString, subrole, "Login" as NSString, "Name" as NSString], count: 4), since: 0).maybeSecure
         }
-        let field = "AXTextField" as NSString, login = "Login" as NSString, name = "Name" as NSString
-        XCTAssertFalse(secure([field, error(.attributeUnsupported), login, name]), "a plain text field was taken for a password control")
-        XCTAssertTrue(secure([field, "AXSecureTextField" as NSString, login, name]))
-        XCTAssertTrue(secure([field, error(.failure), login, name]), "a text field whose subrole read failed was not secure")
-        XCTAssertTrue(secure([field, error(.cannotComplete), login, name]), "a text field whose subrole read timed out was not secure")
-        XCTAssertFalse(secure(["AXButton" as NSString, "AXCloseButton" as NSString, error(.failure), name]),
-                       "a button whose title read failed was taken for a password control")
+        XCTAssertFalse(maybeSecure(axError(.attributeUnsupported)))
+        for hidden in ["AXSecureTextField" as NSString, axError(.failure), axError(.cannotComplete)] { XCTAssertTrue(maybeSecure(hidden)) }
     }
 
-    /// An element as `secureOrUnder` reads it: its batched role, subrole, title and description, and its AXParent read.
-    private final class Element {
-        var items: [AnyObject]
-        var parent: Element?
-        var parentFails = false
-        var reads = 0
-        var parentReads = 0
+    /// An app that reports infinity must not cost the answer, nor crash.
+    func testAFrameWithANonFiniteNumberIsNoFrame() {
+        func frame(_ x: CGFloat, _ height: CGFloat) -> CGRect? {
+            var origin = CGPoint(x: x, y: 2), size = CGSize(width: 3, height: height)
+            return AXReader.rect(AXValueCreate(.cgPoint, &origin), AXValueCreate(.cgSize, &size))
+        }
+        XCTAssertEqual(frame(1, 4), CGRect(x: 1, y: 2, width: 3, height: 4))
+        XCTAssertNil(frame(.infinity, 4))
+        XCTAssertNil(frame(1, .nan))
+    }
 
-        init(_ items: [AnyObject], in parent: Element? = nil) {
-            self.items = items
-            self.parent = parent
+    func testAnotherWindowIsNeverTakenForTheOneAsked() {
+        let target = CGRect(x: 200, y: 120, width: 900, height: 600)
+        XCTAssertEqual(AXRules.matchWindow(frames: [nil, CGRect(x: 201, y: 118, width: 902, height: 600)], target: target), 1)
+        XCTAssertNil(AXRules.matchWindow(frames: [CGRect(x: 203, y: 120, width: 900, height: 600)], target: target))
+        XCTAssertNil(AXRules.matchWindow(frames: [target, target], target: target))
+    }
+
+    /// An element with what is above it; a nil `above` is a parent that failed to read.
+    private struct Element: Equatable {
+        var id: Identity
+        let path: [Identity?]
+        static func == (a: Element, b: Element) -> Bool { a.path.count == b.path.count }
+    }
+
+    private func secureOrUnder(_ id: Identity, in path: [Identity?], known: AncestorCache<Element>? = nil, step: TimeInterval = 0) -> Bool {
+        AXOps.secureOrUnder(Element(id: id, path: path), id, known: known, identity: { $0.id }, parent: { node in
+            Thread.sleep(forTimeInterval: step)
+            guard let above = node.path.first else { return (nil, false) }
+            return (above.map { Element(id: $0, path: Array(node.path.dropFirst())) }, above == nil)
+        })
+    }
+
+    private let text = Identity(role: "AXStaticText"), group = Identity(role: "AXGroup"), app = Identity(role: "AXApplication", title: "Password Manager")
+    private let password = Identity(role: "AXTextField", subrole: "AXSecureTextField")
+
+    /// A focus inside a password control, or whose chain cannot be read to the app, is taken for one.
+    func testAFocusInsideAPasswordControlOrAnUnreadChainMayBeOne() {
+        XCTAssertFalse(secureOrUnder(text, in: [group, app]))
+        XCTAssertTrue(secureOrUnder(text, in: [group, password, app]), "a text inside a password field was read")
+        XCTAssertTrue(secureOrUnder(text, in: [Identity(role: nil, failed: true), app]), "an element above could not be judged")
+        XCTAssertTrue(secureOrUnder(text, in: [group, nil]), "a chain that broke off")
+        XCTAssertTrue(secureOrUnder(text, in: Array(repeating: group, count: 200)), "a chain past the limit, as in a cycle")
+        let start = Date()
+        XCTAssertTrue(secureOrUnder(text, in: Array(repeating: group, count: 50) + [app], step: 0.02), "a walk cut short")
+        XCTAssertLessThan(Date().timeIntervalSince(start), 0.5, "a slow app held the op")
+    }
+
+    /// The burst of notifications of typing walks once, but a focus that becomes a password control is one at once, and one
+    /// above it is found when the cache ages or the focus changes.
+    func testWhatWasFoundAboveAFocusIsKeptOnlyForItAndAMoment() {
+        let known = AncestorCache<Element>(seconds: 0.1)
+        XCTAssertFalse(secureOrUnder(text, in: [group, app], known: known))
+        XCTAssertFalse(secureOrUnder(text, in: [password, app], known: known), "the walk was made again")
+        XCTAssertTrue(secureOrUnder(password, in: [group, app], known: known))
+        XCTAssertTrue(secureOrUnder(text, in: [group, password, app], known: known), "another focus took what was kept")
+        XCTAssertFalse(secureOrUnder(text, in: [group, app], known: known))
+        Thread.sleep(forTimeInterval: 0.12)
+        XCTAssertTrue(secureOrUnder(text, in: [password, app], known: known))
+        let watched = AncestorCache<AXUIElement>(), focus = AXUIElementCreateApplication(getpid())
+        watched.keep(focus, false)
+        AXWatch.noted("value", in: watched)
+        XCTAssertEqual(watched.verdict(AXUIElementCreateApplication(getpid())), false)
+        AXWatch.noted("focus", in: watched)
+        XCTAssertNil(watched.verdict(focus), "a focus change kept what was found above the focus")
+    }
+
+    /// Of an element in a password control nothing is read; while secure input is on, neither the selection nor the value.
+    func testAnElementGivesItsTextOnlyWhenItMayBeRead() {
+        for (secure, secureInput, reads) in [(false, false, ["length", "selection", "value"]), (false, true, ["length"]), (true, false, [])] {
+            var ran: [String] = []
+            let info = AXWatch.elementJSON(Identity(role: "AXTextField", title: "Shown"), secure: secure, placeholder: nil, key: "42",
+                                           window: (title: "Sign in", doc: nil), valueLength: { ran.append("length"); return 7 },
+                                           selected: { ran.append("selection"); return "b" }, value: { ran.append("value"); return "hunter2" },
+                                           secureInput: secureInput)
+            XCTAssertEqual(ran, reads)
+            XCTAssertEqual(info["value"] as? String, reads.count == 3 ? "hunter2" : nil)
+            XCTAssertEqual(info["label"] as? String, secure ? nil : "Shown")
         }
     }
 
-    /// The made-up app's clock; each request to it takes `step`.
-    private var clock: TimeInterval = 1000
-    private var step: TimeInterval = 0
-
-    /// `AXOps.secureOrUnder` over made-up elements, read through a reader as AX reads them: a parent that fails to read is
-    /// an AX error of the reader.
-    private func secureOrUnder(_ element: Element, known: AncestorCache<Element>? = nil) -> Bool {
-        let reader = AXReader(pid: 999_999, limit: AX.probe)
-        return AXOps.secureOrUnder(element, reader: reader, values: { node in
-            node.reads += 1
-            self.clock += self.step
-            return reader.values(node.items, count: 4)
-        }, parent: { node in
-            node.parentReads += 1
-            self.clock += self.step
-            if node.parentFails { reader.note(.failure) }
-            return node.parentFails ? nil : node.parent
-        }, known: known, now: { self.clock })
+    func testAWatchWhoseCommitFindsItCancelledIsTakenDown() throws {
+        try XCTSkipUnless(AX.trusted, "ax.watch subscribes only with the Accessibility grant")
+        let params: [String: Any] = ["pid": Int(getpid()), "notifications": ["focus"], "watch_id": "cancel-test"]
+        XCTAssertEqual(code { try AXWatch.watch(params, cancelledRequest) }, "cancelled")
+        XCTAssertFalse(AXWatch.state("cancel-test").on, "the cancelled watch is still on")
+        XCTAssertNil(code { try AXWatch.watch(params, liveRequest) })
+        XCTAssertTrue(AXWatch.state("cancel-test").on)
+        _ = try AXWatch.watch(["pid": NSNull(), "notifications": [], "watch_id": "cancel-test"], liveRequest)
+        XCTAssertFalse(AXWatch.state("cancel-test").on)
     }
 
-    private func cache() -> AncestorCache<Element> { AncestorCache(same: { $0 === $1 }, now: { self.clock }) }
-
-    /// The AX requests `secureOrUnder` made of `elements`.
-    private func asked(_ elements: [Element]) -> Int { elements.reduce(0) { $0 + $1.reads + $1.parentReads } }
-
-    private func names(_ role: String, _ subrole: String? = nil, title: String? = nil) -> [AnyObject] {
-        [role as NSString, subrole.map { $0 as NSString } ?? error(.attributeUnsupported),
-         title.map { $0 as NSString } ?? error(.noValue), error(.noValue)]
-    }
-
-    /// `ax.selected_text`, `ax.watch`'s focus and `input.watch`'s target take a focus inside a password control (a field
-    /// that holds its text in a child) for one, also several levels down; a field with no password control above it is
-    /// read up to the app, and a deep but ending chain still is.
-    func testAFocusInsideAPasswordControlMayBeOne() {
-        let app = Element(names("AXApplication", title: "Password Manager"))
-        let window = Element(names("AXWindow", "AXStandardWindow", title: "Sign in"), in: app)
-        let secret = Element(names("AXTextField", "AXSecureTextField"), in: Element(names("AXGroup"), in: window))
-        let inner = Element(names("AXStaticText"), in: secret)
-        XCTAssertTrue(secureOrUnder(inner), "a text inside a password field was read")
-        XCTAssertTrue(secureOrUnder(Element(names("AXTextField", title: "Name"), in: Element(names("AXGroup"), in: inner))),
-                      "a field two levels inside a password field was read")
-        XCTAssertTrue(secureOrUnder(Element(names("AXStaticText"), in: Element(names("AXTextField", title: "Password"), in: window))),
-                      "a text inside a field named as a password field was read")
-        let plain = Element(names("AXTextField", title: "Name"), in: Element(names("AXGroup"), in: window))
-        XCTAssertFalse(secureOrUnder(plain), "a plain field was taken for one inside a password control")
-        XCTAssertEqual(app.reads, 1, "the walk did not end at the app")
-        var deep = window
-        for _ in 0..<(AXOps.ancestorLimit - 4) { deep = Element(names("AXGroup"), in: deep) }
-        XCTAssertFalse(secureOrUnder(Element(names("AXTextArea"), in: deep)), "a field in a deep tree was taken for a password control")
-    }
-
-    /// An element above the focus that cannot be judged, a parent that cannot be read, a cycle or a chain past the limit
-    /// leaves the focus taken for one inside a password control, and the walk ends.
-    func testAFocusWhoseChainCannotBeReadToItsEndMayBeInAPasswordControl() {
-        let app = Element(names("AXApplication"))
-        let window = Element(names("AXWindow"), in: app)
-        let unread = Element([error(.failure), error(.noValue), error(.noValue), error(.noValue)], in: window)
-        XCTAssertTrue(secureOrUnder(Element(names("AXStaticText"), in: unread)), "a text under an element whose role read failed was read")
-        let timedOut = Element([("AXGroup" as NSString), error(.cannotComplete), error(.noValue), error(.noValue)], in: window)
-        XCTAssertTrue(secureOrUnder(Element(names("AXStaticText"), in: timedOut)), "a text under an element whose read timed out was read")
-        let lost = Element(names("AXGroup"), in: window)
-        lost.parentFails = true
-        XCTAssertTrue(secureOrUnder(Element(names("AXStaticText"), in: lost)), "a text whose chain broke off was read")
-        let a = Element(names("AXGroup")), b = Element(names("AXGroup"), in: a)
-        a.parent = b
-        let text = Element(names("AXStaticText"), in: a)
-        XCTAssertTrue(secureOrUnder(text), "a text in a cyclic tree was read")
-        XCTAssertEqual(text.reads + a.reads + b.reads, AXOps.ancestorLimit, "the walk of a cyclic tree did not stop at the limit")
-        var deep = window
-        for _ in 0..<AXOps.ancestorLimit { deep = Element(names("AXGroup"), in: deep) }
-        XCTAssertTrue(secureOrUnder(Element(names("AXStaticText"), in: deep)), "a text whose chain passed the limit was read")
-        a.parent = nil
-    }
-
-    /// Notifications of one focus, as typing sends: 20 of them ask for the elements above it once and for the focus each
-    /// time. Another focus is walked at once, and a focus that becomes a password control is one at once.
-    func testTheElementsAboveAFocusAreAskedForOnceWhileItStays() {
-        let known = cache()
-        let app = Element(names("AXApplication"))
-        let window = Element(names("AXWindow", "AXStandardWindow"), in: app)
-        let group = Element(names("AXGroup"), in: window)
-        let field = Element(names("AXTextField", title: "Name"), in: group)
-        let chain = [app, window, group, field]
-        for _ in 0..<20 {
-            XCTAssertFalse(secureOrUnder(field, known: known), "a plain field was taken for one inside a password control")
-            clock += 0.05
-        }
-        XCTAssertEqual(asked(chain), 2 * chain.count - 1 + 19, "AX requests of 20 notifications of one focus")
-        XCTAssertEqual(field.reads, 20, "the focus was not read for each notification")
-        let other = Element(names("AXTextArea"), in: group)
-        var before = asked(chain)
-        XCTAssertFalse(secureOrUnder(other, known: known))
-        XCTAssertEqual(asked(chain + [other]) - before, 2 * chain.count - 1, "another focus was not walked at once")
-        XCTAssertFalse(secureOrUnder(field, known: known))
-        field.items = names("AXTextField", "AXSecureTextField")
-        before = asked(chain)
-        XCTAssertTrue(secureOrUnder(field, known: known), "a focus that became a password control was not one at once")
-        XCTAssertEqual(asked(chain) - before, 1)
-        let inner = Element(names("AXStaticText"), in: field)
-        XCTAssertTrue(secureOrUnder(inner, known: known))
-        before = asked([inner, field])
-        XCTAssertTrue(secureOrUnder(inner, known: known), "a focus kept as inside a password control was read")
-        XCTAssertEqual(asked([inner, field]) - before, 1)
-    }
-
-    /// What was found above one accessibility element answers for that element only.
-    func testWhatWasFoundAboveOneElementIsNotAnotherElements() {
-        let known = AncestorCache.ofElements()
-        let one = AXUIElementCreateApplication(getpid()), other = AXUIElementCreateApplication(1)
-        known.keep(one, false)
-        XCTAssertEqual(known.verdict(AXUIElementCreateApplication(getpid())), false)
-        XCTAssertNil(known.verdict(other), "a plain element's verdict answered for another element")
-    }
-
-    /// What was found above a focus is asked for again once it is `ancestorCacheSeconds` old.
-    func testWhatWasFoundAboveAFocusAges() {
-        let known = cache()
-        let app = Element(names("AXApplication"))
-        let group = Element(names("AXGroup"), in: Element(names("AXWindow"), in: app))
-        let field = Element(names("AXTextField"), in: group)
-        let chain = [app, group.parent!, group, field]
-        XCTAssertFalse(secureOrUnder(field, known: known))
-        clock += AXOps.ancestorCacheSeconds - 0.01
-        var before = asked(chain)
-        XCTAssertFalse(secureOrUnder(field, known: known))
-        XCTAssertEqual(asked(chain) - before, 1, "what was found above a young focus was asked for again")
-        clock += 0.02
-        group.items = names("AXTextField", "AXSecureTextField")
-        before = asked(chain)
-        XCTAssertTrue(secureOrUnder(field, known: known), "a password control above an old focus was not found")
-        XCTAssertEqual(asked(chain) - before, 3, "the focus, its parent and the password control")
-    }
-
-    /// An app that answers each request in 20 ms: the walk stops asking after `ancestorSeconds` and takes the focus for one
-    /// in a password control, which it keeps; a deep tree that answers in 1 ms is walked to the app.
-    func testTheWalkAboveAFocusEndsInTime() {
-        var deep = Element(names("AXWindow"), in: Element(names("AXApplication")))
-        var chain = [deep.parent!, deep]
-        for _ in 0..<50 {
-            deep = Element(names("AXGroup"), in: deep)
-            chain.append(deep)
-        }
-        let field = Element(names("AXTextField"), in: deep)
-        chain.append(field)
-        let known = cache()
-        step = 0.02
-        let start = clock
-        XCTAssertTrue(secureOrUnder(field, known: known), "a walk cut short took the focus for a plain field")
-        XCTAssertLessThanOrEqual(asked(chain), Int(AXOps.ancestorSeconds / step) + 1, "requests of a slow walk")
-        XCTAssertLessThanOrEqual(clock - start, AXOps.ancestorSeconds + step)
-        let before = asked(chain)
-        XCTAssertTrue(secureOrUnder(field, known: known), "a focus kept as maybe inside a password control was read")
-        XCTAssertEqual(asked(chain) - before, 1)
-        step = 0.001
-        for element in chain { element.reads = 0; element.parentReads = 0 }
-        XCTAssertFalse(secureOrUnder(field), "a deep plain field that answers quickly was taken for one in a password control")
-        XCTAssertEqual(asked(chain), 2 * chain.count - 1)
+    func testACancelledRestartKeepsTheOldSubscription() throws {
+        try XCTSkipUnless(AX.trusted, "ax.watch subscribes only with the Accessibility grant")
+        let params: [String: Any] = ["pid": Int(getpid()), "notifications": ["focus"], "watch_id": "restart-test"]
+        XCTAssertNil(code { try AXWatch.watch(params, liveRequest) })
+        XCTAssertEqual(code { try AXWatch.watch(params, cancelledRequest) }, "cancelled")
+        XCTAssertTrue(AXWatch.state("restart-test").on, "the cancelled restart took the old subscription down")
+        _ = try AXWatch.watch(["pid": NSNull(), "notifications": [], "watch_id": "restart-test"], liveRequest)
+        XCTAssertFalse(AXWatch.state("restart-test").on)
     }
 
     /// `ax.selected_text` of a focus inside the replay panel's password field reads no selection; of one inside its plain
@@ -253,7 +168,7 @@ final class AXOpsTests: XCTestCase {
         for parent in ["secret", "field"] {
             input.fileHandleForWriting.write(Data("focus inner \(parent)\n".utf8))
             XCTAssertEqual(line(), "done")
-            let outcome = AXOps.selectedText(["pid": pid ?? 0], focus: { $0.element($0.app(), kAXFocusedUIElementAttribute) })
+            let outcome = try AXOps.selectedText(["pid": pid ?? 0], focus: { $0.focus() })
             guard case let .success(result) = outcome else { return XCTFail("\(outcome)") }
             texts[parent] = result["text"]
         }

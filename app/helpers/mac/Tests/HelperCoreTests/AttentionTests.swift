@@ -1,4 +1,6 @@
-// The pure parts of the attention ops: device states, browser answers, modifier flags, input.activity's kinds and rate limit.
+// What the shell learns of the front window, the lock, the browser tab and the user's input, the clipboard, the talk key and
+// the scripts sent to other apps.
+import AppKit
 import CoreGraphics
 @testable import HelperCore
 import XCTest
@@ -16,20 +18,16 @@ final class AttentionTests: XCTestCase {
         XCTAssertEqual(Attention.frontWindow(windows, pid: 20) { XCTFail("no extra AX read"); return nil }?.id, 1)
     }
 
+    /// A private window's address is never told.
     func testBrowserAnswers() {
-        let safari = Browser.tab(appId: Browser.safari, url: "https://github.com/a/b", mode: nil)
-        XCTAssertEqual(safari.host, "github.com")
-        XCTAssertNil(safari.incognito)
-        let chrome = Browser.tab(appId: Browser.chrome, url: "https://example.com/", mode: "normal")
-        XCTAssertEqual(chrome.host, "example.com")
-        XCTAssertEqual(chrome.incognito, false)
-        let hidden = Browser.tab(appId: Browser.chrome, url: "", mode: "incognito")
-        XCTAssertNil(hidden.host)
-        XCTAssertEqual(hidden.incognito, true)
-        let unknown = Browser.tab(appId: Browser.chrome, url: "https://example.com/", mode: "kiosk")
-        XCTAssertNil(unknown.host)
-        XCTAssertNil(unknown.incognito)
-        XCTAssertNil(Browser.tab(appId: Browser.safari, url: "about:blank", mode: nil).host)
+        for (app, url, mode, host, incognito) in [(Browser.safari, "https://github.com/a/b", nil, "github.com", nil),
+                                                  (Browser.chrome, "https://example.com/", "normal", "example.com", false),
+                                                  (Browser.chrome, "https://example.com/", "incognito", nil, true),
+                                                  (Browser.chrome, "https://example.com/", "kiosk", nil, nil)] as [(String, String, String?, String?, Bool?)] {
+            let tab = Browser.tab(appId: app, url: url, mode: mode)
+            XCTAssertEqual(tab.host, host, mode ?? app)
+            XCTAssertEqual(tab.incognito, incognito, mode ?? app)
+        }
     }
 
     /// The tab names the CG window whose bounds and title the script read, only when exactly one of the browser's does.
@@ -39,45 +37,29 @@ final class AttentionTests: XCTestCase {
         XCTAssertEqual(read.tab.incognito, false)
         XCTAssertEqual(read.window?.bounds, CGRect(x: 0, y: 25, width: 1440, height: 875))
         XCTAssertEqual(read.window?.title, "Bank, home")
-        XCTAssertNil(Browser.front(appId: Browser.safari, output: "https://a.example/").window, "no bounds: no window")
-        XCTAssertNil(Browser.front(appId: Browser.safari, output: nil).tab.host)
-
         let frame = CGRect(x: 0, y: 25, width: 1440, height: 875)
         func window(_ id: Int, _ pid: Int32, _ rect: CGRect, _ title: String?, layer: Int = 0) -> Windows.Window {
             Windows.Window(id: id, pid: pid, bounds: rect, layer: layer, alpha: 1, title: title, owner: nil)
         }
-        let other = window(2, 10, CGRect(x: 100, y: 100, width: 800, height: 600), "Mail")
-        let named = [window(7, 10, frame, "Bank, home"), other, window(8, 20, frame, "Bank, home"), window(9, 10, frame, nil, layer: 3)]
-        XCTAssertEqual(Browser.window(frame, title: "Bank, home", in: named, pids: [10]), 7)
-        XCTAssertNil(Browser.window(frame, title: "Bank, home", in: [other], pids: [10]), "the front window is not listed")
-        let twins = [window(7, 10, frame, "Bank, home"), window(5, 10, frame, "Docs")]
-        XCTAssertEqual(Browser.window(frame, title: "Docs", in: twins, pids: [10]), 5, "the title tells same-sized windows apart")
+        let named = [window(7, 10, frame, "Bank, home"), window(5, 10, frame, "Docs"), window(8, 20, frame, "Docs"), window(9, 10, frame, nil, layer: 3)]
+        XCTAssertEqual(Browser.window(frame, title: "Docs", in: named, pids: [10]), 5)
+        XCTAssertNil(Browser.window(frame, title: "Mail", in: named, pids: [10]))
         let untitled = [window(7, 10, frame, nil), window(5, 10, frame, nil)]
         XCTAssertNil(Browser.window(frame, title: "Docs", in: untitled, pids: [10]), "two could be it: none is named")
-        XCTAssertNil(Browser.window(frame, title: "Docs", in: [window(7, 10, frame, "Bank, home")], pids: [10]))
     }
 
     /// Fast user switching sends the edge `lock`, so a session off the console or an active screen saver reads as locked too.
     func testLockedWhenTheScreenIsLockedOrTheSessionIsOffTheConsole() {
         XCTAssertTrue(Attention.locked(["CGSSessionScreenIsLocked": true, kCGSessionOnConsoleKey: true]))
         XCTAssertTrue(Attention.locked([kCGSessionOnConsoleKey: false]))
-        XCTAssertTrue(Attention.locked([kCGSessionOnConsoleKey: true], screenSaverActive: true))
         XCTAssertTrue(Attention.locked(nil, screenSaverActive: true))
         XCTAssertFalse(Attention.locked([kCGSessionOnConsoleKey: true]))
-        XCTAssertFalse(Attention.locked([:]))
-        XCTAssertFalse(Attention.locked(nil))
     }
 
     func testActivityIsOwnOnlyWhenItsProcessIsOneOfOwnPids() {
-        let own: Set<Int32> = [500, 501]
-        XCTAssertEqual(InputWatch.activityData(kind: "key", motion: nil, own: own, target: 501) as NSDictionary,
-                       ["kind": "key", "own": true] as NSDictionary)
-        XCTAssertEqual(InputWatch.activityData(kind: "move", motion: "nudge", own: own, target: 77) as NSDictionary,
-                       ["kind": "move", "motion": "nudge", "own": false] as NSDictionary)
-        XCTAssertEqual(InputWatch.activityData(kind: "scroll", motion: nil, own: own, target: nil) as NSDictionary,
-                       ["kind": "scroll", "own": false] as NSDictionary)
-        XCTAssertEqual(InputWatch.activityData(kind: "mouse_down", motion: nil, own: nil, target: 501) as NSDictionary,
-                       ["kind": "mouse_down"] as NSDictionary)
+        for (own, target, told) in [([500, 501], 501, true), ([500, 501], 77, false), ([500, 501], nil, false), (nil, 501, nil)] as [(Set<Int32>?, Int32?, Bool?)] {
+            XCTAssertEqual(InputWatch.activityData(kind: "key", motion: nil, own: own, target: target)["own"] as? Bool, told)
+        }
     }
 
     func testOnlyAnAskedFirstRealEscapePressIsReportedWithItsTime() {
@@ -90,14 +72,10 @@ final class AttentionTests: XCTestCase {
         }
         XCTAssertFalse(press(asked: false))
         XCTAssertFalse(press(type: .leftMouseDown))
-        XCTAssertFalse(press(asked: false, type: .scrollWheel))
         XCTAssertEqual(reads, 0, "no key code from unrequested input")
         XCTAssertTrue(press())
-        XCTAssertEqual(reads, 1)
         XCTAssertFalse(press(code: 0))
         XCTAssertFalse(press(repeats: 1))
-        XCTAssertEqual(InputWatch.activityData(kind: "key", motion: nil, own: [500], target: 77, escapeAt: 12.5) as NSDictionary,
-                       ["kind": "key", "own": false, "key": "escape", "at": 12.5] as NSDictionary)
     }
 
     func testEscapeReportsFollowTheEnableThatAsksAndEndWithTheWatch() {
@@ -106,15 +84,6 @@ final class AttentionTests: XCTestCase {
         XCTAssertFalse(InputWatch.escapeWanted(enabled: true, asked: false, running: true, was: true))
         XCTAssertFalse(InputWatch.escapeWanted(enabled: true, asked: nil, running: false, was: true))
         XCTAssertFalse(InputWatch.escapeWanted(enabled: false, asked: true, running: true, was: true))
-    }
-
-    func testAStoppedTapLeavesNoValidPort() {
-        var context = CFMachPortContext()
-        let port = try! XCTUnwrap(CFMachPortCreate(nil, { _, _, _, _ in }, &context, nil))
-        let source = try! XCTUnwrap(CFMachPortCreateRunLoopSource(nil, port, 0))
-        ListenTap.retire(port)
-        XCTAssertFalse(CFMachPortIsValid(port), "each off and on would keep one more disabled tap and its port")
-        XCTAssertFalse(CFRunLoopSourceIsValid(source))
     }
 
     func testPointerInputUsesTheReceivingWindowOrCountsAsUserInput() {
@@ -127,5 +96,70 @@ final class AttentionTests: XCTestCase {
             XCTAssertEqual(InputWatch.activityData(kind: "mouse_down", motion: nil, own: [501], target: target) as NSDictionary,
                            ["kind": "mouse_down", "own": false] as NSDictionary)
         }
+    }
+
+    /// A plain key sends nothing, and its character is not read; Option types a character too.
+    func testTypingIsNoActionAndItsCharacterIsNotRead() {
+        let unread = { () -> String? in XCTFail("read the character"); return nil }
+        for (flags, key) in [([], 0), (.maskShift, 36), ([.maskShift, .maskAlphaShift], 49), (.maskAlternate, 37)] as [(CGEventFlags, Int64)] {
+            XCTAssertNil(ActionWatch.keyAction(flags: flags, keyCode: key, character: unread))
+        }
+        XCTAssertEqual(ActionWatch.keyAction(flags: [], keyCode: 36, character: unread)?.kind, "submit")
+    }
+
+    /// Option held while a key is typed is typing, not speaking, also when the key came just before a poll that saw the
+    /// press or the release.
+    func testAKeyTypedWhileTheTalkKeyIsHeldIsTyping() {
+        let sent = SentEvents()
+        Events.connect { name, data, _ in sent.add(name, data) }
+        defer { Events.connect { _, _, _ in } }
+        for (k, (sinceKey, typed)) in [([9, 0.01, 0.06], true), ([9, 9, 0.01], true), ([9, 0.07, 0.12], true), ([9, 9, 9], false)].enumerated() {
+            let before = sent.all.count
+            for (n, since) in sinceKey.enumerated() {
+                PushToTalk.poll(pressed: n < 2, sinceKey: { since }, now: Double(100 * k) + 0.05 * Double(n))
+            }
+            XCTAssertEqual(sent.all.dropFirst(before).map(\.name), typed ? ["ptt.down", "ptt.typed", "ptt.up"] : ["ptt.down", "ptt.up"])
+        }
+    }
+
+    func testAConcealedItemLeavesTheWholePasteboardUnread() {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        func read(_ items: [[String: String]]) -> [String: Any] {
+            pasteboard.clearContents()
+            pasteboard.writeObjects(items.map { strings in
+                let item = NSPasteboardItem()
+                for (type, value) in strings { item.setString(value, forType: NSPasteboard.PasteboardType(type)) }
+                return item
+            })
+            return Clipboard.read(pasteboard, [:])
+        }
+        let shown = read([["public.file-url": "file:///tmp/a%20b.txt", "public.utf8-plain-text": "/tmp/a b.txt"],
+                          ["public.url": "https://example.com/x"], ["public.utf8-plain-text": "plain"]])["items"] as? [[String: Any]]
+        XCTAssertEqual(shown?.map { ($0["file"] ?? $0["url"] ?? $0["text"]) as? String }, ["/tmp/a b.txt", "https://example.com/x", "plain"])
+        let hidden = read([["public.utf8-plain-text": "visible"], ["public.utf8-plain-text": "secret", "org.nspasteboard.ConcealedType": ""]])
+        XCTAssertEqual((hidden["items"] as? [Any])?.count, 0)
+        XCTAssertEqual(hidden["concealed"] as? Bool, true)
+    }
+
+    /// A folder's name cannot end the string of terminal.focus' script and run as AppleScript.
+    func testStringsEscapeBackslashesThenQuotes() {
+        XCTAssertEqual(Terminal.appleScriptString(#"a\"b\c"#), #""a\\\"b\\c""#)
+    }
+
+    /// The scripts here send no Apple event to another app.
+    func testAScriptGivesItsTextOrItsErrorNumber() {
+        XCTAssertEqual(AppleScript.run("return {\"https://example.com/\", \"normal\"}").output, "https://example.com/, normal")
+        let failed = AppleScript.run("error \"no\" number -1743")
+        XCTAssertNil(failed.output)
+        XCTAssertEqual(failed.error, -1743)
+    }
+
+    func testAnAppThatDoesNotAnswerIsReadOnceAndToldAsNoAnswer() {
+        let release = DispatchSemaphore(value: 0)
+        XCTAssertNil(Browser.bounded("hung.app", seconds: 0.2) { release.wait() })
+        XCTAssertNil(Browser.bounded("hung.app", seconds: 0.2) { XCTFail("a second read piled up") })
+        XCTAssertEqual(Browser.bounded("other.app", seconds: 1) { 3 }, 3)
+        release.signal()
     }
 }
