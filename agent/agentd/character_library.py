@@ -755,6 +755,7 @@ class Library:
         need(expect is None or package.id == expect, "invalid_package: the source changed after it was checked")
         kept = read_json(Path(model) / "imports.json") if model is not None else None
         with self._locked(), self._undone():
+            self._prune_locked(lambda line: None)  # settles what a stopped publication left
             before = self.snapshot()
             target = next((entry for entry in before['characters'] if entry['id'] == package.id), None)
             if kept is not None:
@@ -961,6 +962,7 @@ class Library:
         this one. Returns the package with its new overlay."""
         stage = Path(stage)
         with self._locked():
+            self._prune_locked(lambda line: None)  # settles what a stopped publication left
             before = self.snapshot()
             target = next((entry for entry in before["characters"] if entry["id"] == character), None)
             need(target is not None, "unknown_character")

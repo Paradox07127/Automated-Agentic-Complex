@@ -149,6 +149,10 @@ class CharacterUpdateTests(unittest.TestCase):
                 if result.returncode == 0: break
                 ended += 1
             self.assertGreater(ended, 3)
+            # The next update comes before anything has settled what the stopped one left.
+            for n in range(1, ended + 1):
+                subprocess.run([sys.executable, "-I", "-c", STOPPED, str(AGENTD), str(self.library.root), str(source), str(n)], capture_output=True)
+                self.assertEqual((self.library.install(source, replace=True)[1], self.worn()), ([], ["mod_a"]), n)
         self.assertEqual({name: data for name, data in before.items() if "imports/" in name and data != (self.library.root / name).read_bytes()}, {})
 
     def run_tool(self, command, *args):
@@ -189,6 +193,18 @@ class CharacterUpdateTests(unittest.TestCase):
         self.assertTrue(self.run_tool("import", "--appearance", "mod_outfit", "--source", self.mod("雨衣"))["ok"])
         self.assertEqual((self.worn(), self.records()[0]), (["mod_outfit-2", "mod_outfit"], ("mod_outfit", "雨衣", None)))
         self.assertEqual(tree(self.index.parent), ["imports.json", "outfit", "outfit-2", "outfit-2/cloth.dds", "outfit/cloth.dds"])
+
+    def test_another_mod_from_a_folder_of_the_same_name_leaves_the_outfit_that_waits_alone(self):
+        self.dress("mod_rain")
+        self.assertEqual(self.update("1.0.1", bones=3), ["雨衣"])
+        self.assertTrue(self.run_tool("import", "--source", self.mod("Rain", b"other"))["ok"])
+        self.assertEqual((self.update("1.0.2"), self.worn()), ([], ["mod_rain", "mod_rain-2"]))
+        self.assertEqual((self.library.package("fixture").root / "outfits/mod_rain/cloth.tex").read_bytes(), b"cloth")
+
+    def test_a_copy_of_a_mod_that_a_stopped_import_left_does_not_stand_in_the_way(self):
+        with outfit_tool.locked(self.library) as stages: left = stages / outfit_tool.SOURCE / "rain"; left.mkdir(parents=True)
+        left.mkdir(parents=True, exist_ok=True)
+        self.assertTrue(self.run_tool("import", "--source", self.mod("Rain"))["ok"])
 
     def test_the_folder_chosen_before_an_update_carries_the_outfit_over(self):
         self.dress("mod_outfit", folder="雨衣")

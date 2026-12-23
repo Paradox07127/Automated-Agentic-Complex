@@ -226,6 +226,7 @@ def locked(library):
     with (stages / ".lock").open("a", encoding="utf-8") as lock:
         try: lock_file(lock, blocking=False)
         except BlockingIOError: fail("busy", "another outfit import is running in " + plain_path(library.root))
+        shutil.rmtree(stages / SOURCE, ignore_errors=True)  # of an import that was killed
         try: yield stages
         finally: shutil.rmtree(stages / SOURCE, ignore_errors=True)
 
@@ -259,7 +260,7 @@ def new_id(library, package, folder, records):
 
 
 def run_import(args):
-    """Import the mod folder source: as the outfit appearance when it is given or an outfit of this folder waits, else as a new one."""
+    """Import the mod folder source: as the outfit appearance when it is given, else as a new one: another mod may have a folder of the same name."""
     progress = Progress().span(STAGES); progress("read", 0)
     library = Library(args.library)
     package = find(library, args.character)
@@ -272,9 +273,9 @@ def run_import(args):
         records = {entry["appearance"]: entry for entry in imports["imports"]}
         if args.appearance and args.appearance not in records: fail("not_imported", args.appearance)
         same = next((entry for entry in records.values() if entry["folder"] == folder), None)
-        if same is not None and (same["appearance"] != args.appearance if args.appearance else same["appearance"] in present):
+        if same is not None and same["appearance"] != args.appearance and (args.appearance or same["appearance"] in present):
             fail("duplicate_appearance", same["name"])
-        record = records.get(args.appearance) or same or dict(
+        record = records.get(args.appearance) or dict(
             appearance=new_id(library, package, folder, imports["imports"]), created_at=now(), removed_at=None,
             name=args.name or getattr(mod, "name", None) or getattr(mod, "id", None) or folder)
         record["folder"] = folder
