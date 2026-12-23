@@ -234,6 +234,7 @@
       "address": "There is no motion generation service at the address given; check the address in Features › Motion Generation",
       "format": "This motion generation service answers in a format that is not supported; choose another service in Features › Motion Generation",
       "busy": "The motion generation service is starting up or busy; try again shortly",
+      "timeout": "The motion generation service did not answer in time. It may not be running or may be unreachable: press Test Connection in Features › Motion Generation to check. If this generation just took too long, try again shortly",
       "generate_failed": "The motion generation service encountered an error; try another description or retry later",
       "retarget_failed": "The generated motion could not be adapted to this Operator"
     },
@@ -732,6 +733,7 @@
     "settingsFailed": "Could not read settings: {{error}}",
     "notOnService": "This voice was not found on the Lip Sync Interface",
     "previewFailed": "Preview failed: {{reason}}",
+    "previewBroke": "This preview did not finish: the voice engine stopped. It restarts on its own; press Preview again",
     "refFailed": "Could not play reference audio: {{error}}",
     "saved": "Voice saved",
     "saveFailed": "Could not save voice: {{error}}",

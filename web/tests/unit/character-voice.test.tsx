@@ -371,6 +371,20 @@ describe('声线 failures', () => {
     expect(text).not.toContain('socket hang up');
   });
 
+  it('a built-in engine that stops mid-试听 says the try did not finish, that it restarts itself and to press again', async () => {
+    const toast = vi.fn();
+    const broke: MockRoute = {
+      method: 'POST',
+      path: '/voice/preview',
+      handler: () => ({ status: 200, body: { ok: false, reason: 'unreachable', first_audio_ms: null, total_ms: null, audio_ms: null, rtf: null, sample_rate: null, pcm_base64: null } }),
+    };
+    await open({ toast }, [broke], undefined, 'breeze_cpp');
+    await screen.findByRole('list', { name: '语音记录' });
+    await act(async () => void fireEvent.click(line('早安')));
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+    expect(toast).toHaveBeenLastCalledWith('这次试听没有完成：语音引擎中断了，它会自动重启，请再试听一次', { severity: 'danger' });
+  });
+
   it('a service down for a cause nobody knows offers to copy the diagnostics beside it, a known one does not', async () => {
     let reason = 'brand_new_reason';
     const read: MockRoute = { method: 'GET', path: '/characters/:character_id/voice', handler: () => ({ status: 200, body: { tuning: UNSET_TUNING, gsv_api: null, openai_speech: null, language: 'zh', service: { profiles: [], reason }, openai_voices: [] } }) };

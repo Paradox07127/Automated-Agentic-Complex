@@ -80,7 +80,11 @@ function voiceFailure(reason: string | null): string {
   return reason ? (voiceUnsupported(reason) ?? ttsText(reason)) : i18next.t('character:voice.failure.other');
 }
 
-const PACK_FAILURES = ['invalid_pack', 'base_mismatch', 'voice_id_mismatch', 'disk_full', 'offline', 'internal_error'] as const;
+/** A built-in engine's reasons when its process stops mid-synthesis; agentd starts it again by itself. */
+const ENGINE_BROKE = ['unreachable', 'bad_stream', 'empty_stream'];
+const BUILT_IN = ['gsv_cpp', 'breeze_cpp'];
+
+const PACK_FAILURES =['invalid_pack', 'base_mismatch', 'voice_id_mismatch', 'disk_full', 'offline', 'internal_error'] as const;
 const packFailure = (reason: string) => {
   const code = PACK_FAILURES.find((k) => k === reason);
   return code ? i18next.t(`character:voice.pack.failure.${code}`) : voiceFailure(reason);
@@ -343,7 +347,8 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
       (r) => {
         if (!mine()) return;
         setBusy(null);
-        if (!r.ok || r.pcm_base64 == null || r.sample_rate == null) return fail(voiceFailure(r.reason));
+        if (!r.ok || r.pcm_base64 == null || r.sample_rate == null)
+          return BUILT_IN.includes(provider) && ENGINE_BROKE.includes(r.reason ?? '') ? toast(t('voice.previewBroke'), { severity: 'danger' }) : fail(voiceFailure(r.reason));
         const clip = { pcm: r.pcm_base64, rate: r.sample_rate };
         const got = clipKey(line, sourceOf(reads.map((x, i) => (x === undefined ? readsNow.current[i] : x))));
         qc.setQueryData<Record<string, Clip>>(clipsKey, (c) => Object.fromEntries([...Object.entries(c ?? {}).filter(([x]) => x !== got), [got, clip]].slice(-CLIPS_KEPT)));

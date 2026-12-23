@@ -69,4 +69,13 @@ describe('生成 failure reasons', () => {
     vi.spyOn(bridge.motion, 'tryGenerate').mockResolvedValue({ ok: false, reason });
     expect(await said()).toContain(words);
   });
+
+  it('a timeout says the service did not answer in time and where to test the connection, not that it is busy', async () => {
+    motionOn();
+    vi.spyOn(bridge.motion, 'tryGenerate').mockResolvedValue({ ok: false, reason: 'timeout' });
+    const alert = await said();
+    expect(alert).toContain('动作生成服务没有在限定时间内答复');
+    expect(alert).toContain('测试连接');
+    expect(alert).not.toContain('繁忙');
+  });
 });

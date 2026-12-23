@@ -37,13 +37,14 @@ type Run =
 const SETUP = ['no_service', 'ensure_failed', 'unreachable'];
 const ACCESS = ['http_401', 'http_403'];
 const FORMAT = ['unsupported_motion_format', 'invalid_motion_capabilities', 'invalid_motion_skeleton'];
-const BUSY = ['timeout', 'provider_not_ready', 'busy', 'http_429', 'http_503'];
+const BUSY = ['provider_not_ready', 'busy', 'http_429', 'http_503'];
 /** The motion service answered but made nothing usable. */
 const SERVICE = ['generate_failed', 'quality', 'invalid_motion_format', 'motion_response_too_large', 'exceeds_max_seconds', 'off_heading'];
 
 /** What the user reads for `motion.tryGenerate`'s reason. */
 function tryReason(reason: string): string {
-  const key = reason === 'invalid' || reason === 'offline' || reason === 'retarget_failed' ? reason
+  // timeout: a connect that timed out and a generation that ran long are the same code in agentd.
+  const key = reason === 'invalid' || reason === 'offline' || reason === 'retarget_failed' || reason === 'timeout' ? reason
     : SETUP.includes(reason) ? 'setup'
     : ACCESS.includes(reason) ? 'access'
     : reason === 'http_404' ? 'address'
