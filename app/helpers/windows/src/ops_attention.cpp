@@ -45,9 +45,12 @@ using Microsoft::WRL::ComPtr;
 // GUID_CONSOLE_DISPLAY_STATE, spelled out so that no library has to define it.
 constexpr GUID kConsoleDisplayState = {0x6fe69556, 0x704a, 0x47a0, {0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47}};
 constexpr ULONGLONG kMediaMs = 500;  // video_pids' share of attention.sample's 2000 ms timeout_ms
-constexpr uint64_t kActivityMs = 100;  // one key or scroll input.activity per 100 ms
+constexpr uint64_t kActivityMs = 100;  // one key or scroll input.activity, one geometry change per 100 ms
 constexpr UINT kProbeMessage = WM_APP;  // probe_input, on the watch thread
+constexpr UINT kFollowMessage = WM_APP + 1;  // follow_front, on the watch thread
 constexpr UINT_PTR kHoldTimer = 1;      // runs while a push-to-talk hold is down
+constexpr UINT_PTR kMoveTimer = 2;      // until the next geometry change may go out
+constexpr UINT_PTR kFollowTimer = 3;    // follow_front again
 constexpr UINT kHoldMs = 200;
 
 std::atomic<bool> g_workspace{false}, g_presence{false}, g_input{false};  // each watch is on
@@ -64,7 +67,8 @@ std::atomic<uint64_t> g_keys{0}, g_left_clicks{0}, g_right_clicks{0}, g_scrolls{
 std::atomic<uint64_t> g_last_key{0}, g_last_pointer{0}, g_last_scroll{0}, g_last_click{0};
 
 // Watch thread only.
-uint64_t g_key_sent = 0, g_scroll_sent = 0, g_move_sent = 0;
+uint64_t g_key_sent = 0, g_scroll_sent = 0, g_move_sent = 0, g_geometry_sent = 0;
+HWINEVENTHOOK g_front_moves = nullptr;
 bool g_display_off = false;
 GUID g_desktop = GUID_NULL;
 ComPtr<IVirtualDesktopManager> g_desktops;
@@ -340,9 +344,39 @@ void display_state(const POWERBROADCAST_SETTING& setting) {
     g_display_off = off;
 }
 
+void geometry_changed() {
+    KillTimer(g_window, kMoveTimer);
+    g_geometry_sent = GetTickCount64();
+    workspace_changed("geometry", front_pid());
+}
+
+// The last step of a move always gets its event, late by kActivityMs at most.
+void CALLBACK window_moved(HWINEVENTHOOK, DWORD, HWND hwnd, LONG object, LONG child, DWORD, DWORD) {
+    if (hwnd != GetForegroundWindow() || object != OBJID_WINDOW || child != CHILDID_SELF) return;
+    const uint64_t since = GetTickCount64() - g_geometry_sent;
+    if (since >= kActivityMs) geometry_changed();
+    else SetTimer(g_window, kMoveTimer, static_cast<UINT>(kActivityMs - since), nullptr);
+}
+
+// The location events of the front window's thread alone: those of all come with every step of the pointer and each caret.
+void follow_front(HWND front) {
+    if (g_front_moves) UnhookWinEvent(std::exchange(g_front_moves, nullptr));
+    if (!g_workspace || !front) return;
+    DWORD pid = 0, thread = GetWindowThreadProcessId(front, &pid);
+    wchar_t type[32] = {};
+    GetClassNameW(front, type, 32);
+    // A classic console window gives its program's process and thread, but its events come from the console host's.
+    if (std::wcscmp(type, L"ConsoleWindowClass") == 0) pid = thread = 0;
+    g_front_moves = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, nullptr, window_moved, pid,
+                                    thread, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+}
+
 // The event also reports windows that did not get the foreground. The first desktop seen is only recorded.
 void CALLBACK foreground(HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG, DWORD, DWORD) {
     HWND front = GetForegroundWindow();
+    follow_front(front);
+    // It can also come before the window has the foreground.
+    if (front != hwnd) SetTimer(g_window, kFollowTimer, kActivityMs, nullptr);
     if (front && front == hwnd) uia::front_changed(front);
     if (!g_workspace) {
         g_desktop = GUID_NULL;
@@ -358,12 +392,6 @@ void CALLBACK foreground(HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG, DWORD, DWO
     workspace_changed("front_app", pid);
 }
 
-void CALLBACK window_moved(HWINEVENTHOOK, DWORD, HWND hwnd, LONG object, LONG child, DWORD, DWORD) {
-    if (g_workspace && hwnd == GetForegroundWindow() && object == OBJID_WINDOW && child == CHILDID_SELF) {
-        workspace_changed("geometry", owner_pid(hwnd));
-    }
-}
-
 LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
     switch (message) {
     case WM_INPUT:
@@ -371,6 +399,9 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpar
         break;  // DefWindowProc frees the input
     case kProbeMessage:
         probe_input();
+        return 0;
+    case kFollowMessage:
+        follow_front(GetForegroundWindow());
         return 0;
     case WM_WTSSESSION_CHANGE:
         if (wparam == WTS_SESSION_LOCK) {
@@ -383,6 +414,11 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpar
         return 0;
     case WM_TIMER:
         if (wparam == kHoldTimer && !ptt_holding()) KillTimer(hwnd, kHoldTimer);
+        if (wparam == kFollowTimer) {
+            KillTimer(hwnd, kFollowTimer);
+            follow_front(GetForegroundWindow());
+        }
+        if (wparam == kMoveTimer || wparam == kFollowTimer) geometry_changed();
         return 0;
     case WM_POWERBROADCAST:
         if (wparam == PBT_APMSUSPEND) edge("sleep");
@@ -412,8 +448,6 @@ void watch_thread(std::promise<void> started) {
         WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
         RegisterPowerSettingNotification(window, &kConsoleDisplayState, DEVICE_NOTIFY_WINDOW_HANDLE);
         SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, foreground, 0, 0,
-                        WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
-        SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, nullptr, window_moved, 0, 0,
                         WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         CoCreateInstance(__uuidof(VirtualDesktopManager), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&g_desktops));
         RAWINPUTDEVICE devices[2] = {{0x01, 0x06, RIDEV_INPUTSINK, window}, {0x01, 0x02, RIDEV_INPUTSINK, window}};
@@ -838,7 +872,11 @@ Outcome input_watch(const json::Value& params) {
 }
 
 Outcome workspace_watch(const json::Value& params) {
-    Outcome out = watch(params, g_workspace, [] { g_workspace = true; });
+    Outcome out = watch(params, g_workspace, [] {
+        g_workspace = true;
+        PostMessageW(g_window, kFollowMessage, 0, 0);
+    });
+    if (!g_workspace) PostMessageW(g_window, kFollowMessage, 0, 0);
     if (out.ok && flag(params, "enabled")) {
         DWORD pid = front_pid();
         out.result.set("front_pid", pid ? json::integer(pid) : json::null());

@@ -768,6 +768,25 @@ def windows(checks, scratch, desktop):
         checks.expect(front['pid'] == me and front['window'].get('title') == second.title, 'attention.sample reads the window in front',
                       front)
         checks.expect(order() == [second.hwnd, first.hwnd], 'windows.list is front to back', order())
+
+        def moves(window, steps):
+            """The geometry changes that steps moves of the window give, 10 ms apart, and the seconds it took."""
+            helper.pump(lambda: False, 0.3)
+            since, started, place = len(helper.events), time.monotonic(), rect(window.hwnd)
+            for step in range(steps, 0, -1):
+                user.SetWindowPos(window.hwnd, None, place['x'] + step - 1, place['y'], 0, 0, 0x0015)  # not sized, raised or activated
+                helper.pump(lambda: False, 0.01)
+            took = time.monotonic() - started
+            helper.pump(lambda: False, 0.3)
+            return sum(e['data'].get('reason') == 'geometry' for e in helper.events[since:]), took
+
+        for front, behind in ((second, first), (first, second)):
+            bring_front(front.hwnd)
+            got, took = moves(front, 60)
+            checks.expect(2 <= got <= took / 0.1 + 2, 'a move of the front window is told ten times a second', f'{got} in {took:.2f} s')
+            got = moves(front, 2)[0], moves(behind, 5)[0]
+            checks.expect(got == (2, 0), 'and where it ends, and no move of a window behind it', got)
+        bring_front(second.hwnd)
         cloak = ctypes.c_int(1)
         ctypes.WinDLL('dwmapi').DwmSetWindowAttribute(wintypes.HWND(second.hwnd), 13, ctypes.byref(cloak), 4)  # DWMWA_CLOAK
         cloaked = order()
@@ -1149,12 +1168,20 @@ def consoles(checks, scratch, desktop):
         soon(lambda: all((folder / name).exists() for name in names), 20)
         time.sleep(1)  # the terminal shows the titles
         with session(checks, 'consoles') as helper:
+            helper.ask('workspace.watch', enabled=True)
             for name in {names[0], names[-1]}:
                 with other_app():
                     got = helper.ask('console.focus', pid=int((folder / name).read_text(encoding='utf-8')))
                     time.sleep(0.5)
                     title = ctypes.create_unicode_buffer(256)
-                    user.GetWindowTextW(wintypes.HWND(user.GetForegroundWindow()), title, 256)
+                    front = user.GetForegroundWindow()
+                    user.GetWindowTextW(wintypes.HWND(front), title, 256)
+                    helper.pump(lambda: False, 0.3)
+                    since, place = len(helper.events), rect(front)
+                    if title.value == name:
+                        user.SetWindowPos(front, None, place['x'] + 9, place['y'], 0, 0, 0x0015)
+                    moved = helper.event('workspace.changed', 1, since=since, reason='geometry')
+                checks.expect(moved, f'a move of {name} is told')
                 checks.expect(got.get('activated') is True and title.value == name, f'console.focus brings {name} to the front',
                               f'{got}, in front {title.value!a}')
     finally:
