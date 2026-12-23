@@ -75,6 +75,10 @@ const z = (px: number): CSSProperties => ({ transform: `translateZ(${px}px)` });
 /** The fit's lower bound: at this scale the keys' 12px names, the stage's smallest text, render about 11px on the tipped face. */
 const K_MIN = 0.925;
 
+/** The least room the fit's lower bound leaves at the stage's sides: what a 900 px wide window has at K_MIN. Above and below it
+ *  keeps FIT_PAD, so 关闭 stays clear of the window's drag strip along the top. */
+const K_MIN_EDGE = 6;
+
 const ACTS: Record<ActId, () => void> = {
   search: () => window.dispatchEvent(new Event(OPEN_PALETTE)),
   look: () => void look(),
@@ -110,7 +114,7 @@ export function HomePage() {
   };
   // The disc's items and the bottom card.
   const today = routeOf('overview');
-  const [fit, k] = useFit<HTMLDivElement>(STAGE.w, STAGE.h, FIT_PAD, K_MIN);
+  const [fit, k] = useFit<HTMLDivElement>(STAGE.w, STAGE.h, FIT_PAD, K_MIN, K_MIN_EDGE);
   const hud = useRef<HTMLDivElement>(null);
   const watchIn = useGameClip(gameClips.watchIn, hud, { autoplay: !still });
   const [entered, setEntered] = useState(false);

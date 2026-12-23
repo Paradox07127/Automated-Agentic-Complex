@@ -15,6 +15,15 @@
   overscroll-behavior: contain;
 }
 
+/* So does a low window's, and a tag longer than the column scrolls sideways. */
+@container op (max-height: 560px) {
+  .block {
+    margin: 0 calc(-1 * var(--ef-sp-8)) calc(-1 * var(--ef-sp-8));
+    padding: 0 var(--ef-sp-8) var(--ef-sp-8);
+    overflow: auto;
+  }
+}
+
 .tags {
   display: flex;
   flex-wrap: wrap;

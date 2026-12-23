@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge, type DesktopState } from '../../src/bridge';
 import type { ReleaseMailResponse } from '../../src/bridge/agentd-routes.generated';
@@ -509,6 +509,35 @@ describe('home after a character switch', () => {
       expect(await screen.findByRole('button', { name: '角色：佩丽卡' })).toBeTruthy();
     } finally {
       await b.character.switchTo('si');
+    }
+  });
+});
+
+describe('home stage fit', () => {
+  /** The watch face's scale in a page `w`×`h` px; the face is drawn 960×540. */
+  async function scaleAt(w: number, h: number) {
+    cleanup();
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(w);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(h);
+    mount();
+    const k = () => [...document.querySelectorAll<HTMLElement>('[style]')].map((el) => el.style.getPropertyValue('--k')).find(Boolean);
+    await waitFor(() => expect(k()).toBeTruthy());
+    return Number(k());
+  }
+
+  it('keeps its scale from the smallest usual window up', async () => {
+    expect(await scaleAt(900, 600)).toBe(0.925);
+    expect(await scaleAt(1385, 770)).toBe(Math.round(((770 - 56) / 540) * 1000) / 1000);
+  });
+
+  it('shrinks to stay inside a window lower or narrower than 900×600, its bottom keys on screen and 关闭 below the drag strip', async () => {
+    for (const [w, h] of [
+      [900, 480],
+      [800, 450],
+    ] as const) {
+      const k = await scaleAt(w, h);
+      expect(Math.round(960 * k)).toBeLessThanOrEqual(w - 12);
+      expect(Math.round(540 * k)).toBeLessThanOrEqual(h - 56);
     }
   });
 });
