@@ -48,10 +48,8 @@ def source(root, version):
     fixture(tree, voice=True)
     doc = read_json(tree / "character.json")
     doc["version"] = version
-    doc["components"]["voice"]["model"] = dict(engine="gsv-gguf", variant="v5turbo", languages=dict(
-        zh=dict(ar=dict(file="voice/zh/ar.gguf"), references=references)))
+    doc["components"]["voice"]["model"] = dict(languages=dict(zh=dict(references=references)))
     (tree / "voice/zh").mkdir(parents=True)
-    (tree / "voice/zh/ar.gguf").write_bytes(b"ar")
     for reference in references:
         (tree / reference["file"]).write_bytes(pcm16(samples(3, 24000), 24000))
     write_json(tree / "character.json", doc)

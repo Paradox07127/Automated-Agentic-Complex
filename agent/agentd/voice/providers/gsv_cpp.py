@@ -1,18 +1,11 @@
-"""The local gsv.cpp engine: gsv_server asked by POST /tts with stream: true for each clause, in the voice of the
-package whose voice component carries a model.
-
-A package voice is registered as <base>/voices/<character>-<language>-<key>/manifest.json. gsv_server keeps every voice
-it scanned under its name and looks under voices/ again only for a name it does not know (gsv_server.cpp:993-995,
-svc_core.h:681), so the name carries the package version and the key, a digest of the AR's path."""
+"""The local gsv.cpp engine: gsv_server asked by POST /tts with stream: true for each clause. Every character speaks
+through the base model's one voice, <base>/voices/<variant>/manifest.json, prompted by a reference clip of her package."""
 from collections import deque
-from dataclasses import dataclass
-import hashlib
 import http.client
 import json
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 import struct
 import time
-from urllib.parse import quote
 import wave
 
 from character_library import PackageError
@@ -22,7 +15,7 @@ from voice.providers.base import AudioChunk, ClauseRequest, EngineError
 from voice.providers.gsv_cpp_proc import server_ready
 from voice.providers.local_engine import CHUNK, REASON_CHARS, STREAM_S, LocalEngine, LocalStream, refused
 from voice.providers.local_proc import FAILED, READY, STOPPED
-from voice.reasons_generated import BAD_STREAM
+from voice.reasons_generated import BAD_STREAM, UNSUPPORTED_NO_REFERENCE
 from voice.speech import CONNECT_S, auth_headers, connect, endpoint, get
 from voice.tuning import INFERENCE
 
@@ -36,9 +29,9 @@ WAV_FMT = (16, 1, 1, SAMPLE_RATE, SAMPLE_RATE * 2, 2, 16)
 SAMPLER_DEFAULTS = {"temperature": 1.0, "top_k": 15}  # gsv_server's when /tts names none (src/gsv_sampler.h:19-22)
 # The base model's files by voice manifest key (svc_core.h:505-512), relative to <base>/voices/<voice>/
 # (svc_core.h:497-503); the file names are gsv_engine's defaults (gsv_engine.cpp:190-244).
-BASE_FILES = {"cond": "gsv-cond-f16.gguf", "dit": "gsv-dit-f16all.gguf", "refcode": "gsv-refcode.gguf",
-              "bert": "gsv-bert-f16.gguf", "hubert": "gsv-hubert-f16.gguf", "vocoder": "gsv-vocoder-f32.gguf",
-              "filter": "resampy_kaiser_best.bin"}
+BASE_FILES = {"ar": "gsv-ar-q8.gguf", "cond": "gsv-cond-f16.gguf", "dit": "gsv-dit-f16all.gguf",
+              "refcode": "gsv-refcode.gguf", "bert": "gsv-bert-f16.gguf", "hubert": "gsv-hubert-f16.gguf",
+              "vocoder": "gsv-vocoder-f32.gguf", "filter": "resampy_kaiser_best.bin"}
 # Each variant's base files: v5dev has its own cond, DiT and reference encoder (docs/usage.md:50-52).
 VARIANT_FILES = {"v5turbo": BASE_FILES,
                  "v5dev": {**BASE_FILES, "cond": "gsv-v5dev-cond-f16.gguf", "dit": "gsv-v5dev-dit-f16all.gguf",
@@ -47,59 +40,43 @@ VARIANT_FILES = {"v5turbo": BASE_FILES,
 WARM_TEXTS = {"zh": "你好。", "ja": "こんにちは。"}
 
 
-@dataclass(frozen=True)
-class VoiceModel:
-    character: str  # the package's id
-    language: str
-    package_version: str
-    variant: str  # v5turbo | v5dev: the base model it runs on
-    ar: Path
-    reference: Path  # the clip prompting the line
-    reference_text: str
-
-
 def reference_id(reference):
     """A package reference clip's id: its file name without .wav."""
     return PurePosixPath(reference["file"]).stem
 
 
-def voice_model(repository, package, language, variant, reference=None, emotion=None):
-    """The VoiceModel in language of the package whose id is package, prompted by its first reference clip whose
-    emotions list emotion, else its clip whose id is reference, else its first; None without such a model or in a
-    library that keeps no unpacked entries. Both variants run one AR, so the package's own variant does not pick the
-    base model."""
+def voice_clip(repository, package, language, reference=None, emotion=None):
+    """(path, text) of the reference clip in language of the package whose id is package: its first whose emotions list
+    emotion, else the one whose id is reference, else its first; None without one or in a library that keeps no unpacked
+    entries."""
     if package is None or not repository.available(package):
         return None
     found = repository.package(package)
-    if not found.voice_model_usable:
+    clips = found.voice_references.get(language)
+    if clips is None:
         return None
-    entry = found.components["voice"]["model"]["languages"].get(language)
-    if entry is None:
-        return None
-    references = entry["references"]
-    clip = next((r for r in references if emotion is not None and emotion in r.get("emotions", ())),
-                next((r for r in references if reference_id(r) == reference), references[0]))
+    clip = next((c for c in clips if emotion is not None and emotion in c.get("emotions", ())),
+                next((c for c in clips if reference_id(c) == reference), clips[0]))
     try:
-        ar, clip_path = found.unpacked_path(entry["ar"]), found.unpacked_path(clip)
+        return found.unpacked_path(clip), clip["text"]
     except PackageError:  # not_unpacked
         return None
-    return VoiceModel(found.id, language, found.version, variant, ar, clip_path, clip["text"])
 
 
 def package_profile(repository, package, language, variant):
-    """The voice tab's profile of package's voice_model(), its first reference clip the default; None without one."""
-    model = voice_model(repository, package, language, variant)
-    if model is None:
+    """The voice tab's profile of package's voice on variant, its first reference clip the default; None without a
+    voice_clip()."""
+    if voice_clip(repository, package, language) is None:
         return None
     package = repository.package(package)
     references = []
-    for reference in package.components["voice"]["model"]["languages"][language]["references"]:
+    for reference in package.voice_references[language]:
         with package.resolve(reference).open("rb") as stream, wave.open(stream) as clip:
             duration = clip.getnframes() / clip.getframerate()
         references.append({"id": reference_id(reference), "duration_s": round(duration, 2), "text": reference["text"]})
-    return {"id": "", "variant": model.variant, "postprocess": None,
+    return {"id": "", "variant": variant, "postprocess": None,
             "defaults": {field: SAMPLER_DEFAULTS.get(field) for field in INFERENCE}, "default_reference_id": references[0]["id"],
-            "references": references, "version": model.package_version}
+            "references": references, "version": package.version}
 
 
 def read_wav_header(response):
@@ -116,21 +93,18 @@ def read_wav_header(response):
     return struct.unpack("<IHHIIHH", header[16:36])
 
 
-def register(base_root, model):
-    """Writes model's voice manifest under base_root unless it is there as is; the voice's name."""
-    key = hashlib.sha256(plain_path(model.ar).encode()).hexdigest()[:12]
-    name = f"{model.character}-{model.language}-{model.variant}-{model.package_version}-{key}"
-    path = base_root / "voices" / f"{model.character}-{model.language}-{key}" / "manifest.json"
-    document = {"name": name, "version": model.variant, "ar": plain_path(model.ar),
-                **{kind: f"../../{file}" for kind, file in VARIANT_FILES[model.variant].items()}}
+def register(base_root, variant):
+    """Writes the manifest of variant's voice, named variant, under base_root unless it is there as is."""
+    path = base_root / "voices" / variant / "manifest.json"
+    document = {"name": variant, "version": variant,
+                **{kind: f"../../{file}" for kind, file in VARIANT_FILES[variant].items()}}
     try:
         if json.loads(path.read_bytes()) == document:
-            return name
+            return
     except (OSError, ValueError):
         pass
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_json(path, document, indent=2)
-    return name
 
 
 class GsvCppEngine(LocalEngine):
@@ -139,13 +113,13 @@ class GsvCppEngine(LocalEngine):
     def __init__(self, base, processes, repository, variant):
         super().__init__(processes)
         self.base, self.repository, self.variant = base, repository, variant
-        # _serial is held from a stream's voice switch, so warm, voice_test and the relay take turns: gsv_server
-        # synthesizes in whichever voice is current when it computes, after /tts answered (svc_core.h:1427-1520).
-        self._voice = None  # the voice it last switched to for this engine
+        # _serial makes warm, voice_test and the relay take turns, so a change of the server's error count is the
+        # stream's own.
+        self._loaded = False  # whether the server switched to the variant's voice
         self._counted = None  # (its /metrics errors after this engine's last whole stream, time.monotonic() then)
 
     def _forget(self):
-        self._voice, self._counted = None, None
+        self._loaded, self._counted = False, None
 
     @staticmethod
     def _answers(body):
@@ -160,10 +134,10 @@ class GsvCppEngine(LocalEngine):
         status = self.processes.wait_for(lambda s: s.state in (READY, FAILED, STOPPED), None)
         if status.state != READY or self._active:  # a clause that waits already warms the engine itself
             return
-        model = voice_model(self.repository, package, language, self.variant)
-        if model is None:
+        found = voice_clip(self.repository, package, language)
+        if found is None:
             return
-        text = WARM_TEXTS.get(language, model.reference_text)
+        text = WARM_TEXTS.get(language, found[1])
         stream = _Stream(self, ClauseRequest(text, voice, language, {}, None, int(time.time() * 1000), {},
                                              package=package), status)
         try:
@@ -248,18 +222,18 @@ class _Stream(LocalStream):
     def _unserialized(self, failed):
         self.engine._counted = self._counted
         if failed:
-            self.engine._voice = None
+            self.engine._loaded = False
 
     def _open(self):
-        """The /tts stream past its WAV header, after the voice is registered, the processes are ready and gsv_server
-        has switched to the voice; None when closed first."""
+        """The /tts stream past its WAV header, once the processes are ready and gsv_server has switched to the
+        variant's voice; None when closed first."""
         self._enter_activity()
         request, engine = self.request, self.engine
-        model = voice_model(engine.repository, request.package, request.language, engine.variant,
-                            request.tuning.get("reference_id"), request.emotion)
-        if model is None:
-            raise EngineError("no_voice_model")
-        name = register(engine.base.root, model)
+        found = voice_clip(engine.repository, request.package, request.language, request.tuning.get("reference_id"),
+                           request.emotion)
+        if found is None:
+            raise EngineError(UNSUPPORTED_NO_REFERENCE)
+        clip, clip_text = found
         status = self._given or self._ready()
         if status is None:
             return None
@@ -267,12 +241,12 @@ class _Stream(LocalStream):
         if not self._serialize():
             return None
         engine._attach(status)
-        if engine._voice != name:
-            engine._voice = None  # the server may switch even when its answer never arrives
+        if not engine._loaded:
+            register(engine.base.root, engine.variant)
             # An unknown name makes gsv_server scan voices/ again (gsv_server.cpp:987-1006); /tts would not.
-            if self._small(f"/set_gpt_weights?weights_path={quote(name, safe='')}") is None:
+            if self._small(f"/set_gpt_weights?weights_path={engine.variant}") is None:
                 return None
-            engine._voice = name
+            engine._loaded = True
         counted = engine._counted
         if counted is not None and time.monotonic() - counted[1] < KEEP_S:
             self._errors = counted[0]
@@ -282,8 +256,8 @@ class _Stream(LocalStream):
                 return None
         # Request fields: gsv_server.cpp:213-218 (parse_params), stream at :1166.
         overrides = request.tuning.get("inference_overrides", {})
-        body = json.dumps({"text": request.text, "text_lang": request.text_language or request.language, "voice": name,
-                           "ref_audio_path": plain_path(model.reference), "prompt_text": model.reference_text,
+        body = json.dumps({"text": request.text, "text_lang": request.text_language or request.language,
+                           "voice": engine.variant, "ref_audio_path": plain_path(clip), "prompt_text": clip_text,
                            "prompt_lang": request.language, "stream": True, **overrides}).encode()
         if not self._connect(self._server):
             return None

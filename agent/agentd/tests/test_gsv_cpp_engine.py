@@ -1,9 +1,8 @@
-"""The local gsv.cpp engine against fake gsv_server and text sidecar processes: a package voice with a model is
-registered under the base model's voices/, the first voiced line starts both processes, /tts streams into valid C2
-and a cut disconnects."""
+"""The local gsv.cpp engine against fake gsv_server and text sidecar processes: a package with reference
+clips speaks with the base model's voice, the first voiced line starts both processes, /tts streams into valid C2 and a
+cut disconnects."""
 from argparse import Namespace
 import base64
-import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
@@ -75,11 +74,10 @@ class Case(unittest.TestCase):
         package = self.repository.package("voiced")
         return package, package.components["voice"]["model"]["languages"]["zh"]
 
-    def voice_name(self, cid="voiced"):
-        """The name package cid's zh voice is registered under: it ends in a digest of its AR file's path."""
+    def clip(self, cid="voiced"):
+        """The path of package cid's first zh reference clip, as /tts names it."""
         package = self.repository.package(cid)
-        ar = package.unpacked_path(package.components["voice"]["model"]["languages"]["zh"]["ar"])
-        return f"{cid}-zh-v5turbo-1.0.0-{hashlib.sha256(plain_path(ar).encode()).hexdigest()[:12]}"
+        return plain_path(package.unpacked_path(package.components["voice"]["model"]["languages"]["zh"]["references"][0]))
 
     def install_copy(self, cid, voice):
         """Installs a copy of the fixture as package cid whose voice is named voice."""
@@ -107,9 +105,9 @@ def wav_header(fmt_size=16, fmt=1, channels=1, rate=48000, chunk=b"data"):
 class Server:
     """A gsv_server double on a loopback port: /set_gpt_weights answers 200, POST /tts streams tts (its first 44 bytes,
     then the rest, cut at each offset of cuts), /health answers ready. While hold is set, /health and the stream after
-    its first 44 bytes wait. requests lists each (method, path); events each ("switch", voice), ("tts", voice) and
-    ("end", voice); sockets holds the connections accepted. /tts answers 500 for a voice it was never switched to, as
-    gsv_server's does without a rescan."""
+    its first 44 bytes wait. requests lists each (method, path); events each ("switch", voice), ("tts", reference clip)
+    and ("end", reference clip); sockets holds the connections accepted. /tts answers 500 for a voice it was never
+    switched to, as gsv_server's does without a rescan."""
 
     def __init__(self, test, tts=b""):
         self.tts, self.requests = tts, []
@@ -151,10 +149,11 @@ class Server:
 
             def do_POST(self):
                 owner.requests.append(("POST", self.path))
-                voice = json.loads(self.rfile.read(int(self.headers["Content-Length"]))).get("voice")
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                voice, clip = body["voice"], body["ref_audio_path"]
                 if voice not in owner.known:
                     return self.answer(500, {"message": f"unknown voice: {voice}", "code": "engine"})
-                owner.events.append(("tts", voice))
+                owner.events.append(("tts", clip))
                 self.send_response(200)
                 self.send_header("Transfer-Encoding", "chunked")
                 self.end_headers()
@@ -169,7 +168,7 @@ class Server:
                 except OSError:
                     pass
                 finally:
-                    owner.events.append(("end", voice))
+                    owner.events.append(("end", clip))
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.httpd.handle_error = lambda request, address: None  # a client that leaves mid-stream
         self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
@@ -232,10 +231,12 @@ class EngineTest(Case):
         pcm = b"".join(base64.b64decode(line["pcm_base64"]) for line in lines if line["event"] == "audio")
         self.assertEqual(pcm, fixed([fake_gsv_server.segment_pcm(i) for i in range(fake_gsv_server.SEGMENTS)]),
                          "the WAV header is skipped and 48 kHz audio passes with the fix")
-        package, entry = self.model_entry()
+        manifest = self.base.root / "voices/v5turbo/manifest.json"
+        self.assertEqual((manifest.parent / json.loads(manifest.read_bytes())["ar"]).resolve(), self.base.root / "gsv-ar-q8.gguf")
+        _, entry = self.model_entry()
         [tts] = self.records("tts")
-        self.assertEqual(tts["body"], {"text": "你好。", "text_lang": "zh", "voice": self.voice_name(),
-                                       "ref_audio_path": plain_path(package.unpacked_path(entry["references"][0])),
+        self.assertEqual(tts["body"], {"text": "你好。", "text_lang": "zh", "voice": "v5turbo",
+                                       "ref_audio_path": self.clip(),
                                        "prompt_text": entry["references"][0]["text"], "prompt_lang": "zh", "stream": True})
         self.assertEqual(procs.status().state, READY)
         self.assertEqual(relay.engine.health(), (True, None))
@@ -307,8 +308,8 @@ class StreamTest(Case):
 
 
 class ServerRequestsTest(Case):
-    """What one engine asks one gsv_server for over several clauses: "voiced" and "another" carry their own voice
-    models."""
+    """What one engine asks one gsv_server for over several clauses: "voiced" and "another" carry their own
+    reference clips."""
 
     def setUp(self):
         super().setUp()
@@ -335,34 +336,34 @@ class ServerRequestsTest(Case):
                 pass
         self.speak()
 
-    def test_a_warm_up_and_a_clause_in_another_voice_do_not_cross_on_the_server(self):
-        voiced, another = self.voice_name(), self.voice_name("another")
+    def test_a_warm_up_and_another_character_s_clause_do_not_cross_on_the_server(self):
+        voiced, another = self.clip(), self.clip("another")
         self.server.hold.set()
         warm = threading.Thread(target=self.engine.warm, args=("voiced", "zh", "voiced"), daemon=True)
         warm.start()
         support.until(self, lambda: ("tts", voiced) in self.server.events)
         line = threading.Thread(target=list, args=(self.stream("another"),), daemon=True)
         line.start()
-        time.sleep(0.5)  # long enough for the clause's switch to reach the server if nothing holds it
+        time.sleep(0.5)  # long enough for the clause to reach the server if nothing holds it
         self.server.go.set()
         for thread in (warm, line):
             thread.join(10)
-        self.assertEqual(self.server.events, [("switch", voiced), ("tts", voiced), ("end", voiced),
-                                              ("switch", another), ("tts", another), ("end", another)])
+        self.assertEqual(self.server.events, [("switch", "v5turbo"), ("tts", voiced), ("end", voiced),
+                                              ("tts", another), ("end", another)])
 
 
 class SwitchTest(Case):
     """main's voice wiring and the character switch under gsv_cpp."""
 
-    def loaded(self):
-        """The voices gsv_server is asked to load for one line of the on-screen character's."""
+    def spoken(self):
+        """The reference clips /tts is given for one line of the on-screen character's."""
         server = Server(self, wav_header() + bytes(4800))
         self.server.speech.engine.processes = Ready(server.url)
         self.server.speech.speak("line-1", "你好。")
         support.until(self, lambda: ("POST", "/tts") in server.requests)
-        return [voice for event, voice in server.events if event == "switch"]
+        return [clip for event, clip in server.events if event == "tts"]
 
-    def test_two_packages_naming_one_voice_each_speak_their_own_model(self):
+    def test_two_packages_naming_one_voice_each_speak_with_their_own_clip(self):
         self.install_copy("pelica", "perlica")
         self.install_copy("pelica_b", "perlica")
         self.enterContext(mock.patch.object(voice_provider.paths, "local_support_dir", lambda state_dir: self.dir / "support"))
@@ -379,9 +380,9 @@ class SwitchTest(Case):
                          gsv_sidecar_script="/opt/text_sidecar.py", state_dir=str(self.state_dir), gsv_variant="v5turbo")
         server.rebuild_voice = lambda cid: start_voice.use_voice(server, args, cid)
         server.rebuild_voice("pelica")
-        self.assertEqual(self.loaded(), [self.voice_name("pelica")])
+        self.assertEqual(self.spoken(), [self.clip("pelica")])
         self.assertTrue(server.set_character("pelica_b"))
-        self.assertEqual(self.loaded(), [self.voice_name("pelica_b")])
+        self.assertEqual(self.spoken(), [self.clip("pelica_b")])
 
 
 if __name__ == "__main__":

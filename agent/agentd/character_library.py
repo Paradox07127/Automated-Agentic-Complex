@@ -3,7 +3,7 @@
   current.json                                    characters [{id, version, package}], default_character,
                                                   unpacked (false: no .unpacked directories are kept)
   packages/<id>/<version>[-N].acchar              the package file as imported
-  packages/<id>/<version>[-N].unpacked/<entry>    the entries an external process opens by path (UNPACKED)
+  packages/<id>/<version>[-N].unpacked/<entry>    the reference clips gsv_server opens by path (UNPACKED)
   user/<id>/<version>/<entry>                     overlay: entries the user's imports changed or added; they win
   user/<id>/imports/<kind>/                       import records and kept sources of kind outfit, motion or model
 """
@@ -43,14 +43,12 @@ SCHEMA = "endfield-character-library/v2"
 SUFFIX = ".acchar"
 # Its version, and -2, -3 ... for a re-import of that version with other bytes.
 PACKAGE_NAME = re.compile(r"([0-9]+\.[0-9]+\.[0-9]+)(?:-([2-9]|[1-9][0-9]+))?" + re.escape(SUFFIX))
-UNPACKED = "voice/"  # the entries also written as files beside the package, which the voice engine opens by path
+UNPACKED = "voice/"  # where the reference clips are, also written as files beside the package
 # Windows errors of a delete whose file another process holds open.
 IN_USE = (5, 32)
 EXECUTABLES = {".py", ".pyc", ".sh", ".command", ".dylib", ".so", ".exe", ".dll"}
 NATIVE_FIELDS = ("presentation", "actor_archive", "source", "library", "graph", "lighting")
 MAX_DEFINITION_BYTES = 16 * 1024 * 1024
-VOICE_ENGINES = ("gsv-gguf",)
-VOICE_VARIANTS = ("v5dev", "v5turbo")
 VOICE_LANGUAGES = ("ja", "zh")
 
 
@@ -343,14 +341,12 @@ class Package:
                  isinstance(x.get("source"), str) and x["source"] for x in game["fields"]), "invalid_game_data_provenance")
             need(len({x['key'] for x in game['fields']}) == len(game['fields']), "duplicate_game_data_key")
         self.voice_enabled = c.get("voice") is not None
-        self.voice_files = set()  # the voice model's, which an export leaves out
-        self.voice_model_usable = False  # a variant gsv.cpp does not know leaves only the local voice off
+        self.voice_references = {}  # language -> its reference clips, the first the default
         if self.voice_enabled:
             need(isinstance(c["voice"], dict) and all(isinstance(c["voice"].get(k), str) and c["voice"][k]
                  for k in ("character", "language")), "invalid_voice_profile")
             if "model" in c["voice"]:
-                self.voice_files = self._voice_model(c["voice"]["model"], c["voice"]["language"])
-                self.voice_model_usable = c["voice"]["model"].get("variant") in VOICE_VARIANTS
+                self.voice_references = self._voice_references(c["voice"]["model"], c["voice"]["language"])
         self.native = self.native_entry = None
         if not self.render_enabled: return
         self.native = read_json(self.resolve(self.native_ref))
@@ -365,27 +361,25 @@ class Package:
         for field in ("default_clip", "default_appearance"):
             need(isinstance(entry.get(field), str), "invalid_native_entry: " + field)
 
-    def _voice_model(self, model, language):
-        """The files of a voice component's model part; none is read."""
+    @staticmethod
+    def _voice_references(model, language):
+        """voice_references of a voice component's model part; no clip is read."""
         need(isinstance(model, dict), "invalid_voice_model")
-        need(model.get("engine") in VOICE_ENGINES, "unknown_voice_engine")
         languages = model.get("languages")
         need(isinstance(languages, dict) and languages and set(languages) <= set(VOICE_LANGUAGES), "invalid_voice_model")
         need(language in languages, "voice_language_not_in_model")
-        files = set()
         for code, entry in languages.items():
-            # references: the first is the default; emotions, default_for (voice providers): optional.
-            need(isinstance(entry, dict) and isinstance(entry.get("ar"), dict) and isinstance(entry.get("references"), list)
+            # emotions, default_for (voice providers): optional.
+            need(isinstance(entry, dict) and isinstance(entry.get("references"), list)
                  and entry["references"] and all(isinstance(r, dict) and "file" in r for r in entry["references"])
                  and all(isinstance(r.get(key, []), list) and all(isinstance(e, str) for e in r.get(key, []))
                          for r in entry["references"] for key in ("emotions", "default_for")),
                  "invalid_voice_model: " + code)
-            files.add(relative(entry["ar"]["file"]))
             for reference in entry["references"]:
                 text = reference.get("text")
                 need(isinstance(text, str) and text.strip(), "missing_voice_reference_text: " + code)
-                files.add(relative(reference["file"]))
-        return files
+                need(relative(reference["file"]).startswith(UNPACKED), "invalid_voice_model: " + code)
+        return {code: entry["references"] for code, entry in languages.items()}
 
     @property
     def key(self):
@@ -419,9 +413,9 @@ class Package:
         return self.root / folder / relative(name)
 
     def unpacked_path(self, ref):
-        """The filesystem path of an UNPACKED entry, for another process to open: the overlay's file, else the unpacked copy."""
-        name = relative(ref["file"])
-        need(name.startswith(UNPACKED) and self.unpacked is not None, "not_unpacked: " + name)
+        """The filesystem path of a reference clip, for another process to open: the overlay's file, else the unpacked copy."""
+        name = ref["file"]
+        need(self.unpacked is not None, "not_unpacked: " + name)
         return (self.root / name)._file() or self.unpacked / name
 
     def files(self):
@@ -1099,18 +1093,18 @@ def carry_chains(target, previous, changed, stage):
 
 
 def export_package(package, output):
-    """Write the new file output: package with its overlay merged in, without a voice component that has a model."""
+    """Write the new file output: package with its overlay merged in, without a voice component that has reference clips."""
     output = Path(output)
     need(output.suffix == SUFFIX, "unsupported_package_file")
     need(not output.exists(), "output_already_exists")
     output.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=".export-", suffix=".tmp", dir=output.parent); os.close(fd)
     try:
-        if not package.voice_files and not package.has_overlay(): shutil.copyfile(package.path, temporary)
+        if not package.voice_references and not package.has_overlay(): shutil.copyfile(package.path, temporary)
         else:
-            names = [name for name in package.files() if name not in package.voice_files]
+            names = [name for name in package.files() if not (package.voice_references and name.startswith(UNPACKED))]
             with merged_entries(package, ["character.json", *names]) as entries:
-                if package.voice_files:
+                if package.voice_references:
                     components = {key: value for key, value in package.components.items() if key != "voice"}
                     entries["character.json"] = json_bytes(dict(package.document, components=components))
                 container.write(temporary, entries)

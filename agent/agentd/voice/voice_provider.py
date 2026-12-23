@@ -21,7 +21,7 @@ from voice.providers.gsv_cpp_proc import GsvCppProcesses
 from voice.providers.local_proc import FAILED, READY, STARTING, STOPPED
 from voice.providers.openai_speech import OpenAiSpeechEngine
 from voice.reasons_generated import (BREEZE_MODEL_ABSENT, NOT_CONFIGURED, UNSUPPORTED_LANGUAGE_UNSUPPORTED,
-                                     UNSUPPORTED_NO_API_VOICE, UNSUPPORTED_NO_MODEL, UNSUPPORTED_NO_OPENAI_VOICE,
+                                     UNSUPPORTED_NO_API_VOICE, UNSUPPORTED_NO_OPENAI_VOICE,
                                      UNSUPPORTED_NO_REFERENCE, UNSUPPORTED_NO_VOICE)
 from voice.references import References
 from voice.speech import SpeechRelay
@@ -405,8 +405,8 @@ def unsupported(bindings, character):
         return UNSUPPORTED_NO_VOICE
     provider = bindings.voice_provider
     info = ENGINE_INFO[provider]
-    if info.model == "gsv_base" and not bindings.repository.package(character).voice_model_usable:
-        return UNSUPPORTED_NO_MODEL
+    if info.model == "gsv_base" and not bindings.repository.package(character).voice_references.get(voice[1]):
+        return UNSUPPORTED_NO_REFERENCE
     if info.languages is not None and voice[1] not in info.languages:
         return UNSUPPORTED_LANGUAGE_UNSUPPORTED
     # has_any reads no tuning: the clips are there or not, whichever she chose.

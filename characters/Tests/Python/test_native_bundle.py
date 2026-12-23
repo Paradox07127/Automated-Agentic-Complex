@@ -27,8 +27,8 @@ def package(root):
         id='t', default_clip='A', default_appearance='default', presentation=ref('presentation.json'), actor_archive=ref('actor/manifest.json'),
         source=ref('source/manifest.json'), library=ref('programs/manifest.json'), graph=ref('graph/frame-graph.json'),
         lighting=ref('lighting/lighting.json'), vulkan_frame=ref('vulkan/frame.bin'))])
-    voice = dict(character='t', language='zh', model=dict(engine='gsv-gguf', languages=dict(zh=dict(
-        ar=ref('voice/zh/ar.gguf'), references=[dict(ref('voice/zh/reference-1.wav'), text='x')]))))
+    voice = dict(character='t', language='zh', model=dict(languages=dict(zh=dict(
+        references=[dict(ref('voice/zh/reference-1.wav'), text='x')]))))
     files = {
         'character.json': dict(id='t', version='1.0.0', components=dict(
             render=dict(native_bundle=ref('bundle.json')), persona=dict(card=ref('persona/card.json'), lore=ref('persona/lore.json')),
@@ -48,7 +48,7 @@ def package(root):
     for name, value in files.items():
         (root/name).parent.mkdir(parents=True, exist_ok=True); (root/name).write_text(json.dumps(value), encoding='utf-8')
     raw = {'actor/clips/A.keys': b'EFKEY002', 'source/meshes/m/submesh0.idx16': b'\0\0\1\0\2\0', 'vulkan/shaders/x.spv': shader,
-           'vulkan/frame.bin': frame('vulkan/shaders/x.spv', shader), 'ui/head.png': b'png', 'voice/zh/ar.gguf': b'gguf',
+           'vulkan/frame.bin': frame('vulkan/shaders/x.spv', shader), 'ui/head.png': b'png',
            'voice/zh/reference-1.wav': b'wav'}
     for name, data in raw.items():
         (root/name).parent.mkdir(parents=True, exist_ok=True); (root/name).write_bytes(data)

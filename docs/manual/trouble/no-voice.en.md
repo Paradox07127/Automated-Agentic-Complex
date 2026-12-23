@@ -23,9 +23,8 @@ First tell which case it is, then read on:
 | Voice status says | What to do |
 | --- | --- |
 | Breeze voice model not installed yet | Click “Download”, about 3.6 GB |
-| This Operator has no reference audio yet | Upload one under “Voice Style” on [Operator › Voice](app:character/voice) |
+| This Operator has no reference audio yet | With Breeze, upload one under “Voice Style” on [Operator › Voice](app:character/voice). GPT-SoVITS uses only the Operator pack’s own; if it has none, switch back to Breeze |
 | Breeze doesn’t support this language yet | The voice style is Japanese. Switch [Voice interface](app:features/voiceProvider) to GPT-SoVITS |
-| The current Operator has no voice model | This Operator cannot use GPT-SoVITS. Switch back to Breeze |
 | Service unavailable, Connection lost, or Response timed out | The service you host yourself is not running. Check it, then click “Reconnect” |
 
 **It says it is fine, then fails a while later**: most likely there is not enough memory or graphics memory. The app has no message for this. Open [Voice model](app:features/voiceModelSource), find the “Compact” row above the list, click “Download”, and click “Use this” when it is done. Or close programs that use graphics memory.

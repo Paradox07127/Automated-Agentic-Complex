@@ -131,10 +131,9 @@ class References:
         if package is None or not self.repository.available(package):
             return []
         found = self.repository.package(package)
-        entry = (found.components.get("voice") or {}).get("model", {}).get("languages", {}).get(language)
         return [{"id": reference_id(reference), "name": reference_id(reference), "text": reference["text"],
                  "source": "package", "default_for": reference.get("default_for", []),
-                 "package": found, "reference": reference} for reference in (entry["references"] if entry else ())]
+                 "package": found, "reference": reference} for reference in found.voice_references.get(language, ())]
 
     def _clips(self, cid, package, language):
         """Every clip of cid in language, package's first."""

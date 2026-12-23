@@ -83,14 +83,14 @@ def text_fixture(root, cid="aide", *, personality="brief"):
     return doc
 
 
-def published(root, version="1.0.0", snapshot="fixture-v1", voice_model=False):
-    """The package file of fixture at version, its character.json told apart by its source snapshot; voice_model adds a
-    voice component with a model of two files under voice/."""
-    fixture(root, voice=voice_model)
+def published(root, version="1.0.0", snapshot="fixture-v1", voice=False):
+    """The package file of fixture at version, its character.json told apart by its source snapshot; voice adds a
+    voice component with a reference clip, beside the AR that packages made before this format carry."""
+    fixture(root, voice=voice)
     doc = read_json(root / "character.json")
     doc["version"] = version; doc["source_identity"]["snapshot"] = snapshot
-    if voice_model:
-        doc["components"]["voice"]["model"] = dict(engine="gsv-gguf", variant="v5turbo", languages=dict(
+    if voice:
+        doc["components"]["voice"]["model"] = dict(languages=dict(
             zh=dict(ar=dict(file="voice/zh/ar.gguf"), references=[dict(file="voice/zh/reference-1.wav", text="你好")])))
         (root / "voice/zh").mkdir(parents=True)
         (root / "voice/zh/ar.gguf").write_bytes(b"ar"); (root / "voice/zh/reference-1.wav").write_bytes(b"ref")
@@ -152,7 +152,7 @@ class CharacterLibraryTests(unittest.TestCase):
 
     def test_prune_deletes_what_the_catalog_does_not_name(self):
         library = Library(self.root / "character-libraries" / "main")
-        library.install(published(self.root / "voiced", voice_model=True))
+        library.install(published(self.root / "voiced", voice=True))
         library.publish_overlay("fixture", imported_overlay(library.package("fixture"), self.root / "stage", "mod_a"))
         root = library.root
         left = ["packages/fixture/0.9.0.acchar", "packages/fixture/0.9.0.unpacked/voice/zh/ar.gguf",
@@ -194,13 +194,13 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertIn("mod_a", [a["id"] for a in read_json(library.package("fixture").root / "presentation.json")["appearances"]])
         self.assertEqual(tree(library.root / "user/fixture"), ["1.0.0", "1.0.0/presentation.json"])
 
-    def test_export_copies_the_file_or_writes_the_merged_entries_without_the_voice_model(self):
+    def test_export_copies_the_file_or_writes_the_merged_entries_without_the_voice(self):
         library = Library(self.root / "library")
         source = published(self.root / "base"); library.install(source)
         plain = self.root / "plain" / ("fixture" + SUFFIX)
         export_package(library.package("fixture"), plain)
         self.assertEqual(plain.read_bytes(), source.read_bytes())
-        library.install(published(self.root / "voiced", "1.0.1", voice_model=True), replace=True)
+        library.install(published(self.root / "voiced", "1.0.1", voice=True), replace=True)
         library.publish_overlay("fixture", imported_overlay(library.package("fixture"), self.root / "stage", "mod_a"))
         merged = self.root / "merged" / ("fixture" + SUFFIX)
         export_package(library.package("fixture"), merged)

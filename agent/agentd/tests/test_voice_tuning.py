@@ -148,7 +148,7 @@ class PreviewTest(RouteCase):
     def test_a_character_of_the_local_engine_is_not_previewed_through_the_remote_service(self):
         self.server.bindings = Bindings(self.state_dir, self.server.characters, lambda: "game", voice_provider="gsv_cpp")
         self.assertEqual(self.request("POST", "/voice/preview", {"character": "aster", "text": "早", "tuning": EMPTY}),
-                         (200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": "unsupported:no_model"}))
+                         (200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": "unsupported:no_reference"}))
         self.assertEqual(self.tts.requests, [])
 
 

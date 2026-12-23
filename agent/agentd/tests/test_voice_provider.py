@@ -44,7 +44,7 @@ class LocalVoiceTest(unittest.TestCase):
                          gsv_sidecar_script="/opt/text_sidecar.py", state_dir=str(tmp / "state"), gsv_variant="v5turbo")
         bindings = Namespace(voice_provider="gsv_cpp", voice=lambda c: ("voice_a", "zh"), package=lambda c: c,
                              repository=Namespace(catalog=tmp / "library" / "current.json",
-                                                  package=lambda c: Namespace(voice_model_usable=True)))
+                                                  package=lambda c: Namespace(voice_references={"zh": [{}]})))
         warm = self.enterContext(mock.patch.object(GsvCppEngine, "warm"))
         with mock.patch.object(voice_provider, "BaseModel", lambda root, manifest, hf_source: base), \
                 mock.patch.object(voice_provider, "GsvCppProcesses", Processes):

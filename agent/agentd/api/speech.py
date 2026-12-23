@@ -9,7 +9,7 @@ from character.binding import INTERFACE_FIELDS, interface_voice
 from daemon.constants import MAX_SAY, say_text
 from infra.secrets import ModelError
 from voice.providers.base import ClauseRequest
-from voice.providers.gsv_cpp import package_profile, voice_model
+from voice.providers.gsv_cpp import package_profile, voice_clip
 from voice.providers.gsv_remote import GsvRemoteEngine
 from voice.providers.openai_speech import OpenAiSpeechEngine, voices
 from voice.reasons_generated import UNREACHABLE, UNSUPPORTED_NO_OPENAI_VOICE
@@ -498,11 +498,10 @@ class SpeechMixin:
                 return self.json(404, {"error": "no_reference"})
             error, reply = wav_reply(found[0].read_bytes())
         elif provider == "gsv_cpp":
-            model = voice_model(bindings.repository, bindings.package(query["character"]), voice[1],
-                                self.server.gsv_variant, query["id"])
-            if model is None or model.reference.stem != query["id"]:
+            found = voice_clip(bindings.repository, bindings.package(query["character"]), voice[1], query["id"])
+            if found is None or found[0].stem != query["id"]:
                 return self.json(404, {"error": "no_reference"})
-            error, reply = wav_reply(model.reference.read_bytes())
+            error, reply = wav_reply(found[0].read_bytes())
         elif provider != "gsv_remote":
             return self.json(409, {"error": "local_engine"})
         elif (relay := self._lip_sync_relay(bindings)) is None:

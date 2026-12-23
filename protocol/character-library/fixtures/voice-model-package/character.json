@@ -26,13 +26,8 @@
       "character": "voiced",
       "language": "zh",
       "model": {
-        "engine": "gsv-gguf",
-        "variant": "v5turbo",
         "languages": {
           "zh": {
-            "ar": {
-              "file": "voice/zh/ar.model"
-            },
             "references": [
               {
                 "file": "voice/zh/reference-1.wav",
