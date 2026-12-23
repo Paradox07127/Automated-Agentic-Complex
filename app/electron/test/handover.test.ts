@@ -226,6 +226,6 @@ test('dragRelease: with 屏幕识读 off or unset no window is asked for, so no 
     await dragRelease({ helper, settings: () => ({ share_window_text: true, plugins }), helperY: appKitY, mainHeight: () => 900,
       desktop: () => desktop }, { x: 1, y: 1 }, []);
     assert.deepEqual(helper.asked.map((a) => a.op), ['input.modifiers'], JSON.stringify(plugins));
-    assert.deepEqual(desktop.calls, ['notice 「屏幕识读」与「电脑操作」均未开启：请在「功能」页开启其中至少一项'], JSON.stringify(plugins));
+    assert.deepEqual(desktop.calls, ['notice 「屏幕识读」未开启，没有读取这个窗口：请在「功能」中开启「屏幕识读」'], JSON.stringify(plugins));
   }
 });

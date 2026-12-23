@@ -29,7 +29,7 @@ export async function dragRelease(o: WindowPorts, at: Point, excludedPids: reado
   const plugins = o.settings().plugins;
   const reading = isObject(plugins) && typeof plugins.screen_reading === 'boolean' ? plugins.screen_reading : DEFAULT_PLUGINS.screen_reading;
   if (optionDown && allowsRequest(contextPolicy(o.settings()), 'text') && !reading) {
-    o.desktop()?.notice(i18n.t('appMain:controlError.readOff'));
+    o.desktop()?.notice(i18n.t('appCommon:handover.readingOff'));
     return;
   }
   let window = null;
