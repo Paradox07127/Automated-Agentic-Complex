@@ -531,22 +531,10 @@ export interface Resources {
     },
     "jump": {
       "cantStart": "无法启动 {{file}}",
-      "timedOut": "超时",
       "exitCode": "退出码 {{code}}",
       "helperFailed": "未能跳转到该会话：系统组件没有响应。请重启应用后再试",
-      "noTmux": "未找到 tmux",
-      "tmuxError": "tmux 出错：{{error}}",
-      "tmuxNoClient": "tmux 会话未关联终端",
-      "tmuxSwitchFailed": "tmux 切换失败：{{error}}",
-      "noCli": "未找到 {{name}} 命令行工具",
-      "switchFailed": "{{name}} 切换失败：{{error}}",
-      "notActivated": "已切换 {{name}} 窗格，但未能激活 {{name}}",
       "notRunning": "{{name}} 未运行",
-      "automation": "请在系统设置中允许 Agentic Complex 控制 {{name}}",
-      "appError": "{{name}} 出错：{{error}}",
-      "sessionNotFoundIn": "{{name}} 中未找到该会话",
       "desktopActivated": "Desktop 中未找到该会话，已激活 Desktop",
-      "tmuxNoTerminal": "已切换 tmux 窗格，但未找到外层终端",
       "noApp": "未找到进程 {{pid}} 所属应用",
       "processGone": "会话的进程已退出，它所在的终端可能已关闭",
       "foregroundRefused": "Windows 未允许将会话窗口切换至前台，请在任务栏中手动点击该窗口",
@@ -566,7 +554,7 @@ export interface Resources {
     "permissions": {
       "openFailed": "无法自动打开系统设置，请手动前往系统隐私设置进行授权",
       "usage": {
-        "NSAppleEventsUsageDescription": "按设置读取前台浏览器域名或跳转会话。",
+        "NSAppleEventsUsageDescription": "按设置读取前台浏览器域名或在「终端」里运行您确认的命令。",
         "NSMicrophoneUsageDescription": "按住语音输入时采集语音并转换为文字。",
         "NSSpeechRecognitionUsageDescription": "按住语音输入时在本机将语音转换为文字。"
       }
@@ -7219,7 +7207,7 @@ export interface Resources {
       },
       "automation": {
         "label": "自动化（终端）",
-        "feature": "跳转至终端",
+        "feature": "在终端运行命令",
         "tip": "macOS 的自动化权限按目标应用分别授予。此处仅检测 Agentic Complex 是否具备控制「终端」的权限（仅在终端运行中时可检测）。系统设置中其他关联应用的权限相互独立。"
       },
       "browserAutomation": {
@@ -7705,7 +7693,7 @@ export interface Resources {
       "accessibility": "TCC",
       "microphone": "TCC",
       "inputMonitoring": "TCC 按住语音输入 快捷键",
-      "automation": "TCC 自动化 终端 跳转至终端",
+      "automation": "TCC 自动化 终端 在终端运行",
       "browserAutomation": "TCC 自动化 浏览器 Safari Chrome 网址",
       "notifications": "TCC 系统通知",
       "out": "外发 外发总览 云端 截图 流向",

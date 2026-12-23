@@ -180,7 +180,7 @@ All permissions are requested on demand and inspectable under **Settings › Pri
 | Microphone (plus Speech Recognition & Input Monitoring) | Push-to-talk voice input | macOS / Windows (platform-specific items) |
 | Accessibility | Window text reading, gentle window nudging, computer use | macOS (UI Automation on Windows) |
 | Screen Recording | Screen awareness, screen reading, and screenshots | macOS |
-| Automation | Terminal jump & browser integration | macOS |
+| Automation | Running commands in Terminal, browser integration | macOS |
 | Notifications | When using native OS notifications | macOS / Windows |
 
 OS permissions bound what the app can access; in-app plug-ins and privacy switches further control what is actually collected and sent.

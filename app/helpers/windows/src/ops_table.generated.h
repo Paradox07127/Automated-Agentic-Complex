@@ -889,34 +889,13 @@ inline std::string params_apps_activate(const json::Value& value) {
     return {};
 }
 
-inline std::string params_terminal_focus(const json::Value& value) {
-    if (!(value.type == json::Type::Obj)) return "terminal.focus.params: expected object";
-    if (value.type == json::Type::Obj) {
-        if (!value.get("app")) return "terminal.focus.params: missing app";
-        if (const json::Value* field129 = value.get("app")) {
-            if (!((*field129).type == json::Type::Str)) return "terminal.focus.params.app: expected string";
-            if ((*field129).type == json::Type::Str && !((*field129).s == "terminal" || (*field129).s == "iterm" || (*field129).s == "ghostty")) return "terminal.focus.params.app: expected one of terminal, iterm, ghostty";
-        }
-        if (const json::Value* field130 = value.get("tty")) {
-            if (!((*field130).type == json::Type::Str)) return "terminal.focus.params.tty: expected string";
-            if ((*field130).type == json::Type::Str && std::count_if((*field130).s.begin(), (*field130).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "terminal.focus.params.tty: shorter than 1 characters";
-        }
-        if (const json::Value* field131 = value.get("cwd")) {
-            if (!((*field131).type == json::Type::Str)) return "terminal.focus.params.cwd: expected string";
-            if ((*field131).type == json::Type::Str && std::count_if((*field131).s.begin(), (*field131).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "terminal.focus.params.cwd: shorter than 1 characters";
-        }
-    }
-    if ((value.get("tty") ? 1 : 0) + (value.get("cwd") ? 1 : 0) != 1) return "terminal.focus.params needs exactly one of tty, cwd";
-    return {};
-}
-
 inline std::string params_console_focus(const json::Value& value) {
     if (!(value.type == json::Type::Obj)) return "console.focus.params: expected object";
     if (value.type == json::Type::Obj) {
         if (!value.get("pid")) return "console.focus.params: missing pid";
-        if (const json::Value* field132 = value.get("pid")) {
-            if (!((*field132).type == json::Type::Int)) return "console.focus.params.pid: expected integer";
-            if ((*field132).type == json::Type::Int && (*field132).i < 1) return "console.focus.params.pid: below 1";
+        if (const json::Value* field129 = value.get("pid")) {
+            if (!((*field129).type == json::Type::Int)) return "console.focus.params.pid: expected integer";
+            if ((*field129).type == json::Type::Int && (*field129).i < 1) return "console.focus.params.pid: below 1";
         }
     }
     return {};
@@ -926,12 +905,12 @@ inline std::string params_process_usage(const json::Value& value) {
     if (!(value.type == json::Type::Obj)) return "process.usage.params: expected object";
     if (value.type == json::Type::Obj) {
         if (!value.get("pids")) return "process.usage.params: missing pids";
-        if (const json::Value* field133 = value.get("pids")) {
-            if (!((*field133).type == json::Type::Arr)) return "process.usage.params.pids: expected array";
-            if ((*field133).type == json::Type::Arr) {
-                for (size_t k134 = 0; k134 < (*field133).values.size(); ++k134) {
-                    if (!((*field133).values[k134].type == json::Type::Int)) return std::string("process.usage.params.pids") + "[" + std::to_string(k134) + "]: expected integer";
-                    if ((*field133).values[k134].type == json::Type::Int && (*field133).values[k134].i < 1) return std::string("process.usage.params.pids") + "[" + std::to_string(k134) + "]: below 1";
+        if (const json::Value* field130 = value.get("pids")) {
+            if (!((*field130).type == json::Type::Arr)) return "process.usage.params.pids: expected array";
+            if ((*field130).type == json::Type::Arr) {
+                for (size_t k131 = 0; k131 < (*field130).values.size(); ++k131) {
+                    if (!((*field130).values[k131].type == json::Type::Int)) return std::string("process.usage.params.pids") + "[" + std::to_string(k131) + "]: expected integer";
+                    if ((*field130).values[k131].type == json::Type::Int && (*field130).values[k131].i < 1) return std::string("process.usage.params.pids") + "[" + std::to_string(k131) + "]: below 1";
                 }
             }
         }
@@ -943,12 +922,12 @@ inline std::string params_system_usage(const json::Value& value) {
     if (!(value.type == json::Type::Obj)) return "system.usage.params: expected object";
     if (value.type == json::Type::Obj) {
         if (!value.get("pids")) return "system.usage.params: missing pids";
-        if (const json::Value* field135 = value.get("pids")) {
-            if (!((*field135).type == json::Type::Arr)) return "system.usage.params.pids: expected array";
-            if ((*field135).type == json::Type::Arr) {
-                for (size_t k136 = 0; k136 < (*field135).values.size(); ++k136) {
-                    if (!((*field135).values[k136].type == json::Type::Int)) return std::string("system.usage.params.pids") + "[" + std::to_string(k136) + "]: expected integer";
-                    if ((*field135).values[k136].type == json::Type::Int && (*field135).values[k136].i < 1) return std::string("system.usage.params.pids") + "[" + std::to_string(k136) + "]: below 1";
+        if (const json::Value* field132 = value.get("pids")) {
+            if (!((*field132).type == json::Type::Arr)) return "system.usage.params.pids: expected array";
+            if ((*field132).type == json::Type::Arr) {
+                for (size_t k133 = 0; k133 < (*field132).values.size(); ++k133) {
+                    if (!((*field132).values[k133].type == json::Type::Int)) return std::string("system.usage.params.pids") + "[" + std::to_string(k133) + "]: expected integer";
+                    if ((*field132).values[k133].type == json::Type::Int && (*field132).values[k133].i < 1) return std::string("system.usage.params.pids") + "[" + std::to_string(k133) + "]: below 1";
                 }
             }
         }
@@ -1007,7 +986,6 @@ inline const std::vector<Op>& ops() {
         {"clipboard.read", Platforms::both, params_clipboard_read},
         {"apps.running", Platforms::both, params_apps_running},
         {"apps.activate", Platforms::both, params_apps_activate},
-        {"terminal.focus", Platforms::mac, params_terminal_focus},
         {"console.focus", Platforms::windows, params_console_focus},
         {"process.usage", Platforms::both, params_process_usage},
         {"system.usage", Platforms::both, params_system_usage},

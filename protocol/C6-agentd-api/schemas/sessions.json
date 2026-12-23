@@ -189,15 +189,9 @@
           "origin": {
             "kind": "unknown",
             "term_program": null,
-            "tty": null,
-            "tmux_pane": null,
-            "tmux_socket": null,
             "pid": null,
             "entrypoint": null,
-            "bundle_id": null,
-            "wezterm_pane": null,
-            "kitty_window_id": null,
-            "kitty_listen_on": null
+            "bundle_id": null
           },
           "capabilities": [
             "observe"

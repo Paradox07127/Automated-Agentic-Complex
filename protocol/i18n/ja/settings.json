@@ -170,7 +170,7 @@
     },
     "automation": {
       "label": "オートメーション（ターミナル）",
-      "feature": "ターミナルへ移動",
+      "feature": "ターミナルでのコマンド実行",
       "tip": "macOS のオートメーション権限は操作先のアプリごとに許可されます。ここでは Agentic Complex がターミナルを操作できるかだけを確認します（ターミナルの起動中のみ確認できます）。システム設定のほかのアプリの権限はそれぞれ独立しています。"
     },
     "browserAutomation": {
@@ -656,7 +656,7 @@
     "accessibility": "TCC",
     "microphone": "TCC",
     "inputMonitoring": "TCC 長押しで音声入力 ショートカット",
-    "automation": "TCC オートメーション ターミナル ターミナルへ移動",
+    "automation": "TCC オートメーション ターミナル ターミナルで実行",
     "browserAutomation": "TCC オートメーション ブラウザ Safari Chrome URL",
     "notifications": "TCC システム通知",
     "out": "外部送信 外部送信の概要 クラウド スクリーンショット 送信先",

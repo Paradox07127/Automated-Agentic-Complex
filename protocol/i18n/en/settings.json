@@ -170,7 +170,7 @@
     },
     "automation": {
       "label": "Automation (Terminal)",
-      "feature": "Jump to Terminal",
+      "feature": "Running commands in Terminal",
       "tip": "macOS grants Automation separately for each target app. This only checks whether Agentic Complex may control Terminal (checkable only while Terminal is running). Permissions for other apps in System Settings are separate."
     },
     "browserAutomation": {
@@ -663,7 +663,7 @@
     "accessibility": "TCC",
     "microphone": "TCC",
     "inputMonitoring": "TCC hold to talk shortcut",
-    "automation": "TCC automation terminal jump to terminal",
+    "automation": "TCC automation terminal run in terminal",
     "browserAutomation": "TCC automation browser Safari Chrome URL",
     "notifications": "TCC system notifications",
     "out": "outbound overview cloud screenshot data flow",

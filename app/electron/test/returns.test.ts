@@ -250,7 +250,7 @@ function context(surface: Surface): OpsContext {
     },
     helper: { request: async (op: string): Promise<FakeAnswer> => (HELPER[op] ? { ok: true, result: HELPER[op] } : { ok: false, error: { code: 'unsupported', message: op } }) },
     // No terminal runs: osascript stands answered.
-    commands: { executable: () => null, run: async () => ({ ok: true, stdout: '' }) },
+    commands: { executable: () => null, run: async () => ({ ok: true }) },
     runtime: shellRuntime,
     look: async () => ({ kind: 'asked', lineId: 'line-1', title: 'notes.txt' }),
     lookTarget: async () => ({ title: 'notes.txt', window: { window_id: 640, pid: 7, app: 'TextEdit', bundle_id: 'com.apple.TextEdit', title: 'notes.txt' } }),

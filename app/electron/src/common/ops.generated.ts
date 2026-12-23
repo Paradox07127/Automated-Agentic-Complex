@@ -223,7 +223,6 @@ export interface HelperResults {
   'clipboard.read': { items: C12ClipItem[] };
   'apps.running': { apps: C12App[] };
   'apps.activate': { activated: boolean; pid: number | null };
-  'terminal.focus': { focused: boolean };
   'console.focus': {
     window: 'console' | 'terminal' | 'app' | null;
     pid: number | null;
@@ -317,7 +316,6 @@ const RESULTS: { readonly [K in HelperOp]: (v: Record<string, unknown>) => boole
   'clipboard.read': (v) => Array.isArray(v.items) && v.items.every((i1: unknown) => isC12ClipItem(i1)),
   'apps.running': (v) => Array.isArray(v.apps) && v.apps.every((i1: unknown) => isC12App(i1)),
   'apps.activate': (v) => typeof v.activated === 'boolean' && (Number.isInteger(v.pid) || v.pid === null),
-  'terminal.focus': (v) => typeof v.focused === 'boolean',
   'console.focus': (v) => (['console', 'terminal', 'app', null] as unknown[]).includes(v.window) && (Number.isInteger(v.pid) || v.pid === null) && typeof v.activated === 'boolean' && (typeof v.tab_selected === 'boolean' || v.tab_selected === null),
   'process.usage': (v) => Array.isArray(v.usage) && v.usage.every((i1: unknown) => isC12ProcessUsage(i1)),
   'system.usage': (v) => Number.isInteger(v.at_ns) && Number.isInteger(v.cpu_busy_ns) && Number.isInteger(v.cpu_total_ns) && Number.isInteger(v.memory_total_bytes) && Number.isInteger(v.memory_used_bytes) && (v.gpu === null || isC12SystemGpu(v.gpu)) && Array.isArray(v.usage) && v.usage.every((i1: unknown) => isC12MemberUsage(i1)),

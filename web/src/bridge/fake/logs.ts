@@ -34,7 +34,7 @@ function seed(): Row[] {
     L('voice', ago(4114), 'info', '[gsv_server] listening on http://127.0.0.1:56182'),
     L('motion', ago(4090), 'dbg', 'think · relax_loop → idle · 0.72 s'),
     L('avatar', ago(3600), 'dbg', 'AAC_HOSTLINK fps=60 p95=15.6ms gpu=6.1ms'),
-    L('companion', ago(3118), 'warn', 'permissions: automation not granted; browser url and terminal jump disabled'),
+    L('companion', ago(3118), 'warn', 'permissions: automation not granted; browser url and run in terminal disabled'),
     L('agentd', ago(1650), 'err', 'agentd: ritual settle failed: TimeoutError'),
     L('agentd', ago(1650), 'err', 'Traceback (most recent call last):', ['  File "daemon/turns.py", line 671, in _settle_ritual', '    self.ritual.settle(timeout=5)',
       '  File "daemon/ritual.py", line 88, in settle', '    raise TimeoutError()', 'TimeoutError']),

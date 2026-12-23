@@ -263,22 +263,10 @@
   },
   "jump": {
     "cantStart": "Can’t start {{file}}",
-    "timedOut": "Timed out",
     "exitCode": "Exit code {{code}}",
     "helperFailed": "Couldn’t switch to that session because a system component didn’t respond. Restart the app and try again.",
-    "noTmux": "tmux not found",
-    "tmuxError": "tmux error: {{error}}",
-    "tmuxNoClient": "The tmux session has no terminal attached",
-    "tmuxSwitchFailed": "tmux couldn’t switch: {{error}}",
-    "noCli": "{{name}} command-line tool not found",
-    "switchFailed": "{{name}} couldn’t switch: {{error}}",
-    "notActivated": "Switched the {{name}} pane, but couldn’t bring {{name}} to the front",
     "notRunning": "{{name}} is not running",
-    "automation": "Allow Agentic Complex to control {{name}} in System Settings",
-    "appError": "{{name}} error: {{error}}",
-    "sessionNotFoundIn": "This session wasn’t found in {{name}}",
     "desktopActivated": "This session wasn’t found in Desktop; brought Desktop to the front",
-    "tmuxNoTerminal": "Switched the tmux pane, but found no terminal around it",
     "noApp": "No app found for process {{pid}}",
     "processGone": "The session's process has exited; its terminal may be closed",
     "foregroundRefused": "Windows did not let the session's window come to the front; click it in the taskbar",
@@ -298,7 +286,7 @@
   "permissions": {
     "openFailed": "Could not open System Settings automatically; please open Privacy settings manually",
     "usage": {
-      "NSAppleEventsUsageDescription": "Reads the site open in your front browser, as set in Settings, or jumps to a session.",
+      "NSAppleEventsUsageDescription": "Reads the site open in your front browser, as set in Settings, or runs a command you confirmed in Terminal.",
       "NSMicrophoneUsageDescription": "Turns your voice into text while you hold to talk.",
       "NSSpeechRecognitionUsageDescription": "Turns your voice into text on this Mac while you hold to talk."
     }

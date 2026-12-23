@@ -7,7 +7,7 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import { jumpPlan, type SessionInfo } from '../../common/session-jump.ts';
 import { sessionsRoute } from '../../common/stack-cards.ts';
 import { localPath, terminalLaunch } from '../platform/index.ts';
-import { appleScriptError, jumpKinds } from '../platform/jump.ts';
+import { appleScriptError } from '../platform/jump.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { jump, JUMPED, systemCommands } from './jump.ts';
 
@@ -62,7 +62,7 @@ export function openOps(ctx: OpsContext): Ops {
         else ctx.openMain(sessionsRoute(session.session_id));
         return null;
       }
-      const plan = jumpPlan(session, jumpKinds(ctx.platform));
+      const plan = jumpPlan(session);
       if (!plan) throw new Error(i18n.t('appMain:open.noJump'));
       const text = await jump(ctx, plan);
       if (text !== JUMPED) throw new Error(text);
@@ -77,7 +77,7 @@ export function openOps(ctx: OpsContext): Ops {
       const commands = ctx.commands ?? systemCommands;
       const launch = terminalLaunch(command, (paths) => commands.executable(paths), ctx.platform);
       // It may wait on the Automation prompt or on Terminal starting.
-      const result = await commands.run(launch.file, launch.args, null, launch.window);
+      const result = await commands.run(launch.file, launch.args, launch.window);
       if (result.ok) return null;
       if (!launch.appleScript) throw new Error(i18n.t('appMain:open.terminalError', { error: result.message }));
       const number = appleScriptError(result.message);

@@ -59,7 +59,7 @@ enum Permissions {
         }
     }
 
-    /// Terminal is the session jump's target; macOS asks per target the first time.
+    /// The shell's open.runInTerminal scripts Terminal; macOS asks per target the first time.
     private static func automation() -> String {
         switch Int(automate("com.apple.Terminal", ask: false)) {
         case Int(noErr): "granted"

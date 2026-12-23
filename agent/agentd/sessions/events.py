@@ -275,22 +275,19 @@ def _suggestions(raw):
     return kept or None
 
 
-ORIGIN_KINDS = ("tmux", "terminal", "desktop", "unknown")
+ORIGIN_KINDS = ("terminal", "desktop", "unknown")
 ORIGIN_TEXT_MAX = 256
-ORIGIN_EXTRA = ("entrypoint", "bundle_id", "wezterm_pane", "kitty_window_id", "kitty_listen_on")
 
 
 def _origin(raw):
     if not isinstance(raw, dict):
         return None
     text = lambda k: raw[k] if isinstance(raw.get(k), str) and 0 < len(raw[k]) <= ORIGIN_TEXT_MAX else None
-    tty = text("tty")
     pid = raw.get("pid")
     return {"kind": raw.get("kind") if raw.get("kind") in ORIGIN_KINDS else "unknown",
-            "term_program": text("term_program"), "tty": tty if tty and tty.startswith("/dev/") else None,
-            "tmux_pane": text("tmux_pane"), "tmux_socket": text("tmux_socket"),
+            "term_program": text("term_program"),
             "pid": pid if isinstance(pid, int) and not isinstance(pid, bool) and pid > 0 else None,
-            **{k: text(k) for k in ORIGIN_EXTRA}}
+            "entrypoint": text("entrypoint"), "bundle_id": text("bundle_id")}
 
 
 def normalize_claude(payload, now=None):

@@ -141,17 +141,10 @@ final class AttentionTests: XCTestCase {
         XCTAssertEqual((hidden["items"] as? [Any])?.count, 0)
     }
 
-    /// A folder's name cannot end the string of terminal.focus' script and run as AppleScript.
-    func testStringsEscapeBackslashesThenQuotes() {
-        XCTAssertEqual(Terminal.appleScriptString(#"a\"b\c"#), #""a\\\"b\\c""#)
-    }
-
     /// The scripts here send no Apple event to another app.
-    func testAScriptGivesItsTextOrItsErrorNumber() {
-        XCTAssertEqual(AppleScript.run("return {\"https://example.com/\", \"normal\"}").output, "https://example.com/, normal")
-        let failed = AppleScript.run("error \"no\" number -1743")
-        XCTAssertNil(failed.output)
-        XCTAssertEqual(failed.error, -1743)
+    func testAScriptGivesItsTextOrNothingWhenItFails() {
+        XCTAssertEqual(AppleScript.run("return {\"https://example.com/\", \"normal\"}"), "https://example.com/, normal")
+        XCTAssertNil(AppleScript.run("error \"no\" number -1743"))
     }
 
     func testAnAppThatDoesNotAnswerIsReadOnceAndToldAsNoAnswer() {

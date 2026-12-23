@@ -17,7 +17,7 @@ function setup(platform: 'mac' | 'windows', confirm: boolean) {
     confirm: async (text) => { calls.push(`confirm ${text}`); return confirm; },
     commands: {
       executable: () => null,
-      run: async (file, args) => { calls.push(`run ${file} ${args.join(' ')}`); return { ok: true, stdout: '' }; },
+      run: async (file, args) => { calls.push(`run ${file} ${args.join(' ')}`); return { ok: true }; },
     },
   }));
   const call = (command: unknown) => handle('main', { mainFrame: true, origin: ORIGIN }, { op: 'open.runInTerminal', args: [command] }, ops,

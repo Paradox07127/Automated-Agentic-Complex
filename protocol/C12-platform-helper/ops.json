@@ -1192,22 +1192,6 @@
       },
       "errors": ["process_gone"]
     },
-    "terminal.focus": {
-      "platforms": ["macos"],
-      "timeout_ms": 30000,
-      "params": {
-        "type": "object",
-        "properties": {
-          "app": {"type": "string", "enum": ["terminal", "iterm", "ghostty"]},
-          "tty": {"type": "string", "minLength": 1},
-          "cwd": {"type": "string", "minLength": 1}
-        },
-        "required": ["app"]
-      },
-      "params_one_of": ["tty", "cwd"],
-      "result": {"type": "object", "properties": {"focused": {"type": "boolean"}}, "required": ["focused"]},
-      "errors": ["automation_denied", "not_found", "script_failed"]
-    },
     "console.focus": {
       "platforms": ["windows"],
       "timeout_ms": 5000,

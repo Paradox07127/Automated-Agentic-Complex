@@ -3,9 +3,7 @@ from urllib.parse import parse_qs, urlparse
 
 from daemon.constants import MAX_SAY
 
-UNKNOWN_ORIGIN = {"kind": "unknown", "term_program": None, "tty": None, "tmux_pane": None,
-                  "tmux_socket": None, "pid": None, "entrypoint": None, "bundle_id": None,
-                  "wezterm_pane": None, "kitty_window_id": None, "kitty_listen_on": None}
+UNKNOWN_ORIGIN = {"kind": "unknown", "term_program": None, "pid": None, "entrypoint": None, "bundle_id": None}
 
 
 def commitment_seen(server, commitment_id, revision):

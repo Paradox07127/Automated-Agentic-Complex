@@ -18,7 +18,6 @@ import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { adoptPasted, dropOldPasted, PASTED_KEEP_MS } from '../src/main/ops/adopt.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
-import { systemCommands } from '../src/main/ops/jump.ts';
 import { localPath, shellPlatform } from '../src/main/platform/index.ts';
 import { opsContext } from './ops-context.ts';
 
@@ -362,24 +361,24 @@ async function jumpTo(t: TestContext, origin: Record<string, unknown>, over: Par
   return caller(opsContext(scratch(t), { agentd: fakeAgentd(() => ({ status: 200, body: { sessions: [{ session_id: 's', own: false, cwd: '/w', origin }] } })), ...over }))('open.jumpToSession', 's');
 }
 
-test('a jump to a tmux session switches the client the user looks at', { skip: process.platform === 'win32' }, async (t) => {
-  const ran: string[][] = [];
-  const clients = ' 11 300\n/dev/ttys001 12 200\n/dev/ttys002 13 100\n';
-  assert.equal(await jumpTo(t, { tmux_socket: '/tmp/s', tmux_pane: '%1' }, {
-    commands: { executable: (paths) => paths[0]!, run: async (_file, args) => { ran.push(args); return { ok: true, stdout: clients }; } },
-    helper: { request: async (_op: string, p: { pid: number }) => ({ ok: true, result: { activated: p.pid === 12 } }) } as unknown as OpsContext['helper'],
-  }), null);
-  assert.deepEqual(ran[1]!.slice(2), ['switch-client', '-c', '/dev/ttys001', '-t', '%1']);
-});
-
-test('a jump starts no closed terminal, and a terminal command that hangs ends', async (t) => {
-  const asked: string[] = [];
-  await jumpTo(t, { term_program: 'iTerm.app', tty: '/dev/ttys001' }, { helper: { request: async (op: string) => {
-    asked.push(op);
-    return { ok: true, result: { apps: [], focused: true } };
-  } } as unknown as OpsContext['helper'] });
-  assert.deepEqual(asked, ['apps.running']);
-  assert.equal((await systemCommands.run(process.execPath, ['-e', 'setTimeout(() => {}, 30_000)'], 200)).ok, false);
+test('a jump to a terminal session only brings the terminal to the front', async (t) => {
+  const pid = 88123, by = (app_id: string) => ({ app_id });
+  for (const [origin, wanted] of [
+    [{ term_program: 'Apple_Terminal', bundle_id: 'com.apple.Terminal', tty: '/dev/ttys001' }, by('com.apple.Terminal')],
+    [{ term_program: 'iTerm.app', bundle_id: 'com.googlecode.iterm2', tty: '/dev/ttys001' }, by('com.googlecode.iterm2')],
+    [{ term_program: 'ghostty', bundle_id: 'com.mitchellh.ghostty' }, by('com.mitchellh.ghostty')],
+    [{ term_program: 'WezTerm', bundle_id: 'com.github.wez.wezterm', wezterm_pane: '3' }, by('com.github.wez.wezterm')],
+    [{ bundle_id: 'net.kovidgoyal.kitty', kitty_window_id: '1', kitty_listen_on: 'unix:/tmp/k' }, by('net.kovidgoyal.kitty')],
+    [{ kind: 'tmux', bundle_id: 'com.apple.Terminal', tmux_socket: '/tmp/s', tmux_pane: '%1' }, by('com.apple.Terminal')],
+    [{ kind: 'terminal', term_program: 'Apple_Terminal', tty: '/dev/ttys001' }, { pid, ancestors: true }],
+  ] as const) {
+    const did: unknown[] = [];
+    assert.equal(await jumpTo(t, { ...origin, pid }, {
+      commands: { executable: (paths) => paths[0]!, run: async (file) => { did.push(file); return { ok: true }; } },
+      helper: { request: async (op: string, params: unknown) => { did.push([op, params]); return { ok: true, result: { activated: true, apps: [] } }; } } as unknown as OpsContext['helper'],
+    }), null, JSON.stringify(origin));
+    assert.deepEqual(did, [['apps.activate', wanted]]);
+  }
 });
 
 test('computerUse.stop stops the control', async (t) => {

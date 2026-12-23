@@ -18,7 +18,7 @@ When a feature needs a system permission, the system asks you the moment you tur
 | Screen Recording | Read My Screen, Screen Awareness, Computer Control, Live Desktop Collaboration, live dancing along in Video Motion Capture | Seeing what a window shows |
 | Accessibility | Read My Screen, Screen Awareness, Computer Control | Reading the text in a window, clicking and typing for you |
 | Automation (Browser) | Screen Awareness | Knowing which website Safari and Chrome are showing |
-| Automation (Terminal) | Agent Sessions, External AI Engines | Jumping to a session in Terminal |
+| Automation (Terminal) | Agent Sessions, External AI Engines | Running commands you confirmed in Terminal |
 | Notifications | All features | Reminding you with a system notification while she is hidden or you use a full-screen app |
 
 This table is for the Mac. On Windows there are only Microphone and Notifications; you do not need to allow anything else.

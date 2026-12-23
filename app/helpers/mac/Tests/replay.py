@@ -4,7 +4,7 @@ Usage: python3 -I app/helpers/mac/Tests/replay.py [--exe PATH]   (after swift bu
 
 The session, bad-fixture and edge-case checks are the Windows helper's (app/helpers/windows/tests/replay.py, imported).
 Nothing on this Mac changes and no other program's window is read: aim() points each request away from them,
-permissions.request and terminal.focus are never sent, the clipboard is a private pasteboard (AC_HELPER_PASTEBOARD), the
+permissions.request is never sent, the clipboard is a private pasteboard (AC_HELPER_PASTEBOARD), the
 microphone a synthetic tone (AC_HELPER_MIC_SYNTHETIC), and control.act records its input (AC_HELPER_INPUT_RECORD). The
 windows it opens are ac-helper-testwindow's, which never take the focus. The checks of the AX ops on that window need the
 Accessibility grant and print a note without it. Failure lines print result shapes, never what was read. Ends with
@@ -44,8 +44,8 @@ def load_windows_replay():
 win = load_windows_replay()
 SESSION, C12, PROTOCOL = win.SESSION, win.C12, win.PROTOCOL
 IMPLEMENTED = {name for name, op in win.SPEC['ops'].items() if 'macos' in op['platforms']} - SESSION
-# They may show a system prompt or bring a terminal to the front.
-NOT_SENT = {'permissions.request', 'terminal.focus'}
+# It may show a system prompt.
+NOT_SENT = {'permissions.request'}
 OFF_SCREEN = {'x': -100000, 'y': -100000}
 ABSENT_WINDOW = 2147483000
 # A combo nobody uses, held for well under a second; command+space and the fixtures' others belong to the user.

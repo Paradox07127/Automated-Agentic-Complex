@@ -89,7 +89,7 @@ In [Features › Agent Sessions](app:features/plugins.coding_sessions), turn the
 
 **It says “Can’t check”**: Claude Code’s settings file cannot be read. First make sure Claude Code starts normally, then click “Check Again”.
 
-**Clicking “Go to Terminal ↗” does not switch to it**: on a Mac, grant the “Automation” permission. See [System Permissions](app:settings/privacy/perms).
+**“Go to Terminal ↗” does not show that session**: on a Mac it only brings the program the session runs in to the front. Switch to the right window or tab yourself.
 
 <!-- web -->
 

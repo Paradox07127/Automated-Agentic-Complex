@@ -8,32 +8,10 @@ cannot be reached it prints nothing, so the agent goes on as without the hook.
 import argparse
 import json
 import os
-import subprocess
 import sys
 import time
 import urllib.request
 
-
-def _tty():
-    """The terminal device the agent runs in, e.g. /dev/ttys004, or None; not for Windows."""
-    for fd in (0, 1, 2):
-        try:
-            path = os.ttyname(fd)
-        except OSError:
-            continue
-        return None if path == "/dev/tty" else path
-    # A hook's std fds are usually pipes; ps knows the agent's controlling tty.
-    try:
-        name = subprocess.run(["ps", "-o", "tty=", "-p", str(os.getppid())], capture_output=True, text=True,
-                              timeout=0.2, encoding="utf-8").stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return "/dev/" + name if name.strip("?") else None
-
-
-ENV_FIELDS = (("entrypoint", "CLAUDE_CODE_ENTRYPOINT"), ("bundle_id", "__CFBundleIdentifier"),
-              ("wezterm_pane", "WEZTERM_PANE"), ("kitty_window_id", "KITTY_WINDOW_ID"),
-              ("kitty_listen_on", "KITTY_LISTEN_ON"))
 
 WINDOWS_SHELLS = frozenset(("cmd.exe", "conhost.exe", "powershell.exe", "pwsh.exe"))
 WINDOWS_HOSTS = frozenset(("code.exe", "code - insiders.exe", "cursor.exe", "windowsterminal.exe"))
@@ -124,22 +102,13 @@ def _windows_origin(parent):
 
 
 def origin():
-    env, tmux = os.environ, os.environ.get("TMUX")
     # This hook script runs without agentd's imports, so it tests the OS itself instead of asking infra.platform.
-    if os.name == "nt":
-        tty, (pid, host) = None, _windows_origin(os.getppid())
-    else:
-        tty, pid, host = _tty(), os.getppid(), None
-    if tmux:
-        kind = "tmux"
-    elif env.get("CLAUDE_CODE_ENTRYPOINT") == "claude-desktop":
-        kind = "desktop"
-    else:
-        kind = "terminal" if tty or host else "unknown"
+    pid, host = _windows_origin(os.getppid()) if os.name == "nt" else (os.getppid(), None)
+    entrypoint, bundle_id = (os.environ.get(name) or None for name in ("CLAUDE_CODE_ENTRYPOINT", "__CFBundleIdentifier"))
     # TERM_PROGRAM is "vscode" in VS Code and Cursor alike, unset in Windows Terminal and "tmux" inside tmux.
-    return {"kind": kind, "term_program": host or env.get("TERM_PROGRAM") or None, "tty": tty,
-            "tmux_pane": env.get("TMUX_PANE") or None, "tmux_socket": tmux.split(",")[0] if tmux else None,
-            "pid": pid, **{field: env.get(var) or None for field, var in ENV_FIELDS}}
+    program = host or os.environ.get("TERM_PROGRAM") or None
+    kind = "desktop" if entrypoint == "claude-desktop" else "terminal" if program or bundle_id else "unknown"
+    return {"kind": kind, "term_program": program, "pid": pid, "entrypoint": entrypoint, "bundle_id": bundle_id}
 
 
 def with_origin(raw, started):

@@ -1,5 +1,5 @@
 {"v":1,"id":1,"op":"hello","params":{"protocol":1,"client":"electron","client_version":"0.1.0"}}
-{"v":1,"id":1,"ok":true,"result":{"protocol":1,"platform":"macos","pid":4242,"ops":["hello","cancel","shutdown","screens.list","windows.list","windows.at_point","workspace.watch","attention.sample","presence.watch","browser.front_tab","input.modifiers","input.watch","ax.focused","ax.dialog_buttons","ax.overlays","ax.hit_chain","ax.window_text","ax.selected_text","ax.video_rect","ax.watch","capture.window","ocr.recognize","mic.start","mic.stop","ptt.register","ptt.unregister","control.observe","control.act","control.read","control.listen","control.respond","permissions.status","permissions.request","clipboard.read","apps.running","apps.activate","terminal.focus","process.usage","system.usage"],"events":["workspace.changed","presence.edge","input.activity","ax.notification","mic.level","speech.partial","ptt.down","ptt.up","control.request"]}}
+{"v":1,"id":1,"ok":true,"result":{"protocol":1,"platform":"macos","pid":4242,"ops":["hello","cancel","shutdown","screens.list","windows.list","windows.at_point","workspace.watch","attention.sample","presence.watch","browser.front_tab","input.modifiers","input.watch","ax.focused","ax.dialog_buttons","ax.overlays","ax.hit_chain","ax.window_text","ax.selected_text","ax.video_rect","ax.watch","capture.window","ocr.recognize","mic.start","mic.stop","ptt.register","ptt.unregister","control.observe","control.act","control.read","control.listen","control.respond","permissions.status","permissions.request","clipboard.read","apps.running","apps.activate","process.usage","system.usage"],"events":["workspace.changed","presence.edge","input.activity","ax.notification","mic.level","speech.partial","ptt.down","ptt.up","control.request"]}}
 {"v":1,"id":2,"op":"clipboard.read","params":{}}
 {"v":1,"id":2,"ok":true,"result":{"items":[{"types":["public.file-url","public.utf8-plain-text"],"file":"/Users/me/Desktop/plan.pdf"},{"types":["public.utf8-plain-text"],"text":"hello"}]}}
 {"v":1,"id":3,"op":"clipboard.read","params":{"first_only":true}}
@@ -10,10 +10,6 @@
 {"v":1,"id":6,"ok":true,"result":{"activated":true,"pid":901}}
 {"v":1,"id":7,"op":"apps.activate","params":{"app_id":"com.github.wez.wezterm"}}
 {"v":1,"id":7,"ok":true,"result":{"activated":false,"pid":null}}
-{"v":1,"id":8,"op":"terminal.focus","params":{"app":"terminal","tty":"/dev/ttys004"}}
-{"v":1,"id":8,"ok":true,"result":{"focused":true}}
-{"v":1,"id":9,"op":"terminal.focus","params":{"app":"ghostty","cwd":"/Users/me/src/project"}}
-{"v":1,"id":9,"ok":false,"error":{"code":"automation_denied","message":"Automation for Ghostty is not allowed","retryable":false}}
 {"v":1,"id":10,"op":"process.usage","params":{"pids":[4100,4200]}}
 {"v":1,"id":10,"ok":true,"result":{"usage":[{"pid":4100,"cpu_time_ns":81234000000},{"pid":4200,"cpu_time_ns":9120000000}]}}
 {"v":1,"id":11,"op":"system.usage","params":{"pids":[4100,4200]}}

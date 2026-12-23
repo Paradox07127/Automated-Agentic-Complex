@@ -170,7 +170,7 @@
     },
     "automation": {
       "label": "自动化（终端）",
-      "feature": "跳转至终端",
+      "feature": "在终端运行命令",
       "tip": "macOS 的自动化权限按目标应用分别授予。此处仅检测 Agentic Complex 是否具备控制「终端」的权限（仅在终端运行中时可检测）。系统设置中其他关联应用的权限相互独立。"
     },
     "browserAutomation": {
@@ -656,7 +656,7 @@
     "accessibility": "TCC",
     "microphone": "TCC",
     "inputMonitoring": "TCC 按住语音输入 快捷键",
-    "automation": "TCC 自动化 终端 跳转至终端",
+    "automation": "TCC 自动化 终端 在终端运行",
     "browserAutomation": "TCC 自动化 浏览器 Safari Chrome 网址",
     "notifications": "TCC 系统通知",
     "out": "外发 外发总览 云端 截图 流向",

@@ -353,7 +353,7 @@ enum Browser {
         guard !apps.isEmpty else { throw .failure(code: "process_gone", message: "no running app has that app id") }
         guard appId == safari || appId == chrome else { return .success(["url_host": NSNull(), "incognito": NSNull(), "window_id": NSNull()]) }
         if let code = failure(permission(appId)) { throw .failure(code: code, message: "the tab of that app cannot be read") }
-        let read = front(appId: appId, output: AppleScript.run(appId == safari ? safariSource : chromeSource).output)
+        let read = front(appId: appId, output: AppleScript.run(appId == safari ? safariSource : chromeSource))
         let info = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         let id = read.window.flatMap { window($0.bounds, title: $0.title, in: info.compactMap { Windows.window($0, titles: true) },
                                               pids: Set(apps.map(\.processIdentifier))) }
