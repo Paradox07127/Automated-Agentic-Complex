@@ -62,7 +62,7 @@ class AgentItemStreamTests(unittest.TestCase):
         self.addCleanup(self.controller.workspace.close)
         self.addCleanup(self.controller.store.close)
         self.addCleanup(self.controller.close)
-        self.controller.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
+        self.controller.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
         self.controller.configure({'backend': 'pi', 'runtime_source': 'bundled'})
 
     def stop_server(self):

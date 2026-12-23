@@ -11,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from daemon import main as daemon_main  # noqa: E402
+from daemon import start_voice  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from voice.tuning import EMPTY, VoiceTuning  # noqa: E402
@@ -48,8 +48,8 @@ class SpeechGainTest(unittest.TestCase):
             relay = SpeechRelay(url, epoch, "voice_a", "zh", token=token)
             return SimpleNamespace(relay=lambda: relay, ensurer=None, set_muted=lambda muted: None,
                                    on_speech=lambda kind, attrs: None)
-        with mock.patch.object(daemon_main, "make_provider", provider):
-            daemon_main.use_voice(self.server, SimpleNamespace(tts_url=url), "aster")
+        with mock.patch.object(start_voice, "make_provider", provider):
+            start_voice.use_voice(self.server, SimpleNamespace(tts_url=url), "aster")
 
     def begin(self):
         """The speech.begin GET /speech serves for one line spoken now."""

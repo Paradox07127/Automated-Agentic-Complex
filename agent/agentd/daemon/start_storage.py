@@ -1,0 +1,64 @@
+"""Opens what she keeps: history, episodes, work, tasks, memory, traces and the pause."""
+from character.desk_log import DeskLog
+from character.focus import Focus
+from character.proactive_log import ProactiveLog
+from daemon.error_record import RESTARTED
+from infra import paths, plugins
+from observation.attention import AttentionStore
+from observation.blacklist import Blacklist
+from observation.timeline import Timeline
+from personal.episodes import Episodes
+from personal.history import History
+from personal.worklog import WorkLog
+from sessions.tasks import TaskLedger
+from traces.trace_store import TraceStore
+
+
+def start(server, args, store_db, memory, models, mouth_factory, secret_store):
+    store_lock, state_dir, errors, attention = store_db._idle_lock, server.state_dir, server.errors, server.attention
+    light, awareness = plugins.on("light_ai"), plugins.on("screen_awareness")
+    if awareness:
+        server.timeline = Timeline(paths.timeline_db(state_dir), attention.blacklist)
+    server.mouth_factory = mouth_factory
+    server.models = models
+    if plugins.on("screen_live"):
+        from live.credential import LiveCredential
+        server.live_key = LiveCredential(state_dir, secret_store)
+        server.live.blacklist = attention.blacklist if attention is not None else Blacklist(paths.blacklist(state_dir), errors)
+    server.privacy_config = args.privacy_config
+    server.consent.unread_at_start = args.settings_unread
+    server.muted = args.mute
+    server.voice_volume = args.voice_volume
+    server.ui_language = args.ui_language
+    if mouth_factory is not None or plugins.on("personal_agent"):
+        history = History(store_db, lock=store_lock, character_id=server.character)
+        for turn_id, source in history.recover():  # before this process begins a turn of its own
+            errors.record(RESTARTED, f"{source} turn failed: {RESTARTED}", turn_id=turn_id)
+        server.history = history
+    if light:
+        server.proactive_log = ProactiveLog(store_db, lock=store_lock)
+        server.proactive_log.prune()
+    lists = server.stored_blacklist()
+    memory.blacklist = lists
+    if light or plugins.on("daily_brief"):
+        server.episodes = Episodes(store_db, lock=store_lock, blacklist=lists)
+    if plugins.on("daily_brief"):
+        server.worklog = WorkLog(store_db, lambda: server.character, lock=store_lock, blacklist=lists)
+    if plugins.on("personal_agent"):
+        server.tasks = TaskLedger(store_db, lock=store_lock)
+        server.tasks.on_change = lambda t: server.feed.publish("task", {"task_id": t["task_id"], "state": t["state"]})
+    server.ledger_root = args.ledger_root
+    server.memory = memory
+    server.load_pause()
+    server.focus = Focus(paths.focus(state_dir), clock=lambda: server.clock(),
+                         language=lambda: server.character_agent.semantic.reply() if server.character_agent else None)
+    server.gate.focus = server.focus.running()
+    server.user_now.set_overrides(focus_timer=server.gate.focus)
+    server.load_receipts(store_db, lock=store_lock)
+    server.trace = TraceStore(store_db, lock=store_lock, producer_epoch=server.registry.epoch, retention=server.history_retention)
+    server.desk = DeskLog(store_db, lock=store_lock, retention=server.history_retention)
+    if attention is None and plugins.on("daily_brief"):
+        server.her_tally = AttentionStore(paths.attention_db(state_dir), Blacklist(paths.blacklist(state_dir), errors))
+    if server.tally is not None:
+        server.tally.retention = server.history_retention
+    server.spatial.director.parked = lambda on: server.desk.span("edge", on)

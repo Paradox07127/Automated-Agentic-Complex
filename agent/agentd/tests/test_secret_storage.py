@@ -96,7 +96,7 @@ class CredentialStorageTest(unittest.TestCase):
         self.assertFalse(self.store._values)
 
     def test_a_service_token_goes_only_to_its_endpoint_and_one_moved_while_its_settings_cannot_be_opened_waits(self):
-        from daemon.main import clear_moved_credentials
+        from daemon.remote_services import clear_moved_credentials
         endpoints = self.state / "service-endpoints.json"
         a = {"url": "http://127.0.0.1:9100", "ssh_host": "gpu"}
         b = {**a, "ssh_host": "gpu2"}

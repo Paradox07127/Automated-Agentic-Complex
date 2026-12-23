@@ -64,7 +64,8 @@ class TurnsMixin:
 
     def _line_lane(self):
         """Whether the character agent's chat route can run a new line."""
-        return self.character_agent is not None and self.character_agent.public(wait=False)["routes"]["chat"]["ready"]
+        return self.character_agent is not None and \
+            self.character_agent.engine.public(wait=False)["routes"]["chat"]["ready"]
 
     def _active_conversation(self):
         """A store error must not refuse the line."""
@@ -100,7 +101,7 @@ class TurnsMixin:
         if command is None:
             if self.mouth is None:
                 return (409, {"error": "no_character"}) if self.no_character else (503, {"error": "no_llm"})
-            chat = ready_chat or self.character_agent.public()["routes"]["chat"]
+            chat = ready_chat or self.character_agent.engine.public()["routes"]["chat"]
             if not chat["ready"]:
                 return 503, {"error": chat["error"], "runtime": chat["backend"]}
         if conversation_id and conversation_id != self.history.conversations.active:

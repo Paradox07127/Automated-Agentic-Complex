@@ -72,17 +72,17 @@ class SettingsMixin:
         prompt = '<ping>\nThis is a connection test. Reply with only {"ok":true}.\n</ping>'
         started = time.monotonic()
         config = RuntimeSettings.route({**agent.settings.snapshot(), "routes": {}}, "chat")
-        error = agent.route_error(config)
+        error = agent.engine.route_error(config)
         if error:
             raise ValueError(error)
         kernel = config["backend"]
-        connection = agent._pi_connection(config) if kernel == "pi" else {}
+        connection = agent.engine._pi_connection(config) if kernel == "pi" else {}
         provider = connection.get("provider")
         # A chat offers tools, so the test offers one too: a model or API without tool calls fails here, not in chat.
         tool = {"name": "connection_check", "description": "Returns {\"ok\": true}. Reads, writes and fetches nothing. No arguments.",
                 "input_schema": {"type": "object", "properties": {}, "additionalProperties": False}}
-        session = agent._session_factory([tool], config, actor_id="test-" + uuid.uuid4().hex, native_tools=False,
-                                         retry=False)  # the user waits: the first failure is the answer
+        session = agent.engine._session_factory([tool], config, actor_id="test-" + uuid.uuid4().hex, native_tools=False,
+                                                retry=False)  # the user waits: the first failure is the answer
         result = {}
         try:
             for event in session.stream(prompt, system_prompt="只返回一个 JSON 对象。", timeout=120,
@@ -97,7 +97,7 @@ class SettingsMixin:
                              (failure.failure or {}).get("detail") or failure_detail(str(failure))) from None
         finally:
             session.close()
-        model = result.get("model") or agent._model(config)
+        model = result.get("model") or agent.engine._model(config)
         meter = self.server.usage
         if meter and result:
             meter.record(model, "model_test", SimpleNamespace(**(result.get("usage") or {})),

@@ -58,7 +58,7 @@ def collect(server, list_devices=False):
     }
     personal = server.character_agent
     if personal is not None:
-        items["personal_agent"] = personal.capability()
+        items["personal_agent"] = personal.engine.capability()
         items["generation"] = dict(items["personal_agent"])
     for kind, on in server.consent.snapshot()[0].items():
         items["share_" + kind] = item("configured") if on else item("unavailable", "off")

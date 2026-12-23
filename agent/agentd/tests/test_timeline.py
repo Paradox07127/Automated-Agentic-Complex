@@ -206,7 +206,7 @@ class TimelineServerTest(unittest.TestCase):
         self.assertIsNone(stored["tree"])
 
     def test_startup_drops_the_kept_trees_only_without_window_text(self):
-        from daemon.main import startup_privacy
+        from daemon.start_observation import startup_privacy
         timeline = self.server.timeline
         record = self.record()
         timeline.ingest([{**record, "text": None, "target": {**record["target"], "value": None}}])

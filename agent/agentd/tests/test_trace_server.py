@@ -8,7 +8,7 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from daemon.main import build_capture  # noqa: E402
+from daemon.start_observation import build_capture  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.facing_decisions import GLANCE_LEASE, FacingDecisions  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402

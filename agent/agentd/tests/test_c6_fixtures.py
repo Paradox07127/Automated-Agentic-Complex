@@ -296,7 +296,7 @@ class C6SchemaTest(unittest.TestCase):
         server.usage.limits = controller.settings.snapshot
         # A logged-in local Codex row as DiscoveryService._inspect builds it, so selected_runtime and
         # installed_runtimes are filled without probing this Mac.
-        controller.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {"runtimes": [
+        controller.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {"runtimes": [
             {"backend": "codex", "runtime_source": "local_cli", "path": "/synthetic/codex", "version": "0.50.0",
              "entry_supported": True, "boundary_verified": None, "reason": None,
              "compatibility": {"strategy": "runtime_capabilities", "version_required": False,
@@ -408,7 +408,7 @@ class C6SchemaTest(unittest.TestCase):
                          "next_steps": [{"action": "核对来源", "reason": "数据待核验", "evidence": refs[:1]}],
                          "unknowns": ["覆盖不全"]}
             yield {"type": "result", "success": True, "final_text": json.dumps(value, ensure_ascii=False), "model": "fixture"}
-        controller.session_factory_override = lambda definitions: FakeSession(script)
+        controller.engine.session_factory_override = lambda definitions: FakeSession(script)
         self.assertEqual(observations.run_once()["state"], "completed")
         rejected = next(t for t in observations.context()["tasks"] if t["task_key"] == "other-task")
         observations.correct_task(rejected["id"], 1, action="reject")
@@ -426,7 +426,7 @@ class C6SchemaTest(unittest.TestCase):
             server.memory.db.commit()
             add_episode(server.episodes, start + n * 7200, start + n * 7200 + 120, doc, f"{doc} 检查", run_id=run)
         self.assertEqual(controller.observation_briefs.run_once("daily", yesterday)["state"], "completed")
-        controller.session_factory_override = None
+        controller.engine.session_factory_override = None
 
     def assert_schema(self, name, real, *, nonempty=None):
         found = [f"{path or '$'}: {what}" for path, what in problems(schema(name), real)]

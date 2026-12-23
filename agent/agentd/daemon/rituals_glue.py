@@ -6,6 +6,7 @@ from brain.language import localized
 from brain import persona
 from brain.persona import BASE_LANGUAGE, cue
 from daemon.constants import FEEDBACK
+from daemon.named_sessions import named_sessions
 from personal.rituals import GREETING, TAP, TAPS, TEMPLATES, pick_line
 from sessions import day_summary, threads
 from voice.speech import TEXT_LANGUAGES
@@ -181,7 +182,6 @@ class RitualsGlueMixin:
         return self._day_read(lambda root, own: day_summary.segments(root, day, own))
 
     def day_session_summary(self, day):
-        from daemon.main import named_sessions  # daemon.main imports this module
         return self._day_read(lambda root, own: day_summary.summarize(
             root, day, named_sessions(self) if root is not None else {"sessions": []}, own))
 

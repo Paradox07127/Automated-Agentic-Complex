@@ -17,7 +17,7 @@ from personal.episodes import Episodes
 from personal.history import PAGE_MAX, History
 from personal.memory import Memory
 from daemon.agentd_server import AgentdServer
-from daemon.main import startup_privacy
+from daemon.start_observation import startup_privacy
 from infra.store import open_store
 from sessions.tasks import TaskLedger
 from test_character_agent_runtime import FakeSession
@@ -77,7 +77,7 @@ class SemanticTests(unittest.TestCase):
                                  'cache_read_input_tokens': 20}, 'cost_usd': .15,
                        'model_usage': {'sdk-model': {'costUSD': .15}}}
             return FakeSession(script)
-        self.c.session_factory_override = factory
+        self.c.engine.session_factory_override = factory
         meter = self.c.semantic.usage
         for backend, provider in (('pi', 'deepseek'), ('codex', '')):
             self.c.settings.save({'backend': backend, 'runtime_source': 'local', 'provider': provider})
@@ -177,7 +177,7 @@ class SemanticTests(unittest.TestCase):
                 read.set(); release.wait(3)
                 yield {'type': 'result', 'success': True, 'final_text': private}
             return FakeSession(work)
-        self.c.session_factory_override = factory
+        self.c.engine.session_factory_override = factory
         runtime = self.c._ensure_runtime()
         worker = threading.Thread(target=lambda: replies.append(runtime.run(run_id=run_id, text='核对已存约定',
             system_prompt='只使用已授权事实', history=[], character_id='aster', generation=self.server.turn_generation,
@@ -246,7 +246,7 @@ class SemanticTests(unittest.TestCase):
                 self.assertEqual(result['content'][0]['type'],'image')
                 yield {'type':'result','success':True,'final_text':'{}'}
             return FakeSession(script)
-        self.c.session_factory_override=factory
+        self.c.engine.session_factory_override=factory
         run=self.c.semantic.run('observation_vision','读取图片',{},image=b'synthetic-pixel-private')
         detail=self.c.memory_journal.get(run['run_id'])['detail']
         self.assertIn('image_read',str(detail['trace']))

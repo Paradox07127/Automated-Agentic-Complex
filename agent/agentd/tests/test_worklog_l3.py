@@ -158,7 +158,7 @@ class ChatInjectionTest(ServerFixture):
             session = FakeSession(chat)
             self.sessions.append(session)
             return session
-        self.c.session_factory_override = factory
+        self.c.engine.session_factory_override = factory
         today = datetime.date.today().isoformat()
         self.work.put_day("day", today, {"timezone": "UTC", "headline": "修 HostLink", "body": reply(),
                                          "inject": "今天在修 HostLink 断线", "partial": True, "sources": [],

@@ -29,10 +29,10 @@ MAIN = """
 import os, sys
 sys.path.insert(0, os.environ["TEST_AGENTD"])
 import server
-import daemon.main
+import daemon.start_voice
 def broken(*args, **kwargs):
     raise RuntimeError("voice start fixture")
-daemon.main.make_provider = broken
+daemon.start_voice.make_provider = broken
 from infra.secrets import MemorySecrets
 server.main(MemorySecrets())
 """

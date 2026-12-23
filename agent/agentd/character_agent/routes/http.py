@@ -6,7 +6,7 @@ from character_agent.services.workspace import WorkspaceError, _check_spec_for_p
 from character_agent.services.deliveries import DeliveryError
 from character_agent.harness import acp_agents, model_list
 from character_agent.harness.registry import HARNESSES
-from character_agent.integration import KernelNotReady
+from character_agent.engine import KernelNotReady
 from brain.language import localized
 from infra import plugins
 from infra.secrets import ModelError
@@ -126,9 +126,10 @@ def route(handler, method, path):
                 value = jobs.store.get(job[1])
                 return reply(200, value) if value else reply(404, {'error': 'not_found'})
             if path == "/character/local-kernels":
-                return reply(200, controller.local_kernels())
+                return reply(200, controller.engine.local_kernels())
             if path == "/character/acp/agents":
-                return reply(200, controller.acp_agents(refresh=parse_qs(urlparse(h.path).query).get("refresh") == ["1"]))
+                return reply(200, controller.engine.acp_agents(
+                    refresh=parse_qs(urlparse(h.path).query).get("refresh") == ["1"]))
             if path == "/character/models":
                 query = parse_qs(urlparse(h.path).query)
                 if set(query) - {"kernel", "acp_agent", "refresh"} or any(len(v) != 1 for v in query.values()) or \
@@ -141,7 +142,7 @@ def route(handler, method, path):
                         kernel != "acp" or agent not in {a["id"] for a in acp_agents.registry()["agents"]}):
                     return reply(400, {"error": "invalid_acp_agent"})
                 try:
-                    return reply(200, controller.kernel_models(kernel, agent, refresh="refresh" in query))
+                    return reply(200, controller.engine.kernel_models(kernel, agent, refresh="refresh" in query))
                 except ValueError as error:
                     if str(error) not in model_list.ERRORS:
                         raise
@@ -162,7 +163,8 @@ def route(handler, method, path):
                                    "paused": server.usage.capped('memory_extract')})
             if path == "/character/runtime":
                 refresh = parse_qs(urlparse(h.path).query).get("refresh") == ["1"]
-                return reply(200, controller.public(discover=True) if refresh else controller.runtime_snapshot())
+                return reply(200, controller.engine.public(discover=True) if refresh
+                             else controller.engine.runtime_snapshot())
             if path == "/agent/scopes":
                 return reply(200, {"scopes": controller.workspace.list_scopes()})
             if path == "/agent/web-search":
@@ -180,7 +182,7 @@ def route(handler, method, path):
         if run:
             return reply(*controller.cancel_run(run[1], body['generation']))
         if path in ("/character/login/start", "/character/login/cancel", "/character/login/logout"):
-            return reply(200, controller.login(path.rsplit("/", 1)[1], body))
+            return reply(200, controller.engine.login(path.rsplit("/", 1)[1], body))
         if path == "/character/acp/install":
             return reply(200, acp_agents.install(body["agent_id"]))
         if interaction:
@@ -219,7 +221,8 @@ def route(handler, method, path):
             if job_action[2] == 'cancel':
                 if body: raise ValueError('invalid_payload')
                 return reply(202, {'job_id': job[1], 'cancelled': controller.jobs.cancel(job[1])})
-            return reply(202, controller.resume_job(job[1], text=body.get('text', ''), use_current_backend=body.get('use_current_backend', False)))
+            return reply(202, controller.job_runner.resume_job(
+                job[1], text=body.get('text', ''), use_current_backend=body.get('use_current_backend', False)))
         if path == "/character/runtime":
             return reply(200, controller.configure(body))
         if path == "/agent/web-search":
@@ -273,7 +276,7 @@ def route(handler, method, path):
             run = controller.store.get(background['run_id'])
             if run and run.get('task_id') == task[1]:
                 # The owning job goes on; the foreground would leave its status stale.
-                return reply(202, controller.resume_job(background['job_id'], text=body.get('text', '')))
+                return reply(202, controller.job_runner.resume_job(background['job_id'], text=body.get('text', '')))
         if controller.busy():
             return reply(409, {"error": "character_busy"})
         checkpoint = controller.store.load_checkpoint(task_id=task[1])

@@ -238,7 +238,7 @@ class OrchestrationTurn:
                         raise ValueError('goal_version_changed')
                     if (outcome := self._approved_work(args['state'], args, goal['title'])) != 'allowed':
                         return {'error': {'code': REFUSED[outcome]}}
-                return c.update_goal(args['goal_id'], args['expected_version'], args['state'])
+                return c.job_runner.update_goal(args['goal_id'], args['expected_version'], args['state'])
             if name == 'background_start':
                 job = c.submit_job(args['title'], self.text, args['instruction'], self.scope_id,
                     goal_id=args.get('goal_id'), config=self.config, character_id=self.character_id, source_run_id=self.source_run_id,
@@ -264,7 +264,8 @@ class OrchestrationTurn:
                         raise ValueError('unknown_task')
                 if (outcome := self._approved_work('continue', args, target['title'], self.text)) != 'allowed':
                     return {'error': {'code': REFUSED[outcome]}}
-                job = c.resume_job(job_id, text=self.text) if job_id else c.adopt_task(args['task_id'], self.text, self.text,
+                job = c.job_runner.resume_job(job_id, text=self.text) if job_id else c.job_runner.adopt_task(
+                    args['task_id'], self.text, self.text,
                     config=self.config, character_id=self.character_id, source_run_id=self.source_run_id, valid=self.current)
                 self.spawned.append(job['job_id'])
                 return {k: job[k] for k in ('job_id', 'run_id', 'state')}

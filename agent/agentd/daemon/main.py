@@ -1,6 +1,4 @@
 """The agentd bootstrap: arguments, tokens, optional services and the serve loop."""
-import argparse
-import datetime
 import json
 import logging
 import os
@@ -11,262 +9,30 @@ import sys
 import threading
 import time
 
-from fsutil import atomic_write_json
-from api.handler import C6_CONTRACT
-from character_agent.harness.transport import PROTOCOL_VERSION as C8_PROTOCOL, HarnessError
 from sessions.approvals import ApprovalBroker
 from observation.attention import AttentionStore
-from observation.timeline import Timeline
-from character.behavior import Behavior
-from character.binding import Bindings, effective
 from observation.blacklist import Blacklist
-from brain import characters
-from observation.capture import CaptureManager
-from observation.privacy import saved_settings, saved_value
-from character.character_state import CharacterState
-from character.desk_log import DeskLog
 from personal.commitments import Commitments
-from personal import conversation_deletion
-from tool_gateway.computer_use import ComputerControlClient, ComputerControlConfig, endpoint_path
-from character.guide import SESSION as GUIDE_SESSION
+from daemon import (start_agent, start_behavior, start_character, start_motion, start_observation, start_sessions,
+                    start_storage, start_voice)
 from daemon.agentd_server import AgentdServer
-from daemon.error_record import FILE as ERROR_FILE, RESTARTED, WINDOW_S, ErrorLog, appender
-from daemon.lifecycle import reset_local_data
-from daemon.switches import SAVED_LIVE
+from daemon.arguments import parse_args
+from daemon.error_record import FILE as ERROR_FILE, WINDOW_S, ErrorLog, appender
+from daemon.optional import start_optional
+from daemon.remote_services import clear_moved_credentials, ensurer, record_endpoint, service_endpoint
 from traces.trace_store import TURN_TRACE
-from personal.episodes import Episodes
-from components.index import Index as ComponentIndex
-from components.store import Store as ComponentStore
-from character.focus import Focus
 from character.gate import Gate
-from personal.history import History
 from character.interactions import preset
-from character.judge import Judge
 from personal.memory import Memory
-from personal.worklog import WorkLog, work_row_allowed
 from models import plugin_state
 from plugins.store import UserPlugins
 from infra import paths, plugins
 from infra.localtime import wall
-from infra.urls import api_url_problem, is_loopback
-from character.proactive import Proactive
-from character.proactive_log import ProactiveLog
-from character.signals import Signals
-from character_agent.services.worklog_digest import project
-from character.thoughts import Thoughts
-from personal.rituals import Rituals
-from sessions.logs import SessionLogs
-from sessions.own import SessionManager, installed_argv, real_argv
-from sessions.titles import clean as clean_title
-from sessions import approval_hooks
-from infra.platform import (COMPONENT_PLATFORM, MODEL_MEMORY, make_private_tree,
-                            watch_parent as watch_parent_process)
-from infra.secrets import ModelError
+from infra.platform import make_private_tree, watch_parent as watch_parent_process
 from infra.store import NewerStoreError, open_store
-from sessions.tasks import TaskLedger
 from infra.tokens import ensure_state_dir, read_token, write_secret
-from traces.trace_store import TraceStore
-from tools import agentic_complex, install_hooks
-from motion.provider import HttpMotionProvider, ServiceError
-from voice.providers.breeze_cpp_proc import BreezeSpeed, list_devices
-from voice.providers.gsv_cpp_proc import VoiceSpeed
-from voice.breeze_models import BreezeModels
-from voice.reasons_generated import PLUGIN_OFF, START_FAILED
-from voice.speech import TEXT_LANGUAGES
-from voice.tuning import VoiceTuning, request_fields, speech_gain
-from voice.voice_provider import (ENGINE_INFO, SERVICES, NoVoice, EngineVoice, VramHandoff, gsv_base,
-                                  make_provider, without_character)
 
 LOG = logging.getLogger(__name__)
-
-# C9 `--describe`: the contract versions this agentd implements
-DESCRIBE = {"component": "agentd", "c1_contract": "v2.6", "c6_contract": C6_CONTRACT, "c8_protocol": C8_PROTOCOL,
-            "c9_contract": "v1"}
-
-# --<id>-url, --<id>-ssh-host, --<id>-ensure-host and --<id>-ensure-script of each service that can run elsewhere.
-REMOTE = {"tts": "remote TTS service", "tts_api": "GPT-SoVITS /tts service",
-          "tts_openai": "OpenAI-compatible speech service", "tts_breeze": "Breeze server",
-          "motion": "motion generation service", "mocap": "video mocap service",
-          "llm": "OpenAI-compatible model API"}
-
-
-def build_capture(feed, attention, state_dir, share_window_text, *, budget_db=None, budget_lock=None):
-    def focus():
-        window = attention.focus() if attention is not None else None
-        return None if window is None else {**window, "category": attention.app_category(window)}
-    blacklist = attention.blacklist if attention is not None else Blacklist(paths.blacklist(state_dir))
-    return CaptureManager(feed, blacklist, focus, paths.capture_log(state_dir),
-                          judge_log=paths.capture_judge_log(state_dir), budget_db=budget_db, budget_lock=budget_lock,
-                          spawn=lambda fn: threading.Thread(target=fn, daemon=True).start(), share_text=share_window_text,
-                          app_category=attention.app_category if attention is not None else None)
-
-
-def parse_args(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=paths.AGENTD_PORT)
-    parser.add_argument("--state-dir", default=paths.STATE_DIR_DEFAULT,
-                        help="holds hook.token and ui-runtime.json (both 0600)")
-    parser.add_argument("--bin-dir", help="the shell's <support>/bin; agentd removes MCP server entries that run its launcher "
-                                          "only when given")
-    parser.add_argument("--computer-control-socket", help="Companion native desktop JSONL socket; omitted disables MCP bridge")
-    parser.add_argument("--privacy-config", help="Native config.json: the saved settings, read at start and on POST /settings/changed; the table defaults without it")
-    parser.add_argument("--settings-defaulted", action="store_true",
-                        help="the shell put its defaults in place of an unreadable config.json at this launch: no switch "
-                             "in it is the user's, and startup deletes nothing")
-    parser.add_argument("--hook-timeout", type=float, default=60.0,
-                        help="PermissionRequest hook timeout configured in Claude/Codex")
-    parser.add_argument("--margin", type=float, default=5.0,
-                        help="approval deadline = hook timeout - margin")
-    parser.add_argument("--character-catalog", type=Path,
-                        help="verified CharacterLibrary/current.json; AGENTD_DEV_CATALOG when absent, else no library and no character")
-    parser.add_argument("--character",
-                        help="character id: card, lore, TTS voice; default: the catalog's default_character, "
-                        "none for a library without characters")
-    parser.add_argument("--harness-site", dest="harness_sites", action="append", default=[], metavar="ID=DIR",
-                        help="component site directory for harness.pi (node/bin/node and pi-runtime/)")
-    for service, name in REMOTE.items():
-        parser.add_argument(f"--{service}-url", help=f"{name} base URL; off without it")
-        parser.add_argument(f"--{service}-ssh-host",
-                            help=f"ssh host of the {name} whenever --{service}-url is its tunnel")
-        parser.add_argument(f"--{service}-ensure-host",
-                            help=f"ssh host that runs --{service}-ensure-script to start the {name} on demand")
-        parser.add_argument(f"--{service}-ensure-script",
-                            help=f"script on that host whose `ensure` starts the {name} and answers ready or fail")
-    for service in SERVICES.values():
-        parser.add_argument(f"--{service}-token-file",
-                            default=os.environ.get("AAC_TTS_TOKEN_FILE") if service == "tts" else None,
-                            help=f"credential reference basename; default {service}-token in the app support directory")
-    parser.add_argument("--voice-provider",
-                        choices=("gsv_cpp", "breeze_cpp", "breeze_api", "gsv_api", "openai_speech", "gsv_remote"),
-                        default="breeze_cpp",
-                        help="the TTS engine every character speaks through: breeze_cpp (default), the local Breeze "
-                        "engine at --breeze-server on the current Breeze model; breeze_api, the Breeze server at "
-                        "--tts_breeze-url; gsv_cpp, the local gsv.cpp engine; gsv_api, the GPT-SoVITS /tts service at --tts_api-url; openai_speech, the OpenAI-compatible "
-                        "speech service at --tts_openai-url; or gsv_remote, the remote service at --tts-url")
-    parser.add_argument("--gsv-server", help="gsv.cpp's gsv_server program; gsv_cpp is text only without it, "
-                        "--gsv-sidecar-python and --gsv-sidecar-script")
-    parser.add_argument("--breeze-server", help="Breeze-TTS-2.cpp's breeze-server program, the local Breeze engine")
-    parser.add_argument("--gsv-sidecar-python", help="the Python that runs gsv.cpp's text sidecar")
-    parser.add_argument("--gsv-sidecar-script", help="gsv.cpp's tools/text_sidecar.py")
-    parser.add_argument("--gsv-variant", choices=("v5turbo", "v5dev"), default="v5turbo",
-                        help="the base model every gsv_cpp voice runs on: v5turbo, 4 steps; v5dev, 32 steps with cfg")
-    parser.add_argument("--mocap-app", action="store_true",
-                        help="use the mocap service installed as the component service.mocap, in place of --mocap-url")
-    parser.add_argument("--plugin-on", action="append", choices=plugins.DEFAULTS, default=[], metavar="ID")
-    parser.add_argument("--plugin-off", action="append", choices=plugins.DEFAULTS, default=[], metavar="ID")
-    parser.add_argument("--ui-language", choices=("zh-Hans", "en", "ja"), default="zh-Hans",
-                        help="the app's display language, which her replies follow while reply_language is auto")
-    parser.add_argument("--ledger-root", default=paths.LEDGER_ROOT,
-                        help="harness event ledger the day summaries read (read only)")
-    parser.add_argument("--exit-with-parent", action=argparse.BooleanOptionalAction, default=True,
-                        help="shut down cleanly when the process that started agentd exits; on by default")
-    parser.add_argument("--component-index", help="URL of components-index.json; no component catalog "
-                        "without it")
-    parser.add_argument("--component-store", type=Path,
-                        help="where downloaded components are installed; default: components in the local support dir")
-    parser.add_argument("--describe", action="store_true",
-                        help="print one JSON line with the contract versions and exit, touching no port or state dir")
-    parser.add_argument("--reset-local-data", action="store_true",
-                        help="POST /reset's deletion in --state-dir while no agentd runs; prints its JSON body as one "
-                        "line and exits, 1 when it failed; the other arguments are not checked")
-    args = parser.parse_args(argv)
-    if args.reset_local_data:
-        status, body = reset_local_data(Path(args.state_dir))
-        print(json.dumps(body, sort_keys=True, separators=(",", ":")), flush=True)
-        sys.exit(0 if status == 200 else 1)
-    harness_sites = {}
-    for pair in args.harness_sites:
-        component, separator, directory = pair.partition("=")
-        if not separator:
-            parser.error("--harness-site: expected ID=DIR")
-        if component != "harness.pi":
-            parser.error(f"--harness-site: unknown harness component {component}")
-        if component in harness_sites:
-            parser.error(f"--harness-site: duplicate harness component {component}")
-        if not Path(directory).is_absolute():
-            parser.error("--harness-site: DIR must be an absolute directory")
-        if not Path(directory).is_dir():
-            parser.error(f"--harness-site: directory does not exist: {directory}")
-        harness_sites[component] = directory
-    args.harness_sites = harness_sites
-    # Over http:// a bearer token, a voice service key or the index that pins every download's sha256 travels in the clear.
-    for name in (*REMOTE, "component-index"):
-        option = name if name == "component-index" else f"{name}-url"
-        attribute = option.replace("-", "_")
-        url = getattr(args, attribute)
-        if url is None:
-            continue
-        problem = api_url_problem(url)
-        if problem == "malformed":
-            parser.error(f"--{option}: expected an http:// or https:// URL without user information")
-        if problem == "insecure":
-            parser.error(f"--{option}: http:// only to a local address; use https://")
-        if name in ("motion", "mocap", "llm"):
-            setattr(args, attribute, url.rstrip("/"))
-    for service in REMOTE:
-        host = getattr(args, f"{service}_ssh_host")
-        if host is not None and (not host or any(c.isspace() for c in host) or getattr(args, f"{service}_url") is None):
-            parser.error(f"--{service}-ssh-host: expected a host name, given with --{service}-url")
-    args.settings_unread = args.settings_defaulted
-    try:
-        saved = saved_settings(args.privacy_config, SAVED_LIVE)
-    except (OSError, ValueError):
-        # no switch is known: this run shares nothing and startup_privacy deletes nothing
-        args.settings_unread = True
-        saved = saved_settings(None, SAVED_LIVE)
-    for key, value in saved.items():
-        setattr(args, {"proactive_speech": "proactive", "redact_sensitive": "redact"}.get(key, key), value)
-    if args.describe:
-        print(json.dumps(DESCRIBE, sort_keys=True, separators=(",", ":")))
-        sys.exit(0)
-    args.repository = characters.Repository(args.character_catalog)
-    args.character = args.repository.startup(args.character)
-    return args
-
-
-def ensurer(args, service):
-    """None without both of its arguments."""
-    from infra.service_ensure import ServiceEnsurer
-    host, script = getattr(args, f"{service}_ensure_host"), getattr(args, f"{service}_ensure_script")
-    return ServiceEnsurer(service, host, script) if host and script else None
-
-
-def service_endpoint(args, service):
-    """The endpoint a service's credential belongs to, "" when absent."""
-    return {"url": getattr(args, f"{service}_url") or "", "ssh_host": getattr(args, f"{service}_ssh_host") or ""}
-
-
-def clear_moved_credentials(state_dir, services):
-    """services: {id: (endpoint, clear)}; clear gives False while its settings do not read."""
-    path = Path(state_dir) / "service-endpoints.json"
-    try:
-        recorded = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        recorded = {}
-    except (OSError, ValueError):
-        recorded = None
-    if not isinstance(recorded, dict):
-        LOG.warning("service-endpoints.json unreadable; taken as absent")
-        recorded = {}
-    for service, (endpoint, clear) in services.items():
-        if service in recorded and recorded[service] != endpoint:
-            if not clear():
-                LOG.warning("%s endpoint changed; credential kept until its settings read", service)
-                continue
-            LOG.warning("%s endpoint changed; credential cleared", service)
-        recorded[service] = endpoint
-    atomic_write_json(path, recorded)
-
-
-def record_endpoint(state_dir, service, endpoint):
-    """A credential the user saved this run belongs to endpoint; a record that does not read stays as it is."""
-    path = Path(state_dir) / "service-endpoints.json"
-    try:
-        recorded = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return
-    if isinstance(recorded, dict):
-        atomic_write_json(path, {**recorded, service: endpoint})
 
 
 def flush_errors(server):
@@ -275,170 +41,30 @@ def flush_errors(server):
         server.errors.flush()
 
 
-def startup_privacy(server):
-    """What a switch that is off covers goes: it may have been turned off while agentd was stopped."""
-    with server.consent.lock:
-        permissions = server.consent.snapshot()[0]
-        known = server.consent.known()
-        server.consent.startup_owed = not known and not server.consent.unread_at_start
-    if not known:
-        LOG.warning("config.json absent, unreadable or replaced by defaults at startup: nothing deleted")
-        return
-    server.forget_switched_off(permissions)
+class TimestampedStderr:
+    def __init__(self, stream):
+        self.stream, self.start, self.turn = stream, True, None
+        self.lock = threading.Lock()
 
+    def write(self, text):
+        with self.lock:
+            for part in text.splitlines(keepends=True):
+                if self.start:
+                    self.stream.write(f"{wall()} pid={os.getpid()} ")
+                    # a traceback's indented lines continue the line above and stay untagged
+                    self.turn = None if part[:1].isspace() else TURN_TRACE.get()
+                self.start = part.endswith("\n")
+                if self.start and self.turn is not None:
+                    part = f"{part[:-1]} trace_id={self.turn}\n"
+                self.stream.write(part)
+        return len(text)
 
-def start_optional(server, name, start):
-    """A failure goes to stderr and into server.degraded instead of ending agentd. Whether it started."""
-    try:
-        start()
-    except Exception:
-        LOG.exception("%s failed to start; running without it", name)
-        server.degraded.append(name)
-        return False
-    return True
-
-
-def use_voice(server, args, cid):
-    """Makes cid's provider the voice; a failed build leaves the lines text only and "speech" in server.degraded."""
-    server.voice_kind = None
-
-    def build():
-        kind = server.bindings.voice_provider
-        service = SERVICES.get(kind)
-        remote = service is not None and getattr(args, f"{service}_url")
-        try:
-            token = server.tts_credentials[service].get() if remote else None
-        except ModelError as error:
-            server.voice = NoVoice(str(error))
-            server.degraded.append("speech")
-            return
-        if remote and token is None and kind == "gsv_remote":  # the other interfaces may run without a token
-            server.errors.record("tts_token_missing", "no TTS token saved; set it in 设置 or run tools/tts_token.py ensure")
-        server.voice = make_provider(args, server.bindings, cid, server.registry.epoch, token,
-                                     models=server.breeze_models, tuning=server.voice_tuning, muted=server.muted,
-                                     hidden=not server.avatar["visible"], handoff=server.vram_handoff)
-        server.voice_kind = kind
-        relay = server.voice.relay()
-        if relay is not None:
-            relay.on_event = server.on_speech_event
-            relay.tuning = lambda: request_fields(server.voice_tuning.get(server.character))
-            relay.text_language = lambda: TEXT_LANGUAGES.get(server.reply_language_now())
-            relay.on_screen = lambda: server.character
-            relay.gain = lambda: speech_gain(server.voice_volume,
-                                             server.voice_tuning.get(server.character)["loudness_db"])
-    if not start_optional(server, "speech", build):
-        server.voice = NoVoice(START_FAILED)  # text-only, as without --tts-url
-    server.speech, server.tts_ensurer = server.voice.relay(), server.voice.ensurer
-    if isinstance(server.voice, EngineVoice):
-        threading.Thread(target=__import__, args=("voice.postprocess",), name="voice-import", daemon=True).start()
-        server.voice.probe()
-
-
-def follow_breeze_model(server, path):
-    """path None, before the current model's file is deleted: her voice is rebuilt text only."""
-    with server._voice_lock:
-        if server.voice_kind != "breeze_cpp" or server.rebuild_voice is None:
-            return
-        if path is not None and isinstance(server.voice, EngineVoice):
-            server.voice.processes.set_model(path)
-            server.voice.probe()
-        else:
-            server._rebuild_voice_locked()
-
-
-def voice_speed(args, state_dir):
-    if args.gsv_server and ENGINE_INFO[args.voice_provider].model == "gsv_base":
-        return VoiceSpeed(args.gsv_server, state_dir)
-    if args.breeze_server and args.voice_provider == "breeze_cpp":
-        return BreezeSpeed(args.breeze_server, state_dir)
-    return None
-
-
-class HandedOff:
-    """A motion client whose generate holds the graphics card through a VramHandoff, for at most its timeout."""
-
-    def __init__(self, client, handoff):
-        self.client, self.handoff = client, handoff
-
-    def generate(self, *args, timeout, **kwargs):
-        deadline = time.monotonic() + timeout
-        release = self.handoff.hold(timeout)
-        try:
-            left = deadline - time.monotonic()
-            if left <= 0:
-                raise ServiceError("timeout")
-            return self.client.generate(*args, timeout=left, **kwargs)
-        finally:
-            release()
-
-    def warm(self, *args, **kwargs):
-        """Nothing: its text encoder loads inside generate's hold, not beside a resident Breeze."""
-        return None
+    def flush(self):
+        with self.lock:
+            self.stream.flush()
 
     def __getattr__(self, name):
-        return getattr(self.client, name)
-
-
-def vram_handoff(args, server, generation):
-    """For local motion generation beside breeze_cpp with its speech model in graphics memory (Windows); else None."""
-    if not (generation and args.motion_url and is_loopback(args.motion_url) and args.motion_ssh_host is None
-            and args.voice_provider == "breeze_cpp" and args.breeze_server and MODEL_MEMORY == "win_vram_gib"):
-        return None
-    return VramHandoff(lambda: server.voice, lambda: list_devices(args.breeze_server, args.state_dir),
-                       lambda: plugins.on("voice"))
-
-
-def warm_chat(agent):
-    """Starts the session ahead of the first typed turn, now and after each settings change that closes it."""
-    def warm():
-        try:
-            agent.prewarm()
-        except ValueError as error:
-            # a settings change meanwhile prewarms again; a shutdown needs no session
-            if str(error) not in ("runtime_changed", "shutting_down"):
-                LOG.info("chat prewarm: %s", error)
-        except HarnessError as error:
-            LOG.info("chat prewarm: %s", error.code)
-        except Exception:
-            LOG.exception("chat prewarm failed")
-
-    def start():
-        thread = threading.Thread(target=warm, name="chat-prewarm", daemon=True)
-        thread.start()
-        return thread
-    agent.on_configured = start
-    return start()
-
-
-def thought_work(server, allowed, cwds):
-    """allowed(row): the row's consents hold."""
-    projects = {project(cwd) for cwd in cwds} - {None}
-    cards = [c for c in server.worklog.tasks(("active",)) if c["project"] in projects and allowed(c)][:2]
-    lines = [f"- Active task: {c['title']}" + (f"; next step: {c['next_step']}" if c["next_step"] else "") for c in cards]
-    today = server.worklog.day(datetime.date.fromtimestamp(server.clock()).isoformat())
-    if today is not None and today["headline"] and allowed(today):
-        lines.append(f"Today so far: {today['headline']}")
-    return "\n".join(lines)[:400]
-
-
-def session_judge(server):
-    """The registry snapshot and shown(row): whether consent, pause and blacklist let her name the session of row."""
-    snapshot, titles, logs = server.registry.snapshot(), server.registry.titles(), server.session_logs
-
-    def allowed(row):
-        named = clean_title(logs.title(row["source"], row["session_id"])) if logs is not None else None
-        return server._signals_allowed({**row, "title": named or titles.get(row["display_session"])}) \
-            and not (logs is not None and logs.hidden(row["source"], row["session_id"]))
-
-    hidden = {s["display_session"] for s in snapshot["sessions"] if not allowed(s)}
-    return snapshot, lambda row: row["display_session"] not in hidden and allowed(row)
-
-
-def named_sessions(server, judged=None):
-    """judged: a session_judge result."""
-    snapshot, shown = judged or session_judge(server)
-    return {**snapshot, "sessions": [s for s in snapshot["sessions"] if shown(s)],
-            "outcomes": [o for o in snapshot["outcomes"] if shown(o)]}
+        return getattr(self.stream, name)
 
 
 def main(secret_store=None):
@@ -449,31 +75,6 @@ def main(secret_store=None):
         stages.append((stage, time.perf_counter()))
 
     os.umask(0o077)
-    class TimestampedStderr:
-        def __init__(self, stream):
-            self.stream, self.start, self.turn = stream, True, None
-            self.lock = threading.Lock()
-
-        def write(self, text):
-            with self.lock:
-                for part in text.splitlines(keepends=True):
-                    if self.start:
-                        self.stream.write(f"{wall()} pid={os.getpid()} ")
-                        # a traceback's indented lines continue the line above and stay untagged
-                        self.turn = None if part[:1].isspace() else TURN_TRACE.get()
-                    self.start = part.endswith("\n")
-                    if self.start and self.turn is not None:
-                        part = f"{part[:-1]} trace_id={self.turn}\n"
-                    self.stream.write(part)
-            return len(text)
-
-        def flush(self):
-            with self.lock:
-                self.stream.flush()
-
-        def __getattr__(self, name):
-            return getattr(self.stream, name)
-
     # on Windows the pipes would be in the ANSI code page, which lacks characters a user's name can have
     sys.stdout.reconfigure(encoding="utf-8"); sys.stderr.reconfigure(encoding="utf-8")
     sys.stderr = TimestampedStderr(sys.stderr)
@@ -491,7 +92,6 @@ def main(secret_store=None):
     ensure_state_dir(state_dir)
     make_private_tree(state_dir)
     from infra.platform import secret_store as system_store
-    from voice.credential import TtsCredential
     if secret_store is None:
         secret_store = system_store(state_dir)
     hook_path = paths.hook_token(state_dir)
@@ -577,186 +177,25 @@ def main(secret_store=None):
     serving = threading.Thread(target=server.serve_forever, daemon=True)
     serving.start()
     enter("storage")
-    if awareness:
-        server.timeline = Timeline(paths.timeline_db(state_dir), attention.blacklist)
-    server.mouth_factory = factory if chat else None
-    server.models = models
-    if plugins.on("screen_live"):
-        from live.credential import LiveCredential
-        server.live_key = LiveCredential(state_dir, secret_store)
-        server.live.blacklist = attention.blacklist if attention is not None else Blacklist(paths.blacklist(state_dir), errors)
-    server.privacy_config = args.privacy_config
-    server.consent.unread_at_start = args.settings_unread
-    server.muted = args.mute
-    server.voice_volume = args.voice_volume
-    server.ui_language = args.ui_language
-    if chat or plugins.on("personal_agent"):
-        history = History(store_db, lock=store_lock, character_id=server.character)
-        for turn_id, source in history.recover():  # before this process begins a turn of its own
-            errors.record(RESTARTED, f"{source} turn failed: {RESTARTED}", turn_id=turn_id)
-        server.history = history
-    if light:
-        server.proactive_log = ProactiveLog(store_db, lock=store_lock)
-        server.proactive_log.prune()
-    lists = server.stored_blacklist()
-    memory.blacklist = lists
-    if light or plugins.on("daily_brief"):
-        server.episodes = Episodes(store_db, lock=store_lock, blacklist=lists)
-    if plugins.on("daily_brief"):
-        server.worklog = WorkLog(store_db, lambda: server.character, lock=store_lock, blacklist=lists)
-    if plugins.on("personal_agent"):
-        server.tasks = TaskLedger(store_db, lock=store_lock)
-        server.tasks.on_change = lambda t: server.feed.publish("task", {"task_id": t["task_id"], "state": t["state"]})
-    server.ledger_root = args.ledger_root
-    server.memory = memory
-    server.load_pause()
-    server.focus = Focus(paths.focus(state_dir), clock=lambda: server.clock(),
-                         language=lambda: server.character_agent.semantic.reply() if server.character_agent else None)
-    server.gate.focus = server.focus.running()
-    server.user_now.set_overrides(focus_timer=server.gate.focus)
-    server.load_receipts(store_db, lock=store_lock)
-    server.trace = TraceStore(store_db, lock=store_lock, producer_epoch=server.registry.epoch, retention=server.history_retention)
-    server.desk = DeskLog(store_db, lock=store_lock, retention=server.history_retention)
-    if attention is None and plugins.on("daily_brief"):
-        server.her_tally = AttentionStore(paths.attention_db(state_dir), Blacklist(paths.blacklist(state_dir), errors))
-    if server.tally is not None:
-        server.tally.retention = server.history_retention
-    server.spatial.director.parked = lambda on: server.desk.span("edge", on)
-    from motion.performer import Performer
-    from mocap.installed import COMPONENT, Server as InstalledMocap
-    from mocap.service import MocapService
-    generation = plugins.on("motion_generation")
-    server.vram_handoff = vram_handoff(args, server, generation)
-    # off, the performer plays the game's motions only
-    server.motion = Performer(motion_settings, server.registry.publish_event,
-                              lambda: server.characters.package(server.character), state_dir / "motion-cache",
-                              offer=server.spatial.offer, stage=lambda: server.spatial.motion_stage(), trace=server._trace,
-                              generation=server.spatial.generation,
-                              client=None if server.vram_handoff is None
-                              else HandedOff(HttpMotionProvider(), server.vram_handoff),
-                              service_url=args.motion_url if generation else None,
-                              ensurer=ensurer(args, "motion") if generation else None)
-    server.spatial.asked_acting = server.motion.acting
-    if generation:
-        from motion.ambient import Ambient
-        server.spatial.director.ambient = Ambient(server.motion, lambda: effective(server)["motion"]["driver"],
-                                                  lambda: server.turn_generation,
-                                                  lambda: server.user_now.snapshot()["stage"])
-    server.component_store = ComponentStore(args.component_store or paths.local_support_dir(state_dir) / "components")
-    server.mocap = MocapService(mocap_settings,
-                                lambda: server.characters.package(server.character), state_dir / "mocap-cache",
-                                service_url=args.mocap_url,
-                                ensurer=ensurer(args, "mocap"),
-                                installed=InstalledMocap(state_dir / "mocap-run", lambda: server.component_store.payload(COMPONENT))
-                                if args.mocap_app else None) \
-        if plugins.on("motion_capture") else None
-    server.bindings = Bindings(state_dir, repository, lambda: server.motion.settings.backend, args.voice_provider)
-    server.voice_tuning = VoiceTuning(state_dir)
-    server.component_index = ComponentIndex(args.component_index, COMPONENT_PLATFORM)
-    start_optional(server, "components", server.component_store.clean)
-    server.character_voice_enabled = args.character is not None and server.bindings.voice(args.character) is not None
-    if mouth is not None:
-        from character.binding import motion_service_available
-        mouth.refresh_system(effective(server), service_available=motion_service_available(server))
-    if generation:
-        server.motion.prewarm(server.motion.settings.backend if args.character is None else effective(server)["motion"]["driver"])
-    if args.character is not None:  # without a character server.state stays None and records nothing
-        server.state = CharacterState(store_db, lambda cid: repository.load_card(cid).get("state_profile"))
-        server.state.retention = server.history_retention
-        server.state.use(args.character)
-    server.spatial.director.state = server.state_view
-    server.spatial.stage = lambda: server.user_now.snapshot()["stage"]
-    server.spatial.avatar_visible = lambda: server.avatar["visible"]
-    server.spatial.keep(paths.spatial(state_dir))
-    if mouth is not None:
-        server.load_window()
+    start_storage.start(server, args, store_db, memory, models, factory if chat else None, secret_store)
+    start_motion.start(server, args, motion_settings, mocap_settings)
+    start_character.start(server, args, store_db, mouth)
     server.egress, server.usage = egress, usage
     egress.on_masked = server.egress_masked
     usage.language = server.reply_language_code
     usage.on_near_cap = lambda headline: server.announce({
         "ts": server.clock(), "level": "P2", "kind": "usage_near_cap", "headline": headline, "project": None,
         "session_id": None, "detail": None, "origin": None})
-    from character_agent.integration import CharacterAgentController
-    from character_agent.services.semantic import SemanticJudge, SemanticVision
-    server.share_typed_text = awareness and args.share_typed_text
-    server.share_agent_sessions = plugins.on("coding_sessions") and args.share_agent_sessions
-    server.share_screenshots = args.share_screenshots
-    server.share_background_screenshots = awareness and args.share_background_screenshots
-    if awareness or plugins.on("screen_reading"):
-        capture = build_capture(server.feed, attention, state_dir, args.share_window_text,
-                                budget_db=store_db, budget_lock=store_lock)
-        if server.share_screenshots or server.share_background_screenshots:
-            # the screenshot grants must hold before startup_privacy reads them; its service comes after
-            capture.vision = SemanticVision(None)
-        server.capture = capture
-    elif plugins.on("computer_use") and not plugins.on("screen_live"):
-        # a fresh profile needs the shell's privacy rules even when it has no observation stores
-        Blacklist(paths.blacklist(state_dir), errors)
-    startup_privacy(server)
+    start_observation.start_capture(server, args, store_db)
     enter("character_agent")
-    if needs_runtime:
-        server.character_agent = CharacterAgentController(server, state_dir, harness_sites=args.harness_sites,
-                                                          secrets=secret_store)
-        usage.limits = server.character_agent.settings.snapshot
-        from character_agent.services.runtime_notice import RuntimeNotice
-        server.runtime_notice = RuntimeNotice(server.character_agent.runtime_snapshot, server.feed.publish)
-        # a ChatGPT sign-in ends in the browser, on the sign-in's own listener rather than an agentd write
-        server.models.auth.on_change = server.runtime_notice.poke
-    else:
-        conversation_deletion.recover(store_db, store_lock, paths.runs_db(state_dir))
-    if plugins.on("harness_bridge"):
-        server.character_agent.discovery.warm()  # the runtime probes take seconds; the main window reads them first
-    if awareness:
-        from observation.facing_decisions import FacingDecisions
-        server.facing_decisions = FacingDecisions()
-    if server.capture is not None and server.capture.vision is not None:
-        server.capture.vision.service = server.character_agent.semantic
+    start_agent.start(server, args, store_db, secret_store)
     enter("observation")
-    if awareness:
-        server.capture.on_image = server.character_agent.observations.ingest_image
-        server.capture.budget.min_interval = 5
-        server.capture.budget.per_hour = 120
-        server.capture.budget.per_day = 1500
-        start_optional(server, "observations", server.character_agent.observations.start)
+    start_observation.start(server)
     enter("sessions")
-    control = args.computer_control_socket and ComputerControlConfig(endpoint_path(args.computer_control_socket))
-    # with either plug-in on; desktop_act and desktop_verify come with computer_use (integration)
-    if control and (plugins.on("screen_reading") or plugins.on("computer_use")):
-        server.computer_control = control
-    if control:  # reading and pointing need screen_reading only, which each turn checks
-        server.guide.client = ComputerControlClient(control, GUIDE_SESSION)
-    if plugins.on("coding_sessions") or plugins.on("personal_agent"):
-        server.sessions = server.dispatcher.sessions = SessionManager(
-            server.broker, server.announce, state_dir, f"http://127.0.0.1:{server.server_port}", hook_token,
-            args.hook_timeout, argv=installed_argv(server.character_agent.program) if server.character_agent else real_argv,
-            store=store_db, computer_control=server.computer_control if plugins.on("computer_use") else None,
-            reply_language=server.reply_language_code, egress=egress)
-        server.sessions.on_change = lambda ev: server.feed.publish("session", ev)
-        server.registry.on_session = server.sessions.on_change
-        server.sessions.tasks = server.dispatcher.tasks = server.tasks
-    voice_on = plugins.on("voice")
-    if voice_on and args.tts_url:
+    start_sessions.start(server, args, store_db, hook_token)
+    if plugins.on("voice") and args.tts_url:
         enter("speech")
-    server.tts_credentials = {service: TtsCredential(getattr(args, f"{service}_token_file")
-                                                     or paths.TTS_TOKEN_FILE.with_name(f"{service}-token"), secret_store)
-                              for service in SERVICES.values()}
-    # also with the plug-in off, so a slow machine can say so before voice is turned on
-    server.voice_speed = voice_speed(args, state_dir)
-    server.breeze_models = BreezeModels(paths.local_support_dir(state_dir),
-                                        lambda: saved_value(args.privacy_config, "voice_model_source"),
-                                        on_current=lambda path: follow_breeze_model(server, path))
-    # managed under any engine; the gsv_cpp provider gets this same object
-    server.gsv_base = gsv_base(args)
-    if not voice_on:
-        server.voice = NoVoice(PLUGIN_OFF)
-    else:
-        server.tts_urls = {service: getattr(args, f"{service}_url") for service in SERVICES.values()}
-        server.gsv_variant = args.gsv_variant
-    if voice_on and args.character is not None:
-        use_voice(server, args, args.character)
-        server.rebuild_voice = lambda cid: use_voice(server, args, cid)
-    elif voice_on:
-        server.voice = without_character(args)
+    start_voice.start(server, args, secret_store)
     enter("recovery")
     if server.tasks is not None:
         start_optional(server, "recover_tasks", server.recover_tasks)  # once the voice is set up, so its announcements can be spoken
@@ -768,100 +207,8 @@ def main(secret_store=None):
     if plugins.on("daily_brief"):
         start_optional(server, "worklog", server.character_agent.worklog.start)
     enter("behavior")
-    if plugins.on("coding_sessions"):
-        server.hook_files = {"claude": Path(paths.CLAUDE_SETTINGS).expanduser()}
-
-        def logged(event, body):
-            if server.observe_agent_event(event, body, logged=True):
-                server.presence_feed.poke()
-        server.session_logs = SessionLogs(logged, hides=server.title_hidden)
-        server.sync_session_logs()  # runs only while sharing coding sessions is on and nothing pauses observation
-    else:
-        # with the plug-in off its settings row is disabled, so nothing else can disconnect this hook
-        settings, url = Path(paths.CLAUDE_SETTINGS).expanduser(), f"http://127.0.0.1:{server.server_port}"
-        try:
-            with server._hook_edit_lock:
-                had = approval_hooks.approval_installed(install_hooks.load(settings), url)
-                install_hooks.disconnect(settings, url)
-        except (install_hooks.Refused, OSError) as e:
-            LOG.info("left the approval hook in %s: %s", settings, e)
-        else:
-            if had:
-                LOG.info("removed the approval hook from %s because coding sessions is off", settings)
-    if not plugins.switched("external_access"):
-        def remove_mcp_entries():
-            for client in agentic_complex.CLIENTS:
-                try:
-                    removed = agentic_complex.uninstall(client, args.bin_dir, state_dir)
-                except (ValueError, OSError) as e:
-                    LOG.info("left the %s MCP server in %s: %s", agentic_complex.NAME, agentic_complex.config_path(client), e)
-                else:
-                    if removed:
-                        LOG.info("removed the %s MCP server from %s because external access is off",
-                                 agentic_complex.NAME, agentic_complex.config_path(client))
-        # the claude CLI can take seconds
-        threading.Thread(target=remove_mcp_entries, name="mcp-entry-removal", daemon=True).start()
-    server.rituals = Rituals(store_db, memory=memory, character=lambda: server.character, lock=store_lock,
-                             summary=server.day_session_summary if plugins.on("daily_brief") else None,
-                             arc=server.day_arc if plugins.on("daily_brief") else None, on_change=server.ritual_check,
-                             greeted=server.returning.welcomed_on)
-
-    def work(cwds):
-        return thought_work(server, lambda row: work_row_allowed(server, row), cwds) if server.worklog else ""
-
-    if awareness and light:
-        server.proactive = Proactive(attention, server.gate, server.feed.publish,
-                                     lambda: server.live.active() or server.busy(),
-                                     judge=Judge(SemanticJudge(server.character_agent.semantic, "proactive_decide"),
-                                                 paths.proactive_judge_log(state_dir)),
-                                     activity=server.activity, claim=server.claim_line,
-                                     sessions=lambda: named_sessions(server),
-                                     log=server.proactive_log, user=server.user_title,
-                                     language=server.character_agent.semantic.reply,
-                                     absence=lambda: server.user_now.snapshot()["absence"],
-                                     presence=lambda: server.user_now.snapshot()["presence"], work=work)
-
-    if light:
-        server.thoughts = Thoughts(server.gate, server._proactive_publish, server.character_agent.semantic,
-                                   scene=server.activity, context=server._attention_context,
-                                   sessions=lambda: named_sessions(server),
-                                   consent=server.page_text_allowed,
-                                   egress=egress, work=work, log=server.proactive_log, user=server.user_title,
-                                   presence=lambda: server.user_now.snapshot()["presence"])
-        server.thoughts.on_decision = server._decision
-
-    if server.proactive is not None:
-        def interpreted(character, body):
-            if character == server.character:
-                server.thoughts.interpreted(body)
-                server.proactive.interpreted(body)
-        server.character_agent.observations.listeners.append(interpreted)
-        server.proactive.judge.on_decision = server._decision
-
-    if light:
-        server.signals = Signals(server.gate, server.thoughts, server.registry, sessions=server.sessions,
-                                 presence=lambda: server.user_now.snapshot()["presence"],
-                                 allowed=lambda row: server.attention is not None and server._signals_allowed(row),
-                                 pending=server.broker.pending, clock=server.clock, worklog=server.worklog,
-                                 semantic=server.character_agent.semantic,
-                                 report_time=server.rituals.report_time, egress=egress,
-                                 work_allowed=lambda row: work_row_allowed(server, row),
-                                 absent=lambda: server.user_now.snapshot()["absence"] is not None,
-                                 look=lambda app: server.spatial.computer_use(
-                                     app, server.attention.front_window(app) if server.attention else None))
-    server.behavior = Behavior(server.registry.set_activity, server._decision, routine=server.spatial.director.routine,
-                               state=server.state_view)
-    # the Director decides her body activity and publishes it through her Behavior
-    server.spatial.director.behavior, server.spatial.director.facts = server.behavior, server.situation
-    if server.capture is not None:
-        server.capture.judge.on_decision = server._decision
-    if server.character_agent is not None:
-        server.character_agent.semantic.on_usage = server._decision
-    server.spatial_thread = threading.Thread(target=server.spatial.run, args=(server._stopped, server.polls_paused),
-                                             daemon=True)
-    server.spatial_thread.start()
-    threading.Thread(target=server.presence_feed.run, args=(server._stopped,), daemon=True).start()
-    threading.Thread(target=server.user_now.run, args=(server._stopped,), daemon=True).start()
+    start_sessions.follow_clients(server, args)
+    start_behavior.start(server, store_db)
     # shutdown_cleanly waits for serve_forever to return, so it cannot run inside the handler
     stop = lambda *_: threading.Thread(target=server.shutdown_cleanly).start()  # noqa: E731
     signal.signal(signal.SIGTERM, stop)
@@ -869,7 +216,7 @@ def main(secret_store=None):
     if args.exit_with_parent:
         watch_parent_process(parent, lambda: threading.Thread(target=server.shutdown_cleanly).start())
     if chat and args.character is not None and server.character_agent is not None:
-        warm_chat(server.character_agent)
+        start_agent.warm_chat(server.character_agent)
     enter("publishing")
     # once every route answers: tools wait for these files before their first request
     runtime = paths.ui_runtime(state_dir)

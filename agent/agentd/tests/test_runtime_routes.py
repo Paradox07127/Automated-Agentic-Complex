@@ -47,7 +47,7 @@ class RuntimeRouteTests(unittest.TestCase):
         self.addCleanup(self.controller.workspace.close)
         self.addCleanup(self.server.server_close)
         self.rows = [self.found('codex', True)]
-        self.controller.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': self.rows, 'scanned_at': 0},
+        self.controller.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': self.rows, 'scanned_at': 0},
             inspect_runtime=lambda path, backend, refresh=False, *, wait=True: next((r for r in self.rows if r['path'] == path), None))
         # Without a bundled pi, the unsaved default auto-selects the logged-in local Codex these tests drive.
         missing = str(self.root / 'no-pi')
@@ -118,13 +118,13 @@ class SemanticRouteTests(unittest.TestCase):
             configs.append({**config, 'native_tools': kwargs.get('native_tools', True)})
             return FakeSession(lambda *args: iter([{'type': 'result', 'success': True, 'final_text': '{"ok": true}',
                                                     'model': 'fixture-model'}]))
-        return configs, patch.object(self.c, '_session_factory', side_effect=factory)
+        return configs, patch.object(self.c.engine, '_session_factory', side_effect=factory)
 
     def test_semantic_run_on_a_route_that_cannot_run_fails_with_its_error_and_never_runs_the_main_kernel(self):
         self.c.settings.save({'backend': 'codex', 'runtime_source': 'local', 'routes': {'judge': route('claude')}})
-        self.c.session_factory_override = None
+        self.c.engine.session_factory_override = None
         rows = [RuntimeRouteTests.found('codex', True)]
-        self.c.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': rows, 'scanned_at': 0})
+        self.c.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': rows, 'scanned_at': 0})
         configs, factory = self.recorded()
         with factory:
             with self.assertRaisesRegex(ValueError, '^runtime_missing$'):
@@ -132,7 +132,7 @@ class SemanticRouteTests(unittest.TestCase):
             rows.append(RuntimeRouteTests.found('claude', False))
             with self.assertRaisesRegex(ValueError, '^native_login_required$'):
                 self.c.semantic.run('facing_decide', '返回JSON', {})
-            self.assertEqual(self.c.public()['routes']['judge']['error'], 'native_login_required')
+            self.assertEqual(self.c.engine.public()['routes']['judge']['error'], 'native_login_required')
             self.assertEqual(configs, [])
             self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})['backend'], 'codex')
         self.assertEqual([c['backend'] for c in configs], ['codex'])
@@ -145,11 +145,11 @@ class SemanticRouteTests(unittest.TestCase):
         main = {'backend': 'acp', 'acp_agent': 'goose', 'runtime_source': 'local', 'auth_source': 'existing_login',
                 'routes': {}}
         self.c.settings.save(main)
-        self.c.session_factory_override = None
-        self.c.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
+        self.c.engine.session_factory_override = None
+        self.c.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
         configs, factory = self.recorded()
         with patch('character_agent.harness.acp_agents.find_local', return_value=agents), factory:
-            self.assertIsNone(self.c.public()['routes']['memory']['error'])
+            self.assertIsNone(self.c.engine.public()['routes']['memory']['error'])
             self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})['backend'], 'acp')
             self.c.settings.save({**main, 'acp_agent': 'opencode'})
             self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})['backend'], 'acp')

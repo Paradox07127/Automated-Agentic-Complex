@@ -59,7 +59,7 @@ class SpeechMixin:
         agent = self.server.character_agent
         if self.server.closing or agent is None:
             return self.json(503, {"error": "shutting_down" if self.server.closing else "no_llm"})
-        status = agent.public()["routes"]["chat"]
+        status = agent.engine.public()["routes"]["chat"]
         if not status["ready"]:
             return self.json(503, {"error": status["error"]})
         try:

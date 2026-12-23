@@ -44,7 +44,7 @@ class IntegrationFixture(test_server.FeedServerCase):
         s.mouth = Mouth(**dev_character())
         self.script = chat; self.sessions = []; self.definitions = []
         self.controller = s.character_agent = CharacterAgentController(s, self.root, session_factory=self.factory)
-        self.controller.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
+        self.controller.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
         self.controller.configure({'backend': 'pi', 'runtime_source': 'bundled'})
         self.inputs = self.root / 'inputs'; self.inputs.mkdir(); (self.inputs / 'info.md').write_text('A quiet place.', encoding='utf-8')
 
@@ -204,7 +204,7 @@ class IntegrationTests(IntegrationFixture):
         with runs.lock:
             runs.db.execute('UPDATE character_runs SET task_id=? WHERE run_id=?', (task['task_id'], job['run_id'])); runs.db.commit()
         try:
-            self.controller._recover_jobs()
+            self.controller.job_runner._recover_jobs()
             self.assertEqual(self.controller.jobs.store.get(job['job_id'])['state'], 'running')
             with self.server.memory.lock:
                 self.db.execute('UPDATE personal_job_leases SET expires_at=0'); self.db.commit()
@@ -726,12 +726,12 @@ class ScopedCancelTests(unittest.TestCase):
         self.addCleanup(self.fixture.doCleanups)
         self.addCleanup(self.fixture.tearDown)
         self.server, self.c = self.fixture.server, self.fixture.c
-        self.c.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
+        self.c.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
         self.a = self.server.history.conversations.active
         self.b = self.server.history.conversations.create()['id']
         self.release = threading.Event(); self.sessions = {}
         self.addCleanup(self.release.set)
-        self.c.session_factory_override = self.factory
+        self.c.engine.session_factory_override = self.factory
 
     def factory(self, definitions):
         def work(session, prompt, options):
@@ -813,7 +813,7 @@ class ScopedCancelTests(unittest.TestCase):
                     yield from session.use(options, 'ask_user', {'questions': [{'id': 'q', 'question': 'which key?'}]})
                 yield from chat(session, prompt, options)
             return FakeSession(work)
-        self.c.session_factory_override = factory
+        self.c.engine.session_factory_override = factory
         first = self.c.submit_job('first', 'ask-first', 'ask-first')
         self.wait(lambda: bool(self.c.interactions.list()))
         self.wait(lambda: self.c.jobs.store.get(first['job_id'])['state'] == 'waiting_user')
@@ -1020,7 +1020,7 @@ class RuntimeAutoSelectTests(test_server.FeedServerCase):
         s.mouth = Mouth(**dev_character())
         self.rows = []
         self.controller = s.character_agent = CharacterAgentController(s, self.root)
-        self.controller.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': self.rows, 'scanned_at': 0})
+        self.controller.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': self.rows, 'scanned_at': 0})
         # Bundled pi is absent unless a test installs it: the checkout's own .local runtime must not decide.
         self.pi_node, self.pi_runtime = self.root / 'node', self.root / 'pi-runtime'
         pi = patch('character_agent.harness.pi_config.resolve_pi_runtime', return_value=(str(self.pi_node), str(self.pi_runtime)))
@@ -1039,13 +1039,13 @@ class RuntimeAutoSelectTests(test_server.FeedServerCase):
     def test_saved_or_unreadable_configuration_is_never_replaced(self):
         self.rows = [self.found('codex', 'local_cli', True)]
         saved = self.controller.settings.save({'backend': 'codex', 'runtime_source': 'local', 'auth_source': 'api_key'})
-        status = self.controller.public()
+        status = self.controller.engine.public()
         # The reply's routes add readiness to the saved ones.
         self.assertEqual({k: status[k] for k in saved if k != 'routes'}, {k: v for k, v in saved.items() if k != 'routes'})
         self.assertIs(status['auto_selected'], False)
         (self.root / 'character-runtime.json').write_text('{broken', encoding='utf-8')
-        self.controller.settings = RuntimeSettings(self.root)
-        status = self.controller.public()
+        self.controller.engine.settings = RuntimeSettings(self.root)
+        status = self.controller.engine.public()
         self.assertEqual((status['backend'], status['runtime_source'], status['auto_selected']),
                          ('pi', 'bundled', False))
 

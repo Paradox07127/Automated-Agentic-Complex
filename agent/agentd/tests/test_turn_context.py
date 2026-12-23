@@ -25,7 +25,7 @@ class TurnContextTests(unittest.TestCase):
             session = FakeSession(self.fixture.script)
             self.sessions.append(session)
             return session
-        self.c.session_factory_override = factory
+        self.c.engine.session_factory_override = factory
         self.index = 0
 
     def prepare(self, text, **trace):
@@ -79,8 +79,8 @@ class TurnContextTests(unittest.TestCase):
         self.assertIn('- 先给结论', self.sessions[-1].calls[-1]['system_prompt'])
 
     def test_a_plug_in_action_line_is_offered_no_tool_and_names_its_action(self):
-        offered, factory = [], self.c.session_factory_override
-        self.c.session_factory_override = lambda definitions: offered.append(definitions) or factory(definitions)
+        offered, factory = [], self.c.engine.session_factory_override
+        self.c.engine.session_factory_override = lambda definitions: offered.append(definitions) or factory(definitions)
         self.prepare('翻译截图', remember=False, surface='plugin:alice.translate.go', plugin='alice.translate.go')
         self.assertEqual(offered[-1], [])
         self.assertIn("\nSent from: the user's plug-in action alice.translate.go\n", self.sessions[-1].calls[-1]['prompt'])

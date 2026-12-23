@@ -21,7 +21,7 @@ LIMITS = {"daily_budget_usd": 1.5, "daily_token_cap": 200_000, "unpriced_usd_per
 
 
 def server(**overrides):
-    fields = dict(character_agent=NS(capability=lambda: {"state": "configured", "reason": None}), usage=NS(today=lambda: dict(TODAY), limits=lambda: LIMITS),
+    fields = dict(character_agent=NS(engine=NS(capability=lambda: {"state": "configured", "reason": None})), usage=NS(today=lambda: dict(TODAY), limits=lambda: LIMITS),
                   voice=voice(None), voice_kind="gsv_remote", speech=object(), muted=False, _speech_failed=None,
                   _tts_last=None, motion=NS(service_url="http://127.0.0.1:1"), mocap=None)
     fields.update(overrides)

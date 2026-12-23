@@ -6,15 +6,13 @@ import json
 import logging
 import os
 from pathlib import Path
-import shutil
-import sys
 import threading
 import time
 from types import SimpleNamespace
 import uuid
 
 from brain.markers import MarkerStream, unsounded
-from brain.persona import called, localized, render_brief_persona
+from brain.persona import called, localized
 from brain.product_guide import ProductGuideTurn
 from character.binding import bound, effective, motion_service_available
 from character_library import own_model
@@ -22,32 +20,27 @@ from character_agent.services.knowledge import DERIVED, KnowledgeService
 from character_agent.services.interactions import InteractionService, QuestionTurn, approved
 from character_agent.services.memory_service import MemoryJournal
 from character_agent.services.deliveries import DeliveryService
-from character_agent.services.capabilities import describe as describe_capabilities, own_tools_in_chat
+from character_agent.services.capabilities import own_tools_in_chat
 from character_agent.services.jobs import JobCoordinator, JobStore
 from character_agent.services.orchestration import OrchestrationTurn
-from character_agent.services.personal import PERSONAL_INSTRUCTIONS
+from character_agent.engine import DEFAULT_MODEL, Engine, KernelNotReady, account, finished_attrs
+from character_agent.job_runner import JobRunner
 from character_agent.presentation import PreparedReply
 from character_agent.runtime import PersonalAgentRuntime
-from character_agent.services.settings import RETENTION, ROUTES, RuntimeSettings
+from character_agent.services.settings import RETENTION, RuntimeSettings
 from character_agent.services.store import RunStore
 from personal import conversation_deletion
 from character_agent import turn_context
 from character_agent.turn_context import STEER_NOTE, _egressed
-from character_agent.harness import acp_agents, deepseek
-from character_agent.harness.discovery import DiscoveryService
-from character_agent.harness.registry import HARNESSES, acp_agent, native_web, pi_catalog
+from character_agent.harness.registry import native_web
 from character_agent.harness.transport import HarnessError
-from character_agent.services.providers import PROFILES, catalog, connection
 from character_agent.services.semantic import usage_attrs
 from character_agent.services.workspace import (READ_SUFFIXES, WorkspaceError, WorkspaceService, _is_env_file,
                                                 _validate_arguments)
 from character.looks import OUTFITS_LIST_TOOL, Looks
 from infra import paths, plugins
-from infra.localtime import local_time
-from infra.platform import shell_quote
-from infra.secrets import MemorySecrets, ModelError
+from infra.secrets import MemorySecrets
 from infra.store import checkpoint
-from infra.urls import api_url_problem, is_loopback
 from motion.performer import MOTION_TOOL, MOTIONS_LIST_TOOL, MOVE_TOOL, move_spec
 from observation.facing_decisions import FACING_STATUS_TOOL, FACING_TOOL
 from personal.worklog import work_row_allowed
@@ -57,35 +50,11 @@ from tool_gateway.gateway import SessionKey, ToolGateway
 from tool_gateway.policy import POLICY
 from tool_gateway.registry import native_definitions, offer
 from tool_gateway.web import WebSearchSettings, WebTurn, page_host
-from traces.trace_store import TURN_TRACE, new_span_id, new_trace_id
+from traces.trace_store import new_span_id, new_trace_id
 
-# Failure codes a failed job reports as its readable reason.
-JOB_FAILURE_REASONS = frozenset({'auth_expired', 'credentials_rejected', 'rate_limited', 'quota_exhausted', 'native_login_required'})
-# The trace format refuses an empty model.
-DEFAULT_MODEL = "default"
-NO_CHARACTER_CONTEXT = "character_context_unavailable"
-PRICES_RETRY_SECONDS = 60  # before a failed read of Pi's catalog prices is tried again
 AVATAR_SCHEMAS = {t["name"]: t["input_schema"] for t in (FACING_TOOL, FACING_STATUS_TOOL, MOTIONS_LIST_TOOL, MOTION_TOOL,
                                                          MOVE_TOOL, OUTFITS_LIST_TOOL)}
 _INFER_CONVERSATION = object()
-
-
-def finished_attrs(answer, provider, channel):
-    attrs = {"model": answer.model or DEFAULT_MODEL, "provider": provider, "account_label": channel,
-             "input_tokens": answer.usage.get("input_tokens") or 0, "output_tokens": answer.usage.get("output_tokens") or 0,
-             "stop_reason": answer.error or "end_turn"}
-    attrs.update({key: answer.usage[name] for key, name in (("cached_tokens", "cache_read_input_tokens"),
-                  ("reasoning_tokens", "reasoning_output_tokens")) if isinstance(answer.usage.get(name), int)})
-    if isinstance(answer.context_tokens, int):
-        attrs["context_tokens"] = answer.context_tokens
-    if answer.prompt_truncated:
-        attrs["prompt_truncated"] = {key: answer.prompt_truncated[key] for key in ("served_window", "context_tokens")}
-    return attrs if answer.cost_usd is None else {**attrs, "cost_usd": answer.cost_usd}
-
-
-def account(config):
-    return (HARNESSES[config["backend"]].provider or config["provider"] or "unknown",
-            config["backend"] + "_" + config["auth_source"])
 
 
 def run_trace(server, run_id):
@@ -116,16 +85,6 @@ def harness_danger(request):
     return False, None
 
 
-class KernelNotReady(ValueError):
-    def __init__(self, code, runtime):
-        super().__init__(code)
-        self.code, self.runtime = code, runtime
-
-
-class NoPiConnection(ValueError):
-    """The saved model connection gives pi none; the code says why."""
-
-
 class HeardTurns:
     """The turns of the mouth's history the last delivered line of one session left it with."""
     def __init__(self):
@@ -147,7 +106,6 @@ class CharacterAgentController:
     def __init__(self, server, state_dir, *, session_factory=None, harness_sites=None, secrets=None):
         """secrets: the store that keeps the web search key; None keeps it in memory."""
         self.server, self.state_dir = server, Path(state_dir)
-        self.harness_sites = harness_sites or {}
         from character_agent.harness.profile_cleanup import purge_runner_indexes, purge_idle_runner_actors
         runner_root = paths.runner(self.state_dir)
         if plugins.on("harness_bridge"):
@@ -157,9 +115,6 @@ class CharacterAgentController:
             discard_log_db(runner_root / 'codex')
         self.settings = RuntimeSettings(state_dir)
         self.web_search = WebSearchSettings(state_dir, MemorySecrets() if secrets is None else secrets)
-        self.python = sys.executable
-        self.session_factory_override = session_factory
-        self._auto_chosen = False
         self.workspace = (WorkspaceService(paths.character_files(self.state_dir), egress=server.egress)
                           if plugins.on("personal_agent") else None)
         self.runtime = None
@@ -177,21 +132,12 @@ class CharacterAgentController:
         self._continuation_epoch = uuid.uuid4().hex
         self.interactions = InteractionService(self.store, self._interaction_event,
             resume=self.continue_interaction, waiting=self._waiting_interaction)
-        self.discovery = (DiscoveryService(path=self.state_dir / "runtime-discovery.json", on_change=self._runtime_changed)
-                          if plugins.on("harness_bridge") else None)
-        self._runtime_config = None
         self._lock = threading.RLock()
+        self.engine = Engine(server, self.state_dir, self.settings, self.web_search, self._lock,
+                             harness_sites=harness_sites, session_factory=session_factory,
+                             permission=self._harness_permission, busy=self.busy)
+        self._runtime_config = None
         self._configure_lock = threading.Lock()
-        self._last_public = None
-        self._pi_facts = None  # what the last Pi session with Pi's own tools reported (_pi_ready)
-        # Pi provider -> (monotonic time read, {model id: whether Pi's offline catalog prices it}, None when the read failed).
-        self._pi_prices = {}
-        self._pi_pricing = set()  # Pi providers whose catalog a background thread is reading
-        self._acp_probes = {}  # ACP registry id -> initialize probe of its local command
-        self._kernel_models = {}  # kernel_models' key -> (monotonic time, its value)
-        self._acp_logins = {}  # ACP registry id -> whether its last session start got past the agent's authentication
-        from character_agent.services.kernel_login import KernelLogin
-        self.logins = KernelLogin(self.state_dir, on_acp_login=self._acp_signed_in, on_change=self._runtime_changed)
         self.memory_journal = MemoryJournal(memory, interactions=self.interactions, language=lambda: server.ui_language)
         from character_agent.services.semantic import SemanticService
         from character_agent.services.memory_pipeline import MemoryPipeline
@@ -217,36 +163,14 @@ class CharacterAgentController:
         self._embodied_heard, self._main_heard = HeardTurns(), HeardTurns()
         self._foreground_request = ''  # the start of the latest foreground input, for a side line's brief
         self.jobs = self.deliveries = None
+        self.job_runner = JobRunner(self)
         if plugins.on("personal_agent"):
-            self.jobs = JobCoordinator(JobStore(memory), self._execute_job, self._cancel_job, emit=self._job_event,
-                                       recover=self._recover_job)
+            self.jobs = JobCoordinator(JobStore(memory), self.job_runner._execute_job, self._cancel_job,
+                                       emit=self.job_runner._job_event, recover=self.job_runner._recover_job)
             self.deliveries = DeliveryService(memory, self.store, server.tasks, self.jobs.store,
                 emit=lambda event: server.feed.publish("delivery", event), validate_scope=self.workspace.validate_scope,
                 scope_lock=self.workspace.lock)
-            # The jobs a later shutdown stops are the ones stopped since this start.
-            memory.set_setting('personal_agent_started_at', repr(self.jobs.store.clock()))
-            self._recover_jobs()
-            # The process may have ended between a task's settlement and its delivery's commit.
-            with self.store.lock:
-                runs = [row[0] for row in self.store.db.execute(
-                    "SELECT run_id FROM character_runs WHERE task_id IS NOT NULL AND delivery_eligible=1 "
-                    "AND delivery_revoked=0 AND state IN ('completed','failed') ORDER BY started_at")]
-            for ident in runs:
-                self.deliveries.produce(ident)
-            off = memory.setting('personal_agent_off_at')
-            if off is not None:
-                server.schedules_store().skip_missed(float(off))
-                memory.set_setting('personal_agent_off_at', None)
-        else:
-            store = JobStore(memory)
-            if memory.setting('personal_agent_off_at') is None:
-                memory.set_setting('personal_agent_off_at', repr(server.clock()))
-            reason = 'process_restarted' if plugins.switched('personal_agent') else 'plugin_off'
-            started = memory.setting('personal_agent_started_at')
-            if reason == 'plugin_off' and started is not None:
-                store.retag_last_shutdown('plugin_off', since=float(started))
-            for job in store.list(states=('running',), limit=None):
-                if not store.leased(job['job_id']): self._recover_job(job, store, reason)
+        self.job_runner.recover()
         self._runner_cleanup_stop = threading.Event()
         # Apart, so that removing whole trees does not hold up readiness.
         self._runner_cleanup = threading.Thread(target=purge_idle_runner_actors, args=(runner_root,),
@@ -265,70 +189,6 @@ class CharacterAgentController:
             self.jobs.store.settle(job_id, 'waiting_user', expected_run_id=run_id)
             self.jobs.publish()
 
-    def _job_event(self, event):
-        job = self.jobs.store.get(event['job_id'], private=True)
-        payload = (job or {}).get('payload') or {}
-        self.server.feed.publish('background_job', {**event, 'source':'task_notice', 'not_user_authorization':True,
-            'run_id':job['run_id'] if job else None, 'conversation_id':job['conversation_id'] if job else None,
-            'character_id':payload.get('character_id'), 'parent_run_id':payload.get('source_run_id')})
-        kind = {'succeeded': 'job_done', 'needs_review': 'job_done', 'failed': 'job_failed'}.get(event['state'])
-        if kind and self.server.behavior is not None:
-            self.server.behavior.event(kind)
-        if job:
-            self.deliveries.produce(job['run_id'])
-            if job['state'] in ('succeeded', 'needs_review', 'failed', 'accepted', 'rejected', 'cancelled'):
-                self.interactions.retire_questions(job['job_id'])
-        if self.server.live.active():
-            self.server.live.job_updated(event['job_id'], event['state'])
-        if payload.get('source_run_id'):
-            self._settle_background_parent(payload['source_run_id'])
-
-    def _settle_background_parent(self, run_id):
-        run = self.store.get(run_id)
-        if not run or run['state'] != 'completed' or not run.get('task_id') or not isinstance(run.get('result'), dict): return
-        ids = run['result'].get('background_jobs', [])
-        if not ids: return
-        jobs = [self.jobs.store.get(i) for i in ids]
-        if any(not j or j['state'] in ('running', 'queued', 'waiting_user') for j in jobs): return
-        with self._lock:
-            task = self.server.tasks.get(run['task_id'])
-            if not task or task['state'] != 'running': return
-            if all(j['state'] == 'cancelled' for j in jobs):
-                self.server.tasks.transition(task['task_id'], 'cancelled', result={'reason': 'background_work_cancelled', 'background_jobs': ids})
-                return
-            self.server.tasks.transition(task['task_id'], 'returned')
-            self.server.tasks.transition(task['task_id'], 'verifying')
-            failed = any(j['state'] in ('failed', 'cancelled', 'interrupted') for j in jobs)
-            self.server.tasks.transition(task['task_id'], 'failed' if failed else 'needs_review',
-                result={'reason': 'background_work_returned', 'background_jobs': ids,
-                    'validation_scope': 'child_tasks_only', 'child_states': {j['job_id']: j['state'] for j in jobs}})
-        self.deliveries.produce(run_id)
-
-    def _recover_job(self, job, store=None, reason='process_restarted'):
-        """store: the job store while the personal agent is off."""
-        store = store or self.jobs.store
-        run = self.store.get(job['run_id'])
-        task = self.server.tasks.get(run['task_id']) if run and run.get('task_id') and self.server.tasks else None
-        if run and run['state'] == 'completed' and task:
-            store.settle(job['job_id'], task['state'] if task['state'] in ('succeeded', 'failed', 'needs_review') else 'interrupted',
-                {'task_id': task['task_id'], 'recovered': True, 'validation': task['result']}, expected_run_id=job['run_id'])
-        else:
-            if task and task['state'] in ('running', 'returned', 'verifying'):
-                self.server.tasks.transition(task['task_id'], 'interrupted')
-            store.settle(job['job_id'], 'interrupted', {'reason': reason}, expected_run_id=job['run_id'])
-
-    def _recover_jobs(self):
-        leased = False
-        for job in self.jobs.store.list(states=('running',), limit=None):
-            if self.jobs.store.leased(job['job_id']):
-                leased = True; continue
-            self._recover_job(job)
-        # Only the heartbeat settles a job once the previous process's lease expires.
-        if leased or self.jobs.store.list(states=('queued',), limit=1): self.jobs.start()
-        self.jobs.publish()
-        for parent_id in self.jobs.store.source_parents():
-            self._settle_background_parent(parent_id)
-
     def submit_job(self, title, user_request, instruction, scope_id=None, *, goal_id=None, config=None,
                    character_id=None, source_run_id=None, expected_outputs=None, resume_run_id=None,
                    conversation_id=_INFER_CONVERSATION, valid=lambda: True):
@@ -337,8 +197,8 @@ class CharacterAgentController:
             raise ValueError('invalid_job_instruction')
         if scope_id: self.workspace.validate_scope(scope_id)
         if not config:
-            self._auto_select()
-            route = self.public()['routes']['background']
+            self.engine._auto_select()
+            route = self.engine.public()['routes']['background']
             if not route['ready']: raise KernelNotReady(route['error'], route['backend'])
         config = dict(config or self.settings.snapshot())
         _, epoch = self.server.sync_privacy()
@@ -373,124 +233,6 @@ class CharacterAgentController:
                 if run_id in tasks: owned.setdefault(tasks[run_id], job)
         return owned
 
-    def adopt_task(self, task_id, user_request, instruction, *, source_run_id=None, **submit):
-        task = self.server.tasks.get(task_id)
-        checkpoint = self.store.load_checkpoint(task_id=task_id)
-        run = self.store.get(checkpoint['run_id']) if checkpoint else None
-        if task is None or task['target'] != 'character' or run and run['character_id'] != (submit.get('character_id') or self.server.character):
-            raise ValueError('unknown_task')
-        if run is None or run['run_id'] == source_run_id: raise ValueError('checkpoint_missing')
-        return self.submit_job(task['title'][:200], user_request, instruction, checkpoint['scope_id'],
-                               source_run_id=source_run_id, resume_run_id=run['run_id'], **submit)
-
-    def _execute_job(self, job, cancel):
-        server = self.server
-        started = time.monotonic()
-        trace = server._open_trace(job['run_id'], job['generation'], 'background', '', remember=False, detached=True)
-        traced = TURN_TRACE.set(trace['trace_id'])
-        result = {}
-        error = None
-        try:
-            result = self._run_job(job, cancel, trace)
-            error = result.get('error')
-            return result
-        except Exception as exc:
-            error = exc
-            raise
-        finally:
-            run = self.store.get(job['run_id'])
-            state = run['state'] if run and run['state'] != 'running' else 'cancelled' if cancel.is_set() else 'failed'
-            server._turn_settled(trace, state, started, error, result.get('job_state'),
-                                 detail=((run or {}).get('result') or {}).get('failure', {}).get('detail'))
-            TURN_TRACE.reset(traced)
-
-    def _run_job(self, job, cancel, trace):
-        s, p = self.server, job['payload']
-        config, cid = p['config'], p['character_id']
-        config = RuntimeSettings.route(config, 'background')
-        current = lambda: not cancel.is_set() and not s.resetting and not s.closing and s.consent.snapshot()[1] == p['consent_epoch'] \
-            and self.jobs.store.get(job['job_id']) is not None
-        card, motion = bound(s.characters.load_card(cid), effective(s, cid),
-                             service_available=motion_service_available(s))
-        setting = self.settings.snapshot()['reply_language']
-        card = called(localized(card, self.reply_language.current(setting)), s.memory.title())
-        system = render_brief_persona(card) + '\n' + PERSONAL_INSTRUCTIONS
-        system += ('\n<background_job>\n'
-                   'Background job: the user handed you this work and is not waiting on your words; they will read your result directly and '
-                   'the character will report it, so it must stand on its own.\n'
-                   'First settle what the request must deliver and what counts as done. The assignment in the material is the main session\'s plan: '
-                   'where it conflicts with the user\'s latest request, follow the user, and it never widens permission. Then plan, work step by step '
-                   'and check the result against the request; fix and check again on failure. Use ask_user only for a missing fact that would make '
-                   'the result wrong; otherwise assume, and state the assumption in the result.\n'
-                   'Start no sub-jobs and don\'t move the character or the desktop.\n'
-                   'Deliver readable text without speech, intent or motion markers. The first sentence is the result: what was done and where the '
-                   'output is, or where it is stuck. Then the complete deliverable, free of the everyday line length; end briefly with what was '
-                   'checked and what could not be checked or finished. The character\'s voice takes at most the first sentence.\n'
-                   '</background_job>')
-        private = False
-        if p['scope_id']:
-            scope = self.workspace.get_scope(p['scope_id'])
-            if scope['kind'] == 'output':
-                # Its harness's own tools work in an empty folder of its own, so reading the user's files asks first.
-                private = True
-                system += ('\nThis job has no authorized folder. Files it must produce go to the app\'s own folder through artifact_write, '
-                           'which needs no approval; reading or changing the user\'s other files, or running a command, asks the user first. '
-                           'Use task_plan only when the job must produce files: list them in outputs, write them, and check each with artifact_verify. '
-                           'Otherwise deliver text in the result.')
-            else:
-                system += ('\nAuthorized material, to read with your own file tools: '
-                           + s.egress.observed(', '.join([f['path'] for f in scope.get('files', [])] + [r['path'] + '/' for r in scope['roots']])) + '.')
-                system += '\nYou may read the authorized material as needed. Use task_plan only when the job must produce files: list them in outputs, write them, and check each with artifact_verify. When you answer from material, put the answer in the result.'
-            system +=('\nartifact_write puts files in ' + s.egress.observed(self.workspace.output_folder(p['scope_id'], job['run_id']))
-                       + '; when you write any, the first sentence names that folder and the files.')
-        else:
-            system += '\nThis job has no authorized folder: deliver text in the result, without task_plan or file tools. If files were asked for, deliver the content as text and say the user must pick folders in settings before it can be written to files.'
-        if setting != 'harness':
-            system += '\n' + turn_context.SYSTEM_RULE
-        context = {'local_time': local_time(datetime.now().astimezone()), 'background_assignment': s.egress.user_text(p['instruction'])}
-        conversations = s.history.conversations if s.history else None
-        if conversations and conversations.get(job['conversation_id']):
-            context['recent_conversation'] = [{'user': s.egress.user_text(turn['user_text']), 'reply': s.egress.observed(turn['reply'])}
-                                              for turn in conversations.turns(job['conversation_id'], limit=6, model=True)['turns']]
-        knowledge = self.knowledge(character_id=cid)
-        runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
-            lambda definitions, own_tools: self._session_factory(definitions, config, job['run_id'],
-                                                                 private_workspace=private),
-            self.workspace, tasks=s.tasks, backend=config['backend'], model=self._model(config),
-            event_sink=lambda event: self._event(event, work_kind='background', job_id=job['job_id']),
-            run_store=self.store, tools=self.tools, effort=config['_turn_effort'], egress=s.egress)
-        with self._lock: self._background_runtimes[job['run_id']] = (job['job_id'], runtime)
-        span, started = new_span_id(), time.monotonic()
-        s._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent", "kernel": config["backend"]})
-        try:
-            resume_id = job['previous_run_id']
-            if not resume_id or not self.store.load_checkpoint(run_id=resume_id):
-                resume_id = p.get('resume_run_id')
-            answer = runtime.run(run_id=job['run_id'], text=s.egress.user_text(p['user_request']), system_prompt=system,
-                history=[], context=json.dumps(context,ensure_ascii=False), before_input=self.reply_language.tag(setting), language=self.semantic.reply(),
-                character_id=cid, generation=job['generation'], conversation_id=job['conversation_id'], scope_id=p['scope_id'], cancelled=cancel, is_current=current,
-                expected_outputs=p.get('expected_outputs'), resume_run_id=None if p.get('start_fresh') else resume_id,
-                knowledge=knowledge, mode='background',
-                question_session=QuestionTurn(self.interactions, config['interactive_tools'], job["run_id"], cid,
-                                              p["user_request"], p["scope_id"], job["job_id"]),
-                web_session=self._web_turn(config['web_access'], native_web(config),
-                                           job['run_id'], cid, p['scope_id'], current, s.egress, job_id=job['job_id']),
-                on_first_token=lambda: s._step(trace, "model.first_token", span),
-                on_tool=lambda *event: s._trace_tool(trace, *event))
-            s._step(trace, "model.finished", span, status="failed" if answer.error else "ok",
-                    duration_ms=round((time.monotonic() - started) * 1000), attrs=finished_attrs(answer, *account(config)))
-            task = s.tasks.get(answer.task_id) if answer.task_id else None
-            run = self.store.get(job['run_id']) or {}
-            failure = (run.get('result') or {}).get('failure') or {} if answer.error else {}
-            return {'job_state': 'cancelled' if not current() else 'waiting_user' if run.get('state') == 'waiting_user' else 'failed' if answer.error else task['state'] if task else 'needs_review',
-                    'run_id': job['run_id'], 'task_id': answer.task_id, 'reply': answer.text,
-                    'error': answer.error, 'reason': failure.get('code') if failure.get('code') in JOB_FAILURE_REASONS else None,
-                    'validation': answer.result}
-        finally:
-            runtime.close()
-            with self._lock: self._background_runtimes.pop(job['run_id'], None)
-            self.tools.desktop.release(job['run_id'], 'run_end')
-
     def _cancel_job(self, ident):
         with self._lock:
             runtimes = [runtime for job_id, runtime in self._background_runtimes.values() if job_id == ident]
@@ -513,325 +255,6 @@ class CharacterAgentController:
                 if task and task['state'] == 'waiting_user':
                     self.server.tasks.transition(original['task_id'], job['state'])
         for runtime in runtimes: runtime.cancel(reason, interrupted=interrupted)
-
-    def resume_job(self, ident, *, text='', use_current_backend=False):
-        job = self.jobs.store.get(ident, private=True)
-        if job is None: raise ValueError('unknown_job')
-        missing_checkpoint = self.store.load_checkpoint(run_id=job['run_id']) is None
-        if self.tools.ledger.unsettled(job['run_id']): raise ValueError('effect_unknown')
-        if any(e['state'] != 'committed' for e in self.workspace.reconcile(job['run_id'])): raise ValueError('effect_unknown')
-        if missing_checkpoint and (self.tools.ledger.effects(job['run_id']) or self.workspace.run_artifacts(job['run_id'])):
-            raise ValueError('checkpoint_missing')
-        start_fresh = missing_checkpoint and not job['payload'].get('resume_run_id')
-        if job['payload']['scope_id']: self.workspace.validate_scope(job['payload']['scope_id'])
-        if use_current_backend: self._auto_select()
-        config = self.settings.snapshot() if use_current_backend else None
-        _, epoch = self.server.sync_privacy()
-        value = self.jobs.store.resume(ident, text=text, config=config, consent_epoch=epoch, start_fresh=start_fresh)
-        # The job goes on without the answers its earlier runs still wait for; a worker may have started its new run already.
-        self.interactions.retire_questions(ident, keep_run=value['run_id'])
-        self.jobs.start(); return value
-
-    def update_goal(self, ident, revision, state):
-        if state == 'completed':
-            for job in self.jobs.store.list(goal_id=ident, states=('succeeded', 'accepted'), limit=None, private=True):
-                if job['payload'].get('expected_outputs') is None and not self.workspace.run_artifacts(job['run_id']): continue
-                check = self.workspace.verify_run(job['run_id'], job['payload']['scope_id'])
-                if not check.get('ok'): raise ValueError('goal_results_not_current')
-        value = self.jobs.store.update_goal(ident, revision, state)
-        if state in ('paused', 'cancelled'):
-            for job in self.jobs.store.list(goal_id=ident, states=('running', 'queued', 'waiting_user'), limit=None):
-                self.jobs.cancel(job['job_id'], 'goal_' + state, interrupted=state == 'paused')
-        return value
-
-    def _credential(self, config):
-        provider = HARNESSES[config["backend"]].provider or config["provider"]
-        if not provider:
-            return self._pi_route(config)[1]
-        if provider == "anthropic":
-            return self.settings.credential(self.server.models)
-        backend = self.server.models.snapshot()["backends"].get(provider, {})
-        if backend.get("base_url") and api_url_problem(backend["base_url"]):
-            raise ValueError("invalid_api_url")
-        if not backend.get("api_key"):
-            raise ValueError("missing_provider_api_key")
-        return backend["api_key"]
-
-    def installed_runtimes(self, *, wait=True):
-        if self.discovery is None:
-            return []
-        return [{**row, "login_command": shell_quote(row["path"]) + HARNESSES[row["backend"]].login_suffix}
-                for row in self.discovery.scan(wait=wait)["runtimes"]]
-
-    def _selected_runtime(self, config, *, wait=True):
-        """The Codex or Claude Code install config runs: its picked executable, else the best found; None without one."""
-        if self.discovery is None:
-            return None
-        if config["executable"]:
-            return self.discovery.inspect_runtime(config["executable"], config["backend"], wait=wait)
-        return min((row for row in self.installed_runtimes(wait=wait) if row["backend"] == config["backend"]),
-                   key=lambda row: (not row["entry_supported"], not row["authenticated"]), default=None)
-
-    def program(self, backend):
-        config = self.settings.snapshot()
-        found = self._selected_runtime({"backend": backend,
-                                        "executable": config["executable"] if config["backend"] == backend else None})
-        return found["path"] if found else None
-
-    def _auto_select(self, refresh=False, *, wait=True):
-        """refresh False on a turn: discovery probes take seconds."""
-        if self.settings.saved or self.settings.error or self.session_factory_override is not None:
-            return False
-        if self._auto_chosen and not refresh:
-            return True
-        choice = {}
-        pi = plugins.on("light_ai") and self._pi_available()
-        if pi:
-            try:
-                self._pi_route(RuntimeSettings.validate({}))
-            except ValueError as failure:
-                pi = not isinstance(failure, NoPiConnection)
-        if not pi:
-            rows = self.installed_runtimes(wait=wait)
-            if not rows and not wait: return False
-            if any(r["backend"] == "codex" and r["entry_supported"] and r["authenticated"] for r in rows):
-                choice = {"backend": "codex", "runtime_source": "local", "auth_source": "existing_login"}
-        self.settings.apply_default(choice)
-        self._auto_chosen = True
-        return True
-
-    def _pi_available(self):
-        from character_agent.harness.pi_config import resolve_pi_runtime
-        node, runtime = resolve_pi_runtime(self.harness_sites.get("harness.pi"))
-        return Path(node).is_file() and (Path(runtime) / "node_modules/@earendil-works/pi-coding-agent/package.json").is_file()
-
-    def available_backends(self, *, wait=True):
-        rows = self.installed_runtimes(wait=wait)
-        pi = plugins.on("light_ai") and self._pi_available()
-        acp = self.discovery is not None and (bool(acp_agents.find_local()) or any(
-            shutil.which(runner, path=acp_agents.search_path()) for runner in ("npx", "uvx")))
-        found = {row["backend"] for row in rows if row["entry_supported"]}
-        # An executable the user picked outside PATH and the known install folders is one discovery never scans.
-        config = self.settings.snapshot()
-        backend = config["backend"]
-        if config["executable"] and HARNESSES[backend].discovery_name and backend not in found and \
-                self._selected_runtime(config, wait=wait):
-            found.add(backend)
-        if pi: found.add("pi")
-        if acp: found.add("acp")
-        return [self._backend_row(key, found) for key in HARNESSES]
-
-    def _backend_row(self, key, found):
-        enabled = plugins.on("light_ai" if key == "pi" else "harness_bridge")
-        available = enabled and (key in found or self.session_factory_override is not None)
-        reason = None if available else "runtime_missing" if enabled else "plugin_off"
-        return {"id": key, "title": HARNESSES[key].title, "available": available, "reason": reason}
-
-    def public(self, discover=False, *, wait=True):
-        if discover and self.discovery is not None:
-            self.discovery.scan(refresh=True)
-            wait = True
-        pending = (not wait and self.discovery is not None and
-                   self.discovery.scan(wait=False)['scanned_at'] is None)
-        auto_selected = self._auto_select(refresh=discover, wait=wait)
-        config = self.settings.snapshot()
-        available = self.available_backends(wait=wait)
-        error, selected = self._readiness(config, available, pending, wait, self.settings.error)
-        routes = {}
-        for purpose in ROUTES:
-            entry = config["routes"].get(purpose)
-            if entry is None:
-                routes[purpose] = {"backend": config["backend"],
-                                   "acp_agent": config["acp_agent"] if config["backend"] == "acp" else None,
-                                   "model": None, "effort": None, "follows_main": True, "ready": error is None, "error": error}
-            else:
-                failure = self._readiness(RuntimeSettings.route(config, purpose), available, pending, wait)[0]
-                routes[purpose] = {**entry, "follows_main": False, "ready": failure is None, "error": failure}
-        value = {**config, "routes": routes, "ready": error is None, "error": error, "auto_selected": auto_selected,
-                "available_backends": available,
-                "installed_runtimes": self.installed_runtimes() if discover else [],
-                "installed_runtimes_pending": pending,
-                "selected_runtime": selected, "busy": self.busy(),
-                "capability_flags": {"product_checkpoint": True,
-                    "cost_limit_supported": HARNESSES[config["backend"]].cost_limit_supported,
-                    "catalog_priced": config["backend"] == "pi" and error is None and not self.session_factory_override
-                        and self._catalog_priced(config, wait),
-                    "native_images": False, "custom_tools": True},
-                "pi_session": self._pi_facts, "product_login": self.logins.public()}
-        self._last_public = value
-        value["capabilities"] = describe_capabilities(config, selected, computer_use_ready='act' in self._desktop_task_modes(config),
-            kernel_web=native_web(RuntimeSettings.route(config, "chat")), search_ready=self.web_search.backend() is not None)
-        value['provider_profiles'] = catalog()
-        return value
-
-    def runtime_snapshot(self, wait=False):
-        """wait True waits for the discovery cache but forces no rescan, which takes seconds."""
-        value = self.public(wait=wait)
-        value["installed_runtimes"] = self.installed_runtimes(wait=wait)
-        return value
-
-    def _runtime_changed(self):
-        if self.server.runtime_notice is not None:
-            self.server.runtime_notice.poke()
-
-    def route_error(self, config):
-        """The readiness error of a run that keeps the harness's own tools off and needs no character, else None."""
-        available = ([self._backend_row("pi", {"pi"} if self._pi_available() else set())] if config["backend"] == "pi"
-                     else self.available_backends())
-        error = self._readiness(config, available, False, True)[0]
-        return None if error == NO_CHARACTER_CONTEXT else error
-
-    def _readiness(self, config, available, pending, wait, error=None):
-        """(error, selected runtime); error None is ready."""
-        selected = None
-        h = HARNESSES[config["backend"]]
-        entry = next(row for row in available if row["id"] == config["backend"])
-        if not entry["available"]:
-            error = 'runtime_discovery_pending' if pending and entry['reason'] != 'plugin_off' else entry["reason"]
-        elif not self.session_factory_override:
-            if h.discovery_name:
-                selected = self._selected_runtime(config, wait=wait)
-                if selected is None:
-                    error = "runtime_probe_pending" if not wait and config["executable"] and \
-                        os.access(config["executable"], os.X_OK) else "local_runtime_missing"
-                elif not selected["entry_supported"]:
-                    error = "runtime_protocol_unavailable"
-                elif config["auth_source"] == "existing_login" and not selected["authenticated"]:
-                    error = "native_login_required"
-                elif config["auth_source"] == "product_login":
-                    signed_in = self.logins.signed_in(config["backend"], selected["path"], wait)
-                    error = "product_login_checking" if signed_in is None else None if signed_in else "product_login_required"
-            elif config["backend"] == "acp":
-                error = self._acp_error(config, wait)
-            elif h.provider is None:
-                if config["runtime_source"] == "local" and (not config["executable"] or
-                        not os.access(config["executable"], os.X_OK)):
-                    error = "local_node_missing"
-                elif config["provider"] and not config["model"]:
-                    error = "pi_provider_model_required"
-            if h.provider is None and error is None:
-                try:
-                    self._pi_connection(config)
-                except ValueError as failure:
-                    error = str(failure)
-            # pi's existing_login is the credential Agentic Complex holds, not a native login. DeepSeek Harness's key: _acp_error.
-            if (config["auth_source"] == "api_key" and config["backend"] != "acp" or
-                    h.provider is None and config["auth_source"] == "existing_login") and error is None:
-                try:
-                    self._credential(config)
-                except ValueError as failure:
-                    error = str(failure)
-        if error is None and (self.server.no_character or plugins.on("light_ai") and self.server.mouth is None):
-            error = NO_CHARACTER_CONTEXT
-        return error, selected
-
-    def _acp_error(self, config, wait):
-        agent = acp_agent(config)
-        if agent is None:
-            return "acp_agent_missing"
-        if agent["id"] == deepseek.AGENT_ID:
-            return deepseek.acp_error(self, config, agent, wait)
-        probe = self._acp_probes.get(agent["id"])
-        if probe is not None and not probe["ok"]:
-            return "acp_auth_required"
-        if self._acp_logins.get(agent["id"]) is False and (probe is None or probe["auth_methods"]):
-            return "acp_auth_required"
-        return None
-
-    def deepseek_key(self):
-        return self.server.models.snapshot()["backends"]["deepseek"].get("api_key")
-
-    def _acp_signed_in(self, agent_id, signed_in):
-        self._acp_logins[agent_id] = signed_in
-        self._acp_probes.pop(agent_id, None)
-
-    def login(self, action, body):
-        """POST /character/login/<action> for the saved kernel, in the app's own profile (product_login) or the ACP agent's."""
-        if action == "cancel":
-            return self.logins.cancel()
-        config = self.settings.snapshot()
-        if config["backend"] == "acp":
-            agent = acp_agent(config)
-            if agent is None:
-                raise ValueError("acp_agent_missing")
-            if agent["id"] == deepseek.AGENT_ID:
-                return deepseek.login_action(action, config, agent, self.logins)
-            if action == "logout":
-                return self.logins.logout("acp", agent=agent)
-            methods = acp_agents.probe(agent["command"], agent.get("env"))["auth_methods"]
-            # Without a pick, the first method that needs no API key or gateway, input the page does not collect.
-            method = next((m for m in methods if m.get("id") == body["method_id"]) if "method_id" in body else
-                          (m for m in methods if not {"api-key", "gateway"} & set(m.get("_meta") or {})), None)
-            if method is None:
-                raise ValueError("unknown_auth_method")
-            return self.logins.start("acp", agent=agent, method=method)
-        if config["auth_source"] != "product_login":
-            raise ValueError("product_login_not_selected")
-        selected = self._selected_runtime(config)
-        if selected is None:
-            raise ValueError("local_runtime_missing")
-        if action == "logout":
-            return self.logins.logout(config["backend"], selected["path"])
-        return self.logins.start(config["backend"], selected["path"])
-
-    def local_kernels(self):
-        """Codex, Claude Code and DeepSeek Harness for the first-run guide, probed once even with harness_bridge off."""
-        discovery = self.discovery or DiscoveryService(path=self.state_dir / "runtime-discovery.json")
-        rows = {backend: {"backend": backend, "acp_agent": None, "name": HARNESSES[backend].title, "version": None,
-                          "state": "missing"} for backend in ("codex", "claude")}
-        order = ("missing", "unsupported", "signed_out", "ready")
-        for row in discovery.scan(refresh=True)["runtimes"]:
-            kept = rows.get(row["backend"])
-            state = "unsupported" if not row["entry_supported"] else "ready" if row["authenticated"] else "signed_out"
-            if kept is not None and order.index(state) > order.index(kept["state"]):
-                kept.update(version=row["version"], state=state)
-        dsh = deepseek.local_kernel_row(acp_agents.find_local())
-        return {"kernels": [*rows.values(), dsh]}
-
-    def acp_agents(self, refresh=False):
-        """Local ACP agents (initialize-probed on refresh) and the registry's npx/uvx ones, which are never run here."""
-        from concurrent.futures import ThreadPoolExecutor
-        local, launchable = acp_agents.find_local(), acp_agents.launchable()
-        if refresh and local:
-            def probe(agent):
-                profile = acp_agents.profile_env() if agent["id"] == "claude-acp" else {}
-                env = {"PATH": acp_agents.search_path(), **profile}
-                return acp_agents.probe(agent["command"], env, timeout=10)
-            with ThreadPoolExecutor(max_workers=len(local)) as pool:
-                probes = dict(zip((a["id"] for a in local), pool.map(probe, local)))
-            with self._lock:
-                self._acp_probes = probes
-        versions = {agent["id"]: agent["version"] for agent in acp_agents.registry()["agents"]}
-        rows = []
-        for agent in local + launchable:
-            probe = self._acp_probes.get(agent["id"]) if agent["source"] == "local" else None
-            info = probe["agent_info"] if probe and isinstance(probe["agent_info"], dict) else {}
-            rows.append({"id": agent["id"], "name": agent["name"],
-                         "version": info.get("version") if agent["source"] == "local" else versions[agent["id"]],
-                         "source": agent["source"], "command": agent["command"],
-                         "probe": {key: probe[key] for key in ("ok", "agent_info", "auth_methods", "error")}
-                         if probe else None,
-                         "native_backend": acp_agents.NATIVE_BACKENDS.get(agent["id"])})
-        path = acp_agents.search_path()
-        return {"agents": rows, "npx": bool(shutil.which("npx", path=path)), "uvx": bool(shutil.which("uvx", path=path))}
-
-    def kernel_models(self, kernel, acp_agent=None, refresh=False):
-        """The models and efforts `kernel` lists with the saved settings; ValueError as model_list.ERRORS."""
-        from character_agent.harness import model_list
-        config = model_list.kernel_config(self.settings.snapshot(), kernel, acp_agent)
-        key = (kernel, acp_agent, config["auth_source"], config["executable"])
-        if kernel == "pi":
-            saved = self.server.models.snapshot()
-            backend = saved["backends"][saved["provider"]]
-            key += (saved["provider"], backend.get("base_url"), backend.get("pi_provider"))
-        with self._lock:
-            cached = self._kernel_models.get(key)
-        if cached and not refresh and time.monotonic() - cached[0] < model_list.CACHE_SECONDS:
-            return cached[1]
-        value = {"kernel": kernel, "models": model_list.listing(self, config), "listed_at": time.time()}
-        with self._lock:
-            self._kernel_models[key] = (time.monotonic(), value)
-        return value
 
     def _web_turn(self, web_access, native, run_id, character_id, scope_id, current, egress, job_id=None, read_url=None):
         """The run's web tools, less the kernel's own (native). read_url: the /say page whose site it reads unasked."""
@@ -902,12 +325,6 @@ class CharacterAgentController:
                               duration_ms=round((time.monotonic() - opened) * 1000), attrs={**attrs, **answer})
         return allow if answer.get("decision") == "allow" else None
 
-    def capability(self):
-        status = self._last_public
-        if status is None:
-            return {"state": "unknown", "reason": "runtime_not_scanned"}
-        return {"state": "configured" if status["ready"] else "unavailable", "reason": status["error"]}
-
     def retention(self):
         """Seconds history is kept under the history_retention setting; None keeps it all."""
         return RETENTION[self.settings.snapshot()["history_retention"]]
@@ -970,7 +387,7 @@ class CharacterAgentController:
     def configure(self, data):
         with self._configure_lock:
             self._configure(data)
-        return self.runtime_snapshot(wait=True)
+        return self.engine.runtime_snapshot(wait=True)
 
     def _configure(self, data):
         def merged(base):
@@ -1026,7 +443,7 @@ class CharacterAgentController:
         if runtime and runtime._active and runtime._active['run_id'] == card['run_id']:
             with runtime._serial: pass
         # server.say's lock order. No worker is waited for under the turn lock, which its cancellation takes.
-        routes = self.public()['routes'] if card['data'] and not card['data']['job_id'] else None
+        routes = self.engine.public()['routes'] if card['data'] and not card['data']['job_id'] else None
         with self.server._switch_lock, self.server._turn_lock:
             row = self.interactions.claim(ident, revision)
             try:
@@ -1055,7 +472,7 @@ class CharacterAgentController:
                         current_run is None or current_run['state'] == 'cancelled':
                     raise ValueError('interaction_cancelled')
                 if data['job_id']:
-                    value = self.resume_job(data['job_id'], use_current_backend=True)
+                    value = self.job_runner.resume_job(data['job_id'], use_current_backend=True)
                     code = 202
                 elif checkpoint['task_id'] and data['scope_id'] and (checkpoint.get('expected_outputs') or checkpoint.get('planned_outputs')):
                     task = self.server.tasks.get(checkpoint['task_id'])
@@ -1146,17 +563,6 @@ class CharacterAgentController:
             observations=self.observations if not temporary else None,
             worklog=s.worklog if not temporary else None)
 
-    def _desktop_task_modes(self, config):
-        bridge = self.server.computer_control
-        return self._can_run_desktop_task(RuntimeSettings.route(config, 'computer'), bridge) if bridge else ()
-
-    def _can_run_desktop_task(self, config, bridge):
-        from tool_gateway.computer_toolset import available
-        if config['backend'] == 'acp' and self._acp_error(config, False):
-            return ()
-        probe = self._acp_probes.get(config['acp_agent']) if config['backend'] == 'acp' else None
-        return available(config, bridge, probe and probe['capabilities'])
-
     def _avatar_motions(self):
         motion, chooser = self.server.motion, self.server.spatial.chooser
         rows = [m for m in motion.motions() if chooser is None or m['id'] not in chooser.pack.missing]
@@ -1179,7 +585,7 @@ class CharacterAgentController:
             from tool_gateway.computer_toolset import run_desktop_task
             config = RuntimeSettings.route(self.settings.snapshot(), 'computer')
             mode = args.get('mode', 'act') if isinstance(args, dict) else None
-            if mode not in self._can_run_desktop_task(config, self.server.computer_control):
+            if mode not in self.engine._can_run_desktop_task(config, self.server.computer_control):
                 return {'error': {'code': 'desktop_task_unavailable'}}
             actor = 'desktop-task-' + uuid.uuid4().hex
             guide = self.server.guide
@@ -1200,7 +606,7 @@ class CharacterAgentController:
 
             def session_factory(definitions, sub):
                 # The sub-run reads untrusted screenshots: no harness tools and no workspace beyond the leased window.
-                opened.append(Metered(self._session_factory(definitions, sub, actor,
+                opened.append(Metered(self.engine._session_factory(definitions, sub, actor,
                     native_tools=False, private_workspace=True, max_turns=sub.get('max_turns'))))
                 return opened[-1]
             started = time.monotonic()
@@ -1215,8 +621,8 @@ class CharacterAgentController:
                 for member in opened:
                     result = member.result or {}
                     status = 'completed' if result.get('success') else 'cancelled' if not is_current() else 'failed'
-                    attrs = self._metered('desktop_task', config, result.get('model') or self._model(config), status,
-                                          result.get('usage') or {}, result.get('cost_usd'),
+                    attrs = self._metered('desktop_task', config, result.get('model') or self.engine._model(config),
+                                          status, result.get('usage') or {}, result.get('cost_usd'),
                                           round((time.monotonic() - started) * 1000))
                     trace = run_trace(self.server, run_id)
                     if trace:
@@ -1277,132 +683,6 @@ class CharacterAgentController:
                                  channel=channel, cost_usd=cost_usd, cost_source="sdk_estimate" if cost_usd is not None else None)
         return usage_attrs(purpose, config["backend"], model, status, usage, cost_usd, duration_ms)
 
-    def _model(self, config):
-        h = HARNESSES[config["backend"]]
-        model = config["model"] or h.default_model
-        if not model and h.provider is None and not config["provider"]:
-            try:
-                model = self._pi_route(config)[2]
-            except ValueError:
-                pass
-        return model
-
-    def _pi_route(self, config):
-        """(pi connection, key, model) of the provider saved in 「pi 账号与凭据」, for pi without a runtime provider."""
-        try:
-            provider, backend, key = self.server.models.connection()
-        except ModelError as error:
-            if str(error) == "secret_store_unavailable":
-                raise ValueError(str(error)) from error
-            # A missing key is no connection; the other codes say why the saved one is no use.
-            raise NoPiConnection("pi_connection_missing" if str(error) == "missing_api_key" else str(error)) from None
-        auth = config["auth_source"]
-        if auth == "local_no_auth" and provider != "compatible":
-            raise ValueError("local_no_auth_requires_compatible")
-        if provider == "compatible":
-            value = self._pi_connection({**config, "provider": "compatible",
-                                         "auth_source": "api_key" if auth == "existing_login" else auth})
-        elif provider in ("anthropic", "openai", "deepseek", "xai"):
-            base_url = backend["base_url"].rstrip("/")
-            if base_url and api_url_problem(base_url):
-                raise ValueError("invalid_api_url")
-            value = {"provider": provider, "auth_source": "api_key", "base_url": base_url}
-        elif provider == "chatgpt":
-            value = {"provider": "chatgpt", "auth_source": "api_key", "base_url": backend["base_url"].rstrip("/"),
-                     "api": "openai-responses", "max_output_tokens": backend["max_output_tokens"]}
-        elif provider == "pi_catalog" and backend["pi_provider"]:
-            value = {"provider": backend["pi_provider"], "auth_source": "api_key", "base_url": ""}
-        else:
-            raise NoPiConnection("pi_connection_missing")
-        if value["auth_source"] != "none" and not key:
-            raise NoPiConnection("pi_connection_missing")
-        return value, key, backend.get("model", "")
-
-    def _pi_connection(self, config):
-        provider = config["provider"]
-        if not provider:
-            value, _, model = self._pi_route(config)
-            if not (config["model"] or model):
-                raise ValueError("select_model")
-            return value
-        if provider in PROFILES:
-            return connection(provider, self.server.models.snapshot(), config['auth_source'])
-        if provider != "compatible":
-            if config["auth_source"] == "local_no_auth":
-                raise ValueError("local_no_auth_requires_compatible")
-            value = {"provider": provider, "auth_source": config["auth_source"]}
-            if config["auth_source"] == "api_key":
-                value["base_url"] = self.server.models.snapshot()["backends"].get(provider, {}).get("base_url", "").rstrip("/")
-            return value
-        compatible = self.server.models.snapshot()["backends"]["compatible"]
-        endpoint = self.server.models.llm_url
-        if endpoint is None:
-            raise ValueError("llm_service_off")
-        auth = "none" if config["auth_source"] == "local_no_auth" else config["auth_source"]
-        if auth == "none" and not is_loopback(endpoint):
-            raise ValueError("unauthenticated_provider_requires_loopback")
-        if auth == "existing_login":
-            raise ValueError("native_login_requires_native_provider")
-        return {"provider": "compatible", "auth_source": auth, "base_url": endpoint, "api": "openai-completions",
-                "supports_images": compatible["supports_images"], "max_output_tokens": compatible["max_output_tokens"]}
-
-    def _pi_ready(self, event):
-        self._pi_facts = {key: event[key] for key in ("sdk_version", "builtin_tools", "builtin_tools_unavailable", "shell",
-                                                       "tool_approval", "workspace_dir")}
-
-    def _catalog_priced(self, config, wait=True):
-        """Whether Pi's offline catalog prices the model, so that Pi stops at max_budget_usd. wait False: no subprocess."""
-        provider = self._pi_connection(config)["provider"]
-        with self._lock:
-            known = self._pi_prices.get(provider)
-            unread = known is None or known[1] is None and time.monotonic() - known[0] >= PRICES_RETRY_SECONDS
-            if unread and not wait and provider not in self._pi_pricing:
-                self._pi_pricing.add(provider)
-                threading.Thread(target=self._read_prices, args=(provider, True), name="pi-catalog-prices",
-                                 daemon=True).start()
-        if unread and wait:
-            known = self._read_prices(provider)
-        return bool(known and known[1] and known[1].get(self._model(config), False))
-
-    def _read_prices(self, provider, background=False):
-        """(monotonic time, {model id: priced}) of Pi's catalog for provider, None in place of the prices when it fails."""
-        try:
-            prices = {m["id"]: m["priced"] for m in pi_catalog(self, provider)["models"]}
-        except (ValueError, OSError):
-            # A runtime that cannot list its catalog runs no session either; /character/runtime still answers.
-            prices = None
-        value = (time.monotonic(), prices)
-        with self._lock:
-            self._pi_prices[provider] = value
-            self._pi_pricing.discard(provider)
-        if background:
-            self._runtime_changed()
-        return value
-
-    def _session_factory(self, definitions, config, actor_id=None, native_tools=True, max_turns=None, private_workspace=False,
-                         spoken=False, retry=True):
-        """native_tools False: the harness's own tools stay off. max_turns and retry reach only Pi."""
-        if not plugins.on("light_ai" if config["backend"] == "pi" else "harness_bridge"):
-            raise ValueError("plugin_off")
-        if self.session_factory_override:
-            return self.session_factory_override(definitions)
-        key = self._credential(config) if config["auth_source"] == "api_key" and config["backend"] != "acp" else ""
-        runner_root = paths.runner(self.state_dir) / config["backend"]
-        if actor_id: runner_root = runner_root / 'jobs' / actor_id
-        workspace = runner_root / "workspace" if private_workspace else self.settings.workspace()
-        if private_workspace:
-            workspace.mkdir(mode=0o700, parents=True, exist_ok=True)
-        common = dict(state_dir=runner_root,
-            api_key=key, model=self._model(config), workspace_dir=str(workspace), native_tools=native_tools)
-        if config["backend"] == "pi":
-            if max_turns is not None:
-                common["max_turns"] = max_turns
-            if not retry:
-                common["retry"] = False
-        else:
-            common["web_access"] = config["web_access"]
-        return HARNESSES[config["backend"]].session(self, config, common, definitions)
-
     def prewarm(self):
         with self._lock:
             if self._closing or self.server.closing:
@@ -1456,10 +736,10 @@ class CharacterAgentController:
     def _native_tools(self, snapshot):
         return dict(native_handler=self._native, native_tools=native_definitions(
             desktop=bool(self.server.computer_control), act=plugins.on('computer_use'),
-            desktop_task=self._desktop_task_modes(snapshot)))
+            desktop_task=self.engine._desktop_task_modes(snapshot)))
 
     def _ensure_runtime(self, current=lambda: True):
-        self._auto_select()
+        self.engine._auto_select()
         with self._lock:
             if not current():
                 return None
@@ -1499,7 +779,7 @@ class CharacterAgentController:
                 self._role_worklog(event)
         if 'item_id' not in event and event.get('type') != 'plan':
             self.refresh_presentation()
-            self._runtime_changed()
+            self.engine._runtime_changed()
 
     def _role_outcome(self, event):
         phase, outcome = event.get('phase'), event.get('outcome')
@@ -2010,7 +1290,7 @@ class CharacterAgentController:
             settled = lambda accepted, code: self.server._step(trace, "steer.settled", new_span_id(),  # noqa: E731
                                                                attrs={"accepted": accepted, "code": code})
             threading.Thread(target=foreground.steer, args=(steered, settled), name='foreground-steer', daemon=True).start()
-        self._auto_select()
+        self.engine._auto_select()
         snapshot = self.settings.snapshot()
         config = RuntimeSettings.route(snapshot, 'chat')
         if one_off and snapshot['effort'] is None and (snapshot['routes'].get('chat') or {}).get('effort') is None:
@@ -2053,25 +1333,14 @@ class CharacterAgentController:
 
     def _line_runtime(self, config, actor_id, native):
         return PersonalAgentRuntime(paths.character_agent(self.state_dir),
-            lambda definitions, own_tools: self._session_factory(definitions, config, actor_id, spoken=True,
+            lambda definitions, own_tools: self.engine._session_factory(definitions, config, actor_id, spoken=True,
                 native_tools=own_tools and own_tools_in_chat(config['backend'])),
-            self.workspace, tasks=self.server.tasks, backend=config['backend'], model=self._model(config),
+            self.workspace, tasks=self.server.tasks, backend=config['backend'], model=self.engine._model(config),
             event_sink=self._event, run_store=self.store, tools=self.tools, effort=config['_turn_effort'],
             egress=self.server.egress,
             # The main session (no actor of its own) keeps its words; Pi drops an earlier turn's material itself.
             fresh_turns=actor_id is not None and config['backend'] != 'pi',
-            served_window=lambda: self._served_window(config), **native)
-
-    def _served_window(self, config):
-        """The window the compatible API's server holds config's model with; None on another connection or when unread."""
-        from models.model_backends import served_window
-        if config['backend'] != 'pi':
-            return None
-        try:
-            connection = self._pi_connection(config)
-        except ValueError:
-            return None
-        return served_window(connection['base_url'], self._model(config)) if connection['provider'] == 'compatible' else None
+            served_window=lambda: self.engine._served_window(config), **native)
 
     def _embodied_runtime(self, config, native, conversation):
         """Under self._lock: the runtime her own lines share; None while a line runs on it, and after shutdown."""
@@ -2189,11 +1458,11 @@ class CharacterAgentController:
                               "lock_wait_ms": lock_wait_ms, "look_wait_ms": look_wait_ms})
         finally:
             # The run's last event came before it let go of the runtime: `busy` changes only now.
-            self._runtime_changed()
+            self.engine._runtime_changed()
         result = answer.result or {}
         trace["waiting_user"] = result.get("state") == "waiting_user"
         trace["outcome"] = "background_pending" if result.get("background_jobs") else "failed" if result.get("ok") is False else None
-        if self.jobs: self._settle_background_parent(line_id)
+        if self.jobs: self.job_runner._settle_background_parent(line_id)
         if self.deliveries:
             self.deliveries.produce(line_id, remember=trace.get('remember', True), summary=answer.text)
         for fact_id, deleted in memory_session.changed if memory_session else []:

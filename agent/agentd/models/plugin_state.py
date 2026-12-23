@@ -14,7 +14,7 @@ CAPS = ("daily_budget_usd", "daily_token_cap")
 def account(server):
     if server.character_agent is None:
         return {"ready": False, "error": "character_runtime_unavailable"}
-    found = server.character_agent.capability()
+    found = server.character_agent.engine.capability()
     return {"ready": found["state"] == "configured", "error": found["reason"]}
 
 

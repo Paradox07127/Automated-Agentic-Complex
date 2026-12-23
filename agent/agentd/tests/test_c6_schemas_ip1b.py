@@ -87,7 +87,7 @@ class IP1bSchemaTest(unittest.TestCase):
     def test_say_command_and_accepted_line(self):
         self.answer("say.json", "POST", "/say", {"text": "静音"})
         ready = {"routes": {"chat": {"ready": True, "error": None, "backend": "codex"}}}
-        with patch.object(self.agent, "public", return_value=ready), \
+        with patch.object(self.agent.engine, "public", return_value=ready), \
                 patch.object(self.server, "_run_character_line"):
             self.answer("say.json", "POST", "/say", {"text": "帮我看看周报", "no_memory": True}, status=202)
 
@@ -210,7 +210,7 @@ class IP1bSchemaTest(unittest.TestCase):
         self.answer("character-task.json", "POST", f"/tasks/{'c' * 32}/cancel", {}, status=202)
         self.answer("agent-job-action.json", "POST", f"/agent/jobs/{job['job_id']}/cancel", {}, status=202)
         ready = {"routes": {"background": {"ready": True, "error": None, "backend": "codex"}}}
-        with patch.object(self.agent, "_auto_select"), patch.object(self.agent, "public", return_value=ready), \
+        with patch.object(self.agent.engine, "_auto_select"), patch.object(self.agent.engine, "public", return_value=ready), \
                 patch.object(self.agent.jobs, "start"):
             self.answer("agent-job.json", "POST", "/agent/jobs", {"title": "整理周报", "text": "整理本周提交"}, status=202)
         [question] = self.agent.interactions.list()

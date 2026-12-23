@@ -267,7 +267,7 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         self.server.episodes,self.server.memory=Episodes(db,lock=db._idle_lock),Memory(db,lock=db._idle_lock)
         self.work=WorkLog(db,lambda:'c',lock=db._idle_lock)
         # parse_args's character library is no part of these steps.
-        repository=patch('daemon.main.characters.Repository',lambda catalog:NS(startup=lambda character:None));repository.start()
+        repository=patch('daemon.arguments.characters.Repository',lambda catalog:NS(startup=lambda character:None));repository.start()
         self.addCleanup(repository.stop)
 
     def write(self,state,settings):
@@ -344,7 +344,8 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
     def start(self,awareness,brief,files,settings):
         """One agentd start as main runs its privacy steps, then the first sync: (what it shares, whether it logged that
         no switch is known)."""
-        from daemon.main import LOG, parse_args, startup_privacy
+        from daemon.arguments import parse_args
+        from daemon.start_observation import LOG, startup_privacy
         from character_agent.services.observation import ObservationService
         from character_agent.services.observation_briefs import ObservationBriefs
         from infra import plugins

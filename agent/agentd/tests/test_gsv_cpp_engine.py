@@ -29,7 +29,7 @@ import support  # noqa: E402
 from brain.characters import Repository  # noqa: E402
 from character.binding import Bindings  # noqa: E402
 from character_library import Library  # noqa: E402
-from daemon import main as daemon_main  # noqa: E402
+from daemon import start_voice  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 import fake_gsv_server  # noqa: E402
 from infra.platform import plain_path  # noqa: E402
@@ -377,7 +377,7 @@ class SwitchTest(Case):
         server.voice_tuning = VoiceTuning(self.state_dir)
         args = Namespace(tts_url=None, gsv_server="/opt/gsv_server", gsv_sidecar_python="/opt/python3",
                          gsv_sidecar_script="/opt/text_sidecar.py", state_dir=str(self.state_dir), gsv_variant="v5turbo")
-        server.rebuild_voice = lambda cid: daemon_main.use_voice(server, args, cid)
+        server.rebuild_voice = lambda cid: start_voice.use_voice(server, args, cid)
         server.rebuild_voice("pelica")
         self.assertEqual(self.loaded(), [self.voice_name("pelica")])
         self.assertTrue(server.set_character("pelica_b"))

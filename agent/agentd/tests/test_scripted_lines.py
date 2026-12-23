@@ -20,7 +20,7 @@ class ScriptedLinesTest(unittest.TestCase):
         self.agent = self.server.character_agent = test_server.KernelLines(self.server)
         self.agent.settings.snapshot = lambda: {"reply_language": "auto"}
         self.agent.reply_language.observe("auto", "I am speaking English.")
-        offline = patch.object(self.agent, "public", return_value={"routes": {"chat": {"ready": False}}})
+        offline = patch.object(self.agent.engine, "public", return_value={"routes": {"chat": {"ready": False}}})
         offline.start()
         self.addCleanup(offline.stop)
         self.card = {"lines": {"tap": [{"en": "Hello.", "ja": "こんにちは。"}, {"en": "I'm here."}, {"ja": "はい。"}]}}

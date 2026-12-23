@@ -32,7 +32,7 @@ import codex_hook_forward  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from daemon.main import parse_args  # noqa: E402
+from daemon.arguments import parse_args  # noqa: E402
 from infra.tokens import read_token, write_secret  # noqa: E402
 from infra.store import open_store  # noqa: E402
 
@@ -459,6 +459,9 @@ class KernelLines:
         self._lock, self.runtime, self._runtime_config = threading.RLock(), None, None  # a conversation switch closes these
         self._side_runtimes = {}  # line_id -> (cancel, runtime) of the side lines a stop waits for
         self.settings = SimpleNamespace(snapshot=lambda: {"reply_language": "zh-Hans"})
+        ready = {"ready": True, "error": None, "backend": "pi"}
+        self.engine = SimpleNamespace(
+            public=lambda discover=False, *, wait=True: {**ready, "routes": {"chat": ready, "background": ready}})
         self.reply_language = ReplyLanguage()
         self.semantic = SimpleNamespace(reply=lambda: self.reply_language.current(self.settings.snapshot()["reply_language"]))
         # each turn the user starts is heard
@@ -472,10 +475,6 @@ class KernelLines:
 
     def refresh_presentation(self):
         pass
-
-    def public(self, discover=False, *, wait=True):
-        ready = {"ready": True, "error": None, "backend": "pi"}
-        return {**ready, "routes": {"chat": ready, "background": ready}}
 
     def busy(self):
         return False

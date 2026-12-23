@@ -59,7 +59,7 @@ class ModelsTest(unittest.TestCase):
         return self.settings.save({"provider": provider, "model": "test-model", "api_key": "secret-key", **values})
 
     def test_a_moved_llm_endpoint_clears_only_the_compatible_key(self):
-        from daemon.main import clear_moved_credentials
+        from daemon.remote_services import clear_moved_credentials
         tunnel = {"url": "http://127.0.0.1:11434/v1", "ssh_host": "gpu"}
         other_host = {**tunnel, "ssh_host": "gpu2"}
         direct = {"url": "https://llm.example/v1", "ssh_host": ""}
@@ -88,7 +88,7 @@ class ModelsTest(unittest.TestCase):
                 self.assertEqual(json.loads(endpoints.read_text(encoding="utf-8"))["llm"], now)
 
     def test_an_llm_endpoint_moved_while_the_settings_do_not_read_keeps_its_key_from_the_new_host(self):
-        from daemon.main import clear_moved_credentials
+        from daemon.remote_services import clear_moved_credentials
         url = "http://127.0.0.1:11434/v1"
         a, b = {"url": url, "ssh_host": "gpu"}, {"url": url, "ssh_host": "gpu2"}
         endpoints = Path(self.tmp.name) / "service-endpoints.json"
@@ -497,9 +497,9 @@ class ModelEndpointsTest(unittest.TestCase):
             meter = UsageMeter(db)
             handler = SettingsMixin()
             handler.server = NS(usage=meter, character_agent=NS(
-                settings=NS(snapshot=lambda: main), route_error=lambda config: None,
+                settings=NS(snapshot=lambda: main), engine=NS(route_error=lambda config: None,
                 _pi_connection=lambda config: {"provider": "deepseek", "auth_source": "api_key"},
-                _session_factory=lambda definitions, config, actor_id, native_tools, retry: Session()))
+                _session_factory=lambda definitions, config, actor_id, native_tools, retry: Session())))
             for _ in range(HOUR_CAP):
                 self.assertTrue(handler._model_test()["ok"])
             self.assertTrue(meter.admit("review"))

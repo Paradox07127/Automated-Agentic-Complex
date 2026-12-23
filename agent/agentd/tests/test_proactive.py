@@ -16,7 +16,7 @@ from support import deny_blacklist, HANG, NO_LOG, NO_SESSIONS  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from character.judge import Judge  # noqa: E402
 from character.proactive import DWELL, Proactive  # noqa: E402
-from daemon.main import named_sessions  # noqa: E402
+from daemon.named_sessions import named_sessions  # noqa: E402
 import test_server  # noqa: E402
 import test_turn  # noqa: E402
 

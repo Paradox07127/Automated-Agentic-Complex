@@ -181,7 +181,7 @@ def read_capabilities(server):
         })
     agent = getattr(server, "character_agent", None)
     config = {} if agent is None else agent.settings.snapshot()
-    model = items["generation"] if agent is None else agent.capability()
+    model = items["generation"] if agent is None else agent.engine.capability()
     ready = model["state"] == "configured" or agent is None and model["state"] == "ready"
     voice = items["voice"]
     bindings = getattr(server, "bindings", None)

@@ -271,7 +271,7 @@ class SettingsRouteTest(MotionCase):
         self.assertEqual(MotionSettings(self.state, MemorySecrets()).backend, "game")
 
     def test_a_moved_endpoint_clears_the_saved_token(self):
-        from daemon.main import clear_moved_credentials
+        from daemon.remote_services import clear_moved_credentials
         tunnel = {"url": "http://127.0.0.1:48830", "ssh_host": "ws"}
         other_host = {**tunnel, "ssh_host": "ws2"}
         direct = {"url": "http://10.0.0.3:48830", "ssh_host": ""}

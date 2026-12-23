@@ -1,6 +1,7 @@
 """POST /say/look/preview and /say/look: the error context the user shares, masked, and her one explaining call."""
 import json
 from pathlib import Path
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -39,9 +40,7 @@ class FakeSemantic:
 class FakeAgent:
     def __init__(self):
         self.semantic = FakeSemantic()
-
-    def capability(self):
-        return {"state": "configured", "reason": None}
+        self.engine = SimpleNamespace(capability=lambda: {"state": "configured", "reason": None})
 
     def close(self):
         pass

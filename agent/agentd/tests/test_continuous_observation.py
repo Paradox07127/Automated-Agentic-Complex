@@ -103,7 +103,7 @@ class ObservationTests(unittest.TestCase):
                 yield from session.use(options,'observation_read',{'observation_id':old})
                 yield {'type':'result','success':True,'final_text':dump(result),'model':'fixture'}
             return FakeSession(script)
-        self.c.session_factory_override=factory
+        self.c.engine.session_factory_override=factory
         self.assertEqual(self.o.run_once()['state'],'completed')
         tasks=lambda:[t['task_key'] for t in self.o.understanding()['tasks']]  # noqa: E731
         self.o.forget_hidden(lambda window:window.get('app')=='Notes',True)

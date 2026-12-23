@@ -161,7 +161,7 @@ Breeze 也可以跑在用户自己运行的 Breeze 服务上（官方 Breeze-TTS
 
 - 下载：只在路由 `POST /voice/models/download` 要求时开始，不会自动下载。下载和导入共用一个任务位置，同一时间只跑一个；另一个在跑时两者都答 `409 busy`。来源由设置 `voice_model_source` 选：`huggingface`、`hf_mirror`（hf-mirror.com），`auto`（默认）在 5 秒内 Hugging Face 答了 HEAD 就用它，否则用镜像。地址钉在目录里的提交上。先查磁盘空间；断点续传，`POST /voice/models/cancel` 停下时保留未完成的部分。下完后算一次 sha256，不符就删掉文件，失败原因 `sha_mismatch`；其余原因是 `disk_space`、`download`、`error:<异常类型>`。
 - 导入：`POST /voice/models/import` 在后台复制一个非空 `.gguf` 文件，原文件不动，id 是 `imported-<8 位十六进制>`。它立刻答 `202 {"job": ...}`，任务状态是 `importing`，进度和下载一样从 `GET /voice/models` 读。能克隆就用 APFS 克隆，否则分块复制。复制前查磁盘空间（不够时失败原因是 `disk_space`）；`POST /voice/models/cancel` 停下时删掉复制了一半的文件。不校验 sha256，估计内存是文件大小加余量（macOS 0.5 GiB，Windows 1.3 GiB）。
-- 选用和删除：第一个装好的模型自动成为当前模型；`POST /voice/models/activate` 换当前模型，`DELETE /voice/models/<id>` 删除：删当前模型时先让它不再是当前模型、等进程停下放开文件，再删目录，目录删完才从 `models.json` 去掉这一条；有文件删不掉（Windows 上文件正被打开）时这一条留着，答 `500 delete_incomplete`。换当前模型、装好第一个模型和删除依次进行，进程换用模型的顺序与 `models.json` 的写入顺序相同。换角色或换模型重建声音时，旧声音关闭：它正在说和排着的句子被切掉，进程不再启动。`DELETE /voice/base` 和 `DELETE /voice/base/old/<version>` 有文件删不掉时同样答 `500 delete_incomplete`。每次当前模型变化，agentd（`daemon/main.py` 的 `follow_breeze_model`）让在跑的 Breeze 换用新模型，或在没有模型时重建为只出文字。
+- 选用和删除：第一个装好的模型自动成为当前模型；`POST /voice/models/activate` 换当前模型，`DELETE /voice/models/<id>` 删除：删当前模型时先让它不再是当前模型、等进程停下放开文件，再删目录，目录删完才从 `models.json` 去掉这一条；有文件删不掉（Windows 上文件正被打开）时这一条留着，答 `500 delete_incomplete`。换当前模型、装好第一个模型和删除依次进行，进程换用模型的顺序与 `models.json` 的写入顺序相同。换角色或换模型重建声音时，旧声音关闭：它正在说和排着的句子被切掉，进程不再启动。`DELETE /voice/base` 和 `DELETE /voice/base/old/<version>` 有文件删不掉时同样答 `500 delete_incomplete`。每次当前模型变化，agentd（`daemon/start_voice.py` 的 `follow_breeze_model`）让在跑的 Breeze 换用新模型，或在没有模型时重建为只出文字。
 - `GET /voice/models` 回目录里的和导入的模型、下载进度和当前模型。
 
 ### GPT-SoVITS 底模
@@ -206,7 +206,7 @@ Breeze 只说 `zh` 和 `en`。声线语言是别的（如 `ja`）时，`unsuppor
 
 ### 与本机动作生成的显存交接
 
-Windows 上，同时满足以下条件时 `daemon/main.py` 建一个 `VramHandoff`：`motion_generation` 插件开着，`--motion-url` 在回环地址且没有 `--motion-ssh-host`，provider 是 `breeze_cpp`，且有 `--breeze-server`。动作生成每次 `generate` 前先 `hold`：语音插件关着时（每轮第一个 hold 时读，插件可在运行中打开）不读设备也不卸载；`breeze-server --list-devices` 读一次，它用的卡（第一块独显，没有就第一块集显）总显存不超过 8.5 GiB 时卸载 Breeze 模型：正在合成的那句先合成完（最多等 5 秒），再停进程（原因 `unloaded`），之后来的句子等到装回，或等到过期，以 `engine_not_ready` 失败；静音时也卸载，期间取消静音或新建的 Breeze 声音都不启动。读设备失败时按小卡处理，下次 `hold` 再读。`generate` 结束或超时后装回，多个 `hold` 重叠时最后一个放开才装回；装回时恢复卸载前的样子：原来在跑、期间要过预热或有句子在等时启动并重新计时空闲停止，原来已停或期间被静音、隐藏、空闲到期时不启动。macOS 不交接。`/diag/state` 的 `connections.tts.unloaded` 告诉是否卸着。
+Windows 上，同时满足以下条件时 `daemon/start_motion.py` 建一个 `VramHandoff`：`motion_generation` 插件开着，`--motion-url` 在回环地址且没有 `--motion-ssh-host`，provider 是 `breeze_cpp`，且有 `--breeze-server`。动作生成每次 `generate` 前先 `hold`：语音插件关着时（每轮第一个 hold 时读，插件可在运行中打开）不读设备也不卸载；`breeze-server --list-devices` 读一次，它用的卡（第一块独显，没有就第一块集显）总显存不超过 8.5 GiB 时卸载 Breeze 模型：正在合成的那句先合成完（最多等 5 秒），再停进程（原因 `unloaded`），之后来的句子等到装回，或等到过期，以 `engine_not_ready` 失败；静音时也卸载，期间取消静音或新建的 Breeze 声音都不启动。读设备失败时按小卡处理，下次 `hold` 再读。`generate` 结束或超时后装回，多个 `hold` 重叠时最后一个放开才装回；装回时恢复卸载前的样子：原来在跑、期间要过预热或有句子在等时启动并重新计时空闲停止，原来已停或期间被静音、隐藏、空闲到期时不启动。macOS 不交接。`/diag/state` 的 `connections.tts.unloaded` 告诉是否卸着。
 
 ### 请求冲突
 

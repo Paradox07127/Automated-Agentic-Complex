@@ -9,7 +9,7 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.secrets import MemorySecrets, ModelError
 from character_agent.harness.transport import join_reapers
-from character_agent.integration import CharacterAgentController
+from character_agent.engine import Engine
 from character_agent.services.settings import DEFAULTS, RuntimeSettings
 from models.model_backends import ModelSettings
 
@@ -69,7 +69,7 @@ class PiConnectionCase(unittest.TestCase):
         package = site / "pi-runtime/node_modules/@earendil-works/pi-coding-agent"
         package.mkdir(parents=True); (package / "package.json").write_text("{}", encoding="utf-8")
         self.rows = []
-        c = self.controller = CharacterAgentController.__new__(CharacterAgentController)
+        c = self.engine = Engine.__new__(Engine)
         c.server = SimpleNamespace(models=self.models)
         c.state_dir = self.root / "personal"
         c.settings = RuntimeSettings(c.state_dir)
@@ -101,10 +101,10 @@ class MappingTests(PiConnectionCase):
             with self.subTest(provider=provider):
                 config = self.config(provider=provider, model="m", auth_source="api_key")
                 with self.assertRaisesRegex(ValueError, "missing_provider_api_key"):
-                    self.controller._credential(config)
+                    self.engine._credential(config)
                 self.use(provider, api_key="fake-" + provider + "-key")
-                self.assertEqual(self.controller._credential(config), "fake-" + provider + "-key")
-                self.assertEqual(self.controller._pi_connection(config),
+                self.assertEqual(self.engine._credential(config), "fake-" + provider + "-key")
+                self.assertEqual(self.engine._pi_connection(config),
                                  {"provider": provider, "auth_source": "api_key", "base_url": url})
 
     def test_an_explicit_provider_sends_its_key_only_to_its_saved_endpoint(self):
@@ -112,7 +112,7 @@ class MappingTests(PiConnectionCase):
             with self.subTest(provider=provider):
                 self.use(provider, api_key="fake-" + provider + "-key", base_url=url)
                 config = self.config(provider=provider, model="m", auth_source="api_key")
-                self.assertEqual(self.controller._pi_connection(config),
+                self.assertEqual(self.engine._pi_connection(config),
                                  {"provider": provider, "auth_source": "api_key", "base_url": url})
 
 
@@ -121,7 +121,7 @@ class SavedProviderTests(PiConnectionCase):
         self.models.save({"provider": "openai", "model": "gpt-5.5", "api_key": "fake-openai-key"})
         self.models.save({"provider": "deepseek"})
         with self.assertRaisesRegex(ValueError, "pi_connection_missing"):
-            self.controller._pi_route(self.config())
+            self.engine._pi_route(self.config())
 
 
 class SessionTests(PiConnectionCase):
@@ -129,7 +129,7 @@ class SessionTests(PiConnectionCase):
         self.use("chatgpt", model="gpt-5.5")
         runner = self.root / "fake_runner.py"; runner.write_text(FAKE_RUNNER, encoding="utf-8")
         config = self.config(runtime_source="local", executable=sys.executable)
-        session = self.controller._session_factory([], config)
+        session = self.engine._session_factory([], config)
         session.RUNNER = runner
         try:
             for run in ("run-1", "run-2"):
@@ -137,7 +137,7 @@ class SessionTests(PiConnectionCase):
                 self.assertTrue(events[-1]["success"], events)
         finally:
             session.close()
-        records = [json.loads(line) for line in (self.controller.state_dir / "character-agent/runner/pi/frames.jsonl")
+        records = [json.loads(line) for line in (self.engine.state_dir / "character-agent/runner/pi/frames.jsonl")
                    .read_text(encoding="utf-8").splitlines()]
         frames = [r["frame"] for r in records]
         init = next(f for f in frames if f["type"] == "init")

@@ -32,7 +32,7 @@ from character.proactive_log import ProactiveLog  # noqa: E402
 from character_agent.integration import CharacterAgentController  # noqa: E402
 from character_agent.services.observation_briefs import ObservationBriefs  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from daemon.main import build_capture  # noqa: E402
+from daemon.start_observation import build_capture  # noqa: E402
 from infra import paths  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
@@ -104,7 +104,7 @@ class World:
         self.replies, self.hold, self.entered = [], None, threading.Event()
         controller = self.controller = server.character_agent = CharacterAgentController(
             server, root, session_factory=lambda definitions: FakeSession(self.script))
-        controller.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {"runtimes": [], "scanned_at": 0})
+        controller.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {"runtimes": [], "scanned_at": 0})
         controller.configure({"backend": "pi", "runtime_source": "bundled"})
         self.thread = serve_in_thread(server)
 

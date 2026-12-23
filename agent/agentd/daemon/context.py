@@ -9,6 +9,7 @@ from character.behavior import category
 from character.thoughts import session_names
 from infra.localtime import local_time, midnight
 from daemon.constants import VIEW_FRESH, RAW_KINDS
+from daemon.named_sessions import named_sessions, session_judge
 from observation import user_state
 from observation.privacy import saved_value
 from api.views import _window_id
@@ -98,7 +99,6 @@ class ContextMixin:
         """used gets (type, observation_id) of each source; window False: the observation context holds it."""
         if used is not None:
             used.append(("sessions", None))
-        from daemon.main import named_sessions, session_judge  # daemon.main imports this module
         now = now or datetime.datetime.now().astimezone()
         shared = self.external_session_activity_allowed()
         judged = session_judge(self) if shared else None

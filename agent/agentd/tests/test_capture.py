@@ -19,7 +19,7 @@ from character.feed import Feed  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from daemon.main import build_capture  # noqa: E402
+from daemon.start_observation import build_capture  # noqa: E402
 from support import serve_in_thread  # noqa: E402
 from support import until  # noqa: E402
 from test_server import KernelLines, Script, ScriptedMouth  # noqa: E402

@@ -189,7 +189,7 @@ class SemanticService:
         settings = c.settings.snapshot()
         config = RuntimeSettings.route(settings, ROUTE[purpose])
         if ROUTE[purpose] in settings['routes'] or config['backend'] in ('pi', 'acp'):
-            failure = c.route_error(config)
+            failure = c.engine.route_error(config)
             if failure: raise ValueError(failure)
         meter = self.usage
         scheduler = self.observation_scheduler if purpose=='observation_interpret' else self.scheduler
@@ -286,13 +286,13 @@ class SemanticService:
                       'max_turns':turns,
                       'effort':config['_turn_effort'] if route and route['effort'] else EFFORT[purpose]}
             if c.memory_journal is None: raise ValueError('memory_journal_unavailable')
-            journal = c.memory_journal.turn(ident, '', config['backend'], c._model(config), cid,
+            journal = c.memory_journal.turn(ident, '', config['backend'], c.engine._model(config), cid,
                 {'purpose':purpose,'system_prompt':system,'prompt':prompt,'history':[],
                  'tools':tools,'evidence':context, 'inference_policy':policy}, purpose=purpose)
             journal.open(current)
             c.store.begin(ident, c.store.conversation_id, cid, 0)
             c._event({'run_id':ident, 'phase':'semantic_started','purpose':purpose,'queue_ms':timing['queue_ms']})
-            session = c._session_factory(tools, {**config, '_semantic_effort':policy['effort']}, actor_id=ident,
+            session = c.engine._session_factory(tools, {**config, '_semantic_effort':policy['effort']}, actor_id=ident,
                 native_tools=False, max_turns=policy['max_turns'])
             with self.lock: self.sessions[ident] = session
 
@@ -325,7 +325,7 @@ class SemanticService:
                     journal.record('repair_request',{'prompt':attempt_prompt,'timeout_seconds':remaining,
                         'max_turns':policy['max_turns']-tool_count})
                     session.close()
-                    session = c._session_factory(tools, {**config, '_semantic_effort':policy['effort']},
+                    session = c.engine._session_factory(tools, {**config, '_semantic_effort':policy['effort']},
                         actor_id=ident+'-repair', native_tools=False, max_turns=policy['max_turns']-tool_count)
                     with self.lock: self.sessions[ident] = session
                 output_parts.clear()
@@ -399,7 +399,8 @@ class SemanticService:
                         'instruction':REPAIR}},ensure_ascii=False,allow_nan=False)
             if not current() or not knowledge.valid(): raise ValueError('semantic_cancelled')
             state = 'completed'
-            return {'run_id':ident,'value':result,'backend':config['backend'],'model':sdk_result.get('model') or c._model(config),'journal':journal}
+            return {'run_id':ident,'value':result,'backend':config['backend'],
+                    'model':sdk_result.get('model') or c.engine._model(config),'journal':journal}
         except Exception as exc:
             flush_text()
             if isinstance(exc, HarnessError):
@@ -420,7 +421,7 @@ class SemanticService:
                 # A cancelled run may have sent its whole prompt before any token came back, so it is recorded too.
                 if session and meter:
                     try:
-                        meter.record(sdk_result.get('model') or c._model(config), purpose,
+                        meter.record(sdk_result.get('model') or c.engine._model(config), purpose,
                             SimpleNamespace(**(sdk_result.get('usage') or {})),
                             status=state,
                             provider='openai' if config['backend']=='codex' else 'anthropic' if config['backend']=='claude'
@@ -448,7 +449,7 @@ class SemanticService:
                         if session: session.close()
                         if session and self.on_usage:
                             self.on_usage('model.usage', usage_attrs(purpose, config['backend'],
-                                sdk_result.get('model') or c._model(config), state, sdk_result.get('usage'),
+                                sdk_result.get('model') or c.engine._model(config), state, sdk_result.get('usage'),
                                 sdk_result.get('cost_usd'), round((time.monotonic()-started)*1000)), ident)
                     finally:
                         with self.lock: self.sessions.pop(ident, None)

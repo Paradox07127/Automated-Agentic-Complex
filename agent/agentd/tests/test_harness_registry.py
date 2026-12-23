@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_agent.integration import CharacterAgentController
+from character_agent.engine import Engine
 from character_agent.services.settings import RuntimeSettings
 from support import enable_plugins
 
@@ -25,7 +25,7 @@ class SessionConfigTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.approvals = []
-        self.controller = SimpleNamespace(session_factory_override=None, state_dir=self.root, python=sys.executable,
+        self.engine = SimpleNamespace(session_factory_override=None, state_dir=self.root, python=sys.executable,
             harness_sites={"harness.pi": str(self.root / "pi-site")}, settings=RuntimeSettings(self.root), _model=lambda config: "fixture",
             server=SimpleNamespace(models=SimpleNamespace(snapshot=lambda: {"backends": {"openai": {"api_key": "fixture-key"}}})),
             _selected_runtime=lambda config: {"entry_supported": True, "path": str(self.root / "fixture" / "cli")},
@@ -35,8 +35,8 @@ class SessionConfigTests(unittest.TestCase):
 
     def session(self, backend, **options):
         values = {"backend": backend} if backend == "pi" else {"backend": backend, "runtime_source": "local"}
-        config = {**RuntimeSettings.validate({**self.controller.settings.snapshot(), **values}), "_turn_effort": None}
-        return CharacterAgentController._session_factory(self.controller, [], config, **options)
+        config = {**RuntimeSettings.validate({**self.engine.settings.snapshot(), **values}), "_turn_effort": None}
+        return Engine._session_factory(self.engine, [], config, **options)
 
     def test_claude_codex_and_pi_permission_requests_go_to_the_approval_card(self):
         request = {"run_id": "run-1", "request_id": "r", "title": "Bash", "options": []}
@@ -46,14 +46,14 @@ class SessionConfigTests(unittest.TestCase):
                 self.assertEqual(self.approvals[-1], (request, backend, name))
 
     def test_the_app_s_own_sign_in_points_the_cli_at_the_app_s_profile_directory(self):
-        self.controller.logins = SimpleNamespace(home=lambda backend: self.root / "logins" / backend)
+        self.engine.logins = SimpleNamespace(home=lambda backend: self.root / "logins" / backend)
         for backend, variable in (("claude", "CLAUDE_CONFIG_DIR"), ("codex", "CODEX_HOME")):
             with self.subTest(backend=backend):
-                self.controller.settings.save({"backend": backend, "runtime_source": "local", "auth_source": "product_login"})
+                self.engine.settings.save({"backend": backend, "runtime_source": "local", "auth_source": "product_login"})
                 self.assertEqual(self.session(backend)._environment()[variable], str(self.root / "logins" / backend))
 
     def test_only_pi_gets_the_cost_cap(self):
-        self.controller.settings.save({"max_budget_usd": 2.5})
+        self.engine.settings.save({"max_budget_usd": 2.5})
         wire = self.session("pi").config.wire()
         self.assertEqual(wire["max_budget_usd"], 2.5)
         for backend in ("claude", "codex"):
@@ -62,7 +62,7 @@ class SessionConfigTests(unittest.TestCase):
 
     def test_pi_tool_approval_follows_the_setting(self):
         self.assertIs(self.session("pi").config.wire()["tool_approval"], True)
-        self.controller.settings.save({"pi_tool_approval": False})
+        self.engine.settings.save({"pi_tool_approval": False})
         self.assertIs(self.session("pi").config.wire()["tool_approval"], False)
 
 

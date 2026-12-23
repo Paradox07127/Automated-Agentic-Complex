@@ -16,7 +16,7 @@ from character.gate import Gate  # noqa: E402
 from character.proactive import Proactive  # noqa: E402
 from character_agent.services.semantic import SemanticVision  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from daemon.main import build_capture  # noqa: E402
+from daemon.start_observation import build_capture  # noqa: E402
 from infra import plugins  # noqa: E402
 import support  # noqa: E402
 

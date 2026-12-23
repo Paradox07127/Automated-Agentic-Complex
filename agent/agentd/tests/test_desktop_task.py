@@ -144,19 +144,19 @@ class DesktopTaskTests(unittest.TestCase):
     def test_sub_run_session_has_no_harness_tools_and_an_empty_workspace_of_its_own(self):
         import tempfile
         from character_agent.harness.cli_transports import ClaudeConfig, CodexConfig
-        from character_agent.integration import CharacterAgentController
+        from character_agent.engine import Engine
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        enable = patch('character_agent.integration.plugins.on', return_value=True)
+        enable = patch('character_agent.engine.plugins.on', return_value=True)
         for backend, check in (('pi', None), ('codex', CodexConfig), ('claude', ClaudeConfig)):
             with self.subTest(backend=backend):
                 harness = Mock()
-                controller = Mock(session_factory_override=None, state_dir=Path(tmp.name))
-                controller._model.return_value = 'model'
-                controller.settings.workspace.return_value = '/shared'
+                engine = Mock(session_factory_override=None, state_dir=Path(tmp.name))
+                engine._model.return_value = 'model'
+                engine.settings.workspace.return_value = '/shared'
                 config = {'backend': backend, 'auth_source': 'existing_login', 'runtime_source': 'local', 'web_access': 'off'}
-                with enable, patch.dict('character_agent.integration.HARNESSES', {backend: harness}):
-                    CharacterAgentController._session_factory(controller, ['tool'], config, 'desktop-task-x',
+                with enable, patch.dict('character_agent.engine.HARNESSES', {backend: harness}):
+                    Engine._session_factory(engine, ['tool'], config, 'desktop-task-x',
                                                               native_tools=False, private_workspace=True, max_turns=9)
                 common = harness.session.call_args.args[2]
                 self.assertFalse(common['native_tools'])

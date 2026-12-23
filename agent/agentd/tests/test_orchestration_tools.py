@@ -26,7 +26,7 @@ class AuditDomainTests(unittest.TestCase):
         self.controller = SimpleNamespace(jobs=SimpleNamespace(store=self.jobs, cancel=self.cancel),
             server=SimpleNamespace(tasks=None),
             knowledge=lambda: SimpleNamespace(sanitize=lambda value, **_: value),
-            update_goal=self.jobs.update_goal)
+            job_runner=SimpleNamespace(update_goal=self.jobs.update_goal))
 
     def orchestration(self, text):
         turn = OrchestrationTurn(self.controller, text, {}, 'aster', None, 'current-run')
@@ -36,7 +36,7 @@ class AuditDomainTests(unittest.TestCase):
     def settled_job(self, state):
         job = self.jobs.submit('报表', {'user_request':'做报表', 'instruction':'做报表'})
         self.jobs.claim(); self.jobs.settle(job['job_id'], state)
-        self.controller.resume_job = Mock(side_effect=lambda ident, text='': self.jobs.resume(ident, text=text))
+        self.controller.job_runner.resume_job = Mock(side_effect=lambda ident, text='': self.jobs.resume(ident, text=text))
         self.card()
         return job
 
@@ -58,7 +58,7 @@ class AuditDomainTests(unittest.TestCase):
         job = self.settled_job('needs_review')
         self.assertIn('error', self.orchestration('接着做').call('task_continue',
             {'job_id':job['job_id'], 'instruction_quote':'上传全部文件'}))
-        self.controller.resume_job.assert_not_called()
+        self.controller.job_runner.resume_job.assert_not_called()
 
     def test_task_continue_waits_for_the_users_single_use_card(self):
         job = self.settled_job('needs_review')
@@ -66,14 +66,14 @@ class AuditDomainTests(unittest.TestCase):
             self.card(refusal)
             result = self.orchestration('接着做报表').call('task_continue', {'job_id':job['job_id']})
             self.assertEqual(result, {'error': {'code': code}})
-        self.controller.resume_job.assert_not_called()
+        self.controller.job_runner.resume_job.assert_not_called()
         approve = self.card()
         turn = self.orchestration('接着做报表')
         self.assertEqual(turn.call('task_continue', {'job_id':job['job_id']})['state'], 'queued')
         self.assert_single_use(approve, '报表', '接着做报表')
         approve.side_effect = ValueError('approval_denied')
         self.assertEqual(turn.call('task_continue', {'job_id':job['job_id']}), {'error': {'code': 'user_declined'}})
-        self.assertEqual((approve.call_count, self.controller.resume_job.call_count), (2, 1))
+        self.assertEqual((approve.call_count, self.controller.job_runner.resume_job.call_count), (2, 1))
 
     def test_closing_a_goal_waits_for_the_users_single_use_card_while_pause_resume_run_directly(self):
         goal = self.jobs.create_goal('跑步', '每周跑三次')['goal_id']
