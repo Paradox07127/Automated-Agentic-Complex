@@ -298,7 +298,8 @@ class Pack:
         self.fixed_clips = self.idle_bases | {self.overview, self.from_overview} | self.families.bridge_clips \
             | self.families.base_clips
         # The hub rests like the relax base: a terminal idle loop, not a timed chain clip.
-        self.entries[self.normal] = Entry(self.entries[self.normal].intents, interruptible=True, complete_on_enter=True)
+        if self.normal in self.entries:  # a package under construction reads this before its entries are written
+            self.entries[self.normal] = Entry(self.entries[self.normal].intents, interruptible=True, complete_on_enter=True)
         self.library = m["motion_library"]
         self.contexts = {}
         for clip, row in self.library.items():
