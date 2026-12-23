@@ -1339,7 +1339,7 @@ class CharacterAgentController:
             if not current():
                 return PreparedReply("", runtime.model, error="cancelled")
             if source in ("text", "voice"):
-                self.reply_language.observe(setting, text)
+                self.reply_language.observe(setting, text, typed=source == "text")
             turn_ids, history = [], []
             for turn_id, turn in server.window():
                 turn_ids.append(turn_id)

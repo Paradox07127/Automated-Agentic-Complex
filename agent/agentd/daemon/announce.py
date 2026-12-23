@@ -50,6 +50,11 @@ class AnnounceMixin:
         agent = self.character_agent
         return None if agent is None else agent.reply_language.current(agent.settings.snapshot()['reply_language'])
 
+    def listen_language_now(self):
+        """The language to recognize the user's speech in; None as in reply_language_now."""
+        agent = self.character_agent
+        return None if agent is None else agent.reply_language.listening(agent.settings.snapshot()['reply_language'])
+
     def word_language(self):
         """The language of the ready-made texts she says."""
         return self.reply_language_now() or self.ui_language

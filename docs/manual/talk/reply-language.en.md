@@ -13,9 +13,11 @@ Open [Settings › General](app:settings/general/replyLang) and choose in “Rep
 
 | Option | Her language |
 | --- | --- |
-| Follow the Chat (default) | The language of your latest message: write in English and she answers and speaks in English, write in Chinese and it stays Chinese |
+| Follow the Chat (default) | The language of your latest message: write in English and she answers and speaks in English, write in Chinese and it stays Chinese. A lone “ok” or a command does not switch her to English |
 | 简体中文, English, 日本語 | Always this one |
 | Per AI Engine Settings | Left to the AI Engine, such as Claude Code or Codex; when listening to you, the Display Language |
+
+While following the chat, the language she listens for changes more slowly: only after two typed messages in a row in the same language. One English sentence does not make her mishear your next Chinese one.
 
 ## Can the voice keep up?
 

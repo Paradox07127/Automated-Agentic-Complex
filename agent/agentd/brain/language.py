@@ -11,7 +11,11 @@ _INLINE = re.compile(r"`[^`\n]*`")
 _URL = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]*://\S+|\bwww\.\S+")
 _KANA = re.compile(r"[぀-ヿ]")
 _HAN = re.compile(r"[㐀-䶿一-鿿豈-﫿]")
-_WORD = re.compile(r"(?<![\w./\\-])[A-Za-z]+(?![\w/\\-]|\.\w)")
+_WORD = re.compile(r"(?<![\w./\\'’-])([A-Za-z]+)(?:['’][A-Za-z]+)?(?![\w/\\-]|\.\w)")
+# Words of English sentences that commands, error codes and the English in other languages' messages seldom hold.
+_ENGLISH = frozenset("""I a an the my me you your we our us he she it its they them this that these those is are am was were
+    be been does did can could will would should have has had what why how when where who which there please thank
+    thanks""".split())
 
 
 def _clean(text):
@@ -28,6 +32,12 @@ def _short_kanji(text):
     return len(han) <= 4
 
 
+def _english(text):
+    """At least three English words, one of them in _ENGLISH: "ok", "lol" and "npm run build" are not."""
+    words = _WORD.findall(text)
+    return len(words) >= 3 and any(w in _ENGLISH or w != "i" and w.lower() in _ENGLISH for w in words)
+
+
 def localized(table, code):
     """The table's entry for the language code, Chinese when the table has none for it."""
     return table.get(code, table["zh-Hans"])
@@ -42,11 +52,10 @@ def detect(text):
     # Han with a stray kana is Japanese written in kanji as often as Chinese with a borrowed の.
     if kana:
         return None
-    if han >= 2:
+    english = _english(text)
+    if han >= 2 or han and not english:
         return "zh-Hans"
-    if not han and _WORD.search(text):
-        return "en"
-    return None
+    return "en" if english and not han else None
 
 
 def mismatch(code, text):
@@ -60,21 +69,34 @@ def mismatch(code, text):
 
 class ReplyLanguage:
     def __init__(self, display="zh-Hans"):
-        self.pinned = display  # the language of the user's latest clear message, the display language before any
+        self.follow(display)
 
     def follow(self, display):
-        self.pinned = display
+        self.pinned = display  # the language of the user's latest clear message, the display language before any
+        # The language her speech recognition expects: that of two clear typed messages in a row. A spoken one was
+        # heard in this language already and proves nothing.
+        self.listened = display
+        self._typed = None  # the language of the latest clear typed message
 
-    def observe(self, setting, user_text):
-        if setting == "auto":
-            found = detect(user_text)
-            if found and not (self.pinned == "ja" and found == "zh-Hans" and _short_kanji(user_text)):
-                self.pinned = found
+    def observe(self, setting, user_text, typed=True):
+        if setting != "auto":
+            return
+        found = detect(user_text)
+        if not found or self.pinned == "ja" and found == "zh-Hans" and _short_kanji(user_text):
+            return
+        self.pinned = found
+        if typed:
+            if found == self._typed:
+                self.listened = found
+            self._typed = found
 
     def current(self, setting):
         if setting == "harness":
             return None
         return self.pinned if setting == "auto" else setting
+
+    def listening(self, setting):
+        return self.listened if setting == "auto" else self.current(setting)
 
     def tag(self, setting):
         language = self.current(setting)
