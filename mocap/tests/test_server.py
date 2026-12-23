@@ -1,5 +1,6 @@
 """Unit tests for the mocap HTTP service (mocap/server.py)."""
 import contextlib
+import gc
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,7 @@ import unittest
 from unittest import mock
 import urllib.error
 import urllib.request
+import weakref
 from http.server import ThreadingHTTPServer
 
 import numpy as np
@@ -231,6 +233,25 @@ class MocapServerTests(unittest.TestCase):
             ws.send('{"hands": false, "face": false}')
             ws.send(FRAME)
             self.assertEqual(json.loads(ws.recv(timeout=5))['face_semantic'], {})
+
+
+class WorkerTests(unittest.TestCase):
+    def test_a_failed_job_lets_go_of_the_video_it_was_given(self):
+        class Video:
+            pass
+
+        def attempt():
+            video = Video()
+            seen = weakref.ref(video)
+
+            def run(held=video):
+                raise ValueError('bad_video')
+            self.assertEqual(worker.run(run, 5), (400, {'error': 'bad_video'}))
+            return seen
+        worker = server.Worker()
+        seen = attempt()
+        gc.collect()
+        self.assertIsNone(seen())
 
 
 class DecodeVideoTests(unittest.TestCase):

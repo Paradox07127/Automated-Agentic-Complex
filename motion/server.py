@@ -280,7 +280,9 @@ def main():
         backend = KimodoBackend(args.device, half=args.half, fast_sampler=args.fast_sampler == 'on', warm_prompts=warm, lora=args.lora)
     else:
         # These load on the first prompt, long after the service reports healthy.
-        needed = (args.text_model, args.text_projection, args.translate_model if args.text_encoder == 'adapter' else args.llama_server)
+        needed = [args.text_model, args.text_projection, args.translate_model if args.text_encoder == 'adapter' else args.llama_server]
+        if args.text_encoder == 'adapter' and args.text_projection:
+            needed.append(Path(args.text_projection).parent / 'config.json')
         missing = [str(f) for f in needed if not f or not Path(f).exists()]
         if missing:
             sys.exit(f'motion text models missing: {", ".join(missing)}; run the motion setup (setup_mac.py or setup_windows.py) again')

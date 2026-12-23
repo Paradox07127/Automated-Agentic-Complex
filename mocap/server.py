@@ -236,20 +236,20 @@ class Worker:
     def __init__(self):
         self.lock = threading.Lock()
         self.pool = ThreadPoolExecutor(1, 'mocap-worker')
-        self.jobs = []
+        self.jobs = set()  # emptied as each ends: a failed one holds the video it was given
 
     @property
     def busy(self):
-        return any(not job.done() for job in self.jobs)
+        return any(not job.done() for job in tuple(self.jobs))
 
     def run(self, fn, timeout):
         """(200, fn's result), else (503, 504, 400 or 500, {'error': reason})."""
         with self.lock:
-            self.jobs = [job for job in self.jobs if not job.done()]
-            if len(self.jobs) >= CAPACITY:
+            if sum(not job.done() for job in tuple(self.jobs)) >= CAPACITY:
                 return 503, {'error': 'busy'}
             job = self.pool.submit(fn)
-            self.jobs.append(job)
+            self.jobs.add(job)
+        job.add_done_callback(self.jobs.discard)
         if not wait([job], timeout).done:
             job.cancel()
             return 504, {'error': 'timeout'}
