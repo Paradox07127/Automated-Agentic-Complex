@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { MOTIONS } from '../../src/mock/character';
+import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import type { MockRoute } from '../../src/mock/types';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
 import { pageProps } from './operatorPage';
@@ -52,6 +52,13 @@ afterEach(() => {
 });
 
 describe('总览', () => {
+  it('marks her on the desktop and what she does with 全部角色\'s capsule tag and words', () => {
+    render(<Operator {...props} charState={STATE_WITH_CAUSES} />, { wrapper: WithQuery });
+    const tags = [...document.querySelector('[data-g="tags"]')!.children];
+    expect(tags.map((x) => x.getAttribute('data-stub'))).toEqual(['Pill', 'Pill']);
+    expect(tags[0]!.textContent).toBe('在桌面');
+  });
+
   it('says she is not running under the name block, with 重启角色 outside the stage', async () => {
     const restart = vi.fn();
     render(<Operator {...props} offline backoff={8} onRestart={restart} />, { wrapper: WithQuery });
@@ -73,7 +80,7 @@ describe('总览', () => {
     const status = await screen.findByText('角色已隐藏');
     const row = status.closest('[role="status"]') as HTMLElement;
     expect(row.textContent).not.toContain('角色未运行');
-    expect(screen.queryByText('在桌面上')).toBeNull();
+    expect(screen.queryByText('在桌面')).toBeNull();
     fireEvent.click(within(row).getByRole('button', { name: '显示角色' }));
     expect(show).toHaveBeenCalledWith(true);
     expect(restart).not.toHaveBeenCalled();

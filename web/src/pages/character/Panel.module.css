@@ -44,4 +44,9 @@
   [data-drawer='closed'] > .panel {
     visibility: hidden;
   }
+
+  /* The tab bar's white line does not show on the white drawer: its yellow end would stand alone. */
+  :global([data-theme='light']) .panel {
+    --ef-kit-ttab-line-end: var(--ef-kit-ttab-line);
+  }
 }

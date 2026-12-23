@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
+import { ImportPane } from '../../src/pages/character/ImportPane';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
 import { setNavRouter } from '../../src/shell/nav';
@@ -78,6 +79,11 @@ describe('导入 pane', () => {
     await act(async () => sink.push(IDLE));
     expect(screen.queryByRole('status', { name: '导入进度' })).toBeNull();
     expect(isDisabled(head())).toBe(false);
+  });
+
+  it('ends 导入动作… in the go arrow, not the confirm check: it opens a file picker', () => {
+    render(<ImportPane motionImport={{ running: false, note: null, run: vi.fn() }} importing={IDLE} />);
+    expect(screen.getByRole('button', { name: '导入动作…' }).getAttribute('data-tail')).toBe('chev');
   });
 });
 

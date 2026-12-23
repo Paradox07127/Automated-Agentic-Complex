@@ -8,7 +8,16 @@
 }
 
 .tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-6);
   margin: var(--ef-sp-10) 0 var(--ef-sp-14);
+}
+
+/* The room is light in both themes; the grey tag reads the page's theme. */
+.tags [data-stub='Pill'][data-hue='grey'] {
+  --pill-bg: var(--ef-tag-grey);
+  --pill-fg: var(--ef-text-1);
 }
 
 /* 这个角色包 and 人事档案: a bar strip over their rows, the width of the column. */

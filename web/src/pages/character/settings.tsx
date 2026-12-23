@@ -87,16 +87,24 @@ export function gameControl(
   const options = row.options ?? [];
   if (options.length <= 3)
     return <GameSeg label={row.label} value={String(value)} options={options} width={segFits(options) ? undefined : 'auto'} disabled={disabled} onChange={onChange} />;
-  return <Select label={row.label} value={String(value)} options={options} disabled={disabled} onChange={onChange} />;
+  return <Select label={row.label} value={String(value)} options={options} width={dropWidth(options)} disabled={disabled} onChange={onChange} />;
 }
 
-/** Whether every label fits its share of the segment's default width (120 for two, 220 for three; 10 px padding each side,
- *  13 px type): a CJK character is 13 px wide, any other about 7.5 px. Those that do not take the width of the longest label. */
+/** A label's width at 13 px type: a CJK character is 13 px wide, any other about 7.5 px. */
+const wide = (label: string) => [...label].reduce((w, c) => w + (/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(c) ? 13 : 7.5), 0);
+
+/** Whether every label fits its share of the segment's default width (120 for two, 220 for three; 10 px padding each side).
+ *  Those that do not take the width of the longest label. */
 function segFits(options: ReadonlyArray<{ label: string }>): boolean {
   const room = (options.length > 2 ? 220 : 120) / options.length - 20;
-  const wide = (label: string) => [...label].reduce((w, c) => w + (/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(c) ? 13 : 7.5), 0);
   return options.every((o) => wide(o.label) <= room);
 }
+
+/** The settings page's dropdown width. */
+const DROP_W = 220;
+
+/** A dropdown's width: DROP_W, or the longest label plus the caption's 47 px of padding, gap and arrow where that is wider. */
+export const dropWidth = (options: ReadonlyArray<{ label: string }>): number => Math.max(DROP_W, Math.ceil(Math.max(0, ...options.map((o) => wide(o.label))) + 47));
 
 /** The text of a value: an option's label, 开 / 关, or a slider reading with its unit. */
 export function valueText(row: SchemaRow, v: SettingValue | undefined): string {

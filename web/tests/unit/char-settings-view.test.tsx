@@ -205,3 +205,17 @@ describe('a settings slider', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('a settings dropdown', () => {
+  const row = (labels: string[]) =>
+    ({ id: 'rnd.preset', label: '画质', kind: 'select', default: '0', restart: 'avatar', options: labels.map((label, i) => ({ value: String(i), label })) }) as SchemaRow;
+  const width = () => (screen.getByRole('button', { name: '画质' }).closest('[data-stub="Select"]') as HTMLElement).style.width;
+
+  it('is as wide as the settings page\'s dropdowns, and wider where its longest label would be cut', () => {
+    render(<>{gameControl(row(['Low', 'Medium', 'High (Detailed shadows)', 'Ultra']), '2', false, async () => true)}</>);
+    expect(width()).toBe('220px');
+    cleanup();
+    render(<>{gameControl(row(['低', '中', '高', '最高（スーパーサンプリング）']), '3', false, async () => true)}</>);
+    expect(width()).toBe('229px');
+  });
+});

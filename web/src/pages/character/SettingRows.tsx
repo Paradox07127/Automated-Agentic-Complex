@@ -13,7 +13,7 @@ import { SetSection } from '../settings/SetSection';
 import { shellFailure } from './labels';
 import { CHAR_SECTIONS, CUSTOM_FOLD, DROPDOWN_ROWS, LOOK_SECTIONS, PADS, type Pad, OFF_WHEN, otherTitle, placedTab, rowDesc, rowTip, SHOWN_WHEN,
   tabOf, TOUCH_PAIR, type CharTab } from './sections';
-import { gameControl, valueText } from './settings';
+import { dropWidth, gameControl, valueText } from './settings';
 import rowStyles from '../settings/rows.module.css';
 import styles from './SettingRows.module.css';
 
@@ -121,7 +121,7 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
             <>
               {cost && <Pill title={t('renderLoad.impactTip', { what: cost })}>{cost}</Pill>}
               {DROPDOWN_ROWS.has(id) ? (
-                <Select label={r.label} value={String(value)} options={r.options ?? []} disabled={held} onChange={save} />
+                <Select label={r.label} value={String(value)} options={r.options ?? []} width={dropWidth(r.options ?? [])} disabled={held} onChange={save} />
               ) : (
                 gameControl(r, value, held, save)
               )}

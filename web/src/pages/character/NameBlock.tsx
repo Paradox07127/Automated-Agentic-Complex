@@ -4,8 +4,8 @@ import type { CharacterEntry } from '../../bridge';
 import type { Failure } from '../../domain/errorText';
 import { ErrorNotice } from '../../features/error';
 import { toast } from '../../shell/toast';
-import { Btn, type MenuItem } from '../../ui';
-import { FactCells, FactName, FactPairs, FactTags, MoreMenu, PanelHead } from '../../ui/game';
+import { Btn, Pill, type MenuItem } from '../../ui';
+import { FactCells, FactName, FactPairs, MoreMenu, PanelHead } from '../../ui/game';
 import { sizeText, voiceLanguage } from './labels';
 import { CODE_NAME, PROFILE_CHIPS, PROFILE_KEYS } from './profileLabels';
 import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from './switchStages';
@@ -75,14 +75,14 @@ interface NameBlockProps {
   pack?: PackActions | undefined;
 }
 
-/** 名字块（游戏 CharInfo 名字栏）：图标、名字和拉丁代号一行；「在桌面上」「在做」两枚方签；「这个角色包」细条（··· 是导出、卸载、角色管理）下两列键值；「人事档案」细条下一行档案格；最后是「设定」。 */
+/** 名字块（游戏 CharInfo 名字栏）：图标、名字和拉丁代号一行；「在桌面」「在做」两枚胶囊签（同全部角色）；「这个角色包」细条（··· 是导出、卸载、角色管理）下两列键值；「人事档案」细条下一行档案格；最后是「设定」。 */
 export function NameBlock(p: NameBlockProps) {
   const { t } = useTranslation(['character', 'common']);
   const f = p.facts;
   const items = cells(p.name, f?.profile?.fields ?? []);
   const tags = [
-    ...(p.active ? [{ label: t('name.onDesk'), on: true, title: t('name.deskTitle') }] : []),
-    ...(!p.offline && p.activity ? [{ label: p.activity }] : []),
+    ...(p.active ? [{ label: t('manage.tag.desk'), title: t('name.deskTitle') }] : []),
+    ...(!p.offline && p.activity ? [{ label: p.activity, title: p.activity }] : []),
   ];
   const lines = [
     ...(f?.look ? [{ key: t('common:nav.appearance'), value: f.look }] : []),
@@ -106,7 +106,11 @@ export function NameBlock(p: NameBlockProps) {
       </div>
       {tags.length > 0 && (
         <div className={styles.tags} data-g="tags">
-          <FactTags items={tags} />
+          {tags.map((x) => (
+            <Pill key={x.label} tone="neutral" title={x.title}>
+              {x.label}
+            </Pill>
+          ))}
         </div>
       )}
       {lines.length > 0 && (

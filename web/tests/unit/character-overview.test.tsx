@@ -186,13 +186,13 @@ describe('角色页 · 总览', () => {
     const pushes: ((a: Awaited<ReturnType<typeof bridge.avatar.state>>) => void)[] = [];
     vi.spyOn(bridge.avatar, 'onState').mockImplementation((cb) => (pushes.push(cb), () => {}));
     await mount();
-    expect(await screen.findByText('在桌面上')).toBeTruthy();
+    expect(await screen.findByText('在桌面')).toBeTruthy();
     await click(await screen.findByRole('button', { name: '角色包操作' }));
     await click(screen.getByRole('menuitem', { name: '隐藏角色' }));
     expect(visible).toHaveBeenCalledWith(false);
     const now = await bridge.avatar.state();
     await act(async () => pushes.forEach((push) => push(now)));
-    await waitFor(() => expect(screen.queryByText('在桌面上')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('在桌面')).toBeNull());
     await click(screen.getByRole('button', { name: '角色包操作' }));
     expect(screen.queryByRole('menuitem', { name: '隐藏角色' })).toBeNull();
   });
