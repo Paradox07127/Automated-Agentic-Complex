@@ -123,7 +123,7 @@ test('a pasted file stays with the page while agentd did not take it, and on dis
   const send = async (m: typeof mode, end = false) => {
     [mode, ends, discarded, page] = [m, end, false, new PageSession(() => {})];
     page.picked.set('H', { purpose: 'session_cwd', path: join(dir, 'gone.png'), discard: () => { discarded = true; } });
-    const reply = await caller(opsContext(dir, { agentd: new AgentdClient(runtime, 0.2) }), page)('agentd.request', 'POST', '/sessions',
+    const reply = await caller(opsContext(dir, { agentd: new AgentdClient(runtime, m === 'silent' ? 0.2 : undefined) }), page)('agentd.request', 'POST', '/sessions',
       { cwd: { handle: 'H' } }, { 'Idempotency-Key': 'key-1' });
     return [codeOf(reply), page.picked.has('H'), discarded];
   };
