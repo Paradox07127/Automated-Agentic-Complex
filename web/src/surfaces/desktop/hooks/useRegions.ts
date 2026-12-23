@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from 'react';
+import { fxCalm } from '../../../ui/fx/motion';
 import { getBridge, type GlassRect, type Region } from '../../../bridge';
 
 const SELECTOR = '[data-region], [data-drag]';
@@ -16,6 +17,8 @@ function regionsChanged(r: MutationRecord): boolean {
 const inSvg = (r: MutationRecord) => r.type === 'attributes' && r.target instanceof SVGElement && !(r.target instanceof SVGSVGElement);
 /** A transform moves a card without a resize or a mutation: report again once it settles. */
 const SETTLED = ['animationend', 'animationcancel', 'transitionend', 'transitioncancel'];
+/** What a hover or a focus shows comes at once under reduced motion, with none of the events above. */
+const POINTED = ['pointerover', 'pointerout', 'focusin', 'focusout'];
 
 function collect(root: HTMLElement): Region[] {
   // What is not visible takes no click: it is no region.
@@ -85,6 +88,7 @@ export function useRegions(ref: RefObject<HTMLElement | null>) {
         later();
       });
     };
+    const pointed = (e: Event) => fxCalm() && settled(e);
     const ro = new ResizeObserver(later);
     const watch = () => {
       ro.disconnect();
@@ -101,6 +105,7 @@ export function useRegions(ref: RefObject<HTMLElement | null>) {
     mo.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: [...MARKS, 'class', 'style', ...moves] });
     window.addEventListener('resize', later);
     SETTLED.forEach((type) => root.addEventListener(type, settled));
+    POINTED.forEach((type) => root.addEventListener(type, pointed));
     watch();
     report();
     return () => {
@@ -109,6 +114,7 @@ export function useRegions(ref: RefObject<HTMLElement | null>) {
       mo.disconnect();
       window.removeEventListener('resize', later);
       SETTLED.forEach((type) => root.removeEventListener(type, settled));
+      POINTED.forEach((type) => root.removeEventListener(type, pointed));
     };
   }, [ref]);
 }

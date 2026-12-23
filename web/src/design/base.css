@@ -242,7 +242,8 @@ html:not([data-keyboard]) :focus-visible {
   background: transparent;
 }
 
-/* Reduced motion, and `still=1` in the page's address: animations end at once, so exits still report their end, and loops rest.
+/* Reduced motion, and `still=1` in the page's address: animations end at once, so exits still report their end,
+   loops rest, and nothing transitions: a transition of 1 ms on every element would make each measure read the size before a change.
    A row just jumped to and a time line keep their time: it is what they tell. Modules only add the look a part rests in. */
 [data-reduce-motion] :not([data-nav-hl], [data-hl], [data-timer]),
 [data-reduce-motion] ::before,
