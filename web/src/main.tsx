@@ -18,7 +18,6 @@ import { isDevMode } from './shell/devMode';
 import { watchPageInUse } from './shell/pageInUse';
 import { createAppRouter } from './shell/router';
 import { applyInitialTheme } from './shell/useSystemTheme';
-import { loadKit } from './ui/kit/sprites';
 
 await loadFakeBridge();
 const router = createAppRouter();
@@ -31,7 +30,6 @@ followSettings(queryClient, (cb) => getBridge().settings.onChange(cb));
 i18n.on('languageChanged', () => void queryClient.invalidateQueries());
 applyInitialTheme();
 followReducedMotion();
-void loadKit();
 trackKeyboardFocus();
 watchPageInUse();
 if (getBridge().surface === 'main') void getBridge().app.setDevMode(isDevMode());

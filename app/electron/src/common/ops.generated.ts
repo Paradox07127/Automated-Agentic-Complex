@@ -192,11 +192,11 @@ export interface HelperResults {
   'control.listen': { endpoint: string };
   'control.respond': { sent: boolean };
   'permissions.status': {
-    accessibility: 'granted' | 'denied' | 'notDetermined' | 'notApplicable';
-    screenRecording: 'granted' | 'denied' | 'notDetermined' | 'notApplicable';
-    microphone: 'granted' | 'denied' | 'notDetermined' | 'notApplicable';
-    automation: 'granted' | 'denied' | 'notDetermined' | 'notApplicable';
-    inputMonitoring: 'granted' | 'denied' | 'notDetermined' | 'notApplicable';
+    accessibility?: 'granted' | 'denied' | 'notDetermined' | 'notApplicable';
+    screenRecording?: 'granted' | 'denied' | 'notDetermined' | 'notApplicable';
+    microphone?: 'granted' | 'denied' | 'notDetermined' | 'notApplicable';
+    automation?: 'granted' | 'denied' | 'notDetermined' | 'notApplicable';
+    inputMonitoring?: 'granted' | 'denied' | 'notDetermined' | 'notApplicable';
     speech?: 'granted' | 'denied' | 'notDetermined' | 'notApplicable';
     notifications?: 'granted' | 'denied' | 'notDetermined' | 'notApplicable';
     browserAutomation?: 'granted' | 'denied' | 'notDetermined' | 'notApplicable';
@@ -290,7 +290,7 @@ const RESULTS: { readonly [K in HelperOp]: (v: Record<string, unknown>) => boole
   'control.act': (v) => (['confirmed', 'unverifiable'] as unknown[]).includes(v.effect),
   'control.listen': (v) => typeof v.endpoint === 'string',
   'control.respond': (v) => typeof v.sent === 'boolean',
-  'permissions.status': (v) => (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.accessibility) && (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.screenRecording) && (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.microphone) && (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.automation) && (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.inputMonitoring) && (v.speech === undefined || (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.speech)) && (v.notifications === undefined || (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.notifications)) && (v.browserAutomation === undefined || (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.browserAutomation)),
+  'permissions.status': (v) => (v.accessibility === undefined || (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.accessibility)) && (v.screenRecording === undefined || (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.screenRecording)) && (v.microphone === undefined || (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.microphone)) && (v.automation === undefined || (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.automation)) && (v.inputMonitoring === undefined || (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.inputMonitoring)) && (v.speech === undefined || (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.speech)) && (v.notifications === undefined || (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.notifications)) && (v.browserAutomation === undefined || (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.browserAutomation)),
   'permissions.request': (v) => (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.state),
   'permissions.owner': (v) => (typeof v.app === 'string' || v.app === null),
   'clipboard.read': (v) => Array.isArray(v.items) && v.items.every((i1: unknown) => isC12ClipItem(i1)),

@@ -4,7 +4,7 @@ import ImageIO
 import Vision
 
 enum OCR {
-    /// Those of the app's languages Vision offers; they do not change while the helper runs.
+    /// Chinese first: Vision then reads Japanese too, and with English first it reads neither.
     private static let languages: [String] = {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate

@@ -1,4 +1,3 @@
-import base64
 import contextlib
 import http.server
 import io
@@ -10,7 +9,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 
 AGENTD = Path(__file__).resolve().parents[1]
@@ -169,7 +167,7 @@ class ClaudeInstallTest(InstallerCase):
         self.assertEqual(self.settings.stat().st_mtime_ns, mtime)
         self.assertIn(str(self.settings), err)
 
-    @unittest.skipIf(sys.platform == "win32", "the sh form of the command; WindowsHookRunTest runs the PowerShell form")
+    @unittest.skipIf(sys.platform == "win32", "the sh form of the command; windows-shell.test.ts runs the PowerShell form")
     def test_hook_command_runs_with_spaces_and_non_ascii_in_its_path_and_prints_the_decision(self):
         """The command line, run by sh, posts to agentd with the token and the start time and prints its reply."""
         decision = json.dumps({"hookSpecificOutput": {"hookEventName": "PermissionRequest",
@@ -190,53 +188,6 @@ class ClaudeInstallTest(InstallerCase):
                               timeout=10)
         self.assertEqual((done.returncode, done.stdout, done.stderr), (0, decision, b""))
         self.assertEqual(seen, [("/hook/claude", "Bearer tok-123", "S", float)])
-
-
-def windows_hook_cmd(python, flags, script):
-    """The .cmd app/electron/src/common/onboarding.ts binScript writes for a path that is not ASCII, without arguments."""
-    def literal(s):
-        return "'" + s.replace("'", "''") + "'"
-    target = " ".join([*flags, f'"{script}"'])
-    command = (f"$ProgressPreference='SilentlyContinue';$p=[System.Diagnostics.Process]::new();$p.StartInfo.FileName={literal(python)};"
-               f"$p.StartInfo.Arguments={literal(target + ' ')}+$env:AGENTIC_COMPLEX_ARGS;$p.StartInfo.UseShellExecute=$false;"
-               "[void]$p.Start();$p.WaitForExit();exit $p.ExitCode")
-    powershell = '"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoLogo -NoProfile -NonInteractive'
-    encoded = base64.b64encode(command.encode("utf-16-le")).decode("ascii")
-    return f'@echo off\r\nset "AGENTIC_COMPLEX_ARGS=%*"\r\n{powershell} -EncodedCommand {encoded}\r\n'
-
-
-@unittest.skipUnless(sys.platform == "win32", "runs PowerShell the way Claude Code runs a hook")
-class WindowsHookRunTest(InstallerCase):
-    def test_the_command_posts_to_agentd_from_a_support_dir_with_a_space_and_non_ascii(self):
-        url, seen = self.agentd(b"{}")
-        support = self.root / "Agentic Complex 测试"
-        forwarder = support / "agentd" / "codex_hook_forward.py"
-        forwarder.parent.mkdir(parents=True)
-        shutil.copy(AGENTD / "codex_hook_forward.py", forwarder)
-        script = support / "bin" / "agentic-complex-hook.cmd"
-        script.parent.mkdir()
-        script.write_bytes(windows_hook_cmd(sys.executable, ["-I", "-B"], str(forwarder)).encode("ascii"))
-        self.token = support / "agentd-state" / "hook.token"
-        self.token.parent.mkdir()
-        self.token.write_text("tok-123\n", encoding="utf-8")
-        self.assertEqual(self.run_tool("--hook-script", str(script), url=url)[0], 0)
-        [claude] = self.read_json(self.settings)["hooks"]["PermissionRequest"][0]["hooks"]
-        self.assertEqual(claude["shell"], "powershell")
-        # Claude Code with "shell": "powershell": pwsh.exe when present, else powershell.exe.
-        runs = [(name, [shutil.which(name), "-NoProfile", "-NonInteractive", "-Command", claude["command"]])
-                for name in ("pwsh", "powershell") if shutil.which(name)]
-        self.assertIn("powershell", [name for name, _ in runs])
-        for name, argv in runs:
-            with self.subTest(shell=name):
-                seen.clear()
-                started = time.monotonic()
-                done = subprocess.run(argv, input=b'{"session_id": "S"}', capture_output=True, timeout=30, cwd=support,
-                                      creationflags=subprocess.CREATE_NO_WINDOW)
-                print(f"hook run {name}: exit={done.returncode} {time.monotonic() - started:.2f}s posts={len(seen)}",
-                      file=sys.stderr)
-                # PowerShell passes the forwarder's reply on as a line.
-                self.assertEqual((done.returncode, done.stdout.strip(), done.stderr), (0, b"{}", b""))
-                self.assertEqual(seen, [("/hook/claude", "Bearer tok-123", "S", float)])
 
 
 if __name__ == "__main__":

@@ -25,10 +25,10 @@ function webState(kind: string, reading: unknown): WebState {
   return reading === 'granted' || reading === 'denied' || reading === 'notDetermined' ? reading : 'unsupported';
 }
 
-/** `permissions.status`' result, or null when the helper did not answer. */
-export async function helperStatus(ctx: Pick<OpsContext, 'helper' | 'log'>): Promise<Record<string, unknown> | null> {
+/** `permissions.status`' result for `kinds` (every kind without them), or null when the helper did not answer. */
+export async function helperStatus(ctx: Pick<OpsContext, 'helper' | 'log'>, kinds?: readonly string[]): Promise<Record<string, unknown> | null> {
   if (!ctx.helper) return null;
-  const reply = await ctx.helper.request('permissions.status', {});
+  const reply = await ctx.helper.request('permissions.status', kinds ? { kinds } : {});
   if (reply.ok) return reply.result;
   ctx.log(`helper permissions.status failed code=${reply.error.code}`);
   return null;
@@ -36,7 +36,7 @@ export async function helperStatus(ctx: Pick<OpsContext, 'helper' | 'log'>): Pro
 
 /** One grant now. */
 export async function readGrant(ctx: Pick<OpsContext, 'helper' | 'log'>, kind: string): Promise<WebState> {
-  const status = await helperStatus(ctx);
+  const status = await helperStatus(ctx, [kind]);
   return status ? webState(kind, status[kind]) : 'unsupported';
 }
 
@@ -60,7 +60,7 @@ const pluginGrants = (id: string): readonly string[] => (PLUGINS.find((p) => p.i
 export async function askForPluginGrants(ctx: Pick<OpsContext, 'helper' | 'platform' | 'log'>, plugins: readonly string[]): Promise<void> {
   const kinds = new Set(plugins.flatMap(pluginGrants));
   if (!grantPrompts(ctx.platform) || kinds.size === 0) return;
-  const status = await helperStatus(ctx);
+  const status = await helperStatus(ctx, [...kinds]);
   if (status) for (const kind of kinds) if (status[kind] !== 'granted') await helperRequest(ctx, kind);
 }
 

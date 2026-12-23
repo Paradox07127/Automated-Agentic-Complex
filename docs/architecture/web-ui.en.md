@@ -29,8 +29,8 @@ The main window uses hash routes: `main.html#/<page id>?state=loading|empty|erro
 - Spacing uses only 4 / 8 / 12 / 16 / 24 / 32 / 48: page margin 24, between sections 32, inside a section 16, within a row 12, between controls 8; 2, 6, 20, 40 and 64 are only for strokes and chart internals.
 - Panels have square corners and a 1px `line-subtle` stroke, and do not nest. Shadows are only for overlays (dialogs, menus, tooltips, dropdowns, desktop panels); in-page elements use strokes.
 - `#FFF100` (`--ef-accent`) is only for primary buttons and the selected tab. The keyboard focus ring is the one double line in `base.css` (`--ef-focus`: yellow on dark, ink on light); a part whose ground is the same in both themes sets only that variable. Each view has at most one yellow primary button. Buttons are pill shaped; other panels have square corners.
-- Art: decorative images are written only under `:global(html[data-art])` and reference `url('/art/common/<key>.png')`. `src/ui/CharacterArt.tsx` adds `data-art` to `<html>` when the app carries an art directory; a build without art (the public one included) shows CSS stand-ins. Single-colour images that need tinting use `mask` with a colour token.
-- Game sprites: white templates sit under `game-ui/kit/` of the page's origin. `src/ui/kit/sprites.ts` loads `game-ui/kit/mission_icon.png` only inside the app and, when it loads, sets `data-kit` on `<html>`. Only `src/ui/**` may name `html[data-kit]` and `/game-ui/kit/`; pages reach the sprites only through ui pieces, and without sprites a piece keeps its own CSS drawing.
+- Art: decorative images are written only under `:global(html[data-art])` and reference `url('/art/common/<key>.png')`. The shell adds `data-art` to `<html>` as it serves a page whose origin has `art/` (`ui-scheme.ts`); a build without art (the public one included) shows CSS stand-ins. Single-colour images that need tinting use `mask` with a colour token.
+- Game sprites: white templates sit under `game-ui/kit/` of the page's origin. The shell adds `data-kit` to `<html>` as it serves a page whose origin has `game-ui/`; `vite.config.ts` does for a preview in a browser. Only `src/ui/**` may name `html[data-kit]` and `/game-ui/kit/`; pages reach the sprites only through ui pieces, and without sprites a piece keeps its own CSS drawing.
 
 ## Copy
 
@@ -446,7 +446,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 - Does: base components (`ui/index.ts`, such as `Btn`, `Dialog`, `Field`, `Menu`, `Select`, `Table`, `Tabs`, `Toast`). `ui/game` holds game-style parts; `ui/canvas` holds the canvas, nodes, wires, minimap and zoom bar; `ui/fx` holds motion; `ui/kit` holds the game sprites. It also has the hooks `useRegion`, `useCountdown` and the fold block `Fold`.
 - Entry: library, imported from `ui/index.ts`, `ui/game/index.ts`, `ui/canvas/index.ts` and `ui/fx/index.ts`.
-- Data: calls neither agentd nor the bridge. `Fold` keeps its open state in sessionStorage `ef.fold:<page><id>`. `CharacterArt.tsx` sets `html[data-art]`, and `ui/kit/sprites.ts` sets `html[data-kit]`.
+- Data: calls neither agentd nor the bridge. `Fold` keeps its open state in sessionStorage `ef.fold:<page><id>`.
 - Tests: unit `ui-controls`, `ui-overlays`, `region`, `orbit-pad`, `canvas-interaction`, `game-kit`, `kit-load`, `shared-frame`, `toast-undo`, `settings-controls`; e2e `light-text`; `npm run check:parts`.
 
 ## Adding a page

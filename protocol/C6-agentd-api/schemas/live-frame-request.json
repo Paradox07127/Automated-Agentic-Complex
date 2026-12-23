@@ -64,15 +64,6 @@
     "captured_at": {
       "type": "number"
     },
-    "change_ratio": {
-      "type": "number",
-      "minimum": 0,
-      "maximum": 1
-    },
-    "moved_from": {
-      "type": "integer",
-      "minimum": 0
-    },
     "regions": {
       "type": "object",
       "properties": {
@@ -196,8 +187,7 @@
     "height",
     "window_id",
     "window",
-    "captured_at",
-    "change_ratio"
+    "captured_at"
   ],
   "additionalProperties": false,
   "examples": [
@@ -216,8 +206,7 @@
         "width": 1280,
         "height": 800
       },
-      "captured_at": 1765800000.5,
-      "change_ratio": 0.4
+      "captured_at": 1765800000.5
     }
   ]
 }

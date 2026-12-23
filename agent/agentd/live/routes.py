@@ -43,8 +43,7 @@ def route(h, method, path):
         body = h.body()
         result = 400, {"error": "invalid_payload"}
         if path == "/live/invalidate":
-            if not ("moving" in body and "error" in body):
-                result = 200, {"ok": live.invalidate(**body)}
+            result = 200, {"ok": live.invalidate(**body)}
         elif path == "/live/input":
             if _input(body):
                 try:
@@ -95,8 +94,7 @@ def _frame(body):
     """The keyword arguments of LiveSessions.frame; None for what the request schema cannot refuse."""
     desktop, seq = "screens" in body, body["seq"]
     if any((key in body) != desktop for key in ("focus", "views")) or \
-            "gap" in body and ("regions" in body or "moved_from" in body) or \
-            "moved_from" in body and (desktop or body["moved_from"] >= seq):
+            "gap" in body and "regions" in body:
         return None
     if desktop:
         if len(body["views"]) != len(body["screens"]) or \
@@ -117,6 +115,6 @@ def _frame(body):
     if image_size(jpeg) != ("image/jpeg", body["width"], body["height"]):
         return None
     return {key: body.get(key) for key in (
-        "session_id", "capture_id", "pid", "seq", "width", "height", "window_id", "captured_at", "change_ratio",
-        "moved_from", "screens", "focus", "views")} | {
+        "session_id", "capture_id", "pid", "seq", "width", "height", "window_id", "captured_at",
+        "screens", "focus", "views")} | {
         "jpeg": body["jpeg_base64"], "bounds": body["window"], "regions": regions, "gap": "gap" in body}

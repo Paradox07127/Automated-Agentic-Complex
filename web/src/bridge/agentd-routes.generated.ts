@@ -4160,7 +4160,6 @@ export interface LiveInvalidateRequestRequest {
   capture_id: string;
   seq: number;
   error?: 'permission_denied' | 'capture_failed' | 'blocked' | null;
-  moving?: true;
 }
 
 /** protocol/C6-agentd-api/schemas/live-frame-request.json */
@@ -4175,8 +4174,6 @@ export interface LiveFrameRequestRequest {
   window_id: number;
   window: { x: number; y: number; width: number; height: number };
   captured_at: number;
-  change_ratio: number;
-  moved_from?: number;
   regions?: { base_seq: number; changed: string };
   gap?: true;
   screens?: Array<{ x: number; y: number; width: number; height: number }>;

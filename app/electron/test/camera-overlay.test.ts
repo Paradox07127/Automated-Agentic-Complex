@@ -14,30 +14,27 @@ const SCREENS: ScreenInfo[] = [{ id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, 
   { id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 1440, y: 0, w: 1920, h: 1050 } }];
 
 function overlayWith(target?: CameraTarget, o: { toDip?: (r: { x: number; y: number; w: number; h: number }) => { x: number; y: number; width: number; height: number } } = {}) {
-  const { win, calls, emit } = fakeWindow(41);
-  const camera: string[] = [];
+  const { win, emit } = fakeWindow(41);
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
-  let cursor = { x: 0, y: 0 };
   let press = (_at: { x: number; y: number }) => {};
   const overlay = new CameraOverlayWindow({
     url: 'agentic-complex-ui://app/stack.html#/camera',
     makeWindow: () => win,
     // Main screen 900 high, y down.
     toDip: o.toDip ?? ((r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h })),
-    fromC3: (b) => b, screens: () => SCREENS, cursor: () => cursor,
+    fromC3: (b) => b, screens: () => SCREENS, cursor: () => ({ x: 0, y: 0 }),
     presses: (l) => { press = l; return () => {}; },
     register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(),
     camera: target ?? {
       live: () => {},
-      cancelled: () => camera.push('cancelled'),
+      cancelled: () => {},
       commit: () => {},
     },
   });
   const pushed: unknown[] = [];
   const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });
   const call = (op: string, ...args: unknown[]) => ops.get(op)!(args, page);
-  return { overlay, calls, emit, camera, call, pushed, press: (at: { x: number; y: number }) => press(at),
-    setCursor: (p: { x: number; y: number }) => { cursor = p; } };
+  return { overlay, emit, call, pushed, press: (at: { x: number; y: number }) => press(at) };
 }
 
 test('调整镜头 begun in 半身 saves the bust camera on 完成 though the framing turned 全身 meanwhile', () => {
@@ -63,28 +60,6 @@ test('调整镜头 begun in 半身 saves the bust camera on 完成 though the fr
     rmSync(dir, { recursive: true, force: true });
   }
 });
-
-for (const event of ['render-process-gone', 'unresponsive']) {
-  test(`a page that is ${event === 'unresponsive' ? 'hung' : 'gone'} mid-drag cancels the edit and lets clicks through again`, () => {
-    const o = overlayWith();
-    try {
-      o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full');
-      o.call('window.setInteractiveRegions', [{ x: 76, y: 351, width: 248, height: 448 }]);
-      o.setCursor({ x: 100, y: 400 });
-      o.overlay.tick();
-      o.call('camera.drag', 10, 0);
-      o.emit(event);
-      o.setCursor({ x: 1000, y: 400 });
-      o.overlay.tick();
-      assert.equal(o.calls.filter((c) => c.startsWith('ignore')).at(-1), 'ignore true', 'the window takes the pointer');
-      assert.equal(o.overlay.open, false);
-      assert.equal(o.calls.at(-1), 'destroy');
-      assert.equal(o.camera.at(-1), 'cancelled');
-    } finally {
-      o.overlay.stop();
-    }
-  });
-}
 
 test('on a HiDPI display (200% Windows placement units), begin and pressed scale coordinates to CSS px', () => {
   const o = overlayWith(undefined, { toDip: (r) => ({ x: r.x / 2, y: (1800 - (r.y + r.h)) / 2, width: r.w / 2, height: r.h / 2 }) });

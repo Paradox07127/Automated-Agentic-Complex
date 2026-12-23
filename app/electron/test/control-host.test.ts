@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
 import { type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
-import type { FakeAnswer } from './fake-helper.ts';
+import { err, type FakeAnswer, ok } from './fake-helper.ts';
 import type { StreamEvent } from '../src/common/page.ts';
 import { controlEndpoint } from '../src/common/agentd.ts';
 import { type ControlTarget, controlTokenPath } from '../src/common/computer-control.ts';
@@ -19,8 +19,6 @@ import { settle, until } from './wait.ts';
 // Deny mode with no rules: every window but our own is read.
 const NO_RULES = parseBlacklist({ mode: 'deny' });
 
-const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
-const err = (code: string): FakeAnswer => ({ ok: false, error: { code, message: '' } });
 type Answer = FakeAnswer | ((params: Record<string, unknown>, signal?: AbortSignal) => FakeAnswer | Promise<FakeAnswer>);
 type Reply = { id: unknown; result?: Record<string, unknown>; error?: { code: string; message: string; dispatched?: boolean } };
 

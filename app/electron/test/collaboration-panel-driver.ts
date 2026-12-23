@@ -1,5 +1,6 @@
 // Electron main for collaboration-panel.test.ts: the real CollaborationPanel with a stub agentd, driven by one JSON command per
-// stdin line and answering one JSON line per command on stdout. Its window never shows and the app takes no Dock icon.
+// line of the harness's socket and answering one JSON line each; it quits when the socket closes. Its window never shows and the app takes no Dock icon.
+import { connect } from 'node:net';
 import { createInterface } from 'node:readline';
 import { app, BrowserWindow, protocol } from 'electron';
 import type { PanelRequest } from '../src/common/capture.ts';
@@ -27,10 +28,9 @@ export type Command =
   | { op: 'helper' }
   | { op: 'eval'; js: string }
   | { op: 'frame' }
-  | { op: 'posts' }
-  | { op: 'quit' };
+  | { op: 'posts' };
 
-const [preload, data] = process.argv.slice(-2);
+const [preload, data, address] = process.argv.slice(-3);
 app.setPath('userData', data);
 app.dock?.hide();
 protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
@@ -93,15 +93,15 @@ async function run(c: Command): Promise<unknown> {
     case 'eval': return win().webContents.executeJavaScript(c.js);
     case 'frame': return { frame: panel.frame(), mask: panel.bounds() };
     case 'posts': return posts;
-    case 'quit': setImmediate(() => app.exit(0)); return null;
   }
 }
 
 void app.whenReady().then(() => {
-  createInterface({ input: process.stdin }).on('line', line => {
+  const socket = connect(address);
+  socket.on('close', () => app.exit(0));
+  createInterface({ input: socket }).on('line', line => {
     const c = JSON.parse(line) as Command & { id: number };
     run(c).then(value => ({ id: c.id, value }), (error: Error) => ({ id: c.id, error: String(error?.stack ?? error) }))
-      .then(reply => process.stdout.write(JSON.stringify(reply) + '\n'));
+      .then(reply => socket.write(JSON.stringify(reply) + '\n'));
   });
-  process.stdout.write(JSON.stringify({ id: 0, value: 'ready' }) + '\n');
 });

@@ -334,6 +334,7 @@ export interface Resources {
       "cancelVoice": "放弃",
       "undoVoice": "撤销听写",
       "escapeAgain": "再按 Esc 结束",
+      "escapeAgainStop": "再按 Esc 停下",
       "editDraft": "核对后发送",
       "stale_draft": "目标已变，请撤销重试",
       "notSharing": "协作已结束",

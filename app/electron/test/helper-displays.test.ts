@@ -26,7 +26,7 @@ function fixture() {
     log: () => {},
   });
   const video = (display: number, excluded: number[]) => displays.event('desktop.video',
-    { seq: 1, display_id: display, width: 16, height: 10, captured_at: 1797325200, change_ratio: 1, excluded, avc: 'AAAA' });
+    { seq: 1, display_id: display, width: 16, height: 10, captured_at: 1797325200, excluded, avc: 'AAAA' });
   /** Asks for window `id` alone to be left out, as the frame hub does on each read. */
   const leftOut = (id: number) => displays.uncaptured([id]).includes(id);
   leftOut(700);

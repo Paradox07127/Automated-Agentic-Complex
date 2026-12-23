@@ -1,7 +1,7 @@
 import { ipcRenderer } from 'electron';
 import { PANEL_ACTION, PANEL_DRAFT, PANEL_STATE, RESPONDING_PHASES, type DraftEvent, type PanelRequest } from '../common/capture.ts';
 
-/** How long the first Esc's hint stays; a second Esc while it shows ends the collaboration. */
+/** How long the first Esc's hint stays; a second Esc while it shows stops her step, or ends the collaboration when none runs. */
 const ESCAPE_AGAIN_MS = 2000;
 
 export function installCollaboration() {
@@ -76,7 +76,7 @@ export function installCollaboration() {
     let submitted = '', finished = false;
     let retry: { id: string; text: string; draft: string } | null = null;
     let clearing = 0;
-    /** The status line the Esc hint covers; while set, the next Esc ends. */
+    /** The status line the Esc hint covers; while set, the next Esc stops her step or ends. */
     let escaped: { text: string; style: 'reply' | 'progress' | '' } | null = null;
     const status = (text: string, style: 'reply' | 'progress' | '' = '') => {
       window.clearTimeout(clearing);
@@ -442,12 +442,15 @@ export function installCollaboration() {
       if (!manual.hidden) dismiss.click();
       else if (reviewToken) decide('decline');
       else if (recording || draft) undo();
-      else if (escaped) action('end');
+      else if (escaped && activeToken) {
+        status(escaped.text, escaped.style);
+        interrupt.click();
+      } else if (escaped) action('end');
       else {
         const text = state.textContent, style = state.hasAttribute('data-reply') ? 'reply' : state.hasAttribute('data-progress') ? 'progress' : '';
-        status(labels.escapeAgain);
+        status(activeToken ? labels.escapeAgainStop : labels.escapeAgain);
         // Beside a draft the status line is cut short or hidden: a hint not seen whole never lets the next Esc end.
-        if (state.scrollWidth > state.clientWidth) return status(text, style);
+        if (!activeToken && state.scrollWidth > state.clientWidth) return status(text, style);
         escaped = { text, style };
         clearing = window.setTimeout(() => status(text, style), ESCAPE_AGAIN_MS);
       }

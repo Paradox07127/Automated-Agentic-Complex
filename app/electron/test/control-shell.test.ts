@@ -5,12 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { DEFAULT_PLUGINS } from '../src/common/plugins.ts';
-import type { FakeAnswer } from './fake-helper.ts';
+import { type FakeAnswer, ok } from './fake-helper.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { savedPlugins, shellControl } from '../src/main/control/shell.ts';
 import { settle } from './wait.ts';
 
-const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
 
 /** loadConfig's plug-ins and share_screenshots, from a config.json that holds nothing else. */
 const saved = (path: string) => {

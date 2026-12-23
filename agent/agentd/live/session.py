@@ -94,7 +94,6 @@ class _Live:
         self.capture_id = self.capture_source = None
         self.waiting = None
         self.quiet_until = 0
-        self.moving = None
         self.panel_reply = self.request_id = None
         self.requests = set()  # IDs only. A late delivery must not become a fresh turn during this session.
         self.scope, self.fps, self.video = scope, fps, video
@@ -138,7 +137,7 @@ class _Live:
 
     def drop_view(self):
         self.frames.clear()
-        self.last = self.pixels = self.moving = None
+        self.last = self.pixels = None
         self.view_epoch += 1
 
     def cancel_turn(self, reason="revoked"):
@@ -492,7 +491,7 @@ class LiveSessions:
             live.session.invalidate()
             self._frames.notify_all()
 
-    def invalidate(self, session_id=None, seq=None, error=None, moving=False, capture_id=None):
+    def invalidate(self, session_id=None, seq=None, error=None, capture_id=None):
         with self._lock:
             live = self._live
             if live is None or session_id is not None and live.session_id != session_id:
@@ -507,15 +506,7 @@ class LiveSessions:
                 return self._end(live, error)
             if error and error != "blocked":
                 live.capture_error = error
-            moved = None
-            if moving and not error and live.last and live.scope == "window" and not (live.turn or live.drafting or live.notice):
-                view = live.frames[live.last[0]]
-                old = view["bounds"]
-                # Only the shell can attest to the same visible pixels, process and uncovered view.
-                moved = (view["seq"], view["pid"], view["window_id"], view["width"], view["height"],
-                         old["width"], old["height"])
             live.drop_view()
-            live.moving = moved
             live.browser = None
             live.takeover = []
             landing = live.turn and (live.turn.landing or live.turn.issued or live.turn.reading_launch) and not error and not live.turn.review_id
@@ -527,7 +518,7 @@ class LiveSessions:
                 self._interrupt(live, keep_notes=False, reason=error or "view_changed")
                 self._notice(live, error or "interrupted")
             elif not landing:
-                live.reactor.close(keep_notes=live.moving is not None)
+                live.reactor.close()
                 if live.notice:
                     self._notice(live, "ready")
             live.session.invalidate()
@@ -535,9 +526,8 @@ class LiveSessions:
             self._frames.notify_all()
             return True
 
-    def frame(self, seq, jpeg, width, height, window_id, bounds, captured_at, change_ratio, pid=None, session_id=None,
-              screens=None, focus=None, views=None, regions=None, gap=False, moved_from=None,
-              capture_id=None):
+    def frame(self, seq, jpeg, width, height, window_id, bounds, captured_at, pid=None, session_id=None,
+              screens=None, focus=None, views=None, regions=None, gap=False, capture_id=None):
         with self._lock:
             live = self._live
             if live is None or session_id is not None and live.session_id != session_id:
@@ -554,13 +544,9 @@ class LiveSessions:
             live.capture_error = None
             geometry = (pid, window_id, width, height, bounds, screens, focus, views)
             if live.last and live.frames[live.last[0]]["geometry"] != geometry:
-                self.invalidate(session_id, moving=moved_from is not None and not gap and live.pixels == jpeg)
+                self.invalidate(session_id)
                 if capture_id is not None and capture_id != live.capture_id:
                     return 200, {"taken": False, "reason": "stale_capture"}
-            if live.moving is not None:
-                if gap or not pid or live.moving != (moved_from, pid, window_id, width, height, bounds["width"], bounds["height"]):
-                    live.reactor.unmark_all()
-                live.moving = None
             previous = live.frames[live.last[0]] if live.last else None
             same = previous and not gap and live.pixels == jpeg
             picture = previous["picture"] if same else seq
@@ -568,7 +554,7 @@ class LiveSessions:
             live.frames[seq] = {"seq": seq, "changes": changes(previous, regions, seq, same),
                                 "picture": picture, "pid": pid, "window_id": window_id, "width": width, "height": height,
                                 "bounds": dict(bounds), "screens": screens, "focus": focus, "views": views,
-                                "captured_at": captured_at, "change_ratio": change_ratio, "geometry": geometry}
+                                "captured_at": captured_at, "geometry": geometry}
             while len(live.frames) > FRAMES_KEPT:
                 live.frames.popitem(last=False)
             live.last = (seq, (pid, window_id))

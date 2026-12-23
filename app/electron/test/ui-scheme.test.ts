@@ -28,6 +28,21 @@ test('the pages get their own files whole, under a policy that lets no other scr
   }
 });
 
+test('a page is marked for the game sprites and the art its origin carries, from their own directories or its own, and for none it lacks', async () => {
+  const pages = (name: string, dirs: string[]) => {
+    const at = join(tmp, name);
+    for (const dir of ['', ...dirs]) mkdirSync(join(at, dir), { recursive: true });
+    writeFileSync(join(at, 'stack.html'), '<!doctype html>\n<html lang="zh-CN"><title>页</title></html>');
+    return at;
+  };
+  for (const [serve, marks] of [[uiServer(pages('bare', [])), ''], [uiServer(pages('packaged', ['art', 'game-ui'])), ' data-kit="" data-art=""'],
+    [uiServer(pages('repo', []), null, null, art), ' data-kit=""'], [uiServer(pages('gone', []), join(tmp, 'none'), null, join(tmp, 'none')), '']] as const) {
+    const r = await serve('agentic-complex-ui://app/stack.html'), body = Buffer.from(await r.arrayBuffer());
+    assert.equal(body.toString(), `<!doctype html>\n<html${marks} lang="zh-CN"><title>页</title></html>`);
+    assert.deepEqual([r.headers.get('Content-Length'), r.headers.get('Cache-Control')], [String(body.length), 'no-cache']);
+  }
+});
+
 test('no address reads a file outside the pages', async () => {
   for (const path of ['app/..%2Fsecret.js', 'app/assets%2F..%2F..%2Fsecret.js', 'app/art/..%2Fsecret.js', 'app/..%5Csecret.js', 'app/assets/app.js%00.html',
     'app/%E0%A4%A', 'app/assets/escape.js', 'app/assets/notes.unknownext', 'app/characters/si/head.png', 'app/assets', 'app/', 'app/missing.js', 'other/main.html']) {

@@ -857,7 +857,7 @@ const collaboration: CollaborationPanel | null = agentdClient && new Collaborati
   dictation: pushToTalk ? { recorder: pushToTalk.recorder,
     locale: () => replyLocale(agentdClient.json.bind(agentdClient), i18n.language as UiLanguage) } : undefined,
   // The saved scope and quality, not the ended session's.
-  restart: async (_scope, options) => { await collaborate?.('start', options); },
+  restart: async (options) => { await collaborate?.('start', options); },
   withdraw: cause => live?.withdraw(cause),
 });
 
@@ -873,7 +873,7 @@ const collaborate = agentdClient && helper && collaboration ? collaborationEntry
   enabled: () => !!live && supervisor?.plugins.screen_live === true,
   paused: () => !attention?.reading || hostLink?.hidden === true,
   focus: () => collaboration.focus(),
-  permissions: () => helper.request('permissions.status', {}),
+  permissions: () => helper.request('permissions.status', { kinds: ['screenRecording', 'accessibility'] }),
   scope: () => settingsNow().live_scope as Scope,
   consented: () => seenIn(configPath).includes('live_consent'),
   notice: async scope => {
@@ -918,14 +918,6 @@ const frames: FrameHub | null = helper && sharedBlacklist && new FrameHub({
 const mocap = new MocapLive({ frames, link: hostLink, enabled: () => supervisor?.plugins.motion_capture === true, changed: syncAttentionDemand });
 const live = config && helper && agentdClient !== null && sharedBlacklist && attention && store ? new LiveStream({
   helper, agentd: agentdClient, frames: frames ?? undefined,
-  windowScreen: bounds => {
-    const display = screen.getAllDisplays().find(d => {
-      const b = captureBounds(screen, d.bounds);
-      return b.x <= bounds.x && b.y <= bounds.y && b.x + b.width >= bounds.x + bounds.width &&
-        b.y + b.height >= bounds.y + bounds.height;
-    });
-    return display ? JSON.stringify([display.id, display.scaleFactor, display.rotation]) : null;
-  },
   pixels: picture => {
     const image = nativeImage.createFromBuffer(Buffer.from(picture.data, 'base64'));
     const size = image.getSize();
@@ -1493,7 +1485,7 @@ function startDesktop(): void {
     mouseDowns: presses,
     notifier: new SystemNotifier({ supported: () => Notification.isSupported(), create: (c) => new Notification(c),
       notificationPath: (id) => desktop?.source.notificationPath(id) ?? null, openMain: openMainAt, recent: inbox,
-      granted: async () => (await helperStatus({ helper, log }))?.notifications === 'granted' }),
+      granted: async () => (await helperStatus({ helper, log }, ['notifications']))?.notifications === 'granted' }),
     sample: () => placer?.anchorSample() ?? { now: performance.now() / 1000, body: null, bodyAt: null, visual: null, placement: null, dragging: false },
     avatarHidden: () => hostLink?.hidden ?? false,
     frontFullscreen: () => attention?.frontFullscreen ?? false,
@@ -1760,7 +1752,8 @@ void app.whenReady().then(async () => {
   if (DEV_WEB !== null) log(`DEV_WEB pages from ${DEV_WEB}`);
   else if (process.argv.includes(DEV_WEB_FLAG)) log(`DEV_WEB ignored: ${CONTENTS !== null ? 'a packaged app' : 'not a loopback http origin'}`);
   protocol.handle(SCHEME, async (request) => {
-    const dev = DEV_WEB === null ? null : await devWebResponse(DEV_WEB, request, (url, init) => net.fetch(url, init), log);
+    const dev = DEV_WEB === null ? null : await devWebResponse(DEV_WEB, request, (url, init) => net.fetch(url, init), log,
+      (html) => serve?.mark(html) ?? html);
     if (dev) return dev;
     return serve ? serve(request.url) : new Response(null, { status: 404 });
   });

@@ -11,7 +11,7 @@
   pointer-events: none;
 }
 
-.layer[hidden] {
+:global(html:not([data-kit])) .layer {
   display: none;
 }
 

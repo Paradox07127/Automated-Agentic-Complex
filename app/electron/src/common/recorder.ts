@@ -128,7 +128,7 @@ export class Recorder {
     const gone = () => !this.runs(t) || o.wanted?.() === false;
     const { helper } = this.ports;
     if (this.mic !== 'granted') {
-      const grants = await helper.request('permissions.status');
+      const grants = await helper.request('permissions.status', { kinds: ['microphone'] });
       if (!this.runs(t)) return 'cancelled';
       if (!grants.ok) return this.failed('permissions.status', grants.error.code);
       this.mic = grants.result.microphone;

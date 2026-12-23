@@ -71,6 +71,7 @@
     "cancelVoice": "Cancel",
     "undoVoice": "Undo",
     "escapeAgain": "Esc again to end",
+    "escapeAgainStop": "Esc again to stop",
     "editDraft": "Check, then send",
     "stale_draft": "Target changed. Undo and retry.",
     "notSharing": "Collaboration ended",

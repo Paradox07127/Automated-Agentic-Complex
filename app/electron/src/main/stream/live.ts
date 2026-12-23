@@ -4,13 +4,12 @@ import { createHash } from 'node:crypto';
 import type { CollaborationState } from '../../../../../protocol/ui-bridge/desktop.mts';
 import { collaborationState } from './summary.ts';
 import { FrameReader } from './frame-reader.ts';
-import { sameBounds, WindowNotes, type WindowImage } from './window-notes.ts';
 import { FrameChanges, type DecodePixels } from './changes.ts';
 import type { PageAnchor, PageFit, PageSurface } from './page-surface.ts';
 import { barFocusSafe, focusClear, type FrameHub, type DesktopFrame } from './frames.ts';
 import { type AttentionSample, type BlacklistRules, browserState, decodeRect, mayBePrivate, type Rect } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
-import { type PanelRequest, RESPONDING_PHASES } from '../../common/capture.ts';
+import { type PanelRequest, RESPONDING_PHASES, sameBounds } from '../../common/capture.ts';
 import { captureBlockReason, readGate } from '../../common/capture-rules.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
 import { type AgentdReply, OwnCapture } from '../../common/screen-context.ts';
@@ -21,7 +20,6 @@ export interface LiveStreamPorts {
   changed(state: CollaborationState): void;
   pixels: DecodePixels;
   measurePage(at: PageAnchor, surface: PageSurface): PageFit | undefined;
-  windowScreen(bounds: Rect): string | null;
   frames?: Pick<FrameHub, 'share'>;
   panel(id: string | null, desktop: boolean, standby?: boolean): void;
   panelFocused(): boolean;
@@ -47,21 +45,21 @@ const ESCAPE_TWICE_S = 0.4;
 /** Pictures a second at most, and only when the screen changed. */
 const CAPTURE_FPS = 30;
 
-interface Frame { windowId: number; width: number; height: number; bounds: Rect; capturedAt: number; changeRatio: number; data: string }
+interface Frame { windowId: number; width: number; height: number; bounds: Rect; capturedAt: number; data: string }
 
 function streamFrame(data: Record<string, unknown>): Frame | null {
   const bounds = decodeRect(data.bounds);
-  const { window_id: windowId, width, height, captured_at: capturedAt, change_ratio: changeRatio, jpeg } = data;
+  const { window_id: windowId, width, height, captured_at: capturedAt, jpeg } = data;
   if (bounds === null || typeof windowId !== 'number' || typeof width !== 'number' || typeof height !== 'number'
-    || typeof capturedAt !== 'number' || typeof changeRatio !== 'number' || typeof jpeg !== 'string' || !jpeg) return null;
-  return { windowId, width, height, bounds, capturedAt, changeRatio, data: jpeg };
+    || typeof capturedAt !== 'number' || typeof jpeg !== 'string' || !jpeg) return null;
+  return { windowId, width, height, bounds, capturedAt, data: jpeg };
 }
 
 type PendingFrame = Frame & { gap: boolean };
 
 /** The window streamed; `stopped` once its start failed or it ended, which leaves it the target until the front window
  *  changes. */
-interface Target { pid: number; windowId: number; stopped: boolean; moving?: boolean }
+interface Target { pid: number; windowId: number; stopped: boolean }
 
 export class LiveStream {
   private readonly ports: LiveStreamPorts;
@@ -69,8 +67,8 @@ export class LiveStream {
   private readonly own = new OwnCapture();
   private readonly reader = new FrameReader();
   private readonly changes: FrameChanges;
-  private readonly notes: WindowNotes;
-  private windowImage: WindowImage | null = null;
+  /** The target's last picture agentd took. */
+  private taken: { bounds: Rect; data: string } | null = null;
   private active = false;
   private desktop = false;
   /** The desktop track holds only the display under the pointer. */
@@ -123,7 +121,6 @@ export class LiveStream {
   constructor(ports: LiveStreamPorts) {
     this.ports = ports;
     this.changes = new FrameChanges(ports.pixels);
-    this.notes = new WindowNotes(ports);
   }
 
   status(): CollaborationState { return this.summary; }
@@ -280,8 +277,7 @@ export class LiveStream {
   /** Window-local marks cannot follow the system window list ahead of frame revalidation. */
   mayPlace(id: number, pid: number, bounds: Rect): boolean {
     if (!this.sessionId || this.desktop || this.target?.windowId !== id) return true;
-    const w = this.windowImage;
-    return !!w && w.pid === pid && sameBounds(w.bounds, bounds) && !this.target.moving;
+    return this.target.pid === pid && !!this.taken && sameBounds(this.taken.bounds, bounds);
   }
 
   /** The helper said hello (true) or went (false); a new helper runs no stream, and one that went took its stream along. */
@@ -298,15 +294,13 @@ export class LiveStream {
     const typing = !this.desktop && this.ports.panelFocused() && this.sample?.front && this.target;
     this.sample = typing ? { ...sample, front: this.sample!.front, frontIncognito: this.sample!.frontIncognito } : sample;
     const front = this.sample.front;
-    const view = this.windowImage, box = this.sample.frontBounds;
-    if (!typing && view && box && this.target && !this.target.moving && !this.target.stopped &&
-        this.target.pid === front?.pid && this.target.windowId === front.windowId && !sameBounds(view.bounds, box) &&
+    const { taken } = this, box = this.sample.frontBounds;
+    if (!typing && taken && box && this.target && !this.target.stopped &&
+        this.target.pid === front?.pid && this.target.windowId === front.windowId && !sameBounds(taken.bounds, box) &&
         this.front() && this.policy()) {
       // A motionless document need not trigger a native pixel-change callback. Ask for a first frame
       // at the new position. All input and OCR grants are revoked before starting it.
-      const follow = !this.sending && !this.inputToken && !this.practiceToken && this.notes.has(view) &&
-        view.bounds.width === box.width && view.bounds.height === box.height && !mayBePrivate(front.bundleId);
-      void this.startStream({ pid: view.pid, windowId: view.windowId }, follow);
+      void this.startStream({ pid: this.target.pid, windowId: this.target.windowId });
       return;
     }
     if (!this.desktop && this.target && old && front && front.pid === old.pid && front.windowId === old.windowId &&
@@ -396,13 +390,6 @@ export class LiveStream {
   }
 
   private feed(e: { event: string; data: string }): void {
-    if (e.event === 'annotations' && this.windowImage && !this.desktop) {
-      const list = asObject(parseJson(e.data))?.annotations;
-      const shown = Array.isArray(list) && list.some(a => a?.window_id === this.windowImage?.windowId &&
-        ['note', 'label', 'sketch', 'hand'].includes(a.kind));
-      if (!this.target?.moving) this.notes.seen(shown && this.allowed() ? this.windowImage : null);
-      return;
-    }
     if (e.event !== 'live' && !e.event.startsWith('live.')) return;
     const snapshot = asObject(parseJson(e.data));
     if (!snapshot) return;
@@ -453,8 +440,7 @@ export class LiveStream {
     if (code === 'frame_timeout') {
       this.reader.reset();
       this.changes.reset();
-      this.windowImage = null;
-      this.notes.seen(null);
+      this.taken = null;
       this.surface = null;
       this.seq++; // A late HTTP acknowledgement must not repopulate the local page sampler.
     }
@@ -598,10 +584,9 @@ export class LiveStream {
   }
 
   /** Overtakes an outstanding frame POST: agentd rejects frames below this sequence. */
-  private invalidate(error?: string, moving = false) {
+  private invalidate(error?: string) {
     if (this.sessionId && this.captureId) {
-      void this.call('POST', '/live/invalidate', { session_id: this.sessionId, capture_id: this.captureId, seq: ++this.seq, ...(error && { error }),
-        ...(moving && { moving }) });
+      void this.call('POST', '/live/invalidate', { session_id: this.sessionId, capture_id: this.captureId, seq: ++this.seq, ...(error && { error }) });
     }
   }
 
@@ -624,7 +609,7 @@ export class LiveStream {
     this.framesSent++;
     const r = await this.call('POST', '/live/frame', {
       session_id: id, capture_id: capture, seq, jpeg_base64: picture.data, ...regions,
-      width: picture.width, height: picture.height, captured_at: picture.at / 1000, change_ratio: picture.change,
+      width: picture.width, height: picture.height, captured_at: picture.at / 1000,
       window: bounds, screens, views: picture.views, focus: target?.bounds ?? null, pid: target?.pid ?? 0, window_id: target?.windowId ?? 0,
     });
     if (this.seq !== seq || !current() || r.body?.reason === 'stale_capture') return;
@@ -716,9 +701,9 @@ export class LiveStream {
     return refusal === null ? { pid: front!.pid!, windowId: front!.windowId! } : null;
   }
 
-  private async startStream(want: { pid: number; windowId: number }, moving = false): Promise<void> {
-    const target: Target = { ...want, stopped: false, moving };
-    this.dropFrames(undefined, moving);
+  private async startStream(want: { pid: number; windowId: number }): Promise<void> {
+    const target: Target = { ...want, stopped: false };
+    this.dropFrames();
     this.target = target;
     const generation = ++this.generation;
     // The system shows our capture as recording from its start.
@@ -755,10 +740,9 @@ export class LiveStream {
     this.holdCapture(false);
   }
 
-  private dropFrames(error?: 'permission_denied' | 'capture_failed', moving = false): void {
-    this.windowImage = null;
+  private dropFrames(error?: 'permission_denied' | 'capture_failed'): void {
+    this.taken = null;
     this.windowGap = false;
-    if (!moving) this.notes.seen(null);
     this.reader.reset();
     this.changes.reset();
     this.surface = null;
@@ -766,7 +750,7 @@ export class LiveStream {
     this.sending = false;
     if (this.target && this.captureId) {
       this.layouts.clear();
-      this.invalidate(error, moving);
+      this.invalidate(error);
     }
   }
 
@@ -799,8 +783,7 @@ export class LiveStream {
     try {
       await this.upload(target, frame);
     } finally {
-      // A timeout can overtake the local proof as well as the HTTP acknowledgement.
-      // Release this sender, never the next window's, even if the proof was discarded.
+      // Release this sender, never the next window's.
       if (target === this.target && !target.stopped) {
         this.sending = false;
         if (this.latest && this.allowed()) void this.send(target);
@@ -811,21 +794,22 @@ export class LiveStream {
   private async upload(target: Target, frame: PendingFrame): Promise<void> {
     const jpeg = frame.data;
     if (!await this.safeWindow(target) || target !== this.target || target.stopped || !this.allowed()) return;
-    const seq = ++this.seq;
-    const windowImage = { seq, pid: target.pid, windowId: target.windowId, jpeg, bounds: frame.bounds };
-    const moved = target.moving || this.windowImage && !sameBounds(this.windowImage.bounds, frame.bounds);
     const gap = frame.gap || this.windowGap;
+    if (this.taken?.data === jpeg && sameBounds(this.taken.bounds, frame.bounds)) {
+      // The window drew the same again; what may have come between breaks continuity for the next picture.
+      this.windowGap = gap;
+      return;
+    }
+    const seq = ++this.seq;
     this.windowGap = false;
-    const prior = moved && !gap ? await this.notes.movedFrom(windowImage) : null;
-    if (target !== this.target || target.stopped || this.seq !== seq || !this.allowed()) return;
     const picture = { data: jpeg, width: frame.width, height: frame.height };
     const regions = this.changes.offer(seq, picture, gap);
     this.reader.offer(seq, picture);
     this.framesSent++;
     const r = await this.call('POST', '/live/frame', {
-      session_id: this.sessionId, capture_id: this.captureId, pid: target.pid, seq, jpeg_base64: jpeg, ...regions, ...(prior !== null && { moved_from: prior }),
+      session_id: this.sessionId, capture_id: this.captureId, pid: target.pid, seq, jpeg_base64: jpeg, ...regions,
       width: frame.width, height: frame.height, window_id: frame.windowId,
-      window: frame.bounds, captured_at: frame.capturedAt, change_ratio: frame.changeRatio,
+      window: frame.bounds, captured_at: frame.capturedAt,
     });
     if (target !== this.target || target.stopped) return;
     if (r.body?.reason === 'stale_capture') return;
@@ -833,13 +817,9 @@ export class LiveStream {
       this.withdraw('frame_refused');
       return;
     }
-    if (this.seq === seq && this.allowed()) {
-      target.moving = false;
-      if (moved || this.windowImage?.jpeg !== jpeg) this.notes.seen(null);
-      this.windowImage = windowImage;
-      if (prior !== null) this.notes.seen(windowImage);
-    }
-    if (this.pageText && this.seq === seq && this.allowed()) {
+    if (this.seq !== seq || !this.allowed()) return;
+    this.taken = { bounds: frame.bounds, data: jpeg };
+    if (this.pageText) {
       this.surface = {
         picture: { data: jpeg, width: frame.width, height: frame.height },
         screens: [frame.bounds], target: { windowId: target.windowId, bounds: frame.bounds },

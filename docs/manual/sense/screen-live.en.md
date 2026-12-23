@@ -75,7 +75,7 @@ You can drag the collaboration bar away. It never appears in the picture she see
 - **End everything**: click “End”, or right-click her and choose “Stop collaborating”.
 
 > [!NOTE]
-> While the cursor is in the collaboration bar, Esc first cancels the card or recording in front of you. With nothing to cancel, one press asks you and shows “Esc again to end”. Only a second press within 2 seconds ends it.
+> While the cursor is in the collaboration bar, Esc first cancels the card or recording in front of you. With nothing to cancel, it takes two presses within 2 seconds. While she is acting, the first shows “Esc again to stop” and the second stops just this step. When she is not, the first shows “Esc again to end” and the second ends the collaboration.
 
 Hiding her, pausing observing, DND, a meeting, switching characters, and connecting or unplugging a display also end the collaboration.
 
