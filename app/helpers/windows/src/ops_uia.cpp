@@ -546,6 +546,16 @@ Outcome ax_overlays(const json::Value&) {
         }
         if (known->second) windows.push_back({w.hwnd, input_host});
     }
+    // Windows 11's own input methods show theirs in a frame above the desktop's windows, which EnumWindows leaves out.
+    HWND frame = nullptr;
+    while ((frame = FindWindowExW(nullptr, frame, L"ApplicationFrameWindow", nullptr)) != nullptr) {
+        HWND host = IsWindowVisible(frame) && !win32::is_cloaked(frame)
+                        ? FindWindowExW(frame, nullptr, L"Windows.UI.Core.CoreWindow", nullptr)
+                        : nullptr;
+        if (host && uia::exe_name(win32::owner_pid(host)) == L"textinputhost.exe" && uia::answers(host)) {
+            windows.push_back({host, true});
+        }
+    }
     ULONGLONG now = GetTickCount64();
     DWORD left = now < deadline ? static_cast<DWORD>(deadline - now) : 0;
     Outcome out = uia::on_uia(left, 0, [windows, banners, deadline](IUIAutomation* automation) {
