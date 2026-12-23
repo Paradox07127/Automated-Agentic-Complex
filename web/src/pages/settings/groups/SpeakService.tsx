@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { AgentdCallError, post, testVoice } from '../../../bridge/agentd';
 import type { OkResponse } from '../../../bridge/agentd-routes.generated';
+import { settled } from '../../../shell/toast';
 import { Btn, Field, StatusTag } from '../../../ui';
 import { failure } from '../api';
 import { useSettings } from '../ctx';
@@ -124,10 +125,11 @@ export function TtsSecretRows({ pending, waiting, service }: { pending: boolean;
         () => {
           setToken('');
           setSaves((n) => n + 1);
+          settled(['ttsToken']);
           reload('diag');
           model.notify({ message: t(`ttsSecret.${kind}.saved`), severity: 'success' });
         },
-        (e) => model.notify({ message: t(`ttsSecret.${kind}.saveFailed`, { error: failure(e).text }), severity: 'danger' }),
+        (e) => model.notify({ message: t(`ttsSecret.${kind}.saveFailed`, { error: failure(e).text }), severity: 'danger', about: ['ttsToken'] }),
       )
       .finally(() => setSaving(false));
   };

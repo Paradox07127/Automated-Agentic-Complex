@@ -39,6 +39,7 @@ import { noteTitle } from '../inbox/notes';
 import { dayText } from '../inbox/when';
 import { isCandidate } from '../memory/model';
 import { toast } from '../../shell/toast';
+import { ConfigErrorBar } from '../settings/ConfigErrorBar';
 import { BottomBar, Counters, LiveCharMeta } from './Cards';
 import { Disc } from './Disc';
 import { at, BANNER, CARD, CLOSE, COUNTERS, KEY_SHIFT, LEFT_KEYS, QUIT, STAGE, STATUS, TOP_ICONS, type Box } from './geometry';
@@ -321,6 +322,7 @@ export function HomePage() {
             </span>
             {inbox && <TopIcon box={TOP_ICONS[2]} icon="mail" label={letters > 0 ? t('page.mailDot', { name: pageTitle(inbox.id), count: letters }) : pageTitle(inbox.id)} dot={letters > 0} g="topBtn4" onClick={() => go({ page: 'inbox', ...(messages === 0 && mails > 0 && { tab: 'updates' }) })} />}
             </div>
+            {shell?.config_error == null && (
             <div className={styles.layer} style={z(12)}>
             <Disc
               title={pendingOn ? t('common:status.pending') : t('page.now')}
@@ -331,6 +333,7 @@ export function HomePage() {
               onRetry={() => void q.refetch()}
             />
             </div>
+            )}
             {leftKeys}
             {rightKeys}
             <div className={styles.layer} style={z(40)}>
@@ -362,6 +365,11 @@ export function HomePage() {
           </div>
           </div>
       </div>
+      {shell?.config_error != null && (
+        <div className={styles.configError}>
+          <ConfigErrorBar error={shell.config_error} />
+        </div>
+      )}
       <Dialog
         open={quitting}
         danger

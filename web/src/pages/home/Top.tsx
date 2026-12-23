@@ -105,7 +105,7 @@ export function Status({ box, conn }: { box: Box; conn: Conn }) {
       rt.visibility.hidden
         ? [i18next.t('common:nav.operator'), ['idle', i18next.t('home:status.process.hidden')], { page: 'character' }]
         : [i18next.t('common:nav.operator'), processState(rt.processes.avatar.state), { page: 'diag', item: 'avatar' }],
-      [i18next.t('plugins:voice'), [TTS_LAMP[rt.tts.state], voiceShort(rt.tts.state, rt.tts.reason)], { page: 'features', item: 'tts' }],
+      [i18next.t('plugins:voice'), rt.config_error != null ? processState('stopped') : [TTS_LAMP[rt.tts.state], voiceShort(rt.tts.state, rt.tts.reason)], { page: 'features', item: 'tts' }],
     );
     // The shell does not know whether the app's own service (应用内置) is installed.
     for (const p of SERVICE_PLUGINS) if (plugins[p.id] && rt.services[p.svc].mode !== 'app') rows.push([i18next.t(`plugins:${p.id}`), service(rt.services[p.svc]), { page: 'features', item: `svc_${p.svc}` }]);

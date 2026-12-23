@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { windowsOnly } from '../../../bridge/platformText';
+import { settled } from '../../../shell/toast';
 import { GameSeg } from '../../../ui/game';
 import { Btn, StatusTag, Switch, TimeField, timeText } from '../../../ui';
 import { failure, readBriefSettings, saveBriefSettings, type BriefSettings } from '../api';
@@ -89,11 +90,12 @@ function BriefRows() {
   }, [agentdOff, briefsOn, reads, turning]);
 
   const notSaved = (id: string) => (e: unknown) =>
-    model.notify({ message: t('see.notSaved', { label: labelOf(id), error: failure(e).text }), severity: 'danger' });
+    model.notify({ message: t('see.notSaved', { label: labelOf(id), error: failure(e).text }), severity: 'danger', about: [id] });
   const saveBrief = (body: Partial<BriefSettings>, id: string) =>
     void saveBriefSettings(body).then(
       (r) => {
         setBriefs(r);
+        settled([id]);
         model.flash(id);
       },
       notSaved(id),

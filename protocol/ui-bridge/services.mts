@@ -2,15 +2,16 @@
 import type { ServiceId, ServiceRecord } from './shell.mts';
 
 /** The names of its texts, protocol/i18n appCommon `config.service`. */
-export type ServiceProblem = 'urlEmpty' | 'scheme' | 'parts' | 'https' | 'loopback' | 'command';
+export type ServiceProblem = 'urlEmpty' | 'scheme' | 'invalid' | 'parts' | 'https' | 'loopback' | 'command';
 
 export const isLoopback = (u: URL): boolean => ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname);
 
-/** Why agentd's parse_args would exit on `url`: not http or https, or with user information, a query or a fragment. */
-export function urlProblem(url: string): 'scheme' | 'parts' | null {
-  const u = URL.parse(url);
+/** Why agentd's parse_args would exit on `url`: not http or https, a host or port that cannot be, or with user information, a query or a fragment. */
+export function urlProblem(url: string): 'scheme' | 'invalid' | 'parts' | null {
   // URL.parse drops the blanks around an address, which agentd would keep.
-  if (!u || !['http:', 'https:'].includes(u.protocol) || url !== url.trim()) return 'scheme';
+  if (!/^https?:/i.test(url) || url !== url.trim()) return 'scheme';
+  const u = URL.parse(url);
+  if (!u) return 'invalid';
   return u.username || u.password || u.search || u.hash ? 'parts' : null;
 }
 

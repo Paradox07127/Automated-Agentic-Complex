@@ -212,3 +212,18 @@ test('the recognition model ask stays until 下载 or 以后再说; its result l
   h.source.collapse('voice-hint');
   assert.equal(phase(), undefined);
 });
+
+test('稍后再说 on the ask for a voice model holds while agentd restarts and says something else in between', () => {
+  const h = new Harness();
+  const phase = () => h.card('voice-base')?.phase;
+  for (const ask of [{ reason: 'breeze_model_absent' }, { reason: 'base_absent', bytes_total: 5e8, sources: [] }]) {
+    h.source.setVoiceBase(ask);
+    assert.equal(phase(), 'download_ask');
+    h.source.collapse('voice-base');
+    h.source.setVoiceBase({ state: 'probing', reason: null });
+    h.source.setVoiceBase(ask);
+    assert.equal(phase(), undefined);
+  }
+  h.source.setVoiceBase({ reason: 'breeze_model_absent' });
+  assert.equal(phase(), undefined, 'the answer to one ask is kept past the other');
+});

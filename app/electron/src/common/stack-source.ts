@@ -63,8 +63,9 @@ export class StackSource implements EventSource {
   private notes: string[] = [];
   /** Kept past `stop`, as the notifications are. */
   private awayPaths = new Map<string, string>();
-  private baseAsked: unknown;
-  private baseDeclined: unknown;
+  private baseAsked = '';
+  /** The asks for a voice model the user put off, for this run of the app. */
+  private readonly baseDeclined = new Set<string>();
   private readonly subscribers = new Set<(e: StreamEvent) => void>();
   private lastBody: string | null = null;
   private lastAgentd: AgentdCard[] | null = null;
@@ -186,11 +187,8 @@ export class StackSource implements EventSource {
 
   setVoiceBase(wire: unknown): void {
     const id = VOICE_BASE_ID, card = voiceBaseCard(wire);
-    const breeze = card?.engine === 'breeze' ? `breeze:${String((wire as { reason?: unknown }).reason)}` : undefined;
-    const asked = card?.phase === 'download_ask' ? breeze ?? (wire as { bytes_total?: unknown }).bytes_total : undefined;
-    // A closed Breeze ask comes back only after its reason cleared.
-    if (typeof this.baseDeclined === 'string' && asked !== this.baseDeclined) this.baseDeclined = undefined;
-    if (card === null || (asked !== undefined && asked === this.baseDeclined)) {
+    const asked = `${String(card?.engine)}:${String((wire as { bytes_total?: unknown } | null)?.bytes_total)}`;
+    if (card === null || (card.phase === 'download_ask' && this.baseDeclined.has(asked))) {
       if (this.entries.has(id)) this.drop(id);
       return;
     }
@@ -249,7 +247,7 @@ export class StackSource implements EventSource {
   collapse(id: string): void {
     const e = this.entries.get(id);
     if (!e) throw invalid(`no card ${id}`);
-    if (id === VOICE_BASE_ID && e.card.phase === 'download_ask') this.baseDeclined = this.baseAsked;
+    if (id === VOICE_BASE_ID && e.card.phase === 'download_ask') this.baseDeclined.add(this.baseAsked);
     this.drop(id);
   }
 

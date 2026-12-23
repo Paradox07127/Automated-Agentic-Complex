@@ -22,10 +22,10 @@ import zhMenus from '../../../../protocol/i18n/zh-Hans/menus.json' with { type: 
 import zhPlugins from '../../../../protocol/i18n/zh-Hans/plugins.json' with { type: 'json' };
 import zhSettings from '../../../../protocol/i18n/zh-Hans/settingsItems.json' with { type: 'json' };
 import type { CharacterGender } from './character.ts';
-import { UI_LANGUAGES } from '../../../../protocol/i18n/language.mts';
+import { NAME_SPACING, UI_LANGUAGES } from '../../../../protocol/i18n/language.mts';
 
 export const i18n = createInstance();
-void i18n.init({
+void i18n.use(NAME_SPACING).init({
   resources: {
     'zh-Hans': { appCommon: zhAppCommon, appMain: zhAppMain, common: zhCommon, errors: zhErrors, menus: zhMenus, plugins: zhPlugins, settingsItems: zhSettings },
     en: { appCommon: enAppCommon, appMain: enAppMain, common: enCommon, errors: enErrors, menus: enMenus, plugins: enPlugins, settingsItems: enSettings },
@@ -38,6 +38,7 @@ void i18n.init({
   defaultNS: 'menus',
   initAsync: false,
   interpolation: { escapeValue: false },
+  postProcess: NAME_SPACING.name,
 });
 
 /** `i18n.t` for a key built at run time (a config key, an option value), which the types cannot check; tests resolve every

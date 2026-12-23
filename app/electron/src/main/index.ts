@@ -56,7 +56,7 @@ import { settingsCommands } from './commands/settings.ts';
 import { CardTable, propsPackage } from './commands/table.ts';
 import { compose, type Composition } from './components.ts';
 import {
-  configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, quitAfterFromArgs, supportDirOf, unloadedConfig,
+  configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, onceConfigLoads, quitAfterFromArgs, supportDirOf, unloadedConfig,
 } from './config.ts';
 import { agentdPost, lookReceipt, shellContext } from './context/shell.ts';
 import { FrameHub, focusClear } from './stream/frames.ts';
@@ -214,7 +214,7 @@ const configPath = (() => {
   return configPathFromArgs(process.argv);
 })();
 // A packaged config.json sits in its support dir, also before preparePackaged first writes it.
-const supportDir = supportDirOf(configPath, explicitConfig ? DEFAULT_SUPPORT_DIR : dirname(configPath));
+const supportDir = supportDirOf(configPath);
 const companionLog = (line: string): void => appendLog(supportDir, 'companion', line);
 const hostlinkLog = (line: string): void => appendLog(supportDir, 'hostlink', `HOSTLINK ${line}`);
 const log = (line: string): void => appendLog(supportDir, 'web-main', line);
@@ -317,6 +317,15 @@ const config = ((): Config => {
 })();
 /** Why config.json did not load: every part below is there, none starts, and the pages have none of them. */
 const configError = runtime.snapshot().config_error;
+/** Opens the main window, as it was open before the restart below. */
+const SHOW_MAIN = '--show-main';
+// Every part takes the config it was made with, so a config.json put right starts the app again; nothing of it runs yet.
+if (configError !== null && bootstrapError === null) onceConfigLoads(configPath, readConfig, () => {
+  companionLog('config.json loads again: restarting');
+  const args = process.argv.slice(1).filter((arg) => arg !== SHOW_MAIN);
+  app.relaunch({ args: mainWindow.window?.isVisible() ? [...args, SHOW_MAIN] : args });
+  app.quit();
+});
 let agentdState: ChildState = { kind: 'stopped' };
 let helperState: ChildState = { kind: 'stopped' };
 let rendererState: ChildState = { kind: 'stopped' };
@@ -1779,6 +1788,7 @@ void app.whenReady().then(async () => {
     onboardingDone: configError === null && !guide.firstRun() });
   // A config error takes the front, an empty roster does not.
   if (start.open === 'main') openMainAt(start.route, configError !== null);
+  else if (process.argv.includes(SHOW_MAIN)) openMainAt('/home', false);
   else if (start.open === 'onboarding') guide.begin();
   void startupCheck.then((damaged) => {
     if (damaged === null) return;

@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { create } from 'zustand';
 import i18next from '../../../i18n';
-import { failure, testModels } from '../api';
+import { failure, testModels, useServiceRecords } from '../api';
+import { useSettings } from '../ctx';
 import { modelTestText } from '../fields';
 
 export interface TestResult { ok: boolean; text: string; note?: string | undefined; served?: number | null }
@@ -23,9 +25,19 @@ export function useConnectionTest(rev: string, call: () => Promise<TestResult>, 
   return { test: last?.rev === rev ? last.result : null, testing, runTest };
 }
 
-/** 测试 of the model connection in use (Pi's own); `saved` describes the saved service. */
-export function useModelTest(saved: string) {
-  return useConnectionTest(saved, async () => {
+/** API keys saved on any card: `has_key` stays true when one key replaces another. */
+const useKeySaves = create(() => ({ n: 0 }));
+export const keySaved = () => useKeySaves.setState((s) => ({ n: s.n + 1 }));
+
+/** 测试 of the model connection in use (Pi's own). */
+export function useModelTest() {
+  const { model: { vals }, models } = useSettings();
+  const cfg = models?.backends[models.provider];
+  // The compatible service's address is the shell's.
+  const llm = useServiceRecords().data?.llm;
+  const saves = useKeySaves((s) => s.n);
+  const rev = [models?.provider, cfg?.pi_provider, cfg?.has_key, cfg?.model, cfg?.base_url, llm?.mode, llm?.url, saves, vals.provider, vals.acct, vals.mainModel].join('\n');
+  return useConnectionTest(rev, async () => {
     const r = await testModels();
     return { ok: true, text: i18next.t('settingsGroups:shared.connectedDetail', { detail: modelTestText(r) }), served: r.served_context_window };
   }, (error) => i18next.t('settingsGroups:shared.notConnected', { error }), i18next.t('settings:api.testFailed'));

@@ -322,7 +322,7 @@ function Service({ id, use, record, runtime, components, ...run }: ServiceProps)
       {/* Keyed by the saved record: a test result, a typed token and the read belong to the service it names. */}
       {id === 'motion' && <MotionTokenRow key={JSON.stringify(record)} pending={dirty} configured={record.mode !== 'off'} />}
       {id === 'mocap' && <MocapTokenRow key={JSON.stringify(record)} pending={dirty} app={draft.mode === 'app'} unpublished={components?.body != null && noMocapVersion(components.body)} />}
-      {id === 'llm' && <LlmSecretRows pending={dirty} record={record} />}
+      {id === 'llm' && <LlmSecretRows pending={dirty} />}
     </>
   );
   if (compact)

@@ -79,6 +79,13 @@ describe('what a service record may hold', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('names what is wrong with an address: how it starts, or a port no computer has', async () => {
+    const why = async (at: string) => ((await applyService('llm', draft({ url: at }))) as { message: string }).message;
+    expect(await why('ftp://127.0.0.1/v1')).toContain('http:// 或 https:// 开头');
+    expect(await why('http://127.0.0.1:99999/v1')).toMatch(/端口/);
+    expect(await why('http://127.0.0.1:99999/v1')).not.toContain('开头');
+  });
+
   it('saves the command as argv, and an OpenAI address without the /v1 agentd adds itself', async () => {
     const save = vi.spyOn(bridge().services, 'save');
     await applyService('motion', draft({ mode: 'local', url: 'http://127.0.0.1:7860', command: `  ./run.sh   --dir "/a b/c"  'say "hi"' "" ` }));

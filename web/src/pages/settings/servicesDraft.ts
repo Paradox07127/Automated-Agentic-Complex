@@ -7,6 +7,7 @@ import { reread } from '../../data/queryClient';
 import type { ServicesSaveResult } from '../../bridge/services';
 import { bridgeFailure, failureLine } from '../../domain/errorText';
 import i18next from '../../i18n';
+import { settled } from '../../shell/toast';
 import { useSettings } from './ctx';
 
 /** The command field as argv: whitespace splits, a quoted span stays whole and loses its quotes. */
@@ -104,9 +105,10 @@ export function useSaveService(): (id: ServiceId, draft: ServiceDraft) => Promis
   return async (id, draft) => {
     const r = await applyService(id, draft);
     if (r.ok) {
+      settled([serviceRow(id)]);
       await reread(qc, { queryKey: ['settings', 'services'] });
       if (r.tokenCleared) model.notify({ message: r.record.mode === 'off' ? i18next.t('settings:services.tokenRemoved', { name: serviceName(id) }) : i18next.t('settings:services.tokenCleared'), severity: 'warning' });
-    } else if (r.message) model.notify({ message: r.message, severity: 'danger' });
+    } else if (r.message) model.notify({ message: r.message, severity: 'danger', about: [serviceRow(id)] });
     return r;
   };
 }

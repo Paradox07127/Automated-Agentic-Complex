@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import type { BrowserWindow, Rectangle, WebContents } from 'electron';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
@@ -174,7 +174,7 @@ export class DesktopAssembly {
       return p;
     };
     this.panels = { bubble: panel('bubble'), dock: panel('dock'), cmd: panel('cmd'), console: panel('console'), chip: panel('chip') };
-    this.follow = new DesktopFollow(this.panels, options.log, (c) => this.command.send(c), (c) => this.consoleCommand.send(c), new OffsetFile(join(supportDirOf(options.configPath, dirname(options.configPath)), OFFSETS_FILE), options.log),
+    this.follow = new DesktopFollow(this.panels, options.log, (c) => this.command.send(c), (c) => this.consoleCommand.send(c), new OffsetFile(join(supportDirOf(options.configPath), OFFSETS_FILE), options.log),
       (screen) => this.scaleOf(screen));
     // Without the helper's mouse presses the wheel and the console still close when their panel loses the keyboard.
     this.panels.cmd.onBlur = () => {

@@ -1,7 +1,7 @@
 // `app.*` and `components.list`.
 import { readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, join } from 'node:path';
 import { SERVICE_IDS, type ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
@@ -90,7 +90,7 @@ export function appOps(ctx: OpsContext): PageOps {
           return null;
         case 'copy_diagnostics': {
           // Also while config.json does not load: the logs its error went to.
-          const support = ctx.config.supportDir ?? supportDirOf(ctx.config.path, dirname(ctx.config.path));
+          const support = ctx.config.supportDir ?? supportDirOf(ctx.config.path);
           const agentd = stateCode(ctx.supervisor?.state() ?? { kind: 'stopped' });
           const avatar = stateCode(ctx.supervisor?.avatar() ?? { kind: 'stopped' });
           const services = SERVICE_IDS.flatMap((id): [string, string][] => {
