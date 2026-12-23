@@ -93,8 +93,8 @@ class DiagnosticsMixin:
     def _diag_check(self):
         """Publishes the blocks that changed since the last check; a new client got the whole state."""
         state, sent = self.diag_state(), self._diag_sent
-        self._diag_sent = {name: block["updated_at"] for name, block in state.items()}
-        changed = {name: block for name, block in state.items() if sent.get(name) != block["updated_at"]}
+        self._diag_sent = {name: _stable({k: v for k, v in block.items() if k != "updated_at"}) for name, block in state.items()}
+        changed = {name: state[name] for name, block in self._diag_sent.items() if sent.get(name) != block}
         if changed:
             self.diag.publish("blocks", changed)
 
