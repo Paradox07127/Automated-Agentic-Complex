@@ -1,5 +1,4 @@
 """Save through the settings handlers, then inspect every file in a fresh state directory."""
-import contextlib
 import json
 import sys
 import tempfile
@@ -15,6 +14,7 @@ from infra.secrets import MemorySecrets
 from api.speech import SpeechMixin
 from models.model_backends import ModelSettings
 from motion.settings import MotionSettings
+from mocap.settings import MocapSettings
 
 
 class CredentialStorageTest(unittest.TestCase):
@@ -85,12 +85,48 @@ class CredentialStorageTest(unittest.TestCase):
         self.assertEqual(json.loads(kept)["ambient"], False)
         with patch.object(Path, "read_text", side_effect=PermissionError(13, "in use")):
             refused = MotionSettings(self.state, self.store)
-        for change in (lambda: refused.update({"backend": "generated", "token": "dummy-private-motion"}),
-                       refused.clear_token):
-            with contextlib.suppress(OSError):
-                change()
+            refused_mocap = MocapSettings(self.state, self.store)
+        unreadable = (409, {"error": "settings_unreadable"})
+        self.assertEqual(refused.update({"backend": "generated", "token": "dummy-private-motion"}), unreadable)
+        self.assertEqual(refused_mocap.update({"engine": "instant", "token": "dummy-private-mocap"}), unreadable)
+        self.assertFalse(refused.clear_token())
+        self.assertFalse(refused_mocap.clear_token())
         self.assertEqual(path.read_text(encoding="utf-8"), kept)
         self.assertEqual(sorted(p.name for p in self.state.iterdir()), ["motion-settings.json", "motion-settings.json.unreadable"])
+        self.assertFalse(self.store._values)
+
+    def test_a_service_token_goes_only_to_its_endpoint_and_one_moved_while_its_settings_cannot_be_opened_waits(self):
+        from daemon.main import clear_moved_credentials
+        endpoints = self.state / "service-endpoints.json"
+        a = {"url": "http://127.0.0.1:9100", "ssh_host": "gpu"}
+        b = {**a, "ssh_host": "gpu2"}
+        for name, settings, body in (("motion", MotionSettings, {"backend": "generated"}), ("mocap", MocapSettings, {})):
+            with self.subTest(service=name):
+                key = f"dummy-private-{name}"
+                saved = settings(self.state, self.store)
+                self.assertEqual(saved.update({**body, "token": key})[0], 200)
+                clear_moved_credentials(self.state, {name: (a, saved.clear_token)})
+                # The same endpoint: the token stays and goes out.
+                same = settings(self.state, self.store)
+                with self.assertNoLogs("daemon.main"):
+                    clear_moved_credentials(self.state, {name: (a, same.clear_token)})
+                self.assertEqual(same.token(), key)
+                # Moved while the settings file cannot be opened: the token is neither sent nor deleted.
+                with patch.object(Path, "read_text", side_effect=PermissionError(13, "in use")):
+                    refused = settings(self.state, self.store)
+                with self.assertLogs("daemon.main"):
+                    clear_moved_credentials(self.state, {name: (b, refused.clear_token)})
+                self.assertIsNone(refused.token())
+                self.assertEqual(settings(self.state, self.store).token(), key)
+                self.assertEqual(json.loads(endpoints.read_text(encoding="utf-8"))[name], a)
+                # The next start reads it: the move is seen and the token cleared.
+                opened = settings(self.state, self.store)
+                with self.assertLogs("daemon.main") as logs:
+                    clear_moved_credentials(self.state, {name: (b, opened.clear_token)})
+                self.assertEqual(logs.output, [f"WARNING:daemon.main:{name} endpoint changed; credential cleared"])
+                self.assertIsNone(opened.token())
+                self.assertIsNone(settings(self.state, self.store).token())
+                self.assertEqual(json.loads(endpoints.read_text(encoding="utf-8"))[name], b)
         self.assertFalse(self.store._values)
 
     def test_tts_token(self):

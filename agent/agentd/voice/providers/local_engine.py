@@ -7,6 +7,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+from brain.egress import redact
 from infra.platform import interrupt_socket
 from voice.providers.base import ClauseStream, EngineError
 from voice.providers.local_proc import FAILED, READY, health
@@ -217,7 +218,10 @@ class LocalStream(ClauseStream):
 
 
 def refused(server, method, path, status, body):
-    """EngineError http_<status>, logged with the start of the reason server's body gives, on one line."""
-    reason = " ".join(body.decode("utf-8", "replace").split())[:REASON_CHARS]
+    """EngineError http_<status>, logged with the start of the reason server's body gives, on one line, credentials masked."""
+    text = body[:4 * REASON_CHARS].decode("utf-8", "replace")
+    if len(body) > 4 * REASON_CHARS:
+        text = text.rsplit(None, 1)[0] if text.split() else ""  # a word the cut ends may be a key's first part, unmasked
+    reason = " ".join(redact(text, contacts=False)[0].split())[:REASON_CHARS]
     logging.getLogger(__name__).warning("%s %s %s: http_%d %s", server, method, urlsplit(path).path, status, reason)
     return EngineError(f"http_{status}")

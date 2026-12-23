@@ -61,6 +61,7 @@ class TryRouteTest(base.MotionCase):
     def test_a_reset_leaves_no_try_to_fetch_and_one_it_cuts_short_keeps_nothing(self):
         performer = self.performer()
         motion = self.request("POST", "/motions/try", {"prompt": "a person waves"})[1]["motion"]
+        self.assertEqual(self.fetch(f"/motions/{motion['id']}/meta")[0], 200)
         performer.clear_library()
         self.assertEqual(self.fetch(f"/motions/{motion['id']}/meta")[0], 404)
         generate = self.client.generate

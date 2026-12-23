@@ -262,7 +262,8 @@ def service_endpoint(args, service):
 
 def clear_moved_credentials(state_dir, services):
     """services: {id: (endpoint, clear)}. Runs clear for each service whose endpoint differs from the one recorded at
-    the last start, then records this start's endpoints; a service without a record is only recorded."""
+    the last start, then records this start's endpoints; a service without a record is only recorded. clear returns
+    False when the credential's settings could not be read: its old endpoint stays recorded for the next start."""
     path = Path(state_dir) / "service-endpoints.json"
     try:
         recorded = json.loads(path.read_text(encoding="utf-8"))
@@ -275,10 +276,24 @@ def clear_moved_credentials(state_dir, services):
         recorded = {}
     for service, (endpoint, clear) in services.items():
         if service in recorded and recorded[service] != endpoint:
-            clear()
+            if not clear():
+                LOG.warning("%s endpoint changed; credential kept until its settings read", service)
+                continue
             LOG.warning("%s endpoint changed; credential cleared", service)
         recorded[service] = endpoint
     atomic_write_json(path, recorded)
+
+
+def record_endpoint(state_dir, service, endpoint):
+    """Records endpoint as service's last one: a credential the user saved this run belongs to it. Leaves a record
+    that does not read as it is."""
+    path = Path(state_dir) / "service-endpoints.json"
+    try:
+        recorded = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if isinstance(recorded, dict):
+        atomic_write_json(path, {**recorded, service: endpoint})
 
 
 def flush_errors(server):
@@ -591,6 +606,8 @@ def main(secret_store=None):
     if models is not None:
         moved["llm"] = (service_endpoint(args, "llm"), lambda: models.clear_key("compatible"))
     clear_moved_credentials(state_dir, moved)
+    if models is not None:
+        models.key_saved = lambda: record_endpoint(state_dir, "llm", service_endpoint(args, "llm"))
     step("open.model_settings")
     from brain.egress import EgressPolicy
     # One policy for every model call, so the diagnostics see one set of mask counts.

@@ -1,8 +1,6 @@
 """pi's provider credentials and default connection; every model call runs as a character kernel session."""
 import copy
-import os
 from pathlib import Path
-import tempfile
 import threading
 import time
 from urllib.parse import urlparse
@@ -19,6 +17,7 @@ from character_agent.services.providers import DEEPSEEK_BASE_URL, XAI_BASE_URL
 from infra import service_ensure
 from infra.secrets import ModelError, setting_secret
 from infra.paths import model_settings
+from infra.set_aside import set_aside
 from infra.tokens import ensure_state_dir
 from infra.urls import api_url_problem, is_loopback
 
@@ -82,23 +81,6 @@ def served_window(base_url, model):
     return None
 
 
-def _set_aside(path):
-    """Copies the file at path to the first free name of <name>.unreadable, -2, -3 …, made as atomic_write_text
-    makes path, so the copy is as private as the file (it holds key references, or a key an old build saved)."""
-    aside, n = path.with_name(path.name + ".unreadable"), 1
-    while aside.exists():
-        n += 1
-        aside = path.with_name(f"{path.name}.unreadable-{n}")
-    fd, temporary = tempfile.mkstemp(prefix=f".{aside.name}.", suffix=".tmp", dir=path.parent)
-    try:
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(path.read_bytes())
-        os.replace(temporary, aside)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
-
-
 def _read(path):
     """The settings file's object, None without a file; ValueError when it is no object of entries."""
     stored = read_json(path, None)
@@ -117,6 +99,8 @@ class ModelSettings:
         self.path = model_settings(self.directory)
         self.lock = threading.RLock()
         self.data, self.error, self.broken = self._load(start=True)
+        self._moved = set()  # providers clear_key could not clear: their saved key goes nowhere this run
+        self.key_saved = None  # () once the user saves the compatible key clear_key could not clear, for this run's address
         self.auth = ChatGPTAuth(directory, secrets)
 
     def _load(self, start=False):
@@ -175,6 +159,8 @@ class ModelSettings:
         return self.error or ("settings_unreadable" if self.data["provider"] in self.broken else None)
 
     def _key(self, provider, config):
+        if provider in self._moved:
+            return ""
         if provider == "compatible" and config.get("key_url") != self.llm_url:
             return ""  # a compatible key goes only to the address it was saved for
         ref = config.get("key_refs", {}).get(config.get("pi_provider", provider))
@@ -288,7 +274,7 @@ class ModelSettings:
             ensure_state_dir(self.path.parent)
             if damaged:
                 try:
-                    _set_aside(self.path)
+                    set_aside(self.path)
                 except OSError:
                     raise ModelError(self.error) from None
             old_ref = config.get("key_refs", {}).get(slot)
@@ -303,18 +289,26 @@ class ModelSettings:
                 atomic_write_json(self.path, self._with_broken(updated, broken), ensure_ascii=False)
             self.data = updated
             self.error, self.broken = None, broken
+            if key_value is not None and provider in self._moved:
+                self._moved.discard(provider)  # a key saved now is for this run's address
+                if provider == "compatible" and self.key_saved:
+                    self.key_saved()
         return {**self.public(), "key_cleared": moved and bool(old_ref)}
 
     def clear_key(self, slot):
-        """Remove the key saved in slot, a provider id of DEFAULTS."""
+        """Remove the key saved in slot, a provider id of DEFAULTS; False, removing nothing, while the file or slot's
+        entry does not read: then the key saved there is not used this run, and the next start decides."""
         with self.lock:
+            if self.error or slot in self.broken:
+                self._moved.add(slot)
+                return False
             updated = copy.deepcopy(self.data)
             refs = updated["backends"][slot].get("key_refs", {})
-            if slot not in refs:
-                return
-            with setting_secret(self.secrets, refs.pop(slot), "provider-", b""):
-                atomic_write_json(self.path, self._with_broken(updated, self.broken), ensure_ascii=False)
-            self.data = updated
+            if slot in refs:
+                with setting_secret(self.secrets, refs.pop(slot), "provider-", b""):
+                    atomic_write_json(self.path, self._with_broken(updated, self.broken), ensure_ascii=False)
+                self.data = updated
+            return True
 
     def connection(self):
         """(provider, config, key) of the saved provider."""

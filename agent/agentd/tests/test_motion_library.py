@@ -3,6 +3,7 @@ GET/PUT/DELETE /motions/library and POST /motions/library/<id>/play and /table."
 import json
 from pathlib import Path
 import secrets
+import subprocess
 import sys
 import tempfile
 import threading
@@ -244,6 +245,16 @@ class LibraryRouteTest(base.MotionCase):
         rows = self.server.motion.tried.rows(PACKAGE)
         with patch.object(self.server.motion.tried, "rows", lambda package: [{**row, "path": [[0, 0], [0, 1]]} for row in rows]):
             self.assertEqual(self.server.motion.add_to_table(self.ids[0], self.state)["reason"], "travels")
+
+    def test_an_import_that_dies_before_its_result_line_answers_its_error_text_with_credentials_masked(self):
+        stderr = "Traceback (most recent call last):\n  File \"motion_tool.py\", line 12\nValueError: api_key=dummy-private-motion-key-12345\n"
+        with patch("motion.performer.subprocess.run",
+                   return_value=subprocess.CompletedProcess([], 1, stdout="", stderr=stderr)):
+            added = self.server.motion.add_to_table(self.ids[0], self.state)
+        self.assertEqual(added["reason"], "internal")
+        self.assertNotIn("dummy-private-motion-key-12345", added["detail"])
+        self.assertIn("Traceback (most recent call last):", added["detail"])
+        self.assertIn("ValueError: api_key=", added["detail"])
 
     def test_play_answers_with_the_renderers_first_receipt_and_counts_a_run_only(self):
         for phase, reason, answer, plays in (("rejected", "busy", {"accepted": False, "reason": "busy"}, 0),

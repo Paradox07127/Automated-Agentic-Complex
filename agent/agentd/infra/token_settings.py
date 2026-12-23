@@ -75,9 +75,11 @@ class TokenSettings:
             self._token = value.decode("utf-8") or None
 
     def clear_token(self):
-        """Remove the saved token when the configured service endpoint moves; _fields() is the subclass's saved fields."""
+        """Remove the saved token when the configured service endpoint moves; _fields() is the subclass's saved fields.
+        False, removing nothing, while the file could not be opened: this run sends no token, as it read no reference."""
         with self._lock:
             if self._refused:
                 LOG.warning("%s endpoint moved while its settings could not be opened; token not cleared", self.name)
-                return
+                return False
             self._save(self._fields(), "")
+            return True

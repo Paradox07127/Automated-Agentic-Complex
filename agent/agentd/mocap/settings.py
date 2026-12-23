@@ -38,6 +38,8 @@ class MocapSettings(TokenSettings):
             return 400, {"error": "invalid_token"}
 
         with self._lock:
+            if self._refused:
+                return 409, {"error": "settings_unreadable"}
             saved = {**self._fields(), **{key: body[key] for key in DEFAULT if key in body}}
             self._save(saved, body.get("token"))
             for key in DEFAULT:

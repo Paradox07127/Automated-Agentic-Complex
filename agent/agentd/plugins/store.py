@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 import secrets
 import shutil
-import tempfile
 import threading
 import zipfile
 import zlib
@@ -15,6 +14,7 @@ from character_library import PackageError, extract_zip
 from fsutil import atomic_write_json, read_json
 from infra import plugins
 from infra.localtime import wall
+from infra.set_aside import set_aside
 from plugins.manifest import ICON_TYPES, MAX_BYTES, MAX_FILES, Manifest, PluginError, files, load, valid
 
 STATE = "state.json"
@@ -79,23 +79,6 @@ def _unmet(manifest):
     return [item for item in manifest.requires if not any(plugins.on(part) for part in item.split("|"))]
 
 
-def _set_aside(path):
-    """Copies the file at path to the first free name of <name>.unreadable, -2, -3 …, made as atomic_write_text
-    makes path, so the copy is as private as the file."""
-    aside, n = path.with_name(path.name + ".unreadable"), 1
-    while aside.exists():
-        n += 1
-        aside = path.with_name(f"{path.name}.unreadable-{n}")
-    fd, temporary = tempfile.mkstemp(prefix=f".{aside.name}.", suffix=".tmp", dir=path.parent)
-    try:
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(path.read_bytes())
-        os.replace(temporary, aside)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
-
-
 class UserPlugins:
     def __init__(self, root: Path, account):
         """account() -> the chat kernel's readiness {"ready", "error"}, as models.plugin_state.account reports it."""
@@ -158,7 +141,7 @@ class UserPlugins:
             raise PluginError("state_unreadable")
         if self._unreadable and change:
             try:
-                _set_aside(self.root / STATE)
+                set_aside(self.root / STATE)
             except OSError:
                 raise PluginError("state_unreadable") from None
             self._unreadable = None

@@ -177,6 +177,16 @@ class FailureTest(PackRouteCase):
         self.assertEqual(self.request({"path": good, "character": "birch"})[::2], (503, {"error": "no_tts"}))
         self.assertEqual(self.tts.requests, [])
 
+    def test_a_refusal_detail_masks_a_credential_and_keeps_plain_words(self):
+        for detail, shown in (("invalid token sk-proj-abcdefghijklmnopqrstuvwxyz0123 for voice_b2",
+                               "invalid token [已遮蔽:密钥] for voice_b2"),
+                              ("voice.json lacks zh (port 9880, 3 retries)", "voice.json lacks zh (port 9880, 3 retries)")):
+            with self.subTest(shown=shown):
+                self.tts.reply = (422, {"error": "pack_rejected", "detail": detail})
+                status, _, lines = self.request({"path": str(pack(self.dir)), "character": "birch"})
+                self.assertEqual((status, lines[-1]),
+                                 (200, {"event": "result", "ok": False, "error": "pack_rejected", "detail": shown}))
+
 
 if __name__ == "__main__":
     unittest.main()

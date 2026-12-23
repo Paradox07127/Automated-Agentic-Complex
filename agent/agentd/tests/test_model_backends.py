@@ -111,6 +111,60 @@ class ModelsTest(unittest.TestCase):
                     self.assertEqual(logs.output, ["WARNING:daemon.main:llm endpoint changed; credential cleared"])
                 self.assertEqual(json.loads(endpoints.read_text(encoding="utf-8"))["llm"], now)
 
+    def test_an_llm_endpoint_moved_while_the_settings_do_not_read_keeps_its_key_from_the_new_host(self):
+        from daemon.main import clear_moved_credentials
+        url = "http://127.0.0.1:11434/v1"
+        a, b = {"url": url, "ssh_host": "gpu"}, {"url": url, "ssh_host": "gpu2"}
+        endpoints = Path(self.tmp.name) / "service-endpoints.json"
+
+        def start(endpoint):
+            settings = ModelSettings(self.tmp.name, self.settings.secrets, llm_url=url)
+            self.addCleanup(settings.auth.cancel)
+            clear_moved_credentials(self.tmp.name, {"llm": (endpoint, lambda: settings.clear_key("compatible"))})
+            return settings
+        start(a).save({"provider": "compatible", "model": "m", "api_key": "compatible-key"})
+        written = self.settings.path.read_bytes()
+        with self.assertNoLogs("daemon.main"):
+            self.assertEqual(start(a).connection()[2], "compatible-key")
+        atomic_write_json(self.settings.path, [1, 2])
+        with self.assertLogs("daemon.main"):
+            unread = start(b)
+        self.assertEqual(json.loads(endpoints.read_text(encoding="utf-8"))["llm"], a)
+        self.assertTrue(self.settings.secrets._values)
+        # The file reads again later in the run: the key is kept but not sent to the new host.
+        self.settings.path.write_bytes(written)
+        self.assertEqual(unread.connection()[0::2], ("compatible", ""))
+        self.assertFalse(unread.public()["backends"]["compatible"]["has_key"])
+        self.assertTrue(self.settings.secrets._values)
+        # The next start reads it and clears the key.
+        with self.assertLogs("daemon.main") as logs:
+            start(b)
+        self.assertEqual(logs.output, ["WARNING:daemon.main:llm endpoint changed; credential cleared"])
+        self.assertFalse(self.settings.secrets._values)
+        self.assertEqual(json.loads(endpoints.read_text(encoding="utf-8"))["llm"], b)
+        # A key the user saves in a run that withholds the old one goes out.
+        unread.save({"provider": "compatible", "api_key": "new-host-key"})
+        self.assertEqual(unread.connection()[2], "new-host-key")
+
+    def test_a_key_saved_in_a_run_that_withheld_the_moved_one_stays_for_the_next_start(self):
+        from daemon.main import clear_moved_credentials, record_endpoint
+        url = "http://127.0.0.1:11434/v1"
+        a, b = {"url": url, "ssh_host": "gpu"}, {"url": url, "ssh_host": "gpu2"}
+
+        def start(endpoint):
+            settings = ModelSettings(self.tmp.name, self.settings.secrets, llm_url=url)
+            self.addCleanup(settings.auth.cancel)
+            clear_moved_credentials(self.tmp.name, {"llm": (endpoint, lambda: settings.clear_key("compatible"))})
+            settings.key_saved = lambda: record_endpoint(self.tmp.name, "llm", endpoint)  # as daemon.main wires it
+            return settings
+        start(a).save({"provider": "compatible", "model": "m", "api_key": "compatible-key"})
+        atomic_write_json(self.settings.path, [1, 2])
+        with self.assertLogs("daemon.main"):
+            unread = start(b)
+        unread.save({"provider": "compatible", "model": "m", "api_key": "new-host-key"})
+        with self.assertNoLogs("daemon.main"):
+            self.assertEqual(start(b).connection()[2], "new-host-key")
+
     def test_credentials_private_atomic_and_not_returned(self):
         self.config()
         assert_private(self, self.settings.path)

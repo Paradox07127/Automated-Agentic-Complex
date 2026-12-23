@@ -2,7 +2,6 @@
 import math
 import os
 from pathlib import Path
-import tempfile
 import threading
 
 from brain import language
@@ -11,6 +10,7 @@ from infra.secrets import ModelError
 from models.model_auth import read_json
 from models.usage import NO_LIMITS
 from infra.paths import character_runtime
+from infra.set_aside import set_aside
 from infra.tokens import ensure_state_dir
 from infra.urls import api_url_problem
 
@@ -31,23 +31,6 @@ EFFORTS = (None, "inherit", "low", "medium", "high", "xhigh", "max")
 def _acp_registry_ids():
     from character_agent.harness.acp_agents import registry
     return {agent["id"] for agent in registry()["agents"]}
-
-
-def _set_aside(path):
-    """Copies the file at path to the first free name of <name>.unreadable, -2, -3 …, made as atomic_write_text
-    makes path, so the copy is as private as the file."""
-    aside, n = path.with_name(path.name + ".unreadable"), 1
-    while aside.exists():
-        n += 1
-        aside = path.with_name(f"{path.name}.unreadable-{n}")
-    fd, temporary = tempfile.mkstemp(prefix=f".{aside.name}.", suffix=".tmp", dir=path.parent)
-    try:
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(path.read_bytes())
-        os.replace(temporary, aside)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
 
 
 # history_retention -> seconds that trace events, run items and the character state log are kept; None keeps all
@@ -256,7 +239,7 @@ class RuntimeSettings:
                     self.data, self.error = self.readable(data), None
                     raise ValueError("runtime_settings_unreadable")
                 try:
-                    _set_aside(self.path)
+                    set_aside(self.path)
                 except OSError:
                     raise ValueError(self.error) from None
             atomic_write_json(self.path, value, ensure_ascii=False)

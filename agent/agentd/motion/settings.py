@@ -49,6 +49,8 @@ class MotionSettings(TokenSettings):
                 r["min"] <= body["parameters"].get(k, r["min"]) <= r["max"] for k, r in (ranges or {}).items())):
             return 400, {"error": "invalid_parameters"}
         with self._lock:
+            if self._refused:
+                return 409, {"error": "settings_unreadable"}
             saved = {"backend": body["backend"], "ambient": body.get("ambient", self.ambient),
                      "parameters": body.get("parameters", self.parameters)}
             self._save(dict(saved), body.get("token"))

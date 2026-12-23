@@ -22,6 +22,7 @@ import time
 import uuid
 
 import fsutil
+from brain.egress import redact
 from infra import plugins, service_ensure
 from infra.platform import new_group_options, plain_text
 from infra.localtime import ms_between
@@ -527,7 +528,8 @@ class Performer:
         try:
             return json.loads(lines[-1])
         except (IndexError, ValueError):  # killed before its result line
-            return {"ok": False, "reason": "internal", "detail": plain_text(done.stderr[-500:])}
+            return {"ok": False, "reason": "internal",
+                    "detail": redact(plain_text(done.stderr[-1000:]), contacts=False)[0][-500:]}
 
     def play_kept(self, motion_id, generation, source="user", offer=None):
         """POST /motions/library/<id>/play: the user's perform of a library motion; source tick: her own ambient one

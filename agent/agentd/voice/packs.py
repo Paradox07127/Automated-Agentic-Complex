@@ -5,6 +5,7 @@ import os
 import re
 import tarfile
 
+from brain.egress import redact
 from voice.reasons_generated import TIMEOUT, UNREACHABLE
 from voice.speech import CONNECT_S, auth_headers, connect
 
@@ -89,7 +90,8 @@ def upload(relay, path, voice_id, emit):
     if not isinstance(reply, dict) or not isinstance(reply.get("error"), str):
         return failure(f"http_{response.status}")
     detail = reply.get("detail")
-    return failure(reply["error"], detail if detail is None or isinstance(detail, str) else json.dumps(detail))
+    detail = detail if detail is None or isinstance(detail, str) else json.dumps(detail)
+    return failure(reply["error"], detail and redact(detail, contacts=False)[0])
 
 
 def language(languages, current):
