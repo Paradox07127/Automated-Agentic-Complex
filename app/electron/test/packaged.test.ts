@@ -35,6 +35,15 @@ for (const os of ['mac', 'windows'] as const) {
   });
 }
 
+test('a library that lost its catalog gets no empty one, by which its characters would be deleted', async (t) => {
+  const app = packagedApp(temp(t));
+  const { configPath } = (await preparePackaged(app.options, NO_TOOL))!, catalog = String(readJSON(configPath).character_catalog);
+  mkdirSync(join(dirname(catalog), 'packages', 'aster'), { recursive: true });
+  rmSync(catalog);
+  await preparePackaged(app.options, NO_TOOL);
+  assert.equal(existsSync(catalog), false);
+});
+
 test('an import that was stopped is put right before anything reads the library', async (t) => {
   const app = packagedApp(temp(t)), ran: string[][] = [];
   const { configPath } = (await preparePackaged(app.options, NO_TOOL))!, catalog = String(readJSON(configPath).character_catalog);

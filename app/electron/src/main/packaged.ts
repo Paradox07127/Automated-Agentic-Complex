@@ -181,7 +181,8 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
   }
   if (!Object.hasOwn(config, 'character_catalog')) {
     const library = join(support, 'character-libraries', `seed-${manifest.buildVersion}`, 'current.json');
-    if (!existsSync(library)) {
+    // agentd deletes what the catalog does not name, so a library that lost its catalog gets no empty one.
+    if (!existsSync(library) && !existsSync(join(dirname(library), 'packages'))) {
       mkdirSync(dirname(library), { recursive: true });
       writeAtomic(library, JSON.stringify({ schema: 'endfield-character-library/v2', revision: 1, characters: [] }));
     }
