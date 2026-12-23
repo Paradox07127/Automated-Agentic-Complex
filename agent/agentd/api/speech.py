@@ -246,9 +246,11 @@ class SpeechMixin:
             engine.endpoint = WithToken(relay, body["token"])
         if engine.health()[1] == "base_not_ready":
             return self.json(200, failed("base_not_ready"))
-        self.json(200, synthesized(engine, clause(
-            relay, hello(relay.language), relay.character, relay.language, relay.tuning(), self.server.character,
-            relay.package)))
+        request = clause(relay, hello(relay.language), relay.character, relay.language, relay.tuning(),
+                         self.server.character, relay.package)
+        with self.server.voice_trial():
+            result = synthesized(engine, request)
+        self.json(200, result)
 
     def _voice_token(self, body):
         token = body["token"].strip()
@@ -348,7 +350,9 @@ class SpeechMixin:
             return self.json(200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": reason})
         request = clause(relay, text, *voice, request_fields(body["tuning"]), cid, bindings.package(cid),
                          emotion=body.get("emotion"))
-        self.json(200, engine_preview(relay.engine, request))
+        with self.server.voice_trial():
+            result = engine_preview(relay.engine, request)
+        self.json(200, result)
 
     def _voice_reference(self):
         query = {name: values[0] for name, values in parse_qs(urlparse(self.path).query).items()}

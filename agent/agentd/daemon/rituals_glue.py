@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import datetime
 import secrets
 
@@ -237,8 +238,18 @@ class RitualsGlueMixin:
         """Whether a line she will speak is on its way."""
         return bool(self._live_lines) and not self._text_only("text")
 
+    @contextmanager
+    def voice_trial(self):
+        trial = object()
+        self._voice_trials.add(trial)
+        try:
+            yield
+        finally:
+            self._voice_trials.discard(trial)
+
     def speaking(self):
-        return self.voice_awaited() or self.speech is not None and self.speech.busy()
+        """Whether her voice is in use: by a line, or by the user who tries it."""
+        return self.voice_awaited() or bool(self._voice_trials) or self.speech is not None and self.speech.busy()
 
     def voice_unloaded(self):
         """Whether local motion generation has the graphics card."""

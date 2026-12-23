@@ -102,6 +102,8 @@ _declare(_kernel32.UnlockFileEx, wintypes.BOOL, wintypes.HANDLE, wintypes.DWORD,
 _declare(_kernel32.CreateJobObjectW, wintypes.HANDLE, ctypes.c_void_p, wintypes.LPCWSTR)
 _declare(_kernel32.SetInformationJobObject, wintypes.BOOL, wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)
 _declare(_kernel32.OpenProcess, wintypes.HANDLE, wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+_declare(_kernel32.QueryFullProcessImageNameW, wintypes.BOOL, wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+         ctypes.POINTER(wintypes.DWORD))
 _declare(_kernel32.AssignProcessToJobObject, wintypes.BOOL, wintypes.HANDLE, wintypes.HANDLE)
 _declare(_kernel32.TerminateJobObject, wintypes.BOOL, wintypes.HANDLE, wintypes.UINT)
 _declare(_kernel32.WaitForSingleObject, wintypes.DWORD, wintypes.HANDLE, wintypes.DWORD)
@@ -548,6 +550,24 @@ def machine_memory():
     status = _MemoryStatus(dwLength=ctypes.sizeof(_MemoryStatus))
     _check(_kernel32.GlobalMemoryStatusEx(ctypes.byref(status)))
     return status.ullTotalPhys
+
+
+def port_program(port):
+    """The file name, in lower case, of the program that answers on 127.0.0.1:port; None when it cannot be read."""
+    size = wintypes.DWORD(1 << 18)
+    table = (wintypes.DWORD * (size.value // 4))()
+    if ctypes.WinDLL("iphlpapi").GetExtendedTcpTable(table, ctypes.byref(size), False, socket.AF_INET, 3, 0):  # listeners
+        return None
+    rows = [table[at:at + 6] for at in range(1, 1 + 6 * table[0], 6)]  # state, address, port, two of the peer, pid
+    owners = {row[1]: row[5] for row in rows if socket.ntohs(row[2] & 0xFFFF) == port}
+    pid = owners.get(int.from_bytes(socket.inet_aton("127.0.0.1"), "little"), owners.get(0))
+    process = pid and _kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not process:
+        return None
+    name = ctypes.create_unicode_buffer(32768)
+    read = _kernel32.QueryFullProcessImageNameW(process, 0, name, ctypes.byref(wintypes.DWORD(len(name))))
+    _kernel32.CloseHandle(process)
+    return os.path.basename(name.value).lower() if read else None
 
 
 def launch_desktop_app(bundle_id, windows_relpath):

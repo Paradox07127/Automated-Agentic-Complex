@@ -229,6 +229,10 @@ def child_environment(tmp):
     return {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "TMPDIR": str(tmp)}
 
 
+def port_program(port):
+    return None
+
+
 def store_app_folders(prefix):
     return []
 

@@ -1,30 +1,34 @@
 import threading
+from urllib.parse import urlsplit
 
 from character.binding import effective
 from components.store import Store as ComponentStore
 from infra import paths, plugins
-from infra.platform import MODEL_MEMORY
+from infra.platform import MODEL_MEMORY, port_program
 from infra.service_http import ServiceError
 from infra.urls import is_loopback
 from motion.provider import HttpMotionProvider
 from voice.providers.breeze_cpp_proc import list_devices, run_device
 
 HANDOFF_GIB = 8.5  # a graphics card of at most this much memory holds Breeze or local motion generation, not both
+TUNNELS = {"ssh.exe", "plink.exe", "putty.exe"}  # what answers here for a service on another computer
 
 
 class HandedOff:
     """The client of local motion generation where Breeze may run on the same graphics card. On a card too small for both
     it generates nothing while she speaks, and holds her voice's model unloaded while it generates."""
 
-    def __init__(self, client, server, devices):
-        self.client, self.server, self.devices = client, server, devices
+    def __init__(self, client, server, devices, tunnelled=lambda: False):
+        """tunnelled(): whether the service runs on another computer, behind a port forwarded to this one."""
+        self.client, self.server, self.devices, self.tunnelled = client, server, devices, tunnelled
         self.holds = 0
         self._lock = threading.Lock()
         self._small = None  # whether the card is too small, once read
 
     def generate(self, *args, **kwargs):
         processes = getattr(self.server.voice, "processes", None)
-        if processes is None or self.server.voice_kind != "breeze_cpp" or not self._card_small():
+        if processes is None or self.server.voice_kind != "breeze_cpp" or self.tunnelled() \
+                or not self._card_small():
             return self.client.generate(*args, **kwargs)
         if self.server.speaking():
             raise ServiceError("busy")
@@ -64,7 +68,9 @@ def vram_handoff(server, args, generation):
     if not (generation and args.motion_url and is_loopback(args.motion_url) and args.voice_provider == "breeze_cpp"
             and args.breeze_server and MODEL_MEMORY == "win_vram_gib"):
         return None
-    return HandedOff(HttpMotionProvider(), server, lambda: list_devices(args.breeze_server, args.state_dir))
+    port = urlsplit(args.motion_url).port or 80
+    return HandedOff(HttpMotionProvider(), server, lambda: list_devices(args.breeze_server, args.state_dir),
+                     lambda: port_program(port) in TUNNELS)
 
 
 def start(server, args, motion_settings, mocap_settings):

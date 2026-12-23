@@ -356,6 +356,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.spatial_thread = None
         self._line_cancel = threading.Event()
         self._live_lines = set()
+        self._voice_trials = set()
         self._side_lines = set()
         self._line_context = {}
         self._line_consent = {}

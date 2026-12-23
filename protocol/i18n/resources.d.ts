@@ -2221,7 +2221,7 @@ export interface Resources {
         "lastLine": "上一句 {{time}}"
       },
       "service": {
-        "why": "由应用托管的隧道或本地进程"
+        "why": "由应用托管的本地进程"
       },
       "flow": {
         "turns": "轮",

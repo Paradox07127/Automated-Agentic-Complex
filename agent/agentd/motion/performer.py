@@ -44,6 +44,7 @@ RECEIPT_WAIT = 1.0  # s the user's play of a library motion waits for the render
 TRY_BUDGET = 30.0  # s for a try's generate: the motion service's own timeout
 WARM_EVERY = 60.0  # s between two warms; the service keeps its text encoder 15 idle minutes by default
 WARM_TIMEOUT = 5.0  # s for POST /v1/warm, which answers before the encoder loads
+OWED, OWED_POLL = 4, 1.0  # the most motions kept for when she no longer speaks; s between two looks
 TRIED_DIR = "motion-tried"
 MOTION_TOOL_SCRIPT = Path(__file__).resolve().parents[1] / "motion_tool.py"
 TEST_PROMPT, TEST_SECONDS, TEST_SEED = "A person waves with the right hand.", 2.0, 0
@@ -114,6 +115,8 @@ class Performer:
         self._busy = False
         self._acting = False
         self._varying = False
+        self._owed = {}
+        self._owing = False
         self._recent = deque(maxlen=RECENT)
         self._requests = {}
         self._requesting = False
@@ -221,7 +224,7 @@ class Performer:
         self.trace("motion.published", trace_id, texts=texts,
                    attrs={"motion_id": row["id"], "behavior_id": spec["behavior_id"], **attrs})
         if variants < VARIANTS and "prompt" in texts:
-            self._vary(parts)
+            self._vary(parts, generation)
         return True
 
     def fits(self, path):
@@ -237,11 +240,45 @@ class Performer:
                 self.tried.played(package, motion_id)
         return receipt
 
-    def _vary(self, parts):
+    def _vary(self, parts, generation):
+        def done(motion_id, reason, ms):
+            if reason == "busy":
+                self._owe(parts, generation)
+            elif reason:
+                LOG.info("motion variant failed: %s", reason)
         wanted = lambda: plugins.on("motion_generation")  # noqa: E731
         if self.service_url is not None and wanted():
-            self.generate_variant(parts, "chat", lambda motion_id, reason, ms:
-                                  reason and LOG.info("motion variant failed: %s", reason), wanted)
+            self.generate_variant(parts, "chat", done, wanted)
+
+    def _owe(self, parts, generation):
+        """Keeps parts, refused because she speaks, to make them into the library once she no longer does."""
+        with self._lock:
+            if self.generation() != generation or len(self._owed) >= OWED:
+                return
+            self._owed.setdefault(library_key(parts), parts)
+            owing, self._owing = self._owing, True
+        if not owing:
+            threading.Thread(target=self._work_owed, name="motion-owed", daemon=True).start()
+
+    def forget_owed(self):
+        with self._lock:
+            self._owed.clear()
+
+    def _work_owed(self):
+        while True:
+            time.sleep(OWED_POLL)
+            with self._lock:
+                if not self._owed:
+                    self._owing = False
+                    return
+                key, parts = next(iter(self._owed.items()))
+
+            def done(motion_id, reason, ms, key=key, parts=parts):
+                with self._lock:
+                    if reason != "busy" and self._owed.get(key) is parts:
+                        del self._owed[key]
+            self.generate_variant(parts, "chat", done, lambda key=key, parts=parts:
+                                  self._owed.get(key) is parts and plugins.on("motion_generation"))
 
     def generate_variant(self, parts, source, done, wanted):
         with self._lock:
@@ -353,6 +390,7 @@ class Performer:
         with self._lock:
             self._cleared += 1
             self._pending = None
+            self._owed.clear()
             self.store.clear()
             self._recent.clear()
             self.tried.clear()
@@ -663,6 +701,8 @@ class Performer:
                     LOG.warning("motion library cleanup failed: %r", error)
         except Exception as error:
             admitted, reason = False, _reason(error, f"{stage}_failed")
+            if reason == "busy" and "prompt" in texts:
+                self._owe(parts, generation)
         if not admitted:
             self.trace("motion.fallback", trace_id, texts=texts,
                        attrs={"reason": reason, "total_ms": ms_between(began, self.clock())})

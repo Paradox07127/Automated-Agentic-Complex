@@ -221,7 +221,7 @@
       "lastLine": "Last line {{time}}"
     },
     "service": {
-      "why": "A tunnel or local process the app manages"
+      "why": "A local process the app manages"
     },
     "flow": {
       "turns": "Turns",
