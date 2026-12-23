@@ -144,33 +144,16 @@ class VmdImportTests(unittest.TestCase):
             with self.subTest(name),mock.patch.object(morph,'TOLERANCES',limit):
                 parts=pipeline.import_file(stage,body,'vmd',stage.overlay)
                 self.assertEqual((parts['warnings'],parts['tracks']['face'] is None),(warnings,name=='large'))
-    def testCameraCutsKeepTheirTimeAtAnySampleOrSourceRate(self):
-        """The camera VMD counts 30 fps frames whatever the body's source fps or the sample rate: its cut from frame 30 to 31
-        stays at 31/30 s and the distance ramp of frames 0..30 is halfway at 0.5 s."""
+    def testCameraKeepsItsKeysAndItsCut(self):
         body,camera=self.root/'body.vmd',self.root/'camera.vmd'
-        write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',180,(0,0,0),(0,0,0,1))]),body)
+        write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',60,(0,0,0),(0,0,0,1))]),body)
         lin=bytes([20,107,20,107]*6)
         write_vmd(Vmd(cameras=[(0,0.0,(0,0,0),(0,0,0),lin,30,0),(30,10.0,(0,0,0),(0,0,0),lin,30,0),
                                (31,-5.0,(0,0,0),(0,0,0),lin,30,0),(90,-5.0,(0,0,0),(0,0,0),lin,30,0)]),camera)
-        package=self.package()
-        for options in (dict(sample_rate=60),dict(source_fps=60)):
-            with self.subTest(**options):
-                stage,report=self.imported(package,body,duration=2,camera=camera,**options)
-                doc=json.loads((stage/report['tracks']['camera']['file']).read_text(encoding='utf-8'))
-                rate=doc['frame_rate'];self.assertEqual((rate,len(doc['cuts']),doc['frames']),(30,1,61))
-                self.assertAlmostEqual(doc['cuts'][0]/rate,31/30,delta=.5/rate)
-                self.assertAlmostEqual(doc['distance'][round(.5*rate)],5.0,places=6)
-    def testPrerollDelaysTheMusicAndTheCameraWithTheBody(self):
-        body,camera,music=self.root/'body.vmd',self.root/'camera.vmd',self.root/'music.wav'
-        write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',90,(0,0,0),(0,0,0,1))]),body)
-        lin=bytes([20,107,20,107]*6)
-        write_vmd(Vmd(cameras=[(0,0.0,(0,0,0),(0,0,0),lin,30,0),(30,10.0,(0,0,0),(0,0,0),lin,30,0),(31,-5.0,(0,0,0),(0,0,0),lin,30,0)]),camera)
-        with wave.open(str(music),'wb')as w:
-            w.setparams((2,2,48000,0,'NONE','not compressed'));w.writeframes(bytes(4*48000*3))
-        stage,report=self.imported(self.package(),body,duration=2,camera=camera,bgm=music,preroll=.5)
+        stage,report=self.imported(self.package(),body,camera=camera)
         doc=json.loads((stage/report['tracks']['camera']['file']).read_text(encoding='utf-8'))
-        self.assertEqual((doc['frames'],doc['cuts']),(76,[46]));self.assertAlmostEqual(doc['distance'][15],0.0)
-        self.assertEqual(report['tracks']['audio']['offset_s'],-.5)
+        self.assertEqual((doc['frame_rate'],doc['cuts'],doc['frames']),(30,[31],61))
+        self.assertAlmostEqual(doc['distance'][15],5.0,places=6)
 
 
 if __name__=='__main__':unittest.main()

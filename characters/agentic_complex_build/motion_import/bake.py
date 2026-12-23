@@ -91,7 +91,7 @@ def resample_fingers(take, fps=FPS):
     return {name: (take.fingers[name][0], moved.R[:, k]) for k, name in enumerate(names)}
 
 
-def import_take(package, take, stage, *, title, bgm=None, bgm_start=None, foot_lock=True, bone_map=None, progress=None):
+def import_take(package, take, stage, *, title, bgm=None, bgm_start=None, foot_lock=True, progress=None):
     """Bake the take onto the package's rig into stage, the overlay package reads (package_copy.overlay_stage); the import
     result's parts. Its clip is imported_<format>_<name>, its action <format>_<name>: name the source's file name made a slug,
     -2, -3 ... when package has those names. progress(stage, fraction) is told the stages retarget and write, each from 0 to 1."""

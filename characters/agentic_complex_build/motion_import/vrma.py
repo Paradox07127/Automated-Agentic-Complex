@@ -24,7 +24,7 @@ def probe(path, take=0):
     return dict(gltf.probe(path, take), has_face=bool(motion.expressions), warnings=motion.warnings)
 
 
-def load(path, take=0, options=None):
+def load(path, take=0):
     doc, s, takes = gltf.open_take(path, take); nodes = doc.get('nodes', []); trs = s['trs']; F = len(s['times'])
     extension = (doc.get('extensions') or {}).get(EXTENSION)
     if not isinstance(extension, dict): raise bad_source('vrm_animation')

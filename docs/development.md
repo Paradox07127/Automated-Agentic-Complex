@@ -21,7 +21,7 @@
     --destination .local/pi-runtime --npm "$(which npm)" --platform darwin-arm64
   ```
 
-- 为角色包工具（`characters/`）创建 `.local/venvs/pipeline`，安装 `characters/agentic_complex_build/requirements-mmd.txt`（NumPy，够 VMD 导入用；通用交互动作的工具另外需要 SciPy）；运行工具时使用 `.local/venvs/pipeline/bin/python3`：
+- 为角色包工具（`characters/`）创建 `.local/venvs/pipeline`，安装 `characters/agentic_complex_build/requirements-mmd.txt`（NumPy；通用交互动作的工具另外需要 SciPy）；运行工具时使用 `.local/venvs/pipeline/bin/python3`：
 
   ```sh
   uv venv --python 3.12 .local/venvs/pipeline

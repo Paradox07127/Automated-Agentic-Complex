@@ -68,8 +68,8 @@ class BvhTests(unittest.TestCase):
     def write(self,text,name='walk.bvh'):
         path=Path(self.tmp.name)/name;path.write_text(text);return path
 
-    def load(self,text,**options):
-        return bvh.load(self.write(text),options=options or None)
+    def load(self,text):
+        return bvh.load(self.write(text))
 
     def test_forearm_turn_moves_the_hand(self):
         take=self.load(cmu_bvh_text())
@@ -81,12 +81,10 @@ class BvhTests(unittest.TestCase):
         self.assertLess(np.abs(take.R[1,fore]-rot_z(90)).max(),1e-12)
         self.assertLess(np.abs(take.R[0]-np.eye(3)).max(),1e-12)
 
-    def test_bone_map_override(self):
+    def test_a_skeleton_without_a_leg_is_refused_by_name(self):
         text=cmu_bvh_text().replace('LeftUpLeg','Joint7')
         self.assertEqual(bvh.probe(self.write(text))['takes'][0]['frames'], 3)
         with self.assertRaisesRegex(ValueError,'^unmapped_skeleton: LeftLeg$'):self.load(text)
-        take=self.load(text,bone_map={'LeftLeg':'Joint7'})
-        np.testing.assert_array_equal(take.xyz,self.load(cmu_bvh_text()).xyz)
 
     def test_a_file_with_a_shoulder_above_the_arm_and_a_knee_reads_the_arm(self):
         text=cmu_bvh_text()

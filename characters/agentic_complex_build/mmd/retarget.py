@@ -3,14 +3,12 @@
 Mapping (MMD -> SOMA name -> humanoid bone):
   センター/グルーブ/全ての親 (FK ancestors) + 下半身 -> Hips -> hips (translation from the 足 midpoint,
       rotation = world 下半身; replaces Retarget's leg-line/neck basis so upper-body lean does not tilt the pelvis)
-  上半身 -> Spine1, Spine2, Chest -> spine/chest/upperChest. Without 上半身2 all three take the world 上半身
-      rotation (rigid, exactly MMD's single waist pivot); with 上半身2 Spine2 takes the half-way slerp and Chest 上半身2.
+  上半身 -> Spine1, Spine2, Chest -> spine/chest/upperChest; Spine2 takes the half-way slerp to 上半身2 and Chest 上半身2.
   首 -> Neck1, 頭 -> Head, 肩/腕/ひじ/手首 -> Shoulder/UpperArm/LowerArm/Hand, 足/ひざ/足首/つま先 -> UpperLeg/LowerLeg/Foot/Toes.
   腕捩/手捩 sit between 腕-ひじ and ひじ-手首, so FK folds them into the forearm/hand world rotation. Twist nodes
       (TWISTS): upper arm takes the 腕捩 roll, forearm the Hand's roll relative to the Forearm (手捩 + 手首); segment and
       child bones keep theirs.
-  Fingers: 親指０/１/２ -> Finger0/01/02 (PMD has no 親指０: Finger0 keeps its rest pose relative to the hand and the two
-      PMD thumb joints drive Finger01/02); 人指/中指/薬指/小指 １/２/３ -> Finger1..4 joints 0/1/2.
+  Fingers: 親指０/１/２ -> Finger0/01/02; 人指/中指/薬指/小指 １/２/３ -> Finger1..4 joints 0/1/2.
 Calibration: Retarget's swing calibration for the arm/leg chain; feet use no swing (both rest feet stand flat);
 hand and finger joints use a full frame (segment direction + index-to-little axis), so palm roll is preserved.
 """
@@ -35,12 +33,8 @@ class MmdSource:
 
     def __init__(self, sk, rig):
         self.sk = sk
-        need = ['下半身', '上半身', '首', '頭'] + [s + m for _, s, _ in SIDES for _, m in ARM + LEG] + [s + '中指１' for _, s, _ in SIDES]
-        miss = [n for n in need if n not in sk.idx]
-        if miss:
-            raise ValueError('PMD lacks bones: %s' % miss)
         b = sk.idx
-        self.upper2 = b.get('上半身2')
+        upper2 = b['上半身2']
         ids = rig.humanoid
         sp, s1, s2, nk = (rig.rest[ids[n], :3, 3] for n in ['spine', 'chest', 'upperChest', 'neck'])
         L = np.linalg.norm(nk - sp)
@@ -56,14 +50,8 @@ class MmdSource:
         add('Spine1', 'Hips', b['上半身'], u0, ('bone', b['上半身']))
         for name, parent, f in [('Spine2', 'Spine1', self.fractions[0]), ('Chest', 'Spine2', self.fractions[1])]:
             p = u0 + f * (n0 - u0)
-            on_upper2 = self.upper2 is not None and sk.rest[self.upper2][1] <= p[1]
-            if self.upper2 is None:
-                rot = ('bone', b['上半身'])
-            elif name == 'Spine2':
-                rot = ('half', b['上半身'], self.upper2)
-            else:
-                rot = ('bone', self.upper2)
-            add(name, parent, self.upper2 if on_upper2 else b['上半身'], p, rot)
+            rot = ('half', b['上半身'], upper2) if name == 'Spine2' else ('bone', upper2)
+            add(name, parent, upper2 if sk.rest[upper2][1] <= p[1] else b['上半身'], p, rot)
         add('Neck1', 'Chest', b['首'], n0, ('bone', b['首']))
         add('Head', 'Neck1', b['頭'], sk.rest[b['頭']], ('bone', b['頭']))
         for _, s, w in SIDES:
@@ -106,12 +94,7 @@ class MmdSource:
 
 def mmd_child_dir(sk, m):
     kids = sk.children[m]
-    if kids:
-        return sk.rest[kids[0]] - sk.rest[m]
-    b = sk.pmd.bones[m]
-    if b.type != 9 and 0 < b.tail < sk.B and b.tail != m:
-        return sk.rest[b.tail] - sk.rest[m]
-    return sk.rest[m] - sk.rest[sk.parent[m]]
+    return sk.rest[kids[0]] - sk.rest[m] if kids else sk.rest[m] - sk.rest[sk.parent[m]]
 
 
 class VmdToNative:
@@ -128,8 +111,6 @@ class VmdToNative:
             self.ret.cal[foot] = r.restR[foot]
             h = ids[bone(side, 'Hand')]
             p_across = r.rest[ids[bone(side, 'IndexProximal')], :3, 3] - r.rest[ids[bone(side, 'LittleProximal')], :3, 3]
-            if s + '人指１' not in b or s + '小指１' not in b:
-                raise ValueError('PMD lacks 人指１/小指１ for the hand frame')
             s_across = sk.rest[b[s + '人指１']] - sk.rest[b[s + '小指１']]
             p_fwd = r.rest[ids[bone(side, 'MiddleProximal')], :3, 3] - r.rest[h, :3, 3]
             s_fwd = sk.rest[b[s + '中指１']] - sk.rest[b[s + '手首']]
@@ -140,9 +121,7 @@ class VmdToNative:
                     raise ValueError('rig lacks finger %d joints on side %s' % (n, side))
                 for k, mname in enumerate(mnames):
                     p = chain[k]
-                    m = b.get(s + mname)
-                    if m is None:
-                        continue
+                    m = b[s + mname]
                     pd = r.rest[chain[k + 1], :3, 3] - r.rest[p, :3, 3]
                     G = basis(C @ mmd_child_dir(sk, m), C @ s_across) @ basis(pd, p_across).T
                     self.fingers.append((p, m, G @ r.restR[p]))
@@ -153,8 +132,6 @@ class VmdToNative:
         self.twist = []
         for side, s, _ in SIDES:
             for mmd, nxt, seg, end, nodes, shares in TWISTS:
-                if mmd is not None and s + mmd not in b:
-                    continue
                 S, E = ids[bone(side, seg)], ids[bone(side, end)]
                 axis = units(r.rest[E, :3, 3] - r.rest[S, :3, 3])
                 u = r.restR[S].T @ axis if mmd is None else units(sk.rest[b[s + nxt]] - sk.rest[b[s + mmd]])

@@ -297,11 +297,11 @@ def neutral_first(doc, trs, frames, nodes):
     return G[..., :3, 3], rotations(G) @ np.swapaxes(rotations(rest), -1, -2)
 
 
-def load(path, take=0, options=None):
+def load(path, take=0):
     """The take on the canonical joints, its nodes mapped by name; morph weights become expressions."""
     doc, s, takes = open_take(path, take); nodes = doc.get('nodes', [])
     names = [node.get('name') or 'node %d' % k for k, node in enumerate(nodes)]
-    mapping, chain, unmapped = map_skeleton(names, parents(doc), (options or {}).get('bone_map'))
+    mapping, chain, unmapped = map_skeleton(names, parents(doc))
     used = sorted(set(mapping.values()) | set(chain)); column = {k: c for c, k in enumerate(used)}
     xyz, R = neutral_first(doc, s['trs'], len(s['times']), used)
     columns = {name: column[k] for name, k in mapping.items()}; fingers = finger_arrays(columns, xyz, R)

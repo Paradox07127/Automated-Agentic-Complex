@@ -4,7 +4,7 @@
 
 ## Overview
 
-`characters/build.py import_motion` (`characters/agentic_complex_build/import_motion.py`) imports VMD, BVH, glTF/GLB, VRMA and FBX motion offline onto existing character packages and publishes a new offline character library. Each character goes through `motion_import.pipeline.import_file`; the app's `agent/agentd/motion_tool.py import` uses the same Python entry point, and the result is the same `endfield-motion-import/v1`. `build.py import_vmd` is the VMD-only offline entry point, with extra options such as a music excerpt and a source model skeleton; see "VMD import".
+The app imports VMD, BVH, glTF/GLB, VRMA and FBX motion into the current character with `agent/agentd/motion_tool.py import`. Every format goes through `motion_import.pipeline.import_file`, and the result is `endfield-motion-import/v1`.
 
 In the app, import motion from Character › Motions, or drop a `.vmd` (into the dance library) or a `.bvh` / `.vrma` (into the current character's motions) directly onto the desktop character.
 
@@ -39,38 +39,6 @@ The whole package of an MMD song (a folder, a ZIP or several selected files) can
 - `motion_tool.py import` takes the lip-sync VMD as `--morph` and the camera VMD as `--camera`, both only with a VMD body; `--project` and `--role` record the song title and this body's role. Several dropped files or a ZIP are sorted the same way and take the same default choices; files left out become `ignored_file` warnings instead of failing for "more than one".
 - `motion_tool.py mmd-media` gives a library song other music or another offset: it swaps only the music, without baking it again, and keeps its id; the current character's row gets it at once, the other characters on their next `mmd-sync`, which swaps only the music.
 - Limits: a ZIP file is at most 512 MiB; one ZIP or folder holds at most 256 files and 1 GiB in all.
-
-## Tool environment
-
-Create the pipeline tool environment (Python 3.12) in the repository root and install NumPy from `requirements-mmd.txt`:
-
-```sh
-uv venv --python 3.12 .local/venvs/pipeline
-uv pip install --python .local/venvs/pipeline/bin/python3 \
-  -r characters/agentic_complex_build/requirements-mmd.txt
-```
-
-## Command and output
-
-```sh
-.local/venvs/pipeline/bin/python3 -I \
-  characters/build.py import_motion \
-  --library /absolute/path/to/existing-library \
-  --character <id> --character <id> \
-  --source /absolute/path/to/walk.bvh \
-  --title '导入走路' --output .local/cache/my-motion-generation --export
-```
-
-`--output` must be a new directory and may not be inside the input library.
-
-Output:
-
-- `packages-built/<id>/`: the character packages after import.
-- `library/current.json`: the new library, with every original character; the selected characters' package versions get a patch increment and the default character is kept. Packages are copied as APFS clones; the input library is not changed.
-- `import-result.json`: an array with one entry per character, each the result of `take.build_result(...)`, with `created_at` in UTC seconds; `take.check_result` validates it.
-- With `--export`, also `<id>.acchar`.
-
-On failure the whole output directory is removed. The offline entry point writes no library index `motion-imports/<character>/imports.json`; only the app's `motion_tool.py import` does that step.
 
 ## Formats
 
@@ -112,45 +80,22 @@ Coverage:
 - Body and root motion: imported for every importable format.
 - Fingers: VMD fingers are retargeted (`fingers: "retargeted"`). Other formats retarget fingers too when the finger bones map; otherwise they stay at rest (`fingers: "rest"`, warning `fingers_rest`).
 - Expressions: VMD expressions (the body VMD's own, or a lip-sync VMD given as `--morph`) go into `tracks.face`. glTF morph weights and VRMA expressions are only parsed and listed in `source.expressions`, not written into the package (warning `expressions_not_applied`).
-- Camera: a VMD camera goes into `tracks.camera`, through the app's import only; the offline entry point has no camera flag, and other formats import no camera.
+- Camera: a VMD camera goes into `tracks.camera`; other formats import no camera.
 - VRMA `lookAt` is ignored; VRMA translation channels other than hips, and all scale channels, are ignored (`translation_ignored`, `scale_ignored`).
 
 ## VMD import
 
-`build.py import_vmd` (`characters/agentic_complex_build/import_vmd.py`) reads the real skeleton of existing character packages, generates native `ActorArchive` curves, action menu entries and the full package inventory, and publishes them to a new offline character library. It uses the pipeline environment from "Tool environment" and needs no SciPy; the app's VMD import uses the NumPy bundled with the app.
-
-```sh
-.local/venvs/pipeline/bin/python3 -I \
-  characters/build.py import_vmd \
-  --library /absolute/path/to/existing-library \
-  --character <id> --character <id> \
-  --vmd /absolute/path/to/motion.vmd \
-  --bgm /absolute/path/to/music.wav \
-  --title '导入舞蹈' --output .local/cache/my-vmd-generation --export
-```
-
-- The output is the same as for `import_motion`: `packages-built/<id>/`, `library/current.json`, `import-result.json`, and each character's `.acchar` with `--export`. The imported motion appears in the character's existing action menu.
-- `--source-model original.pmd` calibrates with the PMD skeleton of the motion's original model; without it, the project's own standard MMD control skeleton is used. A different original model proportion affects the retargeting result. The character skeleton, rest scale, existing actions, meshes, shaders and lighting assets are kept.
-- `--start 30 --duration 4` imports one excerpt, with start and end quantized to 30 fps. One excerpt is at most 360 seconds, and the input range and evaluation memory are bounded; import a long file in parts. `--no-foot-ik` turns off the target foot correction.
-- Each output must be a new directory, not inside the input package or library. On failure the run's staging directory is cleaned up.
-
 ### Music sync
 
-- `--bgm` is decoded to stereo 48 kHz 16-bit PCM: on macOS by the system's `/usr/bin/afconvert`; on Windows by `music-decode.exe` (the system's Media Foundation), which comes from the same place as `fbx-tool`. Media Foundation reads no AIFF, so on Windows an `.aif`/`.aiff` (PCM, or uncompressed AIFF-C `NONE`/`sowt`) is first turned into a WAV in Python; a Windows N edition needs the Media Feature Pack installed. By default the music is cut from the motion's `--start` position; `--bgm-start` sets the track start separately (the second of the source audio that motion frame 0 plays with; a negative value pads that much silence first). The track is cut to the motion length, a shortfall is padded with silence, and the padded frame count is recorded in the report.
+- `--bgm` is decoded to stereo 48 kHz 16-bit PCM: on macOS by the system's `/usr/bin/afconvert`; on Windows by `music-decode.exe` (the system's Media Foundation), which comes from the same place as `fbx-tool`. Media Foundation reads no AIFF, so on Windows an `.aif`/`.aiff` (PCM, or uncompressed AIFF-C `NONE`/`sowt`) is first turned into a WAV in Python; a Windows N edition needs the Media Feature Pack installed. By default the music plays from its beginning; `--bgm-start` sets the track start (the second of the source audio that motion frame 0 plays with; a negative value pads that much silence first). The track is cut to the motion length, a shortfall is padded with silence, and the padded frame count is recorded in the report.
 - The music starts once the first real Metal committed frame of that play is confirmed. Animation time follows the source sample position consumed by `AVAudioPlayerNode`; when the Operator view is hidden or paused, both freeze and then resume. A looping play restarts the track from zero; when the motion is replaced or stopped, the old track stops.
 - This clock is the render progress of the source audio; the display, the audio device and the speakers each add latency. `max_animation_clock_drift_s` in the receipt is not an acoustic or end-to-end sync accuracy.
 
-### Library generations and rollback
-
-Offline commands rewrite neither the input library nor the installed app. The output library uses its own APFS clone files, with no shared writable links. The new library contains every original character; the selected characters' package versions get a patch increment, and the default character is kept.
-
-The character package installer refuses to replace an existing package with the same ID; the app's VMD import uses a separate upgrade flow. An offline output package can be imported into a fresh library; updating an existing ID belongs in an offline library switch or a release seed migration. To try the new library in the app, point `character_catalog` in config.json to the new `library/current.json`. To roll back, point it back to the original library.
-
 ### Coverage and limits
 
-- Supported: VMD 0002 body, root motion, Bezier interpolation, fingers, twist and standard foot/toe IK. The source model must be PMD. Coverage of unknown control bones is written to each import report.
+- Supported: VMD 0002 body, root motion, Bezier interpolation, fingers, twist and standard foot/toe IK. Retargeting reads the project's own standard MMD control skeleton as the source, so a motion made for a model of other proportions can look off. Coverage of unknown control bones is written to each import report.
 - Expressions: when the VMD has morphs and the character package has `original-face-controls.json` (`endfield-original-face-controls-v2`) and `emotion-lipsync.json`, `import_vmd.py` uses `mmd/morph.py` to write the mappable morphs to `animation/face/<clip>.json` and registers it in the expression library `facial-animations.json`; the host plays it with the motion. A `mmd-morph-map.json` in the package overrides the default mapping.
-- Camera: when `motion_tool.py`'s import recognizes a camera VMD among the input files, `import_vmd.py` writes `animation/camera/<clip>.json`; the host frames by it in the stage box only with `set_render.camera.track` set to `stage`. The `build.py import_vmd` command line takes no camera VMD.
+- Camera: when `motion_tool.py`'s import recognizes a camera VMD among the input files, `import_vmd.py` writes `animation/camera/<clip>.json`; the host frames by it in the stage box only with `set_render.camera.track` set to `stage`.
 - Lights and PMX models are not imported, and there is no full MMD physics.
 - Portrait framing keeps the character's original composition; large sideways moves or stretches can leave the frame.
 

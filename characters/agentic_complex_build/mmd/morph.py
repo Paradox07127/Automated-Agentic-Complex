@@ -84,12 +84,11 @@ def fritsch_carlson(h, m):
     return d
 
 
-def bake(morph_keys, first, count, mapping, frame_times=None):
-    """(dense {control: (count,) values in [0, 1]}, mapped names, unmapped names) for source frames first..first+count-1."""
+def bake(morph_keys, mapping, frames):
+    """(dense {control: values in [0, 1]}, mapped names, unmapped names) at frames."""
     by = {}
     for key in morph_keys:
         by.setdefault(morph_key(key.name), {})[key.frame] = key.weight  # a repeated frame keeps the last key
-    frames = np.arange(first, first + count, dtype=float) if frame_times is None else np.asarray(frame_times, float)
     dense = {}
     mapped = sorted(by.keys() & mapping.keys())
     for name in mapped:
@@ -115,33 +114,27 @@ def simplify(values, tol):
     return [(int(i), float(v[i])) for i in np.flatnonzero(keep)]
 
 
-def clip_document(name, duration, curves, pause_auto_blink, fps=FPS, tangent_mode='pchip', time_offset=0.0):
-    """The clip for {control: [(frame, value)]} using C1 PCHIP monotone cubic tangents (or secants when linear)."""
+def clip_document(name, duration, curves, pause_auto_blink):
+    """The clip for {control: [(frame, value)]} using C1 PCHIP monotone cubic tangents."""
     tracks = []
     for control in sorted(curves):
         points = curves[control]
-        times = [time_offset + f / fps for f, _ in points]
+        times = [f / FPS for f, _ in points]
         vals = [v for _, v in points]
-        if tangent_mode == 'pchip':
-            into = out = pchip_slopes(times, vals)
-        else:
-            slopes = [(v1 - v0) * fps / (f1 - f0) for (f0, v0), (f1, v1) in zip(points, points[1:])]
-            into, out = [0.0] + slopes, slopes + [0.0]
-        rows = [dict(time=t, value=v, inSlope=a, outSlope=b, weightedMode=0) for t, v, a, b in zip(times, vals, into, out)]
+        rows = [dict(time=t, value=v, inSlope=d, outSlope=d, weightedMode=0) for t, v, d in zip(times, vals, pchip_slopes(times, vals))]
         tracks.append(dict(control=control, curve=dict(m_Curve=rows)))
     return dict(schema='endfield-original-named-facial-animation/v1', name=name, duration=duration, additive=False,
                 override=False, pause_auto_blink=pause_auto_blink, curves=tracks)
 
 
-def budgeted(dense, fps=FPS, tangent_mode='pchip', time_offset=0.0):
+def budgeted(dense):
     """({control: [(frame, value)]}, tolerance) at the first tolerance within ActorFacialAnimation's limits, else None."""
     frames = len(next(iter(dense.values()))) if dense else 1
     for tol in TOLERANCES:
         curves = {c: simplify(v, tol) for c, v in dense.items()}
         counts = [len(x) for x in curves.values()]
         # Size of the file write_json writes (compact JSON and a newline); the title is not counted.
-        size = len(json.dumps(clip_document('', time_offset + (frames - 1) / fps, curves, False, fps=fps, tangent_mode=tangent_mode, time_offset=time_offset),
-                              ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()) + 1
+        size = len(json.dumps(clip_document('', (frames - 1) / FPS, curves, False), ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()) + 1
         if len(curves) <= 256 and all(1 <= n <= 20000 for n in counts) and sum(counts) <= 100000 and size <= 4194304:
             return curves, tol
     return None
