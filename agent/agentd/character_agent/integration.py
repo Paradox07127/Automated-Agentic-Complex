@@ -840,7 +840,7 @@ class CharacterAgentController:
                 if not current or current['conversation_id'] != conversation_id:
                     with self.store.lock:
                         current = self.store.db.execute('SELECT run_id,generation FROM character_runs WHERE conversation_id=? '
-                                                        'ORDER BY started_at DESC LIMIT 1', (conversation_id,)).fetchone()
+                                                        'ORDER BY started_at DESC,rowid DESC LIMIT 1', (conversation_id,)).fetchone()
                     if current is None and self.jobs:
                         current = next(iter(self.jobs.store.list(conversation_id=conversation_id, limit=1)), None)
                 identity = {key: current[key] if current else None for key in ('run_id', 'generation')}
