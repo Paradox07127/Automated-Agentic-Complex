@@ -1,10 +1,9 @@
-// `avatar.motionChain.*`: motion_tool `chain` (C9) on a structure proposal, and
-// `avatar.playChain`'s argument and failures.
+// `avatar.motionChain.*`: motion_tool `chain` (C9) on a structure proposal, and `avatar.playChain`'s argument and failures.
 import { CHAIN_SCHEMA } from '../../../../protocol/ui-bridge/motion.mts';
 import { BridgeFailure } from './bridge.ts';
 import { SPEEDS, toolFailure } from './character.ts';
 import { i18n } from './i18n.ts';
-import { isObject, utf8Bytes } from './json.ts';
+import { isObject, parseJson, utf8Bytes } from './json.ts';
 
 const bytesIn = (v: unknown, min: number, max: number): v is string =>
   typeof v === 'string' && utf8Bytes(v) >= min && utf8Bytes(v) <= max;
@@ -19,10 +18,7 @@ export function chainProposal(value: unknown): Record<string, unknown> | null {
     || !Array.isArray(value.edits) || value.edits.length === 0) return null;
   const [only] = value.edits;
   if (value.edits.length === 1 && isObject(only) && only.op === 'restore' && sameKeys(only, ['op'])) return value;
-  for (const e of value.edits) {
-    if (!isObject(e) || !editHolds(e)) return null;
-  }
-  return value;
+  return value.edits.every((e) => isObject(e) && editHolds(e)) ? value : null;
 }
 
 function editHolds(e: Record<string, unknown>): boolean {
@@ -61,9 +57,8 @@ export function chainFailure(stderr: string): BridgeFailure {
 /** The tool's reply: a check's `{ok, problems, graph_changes}`, an apply's `{ok: true, character, version}`. A BridgeFailure
  *  for a line that is not JSON, since the caller answers any other error `failed`. */
 export function chainReply(line: string, check: boolean): Record<string, unknown> {
-  let reply: Record<string, unknown> | null = null;
-  try { reply = JSON.parse(line); } catch { /* checked below */ }
-  if (reply === null || (!check && reply.ok !== true)) throw new BridgeFailure('internal', `motion_tool printed no result: ${line}`);
+  const reply = parseJson(line);
+  if (!isObject(reply) || (!check && reply.ok !== true)) throw new BridgeFailure('internal', `motion_tool printed no result: ${line}`);
   return reply;
 }
 
@@ -78,11 +73,12 @@ export function playChainArg(value: unknown): { start: string; speed: number } {
 
 /** The `play_chain` rejections with a text of their own. */
 const PLAYED_REJECTED = ['missing', 'unknown_action', 'not_playable', 'busy'] as const;
-const playedRejected = (reason: string): reason is typeof PLAYED_REJECTED[number] => (PLAYED_REJECTED as readonly string[]).includes(reason);
 
 /** `action_played` `rejected` takes its reason as the code. */
-export const chainRejected = (reason: string) => new BridgeFailure(reason,
-  playedRejected(reason) ? i18n.t(`appCommon:motionChain.rejected.${reason}`) : i18n.t('appCommon:motionChain.switching'));
+export const chainRejected = (reason: string) => {
+  const own = PLAYED_REJECTED.find((r) => r === reason);
+  return new BridgeFailure(reason, i18n.t(own ? `appCommon:motionChain.rejected.${own}` : 'appCommon:motionChain.switching'));
+};
 
 /** `play_chain`'s `ack` error: `timeout` and other refusals are `failed`, `unsupported` is `not_implemented`. */
 export function chainRefused(reason: string): BridgeFailure {

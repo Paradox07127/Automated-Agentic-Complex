@@ -1,6 +1,6 @@
-// The app's one `GET /feed` connection: its connection state for `agentd.connection`, every event for
-// the pages' `feed.subscribe`, and a reload after each `gap` or `reset`.
+// The app's one `GET /feed` connection: its state, every event, and a reload after each `gap` or `reset`.
 import { Backoff } from '../../common/agentd.ts';
+import type { SSEEvent } from '../../common/c6.ts';
 import type { EventFeed } from '../../common/feed.ts';
 import type { Cancel, StreamEvent } from '../../common/page.ts';
 import { FeedClient, FeedStatusError } from './client.ts';
@@ -14,10 +14,8 @@ export class AgentStore implements EventFeed {
   private readonly log: (line: string) => void;
   /** `<stream_epoch>-<seq>` to resume after; undefined until a connection names one. */
   private lastEventID: string | undefined;
-  private subscribers = new Map<number, (e: StreamEvent) => void>();
-  private reloads = new Map<number, () => void>();
-  private lastId = 0;
-  private following = false;
+  private readonly subscribers = new Set<(e: StreamEvent) => void>();
+  private readonly reloads = new Set<() => void>();
 
   /** `retryDelay(n)` is the wait in ms after the n-th failure in a row; `log` gets a subscriber's or reload's throw and
    *  why a stream ended. */
@@ -28,21 +26,18 @@ export class AgentStore implements EventFeed {
   }
 
   subscribe(onEvent: (e: StreamEvent) => void): Cancel {
-    const id = ++this.lastId;
-    this.subscribers.set(id, onEvent);
-    return () => { this.subscribers.delete(id); };
+    this.subscribers.add(onEvent);
+    return () => { this.subscribers.delete(onEvent); };
   }
 
   onReload(onReload: () => void): Cancel {
-    const id = ++this.lastId;
-    this.reloads.set(id, onReload);
-    return () => { this.reloads.delete(id); };
+    this.reloads.add(onReload);
+    return () => { this.reloads.delete(onReload); };
   }
 
   /** While not connected, connects again now with the failures counted from zero. */
   start(): void {
-    if (this.following && this.connection === 'connected') return;
-    this.following = true;
+    if (this.connection === 'connected') return;
     this.feed.start((e, cursor) => {
       this.lastEventID = cursor;
       this.receive(e);
@@ -51,7 +46,6 @@ export class AgentStore implements EventFeed {
       onEnd: (e) => {
         if (e instanceof FeedStatusError && (e.status === 401 || e.status === 403)) {
           this.connection = 'unauthorized';
-          this.following = false;
           return false;
         }
         this.connection = 'offline';
@@ -62,11 +56,10 @@ export class AgentStore implements EventFeed {
 
   stop(): void {
     this.feed.stop();
-    this.following = false;
     this.connection = 'offline';
   }
 
-  private receive(e: { event: string; id?: string; data: string }): void {
+  private receive(e: SSEEvent): void {
     const event: StreamEvent = { event: e.event, id: e.id ?? null, data: e.data };
     // One handler's throw reaches neither the others nor the stream.
     const call = (what: string, f: () => void) => {
@@ -76,7 +69,7 @@ export class AgentStore implements EventFeed {
         this.log(`feed ${what} threw on ${e.event}: ${errorText(err)}`);
       }
     };
-    for (const handler of [...this.subscribers.values()]) call('subscriber', () => handler(event));
-    if (e.event === 'gap' || e.event === 'reset') for (const handler of [...this.reloads.values()]) call('reload', handler);
+    for (const handler of [...this.subscribers]) call('subscriber', () => handler(event));
+    if (e.event === 'gap' || e.event === 'reset') for (const handler of [...this.reloads]) call('reload', handler);
   }
 }

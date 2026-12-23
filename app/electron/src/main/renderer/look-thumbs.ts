@@ -1,6 +1,5 @@
 // The wardrobe's picture of each look of the character on the desktop: drawn by the renderer apart from what the desktop
-// shows (C3 `capture_looks`), kept under the user data directory by character, package and look list, and served as
-// `characters/<id>/looks/<look id>.png`.
+// shows (C3 `capture_looks`), kept by character, package and look list, and served as `characters/<id>/looks/<look id>.png`.
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,8 +12,7 @@ import type { LooksRequest } from './link.ts';
 /** The pixels of a picture: twice the wardrobe's 138×128 cell. */
 const LOOK_THUMB_SIZE = { width: 276, height: 256 } as const;
 
-/** What of HostLink the pictures need. */
-export interface ThumbsLink {
+interface ThumbsLink {
   readonly connected: boolean;
   readonly hidden: boolean;
   readonly currentCharacter: string | null;
@@ -73,7 +71,8 @@ export class LookThumbs {
       this.dropOthers(root, dir);
     }
     const out: Record<string, string> = {}, missing: { id: string; file: string }[] = [];
-    for (const { id } of s.looks.filter((l) => addressable(l.id))) {
+    for (const { id } of s.looks) {
+      if (!addressable(id)) continue;
       const file = join(dir, `${hash(id)}.png`);
       if (statSync(file, { throwIfNoEntry: false })?.isFile() === true) out[id] = `${SCHEME}://${HOST}/characters/${s.character}/looks/${encodeURIComponent(id)}.png`;
       else missing.push({ id, file });

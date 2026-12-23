@@ -1,10 +1,9 @@
-// 调整大小's resize mode: one uniform scale in 0.5–2, set from the panel with her foot's midpoint fixed, and the height of
-// her standing line; and where it starts. Rects are in the placement space (y up).
+// 调整大小's resize mode: one uniform scale with her foot's midpoint fixed, and the height of her standing line. Rects are in
+// the placement space (y up).
 import { type Point, type Rect, sameRect, type ScreenInfo, screenUnderFoot } from './placement.ts';
 
 type ResizePhase = 'editing' | 'committed' | 'cancelled';
 
-/** Metrics.avatarScale. */
 const SCALE_MIN = 0.5;
 export const SCALE_MAX = 2;
 const DEFAULT_SCALE = 1;
@@ -27,11 +26,9 @@ interface ResizeCallbacks {
 }
 
 export class ResizeMode {
-  readonly initialScale: number;
-  readonly initialFrame: Rect;
-  readonly initialGround: number;
+  private readonly entry: { scale: number; frame: Rect; ground: number };
   /** The highest standing line, a third of the visible frame's height above its bottom, as the page's 地面高度 row ends. */
-  readonly groundMax: number;
+  private readonly groundMax: number;
   /** Her size at scale 1. */
   private readonly base: { w: number; h: number };
   scale: number;
@@ -43,10 +40,11 @@ export class ResizeMode {
   /** `frame` is her rect at `scale`; `ground` her standing line above the bottom of a visible frame `visibleHeight` high. */
   constructor(frame: Rect, scale: number, ground: number, visibleHeight: number, callbacks: ResizeCallbacks) {
     const s = clampScale(scale);
-    this.initialScale = this.scale = s;
-    this.initialFrame = this.frame = frame;
-    this.groundMax = Math.max(visibleHeight / 3, 0);
-    this.initialGround = this.ground = this.clampGround(ground);
+    this.scale = s;
+    this.frame = frame;
+    this.groundMax = visibleHeight / 3;
+    this.ground = this.clampGround(ground);
+    this.entry = { scale: s, frame, ground: this.ground };
     this.base = { w: frame.w / s, h: frame.h / s };
     this.c = callbacks;
   }
@@ -59,8 +57,13 @@ export class ResizeMode {
   /** The 大小 row: `scale` kept in 0.5–2, anchored at the foot's midpoint. */
   set(scale: number): void {
     if (this.phase !== 'editing') return;
-    const foot = { x: this.frame.x + this.frame.w / 2, y: this.frame.y };
-    this.apply(clampScale(scale), (w) => ({ x: foot.x - w / 2, y: foot.y }));
+    const s = clampScale(scale), w = this.base.w * s, h = this.base.h * s;
+    const frame = { x: this.frame.x + (this.frame.w - w) / 2, y: this.frame.y, w, h };
+    if (s !== this.scale || !sameRect(frame, this.frame)) {
+      this.scale = s;
+      this.frame = frame;
+      this.c.onScaleChange(s, frame);
+    }
     this.setGround(this.ground);
   }
 
@@ -90,11 +93,8 @@ export class ResizeMode {
   /** Esc or a press outside: back to the entry scale and line, no commit. */
   cancel(): void {
     if (this.phase !== 'editing') return;
-    const resized = this.scale !== this.initialScale || !sameRect(this.frame, this.initialFrame);
-    const moved = this.ground !== this.initialGround;
-    this.scale = this.initialScale;
-    this.frame = this.initialFrame;
-    this.ground = this.initialGround;
+    const { scale, frame, ground } = this.entry, resized = scale !== this.scale || !sameRect(frame, this.frame), moved = ground !== this.ground;
+    Object.assign(this, this.entry);
     this.phase = 'cancelled';
     if (resized) this.c.onScaleChange(this.scale, this.frame);
     if (moved) this.c.onGroundChange(this.ground);
@@ -103,14 +103,6 @@ export class ResizeMode {
 
   private clampGround(g: number): number {
     return Math.min(Math.max(g, this.groundMin), this.groundMax);
-  }
-
-  private apply(scale: number, origin: (w: number, h: number) => Point): void {
-    const w = this.base.w * scale, h = this.base.h * scale, o = origin(w, h), frame = { x: o.x, y: o.y, w, h };
-    if (scale === this.scale && sameRect(frame, this.frame)) return;
-    this.scale = scale;
-    this.frame = frame;
-    this.c.onScaleChange(this.scale, this.frame);
   }
 }
 

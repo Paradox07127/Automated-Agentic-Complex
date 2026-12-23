@@ -153,17 +153,10 @@ type HealthStep =
 
 /** One launch's /health probes: ready ends them; 15 s without an answer or 90 s without ready kills agentd. */
 export class HealthWatch {
-  private readonly launched: number;
-  private answered: number;
+  private answered = 0;
   private stage: string | undefined;
 
-  /** `launched` in seconds, on the clock `observe` gets. */
-  constructor(launched: number) {
-    this.launched = launched;
-    this.answered = launched;
-  }
-
-  /** `stage` is set when a starting reply names a stage other than the last one. */
+  /** `now` in seconds since the launch. `stage` is set when a starting reply names a stage other than the last one. */
   observe(health: Health, now: number): HealthStep {
     if (health.kind === 'ready') return { action: 'ready' };
     let stage: string | undefined;
@@ -172,7 +165,7 @@ export class HealthWatch {
       if (health.stage !== this.stage) stage = this.stage = health.stage;
     }
     const silent = now - this.answered >= TIMING.healthTimeout;
-    if (silent || now - this.launched >= TIMING.readyTimeout) return { action: 'kill', reason: silent ? 'no_health_answer' : 'not_ready' };
+    if (silent || now >= TIMING.readyTimeout) return { action: 'kill', reason: silent ? 'no_health_answer' : 'not_ready' };
     return stage === undefined ? { action: 'wait' } : { action: 'wait', stage };
   }
 }

@@ -136,16 +136,13 @@ export async function activateRoleFromEmpty(id: string, ports: RecoveryPorts,
     if (!committed && (rendererStarted || backendStarted)) {
       // These restore independent children. A renderer-only failure leaves the original PID and token in service.
       const restored = await Promise.allSettled([
-        rendererStarted ? Promise.resolve().then(() => renderer!.select(null)) : undefined,
-        backendStarted ? Promise.resolve().then(() => backend.select(null)).then(async () => {
+        rendererStarted ? renderer!.select(null) : undefined,
+        backendStarted ? backend.select(null).then(async () => {
           const ready = await until(() => backendReady(null), performance.now() + timing.restoreMs);
           if (ready?.ok !== true) throw new Error(ready?.reason ?? 'switch_timeout');
         }) : undefined,
       ]);
-      for (const result of restored) if (result.status === 'rejected') {
-        const error: unknown = result.reason;
-        ports.log(`restore empty role state: ${errorText(error)}`);
-      }
+      for (const result of restored) if (result.status === 'rejected') ports.log(`restore empty role state: ${errorText(result.reason)}`);
     }
   }
 }

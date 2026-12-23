@@ -42,7 +42,8 @@ export function stopChild(child: ChildProcess, ask: () => void, graceMs: number)
 }
 
 /** What a run that exited on its own last wrote to `path` from byte `from` on (its last 64 KiB): its last Python traceback,
- *  else its last `error:` line, else all of it; the last MAX_DETAIL characters of that, null when it wrote nothing. */
+ *  else its last `error:` line, else all of it; the first MAX_DETAIL characters of an `error:`
+ *  line, the last of anything else, null when it wrote nothing. */
 export function exitCause(path: string, from: number): string | null {
   let fd: number;
   try {
@@ -56,9 +57,9 @@ export function exitCause(path: string, from: number): string | null {
     if (text === '') return null;
     const traceback = text.lastIndexOf('Traceback (most recent call last):');
     // agentd stamps each stderr line `<time> pid=<n> ` (daemon/main.py TimestampedStderr).
-    const cause = traceback !== -1 ? text.slice(traceback)
-      : text.split('\n').map((l) => l.replace(/^\S+ pid=\d+ /, '')).findLast((l) => l.startsWith('error:')) ?? text;
-    return [...cause].slice(-MAX_DETAIL).join('');
+    const error = traceback !== -1 ? undefined : text.split('\n').map((l) => l.replace(/^\S+ pid=\d+ /, '')).findLast((l) => l.startsWith('error:'));
+    if (error !== undefined) return [...error].slice(0, MAX_DETAIL).join('');
+    return [...(traceback !== -1 ? text.slice(traceback) : text)].slice(-MAX_DETAIL).join('');
   } catch {
     return null;
   } finally {

@@ -1,30 +1,27 @@
-// Starts the avatar renderer, follows its startup-status file (watchStartup),
-// restarts it after a crash with the backoff, fails without a restart on exit 78 or 69, and stops it on quit (C3 quit
-// first, SIGTERM only without a handshaken link, SIGKILL after 4 s).
-import { type ChildProcess, spawn } from 'node:child_process';
+// Starts the avatar renderer with its arguments and follows its startup-status file.
+import type { ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, rmSync } from 'node:fs';
-import { constants } from 'node:os';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { StringDecoder } from 'node:string_decoder';
 import { i18n } from '../../common/i18n.ts';
-import { Backoff, type ChildState, failedState, failureReason, launchFailure, restartDelay, sameState, stateText } from '../../common/agentd.ts';
+import { type ChildState, failedState, failureReason, sameState } from '../../common/agentd.ts';
 import { detailOf, type Failure, failureOf } from '../../common/c3.ts';
 import { rendererExit, rendererPreflight } from '../../common/components.ts';
 import type { Config } from '../../common/config.ts';
 import { modArgument, storedModSettings } from '../../common/looks.ts';
 import { savedAppearance, savedHiddenLayers } from '../../common/placement.ts';
 import { current, settingValues } from '../../common/settings.ts';
-import { errorLineFailure, running, spawnWithLog, stopChild } from '../child.ts';
-import { appendLog, logPath, recordError } from '../log.ts';
+import { ChildSupervisor, seconds } from '../agentd/supervisor.ts';
+import { errorLineFailure } from '../child.ts';
+import { recordError } from '../log.ts';
 import { bundledRenderer, rendererExcludesCapture, shellPlatform } from '../platform/index.ts';
-import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
 /** Seconds. */
 const RENDERER_TIMING = { startup: 180, poll: 0.2, stop: 4 } as const;
 
-type LoadingStage = 'starting' | 'loading_character' | 'loading_animations' | 'preparing_graphics' | 'connecting' | 'ready' | 'failed';
+const STAGES = ['starting', 'loading_character', 'loading_animations', 'preparing_graphics', 'connecting', 'ready', 'failed'] as const;
+type LoadingStage = typeof STAGES[number];
 
 /** What the loading panel shows; `code` and `detail` the failure's, where known. */
 export type Loading =
@@ -33,23 +30,13 @@ export type Loading =
   | ({ kind: 'recovering'; character: string; seconds: number } & Partial<Failure>)
   | ({ kind: 'failed'; message: string } & Partial<Failure>);
 
-/** Null when the file is missing, over 4096 bytes, not the schema or another pid's; `code` and `detail` the failure's
+/** Null when the file is missing, half written, not the schema or another pid's; `code` and `detail` the failure's
  *  (protocol/errors/README.md) when the file has them. */
 function readStartupStatus(path: string, pid: number): ({ character: string; stage: LoadingStage } & Partial<Failure>) | null {
-  let text: string;
   try {
-    const data = readFileSync(path);
-    if (data.length > 4096) return null;
-    text = data.toString('utf8');
-  } catch {
-    return null;
-  }
-  try {
-    const v = JSON.parse(text) as Record<string, unknown>;
-    const stages = ['starting', 'loading_character', 'loading_animations', 'preparing_graphics', 'connecting', 'ready', 'failed'];
-    if (v.schema !== 'endfield-startup/v1' || v.pid !== pid || typeof v.character !== 'string' || !stages.includes(v.stage as string)) return null;
-    const failure = failureOf({ reason: v.code, detail: v.detail });
-    return { character: v.character, stage: v.stage as LoadingStage, ...failure };
+    const v = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>, stage = STAGES.find((s) => s === v.stage);
+    if (v.schema !== 'endfield-startup/v1' || v.pid !== pid || typeof v.character !== 'string' || stage === undefined) return null;
+    return { character: v.character, stage, ...failureOf({ reason: v.code, detail: v.detail }) };
   } catch {
     return null;
   }
@@ -129,7 +116,7 @@ interface LaunchInput {
   /** null without a host link. */
   socketPath: string | null;
   captureDir: string;
-  /** `--agentic-complex-placement`'s value for a fullscreen launch; null or absent without a remembered placement. */
+  /** `--agentic-complex-placement`'s value; null or absent without a remembered placement. */
   placement?: string | null;
   platform: ShellPlatform;
   /** The preview addon's `rendezvous()`; absent without the addon or its rendezvous. */
@@ -177,35 +164,6 @@ function bundleExecutable(avatarApp: string): string | null {
   return name === undefined ? null : join(avatarApp, 'Contents/MacOS', name);
 }
 
-/** The last line of `path` from byte `from` on that starts with `error:`, cut to 300 characters; null without one. A log
- *  emptied by rotation since is read from its start. */
-function lastErrorLine(path: string, from: number): string | null {
-  let fd: number;
-  try {
-    fd = openSync(path, 'r');
-  } catch {
-    return null;
-  }
-  try {
-    const size = fstatSync(fd).size, chunk = Buffer.alloc(1 << 20), decoder = new StringDecoder('utf8');
-    let pos = from <= size ? from : 0, carry = '', found: string | null = null;
-    while (pos < size) {
-      const n = readSync(fd, chunk, 0, Math.min(chunk.length, size - pos), pos);
-      if (n === 0) break;
-      pos += n;
-      const lines = (carry + decoder.write(chunk.subarray(0, n))).split('\n');
-      carry = lines.pop() ?? '';
-      for (const line of lines) if (line.startsWith('error:')) found = line;
-    }
-    if (carry.startsWith('error:')) found = carry;
-    return found === null ? null : [...found.replace(/\r$/, '')].slice(0, 300).join('');
-  } catch {
-    return null;
-  } finally {
-    closeSync(fd);
-  }
-}
-
 /** What the supervisor needs of the host link. */
 export interface RendererLink {
   readonly listening: boolean;
@@ -224,8 +182,6 @@ export interface RendererLink {
 
 interface RendererOptions {
   config: Config;
-  /** config.json read again for each restart; throws when it does not load.
-   *  Absent restarts with `config`. */
   reload?: () => Config;
   /** config.json and state.json, read at each launch. */
   settings(): Record<string, unknown>;
@@ -254,116 +210,56 @@ interface RendererOptions {
   startupTimeScale?: number;
 }
 
-const seconds = () => Date.now() / 1000;
-
 /** The `code` and `detail` a state has. */
 const causeOf = (s: { code?: string; detail?: string }): Partial<Failure> =>
   ({ ...(s.code !== undefined && { code: s.code }), ...(s.detail !== undefined && { detail: s.detail }) });
 
-export class RendererSupervisor {
-  private readonly options: RendererOptions;
-  private config: Config;
-  private readonly backoff = new Backoff(seconds);
-  private readonly scale: number;
-  private readonly startupScale: number;
-  private current: ChildState;
-  private child: ChildProcess | null = null;
-  private generation = 0;
-  private readonly quitReasons = new Map<number, { reason: string; logged: boolean }>();
-  private startedAt = 0;
+export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
+  protected readonly name = 'avatar';
+  protected readonly grace = RENDERER_TIMING.stop;
   private startupPath: string | null = null;
   /** The character the running renderer was launched as, and the failure its startup status reported. */
   private launched = '';
   private startupFailure: Failure | null = null;
-  private readonly timers = new Set<ReturnType<typeof setTimeout>>();
-  private stopping: Promise<void> | undefined;
-  /** Counts stop and restart calls; a restart starts the renderer only when no later one came while it was stopping. */
-  private requests = 0;
-  /** Set by stop: the shell is quitting, and nothing starts the renderer again. */
-  private ended = false;
   private enabled = true;
-  /** Set by start: start-up has her launch place, so a show, restart or retry may launch her. */
+  /** Set by start: start-up has her launch place, so a show, restart, retry or agentd coming up may launch her. */
   private launchable = false;
   private _loading: Loading = { kind: 'hidden' };
 
   constructor(options: RendererOptions) {
-    this.options = options;
-    this.config = options.config;
+    super(options);
     this.scale = options.timeScale ?? 1;
-    this.startupScale = options.startupTimeScale ?? 1;
-    // A preflight failure is set by start(), so it reaches the loading panel and onStatus.
-    this.current = { kind: 'stopped' };
   }
 
-  get state(): ChildState { return this.current; }
   get loading(): Loading { return this._loading; }
-  get pid(): number | undefined { return this.current.kind === 'running' ? this.child?.pid : undefined; }
 
-  /** At launch, beside agentd: the renderer reconnects to agentd by itself. */
+  /** Once start-up has what her launch place needs (the display keys on Windows). */
   start(): void {
     this.launchable = true;
-    this.startAvatar();
+    this.startChild();
   }
 
   /** agentd came up: launches a renderer that is stopped. */
   startIfStopped(): void {
-    if (this.current.kind === 'stopped') this.startAvatar();
+    if (this.current.kind === 'stopped') this.startChild();
   }
 
   /** Hidden avatars own no renderer process. Wait for the previous child before starting again. */
   setEnabled(enabled: boolean): void {
-    if (this.ended || this.enabled === enabled) return;
+    if (this.enabled === enabled) return;
     this.enabled = enabled;
     if (!enabled) {
       void this.halt('hidden');
       return;
     }
     this.backoff.reset();
-    if (this.stopping) void this.stopping.then(() => this.startAvatar());
-    else this.startAvatar();
+    if (this.stopping) void this.stopping.then(() => this.startChild());
+    else this.startChild();
   }
 
-  /** Stops it and starts it again with a fresh backoff and `reload`'s config; keeps it running when that throws. */
-  restart(): Promise<void> {
-    let config: Config;
-    try {
-      config = this.options.reload?.() ?? this.config;
-    } catch (e) {
-      appendLog(this.config.supportDir, 'companion', `restart avatar: config.json unreadable: ${errorText(e)}`);
-      return Promise.resolve();
-    }
-    this.config = config;
-    if (!this.enabled) return this.stopping ?? Promise.resolve();
-    const stopped = this.halt('restart'), request = this.requests;
-    return stopped.then(() => {
-      if (request !== this.requests) return;
-      this.backoff.reset();
-      this.startAvatar();
-    });
-  }
-
-  /** The shell's quit: C3 quit (SIGTERM without a handshaken link), then SIGKILL after 4 s; resolves once it is stopped.
-   *  No start or restart launches it again. */
-  stop(): Promise<void> {
-    this.ended = true;
-    return this.halt('companion_exit');
-  }
-
-  private halt(reason: string): Promise<void> {
-    this.requests += 1;
-    this.stopping ??= this.stopNow(reason).finally(() => { this.stopping = undefined; });
-    return this.stopping;
-  }
-
-  /** SIGKILLs the renderer; its exit then goes through the backoff like any crash. */
-  kill(reason: string): void {
-    if (!this.child || !running(this.child)) return;
-    this.log(`KILL avatar reason=${reason}`);
-    this.child.kill('SIGKILL');
-  }
-
-  private log(line: string): void {
-    appendLog(this.config.supportDir, 'supervisor', line);
+  /** After a sent C3 quit she gets the whole grace; SIGTERM would cut her quit path. */
+  protected ask(child: ChildProcess, reason: string): void {
+    if (this.options.link?.sendQuit(reason) !== true) child.kill('SIGTERM');
   }
 
   private setLoading(loading: Loading): void {
@@ -371,24 +267,12 @@ export class RendererSupervisor {
     this.options.onLoading?.(loading);
   }
 
-  private setState(state: ChildState): void {
+  protected override setState(state: ChildState): void {
     if (sameState(this.current, state)) return;
-    this.current = state;
-    this.log(`STATUS avatar=${stateText(state)}`);
     if (state.kind === 'stopped') this.setLoading({ kind: 'hidden' });
-    // Only handleCrash puts it in backoff; requested stops go through stopped.
-    else if (state.kind === 'backoff') {
-      this.setLoading({ kind: 'recovering', character: this.options.character(), seconds: state.seconds, ...causeOf(state) });
-    } else if (state.kind === 'failed') this.setLoading({ kind: 'failed', message: state.reason, ...causeOf(state) });
-    this.options.onStatus?.(state);
-  }
-
-  private after(secs: number, fn: () => void): void {
-    const timer = setTimeout(() => {
-      this.timers.delete(timer);
-      fn();
-    }, secs * 1000 * this.scale);
-    this.timers.add(timer);
+    else if (state.kind === 'backoff') this.setLoading({ kind: 'recovering', character: this.options.character(), seconds: state.seconds, ...causeOf(state) });
+    else if (state.kind === 'failed') this.setLoading({ kind: 'failed', message: state.reason, ...causeOf(state) });
+    super.setState(state);
   }
 
   private clearStartupStatus(): void {
@@ -396,7 +280,7 @@ export class RendererSupervisor {
     this.startupPath = null;
   }
 
-  private startAvatar(): void {
+  protected startChild(): void {
     if (this.ended || !this.launchable || !this.enabled || this.stopping || this.child) return;
     const failure = rendererPreflight(this.config);
     if (failure !== null) return this.setState(failure);
@@ -417,50 +301,43 @@ export class RendererSupervisor {
     } catch {
       return this.setState({ kind: 'failed', reason: i18n.t('appMain:renderer.runDirFailed') });
     }
-    const startupPath = join(run, `startup-${randomUUID().toUpperCase()}.json`);
-    this.startupPath = startupPath;
+    const startupPath = this.startupPath = join(run, `startup-${randomUUID().toUpperCase()}.json`);
     this.launched = character;
     this.startupFailure = null;
     this.setLoading({ kind: 'loading', character, stage: 'starting' });
-    const settings = this.options.settings();
-    const args = rendererArguments({ config: this.config, settings, state: this.options.state(), character,
+    const args = rendererArguments({ config: this.config, settings: this.options.settings(), state: this.options.state(), character,
       parentPid: process.pid, startupPath, socketPath: link?.path ?? null, captureDir: this.options.captureDir,
-      placement: this.options.placement?.(character) ?? null, platform: this.options.platform,
-      previewRendezvous: this.options.previewRendezvous?.(), props: this.options.props?.() ?? null });
-    if (this.launch(executable, [...this.options.prefix ?? [], ...args])) {
-      this.setState({ kind: 'running' });
-      this.watchStartup(this.generation, startupPath, character, seconds(), 'starting');
-    }
+      placement: this.options.placement?.(character), platform: this.options.platform,
+      previewRendezvous: this.options.previewRendezvous?.(), props: this.options.props?.() });
+    const child = this.launch(executable, [...this.options.prefix ?? [], ...args]);
+    if (child === null) return this.clearStartupStatus();
+    link?.rendererStarted();
+    child.once('exit', () => link?.rendererStopped());
+    this.setState({ kind: 'running' });
+    this.watchStartup(child, startupPath, seconds(), 'starting');
   }
 
-  private watchStartup(gen: number, path: string, character: string, began: number, lastStage: LoadingStage): void {
-    const child = this.child;
-    if (gen !== this.generation || child === null || !running(child)) return;
-    const link = this.options.link;
+  private watchStartup(child: ChildProcess, path: string, began: number, lastStage: LoadingStage): void {
+    if (child !== this.child) return;
+    const link = this.options.link, character = this.launched;
     let stage = lastStage;
     const status = readStartupStatus(path, child.pid!);
-    if (status !== null) {
-      if (status.stage === 'failed') {
-        this.clearStartupStatus();
-        const failure: Failure = { code: status.code ?? 'load_failed', ...(status.detail !== undefined && { detail: status.detail }) };
-        this.startupFailure = failure;
-        this.log(`AVATAR_LOADING character=${character} stage=failed code=${failure.code}${failure.detail !== undefined ? ` detail=${failure.detail}` : ''}`);
-        link?.rendererFailed(character, failure);
-        return this.setLoading({ kind: 'failed', message: failureReason(failure.code, 'load_failed'), ...failure });
-      }
-      if (status.stage === 'ready') {
-        if (link === null || (link.connected && link.currentCharacter === status.character)) {
-          this.clearStartupStatus();
-          return this.setLoading({ kind: 'hidden' });
-        }
-        stage = 'connecting';
-      } else stage = status.stage;
+    if (status?.stage === 'failed') {
+      this.clearStartupStatus();
+      const failure = this.startupFailure = { code: status.code ?? 'load_failed', ...causeOf({ detail: status.detail }) };
+      this.log(`AVATAR_LOADING character=${character} stage=failed code=${failure.code}${failure.detail !== undefined ? ` detail=${failure.detail}` : ''}`);
+      link?.rendererFailed(character, failure);
+      return this.setLoading({ kind: 'failed', message: failureReason(failure.code, 'load_failed'), ...failure });
     }
-    if ((seconds() - began) / this.startupScale >= RENDERER_TIMING.startup) {
+    if (status?.stage === 'ready' && (link === null || (link.connected && link.currentCharacter === status.character))) {
+      this.clearStartupStatus();
+      return this.setLoading({ kind: 'hidden' });
+    }
+    if (status !== null) stage = status.stage === 'ready' ? 'connecting' : status.stage;
+    if ((seconds() - began) / (this.options.startupTimeScale ?? 1) >= RENDERER_TIMING.startup) {
       // Its exit goes through the backoff with this failure, as a crash does.
-      this.quitReasons.set(gen, { reason: 'startup_timeout', logged: false });
-      const failure = { code: 'startup_timeout', detail: `no ready startup status within ${RENDERER_TIMING.startup} s` };
-      this.startupFailure = failure;
+      this.run.asked = 'startup_timeout';
+      const failure = this.startupFailure = { code: 'startup_timeout', detail: `no ready startup status within ${RENDERER_TIMING.startup} s` };
       child.kill('SIGKILL');
       this.clearStartupStatus();
       link?.rendererFailed(character, failure);
@@ -470,96 +347,25 @@ export class RendererSupervisor {
       this.log(`AVATAR_LOADING character=${character} stage=${stage}`);
       this.setLoading({ kind: 'loading', character, stage });
     }
-    this.after(RENDERER_TIMING.poll / this.scale, () => this.watchStartup(gen, path, character, began, stage));
+    this.after(RENDERER_TIMING.poll / this.scale, () => this.watchStartup(child, path, began, stage));
   }
 
-  /** Spawns with stdout and stderr appended to `<support>/logs/avatar.log`; false (and failed) when it cannot. An exit on its
-   *  own logs the last `error:` line this run wrote there as its cause. */
-  private launch(executable: string, args: string[]): boolean {
-    this.setState({ kind: 'starting' });
-    this.generation += 1;
-    const gen = this.generation;
-    const avatarLog = logPath(this.config.supportDir, 'avatar');
-    try {
-      mkdirSync(join(this.config.supportDir, 'logs'), { recursive: true, mode: 0o700 });
-    } catch { /* the log then does not open either */ }
-    let logStart = 0;
-    const began = performance.now();
-    const child = spawnWithLog(avatarLog, (fd, size) => {
-      logStart = size;
-      return spawn(executable, args, { windowsHide: true, stdio: ['ignore', fd, fd] });
-    });
-    if (typeof child === 'string') {
-      this.setState({ kind: 'failed', reason: child });
-      return false;
-    }
-    this.startedAt = began;
-    if (child.pid === undefined) {
-      // spawn reports ENOENT and EACCES asynchronously with no pid.
-      child.once('error', (e: NodeJS.ErrnoException) => {
-        if (gen === this.generation) this.setState({ kind: 'failed', reason: launchFailure(e.code, executable) });
-      });
-      this.clearStartupStatus();
-      return false;
-    }
-    this.child = child;
-    this.options.link?.rendererStarted();
-    child.once('exit', (code, signal) => {
-      this.child = null;
-      this.options.link?.rendererStopped();
-      const quit = this.quitReasons.get(gen);
-      this.quitReasons.delete(gen);
-      const how = signal !== null ? `signal=${constants.signals[signal] ?? signal}` : `status=${code}`;
-      const cause = quit === undefined && how !== 'status=0' ? lastErrorLine(avatarLog, logStart) : null;
-      const outcome = quit !== undefined ? `closed(quit) child=avatar reason=${quit.reason}` : `exit child=avatar ${how}`;
-      if (quit?.logged !== true) this.log(`${outcome} runtime=${((performance.now() - began) / 1000).toFixed(3)}s${cause === null ? '' : ` cause=${cause}`}`);
-      if (quit === undefined && how !== 'status=0') {
-        recordError(this.config.supportDir, { component: 'host', code: 'host_exit', message: how, ...(cause !== null && { detail: cause }) });
-      }
-      if (gen !== this.generation) return;
-      this.generation += 1;
-      this.clearStartupStatus();
-      // Its own `error: <code>: <detail>`, else its startup status's failure, else the line as the detail of the status's code.
-      const failure: Partial<Failure> = (cause !== null ? errorLineFailure(cause) : null) ?? this.startupFailure
-        ?? (cause !== null ? causeOf({ detail: detailOf(cause.replace(/^error:\s*/, '')) }) : {});
-      const next = rendererExit(code, signal, this.backoff, failure);
-      if (quit === undefined && how !== 'status=0' && (next.kind === 'failed' || next.kind === 'backoff')) {
-        this.options.link?.rendererFailed(this.launched, { code: next.code ?? 'host_exit', ...causeOf({ detail: next.detail }) });
-      }
-      this.setState(next);
-      const wait = restartDelay(next);
-      if (wait === null) return;
-      const retry = this.generation;
-      this.after(wait, () => {
-        if (retry === this.generation) this.startAvatar();
-      });
-    });
-    this.backoff.recordStart();
-    return true;
-  }
-
-  private async stopNow(reason: string): Promise<void> {
-    const child = this.child;
-    const live = child !== null && running(child);
-    // One the startup deadline killed has its reason already.
-    if (live && this.quitReasons.size === 0) this.quitReasons.set(this.generation, { reason, logged: false });
-    const gen = this.generation;
-    this.generation += 1;
-    for (const timer of this.timers) clearTimeout(timer);
-    this.timers.clear();
+  protected override halt(reason: string): Promise<void> {
     this.clearStartupStatus();
-    if (child !== null && live) {
-      // After quit it gets the whole timeout; SIGTERM would cut its quit path.
-      const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
-      await stopChild(child, () => { if (this.options.link?.sendQuit(reason) !== true) child.kill('SIGTERM'); }, RENDERER_TIMING.stop * 1000);
-      await exited;
+    return super.halt(reason);
+  }
+
+  protected exited(code: number | null, signal: NodeJS.Signals | null, message: string, output: string | null): ChildState {
+    this.clearStartupStatus();
+    const crash = this.run.asked === null && message !== 'status=0', cause = crash && output?.startsWith('error:') ? output : null;
+    if (crash) recordError(this.config.supportDir, { component: 'host', code: 'host_exit', message, ...(cause !== null && { detail: cause }) });
+    // Its own `error: <code>: <detail>`, else its startup status's failure, else the line as the detail of the status's code.
+    const failure: Partial<Failure> = (cause !== null ? errorLineFailure(cause) : null) ?? this.startupFailure
+      ?? (cause !== null ? causeOf({ detail: detailOf(cause.replace(/^error:\s*/, '')) }) : {});
+    const next = rendererExit(code, signal, this.backoff, failure);
+    if (crash && (next.kind === 'failed' || next.kind === 'backoff')) {
+      this.options.link?.rendererFailed(this.launched, { code: next.code ?? 'host_exit', ...causeOf({ detail: next.detail }) });
     }
-    const quit = this.quitReasons.get(gen);
-    if (quit !== undefined && !quit.logged) {
-      this.log(`closed(quit) child=avatar reason=${quit.reason} runtime=${((performance.now() - this.startedAt) / 1000).toFixed(3)}s`);
-      quit.logged = true;
-    }
-    this.child = null;
-    this.setState({ kind: 'stopped' });
+    return next;
   }
 }

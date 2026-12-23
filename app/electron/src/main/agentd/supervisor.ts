@@ -1,19 +1,17 @@
-// Starts agentd as C9 describes, probes /health until ready, restarts it after a crash with the backoff, and stops it on
-// quit.
-import { type ChildProcess, execFile, spawn } from 'node:child_process';
+// What agentd's and the renderer's supervisors share, and agentd's: started as C9 describes, /health probed until ready.
+import { type ChildProcess, execFile, spawn, type SpawnOptions } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { constants } from 'node:os';
 import { join } from 'node:path';
 import {
-  agentdArguments, agentdEnv, Backoff, type ChildState, contractFailure, crashState, failureReason, HealthWatch, launchFailure, preflightFailure,
+  agentdArguments, agentdEnv, Backoff, type ChildState, contractFailure, crashState, failedState, HealthWatch, launchFailure, preflightFailure,
   restartDelay, sameState, stateText, systemProxyUrl, TIMING,
 } from '../../common/agentd.ts';
-import type { Failure } from '../../common/c3.ts';
 import { type Config, launchAgentdDir } from '../../common/config.ts';
 import { type Plugins, shellPlan } from '../../common/plugins.ts';
 import { errorLineFailure, exitCause, running, spawnWithLog, stopChild } from '../child.ts';
-import { appendLog, logPath, prepareLogs, recordError } from '../log.ts';
+import { appendLog, logPath, recordError } from '../log.ts';
 import { cliScript, hookScript } from '../../common/onboarding.ts';
 import { writeAtomic } from '../files.ts';
 import { settingsDefaulted } from '../packaged.ts';
@@ -21,7 +19,6 @@ import { agentdStopRequest, portOwnersCommand, shellPlatform } from '../platform
 import { health } from './client.ts';
 import type { UiLanguage } from '../../../../../protocol/i18n/language.mts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
-import type { LogSourceId } from '../../../../../protocol/ui-bridge/shell.mts';
 
 /** Binds 127.0.0.1:port as agentd's server does (SO_REUSEADDR): a listener fails it, TIME_WAIT sockets do not. */
 export function portAvailable(port: number): Promise<boolean> {
@@ -40,14 +37,13 @@ function portOwners(port: number): Promise<number[]> {
   });
 }
 
-const seconds = () => Date.now() / 1000;
+export const seconds = () => Date.now() / 1000;
 /** Seconds between two /health probes beyond which the gap was a sleep: a probe waits TIMING.probeInterval and its reply up to 2 s. */
 const PROBE_GAP = 5;
 
 /** A finished command: its exit status (-1 when a signal ended it), its last stdout line and, when the status is not 0, the
  *  end of its stderr. */
-export interface CommandResult { status: number; last: string; stderr: string }
-export type Runner = (file: string, args: string[]) => Promise<CommandResult>;
+interface CommandResult { status: number; last: string; stderr: string }
 
 function runToEnd(file: string, args: string[], env: Record<string, string | undefined>): Promise<CommandResult> {
   return new Promise((resolve, reject) => {
@@ -62,8 +58,169 @@ function runToEnd(file: string, args: string[], env: Record<string, string | und
   });
 }
 
-export interface SupervisorOptions {
+interface ChildOptions {
   config: Config;
+  /** config.json read again for each restart; throws when it does not load.
+   *  Absent restarts with `config`. */
+  reload?: () => Config;
+  onStatus?: (state: ChildState) => void;
+}
+
+/** One child process with its state, log lines, backoff and stop. */
+export abstract class ChildSupervisor<O extends ChildOptions> {
+  protected readonly options: O;
+  protected config: Config;
+  protected readonly backoff = new Backoff(seconds);
+  protected current: ChildState = { kind: 'stopped' };
+  protected child: ChildProcess | null = null;
+  /** Of the child last launched; `asked` is why the shell ended it. */
+  protected run: { asked: string | null } = { asked: null };
+  /** Bumped whenever the current process is abandoned; exit handlers and probes of an earlier one compare against it. */
+  protected generation = 0;
+  private readonly timers = new Set<ReturnType<typeof setTimeout>>();
+  protected stopping: Promise<void> | undefined;
+  /** Counts stop and restart calls; a restart starts the child only when no later one came while it was stopping. */
+  private requests = 0;
+  /** Set by stop: the shell is quitting, and nothing starts the child again. */
+  protected ended = false;
+  protected abstract readonly name: 'agentd' | 'avatar';
+  /** Seconds from ask() to SIGKILL. */
+  protected abstract readonly grace: number;
+  /** Seconds times this in after(). */
+  protected scale = 1;
+
+  constructor(options: O) {
+    this.options = options;
+    this.config = options.config;
+  }
+
+  protected abstract startChild(): void;
+  /** Asks `child` to stop. */
+  protected abstract ask(child: ChildProcess, reason: string): void;
+  /** The state after an exit; `cause` is what exitCause found when the shell did not end it. */
+  protected abstract exited(code: number | null, signal: NodeJS.Signals | null, how: string, cause: string | null): ChildState;
+
+  get state(): ChildState { return this.current; }
+  get pid(): number | undefined { return this.current.kind === 'running' ? this.child?.pid : undefined; }
+
+  /** Stops it and starts it again with a fresh backoff and `reload`'s config; keeps it running when that throws. */
+  restart(): Promise<void> {
+    let config: Config;
+    try {
+      config = this.options.reload?.() ?? this.config;
+    } catch (e) {
+      appendLog(this.config.supportDir, 'companion', `restart ${this.name}: config.json unreadable: ${errorText(e)}`);
+      return Promise.resolve();
+    }
+    const stopped = this.halt('restart'), request = this.requests;
+    return stopped.then(() => {
+      this.config = config;
+      if (request !== this.requests) return;
+      this.backoff.reset();
+      this.startChild();
+    });
+  }
+
+  /** The shell's quit; resolves once the child is stopped. No start or restart launches it again. */
+  stop(): Promise<void> {
+    this.ended = true;
+    return this.halt('companion_exit');
+  }
+
+  /** SIGKILLs the child; its exit then goes through the backoff like any crash. */
+  kill(reason: string): void {
+    if (!this.child || !running(this.child)) return;
+    this.log(`KILL ${this.name} reason=${reason}`);
+    this.child.kill('SIGKILL');
+  }
+
+  /** `end` is the state once the child is stopped. */
+  protected halt(reason: string, end: ChildState = { kind: 'stopped' }): Promise<void> {
+    this.requests += 1;
+    this.stopping ??= this.stopNow(reason, end).finally(() => { this.stopping = undefined; });
+    return this.stopping;
+  }
+
+  protected log(line: string): void {
+    appendLog(this.config.supportDir, 'supervisor', line);
+  }
+
+  protected setState(state: ChildState): void {
+    if (sameState(this.current, state)) return;
+    this.current = state;
+    this.log(`STATUS ${this.name}=${stateText(state)}`);
+    this.options.onStatus?.(state);
+  }
+
+  /** Dropped by a stop. */
+  protected after(secs: number, fn: () => void): void {
+    const timer = setTimeout(() => {
+      this.timers.delete(timer);
+      fn();
+    }, secs * 1000 * this.scale);
+    this.timers.add(timer);
+  }
+
+  /** Sets `state`, after a crash its backoff or trip, whose next start follows. */
+  protected crashed(state: ChildState): void {
+    this.setState(state);
+    const wait = restartDelay(state);
+    if (wait !== null) this.after(wait, () => this.startChild());
+  }
+
+  /** Spawns with stdout and stderr appended to the child's log; null (and failed) when it cannot. */
+  protected launch(executable: string, args: string[], options: SpawnOptions = {}, stdin: 'ignore' | 'pipe' = 'ignore'): ChildProcess | null {
+    this.setState({ kind: 'starting' });
+    const gen = this.generation += 1, output = logPath(this.config.supportDir, this.name), began = performance.now();
+    let logStart = 0;
+    const child = spawnWithLog(output, (fd, size) => {
+      logStart = size;
+      return spawn(executable, args, { ...options, windowsHide: true, stdio: [stdin, fd, fd] });
+    });
+    if (typeof child === 'string') {
+      this.setState({ kind: 'failed', reason: child });
+      return null;
+    }
+    if (child.pid === undefined) {
+      // spawn reports ENOENT and EACCES asynchronously with no pid.
+      child.once('error', (e: NodeJS.ErrnoException) => {
+        if (gen === this.generation) this.setState({ kind: 'failed', reason: launchFailure(e.code, executable) });
+      });
+      return null;
+    }
+    const run: typeof this.run = this.run = { asked: null };
+    this.child = child;
+    this.backoff.recordStart();
+    child.once('exit', (code, signal) => {
+      this.child = null;
+      const how = signal !== null ? `signal=${constants.signals[signal] ?? signal}` : `status=${code}`;
+      const cause = run.asked === null ? exitCause(output, logStart) : null;
+      this.log(`${run.asked !== null ? `closed(quit) child=${this.name} reason=${run.asked}` : `exit child=${this.name} ${how}`}`
+        + ` runtime=${((performance.now() - began) / 1000).toFixed(3)}s${cause === null ? '' : ` cause=${cause.split('\n').at(-1)}`}`);
+      if (gen !== this.generation) return;
+      this.generation += 1;
+      this.crashed(this.exited(code, signal, how, cause));
+    });
+    return child;
+  }
+
+  private async stopNow(reason: string, end: ChildState): Promise<void> {
+    const child = this.child;
+    // Cancels probes and retries before waiting for the process.
+    this.generation += 1;
+    for (const timer of this.timers) clearTimeout(timer);
+    this.timers.clear();
+    if (child !== null) {
+      this.run.asked ??= reason;
+      const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+      await stopChild(child, () => this.ask(child, reason), this.grace * 1000);
+      await exited;
+    }
+    this.setState(end);
+  }
+}
+
+export interface SupervisorOptions extends ChildOptions {
   /** The agentd component's launcher, or app/Resources/agentd_launcher.py. */
   launcherScript: string;
   /** Before the launcher: platform/index.ts `pythonFlags`. */
@@ -75,9 +232,6 @@ export interface SupervisorOptions {
   privacyConfigPath?: string;
   /** LaunchContext `uiLanguage`, asked at each launch. */
   uiLanguage?: () => UiLanguage;
-  /** config.json read again for each restart; throws when it does not load.
-   *  Absent restarts with `config`. */
-  reload?: () => Config;
   /** LaunchContext `componentIndex`: a packaged build's release index. */
   componentIndex?: string;
   /** The host manifest's `requires.C6`: a ready agentd reporting another `c6_contract` is stopped and failed. Absent without a
@@ -85,7 +239,6 @@ export interface SupervisorOptions {
   c6Contract?: string;
   /** Seconds between checks of an agentd port held by another process; TIMING.portRecheck when absent. */
   portRecheck?: number;
-  onStatus?: (state: ChildState) => void;
   /** /health's stage and degraded subsystems while starting, each time either changes;
    *  then, just after `running`, a null stage with the ready reply's degraded list. */
   onHealth?: (stage: string | null, degraded: string[]) => void;
@@ -93,67 +246,31 @@ export interface SupervisorOptions {
   resolveProxy?: (url: string) => Promise<string>;
 }
 
-export class AgentdSupervisor {
-  private readonly options: SupervisorOptions;
-  private config: Config;
-  private readonly backoff = new Backoff(seconds);
-  private current: ChildState = { kind: 'stopped' };
-  private child: ChildProcess | null = null;
-  // Bumped whenever the current process is abandoned; stale exit handlers, probes and timers compare against it.
-  private generation = 0;
-  private readonly quitReasons = new Map<number, { reason: string; logged: boolean }>();
-  private startedAt = 0;
+export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
+  protected readonly name = 'agentd';
+  protected readonly grace = TIMING.agentdStop;
   /** The pid of the last process launched; it may still hold the port after its exit is reported. */
   private lastPid: number | undefined;
-  private readonly timers = new Set<ReturnType<typeof setTimeout>>();
-  private stopping: Promise<void> | undefined;
-  /** Counts stop and restart calls; a restart starts agentd only when no later one came while it was stopping. */
-  private requests = 0;
-  /** Set by stop: the shell is quitting, and nothing starts agentd again. */
-  private ended = false;
   /** Set while `whileStopped` runs its work; a start waits for it. */
   private held: Promise<unknown> | undefined;
-
-  constructor(options: SupervisorOptions) {
-    this.options = options;
-    this.config = options.config;
-  }
-
-  get state(): ChildState {
-    return this.current;
-  }
 
   /** The plug-ins of the config agentd last started with (or starts with next). */
   get plugins(): Plugins {
     return this.config.plugins;
   }
 
-  /** agentd's pid while it is running. */
-  get pid(): number | undefined {
-    return this.current.kind === 'running' ? this.child?.pid : undefined;
+  start(): void {
+    this.startChild();
   }
 
-  start(): void {
-    prepareLogs(this.config.supportDir);
+  protected startChild(): void {
     void this.startAgentd();
   }
 
-  /** Stops agentd and starts it again with a fresh backoff and `reload`'s config; keeps it running when that throws. */
-  restart(): Promise<void> {
-    let config: Config;
-    try {
-      config = this.options.reload?.() ?? this.config;
-    } catch (e) {
-      appendLog(this.config.supportDir, 'companion', `restart backend: config.json unreadable: ${errorText(e)}`);
-      return Promise.resolve();
-    }
-    const stopped = this.halt('restart'), request = this.requests;
-    return stopped.then(() => {
-      if (request !== this.requests) return;
-      this.config = config;
-      this.backoff.reset();
-      void this.startAgentd();
-    });
+  /** On Windows agentd stops when its stdin ends. */
+  protected ask(child: ChildProcess): void {
+    if (agentdStopRequest() === 'stdin') child.stdin?.end();
+    else child.kill('SIGTERM');
   }
 
   /** Stops agentd, runs `work` while nothing starts it, then starts it again as `restart` does, also when `work` throws. */
@@ -169,49 +286,15 @@ export class AgentdSupervisor {
   }
 
   /** agentd's `--reset-local-data` (daemon/lifecycle.py reset_local_data) with the launcher and arguments agentd starts
-   *  with; it does not stop agentd, `whileStopped` does. `run` stands in for the process in tests. */
-  async resetLocalData(run?: Runner): Promise<CommandResult> {
-    const env = await this.env();
-    return (run ?? ((file, args) => runToEnd(file, args, env)))(this.config.python, [...this.arguments(), '--reset-local-data']);
+   *  with; it does not stop agentd, `whileStopped` does. */
+  async resetLocalData(): Promise<CommandResult> {
+    return runToEnd(this.config.python, [...this.arguments(), '--reset-local-data'], await this.env());
   }
 
   /** agentdEnv with the system's proxy for the model services agentd and its kernels reach. */
   private async env(): Promise<Record<string, string | undefined>> {
     const resolved = await this.options.resolveProxy?.('https://api.anthropic.com') ?? '';
     return agentdEnv(this.config, process.env, systemProxyUrl(resolved));
-  }
-
-  /** The shell's quit: SIGTERM (on Windows: closing agentd's stdin), then SIGKILL after 6 s; resolves once agentd is
-   *  stopped. No start or restart launches it again. */
-  stop(): Promise<void> {
-    this.ended = true;
-    return this.halt('companion_exit');
-  }
-
-  /** `end` is the state once agentd is stopped. */
-  private halt(reason: string, end: ChildState = { kind: 'stopped' }): Promise<void> {
-    this.requests += 1;
-    this.stopping ??= this.stopNow(reason, end).finally(() => { this.stopping = undefined; });
-    return this.stopping;
-  }
-
-  private log(line: string): void {
-    appendLog(this.config.supportDir, 'supervisor', line);
-  }
-
-  private setState(state: ChildState): void {
-    if (sameState(this.current, state)) return;
-    this.current = state;
-    this.log(`STATUS agentd=${stateText(state)}`);
-    this.options.onStatus?.(state);
-  }
-
-  private after(secs: number, fn: () => void): void {
-    const timer = setTimeout(() => {
-      this.timers.delete(timer);
-      fn();
-    }, secs * 1000);
-    this.timers.add(timer);
   }
 
   private arguments(): string[] {
@@ -235,24 +318,25 @@ export class AgentdSupervisor {
       // The agentd launched last can still hold the port just after its exit is reported.
       const last = this.lastPid;
       if (last !== undefined && (await portOwners(port)).includes(last)) {
-        if (gen === this.generation) this.handleCrash();
+        if (gen === this.generation) this.crashed(crashState(this.backoff.recordCrash()));
         return;
       }
       if (gen !== this.generation) return;
       this.setState({ kind: 'portInUse' });
-      this.after(this.options.portRecheck ?? TIMING.portRecheck, () => {
-        if (gen === this.generation && this.current.kind === 'portInUse') void this.startAgentd();
-      });
+      this.after(this.options.portRecheck ?? TIMING.portRecheck, () => this.startChild());
       return;
     }
     const env = await this.env();
     if (gen !== this.generation) return;
-    const args = this.arguments();
     this.writeBinScripts();
-    if (!(await this.launch(this.config.python, args, env, 'agentd'))) return;
+    const child = this.launch(this.config.python, this.arguments(), { env }, agentdStopRequest() === 'stdin' ? 'pipe' : 'ignore');
+    if (child === null) return;
+    this.lastPid = child.pid;
+    // Ending the pipe of an agentd that has just exited fails with EPIPE, which unhandled would end the shell.
+    child.stdin?.on('error', () => {});
     // The watch runs on seconds this launch was probed: a gap between two probes longer than one ever takes is a system
     // sleep, in which neither agentd nor the shell ran.
-    const launchGen = this.generation, watch = new HealthWatch(0);
+    const launchGen = this.generation, watch = new HealthWatch();
     let stage: string | null = null, degraded: string[] = [], awake = 0, read = seconds();
     const probe = async () => {
       const reply = await health(port);
@@ -279,9 +363,7 @@ export class AgentdSupervisor {
         this.options.onHealth?.(stage, degraded);
       }
       if (step.action === 'kill') {
-        this.log(`KILL agentd reason=${step.reason}`);
-        // The exit handler then goes through handleCrash, so the restart waits until the port is released.
-        this.child?.kill('SIGKILL');
+        this.kill(step.reason);
         return;
       }
       if (step.stage !== undefined) this.log(`agentd stage=${step.stage}`);
@@ -318,95 +400,13 @@ export class AgentdSupervisor {
     }
   }
 
-  /** Spawns with stdout and stderr appended to the log of `log`; false (and failed) when it cannot. */
-  private async launch(executable: string, args: string[], env: Record<string, string | undefined>, log: LogSourceId): Promise<boolean> {
-    this.setState({ kind: 'starting' });
-    this.generation += 1;
-    const gen = this.generation;
-    const began = performance.now();
-    const output = logPath(this.config.supportDir, log);
-    let logStart = 0;
-    const child = spawnWithLog(output, (fd, size) => {
-      logStart = size;
-      return spawn(executable, args,
-        { env, windowsHide: true, stdio: [agentdStopRequest() === 'stdin' ? 'pipe' : 'ignore', fd, fd] });
-    });
-    if (typeof child === 'string') {
-      this.setState({ kind: 'failed', reason: child });
-      return false;
-    }
-    this.startedAt = began;
-    // Ending the pipe of an agentd that has just exited fails with EPIPE, which unhandled would end the shell.
-    child.stdin?.on('error', () => {});
-    this.child = child;
-    const spawned = await new Promise<NodeJS.ErrnoException | null>((resolve) => {
-      child.once('spawn', () => resolve(null));
-      child.once('error', resolve);
-    });
-    if (spawned !== null) {
-      if (this.child === child) this.child = null;
-      if (gen === this.generation) this.setState({ kind: 'failed', reason: launchFailure(spawned.code, executable) });
-      return false;
-    }
-    child.once('exit', (code, signal) => {
-      const quit = this.quitReasons.get(gen);
-      this.quitReasons.delete(gen);
-      const how = signal !== null ? `signal=${constants.signals[signal] ?? signal}` : `status=${code}`;
-      const outcome = quit !== undefined ? `closed(quit) child=agentd reason=${quit.reason}` : `exit child=agentd ${how}`;
-      const found = quit === undefined ? exitCause(output, logStart) : null;
-      // A signal's end leaves agentd's last output unrelated to it, unless that is agentd's own error line.
-      const cause = signal !== null && found !== null && errorLineFailure(found) === null ? null : found;
-      if (quit?.logged !== true) {
-        this.log(`${outcome} runtime=${((performance.now() - began) / 1000).toFixed(3)}s${cause === null ? '' : ` cause=${cause.split('\n').at(-1)}`}`);
-      }
-      // agentd ends with its own `error: <code>: <detail>` only when a restart cannot help; its state carries that code.
-      const refused = cause !== null ? errorLineFailure(cause) : null;
-      if (quit === undefined && refused === null) {
-        recordError(this.config.supportDir, { component: 'agentd', code: 'agentd_exit', message: how, ...(cause !== null && { detail: cause }) });
-      }
-      if (gen !== this.generation) return;
-      // Ends the health probe, which would otherwise count this crash again at its deadline.
-      this.generation += 1;
-      this.child = null;
-      if (refused !== null) {
-        this.setState({ kind: 'failed', reason: failureReason(refused.code), ...refused });
-        return;
-      }
-      this.handleCrash({ code: 'agentd_exit', ...(cause !== null && { detail: cause }) });
-    });
-    this.lastPid = child.pid;
-    this.backoff.recordStart();
-    return gen === this.generation;
-  }
-
-  private handleCrash(cause?: Failure): void {
-    const next = crashState(this.backoff.recordCrash(), cause), wait = restartDelay(next);
-    this.setState(next);
-    if (wait === null) return;
-    const gen = this.generation;
-    this.after(wait, () => {
-      if (gen === this.generation) void this.startAgentd();
-    });
-  }
-
-  private async stopNow(reason: string, end: ChildState): Promise<void> {
-    const child = this.child;
-    const live = child !== null && running(child);
-    // Cancels probes and retries before waiting for the process.
-    if (live) this.quitReasons.set(this.generation, { reason, logged: false });
-    const gen = this.generation;
-    this.generation += 1;
-    for (const timer of this.timers) clearTimeout(timer);
-    this.timers.clear();
-    if (child !== null && live) {
-      await stopChild(child, () => { if (agentdStopRequest() === 'stdin') child.stdin?.end(); else child.kill('SIGTERM'); }, TIMING.agentdStop * 1000);
-    }
-    const quit = this.quitReasons.get(gen);
-    if (quit !== undefined && !quit.logged) {
-      this.log(`closed(quit) child=agentd reason=${quit.reason} runtime=${((performance.now() - this.startedAt) / 1000).toFixed(3)}s`);
-      quit.logged = true;
-    }
-    this.child = null;
-    this.setState(end);
+  protected exited(_code: number | null, signal: NodeJS.Signals | null, message: string, cause: string | null): ChildState {
+    // agentd ends with its own `error: <code>: <detail>` only when a restart cannot help; its state carries that code.
+    const refused = cause !== null ? errorLineFailure(cause) : null;
+    if (refused !== null) return failedState(refused);
+    // Its last output has nothing to do with a signal's end.
+    const detail = cause !== null && signal === null ? { detail: cause } : {};
+    recordError(this.config.supportDir, { component: 'agentd', code: 'agentd_exit', message, ...detail });
+    return crashState(this.backoff.recordCrash(), { code: 'agentd_exit', ...detail });
   }
 }

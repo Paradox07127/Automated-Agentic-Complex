@@ -1,4 +1,4 @@
-// The host link as index.ts hands it to the ops, and the stored motion settings sent again on her lists.
+// The host link as index.ts hands it to the ops.
 import { mkdirSync } from 'node:fs';
 import type { AvatarHost } from '../ops/avatar.ts';
 import type { OfferedCapability } from './link.ts';
@@ -12,7 +12,6 @@ export const MOTION_OFFERS: readonly OfferedCapability[] = ['motion_overrides', 
 /** The hello lists these too: 拍照's window sends `capture`; `photo` lets `set_render` carry `dof`. */
 export const CAPTURE_OFFERS: readonly OfferedCapability[] = ['render_live', 'photo', 'capture'];
 
-/** What the shell does around the link's own. */
 interface AvatarShell {
   /** The renderer's `--agentic-complex-capture-dir`; without it there is no capture. */
   captureDir?: string;

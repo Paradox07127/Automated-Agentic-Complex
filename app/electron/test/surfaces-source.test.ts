@@ -42,7 +42,6 @@ function setup(o: { capabilities?: string[]; helperY?: HelperY } = {}) {
     sendWindowPlay: (pose) => { sent.push({ type: 'window_play', pose }); return true; },
     sendPassThrough: (rects) => { sent.push({ type: 'pass_through', rects }); return true; },
     setHitExclusions: () => true,
-    cursorMoved() {},
   };
   const emit = (e: LinkEvent) => { for (const l of listeners) l(e); };
   let cursor = { x: 0, y: 0 };

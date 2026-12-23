@@ -1,8 +1,7 @@
-// The MMD playlist player: one `play_action` at a
-// time, following the `action_played` of its own play ids. config.json `motion_playlist` is character.ts `decodePlaylist`.
+// The MMD playlist player: one `play_action` at a time, following the `action_played` of its own play ids.
 import type { Playlist } from './character.ts';
 
-export type PlaylistState = { kind: 'idle' } | { kind: 'playing'; index: number; playId: string };
+type PlaylistState = { kind: 'idle' } | { kind: 'playing'; index: number; playId: string };
 
 interface PlaylistPorts {
   /** Sends `play_action`; the play id, or null when nothing was sent. */
@@ -14,8 +13,6 @@ interface PlaylistPorts {
 
 export class PlaylistPlayer {
   private _state: PlaylistState = { kind: 'idle' };
-  /** The reason of the `rejected` or `interrupted` receipt that stopped the list. */
-  private _lastReason: string | null = null;
   private config: Playlist = { items: [], loop: 'off', speed: 1 };
   private readonly ports: PlaylistPorts;
 
@@ -24,11 +21,9 @@ export class PlaylistPlayer {
   }
 
   get state(): PlaylistState { return this._state; }
-  get lastReason(): string | null { return this._lastReason; }
 
   start(config: Playlist, index: number): void {
     this.config = config;
-    this._lastReason = null;
     this.play(index);
   }
 
@@ -37,23 +32,16 @@ export class PlaylistPlayer {
     this._state = { kind: 'idle' };
   }
 
-  received(playId: string, phase: string, reason: string | null): void {
+  received(playId: string, phase: string): void {
     const s = this._state;
     if (s.kind !== 'playing' || s.playId !== playId) return;
-    switch (phase) {
-      case 'completed':
-        if (this.config.loop === 'off') {
-          if (s.index + 1 < this.config.items.length) this.play(s.index + 1);
-          else this._state = { kind: 'idle' };
-        } else {
-          this.play(this.config.loop === 'all' ? (s.index + 1) % this.config.items.length : s.index);
-        }
-        break;
-      case 'rejected': case 'interrupted':
-        // Any interruption, including a behavior taking the body, ends the list.
-        this._state = { kind: 'idle' };
-        this._lastReason = reason;
-        break;
+    if (phase === 'completed') {
+      const { loop, items } = this.config;
+      // Past the last one play() ends the list.
+      this.play(loop === 'one' ? s.index : loop === 'all' ? (s.index + 1) % items.length : s.index + 1);
+    } else if (phase === 'rejected' || phase === 'interrupted') {
+      // Any interruption, including a behavior taking the body, ends the list.
+      this._state = { kind: 'idle' };
     }
   }
 
@@ -64,7 +52,7 @@ export class PlaylistPlayer {
   /** The item playing now and its index in `saved`; the index is null when a single slot plays an action `saved` lacks. */
   position(saved: string[]): { index: number | null; id: string } | null {
     const s = this._state;
-    if (s.kind !== 'playing' || s.index < 0 || s.index >= this.config.items.length) return null;
+    if (s.kind !== 'playing') return null;
     const id = this.config.items[s.index]!;
     if (this.config.items.length === saved.length && this.config.items.every((x, i) => x === saved[i])) return { index: s.index, id };
     const at = saved.indexOf(id);

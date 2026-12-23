@@ -30,7 +30,6 @@ export interface SurfaceLink {
   sendPassThrough(rects: Box[]): boolean;
   sendWindowPlay(pose: WindowPose): boolean;
   setHitExclusions(rects: { above: Box[]; passThrough: Box[] }): boolean;
-  cursorMoved(): void;
 }
 
 export interface SurfacePorts {
@@ -500,10 +499,7 @@ export class SurfaceSource {
     if (this.playing() && pose !== c.playPose) {
       // An equal pose is kept as the one sent, so the next tick compares by identity.
       if (JSON.stringify(pose) === JSON.stringify(c.playPose)) c.playPose = pose;
-      else if (link.sendWindowPlay(pose)) {
-        c.playPose = pose;
-        link.cursorMoved();
-      }
+      else if (link.sendWindowPlay(pose)) c.playPose = pose;
     }
     if (link.capabilities.includes('opacity')) this.covered(c, d);
   }

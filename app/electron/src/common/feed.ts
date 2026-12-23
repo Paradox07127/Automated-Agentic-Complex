@@ -1,4 +1,4 @@
-// The event sources pages subscribe to: `/feed` and `/diag/stream` shared by its subscribers.
+// The event sources pages subscribe to.
 import type { Cancel, EventSource, StreamEvent } from './page.ts';
 
 /** The app's one `/feed` follower (AgentStore): every event, and a reload after each `gap` or `reset`. */
@@ -30,8 +30,7 @@ export class FeedSource implements EventSource {
 export class SharedSource implements EventSource {
   private readonly start: (emit: (e: StreamEvent) => void) => void;
   private readonly stop: () => void;
-  private subscribers: { id: number; onEvent: (e: StreamEvent) => void }[] = [];
-  private lastId = 0;
+  private readonly subscribers = new Set<(e: StreamEvent) => void>();
 
   constructor(start: (emit: (e: StreamEvent) => void) => void, stop: () => void) {
     this.start = start;
@@ -39,15 +38,10 @@ export class SharedSource implements EventSource {
   }
 
   subscribe(onEvent: (e: StreamEvent) => void): Cancel {
-    const id = ++this.lastId;
-    this.subscribers.push({ id, onEvent });
-    if (this.subscribers.length === 1) this.start((e) => { for (const s of [...this.subscribers]) s.onEvent(e); });
-    let cancelled = false;
+    this.subscribers.add(onEvent);
+    if (this.subscribers.size === 1) this.start((e) => { for (const s of [...this.subscribers]) s(e); });
     return () => {
-      if (cancelled) return;
-      cancelled = true;
-      this.subscribers = this.subscribers.filter((s) => s.id !== id);
-      if (this.subscribers.length === 0) this.stop();
+      if (this.subscribers.delete(onEvent) && this.subscribers.size === 0) this.stop();
     };
   }
 }

@@ -135,7 +135,6 @@ import { CAPTURE_OFFERS, linkAvatarHost, MOTION_OFFERS } from './renderer/avatar
 import { LookThumbs } from './renderer/look-thumbs.ts';
 import { HostLink, hostPipePath, hostSocketPath, previewPipePath } from './renderer/link.ts';
 import { AvatarLooks, linkSwitchPorts, rememberedLooks } from './renderer/looks.ts';
-import { rendererLaunch } from './renderer-launch.ts';
 import { rendererReports } from './renderer/reports.ts';
 import { sendLiveRender } from './renderer/saved.ts';
 import { WeatherDriver } from './renderer/weather.ts';
@@ -522,7 +521,6 @@ const renderer = config && new RendererSupervisor({
   },
   onLoading: (loading) => showAvatarLoading(loading),
 });
-const rendererStart = rendererLaunch(renderer);
 // The watchdog's kill goes to the process whose hello it watched.
 hostLink?.on((e) => { if (e.kind === 'watchdog' && e.pid === renderer?.pid) renderer.kill(e.reason); });
 /** The `services` the shell runs a process for (`ssh`, `local`); the others start nothing. */
@@ -570,7 +568,7 @@ const supervisor = config && new AgentdSupervisor({
         ...browserHostPlaces(), platform: shellPlatform(), log: (line) => appendLog(config.supportDir, 'companion', line) });
       store?.start();
       void seedTts(state);
-      rendererStart.agentdRunning();
+      renderer?.startIfStopped();
       // Ready once the character is read, for this run only.
       const ready = blockedStartup === null ? switcher?.agentdReady() : Promise.resolve();
       void ready?.then(() => {
@@ -2096,11 +2094,9 @@ void app.whenReady().then(async () => {
   powerMonitor.on('lock-screen', () => attention?.setSystemLock(true));
   powerMonitor.on('unlock-screen', () => attention?.setSystemLock(false));
   powerMonitor.on('suspend', () => {
-    hostLink?.setSuspended(true);
     attention?.setSystemSleep(true);
   });
   powerMonitor.on('resume', () => {
-    hostLink?.setSuspended(false);
     attention?.setSystemSleep(false);
     // An end of quiet or the pause may have passed while the timers slept.
     refreshObservation();
@@ -2259,7 +2255,7 @@ void app.whenReady().then(async () => {
   if (config && screenKeys && !(await screenKeys.ready(3000, c3Space(screen).screens().map((s) => c3Space(screen).rectToC3(s.frame)), () => placer?.placeAgain()))) {
     appendLog(config.supportDir, 'placement', 'PLACEMENT no display keys from the helper in 3 s: the launch takes no place per display');
   }
-  rendererStart.launch();
+  renderer?.start();
   serve = makeServe();
   if (DEV_WEB !== null) log(`DEV_WEB pages from ${DEV_WEB}`);
   else if (process.argv.includes(DEV_WEB_FLAG)) log(`DEV_WEB ignored: ${CONTENTS !== null ? 'a packaged app' : 'not a loopback http origin'}`);

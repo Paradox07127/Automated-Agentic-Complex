@@ -1,5 +1,4 @@
-// `agentd.request`'s checks before it sends: method, path shape, the route's class and
-// surfaces in protocol/ui-bridge/routes.json, the body, and picked file handles in place of paths.
+// `agentd.request`'s checks before it sends, and picked file handles in place of paths.
 import { MAX_SCOPE_FILES } from '../../../../protocol/ui-bridge/shell.mts';
 import type { Surface } from './bridge.ts';
 import { isObject } from './json.ts';
@@ -7,35 +6,21 @@ import { isObject } from './json.ts';
 /** One entry of protocol/ui-bridge/routes.json; a `path` starting with `^` is a pattern. */
 export interface Route { method: string; path: string; class: string; surfaces: string[] }
 
-export const METHODS: ReadonlySet<string> = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
+const METHODS: ReadonlySet<string> = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 
-// eslint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
-
-/** A route starts with `/`, has no `#` or control character, is at most 2048 UTF-8 bytes, and has no `//`, `..`, or `;` in its pathname. */
+/** A path starts with `/`, is at most 2048 UTF-8 bytes, and has no `//`, `..`, or `;` in its pathname. The agentd client's
+ *  `new URL(baseUrl + path)` keeps it as it is (no `#`, `%2e` or `.` segment, `\`, or character it would percent-encode),
+ *  so the path checked is the path sent. */
 function isWellFormed(path: string): boolean {
-  if (!path.startsWith('/') || new TextEncoder().encode(path).length > 2048 || path.includes('#') || CONTROL.test(path)) return false;
-  const q = path.indexOf('?');
-  const pathname = q < 0 ? path : path.slice(0, q);
-  return !pathname.includes('//') && !pathname.includes('..') && !pathname.includes(';');
-}
-
-/** The agentd client's `new URL(baseUrl + path)` keeps `path` as it is: no `%2e` or `.` segment, `\`, or character it
- *  would percent-encode, so the path checked is the path sent. */
-function sentAsIs(path: string): boolean {
-  let url: URL;
-  try {
-    url = new URL(`http://h${path}`);
-  } catch {
-    return false;
-  }
-  return url.pathname + url.search === path;
+  if (!path.startsWith('/') || new TextEncoder().encode(path).length > 2048 || /\/\/|\.\.|;/.test(path.split('?')[0]!)) return false;
+  const url = URL.parse(`http://h${path}`);
+  return url !== null && url.pathname + url.search === path;
 }
 
 /** `/memory/export` with or without one `owner`, or one trace turn with or without its text. */
 export function isExportPath(path: string): boolean {
   if (path === '/memory/export') return true;
-  return isWellFormed(path) && sentAsIs(path)
+  return isWellFormed(path)
     && /^\/(trace\/turns\/[^/?]{1,64}(\?with_text=1)?|memory\/export\?owner=[^/?&]{1,192})$/u.test(path);
 }
 
@@ -76,7 +61,6 @@ export function checkRequest(table: RouteTable, surface: Surface, method: unknow
   const no = (code: string, detail: string): Checked => ({ ok: false, reply: rejected(code, detail) });
   if (typeof method !== 'string' || !METHODS.has(method)) return no('invalid_method', method == null ? 'nil' : String(method));
   if (typeof path !== 'string' || !isWellFormed(path)) return no('invalid_path', 'path shape');
-  if (!sentAsIs(path)) return no('invalid_path', 'path changes when sent');
   const routePath = path.split('?')[0]!;
   const route = table.match(method, routePath);
   if (!route) return no('unclassified_route', `${method} ${routePath}`);
@@ -89,7 +73,7 @@ export function checkRequest(table: RouteTable, surface: Surface, method: unknow
   return { ok: true, method, path, route, body: body == null ? undefined : body };
 }
 
-class HandleRequired extends Error {
+export class HandleRequired extends Error {
   readonly field: string;
   constructor(field: string) {
     super(field);
@@ -146,5 +130,3 @@ export function swapHandles(method: string, route: string, json: Record<string, 
   }
   return { body, used };
 }
-
-export { HandleRequired };

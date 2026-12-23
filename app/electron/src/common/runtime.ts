@@ -1,8 +1,6 @@
-// The companion's runtime state in one value: the shell's
-// parts send events, each effective change bumps `revision` and goes to the observers; `runtimeJson` is the `app.runtime`
-// wire (web/src/bridge/runtimeSnapshot.ts).
+// The companion's runtime state in one value; `runtimeJson` is the `app.runtime` wire (web/src/bridge/runtimeSnapshot.ts).
 import type { ChildState } from './agentd.ts';
-import { isObject } from './json.ts';
+import { isObject, parseJson } from './json.ts';
 import type { Cancel } from './page.ts';
 import type { SwitchFailure } from './switch.ts';
 import { SERVICE_IDS, type ServiceId, type ServiceMode } from '../../../../protocol/ui-bridge/shell.mts';
@@ -13,7 +11,6 @@ type RuntimeChild = 'agentd' | 'avatar';
  *  user's ssh listener). */
 export type SlotState = ChildState | { kind: 'external' };
 
-/** One process slot as the runtime spine sees it. */
 interface ProcessStage {
   state: SlotState;
   pid: number | null;
@@ -68,7 +65,6 @@ interface DegradedReason {
 }
 
 export interface Runtime {
-  /** +1 on every effective change. */
   revision: number;
   configError: string | null;
   processes: Record<RuntimeChild, ProcessStage>;
@@ -114,7 +110,7 @@ function equal(a: unknown, b: unknown): boolean {
 }
 
 /** `s` after `e`; `s` itself when `e` changes nothing. */
-export function reduced(s: Runtime, e: RuntimeEvent, now: number): Runtime {
+function reduced(s: Runtime, e: RuntimeEvent, now: number): Runtime {
   const next: Runtime = { ...s, processes: { ...s.processes } };
   const withoutAgentd = () => s.degraded.filter((d) => d.source !== 'agentd');
   switch (e.kind) {
@@ -178,21 +174,15 @@ function runtimePhase(s: Runtime): RuntimePhase {
 /** agentd's voice state wire (`provider`, `state`, `reason`, `retry_after_s`); null when `v` is not one. An unknown `state`
  *  reads `unknown`. */
 function ttsView(v: unknown): TtsView | null {
-  if (!isObject(v)) return null;
-  if (typeof v.provider !== 'string' || typeof v.state !== 'string') return null;
-  if (v.reason != null && typeof v.reason !== 'string') return null;
-  if (v.retry_after_s != null && typeof v.retry_after_s !== 'number') return null;
+  if (!isObject(v) || typeof v.provider !== 'string' || typeof v.state !== 'string' || (v.reason != null && typeof v.reason !== 'string')
+    || (v.retry_after_s != null && typeof v.retry_after_s !== 'number')) return null;
   return { provider: v.provider, phase: TTS_PHASES.includes(v.state) ? v.state as TtsPhase : 'unknown',
     reason: (v.reason as string | undefined) ?? null, retryAfterS: (v.retry_after_s as number | undefined) ?? null };
 }
 
 /** agentd's `voice_state` event; null when `data` is not a voice state agentd reports. */
 export function agentdTts(data: string): TtsView | null {
-  try {
-    return ttsView(JSON.parse(data));
-  } catch {
-    return null;
-  }
+  return ttsView(parseJson(data));
 }
 
 /** The voice in a `GET /diag/state` body (`connections.tts`): agentd sends `voice_state` only on a change, so a run's
@@ -213,8 +203,7 @@ export function diagVoicePids(body: unknown): VoicePids | null {
 }
 
 const WIRE_STATE: Record<SlotState['kind'], string> = {
-  stopped: 'stopped', starting: 'starting', running: 'running', backoff: 'backoff', portInUse: 'port_in_use', failed: 'failed',
-  external: 'external',
+  stopped: 'stopped', starting: 'starting', running: 'running', backoff: 'backoff', portInUse: 'port_in_use', failed: 'failed', external: 'external',
 };
 
 /** A slot's state on the wire: `kind` snake_case, with `seconds` in backoff and `reason` when failed. */
@@ -228,8 +217,7 @@ export function runtimeJson(s: Runtime) {
   const process = (p: ProcessStage) => ({
     state: WIRE_STATE[p.state.kind], pid: p.pid, backoff: p.state.kind === 'backoff' ? p.state.seconds : null,
     reason: p.state.kind === 'failed' ? p.state.reason : null, stage: p.stage,
-    code: p.state.kind === 'backoff' || p.state.kind === 'failed' ? p.state.code ?? null : null,
-    detail: p.state.kind === 'backoff' || p.state.kind === 'failed' ? p.state.detail ?? null : null,
+    code: 'code' in p.state ? p.state.code ?? null : null, detail: 'detail' in p.state ? p.state.detail ?? null : null,
   });
   const c = s.character, v = s.visibility, t = s.tts;
   return {
@@ -237,15 +225,12 @@ export function runtimeJson(s: Runtime) {
     phase: runtimePhase(s),
     config_error: s.configError,
     processes: { agentd: process(s.processes.agentd), avatar: process(s.processes.avatar) },
-    character: { current: c.current, shown: c.shown, agentd: c.agentd, pending: c.pending, switching: c.switching,
-      failure: c.failure && { target: c.failure.target, stage: c.failure.stage, reason: c.failure.reason, detail: c.failure.detail ?? null } },
+    character: { ...c, failure: c.failure && { ...c.failure, detail: c.failure.detail ?? null } },
     visibility: { hidden: v.hidden, reason: v.reason, fullscreen_hidden: v.fullscreenHidden, click_through_all: v.clickThroughAll },
     tts: { provider: t.provider, state: t.phase, reason: t.reason, retry_after_s: t.retryAfterS },
-    services: Object.fromEntries(SERVICE_IDS.map((id) => {
-      const v = s.services[id];
-      return [id, { mode: v.mode, state: v.state && wireState(v.state), pid: v.pid, detail: v.detail, reachable: v.reachable }];
-    })) as Record<ServiceId, { mode: ServiceMode; state: ReturnType<typeof wireState> | null; pid: number | null; detail: string | null; reachable: boolean | null }>,
-    degraded: s.degraded.map((d) => ({ source: d.source, code: d.code, detail: d.detail })),
+    services: Object.fromEntries(SERVICE_IDS.map((id) => [id, { ...s.services[id], state: s.services[id].state && wireState(s.services[id].state) }])) as
+      Record<ServiceId, Omit<ServiceView, 'state'> & { state: ReturnType<typeof wireState> | null }>,
+    degraded: s.degraded,
   };
 }
 
@@ -253,8 +238,7 @@ export function runtimeJson(s: Runtime) {
 export class RuntimeCoordinator {
   private current: Runtime;
   private readonly now: () => number;
-  private observers: { id: number; f: (s: Runtime) => void }[] = [];
-  private lastId = 0;
+  private readonly observers = new Set<(s: Runtime) => void>();
   private queue: RuntimeEvent[] = [];
   private delivering = false;
 
@@ -273,9 +257,9 @@ export class RuntimeCoordinator {
     try {
       while (this.queue.length > 0) {
         const next = reduced(this.current, this.queue.shift()!, this.now());
-        if (next.revision === this.current.revision) continue;
+        if (next === this.current) continue;
         this.current = next;
-        for (const o of [...this.observers]) o.f(next);
+        for (const f of [...this.observers]) f(next);
       }
     } finally {
       this.delivering = false;
@@ -284,9 +268,8 @@ export class RuntimeCoordinator {
 
   /** Calls `f` with the current snapshot now and after every change, until cancelled. */
   observe(f: (s: Runtime) => void): Cancel {
-    const id = ++this.lastId;
-    this.observers.push({ id, f });
+    this.observers.add(f);
     f(this.current);
-    return () => { this.observers = this.observers.filter((o) => o.id !== id); };
+    return () => { this.observers.delete(f); };
   }
 }

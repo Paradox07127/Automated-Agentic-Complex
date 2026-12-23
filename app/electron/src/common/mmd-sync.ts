@@ -1,4 +1,4 @@
-// The shared MMD library's bake into the current character: `mmd.syncState`, the `mmd.onSync` events, and the `busy` the imports, renames and removals answer meanwhile.
+// The shared MMD library's bake into the current character.
 import { MMD_SYNC_IDLE, type MmdSyncState } from '../../../../protocol/ui-bridge/motion.mts';
 import { MotionFailureError, resultLine } from './character.ts';
 import { i18n } from './i18n.ts';
@@ -17,17 +17,11 @@ export interface MmdSyncResult {
   failed: { id: string; reason: string; detail: string }[];
 }
 
-/** The sync's arguments after the script. */
 export function mmdSyncArgs(library: string, character: string): string[] {
   return ['mmd-sync', '--library', library, '--character', character];
 }
 
-/** The line decoded as MmdSyncResult. */
-export function mmdSyncResult(line: string): MmdSyncResult {
-  const o = resultLine(line) as unknown as MmdSyncResult;
-  return { character: o.character, version: o.version, baked: o.baked, renamed: o.renamed, music: o.music, removed: o.removed,
-    failed: o.failed.map((f) => ({ id: f.id, reason: f.reason, detail: f.detail })) };
-}
+export const mmdSyncResult = (line: string): MmdSyncResult => resultLine(line) as unknown as MmdSyncResult;
 
 interface MmdSyncPorts {
   /** `mmd-sync` for a character with its progress lines; null once `signal` stopped it. Throws the tool's failure. */
@@ -70,8 +64,7 @@ export class MmdSync {
     this.followed = current;
     const previous = this.task;
     this.abort?.abort();
-    const abort = new AbortController();
-    this.abort = abort;
+    const abort = this.abort = new AbortController();
     this.task = (async () => {
       // The cancelled tool keeps the library lock until it has exited.
       await previous;
@@ -103,7 +96,6 @@ export class MmdSync {
   /** 舞蹈 turned off: stops the running sync, idle once its tool has exited; the next follow starts again. */
   cancel(): void {
     this.abort?.abort();
-    this.abort = null;
     this.followed = null;
     const task = this.task;
     void task.then(() => {

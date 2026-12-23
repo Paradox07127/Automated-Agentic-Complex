@@ -1,5 +1,5 @@
-// Her look: what the renderer reports goes into state.json and config.json,
-// a remembered look that differs at hello is sent once, and the bridge ops wait for the renderer's reply. Platform-free.
+// Her look: what the renderer reports goes into state.json and config.json, a remembered look that differs at hello is
+// sent once, and the bridge ops wait for the renderer's reply.
 import { i18n } from '../../common/i18n.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import {
@@ -120,7 +120,7 @@ export class AvatarLooks {
   }
 
   /** Resolves with her reply to the `set_appearance` / `set_layers` just sent: `ok`, or the failure's reason. */
-  private reply(kind: 'appearance' | 'layers', matches: (e: LinkEvent) => 'ok' | string | null): Promise<string> {
+  private reply(kind: 'appearance' | 'layers', matches: (e: LinkEvent) => string | null): Promise<string> {
     return new Promise((resolve) => {
       const off = this.o.link.on((e) => {
         const r = e.kind === 'lost' ? 'connection_lost' : e.kind === kind ? matches(e) : null;
@@ -131,7 +131,7 @@ export class AvatarLooks {
     });
   }
 
-  /** setAppearanceAndWait: returns once the current character wears `id`; throws when she does not. */
+  /** Returns once the current character wears `id`; throws when she does not. */
   async setAppearance(id: string): Promise<void> {
     const link = this.o.link, character = link.currentCharacter;
     if (character === null || !link.appearances.some((a) => a.id === id)) throw failed(i18n.t('appMain:looks.noAppearance'));
@@ -142,7 +142,7 @@ export class AvatarLooks {
     if (link.currentCharacter !== character || link.currentAppearance !== id) throw failed(i18n.t('appMain:looks.appearanceFailed', { reason: reason === 'ok' ? i18n.t('appMain:looks.loadFailed') : reason }));
   }
 
-  /** setLayersAndWait: hides `hide` and shows `show` in the whole hidden set (every appearance's layers), returns once she
+  /** Hides `hide` and shows `show` in the whole hidden set (every appearance's layers), returns once she
    *  reports it; a failure leaves the old set. */
   async setLayers(change: { hide: string[]; show: string[] }): Promise<void> {
     const link = this.o.link, character = link.currentCharacter, ids = link.layers.map((l) => l.id);

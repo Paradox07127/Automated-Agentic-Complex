@@ -274,7 +274,7 @@ function playlistOf(ctx: OpsContext): PlaylistHost | null {
     }
     if (e.kind !== 'message' || e.message.type !== 'action_played') return;
     const m = e.message as ActionPlayed;
-    followCharacter(ctx, made).player.received(m.play_id, m.phase, m.reason ?? null);
+    followCharacter(ctx, made).player.received(m.play_id, m.phase);
   });
   playlistHosts.set(link.linkKey, made);
   return followCharacter(ctx, made);

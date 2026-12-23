@@ -1,6 +1,5 @@
-// On the Companion side: where the avatar's anchor goes, what is remembered per character and display, and
-// the shapes of placements.json and the placement keys of state.json. Every point and rect is in
-// one global space with y up and `screens[0]` the main display (src/main/platform/screens.ts maps each platform onto it).
+// Where the avatar's anchor goes and what is remembered per character and display. Every point and rect is in one global
+// space with y up and `screens[0]` the main display (src/main/platform/screens.ts maps each platform onto it).
 import { type Box, boxContains, boxIntersection } from './c3.ts';
 import { isObject } from './json.ts';
 import { finiteNumber } from '../../../../protocol/ui-bridge/values.mts';
@@ -22,13 +21,6 @@ export const contains = (r: Rect, x: number, y: number): boolean => x >= r.x && 
 
 /** A C3 `placement`: the anchor, the scale and the display it is on. */
 export interface AvatarPlacement { x: number; y: number; scale: number; displayId: number }
-
-/** The placement's fields; `rejected` is the `why` handlePlacement logs. */
-export function readPlacement(m: Record<string, unknown>): AvatarPlacement | { rejected: string } {
-  const x = finiteNumber(m.x), y = finiteNumber(m.y), scale = finiteNumber(m.scale), display = finiteNumber(m.display_id);
-  if (x === null || y === null || scale === null || display === null) return { rejected: 'missing_field' };
-  return { x, y, scale, displayId: display };
-}
 
 /** The screen sharing the largest area with `frame`, the first of equals; null when it touches none. */
 export function screenFor(frame: Rect, screens: ScreenInfo[]): ScreenInfo | null {
@@ -110,19 +102,7 @@ export function launchDisplay(state: Record<string, unknown>, character: string,
   return screens.find((s) => named && key(s.id) === last) ?? screens[0];
 }
 
-/** printf's `%.<digits>f`: an exact tie rounds to even, where toFixed rounds it away from 0. */
-export function fixed(value: number, digits: number): string {
-  const sign = value < 0 || Object.is(value, -0) ? '-' : '';
-  // toFixed(100) is the exact decimal expansion of any value a placement can hold.
-  const exact = Math.abs(value).toFixed(100), dot = exact.indexOf('.');
-  if (!/^50*$/.test(exact.slice(dot + 1 + digits))) return `${sign}${Math.abs(value).toFixed(digits)}`;
-  let n = BigInt(exact.slice(0, dot) + exact.slice(dot + 1, dot + 1 + digits));
-  if (n % 2n === 1n) n += 1n;
-  const s = n.toString().padStart(digits + 1, '0');
-  return `${sign}${digits > 0 ? `${s.slice(0, -digits)}.${s.slice(-digits)}` : s}`;
-}
-
-/** `--agentic-complex-placement`'s value, `%.1f,%.1f,%.3f`. */
+/** `--agentic-complex-placement`'s value. */
 export function placementArgument(p: { x: number; y: number; scale: number }): string {
-  return `${fixed(p.x, 1)},${fixed(p.y, 1)},${fixed(p.scale, 3)}`;
+  return `${p.x.toFixed(1)},${p.y.toFixed(1)},${p.scale.toFixed(3)}`;
 }

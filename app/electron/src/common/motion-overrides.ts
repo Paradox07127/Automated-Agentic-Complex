@@ -15,16 +15,13 @@ export interface StoredOverrides {
   notes: Record<string, string>;
 }
 
-/** The notes' own limits: one per chain, 500 characters each. */
-const NOTES = { count: MOTION_OVERRIDES.chains, characters: 500 } as const;
+/** The longest note in grapheme clusters. */
+const NOTE_LENGTH = 500;
 
 const graphemes = new Intl.Segmenter();
 const key = (v: unknown): v is string => typeof v === 'string' && v !== '' && utf8Bytes(v) <= MOTION_OVERRIDES.keyBytes;
-/** Grapheme clusters. */
-const characters = (s: string): number => [...graphemes.segment(s)].length;
 
-/** MotionOverrides.parse: a `{chains, pools, blend_in, notes?}` object. Returns null when any
- *  part breaks them. Other keys are ignored. */
+/** A `{chains, pools, blend_in, notes?}` object within MOTION_OVERRIDES; null when any part is not. Other keys are ignored. */
 function parseOverrides(value: unknown): StoredOverrides | null {
   if (!isObject(value)) return null;
   const { chains, pools, blend_in: blend, notes } = value;
@@ -34,9 +31,9 @@ function parseOverrides(value: unknown): StoredOverrides | null {
   }
   const result: StoredOverrides = { chains: {}, pools: {}, blend_in: {}, notes: {} };
   if (notes !== undefined) {
-    if (!isObject(notes) || Object.keys(notes).length > NOTES.count) return null;
+    if (!isObject(notes) || Object.keys(notes).length > MOTION_OVERRIDES.chains) return null;
     for (const [k, v] of Object.entries(notes)) {
-      if (!key(k) || typeof v !== 'string' || characters(v) > NOTES.characters) return null;
+      if (!key(k) || typeof v !== 'string' || [...graphemes.segment(v)].length > NOTE_LENGTH) return null;
       result.notes[k] = v;
     }
   }
@@ -84,7 +81,6 @@ export const sentOverrides = (o: StoredOverrides) => ({ chains: o.chains, pools:
 /** Nothing to send; notes do not count. */
 export const overridesEmpty = (o: StoredOverrides): boolean =>
   [o.chains, o.pools, o.blend_in].every((t) => Object.keys(t).length === 0);
-
 
 /** Returns null when the character has no valid stored override set. */
 export function loadOverrides(config: Record<string, unknown>, character: string): StoredOverrides | null {

@@ -3,7 +3,7 @@ import { type Capsule, capsuleHit, capsulesBox, capsulesOf, MAX_COORDINATE } fro
 import type { A2cMessage, C2aMessage } from '../../common/c3.generated.ts';
 import { KeepClearState, type KeepClearRect } from '../../common/keepclear.ts';
 import {
-  type AvatarPlacement, defaultAnchor, type DisplayKey, launchDisplay, midX, midY, placementArgument, type Point, readPlacement, type Rect, savedFullscreenScale,
+  type AvatarPlacement, defaultAnchor, type DisplayKey, launchDisplay, midX, midY, placementArgument, type Point, type Rect, savedFullscreenScale,
   type ScreenInfo,
 } from '../../common/placement.ts';
 import type { PlacementSpace } from '../platform/screens.ts';
@@ -233,8 +233,7 @@ export class AvatarPlacer {
         if (m.phase === 'end') this.dragging = false;
         break;
       case 'placement': {
-        const p = readPlacement(m);
-        if ('rejected' in p) return;
+        const p: AvatarPlacement = { x: m.x, y: m.y, scale: m.scale, displayId: m.display_id };
         const anchor = this.o.space.pointFromC3(p);
         this.placement = { ...p, ...anchor, displayId: this.o.space.displayFromC3(p.displayId, p) };
         // The size slider shows this scale, so saving it again sends nothing.

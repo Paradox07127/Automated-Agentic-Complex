@@ -25,7 +25,6 @@ export class UnloadablePackages {
     this.packageOf = packageOf;
   }
 
-  /** Every character event of the host link. */
   follow(event: CharacterEvent): void {
     if (event.kind === 'failed') return this.record(event.id, { code: event.reason, ...(event.detail !== undefined && { detail: event.detail }) });
     this.failed.delete(event.id);

@@ -1,9 +1,9 @@
-// C6 over HTTP: `/health` by port, token routes with ui-runtime.json's ui_token, and `GET /feed`
-// followed across disconnects.
-import { readFileSync, statSync } from 'node:fs';
+// C6 over HTTP: `/health` by port, and the token routes and event streams with ui-runtime.json's ui_token.
+import { readFileSync } from 'node:fs';
 import { request as httpRequest, type IncomingMessage } from 'node:http';
+import { buffer, json as jsonBody } from 'node:stream/consumers';
 import { Backoff, type Health, parseHealth } from '../../common/agentd.ts';
-import { type AgentdApi, type AgentdState, decodeRuntime, decodeState, feedStreamEdge, type Runtime, type SSEEvent, SSEParser } from '../../common/c6.ts';
+import { type AgentdApi, type AgentdState, decodeRuntime, decodeState, feedStreamEdge, type SSEEvent, SSEParser } from '../../common/c6.ts';
 import { parseJson } from '../../common/json.ts';
 import { sleep } from '../../common/sleep.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
@@ -11,29 +11,11 @@ import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mt
 /** One `GET /health` probe: 1 s without a byte or 2 s in all is unreachable. */
 export function health(port: number): Promise<Health> {
   return new Promise((resolve) => {
-    let done = false;
-    const finish = (h: Health) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      req.destroy();
-      resolve(h);
-    };
-    const timer = setTimeout(() => finish({ kind: 'unreachable' }), 2000);
-    const req = httpRequest({ host: '127.0.0.1', port, path: '/health', timeout: 1000 }, (res) => {
-      const chunks: Buffer[] = [];
-      res.on('data', (c: Buffer) => chunks.push(c));
-      res.on('end', () => {
-        try {
-          finish(parseHealth(JSON.parse(Buffer.concat(chunks).toString('utf8'))));
-        } catch {
-          finish({ kind: 'unreachable' });
-        }
-      });
-      res.on('error', () => finish({ kind: 'unreachable' }));
-    });
-    req.on('timeout', () => finish({ kind: 'unreachable' }));
-    req.on('error', () => finish({ kind: 'unreachable' }));
+    const dead = () => resolve({ kind: 'unreachable' });
+    const req = httpRequest({ host: '127.0.0.1', port, path: '/health', timeout: 1000, signal: AbortSignal.timeout(2000) },
+      (res) => void jsonBody(res).then((body) => resolve(parseHealth(body)), dead));
+    req.on('timeout', () => req.destroy());
+    req.on('error', dead);
     req.end();
   });
 }
@@ -62,29 +44,24 @@ export class NotSentError extends Error {}
 /** agentd took the connection but sent no byte for the idle timeout: it runs, its answer is late. */
 export class TimedOutError extends Error {}
 
-/** Splits a byte stream at `\n` and gives `onLine` each line without its trailing `\r`; `end` gives the last line that had
- *  no `\n`. A throw of `onLine` leaves `feed` or `end` with it. */
-function lineSplitter(onLine: (line: Buffer) => void): { feed(chunk: Buffer): void; end(): void } {
+/** `body`'s lines without their `\n` or `\r\n`, the last one also when it ends without. */
+async function* linesOf(body: IncomingMessage): AsyncGenerator<string> {
   let pending: Buffer[] = [];
-  const emit = () => {
-    const line = Buffer.concat(pending);
+  const line = () => {
+    const text = Buffer.concat(pending).toString('utf8');
     pending = [];
-    onLine(line.at(-1) === 0x0d ? line.subarray(0, -1) : line);
+    return text.endsWith('\r') ? text.slice(0, -1) : text;
   };
-  return {
-    feed(chunk) {
-      let start = 0;
-      for (let i = chunk.indexOf(0x0a); i >= 0; i = chunk.indexOf(0x0a, start)) {
-        pending.push(chunk.subarray(start, i));
-        start = i + 1;
-        emit();
-      }
-      if (start < chunk.length) pending.push(chunk.subarray(start));
-    },
-    end() {
-      if (pending.length > 0) emit();
-    },
-  };
+  for await (const chunk of body as AsyncIterable<Buffer>) {
+    let start = 0;
+    for (let i = chunk.indexOf(0x0a); i >= 0; i = chunk.indexOf(0x0a, start)) {
+      pending.push(chunk.subarray(start, i));
+      start = i + 1;
+      yield line();
+    }
+    if (start < chunk.length) pending.push(chunk.subarray(start));
+  }
+  if (pending.length > 0) yield line();
 }
 
 /** With `onLine`, a 200 reply's body goes to `onLine` line by line as it comes and is not returned; a throw of `onLine` ends
@@ -93,36 +70,13 @@ function send(url: URL, method: string, headers: Record<string, string>, idleTim
   onLine?: (line: string) => void): Promise<Reply> {
   return new Promise((resolve, reject) => {
     let opened = false;
-    const req = httpRequest(url, { method, headers, timeout: idleTimeout * 1000 }, (res) => {
-      if (onLine === undefined || res.statusCode !== 200) {
-        const chunks: Buffer[] = [];
-        res.on('data', (c: Buffer) => chunks.push(c));
-        res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks) }));
-      } else {
-        // TextDecoder drops a leading BOM, which JSON.parse refuses.
-        const lines = lineSplitter((line) => onLine(new TextDecoder().decode(line)));
-        const fail = (e: unknown) => {
-          reject(e);
-          req.destroy();
-        };
-        res.on('data', (chunk: Buffer) => {
-          try {
-            lines.feed(chunk);
-          } catch (e) {
-            fail(e);
-          }
-        });
-        res.on('end', () => {
-          try {
-            lines.end();
-            resolve({ status: 200, body: Buffer.alloc(0) });
-          } catch (e) {
-            fail(e);
-          }
-        });
-      }
-      res.on('error', reject);
-    });
+    const read = async (res: IncomingMessage): Promise<Reply> => {
+      const status = res.statusCode!;
+      if (onLine === undefined || status !== 200) return { status, body: await buffer(res) };
+      for await (const line of linesOf(res)) onLine(line);
+      return { status, body: Buffer.alloc(0) };
+    };
+    const req = httpRequest(url, { method, headers, timeout: idleTimeout * 1000 }, (res) => void read(res).then(resolve, reject));
     req.on('socket', (socket) => {
       if (socket.connecting) socket.once('connect', () => { opened = true; });
       else opened = true;
@@ -131,12 +85,6 @@ function send(url: URL, method: string, headers: Record<string, string>, idleTim
     req.on('error', (e) => reject(opened ? e : new NotSentError(e.message, { cause: e })));
     req.end(body);
   });
-}
-
-/** A reply body as `json` reads it: the JSON object, else null. */
-function objectOf(body: Buffer): Record<string, unknown> | null {
-  // TextDecoder drops a leading BOM, which JSON.parse refuses.
-  return asObject(parseJson(new TextDecoder().decode(body)));
 }
 
 /** ui-runtime.json's `base_url` as the origin every request goes to: http on 127.0.0.1 or [::1] with a port, and nothing
@@ -156,7 +104,6 @@ function loopbackOrigin(baseUrl: string): string {
 export class AgentdClient implements AgentdApi {
   readonly runtimePath: string;
   private readonly idleTimeout: number;
-  private cached: { stamp: string; runtime: Runtime } | undefined;
 
   /** `runtimePath`: `<agentd_state_dir>/ui-runtime.json`; `idleTimeout` in seconds, tests shorten it. */
   constructor(runtimePath: string, idleTimeout = REQUEST_IDLE_TIMEOUT) {
@@ -164,25 +111,11 @@ export class AgentdClient implements AgentdApi {
     this.idleTimeout = idleTimeout;
   }
 
-  /** agentd writes a fresh ui_token on every start; the file is read again whenever its inode, mtime or size changes.
-   *  `baseUrl` is the checked origin. */
-  runtime(fresh = false): Runtime {
-    let stamp: string | undefined;
+  /** agentd writes a fresh ui_token on every start, so the file is read for each request. */
+  private target(path: string): { url: URL; auth: string } {
     try {
-      const st = statSync(this.runtimePath, { bigint: true });
-      stamp = `${st.ino}:${st.mtimeNs}:${st.size}`;
-    } catch { /* read below, which throws */ }
-    if (!fresh && stamp !== undefined && this.cached?.stamp === stamp) return this.cached.runtime;
-    const decoded = decodeRuntime(JSON.parse(readFileSync(this.runtimePath, 'utf8')));
-    const runtime = { baseUrl: loopbackOrigin(decoded.baseUrl), uiToken: decoded.uiToken };
-    this.cached = stamp === undefined ? undefined : { stamp, runtime };
-    return runtime;
-  }
-
-  private target(path: string, fresh: boolean): { url: URL; auth: string } {
-    try {
-      const runtime = this.runtime(fresh);
-      return { url: new URL(runtime.baseUrl + path), auth: `Bearer ${runtime.uiToken}` };
+      const runtime = decodeRuntime(JSON.parse(readFileSync(this.runtimePath, 'utf8')));
+      return { url: new URL(loopbackOrigin(runtime.baseUrl) + path), auth: `Bearer ${runtime.uiToken}` };
     } catch (e) {
       throw new NotSentError(errorText(e), { cause: e });
     }
@@ -190,17 +123,19 @@ export class AgentdClient implements AgentdApi {
 
   /** `path` includes the query; `json` undefined sends no body; `extra` headers go with both sends. A non-2xx reply is
    *  returned; throws only when the runtime file cannot be read, agentd cannot be reached or sends nothing for
-   *  `idleTimeout`, with a `NotSentError` when agentd never got it. A 401 reads the runtime file again and sends once more. */
-  async request(method: string, path: string, json?: unknown, extra: Record<string, string> = {}): Promise<Reply> {
+   *  `idleTimeout`, with a `NotSentError` when agentd never got it. A 401, an agentd that has just restarted, is sent once
+   *  more. `onLine` is send()'s. */
+  async request(method: string, path: string, json?: unknown, extra: Record<string, string> = {}, idleTimeout = this.idleTimeout,
+    onLine?: (line: string) => void): Promise<Reply> {
     const body = json === undefined ? undefined : Buffer.from(JSON.stringify(json));
-    const headers = (auth: string): Record<string, string> =>
-      // Node adds no Content-Length to a DELETE body by itself.
-      ({ ...extra, Authorization: auth, ...(body !== undefined && { 'Content-Type': 'application/json', 'Content-Length': String(body.length) }) });
-    const first = this.target(path, false);
-    const reply = await send(first.url, method, headers(first.auth), this.idleTimeout, body);
-    if (reply.status !== 401) return reply;
-    const retry = this.target(path, true);
-    return send(retry.url, method, headers(retry.auth), this.idleTimeout, body);
+    // Node adds no Content-Length to a DELETE body by itself.
+    const headers = { ...extra, ...(body !== undefined && { 'Content-Type': 'application/json', 'Content-Length': String(body.length) }) };
+    const attempt = () => {
+      const { url, auth } = this.target(path);
+      return send(url, method, { ...headers, Authorization: auth }, idleTimeout, body, onLine);
+    };
+    const reply = await attempt();
+    return reply.status === 401 ? attempt() : reply;
   }
 
   async text(method: string, path: string, json?: unknown, extra?: Record<string, string>): Promise<{ status: number; body: string }> {
@@ -210,34 +145,23 @@ export class AgentdClient implements AgentdApi {
 
   async json(method: string, path: string, json?: unknown, extra?: Record<string, string>): Promise<{ status: number; body: Record<string, unknown> | null }> {
     const reply = await this.request(method, path, json, extra);
-    return { status: reply.status, body: objectOf(reply.body) };
+    return { status: reply.status, body: asObject(parseJson(reply.body.toString('utf8'))) };
   }
 
   /** POSTs `json` and gives `onLine` each object line of a 200 `application/x-ndjson` reply as it comes (a line that is not JSON
-   *  fails the call); resolves with a null body once that reply ends. Another status, the idle timeout, `NotSentError` and the
-   *  one resend on 401 are `json`'s; `idleTimeout` in seconds is this request's own. */
+   *  fails the call); resolves with a null body once that reply ends, else as `json` does. `idleTimeout` in seconds. */
   async ndjson(path: string, json: unknown, onLine: (line: Record<string, unknown>) => void, idleTimeout = this.idleTimeout):
     Promise<{ status: number; body: Record<string, unknown> | null }> {
-    const body = Buffer.from(JSON.stringify(json));
-    const headers = (auth: string): Record<string, string> =>
-      ({ Authorization: auth, 'Content-Type': 'application/json', 'Content-Length': String(body.length) });
-    const line = (text: string) => {
-      if (text.trim() === '') return;
-      const parsed = asObject(JSON.parse(text));
+    const reply = await this.request('POST', path, json, {}, idleTimeout, (text) => {
+      const parsed = text.trim() === '' ? null : asObject(JSON.parse(text));
       if (parsed !== null) onLine(parsed);
-    };
-    const first = this.target(path, false);
-    let reply = await send(first.url, 'POST', headers(first.auth), idleTimeout, body, line);
-    if (reply.status === 401) {
-      const retry = this.target(path, true);
-      reply = await send(retry.url, 'POST', headers(retry.auth), idleTimeout, body, line);
-    }
-    return { status: reply.status, body: reply.status === 200 ? null : objectOf(reply.body) };
+    });
+    return { status: reply.status, body: asObject(parseJson(reply.body.toString('utf8'))) };
   }
 
   /** A WebSocket of `path`, still connecting, with a freshly read token; throws `NotSentError` when the runtime file cannot be read. */
   socket(path: string): WebSocket {
-    const { url, auth } = this.target(path, true);
+    const { url, auth } = this.target(path);
     url.protocol = 'ws:';
     // Node's own option; the DOM type has none.
     return new WebSocket(url, { headers: { Authorization: auth } } as unknown as string[]);
@@ -253,35 +177,26 @@ export class AgentdClient implements AgentdApi {
    *  status than 200, and resolves when the connection ends. */
   stream(path: string, lastEventId: string | undefined, signal: AbortSignal, onEvent: (e: SSEEvent) => void,
     onOpen: () => void = () => {}): Promise<void> {
-    const { url, auth } = this.target(path, true);
+    const { url, auth } = this.target(path);
     const headers: Record<string, string> = { Authorization: auth, Accept: 'text/event-stream' };
     if (lastEventId !== undefined) headers['Last-Event-ID'] = lastEventId;
     return new Promise((resolve, reject) => {
       // agentd sends a heartbeat every 10 s, so `idleTimeout` without a byte means it hangs.
-      const req = httpRequest(url, { method: 'GET', headers, signal, timeout: this.idleTimeout * 1000 }, (res: IncomingMessage) => {
+      const req = httpRequest(url, { method: 'GET', headers, signal, timeout: this.idleTimeout * 1000 }, (res) => {
         if (res.statusCode !== 200) {
           res.resume();
           reject(new FeedStatusError(res.statusCode ?? 0));
           return;
         }
         onOpen();
-        const parser = new SSEParser();
-        const lines = lineSplitter((line) => {
-          const event = parser.feed(line.toString('utf8'));
-          if (event) onEvent(event);
-        });
-        res.on('data', (chunk: Buffer) => {
-          try {
-            lines.feed(chunk);
-          } catch (e) {
-            // Inside the socket's listener a throw would be uncaught: it ends this stream instead.
-            reject(e);
-            req.destroy();
+        void (async () => {
+          const parser = new SSEParser();
+          for await (const line of linesOf(res)) {
+            const event = parser.feed(line);
+            if (signal.aborted) return;
+            if (event) onEvent(event);
           }
-        });
-        res.on('end', () => resolve());
-        res.on('error', reject);
-        res.on('close', () => resolve());
+        })().then(resolve, reject);
       });
       req.on('timeout', () => req.destroy(new Error(`agentd GET ${url.pathname}: no byte for ${this.idleTimeout} s`)));
       req.on('error', reject);
