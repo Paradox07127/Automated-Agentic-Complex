@@ -123,7 +123,12 @@ class Native:
             try:
                 _winapi.ConnectNamedPipe(self.handle, False)
             except OSError as error:
-                if error.winerror != _winapi.ERROR_PIPE_CONNECTED:
+                # ERROR_NO_DATA: a client (close()'s wake-up, a timed-out call) left before this instance listened.
+                if error.winerror == _winapi.ERROR_NO_DATA and not self.stopped.is_set():
+                    gone, self.handle = self.handle, self.instance()
+                    _winapi.CloseHandle(gone)
+                    continue
+                if error.winerror not in (_winapi.ERROR_PIPE_CONNECTED, _winapi.ERROR_NO_DATA):
                     raise
             if self.stopped.is_set():
                 _winapi.CloseHandle(self.handle)
@@ -451,13 +456,13 @@ class PipeClientTest(unittest.TestCase):
 class OwnComputerWiringTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="cw-", dir=SOCKET_DIR)
+        self.addCleanup(self.tmp.cleanup)  # first in, last out: after the stores a test registers are closed
         self.config = ComputerControlConfig("/tmp/desktop.sock")
         self.manager = SessionManager(ApprovalBroker(), lambda *_: None, Path(self.tmp.name), "http://localhost", "hook", 30,
                                       computer_control=self.config)
 
     def tearDown(self):
         self.manager.close()
-        self.tmp.cleanup()
 
     def test_optional_scoped_mcp_config_preserves_modes_and_contains_no_approval_bypass(self):
         for target in ("codex", "claude"):

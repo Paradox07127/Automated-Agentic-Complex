@@ -150,11 +150,8 @@ class ObservationQueueTests(unittest.TestCase):
         self.assertEqual(sorted(item['id'] for item in found),events)
         self.assertEqual(get.call_count,len(events)+len(frames))
 
-    def understood(self, attention=False):
+    def understood(self):
         """Six frames and their analysis, whose understanding has been read once."""
-        if attention:
-            store=self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
-            self.addCleanup(store.db.close);self.addCleanup(setattr,self.server,'attention',None)
         ids=self.frames()
         self.reply=self.finding(ids[-1]);self.assertEqual(self.o.run_once()['state'],'completed')
         self.assertEqual(self.tasks(),['render-fix'])
@@ -193,11 +190,14 @@ class ObservationQueueTests(unittest.TestCase):
         self.assertEqual(self.tasks(),[])
 
     def test_the_understanding_read_follows_a_blacklist_entry_added_without_a_store_write(self):
-        self.understood(attention=True)
-        self.server.attention.blacklist.add('app_names','Xcode')
-        self.assertEqual(self.tasks(),[])
-        self.server.attention.blacklist.remove('app_names','Xcode')
-        self.assertEqual(self.tasks(),['render-fix'])
+        attention=self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
+        try:  # closed here: tearDown deletes the folder before addCleanup callbacks run
+            self.understood()
+            attention.blacklist.add('app_names','Xcode')
+            self.assertEqual(self.tasks(),[])
+            attention.blacklist.remove('app_names','Xcode')
+            self.assertEqual(self.tasks(),['render-fix'])
+        finally: attention.db.close();self.server.attention=None
 
     def test_the_understanding_read_follows_a_pause_and_its_end(self):
         self.understood()
