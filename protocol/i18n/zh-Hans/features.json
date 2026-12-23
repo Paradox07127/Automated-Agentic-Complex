@@ -168,7 +168,6 @@
       "delivery_superseded": "已存在更新版本",
       "delivery_already_decided": "此版本已处理",
       "delivery_scope_revoked": "资料授权已撤销，无法接受当前版本",
-      "invalid_delivery_revision": "版本校验未通过",
       "delivery_version_changed": "当前版本已在其他位置更新",
       "delivery_revoked": "当前版本已撤回，无法操作",
       "unknown_delivery": "未找到该交付版本",

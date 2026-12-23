@@ -139,7 +139,7 @@ export interface Approval extends PendingBase {
   scope_ok?: boolean;
 }
 
-/** Dispatch card payload (sessions/dispatch.py:27-35). */
+/** Dispatch card payload (sessions/dispatch.py). */
 export interface ApprovalDispatch {
   target: string;
   cwd: string;

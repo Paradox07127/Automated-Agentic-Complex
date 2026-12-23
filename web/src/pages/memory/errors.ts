@@ -7,7 +7,6 @@ const reasons = (): Readonly<Record<string, string>> => ({
   unknown_fact: i18next.t('memory:errors.unknown_fact'),
   invalid_text: i18next.t('memory:errors.invalid_text'),
   invalid_kind: i18next.t('memory:errors.invalid_kind'),
-  invalid_owner: i18next.t('memory:errors.invalid_owner'),
   unknown_character: i18next.t('memory:errors.unknown_character'),
   no_episodes: i18next.t('memory:errors.no_episodes'),
   unknown_episode: i18next.t('memory:errors.unknown_episode'),

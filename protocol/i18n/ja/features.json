@@ -168,7 +168,6 @@
       "delivery_superseded": "新しい版があります",
       "delivery_already_decided": "この版は処理済みです",
       "delivery_scope_revoked": "資料へのアクセス許可が取り消されたため、この版は受け入れできません",
-      "invalid_delivery_revision": "バージョンの確認に失敗しました",
       "delivery_version_changed": "この版は別の場所で更新されました",
       "delivery_revoked": "この版は取り下げられたため操作できません",
       "unknown_delivery": "納品の版が見つかりません",

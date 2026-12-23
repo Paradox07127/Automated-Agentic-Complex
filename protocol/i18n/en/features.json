@@ -168,7 +168,6 @@
       "delivery_superseded": "A newer version exists",
       "delivery_already_decided": "This version was already handled",
       "delivery_scope_revoked": "Data access was revoked; this version can’t be accepted",
-      "invalid_delivery_revision": "Version check failed",
       "delivery_version_changed": "This version was updated elsewhere",
       "delivery_revoked": "This version was withdrawn; nothing to do",
       "unknown_delivery": "Delivery version not found",

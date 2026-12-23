@@ -152,7 +152,7 @@ const REASON = [
   'account_mismatch', 'auth_unavailable', 'sign_in_denied', 'sign_in_expired', 'unknown_profile', 'invalid_identity',
   'invalid_registration', 'invalid_revocation_endpoint', 'invalid_token_response', 'invalid_provider', 'invalid_pi_provider',
   'invalid_model', 'invalid_api_key', 'invalid_context_window', 'invalid_supports_images', 'invalid_reasoning',
-  'invalid_reasoning_effort', 'invalid_acp_agent', 'model_error',
+  'invalid_acp_agent', 'model_error',
 ] as const;
 const isReason = (code: string): code is (typeof REASON)[number] => (REASON as readonly string[]).includes(code);
 

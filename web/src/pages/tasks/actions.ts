@@ -20,7 +20,6 @@ export const DECIDE_FAIL = {
   delivery_superseded: 'seeLatest',
   delivery_already_decided: null,
   delivery_scope_revoked: 'permSettings',
-  invalid_delivery_revision: 'viewLatest',
   delivery_version_changed: 'viewLatest',
   delivery_revoked: null,
   unknown_delivery: null,
