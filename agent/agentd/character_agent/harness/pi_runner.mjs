@@ -138,6 +138,7 @@ function resolveToolPath(rawPath, cwd, toolName) {
   const variants = [resolved.replace(/ (AM|PM)\./gi, "\u202F$1."), nfd, resolved.replace(/'/g, "\u2019"), nfd.replace(/'/g, "\u2019")];
   return variants.find(variant => variant !== resolved && fs.existsSync(variant)) ?? resolved;
 }
+// Throws when a name that may exist cannot be resolved, such as a folder that cannot be searched or a symlink loop.
 function realOrNearest(target) {
   let cur = path.resolve(target);
   const tail = [];
@@ -145,7 +146,9 @@ function realOrNearest(target) {
     try {
       const real = fs.realpathSync(cur);
       return tail.length ? path.join(real, ...tail.reverse()) : real;
-    } catch {
+    } catch (error) {
+      // EINVAL: a name the system cannot parse, as Windows may find a grep line's `file:12: text`, names no file.
+      if (!["ENOENT", "ENOTDIR", "ENAMETOOLONG", "EINVAL"].includes(error?.code)) throw error;
       const parent = path.dirname(cur);
       if (parent === cur) return path.resolve(target);
       tail.push(path.basename(cur));
@@ -420,7 +423,10 @@ async function init(message) {
     entryRenderers: new Map(), commands: new Map(), flags: new Map(), shortcuts: new Map() });
   const own = [...(approval ? [inline("agentic-complex-approval", [["tool_call", [event => approve(event, cwd)]]])] : []),
     inline("agentic-complex-request", [["context_with_system", [modelRequest]]]),
-    inline("agentic-complex-grep-redact", [["tool_result", [event => redactGrepResult(event, cwd)]]])];
+    // Pi passes the original result on when this hook throws.
+    inline("agentic-complex-grep-redact", [["tool_result", [event => {
+      try { return redactGrepResult(event, cwd); } catch { return { content: [{ type: "text", text: GREP_WITHHELD }] }; }
+    }]]])];
   // With Pi's own tools, Pi's own MCP servers and Skills from the user's Pi configuration (agentd names the paths).
   const extensionRuntime = sdk.createExtensionRuntime();
   let skills = [];

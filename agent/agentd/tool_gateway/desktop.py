@@ -220,7 +220,10 @@ class DesktopLeases:
         except ComputerUseError as error:
             if error.code == "stopped":
                 with self._lock:
-                    self._stopped.add(_lease(key))
+                    # A run already off the desktop hears of a stop late, maybe after the release that lifted it.
+                    # ...but while its client still holds the lease, the shell's Stop still refuses the session.
+                    if key.run_id not in self._halted or self._held.get(_lease(key)) is client:
+                        self._stopped.add(_lease(key))
                 if name == "desktop_act" and key.run_id in self._halted:
                     # stop() came while the act was out: the shell stopped waiting for it, not the helper doing it.
                     return {"error": {**tool_error(error.code)["error"], "effect_may_have_completed": True}}

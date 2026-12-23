@@ -218,6 +218,22 @@ sdk.ExtensionRunner.prototype.emitToolResult = async function (event) {
 await import(RUNNER_URL);
 """
 
+# pi_runner.mjs whose tool_result hook cannot resolve the real path of any name ending in NAME (a folder it may not search).
+UNRESOLVABLE_GREP_RUNNER = """
+import fs from "node:fs";
+const sdk = await import(SDK_URL);
+const realpath = fs.realpathSync;
+const emitToolResult = sdk.ExtensionRunner.prototype.emitToolResult;
+sdk.ExtensionRunner.prototype.emitToolResult = async function (event) {
+  fs.realpathSync = (target, ...rest) => {
+    if (String(target).endsWith(NAME)) throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+    return realpath.call(fs, target, ...rest);
+  };
+  try { return await emitToolResult.call(this, event); } finally { fs.realpathSync = realpath; }
+};
+await import(RUNNER_URL);
+"""
+
 # What pi_runner.mjs gives the model in place of a grep result it cannot trace line by line.
 GREP_WITHHELD = 'The search results were withheld: a line could not be traced to a file in the Workspace that is not private.'
 
@@ -558,6 +574,24 @@ class PiSDKTests(unittest.TestCase):
         transcript = self.grep_workspace({'pattern': 'KEY', 'path': 'notes.txt'}, runner_path=runner)
         self.assertNotIn('KEY=visible', transcript)
         self.assertIn(GREP_WITHHELD, transcript)
+
+    def test_a_grep_line_whose_file_s_real_path_cannot_be_read_gives_the_model_no_lines(self):
+        def grep(name):
+            runner = self.root / f'unresolvable_{name}.mjs'
+            sdk = Path(RUNTIME) / 'node_modules/@earendil-works/pi-coding-agent/dist/index.js'
+            runner.write_text(UNRESOLVABLE_GREP_RUNNER.replace('SDK_URL', json.dumps(sdk.as_uri()))
+                              .replace('RUNNER_URL', json.dumps(RUNNER.as_uri())).replace('NAME', json.dumps(name)),
+                              encoding='utf-8')
+            return self.grep_workspace({'pattern': 'KEY', 'path': '.'}, runner_path=runner)
+        transcript = grep('notes.txt')
+        self.assertIn(GREP_WITHHELD, transcript)
+        self.assertNotIn('KEY=visible', transcript)
+        # control: a long line whose later ":N: " names no file that could exist keeps its match
+        (self.root / 'Workspace' / 'long.txt').write_text('KEY=long ' + 'x' * 300 + ':2: tail\n', encoding='utf-8')
+        transcript = grep('nothing-ends-so')
+        self.assertIn('notes.txt:1: KEY=visible', transcript)
+        self.assertIn('KEY=long', transcript)
+        self.assertNotIn(GREP_WITHHELD, transcript)
 
     def test_a_grep_of_the_workspace_as_a_file_url_drops_matches_from_secret_files(self):
         transcript = self.grep_workspace({'pattern': 'KEY', 'path': (self.root / 'Workspace').as_uri()})

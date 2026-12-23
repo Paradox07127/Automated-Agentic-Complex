@@ -318,6 +318,58 @@ class UnansweredInterruptTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(tool, {"isError": True, "content": [{"type": "text", "text": "run_cancelled"}]})
         self.assertFalse([f for f in frames if f["type"] == "tool_request"])
 
+    def restricted_runner(self):
+        """A restricted ClaudeRunner over a CLI that takes every write, answers no control request and ends at once."""
+        sys.path.insert(0, str(AGENTD))
+        from character_agent.harness.claude_runner import ClaudeCli, ClaudeRunner
+        from character_agent.harness.codex_runner import RunnerFailure
+
+        class Cli(ClaudeCli):
+            async def write(self, message):
+                if self.closed:
+                    raise RunnerFailure(self.closed)
+
+            async def control(self, request, timeout=30):
+                raise RunnerFailure("claude_control_timeout")
+
+            def end_tree(self, force=False):
+                pass
+        runner = ClaudeRunner()
+        runner.client = Cli([], {}, "", runner.cli_message, runner.cli_exited)
+        runner.allowed_names, runner.config = {"fixture_read"}, {"tool_timeout": 0.5}
+        frames = []
+        runner.emit = frames.append
+        return runner, frames
+
+    async def test_a_bridge_call_before_the_query_s_run_starts_is_refused(self):
+        runner, frames = self.restricted_runner()
+        # The query has made run-1 the active run and its task has not started; the previous turn sent this call late.
+        runner.active = {"id": "run-1", "cancelled": False}
+        late = await runner.mcp_call("fixture_read", {"path": "notes.txt"})
+        self.assertEqual(late, {"isError": True, "content": [{"type": "text", "text": "run_cancelled"}]})
+        self.assertEqual(frames, [])
+
+    async def test_a_cancelled_turn_s_late_init_does_not_vouch_for_the_next_run(self):
+        runner, frames = self.restricted_runner()
+        init = {"type": "system", "subtype": "init", "tools": ["mcp__agentic_complex__fixture_read"]}
+        runner.active = {"id": "run-1", "cancelled": False}
+        first = runner.run_task = asyncio.create_task(runner.run({"prompt": "Hi"}))
+        await asyncio.sleep(0)
+        await runner.interrupt("run-1")
+        await asyncio.wait({first}, timeout=2)
+        runner.active = {"id": "run-2", "cancelled": False}
+        second = asyncio.create_task(runner.run({"prompt": "Hello"}))
+        await asyncio.sleep(0)
+        # The cancelled turn's init comes late, then its result; run-2's output comes with no init of its own.
+        runner.client.dispatch(init)
+        runner.client.dispatch({"type": "result", "subtype": "success", "is_error": False, "result": "Old"})
+        runner.client.dispatch({"type": "stream_event", "parent_tool_use_id": None,
+                                "event": {"type": "message_start", "message": {"id": "msg_2"}}})
+        runner.client.dispatch({"type": "result", "subtype": "success", "is_error": False, "result": "New"})
+        await asyncio.wait({second}, timeout=2)
+        self.assertEqual([(f["type"], f["run_id"], f.get("code")) for f in frames if f.get("run_id") == "run-2"],
+                         [("error", "run-2", "tool_inventory_unreported")])
+
 
 class RestrictedToolInventoryTest(unittest.IsolatedAsyncioTestCase):
     GIVEN = ("fixture_read", "remember", "say")

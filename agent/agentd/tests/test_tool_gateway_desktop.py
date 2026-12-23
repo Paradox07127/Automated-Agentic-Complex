@@ -302,6 +302,49 @@ class SharedStopTests(unittest.TestCase):
         self.leases.release('f', 'run_end')
         self.assertEqual(self.use('g'), 'ready')
 
+    def test_a_stopped_call_that_comes_back_after_her_next_line_does_not_stop_the_run_that_line_started(self):
+        self.start('f'); self.start('s')
+        self.assertEqual(self.use('f'), 'ready')
+        client, out, back, seen = self.leases._held['conv-1'], threading.Event(), threading.Event(), []
+        shell = client.call
+
+        def held(name, args, **options):  # s's call is out at the shell when the user presses Stop there
+            out.set(); back.wait(2)
+            raise ComputerUseError('stopped', 'synthetic')
+        client.call = held
+        thread = threading.Thread(target=lambda: seen.append(self.use('s'))); thread.start()
+        self.assertTrue(out.wait(2))
+        client.call = shell
+        self.refusing.add('character:conv-1')
+        self.assertEqual(self.use('f'), 'stopped')
+        self.leases.release_all('turn_cancelled')  # her next line cuts the turn; the shell lifts its Stop
+        back.set(); thread.join(2)
+        self.assertEqual(seen, ['stopped'])
+        self.start('g')
+        self.assertEqual(self.use('g'), 'ready')
+        self.start('b', 'conv-2')  # another conversation's run takes the desktop
+        self.assertEqual([self.use(r) for r in ('g', 'f', 's')], ['ready', 'stopped', 'stopped'])
+
+    def test_a_stop_heard_only_by_a_run_agentd_took_off_the_desktop_still_stops_the_other_open_run(self):
+        self.start('f'); self.start('s')
+        self.assertEqual(self.use('f'), 'ready'); self.assertEqual(self.use('s'), 'ready')
+        client, out, back, seen = self.leases._held['conv-1'], threading.Event(), threading.Event(), []
+        shell = client.call
+
+        def held(name, args, **options):  # s's call is out at the shell
+            out.set(); back.wait(2)
+            raise ComputerUseError('stopped', 'synthetic')
+        client.call = held
+        thread = threading.Thread(target=lambda: seen.append(self.use('s'))); thread.start()
+        self.assertTrue(out.wait(2))
+        client.call = shell
+        self.leases._stop_runs(['s'], 'user_spoke')  # agentd takes s off the desktop
+        self.refusing.add('character:conv-1')  # and the user presses Stop in the shell while f is open
+        back.set(); thread.join(2)
+        self.assertEqual(seen, ['stopped'])
+        self.leases.release('s', 'run_end')
+        self.assertEqual(self.use('f'), 'stopped')
+
 
 class CharacterDesktopTests(test_server.FeedServerCase):
     request = test_server.SayTest.request

@@ -6,6 +6,10 @@ from sessions.events import command_text, tool_category
 TEST_CMD = re.compile(r"unittest|pytest|swift test|xcodebuild\b.*\btest|_gate\.sh|\bgate\.sh|npm (run )?test|cargo test"
                       r"|go test")
 COUNT = re.compile(r"Ran \d+ tests?|\d+ passed|\d+ failed|\d+ errors?\b|GATE PASS|GATE FAIL|\bFAILED\b|Executed \d+ tests?|^OK\b")
+# A runner's summary line holds only its counts: pytest's, Jest's and Vitest's "Tests", cargo's "test result: ...".
+SUMMARY = re.compile(r"^[\s=]*(?:Tests:?|test result: \w+\.)?\s*\d+ [a-z]+(?:\s*[,;|]\s*\d+ [a-z ]+?)*"
+                     r"(?:\s*\(\d+\))?(?:[,;]?\s*(?:finished )?in [\d.]+\s*(?:m?s|seconds)(?:\s*\(\d+:\d\d:\d\d(?:\.\d+)?\))?)?[\s=]*$")
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
 FAIL = re.compile(r"GATE FAIL|\bFAILED\b|\b[1-9]\d* failed")
 EXIT_TEXT = re.compile(r"Exit code (\d+)")
 XCTEST = re.compile(r"Test Case '-\[([^\s]+) ([^\]]+)\]' failed")
@@ -36,6 +40,7 @@ def parse(tool_name, tool_input, body):
     if not isinstance(exit_code, int) or isinstance(exit_code, bool):
         exits = EXIT_TEXT.findall(text)
         exit_code = int(exits[-1]) if exits else None
+    text = ANSI.sub('', text)
     if not text and exit_code is None:
         return None
     names, suites = [], []
@@ -69,7 +74,8 @@ def parse(tool_name, tool_input, body):
         unit = re.search(r'FAILED \(([^)]+)\)', line)
         if unit:
             failed = max(failed or 0, sum(int(n) for n in re.findall(r'(?:failures|errors)=(\d+)', unit[1])))
-        results = re.findall(r'(\d+) (failed|passed|skipped|deselected|xfailed|xpassed|error[s]?)\b', line)
+        results = re.findall(r'(\d+) (failed|passed|skipped|deselected|xfailed|xpassed|error[s]?)\b', line) \
+            if SUMMARY.match(line) else []
         if results:
             failed = max(failed or 0, sum(int(n) for n, kind in results if kind in ('failed', 'error', 'errors')))
             if total is None or any(kind in ('failed', 'passed') for _, kind in results):

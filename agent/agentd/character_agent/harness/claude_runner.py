@@ -224,10 +224,11 @@ class ClaudeRunner(BridgedRunner):
             return {"content": [{"type": "text", "text": json.dumps(decision)}]}
         if name not in self.allowed_names or not isinstance(args, dict):
             return {"isError": True, "content": [{"type": "text", "text": "unknown_tool"}]}
-        if self.abandoned:
-            return {"isError": True, "content": [{"type": "text", "text": "run_cancelled"}]}
         run = self.active
-        if run and "done" in run and not run["cancelled"] and not run["inventory"]:
+        # A query's run gets its prompt once its task starts, so a call before then is an earlier turn's.
+        if self.abandoned or run and "done" not in run:
+            return {"isError": True, "content": [{"type": "text", "text": "run_cancelled"}]}
+        if run and not run["cancelled"] and not run["inventory"]:
             self.refuse_inventory(TOOL_INVENTORY_UNREPORTED)
             return {"isError": True, "content": [{"type": "text", "text": TOOL_INVENTORY_UNREPORTED}]}
         key = tool_key(name, args)
@@ -276,7 +277,8 @@ class ClaudeRunner(BridgedRunner):
                 self.refuse_inventory(TOOL_INVENTORY_MISMATCH)
                 return
             self.inventory_verified = set(tools) == expected
-            if self.active and "done" in self.active:
+            # The CLI takes turns in order: while a cancelled turn's result is due, an init is that turn's.
+            if self.active and "done" in self.active and not self.abandoned:
                 self.active["inventory"] = True
             return
         if self.abandoned and kind in ("stream_event", "assistant", "result"):

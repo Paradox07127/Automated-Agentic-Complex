@@ -221,6 +221,25 @@ class DangerTest(unittest.TestCase):
             with self.subTest(path):
                 self.assertEqual(classify("Edit", path, cwd), {"dangerous": False, "rule": None})
 
+    def test_pi_s_bash_and_powershell_cards_are_judged_as_commands(self):
+        # Pi names its shells in lower case and sends kind "execute" (pi_runner.mjs approve).
+        from character_agent.integration import harness_danger
+        commands = {"rm -Recurse -Force C:\\work\\proj": "rm_recursive", "Remove-Item -Recurse C:\\work": "rm_recursive",
+                    "rm -rf build": "rm_recursive", 'cmd /c "rd /s /q C:\\work"': "rm_recursive",
+                    'powershell -Command "Remove-Item -Recurse C:\\work"': "rm_recursive",
+                    "git push --force": "git_force_push", "sudo make install": "sudo"}
+        ordinary = ("ls", "ls -la", "git status", "rm notes.tmp", "rm -f build/out.tmp", "Remove-Item a.txt",
+                    "Get-ChildItem -Recurse C:\\work", "dir /s")
+        for tool in ("bash", "powershell"):
+            for command, rule in commands.items():
+                with self.subTest(tool=tool, command=command):
+                    self.assertEqual(harness_danger({"title": f"{tool}: {command}", "kind": "execute", "locations": None,
+                                                     "raw_input": {"command": command}}), (True, rule))
+            for command in ordinary:
+                with self.subTest(tool=tool, command=command):
+                    self.assertEqual(harness_danger({"title": f"{tool}: {command}", "kind": "execute", "locations": None,
+                                                     "raw_input": {"command": command}}), (False, None))
+
 
 if __name__ == "__main__":
     unittest.main()

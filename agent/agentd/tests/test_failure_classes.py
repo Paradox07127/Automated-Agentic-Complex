@@ -57,6 +57,9 @@ CASES = [
     (('model_error', ['400 registry.ollama.ai/library/gemma3:1b does not support tools'], 400, None), 'model_tools_unsupported'),
     (('model_error', ['400: {"error":{"message":"registry.ollama.ai/library/gemma3:1b does not support tools","type":"api_error"}}'], 400, None), 'model_tools_unsupported'),
     (('model_error', ['400: {"object":"error","message":"\\"auto\\" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set","type":"BadRequestError"}'], 400, None), 'model_tools_unsupported'),
+    # A service that names the model "selected" and says it has no tools; the same words without tools stay a missing model.
+    (('model_error', ['400: The selected model does not support tools'], 400, None), 'model_tools_unsupported'),
+    (('model_error', ['400: The selected model is not available'], 400, None), 'model_unavailable'),
     (('model_error', ['fetch failed: connect ECONNREFUSED 203.0.113.7:443'], None, None), 'network'),
     (('model_error', ['Connection error.'], None, None), 'network'),
 ]

@@ -42,3 +42,26 @@ class CheckResultTest(unittest.TestCase):
         clean = parse("Bash", {"command": "pytest"},
                       {"tool_response": "===== 4 passed in 0.5s =====\ncoverage: 0 errors\n"})
         self.assertEqual((clean["exit"], clean["failed"], clean["total"]), (None, 0, 4))
+
+    def test_a_long_run_s_an_old_pytest_s_and_a_coloured_summary_line_keep_their_counts(self):
+        for output in ("==== 1 failed, 2 passed in 75.34s (0:01:15) ====", "==== 1 failed, 2 passed in 0.12 seconds ====",
+                       "\x1b[31m==== \x1b[31m\x1b[1m1 failed\x1b[0m, \x1b[32m2 passed\x1b[0m\x1b[31m in 0.40s\x1b[0m\x1b[31m ====\x1b[0m"):
+            with self.subTest(output):
+                result = parse("Bash", {"command": "pytest 2>&1 | tail -20"}, {"tool_response": {"stdout": output, "stderr": ""}})
+                self.assertEqual((result["failed"], result["total"]), (1, 3))
+
+    def test_only_a_runner_s_summary_line_is_counted(self):
+        for output in ("5 errors while parsing fixtures/bad.json (expected)\n===== 2 passed in 0.1s =====",
+                       "log: 3 failed logins for user x\n2 passed in 0.1s"):
+            with self.subTest(output):
+                result = parse("Bash", {"command": "pytest"}, {"tool_response": output})
+                self.assertEqual((result["failed"], result["total"]), (0, 2))
+        # controls: the summary lines of pytest, Jest, Vitest and cargo keep their counts
+        for output, counts in (("==== 1 failed, 2 passed, 1 warning, 1 error in 0.40s ====", (2, 4)),
+                               ("Tests:       1 failed, 3 passed, 4 total", (1, 4)),
+                               ("      Tests  1 failed | 3 passed (4)", (1, 4)),
+                               ("test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; "
+                                "finished in 0.00s", (1, 4))):
+            with self.subTest(output):
+                result = parse("Bash", {"command": "pytest"}, {"tool_response": output})
+                self.assertEqual((result["failed"], result["total"]), counts)
