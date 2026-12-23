@@ -5,7 +5,9 @@ On success stdout ends with one JSON result line, after import's progress lines;
 time.
 """
 import argparse
+import contextlib
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -15,11 +17,13 @@ AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
 from character import pack_rows
 from character.outfit_reasons_generated import IMPORT_REASONS
-from character_library import Library, PackageError, read_json, relative, write_json
+from character_library import Library, PackageError, PackagePath, read_json, relative, write_json
 from infra.platform import lock_file, plain_path
 from motion.zip_import import Failure, fail
-from motion_tool import Progress, content_module, now, on_stage
+from motion_tool import Progress, content_module, on_stage
 
+# What a malformed import or a file missing from it raises.
+IMPORT_ERRORS = (Failure, ValueError, LookupError, TypeError, FileNotFoundError)
 STAGES = (("read", .2), ("compose", .25), ("write", .25), ("publish", .3))
 
 
@@ -105,22 +109,77 @@ def strip(package, output, appearances):
     return staged
 
 
-def graft(package, donor, overlay, appearances):
+def carry_file(source, target):
+    """target becomes the file source, by a second name of one file where the volume has them: neither is written to again."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    path = source._file() if isinstance(source, PackagePath) else source
+    if path is not None:
+        try: os.link(path, target); return
+        except OSError: pass
+    target.write_bytes(source.read_bytes())
+
+
+def graft(package, donor, appearance):
+    """Write appearance of donor, a package or the files keep_made kept, into package's overlay."""
     compose = content_module("outfit_compose")
+    overlay = package.overlay
     d, old = documents(package), documents(donor)
     before = named_files([d.source, d.graph])
-    settings = d.settings
-    for appearance in appearances:
-        settings = compose.graft_appearance(d.source, d.graph, d.palette, d.pack, (old.source, old.graph, old.palette, old.pack), appearance,
-                                            settings, old.settings)
-        report = "provenance/outfit-" + appearance + ".json"
-        inside(overlay, report).parent.mkdir(parents=True, exist_ok=True)
-        inside(overlay, report).write_bytes((donor.root / relative(report)).read_bytes())
+    settings = compose.graft_appearance(d.source, d.graph, d.palette, d.pack, (old.source, old.graph, old.palette, old.pack), appearance,
+                                        d.settings, old.settings)
+    report = "provenance/outfit-" + appearance + ".json"
+    inside(overlay, report).parent.mkdir(parents=True, exist_ok=True)
+    inside(overlay, report).write_bytes((donor.root / relative(report)).read_bytes())
     if settings is not None: write_json(inside(overlay, d.settings_name), settings)
     for name in named_files([d.source, d.graph]) - before:
-        if not (package.root / relative(name)).is_file():
-            inside(overlay, name).parent.mkdir(parents=True, exist_ok=True); inside(overlay, name).write_bytes((donor.root / name).read_bytes())
+        if not (package.root / relative(name)).is_file(): carry_file(donor.root / name, inside(overlay, name))
     finish(d, package)
+
+
+def made_dir(library, character, appearance):
+    """Where the finished files of an outfit character's package lacks are kept."""
+    return library.imports_dir(character) / "outfit" / (appearance.removeprefix("mod_") + ".made")
+
+
+def keep_made(library, package, appearance):
+    """Keep what graft reads of package's appearance."""
+    folder, d, prefix = made_dir(library, package.id, appearance), documents(package), "outfit:" + appearance + "/"
+    shutil.rmtree(folder, ignore_errors=True)
+    draws = {n for n, draw in enumerate(d.source["draws"]) if draw["mesh"].startswith(prefix)}
+    own = [x for x in (*d.source["draws"], *d.source.get("texture_variants", []), *(g for p in d.graph["passes"] for g in p.get("geometry", [])))
+           if x["mesh"].startswith(prefix)]
+    own += [x for field in ("state_overrides", "overrides") for x in d.graph["frame_inputs"][field] if x["draw_index"] in draws]
+    for table in (d.graph["sampler_overrides"], *(p.get(field, {}) for p in d.graph["passes"] for field in ("texture_bindings", "sampler_overrides"))):
+        own += [value for key, value in table.items() if key.startswith("draw:") and int(key.split(":")[1]) in draws]
+    names = {d.source_name, d.graph_name, d.pack_name, d.palette_name, "provenance/outfit-" + appearance + ".json"} | named_files(own)
+    if d.settings is not None: names.add(d.settings_name)
+    for name in names: carry_file(package.root / relative(name), inside(folder, name))
+    write_json(folder / "entry.json", d.entry)
+
+
+@contextlib.contextmanager
+def undone(overlay):
+    """When the block fails, overlay is as before it: an import adds files and rewrites only the documents and the frame table."""
+    files = {path for path in overlay.rglob("*") if path.is_file()}
+    written = {path: path.read_bytes() for path in files if path.suffix == ".json" or path.is_relative_to(overlay / "vulkan")}
+    try: yield
+    except BaseException:
+        for path in overlay.rglob("*"):
+            if path.is_file() and path not in files: path.unlink()
+        for path, data in written.items(): path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(data)
+        raise
+
+
+def carry(library, package, previous, appearance):
+    """Write the user's appearance into package's overlay, from previous, the package that has it, or else from its kept files.
+    One of IMPORT_ERRORS says why package cannot take it: its overlay is as before, and the outfit's files are kept."""
+    entry = made_dir(library, package.id, appearance) / "entry.json"
+    try:
+        if previous is None and not entry.is_file(): fail("not_imported", "no file of it is kept")
+        with undone(package.overlay): graft(package, previous or SimpleNamespace(root=entry.parent, native_entry=read_json(entry)), appearance)
+    except IMPORT_ERRORS:
+        if previous is not None: keep_made(library, previous, appearance)
+        raise
 
 
 def locked(library, package, build, progress=lambda stage, fraction: None, record=lambda published: None):
@@ -145,18 +204,21 @@ def run_import(args):
     progress = Progress().span(STAGES); progress("read", 0)
     library = Library(args.library)
     package = find(library, args.character)
-    report = {}
+    report, imports = {}, library.read_imports(package.id, "outfit")
     def build(staged):
         try: report.update(content_module("import_outfit").import_outfit(staged, args.source, name=args.name,
                                                                         progress=progress))
         except ValueError as error:
             reason = str(error).split(":")[0]
             fail(reason if reason in IMPORT_REASONS else "unsupported_mod", error)
+        same = next((e for e in imports["imports"] if e["appearance"] == report["appearance"]["id"]), None)
+        if same is not None and same["folder"] != report["source"]["folder"]: fail("duplicate_appearance", same["name"])
     def record(published):
-        imports = library.read_imports(package.id, "outfit")
-        imports["imports"].append(dict(appearance=report["appearance"]["id"], name=report["appearance"]["name"],
-                                       folder=report["source"]["folder"], created_at=report["source"]["imported_at"], removed_at=None))
+        entry = dict(appearance=report["appearance"]["id"], name=report["appearance"]["name"],
+                     folder=report["source"]["folder"], created_at=report["source"]["imported_at"], removed_at=None)
+        imports["imports"] = [e for e in imports["imports"] if e["appearance"] != entry["appearance"]] + [entry]
         write_json(library.import_index(package.id, "outfit"), imports)
+        shutil.rmtree(made_dir(library, package.id, entry["appearance"]), ignore_errors=True)
     published = locked(library, package, build, progress, record)
     progress("publish", 1)
     return dict(ok=True, character=package.id, version=published.version, appearance=report["appearance"],
@@ -166,16 +228,16 @@ def run_import(args):
 def run_remove(args):
     library = Library(args.library)
     package = find(library, args.character)
-    if args.appearance not in imported(package): fail("not_imported", "%s has no imported appearance %s" % (package.id, args.appearance))
-    def record(published):
-        index = library.import_index(package.id, "outfit")
-        if index.exists():
-            imports = read_json(index)
-            for entry in imports["imports"]:
-                if entry["appearance"] == args.appearance and entry["removed_at"] is None: entry["removed_at"] = now()
-            write_json(index, imports)
-    published = locked(library, package, lambda staged: unimport(staged, [args.appearance]), record=record)
-    return dict(ok=True, character=package.id, version=published.version, appearance=dict(id=args.appearance))
+    index = library.import_index(package.id, "outfit")
+    imports = library.read_imports(package.id, "outfit")
+    kept = [entry for entry in imports["imports"] if entry["appearance"] != args.appearance]
+    def forget(published):
+        if len(kept) < len(imports["imports"]): write_json(index, dict(imports, imports=kept))
+        shutil.rmtree(made_dir(library, package.id, args.appearance), ignore_errors=True)
+    if args.appearance in imported(package): locked(library, package, lambda staged: unimport(staged, [args.appearance]), record=forget)
+    elif len(kept) < len(imports["imports"]): forget(package)
+    else: fail("not_imported", "%s has no imported appearance %s" % (package.id, args.appearance))
+    return dict(ok=True, character=package.id, version=package.version, appearance=dict(id=args.appearance))
 
 
 def main():

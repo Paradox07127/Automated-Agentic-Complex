@@ -161,7 +161,7 @@ class CharacterLibraryTests(unittest.TestCase):
                 "user/fixture/.import-a1b2c3d4.tmp/presentation.json", "user/gone/1.0.0/presentation.json",
                 "user/gone/imports/outfit/imports.json", "user/fixture/imports/motion/imports.json"]
         for name in left:
-            (root / name).parent.mkdir(parents=True, exist_ok=True); (root / name).write_bytes(b"left")
+            (root / name).parent.mkdir(parents=True, exist_ok=True); (root / name).write_bytes(b'{"imports": []}')
         self.assertEqual(Library.prune(root / "current.json", self.fail), "pruned")
         self.assertEqual([p for p in tree(root) if p.startswith(("packages/", "user/")) and (root / p).is_file()],
                          ["packages/fixture/1.0.0.acchar", "packages/fixture/1.0.0.unpacked/voice/zh/ar.gguf",
@@ -208,42 +208,6 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual((exported.version, exported.voice_enabled), ("1.0.1", False))
         self.assertIn("mod_a", [a["id"] for a in read_json(exported.root / "presentation.json")["appearances"]])
         self.assertFalse(any(name.startswith("voice/") for name in container.Package(merged).names()))
-
-    def installed_with_an_outfit(self):
-        """The library with fixture 1.0.0 installed, its overlay holding the imported outfit mod_a (雨衣) and its record."""
-        library = Library(self.root / "library")
-        library.install(published(self.root / "base"))
-        library.publish_overlay("fixture", imported_overlay(library.package("fixture"), self.root / "stage", "mod_a"))
-        write_json(library.imports_dir("fixture") / "outfit/imports.json", {"imports": [dict(
-            appearance="mod_a", name="雨衣", fingerprint="0" * 64, created_at="2026-12-01T00:00:00+00:00", removed_at=None)]})
-        return library
-
-    def test_a_new_version_gets_an_overlay_rebuilt_from_the_import_records(self):
-        import outfit_tool
-        def graft(package, donor, overlay, appearances):
-            # What outfit_tool.graft writes into the overlay.
-            for appearance in appearances: imported_overlay(package, overlay, appearance)
-        library = self.installed_with_an_outfit()
-        with mock.patch.object(outfit_tool, "graft", graft):
-            snapshot, lost, chains_left = library.install(published(self.root / "newer", "1.0.1", "fixture-v2"), replace=True)
-        package = library.package("fixture")
-        self.assertEqual((lost, chains_left, snapshot, package.version), ([], 0, library.snapshot(), "1.0.1"))
-        self.assertIn("mod_a", [a["id"] for a in read_json(package.root / "presentation.json")["appearances"]])
-        self.assertEqual(tree(library.root / "user/fixture"), ["1.0.1", "1.0.1/presentation.json", "imports", "imports/outfit",
-                                                               "imports/outfit/imports.json"])
-        self.assertEqual(tree(library.root / "packages"), ["fixture", "fixture/1.0.1.acchar"])
-        [entry] = read_json(library.imports_dir("fixture") / "outfit/imports.json")["imports"]
-        self.assertIsNone(entry["removed_at"])
-
-    def test_a_replace_whose_imports_cannot_be_rebuilt_keeps_the_package_that_holds_them(self):
-        import outfit_tool
-        library = self.installed_with_an_outfit()
-        with mock.patch.object(outfit_tool, "graft", side_effect=OSError(28, "No space left on device")), \
-                self.assertRaises(OSError):
-            library.install(published(self.root / "newer", "1.0.1", "fixture-v2"), replace=True)
-        package = library.package("fixture")
-        self.assertEqual(package.version, "1.0.0")
-        self.assertIn("mod_a", [a["id"] for a in read_json(package.root / "presentation.json")["appearances"]])
 
     def test_an_outfit_built_before_another_publish_is_refused_and_the_other_overlay_stays(self):
         import outfit_tool

@@ -537,7 +537,9 @@ def run(args):
             shutil.rmtree(stage, ignore_errors=True)
             shutil.rmtree(unpacked, ignore_errors=True); shutil.rmtree(glb, ignore_errors=True)
         if fmt != "vmd":
-            imports["imports"].append(record); take.check_index(imports); write_json(sources / "imports.json", imports)
+            # One of the same inputs waited for a package that can take it.
+            imports["imports"] = [e for e in imports["imports"] if inputs_of(e, TAKE_INPUTS) != given] + [record]
+            take.check_index(imports); write_json(sources / "imports.json", imports)
     progress("publish", 1)
     return take.build_result(character=package.id, version=package.version, created_at=created,
                              **dict(parts, warnings=parts["warnings"] + ignored))
@@ -587,7 +589,7 @@ def mmd_media(args):
 
 
 def reclaim(sources, imports):
-    live = {entry[key]["file"] for entry in imports["imports"] if entry["removed_at"] is None
+    live = {entry[key]["file"] for entry in imports["imports"]
             for key in ("source", "bgm", "camera", "zip") if entry[key] is not None}
     for path in sources.iterdir():
         if path.is_file() and path.name != "imports.json" and path.name not in live: path.unlink()
@@ -626,8 +628,9 @@ def edit(args):
         index = library.import_index(package.id, "motion")
         if index.exists():
             imports = read_json(index)
+            if remove: imports["imports"] = [e for e in imports["imports"] if e["action"] != args.action]
             for entry in imports["imports"]:
-                if entry["action"] == args.action and entry["removed_at"] is None: change(entry, title)
+                if entry["action"] == args.action: change(entry, title)
             motion_import(".take").check_index(imports); write_json(index, imports)
             if remove: reclaim(index.parent, imports)
     return result(title)
