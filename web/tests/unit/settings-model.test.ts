@@ -46,3 +46,15 @@ it('saves a move back to the saved value made while the move before it is still 
   expect(save.mock.calls.at(-1)).toEqual([{ glassAlpha: 55 }]);
   expect(result.current.value('glassAlpha')).toBe(55);
 });
+
+it('a change the shell refuses keeps the old value and says it was not saved', async () => {
+  const bridge = createFakeBridge({ surface: 'main', still: true });
+  window.agenticComplex = bridge;
+  vi.spyOn(bridge.settings, 'save').mockResolvedValue({ restart: 'none', notApplied: [], error: 'config_unreadable' });
+  const native = await demoNative(null);
+  const { result } = renderHook(() => useSettingsModel({}, { native, runtime: null, models: null }));
+  await waitFor(() => expect(result.current.value('glassAlpha')).toBe(55));
+  await act(async () => void result.current.set('glassAlpha', 70));
+  expect(result.current.value('glassAlpha')).toBe(55);
+  expect(result.current.toast).toMatchObject({ severity: 'danger', persistent: true });
+});
