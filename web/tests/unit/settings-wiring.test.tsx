@@ -414,6 +414,7 @@ it('MotionTokenRow saves one switch while the save of another is out, and neithe
   request.mockImplementation((method) => (method === 'GET' ? Promise.resolve({ status: 200, body: src } as never) : new Promise((done) => answers.push((body) => done({ status: 200, body: { ...src, ...body } } as never)))));
   render(<Harness d={d}><MotionTokenRow pending={false} configured /></Harness>);
   const [realtime, ambient] = await screen.findAllByRole('switch');
+  await waitFor(() => expect(realtime!.getAttribute('aria-checked')).toBe('true'));  // both wait for the settings
   await click(ambient!);
   await click(realtime!);
   expect(request.mock.calls.filter(([method]) => method === 'PUT').map(([, , body]) => body)).toEqual([{ ambient: true }, { backend: 'game' }]);
