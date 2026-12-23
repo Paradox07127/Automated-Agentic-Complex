@@ -16,7 +16,7 @@
  },
  "app/helpers/windows": {
   "generated": 1113,
-  "product": 10866,
+  "product": 10898,
   "test": 1472
  },
  "characters": {
@@ -280,6 +280,13 @@
    "from": 4344,
    "to": 4346,
    "why": "The symbols that read a Windows build's crash dumps are kept beside its releases"
+  },
+  {
+   "area": "app/helpers/windows",
+   "kind": "product",
+   "from": 10866,
+   "to": 10898,
+   "why": "A crashed Windows helper ends instead of locking itself up"
   }
  ]
 }
