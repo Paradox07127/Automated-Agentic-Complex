@@ -69,8 +69,7 @@ _PHASES = {
     "confirm": (None, "token", "text"), "interrupt": (None, "token", "input"),
     "draft_begin": ("auto", "draft_id", "target unbound"),
     **dict.fromkeys(("draft_ready", "draft_discard"), ("auto", "draft_id", "")),
-    "text": (None, "text", "request_id draft_id target"), "pcm": (None, "pcm", "request_id"),
-    **dict.fromkeys(("begin", "commit", "discard", "end"), (None, "", "request_id")),
+    "text": (None, "text", "request_id draft_id target"), "end": (None, "", "request_id"),
 }
 
 
@@ -95,11 +94,6 @@ def _input(body):
         text = body["text"]
         return isinstance(text, str) and bool(text.strip()) and len(text) <= 2000 and \
             ("draft_id" not in has or body["mode"] == "auto" and "request_id" in has)
-    if phase == "pcm":
-        try:
-            return 0 < len(body["pcm"]) <= 32000 and len(base64.b64decode(body["pcm"], validate=True)) % 2 == 0
-        except ValueError:
-            return False
     return True
 
 
@@ -120,10 +114,9 @@ def _envelope(body):
 def _frame(body):
     """The keyword arguments of LiveSessions.frame; None for what the request schema cannot refuse."""
     desktop, seq = "screens" in body, body["seq"]
-    if not _envelope(body) or any((key in body) != desktop for key in ("focus", "views", "left")) or \
+    if not _envelope(body) or any((key in body) != desktop for key in ("focus", "views")) or \
             "gap" in body and ("regions" in body or "moved_from" in body) or \
-            "moved_from" in body and (desktop or not 0 <= body["moved_from"] < seq) or \
-            not 0 <= body.get("capture_ms", 0) <= 60000:
+            "moved_from" in body and (desktop or not 0 <= body["moved_from"] < seq):
         return None
     side = DESKTOP_SIDE if desktop else FRAME_SIDE
     pid, wid, bounds = body["pid"], body["window_id"], body["window"]
@@ -144,15 +137,6 @@ def _frame(body):
                 return None
         if not ((pid == wid == 0 and focus is None) or (pid > 0 and wid > 0 and focus and _rect(focus))):
             return None
-        left = body["left"]
-        if left is not None:
-            if not focus or not _target(left):
-                return None
-            source = left["bounds"]
-            if left["window_id"] == wid or source["x"] + source["width"] > focus["x"] \
-                    or not any(contains(screen, **source) for screen in screens) \
-                    or source["y"] >= focus["y"] + focus["height"] or focus["y"] >= source["y"] + source["height"]:
-                return None
         for axis, length in (("x", "width"), ("y", "height")):
             if min(d[axis] for d in screens) != bounds[axis] or \
                     max(d[axis] + d[length] for d in screens) != bounds[axis] + bounds[length]:
@@ -177,5 +161,5 @@ def _frame(body):
         return None
     return {key: body.get(key) for key in (
         "session_id", "capture_id", "pid", "seq", "width", "height", "window_id", "captured_at", "change_ratio",
-        "moved_from", "capture_ms", "screens", "focus", "views", "left")} | {
+        "moved_from", "screens", "focus", "views")} | {
         "jpeg": body["jpeg_base64"], "bounds": bounds, "regions": regions, "gap": "gap" in body}

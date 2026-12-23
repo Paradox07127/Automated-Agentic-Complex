@@ -103,18 +103,13 @@
         "frames_received": 1,
         "images_sent": 0,
         "image_pixels": 0,
-        "audio_samples": 0,
         "requests": 0,
         "responses": 0,
         "missing_usage": 0,
         "input_tokens": 0,
         "image_tokens": 0,
-        "audio_tokens": 0,
         "output_tokens": 0,
-        "cached_tokens": 0,
-        "transcriptions": 0,
-        "transcription_tokens": 0,
-        "transcription_seconds": 0
+        "cached_tokens": 0
       }
     },
     {

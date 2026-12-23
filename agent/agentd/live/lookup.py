@@ -2,7 +2,6 @@
 import datetime
 import json
 import re
-import secrets
 import time
 
 from brain.egress import redact
@@ -68,9 +67,9 @@ def _search(turn, backend):
         return []
     rows = []
     for row in results:
-        found = result_row(row, turn.owner.blacklist)
+        found = result_row(row, turn.owner.blacklist, turn.owner.egress())
         if found and row["snippet"].strip():
-            rows.append(dict(host=found[0].hostname, title=found[1], excerpt=redact(row["snippet"])[0]))
+            rows.append(dict(host=found[0].hostname, title=found[1], excerpt=turn.owner.egress().observed(row["snippet"])))
     return rows if turn.current() and search_backend(turn.owner._controller()) == backend else []
 
 
@@ -133,58 +132,6 @@ language using exactly ["say","answer"]. If stale, unrelated, still loading,
 missing the requested location or otherwise insufficient, return only ["uncertain"]. No tools or actions."""
 
 
-_CLOCK = re.compile(r"(?<!\d)((?:[01]?\d|2[0-3])[:：][0-5]\d)(?!\d)(?:\s*([ap]\.?m\.?)(?![a-z]))?", re.I)
-_TEMPERATURE = re.compile(r"(?<![\d.])([−-]?\d+(?:\.\d+)?)\s*(°\s*[CF]|℃|℉|摄氏度|華氏)", re.I)
-_UNIT = {"℃": "°C", "摄氏度": "°C", "℉": "°F", "華氏": "°F"}
-
-
-def _readback(turn, seq):
-    # Never send the OCR to the model.
-    with turn.held():
-        frame = turn.live.frames.get(seq)
-        check = frame is not None and turn._can_read()
-        if check:
-            turn.context = "readback"
-            turn.first_seq = seq
-            turn.read_id = secrets.token_hex(12)
-            turn.read_done.clear()
-            turn.read_started = time.monotonic()
-            turn.owner._publish("live.read", dict(session_id=turn.live.session_id, seq=seq, token=turn.read_id))
-    response = _ask(turn, "readback", _ANSWER)
-    if check and response.op == "say" and (_CLOCK.search(response.args[0]) or _TEMPERATURE.search(response.args[0])):
-        # A cold OCR can finish after a fast answer: .55 s bounds the whole parallel check.
-        turn.read_done.wait(max(0, turn.read_started + .55 - time.monotonic()))
-    with turn.owner._lock:
-        turn.read_started = None
-        lines, turn.lines = turn.lines, []
-        if not turn.current():
-            raise Refused("interrupted")
-        if response.seq < seq:
-            raise Refused("lookup_empty")
-        shown = turn.live.frames.get(response.seq)
-        if check and shown and shown["picture"] == frame["picture"] and turn._can_read():
-            return response, "\n".join(line["text"] for line in lines)
-        return response, ""
-
-
-def checked_answer(answer, evidence):
-    """Do not repeat a precise clock reading without independent text. Never substitute another city's time."""
-    def clocks(text):
-        return {(t, half.replace(".", "").lower()) for t, half in _CLOCK.findall(text.replace("：", ":"))}
-
-    def temperatures(text):
-        return {(n, _UNIT.get(unit, "".join(unit.split()).upper())) for n, unit in _TEMPERATURE.findall(text.replace("−", "-"))}
-
-    if evidence and not temperatures(answer).issubset(temperatures(evidence)):
-        return ""
-    times = clocks(evidence)
-    if clocks(answer).issubset(times):
-        return answer
-    sentences = re.split(r"(?<=[。！？!?])|(?<=\.)(?=\s)", answer)
-    kept = "".join(s for s in sentences if clocks(s).issubset(times)).strip()
-    return kept if re.search(r"\d", kept) else ""
-
-
 def run(turn):
     tried = []
     for attempt in range(2):
@@ -211,7 +158,6 @@ def run(turn):
                 continue
             _notice(turn, "readingResult")
             response = _ask(turn, "sources", _ANSWER, results=rows)
-            evidence = "\n".join(r["title"] + " " + r["excerpt"] for r in rows)
         else:
             try:
                 seq = _open(turn, tool, args[0] if args else "")
@@ -223,20 +169,18 @@ def run(turn):
             try:
                 if seq is None:
                     continue
-                response, evidence = _readback(turn, seq)
+                response = _ask(turn, "readback", _ANSWER)
+                if response.seq < seq:
+                    raise Refused("lookup_empty")
             finally:
                 with turn.owner._lock:
                     if turn.current():
                         turn.owner._release_view(turn.live)
                         turn.owner._announce()
         if response.op == "say" and response.args[0].strip():
-            turn._answer = checked_answer(response.args[0], evidence)
-            if turn._answer != response.args[0]:
-                turn.journal.step("crosscheck", "unknown", reason="unsupported_reading")
-            if not turn._answer:
-                continue
+            turn._answer = response.args[0]
             turn.context = "lookup"
-            turn.journal.step("answer", source=tool, has_evidence=bool(evidence))
+            turn.journal.step("answer", source=tool)
             return
         if response.op != "uncertain":
             raise Refused("invalid")

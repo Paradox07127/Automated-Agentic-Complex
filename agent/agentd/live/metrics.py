@@ -1,141 +1,76 @@
-"""Timing of the live path. Never record prompts, pictures, coordinates, keys or audio."""
-from collections import deque
-import math
+"""Timing and usage of the live path. Never record prompts, pictures, coordinates or keys."""
 import threading
 import time
 from types import SimpleNamespace
 
 
-# Only measurements named here may leave the in-memory ring.
-_FIRST = frozenset(("submit_to_transcript", "submit_to_acknowledgement", "submit_to_first_frame",
-                    "request_to_view", "send_to_first_token", "context_prepare", "submit_to_first_action",
-                    "submit_to_point", "submit_to_verified", "submit_to_playback", "video_queue_to_send",
-                    "capture_to_upload", "ocr", "visual_measure", "ax_startup", "ax_tree", "ax_retry_wait", "action_preflight"))
-_TOTAL = frozenset(("review_wait", "action_to_readback", "action_wait_for_transcript", "native_observe", "verification_wait"))
-
-
 class Timings:
-    """Milliseconds. Never compare timestamps from separate processes."""
+    """The session's totals, and the durations (ms) and counts of the request it carries out."""
 
     def __init__(self, meter=None, model=None):
         self.meter, self.model = meter, model
-        self._samples = deque(maxlen=512)
         self._lock = threading.Lock()
-        self._turn = self._frame = self._begun = None
+        self._turn = None
         self._durations, self._counts = {}, {}
-        self._early = (None, {})
-        self._usage = {"launches": 0, "frames_received": 0, "images_sent": 0, "image_pixels": 0, "audio_samples": 0,
+        self._usage = {"launches": 0, "frames_received": 0, "images_sent": 0, "image_pixels": 0,
                        "requests": 0, "responses": 0, "missing_usage": 0, "input_tokens": 0,
-                       "image_tokens": 0, "audio_tokens": 0, "output_tokens": 0, "cached_tokens": 0,
-                       "transcriptions": 0, "transcription_tokens": 0, "transcription_seconds": 0}
+                       "image_tokens": 0, "output_tokens": 0, "cached_tokens": 0}
 
-    def begin(self, turn, frame):
+    def begin(self, turn):
         with self._lock:
-            self._turn, self._frame = turn, frame
-            self._submitted = time.monotonic()
+            self._turn, self._submitted = turn, time.monotonic()
             self._durations = {}
-            self._counts = dict.fromkeys(self._usage, 0)
-            self._counts.update(retries=0, stale=0)
-            if self._early[0] == turn:
-                for key, value in self._early[1].items():
-                    self._counts[key] += value
-            self._begun, self._early = turn, (None, {})
-            if frame is not None:
-                for sample in self._samples:
-                    if sample["seq"] == frame and sample["name"] in ("video_queue_to_send", "capture_to_upload"):
-                        self._durations[sample["name"]] = sample["ms"]
+            self._counts = {**dict.fromkeys(self._usage, 0), "retries": 0, "stale": 0}
 
     def summary(self, turn):
         with self._lock:
             if turn is None or turn != self._turn:
                 return {}
-            self._turn = self._frame = None
-            counts = self._counts.copy()
+            self._turn = None
             # Cancellations can finish before the provider's final bill. Do not attribute it to the next request.
-            counts["pending_usage"] = max(0, counts["requests"] - counts["responses"])
-            return {"timings_ms": self._durations.copy(), "counts": counts}
+            pending = max(0, self._counts["requests"] - self._counts["responses"])
+            return {"timings_ms": self._durations, "counts": {**self._counts, "pending_usage": pending}}
 
     def note(self, turn, name):
         with self._lock:
-            if turn is not None and turn == self._turn and name in self._counts:
+            if turn is not None and turn == self._turn:
                 self._counts[name] += 1
 
     def count(self, *, turn=None, **items):
         with self._lock:
             for key, value in items.items():
                 self._usage[key] += value
-                if turn is not None and turn == self._turn and key in self._counts:
-                    self._counts[key] += value
-            if turn is None or turn == self._turn or self._begun is not None and turn <= self._begun:
-                return
-            if self._early[0] is None or turn > self._early[0]:
-                self._early = (turn, {})
-            if turn == self._early[0]:
-                for key, value in items.items():
-                    self._early[1][key] = self._early[1].get(key, 0) + value
-
-    def charge(self, usage, transcription=False, turn=None, status="completed"):
-        with self._lock:
-            # Provider totals include image and cached tokens: never add the breakdown to them.
-            values = {"missing_usage": int(not usage)}
-            if transcription:
-                values.update(transcriptions=1, transcription_tokens=usage.get("total_tokens", 0))
-                if usage.get("type") == "duration":
-                    values["transcription_seconds"] = usage.get("seconds", 0)
-            else:
-                values.update(responses=1, input_tokens=usage.get("input_tokens", 0), output_tokens=usage.get("output_tokens", 0))
-                details = usage.get("input_token_details") or {}
-                for key in ("cached_tokens", "image_tokens", "audio_tokens"):
-                    values[key] = details.get(key, 0)
-            for key, value in values.items():
-                self._usage[key] += value
                 if turn is not None and turn == self._turn:
                     self._counts[key] += value
+
+    def charge(self, usage, turn=None, status="completed"):
+        # Provider totals include image and cached tokens: never add the breakdown to them.
+        details = usage.get("input_token_details") or {}
+        spent, said, cached = usage.get("input_tokens", 0), usage.get("output_tokens", 0), details.get("cached_tokens", 0)
+        self.count(turn=turn, responses=1, missing_usage=int(not usage), input_tokens=spent, output_tokens=said,
+                   cached_tokens=cached, image_tokens=details.get("image_tokens", 0))
         if self.meter is not None:
-            # A duration bill has no tokens and records as usage missing. input_tokens include the cached ones.
-            cached = values.get("cached_tokens", 0)
-            bill = {} if not usage or transcription and usage.get("type") == "duration" else {
-                "input_tokens": usage.get("input_tokens", 0) - cached, "output_tokens": usage.get("output_tokens", 0),
-                "cache_read_input_tokens": cached, "cache_creation_input_tokens": 0}
-            self.meter.record("gpt-transcribe" if transcription else self.model, "live_voice", SimpleNamespace(**bill),
-                              status, provider="openai")
+            bill = {"input_tokens": spent - cached, "output_tokens": said, "cache_read_input_tokens": cached,
+                    "cache_creation_input_tokens": 0} if usage else {}
+            self.meter.record(self.model, "live_voice", SimpleNamespace(**bill), status, provider="openai")
 
     def usage(self):
         with self._lock:
             return self._usage.copy()
 
-    def final_usage_reader(self):
-        model, totals, lock = self.model, self._usage, self._lock
-
-        def snapshot():
-            with lock:
-                return {"model": model, **totals}
-
-        return snapshot
-
-    def uploaded(self, queued, seq, turn):
-        elapsed = time.monotonic() - queued
-        self.record("video_queue_to_send", elapsed, seq=seq, turn=turn)
+    def elapsed(self, name, since, *, turn):
+        """Keeps the first of a name."""
+        now = time.monotonic()
         with self._lock:
-            capture = next((s["ms"] for s in reversed(self._samples) if s["seq"] == seq and s["name"] == "capture"), None)
-        if capture is not None:
-            self.record("capture_to_upload", elapsed + capture / 1000, seq=seq, turn=turn)
-
-    def elapsed(self, name, since, *, seq=None, turn=None):
-        self.record(name, time.monotonic() - since, seq=seq, turn=turn)
-
-    def record(self, name, seconds, *, seq=None, turn=None):
-        if not math.isfinite(seconds) or seconds < 0:
-            return
-        ms = round(seconds * 1000, 2)
-        with self._lock:
-            self._samples.append({"name": name, "ms": ms, "seq": seq, "turn": turn})
-            if self._turn is None or not (turn == self._turn or turn is None and seq is not None and seq == self._frame):
+            if turn is None or turn != self._turn:
                 return
             if name == "send_to_first_token":
-                self._durations.setdefault("request_to_first_token",
-                                           round((time.monotonic() - self._submitted) * 1000, 2))
-            if name in _FIRST:
-                self._durations.setdefault(name, ms)
-            elif name in _TOTAL:
+                self._durations.setdefault("request_to_first_token", round((now - self._submitted) * 1000, 2))
+            self._durations.setdefault(name, round((now - since) * 1000, 2))
+
+    def add(self, name, since, *, turn):
+        """Sums the times of a name."""
+        ms = (time.monotonic() - since) * 1000
+        with self._lock:
+            if turn is not None and turn == self._turn:
                 self._durations[name] = round(self._durations.get(name, 0) + ms, 2)

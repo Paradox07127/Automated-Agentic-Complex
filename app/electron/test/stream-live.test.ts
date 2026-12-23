@@ -372,14 +372,14 @@ test('a fatal desktop track closes the panel and watcher without reviving on a l
 });
 
 test('a lost connection keeps only the entry while manual end and permission loss close the panel', async () => {
-  for (const reason of ['connection_failed', 'connection_lost', 'permission_denied', 'stopped', 'idle', 'expired']) {
+  for (const reason of ['connection_failed', 'connection_lost', 'response_failed', 'permission_denied', 'invalid_key', 'stopped']) {
     const standby: boolean[] = [];
     const { stream, h } = await streaming({ panel: (id, _, keep) => { if (!id) standby.push(!!keep); } });
     h.live({ ...OFF, ended: reason });
     h.live({ ...OFF, ended: reason });
     stream.event('stream.frame', frame(640));
     await settle(5);
-    assert.deepEqual(standby, [['connection_failed', 'connection_lost'].includes(reason)]);
+    assert.deepEqual(standby, [['connection_failed', 'connection_lost', 'response_failed'].includes(reason)]);
     assert.equal(stream.status().on, false);
     assert.equal(stream.status().phase, reason === 'stopped' ? 'stopped' : 'failed', 'an idle panel no longer ends its session');
     assert.equal(h.frames.length, 0);

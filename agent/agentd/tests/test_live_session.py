@@ -37,14 +37,14 @@ class ScriptedSession:
     def interrupt(self, heard=None):
         self.revision += 1
 
-    def align(self, revision):
+    def align(self, revision, history=()):
         self.revision = revision
 
-    def finish(self, revision):
-        pass
+    def history(self):
+        return ()
 
-    def audio(self, phase, pcm, mode):
-        self.mode = mode
+    def finish(self, revision, outcome=None):
+        pass
 
     def invalidate(self):
         self.frames.clear()
@@ -566,6 +566,19 @@ class ReconnectTest(unittest.TestCase):
         support.settle(self, "live-reconnect", "live-wake", "live-commands")
         self.assertEqual(fresh.texts, [])
         self.assertEqual((notices, s.live._live.turn), (["interrupted"], None))
+
+    def test_a_message_refused_after_the_reconnect_tells_the_user(self):
+        s = self.stream()
+        gate = threading.Event()
+        opened = self.connections(s, gate)
+        self.acting(s)
+        s.provider.emit(Ended("connection_lost"), wait=False)
+        self.assertTrue(support.wait_for(lambda: s.live.state()["phase"] == "reconnecting"))
+        self.assertEqual(s.live.input(dict(phase="text", session_id=s.session, mode="auto", text="标题是什么",
+                                           draft_id="gone", request_id="gone"), None)[0], 200)
+        gate.set()
+        self.assertTrue(support.wait_for(lambda: opened and s.live._live.backlog is None))
+        self.assertIn("stale_draft", [d["code"] for e, d in s.events if e == "live.notice"])
 
     def test_a_cut_form_fill_or_unasked_act_is_not_sent_again_and_its_capture_ends(self):
         # A form's private value and window picture leave the device only on its own form request.

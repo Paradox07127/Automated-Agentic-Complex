@@ -106,9 +106,6 @@
     },
     "request_id": {
       "type": "string"
-    },
-    "pcm": {
-      "type": "string"
     }
   },
   "required": [

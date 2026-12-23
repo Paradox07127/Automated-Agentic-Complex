@@ -137,7 +137,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
     def _live_sessions(self):
         from live.router import Router
         from live.session import LiveSessions
-        return LiveSessions(self.guide, self.feed.publish, trace=self._trace,
+        return LiveSessions(self.guide, self.feed.publish, trace=self._trace, egress=lambda: self.egress,
                             paused=self.screen_paused, user_turn=self.user_now.user_turn,
                             secure_input=lambda: (self.attention is not None and self.attention.secure_input())
                             or (self.capture is not None and self.capture.readable(None) == "secure_input"),

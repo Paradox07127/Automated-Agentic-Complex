@@ -77,9 +77,6 @@
     "gap": {
       "const": true
     },
-    "capture_ms": {
-      "type": "number"
-    },
     "screens": {
       "type": "array",
       "items": {
@@ -164,54 +161,6 @@
         ],
         "additionalProperties": false
       }
-    },
-    "left": {
-      "anyOf": [
-        {
-          "type": "null"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "pid": {
-              "type": "integer"
-            },
-            "window_id": {
-              "type": "integer"
-            },
-            "bounds": {
-              "type": "object",
-              "properties": {
-                "x": {
-                  "type": "number"
-                },
-                "y": {
-                  "type": "number"
-                },
-                "width": {
-                  "type": "number"
-                },
-                "height": {
-                  "type": "number"
-                }
-              },
-              "required": [
-                "x",
-                "y",
-                "width",
-                "height"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "required": [
-            "pid",
-            "window_id",
-            "bounds"
-          ],
-          "additionalProperties": false
-        }
-      ]
     }
   },
   "required": [

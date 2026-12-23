@@ -41,13 +41,6 @@ class Mark:
 
 
 @dataclass(frozen=True)
-class Transcript:
-    text: str
-    mode: str
-    revision: int
-
-
-@dataclass(frozen=True)
 class Interrupted:
     reason: str
     revision: int
@@ -61,6 +54,7 @@ class Ended:
 REALTIME = "gpt-realtime-2.1"
 MINI = "gpt-realtime-2.1-mini"
 CLOUD = (REALTIME, MINI)
+FATAL = ("invalid_key", "model_denied", "quota")  # what a new connection or another question cannot get past
 
 
 def _realtime(model):

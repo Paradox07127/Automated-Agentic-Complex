@@ -29,11 +29,11 @@ Coordinates are in the current picture, origin top left. ["point",x,y,width,heig
 {drawing}
 For a doodle or diagram use ["sketch",id,speed,[[[x,y],[x,y]],[[x,y],[x,y],[x,y]]]].
 Each inner path is a separate stroke, up to 32 strokes and 128 total points. Prefer short strokes. Use highlight to emphasize text.
+At most {marks} marks stay on screen, one sketch counts as one. For more, combine strokes into one sketch or number the items.
 In ask mode, for a question requiring current external information, output only ["lookup"] to request
 source selection instead of guessing, drawing an answer or saying you cannot access the internet.
 In ask and guide draw what was requested before its short spoken explanation. Do not type into the app.
 IDs are short ASCII names. Reuse to replace, ["erase",id] to remove. Speed is pixels/second.
-For freehand use ["pen",id,x,y,speed] then ["stroke",x,y] for each vertex and ["lift"]. Draw before its ["say"].
 ["look",x,y] glances, ["walk",x,y] approaches, ["unit",x,y] requests the character's own helper if available.
 ["move",x,y,speed] points without clicking.
 No computer input in ask or guide. If uncertain, ambiguous, asked how, told to stop or not to click, just explain or ask.
@@ -99,7 +99,6 @@ class Command:
     revision: int
     failure: str = field(default="", compare=False)
     line: int = field(default=0, compare=False)
-    response: str = field(default="", compare=False)
 
 
 def _number(value):
@@ -136,7 +135,7 @@ def _valid(op, a, size):
     if op == "tool":
         return (n == 1 and a[0] in ("search", "browser", "location") or
                 n == 2 and a[0] == "app" and _text(a[1], 64))
-    if op in ("uncertain", "lookup"):
+    if op in ("uncertain", "lookup", "handoff"):
         return n == 0
     if op == "table":
         return 2 <= n <= 17 and a[0] in ("select", "max", "min", "sum", "average") and all(_text(x, 64) for x in a[1:])
@@ -146,15 +145,7 @@ def _valid(op, a, size):
         return n == 1 and isinstance(a[0], str) and len(a[0]) <= 253
     if op in ("say", "insert", "check"):
         return n == 1 and _text(a[0], {"insert": 4000, "say": 600}.get(op, 100))
-    if op == "wait":
-        return n == 0 or n == 1 and type(a[0]) in (int, float) and 0 <= a[0] < 1e13
-    if op in ("up", "release", "lift", "handoff"):
-        return not n
-    if op == "pen":
-        return n == 4 and _id(a[0]) and _point(*a[1:3], size) and _number(a[3]) and 0 < a[3] <= 10000
-    if op == "stroke":
-        return n == 2 and _point(*a, size)
-    if op in ("down", "look", "walk", "unit", "move"):
+    if op in ("look", "walk", "unit", "move"):
         return n in (2, 3) and _point(*a[:2], size) and (n == 2 or _number(a[2]) and 0 < a[2] <= 10000)
     if op in ("click", "fill") and n == 1:
         return _text(a[0], 4000 if op == "fill" else 100)
@@ -272,7 +263,7 @@ class Lines:
                             raise ValueError
                         first = ""
                     if self.read_only and (first or commands or prefixed) and op not in SHAPES and op not in PAGE_LAYOUTS and \
-                            op not in ("point", "pen", "stroke", "lift", "erase", "say"):
+                            op not in ("point", "erase", "say"):
                         raise ValueError
                     if prefixed and not commands and op == "say":
                         raise ValueError
@@ -301,8 +292,8 @@ class Lines:
                         if op == "key":
                             cause = "invalid_key"
                         elif op not in ACTIONS and op not in SHAPES and op not in PAGE_LAYOUTS and op not in (
-                                "say", "site", "tool", "uncertain", "lookup", "settings", "table", "check", "wait", "up", "release", "lift",
-                                "handoff", "pen", "stroke", "down", "look", "walk", "unit", "move", "point", "erase"):
+                                "say", "site", "tool", "uncertain", "lookup", "settings", "table", "check", "handoff",
+                                "look", "walk", "unit", "move", "point", "erase"):
                             cause = "unknown_command"
                         if self.read_only and not commands and not first and not prefixed and (op in SHAPES or op in PAGE_LAYOUTS):
                             commands.append(Command("skipped", (), self.seq, self.revision, cause, self.line))

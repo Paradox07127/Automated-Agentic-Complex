@@ -10,6 +10,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support
 import test_live_commands as fixtures
+from brain.egress import EgressPolicy
 from infra.store import open_store
 from live import provider, sites, tables
 from live.commands import Lines
@@ -151,11 +152,11 @@ class ReadBrowser(unittest.TestCase):
             def hides(self, entry):
                 return "forbidden" in entry["title"]
         rows = [{"title": "A" * 120 + " forbidden", "url": "https://a.example/"}]
-        self.assertEqual(sites.candidates(rows, Denied()), {})
+        self.assertEqual(sites.candidates(rows, Denied(), EgressPolicy()), {})
 
     def test_a_secret_across_the_title_cut_is_redacted_whole(self):
-        self.assertNotIn("sk-", sites.clean_title("x" * 100 + " sk-ABCDEFGHIJKLMNOPQRSTUV"))
-        self.assertNotIn("alice@", sites.clean_title("x" * 100 + " alice@example.com"))
+        self.assertNotIn("sk-", sites.clean_title("x" * 100 + " sk-ABCDEFGHIJKLMNOPQRSTUV", EgressPolicy()))
+        self.assertNotIn("alice@", sites.clean_title("x" * 100 + " alice@example.com", EgressPolicy()))
 
     def test_a_blocked_host_and_a_non_https_link_never_become_candidates(self):
         links = [{"title": "A", "url": "http://other.example/"}, {"title": "B", "url": "https://a.example/private?q=x"},
@@ -163,7 +164,36 @@ class ReadBrowser(unittest.TestCase):
         class Denied:
             def hides(self, entry):
                 return entry["url_host"] == "blocked.example"
-        self.assertEqual(sites.candidates(links, Denied()), {"a.example": "B"})
+        self.assertEqual(sites.candidates(links, Denied(), EgressPolicy()), {"a.example": "B"})
+
+    def look_up(self, s, row, answer):
+        """What she says when answer is the model's reply to the one search result row."""
+        s.events.clear()
+        s.provider.texts.clear()
+        with patch("live.lookup.search_backend", return_value="service"), patch("live.lookup.search", return_value=[row]):
+            s.request("今天天气怎么样", "auto")
+            for n, command in enumerate((("tool", "search"), ("say", answer)), 1):
+                self.assertTrue(support.wait_for(lambda: len(s.provider.texts) == n))
+                s.emit(*command)
+                s.provider.emit(provider.Say("", True, 1, s.revision))
+            return s.done()
+
+    def test_an_answer_that_words_the_reading_differently_is_spoken_unchanged(self):
+        s = stream(self)
+        for found, answer in (("今天最高气温21度，多云", "今天最高 21°C。"), ("开幕式晚上8点开始", "开幕式 20:00 开始。")):
+            row = {"title": "结果", "url": "https://a.example/", "snippet": found}
+            self.assertEqual(self.look_up(s, row, answer), answer)
+
+    def test_the_masking_switch_rules_what_a_search_result_sends_and_counts_it(self):
+        row = {"title": "Ask alice@example.com", "url": "https://a.example/", "snippet": "或写信给 bob@example.com"}
+        for on in (True, False):
+            s = stream(self)
+            egress = EgressPolicy(redact=on)
+            s.live.egress = lambda: egress
+            self.look_up(s, row, "多云。")
+            sent = s.provider.texts[-1]
+            self.assertEqual(["alice@" in sent, "bob@" in sent], [not on] * 2)
+            self.assertEqual(sum(egress.redactions.values()), 2 * on)
 
     def test_a_title_rule_added_while_the_site_review_is_open_stops_the_launch(self):
         s = stream(self)

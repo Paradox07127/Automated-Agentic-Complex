@@ -4,6 +4,7 @@ import secrets
 import threading
 
 from brain.markers import Unsounded
+from character.guide import MARKS
 from live.commands import PAGE_LAYOUTS, SHAPES
 from live.geometry import contains, projection
 from live.guidance import localized
@@ -30,10 +31,12 @@ class Reactor:
         self._spoken = None
         self._pending = {}
         self._cued = {}
+        self._drawn = set()  # the ids of this request's own marks
         self._listening = self._prepared = None
 
     def bind(self, journal):
         self._journal, self._first_clause = journal, None
+        self._drawn.clear()
 
     def listen(self, frame, current):
         if frame and frame["pid"] and frame["window_id"]:
@@ -157,6 +160,7 @@ class Reactor:
                          target=_window(frame) if dispatch else None, pressed=dispatch, gesture="live")
 
     def draw(self, command, frame, *, with_speech=False, before_click=False):
+        """False for a mark outside the frame, None for a new one past the most that stay up."""
         op, a = command.op, command.args
         def box(x, y, w, h):
             return {"x": x, "y": y, "width": w, "height": h}
@@ -188,10 +192,14 @@ class Reactor:
             mark = Mark(a[0], "note", box(a[1], a[2], 1, 1), a[3], typography=(*a[4:], op))
         else:
             mark = Mark(a[0], op, box(*a[1:5]), a[5] if len(a) == 6 else None)
+        if mark.id != "@target" and mark.id not in self._drawn and len(self._drawn) >= MARKS:
+            return None
         self._discard_mark(mark.id)
+        if self._place(mark, frame) is None:
+            return False
+        if mark.id != "@target":
+            self._drawn.add(mark.id)
         if with_speech and mark.shape in SHAPES and self._voice() is not None:
-            if self._place(mark, frame) is None:
-                return False
             if self.page_text and mark.typography and mark.typography[-1] == "inline":
                 self.mark(mark, frame, measure=True)
             self._pending[mark.id] = (mark, frame, self._fed)
@@ -276,6 +284,7 @@ class Reactor:
         return window_id, bounds, rect, (ox - dx, oy - dy, sx, sy)
 
     def unmark(self, key):
+        self._drawn.discard(key)
         self._discard_mark(key)
         self._guide.unmark(self, key)
 

@@ -16,7 +16,7 @@ from infra import plugins
 from infra.platform.launch import applications, launch
 from live import editor, lookup, sites, tables
 from live.commands import ACTIONS, Command, MAX_LINES
-from live.desktop import (Action, Desktop, Refused, FORMATS, background_request, canonical, check_intent, controls, copies_title, title_transfer, draft_field, explicit_result,
+from live.desktop import (Desktop, Refused, FORMATS, background_request, canonical, check_intent, controls, explicit_result,
                           edit_anchor, edit_changes, family, focused_field, format_controls, format_requested, insertion_verified, mentioned, named, peak_target,
                           resolve, same_document_after_edit, same_edit, same_review, same_selection, says, shows, switch_verified, toggle_verified, under, visible,
                           window_title)
@@ -25,7 +25,7 @@ from live.geometry import projection, unchanged
 from live.guidance import ANNOUNCE, DONE, Practice, line, localized, narrated, progress
 from live.intent import app_names, proposed_homepage, search_for
 from brain.request_bounds import NAVIGATION, forbids_save, outside, wants_confirmation
-from live.record import ACCEPTED, DISPATCHING, REFUSED, UNKNOWN, VERIFIED, begin
+from live.record import ACCEPTED, DISPATCHING, REFUSED, UNKNOWN, VERIFIED, begin, check, step_of
 from live.steps import ClickSteps, page_advanced, page_changed
 from live.provider import Say
 
@@ -44,9 +44,7 @@ _MESSAGES = {
     "search_disabled": ("搜索已关闭。你可以直接提供网页地址。", "Search is off. You can give me the web address.", "検索がオフです。ウェブのアドレスを教えてください。"),
     "response_timeout": ("这次回复超时了，我已停下。你可以继续提问。", "I stopped after the reply timed out. You can ask again.", "応答が遅れたため停止しました。もう一度質問できます。"),
     "response_incomplete": ("这次回复没说完就被截断了。请换个更简短的说法再问一次。", "This reply was cut off before it finished. Please ask again more briefly.", "返答が途中で切れました。もっと短く言い直してください。"),
-    "audio_reconnect": ("这句语音没有收到，请再说一遍或改用文字。", "That audio didn't arrive. Say it again or use text.", "今の音声を受け取れませんでした。もう一度話すか文字で入力してください。"),
-    "audio_timeout": ("语音识别超时了，请重新说一遍。", "Transcription timed out. Please say that again.", "音声認識がタイムアウトしました。もう一度話してください。"),
-    "transcription_failed": ("我没听清，请重新说一遍。", "I couldn't hear that clearly. Please try again.", "聞き取れませんでした。もう一度話してください。"),
+    "response_failed": ("这次没能回答，请再说一遍。", "I couldn't answer this time. Please ask again.", "今回は答えられませんでした。もう一度お願いします。"),
     "search_unavailable": ("目前无法核对搜索结果，还没有打开网站。", "I couldn't verify the search results. I haven't opened a site.", "検索結果を確認できないためサイトを開いていません。"),
     "page_loaded": ("浏览器显示了已确认地址的首页和标题。", "The browser showed the requested homepage and its title.", "指定したホームページとタイトルをブラウザーで確認しました。"),
     "browser_verified": ("已核对网页变化。", "I verified the page changed.", "ページの変化を確認しました。"),
@@ -81,8 +79,6 @@ _MESSAGES = {
     "editor_saved": ("已保存并核对你确认的设置，其余配置值未变。", "I verified the approved settings on disk. Other settings are unchanged.", "確認した設定を保存し、ほかの設定値が変わっていないことを確認しました。"),
     "outside_target": ("目标不在当前可操作的窗口里。", "The target is outside the active window.", "操作できるウィンドウの外です。"),
     "disabled": ("这个控件现在不能操作。", "That control is disabled.", "この項目は今は操作できません。"),
-    "draft": ("左窗标题已经填入右窗草稿，核对过了，没有发送。", "I checked the right draft. It has the left title and is unsent.", "左のタイトルを右の下書きに入れて確認しました。送信していません。"),
-    "source": ("请把来源窗口放在左侧，右侧打开空白草稿并保持在前台。", "Keep one visible source on the left and an empty draft in front on the right.", "左に参照元を一つ、右の手前に空の下書きを開いてください。"),
     "target_changed": ("窗口或选区变了，我停下了。", "The window or selection changed. I've stopped.", "ウィンドウか選択範囲が変わったので止めました。"),
     "voice_target": ("录音时没能确认操作目标。请先选好目标，再说一次。",
                      "I couldn't confirm the target while you spoke. Select it and try again.",
@@ -143,17 +139,16 @@ class Turn:
         self.granted, self.handoff = granted, handoff
         self.many = many
         self.journal = journal
-        self.effects = Effects(goal) if goal and mode == "act" and not destination else None
+        self.effects = Effects(goal) if mode == "act" and not destination else None
         self.destination = destination
-        self.context = "editor" if goal and not destination and not handoff and not background_request(goal) and \
+        self.context = "editor" if not destination and not handoff and not background_request(goal) and \
             editor.eligible(goal) else None
-        if not self.context and goal and mode in ("guide", "ask") and frame and frame["pid"] and tables.requested(goal):
+        if not self.context and mode in ("guide", "ask") and frame and frame["pid"] and tables.requested(goal):
             self.context = "table"
-        if goal and mode == "act" and not self.context and self.effects and (self.effects.styles or self.effects.edit) and \
+        if mode == "act" and not self.context and self.effects and (self.effects.styles or self.effects.edit) and \
                 re.search(r"选区|选中|选段|选择的|選択|題名|\b(?:selected|selection|highlighted)\b", outside(goal), re.I) and \
                 not re.search(r"点击|另存为|保存为|全选|\b(?:click|select all|save as|submit|send)\b", outside(goal), re.I):
             self.context = "selection"
-        self._prepared_for = None
         self.bar_request = False
         self.bars = []
         self.bar_guard = None
@@ -173,8 +168,7 @@ class Turn:
             identity, observed = live.browser
             if owner._clock() - observed < 2:
                 self.browser = identity
-        self.voice_input = goal is None
-        self.voice = mode == "act" and (self.voice_input or spoken)
+        self.voice = mode == "act" and spoken
         self._anchor = live.voice_anchor if self.voice else None
         self.revision = live.revision
         self.frame = frame
@@ -192,7 +186,6 @@ class Turn:
         self._paused = None
         self._edited = None
         self.monitor_ready = False
-        self.transcribed = threading.Event()
         self.reviewed = threading.Event()
         self.practice = None
         self.attempted = threading.Event()
@@ -204,16 +197,13 @@ class Turn:
         self.queue = queue.Queue(MAX_LINES + 2)
         self.desktop = None
         self.receipts = []
-        self.sent = set()
+        self.sent = False  # whether an input other than a scroll went out, its result known or not
         self.task = live.task
         self._writes = {}  # id(receipt) -> its write in live.writes, None for a scroll
-        self.clicks = ClickSteps(goal) if goal and mode == "act" else None
-        self.delivered = set()
+        self.clicks = ClickSteps(goal) if mode == "act" else None
         self.expected = ""
         self.result = None
         self.manual = None
-        self._mouse = self._pen = None
-        self._waiting = None
         self._last_action = (0, 0.0)
         self._last_rect = self._before_dispatch = None
         self._spoken = self._marked = self._missed_mark = False
@@ -229,7 +219,7 @@ class Turn:
 
     def carry(self, turn):
         self.receipts = [dict(r) for r in turn.receipts]
-        self.sent, self.clicks, self.effects, self._done = set(turn.sent), turn.clicks, turn.effects, list(turn._done)
+        self.sent, self.clicks, self.effects, self._done = turn.sent, turn.clicks, turn.effects, list(turn._done)
         self.voice, self._anchor, self._edited, self._continued = turn.voice, turn._anchor, turn._edited, turn._continued
         self._progress = sum(r.get("sent") is True and bool(r.get("verified")) for r in self.receipts)
 
@@ -245,7 +235,6 @@ class Turn:
             self.cancelled.set()
         self.monitored.set()
         self.read_done.set()
-        self.transcribed.set()
         self.reviewed.set()
         self.browser_done.set()
         if self.landing:
@@ -262,11 +251,6 @@ class Turn:
         if self.aside is not None or event.seq < self._fresh and not (event.seq == -1 and self.context in ("selection", "editor")):
             return
         if isinstance(event, Command):
-            if event.response and event.line and event.op in ACTIONS:
-                identity = event.response, event.line
-                if identity in self.delivered:
-                    return
-                self.delivered.add(identity)
             self.journal.step("command", "failed" if event.failure else "ok", op=event.op,
                               line=event.line, reason=event.failure, seq=event.seq)
         try:
@@ -356,8 +340,7 @@ class Turn:
 
     def _resolve(self, command, frame, view):
         """The action of command on view; any step still to do needs a card when the user wants to be asked first."""
-        action = self._copy_title(frame, self.receipts[-1]) if copies_title(self.goal) else \
-            resolve(command, frame, view, self.goal)
+        action = resolve(command, frame, view, self.goal)
         return replace(action, review=True) if wants_confirmation(self.goal) and not action.already else action
 
     def _review(self, action, command, frame):
@@ -474,32 +457,6 @@ class Turn:
             self._show(lambda r: r.interrupt())
             self._speak(text, final=True)
 
-    def _copy_title(self, frame, receipt):
-        # Read-only, and its text never goes to the model. No title from OCR or the model is trusted.
-        source = frame.get("left")
-        if not source or not frame.get("focus") or self.sent:
-            raise Refused("source")
-        previous = draft_field(self.desktop.view, self.goal)
-        left = Desktop(self.owner._controller(), source, self.current, read_only=True, journal=self.journal)
-        try:
-            left.acquire()
-            title = window_title(left.view)
-            if left.view.get("truncated") or not title or len(title) > 120 or any(c in title for c in ("\n", "\r", "…", "\x00")):
-                raise Refused("source")
-            if previous.value and previous.value != title:
-                raise Refused("source")
-            current = self.desktop.observe()
-            if draft_field(current, self.goal) != previous or not same_edit(self._initial, current):
-                raise Refused("target_changed")
-            latest = left.observe()
-            if latest.get("truncated") or title != window_title(latest):
-                raise Refused("target_changed")
-            self._record(receipt, source_verified=True)
-            return Action({"action": "set_value", "element_id": previous.id, "text": title},
-                          previous.rect, previous.label, already=previous.value == title)
-        finally:
-            left.close()
-
     def _measure_bars(self):
         if self.bar_request or self.context or not self.clicks or not self.clicks.point_first or not re.search(
                 r"最高.{0,6}柱|柱.{0,8}最高|\b(?:highest|tallest)\s+(?:vertical\s+)?bar\b|(?:最も|一番)高い棒", outside(self.goal), re.I):
@@ -532,8 +489,6 @@ class Turn:
         if self.mode != "act" or not self.desktop:
             raise Refused("read_only")
         old = self.desktop.view
-        preflight = old if self._prepared_for is command else None
-        self._prepared_for = None
         check_intent(command, self.goal, self.granted)
         # A masked secret from the goal is a placeholder, never the user's literal.
         if op in ("fill", "insert") and "[已遮蔽:" in str(command.args[-1] if command.args else ""):
@@ -556,59 +511,48 @@ class Turn:
             if not self._marked or op != "click" or len(command.args) != 1 or self.clicks.completed >= len(order) or \
                     canonical(command.args[0]) != order[self.clicks.completed]:
                 raise Refused("missing_steps")
-        copying = copies_title(self.goal)
-        if copying:
-            if op not in ("fill", "insert"):
-                raise Refused("read_only")
-            receipt["op"] = "fill"
+        try:
             action = self._resolve(command, frame, old)
-        else:
-            try:
-                action = self._resolve(command, frame, old)
-            except Refused as exc:
-                # After a verified press a control may mount on the next paint: resolve again, never resend.
-                prior = self.receipts[-2] if len(self.receipts) > 1 else None
-                if exc.code in ("not_found", "disabled") and prior and prior["sent"] and prior["verified"] and \
-                        op == "click" and len(command.args) == 1 and (op, canonical(command.args[0])) not in self.sent and \
-                        self.owner._new_picture(self, self._last_action, .8):
-                    latest = self.desktop.observe()
-                    if not same_edit(old, latest):
-                        raise Refused("target_changed") from None
-                    action = self._resolve(command, frame, latest)
-                    if action.title not in self.goal:
-                        raise Refused("target_changed") from None
-                    old = latest
-                elif exc.code == "manual":
-                    # A copyable preview may only contain the user's literal.
-                    if command.args[-1] not in self.goal:
-                        raise Refused("read_only") from None
-                    self.manual = command.args[-1]
-                    raise
-                else:
-                    if exc.code == "ambiguous" and op == "click":
-                        candidates = [c for c in named(old, command.args[-1]) if c.rect]
-                        if len(candidates) > 1:
-                            self._show(lambda r: r.candidates(frame, candidates))
-                    raise
-            if "x" in action.params and not self._same_picture(frame, action.params):
-                raise Refused("stale_snapshot")
-            if op in ACTIONS:
-                # A selection can drift without a keyboard or mouse event, e.g. an editor finishing a refresh.
-                latest = preflight or self.desktop.observe()
+        except Refused as exc:
+            # After a verified press a control may mount on the next paint: resolve again, never resend.
+            prior = self.receipts[-2] if len(self.receipts) > 1 else None
+            if exc.code in ("not_found", "disabled") and prior and prior["sent"] and prior["verified"] and \
+                    op == "click" and len(command.args) == 1 and canonical(command.args[0]) not in self.clicks.previous and \
+                    self.owner._new_picture(self, self._last_action, .8):
+                latest = self.desktop.observe()
                 if not same_edit(old, latest):
-                    rebound = bool(save_key(command) and self.effects and self.effects.edited and
-                                   same_document_after_edit(old, latest))
-                    if not rebound and op == "click" and len(command.args) == 1 and len(self.receipts) > 1:
-                        rebound = self.clicks.focus_returned_to_page(self.receipts[-2], self._before_dispatch,
-                                                                    old, latest, action)
-                    self.journal.step("preflight", "ok" if rebound else "blocked",
-                                      changed=edit_changes(old, latest), rebound=rebound)
-                    if not rebound:
-                        raise Refused("target_changed")
-                refreshed = self._resolve(command, frame, latest)
-                if refreshed != action:
-                    raise Refused("target_changed")
+                    raise Refused("target_changed") from None
+                action = self._resolve(command, frame, latest)
+                if action.title not in self.goal:
+                    raise Refused("target_changed") from None
                 old = latest
+            elif exc.code == "manual":
+                # A copyable preview may only contain the user's literal.
+                if command.args[-1] not in self.goal:
+                    raise Refused("read_only") from None
+                self.manual = command.args[-1]
+                raise
+            else:
+                if exc.code == "ambiguous" and op == "click":
+                    candidates = [c for c in named(old, command.args[-1]) if c.rect]
+                    if len(candidates) > 1:
+                        self._show(lambda r: r.candidates(frame, candidates))
+                raise
+        if "x" in action.params and not self._same_picture(frame, action.params):
+            raise Refused("stale_snapshot")
+        # A selection can drift without a keyboard or mouse event, e.g. an editor finishing a refresh.
+        latest = self.desktop.observe()
+        if not same_edit(old, latest):
+            rebound = bool(save_key(command) and self.effects and self.effects.edited and
+                           same_document_after_edit(old, latest))
+            if not rebound and op == "click" and len(command.args) == 1 and len(self.receipts) > 1:
+                rebound = self.clicks.focus_returned_to_page(self.receipts[-2], self._before_dispatch, old, latest, action)
+            self.journal.step("preflight", "ok" if rebound else "blocked", changed=edit_changes(old, latest), rebound=rebound)
+            if not rebound:
+                raise Refused("target_changed")
+        if self._resolve(command, frame, latest) != action:
+            raise Refused("target_changed")
+        old = latest
         # A save goes to the document of the verified edit, never to one the user switched to meanwhile.
         if save_key(command) and self._edited and edit_anchor(old)[:3] != self._edited[0] and \
                 not same_document_after_edit(self._edited[1], old):
@@ -636,11 +580,8 @@ class Turn:
                 self.clicks.applied(action, True)
             self.result = "sent" if self.sent else "already"
             return
-        # A replay or a late duplicate is never another grant, even if a receipt was lost.
-        identity = (op, canonical(action.title) if action.title else command.args)
-        scroll = action.params["action"] == "scroll"
-        if not button and not scroll and identity in self.sent:
-            raise Refused("duplicate")
+        # Before a card is shown for it.
+        self._begin(action, check)
         self._tell()
         reviewed = action.review
         if action.review:
@@ -650,7 +591,8 @@ class Turn:
                 self.result = "already"
                 return
             old = self.desktop.view
-        first = not self.sent
+        before = self.sent
+        first = not before
 
         def still_shown():
             if "x" in action.params and not self._same_picture(frame, action.params):
@@ -660,8 +602,7 @@ class Turn:
 
         still_shown()
         write = self._writes[id(receipt)] = self._begin(action)
-        if not scroll:
-            self.sent.add(identity)
+        self.sent = before or write is not None
         step = self._named(action, old)
         if first and not reviewed and step:
             self._narrate("announce", line(ANNOUNCE, step, self.owner._language()), len(self.receipts))
@@ -676,11 +617,11 @@ class Turn:
         except Refused as exc:
             if exc.code != "pointer_moved":
                 if exc.dispatched is False:
-                    self.sent.discard(identity)
+                    self.sent = before
                 raise
             # Only this host refusal proves that no native call began: a timeout or a lost reply must never get here.
             self._record(receipt, sent=False, reason=exc.code)
-            if self.corrected or copying:
+            if self.corrected:
                 raise
             try:
                 self._quiet()
@@ -692,14 +633,14 @@ class Turn:
                 self._before_dispatch = old = latest
                 write = self._writes[id(receipt)] = self._begin(action)
             except Refused:
-                self.sent.discard(identity)
+                self.sent = before
                 raise
             self._record(receipt, sent=None, reason="pending")
             try:
                 after = self._send(action, write)
             except Refused as exc:
                 if exc.dispatched is False:
-                    self.sent.discard(identity)
+                    self.sent = before
                 raise
         if self.cancelled.is_set():
             # The helper answered after the cancel: its answer may only confirm this write.
@@ -708,7 +649,7 @@ class Turn:
                         after.get("verified") is True:
                     write.state = VERIFIED
             raise Refused("interrupted")
-        self.journal.elapsed("action_to_readback", start)
+        self.journal.add("action_to_readback", start)
         if not after.get("action_id"):
             self._settle(write, UNKNOWN)
             raise Refused("unverified")
@@ -725,9 +666,6 @@ class Turn:
                 return toggle_verified(action, old, view)
             if action.switch is not None:
                 return switch_verified(action, view)
-            if copying:
-                field = draft_field(view, self.goal)
-                return field.id == action.params["element_id"] and field.rect == action.rect and field.value == action.params["text"]
             if op == "insert":
                 return after.get("verified") is True or insertion_verified(old, view, action.params["text"])
             if op == "fill":
@@ -735,10 +673,10 @@ class Turn:
                     and c.value == action.params["text"].replace("\n", "\\n") for c in controls(view))
             return after.get("verified") is True
 
-        required = copying or navigation or action.toggle or action.switch is not None or op in ("fill", "insert")
+        required = navigation or action.toggle or action.switch is not None or op in ("fill", "insert")
         if after.get("user_acted"):
             self._record(receipt, sent=True, actor="assistant", reason="user_paused")
-            self._paused = (receipt, write, action, old, button, navigation, required, matches, step, command, identity)
+            self._paused = (receipt, write, action, old, button, navigation, required, matches, step, command, before)
             raise Refused("user_paused")
         if action.rect:
             more = (button or op in ("fill", "insert")) and self.clicks.another_button_follows(action.title if button else None)
@@ -772,18 +710,18 @@ class Turn:
                 if self.current():
                     self.owner._notice(self.live, "acting", token=self.input_id,
                                        hint=progress(self.receipts, self.owner._language(), self._done))
-        self.result = self._verified_result(command, copying) if verified else self._reported_action(command)
+        self.result = "corrected" if verified and self.corrected else self._reported_action(command)
         if required and not verified:
             # Never retry a write or continue past text whose insertion was not confirmed.
             raise Refused("unverified")
 
-    def _begin(self, action):
+    def _begin(self, action, enter=begin):
         """The write as begun in the session's record; None for a scroll, which writes nothing."""
         if action.params["action"] == "scroll":
             return None
         target = self.desktop.target
         with self.held():
-            return begin(self.live.writes, self.task, action, (target["pid"], target["window_id"]))
+            return enter(self.live.writes, self.task, step_of(action, (target["pid"], target["window_id"])))
 
     def _settle(self, write, state):
         with self.owner._lock:
@@ -823,14 +761,7 @@ class Turn:
                 return matches(self.desktop.observe())
             return False
         finally:
-            self.journal.elapsed("verification_wait", started)
-
-    def _verified_result(self, command, copying):
-        if copying:
-            return "draft"
-        if self.corrected:
-            return "corrected"
-        return self._reported_action(command)
+            self.journal.add("verification_wait", started)
 
     def _reported_action(self, command):
         if save_key(command):
@@ -887,19 +818,16 @@ class Turn:
                 op in ("say", "format", "insert", "key", "check", "handoff") or
                 op in ("click", "fill") and len(args) == 1):
             frame = self.frame
-        if frame is None or self._waiting is not None:
+        if frame is None:
             raise Refused("stale_snapshot")
         if self.context == "selection" and op not in ("insert", "format", "say") and not save_key(command):
             raise Refused("invalid")
         if op == "skipped" and self.mode != "act":
             self._missed_mark = True
             return
-        if op in ("settings", "table", "uncertain", "site", "tool") or self.context == "editor" and op not in ("say", "check", "wait"):
+        if op in ("settings", "table", "uncertain", "site", "tool") or self.context == "editor" and op not in ("say", "check") or op == "invalid":
             raise Refused("invalid")
-        if op == "invalid" or self._pen and op not in ("stroke", "lift", "release") or \
-                self._mouse and op not in ("move", "up", "release"):
-            raise Refused("invalid")
-        if self.mode != "act" and op in ("check", "wait"):
+        if self.mode != "act" and op == "check":
             self.journal.step("ignored", reason="read_only_check")
             return
         if op == "say":
@@ -918,40 +846,6 @@ class Turn:
             if explicit_result(self.goal) and explicit_result(self.goal) != args[0]:
                 raise Refused("unverified")
             self._check(args[0])
-        elif op == "wait":
-            after = args[0] if args else 0
-            if after >= 1e12:
-                after /= 1000
-            sequence, dispatched = self._last_action
-            self._waiting = (max(frame["seq"], sequence), max(frame["captured_at"], after, dispatched))
-        elif op == "pen":
-            key, x, y, speed = args
-            self._pen = (key, speed, [(x, y)], command.seq)
-        elif op in ("stroke", "lift"):
-            if not self._pen or self._pen[3] != command.seq:
-                raise Refused("invalid")
-            key, speed, points, seq = self._pen
-            if op == "stroke":
-                points.append(args)
-            else:
-                if len(points) < 2:
-                    raise Refused("invalid")
-                self._pen = None
-                self._handle(Command("ink", (key, speed, points), seq, command.revision))
-        elif op == "down":
-            # Never leave an OS button held over a network round trip: the whole drag goes at up.
-            if self.mode != "act" or self._mouse:
-                raise Refused("invalid")
-            self._mouse = [*args[:2], *args[:2]]
-        elif op == "move" and self._mouse:
-            self._mouse[2:] = args[:2]
-        elif op == "up":
-            if not self._mouse:
-                raise Refused("invalid")
-            self._action(Command("drag", tuple(self._mouse), command.seq, command.revision), frame)
-            self._mouse = None
-        elif op == "release":
-            self._mouse = self._pen = None
         elif op in ACTIONS:
             self._action(command, frame)
         elif op == "erase":
@@ -1006,7 +900,12 @@ class Turn:
                     x, y = x + args[2] / 2, y + args[3] / 2
                 if not self._same_pointer(frame, x, y):
                     raise Refused("stale_snapshot")
-            if not self._show(lambda r: r.draw(command, frame, with_speech=self.mode != "act", before_click=before_click)):
+            drawn = self._show(lambda r: r.draw(command, frame, with_speech=self.mode != "act", before_click=before_click))
+            if drawn is None:
+                self._missed_mark = True
+                self.journal.step("ignored", reason="mark_limit", op=op)
+                return
+            if not drawn:
                 raise Refused("outside_target")
             self._marked = True
 
@@ -1030,11 +929,12 @@ class Turn:
 
     def _homepage(self):
         query = self.destination.value
-        choices = sites.lookup(self.owner._controller(), query, self.owner.blacklist)
+        choices = sites.lookup(self.owner._controller(), query, self.owner.blacklist, self.owner.egress())
         opened = choices is None
         if opened:
             page = self._launch("search", search_for(query).value, inspect=self.owner.allow_page())
-            choices = sites.candidates(page.rows, self.owner.blacklist) if page and self.owner.allow_page() else {}
+            choices = sites.candidates(page.rows, self.owner.blacklist, self.owner.egress()) \
+                if page and self.owner.allow_page() else {}
         self.journal.step("search", count=len(choices), source="browser" if opened else "service")
         if not choices:
             if opened:
@@ -1130,7 +1030,7 @@ class Turn:
             if self.landing:
                 with self.owner._lock:
                     self.landing.dispatched = True
-            self.journal.elapsed("action_to_readback", start)
+            self.journal.add("action_to_readback", start)
         except (OSError, ValueError, subprocess.SubprocessError):
             raise Refused("launch_failed") from None
         # Acceptance by the OS is not proof of a loaded page. Never repeat an uncertain dispatch.
@@ -1300,33 +1200,11 @@ class Turn:
             reply = link.apply()
         except Refused:
             raise Refused("editor_uncertain") from None
-        self.journal.elapsed("action_to_readback", start)
+        self.journal.add("action_to_readback", start)
         verified = reply.get("saved") is True and reply.get("edited") is True
         self._record(receipt, sent=reply.get("edited") is True, actor="assistant", verified=verified,
                      reason="disk_readback" if verified else "editor_uncertain")
         self.result = "editor_saved" if verified else "editor_uncertain"
-
-    def _bind_voice_goal(self, event):
-        # The effect plan precedes even the first command, so a late transcript cannot allow an early save.
-        if self.goal is None:
-            waiting = time.monotonic()
-            if isinstance(event, Command) and event.op in ("click", "format", "insert", "key", "fill") and \
-                    self._anchor and self.desktop and edit_anchor(self.desktop.view) == self._anchor:
-                before = self.desktop.view
-                latest = self.desktop.observe()
-                if not same_edit(before, latest):
-                    raise Refused("target_changed")
-                if self.transcribed.is_set():
-                    self._prepared_for = event
-            self.journal.elapsed("action_preflight", waiting)
-            waiting = time.monotonic()
-            self.transcribed.wait(10)
-            self.journal.elapsed("action_wait_for_transcript", waiting)
-        if not self.current() or not self.goal:
-            raise Refused("interrupted")
-        self.effects = Effects(self.goal)
-        self.clicks = ClickSteps(self.goal)
-        self._measure_bars()
 
     def _fill_form(self):
         """No generated wait may reopen the private request with a screenshot."""
@@ -1356,19 +1234,13 @@ class Turn:
             any(r.get("sent") is True and r.get("verified") for r in self.receipts[start:])
 
     def _resume(self):
-        waited = self._waiting is not None
         progress = sum(r.get("sent") is True and r.get("verified") for r in self.receipts)
         if progress <= self._progress:
-            if waited:
-                raise Refused("unverified")
             return False
         self._progress = progress
         self._continue()
-        if not self.owner._new_picture(self, self._waiting if waited else self._last_action, 2):
-            if waited:
-                raise Refused("unverified")
+        if not self.owner._new_picture(self, self._last_action, 2):
             return False
-        self._waiting = None
         self._ask_again()
         return True
 
@@ -1393,23 +1265,17 @@ class Turn:
             if self.destination:
                 self._open()
                 return
-            if title_transfer(self.goal) and not copies_title(self.goal):
-                raise Refused("source")
             if self.handoff or background_request(self.goal):
                 self._handoff()
                 return
             self._measure_bars()
-            if self.goal is not None and not self.context and not copies_title(self.goal) and not self.voice_input:
+            if not self.context:
                 with self.held():
                     self.asked = True
                     if self.receipts:
                         self.live.session.feedback(self.revision, [dict(r) for r in self.receipts], resume=True)
                     self.live.session.text(self.goal, self.mode)
             self._prepare()
-            if copies_title(self.goal):
-                # Local source and destination checks supply the value, never an OCR guess or model text.
-                self._action(Command("fill", (), self.first_seq, self.revision), self.frame)
-                return
         if self.context == "selection":
             self._selection()
         if self.context == "table" and self._table():
@@ -1441,7 +1307,6 @@ class Turn:
         return True
 
     def _step_aside(self):
-        self._mouse = self._pen = None
         with self.owner._lock:
             self._release()
             if self.current():
@@ -1459,7 +1324,7 @@ class Turn:
                 picture = fresh or (self.live.frames[self.live.last[0]] if self.live.last else None)
                 if picture is None:
                     raise Refused("unverified")
-                self.aside, self._waiting, self._fresh = None, None, picture["seq"]
+                self.aside, self._fresh = None, picture["seq"]
                 while not self.queue.empty():
                     self.queue.get_nowait()
                 self.owner._notice(self.live, "acting", token=self.input_id,
@@ -1486,7 +1351,7 @@ class Turn:
         paused, self._paused = self._paused, None
         if paused is None:
             return
-        receipt, write, action, old, button, navigation, required, matches, step, command, identity = paused
+        receipt, write, action, old, button, navigation, required, matches, step, command, before = paused
         if matches(view):
             if button:
                 self.clicks.applied(action, True, bool(navigation), old)
@@ -1496,13 +1361,13 @@ class Turn:
                 self.effects.applied(command, receipt)
             if command.op in ("fill", "insert"):
                 self._edited = (edit_anchor(view)[:3], view)
-            self.result = self._verified_result(command, copies_title(self.goal))
+            self.result = "corrected" if self.corrected else self._reported_action(command)
             if step and not action.toggle:
                 self._done.append(step)
         elif required and same_review(old, view, action):
             self._settle(write, REFUSED)
             self._record(receipt, sent=True, actor="assistant", verified=False, reason="no_effect")
-            self.sent.discard(identity)
+            self.sent = before
         elif required:
             self._record(receipt, verified=False, reason="unverified")
             raise Refused("unverified")
@@ -1515,16 +1380,13 @@ class Turn:
                 return
             if event is _ASIDE:
                 raise Refused("user_input")
-            if self.mode == "act" and self.effects is None and self.voice_input:
-                self._bind_voice_goal(event)
             if isinstance(event, Command) and event.op == "invalid" and self.mode == "act":
-                self._mouse = self._pen = None
                 if self._reached():
                     return
                 if not any(r.get("sent") is True and r.get("verified") for r in self.receipts[start:]):
                     if self._unread == 2:
                         raise Refused("invalid")
-                    self._unread, self._waiting = self._unread + 1, None
+                    self._unread += 1
                     self._continue()
                     self._ask_again()
                     lines, start, last = 0, len(self.receipts), None
@@ -1548,19 +1410,15 @@ class Turn:
                     self._handle(step)
                     if self.effects and len(self.receipts) > n:
                         self.effects.applied(step, self.receipts[-1])
-                    if self.corrected or self.result in ("draft", "background"):
+                    if self.corrected or self.result == "background":
                         return
                     if self.aside is not None:
                         raise Refused("user_input")
-                self._prepared_for = None
                 continue
-            if self._mouse or self._pen:
-                raise Refused("invalid")
             if self._reached():
                 return
             self._unread = 0
-            if self.result != "verified" and (self._waiting is not None or self._unfinished(lines, start, last)) and \
-                    self._resume():
+            if self.result != "verified" and self._unfinished(lines, start, last) and self._resume():
                 lines, start, last = 0, len(self.receipts), None
                 continue
             if self.practice:
@@ -1621,8 +1479,6 @@ class Turn:
         with self.owner._lock:
             if not self.current():
                 return
-            # A refusal or a complete draft can precede response.done: do not pay for extra lines.
-            self.live.session.finish(self.revision)
             if self.mode == "act":
                 self.live.reactor.fade_actions()
             if self.result == "verified" and self.receipts and all("format" in r and r["verified"] for r in self.receipts):
@@ -1632,6 +1488,11 @@ class Turn:
                     self.result = "shown"
                 elif self._missed_mark:
                     self.result = "invalid"
+            status = "ok" if self.result in (None, "verified", "already", "format", "shown", "background", "editor_saved", "page_loaded", "browser_verified") else \
+                "unknown" if self.result in ("sent", "save_sent", "format_save", "website", "search", "app", "browser", "editor_uncertain", "unconfirmed") else "blocked"
+            # A refusal can precede response.done: do not pay for extra lines.
+            self.live.session.finish(self.revision, "done" if self.result and status == "ok" else
+                                     "unknown" if self.sent else "not done")
             if self.result:
                 text = message(self.result, self.owner._language(), self.expected)
                 self.live.reactor.say(Say(text, True, self.live.high_water, self.revision))
@@ -1640,9 +1501,7 @@ class Turn:
             else:
                 self.live.reactor.end()
             self.live.receipts = [dict(e) for e in self.receipts]
-            self.journal.step("end", "ok" if self.result in (None, "verified", "already", "format", "shown", "draft", "background", "editor_saved", "page_loaded", "browser_verified") else
-                              "unknown" if self.result in ("sent", "save_sent", "format_save", "website", "search", "app", "browser", "editor_uncertain", "unconfirmed") else "blocked",
-                              reason=self.result or ("clarification" if self._answer and self.mode == "act" and self.context != "lookup" else "answer"),
+            self.journal.step("end", status, reason=self.result or ("clarification" if self._answer and self.mode == "act" and self.context != "lookup" else "answer"),
                               dispatched=sum(r.get("sent") is True for r in self.receipts),
                               verified=sum(r.get("verified") is True for r in self.receipts))
             self.live.reactor.rest()

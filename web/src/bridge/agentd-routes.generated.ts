@@ -4777,7 +4777,6 @@ export interface LiveInputRequestRequest {
     caret_offset?: number;
   };
   request_id?: string;
-  pcm?: string;
 }
 
 /** protocol/C6-agentd-api/schemas/live-invalidate-request.json */
@@ -4805,11 +4804,9 @@ export interface LiveFrameRequestRequest {
   moved_from?: number;
   regions?: { base_seq: number; changed: string };
   gap?: true;
-  capture_ms?: number;
   screens?: Array<{ x: number; y: number; width: number; height: number }>;
   focus?: null | { x: number; y: number; width: number; height: number };
   views?: Array<{ x: number; y: number; width: number; height: number }>;
-  left?: null | { pid: number; window_id: number; bounds: { x: number; y: number; width: number; height: number } };
 }
 
 /** protocol/C6-agentd-api/schemas/context-timeline-request.json */

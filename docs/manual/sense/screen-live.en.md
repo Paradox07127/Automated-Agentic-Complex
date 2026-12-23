@@ -140,13 +140,13 @@ Give the field names, the values and the order of buttons in full, for example:
 
 When she can recognize these fields and buttons, the quoted values stay on your computer and are left out of the instructions sent to the model. Tasks that need the picture to find the place still send the picture. Do not have her fill in passwords or verification codes.
 
-### Fill a draft across windows
+### Fill in a field across windows
 
 1. Set “Collaboration Scope” to “All displays” or “Pointer display”, so that both windows are fully visible.
-2. Put the source window on the left and the window with an empty “Draft” field on the right, with the right window in front.
-3. Say “Put the left window’s title into the right window’s draft. Don’t send it”.
+2. Bring the window you want filled in to the front.
+3. Say “Copy the title from the left window into the right one”, or “Put the left window’s title into the right window’s draft. Don’t send it”.
 
-She checks the title twice before typing, types at most 120 characters, and does not send. If the draft field already has text, there is another field with the same name, or the title changed, she stops.
+She reads the text from the picture and types it into a field of the front window. Any field in that window works. If the window has several fields, name the one you mean. If you say “don’t send it”, she does not press Send. She does not change a multi-line field that already has text. She stops instead.
 
 ### Write into a code editor
 

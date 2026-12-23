@@ -11,7 +11,7 @@ from live.desktop import Refused, check_intent, resolve
 BOUNDS = dict(x=0, y=0, width=800, height=600)
 FRAME = dict(width=800, height=600, bounds=BOUNDS)
 ROLES = {"AXButton": "button", "AXStaticText": "static text", "AXTextField": "text field", "AXSheet": "sheet",
-         "AXWindow": "window", "AXGroup": "group", "AXImage": "image"}
+         "AXWindow": "window", "AXGroup": "group", "AXImage": "image", "AXComboBox": "combo box"}
 
 
 def view(*items, **extra):
@@ -126,6 +126,18 @@ class Review(unittest.TestCase):
                             ("点确定", "确定(Y)")):
             with self.subTest(goal=goal, label=label):
                 self.assertEqual(resolve(click(label), FRAME, button(label), goal).params["action"], "press")
+
+    def test_do_not_send_bars_a_combo_box_which_confirms_itself_once_set(self):
+        for role, refused in (("AXComboBox", True), ("AXTextField", False)):
+            page = view((0, "AXWindow", "Mail", ""), (1, role, "Notes", ""))
+            command = Command("fill", ("abc",), 1, 1)
+            with self.subTest(role=role):
+                try:
+                    resolve(command, FRAME, page, "在 Notes 填入“abc”，不要发送")
+                    self.assertFalse(refused)
+                except Refused as error:
+                    self.assertEqual((error.code, refused), ("read_only", True))
+                resolve(command, FRAME, page, "在 Notes 填入“abc”")
 
     def test_what_the_user_forbade_is_refused(self):
         for goal, label, v in (("点保存草稿，不要发送", "发送", button("发送")), ("click the button, don't send", "Save&Send", button("Save&Send")),

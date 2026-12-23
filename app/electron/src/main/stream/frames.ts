@@ -10,12 +10,10 @@ import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
 export interface DesktopFrame {
   picture: Picture;
-  captureMs: number;
   gap?: boolean;
   screens: Rect[];
   bounds: Rect;
   target: { pid: number; windowId: number; bounds: Rect } | null;
-  left: { pid: number; window_id: number; bounds: Rect } | null;
 }
 
 interface Ports {
@@ -84,13 +82,12 @@ interface Snapshot {
   page: string | null;
   /** What the picture is painted over with: the parts of the refused windows that show and are not left out. */
   masks: Rect[];
-  /** Each refused window whole, left out or not: a crop or a draft source next to one is refused. */
+  /** Each refused window whole, left out or not: a crop next to one is refused. */
   whole: Rect[];
   blocked: Rect[];
   allowed: Rect[] | undefined;
   target: DesktopFrame['target'];
   windows: Listed;
-  source: DesktopFrame['left'];
   /** The front browser window's tab; null unless the rules let the window show, so a refused one is read again each time. */
   tab: FrontTab | null;
 }
@@ -162,7 +159,7 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, known
   if (!listed.length || listed.length !== list.result.windows.length) throw new Error('paused');
   const drawing = p.drawing(), own = p.ownPids();
   // Closing the click overlay can race the window list. Never exempt a stale window id,
-  // and never use that mismatched list to decide that the left document disappeared.
+  // and never use that mismatched list to decide that a window disappeared.
   if (retryCanvas && canvas !== drawing) return snapshot(p, retained, known, false);
   const { windows, avatar } = apart(p, listed, drawing);
   const front = sample.front;
@@ -193,20 +190,11 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, known
     whole.push(windows[i].bounds);
     if (!leftOut.includes(windows[i].windowId)) masks.push(...showing(windows, i, refused));
   }
-  // A possible source is local metadata only. A title read still needs an explicit copy request,
-  // a fresh control authorization and an unambiguous document to the left of the destination.
-  const right = target?.bounds;
-  const left = right ? windows.filter((w, i) => visible.includes(w.bounds)
-    && w.bounds.x + w.bounds.width <= right.x
-    && w.bounds.y < right.y + right.height && right.y < w.bounds.y + w.bounds.height
-    && !windows.slice(0, i).some(above => overlaps(above.bounds, w.bounds))
-    && !whole.some(mask => overlaps(mask, w.bounds))) : [];
-  const source = left.length === 1 ? { pid: left[0].pid, window_id: left[0].windowId, bounds: left[0].bounds } : null;
   // This key never leaves the shell. A changed tab must retire the old view even in the same browser window.
   const page = front && mayBePrivate(front.bundleId) ? JSON.stringify([tab.host, front.title, frontTitle]) : null;
   const kept = page !== null && target !== null && target.windowId === front!.windowId && frontTitle
     ? { app: front!.bundleId, windowId: target.windowId, title: frontTitle, state: tab } : null;
-  return { panel: barFocused, masks, whole, blocked, allowed: rules.mode === 'allow' ? visible : undefined, target, windows, source, page, tab: kept };
+  return { panel: barFocused, masks, whole, blocked, allowed: rules.mode === 'allow' ? visible : undefined, target, windows, page, tab: kept };
 }
 
 /** What whole-screen motion paints over: her figure, our panel and what shows of our windows, or she would follow herself. */
@@ -247,7 +235,7 @@ export function withoutOwnWindows<T extends { id: string; name: string }>(source
 function viewKey(id: string, s: Snapshot, tile?: Rect) {
   const on = (rects?: Rect[]) => tile ? rects?.filter(r => overlaps(r, tile)) : rects;
   // The companion's bubbles are masked on each read. Moving one must never cancel her own reply.
-  return JSON.stringify([id, s.target, on(s.blocked), on(s.allowed), s.source, s.page]);
+  return JSON.stringify([id, s.target, on(s.blocked), on(s.allowed), s.page]);
 }
 
 export class FrameHub {
@@ -402,8 +390,7 @@ export class FrameHub {
             this.focus = after.target;
             last = key;
             covered = masks;
-            const left = after.source && ordered.some(tile => contains(tile.bounds, after.source!.bounds)) ? after.source : null;
-            await send({ picture, gap, captureMs: performance.now() - start, screens: ordered.map(t => t.bounds), bounds, target: this.focus, left });
+            await send({ picture, gap, screens: ordered.map(t => t.bounds), bounds, target: this.focus });
             gap = force = false;
           }
         }

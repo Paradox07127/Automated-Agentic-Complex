@@ -4,7 +4,7 @@ from traces.trace_store import new_trace_id
 
 
 class Journal:
-    def __init__(self, trace, timings=None, turn=None, frame=None):
+    def __init__(self, trace, timings=None, turn=None):
         self.trace = trace
         self.id = new_trace_id()
         self.started = time.monotonic()
@@ -13,15 +13,19 @@ class Journal:
         self.playback = False
         self.reviewing = None
         if timings is not None:
-            timings.begin(turn, frame)
+            timings.begin(turn)
 
     def elapsed(self, name, since=None):
         if self.timings is not None:
             self.timings.elapsed(name, self.started if since is None else since, turn=self.turn)
 
+    def add(self, name, since):
+        if self.timings is not None:
+            self.timings.add(name, since, turn=self.turn)
+
     def reviewed(self):
         if self.reviewing is not None:
-            self.elapsed("review_wait", self.reviewing)
+            self.add("review_wait", self.reviewing)
             self.reviewing = None
 
     def native(self, result):
@@ -30,7 +34,7 @@ class Journal:
         for name in ("ax_startup", "ax_tree", "ax_retry_wait"):
             value = result.get(name + "_ms")
             if type(value) in (float, int) and 0 <= value <= 60000:
-                self.timings.record(name, value / 1000, turn=self.turn)
+                self.elapsed(name, time.monotonic() - value / 1000)
                 if name == "ax_retry_wait":
                     self.timings.note(self.turn, "retries")
 

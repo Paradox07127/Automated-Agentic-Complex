@@ -8,7 +8,7 @@ import unicodedata
 from infra import plugins
 from infra.platform import SHORTCUT_MODIFIER
 from live.geometry import contains, overlaps, projection
-from brain.request_bounds import (_LITERAL, NAVIGATION, click_words, draft_name, forbids_action, forbids_save, forbids_send, needs_save,
+from brain.request_bounds import (_LITERAL, NAVIGATION, click_words, forbids_action, forbids_save, forbids_send, needs_save,
                            outside, read_only)
 from tool_gateway.gateway import SessionKey
 
@@ -107,34 +107,13 @@ def permits(text):
                 (_POSITIVE.search(goal) or _RISK.search(goal) or background_request(text)))
 
 
-def title_transfer(goal):
-    words = outside(goal)
-    return bool(re.search(r"左|\bleft\b", words, re.I) and re.search(r"右|\bright\b", words, re.I)
-                and re.search(r"标题|タイトル|\btitle\b", words, re.I)
-                and re.search(r"填入|写入|复制|抄|填到|填进|输入|移入|転記|入力|コピー|"
-                              r"\b(?:copy|type|write|fill|put|insert|paste)\b", words, re.I))
-
-
-def copies_title(goal):
-    if not title_transfer(goal) or not forbids_send(goal) or not draft_name(goal):
-        return False
-    words = outside(goal)
-    title = re.search(r"(?:左|\bleft\b)[^左右,，。]{0,32}(?:标题|タイトル|\btitle\b)|"
-                      r"\btitle\s+(?:of|from)\s+(?:the\s+)?left\b", words, re.I)
-    target = re.search(r"右|\bright\b", words, re.I)
-    return bool(title and target and title.end() <= target.start())
-
-
 def check_intent(command, goal, granted=False):
     """granted: the router said act, so no verb in goal is needed; every prohibition in it still holds."""
     if not (granted or permits(goal)) or background_request(goal) or granted and (takes_over(goal) or forbids_action(goal)):
         raise Refused("read_only")
-    if title_transfer(goal) and not copies_title(goal):
-        raise Refused("source")
     named_request = click_words(goal)
     op = command.op
-    if op in ("insert", "fill") and not granted and not _WRITE.search(_ENTER_KEY.sub(" ", outside(goal))) and \
-            not copies_title(goal):
+    if op in ("insert", "fill") and not granted and not _WRITE.search(_ENTER_KEY.sub(" ", outside(goal))):
         raise Refused("read_only")
     goal = outside(goal)
     if op in ("click", "right", "double") and forbids_save(goal):
@@ -727,20 +706,6 @@ def window_title(view):
     return names[0] if len(names) == 1 else ""
 
 
-def draft_field(view, goal):
-    name = canonical(draft_name(goal) or "")
-    aliases = {"草稿", "下書き", "draft"}
-    allowed = aliases if name in aliases else {name}
-    fields = [c for c in controls(view) if c.role in ("AXTextField", "AXTextArea")]
-    candidates = [c for c in fields if canonical(c.label) in allowed]
-    if not name or len(candidates) != 1 or view.get("truncated"):
-        raise Refused("ambiguous")
-    field = candidates[0]
-    if not field.enabled or not field.rect or re.search(r"搜索|筛选|検索|\b(?:search|filter)\b", field.label, re.I):
-        raise Refused("source")
-    return field
-
-
 def same_selection(before, now):
     return all(before.get(k) == now.get(k) for k in ("selected_text", "selection_start", "selection_length"))
 
@@ -936,6 +901,9 @@ def resolve(command, frame, view, goal):
         if len(fields) != 1 or view.get("truncated"):
             raise Refused("ambiguous" if fields else "not_found")
         field = fields[0]
+        # The helper confirms a combo box once it is set, which may submit it.
+        if field.role == "AXComboBox" and forbids_send(goal):
+            raise Refused("read_only")
         if field.role == "AXTextArea" and projected_editor(view, text):
             raise Refused("manual")
         if field.role == "AXTextArea" and (view.get("selected_text") or field.value):
@@ -1058,7 +1026,7 @@ class Desktop:
         result = tools.desktop.call(self.key, method, params, timeout=5, is_current=self.current)
         if self.journal:
             if method == "desktop_observe":
-                self.journal.elapsed("native_observe", started)
+                self.journal.add("native_observe", started)
             self.journal.native(result)
         if result.get("error"):
             raise Refused(result["error"]["code"], False if result["error"].get("dispatched") is False else None)
