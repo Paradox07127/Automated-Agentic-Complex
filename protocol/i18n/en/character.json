@@ -619,9 +619,9 @@
       "retry": "Retry Cleanup",
       "readFailed": "Couldn’t read the uninstall cleanup progress: {{reason}}"
     },
-    "forget": "Also delete {{name}}’s memories and state (cannot be undone)",
-    "forgetAll_one": "Also delete the memories and state of this {{count}} Operator (cannot be undone)",
-    "forgetAll_other": "Also delete the memories and state of these {{count}} Operators (cannot be undone)",
+    "forget": "Also delete {{name}}’s memories and state, and the appearances and motions you imported (memories and state cannot be undone)",
+    "forgetAll_one": "Also delete the memories and state of this {{count}} Operator, and the appearances and motions you imported (memories and state cannot be undone)",
+    "forgetAll_other": "Also delete the memories and state of these {{count}} Operators, and the appearances and motions you imported (memories and state cannot be undone)",
     "chosen": "Operators to uninstall",
     "damaged": "Damaged",
     "keep": "Keep",

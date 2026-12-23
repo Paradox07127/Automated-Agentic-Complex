@@ -260,7 +260,7 @@ class MemoryMixin:
                 if record.get("facts"):
                     self.server._memories_changed(record["facts"], said=record["lines"])
                 checkpoint(memory)
-                record = {"state_dir": state_dir, "intent": record["intent"], "stage": "state"}
+                record = {key: value for key, value in record.items() if key not in ("facts", "lines")} | {"stage": "state"}
                 write_json(path, record)
                 result["stage"] = "state"
             status, reply = self.server.forget_character_state(character)

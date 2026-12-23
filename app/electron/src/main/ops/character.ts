@@ -88,6 +88,13 @@ async function run(ctx: OpsContext, script: 'motion_tool' | 'model_tool' | 'char
   throw new MotionFailureError(script === 'motion_tool' ? toolFailure(stderr) : toolFailure(stderr, null));
 }
 
+/** The bytes of the files under `folder`; 0 where there is none. */
+function folderBytes(folder: string): number {
+  if (!existsSync(folder)) return 0;
+  return readdirSync(folder, { recursive: true, withFileTypes: true })
+    .reduce((n, e) => n + (e.isFile() ? statSync(join(e.parentPath, e.name), { throwIfNoEntry: false })?.size ?? 0 : 0), 0);
+}
+
 /** Beside what `character_tool.py undo` puts back: the switches and the look of every character before the change. */
 const keptSwitches = (root: string) => join(root, '.undo', String(asObject(readDoc(root, 'current.json'))?.revision), 'switches.json');
 const SWITCHES = ['mod_settings', 'action_switches'] as const;
@@ -1130,9 +1137,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           stage = listsData(presentationOf(pkg, json, entry.id), 'interaction', 'stage.json');
         } catch { /* an unreadable bundle or presentation document: no showcase */ }
         const [outfits, motions] = ['outfit', 'motion'].map((kind) => readDoc(doc.root, 'user', entry.id, 'imports', kind, 'imports.json'));
+        const [model, ...stay] = ['model', 'outfit', 'motion', 'voice-refs'].map((kind) => folderBytes(join(doc.root, 'user', entry.id, 'imports', kind)));
+        const kept = stay.reduce((n, size) => n + size, 0);
         const imported = importsOf(pkg, outfits, motions, dances), gender = genderOf(pkg, json);
         const loadFailure = ctx.library?.unloadable?.(entry.id, entry.package);
-        return { ...characterEntry(json, entry.id, active), version: json.version ?? '', stage, ...Object.fromEntries(art), bytes: pkg.bytes(),
+        return { ...characterEntry(json, entry.id, active), version: json.version ?? '', stage, ...Object.fromEntries(art), bytes: pkg.bytes() + kept + model, keptBytes: kept,
           ...(at !== undefined && { installedAt: at }), ...(imported && { imports: imported }), ...(gender && { gender }),
           ...(isObject(json.origin) && { origin: json.origin }), ...(loadFailure && { loadFailure }), ...(active && looksOf(ctx, doc.root, entry.id, pkg, outfits)) };
       });

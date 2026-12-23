@@ -552,8 +552,8 @@ class Library:
             return "busy"
 
     def _prune_locked(self, report):
-        """Delete what the catalog does not name in packages/ and user/, but for the outfit and motion imports of an
-        uninstalled character. A file another process holds open on Windows stays until the next prune."""
+        """Delete what the catalog does not name in packages/ and user/, but for the outfit and motion imports of a character
+        uninstalled without her data. A file another process holds open on Windows stays until the next prune."""
         if not _plain_entry(self.root / self.catalog_name, stat.S_ISREG):
             return "skipped"
         current = self.snapshot()
@@ -595,8 +595,9 @@ class Library:
                 if keep_imports and (_plain_entry(role / "imports", stat.S_ISDIR) or not os.path.lexists(role / "imports")):
                     self._revive(role.name, report)
                     if entry is not None: waiting += self._settle_model(role, entry["package"], remove)
-                    elif (role / "imports" / "model").exists():
-                        remove(role / "imports" / "model")
+                    else:
+                        for kind in IMPORT_KINDS if self._forgotten(role.name) else ("model",):
+                            if os.path.lexists(role / "imports" / kind): remove(role / "imports" / kind)
                         with suppress(OSError): (role / "imports").rmdir()
                 for child in role.iterdir():
                     if keep_imports and child.name == "imports" or child in waiting: continue
@@ -745,6 +746,12 @@ class Library:
     def uninstall_path(self, character):
         need(ID.fullmatch(character) is not None, "unknown_character")
         return self.uninstall_dir / f"character-{character}.json"
+
+    def _forgotten(self, character):
+        """Whether character was uninstalled together with her data, and nothing undid it."""
+        if not ID.fullmatch(character) or not (path := self.uninstall_path(character)).exists(): return False
+        try: return read_json(path).get("imports") is True
+        except (PackageError, AttributeError): return False
 
     def discard_uninstall(self, character):
         path = self.uninstall_path(character)
@@ -1084,7 +1091,7 @@ class Library:
             else:
                 state_dir, intent = cleanup
                 need(UNINSTALL_INTENT.fullmatch(intent) is not None, "invalid_payload")
-                write_json(self.uninstall_path(character), {"intent": intent, "stage": "facts",
+                write_json(self.uninstall_path(character), {"intent": intent, "stage": "facts", "imports": True,
                            "state_dir": os.path.normcase(str(Path(state_dir).resolve()))})
             snapshot = self.publish(remaining, before=before, retained=retained, character=character)
             self._prune_locked(lambda line: None)

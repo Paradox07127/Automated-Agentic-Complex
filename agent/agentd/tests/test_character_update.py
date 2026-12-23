@@ -257,6 +257,16 @@ class CharacterUpdateTests(unittest.TestCase):
         for folder in ("雨衣", "Rain Coat"): self.mod(folder)
         self.assertTrue(self.run_tool("import", "--source", self.root / "下载/雨衣")["ok"])
 
+    def test_deleting_her_data_too_deletes_the_folder_of_an_outfit_and_undo_brings_it_back(self):
+        self.dress(); folder = outfit_tool.source_dir(self.library, "fixture", "mod_a"); folder.mkdir(parents=True); (folder / "cloth.dds").write_bytes(b"mod")
+        self.library.remove("fixture", undo=NEW)
+        self.assertEqual(tree(folder), ["cloth.dds"])
+        self.library.undo(); before = self.content()
+        self.library.remove("fixture", [str(self.root), "0" * 8 + "-0000-0000-0000-" + "0" * 12], undo=NEW)
+        self.assertFalse((self.library.root / "user/fixture").exists())
+        self.library.undo()
+        self.assertEqual(self.content(), before)
+
     def test_undo_puts_back_the_package_the_outfits_and_their_folders_once(self):
         self.dressed()
         for links in (True, False):  # a volume without hard links copies

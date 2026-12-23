@@ -20,7 +20,7 @@ import { navigate } from '../../shell/nav';
 import { MmdPage } from '../mmd/Page';
 import { MotionGraph } from './graph/MotionGraph';
 import { usePackageImport } from './PackageImport';
-import { bytesOf } from './Manage';
+import { freedOf } from './Manage';
 import { isPane, Operator, OperatorSkel } from './Operator';
 import type { SceneReport } from './operatorScene';
 import { currentOf, RUNTIME_DOWN, useHostCharacter, useMmdSync } from '../../features/character/useHostCharacter';
@@ -294,7 +294,7 @@ export function CharacterPage() {
   };
   const removePackages = (cs: CharacterProfile[]) => {
     if (cs.length === 1) return removePackage(cs[0]!);
-    const freed = bytesOf(cs);
+    const freed = freedOf(cs);
     const all = roster?.length === cs.length;
     const withCur = cs.some((c) => c.id === cur);
     let forget = false;

@@ -36,6 +36,7 @@ export interface CharacterProfile {
   head?: string;
   /** `CharacterEntry.bytes`. */
   bytes?: number;
+  keptBytes?: number;
 }
 
 /** Link health: agentd → kernel / host / voice branches. */

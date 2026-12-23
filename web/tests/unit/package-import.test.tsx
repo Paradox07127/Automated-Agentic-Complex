@@ -223,7 +223,7 @@ describe('the character page', () => {
     // 同时删除…的记忆和状态 is off by default; on, the uninstall asks agentd to delete them too.
     await click(screen.getByRole('button', { name: `卸载 ${other.name}` }));
     const again = screen.getByRole('alertdialog', { name: `卸载 ${other.name}？` });
-    const forget = within(again).getByRole('switch', { name: `同时删除 ${other.name} 的记忆和状态（无法恢复）` });
+    const forget = within(again).getByRole('switch', { name: `同时删除 ${other.name} 的记忆、状态，以及你导入的外观和动作（记忆和状态无法撤销）` });
     expect(forget.getAttribute('aria-checked')).toBe('false');
     await click(forget);
     await click(within(again).getByRole('button', { name: '卸载' }));
@@ -273,7 +273,7 @@ describe('the character page', () => {
     await click(screen.getByRole('button', { name: '全选' }));
     await click(pane.getByRole('button', { name: '卸载所选' }));
     const all = within(screen.getByRole('alertdialog', { name: '卸载 3 个角色？' }));
-    expect(all.getByRole('radiogroup', { name: '同时删除这 1 个角色的记忆和状态（无法恢复）' })).toBeTruthy();
+    expect(all.getByRole('radiogroup', { name: '同时删除这 1 个角色的记忆、状态，以及你导入的外观和动作（记忆和状态无法撤销）' })).toBeTruthy();
     await click(all.getByRole('button', { name: '取消' }));
     await click(pane.getByRole('checkbox', { name: '祀' }));
     await click(pane.getByRole('button', { name: '卸载所选' }));
@@ -304,7 +304,7 @@ describe('the character page', () => {
     expect(pane.queryByRole('button', { name: `导出 ${other.name}` })).toBeNull();
     await click(pane.getByRole('button', { name: `卸载 ${other.name}` }));
     expect(remove).toHaveBeenCalledWith({ id: other.id, damaged: true });
-    expect(screen.queryByRole('switch', { name: `同时删除 ${other.name} 的记忆和状态（无法恢复）` })).toBeNull();
+    expect(screen.queryByRole('switch', { name: `同时删除 ${other.name} 的记忆、状态，以及你导入的外观和动作（记忆和状态无法撤销）` })).toBeNull();
   });
 
   it('reports the unfinished phase and retries the same authorization after the roster no longer contains that character', async () => {

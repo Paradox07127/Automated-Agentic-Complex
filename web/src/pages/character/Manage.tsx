@@ -52,6 +52,12 @@ export function bytesOf(cs: readonly CharacterProfile[]): number | null {
   return known.length === 0 ? null : known.reduce((n, c) => n + c.bytes!, 0);
 }
 
+/** What uninstalling them frees when their data stays. */
+export function freedOf(cs: readonly CharacterProfile[]): number | null {
+  const bytes = bytesOf(cs);
+  return bytes === null ? null : bytes - cs.reduce((n, c) => n + (c.damaged ? 0 : c.keptBytes ?? 0), 0);
+}
+
 export function Manage(p: ManageProps) {
   const { t } = useTranslation('character');
   const g = useTranslation('game').t;
@@ -88,7 +94,7 @@ export function Manage(p: ManageProps) {
   });
   const away = otherThan(p.roster, p.current);
   const total = bytesOf(p.roster);
-  const freed = bytesOf(chosen);
+  const freed = freedOf(chosen);
   const toggle = (id: string) =>
     setPicked((s) => {
       const n = new Set(s);

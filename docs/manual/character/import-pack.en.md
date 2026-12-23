@@ -58,7 +58,7 @@ Replacing doesn't touch her memories or your chats.
 Both are in [Manage Operators](app:character/manage).
 
 - **Export**: saves her as an Operator pack. [Appearances](look-and-motion.md) and voices you imported yourself are left out by default.
-- **Uninstall**: deletes the Operator pack. Her memories and settings are kept by default; when you confirm, you can choose to delete them too. Click "Select" to uninstall several at once.
+- **Uninstall**: deletes the Operator pack. Her memories, her settings and the appearances and motions you imported are kept by default; when you confirm, you can choose to delete them too. Click "Select" to uninstall several at once.
 - **Undo**: after an import, an update, an uninstall, or a change to appearances or motions, click "···" of the Operator Package in the overview to take the last change back. The pack, appearances, motions and switches are as they were. Only the last change can be undone, until the next one and for 7 days at most; the old pack takes disk space until then, and the menu says how much. Memories you deleted with her do not come back.
 
 ## Common problems

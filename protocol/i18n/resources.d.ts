@@ -1293,8 +1293,8 @@ export interface Resources {
         "retry": "重试清理",
         "readFailed": "未能读取卸载清理进度：{{reason}}"
       },
-      "forget": "同时删除 {{name}} 的记忆和状态（无法恢复）",
-      "forgetAll_other": "同时删除这 {{count}} 个角色的记忆和状态（无法恢复）",
+      "forget": "同时删除 {{name}} 的记忆、状态，以及你导入的外观和动作（记忆和状态无法撤销）",
+      "forgetAll_other": "同时删除这 {{count}} 个角色的记忆、状态，以及你导入的外观和动作（记忆和状态无法撤销）",
       "chosen": "要卸载的角色",
       "damaged": "损坏",
       "keep": "保留",

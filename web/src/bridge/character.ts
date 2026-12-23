@@ -42,8 +42,10 @@ export interface CharacterEntry {
   missingOutfits?: { id: string; name: string; folder: boolean }[];
   /** The current character only, and only when her appearance has outfit layers. */
   layers?: CharacterLayer[];
-  /** Bytes of every file in her package: what uninstalling her frees. */
+  /** Bytes of every file of hers: her package and what the library keeps of the user's imports. */
   bytes?: number;
+  /** Those of `bytes` that stay when she is uninstalled without her data. */
+  keptBytes?: number;
   /** When her package was installed, in epoch milliseconds. */
   installedAt?: number;
   /** The user's imports in her package: outfit mods, and motions with dances counted among them. */
