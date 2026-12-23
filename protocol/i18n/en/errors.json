@@ -283,6 +283,10 @@
     "reason": "Local data comes from a newer version of the app, which this version can’t read",
     "next": "Use Delete All Local Data in Settings › Privacy & Data, or reinstall the newer version of the app"
   },
+  "no_disk_space": {
+    "reason": "The disk is full, so the background service can’t start",
+    "next": "Free up some space, then restart the background service"
+  },
   "task_already_accepted": {
     "reason": "This task has already been accepted and can’t continue",
     "next": "Ask again in the conversation"

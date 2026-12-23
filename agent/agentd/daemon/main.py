@@ -4,6 +4,7 @@ import logging
 import os
 from pathlib import Path
 import secrets
+import shutil
 import signal
 import sys
 import threading
@@ -67,6 +68,15 @@ class TimestampedStderr:
         return getattr(self.stream, name)
 
 
+DISK_ROOM = 8 << 20  # bytes; with less the stores fail to open one after the other
+
+
+def refuse(code, detail):
+    """Ends agentd; the shell reads this last `error:` line as the failure. For what a restart cannot help."""
+    print(f"error: {code}: {detail}", file=sys.stderr, flush=True)
+    raise SystemExit(2)
+
+
 def main(secret_store=None):
     stages = [("open", time.perf_counter())]
 
@@ -90,6 +100,9 @@ def main(secret_store=None):
     interaction = preset(args.interaction_preset)
     state_dir = Path(args.state_dir)
     ensure_state_dir(state_dir)
+    free = shutil.disk_usage(state_dir).free
+    if free < DISK_ROOM:
+        refuse("no_disk_space", f"{free} bytes free")
     make_private_tree(state_dir)
     from infra.platform import secret_store as system_store
     if secret_store is None:
@@ -106,9 +119,7 @@ def main(secret_store=None):
     try:
         store_db = open_store(db)
     except NewerStoreError as error:
-        # the shell reads this last `error:` line as the failure; restarting cannot help
-        print(f"error: {error.code}: {error}", file=sys.stderr, flush=True)
-        raise SystemExit(2)
+        refuse(error.code, error)
     store_lock = store_db._idle_lock
     memory = Memory(store_db, lock=store_lock)
     from models.model_backends import ModelSettings

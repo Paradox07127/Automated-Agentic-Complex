@@ -1,7 +1,7 @@
 {
  "agent/agentd": {
-  "generated": 2995,
-  "product": 84843,
+  "generated": 3000,
+  "product": 84854,
   "test": 47315
  },
  "app/electron": {
@@ -37,7 +37,7 @@
   "test": 280
  },
  "protocol": {
-  "generated": 2190,
+  "generated": 2191,
   "product": 2603,
   "test": 228
  },
@@ -175,6 +175,27 @@
    "from": 2164,
    "to": 2190,
    "why": "the collaboration's picture transfer and capture limit are saved settings"
+  },
+  {
+   "area": "agent/agentd",
+   "kind": "generated",
+   "from": 2995,
+   "to": 3000,
+   "why": "a full disk is named at start-up instead of a crash loop"
+  },
+  {
+   "area": "agent/agentd",
+   "kind": "product",
+   "from": 84843,
+   "to": 84854,
+   "why": "a full disk is named at start-up instead of a crash loop"
+  },
+  {
+   "area": "protocol",
+   "kind": "generated",
+   "from": 2190,
+   "to": 2191,
+   "why": "a full disk is named at start-up instead of a crash loop"
   }
  ]
 }

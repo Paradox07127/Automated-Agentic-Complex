@@ -90,6 +90,7 @@ export type FailureCode =
   | 'internal_error'
   | 'agentd_exit'
   | 'local_data_newer_version'
+  | 'no_disk_space'
   | 'task_already_accepted'
   | 'delete_incomplete'
   | 'http_4xx'

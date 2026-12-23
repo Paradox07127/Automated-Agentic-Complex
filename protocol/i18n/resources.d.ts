@@ -3457,6 +3457,10 @@ export interface Resources {
       "reason": "本地数据来自更新版本的 app，当前版本无法读取",
       "next": "在「设置 › 隐私与数据」里「删除所有本地数据」，或装回更新版本的 app"
     },
+    "no_disk_space": {
+      "reason": "磁盘满了，后台服务启动不了",
+      "next": "腾出一些空间，再重启后台服务"
+    },
     "task_already_accepted": {
       "reason": "这项任务已被接受，不能再继续",
       "next": "在对话里把要做的事再说一次"
