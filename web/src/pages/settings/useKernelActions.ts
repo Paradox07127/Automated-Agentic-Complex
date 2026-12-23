@@ -30,12 +30,12 @@ export function useKernelActions() {
           ),
         failed(i18next.t('features:kernel.runInTerminal')),
       ),
-    /** Saves the engine with what `agent` picks for it, and without the provider, model and effort of the one before; its plug-in goes on once agentd took it. */
+    /** Saves the engine with what `agent` picks for it, and without the provider and effort of the one before; agentd brings back its own last model. Its plug-in goes on once agentd took it. */
     onSwitch: async (id: string, name: string, agent?: { acpAgent: string; acpLauncher: string }) => {
       const what = i18next.t('settings:kernelActions.switchTo', { name });
       const was = Object.fromEntries(['kernel', 'provider', 'mainModel', 'mainEffort', 'acct', 'runsrc', ...Object.keys(agent ?? {})].map((k) => [k, model.vals[k] ?? null]));
       const plugIn = id !== 'pi' && model.vals[OTHERS] !== true;
-      if (!(await model.save({ kernel: id, provider: '', mainModel: '', mainEffort: '', ...agent }, what))) return;
+      if (!(await model.save({ kernel: id, provider: '', mainEffort: '', ...agent }, what))) return;
       if (plugIn && !(await model.save({ [OTHERS]: true }, what))) return void (await model.save(was, what));
       const undo = async () => {
         if ((await model.save(was, what)) && plugIn) await model.save({ [OTHERS]: false }, what);
