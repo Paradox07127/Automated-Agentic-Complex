@@ -126,7 +126,7 @@ bash app/helpers/mac/Tests/gate.sh                          # 构建、单测和
 npm --prefix web ci --ignore-scripts   # 装依赖（版本锁在 package-lock.json）
 npm --prefix web run dev               # 开发服务器，打开 /main.html#/overview
 npm --prefix web run gen:tokens        # tokens.json -> tokens.css
-npm --prefix web run check             # i18n + tsc --noEmit + 下面的共用部件、check:unused、check:dup（门禁的 web-types）
+npm --prefix web run check             # i18n + tsc --noEmit + 下面的 check:unused、check:dup（门禁的 web-types）
 npm --prefix web run i18n:types        # 生成 protocol/i18n/resources.d.ts
 npm --prefix web run build             # 产出 dist/main.html 和 dist/stack.html
 npm --prefix web test                  # vitest 单测
@@ -137,12 +137,13 @@ npm --prefix web run e2e               # 全部 e2e
 
 e2e 的端口默认是 `4317`，并行的工作树各设一个 `EF_WEB_PORT`。第一次跑 e2e 前装浏览器（下到 Playwright 的默认缓存，不进仓库）：`(cd web && npx playwright install chromium)`。各项检查的规则见[网页 UI](architecture/web-ui.md)。
 
+页面共用的部件在 `web/src/ui/`（游戏样式的在 `web/src/ui/game/`），画新东西前先在那里找。
+
 #### 防止杂物回来的检查
 
 清掉的东西不该再长回来。下面几项各管一类，红了时按它打印的提示改：
 
 - 演示代码（mock 数据、假桥、演示预设）进了 app 的包：`npm --prefix web run build -- --mode app` 失败并打印那个文件。红了：把要用的东西挪出演示目录，或改成不经演示代码。
-- `scripts/check-shared-parts.mjs`：页面样式自己画共用部件（按键、行、对话框、页签、标题、标签、卡片）。红了：改用打印出的 `src/ui` 部件；没有部件能画而不改颜色或形状的，才写进 `scripts/check-shared-parts.exceptions.json` 并注明理由。
 - `check:unused`：没人用的文件或导出（knip，入口配置在 `scripts/knip.jsonc`）。红了：删掉它，或用上它。
 - `check:dup`：`src/` 里的复制代码（jscpd，配置在 `scripts/jscpd.json`；ts、tsx 里名字一一改过的副本也算；测试、生成文件、演示和 mock 数据、语言表不查）。红了：只留一份，挪到最近的共用模块；碰巧相同的两段用 `jscpd:ignore-start` 和 `jscpd:ignore-end` 围住并注明理由。
 

@@ -152,43 +152,13 @@
   bottom: -4px;
 }
 
-/* The end cap's round black key, 32 px, its white dots. */
+/* The end cap's key. */
 .key {
   position: absolute;
   top: 4px;
   right: 6px;
   width: 32px;
   height: 32px;
-}
-
-.key button {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--ef-kit-round-disc);
-  color: var(--ef-hud-ink);
-  cursor: pointer;
-}
-
-/* A MoreKey of any size is this disc: its own size rules weigh more than the one above. */
-.key [data-stub='MoreKey'][data-size] > button {
-  width: 32px;
-  height: 32px;
-  margin: 0;
-  padding: 0;
-  line-height: 1;
-}
-
-:global(html[data-kit]) .key button {
-  background: url('/game-ui/kit/btn_004_default_black.png') center / 100% 100% no-repeat;
-}
-
-.key button:hover {
-  filter: brightness(1.35);
 }
 
 .rgb {

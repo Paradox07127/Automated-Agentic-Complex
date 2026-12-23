@@ -147,13 +147,7 @@
   height: calc(var(--u) * 42);
   padding: 0 calc(var(--u) * 22) 0 calc(var(--u) * 12);
   border-radius: calc(var(--u) * 4) 0 0 calc(var(--u) * 4);
-  background: color-mix(in srgb, var(--ef-danger-vivid) 55%, var(--ef-hud-shade));
-  color: var(--ef-hud-ink);
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 17));
-}
-
-.finish button:hover:not([aria-disabled='true']) {
-  background: color-mix(in srgb, var(--ef-danger-vivid) 70%, var(--ef-hud-shade));
 }
 
 .finish img {

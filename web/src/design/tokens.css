@@ -68,6 +68,7 @@
   --ef-state-ok: var(--ef-text-1);
   --ef-state-failed: var(--ef-accent);
   --ef-hud-band: #222222;
+  --ef-hud-panel: linear-gradient(180deg, color-mix(in srgb, var(--ef-hud-band) 95%, transparent), color-mix(in srgb, var(--ef-hud-band) 86%, transparent));
   --ef-hud-row: #222222;
   --ef-hud-row-head: #2A2A2A;
   --ef-hud-solid: #222222;
@@ -412,6 +413,7 @@
   --ef-state-ok: var(--ef-text-1);
   --ef-state-failed: var(--ef-accent);
   --ef-hud-band: #FFFFFF;
+  --ef-hud-panel: linear-gradient(180deg, color-mix(in srgb, var(--ef-hud-band) 95%, transparent), color-mix(in srgb, var(--ef-hud-band) 86%, transparent));
   --ef-hud-row: #FFFFFF;
   --ef-hud-row-head: #E4E4E0;
   --ef-hud-solid: #FFFFFF;

@@ -406,7 +406,7 @@ export function ChatPage() {
           e.preventDefault();
           setDropped({ files: [...e.dataTransfer.files], topic: slot });
         }}>{motion.node}
-        {current && !empty && <SnsHead title={current.title} meta={t('head.meta', { name: roleName, count: current.turn_count })} menu={<MoreMenu label={t('topics.manage', { title: current.title })} items={manageItems(current)} />} />}
+        {current && !empty && <SnsHead title={current.title} meta={t('head.meta', { name: roleName, count: current.turn_count })} menu={<MoreMenu size="disc" label={t('topics.manage', { title: current.title })} items={manageItems(current)} />} />}
         {fresh && replies.length === 0 ? (
           <ChatEmpty>
             <Examples onPick={(text) => setDraft({ text, topic: slot })} />

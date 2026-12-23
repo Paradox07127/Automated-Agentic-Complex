@@ -58,7 +58,7 @@
   .panel {
     z-index: 5;
     padding: var(--ef-sp-8);
-    background: linear-gradient(180deg, color-mix(in srgb, var(--ef-hud-band) 95%, transparent), color-mix(in srgb, var(--ef-hud-band) 86%, transparent));
+    background: var(--ef-hud-panel);
     box-shadow: var(--ef-shadow-card);
   }
 

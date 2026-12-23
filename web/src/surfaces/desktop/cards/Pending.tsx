@@ -6,6 +6,7 @@ import type { CardFaces, CardSuit } from '../../../bridge';
 import type { ChangeOption, Choice, WireCard, WirePending } from './api';
 import { entryOf, GameKey, ItemIcon, rankText, SuitFigure, TableCard } from './art';
 import { hud, SUITS } from './gameUi';
+import panel from './panel.module.css';
 import styles from './Pending.module.css';
 import shop from './ShopPanel.module.css';
 
@@ -45,7 +46,7 @@ function Key({ k, busy }: { k: KeySpec; busy: boolean }) {
   const { t } = useTranslation('play');
   const off = busy ? t('reason.busy') : (k.need ?? null);
   return (
-    <span className={`${styles.key} ${k.tone === 'skip' ? '' : shop.buy}`} data-tone={k.tone} data-ready={(k.tone === 'go' && !off) || undefined}>
+    <span className={`${styles.key} ${{ skip: panel.quit, go: shop.buy, alt: `${shop.buy} ${panel.dark}` }[k.tone]}`} data-tone={k.tone} data-ready={(k.tone === 'go' && !off) || undefined}>
       <GameKey label={k.label} busy={busy} off={off} onPress={k.onPress}>
         {k.tone === 'skip' && <i className={styles.arrow} aria-hidden="true" />}
         {k.tone === 'go' && <img src={hud('icon_shopmain_8_1')} alt="" draggable={false} />}

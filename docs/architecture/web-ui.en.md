@@ -45,7 +45,7 @@ The main window uses hash routes: `main.html#/<page id>?state=loading|empty|erro
 
 ## Checks
 
-- `npm run check` checks keys, placeholders and generated types across all three languages, then runs TypeScript, then runs `scripts/check-shared-parts.mjs`: it exits 1 when a page stylesheet draws a shared part itself (a key, a row, a dialog, tabs, a title, a tag, a card). Its exceptions are in `scripts/check-shared-parts.exceptions.json`. Last, knip looks for unused exports and jscpd for copied code.
+- `npm run check` checks keys, placeholders and generated types across all three languages, then runs TypeScript. Last, knip looks for unused exports and jscpd for copied code.
 - `npm run e2e:smoke` opens each page with a `route.ts` file, checks for visible, nonempty main content and reports page errors.
 - Unit tests use `isDisabled` from `tests/unit/dom.ts` to check both native `disabled` and `aria-disabled`.
 
@@ -71,7 +71,7 @@ src/
   domain/   state unions, entity types, time formats and the like
   mock/fixtures/  shared mock data
 tests/      unit/ (vitest)  e2e/ (Playwright)
-scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
+scripts/    i18n.mjs  route-contract.ts
 ```
 
 ## Block reference
@@ -80,9 +80,9 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `scripts/`
 
-- Does: the web checks. `i18n.mjs` checks the resources of the three languages; with `--write` it writes `resources.d.ts`. `check-shared-parts.mjs` finds page stylesheets that draw shared parts themselves. `route-contract.ts` checks the routes that the web sends to agentd.
+- Does: the web checks. `i18n.mjs` checks the resources of the three languages; with `--write` it writes `resources.d.ts`. `route-contract.ts` checks the routes that the web sends to agentd.
 - Entry: `check`, `check:unused`, `check:dup`, `check:routes` and `i18n:types` in `web/package.json`.
-- Data: reads `src/**`, `protocol/i18n/`, `protocol/errors/errors.json` (`i18n.mjs` checks the `errors` namespace against it), `protocol/ui-bridge/routes.json` and `check-shared-parts.exceptions.json`.
+- Data: reads `src/**`, `protocol/i18n/`, `protocol/errors/errors.json` (`i18n.mjs` checks the `errors` namespace against it) and `protocol/ui-bridge/routes.json`.
 - Tests: none.
 
 ### `bridge/`

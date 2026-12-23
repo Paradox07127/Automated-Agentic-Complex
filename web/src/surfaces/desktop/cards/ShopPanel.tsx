@@ -10,6 +10,7 @@ import type { Seat } from './Settle';
 import { Avatar } from './Avatar';
 import { Carrots, Coin, entryOf, GameKey, isExtra, ItemIcon } from './art';
 import { hud } from './gameUi';
+import panel from './panel.module.css';
 import styles from './ShopPanel.module.css';
 
 interface ShopPanelProps {
@@ -88,7 +89,7 @@ export function ShopPanel({ shop, round, maxHp, sides: { user: me, character: sh
             </span>
           </GameKey>
         </span>
-        <span className={styles.finish}>
+        <span className={`${styles.finish} ${panel.quit}`}>
           <GameKey label={t('shop.finish')} busy={busy === 'finish'} off={waiting ? t('reason.busy') : null} onPress={() => onShop({ action: 'finish' }, 'finish')}>
             <img src={hud('deco_card_game_hud_02_1')} alt="" draggable={false} />
           </GameKey>

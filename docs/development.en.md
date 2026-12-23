@@ -126,7 +126,7 @@ Run every command from the repository root, or from `web/` without `--prefix`.
 npm --prefix web ci --ignore-scripts   # install dependencies (pinned in package-lock.json)
 npm --prefix web run dev               # dev server; open /main.html#/overview
 npm --prefix web run gen:tokens        # tokens.json -> tokens.css
-npm --prefix web run check             # i18n + tsc --noEmit + the shared parts, check:unused, check:dup below (the gate's web-types)
+npm --prefix web run check             # i18n + tsc --noEmit + check:unused, check:dup below (the gate's web-types)
 npm --prefix web run i18n:types        # writes protocol/i18n/resources.d.ts
 npm --prefix web run build             # writes dist/main.html and dist/stack.html
 npm --prefix web test                  # vitest unit tests
@@ -137,12 +137,13 @@ npm --prefix web run e2e               # all e2e tests
 
 The e2e port defaults to `4317`; parallel worktrees each set their own `EF_WEB_PORT`. Before the first e2e run, install the browser (into Playwright's default cache, outside the repository): `(cd web && npx playwright install chromium)`. The rules behind each check are in [web UI](architecture/web-ui.en.md).
 
+The parts the pages share are in `web/src/ui/` (the game-styled ones in `web/src/ui/game/`); look there before drawing anything new.
+
 #### Checks that stop clutter coming back
 
 What was cleared out should not grow back. Each of these stops one kind; when one is red, do what it prints:
 
 - Demo code (mock data, the fake bridge, demo presets) in the app's bundle: `npm --prefix web run build -- --mode app` fails and prints the file. When red: move what is needed out of the demo directories, or stop going through demo code.
-- `scripts/check-shared-parts.mjs`: a page stylesheet drawing a shared part itself (key, row, dialog, tabs, title, tag, card). When red: use the `src/ui` part it names; only a rule no part can draw without changing its colour or shape goes into `scripts/check-shared-parts.exceptions.json` with its reason.
 - `check:unused`: a file or export nothing uses (knip; entries configured in `scripts/knip.jsonc`). When red: delete it, or use it.
 - `check:dup`: copied code in `src/` (jscpd, configured in `scripts/jscpd.json`; in ts and tsx a copy whose names are renamed one to one still counts; tests, generated files, demo and mock data and locale tables are left out). When red: keep one copy and move it to the nearest shared module; put two pieces that only happen to match between `jscpd:ignore-start` and `jscpd:ignore-end` with the reason.
 

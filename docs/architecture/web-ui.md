@@ -45,7 +45,7 @@
 
 ## 检查
 
-- `npm run check` 核对三语资源的键、占位符和生成类型，再运行 TypeScript 检查，再运行 `scripts/check-shared-parts.mjs`：页面样式自己画了共享件（按键、行、对话框、页签、标题、标签、卡片）时以 1 退出，例外写在 `scripts/check-shared-parts.exceptions.json`。最后用 knip 查没人用的导出，用 jscpd 查重复代码。
+- `npm run check` 核对三语资源的键、占位符和生成类型，再运行 TypeScript 检查，最后用 knip 查没人用的导出，用 jscpd 查重复代码。
 - `npm run e2e:smoke` 逐个打开含 `route.ts` 的页面，检查主内容可见、非空且无页面错误。
 - 单测使用 `tests/unit/dom.ts` 的 `isDisabled` 判断控件是否禁用，覆盖原生 `disabled` 与 `aria-disabled`。
 
@@ -71,7 +71,7 @@ src/
   domain/   状态联合类型、实体类型和时间格式等
   mock/fixtures/  共享的 mock 数据
 tests/      unit/（vitest）  e2e/（Playwright）
-scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
+scripts/    i18n.mjs  route-contract.ts
 ```
 
 ## 模块速查
@@ -80,9 +80,9 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 
 ### `scripts/`
 
-- 作用：网页的检查脚本。`i18n.mjs` 核对三语资源，加 `--write` 时生成 `resources.d.ts`。`check-shared-parts.mjs` 查页面样式自己画的共享件。`route-contract.ts` 查网页发给 agentd 的路由。
+- 作用：网页的检查脚本。`i18n.mjs` 核对三语资源，加 `--write` 时生成 `resources.d.ts`。`route-contract.ts` 查网页发给 agentd 的路由。
 - 入口：`web/package.json` 的 `check`、`check:unused`、`check:dup`、`check:routes`、`i18n:types`。
-- 数据：读 `src/**`、`protocol/i18n/`、`protocol/errors/errors.json`（`i18n.mjs` 用它核对 `errors` 命名空间）、`protocol/ui-bridge/routes.json` 和 `check-shared-parts.exceptions.json`。
+- 数据：读 `src/**`、`protocol/i18n/`、`protocol/errors/errors.json`（`i18n.mjs` 用它核对 `errors` 命名空间）和 `protocol/ui-bridge/routes.json`。
 - 测试：无。
 
 ### `bridge/`
