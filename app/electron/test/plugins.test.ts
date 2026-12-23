@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { agentdArguments } from '../src/common/agentd.ts';
-import { parseConfig } from '../src/common/config.ts';
+import { leavesService, parseConfig } from '../src/common/config.ts';
 import { DEFAULT_PLUGINS, PLUGIN_IDS, pluginsInUse, readsOn, type Plugins, shellPlan } from '../src/common/plugins.ts';
 
 test('a plug-in that is off starts nothing here and is off for agentd', () => {
@@ -29,4 +29,15 @@ test('while a restart waits a plug-in switched off reads nothing more and one sw
   assert.equal(shellPlan(now).has('attention'), false);
   assert.equal(readsOn(running, now), true, 'agentd would go on reading');
   assert.equal(readsOn(running, pluginsInUse(running, { screen_awareness: true, voice: false })), false);
+  for (const id of ['screen_reading', 'coding_sessions'] as const) assert.equal(readsOn({ ...running, [id]: true }, { ...running, [id]: false }), true, id);
+});
+
+test('a restart for a voice service that was turned off, moved or left for another engine does not wait: her words would go on going there', () => {
+  const config = (voice_provider: string, url: string, mode = 'url') => parseConfig(JSON.stringify({ agentd_dir: '/a/agentd', python: '/a/python',
+    agentd_port: 48810, support_dir: '/s', agentd_state_dir: '/st', characters: [{ id: 'aster', name: '示例甲', avatar_app: '/A.app' }],
+    voice_provider, services: { tts_api: { mode, url } } }), { supportDir: '/support', agentdStateDir: '/state', catalog: () => null, platform: 'mac' });
+  const running = config('gsv_api', 'https://a.test/');
+  assert.deepEqual([config('gsv_api', 'https://a.test/'), config('gsv_api', 'https://b.test/'), config('gsv_api', 'https://a.test/', 'off'),
+    config('breeze_cpp', 'https://a.test/')].map((saved) => leavesService(running, saved)), [false, true, true, true]);
+  assert.equal(leavesService(config('breeze_cpp', 'https://a.test/'), running), false);
 });

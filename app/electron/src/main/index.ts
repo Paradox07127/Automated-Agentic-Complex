@@ -22,7 +22,7 @@ import { remindersRoute } from '../common/stack-cards.ts';
 import type { KeepClearRect } from '../common/keepclear.ts';
 import type { Point } from '../common/placement.ts';
 import {
-  componentStoreDir, type Config, IDS, launchCharacter, startupCharacter, statusTitle,
+  componentStoreDir, type Config, IDS, launchCharacter, leavesService, startupCharacter, statusTitle,
 } from '../common/config.ts';
 import { SharedSource } from '../common/feed.ts';
 import { Inbox, MENU_ROUTES, processStatus } from '../common/menus.ts';
@@ -528,14 +528,23 @@ function syncPlugins(): void {
   if (!running || !pluginsNow().motion_capture) endLiveFollows();
   recorders?.agentd(running);
 }
+/** Whether agentd goes on sending to a service that config.json no longer names; not for a config.json that does not load. */
+function leftService(): boolean {
+  try {
+    return leavesService(supervisor.running, readConfig());
+  } catch {
+    return false;
+  }
+}
 const agentdRestart = coalescedRestart((full) => {
   void supervisor.restart().then((began) => { if (!began) agentdRestart.over('failed'); });
   restartServices('backend', full ? undefined : 'changed');
 }, async () => {
-  if (agentdState.kind !== 'running' || readsOn(supervisor.plugins, pluginsNow())) return [];
+  if (agentdState.kind !== 'running' || readsOn(supervisor.plugins, pluginsNow()) || leftService()) return [];
   // An agentd that does not answer in time has nothing to lose.
   const found = await runningClient.json('GET', '/running').then((r) => (r.body?.running ?? []) as RestartWait[], () => []);
-  return found.filter((what) => what !== 'live' || pluginsNow().screen_live);
+  // What the user is saying is lost with agentd too.
+  return [...new Set(pushToTalk?.speaking ? [...found, 'reply' as const] : found)].filter((what) => what !== 'live' || pluginsNow().screen_live);
 }, (restarting, restartWaits) => runtime.set({ restarting, restartWaits }));
 const installs = startInstalls({
   agentd: agentdClient, used: () => composition?.inUse ?? null, saved: () => settingValues(readObject()), wait: sleep,

@@ -39,6 +39,12 @@ const VOICE_SERVICES = Object.values(VOICE_SERVICE).filter((id) => id !== null);
 /** Whether service `id` is in use: of the voice records only the one `provider` speaks through is. */
 export const serviceInUse = (id: ServiceId, provider: VoiceProvider): boolean => !VOICE_SERVICES.includes(id) || VOICE_SERVICE[provider] === id;
 
+/** Whether an agentd that runs with `running` sends to a service that `saved` turned off, moved or left for another. */
+export const leavesService = (running: Config, saved: Config): boolean => SERVICE_IDS.some((id) => {
+  const [had, has] = [running, saved].map((c) => (serviceInUse(id, c.voiceProvider) && c.services[id].mode !== 'off' ? c.services[id].url : null));
+  return had !== null && had !== has;
+});
+
 /** The port written in `url`; null when there is none or it does not parse. */
 export function servicePort(url: string): number | null {
   const port = URL.parse(url)?.port ?? '';

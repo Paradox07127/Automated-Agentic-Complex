@@ -265,7 +265,11 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
   /** The proxy variables the running agentd has, as JSON. */
   private proxies = '';
 
-  /** The plug-ins of the config agentd last started with (or starts with next). */
+  /** The config agentd last started with (or starts with next). */
+  get running(): Config {
+    return this.config;
+  }
+
   get plugins(): Plugins {
     return this.config.plugins;
   }
