@@ -219,16 +219,16 @@ class WorkLogService:
     def _frames(self, observations, since):
         with observations.lock:
             rows = observations.db.execute(
-                "SELECT id,character_id,at,requires,consent_epoch,metadata FROM observation_frames"
+                "SELECT id,character_id,at,requires,metadata FROM observation_frames"
                 " WHERE character_id=? AND at>=? AND json_extract(metadata,'$.kind')='live_hook' ORDER BY at,rowid",
                 (observations.character, since)).fetchall()
         frames = [{"id": ident, "character_id": character, "at": at, "requires": json.loads(requires),
-                   "consent_epoch": epoch, "metadata": json.loads(metadata)}
-                  for ident, character, at, requires, epoch, metadata in rows]
+                   "metadata": json.loads(metadata)}
+                  for ident, character, at, requires, metadata in rows]
         consent, attention = observations.server.consent, observations.server.attention
         before, verdicts, kept = consent.snapshot(), {}, []
         for frame in frames:
-            if frame["character_id"] != observations.character or frame["consent_epoch"] != before[1] \
+            if frame["character_id"] != observations.character \
                     or attention and attention.blacklist.hides(judged(frame["metadata"])):
                 continue
             requires = tuple(frame["requires"])

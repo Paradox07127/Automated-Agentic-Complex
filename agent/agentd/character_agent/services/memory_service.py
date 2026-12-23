@@ -8,6 +8,7 @@ import uuid
 import weakref
 
 from character_agent.services.interactions import REFUSED, approved
+from character_agent.services.memory_pipeline import DENY_WRITE, current_name
 from personal.memory import normalized_text
 from tool_gateway.registry import tool_error
 from brain.language import localized
@@ -147,17 +148,17 @@ class MemoryTurn:
     def tool_definitions():
         return [{"name": "memory_propose", "description":
             "Remember, correct or forget a durable fact about the user when it should be saved or updated. "
-            "An add is stored as the user's own when evidence_quote is a verbatim excerpt of the current user message; "
-            "otherwise it is kept as a candidate for the user to review. "
-            "For correct and forget, first find the fact (personal_profile or knowledge_read), then pass its fact_id and current version "
+            "An add is stored at once: as the user's own when evidence_quote is a verbatim excerpt of the current user message, otherwise as a note of yours. "
+            "When the user says what to call them ('叫我小林就行', 'call me Sam'), add kind name; 叫我 with an action (叫我开会, 叫我起床) asks for a reminder or a call and is no name. "
+            "For correct and forget, first find the fact (knowledge_search or knowledge_read), then pass its fact_id and current version "
             "as expected_version; an explicit user-quoted correction (evidence_quote, a verbatim excerpt of the current user message that contains the new text) applies directly, "
             "while an inferred correction or forget shows a confirmation card and changes nothing until allowed (otherwise error user_declined, approval_expired when the card went unanswered, or user_dismissed). "
-            "Read the outcome it returns (stored, candidate, unchanged, corrected, forgotten) before telling the user what happened.",
+            "Read the outcome it returns (stored, unchanged, corrected, forgotten) before telling the user what happened.",
             "input_schema": {"type": "object", "properties": {
                 "operation": {"type": "string", "enum": ["add", "correct", "forget"], "description": "add a new fact, correct an existing one, or forget one."},
-                "text": {"type": "string", "maxLength": 2000, "description": "The fact as stored (required for add and correct)."},
+                "text": {"type": "string", "maxLength": 2000, "description": "The fact as stored (required for add and correct); for kind name only the bare title (小林)."},
                 "scope": {"type": "string", "enum": ["shared", "character"], "description": "For add, use character for nicknames, promises, private jokes and instructions specific to this relationship. General user facts are shared (default)."},
-                "kind": {"type": "string", "enum": ["fact", "preference", "experience", "agreement", "birthday"], "description": "Category; defaults to fact. Ignored for correct/forget. The user's name is kept from their own words without this tool."},
+                "kind": {"type": "string", "enum": ["fact", "preference", "experience", "agreement", "birthday", "name"], "description": "Category; defaults to fact. Ignored for correct/forget. name is what every character calls the user: scope shared, evidence_quote with the title in it required; it replaces the name in use."},
                 "evidence_quote": {"type": "string", "maxLength": 2000, "description": "Optional verbatim excerpt of the current user message this change is based on."},
                 "fact_id": {"type": "string", "maxLength": 128, "description": "correct/forget only: id of the existing fact."},
                 "expected_version": {"type": "integer", "minimum": 1, "description": "correct/forget only: the fact's current version."},
@@ -355,19 +356,21 @@ class MemoryTurn:
             if ident is not None or version is not None:
                 raise ValueError("invalid_memory_proposal")
             explicit = self._is_explicit_change(args)
-            source, state = ("asserted_by_user", "active") if explicit else ("inferred_hypothesis", "candidate")
+            if kind == "name":
+                return self._name(args)
+            source = "asserted_by_user" if explicit else "inferred_hypothesis"
             # Her own guess must not bring back words the user had erased; the user asking again may.
             if not explicit and self.memory._suppressed(text):
                 raise ValueError('previously_rejected')
             owner = self.character_id if args.get("scope") == "character" else None
-            old = db.execute("SELECT fact_id,version FROM facts WHERE text=? AND kind=? AND source=? AND state=? AND owner IS ?",
-                             (text, kind, source, state, owner)).fetchone()
+            old = db.execute("SELECT fact_id,version FROM facts WHERE text=? AND kind=? AND source=? AND state='active' AND owner IS ?",
+                             (text, kind, source, owner)).fetchone()
             if old:
                 return {"outcome": "unchanged", "fact_id": old[0], "version": old[1]}
             ident, version = str(uuid.uuid4()), 1
-            self.memory._insert(ident, version, kind, text, source, dump(["role_run:" + self.run_id]), None, state=state, owner=owner,
+            self.memory._insert(ident, version, kind, text, source, dump(["role_run:" + self.run_id]), None, owner=owner,
                                 by="character")
-            outcome, authority = ("stored", "current_user_message") if explicit else ("candidate", "model_proposed")
+            outcome, authority = "stored", "current_user_message" if explicit else "model_proposed"
             self.stored.append(ident)
         elif op == "correct":
             self.memory._forget_words(ident)
@@ -390,6 +393,23 @@ class MemoryTurn:
         if op != "add":
             authority = "user_approved" if approved else "current_user_message" if explicit_change else "model_proposed"
         return {"outcome": outcome, "fact_id": ident, "version": version, "source": authority}
+
+    def _name(self, args):
+        if args.get("scope") == "character" or not self._is_explicit_correction(args) or DENY_WRITE.search(self.text):
+            raise ValueError("unsupported_user_evidence")
+        title, old = args["text"].strip(), current_name(self.memory.db)
+        if old and old[2] == title:
+            return {"outcome": "unchanged", "fact_id": old[0], "version": old[1]}
+        if old and self.memory._locked(old[0]):
+            raise ValueError("memory_locked")
+        if old:
+            self.memory._supersede(old[0])
+        ident, version = (old[0], old[1] + 1) if old else (str(uuid.uuid4()), 1)
+        self.memory._insert(ident, version, "name", title, "confirmed_by_user", dump(["role_run:" + self.run_id]),
+                            self.journal.clock(), by="character")
+        self.stored.append(ident)
+        self.memory.revision += 1
+        return {"outcome": "stored", "fact_id": ident, "version": version, "source": "current_user_message"}
 
     def context(self, dependencies, mode="retrieved"):
         with self.memory.lock:

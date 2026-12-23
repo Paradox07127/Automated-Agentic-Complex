@@ -2,7 +2,6 @@
 from pathlib import Path
 import sys
 import time
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -16,13 +15,14 @@ class MemoryAuthorityTests(unittest.TestCase):
     factory = semantic_fixture.SemanticTests.factory
     source = semantic_fixture.SemanticTests.source
     findings = semantic_fixture.SemanticTests.findings
+    daily = semantic_fixture.SemanticTests.daily
 
     def extracted(self, old, quote, text=None, said=None, reply=''):
-        """What the pipeline keeps of a line whose extraction replaces old with quote (or text)."""
+        """What the daily pass keeps of a line whose memory replaces old with quote (or text)."""
         self.source(text=said or quote, reply=reply)
-        self.reply = self.findings(quote)
-        self.reply['memories'][0].update(kind='fact', text=text or quote, supersedes=old)
-        return self.pipeline.run_once()
+        self.pipeline.run_once()
+        self.db.execute('UPDATE facts SET recorded_at=recorded_at-3600')  # known before the line was said
+        return self.daily(('history:turn-one', quote, {'kind': 'fact', 'text': text or quote, 'supersedes': old}))
 
     def versions(self, ident):
         return self.db.execute('SELECT version, text, state FROM facts WHERE fact_id=? ORDER BY version', (ident,)).fetchall()
@@ -46,7 +46,7 @@ class MemoryAuthorityTests(unittest.TestCase):
         memory = self.server.memory
         old = memory.add('I love Python', 'asserted_by_user', kind='fact')
         [fact] = self.extracted(old, 'Python', text='The user hates Python', said='Python again today')['memories']
-        self.assertEqual((fact['source'], fact['state']), ('inferred_hypothesis', 'candidate'))
+        self.assertEqual((fact['source'], fact['state']), ('inferred_hypothesis', 'active'))
         self.assertNotEqual(fact['fact_id'], old)
         self.assertEqual(self.versions(old), [(1, 'I love Python', 'active')])
 
@@ -56,35 +56,16 @@ class MemoryAuthorityTests(unittest.TestCase):
     def test_paused_observation_keeps_observed_facts_out_of_extraction(self):
         memory = self.server.memory
         memory.add('用户说过报告要先给证据', 'asserted_by_user', kind='fact')
-        memory.add('屏幕上看到用户在改报告', 'observed_context', kind='fact', state='candidate')
+        memory.add('屏幕上看到用户在改报告', 'observed_context', kind='fact')
         with patch.object(self.server, 'page_text_allowed', return_value=True):
             self.source(ident='open')
-            self.reply = {'no_new_knowledge':True, 'projects':[], 'memories':[]}
             self.pipeline.run_once()
+            self.daily()
             self.assertIn('屏幕上看到用户在改报告', self.sent_existing())
             with patch.object(self.server, 'observation_paused', return_value=True):
-                self.source(ident='paused')
-                self.pipeline.run_once()
+                self.daily()
         self.assertIn('用户说过报告要先给证据', self.sent_existing())
         self.assertNotIn('屏幕上看到用户在改报告', self.sent_existing())
-
-    def test_a_memory_from_an_observation_goes_when_the_kind_that_observation_needed_is_revoked(self):
-        seen = {'work-0':('分页导出改用游标', ['screenshots']), 'work-1':('测试窗口里写着三项通过', ['window_text'])}
-        events = [{'id':'work-'+str(i), 'at':time.time()-300+i, 'character_id':'aster', 'title':'修改导出接口',
-                   'summary':seen.get('work-'+str(i), ('其他工作'+str(i),))[0],
-                   'dependencies':[{'requires':seen.get('work-'+str(i), ('', ['window_text']))[1]}]} for i in range(6)]
-        self.c.observations = SimpleNamespace(task_understanding_context=lambda *_:{'available':False,'segments':[],'hypotheses':[]},
-            events=lambda *a, **k:events, close=lambda:None, clear=lambda:None, allowed=lambda:False)
-        self.reply = {'title':'导出', 'summary':'导出改为分页', 'no_new_knowledge':False, 'projects':[],  # no project: no episode
-            'memories':[{'scope':'shared', 'kind':'fact', 'text':quote, 'evidence':[{'source_id':'observation:'+ident, 'quote':quote}]}
-                        for ident, (quote, _) in seen.items()]}
-        self.pipeline.run_once()
-        facts = {f['text']:f['evidence'] for f in self.server.memory.candidates()}
-        self.assertEqual(facts['分页导出改用游标'][-2:], ['requires:screenshots', facts['分页导出改用游标'][-1]])
-        self.assertTrue(facts['分页导出改用游标'][-1].startswith('agent_run:'))
-        self.assertNotIn('requires:screenshots', facts['测试窗口里写着三项通过'])
-        self.server.sync_privacy(['screenshots'])
-        self.assertEqual([f['text'] for f in self.server.memory.candidates()], ['测试窗口里写着三项通过'])
 
     def test_not_to_remember_or_to_forget_is_heard_in_every_reply_language(self):
         withheld = ('这个不用记', '刚才那句别记下来', '帮我把这件事忘掉', '无需保存这段',
@@ -101,20 +82,13 @@ class MemoryAuthorityTests(unittest.TestCase):
                 user_text=text, reply='好', state='completed', started_at=now-8*3600+i)
         self.assertEqual([row['user'] for row in self.pipeline.sources()], list(kept))
 
-    def test_a_name_quote_cut_from_a_refusal_does_not_name_the_user(self):
-        def named(message, quote, title):
-            source = {'source_id':'history:one', 'kind':'conversation', 'user':message, 'assistant':'', 'at':time.time()}
-            value = {'no_new_knowledge':False, 'title':'称呼', 'summary':'用户说了称呼。', 'projects':[],
-                     'memories':[{'scope':'shared', 'kind':'name', 'text':title, 'evidence':[{'source_id':'history:one', 'quote':quote}]}]}
-            result = self.pipeline.validate(value, [source])
-            return [item['text'] for item in result['accepted']], [item['reason'] for item in result['rejected']]
-        for message, quote, title in (("don't call me Lin", 'call me Lin', 'Lin'), ('不要叫我哥哥', '叫我哥哥', '哥哥'),
-                                      ('リンと呼んでほしくない', 'リンと呼んで', 'リン'), ('叫我老公来接我吧', '叫我老公', '老公')):
-            self.assertEqual(named(message, quote, title), ([], ['name_not_from_user']), message)
-        for message, quote, title in (('以后叫我哥哥就行了', '叫我哥哥', '哥哥'), ('Please call me Lin', 'call me Lin', 'Lin'),
-                                      ('リンと呼んでください', 'リンと呼んで', 'リン')):
-            self.assertEqual(named(message, quote, title), ([title], []), message)
-
+    def test_a_name_needs_the_users_own_words_with_the_title_in_them(self):
+        source = {'source_id':'history:one', 'kind':'conversation', 'user':'以后叫我阿林就行了', 'assistant':'好的，小林', 'at':time.time()}
+        for quote, title, reasons in (('叫我阿林', '阿林', []), ('叫我阿林', '小林', ['name_not_from_user']),
+                                      ('好的，小林', '小林', ['name_not_from_user'])):
+            result = self.pipeline.validate_day({'no_new_knowledge':False, 'memories':[
+                {'scope':'shared', 'kind':'name', 'text':title, 'evidence':[{'source_id':'history:one', 'quote':quote}]}]}, [source])
+            self.assertEqual([item['reason'] for item in result['rejected']], reasons, (quote, title))
 
 
 if __name__ == '__main__': unittest.main()

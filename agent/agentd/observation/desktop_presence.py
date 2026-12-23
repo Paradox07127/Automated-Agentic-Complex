@@ -78,19 +78,18 @@ INTENTIONS = {
            'awaiting_approval': 'この手順にはあなたの承認が必要です。', 'completed': 'このラウンドは終わりました。'}}
 TOOL_INTENTIONS = {
     'zh-Hans': {'knowledge_search': '正在检索相关记录。', 'knowledge_read': '正在核对检索到的资料。',
-                'behavior_context': '正在确认当前场景上下文。', 'artifact_verify': '正在检查产物是否符合要求。',
+                'artifact_verify': '正在检查产物是否符合要求。',
                 'memory_propose': '正在整理待记录内容。',
                 'desktop_observe': '正在读取已授权窗口。', 'desktop_act': '正在操作已授权窗口。',
                 'desktop_verify': '正在确认上一步操作结果。'},
     'en': {'knowledge_search': "I'm checking the records about you first.", 'knowledge_read': "I'm checking what I found.",
-           'behavior_context': "I'm confirming what is in front of me.",
            'artifact_verify': "I'm checking whether the result meets the requirements.",
            'memory_propose': "I'm sorting out what is worth remembering.",
            'desktop_observe': "I'm looking at the window you authorized first.",
            'desktop_act': "I'm operating the window you authorized.",
            'desktop_verify': "I'm checking the result of that action."},
     'ja': {'knowledge_search': 'まずあなたに関する記録を調べます。', 'knowledge_read': '見つけた資料を確かめています。',
-           'behavior_context': '目の前の状況を確認しています。', 'artifact_verify': '結果が要件を満たすか確認しています。',
+           'artifact_verify': '結果が要件を満たすか確認しています。',
            'memory_propose': '覚えておくべきことを整理しています。',
            'desktop_observe': 'まず許可されたウィンドウを見てみます。', 'desktop_act': '許可されたウィンドウを操作しています。',
            'desktop_verify': 'さっきの操作の結果を確かめています。'}}

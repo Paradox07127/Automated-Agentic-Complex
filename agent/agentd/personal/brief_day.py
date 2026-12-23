@@ -197,13 +197,12 @@ def _coding_sessions(server, rows, since, stop, add, errors):
             activity(source, ident, at)
         observations = server.character_agent.observations if server.character_agent else None
         if observations is not None:
-            for at, epoch, requires, raw in rows(
-                    "SELECT at,consent_epoch,requires,metadata FROM observation_frames WHERE character_id=? AND at>=? AND at<?"
+            for at, requires, raw in rows(
+                    "SELECT at,requires,metadata FROM observation_frames WHERE character_id=? AND at>=? AND at<?"
                     " AND origin='input_event' AND json_extract(metadata,'$.kind')='live_hook'",
                     (server.character, since, stop)):
                 meta = json.loads(raw)
-                if observations._allowed_row({'character_id': server.character, 'consent_epoch': epoch,
-                                              'requires': json.loads(requires), 'metadata': meta}):
+                if observations._allowed_row({'character_id': server.character, 'requires': json.loads(requires), 'metadata': meta}):
                     activity(meta['app'], meta['label'], at)
     if not paused:
         with server.registry.cv:

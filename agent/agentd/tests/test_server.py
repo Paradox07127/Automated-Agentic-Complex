@@ -412,8 +412,6 @@ class KernelLines:
             public=lambda discover=False, *, wait=True: {**ready, "routes": {"chat": ready, "background": ready}})
         self.reply_language = ReplyLanguage()
         self.semantic = SimpleNamespace(reply=lambda: self.reply_language.current(self.settings.snapshot()["reply_language"]))
-        # each turn the user starts is heard
-        self.memory_pipeline = SimpleNamespace(heard=lambda text, line_id: None)
         self.interactions = SimpleNamespace(list=lambda: [])
         from tool_gateway.desktop import DesktopLeases
         self.tools = SimpleNamespace(desktop=DesktopLeases(lambda: None, lambda: None, lambda *args: None))
@@ -479,12 +477,12 @@ def picked_facts(memory, query, derived=False, character_id=None):
     from character_agent.turn_context import PROFILE_CHARS, PROFILE_LIMIT, RELATED_FACTS, RELATED_FACTS_CHARS
     from personal.memory import TRUSTED
     knowledge = KnowledgeService(memory=memory, permitted=lambda source, row: True, character_id=character_id)
-    profile = knowledge.call("personal_profile", {"limit": PROFILE_LIMIT, "max_chars": PROFILE_CHARS})["items"]
+    profile = knowledge.profile(limit=PROFILE_LIMIT, max_chars=PROFILE_CHARS)
     read = profile + knowledge.related_facts(query, {item["id"] for item in profile}, limit=RELATED_FACTS,
                                              max_chars=RELATED_FACTS_CHARS)
     if derived and query.strip():
         read += [item for item in knowledge.call("knowledge_search", {"query": query, "sources": ["memory"]})["items"]
-                 if item["authority"] not in TRUSTED and "quiet" not in item["details"]]
+                 if "note" in item and "quiet" not in item]
     ids = {item["id"] for item in read}
     facts = [fact for fact in memory.visible(character_id) if fact["fact_id"] in ids]
     return {"trusted": [f for f in facts if f["source"] in TRUSTED], "low_trust": [f for f in facts if f["source"] not in TRUSTED]}

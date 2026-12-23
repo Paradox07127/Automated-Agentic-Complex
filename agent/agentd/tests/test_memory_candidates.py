@@ -1,4 +1,4 @@
-"""Candidate decisions, independent sightings and actual prompt-use receipts."""
+"""What the daily pass reads, keeps and leaves alone."""
 import datetime
 from pathlib import Path
 import sys
@@ -13,44 +13,6 @@ from infra.store import open_store
 from personal.episodes import Episodes
 from personal.history import History
 from personal.memory import Memory
-
-
-class CandidateTests(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.db = open_store(Path(self.tmp.name) / 'memory.sqlite')
-        self.addCleanup(self.db.close)
-        self.now = 1793700000
-        self.memory = Memory(self.db, clock=lambda: self.now)
-        self.server = SimpleNamespace(memory=self.memory, feed=Mock())
-        self.pipeline = MemoryPipeline(SimpleNamespace(server=self.server), clock=lambda: self.now)
-
-    def extract(self, ident, *memories):
-        """What a batch of one line keeps of memories, each (kind, text, the words of the line it quotes)."""
-        sources = [{'source_id':ident, 'version':'v1', 'kind':'conversation', 'at':self.now,
-                    'user':'可以把报告写简洁一些吗？周五前交初稿', 'assistant':'', 'requires':[]}]
-        value = {'no_new_knowledge':False, 'title':'报告格式', 'summary':'讨论报告长度',
-                 'projects':[{'subject':'报告', 'goal':'调整长度', 'evidence':[ident]}],
-                 'memories':[{'scope':'shared', 'kind':kind, 'text':text, 'confidence':.9,
-                              'evidence':[{'source_id':ident, 'quote':quote}]} for kind, text, quote in memories]}
-        findings = self.pipeline.validate(value, sources)
-        run = {'run_id':ident, 'value':value, 'journal':SimpleNamespace(commit_extraction=lambda *_:'committed')}
-        return self.pipeline.commit(run, sources, findings, lambda:True)['memories']
-
-    def test_a_rejected_candidate_is_not_proposed_again_in_another_spelling(self):
-        [fact] = self.extract('first', ('preference', '喜欢 Markdown 简洁报告', '可以把报告写简洁一些吗？'))
-        self.memory.reject(fact['fact_id'], expected_version=1)
-        self.assertFalse(self.extract('again', ('preference', '  喜欢 ＭＡＲＫＤＯＷＮ   简洁报告  ', '可以把报告写简洁一些吗？')))
-        self.assertFalse(self.memory.candidates())
-
-    def test_deleting_a_batch_fact_keeps_a_confirmed_fact_the_batch_only_reinforced(self):
-        confirmed = self.memory.add('喜欢简洁的报告', 'confirmed_by_user', kind='preference', manual=True)
-        commits = self.extract('batch', ('preference', '喜欢简洁的报告', '可以把报告写简洁一些吗？'),
-                               ('agreement', '周五前交初稿', '周五前交初稿'))
-        self.memory.delete(next(m['fact_id'] for m in commits if m['fact_id'] != confirmed))
-        self.assertEqual(self.db.execute("SELECT state,text FROM facts WHERE fact_id=? ORDER BY version DESC",
-                                         (confirmed,)).fetchone(), ('active', '喜欢简洁的报告'))
 
 
 class DailyPassTests(unittest.TestCase):
@@ -159,6 +121,21 @@ class DailyPassTests(unittest.TestCase):
         result = self.run_previous_day()
         self.assertEqual([f['text'] for f in self.memory.active()], ['喜欢深色主题'])
         self.assertEqual([r['reason'] for r in result['rejected']], ['stale_supersede'])
+
+    def test_a_rejected_candidate_is_not_kept_in_another_spelling_and_a_confirmed_fact_outlives_the_episode_that_repeated_it(self):
+        candidate = self.memory.add('喜欢 Markdown 简洁报告', 'inferred_hypothesis', kind='preference', state='candidate')
+        self.memory.reject(candidate, expected_version=1)
+        confirmed = self.memory.add('喜欢简洁的报告', 'confirmed_by_user', kind='preference', manual=True)
+        source = f"episode:{self.episode(self.day, '报告格式', '报告写简洁一些，周五前交初稿')}"
+        self.db.commit()
+        self.reply = {'no_new_knowledge': False, 'memories': [
+            {'scope': 'shared', 'kind': kind, 'text': text, 'evidence': [{'source_id': source, 'quote': quote}]}
+            for kind, text, quote in (('preference', '  喜欢 ＭＡＲＫＤＯＷＮ   简洁报告  ', '报告写简洁一些'),
+                                      ('preference', '喜欢简洁的报告', '报告写简洁一些'), ('agreement', '周五前交初稿', '周五前交初稿'))]}
+        result = self.run_previous_day()
+        self.assertEqual([r['reason'] for r in result['rejected']], ['previously_forgotten'])
+        self.memory.delete(next(m['fact_id'] for m in result['memories'] if m['fact_id'] != confirmed))
+        self.assertEqual([(f['fact_id'], f['text']) for f in self.memory.active()], [(confirmed, '喜欢简洁的报告')])
 
 
 if __name__ == '__main__': unittest.main()

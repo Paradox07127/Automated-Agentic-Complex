@@ -1,6 +1,7 @@
 """How every character calls the user comes from the memory's name fact: the prompts read it."""
 import threading
 import unittest
+import uuid
 
 import support  # noqa: F401
 
@@ -43,23 +44,30 @@ class SaidNameTest(unittest.TestCase):
         self.assertNotIn(TITLE, self.turn("在吗"))
         self.assertNotIn(TITLE, self.chats[-1].calls[-1]["system_prompt"])
 
-    def test_call_me_names_the_user_in_that_turn_and_the_next_and_a_new_one_replaces_it(self):
-        self.assertIn(CALLED_RULE.format(title=TITLE), self.turn("叫我小林"))
+    def propose(self, said, **args):
+        turn = self.c.memory_journal.turn(uuid.uuid4().hex, said, "codex", "", "aster", {}, allowed=args.pop("allowed", True))
+        turn.open(lambda: True)
+        return turn.call("memory_propose", {"operation": "add", "kind": "name", **args})
+
+    def test_a_name_in_the_users_words_replaces_the_one_in_use_and_the_next_turn_uses_it(self):
+        self.assertEqual(self.propose("叫我小林就行", text=TITLE, evidence_quote="叫我小林就行")["outcome"], "stored")
         self.assertIn(CALLED_RULE.format(title=TITLE), self.turn("在吗"))
         [first] = self.names()
         self.assertEqual((first["text"], first["source"], first["owner"]), (TITLE, "confirmed_by_user", None))
-        prompt = self.turn("以后叫我阿林吧")
+        self.propose("以后叫我阿林吧", text="阿林", evidence_quote="叫我阿林")
+        prompt = self.turn("还在吗")
         self.assertIn(CALLED_RULE.format(title="阿林"), prompt)
         self.assertNotIn(CALLED_RULE.format(title=TITLE), prompt)
         [second] = self.names()
         self.assertEqual((second["fact_id"], second["text"], second["version"]), (first["fact_id"], "阿林", 2))
 
-    def test_call_me_with_do_not_remember_stores_no_name(self):
-        for text in ("叫我小林别记住", "叫我小林不用记"):
-            self.turn(text)
-            self.assertEqual(self.names(), [], text)
-        self.turn("叫我小林")
-        self.assertEqual([fact["text"] for fact in self.names()], [TITLE])
+    def test_a_name_without_the_users_words_against_them_or_in_a_temporary_conversation_is_not_stored(self):
+        for said, args in (("你好", {"evidence_quote": "叫我小林"}), ("叫我开会", {"evidence_quote": "叫我开会"}), ("叫我小林", {}),
+                           ("叫我小林", {"evidence_quote": "叫我小林", "scope": "character"}),
+                           ("叫我小林别记住", {"evidence_quote": "叫我小林"}),
+                           ("叫我小林", {"evidence_quote": "叫我小林", "allowed": False})):
+            self.assertIn("error", self.propose(said, text=TITLE, **args), (said, args))
+        self.assertEqual(self.names(), [])
 
 
 if __name__ == "__main__":

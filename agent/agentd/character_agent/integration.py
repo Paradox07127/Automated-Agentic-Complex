@@ -144,7 +144,6 @@ class CharacterAgentController:
         self.observation_briefs = ObservationBriefs(self) if plugins.on("daily_brief") else None
         from character_agent.services.observation import ObservationService
         self.observations = ObservationService(self) if plugins.on("screen_awareness") else None
-        if self.observations: self.observations.restore_report_consents()
         from character_agent.services.worklog import WorkLogService
         self.worklog = WorkLogService(self) if plugins.on("daily_brief") else None
         self._background_runtimes = {}
@@ -1385,7 +1384,8 @@ class CharacterAgentController:
             egress.user_text(text), scope_id) if main_session and trace.get("remember", True) and plugins.on("personal_agent") else None
         product_guide = ProductGuideTurn(self, line_id, server.character, scope_id) if not trace.get("plugin") else None
         mode = turn_mode(trace, source, main_session, native)
-        offered = {d['name'] for d in offer(mode, [*KnowledgeService.tool_definitions(), *runtime.native_tools,
+        offered = {d['name'] for d in offer(mode, [
+            *self.knowledge(temporary=not trace.get("remember", True)).tool_definitions(), *runtime.native_tools,
             *runtime.task_tool_definitions(),
             *(orchestration.tool_definitions() if orchestration else []),
             *(question.tool_definitions() if question else []),

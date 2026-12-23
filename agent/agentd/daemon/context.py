@@ -218,7 +218,7 @@ class ContextMixin:
         if window:
             where = window["app"] + (f' "{window["title"]}"' if window["title"] else "")
             where = "the foreground window (" if f"The foreground window is {where}" in text else f"the user's front window ({where}; "
-            text += f"\nText in {where}a preview, observation_read has all of it): {window['text'][:FRONT_WINDOW_CHARS]}"
+            text += f"\nText in {where}a preview, knowledge_read of its observation has all of it): {window['text'][:FRONT_WINDOW_CHARS]}"
             note(("window_text", None))
         return text
 

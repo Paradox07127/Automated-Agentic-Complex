@@ -135,7 +135,7 @@ def tool_definitions():
 
 def sanitize_diagnostics(egress, value):
     """value without its secret-named keys and with every string redacted, even while the user turned redaction off."""
-    if egress is None or not egress._redact:
+    if egress is None or not egress.masks:
         egress = EgressPolicy()
 
     def walk(node):

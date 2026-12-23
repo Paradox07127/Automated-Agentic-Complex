@@ -293,7 +293,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 - `integration.py` 把当前角色卡、设定、记忆、历史、时段、提醒、行为观察、文件范围和桌面权限接入运行时。`engine.py` 选择 AI 引擎、给出它是否可用和登录状态，并打开它的会话；`job_runner.py` 运行、继续和恢复后台任务。
 - `runtime.py` 管理角色执行的生命周期、任务与检查点；`harness/codex_runner.py`、`pi_runner.mjs`、`acp_runner.py`、`claude_runner.py` 用各自的 SDK 或协议跑模型循环，经 `harness/transport.py` 和 agentd 交换帧。设了环境变量 `AGENTD_FRAME_LOG` 时，`harness/transport.py` 把 agentd 和 runner 之间收发的每一帧追加到这个 JSONL 文件（`api_key`、`token` 等键的值换成 `[redacted]`，超过 256 KiB 的字符串截断；文件超过 64 MiB 时改名为 `.1` 再记新文件），写失败只丢这一条记录；只有开发控制台设它，安装版不设。
-- `services/knowledge.py` 按来源与权限检索个人档案和历史知识。依赖带版本和 hash，记忆删除、撤权或输入变化会让旧上下文失效。
+- `services/knowledge.py` 按来源与权限检索个人档案和历史知识。依赖带版本，读过的内容被删除、撤权或隐藏后，旧上下文失效。
 - `services/workspace.py` 只访问用户在设置里选的输入目录和输出目录；输入目录里只收 `READ_SUFFIXES` 列出的文件（UTF-8 文本、docx、xlsx、pptx 和图片），由内核用自己的工具读；`artifact_write` 只写 `TEXT_SUFFIXES` 里的 UTF-8 文本格式，拒绝目录逃逸、符号链接和覆盖原文件。run 成功后，内核用自己的工具写进这次 run 目录的文件（每个不超过 1 MiB，一次最多 12 个，格式不限）也记为产物。产物归属某次 run，记录校验结果。
 - `services/store.py` 保存独立的 Run、Event、Effect、Checkpoint。角色、产品历史、长期记忆和任务 ID 不属于任何厂商 transcript；厂商原生会话不跨内核迁移。
 - 角色的最终回答复用现有文字、意图标记、语音、播放结算和历史管线；前台执行先检查结果，再交付回答。
@@ -339,14 +339,14 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 ### 记忆与生成日志
 
 - 主会话用 `memory_propose`；明确请求、逐字证据和当前版本由产品核验。自动提炼、现场解释、图片理解和主动沟通判断都经 `SemanticService` 跑在所选内核上，不回退到独立模型 API。
-- 整条用户原话或明确记忆请求里的原文可以成为用户断言；逐批提炼出的其他事实是候选，确认或在三个不同日期再被看到后才生效。
+- 整条用户原话或明确记忆请求里的原文可以成为用户断言，她推断的标为推断；两种都直接生效。白天逐批的一遍只写事项，不写记忆。称呼由 `memory_propose` 的 `name` 记下，引文必须是当前这句话里含有称呼的原文。
 - 每天 04:00 后，`MemoryPipeline.run_day` 把前一个自然日的全部事项和与当前角色的文字、语音对话连同已有记忆交给模型，一次提炼值得记住的用户信息：只说过或看到一次也可以记，记下的直接生效。每条记忆引用它所依据的事项，遗忘该事项时一并删除。每天只读一次，只补最近一天。
 - `MemoryTurn.commit_extraction` 在调用方持有记忆锁的同一事务里提交事项、事实、来源游标与日志回执；记录已清除或失效时全部回滚。
 - 生成日志记录完整的请求、可见输出、能力、工具参数与结果、候选与提交或拒绝原因；不保存隐藏思维链。详情保留 48 小时、元数据 30 天；遗忘、撤权或重置会提前清理。
 
 ### 连续观察
 
-`services/observation.py` 是常驻理解服务：原生 AX 遍历分时进行并续接，完整正文和树节点分片存进内容寻址存储；截图保留像素，OCR 保存文字和坐标。后台以独立调度理解，每次 120 秒、最多 16 次工具调用，并受所选内核设置的更窄上限约束。`observation_status`、`search`、`read`、`changes`、`image`、`refresh` 工具同时供观察、主会话和简报用；`refresh` 只申请采集，不点击、输入、滚动或激活窗口。待分析队列持久化，未变的 revision 不重复推理。
+`services/observation.py` 是常驻理解服务：原生 AX 遍历分时进行并续接，完整正文和树节点分片存进内容寻址存储；截图保留像素，OCR 保存文字和坐标。后台以独立调度理解，每次 120 秒、最多 16 次工具调用，并受所选内核设置的更窄上限约束。观察自己用 `observation_read`、`observation_changes`、`observation_image`；主会话在开关允许读屏时有 `observation_changes`、`observation_image`、`observation_refresh`，正文用 `knowledge_read` 读；`refresh` 只申请采集，不点击、输入、滚动或激活窗口。待分析队列持久化，未变的 revision 不重复推理。
 
 ### 新内核适配器
 

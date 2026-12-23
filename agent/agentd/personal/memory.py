@@ -1,6 +1,5 @@
 import functools
 import hashlib
-import heapq
 import json
 import re
 import threading
@@ -256,15 +255,6 @@ class Memory:
     def _suppressed(self, text):
         return self.db.execute('SELECT 1 FROM memory_tombstones WHERE digest=?', (_digest(text),)).fetchone() is not None
 
-    def _sight(self, fact_id, sources, confidence):
-        self.db.executemany('INSERT OR IGNORE INTO fact_sightings VALUES(?,?,?,?)',
-                            [(fact_id, s['source_id'], time.strftime('%Y-%m-%d', time.localtime(s['at'])), confidence)
-                             for s in sources])
-        days = self.db.execute('SELECT COUNT(DISTINCT day) FROM fact_sightings WHERE fact_id=? AND confidence>=0.8',
-                               (fact_id,)).fetchone()[0]
-        if days >= 3:
-            self.db.execute("UPDATE facts SET state='active' WHERE fact_id=? AND state='candidate'", (fact_id,))
-
     def delete(self, fact_id, *, expected_version=None, cascade=None):
         with self.lock:
             row = self.db.execute("SELECT version FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (fact_id,)).fetchone()
@@ -360,16 +350,6 @@ class Memory:
             rows = rows[:k]
         # bm25() is negative and lower is better.
         return [(fact_id, max(1e-6, -float(score))) for fact_id, score in rows]
-
-    def similar(self, text, kind, k=5, *, character_id=None):
-        with self.lock:
-            rows = self.db.execute("SELECT fact_id,text,source,evidence FROM facts WHERE kind=? AND state IN ('active','candidate')"
-                                   " AND (owner IS NULL OR owner=?) ORDER BY recorded_at DESC,id DESC", (kind, character_id)).fetchall()
-            hidden = self._judge([(source, evidence) for _, _, source, evidence in rows])
-            rows = [(fact_id, value) for fact_id, value, source, evidence in rows if not hidden(source, evidence)]
-        query_grams = bigrams(text)
-        matches = heapq.nlargest(k, rows, key=lambda row: overlap(query_grams, bigrams(row[1])))
-        return [{"fact_id": fact_id, "text": value} for fact_id, value in matches]
 
     def _records(self, state, owner=None, where="", args=()):
         if owner is not None:

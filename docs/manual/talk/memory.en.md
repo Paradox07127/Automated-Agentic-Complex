@@ -17,23 +17,22 @@ There are two ways:
 - **Write it yourself**, and it is sure to be kept: open [Memory](app:memory), click “Add” under “Profile”, write it down, choose a category, and click “Save”.
 - **Tell her**: “Remember, I have no meetings on Friday afternoons.” She decides whether to keep it. Afterwards, check “Profile”.
 
-To have her call you by another name, say only “Call me Kobayashi” as the whole message. She uses that name from her next reply.
+To have her call you by another name, tell her “Call me Kobayashi”. She uses that name from her next reply.
 
 ## When she remembers by herself
 
 | When | What she looks at | What is kept |
 | --- | --- | --- |
-| While chatting | What you say | What you said yourself takes effect at once; what she inferred waits for you to confirm |
-| Every so often during the day | Recent chats | The same |
-| Each day after 4 am | The previous day’s chats | Takes effect at once |
+| While chatting | What you say | Takes effect at once; what she inferred is marked as her own inference |
+| Each day after 4 am | The previous day’s chats | The same |
 
-With [Screen Awareness](app:features/plugins.screen_awareness) on, the last two also look at what you did on screen. If the app is not running in the early morning, it catches up the next time you open it. While she is hidden, she does neither of the last two.
+With [Screen Awareness](app:features/plugins.screen_awareness) on, the early-morning pass also looks at what you did on screen. If the app is not running in the early morning, it catches up the next time you open it. While she is hidden, she does not do it.
 
 Sorting this out uses the model and costs a little of your quota.
 
 ## To Confirm
 
-Things she inferred and you never said yourself go into “To Confirm” first. Each one says where she learned it.
+This holds memories from earlier that were never confirmed; new ones no longer pass through here. Each one says where she learned it.
 
 ![“To Confirm”: categories on the left, three memories waiting in the middle, on the right the line she learned it from, and below “Don’t Keep” and “Confirm & Remember”](../../images/memory-confirm.webp)
 

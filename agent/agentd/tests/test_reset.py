@@ -168,7 +168,7 @@ class ResetTest(unittest.TestCase):
         server.memory.record_uses([(fact,1)],"seed-memory-line","injected")
         server.memory.set_mark(fact, "locked", True)
         with server.memory.lock:
-            server.memory._sight(fact, [{"source_id": "seed", "at": 1}], 0.9); server.memory.db.commit()
+            server.memory.db.execute("INSERT INTO fact_sightings VALUES(?,'seed','2026-01-01',0.9)", (fact,)); server.memory.db.commit()
         server.rituals.begin("morning","seed-ritual")
         server.rituals.settled("seed-ritual","completed")
         server.memory.set_paused(False)

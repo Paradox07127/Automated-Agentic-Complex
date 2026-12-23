@@ -409,9 +409,6 @@ class TurnsMixin:
             if self.closing or self._stale(cancel, generation):
                 self._run_line(line_id, text, cancel, generation, source, trace, reason=reason, on_voiced=on_voiced)
                 return
-            if not side and remember and source in ("text", "voice") and self.character_agent.memory_pipeline \
-                    and not self._stale(cancel, generation) and not self.resetting:
-                self.character_agent.memory_pipeline.heard(text, line_id)
             prepare = lambda: self.character_agent.prepare(line_id, text, cancel, generation, source, trace,
                 scope_id=scope_id, expected_outputs=expected_outputs, wait=wait, refused=refused,
                 resume_run_id=resume_run_id, side=side, look_wait_ms=ms_since(looked), read_url=read_url)

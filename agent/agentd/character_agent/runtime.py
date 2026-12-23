@@ -463,7 +463,7 @@ class PersonalAgentRuntime:
                     if any(effect["state"] != "committed" for effect in self.workspace.reconcile(resume_run_id)):
                         raise ValueError("effect_unknown")
                     previous["artifacts"] = self.workspace.run_artifacts(resume_run_id)
-                if not knowledge.valid(previous.get("dependencies", []), strict=False):
+                if not knowledge.valid(previous.get("dependencies", [])):
                     raise ValueError("checkpoint_context_changed")
                 original_goal = previous["goal"]
                 expected_outputs = expected_outputs or previous.get("expected_outputs")
@@ -518,7 +518,7 @@ class PersonalAgentRuntime:
             session_key = digest([character_id, definitions, harness_tools])
             started_prompt, last_prompt = self._system_prompts
             added = _added_lines(last_prompt, system_prompt)
-            previous_valid = self._previous_knowledge is None or self._previous_knowledge.valid(self._previous_dependencies, strict=False)
+            previous_valid = self._previous_knowledge is None or self._previous_knowledge.valid(self._previous_dependencies)
             # Every tool call checks this run's scope, but the session still holds what it read in an earlier one.
             session_reused = self._session is not None and self._session_key == session_key and previous_valid and \
                 self._session.running and \
@@ -561,7 +561,7 @@ class PersonalAgentRuntime:
                 active["answering"] = False
                 if not current():
                     return {"error": {"code": "run_cancelled"}}
-                if not knowledge.valid(knowledge.dependencies(), strict=False):
+                if not knowledge.valid():
                     cancel.set()
                     return {"error": {"code": "context_changed"}}
                 family = offer.families.get(name)
@@ -841,7 +841,7 @@ class PersonalAgentRuntime:
                     sdk_result = event
                     raise ValueError(event.get("code", "adapter_error"))
             dependencies = knowledge.dependencies()
-            if not current() or not knowledge.valid(dependencies, strict=False):
+            if not current() or not knowledge.valid(dependencies):
                 raise ValueError(active["reason"] or "cancelled")
             if sdk_result is None or not sdk_result.get("success"):
                 raise ValueError((sdk_result or {}).get("error") or "sdk_incomplete")

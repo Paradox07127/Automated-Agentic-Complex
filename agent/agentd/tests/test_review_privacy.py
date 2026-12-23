@@ -63,21 +63,21 @@ class AgentSessionsRevocationTest(unittest.TestCase):
     factory = semantic.SemanticTests.factory
     source = semantic.SemanticTests.source
     findings = semantic.SemanticTests.findings
+    daily = semantic.SemanticTests.daily
 
     def test_revoking_agent_sessions_deletes_the_summaries_built_from_them_and_their_facts(self):
         self.server.share_agent_sessions = True
         self.server.sync_privacy()
-        self.source(); self.reply = self.findings('建议改用更短的报告。'); result = self.pipeline.run_once()
-        episode = result['episode_id']
+        self.source(); self.reply = self.findings('终端里改了导出接口'); episode = self.pipeline.run_once()['episode_id']
         threads = self.server.episodes.get(episode)['threads']
         for thread in threads: thread['requires'] = ['agent_sessions']
         self.db.execute('UPDATE episodes SET threads=? WHERE id=?', (json.dumps(threads), episode)); self.db.commit()
         self.assertTrue(self.c._permitted('episodes', self.server.episodes.get(episode)))
-        self.assertTrue(self.server.memory.candidates())
+        self.assertTrue(self.daily((f'episode:{episode}', '终端里改了导出接口', {}))['memories'])
         self.server.share_agent_sessions = False
         self.server.sync_privacy()
         self.assertIsNone(self.server.episodes.get(episode))
-        self.assertEqual(self.server.memory.candidates(), [])
+        self.assertEqual(self.server.memory.active(), [])
 
 
 class PrivacyWipeTest(unittest.TestCase):

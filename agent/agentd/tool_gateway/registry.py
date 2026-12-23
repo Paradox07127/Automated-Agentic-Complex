@@ -33,9 +33,8 @@ EFFECT_TOOLS = ("desktop_act", "desktop_task")
 BUILTIN = {
     # Her own lines (embodied_only) carry no knowledge tool: the turn's material is all they draw on.
     **_family("knowledge", ("actions", "read_only", "background"), (
-        "personal_profile", "knowledge_search", "knowledge_read", "task_context", "behavior_context",
-        "observation_status", "observation_search", "observation_read", "observation_changes",
-        "observation_image", "observation_refresh", "lore_read")),
+        "knowledge_search", "knowledge_read", "observation_changes", "observation_image", "observation_refresh",
+        "lore_read")),
     **_family("desktop", ("actions",), (
         "desktop_status", "desktop_observe", "desktop_act", "desktop_verify", "desktop_cancel", "desktop_task")),
     **_family("desktop", ("actions", "read_only"), ("desktop_show", "desktop_wait_user")),

@@ -203,8 +203,8 @@ RELATED_FACTS = 4
 RELATED_FACTS_CHARS = 1200
 RECALLED_EPISODE_CHARS = 1500
 SOURCE_PREVIEW_CHARS = 600
-OBSERVATIONS_NOTE = ("Screen observations (inferred, not facts: never state them as fact; look back with observation_read or "
-                     "observation_image, which also read changes not yet analyzed):")
+OBSERVATIONS_NOTE = ("Screen observations (inferred, not facts: never state them as fact; look back with knowledge_read, "
+                     "source observations, or observation_image, which also read changes not yet analyzed):")
 _LOCAL_TIME_SECONDS = re.compile(r"^(Local time: \d{4}-\d{2}-\d{2} \d{2}:\d{2}):\d{2}\b")
 
 
@@ -245,7 +245,7 @@ def render_observations(observed, offered):
             continue
         shown.add(where)
         line = f"- {where}: {' '.join(source['preview'].split())[:SOURCE_PREVIEW_CHARS]}"
-        lines.append(line + (f" (id {source['id']})" if 'observation_read' in offered else ""))
+        lines.append(line + (f" (id {source['id']})" if 'knowledge_read' in offered else ""))
     return "\n".join([OBSERVATIONS_NOTE] + lines) if lines else ""
 
 
@@ -419,7 +419,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     server.sync_privacy()  # a consent revoked in the saved config holds for the profile and observation context too
     knowledge = controller.knowledge(temporary=not trace.get("remember", True))
     knowledge.lore = mouth.lore
-    profile = knowledge.call("personal_profile", {"limit": PROFILE_LIMIT, "max_chars": PROFILE_CHARS}).get("items", [])
+    profile = knowledge.profile(limit=PROFILE_LIMIT, max_chars=PROFILE_CHARS)
     breeze = server.speech is not None and ENGINE_INFO[server.speech.engine.provider].breeze
     sounds = breeze and saved_switch(server.privacy_config, "voice_inline_sounds")
     spoken_zh = server.speech is not None and not server.muted and not breeze

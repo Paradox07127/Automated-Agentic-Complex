@@ -1,5 +1,6 @@
 """Full-content evidence -> native harness -> task continuity -> report/memory, with revocation."""
 import copy
+import datetime
 import hashlib
 import json
 from pathlib import Path
@@ -18,6 +19,7 @@ from support import deny_blacklist  # noqa: E402
 from sessions.events import normalize_codex
 from infra.canonical_json import dump
 from character_agent.services.observation import FRAME_KEEP_S, IMAGE_KEEP_S, ObservationService, TEXT_KEEP_S
+from character_agent.services.observation_briefs import ObservationBriefs
 from test_character_agent_runtime import FakeSession
 
 
@@ -137,9 +139,8 @@ class ObservationTests(unittest.TestCase):
     def test_a_start_that_cannot_read_the_switches_reads_nothing_stored_before_it_and_deletes_none(self):
         self.ready();ident=self.source();self.reply=self.finding(ident);self.o.run_once()
         [event]=self.o.events();consent=self.server.consent
-        stored=self.db.execute('SELECT consent_epoch FROM observation_frames WHERE id=?',(ident,)).fetchone()[0]
         def restart(unread):
-            consent.epoch,consent.unread_at_start=stored,unread  # the new process's own counter, as the old one's was
+            consent.unread_at_start=unread
             self.c.observations=self.o=ObservationService(self.c)
         self.addCleanup(setattr,consent,'unread_at_start',False)
         restart(True)
@@ -154,6 +155,30 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(self.db.execute('SELECT count(*) FROM observation_frames').fetchone()[0],2)
         restart(False)
         self.assertEqual((self.o.get(ident)['id'],[e['id'] for e in self.o.events()]),(ident,[event['id']]))
+
+    def test_a_brief_of_a_work_event_outlives_two_restarts_also_from_rows_that_name_an_epoch(self):
+        for old in (False,True):
+            with self.subTest(old_rows=old):
+                self.ready();self.o.clear();self.c.observation_briefs.clear()
+                self.reply=self.finding(self.source());self.o.run_once();[event]=self.o.events()
+                if old:
+                    self.db.execute('UPDATE observation_frames SET consent_epoch=7')
+                    for table in ('observation_analyses','observation_work_events'):
+                        for ident,raw in self.db.execute('SELECT id,dependencies FROM '+table).fetchall():
+                            self.db.execute('UPDATE '+table+' SET dependencies=? WHERE id=?',(dump([{**d,'consent_epoch':7} for d in json.loads(raw)]),ident))
+                    self.db.commit()
+                briefs=self.c.observation_briefs;briefs.clock=lambda:time.time()+86400
+                self.reply={'observed_details':[{'detail':'检查了编译结果','evidence':[{'source_id':'work_event:'+event['id'],'quote':'检查编译结果'}]}],
+                            'recurring_problems':[],'next_steps':[],'unknowns':[]}
+                report=briefs.run_once('daily',datetime.date.fromtimestamp(event['at']).isoformat())
+                self.assertEqual(report['state'],'completed')
+                if old: self.server.memory.set_setting('observation_brief_scope',dump([briefs._scope(),7]))
+                for _ in range(2):
+                    self.server.consent.epoch+=3
+                    self.c.observations=self.o=ObservationService(self.c)
+                    self.c.observation_briefs=ObservationBriefs(self.c,clock=briefs.clock)
+                    self.assertEqual([e['id'] for e in self.o.events()],[event['id']])
+                    self.assertEqual(self.c.observation_briefs.get(report['id'])['id'],report['id'])
 
     def test_a_background_screenshot_is_kept_only_while_background_screenshots_is_on(self):
         self.ready();png=b'\x89PNG\r\n\x1a\n'+b'\x00\x00\x00\rIHDR'+(640).to_bytes(4,'big')+(480).to_bytes(4,'big')+b'fake-test-pixels'

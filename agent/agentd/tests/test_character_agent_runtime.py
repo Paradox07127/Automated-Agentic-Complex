@@ -191,7 +191,7 @@ class RuntimeTests(unittest.TestCase):
     def report_script(self):
         def script(session, prompt, options):
             yield from session.use(options, 'task_plan', {'title': 'Compare sources', 'outputs': ['report.md']})
-            yield from session.use(options, 'personal_profile', {})
+            yield from session.use(options, 'knowledge_search', {})
             yield from session.use(options, 'artifact_write', {'path': 'report.md',
                 'content': '# Conclusion\nQuiet room.\nSource: source.md'})
             yield from session.use(options, 'artifact_verify', {'path': 'report.md'})
@@ -214,7 +214,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn(ident, [f['fact_id'] for f in reply.facts['trusted']])
         self.assertEqual(len(self.sessions), 1)
         names = [r[0] for r in self.sessions[0].responses]
-        self.assertIn('artifact_verify', names); self.assertIn('personal_profile', names)
+        self.assertIn('artifact_verify', names); self.assertIn('knowledge_search', names)
 
     def test_files_a_kernel_writes_with_its_own_tools_are_the_tasks_output_files(self):
         def script(session, prompt, options):
@@ -245,7 +245,7 @@ class RuntimeTests(unittest.TestCase):
             yield from session.use(options, 'task_plan', {'title': 'Compare sources', 'outputs': ['report.md']})
             checkpoint = self.runtime.store.load_checkpoint(run_id=options['run_id'])
             self.assertEqual(checkpoint['planned_outputs'], ['report.md'])
-            yield from session.use(options, 'personal_profile', {})
+            yield from session.use(options, 'knowledge_search', {})
             yield from session.use(options, 'artifact_write', {'path': 'report.md',
                 'content': '# Conclusion\nQuiet room.\nSource: source.md'})
             raise SystemExit('synthetic process interruption')

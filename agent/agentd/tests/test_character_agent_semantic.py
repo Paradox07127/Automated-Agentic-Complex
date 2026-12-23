@@ -31,7 +31,7 @@ class SemanticTests(unittest.TestCase):
         s.character = 'aster'  # these fixtures start as aster and switch to birch
         s.memory, s.history, s.tasks, s.episodes = Memory(self.db,lock=lock), History(self.db,lock=lock,character_id=s.character), TaskLedger(self.db,lock=lock), Episodes(self.db,lock=lock)
         s.egress = EgressPolicy(); s.mouth = Mouth(**dev_character()); model_services(s,self.root,self.db,lock)
-        self.sessions=[]; self.definitions=[]; self.reply={'no_new_knowledge':True,'projects':[],'memories':[]}
+        self.sessions=[]; self.definitions=[]; self.reply={'no_new_knowledge':True,'projects':[]}
         self.during = lambda:None
         self.c = s.character_agent = CharacterAgentController(s,self.root,session_factory=self.factory)
         self.c.settings.save({'backend':'codex','runtime_source':'local'})
@@ -53,14 +53,22 @@ class SemanticTests(unittest.TestCase):
         return self.server.history.record(turn_id=ident,source='text',character_id='aster',persona_revision='v1',
             user_text=text,reply=reply,state='completed',started_at=time.time()-ago)
 
-    def findings(self, quote='报告偏好：先给证据，再给结论。'):
+    def findings(self, summary='先核验实际证据再交付，安装验收尚未完成。'):
         source=self.pipeline.sources()[0]['source_id']
-        return {'title':'报告验收流程','summary':'先核验实际证据再交付，安装验收尚未完成。',
+        return {'title':'报告验收流程','summary':summary,
             'projects':[{'subject':'报告交付','goal':'建立证据先行的验收流程','constraints':['保留其他会话改动'],
               'decisions':[{'decision':'先核验再交付','reason':'保证可追溯'}],'outcome':'尚未完成安装验收',
               'unresolved':['安装验收待做'],'next_steps':['核对产物'],'evidence':[source]}],
-            'memories':[{'scope':'shared', 'kind':'preference','text':quote,'evidence':[{'source_id':source,'quote':quote}]}],
             'no_new_knowledge':False}
+
+    def daily(self, *memories):
+        """What the daily pass over the day of the lines source() writes keeps of memories, each (source_id, quote, fields)."""
+        self.db.execute("DELETE FROM agent_memory_processed WHERE source_id LIKE 'day:%'");self.db.commit()
+        self.server.memory.set_setting('agent_memory_day_cursor',None)
+        self.reply={'no_new_knowledge':not memories,'memories':[{'scope':'shared','kind':'preference','text':quote,
+            'evidence':[{'source_id':source,'quote':quote}],**fields} for source,quote,fields in memories]}
+        with patch.object(self.pipeline,'clock',lambda:time.time()-660+28*3600):
+            return self.pipeline.run_day()
 
     def test_k03_semantic_records_turn_cost_for_both_harnesses(self):
         def factory(definitions):
@@ -79,30 +87,17 @@ class SemanticTests(unittest.TestCase):
         self.assertAlmostEqual(meter.today()['cost_usd'], .30)
         self.assertEqual(self.db.execute('SELECT outcome,counted FROM semantic_attempts').fetchall(), [('succeeded', 1)] * 2)
 
-    def test_assistant_claim_remains_candidate_and_can_be_explicitly_confirmed(self):
-        self.source(); self.reply=self.findings('建议改用更短的报告。')
-        result=self.pipeline.run_once(); fact=result['memories'][0]
-        self.assertEqual(fact['state'],'candidate');self.assertFalse(self.server.memory.active())
-        self.server.memory.correct(fact['fact_id'], None)
-        self.assertEqual(self.server.memory.active()[0]['source'],'confirmed_by_user')
-        self.assertIsNotNone(self.c.memory_journal.get(result['run_id'])['detail'])
-
-    def test_a_name_the_user_says_is_kept_as_the_name_alone_and_never_as_her_sentence(self):
-        said = '我叫小明，记一下'
-        turn = self.c.memory_journal.turn('turn-one', said, 'codex', '', 'aster', {'input': said})
-        turn.open(lambda: True)
-        self.assertEqual(turn.call('memory_propose', {'operation': 'add', 'text': '我叫小明', 'evidence_quote': '我叫小明',
-                                                      'kind': 'name'})['error']['code'], 'invalid_memory_proposal')
-        self.source(said, reply='记住了。')
-        self.reply = self.findings('我叫小明')
-        self.reply['memories'][0].update(kind='name', text='小明')
-        self.pipeline.run_once()
-        self.assertEqual([(f['kind'], f['text']) for f in self.server.memory.active()], [('name', '小明')])
-
-    def test_fabricated_quote_cannot_become_memory(self):
-        self.source();self.reply=self.findings('我喜欢每天被打扰。')
-        result=self.pipeline.run_once();self.assertFalse(result['memories'])
-        self.assertEqual(result['rejected'][0]['reason'],'unsupported_memory_quote')
+    def test_a_batch_gives_an_episode_and_no_memory_and_the_daily_pass_keeps_what_was_said_once(self):
+        self.source('早上总是要喝咖啡。我叫小明'); self.reply=self.findings()
+        batch=self.pipeline.run_once()
+        self.assertIsNotNone(self.server.episodes.get(batch['episode_id']));self.assertFalse(self.server.memory.active())
+        line='history:turn-one'
+        result=self.daily((line,'早上总是要喝咖啡',{'text':'用户每天早上喝咖啡'}),(line,'建议改用更短的报告。',{}),
+                          (line,'我喜欢每天被打扰。',{}),(line,'我叫小明',{'kind':'name','text':'小明'}))
+        self.assertEqual([(f['text'],f['source']) for f in self.server.memory.active()],
+            [('用户每天早上喝咖啡','inferred_hypothesis'),('建议改用更短的报告。','inferred_hypothesis'),('小明','confirmed_by_user')])
+        self.assertFalse(self.server.memory.candidates())
+        self.assertEqual([r['reason'] for r in result['rejected']],['unsupported_memory_quote'])
 
     def test_permission_change_during_model_run_cannot_commit_or_restore_logs(self):
         self.source();self.reply=self.findings();self.during=lambda:self.server.memory.set_paused(True)
@@ -111,22 +106,22 @@ class SemanticTests(unittest.TestCase):
 
     def test_deleted_memory_is_not_recreated_by_automatic_extraction(self):
         text='报告偏好：先给证据，再给结论。';ident=self.server.memory.add(text,'asserted_by_user',kind='preference')
-        self.server.memory.delete(ident);self.source();self.reply=self.findings()
-        result=self.pipeline.run_once();self.assertFalse(result['memories']);self.assertEqual(result['rejected'][0]['reason'],'previously_forgotten')
+        self.server.memory.delete(ident);self.source();self.pipeline.run_once()
+        result=self.daily(('history:turn-one',text,{}));self.assertFalse(result['memories']);self.assertEqual(result['rejected'][0]['reason'],'previously_forgotten')
 
     def shared_memory_batch(self):
         self.source('记住：报告先给证据，会议使用中文。')
-        self.reply = self.findings('报告先给证据')
-        source = self.reply['memories'][0]['evidence'][0]['source_id']
-        self.reply['memories'].append({'scope':'shared', 'kind': 'preference', 'text': '会议使用中文',
-                                      'evidence': [{'source_id': source, 'quote': '会议使用中文'}]})
-        result = self.pipeline.run_once()
+        self.reply = self.findings('报告先给证据，会议使用中文')
+        batch = self.pipeline.run_once()
+        episode = f"episode:{batch['episode_id']}"
+        result = {**self.daily((episode, '报告先给证据', {}), (episode, '会议使用中文', {})), 'episode_id': batch['episode_id']}
         sibling = result['memories'][1]['fact_id']
         self.server.memory.correct(sibling, None)  # Every old version must be erased as well.
         independent = self.server.memory.add('独立确认的格式约定', 'confirmed_by_user')
         self.source('周末不安排会议', ident='separate-turn')
         self.reply = self.findings('周末不安排会议')
-        separate = self.pipeline.run_once()
+        batch = self.pipeline.run_once()
+        separate = {**self.daily((f"episode:{batch['episode_id']}", '周末不安排会议', {})), 'episode_id': batch['episode_id']}
         return result, sibling, independent, separate
 
     def test_forgetting_shared_episode_retracts_dependent_facts_but_preserves_independent_sources(self):
@@ -177,7 +172,7 @@ class SemanticTests(unittest.TestCase):
         def factory(definitions):
             def work(session, prompt, options):
                 value = yield from session.use(options, 'knowledge_read', {'source': 'memory', 'id': sibling})
-                self.assertEqual(value['items'][0]['text'], private)
+                self.assertEqual(value['text'], private)
                 yield {'type': 'item', 'item_id': 'partial', 'kind': 'assistant_text', 'status': 'started'}
                 yield {'type': 'text_delta', 'item_id': 'partial', 'kind': 'assistant_text', 'status': 'delta', 'text': private}
                 read.set(); release.wait(3)
@@ -208,25 +203,22 @@ class SemanticTests(unittest.TestCase):
         self.assertTrue(all(private not in event and text is None for event, text in traced))
 
     def test_page_text_off_at_startup_deletes_only_page_text_summaries_and_their_facts(self):
-        guess='建议改用更短的报告。'
-        self.source();self.reply=self.findings(guess);chat=self.pipeline.run_once()
-        self.assertEqual(chat['memories'][0]['state'],'candidate')
-        self.source('看下这个网页','网页上写着先给证据。',ident='turn-page');self.reply=self.findings('网页上写着先给证据。')
+        self.server.share_page_text=self.server.share_typed_text=True
+        self.source();self.reply=self.findings();chat=self.pipeline.run_once()
+        self.source('看下这个网页',ident='turn-page');self.reply=self.findings('网页上写着先给证据。')
         page=self.pipeline.run_once()
         threads=self.server.episodes.get(page['episode_id'])['threads']
         for thread in threads: thread['requires']=['page_text']
         self.db.execute('UPDATE episodes SET threads=? WHERE id=?',(json.dumps(threads),page['episode_id']));self.db.commit()
+        kept=self.daily(('history:turn-one','建议改用更短的报告。',{}),(f"episode:{page['episode_id']}",'网页上写着先给证据。',{}))['memories']
+        self.assertEqual(len(kept),2)
         # The fixture has no attention, so typed_text stays on.
-        self.server.share_page_text,self.server.share_typed_text=False,True
-        startup_privacy(self.server)
-        self.assertIsNotNone(self.server.episodes.get(chat['episode_id']))
-        self.assertEqual([f['fact_id'] for f in self.server.memory.candidates()],[chat['memories'][0]['fact_id']])
-        self.assertIsNone(self.server.episodes.get(page['episode_id']))
-        startup_privacy(self.server)
-        self.assertEqual(len(self.server.memory.candidates()),1)
-        self.source('帮我看看这份报告',guess,ident='turn-again');self.reply=self.findings(guess)
-        again=self.pipeline.run_once()
-        self.assertNotIn('previously_forgotten',[r['reason'] for r in again['rejected']])
+        self.server.share_page_text=False
+        for _ in range(2):
+            startup_privacy(self.server)
+            self.assertIsNotNone(self.server.episodes.get(chat['episode_id']))
+            self.assertIsNone(self.server.episodes.get(page['episode_id']))
+            self.assertEqual([f['fact_id'] for f in self.server.memory.active()],[kept[0]['fact_id']])
 
     def test_pause_resume_does_not_backfill_paused_history(self):
         def tick():  # a user's turn and resume are ticks apart; Windows' 15.6 ms clock gives back-to-back calls one time

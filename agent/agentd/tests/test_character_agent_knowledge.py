@@ -9,6 +9,7 @@ from support import add_episode
 
 from brain.egress import EgressPolicy
 from character_agent.services.knowledge import KnowledgeService
+from character_agent.services.memory_service import MemoryJournal
 from personal.commitments import Commitments
 from personal.episodes import Episodes
 from personal.history import History
@@ -48,15 +49,15 @@ class KnowledgeTests(unittest.TestCase):
     def episode(self):
         return add_episode(self.episodes, self.now - 600, self.now, "比较场地", "你阅读了两份场地资料。")
 
-    def test_correction_deletion_and_permission_revocation_invalidate_exported_dependencies(self):
+    def test_a_deletion_or_a_revoked_permission_invalidates_what_was_read_and_a_new_version_does_not(self):
         ident = self.fact()
         self.service.call("knowledge_read", {"source": "memory", "id": ident})
         deps = self.service.dependencies()
         self.assertTrue(self.service.valid(deps))
         self.memory.correct(ident, "报告这次只用文字")
-        self.assertFalse(self.service.valid(deps))
+        self.assertTrue(self.service.valid(deps))  # the reader of the old words is stopped by the correction itself
         corrected = self.service.call("knowledge_read", {"source": "memory", "id": ident})
-        self.assertEqual(corrected["items"][0]["version"], 2)
+        self.assertEqual(corrected["version"], 2)
         self.assertTrue(self.service.valid())
         self.permissions["memory"] = False
         self.assertFalse(self.service.valid())
@@ -64,24 +65,21 @@ class KnowledgeTests(unittest.TestCase):
         self.permissions["memory"] = True
         self.memory.delete(ident)
         self.assertFalse(self.service.valid())
-        self.assertEqual(self.service.call("personal_profile", {})["items"], [])
+        self.assertEqual(self.service.profile(limit=12, max_chars=2000), [])
 
     def test_no_implicit_permission_for_observations_or_inferred_facts(self):
         self.episode()
         self.fact("可能在筹备活动", "inferred_hypothesis")
         service = KnowledgeService(memory=self.memory, episodes=self.episodes, clock=lambda: self.now)
-        result = service.call("knowledge_search", {})
-        self.assertEqual(result["items"], [])
-        self.assertEqual(service.call("behavior_context", {})["reason"], "source_not_permitted")
+        for args in ({}, {"sources": ["behavior", "task_context", "observations"]}):
+            self.assertEqual(service.call("knowledge_search", args)["items"], [])
 
-    def test_late_playback_and_history_retraction_cannot_reuse_old_context(self):
+    def test_a_retracted_line_cannot_be_reused_and_a_cut_one_can(self):
         ident = self.history_turn()
         self.service.call("knowledge_read", {"source": "history", "id": ident})
         deps = self.service.dependencies()
         self.history.interrupt(ident, "比较了")
-        self.assertFalse(self.service.valid(deps))
-        self.service.call("knowledge_read", {"source": "history", "id": ident})
-        self.assertTrue(self.service.valid())
+        self.assertTrue(self.service.valid(deps))
         self.history.retract(ident, blank=True)
         self.assertFalse(self.service.valid())
         self.assertEqual(self.service.call("knowledge_read", {"source": "history", "id": ident})["error"]["code"], "source_unavailable")
@@ -93,7 +91,7 @@ class KnowledgeTests(unittest.TestCase):
         service = self.make_service(egress=egress)
         raw = service.call("knowledge_read", {"source": "memory", "id": ident})
         self.assertIn(secret, json.dumps(raw))
-        egress._redact = True
+        egress.masks = True
         self.assertFalse(service.valid())
         clean = service.call("knowledge_read", {"source": "memory", "id": ident})
         self.assertNotIn(secret, json.dumps(clean))
@@ -111,12 +109,8 @@ class KnowledgeTests(unittest.TestCase):
             def get(self, ident):
                 return frames.get(ident)
 
-            def search(self, query="", **_):
-                return {"items": [{"id": r["id"], "revision": r["revision"], "excerpt": r["text"]} for r in frames.values()
-                                  if query in r["text"]], "next_cursor": None}
-
-            def context(self, sources=None):
-                return {"available": True, "current_sources": [{"id": r["id"], "preview": r["text"]} for r in frames.values()]}
+            def search(self, query):
+                return {"items": [{"id": r["id"], "excerpt": r["text"]} for r in frames.values() if query in r["text"]]}
 
             def read(self, observation_id, **_):
                 return {"observation_id": observation_id, "text": frames[observation_id]["text"]}
@@ -128,16 +122,17 @@ class KnowledgeTests(unittest.TestCase):
         self.permissions["observations"] = True
         egress = EgressPolicy(redact=False)
         service = self.make_service(egress=egress, observations=Observations())
-        calls = [("observation_status", {}), ("observation_search", {"query": "联系"}),
+        search = {"query": "联系", "sources": ["observations"]}
+        calls = [("knowledge_search", search), ("knowledge_read", {"source": "observations", "id": current}),
                  ("observation_read", {"observation_id": current}), ("observation_changes", {"observation_id": current})]
-        self.assertIn("private@example.com", json.dumps(service.call(*calls[1]), ensure_ascii=False))
-        egress._redact = True
+        self.assertIn("private@example.com", json.dumps(service.call(*calls[0]), ensure_ascii=False))
+        egress.masks = True
         for name, args in calls:
             with self.subTest(name):
                 result = json.dumps(service.call(name, args), ensure_ascii=False)
                 self.assertNotIn("private@example.com", result)
                 self.assertIn("[已遮蔽:", result)
-        for name, args, carried in [("observation_status", {}, set(frames)), ("observation_search", {"query": "联系"}, set(frames)),
+        for name, args, carried in [("knowledge_search", search, set(frames)),
                                     ("observation_changes", {"observation_id": current}, {current, old})]:
             with self.subTest(name):
                 service = self.make_service(egress=egress, observations=Observations())
@@ -158,7 +153,7 @@ class KnowledgeTests(unittest.TestCase):
                 return super().observed(value)
         self.fact("revoke-now")
         service = self.make_service(egress=Revoking())
-        self.assertEqual(service.call("personal_profile", {})["error"]["code"], "source_changed")
+        self.assertEqual(service.call("knowledge_search", {})["error"]["code"], "source_changed")
         self.assertEqual(service.dependencies(), [])
 
     def test_item_scope_filter_hides_the_rows_the_callback_denies(self):
@@ -168,3 +163,45 @@ class KnowledgeTests(unittest.TestCase):
         result = service.call("knowledge_search", {})
         self.assertEqual([r["id"] for r in result["items"]], [allowed])
         self.assertEqual(service.call("knowledge_read", {"source": "memory", "id": hidden})["error"]["code"], "source_unavailable")
+
+    def test_a_fact_seen_again_and_expired_activity_cues_leave_a_running_turn_valid(self):
+        cues = {"available": True, "observed_at": self.now, "expires_at": self.now + 120, "mode": "coding"}
+        ident = self.fact()
+        self.permissions["behavior"] = True
+        service = self.make_service(behavior_context=lambda: cues)
+        self.assertTrue(service.profile(limit=12, max_chars=2000))
+        self.assertIn("coding", service.call("knowledge_search", {"query": "在忙什么", "sources": ["behavior"]})["items"][0]["text"])
+        self.db.execute("UPDATE facts SET evidence='[\"agent_run:again\"]',reinforcement=reinforcement+1 WHERE fact_id=?", (ident,))
+        cues.update(observed_at=self.now + 60, expires_at=self.now + 180, mode="reading")
+        self.assertTrue(service.valid())
+        self.now += 3600
+        self.assertTrue(service.valid())
+
+    def test_a_search_answer_is_short_and_its_fact_can_be_corrected_pages_give_each_row_once_and_a_read_goes_on_at_its_offset(self):
+        self.fact("不吃香菜的人", kind="preference")
+        answer = self.service.call("knowledge_search", {"query": "香菜"})
+        self.assertLess(len(json.dumps(answer, ensure_ascii=False, separators=(",", ":"))), 150)
+        [found] = answer["items"]
+        turn = MemoryJournal(self.memory, interactions=None).turn("run", "我现在吃香菜了", "codex", "fixture", "one", {})
+        turn.open(lambda: True)
+        corrected = turn.call("memory_propose", {"operation": "correct", "fact_id": found["id"], "text": "吃香菜",
+                                                 "expected_version": found["version"], "evidence_quote": "我现在吃香菜了"})
+        self.assertEqual(corrected.get("outcome"), "corrected", corrected)
+        long = self.fact("长" * 3000)
+        for n in range(6):
+            self.fact(f"事实{n}")
+        seen, args = [], {"sources": ["memory"], "limit": 3}
+        while True:
+            page = self.service.call("knowledge_search", args)
+            seen += [item["id"] for item in page["items"]]
+            if "next_cursor" not in page:
+                break
+            args = {**args, "cursor": page["next_cursor"]}
+        self.assertEqual(sorted(seen), sorted(f["fact_id"] for f in self.memory.active()))
+        text, args = "", {"source": "memory", "id": long, "max_chars": 1024}
+        while args.get("offset", 0) is not None:
+            item = self.service.call("knowledge_read", args)
+            text += item["text"]
+            args["offset"] = item.get("next_offset")
+        self.assertEqual(text, "长" * 3000)
+        self.assertEqual(self.service.call("knowledge_search", {"cursor": "bad"})["error"]["code"], "invalid_cursor")

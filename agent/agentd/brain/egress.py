@@ -563,13 +563,13 @@ def redact(text, contacts=True):
 
 class EgressPolicy:
     def __init__(self, redact=True):
-        self._redact = redact
+        self.masks = redact
         self.redactions = dict.fromkeys(KINDS, 0)
         self._lock = threading.Lock()
         self.on_masked = None  # on_masked({kind: count}) after each text that had something masked; never the text
 
     def set_redact(self, on):
-        self._redact = on
+        self.masks = on
 
     def observed(self, text):
         return self._masked(text, True)
@@ -579,7 +579,7 @@ class EgressPolicy:
         return self._masked(text, False)
 
     def _masked(self, text, contacts):
-        if not self._redact:
+        if not self.masks:
             return text
         text, counts = redact(text, contacts)
         with self._lock:

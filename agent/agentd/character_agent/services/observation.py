@@ -121,7 +121,7 @@ Reading pages, looking at images, static comparison and meeting notes are work t
 </understanding>
 <evidence_reading>
 Read the full evidence you need: a preview is an entry point for paging, not the whole body; log errors often sit at the end, so use observation_read's query/offset or observation_changes. body_ref points to an identical full body in this batch; node_changes keep control changes, and the full tree and geometry stay readable through observation_read(part=tree). A node change is not a body change.
-Read every image newly captured in this run with observation_image before judging it; unchanged images already analyzed can be reused. Ask for a new image for a visual task or when AX text is not enough; use observation_refresh for a new observation, and never treat an old image as new.
+Read every image newly captured in this run with observation_image before judging it; unchanged images already analyzed can be reused. Never treat an old image as new.
 Each at is the observation time. A historical backlog is not new activity: do not let an old step overwrite a newer task result, and a new observation does not void an old revision as a historical step.
 </evidence_reading>
 <judging>
@@ -172,7 +172,6 @@ class ObservationService:
         self.last_attempt = -MIN_GAP
         self.phase,self.error = 'pending',None
         self.next_retry = 0
-        self.permissions_restored=False
         self.input_replays=OrderedDict()  # under lock
         self.memo={}
         self.listeners=[]
@@ -313,7 +312,7 @@ class ObservationService:
         old=self.memory.setting('observation_permission_signature')
         if old is None: return
         with self.server.consent.lock:
-            permissions,epoch=self.server.consent.snapshot()
+            permissions=self.server.consent.snapshot()[0]
             known=self.server.consent.known()
         raw=self.memory.setting('observation_held_signatures')
         try:
@@ -333,19 +332,10 @@ class ObservationService:
             self.db.execute("DELETE FROM memory_settings WHERE key='observation_held_signatures'")
             if not all(same_scope(signature,permissions,self.server.consent.level) for signature in [old,*held]):
                 delete_stored(self.db)
-            else:
-                self.permissions_restored=True
-                if held:
-                    # These grants, not a later narrower capture's, cover what was held back.
-                    self.db.execute("INSERT OR REPLACE INTO memory_settings(key,value) VALUES('observation_permission_signature',?)",
-                                    (scope_signature(permissions,self.server.consent.level),))
-                # The consent counter is process-local.
-                self.db.execute('UPDATE observation_frames SET consent_epoch=?',(epoch,))
-                for table in ('observation_analyses','observation_work_events'):
-                    for ident,raw in self.db.execute('SELECT id,dependencies FROM '+table).fetchall():
-                        deps=json.loads(raw)
-                        for dep in deps: dep['consent_epoch']=epoch
-                        self.db.execute('UPDATE '+table+' SET dependencies=? WHERE id=?',(dump(deps),ident))
+            elif held:
+                # These grants, not a later narrower capture's, cover what was held back.
+                self.db.execute("INSERT OR REPLACE INTO memory_settings(key,value) VALUES('observation_permission_signature',?)",
+                                (scope_signature(permissions,self.server.consent.level),))
             self.db.commit()
 
     def evidence_unit(self, ident):
@@ -365,27 +355,13 @@ class ObservationService:
             self.db.execute('INSERT OR REPLACE INTO observation_aliases VALUES(?,?)',(ident,rows[0][0]))
             self.db.execute(SETTLE_ALIASES);self._queue_moved();self.db.commit()
 
-    def restore_report_consents(self):
-        if not self.permissions_restored: return
-        briefs=self.controller.observation_briefs
-        if briefs is None: return
-        with self.lock:
-            reports=self.db.execute("SELECT id,character_id,dependencies FROM observation_briefs WHERE state='completed' AND consent_epoch=?",(self.server.consent.snapshot()[1],)).fetchall()
-        for ident,character,raw in reports:
-            deps=json.loads(raw);valid=True
-            for dep in deps:
-                if dep['kind']!='work_event': continue
-                source=briefs._source(dep['kind'],dep['id'],service=self.scoped(character))
-                if source is None or digest({**source,'stored_hash':dep['stored_hash']})!=dep['hash']: valid=False;break
-                dep.update(hash=digest(source),stored_hash=source['stored_hash'])
-            if valid:
-                with self.lock:
-                    self.db.execute('UPDATE observation_briefs SET dependencies=? WHERE id=?',(dump(deps),ident));self.db.commit()
-
-    def allowed(self, requires=()):
-        if self.stopped.is_set() or self.server.resetting or self.server.closing or self.server.observation_paused_now(): return False
+    def consented(self, requires=()):
+        """Whatever the pauses: whether the switches let these permissions, or without any one of them all, be read."""
         permissions = self.server.consent.snapshot()[0]
         return all(permissions.get(p,False) for p in requires) if requires else any(permissions.get(p,False) for p in ('window_text','page_text','typed_text','agent_sessions','screenshots','background_screenshots'))
+
+    def allowed(self, requires=()):
+        return not (self.stopped.is_set() or self.server.resetting or self.server.closing or self.server.observation_paused_now()) and self.consented(requires)
 
     def ingest_text(self, body):
         meta={k:v for k,v in body.items() if k not in ('text','png_base64','jpeg_base64')}
@@ -465,7 +441,7 @@ class ObservationService:
 
     def _allowed_row(self, row):
         attention=self.server.attention
-        return row['character_id']==self.character and row['consent_epoch']==self.server.consent.snapshot()[1] and self.allowed(row['requires']) and not (attention and attention.blacklist.hides(judged(row['metadata'])))
+        return row['character_id']==self.character and self.allowed(row['requires']) and not (attention and attention.blacklist.hides(judged(row['metadata'])))
 
     def ingest(self, origin, text='', *, metadata=None, image=None, at=None, source_key, capture_valid=lambda:True,
                settle_image_budget=None,requires=None):
@@ -506,8 +482,8 @@ class ObservationService:
             if input_fingerprint:
                 existing=self.db.execute('SELECT observation_id FROM observation_input_identity WHERE fingerprint=?',(input_fingerprint,)).fetchone()
                 if existing: return existing[0]
-            previous = self.db.execute('SELECT id,revision,consent_epoch FROM observation_frames WHERE character_id=? AND source_key=? ORDER BY rowid DESC LIMIT 1',(character,source_key)).fetchone()
-            duplicate = previous and previous[1]==revision and previous[2]==epoch
+            previous = self.db.execute('SELECT id,revision FROM observation_frames WHERE character_id=? AND source_key=? ORDER BY rowid DESC LIMIT 1',(character,source_key)).fetchone()
+            duplicate = previous and previous[1]==revision
             with self.db:
                 self.db.execute(STORE_CONTENT,(sha,text,image,self.clock()))
                 if duplicate:
@@ -518,7 +494,7 @@ class ObservationService:
                 else:
                     ident = 'obs-'+uuid.uuid4().hex
                     self.db.execute('INSERT INTO observation_frames VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-                        (ident,character,at,origin,source_key,revision,epoch,dump(requires),dump(meta),sha,previous[0] if previous else None))
+                        (ident,character,at,origin,source_key,revision,0,dump(requires),dump(meta),sha,previous[0] if previous else None))
                     older=[r[0] for r in self.db.execute("SELECT id FROM observation_frames WHERE character_id=? AND source_key=? AND json_type(metadata,'$.nodes')='array'",(character,source_key)) if r[0]!=ident]
                     if older:
                         base=self.db.execute(INTERPRETED,(character,source_key)).fetchone() or previous
@@ -554,7 +530,7 @@ class ObservationService:
                 return None
             text = row['text']
             return {'id': ident, 'character_id': self.character, 'at': float(seg), 'origin': 'timeline_summary',
-                    'source_key': ident, 'revision': digest(text), 'consent_epoch': self.server.consent.snapshot()[1],
+                    'source_key': ident, 'revision': digest(text),
                     'requires': [], 'metadata': {'authority': 'observed_analysis',
                         'coverage': {'status': 'complete', 'scope': 'timeline_summary'}, 'segment': seg},
                     'content_hash': digest(text), 'previous_id': None, 'text': text}
@@ -565,14 +541,14 @@ class ObservationService:
             if event is None or event[0]!=self.character or not self.valid_dependencies(json.loads(event[3]),allow_expired=True,memo=memo): return None
             body=json.loads(event[2]);text=dump(body)
             return {'id':ident,'character_id':event[0],'at':event[1],'origin':'work_event','source_key':ident,'revision':digest(body),
-                'consent_epoch':self.server.consent.snapshot()[1],'requires':sorted({p for d in json.loads(event[3]) for p in d['requires']}),
+                'requires':sorted({p for d in json.loads(event[3]) for p in d['requires']}),
                 'metadata':{'authority':'observed_analysis','coverage':{'status':'complete','scope':'work_event'},
                     'title':body.get('title'),'summary':body.get('summary'),'state':body.get('state')},'content_hash':digest(body),
                 'previous_id':None,'text':text}
         with self.lock:
-            row = self.db.execute('SELECT f.id,f.character_id,f.at,f.origin,f.source_key,f.revision,f.consent_epoch,f.requires,f.metadata,f.content_hash,f.previous_id,c.text'+(',c.image' if include_image else '')+' FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash WHERE f.id=?',(ident,)).fetchone()
+            row = self.db.execute('SELECT f.id,f.character_id,f.at,f.origin,f.source_key,f.revision,f.requires,f.metadata,f.content_hash,f.previous_id,c.text'+(',c.image' if include_image else '')+' FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash WHERE f.id=?',(ident,)).fetchone()
         if row is None: return None
-        keys = ('id','character_id','at','origin','source_key','revision','consent_epoch','requires','metadata','content_hash','previous_id','text')+(('image',) if include_image else ())
+        keys = ('id','character_id','at','origin','source_key','revision','requires','metadata','content_hash','previous_id','text')+(('image',) if include_image else ())
         result = dict(zip(keys,row))
         result['requires'],result['metadata'] = json.loads(result['requires']),json.loads(result['metadata'])
         if not self._allowed_row(result) or result['at']<self.clock()-FRAME_KEEP_S: return None
@@ -593,7 +569,7 @@ class ObservationService:
         return rows
 
     def dependency(self, row):
-        return {'id':row['id'],'revision':row['revision'],'hash':row['content_hash'],'requires':row['requires'],'consent_epoch':row['consent_epoch'],'raw_expires_at':row['at']+FRAME_KEEP_S}
+        return {'id':row['id'],'revision':row['revision'],'hash':row['content_hash'],'requires':row['requires'],'raw_expires_at':row['at']+FRAME_KEEP_S}
 
     def valid_dependencies(self, deps, *, allow_expired=False, memo=None):
         memo={} if memo is None else memo
@@ -601,8 +577,8 @@ class ObservationService:
             if dep['id'] not in memo: memo[dep['id']]=self.get(dep['id'],memo=memo)
             row=memo[dep['id']]
             if row is not None:
-                if any(self.dependency(row).get(k)!=v for k,v in dep.items() if k!='raw_expires_at'): return False
-            elif not allow_expired or dep.get('raw_expires_at',float('inf'))>self.clock() or not self.allowed(dep['requires']) or dep.get('consent_epoch')!=self.server.consent.snapshot()[1]: return False
+                if any(self.dependency(row).get(k)!=v for k,v in dep.items() if k not in ('raw_expires_at','consent_epoch')): return False  # a stored one may still name an epoch
+            elif not allow_expired or dep.get('raw_expires_at',float('inf'))>self.clock() or not self.allowed(dep['requires']): return False
         return True
 
     def read(self, observation_id, offset=0, max_chars=16000, query=None, part='text'):
@@ -716,17 +692,7 @@ class ObservationService:
     @staticmethod
     def tools():
         ident = {'type':'string'}
-        return [tool('observation_status','Return the current observation state: capture coverage, the latest interpreted tasks and facts, '
-                'analysis phase, freshness and errors, the pending queue, and previews of the newest captured sources with their observation_ids. '
-                'Use it first to orient yourself before reading a source. '
-                'Previews hold at most the first 4000 characters (preview_complete tells whether that is all); read full text with observation_read. No arguments.'),
-            tool('observation_search','Search retained authorized observations by case-insensitive substring over their captured text and window titles, '
-                'plus interpreted work events and 10-minute timeline summaries, newest first; each result carries a 1200-character excerpt around the first match. '
-                'Use it to find earlier evidence the current batch lacks, such as the first occurrence of an error; for a known id use observation_read. '
-                'query is a literal substring (empty matches all), since a Unix-seconds lower bound, kind all, raw (captured frames), work_events '
-                '(interpreted events) or summaries (10-minute timeline summaries), limit 1-30, and cursor the next_cursor of the previous page with the same query, since and kind.',
-                 {'query':{'type':'string'},'since':{'type':'number'},'cursor':{'type':'string'},'kind':{'type':'string','enum':['all','raw','work_events','summaries']},'limit':{'type':'integer','minimum':1,'maximum':30}}),
-            tool('observation_read','Read the original captured content of one observation by character range or by locating a query. '
+        return [tool('observation_read','Read the original captured content of one observation by character range or by locating a query. '
                 'Use it when a preview is truncated, marked [Middle available via observation_read] or points to body_ref, or before quoting text you have not seen in full. '
                 'offset and max_chars (256-64000, default 16000) select the range; query jumps to about 500 characters before its first case-insensitive match '
                 '(matches: [] when absent); part is text (default, what quotes are checked against), tree (accessibility nodes; cite them with "part":"tree") or metadata. '
@@ -742,7 +708,7 @@ class ObservationService:
                 'An image is cited as {"observation_id":...,"image":true} only after it was read in the same run, otherwise the item is rejected.',
                 {'observation_id':ident},('observation_id',)),
             tool('observation_refresh','Ask the capture service for a fresh authorized view of the focused window when the newest observation is stale '
-                'or a visual task needs a new image; to reread something already captured use observation_read. '
+                'or a visual task needs a new image; to reread something already captured use knowledge_read. '
                 'mode is text (accessibility text, default), ocr (text recognized from pixels) or image (a new screenshot); an observation_id, if given, '
                 'must belong to the window focused now. The result is a pending request: the capture arrives later as a new observation, or the state is '
                 'unavailable when capture, permission or the window does not allow it; it never clicks, types, scrolls or activates an app.',
@@ -883,7 +849,7 @@ class ObservationService:
             'batch':{'selected':len(selected),'pending_before':self.backlog_count(),'serialized_source_chars':size,
                      'oldest_observed_at':min((r['at'] for r in selected),default=None),
                      'newest_observed_at':max((r['at'] for r in selected),default=None)},
-            'read_more':'observation_read/search/image; source content is retained in full'}
+            'read_more':'observation_read, observation_changes and observation_image; source content is retained in full'}
 
     def validate(self, value, read_images=()):
         if not isinstance(value,dict): raise ValueError('invalid_observation_analysis')

@@ -79,10 +79,8 @@ class ReminderTurn:
 
     @staticmethod
     def _public(item):
-        return {**item, 'due_at_iso': None if item['due_at'] is None else
-                datetime.fromtimestamp(item['due_at']).astimezone().isoformat(),
-                'delivery_evidence': 'not_confirmed' if item['seen_at'] is None else 'card_shown',
-                'underlying_task_completed': None}
+        return {**{key: item[key] for key in ('id', 'text', 'state', 'repeat', 'trigger', 'revision') if item[key] is not None},
+                **({} if item['due_at'] is None else {'due_at': datetime.fromtimestamp(item['due_at']).astimezone().isoformat()})}
 
     def call(self, name, args):
         try:
@@ -143,7 +141,6 @@ class ReminderTurn:
                     raise ValueError('reminder_deleted')
                 if latest['revision'] == receipt_revision:
                     self.controller.server.feed.publish('commitment', {'action': action, 'commitment': latest})
-            return {'reminder': self._public(latest), 'write_receipt_revision': receipt_revision,
-                    'authority': 'model_proposed', 'saved': True}
+            return {'reminder': self._public(latest), 'saved': True}
         except (ValueError, OverflowError, OSError) as exc:
             return {'error': {'code': str(exc)}}

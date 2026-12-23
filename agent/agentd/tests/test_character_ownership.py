@@ -93,7 +93,7 @@ class OwnershipTest(unittest.TestCase):
         self.server.memory.correct(private['fact_id'], 'tea is our secret nickname')
         for cid, expected in [('aster', {private['fact_id'], shared['fact_id']}), ('birch', {shared['fact_id']})]:
             knowledge = self.c.knowledge(character_id=cid)
-            profile = knowledge.call('personal_profile', {})['items']
+            profile = knowledge.profile(limit=12, max_chars=4000)
             related = knowledge.related_facts('tea', set(), limit=5, max_chars=4000)
             for rows in (profile, related):
                 self.assertEqual({row['id'] for row in rows}, expected)
