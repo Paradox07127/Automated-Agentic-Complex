@@ -10,7 +10,7 @@ import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import {
   type AgentdReply, allowsOCR, allowsRequest, axObservation, type CaptureFailure, captureFailure, captureTargetChange, CaptureTriggers,
   type ContextPolicy, type ContextResult, contextImageBody, contextTextBodies, decideSelection, decodeWindows, type FeedRequest, feedRequest,
-  frontWindow, imageResult, lookRefusal, type LookResult, lookResult, type LookTarget, type Observation, ocrObservation, OwnCapture, resultText,
+  frontWindow, imageResult, lookRefusal, type LookResult, lookResult, type LookTarget, type Observation, ocrObservation, OwnCapture, resultText, userAsked,
   scalarCount, selectionBlockReason, type SelectionDecision, textResult, windowNow, windowReadPlan,
 } from '../../common/screen-context.ts';
 import type { AxWatchMux } from '../attention/ax-watch.ts';
@@ -217,7 +217,7 @@ export class ContextCapturer {
   feed(e: { event: string; data: string }): void {
     if (this.mode === 'off') return;
     const request = feedRequest(e);
-    if (!request || (this.mode === 'manual' && request.reason !== 'look' && request.reason !== 'look_window')) return;
+    if (!request || (this.mode === 'manual' && !userAsked(request.reason))) return;
     this.pendingRequests++;
     void this.handle(request).then(() => this.sending).finally(() => { this.pendingRequests--; });
   }
@@ -264,7 +264,7 @@ export class ContextCapturer {
     if (generation !== this.generation) return { why: 'paused' };
     if (w === undefined || w.window.pid !== listed.pid) return { why: 'no_focus' };
     const why = lookRefusal(w, { rules: this.rules(), ownPids: own, axTrusted, allowImages: this.ports.policy().allowImages,
-      paused: this.ports.user().paused, readPlugin: this.ports.reading(), screenOff: this.screenOff() });
+      readPlugin: this.ports.reading(), screenOff: this.screenOff() });
     if (why !== null) return { why };
     const { app, bundleId, title } = w.window;
     return { title: title || app || i18n.t('appMain:context.frontWindow'), window: { window_id: windowId, pid: listed.pid, app, bundle_id: bundleId, title } };
@@ -506,7 +506,7 @@ export class ContextCapturer {
     }
     const windowId = front.windowId;
     const window: CaptureWindow = { window: front, incognito: sample.frontIncognito, secureInput: sample.secureInput };
-    const allowed = this.readGate(window).refusal === null;
+    const allowed = this.readGate(window, null).refusal === null;
     void this.observe(allowed ? front.pid : null);
     if (allowed && !this.watchAvailable) void this.retryGranted();
     if (!allowed || !this.watchAvailable) return;
@@ -526,7 +526,7 @@ export class ContextCapturer {
     if (!fire || front.pid === null) return;
     this.reading = true;
     try {
-      const read = await this.axText(window, level, bounds);
+      const read = await this.axText(window, level, bounds, null);
       if (generation !== this.generation || !read || this.ports.user().paused) return;
       const { observation, area } = read;
       // Checked before the beat frontAfterRead asks for, which an unchanged text does not need.
@@ -548,18 +548,23 @@ export class ContextCapturer {
     }
   }
 
+  /** observation is paused for `request`; null is an automatic read. */
+  private paused(request: FeedRequest | null): boolean {
+    return !(request !== null && userAsked(request.reason)) && this.ports.user().paused;
+  }
+
   /** capture-rules' readGate for perception, with the settings and the screen as they are now. */
-  private readGate(window: CaptureWindow): ReturnType<typeof readGate> {
+  private readGate(window: CaptureWindow, request: FeedRequest | null): ReturnType<typeof readGate> {
     const p = this.policy;
     return readGate(window, { purpose: 'perception', rules: this.rules(), ownPids: this.ports.ownPids(),
-      shareWindowText: p.allowText, paused: this.ports.user().paused, screenOff: this.screenOff(), redact: p.redact });
+      shareWindowText: p.allowText, paused: this.paused(request), screenOff: this.screenOff(), redact: p.redact });
   }
 
   /** `target`'s app's focused window, or with `windowBounds` its window of those CG bounds, at `level` in one read, with its
    *  text area in `window`; null for a read readGate refuses, a refused read or no single such window. */
-  private async axText(target: CaptureWindow, level: string, window: Rect | null, windowBounds?: Rect):
+  private async axText(target: CaptureWindow, level: string, window: Rect | null, request: FeedRequest | null, windowBounds?: Rect):
     Promise<{ observation: Observation; area: Record<string, number> } | null> {
-    const gate = this.readGate(target);
+    const gate = this.readGate(target, request);
     if (gate.refusal !== null) return null;
     const r = await this.ports.helper.request('ax.window_text', { pid: target.window.pid, level, ...(windowBounds && { window_bounds: windowBounds }) });
     if (!r.ok) return null;
@@ -578,10 +583,10 @@ export class ContextCapturer {
     }
   }
 
-  /** A feed request whose intake paused since it came is dropped before its next read or send, and reported as `handle`
+  /** A feed request paused since it came is dropped before its next read or send, and reported as `handle`
    *  reports one that came paused. */
   private pausedSince(request: FeedRequest): boolean {
-    if (!this.ports.user().paused) return false;
+    if (!this.paused(request)) return false;
     this.refuse(request, 'request_dropped', 'paused', 'permission_denied');
     return true;
   }
@@ -600,7 +605,7 @@ export class ContextCapturer {
 
   private async handle(request: FeedRequest): Promise<void> {
     this.refreshPolicy();
-    if (this.ports.user().paused) return this.refuse(request, 'request_blocked', 'paused', 'permission_denied');
+    if (this.paused(request)) return this.refuse(request, 'request_blocked', 'paused', 'permission_denied');
     // The image path never required the front window, so only a look_window text request takes its own branch.
     if (request.reason === 'look_window' && request.mode === 'text') return this.readWindowText(request);
     const image = request.mode === 'image';
@@ -612,7 +617,7 @@ export class ContextCapturer {
     if (!found) return this.refuse(request, 'request_dropped', 'no_window', image ? 'window_gone' : null);
     const window = found.window;
     // An image is not window text: it has its own consent.
-    const reason = image ? captureBlockReason(window, this.rules(), this.ports.ownPids()) : this.readGate(window).refusal;
+    const reason = image ? captureBlockReason(window, this.rules(), this.ports.ownPids()) : this.readGate(window, request).refusal;
     if (reason !== null) return this.refuse(request, 'request_blocked', reason, image ? 'permission_denied' : null);
     if (image) return this.answerWithImage(request, window);
     const isFront = this.sample?.front?.windowId === request.windowId, wide = this.policy.level === 'window';
@@ -631,14 +636,14 @@ export class ContextCapturer {
     const generation = this.generation;
     try {
       if (this.pausedSince(request)) return;
-      const read = await this.axText(window, this.policy.level, bounds);
+      const read = await this.axText(window, this.policy.level, bounds, request);
       if (this.pausedSince(request) || generation !== this.generation) return;
       // A failed AX read never silently broadens the requested content scope.
       if (!read) return this.refuse(request, 'request_blocked', 'ax_empty', null);
       this.serially(async () => {
         const target = await this.frontAfterRead(window, request.requestId);
         if (!target || this.pausedSince(request)) return;
-        this.logRequest(request, await this.sendText(target, 'ax', request.requestId, read.observation, generation, read.area));
+        this.logRequest(request, await this.sendText(target, 'ax', request, read.observation, generation, read.area));
       }, generation);
     } finally {
       this.reading = false;
@@ -693,7 +698,7 @@ export class ContextCapturer {
       this.serially(async () => {
         if (await this.changed(window) !== null) return;
         if (this.pausedSince(request) || generation !== this.generation) return;
-        this.logRequest(request, await this.sendText(window, 'ocr', request.requestId, observation, generation));
+        this.logRequest(request, await this.sendText(window, 'ocr', request, observation, generation));
       }, generation);
     } finally {
       this.reading = false;
@@ -711,11 +716,11 @@ export class ContextCapturer {
     if (generation !== this.generation) return;
     if (!found) return this.pausedSince(request) ? undefined : refuse('window_gone');
     const { window, bounds } = found;
-    const plan = windowReadPlan(this.policy, this.sample?.front?.windowId === request.windowId, this.readGate(window).refusal, await this.axTrusted());
+    const plan = windowReadPlan(this.policy, this.sample?.front?.windowId === request.windowId, this.readGate(window, request).refusal, await this.axTrusted());
     if (this.pausedSince(request)) return;
     if (typeof plan === 'string') return refuse(plan);
     if (generation !== this.generation) return;
-    const read = await this.axText(window, plan.level, bounds, bounds);
+    const read = await this.axText(window, plan.level, bounds, request, bounds);
     this.refreshPolicy();
     if (this.pausedSince(request)) return;
     if (read === null) return refuse('ax_unavailable');
@@ -729,7 +734,7 @@ export class ContextCapturer {
       const again = await this.changed(window);
       if (this.pausedSince(request)) return;
       if (again !== null) return refuse(again);
-      this.logRequest(request, await this.sendText(window, 'ax', request.requestId, read.observation, generation, read.area));
+      this.logRequest(request, await this.sendText(window, 'ax', request, read.observation, generation, read.area));
     }, generation);
   }
 
@@ -749,19 +754,19 @@ export class ContextCapturer {
     return built !== null && this.lastSent.get(w.window.windowId!) === digest(built.signature);
   }
 
-  /** Without a request id, text equal to the window's last accepted text is not sent again. `area` goes on every page.
+  /** Without a request, text equal to the window's last accepted text is not sent again. `area` goes on every page.
    *  `generation`: the consent the read began under. */
-  private async sendText(w: CaptureWindow, source: 'ax' | 'ocr', requestId: string | null, observation: Observation, generation: number,
+  private async sendText(w: CaptureWindow, source: 'ax' | 'ocr', request: FeedRequest | null, observation: Observation, generation: number,
     area: Record<string, number> = {}): Promise<ContextResult | null> {
-    const built = contextTextBodies(w, source, requestId, observation, this.policy.redact, this.rules(), this.ports.ownPids());
+    const built = contextTextBodies(w, source, request?.requestId ?? null, observation, this.policy.redact, this.rules(), this.ports.ownPids());
     if (built === null) return null;
     const windowId = w.window.windowId!, signature = digest(built.signature);
-    if (requestId === null && this.lastSent.get(windowId) === signature) return null;
+    if (request === null && this.lastSent.get(windowId) === signature) return null;
     let result: ContextResult = { kind: 'accepted' };
     for (const body of built.bodies) {
       // A stop, a consent change, a pause, the screen off or rules saved since the read send no further page.
       this.refreshPolicy();
-      if (generation !== this.generation || this.ports.user().paused || this.screenOff()
+      if (generation !== this.generation || this.paused(request) || this.screenOff()
         || captureBlockReason(w, this.rules(), this.ports.ownPids()) !== null) return null;
       result = textResult(await this.ports.post('/context/text', { ...body, ...area }));
       if (result.kind !== 'accepted') return result;

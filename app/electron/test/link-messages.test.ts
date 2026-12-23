@@ -181,7 +181,7 @@ test('quitting reports no failure of a request under way, which would start her 
 
 test('a stop also drops a play she has not started: its request ends, and she is stopped should it start after all', async () => {
   await withLink({}, async (link) => {
-    const a = await attach(link, { capabilities: ['actions', 'action_loop'] });
+    const a = await attach(link, { capabilities: ['actions'] });
     const play = link.playAction('aster', 'wave', 1, false).then(() => 'started', (e: { code: string }) => e.code);
     assert.ok(await until(1, () => a.last('play_action') !== undefined));
     const { play_id } = a.last('play_action')!;

@@ -30,7 +30,7 @@ const fakeMotionChain = (): MotionChainOps => ({
   apply: async (p) => ({ ok: true, character: p.character, version: '1.2.43' }),
 });
 
-/** Takes every entry; `character` is the current character, and a call for another is refused. Notes are stored, not counted, and dropped when empty. */
+/** Takes every entry; `character` is the current character, and a call for another is refused. */
 export function fakeMotion(character: () => string): Omit<MotionAvatarOps, 'preview'> {
   const stored: Record<string, MotionOverrides> = {};
   const mine = guardCharacter(character);
@@ -42,8 +42,7 @@ export function fakeMotion(character: () => string): Omit<MotionAvatarOps, 'prev
       },
       set: async (c, o) => {
         mine(c);
-        const { notes, ...sent } = copy(o);
-        stored[character()] = notes && Object.keys(notes).length > 0 ? { ...sent, notes } : sent;
+        stored[character()] = copy(o);
         const applied = { chains: Object.keys(o.chains).length, pools: Object.keys(o.pools).length, blend_in: Object.keys(o.blend_in).length };
         return { applied, adjusted: [] };
       },

@@ -314,7 +314,9 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         except ValueError as e:
             return self.json(400, {"error": str(e)})
         failure = path == "/context/image" and not any(f in body for f in IMAGE_FIELDS)
-        if route.observes and self.server.screen_paused() and not failure:
+        if route.observes and self.server.screen_paused() and not failure and not (
+                path in ("/context/image", "/context/text") and self.server.capture is not None
+                and self.server.capture.named(body)):
             return self.json(200, {"paused": True})
         action(*groups, body=body)
 

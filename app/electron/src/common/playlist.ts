@@ -7,8 +7,6 @@ interface PlaylistPorts {
   /** Sends `play_action`; the play id, or null when nothing was sent. */
   send(id: string, speed: number, loop: boolean): string | null;
   stop(playId: string): void;
-  /** The avatar lists `action_loop`. */
-  supportsLoop(): boolean;
 }
 
 export class PlaylistPlayer {
@@ -28,7 +26,7 @@ export class PlaylistPlayer {
   }
 
   stop(): void {
-    if (this._state.kind === 'playing' && this.ports.supportsLoop()) this.ports.stop(this._state.playId);
+    if (this._state.kind === 'playing') this.ports.stop(this._state.playId);
     this._state = { kind: 'idle' };
   }
 
@@ -62,7 +60,7 @@ export class PlaylistPlayer {
   private play(index: number): void {
     const id = this.config.items[index];
     const playId = id === undefined ? null
-      : this.ports.send(id, this.config.speed, this.config.loop === 'one' && this.ports.supportsLoop());
+      : this.ports.send(id, this.config.speed, this.config.loop === 'one');
     this._state = playId === null ? { kind: 'idle' } : { kind: 'playing', index, playId };
   }
 }

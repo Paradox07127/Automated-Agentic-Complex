@@ -41,13 +41,25 @@ export interface RuntimeService {
 /** Ids only; names come from `character.list`. */
 export interface RuntimeSnapshot {
   config_error: string | null;
-  processes: Record<RuntimeProcessName, RuntimeProcess>;
+  /** `helper`: the platform helper; null where the shell has none. */
+  processes: Record<RuntimeProcessName, RuntimeProcess> & { helper: RuntimeProcess | null };
   character: {
     current: string | null;
     shown: string | null;
     switching: boolean;
+    /** The current one's, changed once a switch ends; null when her package does not say. */
+    gender: 'female' | 'male' | null;
   };
   visibility: { hidden: boolean };
+  avatar: {
+    /** The one to name while `character.current` is not known yet. */
+    character: string | null;
+    appearance: string | null;
+    scale: number;
+    speaking: boolean;
+    /** High GPU load: `background` from other programs, `settings` from her own picture settings. */
+    gpu_load: 'background' | 'settings' | null;
+  };
   tts: {
     state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off';
     reason: string | null;

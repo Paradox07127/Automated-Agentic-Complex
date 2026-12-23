@@ -4,8 +4,9 @@ import { createInterface } from 'node:readline';
 import { app, BrowserWindow, protocol } from 'electron';
 import type { PanelRequest } from '../src/common/capture.ts';
 import { i18n } from '../src/common/i18n.ts';
+import { Recorder } from '../src/common/recorder.ts';
+import type { HelperPort } from '../src/common/push-to-talk.ts';
 import { SCHEME } from '../src/common/ui.ts';
-import type { DictationPorts } from '../src/main/stream/dictation.ts';
 import { CollaborationPanel } from '../src/main/stream/panel.ts';
 import type { CollaborationState } from '../../../protocol/ui-bridge/desktop.mts';
 
@@ -56,15 +57,14 @@ const helper: string[] = [];
 let micOpens = false;
 const MIC: Record<string, unknown> = { 'permissions.status': { microphone: 'granted' }, 'speech.model': { state: 'ready' }, 'mic.start': {},
   'mic.stop': { text: '' } };
-const DICTATION: DictationPorts = {
+const recorder = new Recorder({ helper: {
   request: (async (method: string) => {
     helper.push(method);
     return micOpens ? { ok: true, result: MIC[method] } : { ok: false, error: { code: 'unsupported', message: '' } };
-  }) as DictationPorts['request'],
-  locale: async () => 'zh-CN', device: () => '', missing: () => {},
-};
+  }) as HelperPort['request'] },
+  device: () => '', downloading: () => false, offer: () => {}, changed: () => {}, log: () => {} });
 const services = { preload, client: client as never, addon: null, changed: () => {}, voiceAvailable: () => true, avoid: () => [],
-   dictation: DICTATION, restart: async () => {},
+   dictation: { recorder, locale: async () => 'zh-CN' }, restart: async () => {},
   withdraw: (cause: string) => { posts.push({ path: 'withdraw:' + cause }); }, log: () => {}, draftTarget: () => null };
 const panel = new CollaborationPanel(services);
 const win = () => (panel as unknown as { win: BrowserWindow }).win;

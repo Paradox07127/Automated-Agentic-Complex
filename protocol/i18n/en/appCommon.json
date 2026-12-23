@@ -79,9 +79,6 @@
     "noWindow": "No readable window here",
     "readingOff": "Read My Screen is off, so this window wasn’t read. Turn on Read My Screen in Features"
   },
-  "mmdSync": {
-    "busy": "Converting MMD motions from the shared library for the Operator"
-  },
   "motionChain": {
     "rejected": {
       "missing": "This motion is missing its files",

@@ -13,14 +13,11 @@ export interface MotionPoolEntry {
  * The current character's whole override set as config.json `motion_overrides` keeps it. Keys are 1–128 bytes.
  * `chains`: chain key (its first clip) → on, ≤512. `pools`: event key (may end in `@posture`) or idle tier `idle.t<N>` →
  * the whole pool, ≤64 pools of 1–64 distinct clips. `blend_in`: clip → seconds 0–2, ≤512. `{}` leaves that kind to the pack.
- * `notes`: chain key → the user's note, ≤512 of ≤500 characters; kept in config.json only, never sent to the avatar.
  */
 export interface MotionOverrides {
   chains: Record<string, boolean>;
   pools: Record<string, MotionPoolEntry[]>;
   blend_in: Record<string, number>;
-  /** Absent when there are none. */
-  notes?: Record<string, string>;
 }
 
 /** An entry the avatar did not take, and why. */

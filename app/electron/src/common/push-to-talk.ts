@@ -1,13 +1,12 @@
 // 按住说话 over the platform helper: the helper registers the hot key and
-// sends ptt.down and ptt.up, this barges in, reads the microphone grant and whether the recognition model is there (asking
-// before speech.fetch downloads it), records with mic.start and mic.stop, keeps the recording hint and hands the transcript
-// to agentd's POST /say.
-import { MAX_SAY } from '../../../../protocol/ui-bridge/desktop.mts';
+// sends ptt.down and ptt.up, this barges in, records with the shared Recorder (asking before speech.fetch downloads its
+// model), keeps the recording hint and hands the transcript to agentd's POST /say.
 import type { AttentionSample } from './attention.ts';
 import type { AgentdApi } from './c6.ts';
 import { postSay } from './desktop-say.ts';
 import { i18n } from './i18n.ts';
-import { cut, oneOf, parseJson } from './json.ts';
+import { oneOf, parseJson } from './json.ts';
+import { Recorder, type SpeechModel, type StartFailure, type TakeSink } from './recorder.ts';
 import { canonicalHotkey, hotkeyCaps } from './settings.ts';
 import { markNow, type TurnMarks } from './turn-marks.ts';
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
@@ -24,27 +23,37 @@ export interface HelperPort {
   request<K extends HelperOp>(op: K, params?: Record<string, unknown>, signal?: AbortSignal, watcher?: string): Promise<HelperAnswer<K>>;
 }
 
-/** `elapsed` in seconds, `levels` 0–1, newest last. `downloadAsk` is the recognition model's `speech.model` answer: its
+/** `downloadAsk` is the recognition model's `speech.model` answer: its
  *  size in bytes (null when the system decides it) and where it comes from (a host, or `apple`). */
 export type VoiceHint =
-  | { kind: 'listening'; levels: number[]; elapsed: number; text: string }
+  | { kind: 'listening'; text: string }
   | { kind: 'downloadAsk'; bytes: number | null; source: string }
   | { kind: 'downloading'; fraction: number; receivedMB: number; totalMB: number }
   | { kind: 'downloaded' }
   | { kind: 'downloadFailed'; reason: string }
-  | { kind: 'sent'; text: string; elapsed: number }
-  | { kind: 'discarded'; reason: string; elapsed: number }
+  | { kind: 'sent'; text: string }
+  | { kind: 'discarded'; reason: string }
   | { kind: 'micDenied' };
-
-/** The guide's voice step's readout of the last try (`voice.onTrial`); `levels` are bar heights in pt, 0–20. */
-interface VoiceTrial { levels: number[]; elapsed: string; transcript: string }
 
 /** The recording hint's words for `key`. */
 const words = (key: 'tooShort' | 'nothingHeard' | 'notSent' | 'micAllowed' | 'recognitionFailed' | 'notStarted' | 'micLost' | 'micSilent' | 'micDenied'
   | 'modelNeeded' | 'downloading' | 'unavailable' | 'busy' | 'stopped') => i18n.t(`appCommon:pushToTalk.hint.${key}`);
 
-/** C12 `mic.start` errors with words of their own; `permission_denied` shows the denied card instead. */
-const START_FAILED = ['mic_busy', 'no_audio_device', 'locale_unsupported', 'asr_unavailable'] as const;
+/** Why a press recorded nothing. */
+function startFailed(why: StartFailure | null): string {
+  switch (why) {
+    case 'mic_allowed': return words('micAllowed');
+    case 'permission_denied': return words('micDenied');
+    case 'model_missing': return words('modelNeeded');
+    case 'model_downloading': return words('downloading');
+    case 'mic_busy': case 'no_audio_device': case 'locale_unsupported': case 'asr_unavailable': return i18n.t(`appCommon:pushToTalk.startFailed.${why}`);
+    default: return words('notStarted');
+  }
+}
+
+/** What a recording without words to send shows. */
+const stopFailed = { recognition_failed: () => words('recognitionFailed'), nothing_heard: () => words('nothingHeard'),
+  too_long: () => i18n.t('appCommon:pushToTalk.rejected.invalid_text') };
 
 /** C12 `speech.fetch` errors with words of their own. */
 const FETCH_FAILED = ['download_failed', 'locale_unsupported'] as const;
@@ -57,17 +66,8 @@ const LOCALE_WAIT_MS = 150;
 const RESULT_LINGER_MS = 1500;
 /** A shorter hold is discarded as too short. */
 const MIN_HOLD_MS = 300;
-/** 按一下说话: the helper ends listening after this much silence following speech (mic.start `end_silence_ms`), or after this
- *  long without speech (`no_speech_ms`), which records nothing. */
-export const END_SILENCE_MS = 800;
-export const NO_SPEECH_MS = 8000;
 /** Minimum gap between mid-speech chat prewarm requests across utterances. */
 const PREWARM_COOLDOWN_MS = 30_000;
-/** The hint's bars. */
-const HINT_BARS = 12;
-/** The trial readout's bars and their height. */
-const TRIAL_BARS = 40;
-const TRIAL_BAR_HEIGHT = 20;
 
 /** The ops push-to-talk calls on the hot key, the model and the microphone. The Mac helper leaves out the microphone and the
  *  model below macOS 26: voice is then off, and no key is registered. */
@@ -93,8 +93,8 @@ interface PushToTalkPorts {
   stopSpeech(turnGeneration?: number): void;
   /** Every change of the recording hint; null is none shown. */
   onHint(hint: VoiceHint | null): void;
-  /** With every change of the hint, the try's readout for the guide's voice step. */
-  onTrial(trial: VoiceTrial): void;
+  /** The microphone opened or closed, for this or the collaboration bar. */
+  onRecording(): void;
   /** Read on every press, which its recording is sent only in: a locale identifier such as zh-CN. Never rejects. */
   locale(): Promise<string>;
   /** Read on every press: config.json `mic_device`, a C12 `mic.devices` id; empty records the system's default input. */
@@ -143,16 +143,6 @@ export async function voiceFrontWindow(screenReading: boolean, reading: boolean,
   return { windowId: front.windowId, pid: front.pid };
 }
 
-/** Chinese characters and full-width punctuation. */
-const CHINESE = '[\\u3000-\\u303f\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff\\uff00-\\uffef\\u{20000}-\\u{2ffff}]';
-const CHINESE_GAP = new RegExp(`(?<=${CHINESE}) (?=${CHINESE})`, 'gu');
-
-/** Whitespace collapsed, none between Chinese characters, trimmed and cut to the 2000 code points `POST /say` takes. */
-export function normalizeTranscript(s: string): string {
-  const out = s.replace(/\p{White_Space}+/gu, ' ').replace(CHINESE_GAP, '').trim();
-  return cut(out, MAX_SAY).trim();
-}
-
 const LOCALES = new Map([['zh-Hans', 'zh-CN'], ['en', 'en-US'], ['ja', 'ja-JP']]);
 
 /** The locale of the reply language; without one (`auto`, `harness`) the display language's. */
@@ -188,8 +178,7 @@ export function rejectedHint(error: string, runtime: string | null): string {
   return shortRecovery(error, runtime) ?? (oneOf(REJECTED, error) ? i18n.t(`appCommon:pushToTalk.rejected.${error}`) : words('notSent'));
 }
 
-/** A bar's height as a share of the full height: a log scale over the 50 dB above −50 dBFS. */
-export const voiceLevel = (rms: number) => (rms > 0 ? Math.min(Math.max((20 * Math.log10(rms) + 50) / 50, 0), 1) : 0);
+type Told = ((why: string | null) => void) | null;
 
 /** `typing` is a hold that turned out to be Option typing. */
 type Phase = 'idle' | 'collaboration' | 'confirming' | 'typing' | 'starting' | 'recording' | 'stopping';
@@ -219,8 +208,6 @@ export class PushToTalk {
   private sharedAtPause = false;
   /** The helper epoch whose ptt.register refused `failedHotkey` outright: that name is not asked again in it. */
   private refusedIn: number | null = null;
-  /** The helper's last `microphone` grant. */
-  private mic: unknown = null;
   private phase: Phase = 'idle';
   private pressedAt = 0;
   /** The window in front at the press. */
@@ -239,8 +226,6 @@ export class PushToTalk {
   private inPressLanguage: Promise<boolean> = Promise.resolve(true);
   /** `ptt.typed` came while right Option recorded or started to. */
   private typedWhileHeld = false;
-  /** Locale for which speech.model said ready in this helper run; null when not yet confirmed. */
-  private modelReadyLocale: string | null = null;
   /** The locale and size of the model the ask shows. */
   private asked: { locale: string; bytes: number | null } | null = null;
   /** The speech.fetch session downloading the model and its cancel; null while none runs. */
@@ -248,12 +233,11 @@ export class PushToTalk {
   /** The key is down, from `ptt.down` until it is let go or can no longer be. */
   held = false;
   private share: SharedVoicePress | null = null;
-  private session: string | null = null;
-  private sessions = 0;
+  private fetches = 0;
   /** Bumped at each press, so that a page going ends only the press it began. */
   private presses = 0;
-  /** Session for which mid-speech prewarm already fired. */
-  private prewarmedSession: string | null = null;
+  /** The press whose mid-speech prewarm already fired. */
+  private prewarmed = 0;
   /** Unix ms of the last mid-speech prewarm request; reset when agentd stops. */
   private lastPrewarmAt = -Infinity;
   private cancelConfirm: (() => void) | null = null;
@@ -264,23 +248,40 @@ export class PushToTalk {
   /** The recording ends without /say: with this hint, or '' for none. */
   private dropAs: string | null = null;
   /** The press's `talk` caller waiting for its answer: the start's until its release, then the release's. */
-  private told: ((why: string | null) => void) | null = null;
+  private told: Told = null;
   private hint: VoiceHint | null = null;
-  /** The last try, for the hint and the trial readout: when it was pressed and last heard, its RMS levels and its words. */
-  private heard: { from: number; at: number; levels: number[]; text: string } = { from: 0, at: 0, levels: [], text: '' };
+  /** Shared with the collaboration bar. */
+  readonly recorder: Recorder;
+  private readonly sink: TakeSink = {
+    partial: (text) => {
+      if (this.hint?.kind === 'listening') this.show({ kind: 'listening', text });
+      if (text.trim() !== '') this.maybePrewarm(this.ports.now());
+    },
+    silence: (heard) => {
+      if (!this.tapping) this.drop(words('micSilent'), 'mic_silent');
+      else if (heard) this.released();
+      else this.drop(words('nothingHeard'), 'tap unheard');
+    },
+    lost: () => this.drop(words('micLost'), 'mic_lost'),
+  };
 
   /** `name`: config.json `voice_hotkey` at launch. */
   constructor(name: string, ports: PushToTalkPorts) {
     this.ports = ports;
     this.name = canonicalHotkey(name, ports.platform) === null ? null : name;
     if (this.name === null) ports.log(`VOICE bad_hotkey ${name}`);
+    this.recorder = new Recorder({ helper: ports.helper, device: () => ports.micDevice(), downloading: () => this.fetching !== null,
+      offer: (locale, model) => this.offerModel(locale, model), changed: () => ports.onRecording(), log: (line) => ports.log(line) });
   }
+
+  /** The user speaks to her: the key is down, or a take runs. */
+  get speaking(): boolean { return this.held || this.recorder.recording; }
 
   /** `desktop.onState`'s `pips.voice`: off while 说话 would do nothing (agentd not running with voice, or no capable helper).
    *  A refused or cleared key leaves it on: 说话 records without the key, and `failedHotkey` tells of a refusal. */
   get voice(): 'off' | 'on' | 'denied' {
     if (!this.agentdRunning || !this.helperCapable) return 'off';
-    return this.mic === 'denied' ? 'denied' : 'on';
+    return this.recorder.mic === 'denied' ? 'denied' : 'on';
   }
 
   /** The key the helper holds is the saved one; while a shortcut is recorded, as it was before. */
@@ -294,8 +295,7 @@ export class PushToTalk {
     this.helperCapable = running && Array.isArray(ops) && NEEDED_OPS.every((op) => ops.includes(op));
     if (!running) {
       this.helperEpoch += 1;
-      this.mic = null;
-      this.modelReadyLocale = null;
+      this.recorder.helperGone();
       this.dropAsk();
       this.registered = null;
       this.unsure = false;
@@ -311,7 +311,6 @@ export class PushToTalk {
     this.agentdRunning = running;
     if (!running) {
       this.invalidateLocale();
-      this.prewarmedSession = null;
       this.lastPrewarmAt = -Infinity;
       this.dropAsk();
       // A recording of 按一下说话 or 说话 ends without /say, and before the hot key's unregistering could send it.
@@ -444,7 +443,7 @@ export class PushToTalk {
   async download(): Promise<void> {
     const asked = this.asked, shown = this.hint?.kind;
     if (this.fetching !== null || asked === null || (shown !== 'downloadAsk' && shown !== 'downloadFailed')) return;
-    const fetching = { session: `ptt-${++this.sessions}`, abort: new AbortController() };
+    const fetching = { session: `ptt-${++this.fetches}`, abort: new AbortController() };
     this.fetching = fetching;
     this.ports.log('VOICE asset_download');
     this.show({ kind: 'downloading', fraction: 0, receivedMB: 0, totalMB: (asked.bytes ?? 0) / 1e6 });
@@ -460,7 +459,7 @@ export class PushToTalk {
         : i18n.t('appCommon:downloadError') });
     }
     this.ports.log('VOICE model_fetched');
-    this.modelReadyLocale = asked.locale;
+    this.recorder.readyLocale = asked.locale;
     this.asked = null;
     this.show({ kind: 'downloaded' });
     this.dismissLater();
@@ -480,31 +479,15 @@ export class PushToTalk {
       // Read as bytes: the system's progress does not name its unit.
       return this.show({ kind: 'downloading', fraction: data.fraction, receivedMB: data.completed / 1e6, totalMB: data.total / 1e6 });
     }
-    if (data.session !== this.session || this.session === null) return;
-    const now = this.ports.now();
-    // Without 按一下说话's end_silence_ms and no_speech_ms the helper sends mic.silence only once its input stopped for good.
-    if (name === 'mic.silence') {
-      return !this.tapping ? this.drop(words('micSilent'), 'mic_silent') : data.heard === true ? this.released() : this.drop(words('nothingHeard'), 'tap unheard');
-    }
-    // The microphone mic.start named went while it recorded.
-    if (name === 'mic.lost') return this.drop(words('micLost'), 'mic_lost');
-    if (name === 'mic.level' && typeof data.rms === 'number') {
-      this.heard.levels = [...this.heard.levels, data.rms].slice(-TRIAL_BARS);
-      this.listened(now);
-    } else if (name === 'speech.partial' && typeof data.text === 'string') {
-      // The settled text and the words still changing together.
-      this.heard.text = data.text;
-      this.listened(now);
-      if (normalizeTranscript(data.text) !== '') this.maybePrewarm(now);
-    }
+    this.recorder.event(name, data);
   }
 
   /** Warms the chat session once the user starts speaking, at most once per press and cooldown window. */
   private maybePrewarm(now: number): void {
     if (!this.agentdRunning || (this.phase !== 'starting' && this.phase !== 'recording')
-      || this.releasedAt !== null || this.typedWhileHeld || this.session === null) return;
-    if (this.prewarmedSession === this.session || now - this.lastPrewarmAt < PREWARM_COOLDOWN_MS) return;
-    this.prewarmedSession = this.session;
+      || this.releasedAt !== null || this.typedWhileHeld) return;
+    if (this.prewarmed === this.presses || now - this.lastPrewarmAt < PREWARM_COOLDOWN_MS) return;
+    this.prewarmed = this.presses;
     this.lastPrewarmAt = now;
     void this.ports.agentd('POST', '/chat/prewarm', {}).catch(() => {});
   }
@@ -568,7 +551,7 @@ export class PushToTalk {
     this.failedHotkey = null;
     this.failedCode = null;
     const grants = await this.ports.helper.request('permissions.status');
-    if (grants.ok) this.mic = grants.result.microphone;
+    if (grants.ok) this.recorder.mic = grants.result.microphone;
   }
 
   /** Only the registered key loses its release. Never submit a live utterance on a settings change. */
@@ -646,7 +629,6 @@ export class PushToTalk {
     void this.begin();
   }
 
-  /** A barge-in, then by the microphone grant. */
   private async begin(): Promise<void> {
     this.startedAt = this.ports.now();
     if (this.share) {
@@ -662,13 +644,7 @@ export class PushToTalk {
     }
     this.phase = 'starting';
     this.bargeIn();
-    if (this.mic === 'granted') return this.record();
-    const grants = await this.ports.helper.request('permissions.status');
-    if (!grants.ok) return this.failed('permissions.status', grants.error.code);
-    this.mic = grants.result.microphone;
-    if (this.mic === 'granted') return this.record();
-    if (this.mic === 'notDetermined') return this.requestAccess();
-    this.micDenied();
+    return this.record();
   }
 
   private bargeIn(): void {
@@ -683,38 +659,6 @@ export class PushToTalk {
     })();
   }
 
-  /** The press that asked records nothing. */
-  private async requestAccess(): Promise<void> {
-    this.idle();
-    // The prompt outlasts the press: its answer goes to this press's caller, unless a new press began meanwhile.
-    const told = this.told;
-    this.told = null;
-    const reply = await this.ports.helper.request('permissions.request', { kind: 'microphone' });
-    if (this.phase !== 'idle' || this.told !== null) {
-      // A press began while the prompt was up: it keeps its hint, its recording and its caller.
-      if (reply.ok) this.mic = reply.result.state;
-      return told?.(!reply.ok ? words('notStarted') : this.mic === 'granted' ? words('micAllowed') : words('micDenied'));
-    }
-    this.told = told;
-    if (!reply.ok) return this.failed('permissions.request', reply.error.code);
-    this.mic = reply.result.state;
-    if (this.mic === 'granted') this.unheard(words('micAllowed'), this.pressedAt);
-    else this.micDenied();
-    // The key was let go while the prompt was up, so no release dismisses this hint.
-    this.dismissLater();
-  }
-
-  private micDenied(): void {
-    this.mic = 'denied';
-    this.idle();
-    this.ports.log('VOICE mic_denied');
-    this.cancelDismissal?.();
-    this.show({ kind: 'micDenied' });
-    this.tell(words('micDenied'));
-    // The key was let go while the grant was read, so no release dismisses this hint.
-    if (this.releasedAt !== null) this.dismissLater();
-  }
-
   private resolveLocale(): Promise<string> {
     if (this.localeRefresh !== null) return this.localeRefresh;
     const read = this.localeRefresh = this.ports.locale().then((locale) => {
@@ -727,22 +671,11 @@ export class PushToTalk {
     return read;
   }
 
-  private async record(): Promise<void> {
-    // The model is still downloading: the press records nothing and the download hint stays.
-    if (this.fetching !== null) {
-      this.ports.log('VOICE model_downloading');
-      this.idle();
-      return this.tell(words('downloading'));
-    }
-    this.phase = 'starting';
-    this.cancelDismissal?.();
-    this.heard = { from: this.pressedAt, at: this.pressedAt, levels: [], text: '' };
-    this.listening();
-    const session = `ptt-${++this.sessions}`;
-    this.session = session;
+  /** The locale the microphone opens in: a slow read gives way to the last locale read whose model is there, and stop() sends
+   *  the words only if the read agrees. */
+  private async openingLocale(): Promise<string> {
     const read = this.pressLocale ?? this.resolveLocale();
-    // A slow read opens the microphone in the last locale read whose model is there; stop() sends it only if the read agrees.
-    const guess = this.lastLocale !== null && this.lastLocale === this.modelReadyLocale ? this.lastLocale : null;
+    const guess = this.lastLocale !== null && this.lastLocale === this.recorder.readyLocale ? this.lastLocale : null;
     const locale = guess === null ? await read : await new Promise<string>((resolve) => {
       const cancel = this.ports.after(Math.max(0, this.pressedAt + LOCALE_WAIT_MS - this.ports.now()), () => resolve(guess));
       void read.then((l) => {
@@ -751,39 +684,51 @@ export class PushToTalk {
       });
     });
     this.inPressLanguage = read.then((l) => l === locale);
-    if (this.tapped()) return;
-    if (this.modelReadyLocale !== locale && !(await this.modelThere(locale))) {
-      this.session = null;
-      return;
-    }
-    if (this.tapped()) return;
-    const device = this.ports.micDevice();
-    const reply = await this.ports.helper.request('mic.start', { session, locale, level_events: true, ...(device && { device }),
-      ...(this.tapping && { end_silence_ms: END_SILENCE_MS, no_speech_ms: NO_SPEECH_MS }) });
-    if (!reply.ok) {
-      this.session = null;
-      if (reply.error.code !== 'model_missing') return this.failed('mic.start', reply.error.code);
-      // The model went after speech.model said ready: the same ask.
-      this.modelReadyLocale = null;
-      if (await this.modelThere(locale)) this.failed('mic.start', 'model_missing');
-      else this.ports.log('VOICE failed mic.start model_missing');
-      return;
-    }
-    this.phase = 'recording';
-    this.heard.at = this.ports.now();
-    this.listening();
-    if (this.releasedAt !== null) await this.stop();
+    return locale;
   }
 
-  /** Let go before the microphone opened: a quick tap, which records nothing. */
-  private tapped(): boolean {
-    const releasedAt = this.releasedAt, dropAs = this.dropAs;
-    if (releasedAt === null) return false;
-    this.session = null;
-    this.idle();
-    this.ports.log('VOICE discarded');
-    this.discarded(dropAs ?? words('tooShort'), releasedAt);
-    return true;
+  private async record(): Promise<void> {
+    // The download hint stays.
+    if (this.recorder.mic === 'granted' && this.fetching === null) {
+      this.cancelDismissal?.();
+      this.show({ kind: 'listening', text: '' });
+    }
+    const prompt: { told?: Told } = {};
+    const why = await this.recorder.start(this.sink, { tap: this.tapping, locale: () => this.openingLocale(), wanted: () => this.releasedAt === null,
+      prompting: () => {
+        // The prompt outlasts the press: its answer goes to this press's caller, unless a new press began meanwhile.
+        this.idle();
+        prompt.told = this.told;
+        this.told = null;
+      } });
+    if (prompt.told !== undefined) {
+      // The new press keeps its hint, its recording and its caller.
+      if (this.phase !== 'idle' || this.told !== null) return prompt.told?.(startFailed(why));
+      this.told = prompt.told;
+    }
+    if (why === null) {
+      this.phase = 'recording';
+      this.show({ kind: 'listening', text: '' });
+      if (this.releasedAt !== null) await this.stop();
+    } else if (why === 'cancelled') {
+      // Let go before the microphone opened: a quick tap, which records nothing.
+      const { dropAs } = this;
+      this.idle();
+      this.ports.log('VOICE discarded');
+      this.discarded(dropAs ?? words('tooShort'));
+    } else if (why === 'model_downloading' || why === 'model_missing') {
+      this.idle();
+      this.tell(startFailed(why));
+    } else {
+      this.idle();
+      if (why !== 'permission_denied') return this.discarded(startFailed(why));
+      this.ports.log('VOICE mic_denied');
+      this.cancelDismissal?.();
+      this.show({ kind: 'micDenied' });
+      this.tell(words('micDenied'));
+      // Let go while the grant was read or asked for, so no release dismisses this hint.
+      if (this.releasedAt !== null || prompt.told !== undefined) this.dismissLater();
+    }
   }
 
   /** End the captured route without a send when the panel, its permission or its window goes away. */
@@ -825,8 +770,7 @@ export class PushToTalk {
         if (sharing) return;
         // A tap still stops her, as a press did before the window.
         this.bargeIn();
-        const releasedAt = this.ports.now();
-        return this.unheard(words('tooShort'), releasedAt);
+        return this.discarded(words('tooShort'));
       }
       case 'typing':
         this.idle();
@@ -850,33 +794,29 @@ export class PushToTalk {
     this.phase = 'stopping';
     const dropAs = this.dropAs, inPressLanguage = this.inPressLanguage;
     if (dropAs !== null) {
-      const dropped = await this.ports.helper.request('mic.stop', { session: this.session, discard: true });
-      if (!dropped.ok) this.ports.log(`VOICE failed mic.stop ${dropped.error.code}`);
-      this.session = null;
+      await this.recorder.cancel(this.sink);
       this.idle();
-      return this.discarded(dropAs, this.releasedAt!);
+      return this.discarded(dropAs);
     }
-    const reply = await this.ports.helper.request('mic.stop', { session: this.session });
-    if (!reply.ok) this.ports.log(`VOICE failed mic.stop ${reply.error.code}`);
-    const text = normalizeTranscript(reply.ok ? reply.result.text : '');
+    const heard = await this.recorder.stop();
     const finalAt = this.ports.now(), releasedAt = this.releasedAt!, held = releasedAt - this.pressedAt;
     // A new press after idle() sets startedAt again.
     const startedAt = this.startedAt;
-    this.session = null;
     this.idle();
-    if (held < MIN_HOLD_MS || text === '' || this.typedWhileHeld) {
+    // Typing with the key held was no try at speaking, so the hint goes at once.
+    const unsent = this.typedWhileHeld ? '' : held < MIN_HOLD_MS ? words('tooShort') : 'why' in heard ? stopFailed[heard.why]() : null;
+    if (unsent !== null) {
       this.ports.log('VOICE discarded');
-      // Typing with the key held was no try at speaking, so the hint goes at once.
-      return this.discarded(this.typedWhileHeld ? '' : held < MIN_HOLD_MS ? words('tooShort')
-        : !reply.ok ? words('recognitionFailed') : words('nothingHeard'), releasedAt);
+      return this.discarded(unsent);
     }
+    const { text } = heard as { text: string };
     const told = this.told;
     const pressedAt = this.pressedAt, on = await this.pressedOn;
     if (!(await inPressLanguage)) {
       this.ports.log('VOICE discarded: heard in another language');
       if (this.told === told) this.tell(words('notSent'));
       if (this.pressedAt !== pressedAt) return;
-      this.show({ kind: 'discarded', reason: words('notSent'), elapsed: held / 1000 });
+      this.show({ kind: 'discarded', reason: words('notSent') });
       return this.dismissLater();
     }
     const submitted = markNow();
@@ -892,38 +832,12 @@ export class PushToTalk {
     if (this.told === told) this.tell(why);
     // A new press during the request owns the hint now.
     if (this.pressedAt !== pressedAt) return;
-    this.show(why === null ? { kind: 'sent', text, elapsed: held / 1000 } : { kind: 'discarded', reason: why, elapsed: held / 1000 });
+    this.show(why === null ? { kind: 'sent', text } : { kind: 'discarded', reason: why });
     this.dismissLater();
   }
 
-  /** speech.model for `locale`: true when the model is there. Else the press ends with the ask before its download, which
-   *  stays until 下载, 以后再说 or voice going off, or with why it cannot record. */
-  private async modelThere(locale: string): Promise<boolean> {
-    const reply = await this.ports.helper.request('speech.model', { locale });
-    if (!reply.ok) {
-      this.failed('speech.model', reply.error.code);
-      return false;
-    }
-    const { state, bytes, source } = reply.result;
-    if (state === 'ready') {
-      this.modelReadyLocale = locale;
-      return true;
-    }
-    if (state !== 'missing') {
-      this.failed('speech.model', 'locale_unsupported');
-      return false;
-    }
-    this.ports.log('VOICE model_missing');
-    this.idle();
-    this.offerModel(locale, { bytes, source });
-    this.tell(words('modelNeeded'));
-    return false;
-  }
-
-  /** The same explicit download card for the chat hotkey and the isolated dictation panel. */
-  offerModel(locale: string, { bytes, source }: { bytes: number | null; source: string }): void {
-    // A recording of this press keeps its hint: the ask would hide a microphone that is open.
-    if (this.fetching || (this.phase !== 'idle' && this.phase !== 'collaboration')) return;
+  /** The ask before a model's download, for the hot key and the collaboration bar; it stays until 下载, 以后再说 or voice going off. */
+  private offerModel(locale: string, { bytes, source }: SpeechModel): void {
     this.asked = { locale, bytes };
     this.cancelDismissal?.();
     this.show({ kind: 'downloadAsk', bytes, source });
@@ -937,49 +851,19 @@ export class PushToTalk {
     if (this.hint !== null && ['downloadAsk', 'downloading', 'downloadFailed'].includes(this.hint.kind)) this.show(null);
   }
 
-  /** `op` failed before recording: `permission_denied` is the denied card, any other code a reason for `RESULT_LINGER_MS`. */
-  private failed(op: string, code: string): void {
-    this.ports.log(`VOICE failed ${op} ${code}`);
-    if (code === 'permission_denied') return this.micDenied();
-    this.idle();
-    this.unheard(oneOf(START_FAILED, code) ? i18n.t(`appCommon:pushToTalk.startFailed.${code}`) : words('notStarted'), this.ports.now());
-  }
-
   private show(hint: VoiceHint | null): void {
     this.hint = hint;
     this.ports.onHint(hint);
-    const { from, at, levels, text } = this.heard;
-    const s = Math.max(0, Math.trunc((at - from) / 1000)), two = (n: number) => String(n).padStart(2, '0');
-    this.ports.onTrial({ levels: levels.map((rms) => voiceLevel(rms) * TRIAL_BAR_HEIGHT), elapsed: `${two(Math.floor(s / 60))}:${two(s % 60)}`,
-      transcript: text });
-  }
-
-  private listening(): void {
-    const { from, at, levels, text } = this.heard;
-    this.show({ kind: 'listening', levels: levels.slice(-HINT_BARS).map(voiceLevel), elapsed: (at - from) / 1000, text });
-  }
-
-  /** `heard` changed at `now`. */
-  private listened(now: number): void {
-    this.heard.at = now;
-    if (this.hint?.kind === 'listening') this.listening();
-    else this.show(this.hint);
   }
 
   /** The press ended unsent: `why` for its caller and, for a while, as the hint; '' takes the hint away at once. */
-  private discarded(why: string, releasedAt: number): void {
+  private discarded(why: string): void {
     if (why === '') this.show(null);
     else {
-      this.show({ kind: 'discarded', reason: why, elapsed: (releasedAt - this.pressedAt) / 1000 });
+      this.show({ kind: 'discarded', reason: why });
       this.dismissLater();
     }
     this.tell(why || words('stopped'));
-  }
-
-  /** `discarded` for a press that opened no microphone. */
-  private unheard(why: string, releasedAt: number): void {
-    this.heard = { from: this.pressedAt, at: this.pressedAt, levels: [], text: '' };
-    this.discarded(why, releasedAt);
   }
 
   private dismissLater(): void {

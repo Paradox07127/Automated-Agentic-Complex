@@ -218,7 +218,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: page tours. The steps in `tours.ts` point at `data-guide` anchors. `engine.ts` finds the next step, the card position and the key names. `GuideLayer` and `GuideRun` draw the tour. `narrate.ts` reads the tour lines in her voice.
 - Entry: `shell/Layout.tsx` mounts `GuideLayer`. `features/help/ManualTab.tsx`, `features/help/HelpPanel.tsx`, `features/message/GuideActions.tsx` and `pages/features/Detail.tsx` also use it.
-- Data: bridge `guide.state`, `guide.mark`, `avatar.state`, `settings.read`; agentd `/capabilities`, `/characters/:id/voice`, `/characters/:id/voice/breeze`, `/characters/:id/binding` and `/voice/preview` (`narrate.ts`); `data/roster`.
+- Data: bridge `guide.state`, `guide.mark`, `app.runtime`, `settings.read`; agentd `/capabilities`, `/characters/:id/voice`, `/characters/:id/voice/breeze`, `/characters/:id/binding` and `/voice/preview` (`narrate.ts`); `data/roster`.
 - Tests: unit `guide`, `guide-narrate`, `manual`, `settings-wiring`; e2e `guide` opens each step of each tour.
 
 ### `i18n.ts`, `i18n/`, `locales/`
@@ -246,7 +246,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: the conversation list, the message stream, the composer and side replies.
 - Entry: `main.html#/chat`; `order` 20, hotkey `⌘2`. `pluginsAny` is `light_ai`, `harness_bridge`; `ChatGate` in `Gate.tsx` opens it.
-- Data: agentd `/state`, `/chat/prewarm`, `/agent/jobs`, `/conversations`, `/agent/scopes`, `/agent/tasks`, `/agent/runs`, `/agent/interactions`, `/tasks`, `/trace/turns` (`useTurnData.ts`, for the turn tags and 轮次详情 (turn detail)), `/feed`, and `/model/settings` through `readModels` in `pages/settings/api.ts`; bridge `agentd.connection`, `feed.subscribe`, `files.pickFile`, `files.release`, `character.switchTo`, `desktop.action`, `desktop.onState`, `avatar.onState`, `logs.errors`; localStorage `ef.chat.seenTurns.<id>` (`useChatData.ts`).
+- Data: agentd `/state`, `/chat/prewarm`, `/agent/jobs`, `/conversations`, `/agent/scopes`, `/agent/tasks`, `/agent/runs`, `/agent/interactions`, `/tasks`, `/trace/turns` (`useTurnData.ts`, for the turn tags and 轮次详情 (turn detail)), `/feed`, and `/model/settings` through `readModels` in `pages/settings/api.ts`; bridge `agentd.connection`, `feed.subscribe`, `files.pickFile`, `files.release`, `character.switchTo`, `desktop.action`, `desktop.onState`, `app.onRuntime`, `logs.errors`; localStorage `ef.chat.seenTurns.<id>` (`useChatData.ts`).
 - Tests: unit `chat-*` (except `chat-messages-rich`, which tests `features/message`); e2e `chat`, `fix-card`, `guide`; `e2e:smoke`.
 
 ### `pages/diag/` (Diagnostics)
@@ -383,7 +383,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 - Does: the status column beside her. It marks what she does: do not disturb, muted, recording, thinking or acting, watching the desktop, focus, background tasks, high GPU load, done. When agentd is not connected, it shows a plug; a click on the plug restarts agentd. `TaskTrack` is beside it.
 - Entry: `stack.html#/chip`, `ChipRoot.tsx`.
-- Data: bridge `avatar.onGpuLoad`, `window.onPointer`, `window.setContentSize`, `window.openMain`, `desktop.action`, `desktop.notice`, `desktop.onState` (`useDesktopState`), `supervisor.restart`; `watchStack` (`bridge/stackCards.ts`) reads agentd `/stack?watched=1` and bridge `stack.onCards` and `feed.subscribe`, and gives the count of waiting approvals and the recording and look marks; `useComm`, `useRitual` and `TaskTrack` also use `feed.subscribe`; the shared hook `usePresence` takes bridge `desktop.onPresence`; the plug-in switches come from `usePlugins` in `shell/plugins`.
+- Data: bridge `window.onPointer`, `window.setContentSize`, `window.openMain`, `desktop.action`, `desktop.notice`, `desktop.onState` (`useDesktopState`), `supervisor.restart`; `watchStack` (`bridge/stackCards.ts`) reads agentd `/stack?watched=1` and bridge `stack.onCards` and `feed.subscribe`, and gives the count of waiting approvals and the recording and look marks; `useComm`, `useRitual` and `TaskTrack` also use `feed.subscribe`; the shared hook `usePresence` takes bridge `desktop.onPresence`; the plug-in switches come from `usePlugins` in `shell/plugins`.
 - Tests: unit `status-chip`, `task-track`; e2e `desktop-panels`.
 
 #### `cmd`

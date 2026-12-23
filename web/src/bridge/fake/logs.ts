@@ -1,4 +1,4 @@
-// The fake bridge's `logs.*`: the nine sources with demo lines in each format's words, written around the mock turns
+// The fake bridge's `logs.*`: the sources with demo lines in each format's words, written around the mock turns
 // of the last two hours; a new line every 1.1 s unless the page is still. `state=error` answers as an old shell
 // (not_implemented), `state=loading` never answers. `logs.errors` lists demo error records of both files.
 import { isoToMs } from '../../domain';
@@ -10,7 +10,7 @@ import { hashQuery } from '../../ui/pageQuery';
 
 const SIZES: Record<LogSourceId, [string, number]> = {
   agentd: ['agentd.log', 1_240_000], companion: ['companion.log', 78_300], avatar: ['avatar.log', 529_400], helper: ['helper.log', 0],
-  services: ['services.log', 3_100], voice: ['gsv_cpp/logs/server.out', 130_000], voiceText: ['gsv_cpp/logs/sidecar.out', 9_000],
+  services: ['services.log', 3_100], voiceBreeze: ['breeze_cpp/logs/server.out', 466_000], voice: ['gsv_cpp/logs/server.out', 130_000], voiceText: ['gsv_cpp/logs/sidecar.out', 9_000],
   ui: ['ui.log', 5_000], motion: ['motion.jsonl', 214_400],
 };
 const ORDER = Object.keys(SIZES) as LogSourceId[];

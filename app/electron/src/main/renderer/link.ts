@@ -1118,7 +1118,7 @@ export class HostLink {
 
   /** A user `play_action`, after agentd gives her body up; the plays waiting out `busy` are given up first. Null when not sent. */
   private sendPlay(character: string, id: string, speed: ActionSpeed, loop: boolean, waiter: SentPlay['waiter']): SentPlay | null {
-    if (!this.capabilities.includes('actions') || (loop && !this.capabilities.includes('action_loop'))) return null;
+    if (!this.capabilities.includes('actions')) return null;
     for (const p of [...this.sent.values()]) if (p.busy !== null) this.giveUp(p, rejected('busy'));
     const message: C2a['play_action'] = { v: 1, type: 'play_action', play_id: `e-${process.pid}-${Date.now().toString(36)}-${++this.playCounter}`,
       character, id, speed, ...(loop && { loop }) };
@@ -1236,7 +1236,7 @@ export class HostLink {
     const plays = [...this.sent.values()].filter((p) => playId === undefined || p.message.play_id === playId);
     const live = this.live !== null && (playId === undefined ? plays.length === 0 : playId === this.live.playId) ? this.live : null;
     // A play waiting out `busy` is not on the line; one that is needs a stop if it starts.
-    if ((live !== null || plays.some((p) => p.busy === null)) && !this.capabilities.includes('action_loop')) throw unsupported();
+    if ((live !== null || plays.some((p) => p.busy === null)) && !this.capabilities.includes('actions')) throw unsupported();
     for (const p of plays) this.giveUp(p, new ActionFailure('stopped', i18n.t('appMain:collaboration.interrupted')));
     this.settlePlay();
     if (live === null || live.stopping) return;

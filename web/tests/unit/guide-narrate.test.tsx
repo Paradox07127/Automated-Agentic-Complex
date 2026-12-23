@@ -9,7 +9,7 @@ vi.mock('../../src/bridge/agentd', async (orig) => ({ ...(await orig<typeof impo
 
 function setUp({ state = 'ready', visible = true, language = 'zh' as string | null } = {}) {
   vi.mocked(agentd.get).mockResolvedValue({ items: { voice: { state, reason: null } } });
-  vi.spyOn(getBridge().avatar, 'state').mockResolvedValue({ visible } as never);
+  vi.spyOn(getBridge().app, 'runtime').mockResolvedValue({ visibility: { hidden: !visible } } as never);
   vi.mocked(agentd.readCharacterVoice).mockResolvedValue({ tuning: { loudness_db: null }, language } as never);
   vi.mocked(agentd.readBreezeVoice).mockResolvedValue({ tuning: {} } as never);
   vi.mocked(agentd.readVoiceBinding).mockResolvedValue(null as never);

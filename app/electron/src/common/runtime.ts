@@ -1,7 +1,9 @@
 // The companion's runtime state in one value; `runtimeJson` is the `app.runtime` wire (web/src/bridge/runtimeSnapshot.ts).
 import type { ChildState } from './agentd.ts';
+import type { Stats } from './c3.ts';
+import type { CharacterGender } from './character.ts';
 import { isObject, parseJson } from './json.ts';
-import type { Cancel } from './page.ts';
+import { PushSource } from './push.ts';
 import type { SwitchFailure } from './switch.ts';
 import { SERVICE_IDS, type ServiceId, type ServiceMode } from '../../../../protocol/ui-bridge/shell.mts';
 
@@ -48,66 +50,38 @@ export interface ServiceView {
   reachable: boolean | null;
 }
 
-export interface Runtime {
+/** What her renderer last told. */
+interface AvatarView {
+  /** The one to name while `character.current` is not known yet: the renderer's, else the one to be launched. */
+  character: string | null;
+  appearance: string | null;
+  scale: number;
+  speaking: boolean;
+  gpuLoad: Stats['gpu_load'];
+}
+
+interface Runtime {
   configError: string | null;
   processes: Record<RuntimeChild, ProcessStage>;
+  /** The platform helper; null where the shell has none. */
+  helper: ProcessStage | null;
   character: CharacterView;
+  /** The current character's, until the next one stands; null when her package does not say. */
+  gender: CharacterGender | null;
   visibility: { hidden: boolean };
+  avatar: AvatarView;
   tts: TtsView;
   services: Record<ServiceId, ServiceView>;
 }
 
-type RuntimeEvent =
-  | { kind: 'child'; name: RuntimeChild; state: SlotState; pid: number | null }
-  | { kind: 'character'; view: CharacterView }
-  | { kind: 'visibility'; hidden: boolean }
-  | { kind: 'tts'; view: TtsView }
-  | { kind: 'service'; id: ServiceId; view: ServiceView }
-  | { kind: 'configError'; error: string | null };
-
 function initialRuntime(): Runtime {
   const stopped = (): ProcessStage => ({ state: { kind: 'stopped' }, pid: null });
   return {
-    configError: null, processes: { agentd: stopped(), avatar: stopped() },
-    character: { current: null, shown: null, agentd: null, pending: null, switching: false, failure: null },
-    visibility: { hidden: false }, tts: NO_TTS,
+    configError: null, processes: { agentd: stopped(), avatar: stopped() }, helper: null,
+    character: { current: null, shown: null, agentd: null, pending: null, switching: false, failure: null }, gender: null,
+    visibility: { hidden: false }, avatar: { character: null, appearance: null, scale: 1, speaking: false, gpuLoad: null }, tts: NO_TTS,
     services: Object.fromEntries(SERVICE_IDS.map((id) => [id, { mode: 'off', state: null, pid: null, detail: null, reachable: null }])) as Record<ServiceId, ServiceView>,
   };
-}
-
-function equal(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null || Array.isArray(a) !== Array.isArray(b)) return false;
-  const ka = Object.keys(a), kb = Object.keys(b);
-  return ka.length === kb.length && ka.every((k) => Object.hasOwn(b, k)
-    && equal((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
-}
-
-/** `s` after `e`; `s` itself when `e` changes nothing. */
-function reduced(s: Runtime, e: RuntimeEvent): Runtime {
-  const next: Runtime = { ...s };
-  switch (e.kind) {
-    case 'child':
-      next.processes = { ...s.processes, [e.name]: { state: e.state, pid: e.pid } };
-      if (e.name === 'agentd' && !equal(s.processes.agentd.state, e.state)) next.tts = NO_TTS;
-      break;
-    case 'character':
-      next.character = e.view;
-      break;
-    case 'visibility':
-      next.visibility = { hidden: e.hidden };
-      break;
-    case 'tts':
-      next.tts = e.view;
-      break;
-    case 'service':
-      next.services = { ...s.services, [e.id]: e.view };
-      break;
-    case 'configError':
-      next.configError = e.error;
-      break;
-  }
-  return equal(next, s) ? s : next;
 }
 
 /** agentd's voice state wire (`state`, `reason`, `retry_after_s`); null when `v` is not one. An unknown `state`
@@ -152,7 +126,7 @@ function wireState(state: SlotState): { kind: string; seconds?: number; reason?:
 }
 
 /** The `app.runtime` wire: snake_case keys, every optional present as null so the web sees a fixed shape. */
-export function runtimeJson(s: Runtime) {
+function runtimeJson(s: Runtime) {
   const process = (p: ProcessStage) => ({
     state: WIRE_STATE[p.state.kind], pid: p.pid, backoff: p.state.kind === 'backoff' ? p.state.seconds : null,
     reason: p.state.kind === 'failed' ? p.state.reason : null,
@@ -161,45 +135,33 @@ export function runtimeJson(s: Runtime) {
   const { current, shown, switching } = s.character, t = s.tts;
   return {
     config_error: s.configError,
-    processes: { agentd: process(s.processes.agentd), avatar: process(s.processes.avatar) },
-    character: { current, shown, switching },
+    processes: { agentd: process(s.processes.agentd), avatar: process(s.processes.avatar), helper: s.helper && process(s.helper) },
+    character: { current, shown, switching, gender: s.gender },
     visibility: s.visibility,
+    // In whole percent, as the pages show it: a resize drag moves it at every step.
+    avatar: { character: s.avatar.character, appearance: s.avatar.appearance, scale: Math.round(s.avatar.scale * 100) / 100,
+      speaking: s.avatar.speaking, gpu_load: s.avatar.gpuLoad },
     tts: { state: t.phase, reason: t.reason, retry_after_s: t.retryAfterS },
     services: Object.fromEntries(SERVICE_IDS.map((id) => [id, { ...s.services[id], state: s.services[id].state && wireState(s.services[id].state) }])) as
       Record<ServiceId, Omit<ServiceView, 'state'> & { state: ReturnType<typeof wireState> | null }>,
   };
 }
 
-/** Owns the one `Runtime`; producers `send`, everything else observes. */
-export class RuntimeCoordinator {
+/** The one `Runtime` and its `app.onRuntime` source, which drops a value equal to the last. */
+export class RuntimeState {
+  readonly events = new PushSource('runtime');
   private current = initialRuntime();
-  private readonly observers = new Set<(s: Runtime) => void>();
-  private queue: RuntimeEvent[] = [];
-  private delivering = false;
 
-  get snapshot(): Runtime { return this.current; }
-
-  /** A send from inside an observer is queued and reduced after every observer has seen the current change. */
-  send(e: RuntimeEvent): void {
-    this.queue.push(e);
-    if (this.delivering) return;
-    this.delivering = true;
-    try {
-      while (this.queue.length > 0) {
-        const next = reduced(this.current, this.queue.shift()!);
-        if (next === this.current) continue;
-        this.current = next;
-        for (const f of [...this.observers]) f(next);
-      }
-    } finally {
-      this.delivering = false;
-    }
+  constructor() {
+    this.set({});
   }
 
-  /** Calls `f` with the current snapshot now and after every change, until cancelled. */
-  observe(f: (s: Runtime) => void): Cancel {
-    this.observers.add(f);
-    f(this.current);
-    return () => { this.observers.delete(f); };
+  snapshot() { return runtimeJson(this.current); }
+
+  set(patch: Partial<Runtime>): void {
+    const { processes: before } = this.current, agentd = patch.processes?.agentd.state;
+    const newRun = agentd !== undefined && JSON.stringify(agentd) !== JSON.stringify(before.agentd.state);
+    this.current = { ...this.current, ...(newRun && { tts: NO_TTS }), ...patch };
+    this.events.send(this.snapshot());
   }
 }

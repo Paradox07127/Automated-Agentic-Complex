@@ -6,7 +6,7 @@ import { bridgeFailure } from '../../domain/errorText';
 import type { LogLevel, LogLine, LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
 import i18next from '../../i18n';
 
-const LOG_IDS: LogSourceId[] = ['agentd', 'companion', 'avatar', 'helper', 'services', 'voice', 'voiceText', 'ui', 'motion'];
+const LOG_IDS: LogSourceId[] = ['agentd', 'companion', 'avatar', 'helper', 'services', 'voiceBreeze', 'voice', 'voiceText', 'ui', 'motion'];
 /** The sources this system has: the Windows renderer writes no motion journal. */
 export const logIds = () => LOG_IDS.filter((id) => id !== 'motion' || shellPlatform() !== 'windows');
 export const logName = (id: LogSourceId) => i18next.t(`trace:logs.source.${id}`);

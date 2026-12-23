@@ -67,7 +67,6 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const qc = useQueryClient();
   const bridge = getBridge();
   const canAvatar = bridge.capabilities.avatar;
-  const canLoop = bridge.capabilities.actionLoop;
   const params = usePageParams();
   const host = useHostCharacter(canAvatar);
   // Off, the page reads nothing of dances: no library, sync, list of hers or scan of a drop.
@@ -145,7 +144,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   useSceneReport(opRef, false, shell.onScene);
   const [filter, setFilter] = useState<MmdFilter>('all');
   const [query, setQuery] = useState('');
-  const [loopPick, setLoop] = useState(false);
+  const [loop, setLoop] = useState(false);
   // The dance the desktop loops for her: 停止桌面播放 takes the place of 桌面播放. A switch, her stopping or another play on the desktop ends the loop.
   const [looping, setLooping] = useState<{ character: string; id: string } | null>(null);
   if (looping && (looping.character !== current || offline)) setLooping(null);
@@ -224,7 +223,6 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     setRequest((r) => r + 1);
   };
   const play = (id: string) => {
-    const loop = canLoop && loopPick;
     const of = current;
     void (loop ? getBridge().avatar.playAction(id, 1, { loop: true }) : getBridge().avatar.playAction(id, 1)).then(
       () => setLooping(loop ? { character: of, id } : null),
@@ -313,7 +311,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               character={current}
               action={lib && baked && !desk ? picked.id : undefined}
               request={request}
-              loop={loopPick}
+              loop={loop}
               blocked={offline || switching}
               why={ch ? (offline ? t('page.processDown') : switching ? t('page.switching') : null) : null}
               desk={lib && desk}
@@ -327,8 +325,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                   previewing={canAvatar && baked && !desk}
                   onPreview={controlStage}
                   baked={baked}
-                  canLoop={canLoop}
-                  loop={loopPick}
+                  loop={loop}
                   onLoop={setLoop}
                 />
               </div>

@@ -44,7 +44,6 @@ export type DesktopStackCard =
       /** Transcript, sent text, why it was not sent, the 麦克风 notice, a model download's size and source, its line, that it
        *  is done or why it failed. */
       text?: string;
-      elapsed_s?: number;
       fraction?: number;
       received_mb?: number;
       total_mb?: number;

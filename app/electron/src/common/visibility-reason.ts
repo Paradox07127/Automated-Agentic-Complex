@@ -7,8 +7,6 @@ interface VisibilityPorts {
 
 export class AvatarVisibility {
   reason: string | null = null;
-  /** Epoch ms; null without a hide that expires. */
-  hiddenUntil: number | null = null;
   private readonly ports: VisibilityPorts;
   private cancel: (() => void) | null = null;
 
@@ -19,8 +17,7 @@ export class AvatarVisibility {
   set(hidden: boolean, reason: string): void {
     this.reason = reason;
     this.cancel?.();
-    const expires = hidden && reason !== 'fullscreen' && reason !== 'user';
+    const expires = hidden && reason !== 'capture' && reason !== 'user';
     this.cancel = expires ? this.ports.after(HIDE_EXPIRY_MS, () => this.ports.expired()) : null;
-    this.hiddenUntil = expires ? Date.now() + HIDE_EXPIRY_MS : null;
   }
 }

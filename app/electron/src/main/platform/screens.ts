@@ -28,16 +28,20 @@ export interface PlacementSpace {
   /** The Electron screen id of C3 display `id` whose anchor is `at` (C3). macOS: `id`, both are the CGDirectDisplayID.
    *  Windows: efw numbers its monitors 1..N, so the id of the screen under `at`, else of the screen nearest it. */
   displayFromC3(id: number, at: Point): number;
-  /** What the placement files name Electron display `id` by, which outlasts a restart. macOS: `id`, the CGDirectDisplayID.
-   *  Windows, whose Electron ids change with a restart: the helper's `stable_key` of the display; null while none is known. */
-  displayKey(id: number): number | string | null;
+  /** A rect as the helper gives them: y down from the main display's top-left, in points on macOS, in physical pixels on Windows. */
+  rectToHelper(r: Rect): Rect;
+  /** What state.json names Electron display `id` by, which outlasts a restart: the helper's `stable_key`; null while none is known. */
+  displayKey(id: number): string | null;
 }
 
 export interface DisplayKey { frame: Rect; key: string }
 interface SavedKeys { read(): DisplayKey[]; write(keys: DisplayKey[]): void }
 
-/** Windows: the helper's `screens.list` `stable_key` of each display, its monitor's device path, by its frame in C3. `saved`
- *  keeps the last answer over a restart. */
+/** Electron's DIPs round a scaled display's pixels. */
+const near = (a: Rect, b: Rect) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.w - b.w), Math.abs(a.h - b.h)) <= 2;
+
+/** The helper's `screens.list` `stable_key` of each display (macOS its UUID, Windows its monitor's device path) by its frame
+ *  there. `saved` keeps the last answer over a restart. */
 export class DisplayKeys {
   private readonly request: HelperPort['request'];
   private readonly log: (line: string) => void;
@@ -54,10 +58,9 @@ export class DisplayKeys {
     this.saved = saved;
   }
 
-  /** The key of the display holding the middle of `frame` (C3) in the helper's last answer; null without one. */
+  /** The key of the display at `frame` in the helper's last answer; null when none stood there, as right after a display went. */
   at(frame: Rect): string | null {
-    const middle = { x: frame.x + frame.w / 2, y: frame.y + frame.h / 2 };
-    return this.keys.find((k) => boxContains(k.frame, middle))?.key ?? null;
+    return this.keys.find((k) => near(k.frame, frame))?.key ?? null;
   }
 
   /** Asks the helper again; its last answer stands when it does not answer. */
@@ -86,13 +89,11 @@ export class DisplayKeys {
     this.log('PLACEMENT display keys arrived late; placed again');
   }
 
-  /** Whether the displays, now at `frames` (C3), have their keys: the saved ones at once when the displays stand as they were
+  /** Whether the displays, now at `frames` (the helper's), have their keys: the saved ones at once when the displays stand as they were
    *  saved, else the helper's, unless `ms` pass first. `late` runs once, at the first read after that answers otherwise. */
   ready(ms: number, frames: readonly Rect[], late: () => void): Promise<boolean> {
     if (this.answered) return Promise.resolve(true);
     const saved = this.saved.read();
-    // Electron's DIPs round a scaled display's pixels.
-    const near = (a: Rect, b: Rect) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.w - b.w), Math.abs(a.h - b.h)) <= 2;
     if (saved.length > 0 && saved.length === frames.length && frames.every((f) => saved.some((k) => near(k.frame, f)))) {
       this.keys = saved;
       this.late = late;
@@ -117,12 +118,13 @@ const flip = (r: Rect): Rect => ({ x: r.x, y: -(r.y + r.h), w: r.w, h: r.h });
 const flipPoint = (p: Point): Point => ({ x: p.x, y: -p.y });
 const rect = (r: Rectangle): Rect => ({ x: r.x, y: r.y, w: r.width, h: r.height });
 
-/** `keys`: Windows's display keys; a space without them names no display. */
+/** A space without `keys` names no display. */
 export function placementSpace(screen: ElectronScreen, platform: 'mac' | 'windows', keys?: DisplayKeys): PlacementSpace {
   const fromDip = platform === 'mac'
     ? (r: Rectangle): Rect => ({ x: r.x, y: screen.getPrimaryDisplay().bounds.height - (r.y + r.height), w: r.width, h: r.height })
     : (r: Rectangle): Rect => flip(rect(screen.dipToScreenRect!(null, r)));
   const same = <T>(v: T) => v;
+  const rectToHelper = platform === 'mac' ? (r: Rect) => rect(dipRect(screen, 'mac')(r)) : flip;
   const screens = (): ScreenInfo[] => {
     const primary = screen.getPrimaryDisplay().id;
     const all = screen.getAllDisplays();
@@ -143,11 +145,11 @@ export function placementSpace(screen: ElectronScreen, platform: 'mac' | 'window
         const gap = (f: Rect) => Math.hypot(Math.max(f.x - p.x, 0, p.x - (f.x + f.w)), Math.max(f.y - p.y, 0, p.y - (f.y + f.h)));
         return (all.find((s) => boxContains(s.frame, p)) ?? all.reduce((best, s) => (gap(s.frame) < gap(best.frame) ? s : best))).id;
       },
-    displayKey: platform === 'mac' ? same
-      : (id) => {
-        const s = screens().find((d) => d.id === id);
-        return s && keys ? keys.at(flip(s.frame)) : null;
-      },
+    rectToHelper,
+    displayKey: (id) => {
+      const s = screens().find((d) => d.id === id);
+      return s && keys ? keys.at(rectToHelper(s.frame)) : null;
+    },
   };
 }
 

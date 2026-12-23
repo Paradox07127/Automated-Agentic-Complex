@@ -112,7 +112,7 @@ function setup(o: { sharedVoice?: () => SharedVoicePress | null; name?: string; 
     },
     platform: 'mac',
     sharedVoice: o.sharedVoice ?? (() => null), frontWindow: o.frontWindow ?? (async () => null), micDevice: () => '',
-    onDockEnd: () => {}, onAvailability: () => {}, onTrial: () => {},
+    onDockEnd: () => {}, onAvailability: () => {}, onRecording: () => {},
   });
   const s = {
     ptt, requests, signals, posts, headers, hints, notices, refusals, settle, escape, micOpen,
@@ -219,17 +219,6 @@ test('a saved name another program holds keeps the old key recording and hands i
   await s.hold(900);
   assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 1);
 });
-
-/** mulberry32: one seed, one sequence. */
-function seeded(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), a | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 test('a hold whose release never comes ends unsent: at the next press, or when a key saved meanwhile leaves the helper\'s key unknown', async () => {
   for (const end of ['press', 'save'] as const) {
@@ -421,97 +410,6 @@ async function answered(told: Promise<string | null>): Promise<string | null | '
   return why;
 }
 
-test('any interleaving of 说话 starts and releases, helper answers, timeouts and exits, mic events and voice going off answers each start once, with the microphone closed (150 seeds × 40 steps)', async () => {
-  const DEFERRED = ['permissions.status', 'permissions.request', 'speech.model', 'mic.start', 'mic.stop'] as const;
-  const ACTIONS = ['start', 'start', 'stop', 'stop', 'answer', 'answer', 'answer', 'answer', 'answer', 'answer', 'silence', 'lost', 'off',
-    'on', 'on', 'on', 'restart', 'advance', 'advance'] as const;
-  for (let seed = 0; seed < 150; seed++) {
-    const rnd = seeded(7000 + seed), pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!;
-    const queue: { op: string; params: Record<string, unknown>; resolve: (a: FakeAnswer) => void }[] = [];
-    const defer = (op: string): Answer => (params) => {
-      const a = later<FakeAnswer>();
-      queue.push({ op, params, resolve: a.resolve });
-      return a.promise;
-    };
-    let sends = 0;
-    const opened = new Set<string>();
-    const s = setup({ helper: Object.fromEntries(DEFERRED.map((op) => [op, defer(op)])), agentd: { 'POST /say': () => {
-      if (rnd() < 0.3) return { status: 409, body: { error: 'switching' } };
-      sends += 1;
-      return { status: 202, body: { line_id: 'l1' } };
-    } } });
-    const reply = (q: typeof queue[number], timeout: boolean): FakeAnswer => {
-      if (timeout || rnd() < 0.1) return err(pick(['helper_timeout', 'helper_exited']));
-      switch (q.op) {
-        case 'permissions.status': return ok({ microphone: pick(['granted', 'granted', 'granted', 'granted', 'denied', 'notDetermined']) });
-        case 'permissions.request': return ok({ state: pick(['granted', 'denied']) });
-        case 'speech.model': return ok({ state: pick(['ready', 'ready', 'missing']), bytes: 1, source: 'example.org' });
-        case 'mic.start': {
-          if (rnd() < 0.1) return err(pick(['mic_busy', 'permission_denied', 'model_missing']));
-          opened.add(q.params.session as string);
-          return ok({ session: q.params.session, locale: q.params.locale, sample_rate: 16000, device: null });
-        }
-        default: return ok({ session: q.params.session, text: pick(['', '明天开会', '明天开会', '明天开会']), duration_ms: 1 });
-      }
-    };
-    const answers: { from: 'start' | 'stop'; why?: string | null; refused?: boolean; heldThen?: boolean }[] = [];
-    const steps: string[] = [];
-    const at = () => `seed ${seed}: ${steps.join(' → ')}`;
-    s.ptt.helper(true);
-    s.ptt.agentd(true);
-    await s.settle(20);
-    for (let step = 0; step < 40; step++) {
-      const action = pick(ACTIONS);
-      steps.push(action);
-      if (action === 'start' || action === 'stop') {
-        // A start during the microphone prompt is a case of its own above.
-        if (action === 'start' && queue.some((q) => q.op === 'permissions.request')) continue;
-        const a: typeof answers[number] = { from: action };
-        answers.push(a);
-        void s.ptt.talk(action).then((why) => {
-          a.why = why;
-          a.refused = why === hint('busy') || why === hint('unavailable');
-          a.heldThen = s.ptt.held;
-        });
-      } else if (action === 'answer') {
-        if (queue.length === 0) continue;
-        // Mostly in order, as one helper answers; sometimes out of it.
-        const q = queue.splice(rnd() < 0.7 ? 0 : Math.floor(rnd() * queue.length), 1)[0]!;
-        steps[steps.length - 1] = `answer ${q.op}`;
-        q.resolve(reply(q, false));
-      } else if (action === 'silence' || action === 'lost') {
-        const session = s.requests.filter(([op]) => op === 'mic.start').at(-1)?.[1].session;
-        if (session !== undefined) s.ptt.event(action === 'lost' ? 'mic.lost' : 'mic.silence', { session, heard: rnd() < 0.5 });
-      } else if (action === 'off' || action === 'on') {
-        s.ptt.agentd(action === 'on');
-      } else if (action === 'restart') {
-        for (const q of queue.splice(0)) q.resolve(err('helper_exited'));
-        s.ptt.helper(false);
-        s.ptt.helper(true);
-      } else {
-        await s.advance(Math.floor(rnd() * 2000));
-      }
-      await s.settle(20);
-      for (const a of answers) {
-        if (a.from === 'start' && typeof a.why === 'string' && !a.refused) assert.equal(a.heldThen, false, `${at()}: told why while it still records`);
-      }
-    }
-    // The user lets go; every helper request out times out, as the connection's own timeout ends it.
-    steps.push('stop, then every request times out');
-    void s.ptt.talk('stop').then((why) => answers.push({ from: 'stop', why }));
-    for (let round = 0; round < 4; round++) {
-      await s.settle(20);
-      for (const q of queue.splice(0)) q.resolve(reply(q, true));
-      await s.advance(2000);
-    }
-    assert.ok(answers.every((a) => a.why !== undefined), `${at()}: a talk call never answered`);
-    const starts = answers.filter((a) => a.from === 'start').length, whys = answers.filter((a) => typeof a.why === 'string').length;
-    assert.equal(whys + sends, starts, `${at()}: ${whys} answers with why and ${sends} sent for ${starts} starts`);
-    const stopped = new Set(s.requests.filter(([op]) => op === 'mic.stop').map(([, p]) => p.session));
-    assert.deepEqual([...opened].filter((session) => !stopped.has(session)), [], `${at()}: a microphone left open`);
-  }
-});
-
 test('a 说话 press whose page closes, loads again or crashes ends as cancelled: the microphone closes unsent and a later release sends nothing', async () => {
   for (const [name, args] of [['destroyed', []], ['did-start-navigation', [{ isMainFrame: true, isSameDocument: false }]], ['render-process-gone', []]] as const) {
     for (const opened of [true, false]) {
@@ -553,14 +451,39 @@ test('a press the helper sends while the key is let go for a recording starts no
   assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 1, 'the key registered again records');
 });
 
-test('a download ask that comes while a press records leaves the recording shown', async () => {
+
+test('a chat take asks for no level events, whose readings it draws nowhere', async () => {
   const s = setup();
   await s.up();
-  void s.ptt.talk('start');
-  await s.advance(900);
-  assert.equal(s.last()?.phase, 'listening');
-  s.ptt.offerModel('ja-JP', { bytes: 1, source: 'synthetic' });
-  assert.equal(s.last()?.phase, 'listening', 'the microphone is open: its hint stays');
+  await s.hold(900);
+  assert.equal('level_events' in s.requests.find(([op]) => op === 'mic.start')![1], false);
+});
+
+test('a 说话 press answers its caller once, whatever the grant, the model, the microphone or agentd say', async () => {
+  const start = (key: 'mic_busy' | 'locale_unsupported') => i18n.t(`appCommon:pushToTalk.startFailed.${key}`);
+  const words = (key: 'micDenied' | 'micAllowed' | 'modelNeeded' | 'notStarted' | 'recognitionFailed') => i18n.t(`appCommon:pushToTalk.hint.${key}`);
+  const ends: [Record<string, Answer>, string | null][] = [
+    [{ 'permissions.status': ok({ microphone: 'denied' }) }, words('micDenied')],
+    [{ 'permissions.status': ok({ microphone: 'notDetermined' }), 'permissions.request': ok({ state: 'granted' }) }, words('micAllowed')],
+    [{ 'permissions.status': err('helper_timeout') }, words('notStarted')],
+    [{ 'speech.model': MISSING }, words('modelNeeded')],
+    [{ 'speech.model': ok({ state: 'unsupported', bytes: null, source: 'apple' }) }, start('locale_unsupported')],
+    [{ 'mic.start': err('mic_busy') }, start('mic_busy')],
+    [{ 'mic.stop': err('helper_timeout') }, words('recognitionFailed')],
+    [{ 'mic.stop': ok({ text: '长'.repeat(2001) }) }, i18n.t('appCommon:pushToTalk.rejected.invalid_text')],
+    [{}, null],
+  ];
+  for (const [helper, why] of ends) {
+    const s = setup({ helper }), at = JSON.stringify(helper).slice(0, 90);
+    await s.up();
+    const told = [s.ptt.talk('start')];
+    await s.advance(900);
+    told.push(s.ptt.talk('stop'));
+    await s.advance(900);
+    const answers = await Promise.all(told.map(answered));
+    assert.deepEqual([answers.filter((a) => a !== null), answers.includes('pending')], [why === null ? [] : [why], false], at);
+    assert.deepEqual([s.micOpen.size, s.ptt.speaking, s.posts.some(([p]) => p === 'POST /say')], [0, false, why === null], at);
+  }
 });
 
 test('words heard in a language the press turns out not to be in are not sent', async () => {

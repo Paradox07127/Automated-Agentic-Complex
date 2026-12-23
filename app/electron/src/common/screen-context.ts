@@ -39,7 +39,7 @@ export function allowsOCR(p: ContextPolicy): p is ContextPolicy & { level: 'focu
 export function allowsRequest(p: ContextPolicy, mode: string, reason = ''): boolean {
   switch (mode) {
     case 'text': case 'ocr': return allowsOCR(p);
-    case 'image': return reason === 'look' || reason === 'look_window' ? p.allowImages : p.allowBackgroundImages;
+    case 'image': return userAsked(reason) ? p.allowImages : p.allowBackgroundImages;
     default: return false;
   }
 }
@@ -176,6 +176,9 @@ export function windowReadPlan(p: ContextPolicy, isFront: boolean, block: string
 
 /** `event: request` on `GET /feed`: agentd asks for the text, OCR text or screenshot of a window. */
 export interface FeedRequest { seq: number; requestId: string; windowId: number; mode: string; reason: string }
+
+/** The user's own look, which a pause of observation does not hold back. */
+export const userAsked = (reason: string) => reason === 'look' || reason === 'look_window';
 
 export function feedRequest(e: { event: string; data: string }): FeedRequest | null {
   if (e.event !== 'request') return null;
@@ -314,11 +317,10 @@ export function imageResult(r: AgentdReply, okStatus: 200 | 202): ContextResult 
   return rejected(r);
 }
 
-/** The refusal of 屏幕识读 on `w`, or null when its controls, else its picture, may be read. Its controls need the plug-in
- *  (`readPlugin`) and the screen on, as the user's own ask does while observation is paused; its picture needs `allowImages`
- *  and no pause. The plug-in off or the screen off say `paused`. */
+/** The refusal of 屏幕识读 on `w`, or null when its controls, else its picture, may be read, during a pause of observation
+ *  too. Both need the plug-in (`readPlugin`) and the screen on, else `paused`; its picture needs `allowImages`. */
 export function lookRefusal(w: CaptureWindow, s: { rules: BlacklistRules; ownPids: readonly number[]; axTrusted: boolean;
-  allowImages: boolean; paused: boolean; readPlugin: boolean; screenOff: boolean }): LookWhy | null {
+  allowImages: boolean; readPlugin: boolean; screenOff: boolean }): LookWhy | null {
   if (w.secureInput) return 'secure_input';
   // Before readGate, which judges a browser by its driver before the screen.
   if (!s.readPlugin || s.screenOff) return 'paused';
@@ -330,7 +332,7 @@ export function lookRefusal(w: CaptureWindow, s: { rules: BlacklistRules; ownPid
   const picture = captureBlockReason(w, s.rules, s.ownPids);
   if (browser && picture !== null) return picture;
   if (!s.allowImages) return browser ? 'browser' : 'ax_permission';
-  return picture ?? (s.paused ? 'paused' : null);
+  return picture;
 }
 
 /** `/say`'s answer to 屏幕识读's ask about the window named `title`. */

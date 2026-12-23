@@ -3,7 +3,7 @@ import { type Body, behaviorCapabilities, touchSettings } from '../../common/c3.
 import type { A2c } from '../../common/c3.generated.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { storedSwitches } from '../../common/looks.ts';
-import { loadOverrides, sentOverrides } from '../../common/motion-overrides.ts';
+import { loadOverrides } from '../../common/motion-overrides.ts';
 import { behaviorSwitches } from '../../common/settings.ts';
 import { sleep } from '../../common/sleep.ts';
 import { parseJson } from '../../common/json.ts';
@@ -89,9 +89,9 @@ export function rendererReports(o: ReportPorts) {
   let character: string | null = null;
   const deliverMotion = putter('/behavior/motion_prefs', () => {
     if (character === null || !o.agentdRunning()) return null;
-    const raw = o.settings(), overrides = loadOverrides(raw, character);
+    const raw = o.settings();
     return { character_id: character, action_switches: storedSwitches(raw, character) ?? {},
-      motion_overrides: overrides ? sentOverrides(overrides) : { chains: {}, pools: {}, blend_in: {} } };
+      motion_overrides: loadOverrides(raw, character) ?? { chains: {}, pools: {}, blend_in: {} } };
   }, (a) => a.reply.error === 'character_changed', (sent, reply) => {
     const adjusted = (part: unknown) => (part as { adjusted?: unknown[] } | undefined)?.adjusted ?? [];
     const switches = adjusted(reply.action_switches), overrides = adjusted(reply.motion_overrides);

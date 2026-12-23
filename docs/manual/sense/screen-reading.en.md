@@ -129,7 +129,7 @@ How it differs from the other features:
 | A browser window needs “Attach Screenshots” on | Turn on [Attach Screenshots](app:features/shot) |
 | The front window is on the exclusion list | This app is on the [Exclude List](../privacy/filters.md) |
 | The front window is a private browser window | Private windows are never read |
-| Screen watching is paused | She is hidden, or in DND or a meeting. No screenshots are taken then. Windows whose text can be read are not affected |
+| Screen watching is paused | The screen is locked or asleep, or Screen Reading is off. While she is hidden, in DND or in a meeting, the window you ask about is still read but not added to the screen records |
 | Secure input is on | You are typing a password. Leave the password field and try again |
 | Couldn’t tell whether this browser window is private | In Chrome (and Edge on Windows), turn on Screen Awareness and press the hotkey on the desktop. In other browsers, copy the text and paste it to her |
 

@@ -6,14 +6,15 @@ import { isAgentdError, isCompanionError } from './diagnostics.ts';
 import { parseJson } from './json.ts';
 
 /** `dir`: `support` is `<support dir>/logs`, `web` the pages' logs dir (log.ts `webLogs`), `agentd` agentd's state dir
- *  (config.ts `agentdStateDir`). `voice` and `voiceText` are the stdout and stderr of agentd's gsv_server and text sidecar
- *  (gsv_cpp_proc.py). */
+ *  (config.ts `agentdStateDir`), whose voice engines' stdout and stderr are `voiceBreeze`, `voice` (gsv_server) and
+ *  `voiceText` (its text sidecar). */
 export const LOG_SOURCES: ReadonlyArray<{ id: LogSourceId; file: string; dir: 'support' | 'web' | 'agentd' }> = [
   { id: 'agentd', file: 'agentd.log', dir: 'support' },
   { id: 'companion', file: 'companion.log', dir: 'support' },
   { id: 'avatar', file: 'avatar.log', dir: 'support' },
   { id: 'helper', file: 'helper.log', dir: 'support' },
   { id: 'services', file: 'services.log', dir: 'support' },
+  { id: 'voiceBreeze', file: 'breeze_cpp/logs/server.out', dir: 'agentd' },
   { id: 'voice', file: 'gsv_cpp/logs/server.out', dir: 'agentd' },
   { id: 'voiceText', file: 'gsv_cpp/logs/sidecar.out', dir: 'agentd' },
   { id: 'ui', file: 'ui.log', dir: 'web' },
@@ -62,12 +63,12 @@ function avatarLevel(text: string): LogLevel {
   return 'info';
 }
 
-// gsv_server and text_sidecar.py print no time and no level; gsv_server's failures also read CRASH, exception, std::terminate.
+// The voice engines print no time and no level; gsv_server's failures also read CRASH, exception, std::terminate.
 function voiceLevel(text: string): LogLevel {
   return /\bCRASH\b|exception|std::terminate/i.test(text) ? 'err' : childLevel(text);
 }
 
-const LEVELS: Partial<Record<LogSourceId, (text: string) => LogLevel>> = { companion: companionLevel, avatar: avatarLevel, voice: voiceLevel, voiceText: voiceLevel };
+const LEVELS: Partial<Record<LogSourceId, (text: string) => LogLevel>> = { companion: companionLevel, avatar: avatarLevel, voiceBreeze: voiceLevel, voice: voiceLevel, voiceText: voiceLevel };
 
 function motionText(raw: string): { at: number | null; text: string } {
   const r = asObject(parseJson(raw)) ?? {};

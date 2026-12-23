@@ -1,17 +1,7 @@
-// The bridge's `avatar` ops: her desktop state and stats, the desktop play and its transport, and the character page's live preview.
+// The bridge's `avatar` ops: her stats, the desktop play and its transport, and the character page's live preview.
 import type { AvatarAction, AvatarDetails, AvatarSwitchReply, PlaylistPlayResult, PlaylistState } from './avatarDetails';
 import type { MotionAvatarOps, PreviewControl, PreviewPosition, PreviewView } from './motionOverrides';
 import type { Unsubscribe } from './protocol';
-
-export interface AvatarState {
-  running: boolean;
-  visible: boolean;
-  scale: number;
-  clickThroughAll: boolean;
-  speaking: boolean;
-  characterId: string | null;
-  appearanceId: string | null;
-}
 
 export interface AvatarStats {
   /** When the host measured it (epoch ms); absent means now. */
@@ -64,7 +54,6 @@ export interface PreviewOps {
 }
 
 export type AvatarOps = MotionAvatarOps & {
-  state(): Promise<AvatarState>;
   details(): Promise<AvatarDetails>;
   setVisible(visible: boolean): Promise<void>;
   setScale(scale: number): Promise<void>;
@@ -73,7 +62,7 @@ export type AvatarOps = MotionAvatarOps & {
   stopSpeech(): Promise<void>;
   actions(): Promise<AvatarAction[]>;
   /**
-   * `loop` (needs `capabilities.actionLoop`) plays it until `stopAction`, which ends the play this started last, at once when none
+   * `loop` plays it until `stopAction`, which ends the play this started last, at once when none
    * plays; main surface only.
    */
   playAction(id: string, speed: ActionSpeed, o?: { loop?: boolean }): Promise<void>;
@@ -95,8 +84,5 @@ export type AvatarOps = MotionAvatarOps & {
   stopPlaylist(): Promise<{ ok: true }>;
   playlistState(): Promise<PlaylistState>;
   preview: PreviewOps;
-  onState(cb: (s: AvatarState) => void): Unsubscribe;
   onStats(cb: (s: AvatarStats) => void): Unsubscribe;
-  /** `gpuLoad` alone, pushed when it changes. */
-  onGpuLoad(cb: (s: Pick<AvatarStats, 'gpuLoad'>) => void): Unsubscribe;
 };

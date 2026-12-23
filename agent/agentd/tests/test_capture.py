@@ -6,6 +6,7 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -448,6 +449,28 @@ class CaptureServerTest(unittest.TestCase):
                          (200, {"paused": True}))
         self.assertEqual((manager.budget.today()["reserved"], manager.budget.today()["used"]), (0, 0))
         self.assertEqual((self.vision.images, manager.view()), ([], None))
+
+    def test_a_pause_still_reads_the_window_the_user_names_and_keeps_nothing_of_it(self):
+        kept = []
+        self.server.capture.on_image = lambda *args, **options: kept.append(args)
+        self.server.character_agent.observations = SimpleNamespace(ingest_text=kept.append)
+        window = {"window_id": 9, "app": "Chrome", "bundle_id": "com.google.Chrome", "title": "Docs"}
+        self.assertEqual(self.server.look(window=window, image=False)[0], 202)  # open when the pause begins
+        self.server.set_paused_until(time.time() + 600)
+        first = self.requests()[-1]
+        parts = pages({**window, "url_host": None}, ["前半", "后半"], first["request_id"], snapshot="s")
+        for page in parts:
+            self.assertEqual(self.post("/context/text", page), (202, {"accepted": True}))
+        self.assertEqual(self.server.capture.observation(first["request_id"])["text"], "前半后半")
+        status, asked = self.server.look(window=window)
+        self.assertEqual(status, 202, asked)
+        picture = {"window_id": 9, "png_base64": base64.b64encode(png()).decode()}
+        self.assertEqual(self.post("/context/image", {**picture, "request_id": asked["request_id"]})[0], 202)
+        until(self, lambda: self.server.capture.result(asked["request_id"]) == "ready", timeout=10)
+        self.assertEqual(self.server.capture.observation(asked["request_id"])["text"], "用户在看代码")
+        self.assertEqual((kept, self.server.capture.view(), self.server.capture.window_text()), ([], None, None))
+        self.assertEqual(self.post("/context/image", {**picture, "request_id": "other"}), (200, {"paused": True}))
+        self.assertEqual(self.server.look()[0], 409)
 
     def test_a_jpeg_answers_an_image_request_and_is_checked_like_a_png(self):
         _, asked = self.server.look()

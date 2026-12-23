@@ -235,6 +235,25 @@ test('image and ocr requests: a background browser window reads as unknown, what
   }
 });
 
+test('while observation is paused the window the user asks about is read by its picture and its text; a background request reads nothing', async () => {
+  const PAUSED = { ...NO_ANSWER, paused: true };
+  const browser = await running({ policy: ALL_ON, helper: { ...CHROME_FRONT, 'browser.front_tab': tab('docs.com') } });
+  browser.state.user = PAUSED;
+  assert.deepEqual(await browser.c.lookTarget(), CHROME_TARGET);
+  await browser.request('image', 90, 'look_window');
+  assert.ok(imagePosts(browser.posts).some((b) => 'jpeg_base64' in b));
+  const text = await running({ policy: ALL_ON });
+  text.state.user = PAUSED;
+  await text.request('text', 640, 'look_window');
+  assert.equal(textPosts(text.posts).length, 1);
+  for (const mode of ['image', 'text']) {
+    const s = await running({ policy: ALL_ON });
+    s.state.user = PAUSED;
+    await s.request(mode, 640, 'judge');
+    assert.deepEqual([s.ops().includes('capture.window'), s.ops().includes('ax.window_text')], [false, false], mode);
+  }
+});
+
 test('image and ocr requests: consent narrowed, the window excluded or a pause during the last check before the send sends nothing; unchanged, it is sent', async () => {
   const sent = (s: Awaited<ReturnType<typeof running>>, mode: string) =>
     mode === 'image' ? imagePosts(s.posts).some((b) => 'jpeg_base64' in b) : textPosts(s.posts).some((b) => b.source === 'ocr');
@@ -350,7 +369,7 @@ test('look_window and text requests: while the last beat is locked or asleep not
   }
 });
 
-test('a text of two pages: a pause, a stop, a lock or a blacklist saved after the first page sends no second one', async () => {
+test('a text of two pages: a stop, a lock or a blacklist saved after the first page sends no second one, a pause does', async () => {
   for (const turn of ['none', 'paused', 'stop', 'blacklist', 'locked'] as const) {
     let onPage = () => {};
     const s = await running({ policy: WINDOW_TEXT, helper: { 'ax.window_text': axText(`${'a'.repeat(64_000)}tail`) }, post: (path) => {
@@ -366,7 +385,7 @@ test('a text of two pages: a pause, a stop, a lock or a blacklist saved after th
       else if (turn === 'blacklist') s.state.blacklist = parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] });
     };
     await s.request('text', 640, 'look_window');
-    assert.equal(textPosts(s.posts).length, turn === 'none' ? 2 : 1, turn);
+    assert.equal(textPosts(s.posts).length, turn === 'none' || turn === 'paused' ? 2 : 1, turn);
   }
 });
 
@@ -389,8 +408,7 @@ test('automatic: while agentd\'s answer says paused the watch stops and nothing 
 
 test('requests: a pause during the window lookup or a read drops the request before its next read; it is reported permission_denied', async () => {
   const PAUSED = { ...NO_ANSWER, paused: true };
-  for (const [mode, reason, read] of [['image', 'judge', 'capture.window'], ['ocr', 'judge', 'ocr.recognize'], ['text', 'judge', 'ax.window_text'],
-    ['text', 'look_window', 'ax.window_text']]) {
+  for (const [mode, reason, read] of [['image', 'judge', 'capture.window'], ['ocr', 'judge', 'ocr.recognize'], ['text', 'judge', 'ax.window_text']]) {
     const s = await running({ policy: ALL_ON });
     s.helper['windows.list'] = () => { s.state.user = PAUSED; return list(TEXTEDIT, NOTES); };
     await s.request(mode!, 640, reason, 'r1');
@@ -398,8 +416,7 @@ test('requests: a pause during the window lookup or a read drops the request bef
     assert.deepEqual(s.posts.map(([path, b]) => [path, b.request_id, b.error]), [['/context/image', 'r1', 'permission_denied']], `${mode} ${reason}`);
     assert.ok(s.logs.includes('CAPTURE request_dropped id=r1 reason=paused'), `${mode} ${reason}: ${s.logs}`);
   }
-  for (const [mode, reason, read] of [['image', 'judge', 'capture.window'], ['ocr', 'judge', 'ocr.recognize'], ['text', 'judge', 'ax.window_text'],
-    ['text', 'look_window', 'ax.window_text']]) {
+  for (const [mode, reason, read] of [['image', 'judge', 'capture.window'], ['ocr', 'judge', 'ocr.recognize'], ['text', 'judge', 'ax.window_text']]) {
     const s = await running({ policy: ALL_ON });
     const answer = s.helper[read!] as FakeAnswer;
     s.helper[read!] = () => { s.state.user = PAUSED; return answer; };

@@ -287,7 +287,6 @@
     "readOnly": "Read-Only",
     "changed_one": "<num>{{count}}</num> change",
     "changed_other": "<num>{{count}}</num> changes",
-    "noLoop": "This version of the Operator can’t loop motions yet",
     "toOn": "Off→On",
     "toOff": "On→Off",
     "preview": "Desktop Preview",

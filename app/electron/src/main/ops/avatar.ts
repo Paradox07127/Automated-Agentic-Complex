@@ -4,7 +4,6 @@ import { rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
-import type { ChildState } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { ActionPlayed, ActionRow, Stats } from '../../common/c3.ts';
 import { decodePlaylist, motionID, type Playlist, SPEEDS } from '../../common/character.ts';
@@ -12,9 +11,9 @@ import { isObject } from '../../common/json.ts';
 import { modValues } from '../../common/looks.ts';
 import { chainArgs, chainFailure, chainRefused, chainRejected, chainReply, playChainArg } from '../../common/motion-chain.ts';
 import {
-  loadOverrides, overridesArg, overridesEmpty, overridesJson, sentOverrides, storeOverrides,
+  loadOverrides, overridesArg, overridesEmpty, storeOverrides,
 } from '../../common/motion-overrides.ts';
-import type { Cancel, EventSource, StreamEvent } from '../../common/page.ts';
+import type { EventSource } from '../../common/page.ts';
 import { PlaylistPlayer } from '../../common/playlist.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
 import { configStore } from '../config-store.ts';
@@ -30,15 +29,7 @@ import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mt
 /** What the ops need of the host link. */
 export type AvatarHost = Pick<HostLink, 'hello' | 'companionCapabilities' | 'hidden' | 'currentCharacter' | 'currentAppearance' | 'appearances'
   | 'layers' | 'hiddenLayers' | 'lastStats' | 'lastPipeline' | 'lastPlacement' | 'stopSpeech' | 'actions' | 'playAction' | 'stopAction' | 'playListed'
-  | 'setMotionOverrides' | 'playChain' | 'on' | 'clickThroughAll' | 'speaking' | 'controlAction' | 'actionProgress' | 'livePlays'>;
-
-/** protocol.ts `AvatarState`. */
-function avatarState(host: AvatarHost, renderer: ChildState, fallbackCharacter: string | null): Record<string, unknown> {
-  const placement = host.lastPlacement;
-  return { running: renderer.kind === 'running', visible: !host.hidden,
-    scale: placement?.scale ?? 1, clickThroughAll: host.clickThroughAll,
-    speaking: host.speaking, characterId: host.currentCharacter ?? fallbackCharacter, appearanceId: host.currentAppearance };
-}
+  | 'setMotionOverrides' | 'playChain' | 'on' | 'controlAction' | 'actionProgress' | 'livePlays'>;
 
 /** avatarDetails.ts `AvatarDetails` from the hello's build and capabilities and the last `pipeline` and `placement`. */
 function avatarDetails(host: AvatarHost): Record<string, unknown> {
@@ -72,24 +63,6 @@ export function processUsageReader(helper: HelperPort): (pid: number) => number 
   };
 }
 
-/** `read` once a second while a page listens, nothing for null; `changesOnly` pushes only a value that differs from the last. */
-const ticking = (event: string, changesOnly: boolean, read: () => object | null) => ({
-  subscribe(onEvent: (e: StreamEvent) => void): Cancel {
-    let last: string | null = null;
-    const tick = () => {
-      const value = read();
-      if (value === null) return;
-      const data = JSON.stringify(value);
-      if (changesOnly && data === last) return;
-      last = data;
-      onEvent({ event, id: null, data });
-    };
-    tick();
-    const timer = setInterval(tick, 1000);
-    return () => clearInterval(timer);
-  },
-});
-
 const TRANSPORT_OPS: readonly unknown[] = ['pause', 'resume', 'seek'];
 
 /** protocol.ts `ActionProgress`. */
@@ -114,7 +87,7 @@ export function resendOverrides(link: Pick<AvatarHost, 'setMotionOverrides'>, co
   const character = e.message.character as string;
   const stored = loadOverrides(configStore.read(configPath) ?? {}, character);
   if (stored === null || overridesEmpty(stored)) return;
-  link.setMotionOverrides(character, sentOverrides(stored)).then(
+  link.setMotionOverrides(character, stored).then(
     (r) => log(`motion_overrides ${character} applied chains=${r.applied.chains} pools=${r.applied.pools} `
       + `blend_in=${r.applied.blend_in} adjusted=${r.adjusted.length}`),
     (err: unknown) => log(`motion_overrides ${character} failed: ${errorText(err)}`));
@@ -136,7 +109,6 @@ function playlistOf(ctx: OpsContext): PlaylistHost | null {
       // decodePlaylist keeps only SPEEDS.
       send: (id, speed, loop) => (link.currentCharacter === null ? null : link.playListed(link.currentCharacter, id, speed as ActionSpeed, loop)),
       stop: (playId) => link.stopAction(playId),
-      supportsLoop: () => listed(link).includes('action_loop'),
     }) };
     link.on((e) => {
       // Nothing she played lives through a lost link.
@@ -211,23 +183,23 @@ export function avatarOps(ctx: OpsContext): Ops {
   };
   let switchSaving: Promise<unknown> = Promise.resolve();
   const fallback = () => ctx.library?.launched || null;
-  const renderer = (): ChildState => ctx.supervisor?.avatar() ?? { kind: 'stopped' };
-  const stateSource = ticking('state', true, () => (ctx.avatar ? avatarState(ctx.avatar, renderer(), fallback()) : null));
   const statsSource: EventSource = {
     subscribe: (onEvent) => {
       // One per listener: a reading kept across a gap with no listener would average the whole gap into the next share.
       let last: { pid: number; seconds: number; at: number } | null = null;
-      return ticking('stats', false, () => {
+      const tick = () => {
         const stats = ctx.avatar?.lastStats;
-        if (!stats) return null;
+        if (!stats) return;
         const pid = ctx.supervisor?.avatarPid?.(), seconds = pid === undefined ? null : ctx.cpuSeconds?.(pid) ?? null, before = last;
         last = pid === undefined || seconds === null ? null : { pid, seconds, at: performance.now() / 1000 };
-        return avatarStats(stats, last && before?.pid === last.pid ? Math.max(0, (last.seconds - before.seconds) / (last.at - before.at)) : 0);
-      }).subscribe(onEvent);
+        const share = last && before?.pid === last.pid ? Math.max(0, (last.seconds - before.seconds) / (last.at - before.at)) : 0;
+        onEvent({ event: 'stats', id: null, data: JSON.stringify(avatarStats(stats, share)) });
+      };
+      tick();
+      const timer = setInterval(tick, 1000);
+      return () => clearInterval(timer);
     },
   };
-  // The status chip's: a value of three, pushed when it changes.
-  const gpuLoadSource = ticking('gpuLoad', true, () => (ctx.avatar?.lastStats ? { gpuLoad: ctx.avatar.lastStats.gpu_load } : null));
   // The play as it stands, then each of the link's changes.
   const progressSource: EventSource = {
     subscribe: (onEvent) => {
@@ -238,7 +210,6 @@ export function avatarOps(ctx: OpsContext): Ops {
       return link.on((e) => { if (e.kind === 'actionProgress') push(e.progress); });
     },
   };
-  /** `AvatarState.characterId`. */
   const characterId = (): string | null => ctx.avatar?.currentCharacter ?? fallback();
   const characterOrFail = (): string => {
     const id = characterId();
@@ -302,7 +273,6 @@ export function avatarOps(ctx: OpsContext): Ops {
   };
 
   return {
-    'avatar.state': () => avatarState(host(), renderer(), fallback()),
     'avatar.details': () => avatarDetails(host()),
     'avatar.setVisible': ([visible]) => {
       if (typeof visible !== 'boolean') throw new BridgeFailure('invalid_args', 'visible');
@@ -426,8 +396,7 @@ export function avatarOps(ctx: OpsContext): Ops {
     },
     'avatar.motionOverrides.get': ([of]) => {
       const id = sameCharacter(characterArg(of), characterOrFail());
-      const stored = loadOverrides(configStore.read(ctx.config.path) ?? {}, id);
-      return stored ? overridesJson(stored) : { chains: {}, pools: {}, blend_in: {} };
+      return loadOverrides(configStore.read(ctx.config.path) ?? {}, id) ?? { chains: {}, pools: {}, blend_in: {} };
     },
     'avatar.motionOverrides.set': ([of, value]) => {
       const expected = characterArg(of);
@@ -445,7 +414,7 @@ export function avatarOps(ctx: OpsContext): Ops {
         throw new BridgeFailure('not_stored', i18n.t('appMain:avatar.overridesNotStored', { error: errorText(e) }));
       }
       if (link.hello === null || !listing(link, 'motion_overrides', 'actions', 'ack')) throw new BridgeFailure('stored_not_applied', UNLISTED());
-      return link.setMotionOverrides(character, sentOverrides(overrides)).then(
+      return link.setMotionOverrides(character, overrides).then(
         (receipt) => ({ applied: { ...receipt.applied }, adjusted: receipt.adjusted }),
         (e: unknown) => {
           if (e instanceof ActionFailure) throw new BridgeFailure('stored_not_applied', e.message);
@@ -509,8 +478,6 @@ export function avatarOps(ctx: OpsContext): Ops {
       const now = h === null || character === null ? null : h.player.position(savedPlaylist(ctx).items);
       return { playing: now !== null, index: now?.index ?? null, id: now?.id ?? null };
     },
-    'avatar.onState': watch('avatar.onState', stateSource),
     'avatar.onStats': watch('avatar.onStats', statsSource),
-    'avatar.onGpuLoad': watch('avatar.onGpuLoad', gpuLoadSource),
   };
 }

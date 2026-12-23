@@ -1,26 +1,17 @@
 // `supervisor.*`: restarts of agentd and the avatar renderer, and the usage of every process the app runs.
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import type { SlotState } from '../../common/runtime.ts';
-import { slotText } from '../agentd/supervisor.ts';
 import type { Ops, OpsContext } from './context.ts';
 import type { HelperResults } from '../../common/ops.generated.ts';
 import { SERVICE_IDS, type ServiceId } from '../../../../../protocol/ui-bridge/shell.mts';
 
 /** `restart` runs at once; `restartSoon` runs it once calls to `restartSoon` pause for `ms`. A `restart` drops a pending
- *  `restartSoon`, so a page's saves and its 立即重启后台 restart agentd once. One per app: every window's saves share it.
+ *  `restartSoon`, so a page's saves and a restart of its own restart agentd once. One per app: every window's saves share it.
  *  `full` is false for a settings save's restart (`restartSoon`, `restart(false)`), which leaves unchanged services running. */
 export function coalescedRestart(run: (full: boolean) => void, ms = 300): { restart(full?: boolean): void; restartSoon(): void } {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const restart = (full = true) => { clearTimeout(timer); timer = undefined; run(full); };
   return { restart, restartSoon: () => { clearTimeout(timer); timer = setTimeout(() => restart(false), ms); } };
-}
-
-/** protocol.ts `ProcessState`. */
-export function processState(state: SlotState, pid: number | undefined): Record<string, unknown> {
-  const cause = state.kind === 'backoff' || state.kind === 'failed' ? state : null;
-  return { state: slotText(state), pid: pid ?? null, backoff: state.kind === 'backoff' ? state.seconds : null,
-    code: cause?.code ?? null, detail: cause?.detail ?? null };
 }
 
 /** `voice` is agentd's gsv_server, `voiceText` its text sidecar. */

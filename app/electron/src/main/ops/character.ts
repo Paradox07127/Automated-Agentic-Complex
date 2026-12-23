@@ -169,6 +169,9 @@ function needComponents(ctx: OpsContext): void {
   if (missing !== null) throw fail('internal', missing);
 }
 
+/** `body` with the automatic dance sync out of its way; the caller holds the switch. */
+const withoutSync = <T>(ctx: OpsContext, body: () => Promise<T>): Promise<T> => ctx.mmdSync?.sync.without(body) ?? body();
+
 /** `body` on the current character while the switch is held and no dance is baked into her; `character_changed` when she is not
  *  `expected` (null: any). */
 async function editing<T>(ctx: OpsContext, expected: string | null,
@@ -177,9 +180,8 @@ async function editing<T>(ctx: OpsContext, expected: string | null,
   if (!catalog) throw fail('internal', NO_LIBRARY());
   if (!link || !sw) throw fail('internal', i18n.t('appMain:shared.noLink'));
   return holdingMotions(link, sw, async (character) => {
-    ctx.mmdSync?.sync.checkIdle();
     if (expected !== null && character !== expected) throw fail('character_changed', CHANGED());
-    return body(dirname(catalog), character, link);
+    return withoutSync(ctx, () => body(dirname(catalog), character, link));
   });
 }
 
@@ -612,10 +614,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (!hold) throw fail('busy', BUSY());
       // Read while held, so no switch can start between the read and the tool.
       const character = await expectCurrent(ctx, expected, 'internal');
-      ctx.mmdSync?.sync.checkIdle();
-      const result = await body(forHer(library, character));
-      if (ctx.avatar) await reloadAvatar(ctx, ctx.avatar);
-      return { ...result, ok: true };
+      return withoutSync(ctx, async () => {
+        const result = await body(forHer(library, character));
+        if (ctx.avatar) await reloadAvatar(ctx, ctx.avatar);
+        return { ...result, ok: true };
+      });
     }).finally(() => hold?.release());
   }
 
@@ -924,11 +927,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   /** Uninstalls `id`; `intent`: agentd's record under which it also deletes her memory. The current character is first switched to
    *  the default, or to the first other one when she is the default. */
   async function removePackage(catalog: string, id: string, removingDamage: boolean, intent: string | null): Promise<unknown> {
-    ctx.mmdSync?.sync.checkIdle();
     const hold = ctx.switcher?.hold();
     if (!hold) return { ok: false, reason: BUSY() };
     const sw = ctx.switcher!;
-    try {
+    const remove = async () => {
       const doc = readCatalogDocument(catalog), entry = doc.entries.find((e) => e.id === id);
       if (removingDamage !== (entry !== undefined && damaged.get(id) === entry.package)) return catalogChanged();
       if (!removingDamage && entry) {
@@ -985,6 +987,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (supervisor.avatar().kind !== 'running') supervisor.restartAvatar?.();
       }
       return { ok: true, ...(cleanup && { cleanup }), ...(cleanup && cleanup.stage !== 'complete' && { forgetFailed: cleanup.detail ?? cleanup.stage }) };
+    };
+    try {
+      return await withoutSync(ctx, remove);
     } finally {
       hold.release();
     }
@@ -1454,7 +1459,6 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker): 
       const done: unknown[] = [];
       const reply = await replying(async () => {
         needDance(ctx);
-        ctx.mmdSync?.sync.checkIdle();
         const taken = waiting(asObject(value)?.token), { scan } = taken, plan = mmdPlanArg(value, scan);
         const chosen = (flag: string, list: { path: string }[], index: number | null) => (index === null ? [] : [flag, list[index]!.path]);
         await editing(ctx, null, async (library, character, link) => {

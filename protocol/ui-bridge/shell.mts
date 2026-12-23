@@ -44,7 +44,7 @@ export const APP_ACTIONS = ['restart_backend', 'reveal_logs', 'copy_diagnostics'
   'open_config', 'quit', 'check_updates'] as const;
 export type AppActionName = typeof APP_ACTIONS[number];
 
-export type LogSourceId = 'agentd' | 'companion' | 'avatar' | 'helper' | 'services' | 'voice' | 'voiceText' | 'ui' | 'motion';
+export type LogSourceId = 'agentd' | 'companion' | 'avatar' | 'helper' | 'services' | 'voiceBreeze' | 'voice' | 'voiceText' | 'ui' | 'motion';
 export type LogLevel = 'err' | 'warn' | 'info' | 'dbg';
 
 /** A line of a log file 诊断's 日志 tab reads. */

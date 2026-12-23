@@ -401,7 +401,17 @@ class CaptureManager:
             self._sync_policy()
             return self._blocked(window_id)
 
-    def image(self, request_id, window_id, image, url_host=None):
+    def named(self, body):
+        """Whether body answers the user's own open ask about a window they named, which a pause does not hold back."""
+        with self._lock:
+            # only a text's first page names its request
+            asked = body.get("request_id") or self._pages.get(body.get("window_id"), (None, None))[1]
+            record = self.observations.get(asked)
+            return record is not None and record["_reason"] == "look_window" and record["status"] == "pending"
+
+    def image(self, request_id, window_id, image, url_host=None, keep=True):
+        """keep False, during a pause: described for the turn that asked, stored nowhere."""
+        on_image = self.on_image if keep else None
         with self._lock:
             self._expire()
             reason = self.open.get(request_id)
@@ -421,12 +431,12 @@ class CaptureManager:
             if url_host:
                 meta["url_host"] = url_host
             epoch = self.policy_epoch
-            if self.on_image is None:
+            if on_image is None:
                 self.budget.sent(request_id)
             self._log("upload", window_id, reason, request_id)
-        if self.on_image is not None:
+        if on_image is not None:
             try:
-                ident = self.on_image(window_id, request_id, image, meta,
+                ident = on_image(window_id, request_id, image, meta,
                                       consent=_image_consent(reason), budget=self.budget,
                                       capture_valid=lambda: epoch == self.policy_epoch and not self._secure
                                       and self.observations.get(request_id, {}).get("status") == "pending")
@@ -446,7 +456,7 @@ class CaptureManager:
                     self._release_failed_image(request_id)
                 raise
         else:
-            threading.Thread(target=self._describe, args=(window_id, request_id, image, reason in LOOKS),
+            threading.Thread(target=self._describe, args=(window_id, request_id, image, reason in LOOKS, keep),
                              daemon=True).start()
         return 202, {"accepted": True, "request_id": request_id, "status": "pending"}
 
@@ -626,8 +636,11 @@ class CaptureManager:
             return True
 
     def withdraw(self, reason):
+        """A pause began: every open request ends but the user's own look at a window they named."""
         with self._lock:
             for request_id, record in self.observations.items():
+                if record["_reason"] == "look_window":
+                    continue
                 if record["mode"] == "ocr" and record["status"] == "pending":
                     state = self.windows.get(record["window_id"])
                     if state is not None and state.get("ocr_request") == request_id:
@@ -783,7 +796,7 @@ class CaptureManager:
                                       "reason": reason})
         return request_id
 
-    def _describe(self, window_id, request_id, image, user):
+    def _describe(self, window_id, request_id, image, user, keep):
         with self._lock:
             self._sync_policy()
             record = self.observations.get(request_id)
@@ -805,6 +818,8 @@ class CaptureManager:
             if record is None or record["status"] != "pending" or record["policy_epoch"] != self.policy_epoch:
                 return
             self._settle(request_id, "ready", text=text)
+            if not keep:
+                return
             # A late description of a window that lost the focus must not replace the focus window's view.
             focus = self.focus()
             newest = next(i for i, r in reversed(self.observations.items())

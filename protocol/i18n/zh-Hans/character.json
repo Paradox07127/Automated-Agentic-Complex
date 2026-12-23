@@ -282,7 +282,6 @@
     "offline": "角色未运行",
     "readOnly": "只读",
     "changed_other": "已修改 <num>{{count}}</num> 项",
-    "noLoop": "当前版本角色暂不支持循环播放",
     "toOn": "关→开",
     "toOff": "开→关",
     "preview": "桌面预览",

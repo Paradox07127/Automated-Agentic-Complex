@@ -255,7 +255,8 @@
       "avatar": "オペレーター",
       "helper": "システム補助",
       "services": "外部サービス",
-      "voice": "音声エンジン",
+      "voiceBreeze": "Breeze エンジン",
+      "voice": "GPT-SoVITS エンジン",
       "voiceText": "音声テキスト処理",
       "ui": "インターフェース",
       "motion": "モーション"

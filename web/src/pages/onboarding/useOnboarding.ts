@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge, type BridgeError, type CharacterEntry, type DesktopState, type OnboardingOps, type OnboardingState } from '../../bridge';
 import { failureLine, failureText, parseFailure, type Failure } from '../../domain/errorText';
+import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import i18next from '../../i18n';
 import { usePackageImport } from '../character/PackageImport';
 import { setRunningPlugins } from '../../shell/plugins';
@@ -75,17 +76,20 @@ export function useOnboarding() {
 
   // A character imported or switched elsewhere (the main window) changes the desktop's: read the roster again.
   const shown = useRef<string | null>(null);
+  const [runtime] = useRuntimeSnapshot();
   useEffect(
     () =>
       getBridge().desktop.onState((next) => {
         setState(next);
         setRunningPlugins(next.plugins);
-        const now = [next.character?.id ?? '', ...next.characters.map((c) => c.id)].join('\n');
-        if (shown.current !== null && shown.current !== now) readCharacters();
-        shown.current = now;
       }),
-    [readCharacters],
+    [],
   );
+  const now = state && runtime && [runtime.character.current ?? runtime.avatar.character ?? '', ...state.characters.map((c) => c.id)].join('\n');
+  useEffect(() => {
+    if (shown.current !== null && shown.current !== now) readCharacters();
+    shown.current = now;
+  }, [now, readCharacters]);
 
   /** The roster marks her at once, and the desk row says 正在出现… until the switch is done. */
   const pick = useCallback(
@@ -141,7 +145,7 @@ export function useOnboarding() {
   );
 
   const current = characters?.find((c) => c.active) ?? null;
-  const desk: Desk = switching ? 'appearing' : state === null ? 'unread' : state.hidden ? 'hidden' : 'here';
+  const desk: Desk = switching ? 'appearing' : runtime === null ? 'unread' : runtime.visibility.hidden ? 'hidden' : 'here';
   return {
     s, characters, rosterError, current, readCharacters, pick, desk, loadError, elsewhere, busy, opError, run, reload,
     importPackage: () => packages.start(),

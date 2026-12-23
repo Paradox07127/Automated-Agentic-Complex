@@ -17,9 +17,9 @@ afterEach(() => {
 });
 
 const STATE: DesktopState = {
-  hidden: false, freeRoam: false, quietUntil: null, meeting: false, pausedUntil: null,
-  dock: { open: false, side: 'right', compact: false }, character: null, characters: [], screens: [], hotkeys: {},
-  pips: { agentd: { state: 'running', pid: 1 }, avatar: { state: 'running', pid: 2 }, voice: 'on' }, plugins: [],
+  freeRoam: false, quietUntil: null, meeting: false, pausedUntil: null,
+  dock: { open: false, side: 'right', compact: false }, characters: [], screens: [], hotkeys: {},
+  pips: { voice: 'on' }, plugins: [],
 };
 
 it('reads what agentd recorded again after the pause changed from the menu bar: 流水线 shows the pause from it', async () => {

@@ -214,10 +214,11 @@ class ContextInputMixin:
         count,page=body.get('snapshot_pages',1),body.get('snapshot_page',0)
         if not 1<=count<=10000 or not 0<=page<count or count>1 and not isinstance(body.get('snapshot_id'),str):
             return self.json(400,{'error':'invalid_observation_pages'})
-        result = self.server.capture.text(body, one_shot=not plugins.on("screen_awareness"))
+        paused = self.server.screen_paused()
+        result = self.server.capture.text(body, one_shot=paused or not plugins.on("screen_awareness"))
         agent = self.server.character_agent
         observations = agent and agent.observations
-        if result.get('accepted') and observations: observations.ingest_text(body)
+        if result.get('accepted') and observations and not paused: observations.ingest_text(body)
         self.json(202,result)
 
     def _context_image(self, body):
@@ -244,7 +245,8 @@ class ContextInputMixin:
             return self.json(400, {"error": "invalid_payload"})
         if max(size[1], size[2]) > MAX_IMAGE_EDGE or size[1]*size[2]>64_000_000:
             return self.json(413, {"error": "too_large"})
-        self.json(*self.server.capture.image(body["request_id"], body["window_id"], image, body.get("url_host")))
+        self.json(*self.server.capture.image(body["request_id"], body["window_id"], image, body.get("url_host"),
+                                             keep=not self.server.screen_paused()))
 
     def _browser(self, body):
         store = self.server.attention

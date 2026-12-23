@@ -319,14 +319,15 @@ export function useUnread(id: string | null, topics: readonly Conversation[], op
   return Object.fromEntries(topics.flatMap((c) => (c.archived || (visible && c.id === open) || c.turn_count <= (seen[c.id] ?? 0) ? [] : [[c.id, c.turn_count - (seen[c.id] ?? 0)]])));
 }
 
-/** `/state` character: the one on the desktop, whom agentd answers as; the avatar's pushed state keeps it current. */
+/** `/state` character: the one on the desktop, whom agentd answers as; the shell's snapshot keeps it current. */
 export function usePresent() {
   const qc = useQueryClient();
   useEffect(
     () =>
-      getBridge().avatar.onState((s) => {
-        if (s.characterId == null || qc.getQueryData(['chat-present']) === s.characterId) return;
-        qc.setQueryData(['chat-present'], s.characterId);
+      getBridge().app.onRuntime((s) => {
+        const id = s.character.current ?? s.avatar.character;
+        if (id === null || qc.getQueryData(['chat-present']) === id) return;
+        qc.setQueryData(['chat-present'], id);
         void qc.invalidateQueries({ queryKey: ['chat-convs'] });
       }),
     [qc],

@@ -80,9 +80,6 @@ export interface Resources {
       "noWindow": "当前位置没有可读取的窗口",
       "readingOff": "「屏幕识读」未开启，没有读取这个窗口：请在「功能」中开启「屏幕识读」"
     },
-    "mmdSync": {
-      "busy": "正在为{{ta}}转换共享库中的 MMD 动作"
-    },
     "motionChain": {
       "rejected": {
         "missing": "该动作缺少资源文件",
@@ -339,6 +336,8 @@ export interface Resources {
       "retryMic": "已授权，请重新点击",
       "asrError": "识别不可用，请打字",
       "modelMissing": "请下载语音模型",
+      "modelDownloading": "语音模型下载中",
+      "languageUnsupported": "当前语言不支持语音",
       "micBusy": "麦克风被占用",
       "longDraft": "内容过长，请分段说明",
       "preparing": "麦克风准备中…",
@@ -1023,7 +1022,6 @@ export interface Resources {
       "offline": "角色未运行",
       "readOnly": "只读",
       "changed_other": "已修改 <num>{{count}}</num> 项",
-      "noLoop": "当前版本角色暂不支持循环播放",
       "toOn": "关→开",
       "toOff": "开→关",
       "preview": "桌面预览",
@@ -5132,7 +5130,6 @@ export interface Resources {
       "clock": "时钟",
       "preview": "页内预览",
       "playback": "播放方式",
-      "stagePlayback": "舞台播放方式",
       "body": "身体",
       "cuts": "镜头切点",
       "progress": "播放进度"
@@ -11142,7 +11139,8 @@ export interface Resources {
         "avatar": "角色",
         "helper": "系统辅助",
         "services": "外部服务",
-        "voice": "语音引擎",
+        "voiceBreeze": "Breeze 引擎",
+        "voice": "GPT-SoVITS 引擎",
         "voiceText": "语音文本前端",
         "ui": "界面",
         "motion": "动作"

@@ -6,9 +6,9 @@ import { test } from 'node:test';
 import type { Display, Rectangle } from 'electron';
 import type { C3Message } from '../src/common/c3.ts';
 import type { A2cMessage } from '../src/common/c3.generated.ts';
-import { defaultAnchor, launchDisplay, type ScreenInfo } from '../src/common/placement.ts';
+import { defaultAnchor, type ScreenInfo } from '../src/common/placement.ts';
 import { AvatarPlacer, type PlacementLink } from '../src/main/placement/controller.ts';
-import { PlacementFiles, readState, saveLastCharacter } from '../src/main/placement/store.ts';
+import { readPlaces, readState, saveLastCharacter } from '../src/main/placement/store.ts';
 import type { FakeAnswer } from './fake-helper.ts';
 import { until } from './wait.ts';
 import { DisplayKeys, dipRect, placementSpace, type PlacementSpace } from '../src/main/platform/screens.ts';
@@ -21,58 +21,20 @@ function tempDir(): { dir: string; done: () => void } {
   return { dir, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-test('applied placement: per display, with the last display and her scale, across a restart; without a display key only the scale', () => {
+test('one malformed place drops only itself; a file that is no JSON is set aside, so a save does not write over it', () => {
   const t = tempDir();
   try {
-    const store = new PlacementFiles(t.dir);
-    store.recordReported({ x: 100, y: 200, scale: 1.2, displayId: 11 }, 'si', 11);
-    const restarted = new PlacementFiles(t.dir);
-    assert.deepEqual(restarted.placements.si, { 11: { x: 100, y: 200, scale: 1.2 } });
-    restarted.recordReported({ x: -100, y: 50, scale: 1.4, displayId: 22 }, 'si', 22);
-    const final = new PlacementFiles(t.dir), state = readState(t.dir);
-    assert.deepEqual(final.placements.si?.[22], { x: -100, y: 50, scale: 1.4 });
-    assert.equal(launchDisplay(state, 'si', [{ ...main, id: 11 }, { ...side, id: 22 }], (id) => id)?.id, 22);
-    assert.deepEqual(state.fullscreen_scale, { si: 1.4 });
-    assert.equal(final.placements.aster, undefined);
-
-    const other = tempDir();
-    try {
-      new PlacementFiles(other.dir).recordReported({ x: 1, y: 2, scale: 3, displayId: 9 }, 'si', null);
-      assert.deepEqual(readState(other.dir), { fullscreen_scale: { si: 3 } });
-      assert.deepEqual(new PlacementFiles(other.dir).placements, {});
-    } finally {
-      other.done();
-    }
-  } finally {
-    t.done();
-  }
-});
-
-test('a placements.json with one bad entry is set aside whole, so the good places in it are not written over', () => {
-  const t = tempDir();
-  try {
-    const saved = '{"si":{"1":{"x":5,"y":6,"scale":1}},"aster":{"1":{"x":"left","y":2,"scale":1}}}';
-    writeFileSync(join(t.dir, 'placements.json'), saved);
-    new PlacementFiles(t.dir).recordPlacement('birch', 1, { x: 1, y: 2, scale: 1 });
-    assert.equal(readFileSync(join(t.dir, 'placements.json.unreadable'), 'utf8'), saved);
-  } finally {
-    t.done();
-  }
-});
-
-test('a malformed file reads as empty and moves to <name>.unreadable, so a save does not write over it', () => {
-  const t = tempDir();
-  try {
-    writeFileSync(join(t.dir, 'placements.json'), '[');
     writeFileSync(join(t.dir, 'state.json'), '{"last_character":');
-    const files = new PlacementFiles(t.dir);
-    assert.deepEqual(files.placements, {});
-    files.recordReported({ x: 1, y: 2, scale: 1, displayId: 1 }, 'aster', 1);
-    saveLastCharacter(t.dir, 'aster');
-    assert.deepEqual(new PlacementFiles(t.dir).placements, { aster: { 1: { x: 1, y: 2, scale: 1 } } });
-    assert.equal(readState(t.dir).last_character, 'aster');
+    writeFileSync(join(t.dir, 'placements.json'), '[');
+    assert.deepEqual(readPlaces(t.dir), {});
     assert.equal(readFileSync(join(t.dir, 'placements.json.unreadable'), 'utf8'), '[');
+    saveLastCharacter(t.dir, 'aster');
     assert.equal(readFileSync(join(t.dir, 'state.json.unreadable'), 'utf8'), '{"last_character":');
+    const si = { display: MONITOR_A, scale: 1, at: { [MONITOR_A]: { x: 5, y: 6 } } };
+    writeFileSync(join(t.dir, 'state.json'), JSON.stringify({ last_character: 'aster',
+      placement: { si: { ...si, at: { ...si.at, [MONITOR_B]: { x: 'left', y: 2 } } }, aster: { scale: 'big' } } }));
+    assert.deepEqual(readPlaces(t.dir), { si });
+    assert.equal(readState(t.dir).last_character, 'aster');
   } finally {
     t.done();
   }
@@ -114,7 +76,7 @@ function placer(space: PlacementSpace) {
 
 test('地面高度: saved per character on 完成, told to every new renderer and at every switch, again after a busy one', async () => {
   const s = placer({ fromDip: () => ({ x: 0, y: 0, w: 0, h: 0 }), rectFromC3: (r) => r, rectToC3: (r) => r, pointFromC3: (p) => p,
-    pointToC3: (p) => p, displayFromC3: (id) => id, displayKey: (id) => id, screens: () => [main, side] });
+    pointToC3: (p) => p, displayFromC3: (id) => id, displayKey: String, rectToHelper: (r) => r, screens: () => [main, side] });
   const grounds = () => s.link.take().flatMap((m) => (m.ground === undefined ? [] : [m.ground]));
   try {
     s.link.hello();
@@ -182,14 +144,14 @@ const screensList = (keys = [MONITOR_A, MONITOR_B]) => (): Promise<FakeAnswer> =
 
 const NOT_SAVED = { read: () => [], write: () => {} };
 
-/** One Windows launch over `dir`: Electron's ids of the two displays this time, and the helper's keys as `request` answers. */
-async function windowsBoot(dir: string, ids: [number, number]) {
+/** One launch over `dir`: Electron's ids of the two displays this time, and the helper's keys as `request` answers. */
+async function boot(dir: string, ids: [number, number], platform: 'mac' | 'windows' = 'windows') {
   const primary = display(ids[0], { x: 0, y: 0, width: 1920, height: 1080 }, { x: 0, y: 0, width: 1920, height: 1040 });
   const second = display(ids[1], { x: 1920, y: 0, width: 2560, height: 1440 }, { x: 1920, y: 0, width: 2560, height: 1400 });
   const keys = new DisplayKeys(screensList(), () => {}, NOT_SAVED);
   await keys.read();
   const space = placementSpace({ getAllDisplays: () => [primary, second], getPrimaryDisplay: () => primary, dipToScreenRect: (_w, r) => r },
-    'windows', keys);
+    platform, keys);
   const link = new FakeLink();
   const p = new AvatarPlacer({ link, supportDir: dir, space, stayInPlace: () => false, keyIdle: () => 60, mainWindow: () => null,
     keepClearSources: () => [], log: () => {}, unitAt: () => 1 });
@@ -200,20 +162,47 @@ async function windowsBoot(dir: string, ids: [number, number]) {
     link.message({ type: 'window_frame', frame: { x: 1920, y: 0, w: 2560, h: 1400 }, scale: 1, window_number: 7, display_id: 2 });
     link.message({ type: 'placement', x: 2500, y: 1400, scale: 1.25, display_id: 2, reason: 'drag' });
   };
-  return { p, play };
+  return { p, link, play };
 }
+
+test('macOS: places kept by display number in the older files move to the displays\' own keys, and stay when the numbers change', async () => {
+  const t = tempDir();
+  const boots: AvatarPlacer[] = [];
+  try {
+    writeFileSync(join(t.dir, 'placements.json'), JSON.stringify({ aster: { 1: { x: 900, y: 40, scale: 1 }, 2: { x: 2500, y: 100, scale: 1 },
+      26: { x: 7, y: 7, scale: 1 } }, birch: { 1: { x: 'left', y: 2, scale: 1 }, 2: { x: 3000, y: 5, scale: 1.5 } } }));
+    writeFileSync(join(t.dir, 'state.json'), JSON.stringify({ last_character: 'aster', ground: { aster: 80 },
+      last_display: { aster: 2, birch: 2 }, fullscreen_scale: { aster: 1.25 } }));
+    const first = await boot(t.dir, [1, 2], 'mac');
+    boots.push(first.p);
+    assert.equal(first.p.launchPlacement('aster'), '2500.0,100.0,1.250');
+    assert.equal(first.p.launchPlacement('birch'), '3000.0,5.0,1.500');
+    first.link.hello();
+    first.link.message({ type: 'placement', x: 2600, y: 100, scale: 1.4, display_id: 2, reason: 'drag' });
+    const { placement, ...others } = readState(t.dir);
+    assert.deepEqual((placement as Record<string, unknown>).aster,
+      { display: MONITOR_B, scale: 1.4, at: { [MONITOR_A]: { x: 900, y: 40 }, [MONITOR_B]: { x: 2600, y: 100 } } });
+    assert.deepEqual(others, { last_character: 'aster', ground: { aster: 80 } });
+
+    const second = await boot(t.dir, [5, 1], 'mac');
+    boots.push(second.p);
+    assert.equal(second.p.launchPlacement('aster'), '2600.0,100.0,1.400', 'the second display, now number 1');
+  } finally {
+    for (const p of boots) p.stop();
+    t.done();
+  }
+});
 
 test('Windows: across a restart, when Electron numbers the same displays anew, her place and last display come back', async () => {
   const t = tempDir();
   const boots: AvatarPlacer[] = [];
   try {
-    const first = await windowsBoot(t.dir, [2779098405, 3546017221]);
+    const first = await boot(t.dir, [2779098405, 3546017221]);
     boots.push(first.p);
     first.play();
-    assert.deepEqual(new PlacementFiles(t.dir).placements, { aster: { [MONITOR_B]: { x: 2500, y: -1400, scale: 1.25 } } });
-    assert.deepEqual(readState(t.dir), { last_display: { aster: MONITOR_B }, fullscreen_scale: { aster: 1.25 } });
+    assert.deepEqual(readState(t.dir), { placement: { aster: { display: MONITOR_B, scale: 1.25, at: { [MONITOR_B]: { x: 2500, y: -1400 } } } } });
 
-    const second = await windowsBoot(t.dir, [1182370851, 4019843157]);
+    const second = await boot(t.dir, [1182370851, 4019843157]);
     boots.push(second.p);
     assert.equal(second.p.launchPlacement('aster'), '2500.0,1400.0,1.250', 'her place on the second display');
   } finally {
@@ -225,22 +214,22 @@ test('Windows: across a restart, when Electron numbers the same displays anew, h
 test('displays that stand as they were saved have their keys before the helper answers; an answer that names them otherwise places her again', async () => {
   const frame = (r: { x: number; y: number; width: number; height: number }) => ({ x: r.x, y: r.y, w: r.width, h: r.height });
   const saved = [{ frame: frame(PRIMARY_C3), key: MONITOR_A }, { frame: frame(SECOND_C3), key: MONITOR_B }], now = saved.map((k) => k.frame);
-  const boot = (answer: string[]) => {
+  const launch = (answer: string[]) => {
     const written: unknown[] = [];
     let late = 0;
     const keys = new DisplayKeys(screensList(answer), () => {}, { read: () => saved, write: (k) => written.push(k) });
     return { keys, written, late: () => late, ready: (frames: { x: number; y: number; w: number; h: number }[]) => keys.ready(10, frames, () => { late += 1; }) };
   };
-  const same = boot([MONITOR_A, MONITOR_B]);
+  const same = launch([MONITOR_A, MONITOR_B]);
   assert.equal(await same.ready(now), true);
   assert.equal(same.keys.at(now[1]!), MONITOR_B);
   await same.keys.read();
   assert.deepEqual([same.late(), same.written], [0, []]);
-  const swapped = boot([MONITOR_B, MONITOR_A]);
+  const swapped = launch([MONITOR_B, MONITOR_A]);
   await swapped.ready(now);
   await swapped.keys.read();
   assert.deepEqual([swapped.late(), swapped.written.length, swapped.keys.at(now[1]!)], [1, 1, MONITOR_A]);
-  const moved = boot([MONITOR_A, MONITOR_B]);
+  const moved = launch([MONITOR_A, MONITOR_B]);
   assert.equal(await moved.ready([now[0]!, { ...now[1]!, y: -300 }]), false, 'waits for the helper');
   assert.equal(moved.keys.at(now[1]!), null);
 });

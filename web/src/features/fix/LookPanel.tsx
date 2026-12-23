@@ -39,7 +39,7 @@ async function previewRequest(code: string, detail: string | undefined) {
     code,
     detail: detail || null,
     records: lookRecords(log.records, code),
-    app: { version: info.version, os: info.os, processes: Object.fromEntries(Object.entries(runtime.processes).map(([name, p]) => [name, p.state])) },
+    app: { version: info.version, os: info.os, processes: { agentd: runtime.processes.agentd.state, avatar: runtime.processes.avatar.state } },
   };
 }
 

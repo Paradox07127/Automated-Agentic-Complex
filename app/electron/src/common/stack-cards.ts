@@ -22,7 +22,7 @@ export const VOICE_HINT_ID = 'voice-hint';
 
 export function voiceCard(hint: VoiceHint): Json {
   const card: Json = { id: VOICE_HINT_ID, kind: 'notice', variant: 'voice' };
-  if (hint.kind === 'listening') Object.assign(card, { phase: 'listening', title: i18n.t('appCommon:cards.voice.listening'), text: hint.text, elapsed_s: Math.trunc(hint.elapsed) });
+  if (hint.kind === 'listening') Object.assign(card, { phase: 'listening', title: i18n.t('appCommon:cards.voice.listening'), text: hint.text });
   else if (hint.kind === 'sent') Object.assign(card, { phase: 'sent', title: i18n.t('appCommon:cards.voice.sent'), text: hint.text });
   else if (hint.kind === 'discarded') Object.assign(card, { phase: 'discarded', title: i18n.t('appCommon:cards.voice.discarded'), text: hint.reason });
   else if (hint.kind === 'downloadAsk') Object.assign(card, { phase: 'download_ask', title: i18n.t('appCommon:cards.voice.downloadAsk'),

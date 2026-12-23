@@ -182,10 +182,10 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
     setPreviewing(true);
     const of = o.character;
     try {
-      const avatar = getBridge().avatar;
-      if (!(await avatar.state()).visible) {
+      const { app, avatar } = getBridge();
+      if ((await app.runtime()).visibility.hidden) {
         await avatar.setVisible(true);
-        if (!(await avatar.state()).visible) {
+        if ((await app.runtime()).visibility.hidden) {
           o.toast(i18next.t('character:preview.hidden'), { severity: 'danger' });
           return;
         }

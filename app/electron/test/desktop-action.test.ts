@@ -15,10 +15,10 @@ test('DesktopPlay: a play from its `started` until a final receipt of it or the 
   assert.equal(played('b', 'mmd_jile', 'started'), true);
   assert.equal(played('old', 'wave', 'interrupted'), false);
   assert.equal(p.id, 'mmd_jile');
-  p.stop((m) => sent.push(m) > 0, ['actions', 'action_loop']);
+  p.stop((m) => sent.push(m) > 0, ['actions']);
   assert.deepEqual(sent, [{ v: 1, type: 'stop_action', play_id: 'b' }]);
-  assert.throws(() => p.stop(() => true, ['actions']), { message: '当前版本角色暂不支持停止动作' });
-  assert.throws(() => p.stop(() => false, ['action_loop']), { message: '当前版本角色暂不支持停止动作' });
+  assert.throws(() => p.stop(() => true, []), { message: '当前版本角色暂不支持停止动作' });
+  assert.throws(() => p.stop(() => false, ['actions']), { message: '当前版本角色暂不支持停止动作' });
   assert.equal(p.lost(), true);
   assert.equal(p.lost(), false);
   assert.equal(p.id, null);

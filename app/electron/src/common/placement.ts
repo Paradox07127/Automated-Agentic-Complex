@@ -2,7 +2,7 @@
 // space with y up and `screens[0]` the main display (src/main/platform/screens.ts maps each platform onto it).
 import { type Box, boxContains, boxIntersection } from './c3.ts';
 import { isObject } from './json.ts';
-import { finiteNumber } from '../../../../protocol/ui-bridge/values.mts';
+import { asObject, finiteNumber } from '../../../../protocol/ui-bridge/values.mts';
 
 export interface Point { x: number; y: number }
 /** `x`, `y` is the bottom-left corner. */
@@ -47,28 +47,54 @@ export function defaultAnchor(visibleFrame: Rect, unit: number): Point {
   return { x: visibleFrame.x + visibleFrame.w - 200 * unit, y: visibleFrame.y };
 }
 
-/** What the files name the display of a `ScreenInfo.id` by (PlacementSpace.displayKey); null for one they cannot name now,
+/** What state.json names the display of a `ScreenInfo.id` by (PlacementSpace.displayKey); null for one it cannot name now,
  *  on which nothing is recorded or restored. */
-export type DisplayKey = (id: number) => number | string | null;
+export type DisplayKey = (id: number) => string | null;
 
-/** placements.json: character → display key → the last placement. */
-export type Placements = Record<string, Record<string, { x: number; y: number; scale: number }>>;
+/** state.json's `placement` of one character: her last display, her scale on all of them and her anchor on each, by display key. */
+export interface SavedPlace { display: string | null; scale: number; at: Record<string, Point> }
+export type SavedPlaces = Record<string, SavedPlace>;
 
-/** All or nothing: one malformed entry and the whole file reads as empty. */
-export function decodePlacements(v: unknown): Placements {
-  if (!isObject(v)) return {};
-  const out: Placements = {};
-  for (const [character, displays] of Object.entries(v)) {
-    if (!isObject(displays)) return {};
-    out[character] = {};
-    for (const [display, entry] of Object.entries(displays)) {
-      if (!isObject(entry)) return {};
-      const x = finiteNumber(entry.x), y = finiteNumber(entry.y), scale = finiteNumber(entry.scale);
-      if (x === null || y === null || scale === null) return {};
-      out[character][display] = { x, y, scale };
-    }
+function points(v: unknown): Record<string, Point> {
+  const out: Record<string, Point> = {};
+  for (const [display, p] of Object.entries(asObject(v) ?? {})) {
+    const x = finiteNumber(asObject(p)?.x), y = finiteNumber(asObject(p)?.y);
+    if (x !== null && y !== null) out[display] = { x, y };
   }
   return out;
+}
+
+/** A malformed entry drops only itself. */
+export function decodePlaces(v: unknown): SavedPlaces {
+  const out: SavedPlaces = {};
+  for (const [character, entry] of Object.entries(asObject(v) ?? {})) {
+    const e = asObject(entry), scale = finiteNumber(e?.scale);
+    if (e && scale !== null) out[character] = { display: typeof e.display === 'string' ? e.display : null, scale, at: points(e.at) };
+  }
+  return out;
+}
+
+/** The places of the older placements.json (character → display → x, y, scale) and state.json's `fullscreen_scale` and `last_display`. */
+export function olderPlaces(file: Record<string, unknown>, state: Record<string, unknown>): SavedPlaces {
+  const out: SavedPlaces = {};
+  for (const character of new Set([...Object.keys(file), ...Object.keys(asObject(state.fullscreen_scale) ?? {})])) {
+    const last = perCharacter(state, 'last_display', character), at = asObject(file[character]) ?? {};
+    const scale = [perCharacter(state, 'fullscreen_scale', character), ...[at[String(last)], ...Object.values(at)].map((e) => asObject(e)?.scale)]
+      .map(finiteNumber).find((s) => s !== null);
+    if (scale != null) out[character] = { display: typeof last === 'number' || typeof last === 'string' ? String(last) : null, scale, at: points(at) };
+  }
+  return out;
+}
+
+/** `place` with the displays an older version named by number under their keys, once every connected display has one; the
+ *  number of a display that is not connected goes. */
+export function keyedPlace(place: SavedPlace, screens: ScreenInfo[], key: DisplayKey): SavedPlace {
+  const names = new Map(screens.map((s) => [String(s.id), key(s.id)]));
+  if (names.size === 0 || [...names.values()].includes(null)) return place;
+  const name = (display: string | null) => (display !== null && /^\d+$/.test(display) ? names.get(display) ?? null : display);
+  // Object keys that are numbers come first, so a place saved under the key itself wins.
+  return { ...place, display: name(place.display), at: Object.fromEntries(Object.entries(place.at)
+    .flatMap(([display, p]) => { const n = name(display); return n === null ? [] : [[n, p]]; })) };
 }
 
 /** `state[key][character]` of state.json's per-character saves. */
@@ -87,19 +113,6 @@ export function savedAppearance(state: Record<string, unknown>, character: strin
 export function savedHiddenLayers(state: Record<string, unknown>, character: string): string[] | null {
   const hidden = perCharacter(state, 'hidden_layers', character);
   return Array.isArray(hidden) && hidden.every((h) => typeof h === 'string') ? hidden : null;
-}
-
-/** The character's latest fullscreen scale, on any display. */
-export function savedFullscreenScale(state: Record<string, unknown>, character: string): number | null {
-  const scale = perCharacter(state, 'fullscreen_scale', character);
-  return typeof scale === 'number' ? scale : null;
-}
-
-/** The character's last fullscreen display while it is connected, else the main one; undefined without screens. */
-export function launchDisplay(state: Record<string, unknown>, character: string, screens: ScreenInfo[], key: DisplayKey): ScreenInfo | undefined {
-  const last = perCharacter(state, 'last_display', character);
-  const named = typeof last === 'number' || typeof last === 'string';
-  return screens.find((s) => named && key(s.id) === last) ?? screens[0];
 }
 
 /** `--agentic-complex-placement`'s value. */

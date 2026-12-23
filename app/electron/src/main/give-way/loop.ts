@@ -1,5 +1,5 @@
 import { type AttentionSample, fromHelper, type HelperY, type Rect, type ReflexState } from '../../common/attention.ts';
-import { feedRects, FullscreenHider } from '../../common/give-way.ts';
+import { feedRects, CaptureHider } from '../../common/give-way.ts';
 import type { KeepClearRect } from '../../common/keepclear.ts';
 import type { Point } from '../../common/placement.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
@@ -15,7 +15,7 @@ interface GiveWayPorts {
   hideOnScreenCapture(): boolean;
   avatarHidden(): boolean;
   systemPaused(): boolean;
-  setHidden(hidden: boolean, reason: 'fullscreen' | 'fullscreen_exit'): void;
+  setHidden(hidden: boolean, reason: 'capture' | 'capture_end'): void;
   log(line: string): void;
   helperY: HelperY;
   unitAt(p: Point): number;
@@ -31,7 +31,7 @@ export class GiveWay {
   private focusFailures = 0;
   private feedAgain = false;
   private running = false;
-  private readonly hider = new FullscreenHider();
+  private readonly hider = new CaptureHider();
   private readonly failed = new Map<string, string>();
   private unsubWorkspace: (() => void) | null = null;
   private lastDialogKey: string | null = null;
@@ -43,7 +43,7 @@ export class GiveWay {
     this.unsubWorkspace = ports.workspace.subscribe((data) => this.workspaceChanged(data));
   }
 
-  get fullscreenHidden(): boolean {
+  get captureHidden(): boolean {
     return this.hider.hidden;
   }
 
@@ -78,8 +78,8 @@ export class GiveWay {
     const p = this.ports;
     const step = this.hider.sampled(s, p.avatarHidden(), p.hideOnScreenCapture);
     if (step !== null) {
-      p.setHidden(step.hide, step.hide ? 'fullscreen' : 'fullscreen_exit');
-      p.log(step.hide ? 'FULLSCREEN hide captured=true' : 'FULLSCREEN show');
+      p.setHidden(step.hide, step.hide ? 'capture' : 'capture_end');
+      p.log(step.hide ? 'CAPTURE hide' : 'CAPTURE show');
     }
     if (s.locked || s.asleep || step?.hide) this.suspend();
     else if (freshWorkspace) void this.feed();

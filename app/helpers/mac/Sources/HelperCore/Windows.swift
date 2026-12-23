@@ -12,6 +12,7 @@ enum Screens {
             let frame = flipped(screen.frame), visible = flipped(screen.visibleFrame)
             var entry: [String: Any] = ["display_id": Int(id), "frame": rectJSON(frame), "visible": rectJSON(visible),
                                         "scale": Double(screen.backingScaleFactor), "primary": CGDisplayIsMain(id) != 0]
+            if let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() { entry["stable_key"] = CFUUIDCreateString(nil, uuid) as String }
             if let dock = dock(tiles, frame: frame, visible: visible) { entry["dock"] = rectJSON(dock) }
             return entry
         }

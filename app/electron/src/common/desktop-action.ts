@@ -172,7 +172,7 @@ export class DesktopPlay {
 
   stop(send: (m: C2a['stop_action']) => boolean, capabilities: readonly string[]): void {
     if (this.play === null) return;
-    if (!capabilities.includes('action_loop') || !send({ v: 1, type: 'stop_action', play_id: this.play.playId })) {
+    if (!capabilities.includes('actions') || !send({ v: 1, type: 'stop_action', play_id: this.play.playId })) {
       throw new Error(i18n.t('appCommon:desktopAction.cannotStop'));
     }
   }

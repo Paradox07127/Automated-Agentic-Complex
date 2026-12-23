@@ -56,6 +56,11 @@
       "processes.*.detail",
       "character.current",
       "character.shown",
+      "character.gender",
+      "processes.helper",
+      "avatar.character",
+      "avatar.appearance",
+      "avatar.gpu_load",
       "tts.reason",
       "tts.retry_after_s",
       "services.*.state",
@@ -80,15 +85,24 @@
           "reason": null,
           "code": null,
           "detail": null
-        }
+        },
+        "helper": null
       },
       "character": {
         "current": "si",
         "shown": "si",
-        "switching": false
+        "switching": false,
+        "gender": "female"
       },
       "visibility": {
         "hidden": false
+      },
+      "avatar": {
+        "character": "si",
+        "appearance": "default",
+        "scale": 1,
+        "speaking": false,
+        "gpu_load": null
       },
       "tts": {
         "state": "off",

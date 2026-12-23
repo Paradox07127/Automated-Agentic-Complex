@@ -1,7 +1,6 @@
 // The shared MMD library's bake into the current character.
 import { MMD_SYNC_IDLE, type MmdSyncState } from '../../../../protocol/ui-bridge/motion.mts';
-import { MotionFailureError, resultLine } from './character.ts';
-import { i18n } from './i18n.ts';
+import { resultLine } from './character.ts';
 import { type ImportProgress, moves } from './import-state.ts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 
@@ -36,7 +35,7 @@ interface MmdSyncPorts {
 }
 
 /** Keeps the shared MMD library baked into the current character: each new current character cancels the running sync and
- *  starts its own. A sync leaves switching free; imports refuse while it runs. */
+ *  starts its own. A sync leaves switching free. */
 export class MmdSync {
   private current: MmdSyncState = MMD_SYNC_IDLE;
   private readonly ports: MmdSyncPorts;
@@ -44,6 +43,7 @@ export class MmdSync {
   private abort: AbortController | null = null;
   /** The character the last sync was started for. */
   private followed: string | null = null;
+  private paused = false;
 
   constructor(ports: MmdSyncPorts) {
     this.ports = ports;
@@ -60,7 +60,7 @@ export class MmdSync {
 
   /** The switch's current character, on every change of its view; the returned promise ends with the sync it started. */
   follow(current: string | null): Promise<void> {
-    if (current === null || current === this.followed) return this.task;
+    if (this.paused || current === null || current === this.followed) return this.task;
     this.followed = current;
     const previous = this.task;
     this.abort?.abort();
@@ -87,6 +87,7 @@ export class MmdSync {
         this.ports.log(`mmd-sync ${current} failed: ${errorText(e)}`);
       }
       if (abort.signal.aborted) return;
+      this.abort = null;
       const s = this.current;
       this.set({ running: false, character: null, total: s.total, done: s.done, failed, stage: null, fraction: s.fraction });
     })();
@@ -95,17 +96,32 @@ export class MmdSync {
 
   /** 舞蹈 turned off: stops the running sync, idle once its tool has exited; the next follow starts again. */
   cancel(): void {
-    this.abort?.abort();
     this.followed = null;
-    const task = this.task;
-    void task.then(() => {
-      if (this.task !== task || !this.current.running) return;
-      this.set({ ...this.current, running: false, character: null, stage: null });
-    });
+    void this.stop();
   }
 
-  /** Throws `busy` while a sync rewrites the current character's package. */
-  checkIdle(): void {
-    if (this.current.running) throw new MotionFailureError({ reason: 'busy', detail: i18n.t('appCommon:mmdSync.busy') });
+  private async stop(): Promise<void> {
+    this.abort?.abort();
+    const task = this.task;
+    await task;
+    if (this.task === task && this.current.running) this.set({ ...this.current, running: false, character: null, stage: null });
+  }
+
+  /** The user's `body` with no sync running: a running one is stopped first and starts again after `body`, for the current
+   *  character then. The caller holds the switch, so one `body` runs at a time. */
+  async without<T>(body: () => Promise<T>): Promise<T> {
+    const stopped = this.abort !== null;
+    this.paused = true;
+    try {
+      await this.stop();
+      return await body();
+    } finally {
+      this.paused = false;
+      // Null: 舞蹈 is off.
+      if (this.followed !== null) {
+        if (stopped) this.followed = null;
+        void this.follow(this.ports.current());
+      }
+    }
   }
 }

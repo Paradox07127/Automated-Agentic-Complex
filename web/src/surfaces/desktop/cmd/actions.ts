@@ -1,6 +1,7 @@
 // Her wheel's action table: 8 slots a level.
 import { giftAction } from '../../../../../protocol/ui-bridge/desktop.mts';
 import type { AvatarAction, DesktopState } from '../../../bridge';
+import type { ShownDesktopState } from '../hooks/useDesktopState';
 import { formatElapsed, nextMorning } from '../../../domain';
 import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
@@ -81,7 +82,7 @@ export function wheelItems(s: DesktopState | null, actions: readonly AvatarActio
 
 /** 玩法's level. 动作生成 and 视频动捕 stay with their plug-in off, greyed with why, and then open its switch on 功能; 舞蹈, 打牌 and
  *  协作 show while theirs is on. Developer mode shows 协作 always, and adds 协作设置. */
-export function playItems(s: DesktopState | null, developer: boolean): CmdItem[] {
+export function playItems(s: ShownDesktopState | null, developer: boolean): CmdItem[] {
   const plugins = s?.plugins ?? [];
   const t = i18next.t;
   const held = quietHeld(s, Date.now());

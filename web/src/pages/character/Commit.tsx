@@ -12,7 +12,6 @@ interface Player {
   oneSpeed: boolean;
   loop: boolean;
   onLoop: (loop: boolean) => void;
-  canLoop: boolean;
   /** 0–1 of the desktop play, the yellow line on the deck's top edge; null draws none. */
   progress: number | null;
   clock: PlayClock | null;
@@ -107,7 +106,7 @@ export function Commit({ player, ...p }: CommitProps) {
                     onChange={(v) => player.onLoop(v === 'loop')}
                     options={[
                       { value: 'once', label: t('commit.once') },
-                      { value: 'loop', label: t('commit.loop'), disabled: !player.canLoop, title: player.canLoop ? undefined : t('commit.noLoop') },
+                      { value: 'loop', label: t('commit.loop') },
                     ]}
                   />
                 </>

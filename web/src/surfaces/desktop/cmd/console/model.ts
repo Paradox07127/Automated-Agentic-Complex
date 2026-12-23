@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getBridge, type DesktopState, type ProcessState, type ProcessStateText } from '../../../../bridge';
+import { getBridge, type DesktopState } from '../../../../bridge';
 import { get } from '../../../../bridge/agentd';
 import type { DesktopInboxResponse } from '../../../../bridge/agentd-routes.generated';
 import type { RuntimeChildState, RuntimeSnapshot } from '../../../../bridge/runtimeSnapshot';
@@ -87,12 +87,12 @@ const PROCESS: Record<RuntimeChildState, CellState> = {
 
 const TTS_TONE: Record<RuntimeSnapshot['tts']['state'], Tone> = { ready: 'ok', probing: 'idle', unknown: 'idle', cold: 'paused', unreachable: 'failed', off: 'idle' };
 
-/** The helper's states (ProcessStateText) that are trouble; the others leave it off the row. */
-function helperCell(state: ProcessStateText): CellState | null {
-  if (state.startsWith('failed')) return ['failed', 'surfaces:console.process.helperFailed'];
-  if (state === 'portInUse') return ['failed', 'surfaces:console.process.portInUse'];
-  return state.startsWith('backoff') ? ['paused', 'surfaces:console.process.reconnecting'] : null;
-}
+/** The helper's states that are trouble; the others leave it off the row. */
+const HELPER: Partial<Record<RuntimeChildState, CellState>> = {
+  failed: ['failed', 'surfaces:console.process.helperFailed'],
+  port_in_use: ['failed', 'surfaces:console.process.portInUse'],
+  backoff: ['paused', 'surfaces:console.process.reconnecting'],
+};
 
 interface StatusCell {
   name: string;
@@ -102,13 +102,12 @@ interface StatusCell {
   to?: NavTarget;
 }
 
-/** 后台服务, 角色 and 语音, as the home page's row; 系统联动 only while the platform helper is in trouble. `agentdDown` stands the
- *  service in as unanswering. */
-export function statusCells(rt: RuntimeSnapshot | null, helper: ProcessState | null | undefined, dev: boolean): StatusCell[] {
+/** 后台服务, 角色 and 语音, as the home page's row; 系统联动 only while the platform helper is in trouble. */
+export function statusCells(rt: RuntimeSnapshot | null, dev: boolean): StatusCell[] {
   if (!rt) return [];
   const t = i18next.t;
   const cell = (name: string, [tone, label]: CellState, to: NavTarget): StatusCell => ({ name, tone, label: t(label), ...(dev ? { to } : {}) });
-  const helperState = helper && helperCell(helper.state);
+  const helperState = rt.processes.helper && HELPER[rt.processes.helper.state];
   return [
     cell(t('surfaces:console.cell.agentd'), PROCESS[rt.processes.agentd.state], { page: 'diag', item: 'agentd' }),
     cell(t('common:nav.operator'), PROCESS[rt.processes.avatar.state], { page: 'diag', item: 'avatar' }),

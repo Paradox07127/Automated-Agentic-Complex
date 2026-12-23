@@ -1,38 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { getBridge, type AvatarState } from '../../bridge';
+import { getBridge } from '../../bridge';
 import { ROSTER_KEY } from '../../data/roster';
+import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 
 export function useLook() {
-  const canAvatar = getBridge().capabilities.avatar;
+  const [runtime] = useRuntimeSnapshot();
+  const s = getBridge().capabilities.avatar ? runtime : null;
+  const appearance = s?.avatar.appearance, percent = s && Math.round(s.avatar.scale * 100);
   const [id, setId] = useState<string | null>(null);
   const [scale, setScale] = useState(100);
-  const [visible, setVisible] = useState<boolean | null>(null);
-  useEffect(() => {
-    if (!canAvatar) return;
-    // Set by a push or the unmount: a later state() reply is dropped.
-    let pushed = false;
-    const apply = (a: AvatarState) => {
-      if (a.appearanceId) setId(a.appearanceId);
-      setVisible(a.visible);
-      setScale(Math.round(a.scale * 100));
-    };
-    getBridge()
-      .avatar.state()
-      .then(
-        (a) => !pushed && apply(a),
-        (e: unknown) => console.error('avatar state read failed', e),
-      );
-    const off = getBridge().avatar.onState((a) => {
-      pushed = true;
-      apply(a);
-    });
-    return () => {
-      pushed = true;
-      off();
-    };
-  }, [canAvatar]);
-  return { id, setId, scale, setScale, visible };
+  useEffect(() => { if (appearance) setId(appearance); }, [appearance]);
+  useEffect(() => { if (percent !== null) setScale(percent); }, [percent]);
+  return { id, setId, scale, setScale, visible: s && !s.visibility.hidden };
 }
 
 /** The roster lists the layers of the appearance she wears: another one, put on here or from the menus, reads it again. */

@@ -81,11 +81,11 @@ ONE_SHOT_WAIT = 6.0
 GUIDE_STAND = 30.0
 UNIT_CHANNELS = ("companion",)
 UNIT_EXITS = ("target_gone",)
-UNIT_TTL = 30.0  # seconds a unit is out for one place at most, its ttl_s and lifetime: c1.UNIT_TTL_S's most
+UNIT_TTL = 30.0  # seconds a unit is out for one place at most, C1's most for ttl_s
 UNIT_RENEW = 5.0  # seconds before its time a unit at a place that still holds is renewed
 INK_TTL = 30.0  # seconds, renewed before its clips after the hold would run out
 UNIT_POINT_HOLD = 1.0  # seconds of a unit's point once it arrived, after which it stays until called back or its time
-UNIT_PRESS_HOLD = 0.3  # seconds of a press's hold: c1.UNIT_HOLD_S's least
+UNIT_PRESS_HOLD = 0.3  # seconds of a press's hold, C1's least
 
 
 def _spec(kind, target, source, event, priority, channels, exits, intensity, lifetime, display_session=None,

@@ -2,7 +2,7 @@ import { lazy, StrictMode, Suspense, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import './design/tokens.css';
 import './design/base.css';
-import { followCharacterGender } from './i18n';
+import { setCharacterGender } from './i18n';
 import { getBridge, loadFakeBridge } from './bridge';
 import { trackKeyboardFocus } from './design/keyboardFocus';
 import { followReducedMotion } from './design/reduceMotion';
@@ -17,9 +17,7 @@ const path = window.location.hash.replace(/^#/, '').split('?')[0];
 
 await loadFakeBridge();
 // `#/title` has no bridge: its text comes in its URL.
-if (path !== '/title' && getBridge().capabilities.avatar) {
-  followCharacterGender(() => getBridge().character.list(), (cb) => getBridge().app.onRuntime(cb));
-}
+if (path !== '/title') getBridge().app.onRuntime((s) => setCharacterGender(s.character.gender));
 applyInitialTheme();
 followReducedMotion();
 void loadKit();

@@ -36,8 +36,8 @@ interface WatcherOptions {
   attention(): { readonly reflex: ReflexState | null; readonly systemPaused: boolean } | null;
   windowScene?: SurfacePorts['windowScene'];
   avatarHidden(): boolean;
-  /** setAvatarHidden with the fullscreen rule's reason. */
-  setHidden(hidden: boolean, reason: 'fullscreen' | 'fullscreen_exit'): void;
+  /** setAvatarHidden with the capture rule's reason. */
+  setHidden(hidden: boolean, reason: 'capture' | 'capture_end'): void;
   log(line: string): void;
   linkLog(line: string): void;
 }
@@ -51,9 +51,9 @@ interface ShellWatchers {
   point(windowIds: readonly number[]): void;
   /** The user's screen targets as last read, taken into the placement space by `fromC3`. */
   keepClear(fromC3: (r: Rect) => Rect): KeepClearRect[];
-  /** The fullscreen rule hides her. */
-  readonly fullscreenHidden: boolean;
-  /** She was hidden or shown for a reason other than fullscreen. */
+  /** The capture rule hides her. */
+  readonly captureHidden: boolean;
+  /** She was hidden or shown for a reason other than a capture. */
   userSetHidden(): void;
   /** `listener` hears each mouse press of the user's, at the pointer in C3 global points, until the returned function is called. */
   onMouseDown(listener: (at: { x: number; y: number }) => void): () => void;
@@ -233,7 +233,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     // The screen targets, then the controls, then the near click cells.
     keepClear: (fromC3) => [...rects, ...controls.rects.map((frame) => ({ kind: 'control' as const, frame })),
       ...cells.rects(seconds()).map((frame) => ({ kind: 'near_clicks' as const, frame }))].map((k) => ({ kind: k.kind, frame: fromC3(k.frame) })),
-    get fullscreenHidden() { return giveWay.fullscreenHidden; },
+    get captureHidden() { return giveWay.captureHidden; },
     userSetHidden: () => {
       giveWay.userSetHidden();
       syncClock();

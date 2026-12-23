@@ -65,6 +65,8 @@
     "retryMic": "已授权，请重新点击",
     "asrError": "识别不可用，请打字",
     "modelMissing": "请下载语音模型",
+    "modelDownloading": "语音模型下载中",
+    "languageUnsupported": "当前语言不支持语音",
     "micBusy": "麦克风被占用",
     "longDraft": "内容过长，请分段说明",
     "preparing": "麦克风准备中…",

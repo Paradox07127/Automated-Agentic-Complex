@@ -224,7 +224,7 @@ class TurnsMixin:
     def look(self, window=None, image=True):
         """window: its look_window, None for the focus window. image False: its text is asked for, not its image."""
         self.sync_privacy()
-        if self.screen_paused():
+        if window is None and self.screen_paused():
             status, looked = 409, {"error": "paused", "reason": "paused", "status": "unavailable"}
         elif window is None:
             status, looked = self.capture.look()

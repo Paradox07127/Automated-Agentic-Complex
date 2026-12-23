@@ -266,7 +266,8 @@
       "avatar": "Operator",
       "helper": "System helper",
       "services": "External Services",
-      "voice": "Voice Engine",
+      "voiceBreeze": "Breeze Engine",
+      "voice": "GPT-SoVITS Engine",
       "voiceText": "Voice Text Frontend",
       "ui": "Interface",
       "motion": "Motion"

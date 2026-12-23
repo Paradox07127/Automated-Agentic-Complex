@@ -5,8 +5,6 @@
 import i18next, { type BackendModule, type ResourceKey } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import type { CharacterEntry } from './bridge/character';
-import type { Unsubscribe } from './bridge/protocol';
-import type { RuntimeSnapshot } from './bridge/runtimeSnapshot';
 import { hashQuery } from './ui/pageQuery';
 // domain/errorText reads zh-Hans `common:nav.logs` in every display language.
 import zhCommon from '../../protocol/i18n/zh-Hans/common.json';
@@ -81,7 +79,7 @@ export const tKey = i18next.t as unknown as (key: string, options?: Record<strin
 
 // zh-Hans text says `{{ta}}` of the current character: 她, 他, or 角色 when her package does not say (appCommon `pronoun`). A
 // text about another character passes her own `ta`.
-let gender: CharacterEntry['gender'];
+let gender: CharacterEntry['gender'] | null;
 const applyPronoun = () => {
   i18next.options.interpolation!.defaultVariables = { ta: i18next.t(`appCommon:pronoun.${gender ?? 'unknown'}`) };
 };
@@ -90,7 +88,7 @@ applyPronoun();
 i18next.on('languageChanged', applyPronoun);
 
 /** Sets the current character's gender (CharacterEntry `gender`); the text on screen that says `{{ta}}` re-renders. */
-export function setCharacterGender(next: CharacterEntry['gender']): void {
+export function setCharacterGender(next: CharacterEntry['gender'] | null): void {
   if (next === gender) return;
   gender = next;
   applyPronoun();
@@ -99,28 +97,6 @@ export function setCharacterGender(next: CharacterEntry['gender']): void {
 
 /** The zh-Hans pronoun of a character with this gender, for text about a character other than the current one. */
 export const pronounOf = (g: CharacterEntry['gender']): string => i18next.t(`appCommon:pronoun.${g ?? 'unknown'}`);
-
-/** Keeps the pronoun on the current character: the active one of `roster` at once, and again after each switch `onRuntime` reports. */
-export function followCharacterGender(roster: () => Promise<Pick<CharacterEntry, 'active' | 'gender'>[]>,
-  onRuntime: (cb: (s: RuntimeSnapshot) => void) => Unsubscribe): Unsubscribe {
-  let last: string | null | undefined;
-  let reads = 0;
-  const read = () => {
-    const mine = ++reads;
-    void roster().then((list) => {
-      if (mine === reads) setCharacterGender(list.find((c) => c.active)?.gender);
-    }, () => {});
-  };
-  read();
-  return onRuntime((s) => {
-    const { current, switching } = s.character;
-    // A switch's first pushes still carry the character it leaves (data/characterSwitch.ts).
-    if (last === undefined) last = current;
-    if (switching || current === last) return;
-    last = current;
-    if (current !== null) read();
-  });
-}
 
 if (typeof document !== 'undefined') {
   const root = document.documentElement;

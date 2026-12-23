@@ -15,7 +15,7 @@ import { opsContext } from './ops-context.ts';
 const CEDAR = { cedar: { chains: {}, pools: {}, blend_in: {} } };
 const OVERRIDES = {
   chains: { A_chain_start: false }, pools: { 'session.thinking': [{ clip: 'A_think_start', weight: 2 }] },
-  blend_in: { A_think_start: 0.3 }, notes: { A_chain_start: '应该放在日常' },
+  blend_in: { A_think_start: 0.3 },
 };
 
 /** Character `si` on a renderer that takes motion settings unless `refuses`. */
@@ -49,11 +49,10 @@ async function shell(run: (f: { dir: string; sent: unknown[]; held: boolean[]; r
   }
 }
 
-test('a motion save keeps the whole set with its notes beside the other characters\', sends it without them, and stays stored when she refuses it', async () => {
+test('a motion save keeps the whole set beside the other characters\', sends it, and stays stored when she refuses it', async () => {
   await shell(async (f) => {
-    const { notes: _, ...sent } = OVERRIDES;
     assert.deepEqual(await f.call('avatar.motionOverrides.set', 'si', OVERRIDES), { applied: { chains: 1, pools: 1, blend_in: 1 }, adjusted: [] });
-    assert.deepEqual(f.sent, [sent]);
+    assert.deepEqual(f.sent, [OVERRIDES]);
     assert.deepEqual(f.stored(), { ...CEDAR, si: OVERRIDES });
     assert.deepEqual(await f.call('avatar.motionOverrides.get', 'si'), OVERRIDES);
     f.refuses.with = new ActionFailure('busy', '角色正忙');
@@ -73,13 +72,10 @@ test('a motion save for a character no longer current, or one that cannot be wri
   });
 });
 
-test('a motion save with a note too long or notes that are no table is refused whole, not cut', async () => {
+test('a stored set whose notes no longer parse still loads its switches, pools and blend times', async () => {
   await shell(async (f) => {
-    for (const notes of [{ A_chain_start: '长'.repeat(501) }, 'note', Object.fromEntries(Array.from({ length: 513 }, (_, i) => [`k${i}`, '']))]) {
-      assert.equal(await f.call('avatar.motionOverrides.set', 'si', { ...OVERRIDES, notes }), 'invalid_args');
-    }
-    assert.equal(await f.call('avatar.motionOverrides.set', 'si', { ...OVERRIDES, more: {} }), 'invalid_args');
-    assert.deepEqual([f.stored(), f.sent], [CEDAR, []]);
+    writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ motion_overrides: { si: { ...OVERRIDES, notes: 'x' } } }));
+    assert.deepEqual(await f.call('avatar.motionOverrides.get', 'si'), OVERRIDES);
   });
 });
 

@@ -61,8 +61,6 @@ export interface Capabilities {
   /** One open panel takes files and folders together (`mmd.scan`); without it the page asks for files or a folder first. */
   filesOrFolderPicker: boolean;
   avatar: boolean;
-  /** The avatar lists C3 `action_loop`: `avatar.playAction` takes `{ loop: true }`, `avatar.stopAction` ends it. */
-  actionLoop: boolean;
   /** The platform helper's `hello.ops` has the feature's ops (app/electron/src/common/bridge.ts `HELPER_BIT_OPS`), or no list is known. */
   helperPushToTalk: boolean;
   helperSoundOutputs: boolean;
@@ -103,19 +101,6 @@ export interface StreamEvent {
 }
 
 export type SupervisorTarget = 'agentd' | 'avatar';
-
-/** As app/electron/src/main/ops/supervisor.ts `slotText` writes it; app/electron/test/agentd-state.test.ts reads this line. */
-export type ProcessStateText = 'stopped' | 'starting' | 'running' | 'portInUse' | 'external' | `backoff(${number})` | `failed(${string})`;
-
-export interface ProcessState {
-  state: ProcessStateText;
-  pid: number | null;
-  /** Seconds before the restart while `state` is `backoff(N)`, else null. */
-  backoff?: number | null;
-  /** While backing off or failed: the cause's protocol/errors code and its text; null when none was named. */
-  code?: string | null;
-  detail?: string | null;
-}
 
 /** One reading of the shell's process sampler; `at` in ms since the epoch, CPU as a share of all cores, the values null when unread. */
 export interface ProcessReading {

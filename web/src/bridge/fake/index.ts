@@ -1,6 +1,5 @@
 import type {
   AvatarDetails,
-  AvatarState,
   AvatarStats,
   Capabilities,
   ComputerUseState,
@@ -8,7 +7,6 @@ import type {
   GlassRect,
   MotionPlaylist,
   PermissionState,
-  ProcessState,
   RuntimeSnapshot,
   SettingId,
   SettingValue,
@@ -160,19 +158,18 @@ function fakeDetails(): AvatarDetails {
 }
 
 function runtimeSnapshot(
-  processes: Record<SupervisorTarget, ProcessState>,
+  processes: Pick<RuntimeSnapshot['processes'], SupervisorTarget>,
   hidden: boolean,
   character: string,
+  avatar: RuntimeSnapshot['avatar'],
   services: RuntimeSnapshot['services'],
 ): RuntimeSnapshot {
-  const process = (p: ProcessState | null) => ({
-    state: p ? 'running' as const : 'stopped' as const, pid: p?.pid ?? null, backoff: null, reason: null, code: null, detail: null,
-  });
   return {
     config_error: null,
-    processes: { agentd: process(processes.agentd), avatar: process(processes.avatar) },
-    character: { current: character, shown: character, switching: false },
+    processes: { ...processes, helper: null },
+    character: { current: character, shown: character, switching: false, gender: GENDERS[character] ?? null },
     visibility: { hidden },
+    avatar: { ...avatar },
     tts: { state: 'off', reason: 'not_configured', retry_after_s: null },
     services,
   };
@@ -242,17 +239,14 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       (users.remove(params.id ?? '') ? { status: 200, body: { removed: params.id } } : { status: 404, body: { error: 'unknown_plugin' } }) },
     { method: 'POST', path: '/plugins/:id/actions/:action', handler: ({ params }) => ({ status: 202, body: { line_id: `plugin-${params.action}`, generation: 1, trace_id: 'demo-plugin' } }) },
   ];
-  const avatar: AvatarState = {
-    running: true, visible: true, scale: 1, clickThroughAll: false, speaking: false,
-    characterId: 'voice_a', appearanceId: 'default',
-  };
-  // Kept beside `avatar`: `avatar.state()` returns AvatarState, which has no such field.
+  let hidden = hashQuery().get('demo') === 'hidden';
+  const avatar: RuntimeSnapshot['avatar'] = { character: 'voice_a', appearance: 'default', scale: 1, speaking: false, gpu_load: null };
+  const gpu = hashQuery().get('gpu');
+  if (gpu === 'background' || gpu === 'settings') avatar.gpu_load = gpu;
   const computerUse: ComputerUseState = { granted: ['observation'], active: false };
-  const processes: Record<SupervisorTarget, ProcessState> = {
-    agentd: { state: 'running', pid: 4242, backoff: null, code: null, detail: null },
-    avatar: { state: 'running', pid: 4343, backoff: null, code: null, detail: null },
-  };
-  const desktop = createFakeDesktop(hashQuery, processes);
+  const running = { state: 'running' as const, backoff: null, reason: null, code: null, detail: null };
+  const processes = { agentd: { ...running, pid: 4242 }, avatar: { ...running, pid: 4343 } };
+  const desktop = createFakeDesktop(hashQuery);
   let character = CHARACTERS.find((c) => c.active)!.id;
   const removed = new Set<string>();
   const mine = guardCharacter(() => character);
@@ -276,7 +270,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     ...demoPermissions(hashQuery().get('perms')),
   };
   const runtimeListeners = new Set<(s: RuntimeSnapshot) => void>();
-  const runtimeNow = () => runtimeSnapshot(processes, !avatar.visible, character, services.runtime());
+  const runtimeNow = () => runtimeSnapshot(processes, hidden, character, avatar, services.runtime());
   // As the shell's replayed push: still freezes timers and streams, not state, so a change goes out then too.
   const publish = () => runtimeListeners.forEach((l) => l(runtimeNow()));
 
@@ -377,10 +371,9 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     onboarding: createFakeOnboarding(),
     guide: createFakeGuide(hashQuery),
     avatar: {
-      state: async () => ({ ...avatar }),
       details: async () => fakeDetails(),
       setVisible: async (v) => {
-        avatar.visible = v;
+        hidden = !v;
         publish();
       },
       setScale: async (s) => void (avatar.scale = s),
@@ -389,7 +382,10 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       actions: async () => [...MOTIONS.map((a) => ({ ...a })), ...imports.actions()],
       playAction: done, stopAction: done, controlAction: done, onActionProgress: () => none, ...fakeMotion(() => character),
       setActionSwitches: async (c, switches) => (mine(c), { switches, adjusted: [] }),
-      setAppearance: async (id) => void (avatar.appearanceId = id),
+      setAppearance: async (id) => {
+        avatar.appearance = id;
+        publish();
+      },
       setLayers: async (c, { hide, show }) => {
         mine(c);
         hiddenLayers[c] = [...new Set([...(hiddenLayers[c] ?? []).filter((id) => !show.includes(id)), ...hide])];
@@ -408,23 +404,13 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       // A browser has no live preview: the stage keeps its art.
       preview: { show: async () => false, hide: done, sequence: async () => false, onProgress: () => none, view: done,
         onPosition: () => none, facial: async () => false, playGenerated: async () => false, control: done },
-      onState: () => none,
       onStats: (cb) => {
         // `stats=none`: the renderer has sent nothing yet.
         if (hashQuery().get('stats') === 'none') return none;
         // `gpu=background|settings`: the renderer reports high GPU load; `gpums=<ms>`: its GPU time per frame.
-        const gpu = hashQuery().get('gpu');
-        const gpuLoad = gpu === 'background' || gpu === 'settings' ? gpu : null;
         const gpuMs = Number(hashQuery().get('gpums'));
         let live = true;
-        queueMicrotask(() => FAKE_STATS.forEach((s) => live && cb({ ...s, gpuLoad, ...(gpuMs > 0 ? { gpuMs } : {}) })));
-        return () => void (live = false);
-      },
-      onGpuLoad: (cb) => {
-        if (hashQuery().get('stats') === 'none') return none;
-        const gpu = hashQuery().get('gpu');
-        let live = true;
-        queueMicrotask(() => live && cb({ gpuLoad: gpu === 'background' || gpu === 'settings' ? gpu : null }));
+        queueMicrotask(() => FAKE_STATS.forEach((s) => live && cb({ ...s, gpuLoad: avatar.gpu_load, ...(gpuMs > 0 ? { gpuMs } : {}) })));
         return () => void (live = false);
       },
     },
@@ -440,7 +426,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       switchTo: async (id) => {
         if (id === SWITCH_REJECT.id) return { ok: false, stage: SWITCH_REJECT.stage, reason: SWITCH_REJECT.reason };
         character = id;
-        avatar.characterId = id;
+        avatar.character = id;
         imports.switched(id);
         publish();
         return { ok: true };
@@ -450,7 +436,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         if (typeof id !== 'string') return { ok: true, cleanups: [] };
         removed.add(id);
         if (id === character) {
-          character = avatar.characterId = CHARACTERS.find((c) => !removed.has(c.id))?.id ?? '';
+          character = avatar.character = CHARACTERS.find((c) => !removed.has(c.id))?.id ?? '';
           publish();
         }
         return { ok: true };

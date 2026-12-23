@@ -216,17 +216,16 @@ describe('动作编排 › 触发和播放参数', () => {
     expect(unsaved()).toContain('未保存 1 处');
   });
 
-  it('saves one switch and one cleared blend over the stored set, whose notes and other values stay', async () => {
+  it('saves one switch and one cleared blend over the stored set, whose other values stay', async () => {
     const overrides = bridge.avatar.motionOverrides;
-    const notes = { [THINK]: '旧备注' };
-    await overrides.set('si', { chains: {}, pools: {}, blend_in: { [PONDER_END]: 0.8, [IDLE]: 0.6 }, notes });
+    await overrides.set('si', { chains: {}, pools: {}, blend_in: { [PONDER_END]: 0.8, [IDLE]: 0.6 } });
     await mount();
     await toView('思考');
     const pane = await pick(node(PONDER_END));
     await click(within(pane).getByRole('switch', { name: /^所有动作池触发/ }));
     await click(within(pane).getByRole('button', { name: '恢复默认' }));
     await save();
-    expect(await overrides.get('si')).toEqual({ chains: { [PONDER]: false }, pools: {}, blend_in: { [IDLE]: 0.6 }, notes });
+    expect(await overrides.get('si')).toEqual({ chains: { [PONDER]: false }, pools: {}, blend_in: { [IDLE]: 0.6 } });
   });
 
   it('takes her proposal for a pool the pack leaves empty', async () => {

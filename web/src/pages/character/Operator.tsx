@@ -118,10 +118,8 @@ export function Operator(p: OperatorProps) {
     }
   }
   const [speed, setSpeed] = useState('1');
-  const canLoop = getBridge().capabilities.actionLoop;
   const canAvatar = getBridge().capabilities.avatar;
-  const [loopPick, setLoop] = useState(false);
-  const loop = canLoop && loopPick;
+  const [loop, setLoop] = useState(false);
   // Only a click on a row plays a motion in the live preview; a new character starts on her idle.
   const [previewAction, setPreviewAction] = useState<{ character: string; id: string; request: number }>();
   const previewRequest = useRef(0);
@@ -431,7 +429,6 @@ export function Operator(p: OperatorProps) {
             oneSpeed,
             loop,
             onLoop: setLoop,
-            canLoop,
             progress: play && !play.loop ? play.progress : null,
             clock: play && !play.loop ? play.clock : null,
             transport: play && transport.progress?.id === play.id ? <Transport progress={transport.progress} onControl={transport.control} seeking={transport.seeking} /> : null,

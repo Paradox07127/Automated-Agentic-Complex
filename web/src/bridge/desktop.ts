@@ -2,7 +2,7 @@
 import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import type { AnnotationStyle, PageAnnotation } from '../../../protocol/ui-bridge/annotations.mts';
 import type { CollaborationState, DesktopActionName, DockReason, PanelSide, UnreadItem } from '../../../protocol/ui-bridge/desktop.mts';
-import type { AnchorState, ProcessState, Rect, Unsubscribe } from './protocol';
+import type { AnchorState, Rect, Unsubscribe } from './protocol';
 
 export type { DockReason, UnreadItem };
 
@@ -73,7 +73,6 @@ export type DesktopCommand =
 
 export interface DesktopState {
   live?: CollaborationState & { voice: boolean };
-  hidden: boolean;
   /** Always false in bust. */
   freeRoam: boolean;
   /** config.json `framing`; 自由活动 is for full only. */
@@ -91,12 +90,10 @@ export interface DesktopState {
   showBubble?: boolean;
   /** 气泡透明度: the bubble's and the status column's fill opacity, 0.6–1. */
   bubbleOpacity?: number;
-  character: { id: string; name: string } | null;
   characters: { id: string; name: string }[];
   screens: { id: string; name: string; current: boolean }[];
   hotkeys: Record<string, string>;
-  /** `helper`: the platform helper; null where the shell has none. */
-  pips: { agentd: ProcessState; avatar: ProcessState; voice: 'on' | 'off' | 'denied'; helper?: ProcessState | null };
+  pips: { voice: 'on' | 'off' | 'denied' };
   /** The plug-ins agentd runs with, in the registry's order. */
   plugins: PluginId[];
   /** The action id the user plays on her now, from any page or panel; null while none plays. */

@@ -65,6 +65,8 @@
     "retryMic": "許可しました。もう一度",
     "asrError": "認識できません。入力を",
     "modelMissing": "音声モデルをダウンロード",
+    "modelDownloading": "音声モデルをダウンロード中",
+    "languageUnsupported": "この言語は音声入力に未対応です",
     "micBusy": "マイクは使用中です",
     "longDraft": "長すぎます。区切って話して",
     "preparing": "マイク準備中…",

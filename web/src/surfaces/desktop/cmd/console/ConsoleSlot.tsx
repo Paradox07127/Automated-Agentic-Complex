@@ -1,6 +1,6 @@
 import { useCallback, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type DesktopState } from '../../../../bridge';
+import { getBridge } from '../../../../bridge';
 import { post } from '../../../../bridge/agentd';
 import type { DesktopInboxReadResponse } from '../../../../bridge/agentd-routes.generated';
 import { callErrorText } from '../../../../domain/errorText';
@@ -16,6 +16,7 @@ import { isStill } from '../../../../ui/still';
 import { CharCard, CloseKey, DarkRow, NewsBanner, PowerMark, StatusLamp, StatusRow, YellowKey } from '../../../../ui/game';
 import { doingOf } from '../../bubble/doing';
 import { useActiveCharacter } from '../../hooks/useActiveCharacter';
+import type { ShownDesktopState } from '../../hooks/useDesktopState';
 import { reasonText } from '../../reason';
 import { statusCells, useRecent, waitingOf } from './model';
 import { pathOf, QuitAsk, ROUND, rounded } from './Parts';
@@ -23,7 +24,7 @@ import { Keys } from './Tiles';
 import styles from './ConsoleSlot.module.css';
 
 interface ConsoleSlotProps {
-  state: DesktopState | null;
+  state: ShownDesktopState | null;
   presence: unknown;
   close: () => void;
   maxHeight?: number | undefined;
@@ -53,9 +54,9 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const plugins = usePlugins();
   const recent = useRecent();
   const head = useActiveCharacter()?.head ?? null;
-  const process = state?.pips.agentd.state;
-  const backoff = state?.pips.agentd.backoff ?? null;
-  const starting = process === 'starting' || process?.startsWith('backoff');
+  const process = state ? runtime?.processes.agentd.state : undefined;
+  const backoff = runtime?.processes.agentd.backoff ?? null;
+  const starting = process === 'starting' || process === 'backoff';
   const offline = process != null && process !== 'running' && process !== 'external';
   const configError = runtime?.config_error ?? null;
   const tight = maxHeight !== undefined && maxHeight < TIGHT_BELOW;
@@ -97,7 +98,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   };
 
   const dev = useDevMode();
-  const cells = statusCells(runtime, state?.pips.helper, dev);
+  const cells = statusCells(runtime, dev);
   const hidden = state?.hidden === true;
   // Its name, Operator and doing lines need the full height in the short form too. 隐藏 or 显示 takes the arrow's place.
   const card = (

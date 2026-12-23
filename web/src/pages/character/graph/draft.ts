@@ -51,8 +51,5 @@ export const chainOn = (stored: MotionOverrides, d: GraphDraft) => (k: string) =
 
 export function nextOverrides(stored: MotionOverrides, d: GraphDraft, chains: string[]): MotionOverrides {
   const value = chainOn(stored, d);
-  const out: MotionOverrides = { chains: Object.fromEntries(chains.filter((k) => !value(k)).map((k) => [k, false])), pools: merge(stored.pools, d.over.pools), blend_in: blendsOf(stored, d) };
-  // config.json's notes have no editor on this page; they pass through unchanged.
-  if (stored.notes) out.notes = stored.notes;
-  return out;
+  return { chains: Object.fromEntries(chains.filter((k) => !value(k)).map((k) => [k, false])), pools: merge(stored.pools, d.over.pools), blend_in: blendsOf(stored, d) };
 }

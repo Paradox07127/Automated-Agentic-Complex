@@ -14,9 +14,9 @@ afterEach(() => {
 });
 
 const STATE: DesktopState = {
-  hidden: false, freeRoam: false, quietUntil: null, dock: { open: false, side: 'right', compact: false },
-  character: { id: 'voice_a', name: '示例甲' }, characters: [], screens: [], hotkeys: {},
-  pips: { agentd: { state: 'running', pid: 1 }, avatar: { state: 'running', pid: 2 }, voice: 'on' },
+  freeRoam: false, quietUntil: null, dock: { open: false, side: 'right', compact: false },
+  characters: [{ id: 'voice_a', name: '示例甲' }], screens: [], hotkeys: {},
+  pips: { voice: 'on' },
   plugins: ['light_ai', 'screen_reading'],
 };
 

@@ -3,12 +3,12 @@ import { type Capsule, capsuleHit, capsulesBox, capsulesOf, MAX_COORDINATE } fro
 import type { A2cMessage } from '../../common/c3.generated.ts';
 import { KeepClearState, type KeepClearRect } from '../../common/keepclear.ts';
 import {
-  type AvatarPlacement, defaultAnchor, type DisplayKey, launchDisplay, midX, midY, placementArgument, type Point, type Rect, savedFullscreenScale,
-  type ScreenInfo,
+  type AvatarPlacement, defaultAnchor, type DisplayKey, keyedPlace, midX, midY, placementArgument, type Point, type Rect,
+  type SavedPlace, type SavedPlaces, type ScreenInfo,
 } from '../../common/placement.ts';
 import type { PlacementSpace } from '../platform/screens.ts';
 import type { HostLink, LinkEvent } from '../renderer/link.ts';
-import { PlacementFiles, readGround, readState, saveGround } from './store.ts';
+import { readGround, readPlaces, saveGround, savePlace } from './store.ts';
 
 export type PlacementLink = Pick<HostLink, 'capabilities' | 'currentCharacter' | 'hidden' | 'on' | 'send' | 'sendSetPlacement'>;
 
@@ -38,7 +38,7 @@ const middle = (r: Rect): Point => ({ x: midX(r), y: midY(r) });
 
 export class AvatarPlacer {
   private readonly o: PlacerOptions;
-  private readonly files: PlacementFiles;
+  private readonly places: SavedPlaces;
   private unsubscribe: (() => void) | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private started = false;
@@ -69,7 +69,7 @@ export class AvatarPlacer {
 
   constructor(options: PlacerOptions) {
     this.o = options;
-    this.files = new PlacementFiles(options.supportDir);
+    this.places = readPlaces(options.supportDir);
   }
 
   start(): void {
@@ -95,15 +95,19 @@ export class AvatarPlacer {
     this.timer = null;
   }
 
+  private place(character: string): SavedPlace | undefined {
+    const place = this.places[character];
+    return place && keyedPlace(place, this.o.space.screens(), this.key);
+  }
+
   /** Her launch place in C3; null when nothing is saved for her or no display is on. */
   private launchPlace(character: string): { x: number; y: number; scale: number } | null {
     const screens = this.o.space.screens();
-    if (screens.length === 0) return null;
-    const state = readState(this.o.supportDir);
-    const display = launchDisplay(state, character, screens, this.key)!, name = this.key(display.id);
-    const p = name === null ? undefined : this.files.placements[character]?.[String(name)];
-    const scale = savedFullscreenScale(state, character) ?? p?.scale;
-    return scale === undefined ? null : { ...this.o.space.pointToC3(p ?? defaultAnchor(display.visibleFrame, this.unitOn(display))), scale };
+    const place = this.place(character);
+    if (screens.length === 0 || !place) return null;
+    const display = screens.find((s) => place.display !== null && this.key(s.id) === place.display) ?? screens[0]!, name = this.key(display.id);
+    const p = name === null ? undefined : place.at[name];
+    return { ...this.o.space.pointToC3(p ?? defaultAnchor(display.visibleFrame, this.unitOn(display))), scale: place.scale };
   }
 
   launchPlacement(character: string): string | null {
@@ -232,7 +236,11 @@ export class AvatarPlacer {
         // The size slider shows this scale, so saving it again sends nothing.
         this.scaleSetting = p.scale;
         const character = this.o.link.currentCharacter;
-        if (character !== null) this.files.recordReported(this.placement, character, this.key(this.placement.displayId));
+        if (character !== null) {
+          const name = this.key(this.placement.displayId), old = this.place(character);
+          savePlace(this.o.supportDir, character, this.places[character] = { display: name ?? old?.display ?? null, scale: p.scale,
+            at: { ...old?.at, ...(name !== null && { [name]: { x: anchor.x, y: anchor.y } }) } });
+        }
         this.resizeFoot?.(anchor);
         break;
       }

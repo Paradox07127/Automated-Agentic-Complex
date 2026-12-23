@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { AvatarState } from '../../src/bridge';
+import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import type { MockRoute } from '../../src/mock';
 import { NOW, WIRE_CONVERSATIONS, WIRE_RUNS } from '../../src/mock/fixtures';
 import { C1, T1 } from '../../src/mock/fixtures/ids';
@@ -16,7 +16,6 @@ it.each([
   chatBridge([], (base) => ({
     agentd: { ...base.agentd, request: (async (method, path, body) => (path === '/state' ? { status: 200, body: { character: null } } : base.agentd.request(method, path, body))) as typeof base.agentd.request },
     character: { ...base.character, list: list as typeof base.character.list },
-    avatar: { ...base.avatar, onState: () => () => {} },
   }));
   await mountChat('', says);
   expect(screen.getByRole('button', { name: /重试/ })).toBeTruthy();
@@ -73,12 +72,12 @@ describe('停止 beside the input', () => {
   };
 
   it('stops her voice', async () => {
-    const subs = new Set<(s: AvatarState) => void>();
     const stopSpeech = vi.fn(async () => {});
-    chatBridge([], (base) => ({ avatar: { ...base.avatar, stopSpeech, onState: (cb) => (subs.add(cb), () => void subs.delete(cb)) } }));
+    let push: (s: RuntimeSnapshot) => void = () => {};
+    chatBridge([], (base) => ({ avatar: { ...base.avatar, stopSpeech }, app: { ...base.app, onRuntime: (cb) => ((push = cb), () => {}) } }));
     await mountChat();
-    const state = await window.agenticComplex!.avatar.state();
-    act(() => subs.forEach((cb) => cb({ ...state, characterId: null, speaking: true })));
+    const s = await window.agenticComplex!.app.runtime();
+    act(() => push({ ...s, avatar: { ...s.avatar, speaking: true } }));
     await stop();
     expect(stopSpeech).toHaveBeenCalledTimes(1);
   });

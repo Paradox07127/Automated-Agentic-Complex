@@ -65,6 +65,8 @@
     "retryMic": "Allowed. Try again.",
     "asrError": "Speech unavailable. Please type.",
     "modelMissing": "Download the speech model",
+    "modelDownloading": "Downloading the speech model",
+    "languageUnsupported": "Language not supported. Please type.",
     "micBusy": "Microphone in use",
     "longDraft": "Too long. Speak in parts.",
     "preparing": "Starting microphone…",

@@ -22,7 +22,6 @@ interface TimelineProps {
   previewing: boolean;
   onPreview: (c: PreviewControl) => void;
   baked: boolean;
-  canLoop: boolean;
   loop: boolean;
   onLoop: (loop: boolean) => void;
 }
@@ -98,7 +97,7 @@ export function Timeline(p: TimelineProps) {
         </span>
         {p.baked && (
           <span className={styles.mode}>
-            <GameSeg size="xs" width={100} label={tr(p.canLoop ? 'timeline.playback' : 'timeline.stagePlayback')} value={p.loop ? 'loop' : 'once'} options={[{ value: 'once', label: tr('timeline.once') }, { value: 'loop', label: tr('timeline.loop') }]} onChange={(v) => p.onLoop(v === 'loop')} />
+            <GameSeg size="xs" width={100} label={tr('timeline.playback')} value={p.loop ? 'loop' : 'once'} options={[{ value: 'once', label: tr('timeline.once') }, { value: 'loop', label: tr('timeline.loop') }]} onChange={(v) => p.onLoop(v === 'loop')} />
           </span>
         )}
       </div>

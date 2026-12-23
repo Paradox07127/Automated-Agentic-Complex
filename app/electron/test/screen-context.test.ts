@@ -48,7 +48,7 @@ test('captureTargetChange: gone, now blocked, incognito changed, another page', 
 });
 
 test('lookRefusal: a packaged Windows browser is refused as for its picture; another packaged app is read by its controls', () => {
-  const look = (bundleId: string) => lookRefusal(cw({ bundleId }, null), { rules, ownPids: [], axTrusted: true, allowImages: true, paused: false,
+  const look = (bundleId: string) => lookRefusal(cw({ bundleId }, null), { rules, ownPids: [], axTrusted: true, allowImages: true,
     readPlugin: true, screenOff: false });
   for (const id of ['Mozilla.Firefox_n80bbvh6b1yt2!App', 'Mozilla.MozillaFirefox_gmpnhwe7bv608!App', 'TheBrowserCompany.Arc_ttt1ap7aakyb4!Arc',
     'DuckDuckGo.DesktopBrowser_ya2fgkz3nks94!App']) assert.equal(look(id), 'browser_unknown', id);

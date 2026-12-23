@@ -1,22 +1,5 @@
 [
   {
-    "op": "avatar.state",
-    "surface": "main",
-    "nullable": [
-      "characterId",
-      "appearanceId"
-    ],
-    "value": {
-      "running": true,
-      "visible": true,
-      "scale": 1,
-      "clickThroughAll": false,
-      "speaking": false,
-      "characterId": "si",
-      "appearanceId": "default"
-    }
-  },
-  {
     "op": "avatar.details",
     "surface": "main",
     "nullable": [
@@ -955,9 +938,6 @@
             },
             "blend_in": {
               "A_clip_birch_customized_state_think_start": 0.3
-            },
-            "notes": {
-              "A_clip_birch_customized_state_chesthugging3_start": "应该放在日常或者思考"
             }
           }
         ]
@@ -977,16 +957,12 @@
       },
       "blend_in": {
         "A_clip_birch_customized_state_think_start": 0.3
-      },
-      "notes": {
-        "A_clip_birch_customized_state_chesthugging3_start": "应该放在日常或者思考"
       }
     },
     "free_keys": [
       "chains",
       "pools",
-      "blend_in",
-      "notes"
+      "blend_in"
     ],
     "args": [
       "si"

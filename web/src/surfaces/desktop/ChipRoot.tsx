@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CHIP_COLUMN, CHIP_PANEL } from '../../../../protocol/ui-bridge/desktop.mts';
-import { getBridge, type DesktopAnchor, type DesktopState } from '../../bridge';
+import { getBridge, type DesktopAnchor } from '../../bridge';
 import { watchStack } from '../../bridge/stackCards';
-import type { AvatarStats } from '../../bridge/avatar';
 import { navRoute } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { MoodMark, moodWord } from '../../ui/game/MoodMark';
@@ -18,7 +17,7 @@ import { useComm } from './comm/useComm';
 import { useAnchor } from './hooks/useAnchor';
 import { useBrief } from './hooks/useBrief';
 import { useDeskPage } from './hooks/useDeskPage';
-import { useDesktopState } from './hooks/useDesktopState';
+import { type ShownDesktopState, useDesktopState } from './hooks/useDesktopState';
 import { useMountedLog } from './hooks/useMountedLog';
 import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
@@ -43,9 +42,9 @@ function firstSentence(text: string): string {
 const placeOf = (a: DesktopAnchor | null) => ({ docked: a?.docked ?? null, tipSide: (a?.toHead?.dx ?? 0) > 0 ? ('left' as const) : ('right' as const) });
 
 /** What the column reads of the desktop state; 免打扰's click hands it on to runCmdAction. */
-const chipState = (s: DesktopState | null) =>
+const chipState = (s: ShownDesktopState | null) =>
   s && {
-    dockOpen: s.dock.open, hidden: s.hidden, live: s.live, unread: s.unread, bubbleOpacity: s.bubbleOpacity,
+    dockOpen: s.dock.open, hidden: s.hidden, gpuLoad: s.gpuLoad, live: s.live, unread: s.unread, bubbleOpacity: s.bubbleOpacity,
     quietUntil: s.quietUntil, meeting: s.meeting, pausedUntil: s.pausedUntil, plugins: s.plugins, freeRoam: s.freeRoam, framing: s.framing,
   };
 
@@ -108,9 +107,7 @@ export function ChipRoot() {
     [],
   );
   const shown = !anchor.docked && !state?.dockOpen;
-  const [gpuLoad, setGpuLoad] = useState<AvatarStats['gpuLoad']>(null);
-  // Only the drawn column shows it.
-  useEffect(() => (shown ? getBridge().avatar.onGpuLoad(({ gpuLoad }) => setGpuLoad(gpuLoad)) : undefined), [shown]);
+  const gpuLoad = state?.gpuLoad ?? null;
 
   // agentd's clock: its time at the snapshot, plus the local time since it arrived.
   const received = useMemo(() => Date.now(), [presence]);

@@ -19,7 +19,7 @@ interface ShellMenusOptions {
   link: Pick<HostLink, 'hidden' | 'clickThroughAll'> | null;
   switcher: Pick<CharacterSwitch, 'busy' | 'switchOutcome'> | null;
   observation: Pick<ObservationControl, 'state' | 'quietUntil' | 'load'> | null;
-  pushToTalk: Pick<PushToTalk, 'held'> | null;
+  pushToTalk: Pick<PushToTalk, 'speaking'> | null;
   desktop(): Pick<DesktopAssembly, 'resetOffsets'> | null;
   placer(): Pick<AvatarPlacer, 'resetPosition'> | null;
   restartChildren(): void;
@@ -61,7 +61,7 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
   const refreshIcon = () => {
     o.setIcon(iconBitmap(iconState({
       ...o.processes(),
-      pendingApprovals: pending, recording: o.pushToTalk?.held ?? false, avatarHidden: link?.hidden ?? false,
+      pendingApprovals: pending, recording: o.pushToTalk?.speaking ?? false, avatarHidden: link?.hidden ?? false,
       switching: switcher?.busy ?? false,
       observationPaused: observation?.state.pausedUntil != null, meetingMode: observation?.state.meeting ?? false,
       clickThroughAll: link?.clickThroughAll ?? false, quietUntil: observation?.quietUntil() ?? null,

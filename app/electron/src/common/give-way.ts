@@ -26,7 +26,7 @@ export function feedRects(r: FeedReading, mainHeight: number, y: HelperY, unit: 
   return out;
 }
 
-export class FullscreenHider {
+export class CaptureHider {
   hidden = false;
   private wasCaptured = false;
   /** An unread `screenCaptured` (the mic or camera in use) does not end a capture. */

@@ -34,6 +34,12 @@ test('a renderer line that starts with a bracket after its time is an entry of i
   assert.deepEqual(read({ sources: ['avatar'] }).lines.map((l) => [l.text, l.more]), [['first', []], ['[gpu] device failed', ['  its detail']]]);
 });
 
+test('the default voice engine\'s failure shows as an error in its own source', () => {
+  mkdirSync(join(dir, 'agentd/breeze_cpp/logs'), { recursive: true });
+  writeFileSync(join(dir, 'agentd/breeze_cpp/logs/server.out'), 'listening on 127.0.0.1\nerror: out of memory\n');
+  assert.deepEqual(read({ sources: ['voiceBreeze'] }).lines.map((l) => [l.level, l.text]), [['info', 'listening on 127.0.0.1'], ['err', 'error: out of memory']]);
+});
+
 test('logs.read reads the shell\'s own logs only, never a path from the page', () => {
   for (const req of [{ sources: ['../config.json'] }, { sources: ['/etc/hosts'] }, { sources: ['agentd'], after: { agentd: -1 } }]) {
     assert.throws(() => read(req), { code: 'invalid_args' }, JSON.stringify(req));

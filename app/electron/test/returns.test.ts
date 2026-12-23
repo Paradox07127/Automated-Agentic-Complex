@@ -10,7 +10,7 @@ import { handle, type Reply, type Surface } from '../src/common/bridge.ts';
 import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { PushSource } from '../src/common/push.ts';
-import { RuntimeCoordinator, runtimeJson } from '../src/common/runtime.ts';
+import { RuntimeState } from '../src/common/runtime.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { AgentStore } from '../src/main/agentd/store.ts';
@@ -81,19 +81,16 @@ const avatar: AvatarHost = {
   },
   playListed: () => 'p1',
   on: (listener) => { linkListeners.add(listener); return () => linkListeners.delete(listener); },
-  clickThroughAll: false, speaking: false, actionProgress: null, livePlays: [],
+  actionProgress: null, livePlays: [],
 };
 
 /** The web mock answers these as agentd's 404; routes.json does not classify them, so the bridge refuses them before
  *  sending (status 0, `unclassified_route`). */
 const UNCLASSIFIED = new Set(['GET /cx-b-unknown']);
 
-/** The shell's snapshot after agentd and the renderer came up; `runtimeEvents` is fed as index.ts feeds it. */
-const coordinator = new RuntimeCoordinator();
-const runtimeEvents = new PushSource('runtime');
-coordinator.observe((s) => runtimeEvents.send(runtimeJson(s)));
-coordinator.send({ kind: 'child', name: 'agentd', state: { kind: 'running' }, pid: 1 });
-coordinator.send({ kind: 'child', name: 'avatar', state: { kind: 'running' }, pid: 2 });
+/** The shell's snapshot after agentd and the renderer came up. */
+const shellRuntime = new RuntimeState();
+shellRuntime.set({ processes: { agentd: { state: { kind: 'running' }, pid: 1 }, avatar: { state: { kind: 'running' }, pid: 2 } } });
 
 /** agentd's answers by `METHOD /path`: the agentd.request fixtures' own, and those the other ops send. */
 const answers = new Map<string, { status: number; body: unknown }>([
@@ -255,7 +252,7 @@ function context(surface: Surface): OpsContext {
     helper: { request: async (op: string): Promise<FakeAnswer> => (HELPER[op] ? { ok: true, result: HELPER[op] } : { ok: false, error: { code: 'unsupported', message: op } }) },
     // No terminal runs: osascript stands answered.
     commands: { executable: () => null, run: async () => ({ ok: true, stdout: '' }) },
-    runtime: { snapshot: () => runtimeJson(coordinator.snapshot), events: runtimeEvents },
+    runtime: shellRuntime,
     look: async () => ({ kind: 'asked', lineId: 'line-1', title: 'notes.txt' }),
     lookTarget: async () => ({ title: 'notes.txt', window: { window_id: 640, pid: 7, app: 'TextEdit', bundle_id: 'com.apple.TextEdit', title: 'notes.txt' } }),
     openQuickInput: () => {},

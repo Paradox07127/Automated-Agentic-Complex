@@ -63,10 +63,10 @@ test('a fullscreen front app hides nothing; a screen capture hides her and its e
   t.giveWay.sampled(sample({ fullscreen: true }), true);
   assert.deepEqual(t.hides, []);
   t.giveWay.sampled(sample({ fullscreen: true, screenCaptured: true }), true);
-  assert.deepEqual(t.hides, [[true, 'fullscreen']]);
+  assert.deepEqual(t.hides, [[true, 'capture']]);
   t.giveWay.sampled(sample({ screenCaptured: true }), true);
   t.giveWay.sampled(sample({ screenCaptured: false }), true);
-  assert.deepEqual(t.hides, [[true, 'fullscreen'], [false, 'fullscreen_exit']]);
+  assert.deepEqual(t.hides, [[true, 'capture'], [false, 'capture_end']]);
 });
 
 test('while she is hidden or the system is paused, no focus and no dialog of another app is read', async () => {

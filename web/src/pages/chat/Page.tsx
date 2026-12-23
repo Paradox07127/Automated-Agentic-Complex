@@ -103,8 +103,6 @@ export function ChatPage() {
     new Promise<boolean>((settle) => setSwapAsk({ who, from: charList.find((c) => c.id === present) ?? null, text, settle }));
   const scroller = useRef<HTMLDivElement>(null);
   const motion = useChatMotion(conv, still);
-  const [speaking, setSpeaking] = useState(false);
-  useEffect(() => getBridge().avatar.onState((s) => setSpeaking(s.speaking)), []);
 
   /** `newest`: a line ended, which changes only the newest page of turns. */
   const reloadTurns = (newest = false) => {
@@ -118,6 +116,7 @@ export function ChatPage() {
     refetchTasks();
   };
   const [shell] = useRuntimeSnapshot();
+  const speaking = shell?.avatar.speaking === true;
   const agentd = shell?.processes.agentd;
   const textOnly = plugins.voice && shell?.tts.state === 'off' && shell.tts.reason === 'breeze_model_absent';
   // Backoff and failed last until agentd starts again; a quick restart's lines end with the feed's reset.

@@ -35,7 +35,7 @@ function clipOf(character: string, voice: WireCharacterVoice, setting: string, t
 async function maySpeak(): Promise<boolean> {
   const caps = await get<{ items: Record<string, { state: string; reason: string | null } | undefined> }>('/capabilities');
   const state = caps.items.voice?.state;
-  return (state === 'ready' || state === 'degraded') && (await getBridge().avatar.state()).visible;
+  return (state === 'ready' || state === 'degraded') && !(await getBridge().app.runtime()).visibility.hidden;
 }
 
 /** `zh` of `zh-Hans` or `zh_CN`. */

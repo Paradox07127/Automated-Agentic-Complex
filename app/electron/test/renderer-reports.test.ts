@@ -42,9 +42,9 @@ test('agentd hears whether she is shown at each change while it runs, and when i
   reports.visibility(true, 'user');
   state.running = true;
   reports.agentdReady();
-  reports.visibility(false, 'fullscreen_exit');
+  reports.visibility(false, 'capture_end');
   assert.ok(await until(1, () => posted('/avatar/visibility').length === 2));
-  assert.deepEqual(posted('/avatar/visibility'), [{ visible: false, reason: 'user' }, { visible: true, reason: 'fullscreen_exit' }]);
+  assert.deepEqual(posted('/avatar/visibility'), [{ visible: false, reason: 'user' }, { visible: true, reason: 'capture_end' }]);
 });
 
 test('with 状态影响行为 off agentd is told so when it starts', async () => {
@@ -56,7 +56,7 @@ test('with 状态影响行为 off agentd is told so when it starts', async () =>
 
 test('a motion the user turned off, a stopped speech and one cut by a lost link reach agentd', async () => {
   const { reports, state, posted } = setup({ action_switches: { aster: { wave: false } },
-    motion_overrides: { aster: { chains: { wave: false }, pools: {}, blend_in: { nod: 0.5 }, notes: { wave: '不要挥手' } } } });
+    motion_overrides: { aster: { chains: { wave: false }, pools: {}, blend_in: { nod: 0.5 } } } });
   const dir = mkdtempSync(join(tmpdir(), 'rep-'));
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {},
     offers: MOTION_OFFERS, remembered: { hiddenLayers: () => null, modSettings: () => ({}), switches: (c) => storedSwitches(state.settings, c) }, ...reports.options });

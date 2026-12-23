@@ -255,7 +255,8 @@
       "avatar": "角色",
       "helper": "系统辅助",
       "services": "外部服务",
-      "voice": "语音引擎",
+      "voiceBreeze": "Breeze 引擎",
+      "voice": "GPT-SoVITS 引擎",
       "voiceText": "语音文本前端",
       "ui": "界面",
       "motion": "动作"

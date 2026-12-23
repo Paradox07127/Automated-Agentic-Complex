@@ -11,8 +11,8 @@ const READS: Record<string, unknown> = {
 };
 
 export const state = (extra: Partial<DesktopState> = {}): DesktopState => ({
-  hidden: false, freeRoam: false, quietUntil: null, dock: { open: false, side: 'right', compact: false }, character: null, characters: [], screens: [], hotkeys: {},
-  pips: { agentd: { state: 'running', pid: 1, backoff: null }, avatar: { state: 'running', pid: 2, backoff: null }, voice: 'on' }, plugins: ['light_ai'], ...extra,
+  freeRoam: false, quietUntil: null, dock: { open: false, side: 'right', compact: false }, characters: [], screens: [], hotkeys: {},
+  pips: { voice: 'on' }, plugins: ['light_ai'], ...extra,
 });
 
 /** The shell and agentd a desktop page runs against: `push` is what they send it, `answers` what agentd replies by

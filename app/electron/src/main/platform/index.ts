@@ -427,14 +427,9 @@ export function windowsTerminalLaunch(command: string, cwd: string, wt: string |
     args: ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')] };
 }
 
-/** The placement space and C3's coordinates over Electron's `screen` (screens.ts), naming displays by `keys` on Windows. */
+/** The placement space and C3's coordinates over Electron's `screen` (screens.ts), naming displays by `keys`. */
 export function c3Space(screen: ElectronScreen, keys?: DisplayKeys): PlacementSpace {
   return placementSpace(screen, shellPlatform(), keys);
-}
-
-/** Windows's display keys over the helper's `request`; null on macOS, whose display ids outlast a restart. */
-export function displayKeys(...args: ConstructorParameters<typeof DisplayKeys>): DisplayKeys | null {
-  return shellPlatform() === 'windows' ? new DisplayKeys(...args) : null;
 }
 
 /** `dipRect` for this platform: a placement space rect as an Electron DIP rect. */

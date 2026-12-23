@@ -346,31 +346,37 @@ over('an install the disk did not confirm is a failure that still shows in the r
   assert.deepEqual([f.rosters, f.restarts, f.switcher.held], [1, [], false]);
 });
 
-/** A sync of `si` that runs until `end`. */
-function baking() {
-  const ended = Promise.withResolvers<void>(), events = new PushSource('sync');
-  const sync = new MmdSync({
-    run: () => ended.promise.then(() => ({ character: 'si', version: '1.0.0', baked: [], renamed: [], music: [], removed: [], failed: [] })),
-    reload: async () => {}, current: () => 'si', send: (s) => events.send(s), log: () => {},
-  });
-  return { mmdSync: { sync, events }, end: ended.resolve };
-}
-
-const bake = baking();
-over('while the shared dances are baked into her package nothing else edits it, and it works again after', async (f) => {
-  catalog(f, ['aster', 'si'], 'si');
-  const synced = bake.mmdSync.sync.follow('si');
-  await new Promise((r) => setImmediate(r));
-  for (const [op, ...args] of [['character.importMotion'], ['mmd.importScan', PLAN], ['mmd.setMedia', 'mmd_1', { bgm: 'pick', bgmStartS: null }],
-    ['character.renameMotion', 'si', 'm', '慢舞'], ['character.removeMotion', 'si', 'm'], ['character.removePackage', 'si']]) {
-    assert.equal((await f.call(op as string, ...args) as Imported).reason, 'busy', op as string);
+test('a motion import stops the automatic dance sync, waits for its tool to exit, and the sync runs again after it, failed or not', async () => {
+  for (const fails of [false, true]) {
+    const order: string[] = [], events = new PushSource('sync');
+    const sync = new MmdSync({
+      run: (_character, _progress, signal) => {
+        order.push('sync');
+        return new Promise((end) => signal.addEventListener('abort', () => setTimeout(() => { order.push('sync stopped'); end(null); }, 20)));
+      },
+      reload: async () => {}, current: () => 'si', send: (s) => events.send(s), log: () => {},
+    });
+    const f = fixture({ mmdSync: { sync, events } });
+    try {
+      catalog(f, ['aster', 'si'], 'si');
+      void sync.follow('si');
+      await until(1, () => order.length === 1);
+      f.picks = [join(f.dir, 'wave.fbx')];
+      f.tool = (_script, args) => {
+        order.push(args[0]!);
+        return fails ? refused('bad_vmd') : done({ ok: true, action: { id: 'm', title: 'wave', duration_s: 1, has_bgm: false } });
+      };
+      const importing = f.call('character.importMotion') as Promise<Imported>;
+      assert.equal((await f.call('character.renameMotion', 'si', 'm', '慢舞') as Imported).reason, 'busy');
+      assert.equal((await importing).ok, !fails);
+      assert.ok(await until(1, () => order.length === 4));
+      assert.deepEqual([order, f.switcher.held, sync.state.running], [['sync', 'sync stopped', 'import', 'sync'], false, true]);
+    } finally {
+      await flushLogs();
+      rmSync(f.dir, { recursive: true, force: true });
+    }
   }
-  assert.deepEqual([f.tools, f.asked, f.switcher.held], [[], [], false]);
-  bake.end();
-  await synced;
-  f.tool = () => done({ id: 'm', title: '慢舞' });
-  assert.deepEqual(await f.call('character.renameMotion', 'si', 'm', '慢舞'), { ok: true, id: 'm', title: '慢舞' });
-}, { mmdSync: bake.mmdSync });
+});
 
 const removed = (ids: string[]) => done({ revision: 1, ids });
 

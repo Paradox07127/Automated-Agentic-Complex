@@ -150,10 +150,6 @@ export class CollaborationPanel {
     if (this.ready) this.open()?.webContents.send(PANEL_STATE, code, undefined, request, press, tap);
   }
 
-  event(name: string, data: Record<string, unknown>) {
-    this.dictation?.event(name, data);
-  }
-
   state(s: CollaborationState) {
     if (s.phase === 'paused' && !this.paused) this.pauses++;
     this.paused = s.phase === 'paused';

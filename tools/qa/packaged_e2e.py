@@ -429,11 +429,11 @@ class Run:
                   avatar_state=self.avatar_state())
 
     def avatar_state(self):
-        state, error = self.try_bridge('await b.avatar.state()')
-        return state or dict(error=error)
+        state, error = self.try_bridge('await b.app.runtime()')
+        return dict(state['avatar'], visible=not state['visibility']['hidden']) if state else dict(error=error)
 
     def set_visible(self, visible):
-        """(call error, avatar.state, renderer process state, seconds to her renderer's hello when shown)."""
+        """(call error, avatar_state, renderer process state, seconds to her renderer's hello when shown)."""
         began = time.time()
         _, error = self.try_bridge('await b.avatar.setVisible(%s)' % json.dumps(visible))
         at = None

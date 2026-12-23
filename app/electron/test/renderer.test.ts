@@ -303,7 +303,7 @@ test('the page plays and stops an action, stops her speech and hides her over th
     return avatar.last(type)!;
   };
   try {
-    avatar.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['ack', 'actions', 'action_loop'] });
+    avatar.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['ack', 'actions'] });
     assert.ok(await until(2, () => link.connected));
     assert.equal(await call('avatar.playAction', 'wave', 1, { loop: true }), null);
     const { play_id } = await sent('play_action');
