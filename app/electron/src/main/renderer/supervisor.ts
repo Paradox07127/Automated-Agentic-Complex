@@ -7,6 +7,7 @@ import { i18n } from '../../common/i18n.ts';
 import { type ChildState, failedState, failureReason, sameState } from '../../common/agentd.ts';
 import { detailOf, type Failure, failureOf } from '../../common/c3.ts';
 import { rendererExit, rendererPreflight } from '../../common/components.ts';
+import { savedCamera } from '../../common/camera-model.ts';
 import type { Config } from '../../common/config.ts';
 import { modArgument, storedModSettings } from '../../common/looks.ts';
 import { savedAppearance, savedHiddenLayers } from '../../common/placement.ts';
@@ -68,28 +69,25 @@ export function lookArguments(s: Record<string, unknown>): string[] {
 /** From config.json's settings: lookArguments, then what only the desktop window takes (its frame rate, where her camera
  *  looks and she faces, speech, captures). */
 export function renderArguments(s: Record<string, unknown>, captureDir: string): string[] {
-  // The camera angles to the nearest 0.5 before their rows' range check.
-  const half = (v: unknown) => (typeof v === 'number' ? Math.round(v * 2) / 2 : v);
-  const { flag, option } = settingReaders({ ...s, render_camera_yaw: half(s.render_camera_yaw),
-    render_camera_pitch: half(s.render_camera_pitch), bust_camera_yaw: half(s.bust_camera_yaw), bust_camera_pitch: half(s.bust_camera_pitch) });
+  const { flag, option } = settingReaders(s);
   // 半身 has its own camera: a distance and a field of view in place of 全身's zoom.
-  const bust = option('framing') === 'bust', camera = (key: string) => option(bust ? `bust_camera_${key}` : `render_camera_${key}`);
+  const { value: camera, framing } = savedCamera(s, shellPlatform()), bust = framing === 'bust';
   return [
     ...lookArguments(s),
     '--agentic-complex-render-fps', option('render_fps'),
     '--agentic-complex-sharpen', option('render_sharpen'),
-    '--agentic-complex-camera-yaw', camera('yaw'),
-    '--agentic-complex-camera-pitch', camera('pitch'),
+    '--agentic-complex-camera-yaw', String(camera.yaw),
+    '--agentic-complex-camera-pitch', String(camera.pitch),
     '--agentic-complex-facing-mode', option('render_facing_mode'),
     '--agentic-complex-step-sounds', flag('step_sounds') ? option('step_sounds_volume') : '0',
     '--agentic-complex-step-ground', option('step_sounds_ground'),
     '--agentic-complex-speech-expressions', flag('speech_expressions') ? 'on' : 'off',
-    ...(bust ? [] : ['--agentic-complex-camera-zoom', camera('zoom')]),
+    ...(bust ? [] : ['--agentic-complex-camera-zoom', String(camera.zoom)]),
     '--agentic-complex-camera-sway', flag('render_camera_sway') ? '1' : '0',
     '--agentic-complex-camera-track', option('render_camera_track'),
     '--agentic-complex-capture-dir', captureDir,
-    ...(bust ? ['--agentic-complex-camera-framing', 'bust', '--agentic-complex-camera-distance', camera('distance'),
-      '--agentic-complex-camera-fov', camera('fov')] : []),
+    ...(bust ? ['--agentic-complex-camera-framing', 'bust', '--agentic-complex-camera-distance', String(camera.distance),
+      '--agentic-complex-camera-fov', String(camera.fov)] : []),
   ];
 }
 

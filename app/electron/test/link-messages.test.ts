@@ -61,13 +61,15 @@ test('a renderer that connects again is hidden, paused and dressed as the one be
     link.on(reports.linkEvent);
     link.setVisible(false);
     for (const pid of [99, 100]) {
-      const a = await attach(link, { pid, capabilities: ['touch', 'mod_settings', 'actions'] });
+      // The second was launched with the arguments of a character it could not load.
+      const a = await attach(link, { pid, capabilities: ['touch', 'mod_settings', 'actions'],
+        ...(pid === 100 && { fallback: { requested: 'birch', code: 'load_failed' } }) });
       a.send({ type: 'actions', character: 'aster', actions: [], switches: { wave: true }, behavior_capabilities: { short_walk: null } });
       assert.ok(await until(2, () => a.last('set_action_switches') !== undefined), `${a.types()}`);
       assert.equal(a.last('set_visible')!.visible, false);
       assert.equal(a.last('fps_tier')!.tier, 'paused');
       assert.equal(a.last('touch_settings')!.pat, false);
-      assert.deepEqual(a.last('set_mod_settings')!.values, { tail: 1 });
+      assert.deepEqual(a.last('set_mod_settings')?.values, pid === 100 ? { tail: 1 } : undefined);
       assert.deepEqual(a.last('set_action_switches')!.switches, { wave: false });
       a.close();
       assert.ok(await until(2, () => !link.connected));
@@ -278,6 +280,32 @@ test('the pointer hits her only where no window covers her or lets it through, n
       await hits(true, `${key} off`);
     }
     a.close();
+  });
+});
+
+test('while she takes no clicks her renderer, which tests the pointer too, lets it through everywhere, one that connects then as well', async () => {
+  await withLink({ offers: ['pass_through'] }, async (link) => {
+    const near = [{ x: 1140, y: 1190, w: 20, h: 20 }];
+    const passes = (a: FakeAvatar, x: number, y: number) => ((a.last('pass_through')?.rects ?? []) as typeof near)
+      .some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+    for (const key of ['clickThroughAll', 'actingThrough'] as const) {
+      const a = await attach(link, { capabilities: ['pass_through'] });
+      link[key] = true;
+      assert.ok(await until(1, () => passes(a, -1920, 0) && passes(a, 5000, 3000)), key);
+      link.sendPassThrough(near);
+      await sleep(50);
+      assert.ok(passes(a, 5000, 3000), `${key}, with a control under her`);
+      link[key] = false;
+      assert.ok(await until(1, () => passes(a, 1150, 1200) && !passes(a, 5000, 3000)), `${key} off`);
+      link[key] = true;
+      a.close();
+      assert.ok(await until(2, () => !link.connected));
+      const next = await attach(link, { capabilities: ['pass_through'] });
+      assert.ok(await until(1, () => passes(next, 5000, 3000)), `${key}, connected again`);
+      link[key] = false;
+      next.close();
+      assert.ok(await until(2, () => !link.connected));
+    }
   });
 });
 

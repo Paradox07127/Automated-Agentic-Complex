@@ -78,12 +78,17 @@ export class AvatarLooks {
 
   private event(e: LinkEvent): void {
     const { link, supportDir } = this.o;
-    if (e.kind === 'modSettings') return this.unattended(e.receipt.character, () => this.record(e.receipt));
     if (e.kind === 'appearance') {
       const a = e.event;
       if (a.kind === 'list') {
         // An imported appearance deleted from her package takes its mod settings with it.
-        if (a.options.length > 0) this.unattended(a.character, () => this.prune(a.character, a.options.map((x) => x.id)));
+        if (a.options.length > 0) {
+          try {
+            this.prune(a.character, a.options.map((x) => x.id));
+          } catch (error) {
+            this.o.log(`AVATAR mod settings of ${a.character} not stored: ${errorText(error)}`);
+          }
+        }
         const remembered = lastAppearance(supportDir, a.character);
         if (a.atHello && remembered !== null && remembered !== a.current && a.options.some((x) => x.id === remembered)) {
           this.o.log(`AVATAR hello appearance=${a.current ?? '-'} differs from remembered ${remembered}`);
@@ -167,19 +172,15 @@ export class AvatarLooks {
     return storedModSettings(configStore.read(this.o.configPath) ?? {}, character);
   }
 
-  /** Sends one appearance's whole set and stores what she reports drawing. */
+  /** Sends one appearance's whole set and stores what she reports drawing, unless the character's sets would no longer fit
+   *  one line. */
   async saveModSettings(character: string, appearance: string, values: ModValues): Promise<ModReceipt> {
     const receipt = await this.o.link.setModSettings(character, appearance, values);
-    this.record(receipt);
-    return receipt;
-  }
-
-  /** Unless the character's set would no longer fit one line. */
-  private record(receipt: ModReceipt): void {
     configStore.update(this.o.configPath, (doc) => {
       const all = { ...storedModSettings(doc, receipt.character), [receipt.appearance]: receipt.values };
       return modArgument(all) === null ? null : withModSettings(doc, receipt.character, all);
     });
+    return receipt;
   }
 
   private prune(character: string, keeping: string[]): void {
@@ -191,14 +192,5 @@ export class AvatarLooks {
         ? withModSettings(doc, character, Object.fromEntries(Object.entries(stored).filter(([a]) => keeping.includes(a))))
         : null;
     });
-  }
-
-  /** A write her report asks for, with no one to tell when config.json does not read or write. */
-  private unattended(character: string, write: () => void): void {
-    try {
-      write();
-    } catch (e) {
-      this.o.log(`AVATAR mod settings of ${character} not stored: ${errorText(e)}`);
-    }
   }
 }

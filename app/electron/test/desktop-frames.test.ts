@@ -17,7 +17,7 @@ const privateWindow = { pid: 11, window_id: 43, app_id: 'secret', app_name: 'Sec
 function fixture(panelBounds: () => typeof target | null = () => null) {
   const requests: RenderRequest[] = [], motions: MotionRequest[] = [], tracks: string[][] = [];
   const h = { cursor: right, panel: false, locked: false, paused: false, frame: 1, focusClear: true, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
-    avatar: null as DesktopFrame['target'], leftOut: [] as number[], asked: [] as number[][], onDraw: () => {}, onList: () => {}, onMotion: () => {}, focused: null as Record<string, unknown> | null,
+    avatar: null as DesktopFrame['target'], leftOut: [] as number[], asked: [] as number[][], onDraw: () => {}, still: false, onList: () => {}, onMotion: () => {}, focused: null as Record<string, unknown> | null,
     rules: parseBlacklist({ mode: 'deny', bundle_ids: ['secret'] }), screenReads: 0, secure: (): boolean | null => false,
     displays: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }], ops: [] as string[], avatarExcluded: false,
     screens: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
@@ -30,6 +30,7 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
         if ('avc' in req) return null;
         requests.push(req);
         h.onDraw();
+        if (h.still && !req.force) return null;
         return { data: req.purpose, width: 2560, height: 864, at: Date.now(), change: 1 };
       },
       async motion(req) { motions.push(req); h.onMotion(); return { jpeg: MOTION, at: Date.now(), time: h.frame }; },
@@ -262,6 +263,33 @@ test('the browser in front shows on the desktop only by a tab answer that names 
       const d = await first.promise;
       assert.deepEqual(requests[0].masks, shown ? [left] : [target, left], `window_id ${named}`);
       assert.deepEqual(d.target, shown ? { pid: 12, windowId: 55, bounds: target } : null, `window_id ${named}`);
+    } finally { stop(); }
+  }
+});
+
+test('an unchanged browser page is asked for its tab only for a picture that leaves; a tab turned private or excluded lets none out', async () => {
+  const chrome = { pid: 12, window_id: 55, app_id: 'com.google.Chrome', app_name: 'Google Chrome', title: 'Page', bounds: target, alpha: 1 };
+  const page = (host: string, incognito: boolean) => ({ ok: true as const, result: { url_host: host, incognito, window_id: 55 } });
+  for (const next of [null, page('example.com', true), page('blocked.example', false)]) {
+    const { hub, h, requests } = fixture();
+    h.windows = [chrome];
+    h.rules = parseBlacklist({ mode: 'deny', incognito: true, domains: ['blocked.example'] });
+    h.front = { front: { windowId: 55, pid: 12, bundleId: 'com.google.Chrome', title: 'Page' } } as AttentionSample;
+    h.browserTab = page('example.com', false);
+    const done = Promise.withResolvers<number[]>(), asked = () => h.ops.filter(op => op === 'browser.front_tab').length;
+    let sent = 0, reads = 0;
+    h.onDraw = () => {
+      if (requests.length === 2) { h.still = true; reads = asked(); }
+      if (requests.length === 6) {
+        assert.equal(asked(), reads, 'a still screen asks nothing');
+        if (next) h.browserTab = next;
+        h.still = false;
+      }
+      if (requests.length === 7) done.resolve([sent, asked() - reads]);
+    };
+    const stop = hub.share(60, 2560, async () => { sent++; }, reason => { if (reason !== 'view_changed') done.reject(new Error(reason)); });
+    try {
+      assert.deepEqual(await done.promise, next ? [1, 2] : [2, 1]);
     } finally { stop(); }
   }
 });

@@ -91,7 +91,10 @@ interface Snapshot {
   target: DesktopFrame['target'];
   windows: Listed;
   source: DesktopFrame['left'];
+  /** The front browser window's tab; null unless the rules let the window show, so a refused one is read again each time. */
+  tab: FrontTab | null;
 }
+interface FrontTab { app: string | null; windowId: number; title: string; state: ReturnType<typeof browserState> }
 type Listed = (ReturnType<typeof decodeWindows>[number] & { opaque: boolean })[];
 
 /** `windows.list`'s windows, each `opaque` only when the helper gives its alpha as 1. */
@@ -141,7 +144,9 @@ function showing(windows: Listed, i: number, refused: number[]): Rect[] {
   return shows;
 }
 
-async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retryCanvas = true): Promise<Snapshot> {
+/** `known`: an earlier answer, used in place of a new read while the same window with the same title is in front. A read
+ *  can start a process. */
+async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, known: FrontTab | null = null, retryCanvas = true): Promise<Snapshot> {
   // Paused before the titled window list is read; checked again after it.
   if (p.paused()) throw new Error('paused');
   const canvas = p.drawing(), barFocused = p.panelFocused();
@@ -158,10 +163,12 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retry
   const drawing = p.drawing(), own = p.ownPids();
   // Closing the click overlay can race the window list. Never exempt a stale window id,
   // and never use that mismatched list to decide that the left document disappeared.
-  if (retryCanvas && canvas !== drawing) return snapshot(p, retained, false);
+  if (retryCanvas && canvas !== drawing) return snapshot(p, retained, known, false);
   const { windows, avatar } = apart(p, listed, drawing);
   const front = sample.front;
-  const tab = front?.bundleId && mayBePrivate(front.bundleId)
+  const frontTitle = windows.find(w => w.pid === front?.pid && w.windowId === front.windowId)?.title;
+  const reuse = known && known.app === front?.bundleId && known.windowId === front.windowId && known.title === frontTitle;
+  const tab = reuse ? known.state : front?.bundleId && mayBePrivate(front.bundleId)
     ? browserState(front.bundleId, await p.helper.request('browser.front_tab', { app_id: front.bundleId }), front.windowId)
     : { host: null, incognito: false };
   const rules = p.blacklist(), blocked: Rect[] = [], visible: Rect[] = [], refused: number[] = [];
@@ -196,9 +203,10 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retry
     && !whole.some(mask => overlaps(mask, w.bounds))) : [];
   const source = left.length === 1 ? { pid: left[0].pid, window_id: left[0].windowId, bounds: left[0].bounds } : null;
   // This key never leaves the shell. A changed tab must retire the old view even in the same browser window.
-  const page = front && mayBePrivate(front.bundleId) ? JSON.stringify([tab.host, front.title,
-    windows.find(w => w.pid === front.pid && w.windowId === front.windowId)?.title]) : null;
-  return { panel: barFocused, masks, whole, blocked, allowed: rules.mode === 'allow' ? visible : undefined, target, windows, source, page };
+  const page = front && mayBePrivate(front.bundleId) ? JSON.stringify([tab.host, front.title, frontTitle]) : null;
+  const kept = page !== null && target !== null && target.windowId === front!.windowId && frontTitle
+    ? { app: front!.bundleId, windowId: target.windowId, title: frontTitle, state: tab } : null;
+  return { panel: barFocused, masks, whole, blocked, allowed: rules.mode === 'allow' ? visible : undefined, target, windows, source, page, tab: kept };
 }
 
 /** What whole-screen motion paints over: her figure, our panel and what shows of our windows, or she would follow herself. */
@@ -323,8 +331,9 @@ export class FrameHub {
       await open();
       let last = '', covered = '', force = true, gap = false;
       let canvas = this.p.drawing();
-      const desktopSnapshot = async () => {
-        const view = await snapshot(this.p, this.focus).catch((e: unknown) => {
+      let tab: FrontTab | null = null;
+      const desktopSnapshot = async (known: FrontTab | null) => {
+        const view = await snapshot(this.p, this.focus, known).catch((e: unknown) => {
           if (e instanceof Error && e.message === 'paused' && !this.p.paused() &&
               (this.p.panelFocused() || (e as { refocused?: boolean }).refocused)) return null;
           throw e;
@@ -336,7 +345,7 @@ export class FrameHub {
         // sample again next frame. An old id never grants a window permission to be captured.
         if (previous && canvas !== previous && view.windows.some(w => w.pid === process.pid && w.windowId === previous)) {
           await new Promise(resolve => setTimeout(resolve, Math.ceil(1000 / fps)));
-          if (current()) return snapshot(this.p, this.focus);
+          if (current()) return snapshot(this.p, this.focus, known);
         }
         return view;
       };
@@ -359,9 +368,10 @@ export class FrameHub {
         }
         const ordered = oneDisplay ? [active] : [active, ...tiles.filter(t => t !== active)];
         const bounds = extent(ordered.map(s => s.bounds));
-        const before = await desktopSnapshot();
+        const before = await desktopSnapshot(tab);
         if (!current()) return;
         if (!before) { retryAfterPanel(); return; }
+        tab = before.tab;
         const shown = oneDisplay ? active.bounds : undefined;
         const key = viewKey(active.id, before, shown), masks = JSON.stringify(before.masks);
         if (last && key !== last) {
@@ -373,8 +383,10 @@ export class FrameHub {
           side, video, generation: epoch, purpose: 'desktop', force: force || key !== last || masks !== covered });
         if (!current()) return;
         if (picture) {
-          const after = await desktopSnapshot();
+          // Whether this picture leaves the shell is decided on a tab read after it was taken.
+          const after = await desktopSnapshot(null);
           if (!current()) return;
+          tab = after?.tab ?? null;
           if (!after || after.panel !== before.panel) { retryAfterPanel(); return; }
           const cursor = this.p.cursorScreen();
           if (key !== viewKey(active.id, after, shown) || this.p.paused() || (!this.p.panelFocused() &&

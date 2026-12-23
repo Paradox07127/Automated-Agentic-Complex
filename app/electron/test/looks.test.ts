@@ -15,7 +15,7 @@ import { avatarOps } from '../src/main/ops/avatar.ts';
 import { characterOps } from '../src/main/ops/character.ts';
 import type { OpsContext } from '../src/main/ops/index.ts';
 import { readState } from '../src/main/placement/store.ts';
-import { HostLink, type LinkEvent } from '../src/main/renderer/link.ts';
+import { HostLink } from '../src/main/renderer/link.ts';
 import { AvatarLooks, linkSwitchPorts, type LooksOptions, rememberedLooks } from '../src/main/renderer/looks.ts';
 import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
@@ -164,17 +164,18 @@ test('an appearance or layer change the renderer does not answer fails, and what
   }
 });
 
-test('mod settings she refuses stay in config.json; a set she takes is stored as she drew it', async () => {
+test('her start neither sends nor stores the mod settings her launch arguments gave her; a set she takes is stored as she drew it', async () => {
   const stored = { default: { coat: 2 }, plain: { coat: 1 } };
   const s = await stack({ config: { mod_settings: { aster: stored } } });
   const a = new LooksAvatar(s.link, { hello: { appearances: [...APPEARANCES, { id: 'plain', name: '素' }] } });
   try {
-    assert.ok(await until(2, () => s.lines.some((l) => l.startsWith('set_mod_settings appearance=plain at hello failed'))), s.lines.join('\n'));
+    assert.ok(await until(2, () => s.switcher.current === 'aster' && a.got.length > 0), s.lines.join('\n'));
     await sleep(50);
-    assert.deepEqual(storedModSettings(s.config(), 'aster'), stored);
+    assert.deepEqual([a.sent('set_mod_settings'), storedModSettings(s.config(), 'aster')], [[], stored]);
     const set = (appearance: string) => s.call('avatar.modSettings.set', { character: 'aster', appearance, values: { coat: 1 } });
     assert.deepEqual(await set('summer'), { ok: true, value: { values: { coat: 1, color: 0 }, adjusted: [{ id: 'color', reason: 'defaulted' }] } });
     assert.equal((await set('plain')).ok, false);
+    assert.equal(a.sent('set_mod_settings').length, 2);
     assert.deepEqual(await s.call('avatar.modSettings.get', { character: 'aster' }), { ok: true, value: { appearances: { ...stored, summer: { coat: 1, color: 0 } } } });
   } finally {
     a.close();
@@ -213,22 +214,19 @@ test('a switch sends her remembered looks and keeps the other state.json and con
   }
 });
 
-test('a config.json that does not parse is never written over: saveSwitches and saveModSettings throw, her mod-settings reports store nothing', async () => {
+test('a config.json that does not parse is never written over: saveSwitches and saveModSettings throw', async () => {
   const support = mkdtempSync(join(tmpdir(), 'looks-unreadable-'));
   try {
     const configPath = join(support, 'config.json'), bad = '{"services":{},';
     writeFileSync(configPath, bad);
-    let emit: (e: LinkEvent) => void = () => {};
     const sent: unknown[] = [];
     const receipt = { req: null, character: 'aster', appearance: 'summer', values: { coat: 1 }, adjusted: [] };
-    const link = { on: (fn: (e: LinkEvent) => void) => { emit = fn; return () => {}; }, currentCharacter: 'aster',
+    const link = { currentCharacter: 'aster',
       saveSwitches: async (character: string, switches: Record<string, boolean>) => (sent.push(switches), { character, switches, adjusted: [] }),
       setModSettings: async () => receipt } as unknown as LooksOptions['link'];
     const looks = new AvatarLooks({ link, supportDir: support, configPath, log: () => {} });
-    looks.start();
     await assert.rejects(async () => looks.saveSwitches('aster', { wave: false }));
     assert.deepEqual(sent, [], 'the table that was not stored is not sent');
-    emit({ kind: 'modSettings', receipt });
     await assert.rejects(looks.saveModSettings('aster', 'summer', { coat: 1 }));
     assert.equal(readFileSync(configPath, 'utf8'), bad);
     assert.deepEqual(looks.modSettings('aster'), {}, 'a read takes the unreadable file as empty');

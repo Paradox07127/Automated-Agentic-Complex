@@ -37,7 +37,6 @@ export type LinkEvent =
   | { kind: 'character'; event: CharacterEvent }
   | { kind: 'appearance'; event: AppearanceEvent }
   | { kind: 'layers'; event: LayersEvent }
-  | { kind: 'modSettings'; receipt: ModReceipt }
   | { kind: 'actionProgress'; progress: ActionProgress | null };
 
 /** Where the play shown stands, `t` of `duration` seconds into the clip playing now. */
@@ -53,7 +52,7 @@ type LayersEvent =
   | { kind: 'changed'; hidden: string[] }
   | { kind: 'failed'; hidden: string[]; reason: string };
 
-/** What the shell remembers of a character: sent with `set_character`, at hello and on each `actions`. */
+/** What the shell remembers of a character: sent with `set_character` and on each `actions`. */
 export interface Remembered {
   hiddenLayers(character: string): string[] | null;
   modSettings(character: string): Record<string, ModValues>;
@@ -267,6 +266,9 @@ function sampleKinematics(c: Connection, t: number, p: { x: number; y: number },
   c.kinematicsFed = { t, since: same ? k.since : t, x: p.x, y: p.y, box, hit };
 }
 
+/** The largest rect protocol/C3-host-ipc/messages/rect.json takes, around the main screen's corner. */
+const EVERYWHERE: Box[] = [{ x: -50_000, y: -50_000, w: 100_000, h: 100_000 }];
+
 /** What the link lists in its hello: a receiver's capability only when the receiver is given, then `offers`. */
 function companionList(o: LinkOptions): string[] {
   const given: [string, unknown][] = [['trace', o.onTrace], ['behavior_receipt', o.onBehaviorReceipt], ['pointer', o.cursor],
@@ -324,10 +326,8 @@ export class HostLink {
   private readonly requests = new Map<number, OpenRequest>();
   /** Kept across reconnects, as the next three. */
   hidden = false;
-  /** 临时全部点穿: every `cursor` goes out with `hit` false while on, except during a drag. */
-  clickThroughAll = false;
-  /** She acts for the user in collaboration: the pointer goes through her. */
-  actingThrough = false;
+  private allThrough = false;
+  private acting = false;
   private systemPaused = false;
   currentCharacter: string | null = null;
   currentAppearance: string | null = null;
@@ -382,6 +382,21 @@ export class HostLink {
   get lastCursorHit(): boolean { return this.conn?.lastCursor?.hit === true; }
   /** The windows she is drawn behind (setHitExclusions' `above`), in global points. */
   get coveredBy(): readonly Box[] { return this.conn?.above ?? []; }
+
+  /** 临时全部点穿: `cursor.hit` is false and `pass_through` covers every screen while on; a drag under way goes on. */
+  get clickThroughAll(): boolean { return this.allThrough; }
+  set clickThroughAll(on: boolean) {
+    this.allThrough = on;
+    this.sendPassThrough(this.passThrough);
+  }
+
+  /** She acts for the user in collaboration: the pointer goes through her, as with clickThroughAll. */
+  get actingThrough(): boolean { return this.acting; }
+  set actingThrough(on: boolean) {
+    if (on === this.acting) return;
+    this.acting = on;
+    this.sendPassThrough(this.passThrough);
+  }
 
   /** Both this link and `c`'s avatar list `capability`. */
   private both(c: Connection, capability: string): boolean {
@@ -627,6 +642,7 @@ export class HostLink {
     this.fpsSettingsChanged();
     this.touchSettingsChanged();
     this.soundOutputChanged();
+    if (this.allThrough || this.acting) this.sendPassThrough([]);
     this.options.log(`hello character=${character ?? ''} capabilities=${hello.capabilities.join(',')}`);
     const fallback = helloFallback(hello);
     if (fallback !== null) this.options.log(`hello fallback requested=${fallback.requested} code=${fallback.code} detail=${fallback.detail ?? ''}`);
@@ -634,13 +650,11 @@ export class HostLink {
     if (character === null) return;
     this.emit({ kind: 'character', event: { kind: 'current', id: character, ...(fallback !== null && { fallback }) } });
     this.reportLooks(hello, character, true);
-    // A refusal keeps the stored set: her table may lack the appearance only this launch.
-    if (!c.lists('mod_settings')) return;
-    const stored = this.options.remembered?.modSettings(character) ?? {};
-    for (const appearance of Object.keys(stored).sort()) {
-      if (this.appearances.length > 0 && !this.appearances.some((a) => a.id === appearance)) continue;
-      this.setModSettings(character, appearance, stored[appearance]!).then((receipt) => this.emit({ kind: 'modSettings', receipt }),
-        (e: Error) => this.options.log(`set_mod_settings appearance=${appearance} at hello failed: ${e.message}`));
+    // The launch arguments carried the sets of the character asked for, not of the one shown in its place.
+    if (fallback === null || !c.lists('mod_settings')) return;
+    for (const [appearance, values] of Object.entries(this.options.remembered?.modSettings(character) ?? {})) {
+      this.setModSettings(character, appearance, values)
+        .catch((e: Error) => this.options.log(`set_mod_settings appearance=${appearance} at hello failed: ${e.message}`));
     }
   }
 
@@ -916,7 +930,7 @@ export class HostLink {
   }
 
   /** The pass-through rects of setHitExclusions. */
-  get passThrough(): readonly Box[] { return this.conn?.passThrough ?? []; }
+  get passThrough(): Box[] { return this.conn?.passThrough ?? []; }
 
   /** The rects over which `cursor.hit` is false from the next sample, in global points: `above` of the attached track's latest
    *  `surface` and the current pass-through ones. For this connection; false without one. */
@@ -1248,9 +1262,10 @@ export class HostLink {
     return this.sendListed('window_play', { v: 1, type: 'window_play', ...pose });
   }
 
-  /** All current rects in global points, `[]` to clear. */
+  /** All current rects in global points, `[]` to clear; every screen while she takes no clicks. */
   sendPassThrough(rects: Box[]): boolean {
-    return this.sendListed('pass_through', { v: 1, type: 'pass_through', rects });
+    if (this.conn) this.conn.passThrough = rects;
+    return this.sendListed('pass_through', { v: 1, type: 'pass_through', rects: this.allThrough || this.acting ? EVERYWHERE : rects });
   }
 
   /** `open` before a panel shows beside her, `close` with the same token as it goes. */

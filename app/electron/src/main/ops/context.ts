@@ -20,6 +20,7 @@ import type { TurnMarks } from '../../common/turn-marks.ts';
 import type { AvatarPlacer } from '../placement/controller.ts';
 import type { PreviewController } from '../preview/controller.ts';
 import type { AvatarLooks } from '../renderer/looks.ts';
+import type { RoleRecovery } from '../role-recovery.ts';
 import type { MocapLive } from '../stream/mocap.ts';
 import type { AvatarHost } from './avatar.ts';
 import type { LookThumbs } from '../renderer/look-thumbs.ts';
@@ -124,7 +125,7 @@ export interface OpsContext {
     /** The library's characters changed: reads again the roster the renderer launches from. */
     rosterChanged(): void;
     /** Starts a deliberately empty runtime as the chosen, revalidated role. Null for an ordinary switch. */
-    recoverRole?(id: string, repaired?: boolean, hold?: CharacterHold): Promise<{ ok: true } | { ok: false; stage: 'prepare' | 'avatar'; reason: string } | null>;
+    recoverRole?(id: string, repaired?: boolean, hold?: CharacterHold): Promise<RoleRecovery | null>;
     /** Why the renderer did not load `id` from the package file `pkg` (UnloadablePackages.of); absent without a renderer. */
     unloadable?(id: string, pkg: string): Failure | null;
   } | null;

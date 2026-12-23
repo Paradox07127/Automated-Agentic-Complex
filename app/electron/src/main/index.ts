@@ -114,7 +114,7 @@ import {
   nodePorts, type PackagedLaunch, packagedConfigPath, packagedContents, preparePackaged, type PreparingView, webRoot,
 } from './packaged.ts';
 import { AvatarPlacer } from './placement/controller.ts';
-import { lastCharacter, nextTraceEpoch, savedDisplayKeys, saveLastCharacter } from './placement/store.ts';
+import { lastCharacter, nextTraceEpoch, savedDisplayKeys } from './placement/store.ts';
 import {
   c3Dip, c3Space, c3Transport, captureBounds, displayKeys, grantPrompts, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays, type Overlay,
   chromiumSwitches, fileFilter, filesOrFolderProperties, forgetLoginItem, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
@@ -134,7 +134,7 @@ import { rendererReports } from './renderer/reports.ts';
 import { sendLiveRender } from './renderer/saved.ts';
 import { WeatherDriver } from './renderer/weather.ts';
 import { type Loading, lookArguments, RendererSupervisor } from './renderer/supervisor.ts';
-import { activateRoleFromEmpty, blockedStartupRole, verifyStartupRole } from './role-recovery.ts';
+import { activateRole, blockedStartupRole, type RoleRecovery } from './role-recovery.ts';
 import { catalogPackage, UnloadablePackages } from './renderer/unloadable.ts';
 import { diskFreeBytes, singleInstance } from './single-instance.ts';
 import { TitleOverlay, titleNames, titleScreen } from './title/overlay.ts';
@@ -326,8 +326,6 @@ const runtimeEvents = new PushSource('runtime');
 runtime.observe((s) => runtimeEvents.send(runtimeJson(s)));
 let blockedStartup: string | null = null;
 let startupCheck: Promise<string | null> = Promise.resolve(null);
-let activatingRendererRole: string | null = null;
-let activatingAgentdRole: string | null = null;
 
 const startupTool = (c: Config) => (args: string[]) =>
   runAgentdTool(c.python, PYTHON_FLAGS, c.agentdDir, 'character_tool.py', args, undefined, AbortSignal.timeout(20_000));
@@ -411,7 +409,7 @@ const drops = config && new DropHandover({
 const hostLink = config && new HostLink({
   path: transport === 'pipe' ? hostPipePath(supportDir) : hostSocketPath(supportDir, process.getuid?.() ?? 0),
   transport, pid: process.pid, build: { version: app.getVersion(), git: (typeof AAC_BUILD_GIT === 'string' && AAC_BUILD_GIT) || 'unknown' },
-  defaultCharacter: () => activatingRendererRole ?? (childCharacter(config) || null),
+  defaultCharacter: () => childCharacter(config) || null,
   cursor: c3Pointer,
   // Annotated: `watchers` is made from this link, so its type cannot come from here.
   buttonsDown: (): boolean => watchers?.buttonsDown ?? false,
@@ -440,7 +438,7 @@ const hostLink = config && new HostLink({
   log: hostlinkLog,
   remembered: config ? rememberedLooks(supportDir, configPath) : undefined,
   ...(readsUser && { onSurfaceTrack: (e): void => watchers?.track(e) }),
-  offers: [...(readsUser ? ['pass_through' as const] : []), ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS, 'live_pose', 'room_switch', 'capture_looks'],
+  offers: ['pass_through', ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS, 'live_pose', 'room_switch', 'capture_looks'],
 });
 if (reports) hostLink?.on(reports.linkEvent);
 if (forwarding) hostLink?.on((e) => { if (e.kind === 'lost') forwarding.linkLost(); });
@@ -470,7 +468,7 @@ const annotations = annotationFeed({ hidden: () => hostLink?.hidden === true, ov
   point: (ids) => watchers?.point(ids), log: companionLog });
 const renderer = config && new RendererSupervisor({
   config, reload: () => loadConfig(configPath), settings: readObject, state: () => configStore.read(join(supportDir, 'state.json')) ?? {},
-  character: () => activatingRendererRole ?? childCharacter(config),
+  character: () => childCharacter(config),
   placement: (character) => placer?.launchPlacement(character) ?? null, link: hostLink,
   captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => addon?.rendezvous() ?? undefined, props: propsFile,
   onStatus: (state) => {
@@ -508,7 +506,7 @@ const supervisor = config && new AgentdSupervisor({
   // This build's own release: a newer one's engines can need a newer bundled Python, and releases/latest skips prereleases.
   ...(typeof AAC_UPDATE_REPO === 'string' && PACKED !== null
     && { componentIndex: `${AAC_UPDATE_REPO}/releases/download/v${PACKED.version}/components-index.json` }),
-  character: (c) => activatingAgentdRole ?? childCharacter(c),
+  character: childCharacter,
   privacyConfigPath: configPath, uiLanguage: uiLanguageNow, resolveProxy: (url) => session.defaultSession.resolveProxy(url), onStatus: (state) => {
     agentdState = state;
     voicePids = null;
@@ -606,64 +604,21 @@ const switcher = config && hostLink && (() => {
 const unloadable = config?.characterCatalog && hostLink ? new UnloadablePackages(catalogPackage(config.characterCatalog)) : null;
 if (unloadable) hostLink!.on((e) => { if (e.kind === 'character') unloadable.follow(e.event); });
 
-async function recoverRole(id: string, repaired = false, owner?: CharacterHold) {
+async function recoverRole(id: string, repaired = false, owner?: CharacterHold): Promise<RoleRecovery | null> {
   if (blockedStartup === null || (repaired && blockedStartup !== id)) return null;
-  const role = config?.characters.find((c) => c.id === id);
-  if (!config || !supervisor || !agentdClient || !role) {
-    return { ok: false as const, stage: 'prepare' as const, reason: 'unknown_character' };
-  }
-  const render = role.renderEnabled !== false && hostLink?.hidden !== true;
-  if (render && (renderer === null || hostLink === null)) {
-    return { ok: false as const, stage: 'avatar' as const, reason: 'load_failed' };
-  }
+  if (!config?.characters.some((c) => c.id === id)) return { ok: false, stage: 'prepare', reason: 'unknown_character' };
   const hold = owner ?? switcher?.hold();
-  if (!hold || !switcher?.ownsHold(hold)) return { ok: false as const, stage: 'prepare' as const, reason: 'busy' };
+  if (!hold || !switcher?.ownsHold(hold)) return { ok: false, stage: 'prepare', reason: 'busy' };
   try {
-    if (!await verifyStartupRole(config, id, startupTool(config))) return { ok: false as const, stage: 'prepare' as const, reason: 'invalid_package' };
-    const client = new AgentdClient(agentdClient.runtimePath, 2);
-    const outcome = await activateRoleFromEmpty(id, {
-      backend: {
-        select: (character) => {
-          activatingAgentdRole = character;
-          return supervisor.restart();
-        },
-        state: () => supervisor.state,
-        pid: () => supervisor.pid,
-        character: async () => {
-          const reply = await client.json('GET', '/state');
-          const character = reply.body?.character;
-          return reply.status === 200 && (character === null || typeof character === 'string') ? character : undefined;
-        },
-      },
-      renderer: render && renderer && hostLink ? {
-        select: (character) => {
-          activatingRendererRole = character;
-          return renderer.restart();
-        },
-        state: () => renderer.state,
-        pid: () => renderer.pid,
-        hello: () => hostLink.hello,
-      } : null,
-      persist: () => {
-        saveLastCharacter(supportDir, id);
-        return lastCharacter(supportDir) === id;
-      },
-      log: companionLog,
+    return await activateRole(id, config, startupTool(config), () => {
+      blockedStartup = null;
+      void supervisor?.restart();
+      void renderer?.restart();
     });
-    if (!outcome.ok) {
-      switcher?.emptied();
-      return outcome;
-    }
-    blockedStartup = null;
-    if (outcome.rendererReady) switcher?.avatar({ kind: 'current', id });
-    switcher?.agentdReported(id);
-    return { ok: true as const };
   } catch (error) {
     companionLog(`character recovery ${id}: ${errorText(error)}`);
-    return { ok: false as const, stage: 'prepare' as const, reason: 'load_failed' };
+    return { ok: false, stage: 'prepare', reason: 'load_failed' };
   } finally {
-    activatingAgentdRole = null;
-    activatingRendererRole = null;
     if (!owner) hold.release();
   }
 }

@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { startupWindow } from '../src/common/startup.ts';
-import { blockedStartupRole } from '../src/main/role-recovery.ts';
+import { activateRole, blockedStartupRole } from '../src/main/role-recovery.ts';
+import { lastCharacter, saveLastCharacter } from '../src/main/placement/store.ts';
 
 test('a launch never leaves the user with nothing on screen: a config error, a first run and an empty library each open a window', () => {
   for (const [configError, characters, onboardingDone, open] of [[true, 0, false, 'main'], [false, 0, false, 'onboarding'], [false, 0, true, 'main'], [false, 1, true, 'none']] as const) {
@@ -14,4 +18,20 @@ test('she is left out only when the start-up check says she is damaged, not when
   assert.equal(await blocked(async () => ({ last: '{"character": null}', status: 0, stderr: '' })), 'si');
   assert.equal(await blocked(async () => ({ last: '', status: 1, stderr: 'boom' })), null);
   assert.equal(await blocked(() => Promise.reject(new DOMException('timeout', 'TimeoutError'))), null);
+});
+
+test('after a damaged start a good role is remembered before both children start again on it; a damaged one changes nothing', async () => {
+  const supportDir = mkdtempSync(join(tmpdir(), 'role-'));
+  try {
+    saveLastCharacter(supportDir, 'si');
+    const started: unknown[] = [];
+    const choose = (id: string, found: string | null) => activateRole(id, { characterCatalog: '/library/current.json', supportDir },
+      async () => ({ last: JSON.stringify({ character: found }), status: 0, stderr: '' }), () => started.push(lastCharacter(supportDir)));
+    assert.deepEqual(await choose('birch', null), { ok: false, stage: 'prepare', reason: 'invalid_package' });
+    assert.deepEqual([lastCharacter(supportDir), started], ['si', []]);
+    assert.deepEqual(await choose('birch', 'birch'), { ok: true });
+    assert.deepEqual(started, ['birch']);
+  } finally {
+    rmSync(supportDir, { recursive: true, force: true });
+  }
 });
