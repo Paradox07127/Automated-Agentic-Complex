@@ -19,7 +19,7 @@ STATE = "state.json"
 STAGING = ".staging"
 REPLACED = "-replaced"
 ARCHIVES = (".acplugin", ".zip")
-# The ids of the plug-ins made in the app, the ones its form can edit.
+# The ids of the plug-ins made in the app, the ones its form can edit; no import may take one.
 MADE = re.compile(r"mine\.[0-9a-f]{8}")
 
 
@@ -161,6 +161,8 @@ class UserPlugins:
                 raise PluginError("invalid_package: kind")
             folder = _package(stage)
             found = _loaded(folder)
+            if MADE.fullmatch(found.manifest.id):
+                raise PluginError("invalid_manifest: id")
         except BaseException:
             shutil.rmtree(stage, ignore_errors=True)
             raise

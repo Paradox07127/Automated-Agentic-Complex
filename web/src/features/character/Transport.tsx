@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge, type ActionProgress } from '../../bridge';
@@ -54,44 +54,55 @@ export function PlayKey({ paused, onToggle, disabled, title }: { paused: boolean
   );
 }
 
-export function Transport({ progress, onControl, seeking }: { progress: ActionProgress; onControl: (op: TransportOp, at?: number) => void; seeking?: boolean }) {
-  const { t: tr } = useTranslation(['features', 'common']);
-  const { durationS: total, paused } = progress;
+/** A bar over `total` seconds: a press or drag and the arrow keys seek, the space key toggles; `now` null turns it off. */
+export function useSeekBar(now: number | null, total: number, seek: (at: number) => void, toggle: () => void) {
   const [drag, setDrag] = useState<number | null>(null);
   // The pointer is down on the bar; read by events that come before the next render.
   const held = useRef(false);
-  const barRef = useRef<HTMLDivElement>(null);
+  const at = (e: PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return r.width > 0 ? clamp((e.clientX - r.left) / r.width, 0, 1) * total : 0;
+  };
+  const bar: HTMLAttributes<HTMLDivElement> = {
+    onPointerDown: (e) => {
+      if (now === null || e.button !== 0) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      e.currentTarget.focus();
+      held.current = true;
+      setDrag(at(e));
+    },
+    onPointerMove: (e) => {
+      if (held.current) setDrag(at(e));
+    },
+    onPointerUp: (e) => {
+      if (!held.current) return;
+      held.current = false;
+      setDrag(null);
+      seek(at(e));
+    },
+    onPointerCancel: () => {
+      held.current = false;
+      setDrag(null);
+    },
+    onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
+      if (now === null) return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') seek(clamp(now + (e.key === 'ArrowLeft' ? -STEP_S : STEP_S), 0, total));
+      else if (e.key === ' ') toggle();
+      else return;
+      e.preventDefault();
+    },
+  };
+  return { t: now === null ? 0 : clamp(drag ?? now, 0, total), dragging: drag !== null, bar };
+}
+
+export function Transport({ progress, onControl, seeking }: { progress: ActionProgress; onControl: (op: TransportOp, at?: number) => void; seeking?: boolean }) {
+  const { t: tr } = useTranslation(['features', 'common']);
+  const { durationS: total, paused } = progress;
   const [own, setOwn] = useState<ActionProgress | null>(null);
   useEffect(() => getBridge().avatar.onActionProgress(setOwn), []);
   const now = !seeking && own?.id === progress.id ? own.tS : progress.tS;
-  const t = clamp(drag ?? now, 0, total);
-  const at = (clientX: number) => {
-    const r = barRef.current!.getBoundingClientRect();
-    return r.width > 0 ? clamp((clientX - r.left) / r.width, 0, 1) * total : 0;
-  };
   const toggle = () => onControl(paused ? 'resume' : 'pause');
-  const down = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    e.currentTarget.focus();
-    held.current = true;
-    setDrag(at(e.clientX));
-  };
-  const move = (e: PointerEvent<HTMLDivElement>) => {
-    if (held.current) setDrag(at(e.clientX));
-  };
-  const up = (e: PointerEvent<HTMLDivElement>) => {
-    if (!held.current) return;
-    held.current = false;
-    setDrag(null);
-    onControl('seek', at(e.clientX));
-  };
-  const key = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') onControl('seek', clamp(now + (e.key === 'ArrowLeft' ? -STEP_S : STEP_S), 0, total));
-    else if (e.key === ' ') toggle();
-    else return;
-    e.preventDefault();
-  };
+  const { t, dragging, bar } = useSeekBar(now, total, (at) => onControl('seek', at), toggle);
   return (
     <div role="group" aria-label={tr('character.transport.label')} className={styles.tr} data-transport="" data-paused={paused || undefined}>
       <PlayKey paused={paused} onToggle={toggle} />
@@ -101,7 +112,6 @@ export function Transport({ progress, onControl, seeking }: { progress: ActionPr
         {clock(total)}
       </span>
       <div
-        ref={barRef}
         role="slider"
         tabIndex={0}
         aria-label={tr('character.transport.progress')}
@@ -111,15 +121,8 @@ export function Transport({ progress, onControl, seeking }: { progress: ActionPr
         aria-valuetext={`${clock(t)} / ${clock(total)}`}
         className={styles.bar}
         data-transport-bar=""
-        data-dragging={drag !== null || undefined}
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={up}
-        onPointerCancel={() => {
-          held.current = false;
-          setDrag(null);
-        }}
-        onKeyDown={key}
+        data-dragging={dragging || undefined}
+        {...bar}
       >
         <span className={styles.track}>
           <span className={styles.fill} style={{ width: `${total > 0 ? (t / total) * 100 : 0}%` }} />

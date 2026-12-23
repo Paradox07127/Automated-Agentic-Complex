@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { useTranslation } from 'react-i18next';
 import i18next, { tKey } from '../../../i18n';
 import { getBridge } from '../../../bridge';
 import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
 import { AgentdCallError, get, post } from '../../../bridge/agentd';
-import { type ComponentInUse, MOCAP_SERVICE } from '../../../bridge/components';
-import { CARD_TABLE, compareVersions, offerOf, RUNNING, VOICE_ENGINE, type WireComponentEntry, type WireComponentJob, type WireComponents } from '../../../../../protocol/ui-bridge/components.mts';
+import type { ComponentInUse } from '../../../bridge/components';
+import { CARD_TABLE, compareVersions, MOCAP_SERVICE, offerOf, RUNNING, VOICE_ENGINE, type WireComponentEntry, type WireComponentJob, type WireComponents } from '../../../../../protocol/ui-bridge/components.mts';
 import { mocapNeedsText } from '../../../bridge/platformText';
 import { Btn } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
@@ -97,8 +97,7 @@ function indexText(body: WireComponents | null): string {
   return i18next.t('settingsGroups:shared.unread');
 }
 
-/** `used`: what the shell launches with, undefined until read, null outside a packaged app; `body`: agentd's last answer. One for the
- *  window: `used` beside an older `body` would read as a removed component, and restart the backend. */
+/** `used`: what the shell launches with, undefined until read, null outside a packaged app; `body`: agentd's last answer. One for the window. */
 const useInUse = create<{ used: ComponentInUse[] | null | undefined; body: WireComponents | null }>(() => ({ used: undefined, body: null }));
 export const takeBody = (body: WireComponents) => (useInUse.setState({ body }), body);
 export async function readInUse(): Promise<ComponentInUse[] | null> {
@@ -120,27 +119,13 @@ keepsPage(() => Object.values(useFirstUses.getState()).some((u) => u.job));
 export const setFirstUse = (id: string, at: FirstUse | null) =>
   useFirstUses.setState(({ [id]: _old, ...rest }) => (at ? { ...rest, [id]: at } : rest), true);
 
-/** What the running backend does not launch with yet: a new install, or a store copy the store no longer holds; one key each. */
-function unlaunched(used: readonly ComponentInUse[], body: WireComponents): string[] {
-  const installs = body.jobs.filter((j) => j.state === 'done' && j.id !== MOCAP_SERVICE && !used.some((c) => c.id === j.id && c.version === j.version)).map((j) => `${j.id}@${j.version}`);
-  const removals = used.filter((c) => c.source === 'store' && !body.store.installed.some((s) => s.id === c.id)).map((c) => `-${c.id}@${c.version}`);
-  return [...installs, ...removals];
-}
-
-/** The shell's components merged with agentd's catalog; once no job runs, a change it does not launch with yet restarts the backend once. One per page. */
+/** The shell's components merged with agentd's catalog; the shell restarts the backend with a change. One per page. */
 export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
   const { t } = useTranslation('settingsGroups');
   const { model, diag } = useSettings();
   const { used, body } = useInUse();
-  const uses = useFirstUses();
   const [failed, setFailed] = useState(false);
-  /** This page's own first read is in: what another page left in the window may be from before a restart. */
-  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const restarted = useRef(new Set<string>());
-  // The model changes with each render; the reads below stay the same across them.
-  const restartBackend = useRef(model.restartBackend);
-  restartBackend.current = model.restartBackend;
 
   const take = useCallback((next: WireComponents) => {
     takeBody(next);
@@ -153,19 +138,12 @@ export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
     try {
       const first = await get<WireComponents>('/components');
       take(first.index.url_set && first.index.state === 'absent' ? await post<WireComponents>('/components/refresh') : first);
-      setLoaded(true);
     } catch {
       setFailed(true);
     }
     useInUse.setState({ used });
   }, [take]);
-  const restart = useCallback(() => {
-    void restartBackend.current().then((ok) => {
-      if (ok) void load();
-    });
-  }, [load]);
 
-  // Another window's restart brings a newer backend too.
   useEffect(() => {
     if (!enabled) return;
     void load();
@@ -176,14 +154,6 @@ export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
     const timer = setInterval(() => void read(), POLL_MS);
     return () => clearInterval(timer);
   }, [enabled, running, read]);
-  // Install jobs run inside the backend, so a restart waits for the last one; a first use saves its choice and restarts by itself.
-  useEffect(() => {
-    if (!enabled || !loaded || !used || body === null || running || Object.values(uses).some((u) => u.job)) return;
-    const fresh = unlaunched(used, body).filter((k) => !restarted.current.has(k));
-    if (fresh.length === 0) return;
-    fresh.forEach((k) => restarted.current.add(k));
-    restart();
-  }, [enabled, loaded, used, body, running, uses, restart]);
 
   const act = async (what: string, call: () => Promise<WireComponents>) => {
     setBusy(what);

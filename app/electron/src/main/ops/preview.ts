@@ -1,5 +1,4 @@
-// `avatar.preview.*`: the character page's live preview. Without a preview host (Windows for now) they are
-// `not_implemented`, after the argument checks.
+// `avatar.preview.*`: the character page's live preview.
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { asObject, clamp } from '../../../../../protocol/ui-bridge/values.mts';
@@ -78,7 +77,7 @@ export function previewOps(ctx: OpsContext): PageOps {
       if (typeof id !== 'string' || !GENERATED_ID.test(id)) throw new BridgeFailure('invalid_args', 'a generated clip id gm-<16 hex>');
       const { agentd, config: { supportDir } } = ctx;
       if (!agentd) throw new BridgeFailure('offline', 'agentd is unreachable');
-      if (!supportDir) throw new BridgeFailure('failed', 'support dir missing');
+      if (!supportDir) throw new BridgeFailure('op_failed', 'support dir missing');
       const root = generatedClipDir(supportDir);
       loading.push(id);
       return preview.playGenerated(async () => {

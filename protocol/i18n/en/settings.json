@@ -112,8 +112,9 @@
       "provider_unreachable": "Can’t reach the model service",
       "provider_request_failed": "The model service returned an error. Try again later; if it keeps failing, check the chosen model and API Key",
       "sign_in_pending": "A sign-in is already in progress",
-      "hook_file_unavailable": "The background service hasn’t found this tool’s config file yet",
-      "hook_settings_unreadable_or_changed": "Another program is changing the config",
+      "hook_file_unavailable": "The background service hasn’t found this tool’s config file yet. Restart the service and try again",
+      "hook_settings_unreadable_or_changed": "The config can’t be parsed, or another program is changing it. Check the file and try again",
+      "hook_settings_write_failed": "The config file can’t be read or written. Check its permissions and try again",
       "invalid_scope": "The folder isn’t available",
       "scope_expired": "This access has expired",
       "no_attention": "The background observation module isn’t running",
@@ -214,11 +215,6 @@
     "deletes": "Turning Off Deletes Data",
     "restart": "⟳ Applies After Restart"
   },
-  "helper": {
-    "title": "System Helper",
-    "reason": "The system helper features this needs weren’t found. Check that the matching system permissions are granted.",
-    "action": "View System Permissions"
-  },
   "search": {
     "placeholder": "Search settings",
     "deletes": "Deletes Data",
@@ -240,7 +236,8 @@
     "unreadTip": "{{label}}: not read from the background service yet",
     "unread": "Not Read",
     "pluginOff": "{{plugin}} is off. Turn it on in {{group}}",
-    "turnOnAbove": "Turn on {{plugin}} in Features"
+    "turnOnAbove": "Turn on {{plugin}} in Features",
+    "voiceNeedsMacos": "Voice input needs macOS 26 or later"
   },
   "overlays": {
     "failed": "Couldn’t finish “{{action}}”: {{reason}}. Try again; if it keeps happening, copy the diagnostics",
@@ -288,19 +285,10 @@
     "savedNeedsRestart": "Saved. {{list}} takes effect after Agentic Complex restarts",
     "changed": "Changed “{{label}}”",
     "restartFailed": "Couldn’t restart the background service: the desktop app isn’t responding",
-    "restarting": "The background service is restarting; changes take effect when it’s done",
     "keyCleared": "The model service URL changed and the API Key saved for the old one was cleared. Enter the key again in the API Key row.",
     "defaults": "Default settings"
   },
   "services": {
-    "problem": {
-      "urlEmpty": "Enter the service address (required), such as http://127.0.0.1:8000",
-      "scheme": "The URL must start with http:// or https://",
-      "parts": "The URL can’t contain a user name, password, query or fragment",
-      "loopback": "A local command needs a loopback address with a port",
-      "https": "Use https:// here: plain http:// only works on this computer or the local network",
-      "command": "Enter the start command"
-    },
     "saveReason": {
       "config_unreadable": "Can’t read the config file",
       "write_failed": "Couldn’t write the config file",
@@ -320,7 +308,6 @@
   "kernelActions": {
     "copied": "Copied: {{cmd}}",
     "ran": "Running in Terminal: {{cmd}} │ After signing in, click “Check Again”",
-    "pasteToRun": "Copied “{{cmd}}” │ A terminal can’t be opened here; paste it into a terminal, run it, then click “Check Again”",
     "switchTo": "Use {{name}}",
     "switched": "Now using {{name}}",
     "recheckFailed": "Check failed: the background service isn’t responding",
@@ -488,7 +475,6 @@
     "revoke": "Revoke",
     "revoked": "Access revoked",
     "revokeFailed": "Couldn’t revoke access",
-    "noPicker": "This platform has no native folder picker",
     "add": "Add Folder",
     "desc": "A folder you add stays allowed until you revoke it; files you drop on the Operator expire after 24 hours",
     "folder": "Folder",

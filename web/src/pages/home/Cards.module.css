@@ -9,7 +9,6 @@
 /* A soft yellow light under the slots. */
 .band {
   position: absolute;
-  background: radial-gradient(ellipse 50% 50% at 50% 50%, var(--ef-g-yellow-glow), transparent 75%);
 }
 
 .slot {
@@ -23,33 +22,13 @@
   transform-style: preserve-3d;
 }
 
-/* The game's yellow key: a flat yellow face, a 1 px bright yellow edge, a deeper yellow strip along the bottom. */
-.slot [data-tone] {
-  --face-top: var(--ef-g-yellow);
-  --face-mid: var(--ef-g-yellow);
-  --face-bot: var(--ef-g-yellow);
-  --rim: var(--ef-g-btn-accent-hover);
-  --gap: transparent;
-  --band: color-mix(in srgb, var(--ef-g-icon) 14%, var(--ef-g-yellow));
-}
-
 .slot:hover {
   --press: 1.5;
-}
-
-.slot:hover [data-tone] {
-  --face-top: color-mix(in srgb, var(--ef-g-btn-hover) 45%, var(--ef-g-yellow));
-  --face-mid: color-mix(in srgb, var(--ef-g-btn-hover) 25%, var(--ef-g-yellow));
 }
 
 /* Pressed snaps back to rest at once, as the game's Pressed state is its Normal one. */
 .slot:active {
   --press: 1;
-}
-
-.slot:active [data-tone] {
-  --face-top: color-mix(in srgb, var(--ef-g-btn-hover) 22%, var(--ef-g-yellow));
-  --face-mid: var(--ef-g-yellow);
 }
 
 .slot:active [data-tone] > * {

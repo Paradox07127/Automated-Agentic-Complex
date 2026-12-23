@@ -51,23 +51,13 @@ export type Unsubscribe = () => void;
 
 /** Reported by each platform shell; the UI hides or degrades features whose bit is false. */
 export interface Capabilities {
-  hotkeys: boolean;
   revealInFinder: boolean;
-  /** `permissions.openSettings` can open the system settings pane. */
-  systemSettings: boolean;
-  /** `open.runInTerminal` can start a command in a terminal window. */
-  runInTerminal: boolean;
   nativeFilePicker: boolean;
   /** One open panel takes files and folders together (`mmd.scan`); without it the page asks for files or a folder first. */
   filesOrFolderPicker: boolean;
   avatar: boolean;
-  /** The platform helper's `hello.ops` has the feature's ops (app/electron/src/common/bridge.ts `HELPER_BIT_OPS`), or no list is known. */
-  helperPushToTalk: boolean;
-  helperSoundOutputs: boolean;
-  helperWindowText: boolean;
-  helperTypedText: boolean;
-  helperActionTimeline: boolean;
-  helperSelectedText: boolean;
+  /** This system can take voice input: Windows, and macOS from 26. */
+  voiceInput: boolean;
   /** This launch manages the Windows desktop shortcut icon (false on macOS, portable builds and `--config` launches). */
   desktopShortcut: boolean;
 }
@@ -75,6 +65,7 @@ export interface Capabilities {
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 /** The only header a page may send: agentd answers a repeat of a key with its first reply (at most 128 printable ASCII). */
 export interface AgentdHeaders { 'Idempotency-Key': string }
+/** `detail` under the shell's `failed`: a finished sentence in the display language; under any other code: the raw cause. */
 export interface BridgeError { code: string; detail?: string }
 
 /**
@@ -142,7 +133,7 @@ export interface LookWindow {
 
 /** What the user decided on one of the shell's own stack cards: 下载 or 重试 on the voice hint's recognition model ask or
  *  failed download, which the native side downloads. agentd's cards are decided at agentd. */
-export type StackDecision = { kind: 'download' };
+type StackDecision = { kind: 'download' };
 
 /** One-time opaque handle; never a path string. */
 export interface PickedHandle {
@@ -178,8 +169,8 @@ export interface AgenticComplexBridge {
   readonly surface: Surface;
   readonly platform: ShellPlatform;
   readonly capabilities: Readonly<Capabilities>;
-  /** The display language the page starts in (src/i18n.ts); later changes come as `<html lang>`. */
-  readonly language: 'zh-Hans' | 'en' | 'ja';
+  /** Calls `cb` at once with the display language, then on every change (src/i18n.ts). */
+  onLanguage(cb: (language: 'zh-Hans' | 'en' | 'ja') => void): void;
   app: {
     info(): Promise<AppInfo>;
     action(name: AppActionName): Promise<void>;
@@ -219,7 +210,7 @@ export interface AgenticComplexBridge {
     status(): Promise<Partial<Record<PermissionKind, PermissionState>>>;
     /** Triggers the system prompt for a permission that was never asked. */
     request(kind: PermissionKind): Promise<PermissionState>;
-    /** Opens the system settings pane; requires `capabilities.systemSettings`. */
+    /** Opens the system settings pane. */
     openSettings(pane: SystemSettingsPane): Promise<void>;
     /** macOS: opens the pane and a card under System Settings' window with the app to drag into its list, flying in from
      *  `from` (the button, in screen points); resolves with the grant's state when the card leaves. */
@@ -255,7 +246,7 @@ export interface AgenticComplexBridge {
     artifact(path: string): Promise<void>;
     revealInFinder(path: string): Promise<void>;
     jumpToSession(id: string): Promise<void>;
-    /** Runs a shell command in a new terminal window; requires `capabilities.runInTerminal`. */
+    /** Runs a shell command in a new terminal window. */
     runInTerminal(command: string): Promise<void>;
   };
   clipboard: {

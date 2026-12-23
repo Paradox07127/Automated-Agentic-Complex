@@ -61,6 +61,8 @@ const CLEANUP_INTENT = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const CLEANUP_STAGES: readonly unknown[] = ['facts', 'state', 'complete', 'superseded'];
 
 const fail = (reason: string, detail = '') => new MotionFailureError({ reason, detail });
+/** A `{ok: false}` reply whose reason is a finished sentence (BridgeFailure's `failed`). */
+const refusal = (detail: string) => ({ ok: false, reason: 'failed', detail });
 const scanGone = () => fail('scan_gone', STALE_CHECK());
 
 /** character_tool's own failure: a code of protocol/errors/README.md. */
@@ -179,7 +181,7 @@ const withoutSync = <T>(ctx: OpsContext, body: () => Promise<T>): Promise<T> => 
 async function editing<T>(ctx: OpsContext, expected: string | null,
   body: (library: string, character: string, link: AvatarHost) => Promise<T>): Promise<T> {
   const catalog = ctx.library?.catalog, link = ctx.avatar, sw = ctx.switcher;
-  if (!catalog) throw fail('internal', NO_LIBRARY());
+  if (!catalog) throw fail('failed', NO_LIBRARY());
   if (!link || !sw) throw fail('internal', i18n.t('appMain:shared.noLink'));
   return holdingMotions(link, sw, async (character) => {
     if (expected !== null && character !== expected) throw fail('character_changed', CHANGED());
@@ -277,7 +279,7 @@ async function expectCurrent(ctx: OpsContext, expected: string, code: 'internal'
 
 /** The directory of the library's `current.json`, which the tools take as `--library`. */
 function libraryDir(ctx: OpsContext): string {
-  if (!ctx.library?.catalog) throw fail('internal', NO_LIBRARY_DIR());
+  if (!ctx.library?.catalog) throw fail('failed', NO_LIBRARY_DIR());
   return dirname(ctx.library.catalog);
 }
 
@@ -667,7 +669,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 
   async function recoverUninstallCleanups() {
     const reply = await ctx.agentd?.json('DELETE', CLEANUP_PATH).catch(() => null);
-    if (reply?.status !== 200 || !Array.isArray(reply.body?.cleanups)) return { ok: false, reason: i18n.t('appMain:character.cleanupUnconfirmed') };
+    if (reply?.status !== 200 || !Array.isArray(reply.body?.cleanups)) return refusal(i18n.t('appMain:character.cleanupUnconfirmed'));
     return { ok: true, cleanups: reply.body.cleanups.map(cleanupReply).filter((c) => c !== null) };
   }
 
@@ -897,14 +899,14 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 
   /** `asked`: whether to replace an installed package, by the chosen candidates' index. */
   async function installPackages(catalog: string, token: string, asked: ReadonlyMap<number, boolean>): Promise<unknown> {
-    if (checked === null || checked.token !== token) return { ok: false, reason: STALE_CHECK() };
+    if (checked === null || checked.token !== token) return refusal(STALE_CHECK());
     const library = dirname(catalog), { candidates } = checked;
     // `install`, else why the candidate is skipped; null for one the check could not read.
     const plan = (c: PackageCandidate) => ('error' in c ? null : !asked.has(c.index) ? 'not_selected' : c.relation === 'same' ? 'same'
       : c.relation !== 'new' && !asked.get(c.index) ? 'not_replaced' : 'install');
     const todo = candidates.filter((c) => plan(c) === 'install');
     const hold = ctx.switcher?.hold();
-    if (!hold) return { ok: false, reason: BUSY() };
+    if (!hold) return refusal(BUSY());
     checked = null;
     const results: Json[] = [], replaced: string[] = [], repaired: string[] = [];
     let installed = 0, finished = false, unconfirmed = false;
@@ -914,7 +916,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     };
     try {
       // Another window may have installed over them since; the hold keeps every other install out from here on.
-      if (!(await sameInstalled(library, todo).catch(() => false))) return { ok: false, reason: STALE_CHECK() };
+      if (!(await sameInstalled(library, todo).catch(() => false))) return refusal(STALE_CHECK());
       for (const c of candidates) {
         const base = { index: c.index, source: c.source, name: 'error' in c ? c.file : c.name, id: 'error' in c ? null : c.id };
         const step = plan(c);
@@ -942,7 +944,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           results.push({ ...base, outcome: 'installed', ...lost });
         } catch (e) {
           if (!(e instanceof PackageToolError)) {
-            results.push({ ...base, outcome: 'failed', reason: errorText(e) });
+            results.push({ ...base, outcome: 'failed', ...said(motionFailure(e)) });
             continue;
           }
           importFailed(c.source, e.failure);
@@ -964,7 +966,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
    *  the default, or to the first other one when she is the default. */
   async function removePackage(catalog: string, id: string, removingDamage: boolean, intent: string | null): Promise<unknown> {
     const hold = ctx.switcher?.hold();
-    if (!hold) return { ok: false, reason: BUSY() };
+    if (!hold) return refusal(BUSY());
     const sw = ctx.switcher!;
     const remove = async () => {
       const doc = readCatalogDocument(catalog), entry = doc.entries.find((e) => e.id === id);
@@ -983,12 +985,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (!removingDamage && others.length > 0) {
         // Without a linked renderer the switch only remembers the target while agentd stays on her, and when agentd does not
         // answer either, the one removed may be the one it speaks as.
-        if (sw.current === null && (current === id || (read === undefined && ctx.agentd))) return { ok: false, reason: NOT_LINKED() };
+        if (sw.current === null && (current === id || (read === undefined && ctx.agentd))) return refusal(NOT_LINKED());
         if (current === id) {
           const target = doc.defaultCharacter !== null && others.includes(doc.defaultCharacter) ? doc.defaultCharacter : others[0]!;
           const outcome = await hold.switchOutcome(target);
           if (outcome.kind === 'failed') return { ok: false, reason: outcome.reason, ...(outcome.detail !== undefined && { detail: outcome.detail }) };
-          if (outcome.kind !== 'switched') return { ok: false, reason: outcome.kind === 'noAvatar' ? NOT_LINKED() : CHANGED() };
+          if (outcome.kind !== 'switched') return refusal(outcome.kind === 'noAvatar' ? NOT_LINKED() : CHANGED());
           current = target;
         }
       }
@@ -1100,7 +1102,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (request.step === 'cancel') return cancelImport(request.task as string);
       const reply = await replying(async () => {
         const catalog = ctx.library?.catalog;
-        if (!catalog) throw fail('internal', NO_LIBRARY());
+        if (!catalog) throw fail('failed', NO_LIBRARY());
         needComponents(ctx);
         return request.step === 'inspect' ? inspectImport(dirname(catalog), request, paths, page)
           : request.step === 'start' ? startImport(catalog, request) : null;
@@ -1116,7 +1118,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (id !== null && typeof o?.intent === 'string' && CLEANUP_INTENT.test(o.intent)) return { ok: true, cleanup: await forgetCharacter(id, o.intent) };
       if (id === null || (o && !removingDamage)) throw new BridgeFailure('bad_args', 'character.removePackage');
       const catalog = ctx.library?.catalog;
-      if (!catalog) return { ok: false, reason: NO_LIBRARY_DIR() };
+      if (!catalog) return refusal(NO_LIBRARY_DIR());
       try {
         return await removePackage(catalog, id, removingDamage, forget === true && !removingDamage ? randomUUID() : null);
       } catch (e) {
@@ -1129,9 +1131,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const id = motionID(of);
       if (id === null) throw new BridgeFailure('bad_args', 'character.exportPackage');
       const catalog = ctx.library?.catalog;
-      if (!catalog) return { ok: false, reason: NO_LIBRARY_DIR() };
+      if (!catalog) return refusal(NO_LIBRARY_DIR());
       const missing = missingComponent(ctx);
-      if (missing !== null) return { ok: false, reason: i18n.t('appMain:character.exportFailed', { error: missing }) };
+      if (missing !== null) return refusal(i18n.t('appMain:character.exportFailed', { error: missing }));
       const found = loadCatalogCharacter(catalog, id);
       if (found === null) return { ok: false, reason: 'unknown_character', detail: id };
       const picked = await picker.saveAs({ title: i18n.t('appMain:character.exportPack'), name: `${id}-${String(found.json.version ?? '')}.acchar`, extensions: ['acchar'] });
@@ -1140,7 +1142,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const file = /\.acchar$/i.test(picked) ? picked : `${picked}.acchar`;
       // An install over her package while the export reads it would delete files under it.
       const hold = ctx.switcher?.hold();
-      if (!hold) return { ok: false, reason: BUSY() };
+      if (!hold) return refusal(BUSY());
       // character_tool refuses an existing output, and a failed export must not cost the file already there.
       const partial = join(dirname(file), `.${randomUUID()}.acchar`);
       try {
@@ -1471,7 +1473,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker): 
       return replying(async () => {
         needDance(ctx);
         const { supportDir } = ctx.config;
-        if (!supportDir) throw fail('internal', NO_LIBRARY());
+        if (!supportDir) throw fail('failed', NO_LIBRARY());
         needComponents(ctx);
         // A token used or replaced leaves the pending scan alone: the page asks again with it when it opens again.
         const dropped = typeof o.drop === 'string' ? takeDropped(droppedDances, ctx, o.drop) : undefined;

@@ -1,6 +1,6 @@
 import type { MockModule, MockRoute } from './types';
 
-export type { MockModule, MockRequest, MockResponse, MockRoute } from './types';
+export type { MockResponse, MockRoute } from './types';
 
 // Each page adds `src/mock/<id>.ts` exporting `routes`; endpoints several pages call live in `shared.ts`.
 const modules = import.meta.glob<MockModule>(['./*.ts', '!./index.ts', '!./types.ts', '!./respond.ts'], { eager: true });

@@ -10,7 +10,7 @@ import {
 } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import { bridgeFailure } from '../../domain/errorText';
-import { MOCAP_SERVICE } from '../../bridge/components';
+import { MOCAP_SERVICE } from '../../../../protocol/ui-bridge/components.mts';
 import type { WireComponents } from '../../../../protocol/ui-bridge/components.mts';
 import { toast } from '../../shell/toast';
 import i18next from '../../i18n';

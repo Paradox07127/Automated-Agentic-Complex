@@ -73,9 +73,6 @@
   "searchField": {
     "clear": "検索をクリア"
   },
-  "select": {
-    "risky": "リスクあり"
-  },
   "slider": {
     "defaultMark": "デフォルト {{value}}"
   },
@@ -97,5 +94,10 @@
     },
     "empty": "未入力",
     "pick": "{{label}}を選択"
+  },
+  "valueNote": {
+    "notNumber": "{{label}}は変更されていません：数字を入力してください",
+    "atMax": "{{label}}の上限は {{value}}{{unit}} のため、上限に設定しました",
+    "atMin": "{{label}}の下限は {{value}}{{unit}} のため、下限に設定しました"
   }
 }

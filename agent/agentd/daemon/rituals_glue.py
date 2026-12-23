@@ -4,6 +4,7 @@ import secrets
 from brain.language import localized
 from brain import persona
 from brain.persona import BASE_LANGUAGE, cue
+from character.thoughts import THOUGHTS
 from daemon.named_sessions import named_sessions
 from personal.rituals import GREETING, TAP, TAPS, TEMPLATES, pick_line
 from sessions import day_summary, threads
@@ -190,18 +191,22 @@ class RitualsGlueMixin:
         return threads.day_arc(self.episodes.between(start, end, character_id=self.character))
 
     def _proactive_publish(self, event, data):
-        if event == "thought" and self.proactive_log is not None:
-            self.proactive_log.shown(data["id"], "thought", data["reason"], data.get("session_id"), data["text"],
-                                     data.get("offer"), data.get("reply"),
-                                     datetime.datetime.fromisoformat(data["at"]).timestamp())
-        item = self.feed.publish(event, data)
         if event != "thought":
-            return item
+            self.feed.redact(lambda item: None if item["data"].get("conversation_id") == THOUGHTS else item)
+            return self.feed.publish(event, data)
+        if self.proactive_log is not None:
+            self.proactive_log.shown(data["id"], "thought", data["reason"], data["session_id"], data["text"],
+                                     data["offer"], data["reply"],
+                                     datetime.datetime.fromisoformat(data["at"]).timestamp())
         with self._announce_lock:
+            utterance = None
             if self.speech is not None and not self._text_only("proactive") and not self.closing \
                     and not self.spatial.dancing() and not self._occupied():
-                self._voice_announcement(item["seq"], data["text"], event)
-        return item
+                utterance = self._voice_announcement(data["id"], data["text"], event)
+            return self.feed.publish("line", {"line_id": data["id"], "text_delta": data["text"], "intents": [], "final": True,
+                                              "speak": utterance is not None, "utterance_id": utterance, "cancelled": False,
+                                              "error": None, "reason": {"code": event}, "lane": "character",
+                                              "conversation_id": THOUGHTS, "offer": data["offer"], "reply": data["reply"]})
 
     def _log_proactive_line(self, line_id, text, reason):
         if self.proactive_log is not None:

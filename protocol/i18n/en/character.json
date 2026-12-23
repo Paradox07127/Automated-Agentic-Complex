@@ -558,10 +558,6 @@
       "library": "Library",
       "switches": "On / Off"
     },
-    "noAvatar": {
-      "dev": "The Operator view isn’t connected here, so Motions, Motion editor and Import are unavailable for now",
-      "user": "The Operator view isn’t connected here, so Motions and Import are unavailable for now"
-    },
     "readFailed": "Couldn’t read the motions: {{error}}",
     "switches": "Motion switches",
     "generate": "Generate and try",

@@ -13,15 +13,11 @@ export type MarkShape =
 /** A shape the pages draw too. */
 const icon = (name: IconName) => <path d={ICON_PATHS[name]} fill="currentColor" stroke="none" />;
 
-// Shapes on a 24 grid; `data-cut` parts take the disc's colour, cut out of a filled shape.
-const SHAPE: Record<MarkShape, ReactNode> = {
-  waiting: (
-    <>
-      <path d="M12 2.5 21.5 12 12 21.5 2.5 12z" fill="currentColor" stroke="none" />
-      <path data-cut="" d="M12 7.6v5.2" strokeWidth="2.2" />
-      <circle data-cut="" cx="12" cy="16.2" r="1.3" stroke="none" />
-    </>
-  ),
+/** The status column's game sprites (board .d-ico) and their edge in px. */
+const SPRITE = { waiting: ['mission', 18], quiet: ['icon_hide', 20], muted: ['icon_profile_voice', 18] } as const satisfies Partial<Record<MarkShape, readonly [KitGlyphName, number]>>;
+
+// The other shapes, on a 24 grid.
+const SHAPE: Record<Exclude<MarkShape, keyof typeof SPRITE>, ReactNode> = {
   error: icon('warn'),
   reminder: icon('bell'),
   unread: <path d="M4.5 4.5h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H12l-4.5 3.5v-3.5h-3a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM7 9.2h10M7 12.6h6" />,
@@ -34,15 +30,6 @@ const SHAPE: Record<MarkShape, ReactNode> = {
   morning: icon('sun'),
   birthday: icon('redeem'),
   plug: <path data-plug="" d="M7.5 3.5v4.5M13.5 3.5v4.5M5 8h11v3.8a5.5 5.5 0 0 1-11 0zM10.5 17.3v2.2a2 2 0 0 0 2 2h7" />,
-  quiet: icon('moon'),
-  // The 角色语音输出 row's glyph, struck through.
-  muted: (
-    <>
-      {icon('voice')}
-      <path data-cut="" d="M3 3 21 21" strokeWidth="4.2" />
-      <path d="M3 3 21 21" strokeWidth="2" />
-    </>
-  ),
   listening: (
     <>
       {icon('mic')}
@@ -74,9 +61,6 @@ const SHAPE: Record<MarkShape, ReactNode> = {
   done: icon('check'),
 };
 
-/** The status column's game sprites (board .d-ico) and their edge in px; the shape stays drawn without the sprites. */
-const SPRITE: Partial<Record<MarkShape, readonly [KitGlyphName, number]>> = { waiting: ['mission', 18], quiet: ['icon_hide', 20], muted: ['icon_profile_voice', 18] };
-
 /** 状态圆标（游戏主界面右上图标列 bg_blackbtn + StateNode 胶囊） */
 export interface StatusMarkProps {
   shape: MarkShape;
@@ -92,17 +76,17 @@ export interface StatusMarkProps {
 }
 
 export function StatusMark({ shape, label, state, cap, count, mirror, flash, onClick }: StatusMarkProps) {
-  const drawn = (
-    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-shape={shape} data-spin={shape === 'working' ? '' : undefined}
-      fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      {SHAPE[shape]}
-    </svg>
-  );
-  const sprite = SPRITE[shape];
   const body = (
     <>
       <span className={styles.disc}>
-        {sprite ? <KitGlyph name={sprite[0]} size={sprite[1]} plain={drawn} /> : drawn}
+        {shape === 'waiting' || shape === 'quiet' || shape === 'muted' ? (
+          <KitGlyph name={SPRITE[shape][0]} size={SPRITE[shape][1]} />
+        ) : (
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-shape={shape} data-spin={shape === 'working' ? '' : undefined}
+            fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            {SHAPE[shape]}
+          </svg>
+        )}
         {count != null && count > 0 && (
           <span className={state ? styles.note : styles.badge} aria-hidden="true">
             {capCount(count)}

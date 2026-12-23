@@ -22,17 +22,13 @@
   white-space: nowrap;
 }
 
-.k::after {
+:global(html[data-kit]) .k::after {
   content: '';
   position: absolute;
   bottom: -5px;
   left: 0;
   width: 26px;
   height: 3px;
-  background: repeating-linear-gradient(90deg, var(--ef-k-w22) 0 2px, transparent 2px 4px);
-}
-
-:global(html[data-kit]) .k::after {
   background: var(--ef-k-w22);
   mask: url('/game-ui/kit/deco_num03.png') left / 24px 4px no-repeat;
 }

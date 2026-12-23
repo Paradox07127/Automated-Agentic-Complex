@@ -25,7 +25,7 @@ from character_agent.engine import DEFAULT_MODEL, Engine, KernelNotReady, accoun
 from character_agent.job_runner import JobRunner
 from character_agent.presentation import PreparedReply
 from character_agent.runtime import PersonalAgentRuntime
-from character_agent.services.settings import COST, RETENTION, RuntimeSettings, session_part
+from character_agent.services.settings import COST, RETENTION, RuntimeSettings, engine_defaults, session_part
 from character_agent.services.store import RunStore
 from personal.history import is_conversation_id
 from character_agent import turn_context
@@ -370,10 +370,12 @@ class CharacterAgentController:
 
     def _configure(self, data):
         def merged(base):
-            backend = data.get("backend", base["backend"])
-            carried = {"executable": None, "model": base["models_by_backend"].get(backend, ""),
-                       "models_by_backend": {**base["models_by_backend"], base["backend"]: base["model"]}} \
-                if backend != base["backend"] else {}
+            backend, carried = data.get("backend", base["backend"]), {}
+            if backend != base["backend"]:
+                carried = {**engine_defaults(backend), "model": base["models_by_backend"].get(backend, ""),
+                           "models_by_backend": {**base["models_by_backend"], base["backend"]: base["model"]}}
+            if data.get("acp_agent", base["acp_agent"]) != base["acp_agent"]:
+                carried = {**(engine_defaults(backend) if backend == "acp" else {}), **carried, "acp_launcher": "local"}
             return RuntimeSettings.validate({**base, **carried, **data})
         with self._lock:
             old = self.settings.snapshot()

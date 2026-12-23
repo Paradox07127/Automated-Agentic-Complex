@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { hotkeyText } from '../bridge/platformText';
 import { useSavedSettings } from '../data/settings';
 
-export type HotkeyId = 'hk_quick' | 'hk_look' | 'hk_hide' | 'hk_pass';
+type HotkeyId = 'hk_quick' | 'hk_look' | 'hk_hide' | 'hk_pass';
 export type HotkeyLabels = Partial<Record<HotkeyId, string>>;
 
 const IDS: readonly HotkeyId[] = ['hk_quick', 'hk_look', 'hk_hide', 'hk_pass'];

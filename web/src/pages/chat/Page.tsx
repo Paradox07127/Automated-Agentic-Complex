@@ -46,7 +46,7 @@ const ENGINE_CHECKED: ReadonlySet<string> = new Set(['pi_connection_missing', 'n
 
 export function ChatPage() {
   const { t } = useTranslation(['chat', 'common']);
-  const { state, demo, off, live, src } = useTurnDemo();
+  const { state, off, live } = useTurnDemo();
   const dev = useDevMode();
   const q = usePageParams();
   const qc = useQueryClient();
@@ -86,8 +86,8 @@ export function ChatPage() {
   const { query: runtime, recheck: recheckRuntime } = useRuntime(live);
   const plugins = usePlugins();
   const lookOff = pluginBlock('screen_reading', plugins)?.reason ?? null;
-  const traceRows = useTraceRows(live, src);
-  const facts = useTurnFacts(live, src);
+  const traceRows = useTraceRows(live);
+  const facts = useTurnFacts(live);
   const [stopAsk, setStopAsk] = useState<{ target: StopTarget; task: Task | null; title: string } | null>(null);
   const [deleting, setDeleting] = useState<Conversation | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -121,7 +121,7 @@ export function ChatPage() {
     setPicked(q.get('conv'));
     setAim(linked());
     setStopAsk(null);
-  }, [q, demo]);
+  }, [q]);
 
   const defaultTask = tasksQ.data?.task ?? null;
   const headerRun = tasksQ.data?.run ?? null;
@@ -178,7 +178,7 @@ export function ChatPage() {
   };
   const memsOf = (turnId: string | undefined) => ({ mems: facts.data?.get(turnId ?? '') });
 
-  const { failed, setFailed, dropFailed, notice, setNotice, sending, setSending, draft, setDraft, quote, setQuote, dropped, setDropped, quoteLine, quoteLive } = useSendState(q, demo, conv, character, wire);
+  const { failed, setFailed, dropFailed, notice, setNotice, sending, setSending, draft, setDraft, quote, setQuote, dropped, setDropped, quoteLine, quoteLive } = useSendState(conv, character, wire);
   // The refused send the user's last 重新检测 was made for.
   const [rechecked, setRechecked] = useState<typeof failed>(null);
   useStreamScroll(scroller, aim, wire, conv);
@@ -298,7 +298,7 @@ export function ChatPage() {
   // agentd's ready reading checks the engine reasons itself, so for those it is enough.
   const sendError = chatReady && (rechecked === failed || (failed?.code != null && ENGINE_CHECKED.has(failed.code))) ? null : failed?.code;
   const lineError = sendError ?? (chatReady ? null : (failed?.code ?? replies.at(-1)?.error ?? traceRows.data?.get(wire.at(-1)?.turn_id ?? '')?.error_code));
-  const modelError = (demo === 'nomodel' ? 'no_llm' : null) ?? lineError ?? (selected?.id === 'pi' && runtime.data?.info.error === 'pi_connection_missing' ? 'pi_connection_missing' : null);
+  const modelError = lineError ?? (selected?.id === 'pi' && runtime.data?.info.error === 'pi_connection_missing' ? 'pi_connection_missing' : null);
   const piKey = usePiKeyMissing(modelError === 'pi_connection_missing' && selected?.id === 'pi', runtime.data?.info.runtimes);
 
   const roleName = who?.name ?? t('common:nav.operator');

@@ -55,8 +55,11 @@ def fake_gsv(test, root):
     (gsv / 'stage_frontend.py').write_text(FAKE_GSV_FRONTEND, encoding='utf-8')
     (gsv / 'LICENSES/gsv.cpp-MIT.txt').write_text('gsv.cpp MIT', encoding='utf-8')
     (gsv / 'LICENSES/windows/Microsoft-VC-Runtime.txt').write_text('vc runtime terms', encoding='utf-8')
-    (gsv / 'lock.json').write_text(json.dumps(dict(version='0.1.3', vc_runtime=fake_studio(test, root))), encoding='utf-8')
+    (gsv / 'frontend.lock.json').write_text('{}', encoding='utf-8')
+    lock = dict(version='0.1.3', vc_runtime=fake_studio(test, root))
+    (gsv / 'lock.json').write_text(json.dumps(lock), encoding='utf-8')
     test.enterContext(patch.object(build_components, 'GSV', gsv))
+    (gsv / 'lock.json').write_text(json.dumps(dict(lock, inputs=build_components.gsv_inputs())), encoding='utf-8')
     test.enterContext(patch.object(build_components, 'GSV_CACHE', Path(root) / 'gsv cache'))
     return gsv
 
@@ -107,7 +110,7 @@ class BuildComponentsTests(unittest.TestCase):
 
     def test_the_windows_voice_servers_have_their_dlls_beside_them(self):
         prepared = prepared_fixture(self.root / 'windows', 'win32-x64')
-        build_components.stage_gsv(self.stage / 'gsv', 'windows-x64', '3.12.10', prepared, sys.executable)
+        build_components.stage_gsv(self.stage / 'gsv', 'windows-x64', prepared, sys.executable)
         build_components.stage_breeze(self.stage / 'breeze', 'windows-x64', '20261121.1')
         runtime = {Path(name).name for name in VC_RUNTIME}
         for name, files in (('gsv', {*build_components.GSV_WINDOWS_FILES, *runtime}), ('breeze', {'breeze-server.exe', *runtime})):
@@ -115,18 +118,19 @@ class BuildComponentsTests(unittest.TestCase):
                 self.assertEqual({path.name for path in (self.stage / name / 'bin').iterdir()}, files)
 
     def test_a_failed_windows_build_or_a_vc_runtime_off_its_pin_is_refused(self):
-        build = self.gsv / 'build_windows.py'
+        build, frontend = self.gsv / 'build_windows.py', self.gsv / 'frontend.lock.json'
         prepared = prepared_fixture(self.root / 'windows', 'win32-x64')
         dll = self.root / 'Visual Studio/VC/Redist/MSVC/14.44.1/x64/Microsoft.VC143.OpenMP/vcomp140.dll'
         for damage, change, error in (
+                ('new inputs, old version', lambda: frontend.write_text('[1]', encoding='utf-8'), 'voice_gsv_version_unchanged'),
                 ('build fails', lambda: build.write_text('raise SystemExit(3)\n', encoding='utf-8'), 'voice_gsv_build_failed: .*build_windows.py exited 3'),
                 ('runtime bytes', lambda: dll.write_text('other', encoding='utf-8'), 'voice_gsv_vc_runtime_mismatch: .*vcomp140.dll'),
                 ('no redist', lambda: shutil.rmtree(self.root / 'Visual Studio'), 'voice_gsv_vc_runtime_missing: 14.44.1')):
             with self.subTest(damage):
-                saved = {path: path.read_bytes() for path in (build, dll)}
+                saved = {path: path.read_bytes() for path in (build, dll, frontend)}
                 change()
                 with self.assertRaisesRegex(ValueError, error):
-                    build_components.stage_gsv(self.root / damage, 'windows-x64', '3.12.10', prepared, sys.executable)
+                    build_components.stage_gsv(self.root / damage, 'windows-x64', prepared, sys.executable)
                 for path, data in saved.items(): path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(data)
                 shutil.rmtree(self.root / 'gsv cache', ignore_errors=True)
 

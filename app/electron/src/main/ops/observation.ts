@@ -61,7 +61,7 @@ export class ObservationControl {
   /** Pauses observation for `minutes`, 0 resumes it, then reads `/state` again; resolves with the end agentd keeps. */
   async pause(minutes: number): Promise<number | null> {
     const reply = await this.ports.request('PUT', '/observation/paused', { minutes });
-    if (reply.status < 200 || reply.status >= 300) throw new BridgeFailure('failed', `HTTP ${reply.status}`);
+    if (reply.status < 200 || reply.status >= 300) throw new BridgeFailure('op_failed', `HTTP ${reply.status}`);
     const pausedUntil = parseWall(reply.body?.paused_until);
     this.keep({ pausedUntil });
     await this.load();

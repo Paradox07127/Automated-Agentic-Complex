@@ -18,7 +18,7 @@ function control(answer: (method: string) => Promise<{ status: number; body: unk
 }
 
 test('a pause agentd refuses fails, and a resume fails while agentd still holds the pause', async () => {
-  await assert.rejects(control(async () => ({ status: 409, body: {} })).o.pause(60), { code: 'failed' });
+  await assert.rejects(control(async () => ({ status: 409, body: {} })).o.pause(60), { code: 'op_failed' });
   const { o } = control(async () => ({ status: 200, body: { paused_until: AHEAD } }));
   assert.equal(await o.pause(60), Date.parse(AHEAD));
   assert.equal(o.pausedUntil(), Date.parse(AHEAD));

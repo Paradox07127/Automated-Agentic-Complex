@@ -47,7 +47,6 @@ When [Movement Mode](app:settings/behavior/beh.stay) is **Free Roam**, she gets 
 | Buttons in a dialog, system notifications | Moves away after a second or two, even while you type |
 | Input fields, the cursor, input method candidates | Waits until you stop typing for a moment, then moves away |
 | Videos, game screens | Moves away; if there is no room, she stands at the edge of the screen |
-| Places you often click | Moves away; if there is no room nearby, she stays where she is and you can drag her away |
 
 On a Mac, she only knows where input fields and buttons are if you allow **Accessibility**.
 

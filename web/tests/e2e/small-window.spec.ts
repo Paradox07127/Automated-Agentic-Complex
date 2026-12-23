@@ -8,7 +8,7 @@ const open = async (page: Page, hash: string, lang: string) => {
   await page.waitForLoadState('networkidle');
 };
 
-/** Boxes that scroll or cut their content sideways without an ellipsis; the canvas pans, the top bar's tabs have their own keys. */
+/** Boxes that scroll or cut their content sideways without an ellipsis; the canvas pans. */
 const sideways = (page: Page) =>
   page.evaluate(() =>
     [...document.querySelectorAll('main *')]
@@ -56,3 +56,17 @@ test('an open list shows its longest option whole', async ({ page }) => {
   const cut = await page.getByRole('option').locator('span').evaluateAll((spans) => spans.filter((s) => s.scrollWidth > s.clientWidth).map((s) => s.textContent));
   expect(cut).toEqual([]);
 });
+
+for (const lang of ['zh-Hans', 'en', 'ja'])
+  test(`the selected tab shows whole beside the page's title (${lang})`, async ({ page }) => {
+    for (const hash of ['settings?plugins=all&group=about', 'settings?plugins=all&group=kernel', 'diag?source=dev&tab=logs', 'diag?source=dev&tab=lanes']) {
+      await open(page, hash, lang);
+      const { tab, plate, title } = await page.evaluate(() => {
+        const box = (s: string) => document.querySelector(`nav ${s}`)!.getBoundingClientRect().toJSON() as DOMRect;
+        return { tab: box('[data-slot="tabs"] :is([role="tab"][aria-selected="true"], [data-tab][data-on])'), plate: box('[data-slot="tabs"]'), title: box('[data-stub="Menu"]') };
+      });
+      expect(tab.left, hash).toBeGreaterThanOrEqual(plate.left);
+      expect(tab.right, hash).toBeLessThanOrEqual(plate.right);
+      expect(title.right, hash).toBeLessThanOrEqual(plate.left);
+    }
+  });

@@ -107,6 +107,11 @@ class ThoughtsTest(unittest.TestCase):
         held(lambda: setattr(self.gate, "focus", True))
         held(lambda: self.gate.set_muted({"thought"}))
 
+    def test_a_thought_shows_while_the_user_types(self):
+        self.gate.user = lambda: {**user(), "typing": True}
+        self.assertTrue(self.notice(0))
+        self.assertEqual(self.gate.check("comment", level="P2"), "typing")
+
     def test_a_trigger_held_by_the_gate_is_dropped_by_a_forget_before_its_event(self):
         self.gate.user = lambda: user('meeting')
         self.t.notice("blocked", {"task_key": "k", "state": "blocked", "title": "SECRET-EVENT", "summary": "x"})

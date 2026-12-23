@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { gameClips } from '../design/gameClips.generated';
 import { isKitGlyph, KitGlyph, type KitGlyphName } from './game/KitGlyph';
 import { Icon, type IconName } from './Icon';
+import { stepTab } from './overlay';
 import { startClip } from './ToggleClip';
 import styles from './Tabs.module.css';
 
@@ -46,11 +47,10 @@ export function Tabs({ tabs, value, label, variant, onChange }: TabsProps) {
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const n = tabs.length;
-    const step: Record<string, number> = { ArrowRight: (index + 1) % n, ArrowLeft: (index - 1 + n) % n, Home: 0, End: n - 1 };
-    if (!(e.key in step)) return;
+    const to = stepTab(e.key, index, tabs.length);
+    if (to === undefined) return;
     e.preventDefault();
-    go(step[e.key]!);
+    go(to);
   };
 
   return (

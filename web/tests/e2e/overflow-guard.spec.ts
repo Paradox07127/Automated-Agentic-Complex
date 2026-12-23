@@ -44,7 +44,7 @@ async function lengthen(page: Page) {
       const t = map.reduce((s, [a, b]) => s.split(a).join(b), (n as Text).data);
       if (t !== (n as Text).data) (n as Text).data = t;
     }
-    // The bar refits its readouts in a ResizeObserver, which runs at the next frame.
+    // Boxes refit in a ResizeObserver, which runs at the next frame.
     return new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
   }, LONG as Array<[string, string]>);
 }
@@ -71,9 +71,9 @@ function faults(page: Page): Promise<string[]> {
       const q = b?.getBoundingClientRect();
       if (r.right > vw + 1 && !(q && q.right <= vw + 1)) out.push(`past the right edge: ${say(e)}`);
       // A scroller shows the rest on scrolling; a box that only clips hides it. A box under 3 px holds text for screen readers.
-      // A box that ends in its own ellipsis (text-overflow, or the top bar's data-cut="end") with a title shows the cut as cut.
+      // A box that ends in its own ellipsis with a title shows the cut as cut.
       const bs = b && getComputedStyle(b);
-      const marked = !!b && (bs!.textOverflow === 'ellipsis' || (b as HTMLElement).dataset.cut === 'end') && !!b.closest('[title]');
+      const marked = !!b && bs!.textOverflow === 'ellipsis' && !!b.closest('[title]');
       // A canvas viewport (data-cut="pan") shows the rest on panning.
       const pans = !!b && (b as HTMLElement).dataset.cut === 'pan';
       if (b && q && q.width > 2 && !marked && !pans && !['auto', 'scroll'].includes(bs!.overflowX) && (r.right > q.right + 1 || r.left < q.left - 1)) out.push(`cut by its box: ${say(e)}`);

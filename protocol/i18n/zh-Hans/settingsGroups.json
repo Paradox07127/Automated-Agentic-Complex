@@ -42,7 +42,6 @@
     "pendingSave": "请先保存上方更改",
     "pendingTest": "请先保存上方更改后再测试",
     "agentdOff": "后台服务未运行",
-    "noFilePicker": "当前平台不支持原生文件选择器",
     "choose": "选择",
     "recheck": "重新检测",
     "goConfigure": "前往配置",
@@ -181,7 +180,6 @@
       "notConfirmed": "尚未确认",
       "usedFor": "用于 {{features}}",
       "request": "请求授权",
-      "noJump": "当前平台不支持直接跳转，请手动打开系统隐私与安全设置",
       "openSettings": "打开系统设置"
     }
   },
@@ -470,7 +468,6 @@
     "installed": "已安装",
     "notInstalled": "未安装",
     "ranInTerminal": "已在终端运行：{{step}}",
-    "copied": "已复制命令，请粘贴至终端运行",
     "cantRun": "当前环境无法直接打开终端或写入剪贴板",
     "uninstallTitle": "卸载 Claude Code 审批接入？",
     "uninstallNote": "只移除 Agentic Complex 的审批接入；会话记录保留。",
@@ -518,7 +515,6 @@
     "capBad": "未保存：上限要大于 0。请填一个大于 0 的数，或清空表示不设上限",
     "exe": {
       "descAuto": "留空时由后台服务自动检测",
-      "descNoPicker": "当前平台不支持原生文件选择器，请在配置文件中手动填写",
       "auto": "自动检测",
       "noFile": "未选择文件，可执行文件路径保持不变"
     }
@@ -694,12 +690,10 @@
     "backHome": "返回主页",
     "globalSection": "全局快捷键",
     "globalInfo": "在任意应用中均可全局触发，无需切回主窗口。轮盘、菜单及悬浮提示中的快捷键均与此处保持一致。",
-    "noHotkeys": "当前平台不支持全局快捷键，仅在主窗口内有效",
     "clashWindows": "和系统「切换输入法」冲突",
     "clashMac": "和 macOS「切换输入法」冲突",
     "useFix": "改用 {{combo}}",
     "recording": "正在录制快捷键",
-    "noHotkeysShort": "当前平台不支持全局快捷键",
     "readOnly": "设置当前不可写",
     "change": "更改",
     "mainSection": "主窗口内",

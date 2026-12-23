@@ -22,7 +22,7 @@ export function FlipHost({ request }: { request: PluginFlipRequest }) {
 }
 
 function Flip({ request, native, runtime }: { request: PluginFlipRequest; native: Native; runtime: WireRuntimePublic | null }) {
-  const model = useSettingsModel({}, { native, runtime, everyUndo: true });
+  const model = useSettingsModel({ native, runtime, everyUndo: true });
   const client = useQueryClient();
   useEffect(() => {
     void pluginFlip({ model, runtime: runtime && runtimeView(runtime), goRow: (item) => navigate({ page: 'features', item }), client })(request.id, request.on, request.with);

@@ -13,10 +13,11 @@ interface FileChannels { adopt(files: File[]): Promise<unknown>; paste(items: un
  * Defines `window.agenticComplex` (web/src/bridge/protocol.ts). The preload runs this in the page's world from its
  * source text, so it must use nothing outside its own body. Every op goes to `invoke`; a refusal rejects with an
  * Error carrying `code` and `detail`. A subscription returns its unsubscribe at once and is dropped when refused;
- * the void `window.*` calls send without waiting. `listen` receives the function that delivers pushes.
+ * the void `window.*` calls send without waiting. `listen` receives the function that delivers pushes; `onLanguage` calls
+ * back at once with the display language, then on every change.
  */
 export function installBridge(boot: Boot, invoke: (op: string, args: unknown[]) => Promise<Reply>, listen: (push: Push) => void,
-  files?: FileChannels): void {
+  onLanguage: (cb: (language: Boot['language']) => void) => void, files?: FileChannels): void {
   const watch = new Set(boot.kinds.watch), sync = new Set(boot.kinds.sync), streamOps = new Set(boot.kinds.stream);
   function failure(code: string, detail?: string): Error {
     const e = new Error(detail ? code + ': ' + detail : code) as Error & { code: string; detail?: string };
@@ -69,7 +70,8 @@ export function installBridge(boot: Boot, invoke: (op: string, args: unknown[]) 
     return function (...args: unknown[]) { return call(op, args); };
   }
   type Node = { [k: string]: unknown };
-  const bridge: Node = { surface: boot.surface, platform: boot.platform, capabilities: boot.capabilities, language: boot.language };
+  const bridge: Node = { surface: boot.surface, platform: boot.platform, capabilities: boot.capabilities,
+    onLanguage: (cb: (language: Boot['language']) => void) => onLanguage(cb) };
   for (const op of boot.ops) {
     const parts = op.split('.');
     let node = bridge;

@@ -20,6 +20,10 @@ export const overlayOpen = (): boolean => [...document.querySelectorAll(OVERLAY)
 /** Page hotkeys stay off while the key is typed into a field or an overlay is open. */
 export const pageKeysOff = (e: KeyboardEvent): boolean => isTyping(e.target) || overlayOpen();
 
+/** The tab an arrow key, Home or End moves to from the one at `at` (-1: none selected) of `count`; undefined for any other key. */
+export const stepTab = (key: string, at: number, count: number): number | undefined =>
+  ({ ArrowRight: (at + 1) % count, ArrowLeft: at > 0 ? at - 1 : count - 1, Home: 0, End: count - 1 })[key];
+
 /**
  * Keeps a copy of the closed overlay on screen while its exit plays: the `out` clip when given, else its `[data-closing]`
  * CSS animation. The copy is inert and hidden from assistive tech; with no exit (reduced motion, still shots) it is dropped at once.

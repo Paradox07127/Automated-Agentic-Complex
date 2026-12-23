@@ -15,12 +15,11 @@ from observation.user_now import ABSENT
 
 CATEGORY = "thought"
 LEVEL = "P2"
-KEPT = 20
-FRESH = 600.0  # seconds a thought stays the latest
+THOUGHTS = "thoughts"  # the conversation_id of every thought's line: a delete of it takes back what still shows
 VALUES = {"started": .5, "needs_input": .7, "error": .7, "activity": .4, "blocked": .6, "result": .6,
           "studying": .5}
 TIMEOUT = 60  # seconds from asking to the answer, waiting for the semantic slot included; a later one is dropped
-HOLD = 120.0  # seconds a trigger waits for typing to stop or for its gate event; then dropped
+HOLD = 120.0  # seconds a trigger waits for its gate event; then dropped
 MAX_CHARS = 120  # a thought over twice this is rejected; an English reply gets room(MAX_CHARS)
 OFFER_CHARS = 60
 RECENT = 5
@@ -129,11 +128,9 @@ class Thoughts:
         self._lock = threading.Lock()
         self._running = False
         self._pending = None
-        self._deferred = None  # (reason, detail, generation, clock time) of the newest trigger that came while the user typed
-        self._unsent = None  # (clock time, feed data, subject, value, newest kept id) of a thought made as typing began
         self.on_decision = None
         self._seen = None
-        self._kept = collections.deque(maxlen=KEPT)  # (clock time, feed data), oldest first
+        self._newest = None  # id of the last thought published
         self._recent = collections.deque(maxlen=RECENT)
         self._generation = 0
         self._tasks = {}
@@ -141,37 +138,16 @@ class Thoughts:
         self._recent.extend(text for _, text in reversed(log.recent("thought", RECENT)))
 
     def observe(self, scene):
-        if scene is not None:
-            was = self._seen
-            if scene["activity"] not in PASSING:
-                self._seen = scene["activity"]
-            if self.presence() in ABSENT:
-                return
-            if scene["activity"] != was and was != "away" and scene["confidence"] >= MIN_CONFIDENCE \
-                    and scene["activity"] not in ("away", "unknown") + PASSING:
-                self.notice("activity", {"activity": scene["activity"], "confidence": scene["confidence"]})
-        with self._lock:
-            now = self.clock()
-            typing = self.gate.typing
-            if self._unsent is not None and (not typing or now - self._unsent[0] >= FRESH):
-                (at, data, subject, value, newest), self._unsent = self._unsent, None
-                if now - at >= FRESH:
-                    self._dropped("typing_expired", data)
-                elif (self._kept and self._kept[-1][1]["id"]) != newest:
-                    self._dropped("newer", data)
-                else:
-                    self._show(now, data, subject, value)
-            if self._deferred is not None and now - self._deferred[3] >= HOLD:
-                self._deferred = None
-                self._dropped("typing_expired", {"id": secrets.token_hex(6)})
-            if self._deferred is not None and not typing and not self._running:
-                run, self._deferred, self._running = self._deferred[:3], None, True
-            else:
-                run = self._pending
-                if run is None or self._running:
-                    return
-                self._pending, self._running = None, True
-        self.spawn(lambda: self._think(*run))
+        if scene is None:
+            return
+        was = self._seen
+        if scene["activity"] not in PASSING:
+            self._seen = scene["activity"]
+        if self.presence() in ABSENT:
+            return
+        if scene["activity"] != was and was != "away" and scene["confidence"] >= MIN_CONFIDENCE \
+                and scene["activity"] not in ("away", "unknown") + PASSING:
+            self.notice("activity", {"activity": scene["activity"], "confidence": scene["confidence"]})
 
     def notice(self, reason, detail=None):
         with self._lock:
@@ -215,21 +191,15 @@ class Thoughts:
             self._publish(self.clock(), {"id": secrets.token_hex(6), "offer": None, "reply": None, "session_id": None,
                                          **data})
 
-    def latest(self):
-        """The newest thought's feed data, or None once it is FRESH seconds old."""
-        with self._lock:
-            if not self._kept or self.clock() - self._kept[-1][0] > FRESH:
-                return None
-            return dict(self._kept[-1][1])
-
     def forget(self):
         """A consent revocation. Any held thought may mix every source, so one revoked source takes them all."""
         with self._lock:
             self._generation += 1
-            self._kept.clear()
+            self._newest = None
             self._recent.clear()
-            self._pending = self._deferred = self._unsent = None
+            self._pending = None
             self._tasks, self._studying = {}, {}
+            self.publish("conversation", {"action": "deleted", "conversation_id": THOUGHTS})
 
     def _think(self, reason, detail, generation):
         try:
@@ -248,17 +218,12 @@ class Thoughts:
             if self.gate.waiting(CATEGORY, subject):
                 return
             refused = self.gate.check(CATEGORY, datetime.datetime.fromtimestamp(now), LEVEL, subject=subject, value=value)
-            if refused == "typing":
-                with self._lock:
-                    if generation == self._generation:
-                        self._deferred = (reason, detail, generation, now)
-                return
             if refused is not None:
                 self.gate.refuse(CATEGORY, LEVEL, refused, subject=subject,
                                  retry=lambda: self._retry(reason, detail, generation, now))
                 return
             with self._lock:
-                newest = self._kept and self._kept[-1][1]["id"]
+                newest = self._newest
                 if self._pending is not None:
                     self._dropped("newer", {"id": secrets.token_hex(6)})
                     return
@@ -269,16 +234,12 @@ class Thoughts:
                     "reply": result["reply"], "reason": reason, "session_id": detail.get("session_id")}
             with self._lock:
                 dropped = "reset" if generation != self._generation \
-                    else "newer" if (self._kept and self._kept[-1][1]["id"]) != newest \
+                    else "newer" if self._newest != newest \
                     else "similar" if any(_similar(data["text"], text) for text in self._recent) else None
                 if dropped is not None:
                     self._dropped(dropped, data)
                     return
-                later = self.clock()
-                if self.gate.typing:
-                    self._unsent = (later, data, subject, value, newest)
-                    return
-                self._show(later, data, subject, value)
+                self._show(self.clock(), data, subject, value)
         finally:
             with self._lock:
                 pending, self._pending = self._pending, None
@@ -305,7 +266,7 @@ class Thoughts:
 
     def _publish(self, now, data):
         data = {**data, "at": wall(now)}
-        self._kept.append((now, data))
+        self._newest = data["id"]
         self._recent.append(data["text"])
         self.publish("thought", data)
 

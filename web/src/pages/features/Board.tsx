@@ -1,11 +1,11 @@
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { Btn, pageKeysOff } from '../../ui';
 import { FeatureIcon, TechTag } from '../../ui/game';
-import { boundsOf, Canvas, fitView, layout, useKept, type CanvasGroupProps, type CanvasJoinSpec, type CanvasNodeSpec, type CanvasPoint, type CanvasView } from '../../ui/canvas';
+import { Canvas, useKept, type CanvasGroupProps, type CanvasJoinSpec, type CanvasNodeSpec, type CanvasPoint } from '../../ui/canvas';
 import { useSettings } from '../settings/ctx';
 import { FeatureServices, usePluginsState } from '../settings/featureState';
 import { useComponents } from '../settings/groups/Components';
@@ -31,11 +31,6 @@ function useFeatureOn(entries: FeatureEntry[]): (id: string) => boolean {
     };
   }, [entries, vals, running]);
 }
-
-/** Height kept clear at the bottom of the first view, over the fit's own margin, for the legend. */
-const LEGEND_ROW = 24;
-/** The first view's margin round the frames. */
-const FIT_PAD = 16;
 
 function NodeBody({ entry, state }: { entry: FeatureEntry; state: FeatureGraph['nodes'][number]['state'] }) {
   const { t } = useTranslation(['settings', 'userPlugins']);
@@ -125,32 +120,7 @@ export function FeatureBoard() {
     ],
     [lang],
   );
-  // The first view: every frame with its title, above the legend along the bottom (the canvas's own fit would run under it).
   const box = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState<CanvasView>();
-  const fitted = useRef<{ w: number; h: number }>(null);
-  const fit = () => {
-    const el = box.current;
-    if (!el || el.clientWidth === 0 || (fitted.current?.w === el.clientWidth && fitted.current.h === el.clientHeight)) return;
-    fitted.current = { w: el.clientWidth, h: el.clientHeight };
-    const frames = [...layout(nodes, joins, graph.wires, groups).frames.values()];
-    const whole = fitView(frames, { w: el.clientWidth, h: el.clientHeight - LEGEND_ROW }, FIT_PAD);
-    // Room to spare: at 100 %, from the top left, as the game's tech tree opens.
-    const b = boundsOf(frames);
-    setView(whole.zoom < 1 ? whole : { x: FIT_PAD + 4 - b.x, y: FIT_PAD - b.y, zoom: 1 });
-  };
-  const refit = useRef(fit);
-  useLayoutEffect(() => {
-    refit.current = fit;
-    fit();
-  });
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => refit.current());
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
   const lit = graph.nodes.filter((n) => n.state === 'lit').length;
   const picks = sel != null && graph.nodes.some((n) => n.id === sel) ? sel : null;
   // Esc in the details closes them and goes back to their node, before the command bar's Esc leaves the page.
@@ -181,8 +151,6 @@ export function FeatureBoard() {
         <div ref={box} className={styles.canvas} data-guide="features-canvas">
           <Canvas
             label={t('common:nav.features')}
-            view={view}
-            onView={setView}
             nodes={nodes}
             wires={graph.wires}
             joins={joins}

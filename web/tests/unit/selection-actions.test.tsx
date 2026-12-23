@@ -41,16 +41,16 @@ async function openInput(attached: DesktopCommand) {
 
 describe('what 快速输入 opened with', () => {
   it.each([
-    ['解释', '解释这段文字\n\n', true],
-    ['翻译', '翻译这段文字：中文译为英文，其他语言译为中文\n\n', true],
-    ['改错', '修正这段文字中的错别字与语病，仅返回修改后的文字\n\n', true],
-    ['记住', '记住 ', false],
-  ])('shows the exact text the hot key read; one press on %s sends it', async (action, before, noMemory) => {
+    ['解释', '解释这段文字\n\n'],
+    ['翻译', '翻译这段文字：中文译为英文，其他语言译为中文\n\n'],
+    ['改错', '修正这段文字中的错别字与语病，仅返回修改后的文字\n\n'],
+    ['记住', '记住 '],
+  ])('shows the exact text the hot key read; one press on %s sends it', async (action, before) => {
     const { say, dialog, press } = await openInput(SELECTION);
     expect(dialog.querySelector('[data-attachment-text]')?.textContent).toBe(SELECTION.text);
     expect(say).not.toHaveBeenCalled();
     await press(action);
-    expect(say).toHaveBeenCalledExactlyOnceWith({ text: before + SELECTION.text, ...(noMemory && { no_memory: true }), surface: 'quick_input' });
+    expect(say).toHaveBeenCalledExactlyOnceWith({ text: before + SELECTION.text, surface: 'quick_input' });
   });
 
   it('提醒 sends once a time is picked', async () => {

@@ -30,7 +30,7 @@ const entry = (id: string, title: string): WireComponentEntry => ({
 
 /** agentd's store and the shell's components: nothing in the app, an index with both. */
 let app: { used: ComponentInUse[]; body: WireComponents };
-/** Every settings.save, POST /components/… and restart, in order. */
+/** Every settings.save and POST /components/…, in order. */
 let sent: unknown[][];
 const job = (state: WireComponentJob['state'], over: Partial<WireComponentJob> = {}) => {
   const at = { ...app.body.jobs[0]!, state, ...over };
@@ -53,10 +53,11 @@ function bridge() {
   const fake = window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes });
   const { save } = fake.settings;
   fake.components.list = async () => app.used;
-  fake.settings.save = (changes) => (sent.push(['save', changes]), save(changes));
-  fake.supervisor.restart = async () => {
-    sent.push(['restart']);
+  // The shell starts agentd again with a save.
+  fake.settings.save = (changes) => {
+    sent.push(['save', changes]);
     app.used = app.body.jobs.filter((j) => j.state === 'done').map((j) => ({ id: j.id, version: j.version, bytes: 1, source: 'store' }));
+    return save(changes);
   };
   sent = [];
 }
@@ -112,7 +113,7 @@ describe('GPT-SoVITS with 应用内置', () => {
     job('done');
     await pass();
     await pass(5000);
-    expect(sent).toEqual([['install', 'voice.gsv'], ['save', { voiceProvider: 'gsv_cpp' }], ['restart']]);
+    expect(sent).toEqual([['install', 'voice.gsv'], ['save', { voiceProvider: 'gsv_cpp' }]]);
   });
 
   it('saves nothing after 取消 or a failure, says why, and downloads again on 重试', async () => {
@@ -142,7 +143,7 @@ describe('GPT-SoVITS with 应用内置', () => {
     back.unmount();
     job('done');
     await pass();
-    expect(sent).toEqual([['install', 'voice.gsv'], ['save', { voiceProvider: 'gsv_cpp' }], ['restart']]);
+    expect(sent).toEqual([['install', 'voice.gsv'], ['save', { voiceProvider: 'gsv_cpp' }]]);
 
     app.used = [];
     const again = await draw();
@@ -180,7 +181,7 @@ describe('GPT-SoVITS with 应用内置', () => {
     expect(line().textContent).toContain('42%');
     job('done');
     await pass();
-    expect(sent).toEqual([['install', 'voice.gsv'], ['install', 'voice.gsv'], ['save', { voiceProvider: 'gsv_cpp' }], ['restart']]);
+    expect(sent).toEqual([['install', 'voice.gsv'], ['install', 'voice.gsv'], ['save', { voiceProvider: 'gsv_cpp' }]]);
   });
 
   it('still leads to a service of the user\'s own without the download', async () => {
@@ -212,7 +213,7 @@ describe('和角色打牌', () => {
     expect(screen.getByRole('complementary').textContent).toContain('42%');
     job('done');
     await pass();
-    expect(sent).toEqual([['install', 'props.cardtable'], ['save', { 'plugins.card_game': true }], ['restart']]);
+    expect(sent).toEqual([['install', 'props.cardtable'], ['save', { 'plugins.card_game': true }]]);
   });
 
   it('stops the download from its details', async () => {
@@ -238,7 +239,7 @@ describe('和角色打牌', () => {
   });
 });
 
-it('shows the shell\'s own downloads in their details with 取消, tells how each ended, and restarts nothing itself', async () => {
+it('shows the shell\'s own downloads in their details with 取消, tells how each ended', async () => {
   stubMatchMedia();
   const fake = window.agenticComplex!;
   let tell: (installs: StartInstalls) => Promise<void> = async () => {};

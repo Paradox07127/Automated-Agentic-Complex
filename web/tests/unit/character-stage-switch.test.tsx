@@ -16,7 +16,7 @@ beforeEach(() => {
   show = vi.fn(async (_at: PreviewPlacement) => true);
   window.agenticComplex = { ...bridge, avatar: { ...bridge.avatar, preview: { ...bridge.avatar.preview, show } } };
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    return this.dataset.previewStage !== undefined ? RECT : ZERO;
+    return this.dataset.previewStage !== undefined || this.dataset.previewLayer !== undefined ? RECT : ZERO;
   });
 });
 
@@ -30,6 +30,7 @@ const noop = () => {};
 const qc = createQueryClient();
 const stage = (
   <QueryClientProvider client={qc}>
+    <div data-preview-layer="" />
     <Stage mode="overview" name="" activity={null} offline={false} backoff={null} onRestart={noop} sw={{ phase: 'idle' }} currentName="示例乙" onRetry={noop} onDismiss={noop} characterId="si" />
   </QueryClientProvider>
 );

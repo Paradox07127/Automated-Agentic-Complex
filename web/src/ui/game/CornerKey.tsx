@@ -1,5 +1,5 @@
 import type { Ref } from 'react';
-import { Icon } from '../Icon';
+import { KitGlyph } from './KitGlyph';
 import styles from './CornerKey.module.css';
 
 /** 角色页左下两键（展开列表和预览） */
@@ -30,7 +30,7 @@ export function CornerKey({ kind, label, onClick, expanded, ref, ...rest }: Corn
       {kind === 'list' && <span className={styles.face} aria-hidden="true" />}
       <span className={styles.light} aria-hidden="true" />
       <span className={styles.ic} aria-hidden="true">
-        <Icon name={kind === 'list' ? 'grid' : 'search'} size={kind === 'list' ? 14 : 20} />
+        {kind === 'list' ? <KitGlyph name="icon_fulllist" size={15} /> : <KitGlyph name="tab_secmenu_icon_01" size={26} />}
       </span>
     </button>
   );

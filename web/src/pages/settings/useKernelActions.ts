@@ -6,7 +6,6 @@ import { bridgeReason } from './api';
 import { useSettings } from './ctx';
 import { pluginKey } from '../../shell/plugins';
 import { runtimeProblem } from './runtimeProblem';
-import { runInTerminal } from './terminal';
 
 const OTHERS = pluginKey('harness_bridge');
 
@@ -21,21 +20,16 @@ export function useKernelActions() {
     onCopy: (cmd: string) =>
       void bridge.clipboard.writeText(cmd).then(() => model.notify({ message: i18next.t('settings:kernelActions.copied', { cmd }) }), failed(i18next.t('common:actions.copy'))),
     onRunInTerminal: (cmd: string) =>
-      void runInTerminal(bridge, cmd).then(
-        (how) =>
-          model.notify(
-            how === 'ran'
-              ? { message: i18next.t('settings:kernelActions.ran', { cmd }) }
-              : { message: i18next.t('settings:kernelActions.pasteToRun', { cmd }), severity: 'warning' },
-          ),
+      void bridge.open.runInTerminal(cmd).then(
+        () => model.notify({ message: i18next.t('settings:kernelActions.ran', { cmd }) }),
         failed(i18next.t('features:kernel.runInTerminal')),
       ),
-    /** Saves the engine with what `agent` picks for it, and without the provider and effort of the one before; agentd brings back its own last model. Its plug-in goes on once agentd took it. */
+    /** Saves the engine with what `agent` picks for it; agentd brings back its own last model. Its plug-in goes on once agentd took it. */
     onSwitch: async (id: string, name: string, agent?: { acpAgent: string; acpLauncher: string }) => {
       const what = i18next.t('settings:kernelActions.switchTo', { name });
       const was = Object.fromEntries(['kernel', 'provider', 'mainModel', 'mainEffort', 'acct', 'runsrc', ...Object.keys(agent ?? {})].map((k) => [k, model.vals[k] ?? null]));
       const plugIn = id !== 'pi' && model.vals[OTHERS] !== true;
-      if (!(await model.save({ kernel: id, provider: '', mainEffort: '', ...agent }, what))) return;
+      if (!(await model.save({ kernel: id, ...agent }, what))) return;
       if (plugIn && !(await model.save({ [OTHERS]: true }, what))) return void (await model.save(was, what));
       const undo = async () => {
         if ((await model.save(was, what)) && plugIn) await model.save({ [OTHERS]: false }, what);

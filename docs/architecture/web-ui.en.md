@@ -15,11 +15,10 @@
 
 The main window uses hash routes: `main.html#/<page id>?state=loading|empty|error&still=1&demo=<name>&theme=light|dark`.
 
-- `useDemo()` (`src/shell/demo.ts`) reads these four parameters; each page uses it to switch demo states.
+- `useDemo()` (`src/shell/demo.ts`) reads `state`, `still` and `theme`; only the fake bridge and the mock data read `demo`. The app build reads none of them.
 - Reduced motion: `src/design/reduceMotion.ts` sets `data-reduce-motion` on `<body>` while the system asks for it, and the shell sets it on the main window's `<html>` while the setting is on; styles and scripts read only this attribute, never `prefers-reduced-motion`.
 - `still=1`: the page layout (`src/shell/Layout.tsx`) adds the `still` class to `<html>` to freeze animation; the fake bridge's feed sends no events.
 - The theme follows the system by default: `src/shell/useSystemTheme.ts` reads `prefers-color-scheme` (the app theme in Settings changes it through Electron's `nativeTheme`), and both the main window and the desktop panels write `<html data-theme>`. `theme=light|dark` is for screenshots and debugging only and wins over the system.
-- `demo=palette` opens ⌘K Search.
 
 ## Interface rules
 
@@ -29,8 +28,8 @@ The main window uses hash routes: `main.html#/<page id>?state=loading|empty|erro
 - Spacing uses only 4 / 8 / 12 / 16 / 24 / 32 / 48: page margin 24, between sections 32, inside a section 16, within a row 12, between controls 8; 2, 6, 20, 40 and 64 are only for strokes and chart internals.
 - Panels have square corners and a 1px `line-subtle` stroke, and do not nest. Shadows are only for overlays (dialogs, menus, tooltips, dropdowns, desktop panels); in-page elements use strokes.
 - `#FFF100` (`--ef-accent`) is only for primary buttons and the selected tab. The keyboard focus ring is the one double line in `base.css` (`--ef-focus`: yellow on dark, ink on light); a part whose ground is the same in both themes sets only that variable. Each view has at most one yellow primary button. Buttons are pill shaped; other panels have square corners.
-- Art: decorative images are written only under `:global(html[data-art])` and reference `url('/art/common/<key>.png')`. The shell adds `data-art` to `<html>` as it serves a page whose origin has `art/` (`ui-scheme.ts`); a build without art (the public one included) shows CSS stand-ins. Single-colour images that need tinting use `mask` with a colour token.
-- Game sprites: white templates sit under `game-ui/kit/` of the page's origin. The shell adds `data-kit` to `<html>` as it serves a page whose origin has `game-ui/`; `vite.config.ts` does for a preview in a browser. Only `src/ui/**` may name `html[data-kit]` and `/game-ui/kit/`; pages reach the sprites only through ui pieces, and without sprites a piece keeps its own CSS drawing.
+- Art: a part has one look, the game sprites'. Shape, size and colour go in the base rule; a declaration that names `url('/game-ui/kit/<name>.png')` goes under `:global(html[data-kit])`, an attribute of `<html>` in a build that carries the sprites. In a build without them (the public one included) a part is a flat box, and `KitGlyph` draws a line icon in the sprite's place. Single-colour images that need tinting use `mask` with a colour token.
+- Game sprites: white templates sit under `game-ui/kit/` of the page's origin. The shell adds `data-kit` to `<html>` as it serves a page whose origin has `game-ui/`; `vite.config.ts` does for a preview in a browser. Only `src/ui/**` may name `html[data-kit]` and `/game-ui/kit/`; pages reach the sprites only through ui pieces, and without sprites a piece is a flat box.
 
 ## Copy
 
@@ -48,7 +47,7 @@ The main window uses hash routes: `main.html#/<page id>?state=loading|empty|erro
 
 ## Checks
 
-- `npm run check` checks keys, placeholders and generated types across all three languages, then runs TypeScript, then runs `scripts/check-shared-parts.mjs --strict`: it exits 1 when a page stylesheet draws a shared part itself (a key, a row, a dialog, tabs, a title, a tag, a card). Its exceptions are in `scripts/check-shared-parts.exceptions.json`.
+- `npm run check` checks keys, placeholders and generated types across all three languages, then runs TypeScript, then runs `scripts/check-shared-parts.mjs`: it exits 1 when a page stylesheet draws a shared part itself (a key, a row, a dialog, tabs, a title, a tag, a card). Its exceptions are in `scripts/check-shared-parts.exceptions.json`. Last, knip looks for unused exports and jscpd for copied code.
 - `npm run e2e:smoke` opens each page with a `route.ts` file, checks for visible, nonempty main content and reports page errors.
 - Unit tests use `isDisabled` from `tests/unit/dom.ts` to check both native `disabled` and `aria-disabled`.
 
@@ -74,7 +73,7 @@ src/
   domain/   state unions, entity types, time formats and the like
   mock/fixtures/  shared mock data
 tests/      unit/ (vitest)  e2e/ (Playwright)
-scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract.ts
+scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 ```
 
 ## Block reference
@@ -83,10 +82,10 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `scripts/`
 
-- Does: the web checks. `i18n.mjs` checks the resources of the three languages; with `--write` it writes `resources.d.ts`. `check-boundary.mjs` checks the demo boundary. `check-shared-parts.mjs` finds page stylesheets that draw shared parts themselves. `route-contract.ts` checks the routes that the web sends to agentd.
-- Entry: `check`, `check:boundary`, `check:parts`, `check:routes` and `i18n:types` in `web/package.json`. `vite.config.ts` uses `inside()` from `check-boundary.mjs` to find demo modules.
+- Does: the web checks. `i18n.mjs` checks the resources of the three languages; with `--write` it writes `resources.d.ts`. `check-shared-parts.mjs` finds page stylesheets that draw shared parts themselves. `route-contract.ts` checks the routes that the web sends to agentd.
+- Entry: `check`, `check:unused`, `check:dup`, `check:routes` and `i18n:types` in `web/package.json`.
 - Data: reads `src/**`, `protocol/i18n/`, `protocol/errors/errors.json` (`i18n.mjs` checks the `errors` namespace against it), `protocol/ui-bridge/routes.json` and `check-shared-parts.exceptions.json`.
-- Tests: unit `check-boundary`.
+- Tests: none.
 
 ### `bridge/`
 
@@ -233,7 +232,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: demo data for the browser only. Most `mock/*.ts` files export `routes: MockRoute[]`, and `index.ts` collects them with `m.routes ?? []`. The files without `routes` (such as `types.ts`, `respond.ts`, `runtime.ts`, `plugins.ts` and `onboarding.ts`) hold helpers or shared data. `mock/fixtures/` holds the fixed `NOW`, `PENDING` and `pick()`.
 - Entry: the fake bridge loads it when `window.agenticComplex` is absent. The demo boundary keeps it out of the `vite build --mode app` bundle.
 - Data: it is the data. Each route must be in `protocol/ui-bridge/routes.json`.
-- Tests: unit `wire-fixtures`, `check-boundary`; `npm run check:routes`, `npm run check:boundary`.
+- Tests: unit `wire-fixtures`; `npm run check:routes`.
 
 ### `pages/character/` (Character)
 
@@ -353,10 +352,10 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### `bubble`
 
-- Does: the bubble beside her head: the approval paper card, her line or thought, and the notice strip (reminder, failure, result, usage, voice hint). It shows one thing at a time, by rank. One component, `bubble/Talk.tsx`, draws what she says: a short line is the small bubble, and a passage, a second line or a reply opens the same element out into the chat panel; the talk's record is `bubble/useTalkLog.ts`, and the panel's parts are `ui/game/CommFloat`. Quick input opens in the same place. The bubble also draws the stack cards `AvatarLoading` and `VoiceHint`.
+- Does: the bubble beside her head: the approval paper card, her line or thought, and the notice strip (reminder, failure, result, usage, voice hint). It shows one thing at a time, by rank. One component, `bubble/Talk.tsx`, draws what she says: a short line is the small bubble, and a passage, a second line or a reply opens the same element out into the chat panel; the talk's record is `bubble/useTalkLog.ts`, and the panel's parts are `ui/game/CommFloat`. Quick input opens in the same place.
 - Entry: `stack.html#/bubble`, `BubbleRoot.tsx`; subdirectory `bubble/`.
-- Data: agentd `/desktop/inbox/unread`, `/feed`, `/turn/cancel`, `/feedback`, `/say`, `/agent/scopes`, `/character/runtime`, `POST /commitments/:id/seen` (when a reminder card closes); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`); bridge `desktop.onCommand`, `desktop.say`, `desktop.action`, `feed.subscribe`, `stack.collapse`, `window.releaseKey`, `window.openMain`, `avatar.stopSpeech`, `character.list`; localStorage `ef.bubble.shownThoughts` (`bubble/shownThoughts.ts`); `data/reminders`.
-- Tests: unit `comm-reducer`, `quick-input-voice`, `selection-actions`; e2e `bubble`, `command-ring`, `shell-appearance`, `desktop-panels`.
+- Data: agentd `/desktop/inbox/unread`, `/feed`, `/turn/cancel`, `/feedback`, `/say`, `/agent/scopes`, `/character/runtime`, `POST /commitments/:id/seen` (when a reminder card closes); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`); bridge `desktop.onCommand`, `desktop.say`, `desktop.action`, `feed.subscribe`, `stack.collapse`, `window.releaseKey`, `window.openMain`, `avatar.stopSpeech`, `character.list`; `data/reminders`.
+- Tests: unit `bubble`, `quick-input-voice`, `selection-actions`; e2e `bubble`, `command-ring`, `shell-appearance`, `desktop-panels`.
 
 #### `camera`
 
@@ -430,28 +429,21 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### Shared code
 
-- Does: code that the desktop panels share: `hooks/` (such as `useAnchor`, `useDesktopState`, `usePresence`, `useRegions`, `useContentSize`), `tags/`, `comm/` (`commReducer`, `useComm` and `Subtitle` of what she says), `DeskPanel`, `TaskTrack`, `inkBrush.ts`, `resizeLayout.ts`, `reason.ts`.
+- Does: code that the desktop panels share: `hooks/` (such as `useAnchor`, `useDesktopState`, `usePresence`, `useRegions`, `useContentSize`), `tags/`, `comm/` (`commReducer`, `useComm` and `Subtitle` of what she says), `DeskPanel`, `TaskTrack`, `StackErrorBoundary` (`stack.tsx` wraps each panel in it), `gl.ts`, `inkBrush.ts`, `resizeLayout.ts`, `reason.ts`.
 - Entry: none; each `*Root.tsx` imports it.
 - Data: it does not call agentd directly. `hooks/usePresence.ts` takes the `/desktop/presence` that native forwards (bridge `desktop.onPresence`), and `TaskTrack.tsx` and `comm/useComm.ts` take `/feed` (bridge `feed.subscribe`); bridge `window.onAnchor`, `window.setInteractiveRegions`, `window.setContentSize`, `window.openMain`, `desktop.onState`, `desktop.onPresence`, `desktop.onCommand`, `feed.subscribe`; `data/runtimeSnapshot`.
 - Tests: unit `use-regions`, `ink-brush`; e2e `desktop-panels` checks the interactive regions and the content size.
-
-### `surfaces/stack/`
-
-- Does: the model and parts of the desktop card stack: the `StackCard` model (approvals, questions, native notices), `HudCard`, `StackErrorBoundary`, the stack cards `AvatarLoading` and `VoiceHint`, and `useStackActions` and `useHover`.
-- Entry: no window of its own. `BubbleRoot.tsx`, `ChipRoot.tsx`, `bubble/CommWindow.tsx`, `bubble/useBubbleCards.ts`, and `stack.tsx` use it. `stack.tsx` wraps each panel in `StackErrorBoundary`.
-- Data: `useStackActions.ts` sends agentd `POST /approvals/:id/decision`, `/agent/interactions/:id/answer` and `/agent/interactions/:id/dismiss`; bridge `stack.decide`, `window.openMain`, `window.onPointer`, `window.setInteractiveRegions`; `data/reminders`.
-- Tests: unit `dangerous-approve`, `error-page`.
 
 ### `ui/`
 
 - Does: base components (`ui/index.ts`, such as `Btn`, `Dialog`, `Field`, `Menu`, `Select`, `Table`, `Tabs`, `Toast`). `ui/game` holds game-style parts; `ui/canvas` holds the canvas, nodes, wires, minimap and zoom bar; `ui/fx` holds motion; `ui/kit` holds the game sprites. It also has the hooks `useRegion`, `useCountdown` and the fold block `Fold`.
 - Entry: library, imported from `ui/index.ts`, `ui/game/index.ts`, `ui/canvas/index.ts` and `ui/fx/index.ts`.
 - Data: calls neither agentd nor the bridge. `Fold` keeps its open state in sessionStorage `ef.fold:<page><id>`.
-- Tests: unit `ui-controls`, `ui-overlays`, `region`, `orbit-pad`, `canvas-interaction`, `game-kit`, `kit-load`, `shared-frame`, `toast-undo`, `settings-controls`; e2e `light-text`; `npm run check:parts`.
+- Tests: unit `ui-controls`, `ui-overlays`, `region`, `orbit-pad`, `canvas-interaction`, `game-kit`, `kit-load`, `shared-frame`, `toast-undo`, `settings-controls`; e2e `light-text`; `npm run check`.
 
 ## Adding a page
 
-`src/shell/registry.ts` collects `src/pages/*/route.ts` with `import.meta.glob`. A new page needs only its directory and an exported `route` (type `PageRoute`, see `src/shell/types.ts`): `id` equals the directory name, `path` is `/<id>`, plus `title` (the title; a page listed in `PAGE_NAME` in `src/shell/nav.ts` shows its `common:nav` name in the display language instead, see `pageTitle`), `en` (for ⌘K search only, never on screen), `order` and `component`, and optionally `icon`, `hotkey`, `nav: false` (URL only, kept out of the sidebar and ⌘K), `devOnly: true` (in the sidebar, ⌘K and the hotkeys only in developer mode), and `plugin` or `pluginsAny` (while its plug-in is off, the menus and ⌘K mark the page 已关闭 (off)). No shared file changes.
+`src/shell/registry.ts` collects `src/pages/*/route.ts` with `import.meta.glob`. A new page takes two places: a row in `PAGES` in `protocol/ui-bridge/pages.mts` (its order, hotkey, plug-ins, developer mode and so on; the fields are in `Page`, and both the web and the Electron menu read it), and a directory that exports `route = pageRoute(id, component)` (`src/shell/types.ts`), with `id` equal to the directory name. Its name goes into `common:nav` in the three languages.
 
 ## Mock
 
@@ -475,17 +467,15 @@ Shared mock data (`src/mock/fixtures/`):
 ## Bridge
 
 - `getBridge()`: the native bridge when the shell injected `window.agenticComplex`, else the fake bridge.
-- Native features come only through the bridge. Degrade by the capability bits in `bridge.capabilities` (such as `hotkeys` and `nativeFilePicker`), never by platform name; write no AppKit, macOS paths or WebKit-only APIs.
+- Native features come only through the bridge. Degrade by the capability bits in `bridge.capabilities` (such as `filesOrFolderPicker` and `voiceInput`), never by platform name; write no AppKit, macOS paths or WebKit-only APIs.
 
 ## Demo boundary
 
-Demo code is `src/mock/**`, `src/bridge/fake/**` and every file named `demo*.ts` or `*Demo.ts` under `src/surfaces/`. Modules outside the boundary may not import modules inside it (static imports, `import type`, `import()` and `import.meta.glob` all count), so the bundle from `vite build --mode app` holds no demo data. Page clocks use `appNow()` from `src/bridge/clock.ts`; the fake bridge pins it to the fixtures' `NOW` when it loads.
-
-`npm run check:boundary` checks this rule. Fixed exceptions live in `EXCEPTIONS` in `scripts/check-boundary.mjs` with their reasons; every other import across the boundary is listed as `file:line` and the script exits 1.
+Demo code is `src/mock/**`, `src/bridge/fake/**` and every file named `demo*` or `*Demo*` (except `src/shell/demo.ts`). The bundle from `vite build --mode app` may hold none of it: the `no-sample-data` plugin in `vite.config.ts` fails the build at the first one and prints its path. Page clocks use `appNow()` from `src/bridge/clock.ts`; the fake bridge pins it to the fixtures' `NOW` when it loads.
 
 ## Font licences
 
-The UI bundles one font: HarmonyOS Sans SC (a variable font, wght 40–900), its file unmodified in `src/assets/fonts/harmonyos-sans/` and loaded by the `@font-face` in `src/design/base.css`; every `--ef-font-*` in `src/design/tokens.css` names it first, then falls back to PingFang SC and the system fonts. It is under the HarmonyOS Sans Fonts License Agreement, whose text is `public/licenses/HarmonyOS-Sans-LICENSE.txt` and ships with the build output. The font ships with the build and never loads from an online font service.
+The UI bundles one font: HarmonyOS Sans SC (a variable font, wght 40–900), its file unmodified in `src/assets/fonts/harmonyos-sans/` and loaded by the `@font-face` in `src/design/base.css`; the `--ef-font-*` in `src/design/tokens.css` name it first, then fall back to PingFang SC and the system fonts. `--ef-font-mono` (code, commands, diffs, logs, paths and ids) names the system's monospace first (Menlo, Consolas) and draws Chinese in HarmonyOS Sans SC. It is under the HarmonyOS Sans Fonts License Agreement, whose text is `public/licenses/HarmonyOS-Sans-LICENSE.txt` and ships with the build output. The font ships with the build and never loads from an online font service.
 
 ## Route contract
 

@@ -1,10 +1,17 @@
-/* A round key in the flow. */
+/* A round key in the flow: back an arrow over a dark disc, ✕ one picture. */
 .key {
-  composes: disc from './KeyDisc.module.css';
   --key: var(--ef-h-key-lg);
+  display: grid;
   flex: none;
+  place-items: center;
   width: var(--key);
   height: var(--key);
+  padding: 0;
+  border: 0;
+  background: var(--ef-kit-round-disc);
+  color: var(--ef-hud-ink);
+  cursor: pointer;
+  transition: scale var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
 .key[data-size='32'] {
@@ -17,33 +24,10 @@
 
 .key:active {
   scale: 1;
+  translate: 1px 1px;
 }
 
-/* Back: the glyph is the face itself, a disc with the arrow cut out to the key's ground. */
-.key[data-kind='back'] {
-  color: color-mix(in srgb, var(--ef-g-watch-ink) 90%, var(--ef-g-watch-map));
-  transition:
-    scale var(--ef-dur-g-btn) var(--ef-ease-g-fade),
-    color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
-}
-
-.key[data-kind='back']::before {
-  content: none;
-}
-
-.key[data-kind='back']:hover {
-  color: var(--ef-g-watch-ink);
-}
-
-/* The back key is an arrow over a dark disc, the ✕ key one picture. */
-:global(html[data-kit]) .key {
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-
-:global(html[data-kit]) .key::before,
-:global(html[data-kit]) .key > * {
+:global(html[data-kit]) .key > svg {
   display: none;
 }
 

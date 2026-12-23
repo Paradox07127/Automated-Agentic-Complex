@@ -9,10 +9,19 @@ import { problems, type Schema } from './schema';
 
 const SCHEMAS = new URL('../../../protocol/C6-agentd-api/schemas/', import.meta.url);
 const ROUTES = JSON.parse(readFileSync(new URL('../../../protocol/ui-bridge/routes.json', import.meta.url), 'utf8')) as Array<{ method: 'GET' | 'POST'; path: string; templates?: string[]; response?: string }>;
-const schema = (name: string) => JSON.parse(readFileSync(new URL(name, SCHEMAS), 'utf8')) as Schema;
+type Node = Record<string, unknown>;
+/** agentd's infra/schema.py `load`: a `$ref` gives way to what it names, joined with the `properties` and `required` beside it. */
+const resolved = (_key: string, node: unknown): unknown => {
+  if (typeof node !== 'object' || node === null || !('$ref' in node)) return node;
+  const { $ref, ...own } = node as Node & { $ref: string };
+  const [file = '', pointer = ''] = $ref.split('#');
+  const found = pointer.split('/').slice(1).reduce((n, key) => n[key] as Node, schema(file) as unknown as Node);
+  return { ...found, ...own, properties: { ...(found.properties as Node), ...(own.properties as Node) }, required: [...((found.required as string[]) ?? []), ...((own.required as string[]) ?? [])] };
+};
+const schema = (name: string) => JSON.parse(readFileSync(new URL(name, SCHEMAS), 'utf8'), resolved) as Schema;
 const PARAMS: Record<string, string> = { conversation_id: C1, task_id: 'task-hostlink', date: '2026-11-04', fact_id: F1, episode_id: String(WIRE_EPISODES[0]!.id) };
 // The fake's bodies here predate the schema.
-const DRIFTED = ['GET /agent/runs', 'GET /agent/scopes', 'GET /live/state', 'GET /play/blackjack', 'GET /sessions', 'GET /trace/decisions'];
+const DRIFTED = ['GET /agent/runs', 'GET /agent/scopes', 'GET /live/state', 'GET /play/blackjack', 'GET /sessions'];
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -29,8 +38,8 @@ it('every body the fake reads out fits its route’s schema', async () => {
   expect(faults).toEqual([]);
 });
 
-it.each([['', 'desktop-presence.json'], ['?demo=empty', 'desktop-presence-idle.json']])('her presence on the desktop%s fits %s', async (query, name) => {
-  vi.stubGlobal('location', { hash: `#/${query}` });
-  const presence = await new Promise<{ role: unknown }>((resolve) => createFakeBridge({ surface: 'stack', still: true }).desktop.onPresence((p) => resolve(p as { role: unknown })));
-  expect(problems(schema(name), query ? { role: presence.role } : JSON.parse(JSON.stringify(presence)))).toEqual([]);
+it('her presence on the desktop fits its schema', async () => {
+  vi.stubGlobal('location', { hash: '#/' });
+  const presence = await new Promise((resolve) => createFakeBridge({ surface: 'stack', still: true }).desktop.onPresence(resolve));
+  expect(problems(schema('desktop-presence.json'), JSON.parse(JSON.stringify(presence)))).toEqual([]);
 });

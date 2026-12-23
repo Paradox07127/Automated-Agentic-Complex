@@ -67,6 +67,20 @@ function Gap({ gap }: { gap: number | null | undefined }) {
   );
 }
 
+/** Clips to take, one row each: the name, then what `children` draws; `mark` names the row's data attribute. */
+function Clips<T extends { clip: string }>({ c, of, mark, children }: { c: GraphCtx; of: T[]; mark: string; children: (x: T) => ReactNode }) {
+  return (
+    <div className={styles.list}>
+      {of.map((x) => (
+        <div key={x.clip} className={styles.entry} {...{ [`data-${mark}`]: x.clip }}>
+          <span className={styles.ename}>{c.nameOf(x.clip)}</span>
+          {children(x)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
   const { t } = useTranslation(['motions', 'common']);
   const entries = c.entriesOf(pool);
@@ -148,10 +162,9 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
       )}
       {pending.length > 0 && (
         <Fold label={t('groups.suggested')} count={pending.length} defaultOpen>
-          <div className={styles.list}>
-            {pending.map((x) => (
-              <div key={x.clip} className={styles.entry} data-proposal={x.clip}>
-                <span className={styles.ename}>{c.nameOf(x.clip)}</span>
+          <Clips c={c} of={pending} mark="proposal">
+            {(x) => (
+              <>
                 <Btn
                   size="sm"
                   variant="ghost"
@@ -164,9 +177,9 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
                 <Btn size="sm" variant="secondary" onClick={() => c.onDrop(pool.key, x.clip)}>
                   {t('groups.ignore')}
                 </Btn>
-              </div>
-            ))}
-          </div>
+              </>
+            )}
+          </Clips>
         </Fold>
       )}
       {mg && mg.rejected.length > 0 && (
@@ -345,10 +358,9 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
         />
         {options.length > 0 && (
           <Fold label={t('graph.swap')} count={options.length}>
-            <div className={styles.list}>
-              {options.map((o) => (
-                <div key={o.clip} className={styles.entry} data-cand={o.clip}>
-                  <span className={styles.ename}>{c.nameOf(o.clip)}</span>
+            <Clips c={c} of={options} mark="cand">
+              {(o) => (
+                <>
                   <Gap gap={worst(o) === Infinity ? null : worst(o)} />
                   <Btn size="sm" variant="ghost" disabled={off} disabledReason={lockWhy} onClick={() => c.change((d) => withEdit(d, { op: 'replace', chain, index, clip: o.clip }))}>
                     {t('candidates.replace')}
@@ -356,24 +368,23 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
                   <Btn size="sm" variant="ghost" disabled={off} disabledReason={lockWhy} onClick={() => c.insert(chain, index, o.clip)}>
                     {t('graph.insertBefore')}
                   </Btn>
-                </div>
-              ))}
-            </div>
+                </>
+              )}
+            </Clips>
           </Fold>
         )}
         {after.length > 0 && (
           <Fold label={t('graph.follow')} count={after.length}>
-            <div className={styles.list}>
-              {after.map((x) => (
-                <div key={x.clip} className={styles.entry} data-ghost={x.clip}>
-                  <span className={styles.ename}>{c.nameOf(x.clip)}</span>
+            <Clips c={c} of={after} mark="ghost">
+              {(x) => (
+                <>
                   <Gap gap={x.gap} />
                   <Btn size="sm" variant="ghost" disabled={off} disabledReason={lockWhy} onClick={() => c.insert(chain, x.at + 1, x.clip)}>
                     {t('candidates.insertAfter')}
                   </Btn>
-                </div>
-              ))}
-            </div>
+                </>
+              )}
+            </Clips>
           </Fold>
         )}
         <h3 className={styles.sec}>{t('graph.drawnBy')}</h3>
@@ -456,19 +467,18 @@ function GapPane({ c, gap }: { c: GraphCtx; gap: Extract<GraphRef, { kind: 'gap'
         <>
           <SecHead title={t('graph.fixes')} count={fixes.length} />
           {fixes.length === 0 && <p className={styles.note}>{t('graph.noFix', { pose: `${stanceWord(from)} › ${stanceWord(to)}` })}</p>}
-          <div className={styles.list}>
-            {fixes.map((f) => (
-              <div key={f.clip} className={styles.entry} data-fix={f.clip}>
-                <span className={styles.ename}>{c.nameOf(f.clip)}</span>
+          <Clips c={c} of={fixes} mark="fix">
+            {(f) => (
+              <>
                 <span className={styles.share}>
                   {cm(f.a)} / {cm(f.b)}
                 </span>
                 <Btn size="sm" variant="ghost" disabled={c.lock != null} disabledReason={c.lock ?? undefined} onClick={() => c.insert(gap.chain, gap.index, f.clip)}>
                   {t('graph.insert')}
                 </Btn>
-              </div>
-            ))}
-          </div>
+              </>
+            )}
+          </Clips>
         </>
       )}
     </div>

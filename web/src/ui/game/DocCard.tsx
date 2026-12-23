@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { Icon } from '../Icon';
 import { KitGlyph } from './KitGlyph';
 import { PanelHead } from './PanelHead';
 import styles from './DocCard.module.css';
@@ -13,7 +12,7 @@ export interface DocCardProps {
 export function DocCard({ title, children }: DocCardProps) {
   return (
     <section className={styles.card} data-stub="DocCard" aria-label={title}>
-      <PanelHead title={title} icon={<KitGlyph name="icon_profile_record_2" size={16} plain={<Icon name="folder" />} />} />
+      <PanelHead title={title} icon={<KitGlyph name="icon_profile_record_2" size={16} />} />
       {children}
     </section>
   );

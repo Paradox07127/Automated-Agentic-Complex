@@ -4,7 +4,7 @@ import { isoToMs, isoWithOffset } from '../domain/units';
 import type { WireDiagState } from '../domain/wire';
 import { C1, C2, C3, CHARACTER, S_5E10, S_9A41, S_D0C2 } from './fixtures/ids';
 import { C1_TURNS } from './fixtures/chatDemo';
-import type { WireCapabilities, WireTraceEvent, WireTurnEvents } from '../pages/diag/wire';
+import type { CapabilitiesResponse, TraceTurnResponse } from '../bridge/agentd-routes.generated';
 import { DEFAULT_PLUGINS } from '../shell/plugins';
 import {
   at,
@@ -99,7 +99,7 @@ export const DIAG_STATE: WireDiagState = {
 };
 
 /** `GET /capabilities`: the voice is degraded (TTS unreachable); screenshots sharing is off, which is not a problem. */
-export const CAPABILITIES: WireCapabilities = {
+export const CAPABILITIES: CapabilitiesResponse = {
   plugins: DEFAULT_PLUGINS,
   items: {
     generation: { state: 'ready', reason: null },
@@ -208,26 +208,37 @@ const demoState = (demo: string | null): WireDiagState => {
   return DIAG_STATE;
 };
 
-const event = (event_id: string, trace_id: string, turn_id: string | null, kind: string, at: number, attrs: Record<string, unknown>, status = 'ok'): WireTraceEvent => ({
+type TraceEvent = TraceTurnResponse['events'][number];
+
+const event = (event_id: string, trace_id: string, turn_id: string | null, kind: string, at: number, attrs: Record<string, unknown>, status = 'ok'): TraceEvent => ({
+  v: 1,
   event_id,
   trace_id,
   turn_id,
+  turn_generation: null,
+  span_id: event_id.padEnd(16, '0').slice(0, 16),
+  parent_span_id: null,
+  causation_id: null,
+  producer: 'agentd',
+  producer_epoch: 1,
+  seq: 1,
   kind,
   status,
   t_wall: isoWithOffset(at),
+  t_mono_ms: at,
   attrs,
 });
 
-const ev = (r: WireTraceTurn, i: number, kind: string, at: number, attrs: Record<string, unknown> = {}, status = 'ok', duration_ms?: number): WireTraceEvent => ({
+const ev = (r: WireTraceTurn, i: number, kind: string, at: number, attrs: Record<string, unknown> = {}, status = 'ok', duration_ms?: number): TraceEvent => ({
   ...event(`${r.trace_id}-e${i}`, r.trace_id, r.turn_id, kind, at, attrs, status),
   producer: kind.startsWith('playback.') ? 'avatar' : 'agentd',
   span_id: `${r.trace_id}-s${i}`.padEnd(16, '0').slice(0, 16),
-  parent_span_id: null,
+  seq: i + 1,
   ...(duration_ms != null ? { duration_ms } : {}),
 });
 
 /** One turn's events as trace_store.py records them, shaped by its result. */
-function eventsOf(r: WireTraceTurn, withText: boolean): WireTraceEvent[] {
+function eventsOf(r: WireTraceTurn, withText: boolean): TraceEvent[] {
   const t0 = isoToMs(r.started_at);
   const d = r.duration_ms;
   const at = (f: number) => t0 + Math.round(d * f);
@@ -241,7 +252,7 @@ function eventsOf(r: WireTraceTurn, withText: boolean): WireTraceEvent[] {
       out.push(
         ['model.first_token', at(0.4)],
         ['model.finished', at(0.6), { model: 'claude-sonnet-4-5', input_tokens: 4200, output_tokens: 180, stop_reason: 'end_turn' }, 'ok', at(0.6) - at(0.12)],
-        ['line.parsed', at(0.62), { line_id: r.turn_id, intents: [], target: null, first_sentence_only: false }],
+        ['line.parsed', at(0.62), { line_id: r.turn_id, intents: [] }],
         ['speech.requested', at(0.65), { speech_id: `sp-${r.trace_id}`, line_id: r.turn_id }],
         ['speech.first_audio', at(0.72), { speech_id: `sp-${r.trace_id}` }],
         ['playback.started', at(0.75), { speech_id: `sp-${r.trace_id}` }],
@@ -261,7 +272,7 @@ function eventsOf(r: WireTraceTurn, withText: boolean): WireTraceEvent[] {
 }
 
 /** Decision events of the turns, newest first. */
-export const DECISIONS: WireTraceEvent[] = [
+export const DECISIONS: TraceEvent[] = [
   event('d1', 'tr2', 'tr2', 'gate.decided', NOW - 68_000, { kind: 'proactive', level: 'low', speak: false, reason: 'said' }, 'blocked'),
   event('d2', 'tr2', 'tr2', 'judge.decided', NOW - 69_000, { backend: 'haiku', answers: { speak: 'yes' } }),
   event('d3', 'tr4', 'tr4', 'dispatch.decided', NOW - 359_000, { request_id: 'rq-4', decision: 'allow' }),
@@ -273,7 +284,7 @@ export const DECISIONS: WireTraceEvent[] = [
 ];
 
 /** `GET /trace/turns/{id}`: the turn's events plus the decisions on its trace, in time order; null for an unknown trace. */
-function turnEvents(id: string, withText = false): WireTurnEvents | null {
+function turnEvents(id: string, withText = false): TraceTurnResponse | null {
   const r = TRACE_TURNS.find((x) => x.trace_id === id) ?? SPARSE_TRACE.find((x) => x.trace_id === id);
   const events = [...(r ? eventsOf(r, withText) : []), ...DECISIONS.filter((e) => e.trace_id === id)].sort((a, b) => isoToMs(a.t_wall) - isoToMs(b.t_wall));
   if (events.length === 0) return null;

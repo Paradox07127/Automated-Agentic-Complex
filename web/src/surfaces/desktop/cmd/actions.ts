@@ -2,7 +2,6 @@
 import { giftAction } from '../../../../../protocol/ui-bridge/desktop.mts';
 import type { AvatarAction, DesktopState } from '../../../bridge';
 import { setMeeting, setQuiet } from '../../../bridge/agentd';
-import type { ShownDesktopState } from '../hooks/useDesktopState';
 import { formatElapsed, nextMorning } from '../../../domain';
 import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
@@ -92,7 +91,7 @@ export function wheelItems(s: DesktopState | null, actions: readonly AvatarActio
 }
 
 /** 玩法's level: what is on, then 更多功能. */
-export function playItems(s: ShownDesktopState | null): CmdItem[] {
+export function playItems(s: DesktopState | null): CmdItem[] {
   const on = (id: PluginId) => s?.plugins.includes(id) ?? false;
   const t = i18next.t;
   const held = quietHeld(s, Date.now());

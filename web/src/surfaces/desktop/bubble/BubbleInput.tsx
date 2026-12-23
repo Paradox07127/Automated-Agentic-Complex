@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ShownDesktopState } from '../hooks/useDesktopState';
+import type { DesktopState } from '../../../bridge/protocol';
 import { QuickInput } from '../cmd/input/QuickInput';
 import type { Attachment } from '../cmd/input/selection';
 import type { OpenInput, SentLine } from './useQuickInput';
@@ -12,7 +12,7 @@ interface BubbleInputProps {
   open: OpenInput;
   /** Something was said: the talk window's input row, not the capsule. */
   inWindow: boolean;
-  state: (Pick<ShownDesktopState, 'plugins' | 'character'> & { pips: Pick<ShownDesktopState['pips'], 'voice'> }) | null;
+  state: (Pick<DesktopState, 'plugins' | 'character'> & { pips: Pick<DesktopState['pips'], 'voice'> }) | null;
   attachment: Attachment | null;
   onDrop: () => void;
   /** Esc or the box's own ✕. */

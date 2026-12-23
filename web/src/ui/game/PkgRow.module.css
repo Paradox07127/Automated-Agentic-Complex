@@ -125,23 +125,6 @@ button.who:not([aria-disabled='true']):hover .nm b {
   color: var(--ef-new-mark);
 }
 
-/* The warning mark, 28 px, in the new-mark orange. */
-.warn {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-}
-
-:global(html[data-kit]) .warn {
-  background: currentcolor;
-  mask: url('/game-ui/kit/icon_settings_warning.png') center / contain no-repeat;
-}
-
-:global(html[data-kit]) .warn > * {
-  display: none;
-}
-
 /* The head's top right: 2 px in from the 64 px head's corner. */
 .mk {
   position: absolute;

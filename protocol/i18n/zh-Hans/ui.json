@@ -73,9 +73,6 @@
   "searchField": {
     "clear": "清除搜索"
   },
-  "select": {
-    "risky": "有风险"
-  },
   "slider": {
     "defaultMark": "默认 {{value}}"
   },
@@ -97,5 +94,10 @@
     },
     "empty": "未填写",
     "pick": "选择{{label}}"
+  },
+  "valueNote": {
+    "notNumber": "{{label}}没有更改：请输入数字",
+    "atMax": "{{label}}最大为 {{value}}{{unit}}，已按上限取值",
+    "atMin": "{{label}}最小为 {{value}}{{unit}}，已按下限取值"
   }
 }

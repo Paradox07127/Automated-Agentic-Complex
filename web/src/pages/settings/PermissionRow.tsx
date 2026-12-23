@@ -24,7 +24,7 @@ const DRAG_KINDS: ReadonlySet<PermissionKind> = new Set(DRAG_GRANTS);
  *  打开系统设置 only once asked (macOS can still answer 未决定 after its prompt) and whose window reads the state again by itself. */
 export function PermissionRow({ p, guide = false }: { p: PermRow; guide?: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'onboarding']);
-  const { model, caps, recheckPerms } = useSettings();
+  const { model, recheckPerms } = useSettings();
   const { plugins } = usePluginsOn();
   const bridge = getBridge();
   /** 打开系统设置, where the drag card flies from. */
@@ -91,7 +91,7 @@ export function PermissionRow({ p, guide = false }: { p: PermRow; guide?: boolea
           {guide ? <StatusLamp size="sm" state={state} label={text} /> : <StatusTag state={ok || !known || users(true).length > 0 ? state : 'idle'} label={text} />}
           {askable && <Btn loading={asking} onClick={() => void ask()}>{t('act.perm.request')}</Btn>}
           {known && !ok && !(guide && askable) && (
-            <Btn go disabled={!caps.systemSettings} disabledReason={t('act.perm.noJump')} ref={goBtn} onClick={() => void openSettings()}>
+            <Btn go ref={goBtn} onClick={() => void openSettings()}>
               {t('act.perm.openSettings')}
             </Btn>
           )}

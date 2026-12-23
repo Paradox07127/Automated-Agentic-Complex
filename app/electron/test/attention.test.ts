@@ -222,7 +222,7 @@ test('redactText: a label over the next line and a PuTTY key stay linear on 200 
 test('coarseBeat: names no app, window, title or text', () => {
   const s = sample(reply({ front: { ...reply().front as object, focused_window_title: 'Bank — Statement' } }), { browser: { host: 'bank.com', incognito: false } });
   const sent = JSON.stringify(coarseBeat({ ...s, input: { idles: { key: 1.4, pointer: 0.2, scroll: 12, click: 3.5 }, keys10s: 3, keys60s: 9, clicks10s: 2,
-    scrolls30s: 1, moves10s: 5, switches60s: 1, nearClicks10s: 4 } }, true, 'lock'));
+    scrolls30s: 1, moves10s: 5, switches60s: 1 } }, true, 'lock'));
   for (const word of ['Safari', 'Release notes', 'Bank', 'bank.com', 'TextEdit', 'notes.txt', '812', '611', 'productivity']) assert.ok(!sent.includes(word), word);
 });
 

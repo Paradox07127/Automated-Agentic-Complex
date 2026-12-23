@@ -1,8 +1,12 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import '../../src/i18n';
 import { Canvas } from '../../src/ui/canvas';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 it('keeps a node drag on its own pointer while a second finger presses elsewhere, and saves the move once without selecting', () => {
   const onMove = vi.fn();
@@ -22,4 +26,17 @@ it('keeps a node drag on its own pointer while a second finger presses elsewhere
   expect(onMove).toHaveBeenCalledExactlyOnceWith({ a: { x: 60, y: 40 } });
   expect(onView).not.toHaveBeenCalled();
   expect(onSelect).not.toHaveBeenCalled();
+});
+
+it('goes back to the view it opened with on 看全部 after a pan', () => {
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1200);
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(800);
+  render(<Canvas label="画布" nodes={[{ id: 'a', x: 0, y: 0, w: 100, h: 40, label: '节点 a' }]} selected={null} onSelect={() => {}} onMove={() => {}} onArrange={() => {}} legend={[]} ground="hatch" />);
+  const root = screen.getByRole('group', { name: '画布' });
+  const view = () => root.querySelector<HTMLElement>('[data-world]')!.style.transform;
+  const first = view();
+  fireEvent.wheel(root, { deltaX: 300, deltaY: 200 });
+  expect(view()).not.toBe(first);
+  fireEvent.click(screen.getByRole('button', { name: '查看全部' }));
+  expect(view()).toBe(first);
 });

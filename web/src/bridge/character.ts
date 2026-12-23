@@ -99,7 +99,7 @@ export type PackageCandidate = { index: number; source: string; file: string } &
 
 /** Each candidate of the check, in its order: a skipped one's `reason` is `not_selected`, `same` or `not_replaced`, a failed
  *  one's the tool's failure. */
-export interface PackageOutcome {
+interface PackageOutcome {
   index: number;
   source: string;
   /** The display name; the file name of one the check could not read. */
@@ -179,7 +179,7 @@ export interface PackageCleanup {
   detail?: string;
 }
 
-type PackageRemoval = { ok: boolean; reason?: string; forgetFailed?: string; cleanup?: PackageCleanup; cleanups?: PackageCleanup[] };
+type PackageRemoval = { ok: boolean; reason?: string; detail?: string; forgetFailed?: string; cleanup?: PackageCleanup; cleanups?: PackageCleanup[] };
 
 export type CharacterOps = ImportStateOps & {
   list(): Promise<CharacterEntry[]>;
@@ -232,7 +232,7 @@ export interface CharacterExpression {
 
 /** `seconds`: the clip's length. `no_service`: no motion model is connected; `invalid`: agentd refused the prompt; `offline`: agentd
  *  did not answer; else agentd's reason (`generate_failed`, `retarget_failed`, …). */
-export type MotionTryResult = { ok: true; id: string; seconds: number } | { ok: false; reason: string };
+type MotionTryResult = { ok: true; id: string; seconds: number } | { ok: false; reason: string };
 
 /** Main surface only. */
 export interface MotionOps {
@@ -243,7 +243,7 @@ export interface MotionOps {
 /** The installed pack and the voice she now speaks with. `reason`: `cancelled`, `offline` (agentd did not answer), the result's
  *  error (`invalid_pack`, `base_mismatch`, `voice_id_mismatch`, `disk_full`, `unreachable`, `timeout`, `http_<n>` …) or
  *  agentd's error code (`no_tts`, `invalid_payload`, `unknown_character` …). */
-export type VoicePackImportResult =
+type VoicePackImportResult =
   | { ok: true; voiceId: string; version: string; languages: string[]; bound: { voiceId: string; language: string } }
   | { ok: false; reason: string; detail?: string };
 
@@ -265,15 +265,12 @@ export interface MocapCaptureOptions {
   maxSeconds?: number;
 }
 
-export interface MocapQuality {
+interface MocapQuality {
   frames?: number;
   fps?: number;
   finger_lateral_max_deg?: number;
   self_collision_frames?: number;
-  stance_hover_mm?: number | null;
   foot_slide_mm_per_step?: number | null;
-  contact_transitions?: number;
-  leg_max_step_deg?: number;
   finite?: boolean;
 }
 
@@ -299,14 +296,14 @@ export interface MocapScreenSource {
   thumbnailDataUrl: string;
 }
 
-export interface MocapLiveFrameOptions {
+interface MocapLiveFrameOptions {
   streamId: string;
   includeHands?: boolean;
   includeFace?: boolean;
   animeStyle?: boolean;
 }
 
-export type MocapLiveFrameResult =
+type MocapLiveFrameResult =
   | {
       ok: true;
       streamId: string;
@@ -324,7 +321,7 @@ export type MocapLiveFrameResult =
     }
   | { ok: false; streamId: string; reason: string };
 
-export interface MocapLiveStopResult {
+interface MocapLiveStopResult {
   ok: boolean;
   streamId: string;
 }

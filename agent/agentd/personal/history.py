@@ -446,7 +446,7 @@ class Conversations:
 
     def _forget_journal(self, run_ids=None):
         """run_ids None: every turn's."""
-        runs, args = "SELECT run_id FROM memory_agent_runs WHERE prompt_version='conversation-v2'", ()
+        runs, args = "SELECT run_id FROM memory_agent_runs WHERE prompt_version='conversation'", ()
         if run_ids is not None:
             runs, args = runs + " AND run_id IN (SELECT value FROM json_each(?))", (json.dumps(list(run_ids)),)
         self.db.execute(f'DELETE FROM memory_agent_events WHERE run_id IN ({runs})', args)

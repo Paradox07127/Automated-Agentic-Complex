@@ -90,7 +90,7 @@ export function fakeImports(character: () => string) {
       return progressed('motion', '示例舞蹈', 1000, () => {
         const action = { id: `mmd_sample_${++motionsMade}`, title: '示例舞蹈', durationS: 12.5, hasBgm: true, format: 'vmd', warnings: [] };
         list.push({
-          id: action.id, label: action.title, enabled: true, defaultEnabled: true, section: 'idle', trigger: '导入 VMD · 手动播放', durationS: action.durationS, isNew: true, missingReason: null, playable: true,
+          id: action.id, label: action.title, enabled: true, section: 'idle', trigger: '导入 VMD · 手动播放', durationS: action.durationS, missingReason: null, playable: true,
           media: { bgm: true, face: false, camera: false },
         });
         return { ok: true as const, action };
@@ -103,7 +103,7 @@ export function fakeImports(character: () => string) {
       return progressed('motion', title, 600, () => {
         const action = { id: `generated_${id}`, title, durationS: 3, hasBgm: false, format: 'generated', warnings: [] };
         list.push({
-          id: action.id, label: title, enabled: true, defaultEnabled: true, section: 'idle', trigger: '生成 · 手动播放', durationS: 3, isNew: true, missingReason: null, playable: true,
+          id: action.id, label: title, enabled: true, section: 'idle', trigger: '生成 · 手动播放', durationS: 3, missingReason: null, playable: true,
           media: { bgm: false, face: false, camera: false },
         });
         return { ok: true as const, action };
@@ -160,7 +160,6 @@ export function fakeImports(character: () => string) {
       pending = { token: `scan_${++scans}`, scan: sampleScan() };
       return { ok: true, token: pending.token, scan: sampleScan() };
     },
-    // Short: bridge-returns runs every avatar fixture within one 5 s test.
     importScan: async (plan) => {
       const taken = pending;
       if (taken === null || taken.token !== plan.token) return { ok: false, reason: 'scan_gone', detail: '识别结果已失效，请重新导入', actions: [] };
@@ -236,7 +235,7 @@ export function fakeImports(character: () => string) {
     actions: (): AvatarAction[] => [
       ...imported().map((a) => ({ ...a })),
       ...mmd.filter((e) => e.characters.some((c) => c.id === character() && c.state === 'baked')).map((e) => ({
-        id: e.id, label: e.title, enabled: true, defaultEnabled: true, section: 'idle', trigger: '导入 VMD · 手动播放', durationS: e.durationS, isNew: true, missingReason: null, playable: true,
+        id: e.id, label: e.title, enabled: true, section: 'idle', trigger: '导入 VMD · 手动播放', durationS: e.durationS, missingReason: null, playable: true,
         media: { bgm: e.hasBgm, face: e.hasFace, camera: e.hasCamera },
       })),
     ],

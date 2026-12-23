@@ -1,14 +1,14 @@
 // Carries out the desktop cards' actions through the bridge; every action ends in a visible change or a toast.
-import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { getBridge } from '../../bridge';
-import { AgentdCallError, post, seg } from '../../bridge/agentd';
-import { collapseCard, settleCard } from '../../bridge/stackWatch';
-import { snoozeReminder } from '../../data/reminders';
-import type { CardAction } from '../../domain/cardAction';
-import { failureText } from '../../domain/errorText';
-import i18next from '../../i18n';
-import { navRoute } from '../../shell/nav';
-import { reasonOrOff } from '../desktop/reason';
+import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
+import { getBridge } from '../../../bridge';
+import { AgentdCallError, post, seg } from '../../../bridge/agentd';
+import { collapseCard, settleCard } from '../../../bridge/stackWatch';
+import { snoozeReminder } from '../../../data/reminders';
+import type { CardAction } from '../../../domain/cardAction';
+import { failureText } from '../../../domain/errorText';
+import i18next from '../../../i18n';
+import { navRoute } from '../../../shell/nav';
+import { reasonOrOff } from '../reason';
 
 export function useStackActions(ui: { toast: (t: { text: string; danger: boolean }) => void }) {
   const t = i18next.t;

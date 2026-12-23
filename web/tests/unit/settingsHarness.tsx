@@ -13,7 +13,7 @@ import { FeatureServices } from '../../src/pages/settings/featureState';
 import { useComponents } from '../../src/pages/settings/groups/Components';
 import { FeatureSettings } from '../../src/pages/settings/groups/FeatureRows';
 import { useServices } from '../../src/pages/settings/groups/ServicesData';
-import { useSettingsModel, type ModelInit } from '../../src/pages/settings/model';
+import { useSettingsModel } from '../../src/pages/settings/model';
 import type { WireModelSettings } from '../../src/pages/settings/wire';
 import { useRowShown } from '../../src/pages/settings/registry';
 import { pluginKey, usePlugins } from '../../src/shell/plugins';
@@ -29,9 +29,6 @@ export function openSteps() {
 type Over = Partial<Omit<SettingsCtxValue, 'model'>>;
 
 export type SettingsHostProps = Over & {
-  init?: ModelInit;
-  /** When the running agentd started, for the model's pending-restart rows. */
-  agentdStartedAt?: number | null;
   children: ReactNode;
 };
 
@@ -68,13 +65,13 @@ export function SettingsHost(props: SettingsHostProps) {
   return <QueryClientProvider client={client}><Host {...props} /></QueryClientProvider>;
 }
 
-function Host({ init = {}, agentdStartedAt, children, ...over }: SettingsHostProps) {
+function Host({ children, ...over }: SettingsHostProps) {
   // agentd's replies, over what the test gave.
   const [replies, setReplies] = useState<{ runtime?: WireRuntimePublic; models?: WireModelSettings }>({});
   const runtime = replies.runtime ? runtimeView(replies.runtime) : (over.runtime ?? null);
   const models = replies.models ?? over.models ?? null;
-  const model = useSettingsModel(init, {
-    native: over.native ?? null, runtime: runtime?.wire ?? null, models, agentdStartedAt,
+  const model = useSettingsModel({
+    native: over.native ?? null, runtime: runtime?.wire ?? null, models,
     merge: (target, reply) => setReplies((r) => ({ ...r, [target]: reply })),
   });
   const ctx: SettingsCtxValue = {
@@ -82,7 +79,6 @@ function Host({ init = {}, agentdStartedAt, children, ...over }: SettingsHostPro
     ro: false,
     agentdOff: false,
     hl: null,
-    demo: null,
     item: null,
     caps: window.agenticComplex!.capabilities,
     native: null,

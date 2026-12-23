@@ -36,7 +36,7 @@ import ops from '../../../../protocol/ui-bridge/ops.json' with { type: 'json' };
 import onboardingOps from '../../../../protocol/ui-bridge/onboarding-ops.json' with { type: 'json' };
 import { createDispatcher } from './agentd';
 import { fakeCharacterImport } from './characterImport';
-import { createFakeDesktop, inboxRoutes } from './desktop';
+import { createFakeDesktop, demoThought, inboxRoutes } from './desktop';
 import { playOnce, replyScript } from './feed';
 import { createFakeGuide } from './guide';
 import { busyFailure, busyReply, fakeImports } from './imports';
@@ -51,11 +51,10 @@ import { fakeServices } from './services';
 import { voiceRoutes } from './voice';
 import type { PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
 import { MOTION_PROMPT_MAX } from '../../../../protocol/ui-bridge/motion.mts';
-import { HTML_LANG, isUiLanguage, systemLanguage } from '../../../../protocol/i18n/language.mts';
+import i18next from 'i18next';
+import { isUiLanguage, systemLanguage } from '../../../../protocol/i18n/language.mts';
 
 pinClock(NOW);
-// Page demo fillers: each file in ./demos sets up its page's demo data when the fake bridge loads.
-import.meta.glob('./demos/*.ts', { eager: true });
 
 const BRIDGE_OPS: readonly string[] = [...ops.ops, ...onboardingOps.ops];
 const SURFACE_OPS: Readonly<Record<Surface, readonly string[]>> = ops.surfaces;
@@ -181,6 +180,7 @@ function runtimeSnapshot(
     tts: { state: 'off', reason: 'not_configured', retry_after_s: null },
     services,
     installs: {},
+    restarting: [],
     update: fakeUpdate(),
   };
 }
@@ -256,12 +256,13 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const avatar: RuntimeSnapshot['avatar'] = { character: 'voice_a', appearance: 'default', scale: 1, speaking: false, gpu_load: null };
   const gpu = hashQuery().get('gpu');
   if (gpu === 'background' || gpu === 'settings') avatar.gpu_load = gpu;
-  const computerUse: ComputerUseState = { granted: ['observation'], active: false };
+  // `demo=computer-use`: a session acting with two scopes.
+  const computerUse: ComputerUseState = hashQuery().get('demo') === 'computer-use' ? { granted: ['observation', 'control'], active: true } : { granted: ['observation'], active: false };
   const running = { state: 'running' as const, backoff: null, reason: null, code: null, detail: null };
   // `agentd=failed`: the shell could not bring agentd back.
   const agentd = hashQuery().get('agentd') === 'failed' ? { ...running, state: 'failed' as const, pid: null, code: 'crash_loop' } : { ...running, pid: 4242 };
   const processes = { agentd, avatar: { ...running, pid: 4343 } };
-  const desktop = createFakeDesktop(hashQuery);
+  const desktop = createFakeDesktop(hashQuery, () => runtimeNow());
   let character = CHARACTERS.find((c) => c.active)!.id;
   const removed = new Set<string>();
   const mine = guardCharacter(() => character);
@@ -293,7 +294,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     surface: opts.surface,
     platform: 'mac',
     capabilities: { ...nativeCapabilities(opts.surface), ...opts.capabilities },
-    language: 'zh-Hans',
+    onLanguage: (cb) => cb('zh-Hans'),
     app: {
       // `source=dev`: the app runs a dirty dev deployment.
       info: async () => ({
@@ -319,6 +320,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     feed: {
       subscribe: (onEvent) => {
         listeners.add(onEvent);
+        const thought = demoThought(hashQuery().get('demo'));
+        if (thought) queueMicrotask(() => listeners.has(onEvent) && onEvent(thought));
         const offTable = onTableChange((game) => onEvent({ event: TABLE_EVENT, id: null, data: JSON.stringify({ cause: 'timeout', game }) }));
         return () => {
           listeners.delete(onEvent);
@@ -340,9 +343,9 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       read: async () => ({ saved: { ...(await demoNative()).saved, ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }, statuses: {}, statusActions: {} }),
       save: async (changes) => {
         Object.assign(saved, changes);
-        // As the shell's preload does for 界面语言; 跟随系统 reads the browser's languages.
+        // 跟随系统 reads the browser's languages.
         const lng = changes.uiLang === 'system' ? systemLanguage(navigator.languages) : changes.uiLang;
-        if (isUiLanguage(lng)) document.documentElement.lang = HTML_LANG[lng];
+        if (isUiLanguage(lng)) void i18next.changeLanguage(lng);
         return { restart: 'none', notApplied: [] };
       },
       previewDestructive: async () => ({
@@ -494,7 +497,6 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
             fps: 30,
             finger_lateral_max_deg: 0.0,
             self_collision_frames: 0,
-            stance_hover_mm: 4.5,
             foot_slide_mm_per_step: 2.1,
             finite: true,
           },

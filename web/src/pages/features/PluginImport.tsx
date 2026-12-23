@@ -6,22 +6,15 @@ import { AgentdCallError, post, seg } from '../../bridge/agentd';
 import { codeText } from '../../domain/errorText';
 import { errText } from '../../features/error/errText';
 import i18next from '../../i18n';
-import { localized, PLUGIN_TABLE_KEY, type UserPlugin } from '../../shell/pluginTable';
-import { unmet } from '../../shell/switches';
+import { localized, PLUGIN_TABLE_KEY } from '../../shell/pluginTable';
 import { toast } from '../../shell/toast';
 import { Btn, KV } from '../../ui';
 import { Pop } from '../../ui/game';
 import { useSettings } from '../settings/ctx';
 import { usePluginFlip } from '../settings/flip';
 import { permMissingText } from '../settings/perms';
-import { costText, nameOf, outboundOf } from './entries';
-import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
-
-interface Staged {
-  token: string;
-  /** `replaces`: the installed one of its id, and what this package needs or sends that it did not. */
-  preview: UserPlugin & { replaces: { version: string | null; added: Record<'requires' | 'outbound' | 'permissions', readonly string[]> } | null };
-}
+import { costText, nameOf, outboundOf, unmetOf } from './entries';
+import type { PluginsInstallResponse } from '../../bridge/agentd-routes.generated';
 
 /** agentd checks the picked package (POST /plugins/install); nothing is installed until 安装 confirms it (POST /plugins/install/:token). */
 export function PluginImport({ on, onInstalled }: { on: (id: string) => boolean; onInstalled: (id: string) => void }) {
@@ -30,7 +23,7 @@ export function PluginImport({ on, onInstalled }: { on: (id: string) => boolean;
   const qc = useQueryClient();
   const flip = usePluginFlip();
   const bridge = getBridge();
-  const [staged, setStaged] = useState<Staged | null>(null);
+  const [staged, setStaged] = useState<PluginsInstallResponse | null>(null);
   const [checking, setChecking] = useState(false);
   const [installing, setInstalling] = useState(false);
 
@@ -39,7 +32,7 @@ export function PluginImport({ on, onInstalled }: { on: (id: string) => boolean;
       const handle = await pick();
       if (!handle) return;
       setChecking(true);
-      setStaged(await post<Staged>('/plugins/install', { path: handle }));
+      setStaged(await post<PluginsInstallResponse>('/plugins/install', { path: handle }));
     } catch (e) {
       toast(importFailed(e), { severity: 'danger' });
     } finally {
@@ -55,7 +48,7 @@ export function PluginImport({ on, onInstalled }: { on: (id: string) => boolean;
     try {
       await post(`/plugins/install/${seg(token)}`, { confirm });
       if (!confirm) return;
-      const off = unmetOf(preview, on);
+      const off = unmetOf(preview.requires, on);
       const opened = off.length ? await flip(off[0]!, true, off.slice(1)) : true;
       await qc.invalidateQueries({ queryKey: PLUGIN_TABLE_KEY });
       const name = localized(preview.name);
@@ -73,7 +66,7 @@ export function PluginImport({ on, onInstalled }: { on: (id: string) => boolean;
   };
 
   const p = staged?.preview;
-  const off = p ? unmetOf(p, on) : [];
+  const off = p ? unmetOf(p.requires, on) : [];
   const perm = p
     ? p.permissions.flatMap((kind) => {
         const row = perms.find((r) => r.kind === kind);
@@ -143,7 +136,3 @@ function importFailed(e: unknown): string {
   const text = i18next.t('userPlugins:import.refused', { reason: known });
   return e instanceof AgentdCallError && e.code === 'plugin_invalid_manifest' && e.detail ? `${text}\nplugin.json: ${e.detail}` : text;
 }
-
-/** The built-ins it needs that are off: of each `a|b`, the first. */
-const unmetOf = (p: UserPlugin, on: (id: string) => boolean): PluginId[] =>
-  unmet(p.requires, on).map((r) => r.split('|')[0] as PluginId);

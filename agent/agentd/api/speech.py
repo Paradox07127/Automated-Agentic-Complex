@@ -95,7 +95,7 @@ class SpeechMixin:
             return 400, {"error": str(error)}
         if reply_to is not None:
             self.server.inbox.drop_unread(reply_to["id"])
-        return self.server.say(text, source, not body.get("no_memory", False), body.get("look", False),
+        return self.server.say(text, source, look=body.get("look", False),
                                voice_timing=voice_timing, surface=body.get("surface"), quote=quote, reply_to=reply_to,
                                look_window=look_window, read_url=read_url, **options)
 
@@ -361,8 +361,7 @@ class SpeechMixin:
                                             for key in INTERFACE_FIELDS if key in body):
             return self.json(400, {"error": "invalid_payload"})
         if body.get("openai_speech") is not None and not body["openai_speech"]["model"].strip():
-            return self.json(400, {"error": "invalid_payload", "field": "openai_speech",
-                                    "detail": "请填写模型名称：语音服务需要它才能发声"})
+            return self.json(400, {"error": "voice_model_missing", "field": "openai_speech"})
         if not bindings.repository.available(cid):
             return self.json(404, {"error": "unknown_character"})
         self.server.voice_tuning.put(cid, body["tuning"])

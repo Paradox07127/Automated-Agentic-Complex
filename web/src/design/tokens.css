@@ -132,7 +132,6 @@
   --ef-dropdown-opt-text: #444444;
   --ef-dropdown-sel: rgba(68,68,68,.8);
   --ef-dropdown-sel-text: #EEEEEE;
-  --ef-tabpc-cell: rgba(255,255,255,.2);
   --ef-tabpc-sel-icon: #212121;
   --ef-mission-row: rgba(24,24,24,.502);
   --ef-mission-row-text: #FFFFFF;
@@ -477,7 +476,6 @@
   --ef-dropdown-opt-text: #444444;
   --ef-dropdown-sel: rgba(68,68,68,.8);
   --ef-dropdown-sel-text: #EEEEEE;
-  --ef-tabpc-cell: rgba(255,255,255,.2);
   --ef-tabpc-sel-icon: #212121;
   --ef-mission-row: #FFFFFF;
   --ef-mission-row-text: #161616;
@@ -802,7 +800,7 @@
   --ef-font-ui: "HarmonyOS Sans SC","PingFang SC",system-ui,-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
   --ef-font-num: "HarmonyOS Sans SC","PingFang SC",system-ui,-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
   --ef-font-wide: "HarmonyOS Sans SC","PingFang SC",system-ui,-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
-  --ef-font-mono: "HarmonyOS Sans SC","PingFang SC",system-ui,-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
+  --ef-font-mono: ui-monospace,Menlo,Consolas,"HarmonyOS Sans SC","PingFang SC",monospace;
   --ef-fs-display: 28px;
   --ef-fs-title-1: 18px;
   --ef-fs-title-2: 15px;

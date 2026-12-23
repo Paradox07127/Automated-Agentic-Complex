@@ -4,67 +4,7 @@
     "commitments": {
       "type": "array",
       "items": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          },
-          "due_at": {
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "state": {
-            "type": "string"
-          },
-          "created_at": {
-            "type": "number"
-          },
-          "created_line": {},
-          "delivered_line": {},
-          "updated_at": {
-            "type": "number"
-          },
-          "revision": {
-            "type": "number"
-          },
-          "repeat": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "trigger": {},
-          "seen_at": {},
-          "handled_at": {},
-          "series_at": {
-            "type": [
-              "number",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "text",
-          "due_at",
-          "state",
-          "created_at",
-          "created_line",
-          "delivered_line",
-          "updated_at",
-          "revision",
-          "repeat",
-          "trigger",
-          "seen_at",
-          "handled_at",
-          "series_at"
-        ],
-        "additionalProperties": false
+        "$ref": "commitment.json#/properties/commitment"
       }
     }
   },

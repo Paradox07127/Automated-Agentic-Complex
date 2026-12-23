@@ -151,7 +151,6 @@
     "providerInfo": "All Operators share one voice provider, configurable in Features › Voice.",
     "pttKeyWin": "Only this shortcut can use Right Ctrl (or Right Alt) on its own",
     "pttKeyMac": "Only this shortcut can use Right ⌥ on its own",
-    "noHotkeys": "Global shortcuts aren’t supported on this platform",
     "change": "Change",
     "model": "Voice Base Model",
     "baseOffer": "About {{size}} to download (time depends on your connection); speech is then made on this computer, free of charge, and replies are not sent anywhere for it",

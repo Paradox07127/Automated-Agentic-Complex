@@ -42,9 +42,10 @@ const PUBLIC = {
   ],
 };
 
-/** `GET /character/runtime`; `demo=logged-out`, `kernel` and `kernel-off` sign the selected Codex out, `demo=pi` runs Pi on the saved Anthropic key (`demo=usage` the same with $5 and 2M token daily caps) and `demo=chatgpt` on the ChatGPT subscription. */
+/** `GET /character/runtime`; `demo=logged-out`, `kernel` and `kernel-off` sign the selected Codex out, `demo=pi` runs Pi on the saved Anthropic key (`demo=usage` the same with $5 and 2M token daily caps) `demo=nomodel` the same without the key, and `demo=chatgpt` on the ChatGPT subscription. */
 export function runtime(demo: string | null): WireRuntimePublic & Pick<CharacterRuntimeResponse, 'provider_profiles'> {
   if (demo === 'pi') return { ...PUBLIC, backend: 'pi', runtime_source: 'bundled', provider: 'anthropic', auth_source: 'api_key' };
+  if (demo === 'nomodel') return { ...runtime('pi'), ready: false, error: 'pi_connection_missing' };
   if (demo === 'usage') return { ...PUBLIC, backend: 'pi', runtime_source: 'bundled', provider: 'anthropic', auth_source: 'api_key', daily_budget_usd: 5, daily_token_cap: 2_000_000 };
   if (demo === 'chatgpt') return { ...PUBLIC, backend: 'pi', runtime_source: 'bundled' };
   if (demo !== 'logged-out' && demo !== 'kernel' && demo !== 'kernel-off') return PUBLIC;

@@ -18,7 +18,7 @@ export interface HeaderSlotValue {
 export const HeaderSlotContext = createContext<HeaderSlotValue | null>(null);
 
 /** The level above where the page is now, inside the page: the back key and Esc go there instead of to 主页. */
-export interface UpLevel {
+interface UpLevel {
   /** Its name; the back key's tip says it. */
   label: string;
   go: () => void;

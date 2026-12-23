@@ -2,6 +2,7 @@
 import {
   SERVICE_IDS, SERVICE_MODES, type ServiceId, type ServiceMode, type ServiceRecord, type ShellPlatform,
 } from '../../../../protocol/ui-bridge/shell.mts';
+import { isLoopback, serviceProblem, urlProblem } from '../../../../protocol/ui-bridge/services.mts';
 import { i18n } from './i18n.ts';
 import { isObject, oneOf } from './json.ts';
 import { DEFAULT_PLUGINS, isPluginId, type Plugins } from './plugins.ts';
@@ -44,23 +45,6 @@ export function servicePort(url: string): number | null {
   return port === '' ? null : Number(port);
 }
 
-/** `url` as agentd's parse_args takes it: http or https, no user information, query or fragment; null for any other. */
-function plainHttpUrl(url: string): URL | null {
-  const u = URL.parse(url);
-  return u && ['http:', 'https:'].includes(u.protocol) && u.username === '' && u.password === '' && u.search === '' && u.hash === '' ? u : null;
-}
-
-const isLoopback = (u: URL): boolean => ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname);
-
-/** Whether `u` names this machine, a `.local` mDNS host, an RFC1918 LAN IPv4 address, or a Tailscale CGNAT IPv4 address. */
-function isLocalNetwork(u: URL): boolean {
-  const host = u.hostname.replace(/\.$/, '');
-  if (isLoopback(u) || host.endsWith('.local')) return true;
-  if (!/^\d+\.\d+\.\d+\.\d+$/.test(host)) return false;
-  const [a, b] = host.split('.').map(Number) as [number, number];
-  return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
-}
-
 /** A `services` record that does not hold: `field` is the record key at fault, `message` the text shown. */
 export class ServiceRecordError extends Error {
   readonly field: string;
@@ -75,9 +59,7 @@ export class ServiceRecordError extends Error {
  *  record saved or launched. Throws `ServiceRecordError`. */
 export function serviceRecord(id: ServiceId, v: unknown, warnings: string[] = []): ServiceRecord {
   const r = storedServiceRecord(id, v, warnings);
-  // A model or voice key and the text travel in the clear over http: loopback, LAN (RFC1918 / Tailscale) and .local only.
-  const url = URL.parse(r.url);
-  if (r.mode !== 'off' && (id === 'llm' || (r.mode === 'url' && VOICE_SERVICES.includes(id))) && url?.protocol === 'http:' && !isLocalNetwork(url)) throw new ServiceRecordError('url', i18n.t('appCommon:config.service.needsHttps', { id }));
+  if (serviceProblem(id, r)) throw new ServiceRecordError('url', i18n.t('appCommon:config.service.https'));
   return r;
 }
 
@@ -98,13 +80,8 @@ export function storedServiceRecord(id: ServiceId, v: unknown, warnings: string[
     url: field('url', isString),
     command: field('command', (x): x is string[] => Array.isArray(x) && x.every(isString)), cwd: field('cwd', isString),
   };
-  if (r.mode === 'off' || r.mode === 'app') return r;
-  // agentd exits at each start on an address it refuses. URL.parse drops the blanks r.url would keep.
-  const url = plainHttpUrl(r.url);
-  if (url === null || r.url !== r.url.trim()) throw new ServiceRecordError('url', i18n.t('appCommon:config.service.badUrl', { id }));
-  if (r.mode === 'url') return r;
-  if (!isLoopback(url) || url.port === '') throw new ServiceRecordError('url', i18n.t('appCommon:config.service.needsLocal', { id }));
-  if (r.command.length === 0 || r.command[0] === '') throw new ServiceRecordError('command', i18n.t('appCommon:config.service.noCommand', { id }));
+  const problem = serviceProblem(id, r);
+  if (problem && problem[1] !== 'https') throw new ServiceRecordError(problem[0], i18n.t(`appCommon:config.service.${problem[1]}`));
   return r;
 }
 
@@ -117,7 +94,7 @@ const services = (warnings: string[]): Check<Record<ServiceId, ServiceRecord>> =
       return [id, serviceRecord(id, v[id], warnings)];
     } catch (e) {
       if (!(e instanceof ServiceRecordError)) throw e;
-      warnings.push(`${e.message}，用默认值`);
+      warnings.push(`services.${id}：${e.message}，用默认值`);
       return [id, SERVICE_DEFAULTS[id]];
     }
   })) as Record<ServiceId, ServiceRecord>;
@@ -213,8 +190,9 @@ const stringMap: Check<Record<string, string>> = (v, path) => {
 };
 /** As agentd's `--component-index`: https, or http to this machine. */
 const indexUrl: Check<string> = (v, path) => {
-  const text = str(v, path), url = plainHttpUrl(text);
-  if (url === null) throw new ConfigError(i18n.t('appCommon:config.notHttp', { path }));
+  const text = str(v, path);
+  if (urlProblem(text)) throw new ConfigError(i18n.t('appCommon:config.notHttp', { path }));
+  const url = new URL(text);
   if (url.protocol === 'http:' && !isLoopback(url)) throw new ConfigError(i18n.t('appCommon:config.notHttps', { path }));
   return text;
 };

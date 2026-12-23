@@ -21,7 +21,7 @@
 | `mfa_worker.py` | MFA 子进程（kalpy 进程内对齐，CPU，beam 10），stdin/stdout 一行一个 JSON |
 | `gsv_shared.py` | `cues.py`、`mfa_worker.py`、`tts_runtime.py`、`serve_tts.py` 共用的 GSV phone 表、`is_phone`、采样率和仓库路径。只依赖标准库 |
 | `requirements-mfa.lock` | MFA 子进程环境的 Linux Conda 显式工件 URL 和 MD5 清单 |
-| `test_*.py` | 单测，用假引擎和假 MFA 子进程 |
+| `test_*.py` | 单测，用假引擎 |
 | `deploy/` | Docker 部署：`Dockerfile`、`compose.yaml`、`deploy.sh` |
 
 ## 端点

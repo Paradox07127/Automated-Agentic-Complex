@@ -92,16 +92,16 @@ export class ContextCapturer {
   private lastSent = new Map<number, string>();
   private mode: 'off' | 'manual' | 'automatic' = 'off';
   private pendingRequests = 0;
-  /** The last tick found agentd's screen intake paused. */
-  private intakeOff = false;
   private cancelRead: (() => void) | null = null;
   private watchAvailable = false;
   private observesValue = false;
   private sampleKey: string | null = null;
   private sample: AttentionSample | null = null;
   private readonly waiters = new Set<(s: AttentionSample | null) => void>();
+  /** An automatic read is under way. */
   private reading = false;
   private readAgain = false;
+  private requests: Promise<void> = Promise.resolve();
   private sending: Promise<void> = Promise.resolve();
   /** The pid the `context` watch is on; undefined after a helper change, so the next observe() always sets the subscription. */
   private observedPid: number | null | undefined = null;
@@ -167,6 +167,13 @@ export class ContextCapturer {
     else this.stop();
   }
 
+  /** AttentionSampler's `onIntake`: after a pause the same window's text is read and sent afresh. */
+  intake(on: boolean): void {
+    if (on) return;
+    this.triggers = new CaptureTriggers();
+    this.lastSent = new Map();
+  }
+
   /** Reads in flight are dropped and the watch stops. */
   stop(): void {
     this.mode = 'off';
@@ -203,13 +210,17 @@ export class ContextCapturer {
     });
   }
 
-  /** Every `/feed` event; `request`s are handled only between `start()` and `stop()`. */
+  /** Every `/feed` event; `request`s are handled one after another, only between `start()` and `stop()`. */
   feed(e: { event: string; data: string }): void {
     if (this.mode === 'off') return;
     const request = feedRequest(e);
-    if (!request || (this.mode === 'manual' && !userAsked(request.reason))) return;
+    if (!request) return;
     this.pendingRequests++;
-    void this.handle(request).then(() => this.sending).finally(() => { this.pendingRequests--; });
+    // Judged at its turn: the settings can change while it waits.
+    this.requests = this.requests.then(async () => {
+      if (this.mode === 'automatic' || (this.mode === 'manual' && userAsked(request.reason))) await this.handle(request);
+    });
+    void this.requests.then(() => this.sending).finally(() => { this.pendingRequests--; });
   }
 
   /** For the attention sampler's `ownCaptureRecent`: a screenshot or OCR of ours is running or just ended. */
@@ -459,13 +470,6 @@ export class ContextCapturer {
   private tick(): void {
     if (this.mode !== 'automatic') return;
     this.refreshPolicy();
-    const paused = this.ports.user().paused;
-    // Resumed on the same window, its text is read and sent afresh.
-    if (paused && !this.intakeOff) {
-      this.triggers = new CaptureTriggers();
-      this.lastSent = new Map();
-    }
-    this.intakeOff = paused;
     const sample = this.sample, front = sample?.front ?? null;
     if (this.policy.level === 'status' || !sample || !front || front.windowId === null) {
       void this.observe(null);
@@ -485,7 +489,7 @@ export class ContextCapturer {
 
   /** One tick's automatic read of the front window `windowId`, when the triggers fire. */
   private async automatic(window: CaptureWindow, windowId: number, focusRole: string | null): Promise<void> {
-    const generation = this.generation, level = this.policy.level;
+    const generation = this.generation, level = this.policy.level, triggers = this.triggers;
     const front = window.window, bounds = this.sample?.frontBounds ?? null;
     const fire = this.triggers.update(this.seconds(), windowId, front.bundleId ?? front.app, focusRole, this.ports.user());
     if (!fire && !this.ports.user().absence) this.scheduleRead();
@@ -497,11 +501,12 @@ export class ContextCapturer {
       const { text, area } = read;
       // Checked before the beat frontAfterRead asks for, which an unchanged text does not need.
       const unchanged = this.sentBefore(window, text);
-      this.triggers.readResult(unchanged);
+      triggers.readResult(unchanged);
       if (unchanged) return;
       this.serially(async () => {
         const target = await this.frontAfterRead(window, '-');
-        if (!target || this.ports.user().paused) return;
+        // Another `triggers`: a pause came since the read, over or not.
+        if (!target || triggers !== this.triggers) return;
         const result = await this.sendText(target, 'ax', null, text, generation, area);
         if (result !== null) this.ports.log(`CAPTURE text window=${windowId} source=ax chars=${scalarCount(text)} result=${resultText(result)}`);
       }, generation);
@@ -582,7 +587,6 @@ export class ContextCapturer {
     if (request.reason === 'look_window' && request.mode === 'text') return this.readWindowText(request);
     const image = request.mode === 'image';
     if (!allowsRequest(this.policy, request.mode, request.reason)) return this.refuse(request, 'request_blocked', 'local_policy', image ? 'permission_denied' : null);
-    if (this.reading) return this.refuse(request, 'request_dropped', 'read_busy', image ? 'capture_failed' : null);
     const generation = this.generation;
     const found = await this.windowNow(request.windowId);
     if (generation !== this.generation || this.pausedSince(request)) return;
@@ -603,63 +607,46 @@ export class ContextCapturer {
   }
 
   private async answerWithText(request: FeedRequest, window: CaptureWindow, bounds: Rect): Promise<void> {
-    if (this.reading) return this.refuse(request, 'request_dropped', 'read_busy', null);
-    this.reading = true;
-    const generation = this.generation;
-    try {
-      if (this.pausedSince(request)) return;
-      const read = await this.axText(window, this.policy.level, bounds, request);
-      if (this.pausedSince(request) || generation !== this.generation) return;
-      // A failed AX read never silently broadens the requested content scope.
-      if (!read) return this.refuse(request, 'request_blocked', 'ax_empty', null);
-      this.serially(async () => {
-        const target = await this.frontAfterRead(window, request.requestId);
-        if (!target || this.pausedSince(request)) return;
-        this.logRequest(request, await this.sendText(target, 'ax', request, read.text, generation, read.area));
-      }, generation);
-    } finally {
-      this.reading = false;
-    }
+    const generation = this.generation, triggers = this.triggers;
+    if (this.pausedSince(request)) return;
+    const read = await this.axText(window, this.policy.level, bounds, request);
+    if (this.pausedSince(request) || generation !== this.generation) return;
+    // A failed AX read never silently broadens the requested content scope.
+    if (!read) return this.refuse(request, 'request_blocked', 'ax_empty', null);
+    this.serially(async () => {
+      const target = await this.frontAfterRead(window, request.requestId);
+      // Another `triggers`: a pause came since the read, over or not.
+      if (!target || this.pausedSince(request) || (triggers !== this.triggers && !userAsked(request.reason))) return;
+      this.logRequest(request, await this.sendText(target, 'ax', request, read.text, generation, read.area));
+    }, generation);
   }
 
   private async answerWithImage(request: FeedRequest, window: CaptureWindow): Promise<void> {
-    if (this.reading) return this.refuse(request, 'request_dropped', 'read_busy', null);
-    this.reading = true;
     const generation = this.generation;
-    try {
-      const shot = await this.capture('capture.window', { window_id: request.windowId, format: 'jpeg', max_long_side: 1280 });
-      if (this.pausedSince(request)) return;
-      if (!shot.ok) return this.refuse(request, 'request_failed', `image ${shot.error.code}`, captureFailure(shot.error.code));
-      this.sendChecked(request, window, generation, (why) => this.refuse(request, 'image_dropped', why, why), async () => {
-        const body = contextImageBody(window, request.requestId, shot.result.image.data, this.rules(), this.ports.ownPids());
-        return body === null ? null : imageResult(await this.ports.post('/context/image', body), 202);
-      });
-    } finally {
-      this.reading = false;
-    }
+    const shot = await this.capture('capture.window', { window_id: request.windowId, format: 'jpeg', max_long_side: 1280 });
+    if (this.pausedSince(request)) return;
+    if (!shot.ok) return this.refuse(request, 'request_failed', `image ${shot.error.code}`, captureFailure(shot.error.code));
+    this.sendChecked(request, window, generation, (why) => this.refuse(request, 'image_dropped', why, why), async () => {
+      const body = contextImageBody(window, request.requestId, shot.result.image.data, this.rules(), this.ports.ownPids());
+      return body === null ? null : imageResult(await this.ports.post('/context/image', body), 202);
+    });
   }
 
   private async answerWithOCR(request: FeedRequest, window: CaptureWindow): Promise<void> {
-    if (this.reading) return this.refuse(request, 'request_dropped', 'read_busy', 'capture_failed');
     if (this.ports.now() < this.ocrOffUntil) return this.reportFailure(request, 'capture_failed');
-    this.reading = true;
     const generation = this.generation;
-    try {
-      if (this.pausedSince(request)) return;
-      const r = await this.capture('ocr.recognize', { window_id: request.windowId });
-      if (this.pausedSince(request)) return;
-      if (!r.ok) {
-        if (r.error.code === 'ocr_unavailable') this.ocrOffUntil = this.ports.now() + OCR_OFF_MS;
-        return this.refuse(request, 'request_failed', `${request.mode} ${r.error.code} ${r.error.message}`, captureFailure(r.error.code));
-      }
-      if (generation !== this.generation) return;
-      const text = this.policy.redact ? redactText(r.result.text) : r.result.text;
-      // /context/text has no failure report, so a changed target only drops the text.
-      this.sendChecked(request, window, generation, (why) => this.refuse(request, 'text_dropped', why, null),
-        () => this.sendText(window, 'ocr', request, text, generation));
-    } finally {
-      this.reading = false;
+    if (this.pausedSince(request)) return;
+    const r = await this.capture('ocr.recognize', { window_id: request.windowId });
+    if (this.pausedSince(request)) return;
+    if (!r.ok) {
+      if (r.error.code === 'ocr_unavailable') this.ocrOffUntil = this.ports.now() + OCR_OFF_MS;
+      return this.refuse(request, 'request_failed', `${request.mode} ${r.error.code} ${r.error.message}`, captureFailure(r.error.code));
     }
+    if (generation !== this.generation) return;
+    const text = this.policy.redact ? redactText(r.result.text) : r.result.text;
+    // /context/text has no failure report, so a changed target only drops the text.
+    this.sendChecked(request, window, generation, (why) => this.refuse(request, 'text_dropped', why, null),
+      () => this.sendText(window, 'ocr', request, text, generation));
   }
 
   /** Reads the window agentd named at the level the policy allows for it, and reports every refusal so agentd can ask

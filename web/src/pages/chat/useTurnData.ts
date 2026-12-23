@@ -1,39 +1,29 @@
-// Demos `full` and `sparse` read the prototype data on the fake bridge instead of agentd.
 import { useDemo } from '../../shell/demo';
-import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { get } from '../../bridge/agentd';
 import { useMemory, type MemoryView } from '../../data/memory';
 import { isoWithOffset, type Fact, type FactUse } from '../../domain';
 import { DAY } from '../../domain/units';
 import type { WireTraceTurn } from '../../domain/wire';
-import { demo as slot } from './demoSlot';
-import type { ChatDemoSource } from './demoTypes';
 import { appNow } from '../../bridge/clock';
 
 /** trace_store.py PAGE_MAX. */
 const ROW_LIMIT = 200;
 
-/** The prototype data of `full` / `sparse`, only on the fake bridge. */
-function demoSource(demo: string | null): ChatDemoSource | null {
-  if (window.agenticComplex) return null;
-  return demo === 'full' || demo === 'sparse' ? (slot.sources?.[demo] ?? null) : null;
-}
-
-/** The preview state of a page that shows turns: `off` reads nothing, `src` stands in for agentd. */
+/** The preview state of a page that shows turns: `off` reads nothing. */
 export function useTurnDemo() {
-  const d = useDemo();
-  const off = d.state === 'loading' || d.state === 'empty';
-  return { ...d, off, live: !off && d.state !== 'error', src: demoSource(d.demo) };
+  const { state, still } = useDemo();
+  const off = state === 'loading' || state === 'empty';
+  return { state, still, off, live: !off && state !== 'error' };
 }
 
 /** `/trace/turns` of the last 24 h by turn_id. */
-export function useTraceRows(enabled: boolean, src: ChatDemoSource | null) {
+export function useTraceRows(enabled: boolean) {
   return useQuery({
-    queryKey: ['chat-trace-rows', src ? src.rows.length : 'live'],
+    queryKey: ['chat-trace-rows'],
     queryFn: async (): Promise<Map<string, WireTraceTurn>> => {
-      const rows = src ? src.rows : (await get<{ turns: WireTraceTurn[] }>(`/trace/turns?since=${encodeURIComponent(isoWithOffset(appNow() - DAY))}&limit=${ROW_LIMIT}`)).turns;
-      return new Map(rows.map((r) => [r.turn_id, r]));
+      const { turns } = await get<{ turns: WireTraceTurn[] }>(`/trace/turns?since=${encodeURIComponent(isoWithOffset(appNow() - DAY))}&limit=${ROW_LIMIT}`);
+      return new Map(turns.map((r) => [r.turn_id, r]));
     },
     enabled,
     staleTime: 30_000,
@@ -55,11 +45,4 @@ function byTurn(facts: readonly TurnFact[]): Map<string, TiMem[]> {
 const liveByTurn = (v: MemoryView) => byTurn(v.facts);
 
 /** Facts injected into each turn (memory.py `uses`: recent_uses line_id is the turn_id). */
-export function useTurnFacts(enabled: boolean, src: ChatDemoSource | null): { data: Map<string, TiMem[]> | undefined } {
-  const live = useMemory({ enabled: enabled && src == null, staleTime: 30_000, refetchOnMount: 'always', select: liveByTurn });
-  const demo = useMemo(
-    () => (src ? byTurn(src.facts.map((f) => ({ id: f.fact_id, text: f.text, uses: f.recent_uses.map((u) => ({ line_id: u.line_id, how: u.mode })) }))) : undefined),
-    [src],
-  );
-  return { data: src ? (enabled ? demo : undefined) : live.data };
-}
+export const useTurnFacts = (enabled: boolean) => useMemory({ enabled, staleTime: 30_000, refetchOnMount: 'always', select: liveByTurn });

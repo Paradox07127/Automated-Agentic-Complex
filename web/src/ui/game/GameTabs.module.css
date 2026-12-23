@@ -89,37 +89,28 @@
   position: relative;
 }
 
-/* The corner barcode, right-aligned and cut to 4 px; drawn as stripes without the game's sprites. */
-.tab::after {
+/* The corner barcode, right-aligned and cut to 4 px. */
+:global(html[data-kit]) .tab::after {
   content: '';
   position: absolute;
   top: 5px;
   right: var(--gt-tick-r);
   width: var(--gt-tick-w);
   height: 4px;
-  background: repeating-linear-gradient(270deg, var(--ef-kit-ttab-tick) 0 1px, transparent 1px 3px, var(--ef-kit-ttab-tick) 3px 5px, transparent 5px 6px) right / 24px 100% no-repeat;
+  background: var(--ef-kit-ttab-tick);
+  mask: url('/game-ui/kit/deco_num03.png') right center / 24px 6px no-repeat;
   pointer-events: none;
 }
 
-.tab[aria-selected='true']::after {
-  z-index: 1;
-  background-image: repeating-linear-gradient(270deg, var(--ef-kit-ttab-on-tick) 0 1px, transparent 1px 3px, var(--ef-kit-ttab-on-tick) 3px 5px, transparent 5px 6px);
-}
-
-:global(html[data-kit]) .tab::after {
-  background: var(--ef-kit-ttab-tick);
-  mask: url('/game-ui/kit/deco_num03.png') right center / 24px 6px no-repeat;
-}
-
 :global(html[data-kit]) .tab[aria-selected='true']::after {
+  z-index: 1;
   background: var(--ef-kit-ttab-on-tick);
 }
 
-/* The hatch (64 px); drawn as fine stripes without the game's sprites; the plate covers it on the current tab. */
+/* The hatch (64 px); the plate covers it on the current tab. */
 .hatch {
   position: absolute;
   inset: 0;
-  background: repeating-linear-gradient(135deg, transparent 0 4px, var(--ef-kit-ttab-hatch) 4px 5px);
   pointer-events: none;
 }
 
@@ -226,7 +217,7 @@
     --gt-ic-on: var(--ef-sp-8);
   }
 
-  .tab::after {
+  :global(html[data-kit]) .tab::after {
     display: none;
   }
 }

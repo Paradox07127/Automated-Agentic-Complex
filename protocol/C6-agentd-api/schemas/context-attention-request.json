@@ -127,10 +127,6 @@
         "switches_60s": {
           "type": "number",
           "minimum": 0
-        },
-        "near_clicks_10s": {
-          "type": "number",
-          "minimum": 0
         }
       },
       "required": [],

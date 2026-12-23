@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { DEFAULT_PLUGINS, shellPlan } from '../src/common/plugins.ts';
-import type { FakeAnswer } from './fake-helper.ts';
+import { attentionSample, type FakeAnswer, ok } from './fake-helper.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
+import { MouseDowns } from '../src/main/attention/mouse-downs.ts';
 import { shellRecorders } from '../src/main/attention/watchers.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { settle } from './wait.ts';
@@ -20,11 +21,11 @@ test('no recorder watches without screen awareness, before agentd first answers 
     requests.push([op, params]);
     return { ok: true, result: op === 'attention.sample' ? { front: { pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit' } } : { watching: true } };
   } };
-  let reading = false, screen_awareness = false;
+  let screen_awareness = false;
   const recorders = shellRecorders({
     helper, workspace: new WorkspaceWatch(helper), axWatch: new AxWatchMux(helper), blacklist: new BlacklistFile(join(dir, 'blacklist.json')),
     agentd: { request: async () => ({ status: 202, body: Buffer.alloc(0) }) }, saved: () => ({ share_actions: true }), ownPids: () => [77],
-    plan: () => shellPlan({ ...DEFAULT_PLUGINS, screen_awareness }), attention: () => ({ reading }), log: () => {},
+    plan: () => shellPlan({ ...DEFAULT_PLUGINS, screen_awareness }), log: () => {},
     clock: { every: (_ms, fn) => { timers.add(fn); return () => { timers.delete(fn); }; } },
   })!;
   /** The app watched and whether actions are, after a tick. */
@@ -36,16 +37,76 @@ test('no recorder watches without screen awareness, before agentd first answers 
   };
   try {
     recorders.helper(true);
-    reading = true;
+    recorders.intake(true);
     recorders.agentd(true);
     assert.deepEqual(await watched(), [null, false], 'screen awareness off');
-    reading = false;
+    recorders.intake(false);
     screen_awareness = true;
     recorders.agentd(true);
     assert.deepEqual(await watched(), [null, false], 'no answer yet');
-    for (reading of [true, false, true]) assert.deepEqual(await watched(), [reading ? 702 : null, reading], `reading ${reading}`);
+    for (const reading of [true, false, true]) {
+      recorders.intake(reading);
+      assert.deepEqual(await watched(), [reading ? 702 : null, reading], `reading ${reading}`);
+    }
   } finally {
     recorders.stop();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('the front window is read for the timeline only at level window; at focused its record arrives without a read', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'recorders-'));
+  writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));
+  try {
+    for (const [level, reads] of [[undefined, 0], ['focused', 0], ['window', 2]] as const) {
+      const timers = new Set<() => void>(), posted: { kind: string }[] = [];
+      let trees = 0;
+      mock.timers.enable({ apis: ['Date'], now: Date.now() });
+      const helper = { request: async (op: string): Promise<FakeAnswer> => {
+        if (op === 'ax.window_tree') trees += 1;
+        return op === 'ax.window_tree' ? ok({ matched: true, tree_id: `t${trees}`, mode: 'full', text: 'window', lines: 1, truncated: false, secure: false })
+          : ok({ watching: true, front: null });
+      } };
+      const recorders = shellRecorders({
+        helper, workspace: new WorkspaceWatch(helper), axWatch: new AxWatchMux(helper), blacklist: new BlacklistFile(join(dir, 'blacklist.json')),
+        agentd: { request: async (_method, path, body) => {
+          if (path === '/context/timeline') posted.push(...(body as { records: { kind: string }[] }).records);
+          return { status: 202, body: Buffer.alloc(0) };
+        } },
+        saved: () => ({ share_actions: true, share_window_text: true, screen_context_level: level }), ownPids: () => [77],
+        plan: () => shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: true }), log: () => {},
+        clock: { every: (_ms, fn) => { timers.add(fn); return () => { timers.delete(fn); }; } },
+      });
+      const beat = async () => {
+        await settle(20);
+        recorders.sampled(attentionSample({ ts: Date.now() / 1000 + 1 }));
+        await settle(20);
+        for (const fn of [...timers]) fn();
+        await settle(20);
+      };
+      recorders.intake(true);
+      recorders.agentd(true);
+      await beat();
+      await beat();
+      recorders.event('input.action', { kind: 'click', pid: 702, target: null });
+      await beat();
+      await beat();
+      mock.timers.tick(5000);
+      await beat();
+      recorders.stop();
+      mock.timers.reset();
+      assert.deepEqual([trees, posted.map((r) => r.kind)], [reads, ['window', 'click']], String(level));
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the first press after the helper starts is held until its release', () => {
+  const mouse = new MouseDowns({ helper: { request: async () => ok({ watching: true }) }, cursor: () => ({ x: 0, y: 0 }), now: () => 0, log: () => {} });
+  mouse.helper(true);
+  mouse.event('input.activity', { kind: 'mouse_down' });
+  assert.equal(mouse.buttonsDown, true);
+  mouse.event('input.activity', { kind: 'mouse_up' });
+  assert.equal(mouse.buttonsDown, false);
 });

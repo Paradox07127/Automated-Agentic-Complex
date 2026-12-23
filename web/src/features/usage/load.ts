@@ -22,7 +22,7 @@ export interface Bar {
 }
 
 /** One part's own use: CPU and GPU as a share of the whole machine in percent, null until two readings or where unread. */
-export interface PartUse {
+interface PartUse {
   part: Part;
   cpuPercent: number | null;
   memoryBytes: number;

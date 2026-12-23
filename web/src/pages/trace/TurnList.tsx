@@ -34,7 +34,7 @@ export interface TurnListProps {
   onChat: () => void;
 }
 
-/** The background service is not running; the demo's failed list carries no error and shows as that. */
+/** The background service is not running. */
 export const isOffline = (e: unknown) => e == null || (e instanceof AgentdCallError && e.code === 'offline');
 
 export function visibleTurns(rows: readonly WireTraceTurn[], noOf: ReadonlyMap<string, number>, q: string, group: SrcGroup, res: ResFilter): WireTraceTurn[] {

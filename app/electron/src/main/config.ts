@@ -79,3 +79,8 @@ export function loadConfig(path: string, platform: ShellPlatform = shellPlatform
   for (const warning of config.warnings) appendLog(config.supportDir, 'companion', `WARN config ${warning}`);
   return config;
 }
+
+/** What stands in for a config.json that does not load: the defaults, no character and no program to start. */
+export const unloadedConfig = (supportDir: string): Config =>
+  parseConfig(JSON.stringify({ agentd_dir: '', python: '', agentd_port: 0 }), { supportDir, agentdStateDir: join(supportDir, 'agentd'),
+    catalog: () => null, platform: shellPlatform() });

@@ -5,7 +5,7 @@ import { getBridge, type CharacterEntry } from '../../bridge';
 import type { PackageCleanup } from '../../bridge/character';
 import type { CharacterProfile } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { bridgeFailure, CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine, parseFailure } from '../../domain/errorText';
+import { bridgeFailure, CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { EdgeDeco } from '../../shell/EdgeDeco';
@@ -14,7 +14,6 @@ import { Btn, CharacterArt, Empty, ErrBar, Spinner, Switch } from '../../ui';
 import { BackendDown } from '../../features/fix';
 import { GameSeg, Ground, TrainingRoom } from '../../ui/game';
 import { failure, readRunningTasks } from './api';
-import { demo as slot } from './demoSlot';
 import { shellFailure, sizeText } from './labels';
 import { useFeedback, usePageParams, type Toast } from '../../shell/feedback';
 import { navigate } from '../../shell/nav';
@@ -24,14 +23,13 @@ import { usePackageImport } from './PackageImport';
 import { bytesOf } from './Manage';
 import { isPane, Operator, OperatorSkel } from './Operator';
 import type { SceneReport } from './operatorScene';
-import { SWITCH_STAGES } from './switchStages';
 import { currentOf, RUNTIME_DOWN, useHostCharacter, useMmdSync } from '../../features/character/useHostCharacter';
 import { PER_CHARACTER } from '../../data/characterSwitch';
 import { ROSTER_KEY, useRoster } from '../../data/roster';
 import { useMotionImport } from './useMotionImport';
 import { useMotionLibrary } from '../../features/character/useMotionLibrary';
 import { useImportState } from '../../features/character/useImportState';
-import { pendingHead, useSwitch, type SwitchState } from './useSwitch';
+import { pendingHead, useSwitch } from './useSwitch';
 import styles from './Page.module.css';
 import { readAtOf } from '../../bridge/clock';
 import { useCharacterState } from '../../data/characterState';
@@ -113,17 +111,9 @@ function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange:
  *  `changed` a catalog that is not what the page read, `unclean` memories left behind, `reported` a cleanup with its own toasts. */
 type Outcome = { removed: boolean; reason?: string; danger?: boolean; thrown?: boolean; sync?: boolean; changed?: boolean; unclean?: boolean; reported?: boolean };
 
-function initialSwitch(demo: string | null, roster: Roster | undefined): SwitchState {
-  const target = roster?.find((c) => c.id === (demo === 'switchfail' ? slot.switchReject?.id : 'voice_a'));
-  if (!target) return { phase: 'idle' };
-  if (demo === 'switching') return { phase: 'running', target };
-  if (demo === 'switchfail') return { phase: 'failed', target, stage: SWITCH_STAGES.indexOf(slot.switchReject!.stage), reason: slot.switchReject!.reason, failure: parseFailure(slot.switchReject!.reason), component: 'renderer' };
-  return { phase: 'idle' };
-}
-
 export function CharacterPage() {
   const { t } = useTranslation(['character', 'common', 'features', 'motions']);
-  const { state, demo } = useDemo();
+  const { state } = useDemo();
   const fb = useFeedback();
   const params = usePageParams();
   const row = params.get('row');
@@ -131,17 +121,16 @@ export function CharacterPage() {
   const pane = params.get('pane');
   const mmd = pane === 'mmd';
   const bridge = getBridge();
-  const canAvatar = bridge.capabilities.avatar;
-  const host = useHostCharacter(canAvatar);
-  useMmdSync(canAvatar);
+  const host = useHostCharacter();
+  useMmdSync();
 
-  const list = useRoster(canAvatar);
+  const list = useRoster();
   const cs = useCharacterState();
   const readAt = readAtOf(cs.dataUpdatedAt);
   const conn = useAgentdConnection();
   const toast = fb.toast;
   useEffect(() => {
-    if (!canAvatar || conn !== 'connected') return;
+    if (conn !== 'connected') return;
     let closed = false;
     void getBridge().character.removePackage({ recover: true }).then((r) => {
       if (!closed) for (const cleanup of r.cleanups ?? []) reportUninstallCleanup(cleanup, cleanup.id, toast);
@@ -149,19 +138,19 @@ export function CharacterPage() {
       if (!closed) toast(t('page.cleanup.readFailed', { reason: opFailure(e) }), { severity: 'danger' });
     });
     return () => { closed = true; };
-  }, [canAvatar, conn, toast]);
+  }, [conn, toast]);
   // agentd can be running again before the shell is connected to it, so a state read then still failed as offline.
   useEffect(() => {
     if (conn === 'connected' && cs.error != null && failure(cs.error).kind === 'offline') void cs.refetch();
   }, [conn]);
-  // No catalog when the shell has no avatar or does not implement the op.
-  const noCatalog = !canAvatar || bridgeFailure(list.error).code === 'not_implemented';
+  // No catalog when the shell does not implement the op.
+  const noCatalog = bridgeFailure(list.error).code === 'not_implemented';
   const roster = noCatalog ? NO_ROSTER : list.data;
   const inactive = host.known && host.current === null && host.avatar?.state === 'stopped' && !roster?.some((c) => c.active);
   const her = inactive ? undefined : currentOf(roster?.filter((c) => !c.damaged), host.current);
   const cur = her?.id ?? '';
   const name = roster?.find((c) => c.id === cur)?.name ?? '';
-  const motions = useQuery({ queryKey: ['character', 'motions', cur], queryFn: () => getBridge().avatar.actions(), enabled: canAvatar && roster != null && host.shown != null });
+  const motions = useQuery({ queryKey: ['character', 'motions', cur], queryFn: () => getBridge().avatar.actions(), enabled: roster != null && host.shown != null });
   const qc = useQueryClient();
   // What config.json keeps of a character goes with her package.
   const refreshCharacters = () => {
@@ -197,11 +186,10 @@ export function CharacterPage() {
       fb.toast(t('page.switched', { name: c.name }));
     },
   });
-  const seeded = useSwitchDemo(sw, demo, roster);
 
-  const avatarState = demo === 'offline' ? 'stopped' : host.avatar?.state;
+  const avatarState = host.avatar?.state;
   const offline = avatarState != null && RUNTIME_DOWN.has(avatarState);
-  const backoff = demo === 'offline' ? null : (host.avatar?.backoff ?? null);
+  const backoff = host.avatar?.backoff ?? null;
   const switching = host.switching || sw.state.phase === 'running';
   const [scene, setScene] = useState<SceneReport>({ deck: false, compact: false });
   // The same report again keeps the state, so the page and the operator under it do not draw again.
@@ -210,7 +198,7 @@ export function CharacterPage() {
   const stateError = state === 'error' || (cs.isError && !disconnected);
   const empty = !noCatalog && list.data?.length === 0;
   const listError = !noCatalog && list.isError;
-  const loading = state === 'loading' || (!noCatalog && list.isPending) || !seeded;
+  const loading = state === 'loading' || (!noCatalog && list.isPending);
   const restart = () =>
     void getBridge()
       .supervisor.restart('avatar')
@@ -233,10 +221,10 @@ export function CharacterPage() {
   }, { current: her, onSwitch: (c) => (switching ? fb.toast(t('heads.switching'), { severity: 'warning' }) : sw.request(c, cur, name)), leave });
   const handed = params.get('import');
   useEffect(() => {
-    if (handed && canAvatar) packages.take(handed);
+    if (handed) packages.take(handed);
   }, [handed]);
   const [over, setOver] = useState(false);
-  const files = (e: DragEvent) => canAvatar && !noCatalog && e.dataTransfer.types.includes('Files');
+  const files = (e: DragEvent) => !noCatalog && e.dataTransfer.types.includes('Files');
   const onDrop = (e: DragEvent) => {
     if (!files(e)) return;
     e.preventDefault();
@@ -266,7 +254,7 @@ export function CharacterPage() {
           if (r.reason === 'cancelled') return { removed: false };
           if (r.reason === CATALOG_SYNC_UNCONFIRMED) return { removed: false, reason: catalogSyncWarning(), sync: true };
           if (r.reason === CATALOG_CHANGED) return { removed: false, changed: true };
-          return { removed: false, reason: failureLine(parseFailure(r.reason)), danger: true };
+          return { removed: false, reason: failureLine({ code: r.reason ?? '', detail: r.detail }), danger: true };
         }
         if (r.cleanup) {
           reportUninstallCleanup(r.cleanup, c.name, fb.toast, true);
@@ -419,8 +407,8 @@ export function CharacterPage() {
           offline={offline}
           backoff={backoff}
           onRestart={restart}
-          avatarFailure={demo === 'offline' || !host.avatar?.code ? null : { code: host.avatar.code, detail: host.avatar.detail ?? undefined }}
-          actions={canAvatar ? (motions.data ?? null) : []}
+          avatarFailure={!host.avatar?.code ? null : { code: host.avatar.code, detail: host.avatar.detail ?? undefined }}
+          actions={motions.data ?? null}
           motionsError={motionsError}
           onRetryMotions={() => void motions.refetch()}
           onMotionsChanged={motionsChanged}
@@ -439,7 +427,6 @@ export function CharacterPage() {
           voiceTab={params.get('tab') === 'cfg' || row ? 'cfg' : undefined}
           // agentd's state of the character before a switch is not hers.
           charState={state !== 'empty' && cs.data?.character_id === cur ? cs.data : null}
-          playing={demo === 'playing' ? 'nod' : undefined}
           toast={fb.toast}
           ask={fb.ask}
           imported={imported}
@@ -516,18 +503,4 @@ export function CharacterPage() {
       <div className={styles.body}>{body}</div>
     </div>
   );
-}
-
-function useSwitchDemo(sw: ReturnType<typeof useSwitch>, demo: string | null, roster: Roster | undefined): boolean {
-  const [done, setDone] = useState(false);
-  useEffect(() => {
-    if (done || !roster) return;
-    setDone(true);
-    const init = initialSwitch(demo, roster);
-    if (init.phase !== 'idle') sw.set(init);
-    const target = roster.find((c) => c.id === 'voice_a');
-    const active = roster.find((c) => c.active);
-    if (demo === 'switch-confirm' && target) sw.request(target, active?.id ?? '', active?.name ?? '');
-  }, [roster, demo, done, sw]);
-  return done || !roster;
 }

@@ -1,5 +1,4 @@
 import { memo, useEffect, useState } from 'react';
-import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
 import { fpsReadout } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
@@ -27,7 +26,7 @@ interface BarAction {
 export function BottomBar({ left, right }: { left: BarAction; right: BarAction | undefined }) {
   const slot = (k: KeyShape, a: BarAction, end: boolean) => (
     <button type="button" className={styles.slot} style={at(k.box)} aria-description={a.dormant} title={a.dormant} data-dormant={a.dormant ? '' : undefined} onClick={a.onClick}>
-      <Slab pts={k.pts} w={k.box.width} h={k.box.height} depth={8} tone="yellow" band={0.64} skin={end ? 'slotR' : 'slotL'}>
+      <Slab pts={k.pts} w={k.box.width} h={k.box.height} depth={8} tone="yellow" skin={end ? 'slotR' : 'slotL'}>
         <span className={styles.actIn} style={{ left: k.mid[0], top: k.mid[1] }} data-end={end || undefined}>
           {!end && <Icon name={a.dormant ? 'lock' : a.icon} size={16} />}
           <span className={styles.actName}>{a.title}</span>
@@ -47,10 +46,8 @@ export function BottomBar({ left, right }: { left: BarAction; right: BarAction |
 }
 
 export function LiveCharMeta({ outfit }: { outfit: string | null }) {
-  const canAvatar = getBridge().capabilities.avatar;
   const dev = useDevMode();
-  const fps = useRenderStats(canAvatar && dev).at(-1)?.fps;
-  if (!canAvatar) return null;
+  const fps = useRenderStats(dev).at(-1)?.fps;
   return <CharMeta outfit={outfit} fps={dev ? fpsReadout(fps) : undefined} />;
 }
 

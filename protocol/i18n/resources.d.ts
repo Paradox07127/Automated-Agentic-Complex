@@ -22,10 +22,12 @@ export interface Resources {
     "config": {
       "service": {
         "notObject": "服务 {{id}} 不是对象",
-        "badUrl": "服务 {{id}} 的地址无效",
-        "needsHttps": "服务 {{id}} 的地址须使用 https://（本机或局域网可使用 http://）",
-        "needsLocal": "服务 {{id}} 须填写带端口号的本机地址",
-        "noCommand": "服务 {{id}} 缺少启动命令"
+        "urlEmpty": "请填写服务地址（必填），例如 http://127.0.0.1:8000",
+        "scheme": "地址须以 http:// 或 https:// 开头",
+        "parts": "地址不得包含用户名、密码、查询参数或片段标识符",
+        "loopback": "本机命令须填写回环地址与端口号",
+        "https": "请改用 https://：不加密的 http:// 只能用于本机或局域网",
+        "command": "请填写启动命令"
       },
       "typeError": "字段 {{path}} 类型错误",
       "notHttp": "字段 {{path}} 不是 http(s) 地址",
@@ -243,12 +245,7 @@ export interface Resources {
       "idCard": "[已遮蔽:身份证]",
       "ssn": "[已遮蔽:社会安全号]",
       "card": "[已遮蔽:银行卡]",
-      "address": "[已遮蔽:地址]",
-      "shellCredential": "[凭据已遮蔽]",
-      "shellValue": "[已遮蔽]",
-      "shellSecret": "[密钥已遮蔽]",
-      "shellEmail": "[邮箱已遮蔽]",
-      "shellPhone": "[电话已遮蔽]"
+      "address": "[已遮蔽:地址]"
     }
   };
   "appMain": {
@@ -995,7 +992,7 @@ export interface Resources {
     },
     "importPane": {
       "busy": "上一项更改尚未完成",
-      "running": "导入中…",
+      "running": "导入​中…",
       "start": "导入动作…",
       "hint": "选择动作文件，可选配一首背景音乐",
       "drop": "也可直接将动作文件拖放到桌面角色上",
@@ -1171,7 +1168,7 @@ export interface Resources {
       "layers": "服装分层",
       "allShown": "已全部显示",
       "showAll": "全部显示",
-      "importMod": "导入外观模组",
+      "importMod": "导入​外观​模组",
       "removeTitle": "删除「{{name}}」",
       "removeNote": "将永久删除此外观及其模组设置，并将角色包恢复至导入前状态；完成后角色将重新加载",
       "wardrobe": "{{ta}}的衣柜",
@@ -1239,10 +1236,6 @@ export interface Resources {
         "chain": "动作编排",
         "library": "动作库",
         "switches": "开关"
-      },
-      "noAvatar": {
-        "dev": "当前运行环境未接入角色画面，动作、编排与导入功能暂不可用",
-        "user": "当前运行环境未接入角色画面，动作与导入功能暂不可用"
       },
       "readFailed": "读取动作失败：{{error}}",
       "switches": "动作开关",
@@ -2482,6 +2475,8 @@ export interface Resources {
         "archived": "请先从归档中恢复该对话",
         "conversation_not_active": "请先选择「继续此对话」后再发送消息",
         "no_history": "尚未开启对话记录，无法读取或管理历史；可在「设置 › 隐私与数据」中开启",
+        "no_memory": "记忆功能未开启，请在「功能」中开启 AI 对话后重试",
+        "voice_model_missing": "请填写模型名称：语音服务需要它才能发声",
         "invalid_goal": "目标标题或描述为空或超出长度限制，请修改后重试",
         "invalid_job": "任务标题为空或超出长度限制，请修改后重试",
         "background_queue_full": "后台任务队列已满，请等待部分任务结束后再试",
@@ -4573,7 +4568,6 @@ export interface Resources {
     "page": {
       "tabLibrary": "舞蹈库",
       "tabMocap": "视频动捕",
-      "noRenderer": "这次启动没有加载角色画面，无法在桌面播放动作；请重新安装或更新应用",
       "noOperators": "当前无可用角色",
       "loadingOperator": "正在加载角色",
       "processDown": "角色画面未运行",
@@ -5596,7 +5590,6 @@ export interface Resources {
       "providerInfo": "所有角色共用同一个语音提供方，可在「功能 › 语音」中切换。",
       "pttKeyWin": "仅此项支持单独使用右 Ctrl（或右 Alt）",
       "pttKeyMac": "仅此项支持单独使用右 ⌥",
-      "noHotkeys": "当前平台不支持全局快捷键",
       "change": "更改",
       "model": "语音底模",
       "baseOffer": "下载约 {{size}}，用时取决于网速；之后在本机合成语音，不收费，回复不会为此发往外部",
@@ -6332,8 +6325,9 @@ export interface Resources {
         "provider_unreachable": "无法连接模型服务",
         "provider_request_failed": "模型服务返回了错误。请稍后再试；一直失败时请检查所选模型和 API Key",
         "sign_in_pending": "已有登录流程进行中",
-        "hook_file_unavailable": "后台服务未找到该工具的配置文件",
-        "hook_settings_unreadable_or_changed": "配置文件正被其他程序占用或修改",
+        "hook_file_unavailable": "后台服务未找到该工具的配置文件，请重启后台服务后重试",
+        "hook_settings_unreadable_or_changed": "配置文件无法解析，或正被其他程序修改。请检查该文件后重试",
+        "hook_settings_write_failed": "无法读取或写入配置文件，请检查文件权限后重试",
         "invalid_scope": "所选文件夹不可用",
         "scope_expired": "该目录授权已过期",
         "no_attention": "后台观察模块未运行",
@@ -6434,11 +6428,6 @@ export interface Resources {
       "deletes": "关闭将删除数据",
       "restart": "⟳ 重启后台服务后生效"
     },
-    "helper": {
-      "title": "系统辅助组件",
-      "reason": "尚未检测到所需系统辅助能力，请先检查对应系统权限是否已授予",
-      "action": "查看系统权限"
-    },
     "search": {
       "placeholder": "搜索设置",
       "deletes": "关闭删数据",
@@ -6458,7 +6447,8 @@ export interface Resources {
       "unreadTip": "{{label}}：尚未读取后台设置",
       "unread": "未读取",
       "pluginOff": "「{{plugin}}」已关闭，在「{{group}}」开启",
-      "turnOnAbove": "请先在「功能」里开启「{{plugin}}」"
+      "turnOnAbove": "请先在「功能」里开启「{{plugin}}」",
+      "voiceNeedsMacos": "语音输入需要 macOS 26 或更新"
     },
     "overlays": {
       "failed": "未能完成「{{action}}」：{{reason}}。请再试一次；反复出现时复制诊断信息",
@@ -6505,19 +6495,10 @@ export interface Resources {
       "savedNeedsRestart": "已保存，{{list}}须重启 Agentic Complex 后生效",
       "changed": "已更改「{{label}}」",
       "restartFailed": "未能重启后台服务：桌面端无响应",
-      "restarting": "后台服务正在重启，完成后改动生效",
       "keyCleared": "模型服务地址已更改，原来的 API Key 已清除，请在「API Key」一行重新填写",
       "defaults": "默认设置"
     },
     "services": {
-      "problem": {
-        "urlEmpty": "请填写服务地址（必填），例如 http://127.0.0.1:8000",
-        "scheme": "地址须以 http:// 或 https:// 开头",
-        "parts": "地址不得包含用户名、密码、查询参数或片段标识符",
-        "loopback": "本机命令须填写回环地址与端口号",
-        "https": "请改用 https://：不加密的 http:// 只能用于本机或局域网",
-        "command": "请填写启动命令"
-      },
       "saveReason": {
         "config_unreadable": "无法读取配置文件",
         "write_failed": "写入配置文件失败",
@@ -6537,7 +6518,6 @@ export interface Resources {
     "kernelActions": {
       "copied": "已复制：{{cmd}}",
       "ran": "已在终端运行：{{cmd}} │ 登录后请点击「重新检测」",
-      "pasteToRun": "已复制「{{cmd}}」 │ 当前环境无法直接拉起终端，请粘贴至终端运行后点击「重新检测」",
       "switchTo": "改用 {{name}}",
       "switched": "已改用 {{name}}",
       "recheckFailed": "重新检测失败：后台服务无响应",
@@ -6701,7 +6681,6 @@ export interface Resources {
       "revoke": "撤销授权",
       "revoked": "已撤销授权",
       "revokeFailed": "未能撤销授权",
-      "noPicker": "当前平台不支持原生文件夹选择器",
       "add": "添加文件夹",
       "desc": "添加的文件夹在撤销前一直有效；拖给{{ta}}的文件 24 小时后到期",
       "folder": "目录",
@@ -7491,7 +7470,6 @@ export interface Resources {
       "pendingSave": "请先保存上方更改",
       "pendingTest": "请先保存上方更改后再测试",
       "agentdOff": "后台服务未运行",
-      "noFilePicker": "当前平台不支持原生文件选择器",
       "choose": "选择",
       "recheck": "重新检测",
       "goConfigure": "前往配置",
@@ -7630,7 +7608,6 @@ export interface Resources {
         "notConfirmed": "尚未确认",
         "usedFor": "用于 {{features}}",
         "request": "请求授权",
-        "noJump": "当前平台不支持直接跳转，请手动打开系统隐私与安全设置",
         "openSettings": "打开系统设置"
       }
     },
@@ -7919,7 +7896,6 @@ export interface Resources {
       "installed": "已安装",
       "notInstalled": "未安装",
       "ranInTerminal": "已在终端运行：{{step}}",
-      "copied": "已复制命令，请粘贴至终端运行",
       "cantRun": "当前环境无法直接打开终端或写入剪贴板",
       "uninstallTitle": "卸载 Claude Code 审批接入？",
       "uninstallNote": "只移除 Agentic Complex 的审批接入；会话记录保留。",
@@ -7967,7 +7943,6 @@ export interface Resources {
       "capBad": "未保存：上限要大于 0。请填一个大于 0 的数，或清空表示不设上限",
       "exe": {
         "descAuto": "留空时由后台服务自动检测",
-        "descNoPicker": "当前平台不支持原生文件选择器，请在配置文件中手动填写",
         "auto": "自动检测",
         "noFile": "未选择文件，可执行文件路径保持不变"
       }
@@ -8143,12 +8118,10 @@ export interface Resources {
       "backHome": "返回主页",
       "globalSection": "全局快捷键",
       "globalInfo": "在任意应用中均可全局触发，无需切回主窗口。轮盘、菜单及悬浮提示中的快捷键均与此处保持一致。",
-      "noHotkeys": "当前平台不支持全局快捷键，仅在主窗口内有效",
       "clashWindows": "和系统「切换输入法」冲突",
       "clashMac": "和 macOS「切换输入法」冲突",
       "useFix": "改用 {{combo}}",
       "recording": "正在录制快捷键",
-      "noHotkeysShort": "当前平台不支持全局快捷键",
       "readOnly": "设置当前不可写",
       "change": "更改",
       "mainSection": "主窗口内",
@@ -8962,8 +8935,6 @@ export interface Resources {
       "nav": "主导航",
       "home": "回主页",
       "up": "返回{{to}}",
-      "scrollPrev": "向左滚动页签",
-      "scrollNext": "向右滚动页签",
       "searchAll": "搜索全部",
       "use": {
         "search": "可搜索页面、功能、任务、记忆与操作",
@@ -9188,9 +9159,7 @@ export interface Resources {
       "actionFailed": "调整失败：{{reason}}"
     },
     "valueBox": {
-      "notNumber": "{{label}}没有更改：输入的不是数字。请输入 {{min}}–{{max}} 之间的数字",
-      "atMax": "{{label}}最大为 {{value}}{{unit}}，已按上限取值",
-      "atMin": "{{label}}最小为 {{value}}{{unit}}，已按下限取值"
+      "notNumber": "{{label}}没有更改：输入的不是数字。请输入 {{min}}–{{max}} 之间的数字"
     },
     "console": {
       "label": "Agentic Complex 菜单",
@@ -9318,9 +9287,7 @@ export interface Resources {
     },
     "comm": {
       "lost": "与后台服务的连接中断过，本轮回复可能没有显示完整。可在主窗口「对话」里看完整回复，或重新发送",
-      "failed": "本轮回复出错，原因未知，未能完整输出。可重新发送；反复出现时在「诊断」复制诊断信息",
-      "noReply": "后台服务一直没有回复这一轮。可重新发送；反复出现时退出并重新打开 Agentic Complex",
-      "stalled": "这句回复等了很久没有等到后续，可能没有显示完整。可在主窗口「对话」里看完整回复，或重新发送"
+      "failed": "本轮回复出错，原因未知，未能完整输出。可重新发送；反复出现时在「诊断」复制诊断信息"
     },
     "presence": {
       "state": {
@@ -9414,7 +9381,6 @@ export interface Resources {
           "cancel": "取消下载失败：{{reason}}"
         },
         "importFolder": "从文件夹导入",
-        "label": "语音：{{title}}",
         "openedPerms": "已在主窗口打开：设置 › 隐私与数据 › 系统权限",
         "goPerms": "前往系统权限",
         "openedVoice": "已在主窗口打开：功能 › 语音",
@@ -10244,9 +10210,6 @@ export interface Resources {
     "searchField": {
       "clear": "清除搜索"
     },
-    "select": {
-      "risky": "有风险"
-    },
     "slider": {
       "defaultMark": "默认 {{value}}"
     },
@@ -10268,6 +10231,11 @@ export interface Resources {
       },
       "empty": "未填写",
       "pick": "选择{{label}}"
+    },
+    "valueNote": {
+      "notNumber": "{{label}}没有更改：请输入数字",
+      "atMax": "{{label}}最大为 {{value}}{{unit}}，已按上限取值",
+      "atMin": "{{label}}最小为 {{value}}{{unit}}，已按下限取值"
     }
   };
   "userPlugins": {

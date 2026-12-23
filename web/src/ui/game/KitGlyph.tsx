@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactElement } from 'react';
+import type { CSSProperties } from 'react';
 import { Icon, type IconName } from '../Icon';
 import styles from './KitGlyph.module.css';
 
@@ -44,6 +44,18 @@ const PLAIN = {
   charfomation_icon: 'hub',
   wiki_icon: 'look',
   wiki_magnifying_glass: 'search',
+  btn_techtree: 'kernel',
+  icon_dialogue: 'file',
+  icon_mouseinfo: 'hand',
+  icon_magnifier: 'search',
+  icon_common_live: 'eye',
+  icon_btn_lv3_rotation: 'star',
+  game_tool_icon: 'grid',
+  icon_btn_common_add: 'plus',
+  icon_settings_warning: 'warn',
+  icon_charformationmark: 'hub',
+  icon_fulllist: 'grid',
+  tab_secmenu_icon_01: 'search',
 } as const satisfies Record<string, IconName | null>;
 
 export type KitGlyphName = keyof typeof PLAIN;
@@ -61,10 +73,9 @@ export interface KitGlyphProps {
   size?: number;
   /** 高 px，不给时等于 size（瘦长的图标，如 location 13×18） */
   height?: number;
-  plain?: ReactElement;
 }
 
-export function KitGlyph({ name, size = 25, height = size, plain }: KitGlyphProps) {
+export function KitGlyph({ name, size = 25, height = size }: KitGlyphProps) {
   return (
     <span
       className={styles.glyph}
@@ -73,7 +84,7 @@ export function KitGlyph({ name, size = 25, height = size, plain }: KitGlyphProp
       style={{ width: size, height, '--kg-img': `url('/game-ui/kit/${FILE[name] ?? name}.png')` } as CSSProperties}
       aria-hidden="true"
     >
-      {plain ?? (PLAIN[name] && <Icon name={PLAIN[name]} size={size >= 28 ? 32 : size >= 20 ? 20 : size >= 16 ? 16 : 12} />)}
+      {PLAIN[name] && <Icon name={PLAIN[name]} size={size >= 28 ? 32 : size >= 20 ? 20 : size >= 16 ? 16 : 12} />}
     </span>
   );
 }

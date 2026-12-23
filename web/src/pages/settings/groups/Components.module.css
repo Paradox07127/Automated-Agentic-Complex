@@ -26,7 +26,7 @@
 .meta,
 .pct {
   color: var(--sr-ink-2);
-  font-family: var(--ef-font-mono);
+  font-family: var(--ef-font-num);
   font-size: var(--ef-fs-caption);
   line-height: var(--ef-lh-mono);
   white-space: nowrap;
