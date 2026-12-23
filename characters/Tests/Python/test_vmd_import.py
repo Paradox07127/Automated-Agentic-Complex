@@ -15,9 +15,9 @@ sys.path.insert(0,str(CHARACTERS))
 from agentic_complex_build.import_vmd import checked_vmd,prepare_music
 from agentic_complex_build.mmd.io import Vmd,BoneKey,MorphKey
 from mmd_fixtures import write_vmd
-from agentic_complex_build.mmd.reference import build_pmd
+from agentic_complex_build.mmd import reference
 from agentic_complex_build.mmd.native_rig import NativeRig
-from agentic_complex_build.mmd.skeleton import MmdSkeleton,add_semi_standard_bones
+from agentic_complex_build.mmd.skeleton import MmdSkeleton
 from agentic_complex_build.mmd.retarget import VmdToNative
 from agentic_complex_build.mmd.rig_math import DIGITS,Retarget,bone
 
@@ -42,7 +42,7 @@ def humanoid_map(doc):
 
 def authored_rig():
     """Simple biped with the existing roles' semantic names, no game assets."""
-    source=build_pmd();world={b.name:np.array(b.pos)*[1,1,-1]/10 for b in source.bones}
+    world={name:pos/10 for name,_,pos in reference.bones()}
     nodes=[];ids={};positions={}
     def add(name,parent,pos):
         index=len(nodes);ids[name]=index;positions[name]=pos=np.asarray(pos,float)
@@ -85,7 +85,7 @@ class VmdImportTests(unittest.TestCase):
         doc=authored_rig();rig=NativeRig(doc,humanoid_map(doc))
         q,t=rig.unity_pose(rig.q0,rig.t0)
         np.testing.assert_allclose(t,[n['position']for n in doc['nodes']]);np.testing.assert_allclose(q,[n['rotation']for n in doc['nodes']])
-        sk=MmdSkeleton(add_semi_standard_bones(build_pmd()));conv=VmdToNative(rig,Retarget,sk)
+        sk=MmdSkeleton();conv=VmdToNative(rig,Retarget,sk)
         result=conv.bake(sk.evaluate_vmd(checked_vmd(self.motion()),np.arange(31)))
         self.assertEqual(result['Q'].shape,(31,len(doc['nodes']),4));self.assertTrue(np.isfinite(result['Q']).all())
         self.assertGreater(np.max(abs(result['Q'][0]-result['Q'][-1])),.05)

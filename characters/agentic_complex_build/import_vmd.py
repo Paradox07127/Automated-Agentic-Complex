@@ -343,8 +343,7 @@ def import_motion(package, vmd_path, stage, title=None, bgm=None, bgm_start=None
     names the clip imported_vmd_<identity> and the action mmd_<identity>; without it, a free slug of the VMD's file name."""
     import numpy as np
     from .mmd.io import last_frame
-    from .mmd.skeleton import MmdSkeleton, add_semi_standard_bones
-    from .mmd.reference import build_pmd
+    from .mmd.skeleton import MmdSkeleton
     from .mmd.native_rig import NativeRig, package_humanoid
     from .mmd.rig_math import Retarget
     from .mmd.retarget import VmdToNative
@@ -357,7 +356,7 @@ def import_motion(package, vmd_path, stage, title=None, bgm=None, bgm_start=None
     camera_vmd=checked_camera_vmd(camera) if camera else None
     last=last_frame(vmd); need(0 < last <= MAX_SECONDS*FPS, 'motion_range_limit_360_seconds')
     frames=np.arange(last+1, dtype=float)
-    sk=MmdSkeleton(add_semi_standard_bones(build_pmd()))
+    sk=MmdSkeleton()
     ev=sk.evaluate_vmd(vmd, frames)
     progress('sample', 1); progress('retarget', 0)
     if identity is None:

@@ -1,9 +1,9 @@
-"""MMD skeleton evaluation in right-handed space: FK, leg and toe IK, rotation-influence bones.
+"""MMD skeleton evaluation in right-handed space: FK, leg and toe IK.
 
 From MMD (left-handed, Y up, faces -Z): position z -> -z, quaternion (x, y, z, w) -> (-x, -y, z, w); units stay MMD's."""
-from dataclasses import replace
 import numpy as np
-from .io import PmdBone, sample_vmd, ik_enabled
+from . import reference
+from .io import sample_vmd, ik_enabled
 from .rotation import as_matrix, qconj, qmul
 
 FLIP = np.array([1.0, 1.0, -1.0])
@@ -34,34 +34,23 @@ def qpow(q, w):
 
 
 class MmdSkeleton:
-    """Bones from a PMD; rest heads in right-handed MMD units; local frames are world-aligned at rest."""
+    """The bones of reference.py; rest heads in right-handed MMD units; local frames are world-aligned at rest."""
 
-    def __init__(self, pmd):
-        self.pmd = pmd
-        self.names = [b.name for b in pmd.bones]
+    def __init__(self):
+        self.names, parents, rest = zip(*reference.bones())
         self.B = len(self.names)
         self.idx = {n: i for i, n in enumerate(self.names)}
-        self.parent = np.array([b.parent for b in pmd.bones])
-        self.rest = np.asarray([b.pos for b in pmd.bones], float) * FLIP
-        self.children = {i: [] for i in range(self.B)}
-        for i, p in enumerate(self.parent):
-            if p >= 0:
-                self.children[p].append(i)
-        # Parents first; a parent may follow its child in the file.
-        above = {}
+        self.parent = [self.idx.get(p, -1) for p in parents]
+        self.rest = np.array(rest)
+        self.children = {i: [j for j, p in enumerate(self.parent) if p == i] for i in range(self.B)}
+        self.subtree = {i: [] for i in range(self.B)}
         for i in range(self.B):
-            chain = [i]
-            while self.parent[chain[-1]] >= 0:
-                chain.append(self.parent[chain[-1]])
-            above[i] = chain[::-1]
-        self.order = list(dict.fromkeys(int(j) for i in range(self.B) for j in above[i]))
-        self.subtree = {i: [j for j in self.order if i in above[j]] for i in range(self.B)}
-        # PMD type 5 (回転影響下) copies the local rotation of bone `ik`, type 9 (回転運動) tail/100 of it (MMD Tools' import).
-        self.influence = [(i, b.ik, 1.0 if b.type == 5 else b.tail * 0.01) for i in self.order
-                          for b in [pmd.bones[i]] if b.type in (5, 9) and 0 <= b.ik < self.B]
-        self.iks = [{'bone': k.bone, 'target': k.target, 'iterations': k.iterations, 'limit': k.limit * 4.0,
-                     'chain': list(k.chain), 'name': self.names[k.bone]}
-                    for k in pmd.iks]
+            p = i
+            while p >= 0:
+                self.subtree[p].append(i)
+                p = self.parent[p]
+        self.iks = [{'bone': self.idx[bone], 'target': self.idx[target], 'chain': [self.idx[link] for link in chain], 'turns': turns,
+                     'limit': limit, 'name': bone} for bone, target, chain, turns, limit in reference.IKS]
 
     def fk(self, lq, lt, bones=None, wq=None, wp=None, mask=None):
         """World rotations (F,B,4) and positions (F,B,3). With `bones`, recompute only those (parents first)
@@ -70,7 +59,7 @@ class MmdSkeleton:
         if bones is None:
             wq = np.zeros((F, self.B, 4))
             wp = np.zeros((F, self.B, 3))
-            bones = self.order
+            bones = range(self.B)
             mask = slice(None)
         for b in bones:
             p = self.parent[b]
@@ -115,12 +104,12 @@ class MmdSkeleton:
                 continue
             goal = wp[:, ik['bone']].copy()
             eff = ik['target']
-            chain, iterations = ik['chain'], ik['iterations']
+            chain = ik['chain']
             if len(chain) == 2:
                 # two-bone leg: knee from reach, then one shortest-arc turn of the hip lands the ankle on the goal
                 self._knee_from_reach(ik, lq, lt, wq, wp, on)
-                chain, iterations = chain[1:], 1
-            for _ in range(iterations):
+                chain = chain[1:]
+            for _ in range(ik['turns']):
                 rotated = np.zeros(F, bool)
                 for link in chain:
                     inv = qconj(wq[:, link])
@@ -155,49 +144,6 @@ class MmdSkeleton:
             i = self.idx.get(name)
             if i is not None:
                 lq[:, i], lt[:, i] = rot * QFLIP, pos * FLIP
-        for b, src, w in self.influence:
-            lq[:, b] = qmul(qpow(lq[:, src], w), lq[:, b])
         wq, wp = self.fk(lq, lt)
         self.solve_ik(lq, lt, wq, wp, ik_enabled(vmd, frame_times))
         return {'lq': lq, 'wq': wq, 'wp': wp, 'R': as_matrix(wq)}
-
-
-def add_semi_standard_bones(pmd):
-    """Copy of a PMD with the semi-standard body bones it lacks (全ての親, グルーブ, 上半身2, 足IK親, 親指０, 足先EX), so VMDs made for
-    semi-standard models keep those keys. Each new bone is inserted between an existing bone and its children at rest identity,
-    so a VMD that does not key it gives the same pose."""
-    bones = [replace(b) for b in pmd.bones]
-    idx = {b.name: i for i, b in enumerate(bones)}
-
-    def add(name, parent, pos, typ, children):
-        i = len(bones)
-        bones.append(PmdBone(name, parent, children[0] if children else 0, typ, 0, tuple(float(x) for x in pos)))
-        for c in children:
-            bones[c].parent = i
-        idx[name] = i
-
-    def kids(p):
-        return [i for i, b in enumerate(bones) if b.parent == p]
-
-    def mid(a, c):
-        return (np.asarray(bones[idx[a]].pos) + np.asarray(bones[idx[c]].pos)) / 2
-    if '全ての親' not in idx:
-        add('全ての親', -1, (0, 0, 0), 1, kids(-1))
-    if 'グルーブ' not in idx:
-        add('グルーブ', idx['センター'], bones[idx['センター']].pos, 1, kids(idx['センター']))
-    if '上半身2' not in idx:
-        add('上半身2', idx['上半身'], mid('上半身', '首'), 0, kids(idx['上半身']))
-    for s in '左右':
-        ik = idx.get(s + '足ＩＫ')
-        if s + '足IK親' not in idx and ik is not None:
-            x, _, z = bones[ik].pos
-            add(s + '足IK親', bones[ik].parent, (x, 0, z), 1, [ik])
-        if s + '親指０' not in idx and s + '親指１' in idx:
-            t1 = idx[s + '親指１']
-            add(s + '親指０', bones[t1].parent, mid(s + '手首', s + '親指１'), 0, [t1])
-        if s + '足先EX' not in idx and s + '足首' in idx:
-            ankle = idx[s + '足首']
-            toes = [idx[s + 'つま先']] if s + 'つま先' in idx else []
-            pos = mid(s + '足首', s + 'つま先') if toes else bones[ankle].pos
-            add(s + '足先EX', ankle, pos, 0, toes)
-    return replace(pmd, bones=bones)

@@ -1,4 +1,4 @@
-"""MMD files, in their own left-handed space: VMD reader and sampler, bone and IK records."""
+"""MMD files, in their own left-handed space: VMD reader and sampler."""
 import struct
 from dataclasses import dataclass, field
 import numpy as np
@@ -146,29 +146,3 @@ def ik_enabled(v, frame_times):
         for name, enabled in states:
             out.setdefault(name, np.ones(len(frame_times), bool))[frame_times >= frame] = enabled
     return out
-
-
-@dataclass
-class PmdBone:
-    name: str
-    parent: int  # -1 = none (0xFFFF in file)
-    tail: int
-    type: int
-    ik: int
-    pos: tuple
-
-
-@dataclass
-class PmdIK:
-    bone: int      # IK bone (e.g. 左足ＩＫ), its position is the goal
-    target: int    # effector moved onto the goal (e.g. 左足首)
-    iterations: int
-    limit: float   # raw control weight; three.js MMDLoader uses limit * 4 as the per-step angle cap in radians
-    chain: list    # link bones, effector side first
-
-
-@dataclass
-class Pmd:
-    name: str = ''
-    bones: list = field(default_factory=list)
-    iks: list = field(default_factory=list)
