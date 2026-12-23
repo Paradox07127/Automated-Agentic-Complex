@@ -45,7 +45,8 @@ export function useAcpAgents(agentdOff: boolean, enabled: boolean) {
 
 export type AcpState = ReturnType<typeof useAcpAgents>;
 
-export function AcpAgentSlab({ acp, onSwitch }: { acp: AcpState; onSwitch: (id: string) => void }) {
+/** `busy`: a pick is being saved. */
+export function AcpAgentSlab({ acp, busy, onSwitch }: { acp: AcpState; busy: boolean; onSwitch: (id: string, agent?: AcpAgent) => void }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, ro, agentdOff, runtime } = useSettings();
   const [installing, setInstalling] = useState<string | null>(null);
@@ -59,9 +60,8 @@ export function AcpAgentSlab({ acp, onSwitch }: { acp: AcpState; onSwitch: (id: 
   const more = agents.filter((a) => !installed.includes(a));
   const pickAcp = (key: string) => {
     const a = agents.find((x) => acpKey(x) === key);
-    if (ro || !a || !pickable(a)) return;
-    model.set('acpAgent', a.id);
-    model.set('acpLauncher', a.source);
+    if (ro || busy || !a || !pickable(a) || key === acpSel) return;
+    onSwitch('acp', a);
   };
   const acpSel = `${String(model.value('acpLauncher'))}:${String(model.value('acpAgent'))}`;
   const installAcp = (a: AcpAgent) => {
@@ -125,7 +125,6 @@ export function AcpAgentSlab({ acp, onSwitch }: { acp: AcpState; onSwitch: (id: 
               ) : (
                 <StatusTag state="broken" label={names ? t('kernelAcp.needLogin', { methods: names }) : t('kernelAcp.probeFailed')} />
               )}
-              {on && ('acpAgent' in model.draft || 'acpLauncher' in model.draft) && <span className={styles.att}> {t('shared.notApplied')}</span>}
             </TableCell>
           </TableRow>
         );

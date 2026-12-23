@@ -24,7 +24,7 @@ It needs a motion generation service. The app doesn't include one, and there is 
 
 1. First install the service as in "Deploy the motion generation service" below.
 2. In [Features › Motion Generation](app:features/plugins.motion_generation), click "Turn On" and wait a few seconds; the background service restarts by itself.
-3. In [Motion Generation Service](app:features/svc_motion), choose a connection mode, fill it in, and click "Apply" at the bottom.
+3. In [Motion Generation Service](app:features/svc_motion), choose a connection mode, fill it in, and click "Save".
 4. In [Motion Generation Service Token](app:features/motionToken), paste the service's token and click "Save".
 5. Click "Test Connection". It really generates a short motion. When you see "Passed" and the generation time, you are connected.
 
@@ -161,7 +161,7 @@ While idle, she makes at most one motion every 10 minutes, and stops while 4 of 
 
 | Message | What to do |
 | --- | --- |
-| Motion generation service is not connected | Click "Connect", choose a connection mode and click "Apply" |
+| Motion generation service is not connected | Click "Connect", choose a connection mode and click "Save" |
 | The motion generation service is not set up or unreachable | See whether the service is running and whether the address and token are right, then click "Test Connection" |
 | Can’t connect | Nothing answered at this address. See whether the service is running and the address is right. If it isn't installed yet, install it as in "Deploy the motion generation service" above |
 | The motion generation service is starting up or busy | Wait a moment and try again. The first use must load first |

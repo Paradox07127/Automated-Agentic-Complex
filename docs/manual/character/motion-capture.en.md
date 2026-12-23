@@ -36,7 +36,7 @@ It needs a motion capture component, which you install with one click in the set
 
 The component stays only in the app's own folder and doesn't change other software on your computer. It runs only while you use motion capture, and quits by itself after 5 minutes unused. If you don't want it anymore, click "Remove" on the same row. The pose model in it may only be used for non-commercial purposes.
 
-If you have deployed your own mocap service, choose "Address", "SSH" or "Local" as the connection mode, fill it in, and click "Apply" at the bottom. If the service has a token, paste it into [Motion Capture Service Token](app:features/mocapToken) and click "Save"; if not, leave it empty. When you change the address, fill it in again.
+If you have deployed your own mocap service, choose "Address", "SSH" or "Local" as the connection mode, fill it in, and click "Save". If the service has a token, paste it into [Motion Capture Service Token](app:features/mocapToken) and click "Save"; if not, leave it empty. When you change the address, fill it in again.
 
 Only Live Follow needs a system permission: on a Mac, grant "Screen Recording" in [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms). Windows needs none.
 
@@ -101,7 +101,7 @@ When extracting, the **whole video file** is sent to the mocap service; when fol
 
 | Message | What to do |
 | --- | --- |
-| The background service isn’t connected to the mocap service | Click "Connect", and install the motion capture component, or choose another connection mode and click "Apply" |
+| The background service isn’t connected to the mocap service | Click "Connect", and install the motion capture component, or choose another connection mode and click "Save" |
 | No version of the built-in component is published for this computer yet | Click "Refresh" and try again. If there is still none, deploy the service yourself as on this page on the website, then choose "Address", "SSH" or "Local" to connect it |
 | Can’t reach the mocap service | See whether the service is running and the address is right |
 | The mocap service timed out | Use a shorter video, or choose "Fast (Local)" |

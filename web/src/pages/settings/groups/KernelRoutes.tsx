@@ -97,14 +97,8 @@ export function KernelRoutes({ agents, models }: { agents: AcpAgent[]; models: K
             ) : (
               field
             );
-            // A model or effort kept from another kernel would be sent to this one; the saved kernel gets its saved ones back.
-            const pickKernel = (k: string) => {
-              if (k === kernel) return;
-              const back = k === String(model.vals[id.kernel] ?? '');
-              model.set(id.kernel, k);
-              model.set(id.model, back ? (model.vals[id.model] ?? '') : '');
-              model.set(id.effort, back ? (model.vals[id.effort] ?? '') : '');
-            };
+            // A model or effort kept from another kernel would be sent to this one.
+            const pickKernel = (k: string) => void model.set(id.kernel, k, { [id.model]: '', [id.effort]: '' });
             return (
               <TableRow key={p} id={p}>
                 <TableCell>{purpose}</TableCell>

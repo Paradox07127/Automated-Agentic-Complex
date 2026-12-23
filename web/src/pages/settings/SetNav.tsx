@@ -19,13 +19,12 @@ interface SetNavProps {
   searching: boolean;
   /** ◆ reason per group (voice down, permission missing, kernel not ready). */
   marks: Partial<Record<GroupId, string>>;
-  drafts: GroupId[];
   onGroup: (g: GroupId) => void;
 }
 
 /** The groups as the shared icon tabs; the plug-in group ('perm') is its own page, 功能. */
-export function SetNav({ group, searching, marks, drafts, onGroup }: SetNavProps) {
+export function SetNav({ group, searching, marks, onGroup }: SetNavProps) {
   const { t } = useTranslation('settings');
-  const tabs = SETTING_GROUPS.filter((g) => g.id !== 'perm').map((g) => ({ id: g.id, label: g.label, icon: GROUP_ICON[g.id], mark: marks[g.id], draft: drafts.includes(g.id) }));
+  const tabs = SETTING_GROUPS.filter((g) => g.id !== 'perm').map((g) => ({ id: g.id, label: g.label, icon: GROUP_ICON[g.id], mark: marks[g.id] }));
   return <Tabs label={t('nav.label')} value={searching ? '' : group} tabs={tabs} onChange={(id) => onGroup(id as GroupId)} />;
 }

@@ -26,7 +26,8 @@ import { CHARACTER_LAYERS, CHARACTER_LOOKS, CHARACTERS, GENDERS, NO_VOICE, NOW, 
 import { CAPABILITIES } from '../../mock/diag';
 import { onTableChange } from '../../mock/play';
 import { TABLE_EVENT } from '../../surfaces/desktop/cards/api';
-import { demoNative, demoPlugins } from '../../mock/settings';
+import { forgetRuntime } from '../../mock/runtime';
+import { demoNative, demoPlugins, forgetModels } from '../../mock/settings';
 import { pluginsBody, USER_PLUGIN, userPluginStore } from '../../mock/plugins';
 import { pluginState } from '../../shell/plugins';
 import { pinClock } from '../clock';
@@ -196,6 +197,8 @@ export { guideDemo } from './guideDemo';
 
 export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge {
   const still = opts.still ?? hashQuery().get('still') === '1';
+  forgetRuntime();
+  forgetModels();
   const listeners = new Set<(e: StreamEvent) => void>();
   const chat = chatRoutes({
     present: () => character,

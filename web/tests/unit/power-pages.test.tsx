@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { StreamEvent } from '../../src/bridge/protocol';
@@ -58,9 +58,9 @@ describe('设置 · 未接入', () => {
     await waitFor(() => expect(row('svc_llm_key')?.textContent).toContain('已保存'));
 
     fireEvent.change(screen.getByRole('textbox', { name: `${LLM} 地址` }), { target: { value: 'http://10.0.0.6:8000/v1' } });
-    await click(screen.getByRole('button', { name: '应用' }));
+    await click(within(screen.getByRole('group', { name: '地址' })).getByRole('button', { name: '保存' }));
     await waitFor(() => expect(screen.getByRole('textbox', { name: `${LLM} 地址` })).toHaveProperty('value', 'http://10.0.0.6:8000/v1'));
-    await waitFor(() => expect(screen.getByRole('region', { name: LLM }).querySelector('[data-k="draft"]')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('未保存')).toBeNull());
 
     act(() => agentd('stopped'));
     await waitFor(() => expect(power(row('svc_llm_key'))).not.toBeNull());

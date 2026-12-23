@@ -98,7 +98,7 @@ function VoiceTestRow({ token, pending, waiting, apiKey, saves }: { token: strin
       {waiting ? (
         <StatusTag state="waiting" label={t('shared.restartToApply')} />
       ) : (
-        <Btn loading={testing} disabled={agentdOff || pending} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.pendingApply')} onClick={() => void runTest()}>
+        <Btn loading={testing} disabled={agentdOff || pending} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.pendingSave')} onClick={() => void runTest()}>
           {t('shared.test')}
         </Btn>
       )}
@@ -143,7 +143,7 @@ export function TtsSecretRows({ pending, waiting, service }: { pending: boolean;
         control={
           <>
             <Field type="password" label={what} placeholder={apiKey ? t('ttsSecret.apiKey.paste') : t('shared.pasteToken')} value={token} disabled={agentdOff || saving} onChange={setToken} />
-            <Btn loading={saving} disabled={agentdOff || !token.trim() || pending} disabledReason={pending ? t('shared.pendingApply') : undefined} onClick={saveToken}>
+            <Btn loading={saving} disabled={agentdOff || !token.trim() || pending} disabledReason={pending ? t('shared.pendingSave') : undefined} onClick={saveToken}>
               {t('common:actions.save')}
             </Btn>
           </>

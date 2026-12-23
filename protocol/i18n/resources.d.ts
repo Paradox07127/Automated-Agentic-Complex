@@ -7089,10 +7089,6 @@ export interface Resources {
       "shot": "截图中得出的活动摘要与记忆",
       "default": "内容"
     },
-    "draftLabel": {
-      "acpLauncher": "ACP 启动方式",
-      "piProvider": "Pi 目录提供方"
-    },
     "keywordsWindows": {
       "ver": "开发版 正式版 系统 Windows 复制版本信息",
       "rnd": {
@@ -7184,7 +7180,7 @@ export interface Resources {
         "invalid_pi_provider": "Pi 目录提供方名称仅支持字母、数字、- 与 _",
         "invalid_provider": "不支持所选模型服务",
         "invalid_reasoning": "「思考」仅支持开启或关闭",
-        "invalid_acp_agent": "还没有选 ACP 智能体，或选的智能体已不在列表里；请在「ACP 智能体」里选一个后再点「应用」",
+        "invalid_acp_agent": "还没有选 ACP 智能体，或选的智能体已不在列表里；请在「ACP 智能体」里选一个",
         "invalid_registration": "无法解析登录服务返回的注册信息",
         "invalid_revocation_endpoint": "登录服务返回的登出地址无效",
         "invalid_supports_images": "「图像输入」仅支持开启或关闭",
@@ -7265,8 +7261,7 @@ export interface Resources {
     "marks": {
       "attention": "需要注意",
       "deletes": "关闭将删除数据",
-      "restart": "⟳ 重启后台服务后生效",
-      "draft": "未应用"
+      "restart": "⟳ 重启后台服务后生效"
     },
     "helper": {
       "title": "系统辅助组件",
@@ -7340,8 +7335,6 @@ export interface Resources {
       "savedNeedsRestart": "已保存，{{list}}须重启 Agentic Complex 后生效",
       "undoStale": "「{{label}}」已被再次修改，未执行撤销",
       "changed": "已更改「{{label}}」",
-      "nChanges_other": "{{count}} 项改动",
-      "applied_other": "已应用 {{count}} 项",
       "restartFailed": "未能重启后台服务：桌面端无响应",
       "restarting": "后台服务正在重启，完成后改动生效",
       "keyCleared": "模型服务地址已更改，原来的 API Key 已清除，请在「API Key」一行重新填写",
@@ -7366,7 +7359,12 @@ export interface Resources {
       "tokenCleared": "口型同步接口地址已更改，原有令牌已清除，请在「功能 › 语音」中重新保存令牌",
       "tokenRemoved": "已移除{{name}}的地址，保存的令牌或 API Key 也已清除",
       "notSaved": "未能保存{{name}}：{{why}}",
-      "noReply": "客户端无响应"
+      "noReply": "客户端无响应",
+      "leave": {
+        "title": "断开{{name}}？",
+        "warning": "为它保存的令牌或 API Key 会一并删除，无法恢复",
+        "confirm": "断开"
+      }
     },
     "kernelActions": {
       "copied": "已复制：{{cmd}}",
@@ -7384,27 +7382,15 @@ export interface Resources {
       "notReadyWhy": "重新检测：{{name}} 尚未就绪 │ {{problem}}",
       "ready": "已重新检测：{{name}} 已就绪"
     },
-    "leave": {
-      "discard": "放弃更改",
-      "title_other": "有 {{count}} 项更改尚未生效",
-      "stay": "留在设置",
-      "drafts": "尚未应用：{{list}}",
-      "agentdOff": "后台服务未运行，当前无法应用这些更改；放弃后将撤销未生效的改动。",
-      "applyNote": "未应用前离开将撤销上述更改。"
-    },
     "applyBar": {
-      "drafts_other": "未应用 <num>{{count}}</num> 项 │ 点击「应用」统一保存生效",
       "readOnly": "AI 设置暂时只读",
-      "agentdDown": "后台服务未运行",
       "restarting": "后台服务正在启动",
       "switching": "正在重启后台服务以{{what}}，通常需要几十秒",
       "switchOn": "开启「{{name}}」",
       "switchOff": "关闭「{{name}}」",
       "switchRow": "更改「{{name}}」",
-      "applying": "正在应用",
       "resetPage": "恢复这一页的默认值",
       "saving": "正在保存更改",
-      "regionDrafts": "未应用的改动",
       "regionPage": "本页设置",
       "back": "返回",
       "resetNone": "这一页已经是默认值",
@@ -8382,8 +8368,8 @@ export interface Resources {
     "shared": {
       "listSep": "、",
       "withDetail": "{{text}}：{{detail}}",
-      "pendingApply": "请先点击底部「应用」保存上方更改",
-      "pendingTest": "请先点击底部「应用」保存上方更改后再测试",
+      "pendingSave": "请先保存上方更改",
+      "pendingTest": "请先保存上方更改后再测试",
       "agentdOff": "后台服务未运行",
       "noFilePicker": "当前平台不支持原生文件选择器",
       "choose": "选择",
@@ -8401,7 +8387,6 @@ export interface Resources {
       "cantOperate": "当前不可操作",
       "builtIn": "随应用内置",
       "available": "可用",
-      "notApplied": "│ 未应用",
       "refreshList": "刷新列表",
       "modelId": "模型 ID",
       "defaultModel": "默认模型",
@@ -8842,9 +8827,9 @@ export interface Resources {
         "api_key": "使用下方保存的 API Key（按用量计费）",
         "product_login": "在应用内单独登录，与终端 CLI 登录相互独立",
         "own": "使用 AI 引擎自身登录状态",
-        "info": "「复用本机 CLI 登录」将直接使用终端内已登录的账号；「在应用内登录」则在应用内独立登录，不影响终端配置；「使用 API 凭据」使用下方保存的 API Key（按用量计费）。修改后须点击底部「应用」生效。"
+        "info": "「复用本机 CLI 登录」将直接使用终端内已登录的账号；「在应用内登录」则在应用内独立登录，不影响终端配置；「使用 API 凭据」使用下方保存的 API Key（按用量计费）。"
       },
-      "acpOwnLogin": "使用 ACP 智能体自身登录方式；选定智能体并应用后，可在此完成登录",
+      "acpOwnLogin": "使用 ACP 智能体自身登录方式；选定智能体后，可在此完成登录",
       "mainModelDesc": "留空时使用引擎默认模型",
       "effortInfo": "等级越高，回答复杂问题越准确，但更慢，也更费用量。「应用默认」：平时对话按 AI 引擎自己的设置，她主动开口时用低强度，更快、更省。",
       "pickAcpFirst": "请先选择 ACP 智能体",
@@ -8857,8 +8842,7 @@ export interface Resources {
         "descNoPicker": "当前平台不支持原生文件选择器，请在配置文件中手动填写",
         "auto": "自动检测",
         "noFile": "未选择文件，可执行文件路径保持不变"
-      },
-      "runInfo": "修改后须点击底部「应用」生效。"
+      }
     },
     "engineSteps": {
       "label": "AI 引擎设置步骤",
@@ -8898,13 +8882,13 @@ export interface Resources {
       "agentdOff": "后台服务未运行：上方「谁来回答」「账号」「模型」「用量上限」与「运行」设置暂不可修改。自建模型接口保存于本机配置文件中，不依赖后台服务，仍可正常修改。",
       "localPreset": {
         "title": "本地模型一键预设",
-        "desc": "免手填地址与认证：选择本机运行中的 Ollama 或 LM Studio 即可自动填入",
-        "fillOllama": "填入 Ollama",
-        "fillLmStudio": "填入 LM Studio",
+        "desc": "免手填地址与认证：选择本机运行中的 Ollama 或 LM Studio 即可使用",
+        "fillOllama": "使用 Ollama",
+        "fillLmStudio": "使用 LM Studio",
         "guide": "接入指南",
         "info": "先安装 Ollama（ollama.com）或 LM Studio，在其中下载一个模型，并让它在这台电脑上运行。日常聊天（7B–9B 量化模型）要 16 GB 统一内存或 8 GB 显存；看屏幕和调用工具（14B–32B）要 32 GB 统一内存或 16–24 GB 显存。完整步骤见接入指南。",
-        "filled": "已填入 {{name}} 本地地址（{{url}}），点击底部「应用」后刷新模型列表",
-        "filledCleared": "已填入 {{name}} 本地地址（{{url}}）；原模型 ID「{{model}}」已清空，因为新地址上未必有这个模型。点击底部「应用」后刷新模型列表，再选一个模型"
+        "saved": "已改用 {{name}} 本地地址（{{url}}），请刷新模型列表",
+        "savedCleared": "已改用 {{name}} 本地地址（{{url}}）；原模型 ID「{{model}}」已清空，因为新地址上未必有这个模型。请刷新模型列表，再选一个模型"
       }
     },
     "kernelAcp": {
@@ -8948,7 +8932,6 @@ export interface Resources {
         "native_computer_use": "AI 引擎原生电脑操作"
       },
       "current": "当前 AI 引擎",
-      "notApplied": "未应用 │ 点击底部「应用」后切换",
       "notReady": "未就绪：{{reason}}",
       "autoSelected": "自动选择",
       "supportsOf": "{{name}} 支持的能力",
@@ -8978,11 +8961,10 @@ export interface Resources {
       },
       "noFolder": "未选择文件夹，工作区保持不变",
       "workspaceDesc": "{{ta}}生成与修改的文件将保存于此目录",
-      "info": "修改后须点击底部「应用」生效。",
       "approval": {
         "descOn": "执行 bash、PowerShell 及 write、edit 前弹出审批卡",
         "descOff": "上述四项工具将直接执行，不再弹出审批卡",
-        "info": "开启后，Pi 在执行 bash、PowerShell 或使用 write、edit 修改文件前会弹出审批卡，经允许后方可执行；read、grep、find、ls 仅为只读操作，无需审批。关闭后上述四项工具将直接执行。修改后须点击底部「应用」生效。"
+        "info": "开启后，Pi 在执行 bash、PowerShell 或使用 write、edit 修改文件前会弹出审批卡，经允许后方可执行；read、grep、find、ls 仅为只读操作，无需审批。关闭后上述四项工具将直接执行。"
       },
       "maxCost": {
         "unpriced": "当前模型无目录定价，此费用上限不生效",
@@ -9053,10 +9035,7 @@ export interface Resources {
       "noKeyNeeded": "本机连接无需配置密钥",
       "keySavedIn": "密钥已保存于「设置 › AI 引擎 › 自建模型接口」",
       "fillIn": "请在「设置 › AI 引擎 › 自建模型接口」填写地址与 API Key",
-      "applyProviderFirst": "请先应用模型提供方的更改",
       "thinkInfo": "等级越高，模型推理越充分，复杂问题回答更准确，但响应耗时与 Token 用量也会相应增加。",
-      "applyAboveToTest": "请先应用上方更改再进行测试",
-      "applyAbove": "请先应用上方更改",
       "servedWindow": "这个模型现在一次能读 {{n}} 个 token",
       "servedWindowSmall": "太少，角色设定会送不全：在 Ollama 的设置里把上下文长度调到 16384 或更大"
     },
@@ -9118,10 +9097,10 @@ export interface Resources {
         "weights_missing": "动捕服务缺少模型权重"
       },
       "mocapFailNote": {
-        "no_service": "这次没有测试。请在上方选「地址」「SSH」或「本机命令」接上你自己运行的服务，点「应用」后再测试",
+        "no_service": "这次没有测试。请在上方选「地址」「SSH」或「本机命令」接上你自己运行的服务，保存后再测试",
         "no_service_app": "这次没有测试。内置的动捕组件还没有安装：请在上方「动捕组件」一行安装后再测试；装不了时，改选「地址」「SSH」或「本机命令」接上你自己运行的服务",
-        "no_service_unpublished": "这次没有测试。这台电脑没有内置的动捕组件。请在上方选「地址」「SSH」或「本机命令」接上你自己运行的服务，点「应用」后再测试",
-        "ensure_failed": "这次没有测试。请稍等片刻再测试；仍然启动不了的话，请检查上方的连接方式及其设置，点「应用」后再测试",
+        "no_service_unpublished": "这次没有测试。这台电脑没有内置的动捕组件。请在上方选「地址」「SSH」或「本机命令」接上你自己运行的服务，保存后再测试",
+        "ensure_failed": "这次没有测试。请稍等片刻再测试；仍然启动不了的话，请检查上方的连接方式及其设置，保存后再测试",
         "weights_missing": "服务连上了，但它没有模型权重，做不了动捕。请在运行这个服务的电脑上放好权重并重启服务，再测试"
       },
       "motionFail": {
@@ -9140,7 +9119,7 @@ export interface Resources {
       "motionSaveFailed": "未能更新动作生成设置：{{error}}",
       "motionPassed": "通过 │ 生成延迟 {{ms}} ms",
       "needPlugin": "需先在「功能 › 动作生成」开启功能",
-      "needService": "需先在上方配置并应用动作生成服务",
+      "needService": "需先在上方配置并保存动作生成服务",
       "backendOn": "已开启：对话中角色库未覆盖的动作将由动作生成服务实时生成",
       "backendOff": "关闭：对话仅使用角色动作，动作生成服务仅用于手动试播",
       "realtime": "对话实时动作生成",
@@ -9234,7 +9213,6 @@ export interface Resources {
       "unreachable": "无法连接",
       "installed": "已安装",
       "notInstalled": "未安装",
-      "draftMark": "未应用 │ 当前：{{mode}}",
       "connectMode": "{{name}} 连接方式",
       "noUrl": "未填写地址",
       "baseDownloadFailed": "下载底模失败：{{error}}",
@@ -9271,7 +9249,8 @@ export interface Resources {
         "deleteOldNote": "将释放约 {{size}} 磁盘空间。旧版本删除后不可重新下载，当前版本不受影响。",
         "oldTitle": "{{family}} │ {{date}}",
         "deleteFailed": "删除底模失败：{{error}}"
-      }
+      },
+      "unsaved": "未保存"
     },
     "breeze": {
       "vram": "约 {{gb}} GB 显存",
@@ -11297,7 +11276,6 @@ export interface Resources {
       "off": "关"
     },
     "tabs": {
-      "draft": "草稿",
       "markTitle": "{{label}}：{{mark}}"
     },
     "timeField": {

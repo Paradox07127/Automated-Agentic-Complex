@@ -82,7 +82,7 @@ The first two can use “Built In”, with nothing to host yourself. When you ch
 
 Any online service that offers an OpenAI-compatible voice API (`/v1/audio/speech`) connects the same way:
 
-1. In [Voice interface](app:features/voiceProvider), choose “OpenAI-Compatible API”. Set “Run Mode” to “Address”, enter the provider’s web address without a path (for OpenAI, `https://api.openai.com`; a trailing `/v1` is also fine and is removed when you apply), and click “Apply” at the bottom.
+1. In [Voice interface](app:features/voiceProvider), choose “OpenAI-Compatible API”. Set “Run Mode” to “Address”, enter the provider’s web address without a path (for OpenAI, `https://api.openai.com`; a trailing `/v1` is also fine and is removed when you save), and click “Save” next to it.
 2. Paste the key from the provider into “API Key” and click “Save”.
 3. Click “Choose a Voice” and enter the model and the voice in the Operator’s “Voice Style”; they are saved as you fill them in. OpenAI models include `tts-1` and `gpt-4o-mini-tts`, and voices include `alloy` and `nova`. For other providers, see their documentation.
 
@@ -197,7 +197,7 @@ Check with `curl http://127.0.0.1:8880/v1/models`. Do not remove the `127.0.0.1:
 ### Step 2: Connect in the app
 
 1. In [Voice interface](app:features/voiceProvider), choose the matching option.
-2. In “Run Mode”, choose one, fill it in, and click “Apply” at the bottom. The background service restarts by itself.
+2. In “Run Mode”, choose one, fill it in, and click “Save”. The background service restarts by itself.
 
 | Run mode | When to use it | What to fill in |
 | --- | --- | --- |

@@ -58,3 +58,18 @@ export function runtime(demo: string | null): WireRuntimePublic & Pick<Character
     selected_runtime: WIRE_RUNTIME.selected_runtime && out(WIRE_RUNTIME.selected_runtime),
   };
 }
+
+/** What the demo user saved, over the demo's own; a new bridge starts without it. */
+let put: Partial<WireRuntimePublic> = {};
+export const forgetRuntime = () => void (put = {});
+
+/** `GET /character/runtime` with what was saved. */
+export const savedRuntime = (demo: string | null) => ({ ...runtime(demo), ...put });
+
+/** integration.py configure(): the executable belongs to the kernel it was picked for, and `routes` names only the rows off the main kernel; the reply is the whole public(). */
+export function putRuntime(demo: string | null, b: Record<string, unknown> & { routes?: Record<string, object> }) {
+  const moved = 'backend' in b && b.backend !== savedRuntime(demo).backend ? { executable: null } : {};
+  const routes = b.routes && Object.fromEntries(Object.entries(WIRE_RUNTIME.routes).map(([p, main]) => [p, b.routes![p] ? { ...main, ...b.routes![p], follows_main: false } : main]));
+  put = { ...put, ...moved, ...b, ...(routes && { routes }) } as typeof put;
+  return savedRuntime(demo);
+}

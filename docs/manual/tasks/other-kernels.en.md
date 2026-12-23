@@ -29,7 +29,6 @@ ACP is a common way for agents to connect. Cursor, GitHub Copilot, Kimi Code, Qw
 1. Install and sign in to that program on your computer. For Claude Code, run `claude auth login`; for Codex, run `codex login`.
 2. Open [Settings › AI Engine](app:settings/kernel/kernel), expand “Change AI Engine”, and select it.
 3. If you chose ACP, also pick one in [ACP Agent](app:settings/kernel/acpAgent).
-4. Click “Apply” at the bottom.
 
 The first switch also turns on “External AI Engines”. Wait a few seconds. Then say something to her. If she answers, you are set.
 
@@ -105,11 +104,11 @@ A common split: a smart model for chat, and cheap ones for “Proactive Judgment
 ## After you switch
 
 - **Chats and memories stay**. They are stored in the app, and switching the AI engine does not lose them.
-- **Work in progress is interrupted**. Wait until she is done before you click “Apply”.
+- **Work in progress is interrupted**. Wait until she is done before you switch.
 - **How she goes online changes**. Claude Code and Codex have their own search. Pi needs a separate search service.
 - **The way she talks changes**. The persona is the same, but the model is not.
 
-To switch back: choose Pi in “Change AI Engine” and click “Apply”.
+To switch back: choose Pi in “Change AI Engine”.
 
 ## Common questions
 

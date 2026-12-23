@@ -15,7 +15,7 @@ When she does not answer, or her bubble says something went wrong, first look at
 2. At the top are three steps: “Who Answers”, “Account” and “Model”. The step marked “Action needed” is where the problem is. It says why, and has a button that takes you to fix it.
 3. When all three say “Done”: with the built-in Pi, open “Model” and click “Test” next to “Test Connection”. Other engines such as Claude Code and Codex do not have this. Just say something to her and see whether it gets through.
 
-After you change the account or the model, click “Apply” at the bottom for it to take effect.
+A change of the account or the model takes effect at once.
 
 ## Match the message
 
@@ -23,7 +23,7 @@ After you change the account or the model, click “Apply” at the bottom for i
 | --- | --- |
 | API key not entered, or the model service doesn’t accept the current API Key | Paste it again under “Account” and click “Save” |
 | Sign-in expired | Sign in again |
-| No model selected, or the model service can’t find the selected model | Click “Refresh List”, choose a model again, then click “Apply” |
+| No model selected, or the model service can’t find the selected model | Click “Refresh List”, then choose a model again |
 | The model account is out of balance or has used up its quota | Top up with the provider, or switch to another account |
 | Too many messages were sent to the model, or the model service is too busy right now | Wait a while, then click “Retry” |
 | Unable to connect to the required network service | Check your network. With Ollama or LM Studio, check that it is running |

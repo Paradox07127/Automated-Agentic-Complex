@@ -108,7 +108,6 @@ export function OutboundPlate() {
   const sources = useSources();
   const lanes = [...new Set(sources.map((s) => destOf(s.kind)))];
 
-  // The kernel rows wait for 应用: until then the backend sends out under the saved ones.
   const kernel = String(model.vals.kernel ?? '');
   const svc = String(model.vals.svc ?? '');
   const cloud = kernelCloud(model.vals.kernel, model.vals.acct);

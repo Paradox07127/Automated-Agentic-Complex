@@ -1,15 +1,15 @@
 import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { WireRuntimePublic } from '../../src/domain/wire';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { ACP_AGENTS } from '../../src/mock/fixtures/acpAgents';
 import { demoNative } from '../../src/mock/settings';
-import { ApplyBar } from '../../src/pages/settings/ApplyBar';
 import { runtimeView, useSettings } from '../../src/pages/settings/ctx';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { PiSections } from '../../src/pages/settings/groups/Model';
-import type { ModelInit, SettingsModel } from '../../src/pages/settings/model';
+import type { SettingsModel } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
 import type { WireModelSettings } from '../../src/pages/settings/wire';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -17,12 +17,23 @@ import { openSteps, SettingsHost } from './settingsHarness';
 
 let native: Native;
 let models: WireModelSettings;
+/** What was saved in agentd, in order. */
+let writes: Array<[string, string, unknown]>;
+let refuseRuntime = false;
 
 beforeEach(async () => {
   pluginsOn();
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
   native = await demoNative();
   models = (await window.agenticComplex.agentd.request<WireModelSettings>('GET', '/model/settings')).body as WireModelSettings;
+  refuseRuntime = false;
+  const { agentd } = window.agenticComplex;
+  const real = agentd.request.bind(agentd);
+  writes = [];
+  agentd.request = (async (method, path, body, options) => {
+    if (method !== 'GET' && (path === '/character/runtime' || path === '/model/settings')) writes.push([method, path, body]);
+    return refuseRuntime && path === '/character/runtime' ? { status: 409, body: { error: 'character_busy' }, error: { code: 'character_busy' } } : real(method, path, body, options);
+  }) as typeof agentd.request;
 });
 afterEach(() => {
   cleanup();
@@ -31,103 +42,113 @@ afterEach(() => {
 });
 
 const PI = { ...WIRE_RUNTIME, backend: 'pi', provider: 'anthropic', auth_source: 'api_key' } as WireRuntimePublic;
-const draw = (children: ReactNode, init?: ModelInit, wire = PI) =>
-  render(<SettingsHost native={native} runtime={runtimeView(wire)} models={models} init={init}>{children}</SettingsHost>);
+const draw = (children: ReactNode, wire = PI) =>
+  render(<SettingsHost native={native} runtime={runtimeView(wire)} models={models}>{children}</SettingsHost>);
 const click = (el: Element) => act(async () => void fireEvent.click(el));
+const inRow = (id: string) => within(document.querySelector<HTMLElement>(`[data-row="${id}"]`)!);
+const type = (row: string, label: string, value: string) => fireEvent.change(inRow(row).getByLabelText(label, { selector: 'input' }), { target: { value } });
 
-it("saves a Pi catalog key in the saved provider's slot, and no key while its provider or address is a draft", async () => {
-  const saved = models;
-  models = { ...saved, provider: 'pi_catalog', backends: { ...saved.backends, pi_catalog: { ...saved.backends.pi_catalog, pi_provider: 'openrouter' } } };
-  const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
-  const key = () => within(document.querySelector<HTMLElement>('[data-row="apikey"]')!);
-  const save = async (value: string) => {
-    fireEvent.change(key().getByLabelText('API Key', { selector: 'input' }), { target: { value } });
-    await click(key().getByRole('button', { name: '保存' }));
-  };
+it("saves a Pi catalog key in the saved provider's slot", async () => {
+  models = { ...models, provider: 'pi_catalog', backends: { ...models.backends, pi_catalog: { ...models.backends.pi_catalog, pi_provider: 'openrouter' } } };
   draw(<PiSections />);
-  await save('or-0123456789');
-  cleanup();
-  draw(<PiSections />, { draft: { piProvider: 'groq' } });
-  await save('gsk-0123456789');
-  cleanup();
-  models = saved;
-  draw(<PiSections />, { draft: { apiBase: 'https://gateway.example' } });
-  await click(key().getByRole('button', { name: '替换' }));
-  await click(key().getByRole('button', { name: '移除' }));
-  expect(screen.queryByRole('dialog')).toBeNull();
-  expect(request.mock.calls.filter((c) => c[0] === 'POST' && c[1] === '/model/settings').map((c) => c[2])).toEqual([{ provider: 'pi_catalog', pi_provider: 'openrouter', api_key: 'or-0123456789' }]);
+  type('apikey', 'API Key', 'or-0123456789');
+  await click(inRow('apikey').getByRole('button', { name: '保存' }));
+  expect(writes).toEqual([['POST', '/model/settings', { provider: 'pi_catalog', pi_provider: 'openrouter', api_key: 'or-0123456789' }]]);
 });
 
-it('turns 无需密钥 back to API Key when a provider that needs one is picked', async () => {
+it('sends a new API address and the key typed for it in one request, and says so when the address alone drops the saved key', async () => {
+  draw(<PiSections />);
+  type('apiBase', 'API 地址', 'https://gateway.example');
+  expect(writes).toEqual([]);
+  type('apikey', 'API Key', 'gw-0123456789');
+  await click(inRow('apikey').getByRole('button', { name: '保存' }));
+  expect(writes).toEqual([['POST', '/model/settings', { provider: 'anthropic', base_url: 'https://gateway.example', api_key: 'gw-0123456789' }]]);
+  type('apiBase', 'API 地址', 'https://other.example');
+  await click(inRow('apikey').getByRole('button', { name: '保存' }));
+  expect(writes.at(-1)).toEqual(['POST', '/model/settings', { provider: 'anthropic', base_url: 'https://other.example' }]);
+  expect(screen.getByTestId('toast').textContent).toBe('模型服务地址已更改，原来的 API Key 已清除，请在「API Key」一行重新填写');
+});
+
+it('turns 无需密钥 back to API Key with a provider that needs one, and 撤销 puts both back', async () => {
   models = { ...models, provider: 'compatible' };
-  const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
-  draw(<><PiSections /><ApplyBar /></>, undefined, { ...PI, provider: '', auth_source: 'local_no_auth' });
+  draw(<PiSections />, { ...PI, provider: '', auth_source: 'local_no_auth' });
   await click(screen.getByRole('radio', { name: /^OpenAI API/ }));
-  await click(screen.getByRole('button', { name: '应用' }));
-  expect(request).toHaveBeenCalledWith('PUT', '/character/runtime', { auth_source: 'api_key' }, undefined);
+  expect(writes).toEqual([['PUT', '/character/runtime', { auth_source: 'api_key' }], ['POST', '/model/settings', { provider: 'openai' }]]);
+  await click(screen.getByTestId('toast-action'));
+  expect(writes.slice(2)).toEqual([['PUT', '/character/runtime', { auth_source: 'local_no_auth' }], ['POST', '/model/settings', { provider: 'compatible' }]]);
 });
 
-it('turns off the approval of Pi\'s tools only with 应用, and lists what the running session asks for', async () => {
-  const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
-  draw(<><KernelGroup /><ApplyBar /></>);
+it("turns off the approval of Pi's tools at once, and lists what the running session asks for", async () => {
+  draw(<KernelGroup />);
   openSteps();
-  const bash = () => screen.getByRole('cell', { name: 'bash' }).closest('tr')!.lastElementChild!.textContent;
-  expect(bash()).toBe('需审批');
+  expect(screen.getByRole('cell', { name: 'bash' }).closest('tr')!.lastElementChild!.textContent).toBe('需审批');
   await click(screen.getByRole('switch', { name: '写文件或运行命令前请求批准' }));
-  expect(bash()).toBe('需审批');
-  expect(request.mock.calls.some(([method]) => method === 'PUT')).toBe(false);
-  await click(screen.getByRole('button', { name: '应用' }));
-  expect(request).toHaveBeenCalledWith('PUT', '/character/runtime', { pi_tool_approval: false }, undefined);
+  expect(writes).toEqual([['PUT', '/character/runtime', { pi_tool_approval: false }]]);
 });
 
-it('keeps a draft made while 应用 runs and a row edited since it was sent', async () => {
-  const card = { mode: 'off', url: '', ssh_host: '', start_script: '', command: '', cwd: '' };
-  let release!: () => void;
-  const gate = new Promise<void>((r) => (release = r));
-  vi.spyOn(window.agenticComplex!.services, 'save').mockImplementation(() => gate.then(() => ({ ok: true as const })));
-  let m!: SettingsModel;
-  function Grab() {
-    m = useSettings().model;
-    return null;
-  }
-  draw(<Grab />, { draft: { svc_tts: JSON.stringify(card), svc_motion: JSON.stringify(card) } });
-  let applied!: Promise<boolean>;
-  await act(async () => void (applied = m.applyAll()));
-  act(() => void m.set('chatModel', 'claude-sonnet-5'));
-  act(() => m.setDraft((d) => ({ ...d, svc_motion: JSON.stringify({ ...card, mode: 'url', url: 'http://10.0.0.5:7860' }) })));
-  await act(async () => {
-    release();
-    await applied;
+describe('another engine', () => {
+  const OWN = { provider: 'anthropic', model: 'claude-opus-5', effort: 'high', auth_source: 'api_key', runtime_source: 'bundled' };
+  const pick = async (name: string) => {
+    openSteps();
+    const list = screen.queryByRole('button', { name: '更换 AI 引擎', expanded: false });
+    if (list) await click(list);
+    await click(screen.getAllByRole('cell', { name })[0]!.closest('tr')!);
+  };
+  const plugIn = (on: boolean) => (native = { ...native, saved: { ...native.saved, 'plugins.light_ai': true, 'plugins.harness_bridge': on } });
+
+  it('is saved in one request without the provider, model and effort of the one before, which 撤销 puts back', async () => {
+    plugIn(true);
+    draw(<KernelGroup />, { ...PI, ...OWN } as WireRuntimePublic);
+    await pick('Codex');
+    expect(writes).toEqual([['PUT', '/character/runtime', { backend: 'codex', provider: '', model: '', effort: null, runtime_source: 'local' }]]);
+    await click(screen.getByTestId('toast-action'));
+    expect(writes).toHaveLength(2);
+    expect(writes[1]![2]).toMatchObject({ backend: 'pi', ...OWN });
   });
-  expect(Object.keys(m.draft).sort()).toEqual(['chatModel', 'svc_motion']);
+
+  it('turns its plug-in on only once agentd took it, and goes back when the plug-in is refused', async () => {
+    plugIn(false);
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save').mockResolvedValue({ restart: 'none', notApplied: [], error: 'disk_full' });
+    draw(<KernelGroup />, { ...PI, ...OWN } as WireRuntimePublic);
+    refuseRuntime = true;
+    await pick('Codex');
+    expect(save).not.toHaveBeenCalled();
+    refuseRuntime = false;
+    await pick('Codex');
+    expect(save.mock.calls).toEqual([[{ 'plugins.harness_bridge': true }]]);
+    expect(writes.at(-1)![2]).toMatchObject({ backend: 'pi', ...OWN });
+  });
+
+  it('ACP waits for its agent and is saved with it', async () => {
+    plugIn(true);
+    draw(<KernelGroup />, { ...PI, available_backends: [...PI.available_backends, { id: 'acp', title: 'ACP', available: true, reason: null }] } as WireRuntimePublic);
+    await pick('ACP 智能体');
+    expect(writes).toEqual([]);
+    const agent = ACP_AGENTS.agents.find((a) => a.source === 'local' && !a.native_backend)!;
+    await click((await screen.findAllByRole('cell', { name: agent.name }))[0]!.closest('tr')!);
+    expect(writes).toEqual([['PUT', '/character/runtime', expect.objectContaining({ backend: 'acp', acp_agent: agent.id, acp_launcher: 'local' })]]);
+  });
 });
 
-/** Applies `draft` from the page's own model. */
-async function applied(draft: ModelInit['draft']) {
+it('keeps both of two route changes made before agentd answers the first', async () => {
   let m!: SettingsModel;
-  function Grab() {
-    m = useSettings().model;
-    return null;
-  }
-  draw(<Grab />, { draft });
-  await act(async () => void (await m.applyAll()));
-  return m;
-}
-
-it('says the key saved for the old address was cleared when a new address took it away', async () => {
-  const m = await applied({ apiBase: 'https://gateway.example' });
-  expect(m.toast).toMatchObject({ message: '模型服务地址已更改，原来的 API Key 已清除，请在「API Key」一行重新填写', severity: 'warning' });
+  const Grab = () => ((m = useSettings().model), null);
+  draw(<Grab />);
+  await act(async () => void (await Promise.all([m.set('route_judge', 'codex'), m.set('route_chat', 'codex')])));
+  const entry = { backend: 'codex', acp_agent: null, model: null, effort: null };
+  expect(writes.at(-1)![2]).toEqual({ routes: { judge: entry, chat: entry } });
 });
 
-it('leaves the plug-in drafted with a kernel unsaved when agentd refuses the kernel', async () => {
-  const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-  const agentd = window.agenticComplex!.agentd;
-  const real = agentd.request.bind(agentd);
-  vi.spyOn(agentd, 'request').mockImplementation(async (method, path, body) =>
-    method === 'PUT' && path === '/character/runtime' ? ({ status: 409, body: { error: 'character_busy' }, error: { code: 'character_busy' } } as never) : real(method, path, body));
-  const m = await applied({ kernel: 'codex', 'plugins.harness_bridge': true });
+it('uses a local server at once, asking first when a key saved for another address goes with it', async () => {
+  models = { ...models, provider: 'compatible', backends: { ...models.backends, compatible: { ...models.backends.compatible, has_key: true } } };
+  const save = vi.spyOn(window.agenticComplex!.services, 'save');
+  draw(<PiSections />, { ...PI, provider: '' });
+  await waitFor(() => expect(screen.getByRole('button', { name: '使用 LM Studio' }).getAttribute('aria-disabled')).toBeNull());
+  await click(screen.getByRole('button', { name: '使用 LM Studio' }));
   expect(save).not.toHaveBeenCalled();
-  expect(m.draft).toEqual({ kernel: 'codex', 'plugins.harness_bridge': true });
+  await click(within(screen.getByRole('dialog')).getByRole('button', { name: '断开' }));
+  expect(save).toHaveBeenCalledWith('llm', expect.objectContaining({ mode: 'url', url: 'http://127.0.0.1:1234/v1' }));
+  expect(writes[0]).toEqual(['PUT', '/character/runtime', { auth_source: 'local_no_auth' }]);
 });
 
 it('locks the workspace and the approval of Pi while tasks are off', () => {
@@ -162,7 +183,7 @@ it('says what is installed as the first-run guide does while the other engines a
     { backend: 'claude', acp_agent: null, name: 'Claude Code', version: '2.1.0', state: 'ready' },
   ] } } as never : real(method, path, body)));
   const off = ['Codex', 'Claude Code'].map((title) => ({ id: title.split(' ')[0]!.toLowerCase(), title, available: false, reason: 'plugin_off' }));
-  draw(<KernelGroup />, undefined, { ...PI, available_backends: [PI.available_backends.find((b) => b.id === 'pi')!, ...off], installed_runtimes: [], selected_runtime: null } as WireRuntimePublic);
+  draw(<KernelGroup />, { ...PI, available_backends: [PI.available_backends.find((b) => b.id === 'pi')!, ...off], installed_runtimes: [], selected_runtime: null } as WireRuntimePublic);
   openSteps();
   await click(screen.getByRole('button', { name: '更换 AI 引擎' }));
   const row = (name: string) => screen.getAllByRole('cell', { name })[0]!.closest('tr')!.textContent;

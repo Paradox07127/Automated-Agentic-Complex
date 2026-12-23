@@ -23,13 +23,13 @@ const PI_READ_TOOLS: ReadonlySet<string> = new Set(['read', 'grep', 'find', 'ls'
 const PI_TOOL_MISSING = ['bash_not_found', 'powershell_not_found', 'rg_not_found', 'fd_not_found'] as const;
 const toolMissing = (why: string): why is (typeof PI_TOOL_MISSING)[number] => (PI_TOOL_MISSING as readonly string[]).includes(why);
 
-/** A path picked with the system's picker, held as a draft; `none`: what is said when nothing was picked. */
+/** A path picked with the system's picker, saved at once; `none`: what is said when nothing was picked. */
 export function PathRow({ id, desc, off, value, pick, none }: { id: 'workspace' | 'exe'; desc: string; off?: string; value: string; pick: (files: AgenticComplexBridge['files']) => Promise<PickedHandle | null>; none: string }) {
   const { t } = useTranslation('settingsGroups');
   const { model, ro, caps } = useSettings();
   const choose = () =>
     pick(getBridge().files).then(
-      (h) => (h ? model.setHandle(id, h) : model.notify({ message: none })),
+      (h) => (h ? void model.setHandle(id, h) : model.notify({ message: none })),
       (e: unknown) => model.notify({ message: failure(e).text, severity: 'warning' }),
     );
   return (
@@ -73,7 +73,7 @@ export function KernelPi({ children }: { children?: ReactNode }) {
   // Only a saved, ready Pi knows its model has no catalog price; the cap then never stops a run.
   const unpriced = runtime!.selected === 'pi' && runtime!.ready && runtime!.wire.capability_flags?.catalog_priced === false;
   return (
-    <SetSection title={t('engineSteps.run')} info={t('kernelPi.info')}>
+    <SetSection title={t('engineSteps.run')}>
       <SetRow
         id="piApproval"
         title={labelOf('piApproval')}

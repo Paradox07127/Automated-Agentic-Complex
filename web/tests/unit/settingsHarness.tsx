@@ -6,13 +6,15 @@ import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import { createQueryClient } from '../../src/data/queryClient';
 import { fireEvent } from '@testing-library/react';
 import { PERMISSIONS } from '../../src/mock/fixtures';
-import { SettingsCtx, useSettings, type SettingsCtxValue } from '../../src/pages/settings/ctx';
+import type { WireRuntimePublic } from '../../src/domain/wire';
+import { runtimeView, SettingsCtx, useSettings, type SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { diagView } from '../../src/pages/settings/diag';
 import { FeatureServices } from '../../src/pages/settings/featureState';
 import { useComponents } from '../../src/pages/settings/groups/Components';
 import { FeatureSettings } from '../../src/pages/settings/groups/FeatureRows';
 import { useServices } from '../../src/pages/settings/groups/ServicesData';
 import { useSettingsModel, type ModelInit } from '../../src/pages/settings/model';
+import type { WireModelSettings } from '../../src/pages/settings/wire';
 import { useRowShown } from '../../src/pages/settings/registry';
 import { pluginKey, usePlugins } from '../../src/shell/plugins';
 import { SRowCompactScope } from '../../src/ui';
@@ -62,8 +64,14 @@ export function FeatureRows() {
 
 /** The model starts from the context's native, runtime and models; its confirm card and toast are drawn after `children`. */
 export function SettingsHost({ init = {}, agentdStartedAt, children, ...over }: SettingsHostProps) {
-  const model = useSettingsModel(init, { native: over.native ?? null, runtime: over.runtime?.wire ?? null, models: over.models ?? null, agentdStartedAt });
-  const runtime = over.runtime ?? null;
+  // agentd's replies, over what the test gave.
+  const [replies, setReplies] = useState<{ runtime?: WireRuntimePublic; models?: WireModelSettings }>({});
+  const runtime = replies.runtime ? runtimeView(replies.runtime) : (over.runtime ?? null);
+  const models = replies.models ?? over.models ?? null;
+  const model = useSettingsModel(init, {
+    native: over.native ?? null, runtime: runtime?.wire ?? null, models, agentdStartedAt,
+    merge: (target, reply) => setReplies((r) => ({ ...r, [target]: reply })),
+  });
   // 功能's cards read GET /plugins through the query cache.
   const [client] = useState(createQueryClient);
   const ctx: SettingsCtxValue = {
@@ -75,10 +83,8 @@ export function SettingsHost({ init = {}, agentdStartedAt, children, ...over }: 
     item: null,
     caps: window.agenticComplex!.capabilities,
     native: null,
-    runtime,
     runtimeChecking: false,
     recheckRuntime: async () => runtime,
-    models: null,
     diag: DIAG,
     blacklist: null,
     scopes: [],
@@ -89,6 +95,8 @@ export function SettingsHost({ init = {}, agentdStartedAt, children, ...over }: 
     goPage: () => {},
     // An override left undefined keeps the default.
     ...Object.fromEntries(Object.entries(over).filter(([, v]) => v !== undefined)),
+    runtime,
+    models,
   };
   return (
     <QueryClientProvider client={client}>

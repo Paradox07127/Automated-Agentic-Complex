@@ -178,17 +178,3 @@
   content: none;
 }
 
-.draft {
-  position: absolute;
-  right: 6px;
-  bottom: 6px;
-  width: 6px;
-  height: 6px;
-  overflow: hidden;
-  font-size: 0;
-  background: var(--ef-attention);
-}
-
-.tab[aria-selected='true'] > .draft {
-  background: var(--ef-tabpc-sel-icon);
-}

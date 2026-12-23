@@ -1,12 +1,10 @@
 // 外部数据流向 says what leaves the computer; each reading it leaves out must not be sent.
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { PLUGINS, type PluginId } from '../../../protocol/plugins/plugins.generated.mts';
-import { PERMISSIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { PERMISSIONS } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
-import { ApplyBar } from '../../src/pages/settings/ApplyBar';
-import { runtimeView } from '../../src/pages/settings/ctx';
 import type { Vals } from '../../src/pages/settings/fields';
 import type { Native } from '../../src/pages/settings/native';
 import { OutboundPlate } from '../../src/pages/settings/Outbound';
@@ -69,7 +67,7 @@ it('sends screenshots where the system has no screen recording permission, and n
   expect(shots('denied')).not.toContain(SHOT);
 });
 
-it('says a service stays on this computer only when the one that runs does, not one picked and not applied', () => {
+it('says a service stays on this computer only when the one that runs does', () => {
   sent(['voice'], { voiceProvider: 'breeze_cpp' });
   expect(node(/^语音合成服务：/)).toContain('本机，不外发');
   sent(['voice'], { voiceProvider: 'openai_speech' });
@@ -77,23 +75,6 @@ it('says a service stays on this computer only when the one that runs does, not 
   const local = { kernel: 'pi', acct: 'local_no_auth' };
   sent(['light_ai'], local);
   expect(node(/^模型服务：/)).toContain('本机，不外发');
-  sent(['light_ai'], {}, { runtime: runtimeView(WIRE_RUNTIME), init: { draft: local } });
+  sent(['light_ai']);
   expect(node(/^模型服务：/)).not.toContain('本机，不外发');
-});
-
-it('applies every draft with the bottom bar, and none while the backend is off', async () => {
-  const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
-  const bar = (agentdOff: boolean) => (
-    <SettingsHost native={native} runtime={runtimeView(WIRE_RUNTIME)} init={{ draft: { maxCost: 2, kernel: 'pi' } }} agentdOff={agentdOff}>
-      <ApplyBar />
-    </SettingsHost>
-  );
-  const apply = () => act(async () => void fireEvent.click(screen.getByRole('button', { name: '应用' })));
-  render(bar(true));
-  await apply();
-  expect(request).not.toHaveBeenCalled();
-  cleanup();
-  render(bar(false));
-  await apply();
-  expect(request).toHaveBeenCalledWith('PUT', '/character/runtime', expect.objectContaining({ max_budget_usd: 2, backend: 'pi' }), undefined);
 });

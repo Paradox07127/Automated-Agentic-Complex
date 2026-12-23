@@ -35,12 +35,11 @@ import { useSettingsModel } from './model';
 import type { Native } from './native';
 import { permUsers, usePerms } from './perms';
 import { demoInit } from './demoInit';
-import { DEFAULT_GROUP, DRAWN_WHEN, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, NOT_PI_ROWS, PI_ONLY_ROWS, pluginsSavedOn, rowOf, rowShown, searchSettings, DRAFT_GROUP, type RegEntry } from './registry';
+import { DEFAULT_GROUP, DRAWN_WHEN, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, NOT_PI_ROWS, PI_ONLY_ROWS, pluginsSavedOn, rowOf, rowShown, searchSettings, type RegEntry } from './registry';
 import type { GroupId } from '../../domain/pageTabs';
 import { SearchResults } from './SearchResults';
 import { SetNav, SetSearch } from './SetNav';
 import { SettingsOverlays } from './SettingsOverlays';
-import { LeaveGuard } from './LeaveGuard';
 import { LoadStrip } from './LoadStrip';
 import { useSettingsData } from './useSettingsData';
 import { SHOWN_WHEN } from '../character/sections';
@@ -267,7 +266,6 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     if (g) (reasons[g] ??= []).push(why);
   }
   const marks = Object.fromEntries(Object.entries(reasons).map(([g, list]) => [g, t('page.attention.group', { list: list.join(t('listSep')) })])) as Partial<Record<GroupId, string>>;
-  const drafts = [...new Set(Object.keys(model.draft).flatMap((k) => DRAFT_GROUP[k] ?? []))];
 
   const ctx: SettingsCtxValue = {
     model,
@@ -401,7 +399,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
         {!features && <PageMark />}
         {!features && (
           <PageHeaderSlot
-            tabs={<SetNav group={group} searching={!!results} marks={marks} drafts={drafts} onGroup={goGroup} />}
+            tabs={<SetNav group={group} searching={!!results} marks={marks} onGroup={goGroup} />}
             right={<SetSearch q={q} onQ={setQ} onEnter={() => results?.[0] && pickResult(results[0])} />}
           />
         )}
@@ -426,7 +424,6 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
         </SRowFootScope>
       </div>
       <SettingsOverlays />
-      <LeaveGuard />
     </SettingsCtx.Provider>
   );
 }

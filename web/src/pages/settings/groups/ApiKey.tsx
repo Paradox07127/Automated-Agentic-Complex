@@ -6,6 +6,8 @@ import { failure, saveModels } from '../api';
 import { useSettings } from '../ctx';
 import { SVC } from '../fields';
 import { Masked } from '../kit';
+import type { ToastSpec } from '../model';
+import { labelOf } from '../registry';
 import type { ModelProvider, WireModelSettings } from '../wire';
 
 /** agentd dropped this provider's key with its old address, and none is saved since. */
@@ -15,24 +17,29 @@ export const keyCleared = (models: WireModelSettings | null, provider: ModelProv
 export const keyNote = (models: WireModelSettings | null, provider: ModelProvider) =>
   models?.backends[provider]?.has_key ? i18next.t('settingsGroups:apiKey.stored') : keyCleared(models, provider) ? i18next.t('settings:model.keyCleared') : i18next.t('settingsGroups:apiKey.notSaved');
 
-/** `onSaved` runs after each key saved or removed: `has_key` stays true when one key replaces another. */
-export function ApiKeyControl({ provider, label = 'API Key', disabled, pending, onSaved }: { provider: ModelProvider; label?: string; disabled?: boolean; pending?: boolean; onSaved?: () => void }) {
-  const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model, ro, agentdOff, models, reload } = useSettings();
+/** `address`: a new API address typed beside the key, saved with it. `onSaved` runs after each save: `has_key` stays true when one key replaces another. */
+export function ApiKeyControl({ provider, label = 'API Key', disabled, pending, address, onSaved }: { provider: ModelProvider; label?: string; disabled?: boolean; pending?: boolean; address?: string; onSaved?: (r: WireModelSettings) => void }) {
+  const { t } = useTranslation(['settingsGroups', 'settings', 'common']);
+  const { ro, agentdOff, models, reload } = useSettings();
   const saved = models?.backends[provider]?.has_key === true;
   const catalogProvider = models?.backends.pi_catalog?.pi_provider ?? '';
   const slot = provider === 'pi_catalog' ? { provider, pi_provider: catalogProvider } : { provider };
-  // The row shows the saved slot and address: a drafted catalog provider or address (`pending`: the card's own) waits for 应用.
-  const drafted = pending === true || (provider === 'pi_catalog' && 'piProvider' in model.draft) || (provider === String(model.value('svc') ?? models?.provider) && 'apiBase' in model.draft);
-  const offReason = drafted ? t('shared.pendingApply') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate');
+  // The key goes to the saved address, so it waits while the card's own is being typed.
+  const offReason = pending ? t('shared.pendingSave') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate');
   return (
     <KeyEditor label={label} name={(provider === 'pi_catalog' && catalogProvider) || (SVC.find((o) => o.value === provider)?.label ?? provider)}
-      saved={saved} locked={ro || drafted} disabled={disabled} offReason={offReason} removeNote={t('apiKey.removeNote')}
-      update={async body => { await saveModels({ ...slot, ...body }); onSaved?.(); reload('models'); }} />
+      saved={saved} locked={ro || pending === true} disabled={disabled} offReason={offReason} removeNote={t('apiKey.removeNote')} beside={address === undefined ? undefined : labelOf('apiBase')}
+      update={async (body) => {
+        const r = await saveModels({ ...slot, ...(address !== undefined && { base_url: address }), ...body });
+        onSaved?.(r);
+        reload('models');
+        return r.key_cleared ? { message: t('settings:model.keyCleared'), severity: 'warning', persistent: true } : undefined;
+      }} />
   );
 }
 
-export function KeyEditor({ label, name, saved, locked, disabled, offReason, removeNote, update, onEdit }: {
+/** `beside`: the name of another field typed and not saved, which 保存 takes with the key or alone. `update` resolves a notice in place of the usual one. */
+export function KeyEditor({ label, name, saved, locked, disabled, offReason, removeNote, beside, update, onEdit }: {
   label: string;
   name: string;
   saved: boolean;
@@ -40,10 +47,11 @@ export function KeyEditor({ label, name, saved, locked, disabled, offReason, rem
   disabled?: boolean;
   offReason: string;
   removeNote: string;
+  beside?: string;
   onEdit?: (editing: boolean) => void;
-  update(body: { api_key: string } | { clear_key: true }): Promise<void>;
+  update(body: { api_key?: string } | { clear_key: true }): Promise<ToastSpec | void>;
 }) {
-  const { t } = useTranslation(['settingsGroups', 'common']);
+  const { t } = useTranslation(['settingsGroups', 'settings', 'common']);
   const { model } = useSettings();
   const [key, setKey] = useState('');
   const [replacing, setReplacing] = useState(false);
@@ -51,14 +59,15 @@ export function KeyEditor({ label, name, saved, locked, disabled, offReason, rem
   const fail = (message: (error: string) => string) => (e: unknown) => model.notify({ message: message(failure(e).text), severity: 'danger', persistent: true });
 
   const save = () => {
-    if (key.trim().length < 8) return model.notify({ message: t('apiKey.tooShort'), severity: 'warning' });
+    const typed = key.trim();
+    if (typed ? typed.length < 8 : !beside) return model.notify({ message: t('apiKey.tooShort'), severity: 'warning' });
     setSaving(true);
-    void update({ api_key: key.trim() }).then(() => {
+    void update(typed ? { api_key: typed } : {}).then((said) => {
       setKey('');
       setReplacing(false);
       onEdit?.(false);
-      model.notify({ message: t('apiKey.saved'), severity: 'success' });
-    }, fail((error) => t('apiKey.saveFailed', { error }))).finally(() => setSaving(false));
+      model.notify(said ?? { message: typed || !beside ? t('apiKey.saved') : t('settings:model.changed', { label: beside }), severity: 'success' });
+    }, fail((error) => (beside ? t('settings:model.notSaved', { what: beside, reason: error }) : t('apiKey.saveFailed', { error })))).finally(() => setSaving(false));
   };
   const remove = () =>
     model.ask({
@@ -73,7 +82,7 @@ export function KeyEditor({ label, name, saved, locked, disabled, offReason, rem
         }, fail((error) => t('apiKey.removeFailed', { error }))),
     });
 
-  return saved && !replacing ? (
+  return saved && !replacing && !beside ? (
     <>
       <Masked>{t('common:status.saved')}</Masked>
       <Btn disabled={locked} disabledReason={offReason} onClick={() => { setReplacing(true); onEdit?.(true); }}>
@@ -86,7 +95,7 @@ export function KeyEditor({ label, name, saved, locked, disabled, offReason, rem
   ) : (
     <>
       <Field type="password" label={label} placeholder={saved ? t('apiKey.placeholderReplace') : t('apiKey.placeholderPaste')} value={key} disabled={locked || disabled || saving} onChange={setKey} />
-      <Btn loading={saving} disabled={locked || !key.trim() || saving} disabledReason={locked ? offReason : undefined} onClick={save}>
+      <Btn loading={saving} disabled={locked || (!key.trim() && !beside) || saving} disabledReason={locked ? offReason : undefined} onClick={save}>
         {t('common:actions.save')}
       </Btn>
       {replacing && <Btn disabled={saving} onClick={() => { setReplacing(false); setKey(''); onEdit?.(false); }}>{t('common:actions.cancel')}</Btn>}

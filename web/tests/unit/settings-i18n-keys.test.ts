@@ -15,6 +15,6 @@ describe.each(UI_LANGUAGES)('settings text in %s', (lng) => {
     for (const r of REGISTRY) {
       for (const text of [r.label, r.section, r.keywords, labelOf(r.id)]) expect(unresolved(text), `${r.id}: ${text}`).toBe(false);
     }
-    for (const id of ['acpLauncher', 'piProvider']) expect(unresolved(labelOf(id)), id).toBe(false);
+    expect(unresolved(labelOf('piProvider'))).toBe(false);
   });
 });

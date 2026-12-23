@@ -13,7 +13,6 @@ export interface TabsProps {
     icon: IconName | KitGlyphName;
     /** 右上红点的原因（缺权限、未就绪）；给了才有红点 */
     mark?: string | undefined;
-    draft?: boolean;
     gap?: boolean;
     ariaLabel?: string;
   }>;
@@ -80,7 +79,6 @@ export function Tabs({ tabs, value, label, variant, onChange }: TabsProps) {
             <span className={styles.name} title={why}>
               {t.label}
             </span>
-            {t.draft && <span className={styles.draft}>{tr('tabs.draft')}</span>}
             {t.mark && <span className={styles.mark} title={t.mark} role="img" aria-label={t.mark} />}
           </button>
         );

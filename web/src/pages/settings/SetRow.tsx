@@ -79,11 +79,6 @@ function Row({ id, title, subtitle, desc, descTone, keepDesc, info, state, contr
               {t('marks.deletes')}
             </span>
           )}
-          {id in model.draft && (
-            <span className={styles.mark} data-k="draft">
-              {t('marks.draft')}
-            </span>
-          )}
           {DEV_ROWS.has(id) && <DevMark />}
           {/* With the marks, so the control keeps its width while it shows. */}
           {model.ok === id && (

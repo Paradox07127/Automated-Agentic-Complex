@@ -76,11 +76,6 @@ test('the focus stays in the list when the pressed control goes', async ({ page 
   await press(button(page, '否认'));
   await expect(button(page, '否认')).toHaveCount(0);
   await expect(page.locator('body')).not.toBeFocused();
-
-  await open(page, 'settings?plugins=all&group=kernel&demo=draft');
-  await press(button(page, '撤销'));
-  await expect(page.getByRole('region', { name: '未应用的改动' })).toHaveCount(0);
-  await expect(page.locator('body')).not.toBeFocused();
 });
 
 test('a closed dialog gives the focus to what is left when its opener has gone', async ({ page }) => {

@@ -118,11 +118,11 @@ function TokenRow({ id, desc, info, label, deleted, saved, token, setToken, off,
         <>
           {saved && !token ? <Masked>{t('common:status.saved')}</Masked> : <Field type="password" label={label} placeholder={t('shared.pasteToken')} value={token} disabled={off || saving} onChange={setToken} />}
           {saved && !token ? (
-            <Btn loading={saving} disabled={off || pending} disabledReason={pending ? t('shared.pendingApply') : undefined} onClick={() => save({ token: '' }, deleted, (error) => t('shared.tokenDeleteFailed', { error }))}>
+            <Btn loading={saving} disabled={off || pending} disabledReason={pending ? t('shared.pendingSave') : undefined} onClick={() => save({ token: '' }, deleted, (error) => t('shared.tokenDeleteFailed', { error }))}>
               {t('common:actions.remove')}
             </Btn>
           ) : (
-            <Btn loading={saving} disabled={off || !token.trim() || pending} disabledReason={pending ? t('shared.pendingApply') : undefined} onClick={() => save({ token: token.trim() }, t('shared.tokenSaved'), (error) => t('shared.tokenSaveFailed', { error }))}>
+            <Btn loading={saving} disabled={off || !token.trim() || pending} disabledReason={pending ? t('shared.pendingSave') : undefined} onClick={() => save({ token: token.trim() }, t('shared.tokenSaved'), (error) => t('shared.tokenSaveFailed', { error }))}>
               {t('common:actions.save')}
             </Btn>
           )}
@@ -190,7 +190,7 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
   };
   const off = agentdOff || src == null;
   const need = !motionOn ? t('secrets.needPlugin') : !configured ? t('secrets.needService') : undefined;
-  const backendReason = (motionOn && pending ? t('shared.pendingApply') : need) ?? (off ? notRead : undefined);
+  const backendReason = (motionOn && pending ? t('shared.pendingSave') : need) ?? (off ? notRead : undefined);
   const backendDesc = need ?? (src == null ? notRead : generated ? t('secrets.backendOn') : t('secrets.backendOff'));
   const ambientReason = backendReason ?? (generated ? undefined : t('secrets.ambientNeedRealtime'));
   const ambientDesc = need ?? (src == null ? notRead : generated ? t('secrets.ambientDesc') : t('secrets.ambientNeedRealtime'));
@@ -334,7 +334,7 @@ export function MocapTokenRow({ pending, app, unpublished = false }: { pending: 
         <Btn
           loading={testing}
           disabled={ro || agentdOff || !mocapOn || pending || typed}
-          disabledReason={!mocapOn ? t('secrets.mocapOff') : pending ? t('shared.pendingApply') : agentdOff ? t('shared.agentdOff') : typed ? t('secrets.mocapSaveFirst') : t('shared.cantOperate')}
+          disabledReason={!mocapOn ? t('secrets.mocapOff') : pending ? t('shared.pendingSave') : agentdOff ? t('shared.agentdOff') : typed ? t('secrets.mocapSaveFirst') : t('shared.cantOperate')}
           onClick={() => void runTest()}
         >
           {t('shared.test')}
@@ -371,7 +371,7 @@ export function LlmSecretRows({ pending, record }: { pending: boolean; record: S
         control={
           <>
             <ModelTestTag testing={testing} test={test} />
-            <Btn loading={testing} disabled={ro || agentdOff || !inUse || pending} disabledReason={!inUse ? t('secrets.llmNotUsed') : pending ? t('shared.pendingApply') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => void runTest()}>
+            <Btn loading={testing} disabled={ro || agentdOff || !inUse || pending} disabledReason={!inUse ? t('secrets.llmNotUsed') : pending ? t('shared.pendingSave') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => void runTest()}>
               {t('shared.test')}
             </Btn>
           </>

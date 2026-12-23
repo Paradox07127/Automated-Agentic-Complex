@@ -11,7 +11,7 @@ import type { ModelProvider, WireChatgpt, WireModelSettings, WireModelTest, Wire
 import { atS, KERNEL_MODELS, NOW } from './fixtures';
 import { ACP_AGENTS, ACP_INSTALL } from './fixtures/acpAgents';
 import { CATALOG, CHATGPT, MODELS } from './fixtures/modelSettings';
-import { runtime } from './runtime';
+import { savedRuntime } from './runtime';
 import { hashQuery } from '../ui/pageQuery';
 import type { MockResponse, MockRoute } from './types';
 import { bad, obj, ok } from './respond';
@@ -77,8 +77,12 @@ const chatgpt = (demo: string | null): WireChatgpt => ({ ...(demo === 'chatgpt' 
 
 /** `GET /model/settings`; `demo=chatgpt` uses the subscription with the saved accounts. */
 function models(demo: string | null): WireModelSettings {
-  return { ...MODELS, ...(demo === 'chatgpt' ? { provider: 'chatgpt' } : {}), chatgpt: chatgpt(demo) };
+  return { ...MODELS, ...(demo === 'chatgpt' ? { provider: 'chatgpt' } : {}), ...modelsPut, chatgpt: chatgpt(demo) };
 }
+
+/** What the demo user saved of the model connections; a new bridge starts without it. */
+let modelsPut: Partial<Pick<WireModelSettings, 'provider' | 'backends'>> = {};
+export const forgetModels = () => void (modelsPut = {});
 
 /** `POST /model/test` (api/settings.py _model_test): Pi calls its main connection and reports usage; another kernel runs a review task without it. */
 function modelTest(kernel: string): WireModelTest {
@@ -132,7 +136,7 @@ const SCOPES: WireScope[] = [
 const SIGNED_OUT: WireProductLogin = { pending: null, error: null, detail: null, accounts: {} };
 
 export const routes: MockRoute[] = [
-  { method: 'GET', path: '/character/runtime', handler: ({ query }) => ok(runtime(query.get('demo'))) },
+  { method: 'GET', path: '/character/runtime', handler: ({ query }) => ok(savedRuntime(query.get('demo'))) },
   { method: 'GET', path: '/character/local-kernels', handler: () => ok({ kernels: [] }) },
   { method: 'GET', path: '/character/acp/agents', handler: () => ok(ACP_AGENTS) },
   {
@@ -162,20 +166,19 @@ export const routes: MockRoute[] = [
       const b = obj(body);
       // agentd: a body of only the provider and a key writes that key slot and keeps the active provider.
       const keyOnly = ('api_key' in b || b.clear_key === true) && Object.keys(b).every((k) => ['provider', 'pi_provider', 'api_key', 'clear_key'].includes(k));
-      if (keyOnly) return ok({ ...MODELS, key_cleared: false });
-      // agentd: a stored key never follows the address to another host.
-      const cfg = MODELS.backends[b.provider as ModelProvider];
+      const now = models(hashQuery().get('demo'));
+      const { provider, api_key, clear_key, ...fields } = b as { provider: ModelProvider; api_key?: string; clear_key?: boolean; [field: string]: unknown };
+      // agentd: a stored key never follows the address to another host, and a model belongs to its catalog provider.
+      const cfg = now.backends[provider];
       const host = (url: unknown) => (typeof url === 'string' && URL.canParse(url) ? new URL(url).hostname : '');
       const cleared = cfg.has_key && typeof b.base_url === 'string' && !('api_key' in b) && host(b.base_url) !== host(cfg.base_url);
-      return ok({
-        ...MODELS,
-        provider: b.provider,
-        backends: cleared ? { ...MODELS.backends, [b.provider as ModelProvider]: { ...cfg, has_key: false } } : MODELS.backends,
-        key_cleared: cleared,
-      });
+      const moved = 'pi_provider' in fields && fields.pi_provider !== cfg.pi_provider ? { model: '' } : {};
+      const has_key = api_key !== undefined || (cfg.has_key && !clear_key && !cleared);
+      modelsPut = { provider: keyOnly ? now.provider : provider, backends: { ...now.backends, [provider]: { ...cfg, ...moved, ...fields, has_key } } };
+      return ok({ ...now, ...modelsPut, key_cleared: cleared });
     },
   },
-  { method: 'POST', path: '/model/test', handler: () => ok(modelTest(runtime(hashQuery().get('demo')).backend)) },
+  { method: 'POST', path: '/model/test', handler: () => ok(modelTest(savedRuntime(hashQuery().get('demo')).backend)) },
   { method: 'POST', path: '/model/catalog', handler: () => ok(CATALOG) },
   {
     method: 'POST',

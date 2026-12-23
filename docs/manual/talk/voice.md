@@ -82,7 +82,7 @@ related: breeze-voice, ai-chat, reply-language, no-voice
 
 提供 OpenAI 兼容语音接口（`/v1/audio/speech`）的在线服务，接法都一样：
 
-1. 在[语音接口](app:features/voiceProvider)里选「OpenAI 兼容接口」，「运行方式」选「地址」，填服务商的网址，不带路径（OpenAI 是 `https://api.openai.com`；末尾带着 `/v1` 也行，应用时会去掉），点底部的「应用」。
+1. 在[语音接口](app:features/voiceProvider)里选「OpenAI 兼容接口」，「运行方式」选「地址」，填服务商的网址，不带路径（OpenAI 是 `https://api.openai.com`；末尾带着 `/v1` 也行，保存时会去掉），点旁边的「保存」。
 2. 在「API Key」里粘贴服务商给的 Key，点「保存」。
 3. 点「选择音色」，在角色的「声线」里填模型和音色，填好就保存。OpenAI 的模型如 `tts-1`、`gpt-4o-mini-tts`，音色如 `alloy`、`nova`；别家看它的说明。
 
@@ -197,7 +197,7 @@ docker run -p 127.0.0.1:8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu:latest
 ### 第 2 步：在应用里连接
 
 1. 在[语音接口](app:features/voiceProvider)里选对应的一项。
-2. 在「运行方式」里选一种，填好后点底部的「应用」。后台服务会自动重启。
+2. 在「运行方式」里选一种，填好后点「保存」。后台服务会自动重启。
 
 | 运行方式 | 什么时候用 | 要填什么 |
 | --- | --- | --- |

@@ -42,8 +42,8 @@
   "shared": {
     "listSep": ", ",
     "withDetail": "{{text}}: {{detail}}",
-    "pendingApply": "Click Apply at the bottom to save the changes above first",
-    "pendingTest": "Click Apply at the bottom to save the changes above, then test",
+    "pendingSave": "Save the changes above first",
+    "pendingTest": "Save the changes above, then test",
     "agentdOff": "The background service isn’t running",
     "noFilePicker": "This platform has no native file picker",
     "choose": "Choose",
@@ -61,7 +61,6 @@
     "cantOperate": "Not available right now",
     "builtIn": "Built into the app",
     "available": "Available",
-    "notApplied": "│ Not applied",
     "refreshList": "Refresh List",
     "modelId": "Model ID",
     "defaultModel": "Default Model",
@@ -506,9 +505,9 @@
       "api_key": "Uses the API Key saved below (billed by usage)",
       "product_login": "Signs in separately inside the app, apart from the terminal CLI’s sign-in",
       "own": "Uses the AI engine’s own sign-in",
-      "info": "Reuse CLI Sign-In uses the account already signed in to the terminal; Sign In in App signs in separately inside the app without touching the terminal setup; Use API Credentials uses the API Key saved below (billed by usage). Click Apply at the bottom for changes to take effect."
+      "info": "Reuse CLI Sign-In uses the account already signed in to the terminal; Sign In in App signs in separately inside the app without touching the terminal setup; Use API Credentials uses the API Key saved below (billed by usage)."
     },
-    "acpOwnLogin": "Uses the ACP agent’s own sign-in; after picking an agent and applying, you can sign in here",
+    "acpOwnLogin": "Uses the ACP agent’s own sign-in; after picking an agent, you can sign in here",
     "mainModelDesc": "Leave empty to use the AI engine’s default model",
     "effortInfo": "Higher levels answer complex questions better, but are slower and use more quota. App Default: your chats use the AI engine’s own setting, and lines she starts herself use Low, which is faster and cheaper.",
     "pickAcpFirst": "Pick an ACP agent first",
@@ -521,8 +520,7 @@
       "descNoPicker": "This platform has no native file picker. Enter it in the config file",
       "auto": "Detect automatically",
       "noFile": "No file chosen; the executable path stays the same"
-    },
-    "runInfo": "Click Apply at the bottom for changes to take effect."
+    }
   },
   "engineSteps": {
     "label": "AI engine setup steps",
@@ -562,13 +560,13 @@
     "agentdOff": "The background service is not running: the settings above in Who Answers, Account, Model, Usage Limit and Run can't be changed for now. The self-hosted model API is kept in this computer's config, not in the service, and stays editable.",
     "localPreset": {
       "title": "Local Model Presets",
-      "desc": "Fill in the address and auth for an Ollama or LM Studio server running on this computer",
+      "desc": "Use an Ollama or LM Studio server running on this computer, without typing its address and auth",
       "fillOllama": "Use Ollama",
       "fillLmStudio": "Use LM Studio",
       "guide": "Setup Guide",
       "info": "Install Ollama (ollama.com) or LM Studio first, download a model in it and keep it running on this computer. Everyday chat (7B–9B quantized) needs 16 GB unified memory or 8 GB VRAM; screen reading and tool use (14B–32B) need 32 GB unified memory or 16–24 GB VRAM. The Setup Guide has every step.",
-      "filled": "Filled in the local {{name}} address ({{url}}). Click Apply, then refresh the model list.",
-      "filledCleared": "Filled in the local {{name}} address ({{url}}) and cleared the model ID “{{model}}”, since the new address may not have that model. Click Apply, refresh the model list, then pick a model."
+      "saved": "Now using the local {{name}} address ({{url}}). Refresh the model list.",
+      "savedCleared": "Now using the local {{name}} address ({{url}}). Cleared the model ID “{{model}}”, since the new address may not have that model. Refresh the model list, then pick a model."
     }
   },
   "kernelAcp": {
@@ -612,7 +610,6 @@
       "native_computer_use": "Native computer control"
     },
     "current": "Current AI Engine",
-    "notApplied": "Not applied │ Switches after you click Apply at the bottom",
     "notReady": "Not ready: {{reason}}",
     "autoSelected": "Auto-selected",
     "supportsOf": "What {{name}} supports",
@@ -642,11 +639,10 @@
     },
     "noFolder": "No folder chosen; the workspace stays the same",
     "workspaceDesc": "Files the Operator writes go here",
-    "info": "Click Apply at the bottom for changes to take effect.",
     "approval": {
       "descOn": "bash, PowerShell, write and edit show an approval card",
       "descOff": "These four tools run without an approval card",
-      "info": "When on, Pi shows an approval card before running bash or PowerShell or changing files with write or edit, and runs only after you allow it; read, grep, find and ls only read, so they don’t ask. When off, these four tools run right away. Click Apply for changes to take effect."
+      "info": "When on, Pi shows an approval card before running bash or PowerShell or changing files with write or edit, and runs only after you allow it; read, grep, find and ls only read, so they don’t ask. When off, these four tools run right away."
     },
     "maxCost": {
       "unpriced": "This model has no catalog price, so the limit has no effect",
@@ -717,10 +713,7 @@
     "noKeyNeeded": "Local connections need no key",
     "keySavedIn": "The key is saved in Settings › AI Engine › Self-Hosted Model API",
     "fillIn": "Enter the address and API Key in Settings › AI Engine › Self-Hosted Model API",
-    "applyProviderFirst": "Apply the model provider change first",
     "thinkInfo": "Higher levels reason more thoroughly and answer complex questions better, but take longer and use more tokens.",
-    "applyAboveToTest": "Apply the changes above before testing",
-    "applyAbove": "Apply the changes above first",
     "servedWindow": "This model can now read {{n}} tokens at once",
     "servedWindowSmall": "That is too few for her character notes to fit: in Ollama’s settings, raise Context length to 16384 or more"
   },
@@ -782,10 +775,10 @@
       "weights_missing": "The motion capture service has no model weights"
     },
     "mocapFailNote": {
-      "no_service": "Nothing was tested. Pick Address, SSH or Local above to connect a service you run, click Apply, then test again",
+      "no_service": "Nothing was tested. Pick Address, SSH or Local above to connect a service you run, save it, then test again",
       "no_service_app": "Nothing was tested. The built-in motion capture component is not installed yet: install it in the Motion Capture Component row above, then test again. If it can’t be installed, pick Address, SSH or Local to connect a service you run",
-      "no_service_unpublished": "Nothing was tested. This computer has no built-in motion capture component. Pick Address, SSH or Local above to connect a service you run, click Apply, then test again",
-      "ensure_failed": "Nothing was tested. Wait a moment and test again; if it still doesn’t start, check the connection type and its settings above, click Apply, then test again",
+      "no_service_unpublished": "Nothing was tested. This computer has no built-in motion capture component. Pick Address, SSH or Local above to connect a service you run, save it, then test again",
+      "ensure_failed": "Nothing was tested. Wait a moment and test again; if it still doesn’t start, check the connection type and its settings above, save it, then test again",
       "weights_missing": "The service answered, but it has no model weights, so it can’t capture motion. Put the weights in place on the computer that runs the service, restart it, then test again"
     },
     "motionFail": {
@@ -804,7 +797,7 @@
     "motionSaveFailed": "Couldn’t update the motion generation setting: {{error}}",
     "motionPassed": "Passed │ Generated in {{ms}} ms",
     "needPlugin": "Turn on Features › Motion Generation first",
-    "needService": "Set up and apply the motion generation service above first",
+    "needService": "Set up and save the motion generation service above first",
     "backendOn": "On: motions the Operator’s library lacks are generated live by the motion generation service during chat",
     "backendOff": "Off: chat uses only the Operator’s own motions; the motion generation service is only for manual previews",
     "realtime": "Live Motion Generation in Chat",
@@ -898,7 +891,6 @@
     "unreachable": "Unreachable",
     "installed": "Installed",
     "notInstalled": "Not installed",
-    "draftMark": "Not applied │ Now: {{mode}}",
     "connectMode": "{{name}} connection type",
     "noUrl": "No address entered",
     "baseDownloadFailed": "Couldn’t download the base model: {{error}}",
@@ -936,7 +928,8 @@
       "deleteOldNote": "Frees about {{size}} of disk space. An old version cannot be downloaded again; the current version stays.",
       "oldTitle": "{{family}} │ {{date}}",
       "deleteFailed": "Couldn’t delete the base model: {{error}}"
-    }
+    },
+    "unsaved": "Not saved"
   },
   "breeze": {
     "vram": "about {{gb}} GB VRAM",

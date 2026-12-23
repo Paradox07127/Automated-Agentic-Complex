@@ -61,9 +61,7 @@ export function KernelCard({ cur, altOf, onSwitch }: { cur: RuntimeInfo; altOf: 
       <div className={styles.kcard}>
         <span className={styles.big}>{cur.name}</span>
         <span className={styles.meta}>
-          {'kernel' in model.draft ? (
-            <StatusTag state="waiting" label={t('kernelCard.notApplied')} />
-          ) : reason == null ? (
+          {reason == null ? (
             <StatusTag state="ok" label={[t('kernel.status.ready'), runtime!.wire.auto_selected && t('kernelCard.autoSelected')].filter(Boolean).join(' │ ')} />
           ) : (
             <span className={styles.wrapTag} title={(code && !runtimeError(code) && codeText(code)) || undefined}>

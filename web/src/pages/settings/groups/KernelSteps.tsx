@@ -13,7 +13,6 @@ import { useKernelActions } from '../useKernelActions';
 import type { WireModelSettings } from '../wire';
 import { SetSection } from '../SetSection';
 import { breakLabel } from './KernelCard';
-import rows from '../rows.module.css';
 import styles from './KernelSteps.module.css';
 
 export const LIGHT = 'plugins.light_ai';
@@ -38,12 +37,6 @@ const WHO_ROWS: ReadonlySet<string> = new Set(['aiState', 'kcur', 'kernel', 'acp
 /** Readiness codes with no fix row that are about the account's credentials or sign-in. */
 const ACCOUNT_CODES: ReadonlySet<string> = new Set(['native_login_required', 'credentials_rejected', 'subscription_sharing_usage_limit_exceeded', 'subscription_sharing_usage_unavailable',
   'sign_in_required', 'plan_usage_not_enabled', 'product_login_checking', 'login_pending', 'login_rejected', 'browser_unavailable', 'deepseek_desktop_missing', 'unknown_auth_method']);
-
-const STEP_DRAFTS: Record<StepId, readonly string[]> = {
-  who: ['kernel', 'acpAgent', 'acpLauncher', OTHERS],
-  account: ['svc', 'piProvider', 'apiBase', 'acct', 'provider', 'svc_llm'],
-  model: [...MODEL_ROWS],
-};
 
 /** The step a settings row is in, or null for a row outside the three (caps, run). */
 export function stepOfRow(row: string): StepId | null {
@@ -123,8 +116,6 @@ export function StepFold({ step, children }: { step: StepId; children: ReactNode
   );
 }
 
-export const stepDrafted = (step: StepId, draft: Readonly<Record<string, unknown>>) => STEP_DRAFTS[step].some((id) => id in draft);
-
 export interface StepCell {
   id: StepId;
   state: StepState;
@@ -175,11 +166,6 @@ export function KernelSteps({ cells, onOpen, anchor }: { cells: StepCell[]; onOp
                 <span className={styles.name}>
                   {NO[c.id]} {tr(`engineSteps.${c.id}`)}
                 </span>
-                {stepDrafted(c.id, model.draft) && (
-                  <span className={rows.mark} data-k="draft">
-                    {tr('settings:marks.draft')}
-                  </span>
-                )}
                 <StatusTag state={STATE_TAG[c.state]} label={tr(`engineSteps.state.${c.state}`)} />
               </span>
               <b className={styles.value}>{valueParts(c.value)}</b>

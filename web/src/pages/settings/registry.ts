@@ -1,5 +1,4 @@
 import { useCallback, useContext, useMemo } from 'react';
-import { SERVICE_IDS } from '../../../../protocol/ui-bridge/shell.mts';
 import { SettingsCtx } from './ctx';
 import { ROUTES, routeIds } from './fields';
 import { getBridge } from '../../bridge';
@@ -45,16 +44,6 @@ export const NATIVE_GROUPS: GroupId[] = ['general', 'perm', 'privacy', 'keys', '
 export function isGroup(v: string | null | undefined): v is GroupId {
   return SETTING_GROUPS.some((g) => g.id === v);
 }
-
-/** Rows edited as a draft and applied together, by the group they stand in. */
-export const DRAFT_GROUP: Partial<Record<string, GroupId>> = {
-  ...Object.fromEntries([
-    'kernel', 'runsrc', 'exe', 'workspace', 'acpAgent', 'acpLauncher', 'acct', 'provider', 'mainModel', 'mainEffort', 'maxCost', 'piApproval',
-    'svc', 'piProvider', 'apiBase', 'chatModel', 'ctxWindow', 'maxOut', 'images', 'reasoning', 'think',
-    ...ROUTES.flatMap((p) => Object.values(routeIds(p))),
-  ].map((id) => [id, 'kernel'])),
-  ...Object.fromEntries(SERVICE_IDS.map((id) => [`svc_${id}`, id === 'llm' ? 'kernel' : 'perm'])),
-};
 
 export const DELETE_WHAT: Record<string, string> = {
   get wintext() { return i18next.t('settings:deleteWhat.wintext'); },
@@ -259,13 +248,10 @@ function onShell(r: RegEntry): RegEntry {
   return text ? { ...r, ...text } : r;
 }
 
-/** Values another row's control sets: a name in the draft, restart and reset lists, no search result of their own. */
-const DRAFT_LABEL: Readonly<Record<string, string>> = {
-  get acpLauncher() {
-    return i18next.t('settings:draftLabel.acpLauncher');
-  },
+/** Values another row's control sets: a name in notices and in the restart and reset lists, no search result of their own. */
+const OTHER_LABEL: Readonly<Record<string, string>> = {
   get piProvider() {
-    return i18next.t('settings:draftLabel.piProvider');
+    return i18next.t('settings:rows.svc');
   },
   get 'plugins.harness_bridge'() {
     return i18next.t('plugins:harness_bridge');
@@ -293,7 +279,8 @@ const DRAFT_LABEL: Readonly<Record<string, string>> = {
 
 export function labelOf(id: string): string {
   const r = BY_ID.get(id);
-  return r ? onShell(r).label : (DRAFT_LABEL[id] ?? id);
+  // A route cell reads as its table.
+  return r ? onShell(r).label : (OTHER_LABEL[id] ?? (id.startsWith('route_') ? labelOf('routes') : id));
 }
 
 /** Setting keys with no row of their own, by the row whose control writes them: a link, a highlight or a group lookup lands there. */

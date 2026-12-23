@@ -14,7 +14,7 @@ export type Target = 'runtime' | 'models';
 /** settings.py ROUTES in table order. */
 export const ROUTES: readonly WireRoutePurpose[] = ['chat', 'background', 'judge', 'understand', 'memory', 'computer'];
 
-/** Draft ids of a route row: its kernel ('' follows the main kernel, `acp:<id>` a local ACP agent), model and effort. */
+/** Ids of a route row's cells: its kernel ('' follows the main kernel, `acp:<id>` a local ACP agent), model and effort. */
 export const routeIds = (p: WireRoutePurpose) => ({ kernel: `route_${p}`, model: `route_${p}_model`, effort: `route_${p}_effort` });
 
 /** PUT /character/runtime keys (settings.py DEFAULTS); every route cell writes `routes`. */
@@ -297,13 +297,15 @@ export function runtimeBody(w: WireRuntimePublic, changes: Vals, handles: Handle
   for (const [key, v] of Object.entries(implied)) if (!(key in patch)) patch[key] = v;
   // Only DeepSeek Harness runs on another auth source than the agent's own login.
   if (patch.acp_agent != null && patch.acp_agent !== 'deepseek-harness') patch.auth_source = 'existing_login';
-  return runtimeSettings(w, patch as Partial<WireRuntimeSettings>);
+  // On a switch agentd fills what is left out from the kernel's last use, so even a value equal to the old kernel's is sent.
+  return patch.backend && patch.backend !== w.backend ? (patch as Partial<WireRuntimeSettings>) : runtimeSettings(w, patch as Partial<WireRuntimeSettings>);
 }
 
 /** POST /model/settings: the provider always and the connection keys that changed. */
 export function modelsBody(w: WireModelSettings, changes: Vals): Record<string, unknown> {
   const provider = String(changes.svc ?? w.provider);
   const body: Record<string, unknown> = { provider };
-  for (const [id, key] of Object.entries(MODEL_FIELD)) if (id in changes) body[key] = changes[id];
+  // Only the catalog has a provider of its own.
+  for (const [id, key] of Object.entries(MODEL_FIELD)) if (id in changes && (id !== 'piProvider' || provider === 'pi_catalog')) body[key] = changes[id];
   return body;
 }

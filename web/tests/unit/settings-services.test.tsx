@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { RuntimeService } from '../../src/bridge/runtimeSnapshot';
 import { demoNative } from '../../src/mock/settings';
-import { ApplyBar } from '../../src/pages/settings/ApplyBar';
 import type { Native } from '../../src/pages/settings/native';
 import { ServicesGroup } from '../../src/pages/settings/groups/Services';
 import { ServiceCards, useServices } from '../../src/pages/settings/groups/ServicesData';
@@ -32,7 +31,6 @@ function draw(children: ReactNode) {
   render(
     <SettingsHost native={native}>
       {children}
-      <ApplyBar />
     </SettingsHost>,
   );
 }
@@ -44,7 +42,7 @@ const inRow = (name: string, row: string) => within(within(card(name)).getByRole
 const secret = (name: string, label: string) => within(card(name)).getByLabelText(label, { selector: 'input' }) as HTMLInputElement;
 const type = (el: Element, value: string) => fireEvent.change(el, { target: { value } });
 const click = (el: Element) => act(async () => void fireEvent.click(el));
-const apply = () => click(screen.getByRole('button', { name: '应用' }));
+const saveIn = (name: string, row = '地址') => click(inRow(name, row).getByRole('button', { name: '保存' }));
 const pickInterface = async (name: string) => {
   await click(within(card(VOICE)).getByRole('button', { name: '语音合成接口' }));
   await click(screen.getByRole('option', { name }));
@@ -91,7 +89,7 @@ describe('what a service record may hold', () => {
 });
 
 describe('service cards', () => {
-  it("hold a card's token or key while its address is a draft, so a secret is never saved for the address that runs", async () => {
+  it("hold a card's token or key while its address is typed and not saved, so a secret is never saved for the address that runs", async () => {
     voice('gsv_remote');
     const request = vi.spyOn(bridge().agentd, 'request');
     drawCards({ tts: url('http://127.0.0.1:9880'), motion: url('http://127.0.0.1:7860'), llm: url('http://10.0.0.5:8000/v1') });
@@ -125,31 +123,50 @@ describe('service cards', () => {
     expect(request.mock.calls.filter((c) => c[1] === '/voice/token').map((c) => c[2])).toEqual([{ token: 'b-token', service: 'tts_breeze' }]);
   });
 
-  it('switches the voice interface only with 应用, and leaves it when its service is refused', async () => {
+  it('saves a service before the voice interface that needs it, and keeps what was typed when it is refused', async () => {
     voice('gsv_cpp');
-    const save = vi.spyOn(bridge().settings, 'save');
-    const services = vi.spyOn(bridge().services, 'save').mockResolvedValueOnce({ ok: false, error: 'write_failed', message: '磁盘已满' });
-    drawCards({ tts_api: { ...OFF, url: 'http://127.0.0.1:9880' } });
+    const order: unknown[] = [];
+    const save = vi.spyOn(bridge().settings, 'save').mockImplementation(async (v) => (order.push(v), { restart: 'none', notApplied: [] }));
+    const services = vi.spyOn(bridge().services, 'save').mockImplementation(async (id) => (order.push(id), { ok: true }));
+    services.mockResolvedValueOnce({ ok: false, error: 'write_failed', message: '磁盘已满' });
+    drawCards({});
     await pickMode('GPT-SoVITS 接口', '地址');
+    const address = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'GPT-SoVITS 接口 地址' });
+    type(address(), 'http://10.0.0.5:9880');
     expect(services).not.toHaveBeenCalled();
-    await apply();
-    expect(services).toHaveBeenLastCalledWith('tts_api', url('http://127.0.0.1:9880'));
+    await saveIn(VOICE);
     expect(save).not.toHaveBeenCalled();
-    await apply();
-    expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'gsv_api' });
-    await pickMode('GPT-SoVITS 接口', '应用内置');
-    await apply();
-    expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'gsv_cpp' });
+    expect(address().value).toBe('http://10.0.0.5:9880');
+    await saveIn(VOICE);
+    expect(services).toHaveBeenLastCalledWith('tts_api', url('http://10.0.0.5:9880'));
+    expect(order).toEqual(['tts_api', { voiceProvider: 'gsv_api' }]);
   });
 
-  it('removes a saved voice address only through 应用', async () => {
+  it('switches at once to an interface that needs nothing more, and back with 撤销', async () => {
+    voice('gsv_api');
+    const save = vi.spyOn(bridge().settings, 'save');
+    drawCards({ tts_api: url('http://127.0.0.1:9880'), tts_openai: url('http://127.0.0.1:8880') });
+    await pickInterface('OpenAI 兼容接口');
+    expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'openai_speech' });
+    await click(screen.getByTestId('toast-action'));
+    expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'gsv_api' });
+  });
+
+  it('asks before an address goes, whose token is deleted with it', async () => {
     voice('openai_speech');
     const services = vi.spyOn(bridge().services, 'save');
-    drawCards({ tts_openai: url('http://127.0.0.1:48931') });
+    drawCards({ tts_openai: url('http://127.0.0.1:48931'), motion: url('http://127.0.0.1:7860') });
+    const confirm = async (key: string) => click(within(screen.getByRole('dialog')).getByRole('button', { name: key }));
     await click(inRow(VOICE, '地址').getByRole('button', { name: '移除' }));
+    await confirm('取消');
     expect(services).not.toHaveBeenCalled();
-    await apply();
-    expect(services).toHaveBeenCalledWith('tts_openai', OFF);
+    await click(inRow(VOICE, '地址').getByRole('button', { name: '移除' }));
+    await confirm('断开');
+    expect(services).toHaveBeenLastCalledWith('tts_openai', OFF);
+    await click(within(card('动作生成服务')).getByRole('radio', { name: '关闭' }));
+    expect(services).toHaveBeenCalledTimes(1);
+    await confirm('断开');
+    expect(services).toHaveBeenLastCalledWith('motion', { ...url('http://127.0.0.1:7860'), mode: 'off' });
   });
 
   it('says the token was cleared when the address it was saved for changed', async () => {
@@ -157,7 +174,7 @@ describe('service cards', () => {
     vi.spyOn(bridge().services, 'save').mockResolvedValue({ ok: true, ttsTokenCleared: true });
     drawCards({ tts: url('http://127.0.0.1:9880') });
     type(screen.getByRole('textbox', { name: '口型同步接口 地址' }), 'http://10.0.0.5:9880');
-    await apply();
+    await saveIn(VOICE);
     expect(screen.getByTestId('toast').textContent).toBe('口型同步接口地址已更改，原有令牌已清除，请在「功能 › 语音」中重新保存令牌');
   });
 

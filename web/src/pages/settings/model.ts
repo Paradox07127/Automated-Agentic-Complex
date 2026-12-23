@@ -11,8 +11,7 @@ import i18next, { language } from '../../i18n';
 import { failure, saveModels, saveRuntime } from './api';
 import { modelsBody, modelVals, runtimeBody, runtimeVals, targetOf, type Handles, type Target, type Vals } from './fields';
 import type { Native } from './native';
-import { DELETE_WHAT, DRAFT_GROUP, labelOf } from './registry';
-import { applyService, serviceName, serviceOf, type ServiceDraft, type ServiceRejected } from './servicesDraft';
+import { DELETE_WHAT, labelOf } from './registry';
 import type { WireModelSettings } from './wire';
 
 /** One confirm dialog; danger ones open with focus on cancel. */
@@ -36,7 +35,6 @@ export interface ToastSpec {
 }
 
 export interface ModelInit {
-  draft?: Vals;
   confirm?: ConfirmSpec;
 }
 
@@ -66,7 +64,6 @@ function deleteConfirm(id: string, onConfirm: ConfirmSpec['onConfirm'], count?: 
   };
 }
 
-const VOICE_PROVIDER = 'voiceProvider';
 const VOICE_PLUGIN = 'plugins.voice';
 
 /** When each row that restarts the backend was last saved, until a newer agentd runs; 设置 and 功能 read one record. */
@@ -80,19 +77,12 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     ...(src.runtime && runtimeVals(src.runtime)),
     ...(src.models && modelVals(src.models)),
   }));
-  const [draft, setDraft] = useState<Vals>(init.draft ?? {});
   const [pending, setPending] = useState(restartingRows);
   const [rt] = useRuntimeSnapshot();
   const [ok, setOk] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(init.confirm ?? null);
   const [toast, setToast] = useState<ToastSpec | null>(null);
   const [restarting, setRestarting] = useState(false);
-  const [applying, setApplying] = useState(false);
-  const applyingNow = useRef(false);
-  const sending = useRef<Vals>({});
-  // Service cards' fields the last 应用 refused, by card row.
-  const [rejected, setRejected] = useState<Record<string, ServiceRejected>>({});
-  const handles = useRef<Handles>({});
   const s = useRef(src);
   s.current = src;
   const now = useRef(vals);
@@ -124,7 +114,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     if (llmMoved && llmMoved !== 'gone' && src.agentdStartedAt !== llmMoved.at) s.current.reload?.('models');
   }, [llmMoved, src.agentdStartedAt]);
 
-  const value = useCallback((id: string): SettingValue | undefined => (id in draft ? draft[id] : vals[id]), [draft, vals]);
+  const value = useCallback((id: string): SettingValue | undefined => vals[id], [vals]);
 
   const flash = useCallback((id: string) => {
     setOk(id);
@@ -156,21 +146,10 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     [bridge],
   );
 
-  /** A write took these values; a draft goes only while it still holds the value sent. */
-  const settle = useCallback((sent: Vals, sentHandles: Handles) => {
-    setVals((v) => ({ ...v, ...sent }));
-    // A file picked again may bear the same name as the one sent.
-    const took = Object.keys(sent).filter((id) => handles.current[id] === sentHandles[id]);
-    setDraft((d) => {
-      const next = { ...d };
-      for (const id of took) if (next[id] === sent[id]) delete next[id];
-      return next;
-    });
-    for (const id of took) delete handles.current[id];
-  }, []);
-
-  /** agentd: one request per target. `keyCleared`: a new model address dropped the key saved for the old one. */
-  const saveAgentd = useCallback(async (changes: Vals, what: string): Promise<{ saved: boolean; keyCleared: boolean }> => {
+  // `routes` and the prices are sent whole over the last reply, so each save waits for the one before.
+  const agentdSaves = useRef<Promise<unknown>>(Promise.resolve());
+  /** agentd: one request per target. */
+  const saveAgentd = useCallback((changes: Vals, what: string, handles?: Handles): Promise<boolean> => {
     const by: Partial<Record<Target, Vals>> = {};
     for (const [id, v] of Object.entries(changes)) {
       const t = targetOf(id);
@@ -178,36 +157,39 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     }
     const refuse = (reason: string) => {
       setToast({ message: i18next.t('settings:model.notSaved', { what, reason }), severity: 'danger', persistent: true });
-      return { saved: false, keyCleared: false };
+      return false;
     };
-    const cur = s.current;
-    const sentHandles = { ...handles.current };
-    let keyCleared = false;
-    try {
-      if (by.runtime) {
-        if (!cur.runtime) return refuse(i18next.t('settings:model.noRuntime'));
-        const reply = await saveRuntime(runtimeBody(cur.runtime, by.runtime, sentHandles));
-        cur.merge?.('runtime', reply);
-        settle(by.runtime, sentHandles);
+    const send = async () => {
+      try {
+        if (by.runtime) {
+          if (!s.current.runtime) return refuse(i18next.t('settings:model.noRuntime'));
+          const reply = await saveRuntime(runtimeBody(s.current.runtime, by.runtime, handles));
+          s.current = { ...s.current, runtime: reply };
+          s.current.merge?.('runtime', reply);
+          setVals((v) => ({ ...v, ...runtimeVals(reply) }));
+        }
+        if (by.models) {
+          if (!s.current.models) return refuse(i18next.t('settings:model.noModels'));
+          const reply = await saveModels(modelsBody(s.current.models, by.models));
+          s.current = { ...s.current, models: reply };
+          s.current.merge?.('models', reply);
+          setVals((v) => ({ ...v, ...modelVals(reply) }));
+        }
+      } catch (e) {
+        const f = failure(e);
+        if (f.conflict) (Object.keys(by) as Target[]).forEach((t) => s.current.reload?.(t));
+        return refuse(f.text);
       }
-      if (by.models) {
-        if (!cur.models) return refuse(i18next.t('settings:model.noModels'));
-        const reply = await saveModels(modelsBody(cur.models, by.models));
-        cur.merge?.('models', reply);
-        settle(by.models, sentHandles);
-        keyCleared = reply.key_cleared === true;
-      }
-    } catch (e) {
-      const f = failure(e);
-      if (f.conflict) (Object.keys(by) as Target[]).forEach((t) => cur.reload?.(t));
-      return refuse(f.text);
-    }
-    return { saved: true, keyCleared };
-  }, [settle]);
+      return true;
+    };
+    const saved = agentdSaves.current.then(send);
+    agentdSaves.current = saved;
+    return saved;
+  }, []);
 
   const commit = useCallback(
     async (changes: Vals, what: string) =>
-      Object.keys(changes).every((id) => targetOf(id)) ? { saved: (await saveAgentd(changes, what)).saved, notApplied: false } : saveNative(changes, what),
+      Object.keys(changes).every((id) => targetOf(id)) ? { saved: await saveAgentd(changes, what), notApplied: false } : saveNative(changes, what),
     [saveAgentd, saveNative],
   );
   const save = useCallback(async (changes: Vals, what: string) => (await commit(changes, what)).saved, [commit]);
@@ -246,20 +228,9 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     [commit, flash],
   );
 
-  /** Writes one setting; `extra`: values saved with it, undone without it. Resolves false when a write sent at once was not saved. */
+  /** Writes one setting; `extra`: values saved with it and undone with it. Resolves whether it was saved. */
   const set = useCallback(
     (id: string, v: SettingValue, extra?: Vals): void | Promise<boolean> => {
-      if (DRAFT_GROUP[id]) {
-        // A row 应用 is sending stays a draft: settle drops it if it holds the value taken, a failed save keeps it.
-        const held = id in sending.current;
-        setDraft((d) => {
-          const next = { ...d };
-          if (v === vals[id] && !held) delete next[id];
-          else next[id] = v;
-          return next;
-        });
-        return;
-      }
       const old = id in writing.current ? writing.current[id] : vals[id];
       // Picking the option already chosen still fires onChange.
       if (v === old) return;
@@ -295,93 +266,12 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   );
   setLatest.current = set;
 
-  /** A picked file for a draft row: the handle goes into the request, its name onto the screen. */
-  const setHandle = useCallback((id: string, h: PickedHandle) => {
-    handles.current[id] = h;
-    // Drafted even under the name it already shows: it may be another file of that name.
-    setDraft((d) => ({ ...d, [id]: h.displayName }));
-  }, []);
-
-  /** Saves every draft; a failed target keeps its drafts, edits made meanwhile stay. True when none of the sent is left. */
-  const applyAll = useCallback(async (): Promise<boolean> => {
-    const sent = draft;
-    const n = Object.keys(sent).length;
-    if (n === 0) return true;
-    if (applyingNow.current) return false;
-    applyingNow.current = true;
-    sending.current = sent;
-    setApplying(true);
-    try {
-      const agentd = Object.fromEntries(Object.entries(sent).filter(([id]) => targetOf(id)));
-      const notes: ToastSpec[] = [];
-      if (Object.keys(agentd).length) {
-        const res = await saveAgentd(agentd, i18next.t('settings:model.nChanges', { count: n }));
-        if (!res.saved) return false;
-        if (res.keyCleared) notes.push({ message: i18next.t('settings:model.keyCleared'), severity: 'warning', persistent: true });
-      }
-      // A config.json row drafted with them (e.g. plugins.harness_bridge) is saved only once agentd took the kernel it serves.
-      const native = Object.fromEntries(Object.entries(sent).filter(([id]) => !targetOf(id) && !serviceOf(id) && id !== VOICE_PROVIDER));
-      let nativeNotApplied = false;
-      if (Object.keys(native).length) {
-        const res = await saveNative(native, i18next.t('settings:model.nChanges', { count: n }));
-        if (!res.saved) return false;
-        nativeNotApplied = res.notApplied;
-        settle(native, {});
-      }
-      let left = 0;
-      const refused: Record<string, ServiceRejected> = {};
-      for (const [row, v] of Object.entries(sent)) {
-        const id = serviceOf(row);
-        if (!id) continue;
-        const r = await applyService(id, JSON.parse(String(v)) as ServiceDraft);
-        if (r.ok) {
-          settle({ [row]: v }, {});
-          setVals((x) => ({ ...x, [row]: JSON.stringify(r.record) }));
-          if (r.tokenCleared) {
-            const message = r.record.mode === 'off' ? i18next.t('settings:services.tokenRemoved', { name: serviceName(id) }) : i18next.t('settings:services.tokenCleared');
-            notes.push({ message, severity: 'warning', persistent: true });
-          }
-          continue;
-        }
-        left += 1;
-        if (r.rejected) refused[row] = r.rejected;
-        if (r.message) notes.push({ message: r.message, severity: 'danger', persistent: true });
-      }
-      // A voice interface drafted with its service's record is saved only once every record was taken.
-      let voiceRefused = false;
-      if (VOICE_PROVIDER in sent) {
-        const res = left === 0 ? await saveNative({ [VOICE_PROVIDER]: sent[VOICE_PROVIDER]! }, labelOf(VOICE_PROVIDER)) : null;
-        if (res?.saved) {
-          nativeNotApplied ||= res.notApplied;
-          settle({ [VOICE_PROVIDER]: sent[VOICE_PROVIDER]! }, {});
-        } else {
-          left += 1;
-          voiceRefused = res !== null;
-        }
-      }
-      setRejected(refused);
-      const done = n - left;
-      // saveNative's own notice says why the voice interface was not saved; the cards' notes go above it.
-      if (voiceRefused) {
-        if (notes.length) setToast((t) => t && { ...t, message: [...notes.map((x) => x.message), t.message].join('\n') });
-        return false;
-      }
-      const danger = notes.some((x) => x.severity === 'danger');
-      if (notes.length) setToast({ message: notes.map((x) => x.message).join('\n'), severity: danger ? 'danger' : 'warning', persistent: true });
-      else if (!nativeNotApplied) setToast(done ? { message: i18next.t('settings:model.applied', { count: done }), severity: 'success' } : null);
-      return left === 0;
-    } finally {
-      applyingNow.current = false;
-      sending.current = {};
-      setApplying(false);
-    }
-  }, [saveAgentd, saveNative, settle, draft]);
-
-  const revertAll = useCallback(() => {
-    handles.current = {};
-    setDraft({});
-    setRejected({});
-  }, []);
+  /** Saves a picked file or folder: the handle goes into the request, its name onto the screen. */
+  const setHandle = useCallback(async (id: string, h: PickedHandle) => {
+    if (!(await saveAgentd({ [id]: h.displayName }, labelOf(id), { [id]: h }))) return;
+    flash(id);
+    setToast({ message: i18next.t('settings:model.changed', { label: labelOf(id) }) });
+  }, [saveAgentd, flash]);
 
   /** True once the shell took the restart; `pending` empties when a newer agentd's start time arrives (`agentdStartedAt`). */
   const restartBackend = useCallback(async (): Promise<boolean> => {
@@ -409,27 +299,21 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
 
   return {
     vals,
-    draft,
     // A restart that failed is under way for nothing.
     pending: rt?.processes.agentd.state === 'failed' ? NONE : pending,
     ok,
     confirm,
     toast,
     restarting,
-    applying,
-    rejected,
     value,
     set,
     setHandle,
     save,
-    applyAll,
-    revertAll,
     restartBackend,
     resetTo,
     llmKeyCleared: llmMoved === 'gone',
     llmEndpoint,
     setVals,
-    setDraft,
     ask: setConfirm,
     notify: setToast,
   };

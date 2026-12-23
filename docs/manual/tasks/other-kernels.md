@@ -29,7 +29,6 @@ ACP 是智能体之间通用的接法，Cursor、GitHub Copilot、Kimi Code、Qw
 1. 在电脑上装好并登录那个程序。Claude Code 用 `claude auth login`，Codex 用 `codex login`。
 2. 打开[设置 › AI 引擎](app:settings/kernel/kernel)，点开「更换 AI 引擎」，选中它。
 3. 选 ACP 时，再在[ACP 智能体](app:settings/kernel/acpAgent)里挑一个。
-4. 点底部的「应用」。
 
 第一次换会连同「外部 AI 引擎接入」一起打开，等几秒。然后跟她说一句话，她能回答就好了。
 
@@ -105,11 +104,11 @@ ACP 智能体用它自己的登录，这里没有「账号来源」。DeepSeek H
 ## 换了以后
 
 - **对话和记忆都在**。它们存在应用里，换 AI 引擎不会丢。
-- **正在做的事会中断**。点「应用」前等她做完。
+- **正在做的事会中断**。等她做完再换。
 - **能联网的方式会变**。Claude Code 和 Codex 自带搜索，Pi 要另配一个搜索服务。
 - **说话的感觉会变**。人设一样，模型不一样。
 
-换回来：在「更换 AI 引擎」里选 Pi，点「应用」。
+换回来：在「更换 AI 引擎」里选 Pi。
 
 ## 常见问题
 

@@ -9,9 +9,9 @@ import { useSettings } from '../ctx';
 import { serviceName } from '../servicesDraft';
 import type { Components } from './Components';
 import { ServicesGroup, type ServiceAct, type ServiceCard } from './Services';
-import { SERVICE_IDS, type ServiceId } from '../../../../../protocol/ui-bridge/shell.mts';
+import type { ServiceId } from '../../../../../protocol/ui-bridge/shell.mts';
 
-/** One per page: app.runtime and the records are read again after each 应用. */
+/** One per page: app.runtime is read again after each read of the records, which a save of one asks for. */
 export function useServices() {
   const { t } = useTranslation('settingsGroups');
   const { model, goPage } = useSettings();
@@ -19,12 +19,8 @@ export function useServices() {
   const [busy, setBusy] = useState(false);
   const [runtime, rereadRuntimes] = useRuntimeSnapshot();
   const records = useServiceRecords();
-  const { refetch } = records;
-  const applied = SERVICE_IDS.map((id) => model.vals[`svc_${id}`]).join('\n');
-  useEffect(() => {
-    void refetch();
-    rereadRuntimes();
-  }, [refetch, rereadRuntimes, applied]);
+  const { dataUpdatedAt } = records;
+  useEffect(() => rereadRuntimes(), [rereadRuntimes, dataUpdatedAt]);
 
   const run = async (act: ServiceAct, id: ServiceId) => {
     setBusy(true);

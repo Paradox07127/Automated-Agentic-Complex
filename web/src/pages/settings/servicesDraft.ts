@@ -1,9 +1,12 @@
 import { labelOf } from './registry';
-import { SERVICE_IDS, type ServiceId, type ServiceRecord } from '../../../../protocol/ui-bridge/shell.mts';
+import { useQueryClient } from '@tanstack/react-query';
+import type { ServiceId, ServiceRecord } from '../../../../protocol/ui-bridge/shell.mts';
 import { getBridge } from '../../bridge';
+import { reread } from '../../data/queryClient';
 import type { ServicesSaveResult } from '../../bridge/services';
 import { failureLine } from '../../domain/errorText';
 import i18next from '../../i18n';
+import { useSettings } from './ctx';
 import { isLoopback } from './fields';
 
 /** The command field as argv: whitespace splits, a quoted span stays whole and loses its quotes. */
@@ -46,12 +49,8 @@ function quoteArg(a: string): string {
 
 export const serviceName = (id: ServiceId): string => (id === 'tts' ? i18next.t('settingsItems:options.voice_provider.gsv_remote') : labelOf(serviceRow(id)));
 
-/** The card's row id, which is also its draft key. */
+/** The card's row id. */
 export const serviceRow = (id: ServiceId) => `svc_${id}`;
-export const serviceOf = (row: string): ServiceId | null => SERVICE_IDS.find((id) => serviceRow(id) === row) ?? null;
-
-/** Whether applying these drafts needs agentd: the service cards and the voice interface drafted with one save through the shell, which runs without it. */
-export const draftNeedsAgentd = (ids: readonly string[]): boolean => ids.some((id) => !serviceOf(id) && id !== 'voiceProvider');
 
 /** A record as the card's fields hold it: the command as typed. */
 export type ServiceDraft = Omit<ServiceRecord, 'command'> & { command: string };
@@ -122,4 +121,31 @@ export async function applyService(id: ServiceId, draft: ServiceDraft): Promise<
   if (r.error === 'invalid_record') return fail(r.message, { field: r.field, message: r.message });
   if (r.error === 'disk_full') return fail(failureLine({ code: r.error }));
   return fail(i18next.t(`settings:services.saveReason.${r.error}`));
+}
+
+/** Saves a service's record for every place that shows it, and says why it was refused or that its token went with the old address. */
+export function useSaveService(): (id: ServiceId, draft: ServiceDraft) => Promise<ServiceApplied> {
+  const { model } = useSettings();
+  const qc = useQueryClient();
+  return async (id, draft) => {
+    const r = await applyService(id, draft);
+    if (r.ok) {
+      await reread(qc, { queryKey: ['settings', 'services'] });
+      if (r.tokenCleared) model.notify({ message: r.record.mode === 'off' ? i18next.t('settings:services.tokenRemoved', { name: serviceName(id) }) : i18next.t('settings:services.tokenCleared'), severity: 'warning', persistent: true });
+    } else if (r.message) model.notify({ message: r.message, severity: 'danger', persistent: true });
+    return r;
+  };
+}
+
+/** Asks before a service leaves its address by one click: the token or key saved for that address is deleted with it. */
+export function useCredentialAsk(): (id: ServiceId, onConfirm: () => Promise<unknown>) => void {
+  const { model } = useSettings();
+  return (id, onConfirm) =>
+    model.ask({
+      title: i18next.t('settings:services.leave.title', { name: serviceName(id) }),
+      danger: true,
+      warning: i18next.t('settings:services.leave.warning'),
+      confirmLabel: i18next.t('settings:services.leave.confirm'),
+      onConfirm: async () => void (await onConfirm()),
+    });
 }

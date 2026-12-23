@@ -139,17 +139,6 @@ it('saves and removes the API key for the provider on screen', async () => {
   expect(request.mock.calls.filter((c) => c[1] === '/model/settings').at(-1)?.[2]).toEqual({ provider: 'anthropic', clear_key: true });
 });
 
-it("shows a compatible API's stored window, and none made up while it is only picked", async () => {
-  const at = (provider: 'anthropic' | 'compatible') => ({ ...d, models: { ...d.models, provider, backends: { ...d.models.backends, compatible: { ...d.models.backends.compatible, context_window: 128_000 } } } }) as Loaded;
-  const page = (provider: 'anthropic' | 'compatible') => <Harness d={at(provider)} item="ctxWindow"><PiSections /></Harness>;
-  const { unmount } = render(page('anthropic'));
-  await click(screen.getByRole('radio', { name: /兼容 API/ }));
-  expect(document.getElementById('set-ctxWindow')).toBeNull();
-  unmount();
-  render(page('compatible'));
-  expect((document.querySelector('#set-ctxWindow input') as HTMLInputElement).value).toMatch(/128/);
-});
-
 it('lists the blacklist and adds, removes and restores through /blacklist', async () => {
   const reload = vi.fn();
   render(<Harness d={d} reload={reload}><SeeGroup /><FeatureRows /></Harness>);

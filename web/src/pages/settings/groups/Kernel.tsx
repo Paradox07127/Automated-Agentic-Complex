@@ -3,12 +3,12 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { formatTokens, type RuntimeInfo } from '../../../domain';
 import i18next from '../../../i18n';
-import { KernelChain, kernelBreak } from '../../../features/kernel';
+import { kernelBreak } from '../../../features/kernel';
 import { usePlugins } from '../../../shell/plugins';
 import { kernelOff } from '../../../shell/switches';
 import { Btn, Fold, Missing, RadioDot, Select, Skel, StatusTag, Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
-import { readLocalKernels } from '../api';
+import { readLocalKernels, type AcpAgent } from '../api';
 import { useControls } from '../controls';
 import { SettingsCtx, useSettings } from '../ctx';
 import { unreadText } from '../diag';
@@ -26,7 +26,7 @@ import { breakLabel, KernelCard, readyOf, usable } from './KernelCard';
 import { KernelLoginRow } from './KernelLogin';
 import { KernelPi, PathRow, WorkspaceRow } from './KernelPi';
 import { KernelRoutes, useKernelModels, type KernelModels } from './KernelRoutes';
-import { capOf, engineStop, KernelSteps, OTHERS, piAccount, providerName, signInWord, stepDrafted, stepRow, StepFold, stepOfRow, StepsCtx, stepStates, useChainFix, type StepCell, type StepId } from './KernelSteps';
+import { capOf, engineStop, KernelSteps, OTHERS, piAccount, providerName, signInWord, stepRow, StepFold, stepOfRow, StepsCtx, stepStates, useChainFix, type StepCell, type StepId } from './KernelSteps';
 import { PiSections } from './Model';
 import { ServiceCards, useServices } from './ServicesData';
 import { RowSource } from '../RowSource';
@@ -42,12 +42,12 @@ export function KernelGroup() {
   const acp = useAcpAgents(agentdOff, plugins.harness_bridge || model.value(OTHERS) === true);
   const selected = selectedKernel(model, runtime);
   const pi = selected === 'pi';
-  // A gated pick drafts harness_bridge on.
+  // A gated pick saves harness_bridge on before the restart.
   const on = !kernelOff(pi, (id) => plugins[id] || (id === 'harness_bridge' && model.value(OTHERS) === true));
   const mainKey = pi ? '' : selected === 'acp' ? `acp:${String(model.value('acpAgent') ?? '')}` : selected;
   const routeKeys = shown('routes') ? ROUTES.map((p) => String(model.value(routeIds(p).kernel) ?? '')) : [];
   const w = runtime?.wire;
-  // agentd lists with the saved kernel's settings, so applying them reads the lists again.
+  // agentd lists with the saved kernel's settings, so a change of them reads the lists again.
   const models = useKernelModels(on && runtime ? [mainKey, ...routeKeys] : [], [w?.backend, w?.acp_agent, w?.auth_source, w?.executable].join('\n'));
   const routes = shown('routes') && <KernelRoutes agents={acp.list?.agents ?? []} models={models} />;
   // With the backend down the card, config.json's, stays usable in its own section below.
@@ -144,7 +144,7 @@ function EngineSteps({ acp, models: kernelModels, children }: { acp: AcpState; m
   const acpOwn = selected === 'acp' && model.value('acpAgent') !== 'deepseek-harness';
   const anchor = (s: StepId) => (s === 'account' && acpOwn ? 'kernelLogin' : stepRow(s, selected === 'pi'));
   const steps = {
-    open: (s: StepId) => toggled[s] ?? (states[s] === 'stop' || stepDrafted(s, model.draft)),
+    open: (s: StepId) => toggled[s] ?? states[s] === 'stop',
     summary: (s: StepId) => cells.find((c) => c.id === s)!.value,
     toggle: (s: StepId, o: boolean) => setToggled((x) => ({ ...x, [s]: o })),
   };
@@ -180,18 +180,25 @@ function KernelPick({ acp }: { acp: AcpState }) {
   const k = useKernelActions();
   // Pi's account as step ② judges it, picked or not; agentd judges a runtime provider of Pi's own.
   const piStop = models && !runtime!.wire.provider ? piAccount(models, model.vals) : null;
-  const selected = String(model.value('kernel'));
+  // The engine picked and not saved yet: on its way, or ACP until its agent is picked.
+  const [held, setHeld] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const selected = held ?? String(model.value('kernel'));
   const list = runtime!.runtimes;
   const cur = list.find((r) => r.id === model.vals.kernel) ?? list.find((r) => r.id === runtime!.selected) ?? list[0];
   const altOf = (r: RuntimeInfo) => (readyOf(r) ? null : (list.find((x) => x.id !== r.id && usable(x) && readyOf(x)) ?? null));
-  // The current kernel's chain is already on its card; a picked one that is not ready shows its own under the table.
-  const picked = list.find((r) => r.id === selected && r.id !== cur?.id && !readyOf(r)) ?? null;
-  const switchTo = (id: string) => void k.onSwitch(id, list.find((x) => x.id === id)?.name ?? id);
+  const switchTo = async (id: string, agent?: AcpAgent) => {
+    if (saving) return;
+    setHeld(id);
+    setSaving(true);
+    await k.onSwitch(id, agent?.name ?? list.find((x) => x.id === id)?.name ?? id, agent && { acpAgent: agent.id, acpLauncher: agent.source });
+    setSaving(false);
+    setHeld(null);
+  };
   const scanning = i18next.t('settings:runtimeError.runtime_discovery_pending');
   const curReady = cur ? (cur.id === runtime!.selected ? runtime!.ready : readyOf(cur)) : false;
   const othersOn = model.value(OTHERS) === true;
-  // A kernel agentd turned away for its plug-in: picking it also drafts the plug-in on, applied with the kernel; it runs after
-  // the backend restart.
+  // A kernel agentd turned away for its plug-in: picking it also turns the plug-in on; it runs after the backend restart.
   const gated = (r: RuntimeInfo) => !usable(r) && r.reason === 'plugin_off' && r.id !== 'pi';
   // Why a usable kernel is not ready, null when it is: its discovery row knows nothing of Pi's connection or the ACP agent; agentd judges the saved one.
   const notReady = (r: RuntimeInfo): string | null => {
@@ -203,17 +210,21 @@ function KernelPick({ acp }: { acp: AcpState }) {
   };
   const pick = (id: string) => {
     const r = list.find((x) => x.id === id);
-    if (ro || !r || id === selected) return;
+    if (ro || saving || !r || id === selected) return;
     if (!usable(r) && !gated(r)) return;
-    // A picked executable belongs to the kernel it was picked for; agentd drops the saved one on a switch.
-    model.setDraft(({ exe: _exe, [OTHERS]: _others, ...rest }) => (gated(r) && model.vals[OTHERS] !== true ? { ...rest, [OTHERS]: true } : rest));
-    model.set('kernel', id);
+    if (id === model.vals.kernel) setHeld(null);
+    // agentd takes ACP only with an agent.
+    else if (id === 'acp' && !model.vals.acpAgent) {
+      setHeld(id);
+      void acp.reload();
+    }
+    else void switchTo(id);
   };
   return (
     <>
       {cur && <KernelCard cur={cur} altOf={altOf} onSwitch={switchTo} />}
       <div className={styles.sub}>
-        <Fold label={i18next.t('settings:fold.changeKernel')} autoOpen={!curReady || item === 'kernel' || 'kernel' in model.draft}>
+        <Fold label={i18next.t('settings:fold.changeKernel')} autoOpen={!curReady || item === 'kernel' || held != null}>
           <Slab id="kernel" label={labelOf('kernel')}>
             <Table
               label={t('shared.table.kernel')}
@@ -253,13 +264,11 @@ function KernelPick({ acp }: { acp: AcpState }) {
                       <span className={styles.wrapTag}>
                         <StatusTag state={usable(r) && why == null ? 'ok' : gated(r) || r.pending ? 'idle' : 'broken'} label={status} />
                       </span>
-                      {model.draft.kernel === r.id && <span className={styles.att}> {t('shared.notApplied')}</span>}
                     </TableCell>
                   </TableRow>
                 );
               })}
             </Table>
-            {picked && <KernelChain runtime={picked} alternative={altOf(picked)} onCopy={k.onCopy} onRunInTerminal={k.onRunInTerminal} onSwitch={switchTo} />}
             {list.map((r) => {
               const cmd = r.reason === 'runtime_missing' ? INSTALL[r.id] : undefined;
               return cmd && (
@@ -283,7 +292,7 @@ function KernelPick({ acp }: { acp: AcpState }) {
           </Slab>
         </Fold>
       </div>
-      {selected === 'acp' && <AcpAgentSlab acp={acp} onSwitch={switchTo} />}
+      {selected === 'acp' && <AcpAgentSlab acp={acp} busy={saving} onSwitch={switchTo} />}
     </>
   );
 }
@@ -319,8 +328,7 @@ function OtherSections({ acp, routes, mainKey, models: kernelModels, llm }: { ac
   const savedMethods = (acp.list?.agents.find((a) => a.id === savedAgent && a.source === runtime!.wire.acp_launcher)?.probe?.auth_methods ?? []).filter(
     (m) => !m._meta || !('api-key' in m._meta || 'gateway' in m._meta),
   );
-  // Sign-in acts on the saved kernel: a picked but unapplied one waits for 应用.
-  const loginShown = runtime!.selected === selected && !('acct' in model.draft) && !('acpAgent' in model.draft) &&
+  const loginShown = runtime!.selected === selected &&
     (dsh ? runtime!.wire.auth_source === 'existing_login' : isAcp ? !!savedAgent : (selected === 'codex' || selected === 'claude') && runtime!.wire.auth_source === 'product_login');
   const acctShown = !isAcp || dsh;
   const keyed = acctShown && model.value('acct') === 'api_key';
@@ -382,13 +390,9 @@ function ProviderRow() {
   const { model, ro, agentdOff, runtime } = useSettings();
   const profiles = (runtime!.wire as { provider_profiles?: ProviderProfile[] }).provider_profiles ?? [];
   const pick = (x: string) => {
-    model.set('provider', x);
     const need = profiles.find((p) => p.id === x)?.auth_source;
-    if (need && model.value('acct') !== need) model.set('acct', need);
     // The default account hides the runtime model row; a model left there would still override the connection's.
-    if (x === '' && model.value('kernel') === 'pi') model.set('mainModel', '');
-    // Leaving the default account undoes that clearing; set drops the draft when it equals the saved model.
-    else if (x !== '' && model.draft.mainModel === '') model.set('mainModel', model.vals.mainModel ?? '');
+    model.set('provider', x, { ...(need && { acct: need }), ...(x === '' && model.value('kernel') === 'pi' && { mainModel: '' }) });
   };
   return (
     <SetRow
@@ -480,13 +484,12 @@ function RunSection() {
   const selected = String(model.value('kernel'));
   // Codex and Claude Code run only the installed CLI; the source choice is Pi's.
   const local = selected === 'codex' || selected === 'claude' || (selected === 'pi' && model.value('runsrc') === 'local');
-  const exe = 'exe' in model.draft || selected === model.vals.kernel ? model.value('exe') : null;
   const exeRow = local && (
-    <PathRow id="exe" desc={caps.nativeFilePicker ? t('kernel.exe.descAuto') : t('kernel.exe.descNoPicker')} value={String(exe || t('kernel.exe.auto'))} pick={(files) => files.pickFile({ purpose: 'runtime_executable' })} none={t('kernel.exe.noFile')} />
+    <PathRow id="exe" desc={caps.nativeFilePicker ? t('kernel.exe.descAuto') : t('kernel.exe.descNoPicker')} value={String(model.value('exe') || t('kernel.exe.auto'))} pick={(files) => files.pickFile({ purpose: 'runtime_executable' })} none={t('kernel.exe.noFile')} />
   );
   if (selected === 'pi') return <KernelPi>{exeRow}</KernelPi>;
   return (
-    <SetSection title={t('engineSteps.run')} info={t('kernel.runInfo')}>
+    <SetSection title={t('engineSteps.run')}>
       {exeRow}
       <WorkspaceRow />
     </SetSection>

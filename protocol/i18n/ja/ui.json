@@ -87,7 +87,6 @@
     "off": "OFF"
   },
   "tabs": {
-    "draft": "下書き",
     "markTitle": "{{label}}：{{mark}}"
   },
   "timeField": {

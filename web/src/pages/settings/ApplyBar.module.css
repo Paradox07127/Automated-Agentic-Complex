@@ -26,13 +26,6 @@
   min-width: 0;
 }
 
-/* 撤销 and 应用 do opposite things: a block's gap apart, so a click meant for one does not land on the other. */
-.choice {
-  display: flex;
-  align-items: center;
-  gap: var(--ef-sp-16);
-}
-
 /* Many waiting names run onto more lines rather than under the actions. */
 .status {
   display: flex;
@@ -49,12 +42,3 @@
   min-width: 0;
 }
 
-.tip + .tip {
-  margin-left: var(--ef-sp-16);
-}
-
-.tip :global(.num) {
-  color: var(--ef-text-1);
-  font-family: var(--ef-font-num);
-  font-weight: 600;
-}

@@ -43,10 +43,6 @@
     "shot": "activity summaries and memories made from screenshots",
     "default": "content"
   },
-  "draftLabel": {
-    "acpLauncher": "ACP Launch Method",
-    "piProvider": "Pi Catalog Provider"
-  },
   "keywordsWindows": {
     "ver": "dev build release system Windows copy version info",
     "rnd": {
@@ -138,7 +134,7 @@
       "invalid_pi_provider": "A Pi Catalog Provider name may use only letters, digits, - and _",
       "invalid_provider": "This model service isn’t one the app knows",
       "invalid_reasoning": "Thinking must be on or off",
-      "invalid_acp_agent": "No ACP agent is picked, or the picked one is no longer listed; pick one under “ACP Agent”, then click “Apply” again",
+      "invalid_acp_agent": "No ACP agent is picked, or the picked one is no longer listed; pick one under “ACP Agent”",
       "invalid_registration": "The registration details from the sign-in service can’t be read",
       "invalid_revocation_endpoint": "The sign-out address from the sign-in service can’t be used",
       "invalid_supports_images": "Image Input must be on or off",
@@ -219,8 +215,7 @@
   "marks": {
     "attention": "Needs Attention",
     "deletes": "Turning Off Deletes Data",
-    "restart": "⟳ Applies After Restart",
-    "draft": "Not Applied"
+    "restart": "⟳ Applies After Restart"
   },
   "helper": {
     "title": "System Helper",
@@ -297,10 +292,6 @@
     "savedNeedsRestart": "Saved. {{list}} takes effect after Agentic Complex restarts",
     "undoStale": "“{{label}}” has changed again, so it wasn’t undone",
     "changed": "Changed “{{label}}”",
-    "nChanges_one": "{{count}} change",
-    "nChanges_other": "{{count}} changes",
-    "applied_one": "Applied {{count}} change",
-    "applied_other": "Applied {{count}} changes",
     "restartFailed": "Couldn’t restart the background service: the desktop app isn’t responding",
     "restarting": "The background service is restarting; changes take effect when it’s done",
     "keyCleared": "The model service URL changed and the API Key saved for the old one was cleared. Enter the key again in the API Key row.",
@@ -325,7 +316,12 @@
     "tokenCleared": "The Lip Sync Interface URL changed and its old token was cleared. Save the token again in Features › Voice.",
     "tokenRemoved": "Removed the {{name}} address; its saved token or API Key was cleared too.",
     "notSaved": "Couldn’t save {{name}}: {{why}}",
-    "noReply": "The app isn’t responding"
+    "noReply": "The app isn’t responding",
+    "leave": {
+      "title": "Disconnect {{name}}?",
+      "warning": "The token or API Key saved for it is deleted too and can’t be recovered",
+      "confirm": "Disconnect"
+    }
   },
   "kernelActions": {
     "copied": "Copied: {{cmd}}",
@@ -343,29 +339,15 @@
     "notReadyWhy": "Checked: {{name}} is not ready yet │ {{problem}}",
     "ready": "Checked again: {{name}} is ready"
   },
-  "leave": {
-    "discard": "Discard Changes",
-    "title_one": "{{count}} change hasn’t taken effect yet",
-    "title_other": "{{count}} changes haven’t taken effect yet",
-    "stay": "Stay in Settings",
-    "drafts": "Not applied yet: {{list}}",
-    "agentdOff": "The background service isn’t running, so these changes can’t be applied now; discarding undoes the changes that haven’t taken effect.",
-    "applyNote": "Leaving before applying undoes the changes above."
-  },
   "applyBar": {
-    "drafts_one": "<num>{{count}}</num> change not applied │ Click “Apply” to save them together",
-    "drafts_other": "<num>{{count}}</num> changes not applied │ Click “Apply” to save them together",
     "readOnly": "AI settings are read-only for now",
-    "agentdDown": "The background service isn’t running",
     "restarting": "The background service is starting",
     "switching": "Restarting the background service to {{what}}; this usually takes under a minute",
     "switchOn": "turn on “{{name}}”",
     "switchOff": "turn off “{{name}}”",
     "switchRow": "change “{{name}}”",
-    "applying": "Applying",
     "resetPage": "Restore This Page’s Defaults",
     "saving": "Saving changes",
-    "regionDrafts": "Changes not applied",
     "regionPage": "This page’s settings",
     "back": "Back",
     "resetNone": "This page already uses the defaults",

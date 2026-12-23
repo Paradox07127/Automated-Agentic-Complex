@@ -54,7 +54,7 @@ bash voice/tts-service/deploy/deploy.sh --root /srv/agentic-complex-tts --port 9
 
 ## 从 Agentic Complex 连接
 
-在「功能 › 语音」的「语音接口」里选「口型同步接口」，选好「运行方式」，填好地址后点底部的「应用」；再填「令牌」，点「测试连接」。`GET /health` 不需要令牌；合成请求带 `Authorization: Bearer <token>`。运行方式有三种：地址、SSH、本机命令。字段和校验见[外壳](../architecture/shell.md#外置服务)。
+在「功能 › 语音」的「语音接口」里选「口型同步接口」，选好「运行方式」，填好地址后点「保存」；再填「令牌」，点「测试连接」。`GET /health` 不需要令牌；合成请求带 `Authorization: Bearer <token>`。运行方式有三种：地址、SSH、本机命令。字段和校验见[外壳](../architecture/shell.md#外置服务)。
 
 ### 同一台机器：本机命令或地址
 

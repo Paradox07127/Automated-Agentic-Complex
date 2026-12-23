@@ -1,8 +1,9 @@
 // Endpoints more than one page calls, in agentd's shapes; registered only here. Nothing checks that a method + path is
 // registered once: the dispatcher answers a second registration and never reaches the first.
 import { isoWithOffset } from '../domain/units';
-import { NOW, WIRE_APPROVALS, WIRE_RUNTIME, WIRE_SESSIONS, WIRE_TASK_ROWS } from './fixtures';
-import { runtime } from './runtime';
+import { NOW, WIRE_APPROVALS, WIRE_SESSIONS, WIRE_TASK_ROWS } from './fixtures';
+import { putRuntime } from './runtime';
+import { hashQuery } from '../ui/pageQuery';
 import type { MockRoute } from './types';
 import { obj } from './respond';
 
@@ -29,12 +30,7 @@ export const routes: MockRoute[] = [
   {
     method: 'PUT',
     path: '/character/runtime',
-    handler: ({ body }) => {
-      const b = obj(body);
-      // integration.py configure(): the executable belongs to the kernel it was picked for; the reply is the whole public().
-      const carried = 'backend' in b && b.backend !== WIRE_RUNTIME.backend ? { executable: null } : {};
-      return { status: 200, body: { ...runtime(null), ...carried, ...b } };
-    },
+    handler: ({ body }) => ({ status: 200, body: putRuntime(hashQuery().get('demo'), obj(body)) }),
   },
   // jobs.py cancel settles only a live job; a job waiting for review answers cancelled:false.
   {

@@ -33,20 +33,20 @@ related: voice, reply-language, other-kernels, model-offline
 ![设置 › AI 引擎顶部的步骤条，三格都是「已完成」](../../images/ai-engine-steps.webp)
 
 > [!NOTE]
-> 这一页的大多数改动要点底部的「应用」才生效。API Key 和用量上限例外，填好就保存。
+> 这一页一改就生效，引擎、账号和模型改错了可以马上点「撤销」。API Key 和服务地址填好后点旁边的「保存」。
 
 ### 用 ChatGPT 账号
 
 1. 在「账号」里选「ChatGPT 订阅」，点「连接 ChatGPT」。浏览器会打开登录页，登录完回到应用，这里会写出当前使用的账号。
-2. 在「模型」里选一个模型，点「应用」。ChatGPT 没有默认模型，这一步不能跳过。
+2. 在「模型」里选一个模型。ChatGPT 没有默认模型，这一步不能跳过。
 3. 点[测试连接](app:settings/kernel/mtest)后面的「测试」。
 
 ### 用 API Key
 
-1. 在「账号」里选你的服务商，点「应用」。
+1. 在「账号」里选你的服务商。
 2. 把 Key 粘贴到「API Key」，点「保存」。Key 存在系统的钥匙串或凭据库里，不会再显示出来。
    没看到你的服务商，点开「Pi 目录中的其他提供方」找，比如 OpenRouter、Groq、Mistral。
-3. Anthropic 和 DeepSeek 有默认模型，可以直接测试；其他服务商要先选模型，再点「应用」。
+3. Anthropic 和 DeepSeek 有默认模型，可以直接测试；其他服务商要先选模型。
 4. 点「测试」。
 
 ### 用本机的 Ollama 或 LM Studio
@@ -62,8 +62,8 @@ related: voice, reply-language, other-kernels, model-offline
    ```
 
    `qwen3` 约 5 GB，下载要几分钟到半小时，看网速。用 LM Studio 时，在它的搜索里下载模型，再到 Local Server 页点 Start Server。
-3. 在「账号」里选「兼容 API」，点「填入 Ollama」或「填入 LM Studio」，再点「应用」。后台服务会自动重启，等几秒。
-4. 在「模型」里点「刷新列表」，选中模型，再点一次「应用」。
+3. 在「账号」里选「兼容 API」，点「使用 Ollama」或「使用 LM Studio」。后台服务会自动重启，等几秒。
+4. 在「模型」里点「刷新列表」，选中模型。
 5. 点「测试」，然后去和她说一句话。模型第一次载入时，第一句回复可能要等十几秒到一分钟。用 Ollama 时，测试结果下面会写模型现在一次能读多少 token；不到 16384 时会提示你调大，做法见下面「部署自己的模型服务」里的「Ollama」。
 
 > [!WARNING]
@@ -72,7 +72,7 @@ related: voice, reply-language, other-kernels, model-offline
 ### 用 Claude Code 或 Codex
 
 1. 先在终端里登录好：Claude Code 用 `claude auth login`，Codex 用 `codex login`。
-2. 在「谁来回答」里点开「更换 AI 引擎」，选中它，点「应用」。
+2. 在「谁来回答」里点开「更换 AI 引擎」，选中它。
 3. 第一次切换时，后台服务会自己重启，等几秒。
 
 它们没有「测试连接」，直接和她说一句话就知道通不通。更多见[外部 AI 引擎接入](../tasks/other-kernels.md)。
@@ -141,9 +141,9 @@ related: voice, reply-language, other-kernels, model-offline
 
 **模型服务不接受这次请求的内容或参数**：常见于模型不支持工具调用。换一个支持的模型。
 
-**尚未选择模型**：除了 Anthropic 和 DeepSeek，都要自己选模型，选完点「应用」。
+**尚未选择模型**：除了 Anthropic 和 DeepSeek，都要自己选模型。
 
-**「本地无需密钥」仅支持兼容 API**：认证方式还是「本地无需密钥」，服务商却不是「兼容 API」时，会这样。先选回「兼容 API」，再选你要的服务商，点「应用」；换服务商时会自动改回「API Key」。
+**「本地无需密钥」仅支持兼容 API**：认证方式还是「本地无需密钥」，服务商却不是「兼容 API」时，会这样。先选回「兼容 API」，再选你要的服务商；换服务商时会自动改回「API Key」。
 
 **连不上需要的网络服务**：检查网络；用本机模型时，看 Ollama 或 LM Studio 开着没有。改过系统代理后，要重启后台服务。
 

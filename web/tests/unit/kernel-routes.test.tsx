@@ -4,7 +4,6 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { WireRuntimePublic } from '../../src/domain/wire';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
-import { ApplyBar } from '../../src/pages/settings/ApplyBar';
 import { runtimeView } from '../../src/pages/settings/ctx';
 import { runtimeBody } from '../../src/pages/settings/fields';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
@@ -28,7 +27,10 @@ beforeEach(() => {
   window.agenticComplex = createFakeBridge({
     surface: 'main',
     still: true,
-    routes: [{ method: 'GET', path: '/character/models', handler: () => ({ status: 503, body: { error: 'models_unavailable' } }) }],
+    routes: [
+      { method: 'GET', path: '/character/models', handler: () => ({ status: 503, body: { error: 'models_unavailable' } }) },
+      { method: 'PUT', path: '/character/runtime', handler: ({ body }) => ({ status: 200, body: { ...WIRE, routes: { ...WIRE_RUNTIME.routes, ...(body as Pick<WireRuntimePublic, 'routes'>).routes } } }) },
+    ],
   });
 });
 afterEach(() => {
@@ -42,7 +44,6 @@ it('saves one purpose’s kernel, model and effort, keeps the others, and sends 
   render(
     <SettingsHost native={await demoNative()} runtime={runtimeView(WIRE)}>
       <KernelGroup />
-      <ApplyBar />
     </SettingsHost>,
   );
   openSteps();
@@ -52,12 +53,12 @@ it('saves one purpose’s kernel, model and effort, keeps the others, and sends 
   fireEvent.change(input, { target: { value: 'sonnet' } });
   await act(async () => fireEvent.blur(input));
   await pick('主动判断的强度', '高 High');
-  await act(async () => fireEvent.click(screen.getByRole('button', { name: '应用' })));
   const judge = { backend: 'claude', acp_agent: null, model: 'sonnet', effort: 'high' };
   expect(request).toHaveBeenCalledWith('PUT', '/character/runtime', { routes: { chat: CHAT, judge } }, undefined);
   await pick('对话的 AI 引擎', 'Claude Code');
   expect((screen.getByRole('textbox', { name: '对话的模型' }) as HTMLInputElement).value).toBe('');
-  await pick('对话的 AI 引擎', 'Codex');
+  // 撤销.
+  await act(async () => fireEvent.click(screen.getByTestId('toast-action')));
   expect((screen.getByRole('textbox', { name: '对话的模型' }) as HTMLInputElement).value).toBe('fast-model');
 });
 

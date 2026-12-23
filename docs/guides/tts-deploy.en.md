@@ -54,7 +54,7 @@ When no token exists, the script creates `<root>/state/tts-token` with `secrets.
 
 ## Connecting from Agentic Complex
 
-In Features › Voice, set **Voice interface** to **Lip Sync Interface**, pick a **Run Mode**, fill in the address and click **Apply** at the bottom; then fill in **Token** and click **Test Connection**. `GET /health` needs no token; synthesis requests carry `Authorization: Bearer <token>`. There are three run modes: **Address**, **SSH**, **Local** (a local command). For the fields and validation, see the [shell](../architecture/shell.en.md#external-services).
+In Features › Voice, set **Voice interface** to **Lip Sync Interface**, pick a **Run Mode**, fill in the address and click **Save**; then fill in **Token** and click **Test Connection**. `GET /health` needs no token; synthesis requests carry `Authorization: Bearer <token>`. There are three run modes: **Address**, **SSH**, **Local** (a local command). For the fields and validation, see the [shell](../architecture/shell.en.md#external-services).
 
 ### Same machine: local or address
 

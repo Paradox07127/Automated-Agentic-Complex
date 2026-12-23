@@ -64,10 +64,6 @@
   color: var(--ef-text-2);
 }
 
-.mark[data-k='draft'] {
-  color: var(--ef-attention-text);
-}
-
 /* The orange diamond the group's tab carries, again on the row that set it. */
 .mark[data-k='attn'] {
   display: inline-flex;

@@ -33,20 +33,20 @@ Everything is done in [Settings › AI Engine](app:settings/kernel). A row of st
 ![The steps at the top of Settings › AI Engine, all three marked “Done”](../../images/ai-engine-steps.webp)
 
 > [!NOTE]
-> Most changes on this page take effect only after you click “Apply” at the bottom. The API key and the usage limits are the exception: they are saved as soon as you enter them.
+> Changes on this page take effect at once. If you picked the wrong engine, account or model, click “Undo” right away. After you enter an API key or a service address, click “Save” next to it.
 
 ### Use a ChatGPT account
 
 1. Under “Account”, choose “ChatGPT Subscription” and click “Connect ChatGPT”. A sign-in page opens in your browser. Sign in and come back to the app. The account in use is shown here.
-2. Under “Model”, choose a model and click “Apply”. ChatGPT has no default model, so you cannot skip this step.
+2. Under “Model”, choose a model. ChatGPT has no default model, so you cannot skip this step.
 3. Click “Test” next to [Test Connection](app:settings/kernel/mtest).
 
 ### Use an API key
 
-1. Under “Account”, choose your provider and click “Apply”.
+1. Under “Account”, choose your provider.
 2. Paste the key into “API Key” and click “Save”. The key is stored in the system keychain or credential store and is not shown again.
    If you do not see your provider, open “Other providers in Pi's catalog”, for example OpenRouter, Groq or Mistral.
-3. Anthropic and DeepSeek have a default model, so you can test right away. For other providers, choose a model first, then click “Apply”.
+3. Anthropic and DeepSeek have a default model, so you can test right away. For other providers, choose a model first.
 4. Click “Test”.
 
 ### Use Ollama or LM Studio on this computer
@@ -62,8 +62,8 @@ First check that your computer is up to it. 7B–9B models need 16 GB of memory 
    ```
 
    `qwen3` is about 5 GB. The download takes a few minutes to half an hour, depending on your network. With LM Studio, download a model from its search, then click Start Server on the Local Server page.
-3. Under “Account”, choose “Compatible API”, click “Use Ollama” or “Use LM Studio”, then click “Apply”. The background service restarts by itself. Wait a few seconds.
-4. Under “Model”, click “Refresh List”, choose the model, and click “Apply” once more.
+3. Under “Account”, choose “Compatible API”, then click “Use Ollama” or “Use LM Studio”. The background service restarts by itself. Wait a few seconds.
+4. Under “Model”, click “Refresh List” and choose the model.
 5. Click “Test”, then say something to her. The first time a model loads, the first reply may take from ten-odd seconds to a minute. With Ollama, the app also shows under the test result how many tokens the model can read at once right now. Below 16384 it tells you to raise it; see “Ollama” under “Host your own model service” below.
 
 > [!WARNING]
@@ -72,7 +72,7 @@ First check that your computer is up to it. 7B–9B models need 16 GB of memory 
 ### Use Claude Code or Codex
 
 1. Sign in from a terminal first: `claude auth login` for Claude Code, `codex login` for Codex.
-2. Under “Who Answers”, open “Change AI Engine”, choose it, and click “Apply”.
+2. Under “Who Answers”, open “Change AI Engine” and choose it.
 3. The first time you switch, the background service restarts by itself. Wait a few seconds.
 
 They have no “Test Connection”. Say something to her and you will know whether it works. For more, see [External AI Engines](../tasks/other-kernels.md).
@@ -141,9 +141,9 @@ With the app’s built-in Pi engine, web search also needs a search service (Bra
 
 **The model service didn’t accept the content or settings of this request**: this usually means the model does not support tool calls. Switch to a model that does.
 
-**No model selected**: except for Anthropic and DeepSeek, you must choose a model yourself. Then click “Apply”.
+**No model selected**: except for Anthropic and DeepSeek, you must choose a model yourself.
 
-**“Local, No Key Needed” works only with Compatible API**: this happens when the sign-in method is still “Local, No Key Needed” but the provider is not “Compatible API”. Choose “Compatible API” again first, then choose the provider you want and click “Apply”. When you change the provider, the method switches back to “API Key” by itself.
+**“Local, No Key Needed” works only with Compatible API**: this happens when the sign-in method is still “Local, No Key Needed” but the provider is not “Compatible API”. Choose “Compatible API” again first, then choose the provider you want. When you change the provider, the method switches back to “API Key” by itself.
 
 **Unable to connect to the required network service**: check your network. With a local model, check that Ollama or LM Studio is running. After you change the system proxy, restart the background service.
 
