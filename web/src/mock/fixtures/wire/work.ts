@@ -280,9 +280,9 @@ export const WIRE_INTERACTIONS: WireInteraction[] = [
 
 /** `GET /sessions`: external rows (registry) then own rows (own.py to_dict). */
 export const WIRE_SESSIONS: WireSession[] = [
-  { session_id: id.S_5E10, own: false, target: 'claude', cwd: '~/demo-app', title: null, state: 'awaiting_approval', last_line: null, started_at: null, updated_at: atS(14, 32, 6), observed_at: atS(14, 32, 6) },
-  { session_id: id.S_9A41, own: false, target: 'codex', cwd: '~/demo-app/pipeline', title: null, state: 'running_tool', last_line: null, started_at: null, updated_at: atS(13, 32), observed_at: atS(14, 32) },
-  { session_id: id.S_D0C2, own: false, target: 'claude', cwd: '~/demo-app/docs', title: null, state: 'idle', last_line: null, started_at: null, updated_at: atS(14, 25), observed_at: atS(14, 31) },
+  { session_id: id.S_5E10, own: false, target: 'claude', cwd: '~/demo-app', title: null, state: 'awaiting_approval', last_line: null, started_at: null, updated_at: atS(14, 32, 6), observed_at: atS(14, 32, 6), origin: {} },
+  { session_id: id.S_9A41, own: false, target: 'codex', cwd: '~/demo-app/pipeline', title: null, state: 'running_tool', last_line: null, started_at: null, updated_at: atS(13, 32), observed_at: atS(14, 32), origin: {} },
+  { session_id: id.S_D0C2, own: false, target: 'claude', cwd: '~/demo-app/docs', title: null, state: 'idle', last_line: null, started_at: null, updated_at: atS(14, 25), observed_at: atS(14, 31), origin: {} },
   {
     session_id: id.S_C07A,
     own: true,
@@ -293,10 +293,11 @@ export const WIRE_SESSIONS: WireSession[] = [
     last_line: '待批准：Edit Sources/CompanionCore/HostLink.swift',
     started_at: atS(14, 20),
     updated_at: atS(14, 31, 38),
+    origin: null,
     task_id: id.T2_LEDGER,
     mode: 'workspace_write',
     pinned: false,
     archived: false,
     revision: 1,
   },
-] as unknown as WireSession[];
+];

@@ -15,7 +15,7 @@
 
 The main window uses hash routes: `main.html#/<page id>?state=loading|empty|error&still=1&demo=<name>&theme=light|dark`.
 
-- `useDemo()` (`src/shell/demo.ts`) reads `state`, `still` and `theme`; only the fake bridge and the mock data read `demo`. The app build reads none of them.
+- `useDemo()` (`src/shell/demo.ts`) reads `still` and `theme`; only the fake bridge and the mock data read `state` and `demo`: `PAGE_READS` in `src/bridge/fake/agentd.ts` lists the requests `state=loading` and `empty` hold back on each page. The app build reads none of them.
 - Reduced motion: `src/design/reduceMotion.ts` sets `data-reduce-motion` on `<body>` while the system asks for it, and the shell sets it on the main window's `<html>` while the setting is on; styles and scripts read only this attribute, never `prefers-reduced-motion`.
 - `still=1`: the page layout (`src/shell/Layout.tsx`) adds the `still` class to `<html>` to freeze animation; the fake bridge's feed sends no events.
 - The theme follows the system by default: `src/shell/useSystemTheme.ts` reads `prefers-color-scheme` (the app theme in Settings changes it through Electron's `nativeTheme`), and both the main window and the desktop panels write `<html data-theme>`. `theme=light|dark` is for screenshots and debugging only and wins over the system.

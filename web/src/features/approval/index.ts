@@ -2,4 +2,5 @@
 export { ApprovalCard, useApprove } from './ApprovalCard';
 export { approvalView, isApprovalCard, roleView, type ApprovalStackItem } from './approvalView';
 export { dangerRuleText } from './dangerRule';
+export { isExpired, KIND_LABEL, requestKey } from './pending';
 export { QuestionBox } from './QuestionBox';

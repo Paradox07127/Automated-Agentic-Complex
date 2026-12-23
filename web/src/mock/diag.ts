@@ -280,11 +280,13 @@ function turnEvents(id: string, withText = false): TraceTurnResponse | null {
   return { trace_id: id, events, skew_ms: r?.producers.includes('avatar') ? { 'agentd/1': 0, 'avatar/1': 12 } : { 'agentd/1': 0 } };
 }
 
+const OFFLINE = { status: 0, body: null, error: { code: 'offline' } };
+
 export const routes: MockRoute[] = [
   {
     method: 'GET',
     path: '/diag/state',
-    handler: () => (hashQuery().get('state') === 'error' ? { status: 0, body: null, error: { code: 'offline' } } : ok(DIAG_STATE)),
+    handler: () => (hashQuery().get('state') === 'error' ? OFFLINE : ok(DIAG_STATE)),
   },
   {
     method: 'GET',
@@ -294,7 +296,7 @@ export const routes: MockRoute[] = [
       const limit = Number(query.get('limit') ?? 50);
       const turnId = query.get('turn_id');
       const traceId = query.get('trace_id');
-      if (hashQuery().get('state') === 'empty') return ok({ turns: [] });
+      if (hashQuery().get('state') === 'error') return OFFLINE;
       const from = since != null ? isoToMs(since) : -Infinity;
       return ok({ turns: TRACE_TURNS.filter((r) => isoToMs(r.started_at) >= from && (turnId == null || r.turn_id === turnId) && (traceId == null || r.trace_id === traceId)).slice(0, limit) });
     },

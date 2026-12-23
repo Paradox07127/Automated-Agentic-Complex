@@ -34,7 +34,7 @@ import { RosterEnd } from './RosterEnd';
 import { chatStream, runEndLabel } from './stream';
 import { kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, usePiKeyMissing, usePresent, useRuntime, useTurns, type ChatCharacter } from './useChatData';
 import { useChatFeed } from './useChatFeed';
-import { useTurnDemo, useTraceRows, useTurnFacts } from './useTurnData';
+import { useTraceRows, useTurnFacts } from './useTurnData';
 import styles from './Chat.module.css';
 import { newTopic, useSendState } from './useSendState';
 import { useStreamScroll } from './useStreamScroll';
@@ -46,7 +46,6 @@ const ENGINE_CHECKED: ReadonlySet<string> = new Set(['pi_connection_missing', 'n
 
 export function ChatPage() {
   const { t } = useTranslation(['chat', 'common']);
-  const { state, off, live } = useTurnDemo();
   const dev = useDevMode();
   const q = usePageParams();
   const qc = useQueryClient();
@@ -59,12 +58,12 @@ export function ChatPage() {
   const character = pickedChar ?? present ?? chars.data?.shown ?? charList[0]?.id ?? null;
   const who = charList.find((c) => c.id === character);
   const queueOff = character != null && present != null && character !== present ? t('page.notOnDesk', { ta: pronounOf(who?.gender) }) : null;
-  const convs = useConversations(character, !off);
+  const convs = useConversations(character);
   const [picked, setPicked] = useState<string | null>(q.get('conv'));
   // The turn a link points at: it is marked and scrolled to.
   const linked = () => (q.get('turn') ? { turn: q.get('turn')!, conv: q.get('conv') } : null);
   const [aim, setAim] = useState<{ turn: string; conv: string | null } | null>(linked);
-  const list = state === 'empty' ? [] : (convs.data?.conversations ?? []);
+  const list = convs.data?.conversations ?? [];
   const archived = convs.data?.archived ?? [];
   const found = picked ? [...list, ...archived].find((c) => c.id === picked) : undefined;
   // A link names a topic of another character: her tab opens.
@@ -81,13 +80,13 @@ export function ChatPage() {
   }, [holder.data]);
   const convRef = useRef(slot);
   convRef.current = slot;
-  const turns = useTurns(live ? conv : null);
-  const { query: tasksQ, refetch: refetchTasks } = useChatTasks(conv, live);
-  const { query: runtime, recheck: recheckRuntime } = useRuntime(live);
+  const turns = useTurns(conv);
+  const { query: tasksQ, refetch: refetchTasks } = useChatTasks(conv);
+  const { query: runtime, recheck: recheckRuntime } = useRuntime();
   const plugins = usePlugins();
   const lookOff = pluginBlock('screen_reading', plugins)?.reason ?? null;
-  const traceRows = useTraceRows(live);
-  const facts = useTurnFacts(live);
+  const traceRows = useTraceRows();
+  const facts = useTurnFacts();
   const [stopAsk, setStopAsk] = useState<{ target: StopTarget; task: Task | null; title: string } | null>(null);
   const [deleting, setDeleting] = useState<Conversation | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -277,8 +276,8 @@ export function ChatPage() {
     setAim(null);
   });
 
-  const empty = state === 'empty' || (convs.data != null && list.length === 0);
-  const topicShown = current != null && !empty && state == null;
+  const empty = convs.data != null && list.length === 0;
+  const topicShown = current != null && !empty;
   const stopsRun = topicShown && stopRun != null && conv != null;
   const stopsSpeech = topicShown && speaking;
   const openTask = () => navigate(defaultTask ? { page: 'tasks', sel: defaultTask.id } : { page: 'tasks' });
@@ -308,9 +307,9 @@ export function ChatPage() {
   // No character to read topics of, though both reads are done: an end state with its way out, not a skeleton.
   const noChar = character == null && !chars.isPending && !presentQ.isPending;
   // No topic yet: the input is there with example lines, and the first line opens a topic.
-  const fresh = empty && !noChar && (state == null || state === 'empty');
+  const fresh = empty && !noChar;
   useOneTabStop(scroller, !(fresh && replies.length === 0));
-  const writable = (current != null && state == null && !empty) || fresh || listFailed;
+  const writable = (current != null && !empty) || fresh || listFailed;
   const words = useChatInput((s) => s.words);
   useEffect(() => {
     if (words == null) return;
@@ -331,7 +330,7 @@ export function ChatPage() {
     </>
   );
   let body;
-  if (state === 'loading' || (!noChar && ((convs.isPending && !off) || (live && conv != null && turns.query.isPending && replies.length === 0)))) body = <Skel rows={6} />;
+  if (!noChar && (convs.isPending || (conv != null && turns.query.isPending && replies.length === 0))) body = <Skel rows={6} />;
   else if (noChar)
     body = (
       <RosterEnd
@@ -348,7 +347,7 @@ export function ChatPage() {
   else
     body = (
       <>
-        {turns.query.hasNextPage && state == null ? (
+        {turns.query.hasNextPage ? (
           <div className={styles.older}>
             <Btn size="sm" variant="text" loading={turns.query.isFetchingNextPage} onClick={() => void turns.query.fetchNextPage()}>
               {t('page.older')}
@@ -371,20 +370,18 @@ export function ChatPage() {
           textOnly={textOnly && replies.length === 0}
           onQuote={history ? undefined : quoteLine}
           onOpenTrace={onOpenTrace}
-          onExample={!history && state == null && replies.length === 0 && turns.query.data != null ? (text) => setDraft({ text, topic: slot }) : undefined}
+          onExample={!history && replies.length === 0 && turns.query.data != null ? (text) => setDraft({ text, topic: slot }) : undefined}
         />
         {tail}
       </>
     );
 
   return (
-    <div ref={motion.ref} className={styles.root} data-page="chat" data-state={state ?? 'ok'}>
+    <div ref={motion.ref} className={styles.root} data-page="chat">
       <PageHeaderSlot tabs={<CharTabs chars={charList} selected={character} present={present} onPick={pickChar} menuFor={tabMenuFor} />} />
       <aside className={styles.list} data-g="list" data-guide="chat-topics">
         {/* A failed list read shows once, in the message area. */}
-        {state === 'loading' ? (
-          <Skel rows={5} />
-        ) : listFailed || noChar ? null : (
+        {listFailed || noChar ? null : (
           <ConvList
             who={roleName}
             contact={who ?? null}
@@ -413,8 +410,8 @@ export function ChatPage() {
           e.preventDefault();
           setDropped({ files: [...e.dataTransfer.files], topic: slot });
         }}>{motion.node}
-        {current && !empty && state == null && <SnsHead title={current.title} meta={t('head.meta', { name: roleName, count: current.turn_count })} menu={<MoreMenu label={t('topics.manage', { title: current.title })} items={manageItems(current)} />} />}
-        {convs.data && state !== 'empty' && <ChatReadBanner errors={[convs.error, turns.query.error, tasksQ.error]} disconnected={shell?.agentd_connection === 'offline'} agentd={agentdDown} readAt={convs.dataUpdatedAt} onRetry={reloadAll} />}
+        {current && !empty && <SnsHead title={current.title} meta={t('head.meta', { name: roleName, count: current.turn_count })} menu={<MoreMenu label={t('topics.manage', { title: current.title })} items={manageItems(current)} />} />}
+        {convs.data && <ChatReadBanner errors={[convs.error, turns.query.error, tasksQ.error]} disconnected={shell?.agentd_connection === 'offline'} agentd={agentdDown} readAt={convs.dataUpdatedAt} onRetry={reloadAll} />}
         {fresh && replies.length === 0 ? (
           <ChatEmpty>
             <Examples onPick={(text) => setDraft({ text, topic: slot })} />

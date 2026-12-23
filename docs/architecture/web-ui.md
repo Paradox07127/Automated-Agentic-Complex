@@ -15,7 +15,7 @@
 
 主窗口是 hash 路由：`main.html#/<页面 id>?state=loading|empty|error&still=1&demo=<名>&theme=light|dark`。
 
-- `useDemo()`（`src/shell/demo.ts`）读 `state`、`still` 和 `theme`；`demo` 只由假桥和 mock 数据读。app 构建一个都不读。
+- `useDemo()`（`src/shell/demo.ts`）读 `still` 和 `theme`；`state` 和 `demo` 只由假桥和 mock 数据读：每页的 `state=loading`、`empty` 扣住哪些请求，见 `src/bridge/fake/agentd.ts` 的 `PAGE_READS`。app 构建一个都不读。
 - 减少动效：`src/design/reduceMotion.ts` 在系统要求时给 `<body>` 加 `data-reduce-motion`，外壳在设置打开时给主窗口的 `<html>` 加；样式和脚本只看这个属性，不写 `prefers-reduced-motion`。
 - `still=1`：页面布局（`src/shell/Layout.tsx`）给 `<html>` 加 `still` 类冻结动画；假桥的 feed 不推事件。
 - 主题默认跟随系统：`src/shell/useSystemTheme.ts` 读 `prefers-color-scheme`（设置里的应用主题经 Electron `nativeTheme` 改变它），主窗口和桌面浮层都写 `<html data-theme>`。`theme=light|dark` 只给截图和调试用，优先于系统。

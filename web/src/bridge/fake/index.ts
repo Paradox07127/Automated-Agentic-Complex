@@ -31,7 +31,7 @@ import { demoNative, demoPlugins, forgetModels } from '../../mock/settings';
 import { pluginsBody, USER_PLUGIN, userPluginStore } from '../../mock/plugins';
 import { pluginState } from '../../shell/plugins';
 import { pinClock } from '../clock';
-import { hashQuery } from '../../ui/pageQuery';
+import { hashQuery, pageAsks } from '../../ui/pageQuery';
 import { BRIDGE_OPS, opsOfKind, opsOn, SURFACE_CAPABILITIES } from '../../../../protocol/ui-bridge/ops.mts';
 import { createDispatcher } from './agentd';
 import { fakeCharacterImport } from './characterImport';
@@ -335,7 +335,12 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     settings: {
       // The demo copy of the native schema; `plugins=` turns plug-ins on.
       schema: async () => Object.values((await demoNative()).rows),
-      read: async () => ({ saved: { ...(await demoNative()).saved, ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }, statuses: {}, statusActions: {} }),
+      read: async () => {
+        const asked = pageAsks('settings', 'state') ?? pageAsks('features', 'state');
+        if (asked === 'loading') return new Promise<never>(() => {});
+        if (asked === 'error') throw Object.assign(new Error('config_unreadable'), { code: 'config_unreadable' });
+        return { saved: { ...(await demoNative()).saved, ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }, statuses: {}, statusActions: {} };
+      },
       save: async (changes) => {
         Object.assign(saved, changes);
         // 跟随系统 reads the browser's languages.
@@ -425,7 +430,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       },
     },
     character: {
-      list: async () => [...CHARACTERS.filter((c) => !removed.has(c.id)).map((c) => ({
+      list: async () => pageAsks('character', 'state') === 'loading' ? new Promise<never>(() => {}) : [...CHARACTERS.filter((c) => !removed.has(c.id)).map((c) => ({
         ...c, version: FAKE_VERSIONS[c.id], bytes: FAKE_BYTES[c.id], ...PACKAGE_FACTS[c.id], gender: GENDERS[c.id], active: c.id === character, voice: !NO_VOICE.has(c.id), stage: c.id === 'si',
         ...art(c.id, 'head'), ...art(c.id, 'portrait'),
         appearances: [...(CHARACTER_LOOKS[c.id] ?? []).map((l) => ({ ...l, ...(l.kind === 'imported' ? { warnings: [] } : {}), ...thumb(c.id, l.id) })), ...outfit.looks(c.id)],

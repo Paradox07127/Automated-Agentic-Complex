@@ -1,9 +1,9 @@
 import type { AvatarAction } from '../bridge/protocol';
 import { fromCharacterState, isoToMs, isoWithOffset, type CharacterState, type WireCharacterState } from '../domain';
 import type { MockRoute } from './types';
-import { ok } from './respond';
+import { bad, ok } from './respond';
 import { at, HOUR, NOW, WIRE_CHARACTER_STATE } from './fixtures';
-import { hashQuery } from '../ui/pageQuery';
+import { hashQuery, pageAsks } from '../ui/pageQuery';
 
 // Character page endpoints in agentd's shapes (server.py:1407-1415, 4649-4662, 4102-4111).
 
@@ -56,5 +56,9 @@ const noState = () => hashQuery().get('demo') === 'state-none';
 const NO_STATE = { status: 503, body: { error: 'no_state' } };
 
 export const routes: MockRoute[] = [
-  { method: 'GET', path: '/character/state', handler: () => (noState() ? NO_STATE : ok(WIRE_STATE_WITH_CAUSES)) },
+  { method: 'GET', path: '/character/state', handler: () => {
+    const asked = pageAsks('character', 'state');
+    if (asked === 'error') return bad('internal_error', 500);
+    return noState() ? NO_STATE : ok(asked === 'empty' ? { ...WIRE_STATE_WITH_CAUSES, character_id: '' } : WIRE_STATE_WITH_CAUSES);
+  } },
 ];

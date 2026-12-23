@@ -6437,7 +6437,6 @@ export interface Resources {
     },
     "page": {
       "nativeRo": "读取设置失败，这一组暂不能修改",
-      "configUnreadable": "设置文件无法读取",
       "attention": {
         "voice": "语音合成未连接",
         "group": "有需要注意的设置（{{list}}）"

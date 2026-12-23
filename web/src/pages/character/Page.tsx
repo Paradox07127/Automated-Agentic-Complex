@@ -7,7 +7,6 @@ import type { CharacterProfile } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { bridgeFailure, CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine, shellReason } from '../../domain/errorText';
 import i18next from '../../i18n';
-import { useDemo } from '../../shell/demo';
 import { EdgeDeco } from '../../shell/EdgeDeco';
 import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
 import { Btn, CharacterArt, Empty, ErrBar, Spinner, Switch } from '../../ui';
@@ -113,7 +112,6 @@ type Outcome = { removed: boolean; reason?: string; danger?: boolean; thrown?: b
 
 export function CharacterPage() {
   const { t } = useTranslation(['character', 'common', 'features', 'motions']);
-  const { state } = useDemo();
   const fb = useFeedback();
   const params = usePageParams();
   const row = params.get('row');
@@ -195,10 +193,10 @@ export function CharacterPage() {
   // The same report again keeps the state, so the page and the operator under it do not draw again.
   const onScene = useCallback((s: SceneReport) => setScene((o) => (o.deck === s.deck && o.compact === s.compact ? o : s)), []);
   const disconnected = conn === 'offline' || (cs.error != null && failure(cs.error).kind === 'offline');
-  const stateError = state === 'error' || (cs.isError && !disconnected);
+  const stateError = cs.isError && !disconnected;
   const empty = !noCatalog && list.data?.length === 0;
   const listError = !noCatalog && list.isError;
-  const loading = state === 'loading' || (!noCatalog && list.isPending);
+  const loading = !noCatalog && list.isPending;
   const restart = () =>
     void getBridge()
       .supervisor.restart('avatar')
@@ -426,7 +424,7 @@ export function CharacterPage() {
           motionView={pane === 'motion' && (view === 'generate' || view === 'switches') ? view : undefined}
           voiceTab={params.get('tab') === 'cfg' || row ? 'cfg' : undefined}
           // agentd's state of the character before a switch is not hers.
-          charState={state !== 'empty' && cs.data?.character_id === cur ? cs.data : null}
+          charState={cs.data?.character_id === cur ? cs.data : null}
           toast={fb.toast}
           ask={fb.ask}
           imported={imported}

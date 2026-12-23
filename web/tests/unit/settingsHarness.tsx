@@ -5,7 +5,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import { createQueryClient } from '../../src/data/queryClient';
 import { fireEvent } from '@testing-library/react';
-import { PERMISSIONS } from '../../src/mock/fixtures';
+import type { PermissionRow } from '../../src/domain';
 import type { WireRuntimePublic } from '../../src/domain/wire';
 import { runtimeView, SettingsCtx, useSettings, type SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { diagView } from '../../src/pages/settings/diag';
@@ -18,6 +18,14 @@ import type { WireModelSettings } from '../../src/pages/settings/wire';
 import { useRowShown } from '../../src/pages/settings/registry';
 import { pluginKey, usePlugins } from '../../src/shell/plugins';
 import { SRowCompactScope } from '../../src/ui';
+
+export const PERMISSIONS: PermissionRow[] = [
+  { kind: 'screenRecording', label: '屏幕录制', state: 'granted', features: ['屏幕识读', '附上截图', '今日截图额度'] },
+  { kind: 'accessibility', label: '辅助功能', state: 'granted', features: ['读窗口文字', '操作电脑'] },
+  { kind: 'microphone', label: '麦克风与语音识别', state: 'granted', features: ['按住说话'] },
+  { kind: 'automation', label: '自动化', state: 'denied', features: ['读浏览器网址', '在终端运行命令'] },
+  { kind: 'notifications', label: '通知', state: 'granted', features: ['系统通知'] },
+];
 
 const DIAG = diagView(null);
 

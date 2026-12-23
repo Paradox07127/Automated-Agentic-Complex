@@ -16,8 +16,8 @@ import { useAgentdConnection } from '../../data/runtimeSnapshot';
 const opts = { staleTime: Number.POSITIVE_INFINITY } as const;
 
 /** `/diag/state`, read again on mount, and `at`: when it arrived on the page clock (agentd sends no clock of its own). */
-export function useDiagSnap(enabled: boolean) {
-  const q = useDiagState({ enabled, ...opts, refetchOnMount: 'always' });
+export function useDiagSnap() {
+  const q = useDiagState({ ...opts, refetchOnMount: 'always' });
   // dataUpdatedAt is wall time; moved onto the page clock, which the fake bridge pins.
   const at = useMemo(() => q.dataUpdatedAt - Date.now() + appNow(), [q.dataUpdatedAt]);
   // Named fields only: reading every field of the result would redraw the page when a read merely starts.
@@ -25,29 +25,27 @@ export function useDiagSnap(enabled: boolean) {
 }
 
 /** Bridge-side readings the page needs besides `/diag/state`. The user changes a permission in the system's settings: coming back to the window reads them again. */
-export function useSideReads(enabled: boolean) {
+export function useSideReads() {
   const bridge = getBridge();
   const connection = useAgentdConnection();
-  const caps = useQuery({ queryKey: ['diag', 'capabilities'], queryFn: () => get<CapabilitiesResponse>('/capabilities'), enabled, ...opts });
-  const avatar = useQuery({ queryKey: ['diag', 'avatar'], queryFn: () => bridge.avatar.details(), enabled: enabled && bridge.capabilities.avatar, ...opts });
-  const runtime = useRuntimePublic({ enabled });
-  const perms = useQuery({ queryKey: ['diag', 'permissions'], queryFn: () => bridge.permissions.status(), enabled, ...opts, refetchOnMount: 'always' });
-  const app = useQuery({ queryKey: ['diag', 'app'], queryFn: () => bridge.app.info(), enabled, ...opts });
+  const caps = useQuery({ queryKey: ['diag', 'capabilities'], queryFn: () => get<CapabilitiesResponse>('/capabilities'), ...opts });
+  const avatar = useQuery({ queryKey: ['diag', 'avatar'], queryFn: () => bridge.avatar.details(), enabled: bridge.capabilities.avatar, ...opts });
+  const runtime = useRuntimePublic();
+  const perms = useQuery({ queryKey: ['diag', 'permissions'], queryFn: () => bridge.permissions.status(), ...opts, refetchOnMount: 'always' });
+  const app = useQuery({ queryKey: ['diag', 'app'], queryFn: () => bridge.app.info(), ...opts });
   const reread = perms.refetch;
   useEffect(() => {
-    if (!enabled) return;
     const onFocus = () => void reread();
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [enabled, reread]);
+  }, [reread]);
   return { connection, caps, runtime, avatar, perms, app };
 }
 
 /** The shell's runtime push: the renderer's details are read again while `live`; agentd's return re-reads every diag query (the diag stream reconnects silently). */
-export function useAgentdRuntime(enabled: boolean, live: boolean) {
+export function useAgentdRuntime(live: boolean) {
   const qc = useQueryClient();
   useEffect(() => {
-    if (!enabled) return;
     let up = true;
     return getBridge().app.onRuntime((s) => {
       const now = agentdUp(s);
@@ -55,7 +53,7 @@ export function useAgentdRuntime(enabled: boolean, live: boolean) {
       else if (live) void qc.invalidateQueries({ queryKey: ['diag', 'avatar'] });
       up = now;
     });
-  }, [enabled, live, qc]);
+  }, [live, qc]);
 }
 
 /** diag.subscribe while live: `state` and `blocks` go into the snapshot, trace and decision items go to `onItem`, a reload re-reads everything. */
