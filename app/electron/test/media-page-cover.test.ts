@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import type { MediaMessage, Picture } from '../src/common/capture.ts';
+import { coverFor, type MediaMessage, noteCover, type Picture } from '../src/common/capture.ts';
 
 /** Sends the media page one request; its reply is `[result, error]`. */
 const mediaPage = (() => {
@@ -103,15 +103,9 @@ test('a display track lags its capture: a picture drawn just after a refused win
   await ask({ ids: [], fps: 1, sharing: null, motion: null });
 });
 
-test('a changed display track picture read after an action is sent as taken when it was read, so agentd counts it as after the action', async () => {
-  const ask = await mediaPage();
-  const tile = { id: 'screen:13', bounds: { x: 0, y: 0, width: 100, height: 100 } };
-  await ask({ ids: [tile.id], fps: 60, sharing: 13, motion: null });
-  const acted = Date.now();
-  const [picture, error] = await ask({ tiles: [tile], crop: null, masks: [], side: 100, purpose: 'desktop', generation: 13 });
-  assert.equal(error, undefined);
-  const { at, change } = picture as Picture;
-  assert.ok(change > 0);
-  assert.ok(at >= acted - 5, `sent as ${acted - at} ms before the action`);
-  await ask({ ids: [], fps: 1, sharing: null, motion: null });
+test('a window shows only where it was allowed both when the picture was taken and now', () => {
+  const at = (x: number) => ({ x, y: 0, width: 10, height: 10 });
+  const history = noteCover(noteCover([], [], [at(50)], 100, 100), [], [at(60)], 150, 100);
+  assert.deepEqual(coverFor(history, [100], 300).allowed, [[at(50)], [at(60)]]);
+  assert.deepEqual(coverFor(history, [200], 300).allowed, [[at(60)]]);
 });

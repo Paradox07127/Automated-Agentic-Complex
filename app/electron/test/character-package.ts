@@ -71,7 +71,7 @@ export interface LibraryCharacter {
 }
 
 /** The library entry `{id, version, package}` of `c`, its package file and overlay written under `library`. */
-export function writeCharacter(library: string, c: LibraryCharacter): { id: string; version: string; package: string } {
+function writeCharacter(library: string, c: LibraryCharacter): { id: string; version: string; package: string } {
   const definition = c.entries['character.json'];
   const named = definition !== undefined && !Buffer.isBuffer(definition) && typeof definition === 'object' && !Array.isArray(definition)
     ? (definition as Record<string, unknown>).version : undefined;

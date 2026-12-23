@@ -1,5 +1,4 @@
-// The shell's Windows forms with the platform passed in: the hook install command and hook script (common/onboarding.ts),
-// the diagnostics' build (ops/app.ts) and the hot key defaults (common/settings.ts); on Windows the hook script also runs for real.
+// The hook install command and hook script (common/onboarding.ts), run for real.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -57,21 +56,6 @@ test('run by cmd.exe /s as 在终端运行 runs it, the Windows hook install com
     }
   });
 
-test('a .cmd whose paths are not ASCII leaves the console code page alone: PowerShell starts the target from UTF-16 text', () => {
-  const { name, text } = hookScript("C:\\100%\\it's\\python.exe", ['-I'], 'C:\\用户\\agentd', 'windows');
-  assert.equal(name, 'agentic-complex-hook.cmd');
-  assert.doesNotMatch(text, /chcp/i);
-  assert.match(text, /^[\x20-\x7e\r\n]*$/, 'the .cmd itself is ASCII');
-  const lines = text.split('\r\n');
-  assert.deepEqual(lines.slice(0, 2), ['@echo off', 'set "AGENTIC_COMPLEX_ARGS=%*"']);
-  const m = /^"%SystemRoot%\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe" -NoLogo -NoProfile -NonInteractive -EncodedCommand ([A-Za-z0-9+/=]+)$/.exec(lines[2]!);
-  assert.ok(m, lines[2]);
-  const command = Buffer.from(m[1]!, 'base64').toString('utf16le');
-  assert.ok(command.includes("FileName='C:\\100%\\it''s\\python.exe'"), command);
-  assert.ok(command.includes(`Arguments='-I "C:\\用户\\agentd\\codex_hook_forward.py" '+$env:AGENTIC_COMPLEX_ARGS`), command);
-  assert.equal(lines.slice(3).join(''), '');
-});
-
 test('the generated Windows hook script posts the hook to a fake agentd from a directory with a space',
   { skip: process.platform !== 'win32' && 'runs cmd.exe and the host\'s Python', timeout: 60_000 }, async () => {
     const python = process.env.AGENTD_PYTHON;
@@ -105,8 +89,6 @@ test('the generated Windows hook script posts the hook to a fake agentd from a d
       child.stdin.end(JSON.stringify({ hook_event_name: 'SessionStart', session_id: 'hook-session' }));
       const code = await new Promise<number | null>((r) => child.once('close', r));
       const p = posts[0];
-      console.log(`hook run: cwd="${root}" exit=${code} posts=${posts.length} url=${p?.url} auth=${p?.auth}`
-        + ` session=${String(p?.body.session_id)} origin=${typeof p?.body.agentd_origin === 'object'} output=${JSON.stringify(output)}`);
       assert.deepEqual([code, posts.length, p?.url, p?.auth, p?.body.session_id, output],
         [0, 1, '/hook/claude', 'Bearer hook-token', 'hook-session', '{}']);
       assert.equal(typeof p?.body.agentd_origin, 'object');

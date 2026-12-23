@@ -7,7 +7,7 @@ import { type C3Message, decodeLine } from '../src/common/c3.ts';
 import type { HostLink, LinkOptions } from '../src/main/renderer/link.ts';
 
 /** The C3 transport of this platform, which the link tests run over. */
-export const LINK_TRANSPORT: 'unix' | 'pipe' = process.platform === 'win32' ? 'pipe' : 'unix';
+const LINK_TRANSPORT: 'unix' | 'pipe' = process.platform === 'win32' ? 'pipe' : 'unix';
 let pipes = 0;
 
 /** A test link's `path` and `transport`: a Unix socket under `dir`, or on Windows a pipe name of its own. */
@@ -22,7 +22,7 @@ export const WAIT_OUT_SCALE = 0.01;
 /** Throws, after stopping `link` so the test fails rather than hangs, unless `link` keeps C3's own deadlines or the test
  *  says which one it waits out (`waitsOut`). A fake avatar answers on the test's event loop, so under load a shortened
  *  deadline rules an answered request late. */
-export function checkDeadlines(link: HostLink, waitsOut: string | undefined): void {
+function checkDeadlines(link: HostLink, waitsOut: string | undefined): void {
   const scale = (link as unknown as { options: LinkOptions }).options.timeScale ?? 1;
   if (scale < 1 && waitsOut === undefined) {
     link.stop();
@@ -36,8 +36,6 @@ export function checkDeadlines(link: HostLink, waitsOut: string | undefined): vo
 
 export class FakeAvatar {
   readonly got: C3Message[] = [];
-  /** Each line as it came, without its newline. */
-  readonly raw: string[] = [];
   /** Called with each message once `got` has it. */
   onReceive: ((m: C3Message) => void) | null = null;
   private buffer = '';
@@ -82,7 +80,6 @@ export class FakeAvatar {
       while ((nl = this.buffer.indexOf('\n')) !== -1) {
         const line = this.buffer.slice(0, nl);
         this.buffer = this.buffer.slice(nl + 1);
-        this.raw.push(line);
         const m = decodeLine(line);
         if (m) this.onMessage(m);
       }

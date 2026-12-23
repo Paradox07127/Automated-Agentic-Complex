@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { characterArt } from '../src/main/ops/character.ts';
-import { type ArtImage, uiServer } from '../src/main/ui-scheme.ts';
+import { uiServer } from '../src/main/ui-scheme.ts';
 import { writeLibrary } from './character-package.ts';
 
 test('a character\'s portrait is the replaced package\'s or the overlay\'s after the roster changed, and never a file outside her package', async (t) => {
@@ -15,11 +15,8 @@ test('a character\'s portrait is the replaced package\'s or the overlay\'s after
     entries: { 'character.json': { id: 'si', display: { name: { 'zh-Hans': 'si' } }, components: { ui: { portrait: { file } } } }, 'ui/portrait.png': bytes },
     ...(overlay !== undefined && { overlay: { 'ui/portrait.png': overlay } }) }]);
   const catalog = write('ui/portrait.png', 'first');
-  const image = (bytes: Buffer): ArtImage => ({ isEmpty: () => false, getSize: () => ({ width: 200, height: 200 }), toPNG: () => bytes,
-    resize: () => { throw new Error('not resized'); } });
-  const serve = uiServer(tmp, null, { bytes: (id, kind) => characterArt(catalog, id, kind), image });
+  const serve = uiServer(tmp, null, (id, kind) => characterArt(catalog, id, kind));
   const portrait = async () => {
-    serve.invalidateCharacters();
     const reply = await serve('agentic-complex-ui://app/characters/si/portrait.png');
     return reply.status === 200 ? reply.text() : reply.status;
   };

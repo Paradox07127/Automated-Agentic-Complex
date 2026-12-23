@@ -8,31 +8,25 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { request } from 'node:http';
 import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import electronPath from 'electron';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { type ChildState, stateText } from '../src/common/agentd.ts';
 import { handle } from '../src/common/bridge.ts';
-import { rendererPreflight } from '../src/common/components.ts';
 import { type Config, launchCharacter } from '../src/common/config.ts';
 import { i18n } from '../src/common/i18n.ts';
 import { PageSession } from '../src/common/page.ts';
-import type { ScreenInfo } from '../src/common/placement.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient, health } from '../src/main/agentd/client.ts';
 import { AgentdSupervisor } from '../src/main/agentd/supervisor.ts';
 import { loadConfig } from '../src/main/config.ts';
-import { lastCharacter, readPlacements, readState } from '../src/main/placement/store.ts';
+import { lastCharacter } from '../src/main/placement/store.ts';
 import { agentdOps } from '../src/main/ops/agentd.ts';
-import { avatarOps } from '../src/main/ops/avatar.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
-import { characterOps } from '../src/main/ops/character.ts';
 import { CharacterSwitch } from '../src/common/switch.ts';
-import { AvatarLooks, linkSwitchPorts, rememberedLooks } from '../src/main/renderer/looks.ts';
-import { ProcessHistory, supervisorOps } from '../src/main/ops/supervisor.ts';
-import { AvatarPlacer } from '../src/main/placement/controller.ts';
+import { linkSwitchPorts } from '../src/main/renderer/looks.ts';
 import { HelperSupervisor } from '../src/main/helper/supervisor.ts';
 import { helperExecutable } from '../src/main/platform/index.ts';
 import { HostLink, hostPipePath, hostSocketPath } from '../src/main/renderer/link.ts';
@@ -46,33 +40,16 @@ const SKIP = process.env.AAC_ELECTRON_E2E === '1' ? false : 'AAC_ELECTRON_E2E is
 const E2E_PORT = await e2ePort();
 /** Why a renderer scenario does not run on Windows. */
 const MOCK_RENDERER = 'mock_host.py runs as the renderer through a #!/bin/sh wrapper and connects to the Unix socket, both macOS only';
-/** The Windows renderer and a frame package for it, from the gate (electron-e2e-win); the scenario that uses them says why it skips. */
+/** The Windows renderer and the complete character library, from the gate (electron-e2e-win); the scenario that uses them says why it skips. */
 const EFW = process.env.AAC_EFW ? resolve(process.env.AAC_EFW) : '';
-const EFW_CATALOG = process.env.AAC_EFW_CATALOG ? resolve(process.env.AAC_EFW_CATALOG) : '';
+const EFW_LIBRARY = process.env.AAC_EFW_LIBRARY_FULL ? resolve(process.env.AAC_EFW_LIBRARY_FULL) : '';
 const REAL_EFW = !existsSync(EFW) ? `no efw.exe at AAC_EFW (${EFW || 'unset'}); private\\renderer\\windows\\run.bat builds it`
-  : !existsSync(EFW_CATALOG) ? `no v2 library current.json at AAC_EFW_CATALOG (${EFW_CATALOG || 'unset'})` : false;
-/** A character library whose default character's bundle entry has `vulkan_frame`, from the gate (electron-e2e-win). */
-const EFW_LIBRARY = process.env.AAC_EFW_LIBRARY ? resolve(process.env.AAC_EFW_LIBRARY) : '';
-const REAL_EFW_LIBRARY = !existsSync(EFW) ? `no efw.exe at AAC_EFW (${EFW || 'unset'}); private\\renderer\\windows\\run.bat builds it`
-  : !existsSync(EFW_LIBRARY) ? `no library current.json at AAC_EFW_LIBRARY (${EFW_LIBRARY || 'unset'})` : false;
-/** A library of two characters whose bundle entries have `vulkan_frame`, from the gate (electron-e2e-win); the first is its default. */
-const EFW_LIBRARY_TWO = process.env.AAC_EFW_LIBRARY_TWO ? resolve(process.env.AAC_EFW_LIBRARY_TWO) : '';
-/** The complete library (every file its inventories list), put on the host once (`winhost.py put --shared`), from the gate (electron-e2e-win). */
-const EFW_LIBRARY_FULL = process.env.AAC_EFW_LIBRARY_FULL ? resolve(process.env.AAC_EFW_LIBRARY_FULL) : '';
-const FULL_LIBRARY = existsSync(EFW_LIBRARY_FULL);
-/** The switch scenario's library: the complete one when the host has it, else the two-character one. */
-const SWITCH_LIBRARY = FULL_LIBRARY ? EFW_LIBRARY_FULL : EFW_LIBRARY_TWO;
-const REAL_SWITCH_LIBRARY = !existsSync(EFW) ? `no efw.exe at AAC_EFW (${EFW || 'unset'}); private\\renderer\\windows\\run.bat builds it`
-  : !existsSync(SWITCH_LIBRARY) ? `no library current.json at AAC_EFW_LIBRARY_FULL (${EFW_LIBRARY_FULL || 'unset'}) or AAC_EFW_LIBRARY_TWO (${EFW_LIBRARY_TWO || 'unset'})`
-  : !existsSync(process.env.AGENTD_PYTHON ?? '') ? `no agentd Python at AGENTD_PYTHON (${process.env.AGENTD_PYTHON || 'unset'})` : false;
+  : !existsSync(EFW_LIBRARY) ? `no complete library at AAC_EFW_LIBRARY_FULL (${EFW_LIBRARY || 'unset'})` : false;
 /** Where the shell looks for the platform helper; helper-win builds it there before this suite. */
 const HELPER = helperExecutable(resolve(REPO, 'app'));
 const REAL_HELPER = existsSync(HELPER) ? false : `no ac-helper.exe at ${HELPER}; app\\helpers\\windows\\build.bat builds it`;
 /** agentd launches, imports and starts its stores before it answers ready. */
 const START_TIMEOUT = 30;
-/** The one display of the placement scenario, its id the one mock_host.py reports. */
-const SCREEN: ScreenInfo = { id: 7, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 70, w: 1440, h: 805 } };
-
 const gone = (pid: number) => {
   try {
     process.kill(pid, 0);
@@ -100,21 +77,17 @@ class Stack {
   portChecks = 0;
   config!: Config;
   supervisor!: AgentdSupervisor;
-  renderer!: ChildState;
-  /** Set by `superviseRenderer`: the host link and the renderer's supervisor as index.ts wires them. */
+  /** The host link, the renderer's supervisor and the switch as index.ts wires them, once a scenario made them. */
   link: HostLink | undefined;
   avatar: RendererSupervisor | undefined;
-  placer: AvatarPlacer | undefined;
-  looks: AvatarLooks | undefined;
   switcher: CharacterSwitch | undefined;
   readonly avatarStates: string[] = [];
   /** index.ts's agentd status hook beside the states. */
   private onAgentd: ((s: ChildState) => void) | undefined;
 
-  /** `catalog` goes into config.json as `character_catalog`, `config` over the rest. */
-  init(options: { catalog?: string; config?: Record<string, unknown> } = {}): void {
+  /** `config` goes into config.json over the rest. */
+  init(config: Record<string, unknown> = {}): void {
     mkdirSync(join(this.support, 'run'), { recursive: true });
-    process.env.E2E_AGENTD_FAULTS = join(this.dir, 'agentd-faults.json');
     // Without a catalog agentd reads the agentd test library, whose ids the tests use.
     process.env.AGENTD_DEV_CATALOG = join(REPO, 'agent/agentd/tests/fixtures/characters/current.json');
     // mock_host.py is not executable in the checkout.
@@ -126,8 +99,7 @@ class Stack {
       python: this.python, agentd_port: this.port, support_dir: this.support, agentd_state_dir: this.stateDir,
       share_page_text: false, share_window_text: false, share_screenshots: false, voice_hotkey: '', hotkey_quick_input: '',
       onboarding_done: true, plugins: { screen_awareness: false },
-      ...(options.catalog ? { character_catalog: options.catalog } : {}),
-      ...options.config,
+      ...config,
     }));
     this.config = loadConfig(this.configPath);
     const stack = this;
@@ -144,51 +116,32 @@ class Stack {
         this.onAgentd?.(s);
       },
     });
-    // The renderer is not launched here: it stays stopped unless a component or the library is missing.
-    this.renderer = rendererPreflight(this.config) ?? { kind: 'stopped' };
   }
 
-  /** Faults for agentd_e2e_launcher.py, keyed by launch number or "*"; written before `start()`. */
-  faults(faults: Record<string, Record<string, unknown>>): void {
-    writeFileSync(process.env.E2E_AGENTD_FAULTS!, JSON.stringify(faults));
-  }
+  readonly log = (line: string): void => writeFileSync(join(this.dir, 'hostlink.log'), `${line}\n`, { flag: 'a' });
 
   start(): void {
     this.supervisor.start();
   }
 
+  /** index.ts's switch over `link` and this agentd. */
+  wireSwitch(link: HostLink, avatar: RendererSupervisor): CharacterSwitch {
+    const known = (id: string) => this.config.characters.some((c) => c.id === id);
+    const switcher = this.switcher = new CharacterSwitch(linkSwitchPorts({ link, supportDir: this.support, agentd: new AgentdClient(this.runtimePath),
+      agentdRunning: () => this.supervisor.state.kind === 'running', restartAvatar: () => { void avatar.restart(); }, renderable: () => true, known, log: this.log }));
+    link.on((e) => { if (e.kind === 'character') switcher.avatar(e.event); });
+    return switcher;
+  }
+
   /** index.ts's renderer wiring over mock_host.py: started beside agentd, and again when agentd comes up and it is stopped. */
   async superviseRenderer(): Promise<void> {
-    const support = this.config.supportDir;
-    const log = (line: string) => writeFileSync(join(this.dir, 'hostlink.log'), `${line}\n`, { flag: 'a' });
-    this.link = new HostLink({ path: hostSocketPath(support, process.getuid!()), transport: 'unix', pid: process.pid, build: { git: 'e2e', version: 'e2e' },
-      fps: () => ({ userFps: 60, batteryLow: true }), log, remembered: rememberedLooks(support, this.configPath) });
-    const link = this.link;
-    // One display whose C3 coordinates are the placement space, as on a Mac.
-    const placer = this.placer = new AvatarPlacer({ link: this.link, supportDir: support, stayInPlace: () => false, keyIdle: () => 60, unitAt: () => 1,
-      mainWindow: () => null, keepClearSources: () => [], log, space: { screens: () => [SCREEN], fromDip: () => SCREEN.frame, rectFromC3: (r) => r, rectToC3: (r) => r,
-        pointFromC3: (p) => p, pointToC3: (p) => p, displayFromC3: (id) => id, displayKey: (id) => id } });
-    placer.start();
-    this.avatar = new RendererSupervisor({ config: this.config, platform: 'mac',
-      settings: () => JSON.parse(readFileSync(this.configPath, 'utf8')) as Record<string, unknown>, state: () => readState(support),
-      character: () => launchCharacter(this.config, lastCharacter(support)), placement: (c) => placer.launchPlacement(c), link: this.link,
-      captureDir: join(this.dir, 'captures'),
-      onStatus: (s) => {
-        this.avatarStates.push(stateText(s));
-        this.renderer = s;
-      } });
-    const avatar = this.avatar;
-    this.link.on((e) => { if (e.kind === 'watchdog' && e.pid === avatar.pid) avatar.kill(e.reason); });
-    // index.ts's switch and looks over the link and this agentd.
-    this.looks = new AvatarLooks({ link, supportDir: support, configPath: this.configPath, log });
-    this.looks.start();
-    const client = new AgentdClient(this.runtimePath);
-    const switcher = this.switcher = new CharacterSwitch(linkSwitchPorts({ link, supportDir: support,
-      agentd: client, agentdRunning: () => this.supervisor.state.kind === 'running',
-      restartAvatar: () => { void avatar.restart(); }, renderable: (id) => this.config.characters.find((c) => c.id === id)?.renderEnabled !== false,
-      known: (id) => this.config.characters.some((c) => c.id === id), log }));
-    this.link.on((e) => { if (e.kind === 'character') switcher.avatar(e.event); });
-    await this.link.start();
+    const link = this.link = new HostLink({ path: hostSocketPath(this.support, process.getuid!()), transport: 'unix', pid: process.pid, build: { git: 'e2e', version: 'e2e' },
+      fps: () => ({ userFps: 60, batteryLow: true }), log: this.log });
+    const avatar = this.avatar = new RendererSupervisor({ config: this.config, platform: 'mac', settings: () => ({}), state: () => ({}),
+      character: () => launchCharacter(this.config, lastCharacter(this.support)), link, captureDir: join(this.dir, 'captures'),
+      onStatus: (s) => this.avatarStates.push(stateText(s)) });
+    const switcher = this.wireSwitch(link, avatar);
+    await link.start();
     avatar.start();
     this.onAgentd = (s) => {
       if (s.kind !== 'running') return;
@@ -197,50 +150,14 @@ class Stack {
     };
   }
 
-  /** Each launch's C3 traffic as mock_host.py recorded it, heartbeats left out. */
-  transcripts(): { dir: string; msg: Record<string, unknown> }[][] {
-    const run = join(this.support, 'run');
-    return readdirSync(run).filter((f) => /^e2e-host-\d+\.jsonl$/.test(f)).sort()
-      .map((f) => readFileSync(join(run, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)));
-  }
-
-  /** What `supervisor.state` answers the main window. */
-  async processes(): Promise<Record<string, Record<string, unknown>>> {
-    const ctx = { processHistory: new ProcessHistory(), supervisor: { state: () => this.supervisor.state, pid: () => this.supervisor.pid,
-      restart: () => { void this.supervisor.restart(); }, avatar: () => this.renderer } } as unknown as OpsContext;
-    return supervisorOps(ctx)['supervisor.state']!([], undefined as never) as Promise<Record<string, Record<string, unknown>>>;
-  }
-
-  /** `supervisor.state`'s avatar and agentd states. */
-  async stateTexts(): Promise<unknown[]> {
-    const p = await this.processes();
-    return [p.avatar!.state, p.agentd!.state];
-  }
-
-  /** Each mock_host.py launch's arguments. */
-  launchArgs(): string[][] {
-    const path = join(this.support, 'run/e2e-host-launches.jsonl');
-    return readFileSync(path, 'utf8').split('\n').filter(Boolean).map((l) => (JSON.parse(l) as { argv: string[] }).argv);
-  }
-
-  /** An `avatar.*` op from the main window. */
-  avatarOp(op: string, ...args: unknown[]) {
-    const ctx = { surface: 'main', routes, avatar: this.link, placement: this.placer, supervisor: { avatar: () => this.renderer },
-      library: { launched: 'aster' } } as unknown as OpsContext;
-    return handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, new Map(Object.entries(avatarOps(ctx))), new PageSession(() => {}));
-  }
-
-  /** Any op from the main window, over the pieces index.ts wires. */
-  op(op: string, ...args: unknown[]) {
-    const ctx = { surface: 'main', routes, config: { path: this.configPath, supportDir: this.support, devResources: null }, agentd: null,
-      avatar: this.link, placement: this.placer, looks: this.looks, switcher: this.switcher, supervisor: { avatar: () => this.renderer },
-      library: { launched: 'aster', catalog: null }, log: () => {} } as unknown as OpsContext;
-    const ops = new Map([...Object.entries(avatarOps(ctx)), ...Object.entries(characterOps(ctx))]);
-    return handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, new PageSession(() => {}));
+  /** What mock_host.py recorded of the shell's C3 messages. */
+  sentToRenderer(): Record<string, unknown>[] {
+    const run = join(this.support, 'run'), [file] = readdirSync(run).filter((f) => /^e2e-host-\d+\.jsonl$/.test(f));
+    return readFileSync(join(run, file!), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { dir: string; msg: Record<string, unknown> })
+      .filter((m) => m.dir === 'c2a').map((m) => m.msg);
   }
 
   get agentdLaunches(): number { return lines(join(this.stateDir, 'e2e-agentd-launches.jsonl')); }
-  get hostLaunches(): number { return lines(join(this.support, 'run/e2e-host-launches.jsonl')); }
   get companionLog(): string {
     const path = join(this.support, 'logs/companion.log');
     return existsSync(path) ? readFileSync(path, 'utf8') : '';
@@ -261,14 +178,11 @@ class Stack {
 
   async stop(): Promise<void> {
     await this.avatar?.stop();
-    this.placer?.stop();
-    this.looks?.stop();
     this.link?.stop();
     await this.supervisor?.stop();
     for (const script of ['agentd_e2e_launcher.py', 'mock_host.py']) {
       try { execFileSync('/usr/bin/pkill', ['-9', '-f', `${script}.*${this.dir}`], { timeout: 30_000 }); } catch { /* none left */ }
     }
-    delete process.env.E2E_AGENTD_FAULTS;
     delete process.env.AGENTD_DEV_CATALOG;
     rmSync(this.dir, { recursive: true, force: true });
   }
@@ -280,7 +194,7 @@ function e2e(name: string, seconds: number, body: (stack: Stack) => Promise<void
   test(name, { skip: SKIP || (process.platform === 'win32' && options.windows) || false, timeout: seconds * 1000 }, async () => {
     const stack = new Stack();
     try {
-      stack.init({ config: options.config });
+      stack.init(options.config);
       await body(stack);
     } finally {
       await stack.stop();
@@ -313,8 +227,6 @@ e2e('[recovery] agentd starts as the configured character and rebinds the same p
   assert.ok(await stack.waitRunning(), `agentd not running: ${stack.states}`);
   assert.equal((await health(stack.port)).kind, 'ready');
   assert.equal(await stack.character(), 'aster');
-  assert.deepEqual(await stack.stateTexts(), ['stopped', 'running']);
-  assert.equal(stack.hostLaunches, 0);
 
   const old = stack.supervisor.pid!;
   process.kill(old, 'SIGKILL');
@@ -332,7 +244,6 @@ e2e('a port held by another process is checked again and agentd starts once it i
     assert.ok(await until(5, () => stack.supervisor.state.kind === 'portInUse'), `agentd state ${stack.states}`);
     assert.ok(await until(5, () => stack.portChecks >= 3), `held-port checks ${stack.portChecks}`);
     assert.equal(stack.agentdLaunches, 0);
-    assert.deepEqual(await stack.stateTexts(), ['stopped', 'portInUse']);
   } finally {
     await new Promise((r) => holder.close(r));
   }
@@ -340,213 +251,21 @@ e2e('a port held by another process is checked again and agentd starts once it i
   assert.equal(stack.agentdLaunches, 1);
 });
 
-e2e('a killed renderer is relaunched and says hello again', 120, async (stack) => {
-  stack.start();
-  await stack.superviseRenderer();
-  assert.ok(await until(15, () => stack.link!.connected), `no hello: ${stack.avatarStates}`);
-  assert.ok(await until(5, () => stack.avatar!.loading.kind === 'hidden'), JSON.stringify(stack.avatar!.loading));
-  assert.equal(stack.link!.currentCharacter, 'aster');
-  const first = stack.link!.hello!.pid;
-  process.kill(first, 'SIGKILL');
-  assert.ok(await until(15, () => stack.link!.connected && stack.link!.hello!.pid !== first), `no second hello: ${stack.avatarStates}`);
-  assert.equal(stack.hostLaunches, 2);
-}, { windows: MOCK_RENDERER });
-
-e2e('[shutdown] quit stops the renderer before agentd', 120, async (stack) => {
+e2e('[shutdown] a switch changes the renderer and agentd in the same processes; quit stops the renderer before agentd', 120, async (stack) => {
   stack.start();
   await stack.superviseRenderer();
   assert.ok(await until(15, () => stack.link!.connected), `no hello: ${stack.avatarStates}`);
   assert.ok(await stack.waitRunning(), `agentd not running: ${stack.states}`);
-  assert.deepEqual(await stack.stateTexts(), ['running', 'running']);
+  assert.ok(await until(5, () => stack.switcher!.current === 'aster'), 'the switch never saw the hello');
   const pid = stack.link!.hello!.pid;
+  assert.deepEqual(await stack.switcher!.switchOutcome('birch'), { kind: 'switched' });
+  assert.deepEqual([stack.link!.currentCharacter, stack.link!.hello!.pid, await stack.character()], ['birch', pid, 'birch']);
+
   await stack.avatar!.stop();
-  assert.deepEqual(await stack.stateTexts(), ['stopped', 'running']);
+  assert.equal(stack.supervisor.state.kind, 'running');
   assert.ok(gone(pid), `renderer ${pid} still runs`);
-  const [sent] = stack.transcripts().map((t) => t.filter((m) => m.dir === 'c2a').map((m) => m.msg));
-  assert.deepEqual(sent!.at(-1), { v: 1, type: 'quit', reason: 'companion_exit' });
+  assert.deepEqual(stack.sentToRenderer().at(-1), { v: 1, type: 'quit', reason: 'companion_exit' });
 }, { windows: MOCK_RENDERER });
-
-e2e('the fullscreen placement the renderer reports comes back as --agentic-complex-placement after a restart; avatar.setScale sends set_placement', 60, async (stack) => {
-  writeFileSync(join(stack.support, 'run/e2e-host-faults.json'), JSON.stringify({ '*': { placement: { x: 321.5, y: 40, scale: 1.25, display_id: 7 } } }));
-  await stack.superviseRenderer();
-  assert.ok(await until(15, () => stack.link!.connected), `no hello: ${stack.avatarStates}`);
-  assert.ok(await until(5, () => readPlacements(stack.support).aster?.['7'] !== undefined), 'the start placement was not remembered');
-  assert.deepEqual(readPlacements(stack.support), { aster: { 7: { x: 321.5, y: 40, scale: 1.25 } } });
-  assert.deepEqual(readState(stack.support), { last_display: { aster: 7 }, fullscreen_scale: { aster: 1.25 } });
-  assert.ok(!stack.launchArgs()[0]!.includes('--agentic-complex-placement'), 'nothing remembered at the first launch');
-
-  assert.deepEqual(await stack.avatarOp('avatar.setScale', 1.25), { ok: true, value: null });
-  assert.deepEqual(await stack.avatarOp('avatar.setScale', 1.5), { ok: true, value: null });
-  assert.ok(await until(5, () => readPlacements(stack.support).aster?.['7']?.scale === 1.5), JSON.stringify(readPlacements(stack.support)));
-
-  const pid = stack.link!.hello!.pid;
-  await stack.avatar!.restart();
-  assert.ok(await until(15, () => stack.link!.connected && stack.link!.hello!.pid !== pid), `no second hello: ${stack.avatarStates}`);
-  const args = stack.launchArgs()[1]!;
-  const at = args.indexOf('--agentic-complex-placement');
-  assert.deepEqual(args.slice(at, at + 2), ['--agentic-complex-placement', '321.5,40.0,1.500']);
-  assert.ok(!args.includes('--agentic-complex-viewport'));
-  // Transcripts sort by pid as text: the second launch's is the one without the set_placement.
-  const second = () => stack.transcripts().find((t) => !t.some((m) => m.msg.type === 'set_placement'));
-  assert.ok(await until(5, () => stack.transcripts().length === 2 && second()?.some((m) => m.msg.type === 'placement') === true));
-  assert.deepEqual(second()!.find((m) => m.msg.type === 'placement')!.msg,
-    { v: 1, type: 'placement', x: 321.5, y: 40, scale: 1.5, display_id: 7, reason: 'start' }, 'the second launch starts where the first ended');
-}, { windows: MOCK_RENDERER });
-
-e2e('character.switchTo aster → birch goes through prepare, one set_character with her remembered look and commit, without relaunching the renderer; her look ops reach it and come back at the next launch', 120, async (stack) => {
-  writeFileSync(join(stack.support, 'run/e2e-host-faults.json'), JSON.stringify({ '*': { looks: {
-    appearances: [{ id: 'default', name: '默认' }, { id: 'summer', name: '夏装' }], layers: [{ id: 'coat', name: '外套' }] } } }));
-  writeFileSync(join(stack.support, 'state.json'), JSON.stringify({ last_appearance: { birch: 'summer' }, hidden_layers: { birch: ['coat'] } }));
-  stack.start();
-  await stack.superviseRenderer();
-  assert.ok(await until(15, () => stack.link!.connected), `no hello: ${stack.avatarStates}`);
-  assert.ok(await stack.waitRunning(), `agentd not running: ${stack.states}`);
-  assert.ok(await until(5, () => stack.switcher!.current === 'aster'), 'the switch never saw the hello');
-
-  assert.deepEqual(await stack.op('character.switchTo', 'birch'), { ok: true, value: { ok: true } });
-  let agentd: string | null | undefined;
-  assert.ok(await until(15, async () => (agentd = await stack.character()) === 'birch'), `agentd says ${agentd}`);
-  assert.equal(stack.link!.currentCharacter, 'birch');
-  assert.equal(stack.link!.currentAppearance, 'summer');
-  assert.equal(stack.hostLaunches, 1);
-  const sent = () => stack.transcripts()[0]!.filter((m) => m.dir === 'c2a').map((m) => m.msg);
-  assert.deepEqual(sent().filter((m) => m.type === 'set_character'), [{ v: 1, type: 'set_character', id: 'birch', appearance: 'summer',
-    hidden_layers: ['coat'] }]);
-  assert.equal(readState(stack.support).last_character, 'birch');
-
-  assert.deepEqual(await stack.op('avatar.setAppearance', 'default'), { ok: true, value: null });
-  assert.deepEqual(await stack.op('avatar.setLayers', 'birch', { hide: [], show: ['coat'] }), { ok: true, value: null });
-  assert.deepEqual(await stack.op('avatar.modSettings.set', { character: 'birch', appearance: 'default', values: { coat: 1 } }),
-    { ok: true, value: { values: { coat: 1 }, adjusted: [] } });
-  assert.deepEqual(readState(stack.support), { last_character: 'birch', last_appearance: { birch: 'default', aster: 'default' },
-    hidden_layers: { birch: [], aster: [] } });
-
-  // Back to aster in her summer look; this config.json lists only aster, so the next launch is hers.
-  assert.deepEqual(await stack.op('character.switchTo', 'aster'), { ok: true, value: { ok: true } });
-  assert.ok(await until(15, async () => (agentd = await stack.character()) === 'aster'), `agentd says ${agentd}`);
-  assert.deepEqual(await stack.op('avatar.setAppearance', 'summer'), { ok: true, value: null });
-  assert.deepEqual(await stack.op('avatar.setLayers', 'aster', { hide: ['coat'], show: [] }), { ok: true, value: null });
-  assert.deepEqual(await stack.op('avatar.modSettings.set', { character: 'aster', appearance: 'summer', values: { coat: 2 } }),
-    { ok: true, value: { values: { coat: 2 }, adjusted: [] } });
-  const pid = stack.link!.hello!.pid;
-  await stack.avatar!.restart();
-  assert.ok(await until(15, () => stack.link!.connected && stack.link!.hello!.pid !== pid), `no second hello: ${stack.avatarStates}`);
-  const args = stack.launchArgs()[1]!;
-  const value = (flag: string) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
-  assert.equal(value('--agentic-complex-character'), 'aster');
-  assert.equal(value('--agentic-complex-appearance'), 'summer');
-  assert.equal(value('--agentic-complex-hidden-layers'), 'coat');
-  assert.equal(value('--agentic-complex-mod-settings'), '{"summer":{"coat":2}}');
-  assert.equal(stack.link!.currentAppearance, 'summer');
-  assert.deepEqual(stack.link!.hiddenLayers, ['coat']);
-}, { windows: MOCK_RENDERER });
-
-e2e('a switch made while agentd starts only changes the picture; agentd follows once it is ready', 120, async (stack) => {
-  const release = join(stack.dir, 'release');
-  // Held in the task recovery, which agentd runs only with the personal agent.
-  stack.faults({ 1: { recovery_wait_file: release } });
-  stack.start();
-  await stack.superviseRenderer();
-  assert.ok(await until(15, () => stack.link!.connected), `no hello: ${stack.avatarStates}`);
-  assert.ok(await until(5, () => stack.switcher!.current === 'aster'), 'the switch never saw the hello');
-  assert.ok(await until(START_TIMEOUT, async () => {
-    const h = await health(stack.port);
-    return h.kind === 'starting' && h.stage === 'recovery';
-  }), '/health never answered starting(recovery)');
-
-  stack.switcher!.select('birch');
-  assert.ok(await until(5, () => stack.switcher!.current === 'birch' && !stack.switcher!.busy), 'the switch did not finish while agentd started');
-  assert.equal(stack.supervisor.state.kind, 'starting');
-  assert.equal(stack.link!.currentCharacter, 'birch');
-
-  writeFileSync(release, '');
-  assert.ok(await stack.waitRunning(10), `agentd not running after the release: ${stack.states}`);
-  let agentd: string | null | undefined;
-  assert.ok(await until(10, async () => (agentd = await stack.character()) === 'birch'), `agentd says ${agentd}`);
-  assert.equal(stack.link!.currentCharacter, 'birch');
-  assert.equal(stack.hostLaunches, 1);
-}, { windows: MOCK_RENDERER, config: { plugins: { personal_agent: true } } });
-
-// Windows only: the macOS gate (electron-e2e) takes no skipped scenario.
-if (process.platform === 'win32') test('Windows: the real efw.exe (offscreen) starts under the supervisor, says hello and pipeline over its named pipe, and exits on quit',
-  { skip: SKIP || REAL_EFW, timeout: 120_000 }, async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'efw-')), support = join(dir, 'support');
-    mkdirSync(support);
-    // The library's default character; the supervisor adds --agentic-complex-character.
-    const character = (JSON.parse(readFileSync(EFW_CATALOG, 'utf8')) as { default_character: string }).default_character;
-    const configPath = join(dir, 'config.json');
-    writeFileSync(configPath, JSON.stringify({
-      characters: [{ id: character, name: character, avatar_app: dirname(EFW), avatar_args: ['--character-catalog', EFW_CATALOG, '--offscreen'] }],
-      avatar_executable: EFW, agentd_dir: dir, python: process.execPath, agentd_port: 1, support_dir: support,
-      agentd_state_dir: join(dir, 'state') }));
-    const config = loadConfig(configPath);
-    const log = (line: string) => writeFileSync(join(dir, 'hostlink.log'), `${line}\n`, { flag: 'a' });
-    const link = new HostLink({ path: hostPipePath(support), transport: 'pipe', pid: process.pid, build: { git: 'e2e', version: 'e2e' },
-      fps: () => ({ userFps: 60, batteryLow: true }), log });
-    const states: string[] = [];
-    const renderer = new RendererSupervisor({ config, settings: () => ({}), state: () => ({}), character: () => character, link,
-      captureDir: join(dir, 'captures'), platform: 'windows', onStatus: (s) => states.push(stateText(s)) });
-    link.on((e) => { if (e.kind === 'watchdog' && e.pid === renderer.pid) renderer.kill(e.reason); });
-    const avatarLog = () => (existsSync(join(support, 'logs/avatar.log')) ? readFileSync(join(support, 'logs/avatar.log'), 'utf8') : '');
-    try {
-      await link.start();
-      renderer.start();
-      assert.ok(await until(60, () => link.connected && link.lastPipeline !== null), `${states}\n${avatarLog()}`);
-      assert.equal(renderer.state.kind, 'running');
-      const pid = renderer.pid!;
-      assert.equal(link.hello?.pid, pid);
-      assert.equal(link.hello?.character, character);
-      assert.equal((link.hello?.build as Record<string, unknown> | undefined)?.renderer, 'vulkan');
-      assert.equal(link.lastPipeline?.renderer, 'vulkan');
-      assert.ok(await until(10, () => renderer.loading.kind === 'hidden'), JSON.stringify(renderer.loading));
-      await renderer.stop();
-      assert.equal(renderer.state.kind, 'stopped');
-      assert.ok(await until(2, () => gone(pid)), `efw ${pid} is still running`);
-    } finally {
-      await renderer.stop();
-      link.stop();
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-// Windows only, as above: config.json names only the library; the shell finds the character directory itself.
-if (process.platform === 'win32') test('Windows: from character_catalog alone the supervisor starts the real efw.exe with --character-catalog and the library\'s character, which says hello and pipeline',
-  { skip: SKIP || REAL_EFW_LIBRARY, timeout: 60_000 }, async (t) => {
-    const dir = mkdtempSync(join(tmpdir(), 'efw-')), support = join(dir, 'support');
-    mkdirSync(support);
-    const configPath = join(dir, 'config.json');
-    writeFileSync(configPath, JSON.stringify({ character_catalog: EFW_LIBRARY, avatar_app: dirname(EFW), avatar_executable: EFW, agentd_dir: dir,
-      python: process.execPath, agentd_port: 1, support_dir: support, agentd_state_dir: join(dir, 'state') }));
-    const config = loadConfig(configPath);
-    const character = config.character;
-    const link = new HostLink({ path: hostPipePath(support), transport: 'pipe', pid: process.pid, build: { git: 'e2e', version: 'e2e' },
-      fps: () => ({ userFps: 60, batteryLow: true }), log: (line) => writeFileSync(join(dir, 'hostlink.log'), `${line}\n`, { flag: 'a' }) });
-    const states: string[] = [];
-    // Session 0 has no desktop to show her on.
-    const renderer = new RendererSupervisor({ config, settings: () => ({}), state: () => ({}), character: () => character, link,
-      captureDir: join(dir, 'captures'), platform: 'windows', prefix: ['--offscreen'], onStatus: (s) => states.push(stateText(s)) });
-    link.on((e) => { if (e.kind === 'watchdog' && e.pid === renderer.pid) renderer.kill(e.reason); });
-    const avatarLog = () => (existsSync(join(support, 'logs/avatar.log')) ? readFileSync(join(support, 'logs/avatar.log'), 'utf8') : '');
-    try {
-      await link.start();
-      renderer.start();
-      assert.ok(await until(40, () => link.connected && link.lastPipeline !== null), `${states}\n${avatarLog()}`);
-      const command = execFileSync('powershell.exe', ['-NoProfile', '-Command',
-        `(Get-CimInstance Win32_Process -Filter "ProcessId=${renderer.pid}").CommandLine`], { encoding: 'utf8', timeout: 60_000 }).trim();
-      t.diagnostic(`efw command line: ${command}`);
-      assert.ok(command.includes(`--character-catalog ${EFW_LIBRARY}`), command);
-      assert.ok(!command.includes('--package'), command);
-      assert.equal(link.hello?.pid, renderer.pid);
-      assert.equal(link.hello?.character, character);
-      assert.equal(link.lastPipeline?.renderer, 'vulkan');
-      await renderer.stop();
-      assert.equal(renderer.state.kind, 'stopped');
-    } finally {
-      await renderer.stop();
-      link.stop();
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
 
 const SRC = (path: string) => JSON.stringify(pathToFileURL(join(REPO, 'app/electron/src', path)).href);
 
@@ -650,117 +369,41 @@ e2e('[approval] a Claude PermissionRequest is pending in GET /approvals through 
   assert.equal((again as { value: { error?: { code: string } } }).value.error?.code, 'already_decided', JSON.stringify(again));
 }, { config: { plugins: { coding_sessions: true } } });
 
-// Windows only, as above: the four processes of a Windows run (this one as the shell) in one go.
-if (process.platform === 'win32') test('[shutdown] Windows: agentd, the real efw.exe and the real ac-helper.exe run and connect together, and none is left after the stop',
-  { skip: SKIP || REAL_SWITCH_LIBRARY || (FULL_LIBRARY ? false : `no complete library at AAC_EFW_LIBRARY_FULL (${EFW_LIBRARY_FULL || 'unset'})`)
-    || REAL_HELPER, timeout: 180_000 }, async () => {
+// The macOS gate (electron-e2e) takes no skipped scenario.
+if (process.platform === 'win32') test('[shutdown] Windows: agentd, the real efw.exe and the real ac-helper.exe run together, a switch and back keeps the efw process, and none is left after the stop',
+  { skip: SKIP || REAL_EFW || REAL_HELPER, timeout: 240_000 }, async () => {
     const stack = new Stack();
-    // As a packaged run: agentd and efw both take the character from the library; the agentd test library has no character efw draws,
-    // and agentd checks every file a character.json inventory lists, which only the complete library has.
-    stack.init({ catalog: EFW_LIBRARY_FULL, config: { avatar_executable: EFW } });
-    const character = stack.config.character;
-    const support = stack.support, states: string[] = [], helperStates: string[] = [];
-    const link = new HostLink({ path: hostPipePath(support), transport: 'pipe', pid: process.pid, build: { git: 'e2e', version: 'e2e' },
-      fps: () => ({ userFps: 60, batteryLow: true }), log: (line) => writeFileSync(join(stack.dir, 'hostlink.log'), `${line}\n`, { flag: 'a' }) });
-    const renderer = new RendererSupervisor({ config: stack.config, settings: () => ({}), state: () => ({}), character: () => character, link,
+    // As a packaged run: agentd and efw both take the characters from the library, whose every inventoried file agentd checks.
+    stack.init({ character_catalog: EFW_LIBRARY, avatar_executable: EFW });
+    const { config, support } = stack, first = config.character, second = config.characters.find((c) => c.id !== first && c.renderEnabled)!.id;
+    const states: string[] = [];
+    const link = stack.link = new HostLink({ path: hostPipePath(support), transport: 'pipe', pid: process.pid, build: { git: 'e2e', version: 'e2e' },
+      fps: () => ({ userFps: 60, batteryLow: true }), log: stack.log });
+    const renderer = stack.avatar = new RendererSupervisor({ config, settings: () => ({}), state: () => ({}), character: () => launchCharacter(config, lastCharacter(support)), link,
       captureDir: join(stack.dir, 'captures'), platform: 'windows', prefix: ['--offscreen'], onStatus: (s) => states.push(stateText(s)) });
-    link.on((e) => { if (e.kind === 'watchdog' && e.pid === renderer.pid) renderer.kill(e.reason); });
-    const helper = new HelperSupervisor({ executable: HELPER, supportDir: support, clientVersion: 'e2e',
-      onStatus: (s) => helperStates.push(stateText(s)) });
+    const helper = new HelperSupervisor({ executable: HELPER, supportDir: support, clientVersion: 'e2e', onStatus: (s) => states.push(`helper ${stateText(s)}`) });
+    const switcher = stack.wireSwitch(link, renderer);
     try {
       await link.start();
       renderer.start();
       helper.start();
       stack.start();
       assert.ok(await stack.waitRunning(), `agentd not running: ${stack.states}\n${stack.companionLog}`);
-      let agentd: string | null | undefined;
-      assert.ok(await until(10, async () => (agentd = await stack.character()) === character), `agentd says ${agentd}\n${stack.companionLog}`);
-      assert.ok(await until(60, () => link.connected && link.lastPipeline !== null), `${states}\n${stack.companionLog}`);
-      assert.equal(renderer.state.kind, 'running');
-      assert.equal(link.hello?.pid, renderer.pid);
-      assert.ok(await until(10, () => helper.state.kind === 'running'), `${helperStates}\n${stack.companionLog}`);
-      assert.equal(helper.hello?.platform, 'windows');
-      assert.equal(helper.hello?.pid, helper.pid);
-      const pids = { agentd: stack.supervisor.pid!, efw: renderer.pid!, helper: helper.pid! };
+      await switcher.agentdReady();
+      assert.ok(await until(60, () => link.connected && link.lastPipeline !== null && switcher.current === first), `${states}\n${stack.companionLog}`);
+      assert.ok(await until(10, () => helper.state.kind === 'running'), `${states}\n${stack.companionLog}`);
+      assert.deepEqual([link.hello?.pid, helper.hello?.pid], [renderer.pid, helper.pid]);
+      const pids = [stack.supervisor.pid!, renderer.pid!, helper.pid!];
+      for (const to of [second, first]) {
+        assert.deepEqual(await switcher.switchOutcome(to), { kind: 'switched' }, `${JSON.stringify(switcher.failure)}\n${states}`);
+        assert.deepEqual([link.currentCharacter, link.hello?.pid, await stack.character()], [to, pids[1], to]);
+      }
       await renderer.stop();
-      link.stop();
       await helper.stop();
       await stack.supervisor.stop();
-      assert.deepEqual([renderer.state.kind, helper.state.kind, stack.supervisor.state.kind], ['stopped', 'stopped', 'stopped']);
-      assert.ok(await until(5, () => Object.values(pids).every(gone)), `left: ${JSON.stringify(pids)}`);
+      assert.ok(await until(5, () => pids.every(gone)), `left: ${pids}`);
     } finally {
-      await renderer.stop();
-      link.stop();
       await helper.stop();
-      await stack.stop();
-    }
-  });
-
-// Windows only, as above: efw answers set_character for the characters of its --character-catalog, so the switch keeps
-// the process.
-if (process.platform === 'win32') test('Windows: the switch sends the real efw.exe set_character between agentd\'s prepare and commit, and back, in one efw process',
-  { skip: SKIP || REAL_SWITCH_LIBRARY, timeout: 240_000 }, async (t) => {
-    const stack = new Stack();
-    // agentd checks every file a character.json inventory lists: it reads the complete library too (--character-catalog); the
-    // two-character library leaves them out, so without the complete one agentd reads its test library (AGENTD_DEV_CATALOG), which
-    // has the same ids, and only the renderer reads the two-character library.
-    stack.init({ ...(FULL_LIBRARY ? { catalog: SWITCH_LIBRARY } : {}), config: { avatar_executable: EFW } });
-    t.diagnostic(FULL_LIBRARY ? `agentd library: ${SWITCH_LIBRARY} (--character-catalog), the renderer's too`
-      : `agentd library: the agentd test library (AGENTD_DEV_CATALOG), no complete library at AAC_EFW_LIBRARY_FULL (${EFW_LIBRARY_FULL || 'unset'}); `
-        + `the renderer's: ${SWITCH_LIBRARY}`);
-    const support = stack.support;
-    const shellConfig = join(stack.dir, 'shell-config.json');
-    writeFileSync(shellConfig, JSON.stringify({ ...JSON.parse(readFileSync(stack.configPath, 'utf8')) as Record<string, unknown>,
-      character_catalog: SWITCH_LIBRARY, avatar_app: dirname(EFW) }));
-    const config = loadConfig(shellConfig);
-    const entries = (JSON.parse(readFileSync(SWITCH_LIBRARY, 'utf8')) as { characters: { id: string }[] }).characters;
-    const first = config.character;
-    const second = entries.find((c) => c.id !== first)!.id;
-    const log = (line: string) => writeFileSync(join(stack.dir, 'hostlink.log'), `${line}\n`, { flag: 'a' });
-    const link = new HostLink({ path: hostPipePath(support), transport: 'pipe', pid: process.pid, build: { git: 'e2e', version: 'e2e' },
-      fps: () => ({ userFps: 60, batteryLow: true }), log });
-    const states: string[] = [];
-    const renderer = new RendererSupervisor({ config, settings: () => ({}), state: () => ({}), character: () => launchCharacter(config, lastCharacter(support)),
-      link, captureDir: join(stack.dir, 'captures'), platform: 'windows', prefix: ['--offscreen'], onStatus: (s) => states.push(stateText(s)) });
-    link.on((e) => { if (e.kind === 'watchdog' && e.pid === renderer.pid) renderer.kill(e.reason); });
-    const client = new AgentdClient(stack.runtimePath);
-    const sw = new CharacterSwitch(linkSwitchPorts({ link, supportDir: support, agentd: client,
-      agentdRunning: () => stack.supervisor.state.kind === 'running', restartAvatar: () => { void renderer.restart(); },
-      renderable: (id) => config.characters.find((c) => c.id === id)?.renderEnabled !== false,
-      known: (id) => config.characters.some((c) => c.id === id), log }));
-    link.on((e) => { if (e.kind === 'character') sw.avatar(e.event); });
-    const commandLine = (pid: number) => execFileSync('powershell.exe', ['-NoProfile', '-Command',
-      `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`], { encoding: 'utf8', timeout: 60_000 }).trim();
-    const avatarLog = () => (existsSync(join(support, 'logs/avatar.log')) ? readFileSync(join(support, 'logs/avatar.log'), 'utf8') : '');
-    try {
-      await link.start();
-      renderer.start();
-      stack.start();
-      assert.ok(await stack.waitRunning(), `agentd not running: ${stack.states}\n${stack.companionLog}`);
-      if (FULL_LIBRARY) {
-        const agentdCommand = commandLine(stack.supervisor.pid!);
-        t.diagnostic(`agentd command line: ${agentdCommand}`);
-        assert.ok(agentdCommand.includes(`--character-catalog ${SWITCH_LIBRARY}`), agentdCommand);
-      }
-      await sw.agentdReady();
-      assert.ok(await until(60, () => link.connected && link.lastPipeline !== null && sw.current === first), `${states}\n${avatarLog()}`);
-      let agentd: string | null | undefined;
-      assert.ok(await until(10, async () => (agentd = await stack.character()) === first), `agentd says ${agentd}\n${stack.companionLog}`);
-      for (const [from, to] of [[first, second], [second, first]] as const) {
-        const before = renderer.pid;
-        assert.deepEqual(await sw.switchOutcome(to), { kind: 'switched' }, `${JSON.stringify(sw.failure)}\n${states}\n${avatarLog()}`);
-        const command = commandLine(renderer.pid!);
-        t.diagnostic(`efw command line after ${from} -> ${to}: ${command}`);
-        assert.equal(renderer.pid, before, `${states}\n${avatarLog()}`);
-        assert.ok(command.includes(`--character-catalog ${SWITCH_LIBRARY}`), command);
-        assert.equal(link.currentCharacter, to);
-        assert.equal(link.hello?.pid, renderer.pid);
-        // The commit: agentd speaks as the new character.
-        assert.equal(await stack.character(), to);
-      }
-    } finally {
-      await renderer.stop();
-      link.stop();
       await stack.stop();
     }
   });

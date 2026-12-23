@@ -2,13 +2,13 @@
 // the agentd seed tools as a fake `run` port.
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { PackagedPorts } from '../src/main/packaged.ts';
-import { packageBytes } from './character-package.ts';
+import { packageBytes, writeLibrary } from './character-package.ts';
 import type { ShellPlatform } from '../../../protocol/ui-bridge/shell.mts';
 
-export const ID = 'local.agenticcomplex.distribution-test';
-export function write(path: string, text: string | Buffer, mode = 0o644): void {
+const ID = 'local.agenticcomplex.distribution-test';
+function write(path: string, text: string | Buffer, mode = 0o644): void {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
   chmodSync(path, mode);
@@ -20,33 +20,21 @@ export function temp(t: { after: (fn: () => void) => void }): string {
   return dir;
 }
 
-/** A library `character_tool.py compose` would make: one text-only character `fixture` of version 1.0.`version`. */
-export function library(version: string): Record<string, string | Buffer> {
-  const pkg = `packages/fixture/1.0.${version}.acchar`;
-  return {
-    'current.json': JSON.stringify({ schema: 'endfield-character-library/v2', default_character: 'fixture',
-      characters: [{ id: 'fixture', version: `1.0.${version}`, package: pkg }] }),
-    [pkg]: packageBytes({ 'character.json': { id: 'fixture', version: `1.0.${version}`, display: { name: { 'zh-Hans': '测试角色' } } } }),
-  };
-}
-
-/** The agentd seed tools: compose writes `library(seed.version)` to `--output`. */
-export function fakeTools(seed = { version: '1' }) {
-  const calls: { tool: string; args: string[] }[] = [];
-  const pruneCalls: { file: string; args: string[] }[] = [];
-  const ports: PackagedPorts = {
-    async run(file, args) {
-      if (args.at(-3) === 'prune') {
-        pruneCalls.push({ file, args });
+/** agentd's character tool: `compose` writes a library of one text-only character `fixture` to `--output`; `composed` counts them. */
+export function fakeTools() {
+  const tools = {
+    composed: 0,
+    ports: {
+      async run(_file: string, args: string[]) {
+        if (args.includes('compose')) {
+          tools.composed += 1;
+          writeLibrary(args[args.indexOf('--output') + 1]!, [{ id: 'fixture', entries: { 'character.json': { id: 'fixture' } } }], { default_character: 'fixture' });
+        }
         return { status: 0, stderr: '' };
-      }
-      calls.push({ tool: basename(args.find((a) => a.endsWith('.py'))!), args });
-      const output = args[args.indexOf('--output') + 1]!;
-      for (const [path, text] of Object.entries(library(seed.version))) write(join(output, path), text);
-      return { status: 0, stderr: '' };
-    },
+      },
+    } satisfies PackagedPorts,
   };
-  return { calls, pruneCalls, ports };
+  return tools;
 }
 
 /**
@@ -77,10 +65,8 @@ export function packagedApp(root: string, os: ShellPlatform = 'mac') {
     for (const target of Object.values(part.placed ?? {})) write(join(contents, target), '', 0o755);
     mkdirSync(payload, { recursive: true });
     for (const [path, text] of Object.entries(part.files)) write(join(payload, path), text, path.startsWith('bin/') ? 0o755 : 0o644);
-    // The shell does not hash payloads.
-    const tree = { files: 1, bytes: 0 };
     write(join(dir, 'component.json'), JSON.stringify({
-      schema: 'endfield-component/v1', id: part.id, version: '1', files: tree.files, bytes: tree.bytes,
+      schema: 'endfield-component/v1', id: part.id, version: '1', files: 1, bytes: 0,
       entrypoints: part.entrypoints, platform,
       // As tools/release/package_app.py and build_components.py declare them.
       provides: part.id === 'agentd' ? { C6: '1', C9: '1' } : {},
@@ -97,7 +83,7 @@ export function packagedApp(root: string, os: ShellPlatform = 'mac') {
   write(join(resources, 'distribution.json'), JSON.stringify(distribution));
   const supportBase = join(root, 'support');
   return {
-    app, contents, resources, bundle: join(resources, 'components'), supportBase, support: join(supportBase, ID),
+    resources, bundle: join(resources, 'components'), supportBase, support: join(supportBase, ID),
     options: { resources, supportBase, agentdStateDir: join(root, 'agentd-state'), platform: os },
     edit(change: (d: typeof distribution) => void) {
       change(distribution);
