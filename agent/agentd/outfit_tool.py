@@ -9,6 +9,7 @@ import errno
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import sys
 from types import SimpleNamespace
@@ -40,11 +41,13 @@ def imported(package): return [entry["appearance"] for entry in records(package)
 
 
 def records(package):
-    """Import records of package's outfits, as run_import writes them."""
+    """Import records of package's outfits, as run_import writes them. An id names folders that are deleted (source_dir), and a
+    package may come from anybody: a row with an id import_outfit does not give is no outfit."""
     if not package.render_enabled: return []
     rows = read_json(package.resolve(package.native_entry["presentation"]))["appearances"]
     return [dict(appearance=row["id"], name=row.get("name") or row["id"], folder=(row.get("source") or {}).get("folder", ""),
-                 created_at=(row.get("source") or {}).get("imported_at", ""), removed_at=None) for row in rows if row.get("kind") == "imported"]
+                 created_at=(row.get("source") or {}).get("imported_at", ""), removed_at=None) for row in rows
+            if row.get("kind") == "imported" and re.fullmatch("mod_[a-z0-9_-]+", row["id"])]
 
 
 def named_files(value):

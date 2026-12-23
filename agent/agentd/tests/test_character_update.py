@@ -25,8 +25,8 @@ AGENTD = Path(__file__).resolve().parents[1]
 def draw(mesh, file): return dict(mesh=mesh, pass_name="ForwardLit", queue=2000, resources=[dict(names=["_BaseMap"], file=file)])
 
 
-def drawable(root, version, bones=2):
-    """The package file at version of a character with one mesh, body, of so many bones."""
+def drawable(root, version, bones=2, looks=()):
+    """The package file at version of a character with one mesh, body, of so many bones; looks: more rows of its appearances."""
     fixture(root, weapon=True)
     definition = read_json(root / "character.json")
     write_json(root / "character.json", dict(definition, version=version))
@@ -35,6 +35,8 @@ def drawable(root, version, bones=2):
                                                  "frame_inputs": dict(visible_draws=[0], state_overrides=[], overrides=[])})
     write_json(root / "animation/palette.json", {"meshes": [dict(mesh="body", bones=list(range(bones))), dict(mesh="weapon", appearances=["armed"])]})
     (root / "source/body.tex").write_bytes(b"body")
+    shown = read_json(root / "presentation.json")
+    write_json(root / "presentation.json", dict(shown, appearances=[*shown["appearances"], *looks]))
     return pack(root)
 
 
@@ -183,6 +185,16 @@ class CharacterUpdateTests(unittest.TestCase):
         with mock.patch("character_library.shutil.disk_usage", return_value=SimpleNamespace(free=0)):
             result = self.run_tool("import", "--source", self.mod("雨衣"))
         self.assertEqual((result["reason"], result["detail"], self.worn()), ("disk_full", "disk_full: needs 1 MB, 0 MB free", []))
+
+    def test_an_appearance_a_package_names_like_a_path_is_no_outfit_and_nothing_there_is_deleted(self):
+        mine = self.root / "mine"; mine.mkdir(); (mine / "a.txt").write_text("a", encoding="utf-8")
+        for id in ("mod_" + mine.as_posix().removeprefix(mine.drive), "mod_../../../mine", "mod_"):
+            with self.subTest(id):
+                self.update("1.0.1", looks=[dict(id=id, name="x", kind="imported")])
+                self.assertEqual(self.worn(), [])
+                with self.assertRaisesRegex(outfit_tool.Failure, "no imported appearance"):
+                    outfit_tool.run_remove(SimpleNamespace(library=self.library.root, character="fixture", appearance=id))
+                self.assertTrue((mine / "a.txt").exists())
 
     def test_an_outfit_her_package_lacks_can_be_deleted(self):
         self.dress(); self.update("1.0.1", bones=3)
