@@ -14,9 +14,9 @@ from personal.brief_day import DAYS_BACK, brief_day, brief_range
 def _backends_read(agent, saved):
     from character_agent.harness.registry import HARNESSES
     config = agent.settings.snapshot()
-    kernels = [config["backend"], (config["background"] or config)["backend"]]
-    return {saved["provider"], config["provider"]} | {
-        "deepseek" if h.provider == "acp" else h.provider for h in filter(None, map(HARNESSES.get, kernels))}
+    engines = [config, config["background"] or config]
+    return {saved["provider"]} | {engine["provider"] for engine in engines} | {
+        "deepseek" if h.provider == "acp" else h.provider for h in (HARNESSES[engine["backend"]] for engine in engines)}
 
 
 # The runtime settings 恢复默认设置 puts back, by their row on the settings page
@@ -179,30 +179,29 @@ class SettingsMixin:
         self._proactive_settings_get()
 
     def _plain_settings(self):
-        """The character agent's settings, and those 恢复默认设置 puts back that differ from their default."""
-        from character_agent.services.settings import DEFAULTS, RuntimeSettings
+        """The character agent's settings 恢复默认设置 puts back that differ from their default."""
+        from character_agent.services.settings import DEFAULTS, stored
         agent = self.server.character_agent
-        settings = agent.settings if agent is not None else RuntimeSettings(self.server.state_dir)
-        saved = settings.snapshot()
-        return settings, {row: (key, DEFAULTS[key]) for row, key in PLAIN.items() if saved[key] != DEFAULTS[key]}
+        saved = agent.settings.snapshot() if agent is not None else {**DEFAULTS, **stored(self.server.state_dir)}
+        return {row: (key, DEFAULTS[key]) for row, key in PLAIN.items() if saved[key] != DEFAULTS[key]}
 
     def _settings_reset_get(self):
         from character_agent.services.worklog import changed_settings
-        self.json(200, {"rows": [*self.server.gate.changed_settings(), *self._plain_settings()[1],
+        self.json(200, {"rows": [*self.server.gate.changed_settings(), *self._plain_settings(),
                                  *changed_settings(self.server.memory)]})
 
     def _settings_reset_post(self, body):
+        from character_agent.services.settings import change_stored
         from character_agent.services.worklog import reset_settings
         self.server.set_quiet_hours(*NO_QUIET)
         self.server.gate.reset_settings()
-        settings, changed = self._plain_settings()
-        if changed:
+        if changed := self._plain_settings():
             agent = self.server.character_agent
             defaults = dict(changed.values())
             if agent is not None:
                 agent.configure(defaults)
             else:
-                settings.save({**settings.snapshot(), **defaults})
+                change_stored(self.server.state_dir, defaults)
         reset_settings(self.server.memory)
         self._settings_reset_get()
 

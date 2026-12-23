@@ -2471,6 +2471,7 @@ export interface Resources {
         "login_timeout": "登录超时（5 分钟内未在浏览器完成），请重试",
         "login_rejected": "AI 引擎拒绝发起登录，请更新该工具后重试",
         "login_failed": "登录进程异常退出，请重试；若仍失败，可在终端登录，再点「重新检测」",
+        "login_not_saved": "已经登录，但设置没能保存，请再点一次「登录」",
         "browser_unavailable": "无法打开系统浏览器，请先设置默认浏览器",
         "deepseek_desktop_missing": "未检测到 DeepSeek 客户端，请先前往 deepseek.com 下载安装",
         "logout_failed": "登出超时（30 秒内未完成），请重试",

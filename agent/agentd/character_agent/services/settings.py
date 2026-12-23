@@ -33,6 +33,33 @@ def engine_defaults(backend):
             "provider": "", "model": "", "effort": None}
 
 
+# What decides where a call goes and who pays: `background` has all of these of its own.
+ENGINE = ("backend", "acp_agent", "acp_launcher", "runtime_source", "executable", "auth_source", "provider", "model", "effort")
+
+
+def engine_on(configs, backend, acp_agent):
+    """The engine of the first of configs that runs on this one, else its defaults."""
+    for config in configs:
+        if config["backend"] == backend and (backend != "acp" or config["acp_agent"] == acp_agent):
+            return {key: config[key] for key in ENGINE}
+    launcher = next((config["acp_launcher"] for config in configs if config["acp_agent"] == acp_agent), "local")
+    return {**engine_defaults(backend), "backend": backend, "acp_agent": acp_agent, "acp_launcher": launcher}
+
+
+def stored(state_dir):
+    """The file as it is, {} without one that can be read."""
+    try:
+        data = read_json(character_runtime(state_dir), {})
+    except (OSError, ModelError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def change_stored(state_dir, changes):
+    """Changes these keys of the file and nothing else in it, engines of an older version included."""
+    atomic_write_json(character_runtime(state_dir), {**stored(state_dir), **changes}, ensure_ascii=False)
+
+
 def _agent_problem(config):
     from character_agent.harness.acp_agents import registry
     return (config["acp_agent"] is not None or config["backend"] == "acp") \
@@ -65,9 +92,10 @@ RETENTION = {"keep": None, "7d": 7 * 86400, "30d": 30 * 86400}
 
 
 class RuntimeSettings:
-    def __init__(self, state_dir, on_this_computer=lambda provider: True):
-        """on_this_computer(Pi provider, "" for its connection): whether its model runs here; taken as so where nobody can tell."""
+    def __init__(self, state_dir, on_this_computer):
+        """on_this_computer(Pi provider, "" for its connection): whether its model runs here, None while it is not known."""
         self.on_this_computer = on_this_computer
+        self.purposes = None  # purpose -> engine of an older file while it is not known which one stays
         self.directory = Path(state_dir)
         self.path = character_runtime(self.directory)
         self.lock = threading.RLock()
@@ -77,7 +105,7 @@ class RuntimeSettings:
         if self.saved:
             data = self._read()
             if isinstance(data, dict):
-                self.data = self.readable(data)
+                self.data, self.purposes = self.readable(data)
             else:
                 self.error = "runtime_settings_unreadable"
 
@@ -92,6 +120,7 @@ class RuntimeSettings:
         return data if isinstance(data, dict) else False
 
     def readable(self, data):
+        """(config, purposes) of a file or a queued job."""
         result, left = dict(DEFAULTS), {key: data[key] for key in DEFAULTS if key in data}
         kept = True
         while kept:
@@ -103,24 +132,37 @@ class RuntimeSettings:
                     continue
                 del left[key]
                 kept = True
-        return result if "background" in data or not isinstance(data.get("routes"), dict) else self._one_background(result, data["routes"])
+        routes = data.get("routes")
+        return (result, None) if "background" in data or not isinstance(routes, dict) else self._old_engines(result, routes)
 
-    def _one_background(self, main, routes):
-        """Files and queued jobs from before one engine did all background work: each purpose had its own or main."""
+    def _old_engines(self, main, routes):
+        """Before one engine did all background work each purpose had its own or main."""
         def on(purpose):
             try:
-                return self.validate({**self.on_engine(main, routes[purpose]), "effort": routes[purpose]["effort"]})
+                entry = routes[purpose]
+                if set(entry) != set(ENGINE):
+                    model = {} if entry["model"] is None else {"model": entry["model"]}
+                    entry = {**engine_on([main], entry["backend"], entry["acp_agent"]), **model, "effort": entry["effort"]}
+                return self.validate({**main, **entry})
             except (KeyError, TypeError, ValueError):
                 return main
-        chat, work = on("chat"), [on(purpose) for purpose in ("understand", "background", "judge", "memory")]
-        # Where they differ, the screen's content stays on this computer, else with the engine that read it.
-        work = next((config for config in work if config["backend"] == "pi" and (
-            config["auth_source"] == "local_no_auth" or self.on_this_computer(config["provider"]))), work[0])
-        engine = lambda config: {"backend": config["backend"], "acp_agent": config["acp_agent"] if config["backend"] == "acp" else None,  # noqa: E731
-                                 "model": config["model"] or None}
-        models = main["models_by_backend"] if chat["backend"] == main["backend"] else {
-            **main["models_by_backend"], main["backend"]: main["model"]}
-        return {**chat, "models_by_backend": models, "background": None if engine(work) == engine(chat) else engine(work)}
+        chat = on("chat")
+        if chat["backend"] != main["backend"]:
+            chat["models_by_backend"] = {**main["models_by_backend"], main["backend"]: main["model"]}
+        # Of all background work only a task takes its effort from here.
+        effort = on("background")["effort"]
+        return self._one_background(chat, {purpose: {**{key: on(purpose)[key] for key in ENGINE}, "effort": effort}
+                                           for purpose in ("understand", "background", "judge", "memory")})
+
+    def _one_background(self, config, purposes):
+        """One that runs on this computer does all, else the one that reads the screen; purposes stay while that is not known."""
+        screen = purposes["understand"]
+        here = [(engine["backend"] == "pi" and (engine["auth_source"] == "local_no_auth" or self.on_this_computer(engine["provider"])), engine)
+                for engine in purposes.values()]
+        local = next((engine for known, engine in here if known), None)
+        unknown = None if local else next((engine for known, engine in here if known is None and engine != screen), None)
+        work = local or unknown or screen
+        return {**config, "background": None if all(config[key] == work[key] for key in ENGINE) else work}, purposes if unknown else None
 
     @staticmethod
     def validate(data):
@@ -163,14 +205,9 @@ class RuntimeSettings:
         # The engine of everything but the conversation; None: the main one.
         entry = result["background"]
         if entry is not None:
-            if not isinstance(entry, dict) or set(entry) != {"backend", "acp_agent", "model"} or \
-                    entry["backend"] not in BACKENDS:
+            if not isinstance(entry, dict) or set(entry) != set(ENGINE):
                 raise ValueError("invalid_background")
-            if _agent_problem(entry):
-                raise ValueError("invalid_acp_agent")
-            # None: the main model on the main kernel, else the kernel's own.
-            if entry["model"] is not None and (not entry["model"] or not _name(entry["model"])):
-                raise ValueError("invalid_background")
+            RuntimeSettings.validate(entry)
         for key, code in (("executable", "invalid_runtime_executable"), ("workspace_dir", "invalid_workspace_dir")):
             path = result[key]
             if path is not None and (not isinstance(path, str) or not os.path.isabs(path) or len(path) > 4096):
@@ -204,24 +241,10 @@ class RuntimeSettings:
             raise ValueError("invalid_daily_token_cap")
         return result
 
-    @staticmethod
-    def on_engine(config, entry):
-        """config on entry's engine and model; entry None: on its own."""
-        value = dict(config)
-        if entry is not None:
-            engine = {"backend": entry["backend"]}
-            if entry["backend"] == "acp":
-                engine["acp_agent"] = entry["acp_agent"]
-            if any(config[key] != picked for key, picked in engine.items()):
-                value.update(engine_defaults(entry["backend"]), **engine)
-            if value["acp_agent"] != config["acp_agent"]:
-                value["acp_launcher"] = "local"
-            if entry["model"] is not None:
-                value["model"] = entry["model"]
-        return value
-
     def snapshot(self):
         with self.lock:
+            if self.purposes:
+                self.data, self.purposes = self._one_background(self.data, self.purposes)
             return dict(self.data)
 
     def workspace(self):
@@ -242,14 +265,16 @@ class RuntimeSettings:
                 if data is None:
                     raise ValueError(self.error)
                 if data is not False:
-                    self.data, self.error = self.readable(data), None
+                    (self.data, self.purposes), self.error = self.readable(data), None
                     raise ValueError("runtime_settings_unreadable")
                 try:
                     set_aside(self.path)
                 except OSError:
                     raise ValueError(self.error) from None
-            atomic_write_json(self.path, value, ensure_ascii=False)
-            self.data, self.error, self.saved = value, None, True
+            purposes = self.purposes if value["background"] == self.data["background"] else None
+            file = {**{key: value[key] for key in value if key != "background"}, "routes": purposes} if purposes else value
+            atomic_write_json(self.path, file, ensure_ascii=False)
+            self.data, self.purposes, self.error, self.saved = value, purposes, None, True
         return self.snapshot()
 
     def apply_default(self, values):

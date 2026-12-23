@@ -1,5 +1,6 @@
 """Runtime choice and credential-source tests; never inspect real account state."""
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -7,65 +8,46 @@ from unittest.mock import patch
 
 from support import assert_private
 from character_agent.services.settings import RuntimeSettings
+from daemon.lifecycle import reset_local_data
 from fsutil import atomic_write_text
 from infra.secrets import ModelError
+from infra.urls import is_loopback
+from test_pi_connection import PiConnectionCase
+
+
+unknown = lambda provider: None  # noqa: E731
 
 
 class SettingsTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); self.root = Path(self.tmp.name)
-        self.settings = RuntimeSettings(self.root)
+        self.settings = RuntimeSettings(self.root, unknown)
 
     def tearDown(self): self.tmp.cleanup()
 
     def test_supported_backend_choice_persists_without_persona_or_memory(self):
         for values in ({'backend': 'pi'}, {'backend': 'codex', 'runtime_source': 'local'}):
             saved = self.settings.save({**values, 'model': 'some-model'})
-            self.assertEqual(RuntimeSettings(self.root).snapshot(), saved)
+            self.assertEqual(RuntimeSettings(self.root, unknown).snapshot(), saved)
         assert_private(self, self.settings.path)
         self.assertFalse(any(key in self.settings.snapshot() for key in ('persona', 'memory', 'api_key')))
-
-    def test_the_table_of_purposes_keeps_the_conversation_and_the_screen_where_they_were(self):
-        on = lambda backend, model=None, effort=None: {'backend': backend, 'acp_agent': None, 'model': model, 'effort': effort}  # noqa: E731
-        codex, sonnet = {'backend': 'codex', 'runtime_source': 'local', 'model': 'gpt'}, on('claude', 'sonnet')
-        keyless = {'backend': 'pi', 'auth_source': 'local_no_auth', 'model': 'qwen'}
-        work = ('background', 'judge', 'understand', 'memory')
-        # main, its routes, whether Pi's model is on this computer -> the conversation, background
-        for main, routes, here, chat, background in (
-                (keyless, {'chat': on('codex', 'gpt', 'high')}, False, ('codex', 'gpt', 'existing_login', 'high'), ('pi', 'qwen')),
-                (codex, {'chat': on('codex', 'fast')}, False, ('codex', 'fast', 'existing_login', None), ('codex', 'gpt')),
-                (codex, dict.fromkeys(work, sonnet), False, ('codex', 'gpt', 'existing_login', None), ('claude', 'sonnet')),
-                (codex, {'chat': sonnet, **dict.fromkeys(work, sonnet)}, False, ('claude', 'sonnet', 'existing_login', None), None),
-                (codex, {'background': on('pi', 'qwen'), 'understand': sonnet}, True, ('codex', 'gpt', 'existing_login', None), ('pi', 'qwen')),
-                (codex, {'background': on('pi', 'big'), 'understand': sonnet}, False, ('codex', 'gpt', 'existing_login', None), ('claude', 'sonnet')),
-                (keyless, {'understand': sonnet}, False, ('pi', 'qwen', 'local_no_auth', None), None),
-                (codex, {'background': sonnet, 'computer': sonnet}, False, ('codex', 'gpt', 'existing_login', None), None),
-                (codex, dict.fromkeys(work, on('gone')), False, ('codex', 'gpt', 'existing_login', None), None),
-                (codex, 'bad', False, ('codex', 'gpt', 'existing_login', None), None)):
-            with self.subTest(main=main['backend'], routes=routes, here=here):
-                atomic_write_text(self.settings.path, json.dumps({**main, 'routes': routes, 'unpriced_usd_per_mtok': {'input': 1, 'output': 2}}))
-                loaded = RuntimeSettings(self.root, on_this_computer=lambda provider: here)
-                now = loaded.snapshot()
-                self.assertEqual((loaded.error, *(now[key] for key in ('backend', 'model', 'auth_source', 'effort'))), (None, *chat))
-                self.assertEqual(now['background'], background and {'backend': background[0], 'acp_agent': None, 'model': background[1]})
-                self.assertEqual(loaded.save(now), RuntimeSettings(self.root).snapshot())
 
     def test_a_save_over_a_config_past_reading_keeps_it_aside_and_one_that_cannot_be_opened_is_not_written_over(self):
         path = self.settings.path
         for n, text in enumerate(('{corrupt', '[]'), 1):
             with self.subTest(text=text):
                 atomic_write_text(path, text)
-                loaded = RuntimeSettings(self.root)
+                loaded = RuntimeSettings(self.root, unknown)
                 self.assertEqual(loaded.error, 'runtime_settings_unreadable')
                 saved = loaded.save({'model': 'some-model'})
                 aside = path.with_name('character-runtime.json.unreadable' + ('' if n == 1 else f'-{n}'))
                 self.assertEqual(aside.read_text(encoding='utf-8'), text)
                 assert_private(self, aside)
-                reread = RuntimeSettings(self.root)
+                reread = RuntimeSettings(self.root, unknown)
                 self.assertEqual((reread.error, reread.snapshot()), (None, saved))
         atomic_write_text(path, '{"model": "kept"}')
         with patch('character_agent.services.settings.read_json', side_effect=ModelError('credential_permissions')):
-            loaded = RuntimeSettings(self.root)
+            loaded = RuntimeSettings(self.root, unknown)
             with self.assertRaisesRegex(ValueError, 'runtime_settings_unreadable'):
                 loaded.save({'model': 'other'})
         self.assertEqual(path.read_text(encoding='utf-8'), '{"model": "kept"}')
@@ -75,3 +57,109 @@ class SettingsTests(unittest.TestCase):
             loaded.save({'model': 'other'})
         self.assertEqual((loaded.error, loaded.snapshot()['model']), (None, 'kept'))
         self.assertEqual(path.read_text(encoding='utf-8'), '{"model": "kept"}')
+
+
+def on(backend, model=None, effort=None, agent=None):
+    return {'backend': backend, 'acp_agent': agent, 'model': model, 'effort': effort}
+
+
+def old_route(config, purpose):
+    """The engine of a purpose while each had its own: RuntimeSettings.route of 650925dd3."""
+    value, entry = {**OLD_DEFAULTS, **config}, config['routes'].get(purpose)
+    main = dict(value)
+    if entry is not None:
+        engine = {'backend': entry['backend'], **({'acp_agent': entry['acp_agent']} if entry['backend'] == 'acp' else {})}
+        if any(main[key] != picked for key, picked in engine.items()):
+            value.update({'runtime_source': 'bundled' if entry['backend'] == 'pi' else 'local', 'executable': None,
+                          'auth_source': 'existing_login', 'provider': '', 'model': ''}, **engine)
+        if value['acp_agent'] != main['acp_agent']:
+            value['acp_launcher'] = 'local'
+        if entry['model'] is not None:
+            value['model'] = entry['model']
+        value['effort'] = entry['effort']
+    return value
+
+
+OLD_DEFAULTS = {'backend': 'pi', 'runtime_source': 'bundled', 'executable': None, 'auth_source': 'existing_login', 'provider': '',
+                'model': '', 'effort': None, 'acp_agent': None, 'acp_launcher': 'local'}
+CODEX, CLAUDE = ({'backend': backend, 'runtime_source': 'local'} for backend in ('codex', 'claude'))
+WORK = ('understand', 'background', 'judge', 'memory')
+# name, the provider of Pi's connection, a file from before one engine did all background work
+OLD_FILES = (
+    ('a key of its own behind Pi', 'deepseek', {'auth_source': 'api_key', 'provider': 'anthropic', 'model': 'sonnet', 'routes': {'chat': on('codex')}}),
+    ("the app's own sign-in", 'deepseek', {**CODEX, 'auth_source': 'product_login', 'routes': {'chat': on('claude')}}),
+    ('one purpose on a cloud Pi', 'deepseek', {**CODEX, 'routes': {'memory': on('pi')}}),
+    ('a dearer model for the conversation', 'deepseek', {**CODEX, 'routes': {'chat': on('codex', 'dear', 'high')}}),
+    ('all on one other engine', 'deepseek', {**CODEX, 'routes': dict.fromkeys(('chat', *WORK), on('claude', 'sonnet'))}),
+    ('only the screen elsewhere', 'deepseek', {**CODEX, 'model': 'gpt', 'routes': {'understand': on('claude', 'sonnet'), 'background': on('codex', None, 'high')}}),
+    ('Pi on this computer for one purpose', 'compatible', {**CODEX, 'routes': {'understand': on('claude'), 'memory': on('pi', 'qwen')}}),
+    ('a keyless main Pi on this computer', 'compatible', {'auth_source': 'local_no_auth', 'model': 'qwen', 'routes': {'understand': on('claude')}}),
+    ('an ACP agent started by npx', 'deepseek', {**CODEX, 'backend': 'acp', 'acp_agent': 'goose', 'acp_launcher': 'npx', 'routes': {'chat': on('codex')}}),
+    ('an ACP agent for the screen', 'deepseek', {**CODEX, 'acp_agent': 'goose', 'acp_launcher': 'npx', 'routes': {'understand': on('acp', agent='goose')}}),
+    ('a program of its own', 'deepseek', {**CODEX, 'executable': os.path.abspath('/own/codex'), 'routes': {'chat': on('claude')}}),
+    ('the OpenAI key', 'deepseek', {**CODEX, 'auth_source': 'api_key', 'provider': 'openai', 'model': 'gpt', 'routes': {'chat': on('claude')}}),
+    ('the DeepSeek key of an ACP agent', 'deepseek', {**CODEX, 'backend': 'acp', 'acp_agent': 'deepseek-harness', 'auth_source': 'api_key', 'routes': {'chat': on('codex')}}),
+)
+
+
+class OldFileTests(PiConnectionCase):
+    def setUp(self):
+        super().setUp()
+        self.pi = self.root / 'user-pi'; self.pi.mkdir()
+        self.enterContext(patch.dict(os.environ, {'PI_CODING_AGENT_DIR': str(self.pi)}))
+        self.use('anthropic', api_key='fake-anthropic-key')
+        self.use('compatible', model='local-model')
+        self.use('deepseek', api_key='fake-deepseek-key', model='cloud-model')
+        self.rows += [{'backend': backend, 'path': path, 'entry_supported': True, 'authenticated': True, 'auth_method': 'api_key'}
+                      for backend, path in (('codex', '/bin/codex'), ('codex', os.path.abspath('/own/codex')), ('claude', '/bin/claude'))]
+        self.engine.logins = type('Logins', (), {'signed_in': lambda *_: True})()
+        self.settings = self.engine.settings; self.settings.directory.mkdir()
+
+    def goes_to(self, config):
+        """What decides where a call goes and who pays."""
+        address = self.engine._pi_connection(config).get('base_url') if config['backend'] == 'pi' else None
+        return {'address': address, **{key: config[key] for key in OLD_DEFAULTS if config['backend'] == 'acp' or not key.startswith('acp_')}}
+
+    def load(self):
+        self.engine.settings = RuntimeSettings(self.settings.directory, self.models.on_this_computer)
+        return [self.goes_to(self.engine.config(background=background)) for background in (False, True)]
+
+    def write(self, file):
+        atomic_write_text(self.settings.path, json.dumps({**file, 'scope_id': 'folder', 'unpriced_usd_per_mtok': {'input': 1, 'output': 2}}))
+
+    def test_an_update_leaves_her_and_the_background_work_on_the_engines_they_had(self):
+        for name, connection, file in OLD_FILES:
+            with self.subTest(name):
+                self.models.save({'provider': connection})
+                self.write(file)
+                before = {purpose: self.goes_to(old_route(file, purpose)) for purpose in ('chat', *WORK)}
+                # The screen's engine for all, unless a purpose ran on this computer.
+                work = next((before[purpose] for purpose in WORK if is_loopback(before[purpose]['address'] or '')), before['understand'])
+                expected = [before['chat'], {**work, 'effort': before['background']['effort']}]
+                self.assertEqual(self.load(), expected)
+                saved = self.engine.settings.save(self.engine.settings.snapshot())
+                self.assertEqual((self.load(), self.engine.settings.snapshot()), (expected, saved))
+                self.write(file)
+                raw = json.loads(self.settings.path.read_text(encoding='utf-8'))
+                self.assertEqual(reset_local_data(self.settings.directory)[0], 200)
+                self.assertEqual(json.loads(self.settings.path.read_text(encoding='utf-8')), {**raw, 'scope_id': None})
+
+    def test_whether_pi_runs_on_this_computer_is_not_saved_before_it_is_known(self):
+        models = self.pi / 'models.json'
+        for url, backend in (('http://127.0.0.1:1234/v1', 'pi'), ('https://relay.example/v1', 'claude')):
+            with self.subTest(url=url):
+                models.write_text('{broken', encoding='utf-8')
+                self.models.save({'provider': 'pi_catalog', 'pi_provider': 'relay'})
+                self.write({**CODEX, 'routes': {'understand': on('claude'), 'memory': on('pi', 'm')}})
+                self.engine.settings = RuntimeSettings(self.settings.directory, self.models.on_this_computer)
+                self.engine.settings.save({**self.engine.settings.snapshot(), 'reply_language': 'ja'})
+                models.write_text(json.dumps({'providers': {'relay': {'baseUrl': url, 'apiKey': 'fake'}}}), encoding='utf-8')
+                for settings in (self.engine.settings, RuntimeSettings(self.settings.directory, self.models.on_this_computer)):
+                    self.assertEqual((settings.snapshot()['background']['backend'], settings.snapshot()['reply_language']), (backend, 'ja'))
+
+    def test_a_route_past_reading_follows_the_main_engine(self):
+        for routes in ('bad', {'understand': on('gone')}, {'understand': 'bad'}, {'understand': on('acp')}):
+            with self.subTest(routes=routes):
+                self.write({**CODEX, 'model': 'gpt', 'routes': routes})
+                self.load()
+                self.assertEqual((self.engine.settings.snapshot()['model'], self.engine.settings.snapshot()['background']), ('gpt', None))

@@ -174,7 +174,7 @@ class ResetTest(unittest.TestCase):
         workspace = WorkspaceService(paths.character_files(self.state))
         scope = workspace.create_scope([self.tmp.name])["scope_id"]
         workspace.close()
-        settings = RuntimeSettings(self.state)
+        settings = RuntimeSettings(self.state, lambda provider: None)
         settings.save({**settings.snapshot(), "scope_id": scope})
         clips, tried = self.state / "mocap-cache" / "clips", self.state / TRIED_DIR
         for directory in (clips, tried):
@@ -188,7 +188,7 @@ class ResetTest(unittest.TestCase):
         self.assertEqual({table for table in tables if self.count("agentd.sqlite", table)}, KEPT)
         for table in ATTENTION:
             self.assertEqual(self.count("attention.sqlite", table), 0, table)
-        self.assertIsNone(RuntimeSettings(self.state).snapshot()["scope_id"])
+        self.assertIsNone(RuntimeSettings(self.state, lambda provider: None).snapshot()["scope_id"])
         self.assertEqual((clips.exists(), tried.exists()), (False, False))
 
     def test_a_history_clear_cut_off_between_its_two_stores_is_finished_by_the_next_clear(self):
@@ -223,9 +223,9 @@ class ResetLocalDataTest(unittest.TestCase):
         db = open_store(self.state / "agentd.sqlite")
         Commitments(db).add("喝水", time.time() + 600)
         db.close()
-        settings = RuntimeSettings(self.state)
+        settings = RuntimeSettings(self.state, lambda provider: None)
         settings.save({**settings.snapshot(), "scope_id": "s"})
-        with patch.object(RuntimeSettings, "save", side_effect=OSError), self.assertRaises(OSError):
+        with patch("character_agent.services.settings.atomic_write_json", side_effect=OSError), self.assertRaises(OSError):
             lifecycle.reset_local_data(self.state)
         self.assertEqual(self.count("agentd.sqlite", "commitments"), 0)
 

@@ -52,7 +52,7 @@ export function runtime(demo: string | null): WireRuntimePublic & Pick<Character
     const moved = demo === 'background-using';
     return {
       ...PUBLIC,
-      background: { backend: 'claude', acp_agent: null, model: null },
+      background: { backend: 'claude', acp_agent: null, acp_launcher: 'local', runtime_source: 'local', executable: null, auth_source: 'existing_login', provider: '', model: '', effort: null },
       available_backends: [...PUBLIC.available_backends, { id: 'claude', title: 'Claude Code', available: true, reason: null }],
       installed_runtimes: [...PUBLIC.installed_runtimes, { ...PUBLIC.installed_runtimes[0]!, backend: 'claude', path: '/opt/homebrew/bin/claude', version: '2.1.0', authenticated: false, login_command: "'/opt/homebrew/bin/claude' auth login" }],
       routes: { ...PUBLIC.routes, background: { backend: 'claude', ready: moved, error: moved ? null : 'native_login_required', using: moved ? { backend: 'claude', auth_source: 'product_login', email: null } : null } },

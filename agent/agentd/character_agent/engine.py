@@ -98,10 +98,14 @@ class Engine:
         return [{**row, "login_command": shell_quote(row["path"]) + HARNESSES[row["backend"]].login_suffix}
                 for row in self.discovery.scan(wait=wait)["runtimes"]]
 
-    def _picked(self):
+    def _engines(self):
+        """The saved main engine and the background one's own, if it has one."""
         config = self.settings.snapshot()
-        return (config["backend"], config["executable"]) \
-            if config["executable"] and HARNESSES[config["backend"]].discovery_name else None
+        return [config, config["background"]] if config["background"] else [config]
+
+    def _picked(self):
+        return [(engine["backend"], engine["executable"]) for engine in self._engines()
+                if engine["executable"] and HARNESSES[engine["backend"]].discovery_name]
 
     def check_login(self, **options):
         if self.discovery is not None:
@@ -123,7 +127,8 @@ class Engine:
 
     def effective(self, config, *, background=False, wait=False):
         """The saved config on the engine that runs it: while its way to an account is signed out, on the first that is signed in."""
-        config = RuntimeSettings.on_engine(config, config["background"] if background else None)
+        if background:
+            config = {**config, **(config["background"] or {})}
         backend = config["backend"]
         way = (backend, "existing_login" if backend == "pi" else config["auth_source"])
         ways = next((group for group in WAYS if way in group), ())
@@ -160,9 +165,8 @@ class Engine:
         return selected["authenticated"] and (not moved or selected["auth_method"] in PLANS)
 
     def program(self, backend):
-        config = self.settings.snapshot()
-        found = self._selected_runtime({"backend": backend,
-                                        "executable": config["executable"] if config["backend"] == backend else None})
+        found = self._selected_runtime(next((engine for engine in self._engines() if engine["backend"] == backend),
+                                            {"backend": backend, "executable": None}))
         return found["path"] if found else None
 
     def _auto_select(self, refresh=False, *, wait=True):
@@ -193,18 +197,16 @@ class Engine:
         return Path(node).is_file() and (Path(runtime) / "node_modules/@earendil-works/pi-coding-agent/package.json").is_file()
 
     def available_backends(self, *, wait=True):
-        config = self.settings.snapshot()
+        engines = self._engines()
         # Pi and an ACP agent need no word from the CLIs.
-        wait = wait and any(HARNESSES[entry["backend"]].discovery_name for entry in (config, config["background"]) if entry)
+        wait = wait and any(HARNESSES[engine["backend"]].discovery_name for engine in engines)
         rows = self.installed_runtimes(wait=wait)
         pi = plugins.on("light_ai") and self._pi_available()
         acp = self.discovery is not None and (bool(acp_agents.find_local()) or any(
             shutil.which(runner, path=acp_agents.search_path()) for runner in ("npx", "uvx")))
         found = {row["backend"] for row in rows if row["entry_supported"]}
-        backend = config["backend"]
-        if config["executable"] and HARNESSES[backend].discovery_name and backend not in found and \
-                self._selected_runtime(config, wait=wait):
-            found.add(backend)
+        found |= {engine["backend"] for engine in engines if engine["executable"] and engine["backend"] not in found and
+                  HARNESSES[engine["backend"]].discovery_name and self._selected_runtime(engine, wait=wait)}
         if pi: found.add("pi")
         if acp: found.add("acp")
         return [self._backend_row(key, found) for key in HARNESSES]
@@ -229,8 +231,7 @@ class Engine:
         routes["background"] = routes["chat"]
         if saved["background"] is not None:
             work = self.config(background=True, wait=wait)
-            routes["background"] = self._route(RuntimeSettings.on_engine(saved, saved["background"]), work,
-                                               self._readiness(work, available, pending, wait)[0])
+            routes["background"] = self._route(saved["background"], work, self._readiness(work, available, pending, wait)[0])
         if error is None and self._broken:
             self.mended_at = time.time()
         # A probe still running says nothing yet.
@@ -303,7 +304,7 @@ class Engine:
                 elif not selected["entry_supported"]:
                     error = "runtime_protocol_unavailable"
                 elif config["auth_source"] == "existing_login" and not selected["authenticated"]:
-                    error = "native_login_required"
+                    error = "product_login_checking" if "auth_error" in selected else "native_login_required"
                 elif config["auth_source"] == "product_login":
                     signed_in = self.logins.signed_in(config["backend"], selected["path"], wait)
                     error = "product_login_checking" if signed_in is None else None if signed_in else "product_login_required"

@@ -881,7 +881,7 @@ class IntegrationTests(IntegrationFixture):
             status = self.controller.engine.public()
             self.assertEqual((status['backend'], status['auth_source'], status['auto_selected']), ('codex', 'api_key', False))
             (self.root / 'character-runtime.json').write_text('{broken', encoding='utf-8')
-            self.controller.engine.settings = RuntimeSettings(self.root)
+            self.controller.engine.settings = RuntimeSettings(self.root, lambda provider: None)
             status = self.controller.engine.public()
         self.assertEqual((status['backend'], status['runtime_source'], status['auto_selected']), ('pi', 'bundled', False))
 

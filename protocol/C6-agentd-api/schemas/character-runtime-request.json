@@ -92,10 +92,7 @@
           ]
         },
         "model": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         }
       },
       "required": [

@@ -227,17 +227,60 @@
             "null"
           ]
         },
-        "model": {
+        "acp_launcher": {
+          "enum": [
+            "local",
+            "npx",
+            "uvx"
+          ]
+        },
+        "runtime_source": {
+          "enum": [
+            "bundled",
+            "local"
+          ]
+        },
+        "executable": {
           "type": [
             "string",
             "null"
+          ]
+        },
+        "auth_source": {
+          "enum": [
+            "existing_login",
+            "api_key",
+            "product_login",
+            "local_no_auth"
+          ]
+        },
+        "provider": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "effort": {
+          "enum": [
+            null,
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
           ]
         }
       },
       "required": [
         "backend",
         "acp_agent",
-        "model"
+        "acp_launcher",
+        "runtime_source",
+        "executable",
+        "auth_source",
+        "provider",
+        "model",
+        "effort"
       ],
       "additionalProperties": false
     },
@@ -953,7 +996,13 @@
       "background": {
         "backend": "claude",
         "acp_agent": null,
-        "model": "sonnet"
+        "acp_launcher": "local",
+        "runtime_source": "local",
+        "executable": null,
+        "auth_source": "existing_login",
+        "provider": "",
+        "model": "sonnet",
+        "effort": null
       },
       "acp_agent": null,
       "acp_launcher": "local",

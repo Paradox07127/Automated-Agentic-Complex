@@ -130,8 +130,11 @@ class KernelLogin:
                 self.error, self.detail = (None, None) if cancelled else (error, detail)
                 self.status.pop(backend, None)
             if self.on_login and not cancelled and error is None:
-                self.on_login(backend)
-            elif self.on_change:
+                try:
+                    self.on_login(backend)
+                except (OSError, ValueError):
+                    self.error = "login_not_saved"
+            if self.on_change:
                 self.on_change()
 
     def cancel(self):

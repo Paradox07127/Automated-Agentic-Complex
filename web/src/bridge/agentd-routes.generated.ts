@@ -1845,7 +1845,17 @@ export interface CharacterRuntimeResponse {
       } | null;
     };
   };
-  background: { backend: 'codex' | 'pi' | 'acp' | 'claude'; acp_agent: string | null; model: string | null } | null;
+  background: {
+    backend: 'codex' | 'pi' | 'acp' | 'claude';
+    acp_agent: string | null;
+    acp_launcher: 'local' | 'npx' | 'uvx';
+    runtime_source: 'bundled' | 'local';
+    executable: string | null;
+    auth_source: 'existing_login' | 'api_key' | 'product_login' | 'local_no_auth';
+    provider: string;
+    model: string;
+    effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  } | null;
   models_by_backend: { codex?: string; pi?: string; acp?: string; claude?: string };
   acp_agent: string | null;
   acp_launcher: 'local' | 'npx' | 'uvx';
@@ -3992,7 +4002,7 @@ export interface CharacterRuntimeRequestRequest {
   interactive_tools?: boolean;
   history_retention?: 'keep' | '7d' | '30d';
   web_access?: 'off' | 'search' | 'search_and_fetch';
-  background?: { backend: 'codex' | 'pi' | 'acp' | 'claude'; acp_agent: string | null; model: string | null } | null;
+  background?: { backend: 'codex' | 'pi' | 'acp' | 'claude'; acp_agent: string | null; model: string } | null;
   acp_agent?: string | null;
   acp_launcher?: 'local' | 'npx' | 'uvx';
   workspace_dir?: string | null;

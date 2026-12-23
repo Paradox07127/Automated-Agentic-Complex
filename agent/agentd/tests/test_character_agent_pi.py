@@ -235,7 +235,7 @@ class PiSDKTests(unittest.TestCase):
         engine.server = SimpleNamespace(models=ModelSettings(self.root / 'models', MemorySecrets()), runtime_notice=None)
         self.addCleanup(engine.server.models.auth.cancel)
         engine.state_dir, engine.harness_sites, engine.session_factory_override = self.root / 'personal', {}, None
-        engine.settings = RuntimeSettings(engine.state_dir)
+        engine.settings = RuntimeSettings(engine.state_dir, lambda provider: None)
         engine.settings.data['workspace_dir'] = str(self.root / 'workspace')
         return engine, folder
 

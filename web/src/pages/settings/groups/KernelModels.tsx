@@ -65,7 +65,7 @@ export function BackgroundRow({ agents, models }: { agents: AcpAgent[]; models: 
   const cur = rt.runtimes.find((r) => r.id === backend);
   // The steps above tell of a switched-off AI 对话 and of the main engine.
   const stuck = saved && !ready && error !== 'plugin_off' ? (breakLabel(cur ? kernelBreak(cur) : -1) ?? runtimeProblem(error ?? '', model.vals).label) : null;
-  const moved = saved && ready && using ? usingText(rt, { backend: saved.backend, auth_source: saved.backend === rt.selected ? rt.wire.auth_source : 'existing_login' }, using) : null;
+  const moved = saved && ready && using ? usingText(rt, saved, using) : null;
   const chain = useChainFix(stuck ? cur : undefined);
   const kernel = String(model.value('background') ?? '');
   const picked = String(model.value('backgroundModel') ?? '');

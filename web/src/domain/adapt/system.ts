@@ -64,7 +64,7 @@ export function fromRuntimePublic(w: WireRuntimePublic): {
       // product_login runs the kernel in agentd's own profile; an account not probed yet is absent and not signed in.
       authenticated: !cli || (w.backend === b.id && w.auth_source === 'api_key') ? null
         : w.backend === b.id && w.auth_source === 'product_login' ? (w.product_login.accounts[b.id]?.signed_in ?? false)
-        : (found?.authenticated ?? false),
+        : found?.auth_error ? null : (found?.authenticated ?? false),
       ...(found ? { runtime_source: found.runtime_source === 'bundled' ? 'bundled' : 'local' } : {}),
       login_command: found?.login_command ?? null,
       available: b.available,

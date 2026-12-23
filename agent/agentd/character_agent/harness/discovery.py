@@ -98,8 +98,8 @@ def _runnable(path):
 
 
 class DiscoveryService:
-    def __init__(self, *, path, on_change=lambda: None, picked=lambda: None):
-        """picked() -> (backend, path) of the executable chosen in the settings, or None."""
+    def __init__(self, *, path, on_change=lambda: None, picked=lambda: ()):
+        """picked() -> (backend, path) of the executables chosen in the settings."""
         self.path = path
         self.on_change = on_change
         self.picked = picked
@@ -166,15 +166,14 @@ class DiscoveryService:
             result.append(("codex", "app_cli", directory / "ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"))
         # The Store Codex app has no `codex` alias; its CLI sits in a package folder renamed on every update.
         result.extend(("codex", "app_cli", Path(root) / "app/resources/codex.exe") for root in store_app_folders("OpenAI.Codex_"))
-        if picked := self.picked():
-            result.append((picked[0], "local_cli", Path(picked[1])))
+        result.extend((backend, "local_cli", Path(path)) for backend, path in self.picked())
         return result
 
     def _picked_unscanned(self):
-        """Whether the picked executable can run and no scan has looked at it."""
-        backend, path = self.picked() or (None, None)
-        return path is not None and _runnable(Path(path)) and not any(
+        """Whether a picked executable can run and no scan has looked at it."""
+        return any(_runnable(Path(path)) and not any(
             row["backend"] == backend and Path(row["path"]).resolve() == Path(path).resolve() for row in self._cached["runtimes"])
+            for backend, path in self.picked())
 
     def scan(self, refresh=False, *, wait=True):
         """Answers from any cache at once; only refresh, no cache at all or a newly picked executable waits for the

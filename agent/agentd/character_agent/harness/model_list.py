@@ -2,7 +2,7 @@ import asyncio
 import json
 import subprocess
 
-from character_agent.services.settings import EFFORTS, RuntimeSettings
+from character_agent.services.settings import EFFORTS, engine_on
 from infra import paths
 from infra.secrets import ModelError
 
@@ -105,7 +105,7 @@ def acp(command, env, session_meta):
 
 
 def kernel_config(snapshot, kernel, acp_agent=None):
-    return RuntimeSettings.on_engine(snapshot, {"backend": kernel, "acp_agent": acp_agent, "model": None})
+    return {**snapshot, **engine_on([config for config in (snapshot, snapshot["background"]) if config], kernel, acp_agent)}
 
 
 def listing(integration, config):

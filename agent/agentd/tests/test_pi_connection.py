@@ -71,7 +71,7 @@ class PiConnectionCase(unittest.TestCase):
         c = self.engine = Engine.__new__(Engine)
         c.server = SimpleNamespace(models=self.models, runtime_notice=None)
         c.state_dir = self.root / "personal"
-        c.settings = RuntimeSettings(c.state_dir)
+        c.settings = RuntimeSettings(c.state_dir, lambda provider: None)
         c.settings.data["workspace_dir"] = str(self.root / "workspace")
         c.harness_sites = {"harness.pi": str(site)}
         c.session_factory_override = None

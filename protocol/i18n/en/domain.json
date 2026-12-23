@@ -139,6 +139,7 @@
       "login_timeout": "Sign-in timed out (not completed in the browser within 5 minutes); try again",
       "login_rejected": "The AI engine refused to start sign-in; update the tool and try again",
       "login_failed": "The sign-in process quit unexpectedly; try again. If it still fails, sign in from a terminal, then select Check Again",
+      "login_not_saved": "Signed in, but the setting couldn’t be saved; select Sign In again",
       "browser_unavailable": "Can’t open the system browser; set a default browser first",
       "deepseek_desktop_missing": "DeepSeek app not found; download and install it from deepseek.com first",
       "logout_failed": "Sign-out timed out (not completed within 30 seconds); try again",

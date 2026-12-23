@@ -204,7 +204,7 @@ it('signs in through the app without choosing that sign-in before it came throug
 });
 
 it('says on the row of 后台用的模型 which sign-in it uses now, or why it cannot run and what to do', () => {
-  const background = { backend: 'claude', acp_agent: null, model: null } as const;
+  const background = { backend: 'claude', acp_agent: null, acp_launcher: 'local', runtime_source: 'local', executable: null, auth_source: 'existing_login', provider: '', model: '', effort: null } as const;
   const claude = { ...WIRE_RUNTIME.installed_runtimes[0]!, backend: 'claude' as const, path: '/opt/claude', authenticated: false, login_command: 'claude auth login' };
   const wire = (route: Partial<WireRuntimePublic['routes']['background']>): WireRuntimePublic => ({ ...WIRE_RUNTIME, background,
     available_backends: [...WIRE_RUNTIME.available_backends, { id: 'claude', title: 'Claude Code', available: true, reason: null }],

@@ -219,7 +219,7 @@ function backgroundBody(v: Vals): WireRuntimeSettings['background'] {
   const kernel = String(v.background ?? '');
   if (!kernel) return null;
   const acp = kernel.startsWith('acp:');
-  return { backend: (acp ? 'acp' : kernel) as WireRuntimePublic['backend'], acp_agent: acp ? kernel.slice(4) : null, model: String(v.backgroundModel ?? '') || null };
+  return { backend: (acp ? 'acp' : kernel) as WireRuntimePublic['backend'], acp_agent: acp ? kernel.slice(4) : null, model: String(v.backgroundModel ?? '') };
 }
 
 export function modelVals(w: WireModelSettings): Vals {

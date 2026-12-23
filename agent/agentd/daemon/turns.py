@@ -92,7 +92,7 @@ class TurnsMixin:
                 return (409, {"error": "no_character"}) if self.no_character else (503, {"error": "no_llm"})
             engine = self.character_agent.engine
             chat = ready_chat or engine.public()["routes"]["chat"]
-            if chat["error"] == "native_login_required" and not ready_chat:
+            if chat["error"] in ("native_login_required", "product_login_checking") and not ready_chat:
                 engine.check_login(wait=True)  # the user may have signed in in a terminal since the last check
                 chat = engine.public()["routes"]["chat"]
             if not chat["ready"]:

@@ -25,7 +25,7 @@ from character_agent.engine import DEFAULT_MODEL, Engine, KernelNotReady, accoun
 from character_agent.job_runner import JobRunner
 from character_agent.presentation import PreparedReply
 from character_agent.runtime import PersonalAgentRuntime
-from character_agent.services.settings import COST, RETENTION, RuntimeSettings, WEB_ACCESS, engine_defaults, kernel_part, session_part
+from character_agent.services.settings import COST, RETENTION, RuntimeSettings, WEB_ACCESS, engine_defaults, engine_on, kernel_part, session_part
 from character_agent.services.store import RunStore
 from personal.history import is_conversation_id
 from character_agent import turn_context
@@ -379,7 +379,11 @@ class CharacterAgentController:
                            "models_by_backend": {**base["models_by_backend"], base["backend"]: base["model"]}}
             if data.get("acp_agent", base["acp_agent"]) != base["acp_agent"]:
                 carried = {**(engine_defaults(backend) if backend == "acp" else {}), **carried, "acp_launcher": "local"}
-            return RuntimeSettings.validate({**base, **carried, **data})
+            merged = {**base, **carried, **data}
+            if picked := data.get("background"):
+                own = [engine for engine in (base["background"], base) if engine]
+                merged["background"] = {**engine_on(own, picked["backend"], picked["acp_agent"]), "model": picked["model"]}
+            return RuntimeSettings.validate(merged)
         with self._lock:
             old = self.settings.snapshot()
             config = merged(old)
