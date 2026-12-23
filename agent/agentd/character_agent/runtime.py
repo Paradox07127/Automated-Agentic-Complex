@@ -58,6 +58,9 @@ TASK_TOOL = tool("task_plan",
     {"title": {"type": "string", "maxLength": 200},
      "outputs": {"type": "array", "maxItems": 12, "items": {"type": "string", "maxLength": 256}}}, ("title", "outputs"))
 
+NO_FOLDER = {"error": {"code": "scope_required", "message":
+    "This chat has no folder to work in. Tell the user both ways to give one: attach a file with ＋ beside the chat input, "
+    "or open Features, Tasks & Schedules (功能, 派发任务与定时任务), add a folder and choose Make Default (设为默认)."}}
 PREVIOUS_ARTIFACT_TOOL = tool("artifact_read_previous",
     "Read the verified bytes of an artifact from the earlier run the user explicitly asked to continue; "
     "path is one of the previous_artifacts listed in the task checkpoint. "
@@ -647,7 +650,7 @@ class PersonalAgentRuntime:
                     except WorkspaceError:
                         return {"error": {"code": "invalid_task_plan"}}
                     if not scope_id and args["outputs"]:
-                        return {"error": {"code": "scope_required"}}
+                        return NO_FOLDER
                     begin_task(args["title"])
                     if args["outputs"]:
                         if planned_outputs is not None and planned_outputs != args["outputs"]:
@@ -661,7 +664,7 @@ class PersonalAgentRuntime:
                     value = {"task_id": task_id, "outputs": args["outputs"], "status": "running"}
                 elif family == "workspace":
                     if not scope_id:
-                        return {"error": {"code": "scope_required", "message": "Select input and output folders in Agentic Complex first."}}
+                        return NO_FOLDER
                     if name == "artifact_write":
                         begin_task()
                         write_attempted = True

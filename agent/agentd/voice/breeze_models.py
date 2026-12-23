@@ -118,10 +118,13 @@ class BreezeModels:
 
     def import_file(self, path):
         """Copies the .gguf file at path into the library on a background thread; the started Job, its id the new
-        model's. ValueError when path is no .gguf file or an empty one, Busy while a job runs."""
+        model's. ValueError when path is no .gguf file or its content is not GGUF, Busy while a job runs."""
         path = Path(path)
-        if path.suffix.lower() != ".gguf" or not path.is_file() or path.stat().st_size == 0:
+        if path.suffix.lower() != ".gguf" or not path.is_file():
             raise ValueError(f"{path.name} is not a .gguf file")
+        with open(path, "rb") as stream:
+            if stream.read(4) != b"GGUF":
+                raise ValueError(f"{path.name} is not a GGUF file")
         job = Job(f"imported-{secrets.token_hex(4)}", None, 0, path.stat().st_size, state="importing")
         with self._lock:
             if self._worker.running():

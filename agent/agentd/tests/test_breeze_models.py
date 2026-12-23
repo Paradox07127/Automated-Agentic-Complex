@@ -18,7 +18,7 @@ from voice import breeze_models, transfer  # noqa: E402
 from voice.breeze_models import BreezeModels  # noqa: E402
 
 COMMIT = "c" * 40
-DATA = bytes(range(256)) * 400
+DATA = b"GGUF" + bytes(range(256)) * 400
 
 
 def catalog(sha=None):
@@ -173,7 +173,8 @@ class BreezeModelsTest(Case):
         entry = self.entry(models, model_id)
         self.assertEqual((entry["name"], entry["source"], entry["precision"], entry["bytes"], entry["current"]),
                          ("Mine", "imported", None, len(b"GGUF imported"), True))
-        for bad in (self.gguf("notes.txt"), self.tmp / "missing.gguf", self.tmp, self.gguf("empty.gguf", b"")):
+        for bad in (self.gguf("notes.txt"), self.tmp / "missing.gguf", self.tmp, self.gguf("empty.gguf", b""),
+                    self.gguf("renamed.gguf", b"PK a renamed archive")):
             with self.subTest(bad=bad.name), self.assertRaises(ValueError):
                 models.import_file(bad)
 

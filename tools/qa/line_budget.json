@@ -1,8 +1,8 @@
 {
  "agent/agentd": {
   "generated": 3000,
-  "product": 84864,
-  "test": 47325
+  "product": 84870,
+  "test": 47326
  },
  "app/electron": {
   "generated": 1036,
@@ -217,6 +217,20 @@
    "from": 47324,
    "to": 47325,
    "why": "a window's time is read past the coarse Windows clock"
+  },
+  {
+   "area": "agent/agentd",
+   "kind": "product",
+   "from": 84864,
+   "to": 84870,
+   "why": "Refuse a voice model file that is not GGUF, and name both places to give a chat a folder"
+  },
+  {
+   "area": "agent/agentd",
+   "kind": "test",
+   "from": 47325,
+   "to": 47326,
+   "why": "Refuse a voice model file that is not GGUF, and name both places to give a chat a folder"
   }
  ]
 }
