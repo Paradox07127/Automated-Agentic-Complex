@@ -13,7 +13,7 @@ from voice.providers.base import AudioChunk, EngineError
 from voice.providers.breeze_cpp_proc import _loaded
 from voice.providers.gsv_cpp_proc import GsvCppStatus
 from voice.providers.local_engine import CHUNK, HEALTH_S, REASON_CHARS, LocalEngine, LocalStream, refused
-from voice.providers.local_proc import FAILED, READY, STOPPED
+from voice.providers.local_proc import READY
 from voice.reasons_generated import BAD_STREAM, UNREACHABLE, UNSUPPORTED_NO_REFERENCE
 from voice.speech import auth_headers, connect, endpoint, get, read_capped, with_ensurer
 from voice.tuning import BREEZE_INSTRUCTIONS, breeze_clause_cfg
@@ -31,8 +31,7 @@ def speech_fields(tuning, request):
         instruction = ""
     else:
         language = "zh" if (request.text_language or request.language or "").startswith("zh") else "en"
-        instruction = ((tuning["instructions"] or {}).get(language) or {}).get(
-            request.emotion, BREEZE_INSTRUCTIONS[language][request.emotion])
+        instruction = BREEZE_INSTRUCTIONS[language][request.emotion]
     cfg = breeze_clause_cfg(tuning, request.text, request.emotion)
     # breeze-server's own seed is a fixed 42, which would say each line alike.
     seed = secrets.randbelow(2**31) if tuning["seed"] is None else tuning["seed"]
@@ -82,28 +81,6 @@ class BreezeCppEngine(LocalEngine):
         except OSError:
             clip = None
         return self.tuning.breeze(request.character), clip
-
-    def warm(self, voice, language, package):
-        """Once the processes started ahead of a line are ready, registers the active character's current reference so
-        the first line need not. Starts nothing; returns when the processes stop or fail first."""
-        status = self.processes.wait_for(lambda s: s.state in (READY, FAILED, STOPPED), None)
-        if status.state != READY:
-            return
-        character = package if package is not None else voice
-        found = self.reference(character, package, language)
-        if found is None and voice is not None and voice != character:
-            found = self.reference(voice, package, language)
-        if found is None:
-            return
-        stream = _Stream(self, None)
-        try:
-            if stream._serialize():
-                self._attach(status)
-                stream._voice(endpoint(status.url, status.token), *found)
-        except (EngineError, OSError, http.client.HTTPException):
-            pass
-        finally:
-            stream.close()
 
 
 class BreezeApiEngine(BreezeCppEngine):
@@ -156,6 +133,9 @@ class _Service:
         self.endpoint = endpoint
 
     def start(self):
+        pass
+
+    def stream(self, change):
         pass
 
     def status(self):

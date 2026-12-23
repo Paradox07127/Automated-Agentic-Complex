@@ -74,7 +74,6 @@ related: breeze-voice, ai-chat, reply-language, no-voice
 | **Breeze**（默认） | 大多数人 | 中文、英文 |
 | **GPT-SoVITS 接口** | 想听日语，或有自己训练的声音 | 中文、日文 |
 | **OpenAI 兼容接口** | 想用在线语音服务，或已经有这样的语音服务 | 看服务 |
-| **口型同步接口** | 自己部署服务，想要最准的口型 | 看声线 |
 
 前两种可以选「应用内置」，不用自己部署。换了接口，后台服务大约 1 秒后自己重启，新的接口就能用了。
 
@@ -92,8 +91,6 @@ related: breeze-voice, ai-chat, reply-language, no-voice
 
 要听日语，选 GPT-SoVITS 接口和「应用内置」。语音引擎（几十 MB）不随应用安装，第一次选时会问你要不要下载，装好后自动换过去；然后再下载约 2.6 GB 的底模。角色包里要带有这种语言的参考音频才行，没有时会写「当前角色缺少参考音频」；你自己上传的参考音频只有 Breeze 会用。
 
-用它的「应用内置」时，多一行「合成档位」：「快速 turbo」（默认）开口更快；「细腻 dev」每句算得更细，但慢一些，第一次用要再下载约 0.8 GB。
-
 ## 常用设置
 
 | 设置 | 作用 | 默认 |
@@ -103,15 +100,16 @@ related: breeze-voice, ai-chat, reply-language, no-voice
 | [声音输出设备](app:features/soundOutput) | 她说话、脚步声和舞蹈音乐从哪个设备出；没接上时改用系统默认的，接回来自动切回 | 跟随系统 |
 | [麦克风](app:features/micDevice) | 用哪个麦克风；没接上时改用系统默认的 | 跟随系统 |
 | [句中声音](app:features/voiceInlineSounds) | Breeze 会在话里带上笑声、叹气 | 开 |
+| [空闲后释放语音模型](app:features/voiceUnload) | 多久不说话就释放语音模型占的内存和显存；也可以选不释放 | 5 分钟后 |
 | [情绪强度、响度补偿](app:character/voice) | 在「声线」里，每个角色分开调 | 1.5、0 |
 
 改「语音」总开关和换接口时，后台服务会自己重启，等几秒；其他改了就生效。
 
 ## 要知道的几件事
 
-- **她用什么语言说**：回复语言是「跟随对话」时，她用当前声线的语言回答，不管你打的是哪种字。要固定一种，见[回复语言](reply-language.md)。
+- **她用什么语言说**：回复语言是「跟随对话」时，你用哪种语言，她就用哪种语言回答和说话。要固定一种，见[回复语言](reply-language.md)。
 - **隐藏她以后**：你问她，她照样出声；她主动说的话和提醒只有文字。
-- **不说话时不占地方**：2 分钟没开口（GPT-SoVITS 是 10 分钟），语音引擎会退出，内存还给你；下一句会慢一点。
+- **不说话时不占地方**：她要说话时才载入语音模型，5 分钟没开口就释放，内存和显存还给你；下一次的第一句会慢一两秒。时间可以在[空闲后释放语音模型](app:features/voiceUnload)里改。
 - **合成不了就只有文字**：不会改用系统自带的朗读声。
 - Breeze 的模型只允许非商业用途。
 
@@ -157,7 +155,6 @@ related: breeze-voice, ai-chat, reply-language, no-voice
 | Breeze | [Breeze-TTS-2.cpp](https://github.com/HoppouAI/Breeze-TTS-2.cpp) 的 `breeze-server` | `http://127.0.0.1:8090` | 没有 |
 | GPT-SoVITS 接口 | [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) 的 `api_v2.py` | `http://127.0.0.1:9880` | 没有 |
 | OpenAI 兼容接口 | 例如 [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) | `http://127.0.0.1:8880` | 可以设 |
-| 口型同步接口 | 本项目自带的服务，见[部署语音服务](../../guides/tts-deploy.md) | `http://127.0.0.1:9888` | 必须有 |
 
 > [!WARNING]
 > Breeze 和 GPT-SoVITS 的服务没有令牌，谁能连上谁就能用。只让它们听 `127.0.0.1`；放在另一台电脑上时，用下面的 `ssh` 转发，不要直接开放端口。
@@ -218,7 +215,6 @@ docker run -p 127.0.0.1:8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu:latest
 | Breeze | 不用填，用角色原来的参考音频 |
 | GPT-SoVITS 接口 | GPT 权重、SoVITS 权重、参考音频和它的原话。路径写**服务所在那台电脑**上的 |
 | OpenAI 兼容接口 | 模型和音色，比如 Kokoro 填 `kokoro` 和 `af_heart`，OpenAI 填 `tts-1` 和 `alloy` |
-| 口型同步接口 | 导入 `.endfield-voice` 声线包 |
 
 填好后在「语音记录」里点一句台词（或输入一句再点「试听」），听到声音就完成了。
 

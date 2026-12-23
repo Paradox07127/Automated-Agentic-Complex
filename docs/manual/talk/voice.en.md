@@ -74,7 +74,6 @@ Choose in [Features › Voice › Voice interface](app:features/voiceProvider). 
 | **Breeze** (default) | Most people | Chinese, English |
 | **GPT-SoVITS API** | Hearing Japanese, or a voice you trained yourself | Chinese, Japanese |
 | **OpenAI-Compatible API** | Using an online voice service, or one you already have | Depends on the service |
-| **Lip Sync Interface** | Hosting your own service for the most accurate lip sync | Depends on the voice style |
 
 The first two can use “Built In”, with nothing to host yourself. When you change the interface, the background service restarts by itself after about a second, and the new interface is ready.
 
@@ -92,8 +91,6 @@ Every line she says is sent to that provider, and you pay by its price list.
 
 To hear Japanese, choose the GPT-SoVITS API with “Built In”. The voice engine (a few dozen MB) does not come with the app: the first time, you are asked to download it, and the switch happens by itself once it is installed. Then download the base model of about 2.6 GB. The Operator pack must include reference audio in that language. Without it, it says “This Operator has no reference audio yet”. Reference audio you upload yourself is used only by Breeze.
 
-With its “Built In” mode there is one more row, “Synthesis Mode”. “Fast turbo” (default) starts speaking sooner. “Detailed dev” works out each line in more detail but is slower, and the first time it downloads about 0.8 GB more.
-
 ## Common settings
 
 | Setting | What it does | Default |
@@ -103,15 +100,16 @@ With its “Built In” mode there is one more row, “Synthesis Mode”. “Fas
 | [Sound Output](app:features/soundOutput) | Where her voice, footsteps and dance music play; when it is not connected, the system default is used until it is back | System default |
 | [Microphone](app:features/micDevice) | Which microphone to use; when it is not connected, the system default is used | System default |
 | [Sounds in Speech](app:features/voiceInlineSounds) | Breeze adds laughs and sighs to what she says | On |
+| [Free the Voice Model When Idle](app:features/voiceUnload) | How long without speech until the memory of the voice model is freed; you can also keep it loaded | After 5 minutes |
 | [Emotion Strength, Loudness Adjustment](app:character/voice) | In “Voice Style”, set for each Operator | 1.5, 0 |
 
 When you change the main “Voice” switch or the interface, the background service restarts by itself. Wait a few seconds. Other changes take effect at once.
 
 ## Things to know
 
-- **Which language she speaks**: when Reply Language is “Follow the Chat”, she answers in the language of her current voice style, whatever language you type in. To fix one language, see [Reply Language](reply-language.md).
+- **Which language she speaks**: when Reply Language is “Follow the Chat”, she answers and speaks in the language you use. To fix one language, see [Reply Language](reply-language.md).
 - **After you hide her**: when you ask her something, she still speaks. What she says on her own, and reminders, appear only as text.
-- **No load while she is quiet**: after 2 minutes without speaking (10 for GPT-SoVITS), the voice engine quits and gives the memory back. The next line is a little slower.
+- **No load while she is quiet**: the voice model loads when she is about to speak, and after 5 minutes without speech its memory is given back. The first line after that is a second or two slower. Change the time in [Free the Voice Model When Idle](app:features/voiceUnload).
 - **If speech cannot be made, there is only text**: she does not switch to the system’s own reading voice.
 - The Breeze model is for non-commercial use only.
 
@@ -157,7 +155,6 @@ Most people do not need this section: the built-in Breeze and GPT-SoVITS need no
 | Breeze | `breeze-server` from [Breeze-TTS-2.cpp](https://github.com/HoppouAI/Breeze-TTS-2.cpp) | `http://127.0.0.1:8090` | No |
 | GPT-SoVITS API | `api_v2.py` from [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) | `http://127.0.0.1:9880` | No |
 | OpenAI-Compatible API | For example [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) | `http://127.0.0.1:8880` | Optional |
-| Lip Sync Interface | The service that comes with this project, see [Deploy a Voice Service](../../guides/tts-deploy.md) | `http://127.0.0.1:9888` | Required |
 
 > [!WARNING]
 > The Breeze and GPT-SoVITS services have no token: anyone who can connect can use them. Let them listen only on `127.0.0.1`. When they run on another computer, use the `ssh` forward below. Do not open the port directly.
@@ -218,7 +215,6 @@ Fill it in under “Voice Style” on [Operator › Voice](app:character/voice);
 | Breeze | Nothing. It uses the Operator’s own reference audio |
 | GPT-SoVITS API | GPT weights, SoVITS weights, a reference audio and exactly what it says. Write paths as they are **on the computer the service runs on** |
 | OpenAI-Compatible API | Model and voice, for example `kokoro` and `af_heart` for Kokoro, or `tts-1` and `alloy` for OpenAI |
-| Lip Sync Interface | Import an `.endfield-voice` voice style pack |
 
 When it is filled in, click a line in the “Audio Log” (or type a line and click “Preview”). When you hear her, you are done.
 

@@ -41,7 +41,7 @@
 - 参考音可选 `emotions`：字符串列表，取情绪标记 `[emotion:x]` 的名字（`brain/markers.py` 的 `EMOTIONS`）。一句话带情绪时，内置引擎用第一段 `emotions` 含这个情绪的参考音；没有这样的参考音，或这句不带情绪时，按上一条选。
 - 参考音可选 `default_for`：字符串列表，写把这段当默认参考音的语音引擎（provider）名；目前只有 `breeze_cpp` 被读：Breeze 用第一段 `default_for` 含它的参考音做默认，没有就用第一段，用户选了别的一段（角色的 Breeze 参数里的 `reference_id`）则用那一段。gsv.cpp 不读 `default_for`，Breeze 不读 `emotions`。用户自己上传的参考音不在包里，放在角色库的 `imports/` 下，见[语音合成服务](../../docs/architecture/voice.md#参考音)。
 - `references` 里的 `file` 是普通的文件引用，在 `voice/` 下。加载包时不读它们，合成时才读。
-- 共用底模（AR、BERT、HuBERT、cond、DiT、refcode、vocoder、前端数据）不进包，第一次用声线时下载一次；v5dev 的 cond、DiT、refcode 第一次选细腻档时再下载。gsv.cpp 自己的 `voices/<档位>/manifest.json` 用到声线时生成，不放在包里。
+- 共用底模（AR、BERT、HuBERT、cond、DiT、refcode、vocoder、前端数据）不进包，第一次用声线时下载一次。gsv.cpp 自己的 `voices/v5turbo/manifest.json` 用到声线时生成，不放在包里。
 
 失败码：`invalid_voice_profile`（缺 `character` 或 `language`）、`invalid_voice_model`（`model` 或某个语言条目的形状不对）、`voice_language_not_in_model`、`missing_voice_reference_text`。
 

@@ -16,7 +16,6 @@ Start with the development guide for coding agents: it lists the build and test 
 - [Product guide](docs/product.en.md): control panel pages, plug-ins, desktop interaction, AI Engines, memory, voice, privacy
 - [Components and installation](docs/components.en.md): bundle components, installation and upgrades, downloadable components, macOS and Windows layouts
 - [Importing external motion](docs/guides/motion-import.en.md): VMD, BVH, glTF, GLB, VRMA and FBX import, MMD projects
-- [Deploying the voice service](docs/guides/tts-deploy.en.md): self-hosting the GPT-SoVITS voice service and connecting to it
 - [Browser extension](docs/guides/browser-extension.en.md): tab status, opt-in page text, privacy rules, setup
 
 ## Architecture and contracts
@@ -27,7 +26,7 @@ Start with the development guide for coding agents: it lists the build and test 
 - [Web UI](docs/architecture/web-ui.en.md): frontend layout, visual rules, demo states, fake bridge, checks
 - [Tool gateway](docs/architecture/tool-gateway.en.md): tool authorization, computer-use leases and revocation
 - [Character packages, motion generation and mocap](docs/architecture/characters.en.md): package tooling, bundle format, motion and mocap services
-- [Speech synthesis service](docs/architecture/voice.en.md): voice service endpoints, voice packs, lip-sync cues
+- [Speech synthesis service](docs/architecture/voice.en.md): voice engines, models, reference clips
 - [Shared error codes](protocol/errors/README.md): the error table every layer reports from, and how codes are passed
 
 ## Development

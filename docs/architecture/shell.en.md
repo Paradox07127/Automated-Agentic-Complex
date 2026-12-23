@@ -176,7 +176,7 @@ An empty value registers nothing. Names that fail to register (taken by another 
 
 ## External services
 
-TTS (`tts` the lip sync interface, `tts_api` the GPT-SoVITS interface, `tts_openai` the OpenAI-compatible interface, `tts_breeze` the Breeze service), the motion generation service ARDY/Kimodo (`motion`), the video motion capture service (`mocap`) and the OpenAI-compatible model API (`llm`) run outside the agent. Each service is described by `services.<id>` in config.json, which the Features and AI Engine groups in Settings edit.
+TTS (`tts_api` the GPT-SoVITS interface, `tts_openai` the OpenAI-compatible interface, `tts_breeze` the Breeze service), the motion generation service ARDY/Kimodo (`motion`), the video motion capture service (`mocap`) and the OpenAI-compatible model API (`llm`) run outside the agent. Each service is described by `services.<id>` in config.json, which the Features and AI Engine groups in Settings edit.
 
 - Fields: `mode`, `url`, `command` (an argv array), `cwd`. A missing field takes its default; an unknown field or a field of the wrong type makes config.json fail validation (`serviceRecord` in `src/common/config.ts`). An `ssh` record an earlier version saved reads as `url` with the same address.
 - `mode` picks one of four ways to connect: `off` disables the service; `app`, for `mocap` only and its default, has agentd run the installed component `service.mocap` (see [Video motion capture service](characters.en.md#video-motion-capture-service-optional-add-on)); `url` connects straight to `url` and the shell starts no process; `local` has the shell run `command` on this machine.

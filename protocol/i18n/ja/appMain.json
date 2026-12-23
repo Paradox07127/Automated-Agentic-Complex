@@ -243,8 +243,6 @@
     "importOutfit": "外見MODをインポート",
     "importOutfitMessage": "mod.ini を含む外見フォルダを選択してください（このPCにのみインポート）",
     "expressionsFailed": "表情を読み込めませんでした：{{error}}",
-    "importVoice": "声質パックをインポート",
-    "importVoiceMessage": ".endfield-voice 声質パックを選択してください",
     "importMmd": "MMDダンスをインポート",
     "importMmdMessage": "MMDプロジェクトフォルダ、ZIP、または VMD と音声ファイルを選択してください（複数選択可）",
     "chooseAudio": "音声を選択",

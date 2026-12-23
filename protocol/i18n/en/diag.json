@@ -40,10 +40,6 @@
   },
   "process": {
     "service": {
-      "tts": {
-        "name": "Lip Sync Interface",
-        "sub": "Connects to the lip sync interface"
-      },
       "tts_api": {
         "name": "GPT-SoVITS Interface",
         "sub": "Connects to the GPT-SoVITS interface"

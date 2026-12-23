@@ -12,10 +12,10 @@ import type { ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 configure({ asyncUtilTimeout: 3000 });
 
 const OFF: ServiceRecord = { mode: 'off', url: '', command: [], cwd: '' };
-const RECORDS = { tts: OFF, tts_api: OFF, tts_openai: OFF, tts_breeze: OFF, motion: OFF, mocap: OFF, llm: OFF };
-const RUNTIMES = { tts: null, tts_api: null, tts_openai: null, tts_breeze: null, motion: null, mocap: null, llm: null };
+const RECORDS = { tts_api: OFF, tts_openai: OFF, tts_breeze: OFF, motion: OFF, mocap: OFF, llm: OFF };
+const RUNTIMES = { tts_api: null, tts_openai: null, tts_breeze: null, motion: null, mocap: null, llm: null };
 const READY: WireVoiceBaseModel = {
-  state: 'ready', fraction: 1, bytes_done: 2_636_117_526, bytes_total: 2_636_117_526, reason: null, version: 'gsv-v5-9bee803', variant: 'v5turbo', in_use: true,
+  state: 'ready', fraction: 1, bytes_done: 2_636_117_526, bytes_total: 2_636_117_526, reason: null, version: 'gsv-v5-9bee803', in_use: true,
   old: [{ version: 'gsv-v4-0a1b2c3', bytes: 1_234_000_000, modified: Date.UTC(2026, 11, 3, 12) / 1000 }],
 };
 const ABSENT: WireVoiceBaseModel = { ...READY, state: 'absent', fraction: null, bytes_done: null, old: [] };

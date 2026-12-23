@@ -87,7 +87,7 @@ class ScriptedSession:
 
 class FakeRelay:
     """SpeechRelay's utterance calls, recorded."""
-    engine = SimpleNamespace(provider="gsv_remote")
+    engine = SimpleNamespace(provider="gsv_api")
 
     def __init__(self):
         self.calls = []

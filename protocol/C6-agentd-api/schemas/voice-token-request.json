@@ -13,7 +13,8 @@
     }
   },
   "required": [
-    "token"
+    "token",
+    "service"
   ],
   "additionalProperties": false,
   "examples": [

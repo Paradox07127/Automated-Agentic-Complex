@@ -16,7 +16,7 @@ import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
 export type ProcKey = Exclude<UsagePartId, 'shell'>;
 
 /** The services' rows, in order; each has a name and what the shell's process is for. */
-export const SERVICE_ROWS: readonly ServiceId[] = ['tts', 'tts_api', 'tts_openai', 'tts_breeze', 'motion', 'mocap', 'llm'];
+export const SERVICE_ROWS: readonly ServiceId[] = ['tts_api', 'tts_openai', 'tts_breeze', 'motion', 'mocap', 'llm'];
 
 /** agentd's local voice engine's rows: id and program. */
 const VOICE_ROWS: readonly ['voice' | 'voiceText', string][] = [
@@ -117,7 +117,6 @@ const SERVICE_LIMIT = { cpu: [20, 50], mem: [64, 128] } as { cpu: [number, numbe
 export const LIMITS: Readonly<Record<ProcKey, typeof SERVICE_LIMIT>> = {
   agentd: { cpu: [50, 100], mem: [600, 1024] },
   avatar: { cpu: [120, 250], mem: [1536, 3072] },
-  tts: SERVICE_LIMIT,
   tts_api: SERVICE_LIMIT,
   tts_openai: SERVICE_LIMIT,
   tts_breeze: SERVICE_LIMIT,

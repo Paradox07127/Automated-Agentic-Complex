@@ -1,5 +1,4 @@
-"""What the engines over a local server share: counting the streams under way, the server they last spoke to with the
-connection kept to it, a health that asks a server that went silent again, and a stream's lifecycle."""
+"""What the engines over a local server share: the server they last spoke to with the connection kept to it, a health that asks a server that went silent again, and a stream's lifecycle."""
 import logging
 import threading
 import time
@@ -20,13 +19,11 @@ class LocalEngine:
     """A subclass gives _answers(body), whether the server's /health body (None without one) says it is ready, and
     _forget(), which drops what it knows of a server it no longer speaks to."""
     kind = "local"
-    on_activity = None  # callable(bool): whether a stream is under way, called as one starts and as the last ends
 
     def __init__(self, processes):
         self.processes = processes
         self._lock = threading.Lock()
         self._silent = None  # the URL of the ready server a request to which timed out, until its /health answers
-        self._active = 0
         # Held by a stream from its first request to its end, so streams take turns on the server. _server and what
         # _forget() drops are read and written only under it.
         self._serial = threading.Lock()
@@ -49,14 +46,6 @@ class LocalEngine:
         kept = self._take_kept()
         if kept is not None:
             kept.close()
-
-    def _streams(self, change):
-        """change: 1 as a stream starts, -1 as it ends."""
-        with self._lock:
-            self._active += change
-            active = self._active > 0
-        if self.on_activity is not None:
-            self.on_activity(active)
 
     def health(self):
         """(True, None) once the processes are ready; else engine_<their state>. After a request to the ready server
@@ -100,13 +89,13 @@ class LocalStream(SocketStream):
     def _enter_activity(self):
         if not self._tracked:  # a stream asked once more after an ensure counts once
             self._tracked = True
-            self.engine._streams(1)
+            self.engine.processes.stream(1)
 
     def _exit_activity(self):
         with self._lock:
             tracked, self._tracked = self._tracked, False
         if tracked:
-            self.engine._streams(-1)
+            self.engine.processes.stream(-1)
 
     def _release(self):
         self._close_conn()
@@ -137,8 +126,8 @@ class LocalStream(SocketStream):
         """The processes' status once they are ready, None when closed first; EngineError when they failed or the
         clause expired first."""
         processes = self.engine.processes
-        processes.start()
         while True:
+            processes.start()  # each time: one while they stop or are unloaded does nothing
             status = processes.wait_for(lambda s: s.state in (READY, FAILED), CUT_POLL)
             if self._closed:
                 return None

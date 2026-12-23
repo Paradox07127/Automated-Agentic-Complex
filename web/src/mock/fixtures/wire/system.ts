@@ -178,7 +178,7 @@ export const WIRE_DIAG_HOOKS: WireDiagHooks = {
 
 type WireTts = WireDiagConnections['tts'];
 const remote = (state: WireVoice['state'], reason: string | null, retry_after_s: number | null = null): Pick<WireTts, keyof WireVoice | 'processes'> =>
-  ({ provider: 'remote-ws', state, reason, retry_after_s, processes: { server: null, sidecar: null } });
+  ({ provider: 'gsv-api', state, reason, retry_after_s, processes: { server: null, sidecar: null } });
 /** The Breeze fields of connections.tts (agentd diagnostics.py): no Breeze model, nothing unloaded. */
 const NO_BREEZE = { breeze_model: null, unloaded: false };
 

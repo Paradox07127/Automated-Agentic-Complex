@@ -101,7 +101,7 @@
   min-width: 0;
 }
 
-/* 接口's name and 声线包's `voice_id │ version`. */
+/* 接口's name. */
 .pack {
   min-width: 0;
   font-family: var(--ef-font-num);

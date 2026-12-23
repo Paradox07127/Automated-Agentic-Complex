@@ -64,7 +64,7 @@ test('the instance lock is on the support dir the app runs with, also when confi
   }
 });
 
-const VOICES = ['tts', 'tts_api', 'tts_openai', 'tts_breeze'] as const;
+const VOICES = ['tts_api', 'tts_openai', 'tts_breeze'] as const;
 const record = (id: keyof typeof SERVICE_DEFAULTS, url: string) => ({ ...SERVICE_DEFAULTS[id], mode: 'url' as const, url });
 
 test('text and keys for a model or voice service never go in the clear past the local network', () => {
