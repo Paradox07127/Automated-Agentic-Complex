@@ -1784,8 +1784,8 @@ void app.whenReady().then(async () => {
     onboardingDone: configError === null && !guide.firstRun() });
   // A config error takes the front, an empty roster does not.
   if (start.open === 'main') openMainAt(start.route, configError !== null);
-  else if (process.argv.includes(SHOW_MAIN)) openMainAt('/home', false);
   else if (start.open === 'onboarding') guide.begin();
+  else if (process.argv.includes(SHOW_MAIN)) openMainAt('/home', false);
   void startupCheck.then((damaged) => {
     if (damaged === null) return;
     companionLog(`character ${damaged} unavailable at startup`);

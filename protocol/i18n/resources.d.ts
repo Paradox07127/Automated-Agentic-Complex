@@ -434,7 +434,7 @@ export interface Resources {
     },
     "look": {
       "unanswered": "「$t(plugins:screen_reading)」现在没法回答",
-      "unansweredWhy": "点这里去功能页，打开「$t(plugins:personal_agent)」或「$t(plugins:harness_bridge)」"
+      "unansweredWhy": "点这里去功能页，打开「$t(plugins:light_ai)」或「$t(plugins:harness_bridge)」"
     },
     "capture": {
       "saved": "已保存截图"
