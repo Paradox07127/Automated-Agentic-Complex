@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { agentdArguments } from '../src/common/agentd.ts';
 import { parseConfig } from '../src/common/config.ts';
-import { DEFAULT_PLUGINS, PLUGIN_IDS, pluginsInUse, type Plugins, shellPlan } from '../src/common/plugins.ts';
+import { DEFAULT_PLUGINS, PLUGIN_IDS, pluginsInUse, readsOn, type Plugins, shellPlan } from '../src/common/plugins.ts';
 
 test('a plug-in that is off starts nothing here and is off for agentd', () => {
   const config = parseConfig(JSON.stringify({ agentd_dir: '/a/agentd', python: '/a/python', agentd_port: 48810, support_dir: '/s', agentd_state_dir: '/st',
@@ -27,4 +27,6 @@ test('while a restart waits a plug-in switched off reads nothing more and one sw
   const now = pluginsInUse(running, { screen_awareness: false, voice: true, dance: true });
   assert.deepEqual([now.screen_awareness, now.voice, now.dance], [false, false, true]);
   assert.equal(shellPlan(now).has('attention'), false);
+  assert.equal(readsOn(running, now), true, 'agentd would go on reading');
+  assert.equal(readsOn(running, pluginsInUse(running, { screen_awareness: true, voice: false })), false);
 });

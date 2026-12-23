@@ -28,6 +28,11 @@ export type Subsystem = typeof PLUGINS[number]['shell']['subsystems'][number];
 export const pluginsInUse = (running: Plugins, saved: Record<string, unknown> | null): Plugins =>
   Object.fromEntries(PLUGIN_IDS.map((id) => [id, (saved?.[id] ?? DEFAULT_PLUGINS[id]) === true && (running[id] || id === 'dance')])) as Record<PluginId, boolean>;
 
+/** agentd reads, keeps or sends the user's things for these by itself until it ends. */
+const READERS: readonly PluginId[] = ['screen_awareness', 'daily_brief', 'external_access'];
+/** Whether one of READERS is off now though agentd runs with it: its restart must not wait. */
+export const readsOn = (running: Plugins, now: Plugins): boolean => READERS.some((id) => running[id] && !now[id]);
+
 /** Whether a plug-in that is on runs: one part of each of its `requires` runs too (agentd infra/plugins.py `resolve`). */
 const runs = (id: PluginId, plugins: Plugins): boolean =>
   plugins[id] && PLUGINS.find((p) => p.id === id)!.requires.every((item) => item.split('|').some((part) => runs(part as PluginId, plugins)));

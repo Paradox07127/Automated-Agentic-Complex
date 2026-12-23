@@ -30,7 +30,7 @@ import { hookCommand } from '../common/onboarding.ts';
 import { configStore } from './config-store.ts';
 import { PageSession } from '../common/page.ts';
 import { windowPage } from './page-session.ts';
-import { PLUGIN_IDS, pluginsInUse, shellPlan, type Subsystem } from '../common/plugins.ts';
+import { PLUGIN_IDS, pluginsInUse, readsOn, shellPlan, type Subsystem } from '../common/plugins.ts';
 import { allowsOCR, contextPolicy } from '../common/screen-context.ts';
 import { DEV_WEB_FLAG, devWebServer } from '../common/dev-web.ts';
 import { type LookWindow, PushToTalk, replyLocale, voiceFrontWindow } from '../common/push-to-talk.ts';
@@ -531,7 +531,7 @@ const agentdRestart = coalescedRestart((full) => {
   void supervisor.restart().then((began) => { if (!began) agentdRestart.over('failed'); });
   restartServices('backend', full ? undefined : 'changed');
 }, async () => {
-  if (agentdState.kind !== 'running') return [];
+  if (agentdState.kind !== 'running' || readsOn(supervisor.plugins, pluginsNow())) return [];
   // An agentd that does not answer in time has nothing to lose.
   const found = await runningClient.json('GET', '/running').then((r) => (r.body?.running ?? []) as RestartWait[], () => []);
   return found.filter((what) => what !== 'live' || pluginsNow().screen_live);
@@ -701,7 +701,10 @@ function settingsKeysChanged(keys: string[]): void {
     syncPlugins();
     if (hotkeysReading !== null) syncHotkeys();
   }
-  if (keys.includes('plugins.dance') && !danceOn({ config: { path: configPath } })) mmdSync?.sync.cancel();
+  if (keys.includes('plugins.dance')) {
+    if (danceOn({ config: { path: configPath } })) void mmdSync?.sync.follow(switcher.current);
+    else mmdSync?.sync.cancel();
+  }
 }
 const sharedBlacklist = readsUser || process.argv.includes('--control')
   ? new BlacklistFile(join(config.agentdStateDir, 'blacklist.json'), (e) => recordError(supportDir, e))
@@ -1437,8 +1440,7 @@ const menus = shellMenus({
   }, observation, pushToTalk, setHidden: (hidden) => { setAvatarHidden(hidden); },
   desktop: () => desktop, placer: () => placer,
   restartChildren: () => {
-    void supervisor.restart();
-    restartServices('children');
+    agentdRestart.restart();
     void renderer.restart();
   },
   openMain: openMainAt, quit: () => app.quit(),

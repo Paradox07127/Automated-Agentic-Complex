@@ -9,32 +9,32 @@ import { type RestartWait, SERVICE_IDS, type ServiceId } from '../../../../../pr
 
 /** `restart` runs at once; `restartSoon` runs it once calls to `restartSoon` pause for 0.3 s and, unless `now`, nothing in agentd
  *  is left that it would cut off (`running`, asked again each second). A `restart` takes a pending `restartSoon` with it. One per
- *  app: every window's saves share it. `full` is false for a restart `restartSoon` was asked for, which leaves unchanged services
+ *  app: every window's saves share it. `full` is false for a restart `restartSoon` runs, which leaves unchanged services
  *  running. `shown` gets what it was asked for, the saved rows or a component, until `over` (agentd runs again or cannot), and
  *  what it waits for. */
 export function coalescedRestart(run: (full: boolean) => void, running: () => Promise<RestartWait[]>, shown: (what: string[], waits: RestartWait[]) => void):
 { restart(): void; restartSoon(what: string[], now?: boolean): void; over(kind: string): void } {
   let timer: ReturnType<typeof setTimeout> | undefined, asked: string[] = [], waits: RestartWait[] = [];
-  const restart = () => {
+  const restart = (full: boolean) => {
     clearTimeout(timer);
     timer = undefined;
     shown(asked, waits = []);
-    run(asked.length === 0);
+    run(full);
   };
   const due = async () => {
     const mine = timer, found = await running();
     // Asked again or restarted meanwhile.
     if (mine !== timer) return;
-    if (found.length === 0) return restart();
+    if (found.length === 0) return restart(false);
     shown(asked, waits = found);
     timer = setTimeout(due, 1000);
   };
-  return { restart,
+  return { restart: () => restart(true),
     restartSoon: (what, now = false) => {
       asked = [...new Set([...asked, ...what])];
       shown(asked, waits);
       clearTimeout(timer);
-      timer = setTimeout(now ? restart : due, 300);
+      timer = setTimeout(now ? () => restart(false) : due, 300);
     },
     over: (kind) => {
       if (timer === undefined && ['running', 'failed', 'portInUse'].includes(kind)) shown(asked = [], waits);
