@@ -80,6 +80,17 @@ describe('an approval', () => {
     expect(h.posted(DECISION)).toHaveLength(1);
   });
 
+  it('does not carry what another card could not send', async () => {
+    const h = mount();
+    vi.spyOn(h.bridge.stack, 'decide').mockRejectedValue(new Error('外壳没有响应'));
+    const hint: Card = { id: 'voice-hint', kind: 'notice', variant: 'voice', at: 1, phase: 'download_failed', title: '语音识别模型下载失败', text: '网络断开' };
+    await h.push.cards(hint);
+    await click('重试');
+    screen.getByRole('alert');
+    await h.push.cards(hint, approval());
+    expect(within(asking()!).queryByRole('alert')).toBeNull();
+  });
+
   it('waits while the user writes to her, and shows once that closes', async () => {
     const h = mount();
     await h.push.command({ kind: 'open', mode: 'input' });

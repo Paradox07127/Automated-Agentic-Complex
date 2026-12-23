@@ -107,7 +107,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: agentd queries shared across pages, and the React Query setup. It reads failed queries again when agentd comes back, reads again after a character switch, and resets when access changes.
 - Entry: library. `main.tsx` calls `createQueryClient`, `refetchFailedWhenAgentdUp`, `rereadOnCharacterSwitch` and `resetOnAccessChange`.
 - Data: agentd `/feed`, `/blacklist`, `/conversations`, `/diag/state`, `/episodes`, `/memory`, `/release-mail`, `/codex/updates`, `/agent/tasks` and others; bridge `agentd.connection`, `app.info`, `app.onRuntime`, `character.list`, `feed.subscribe`.
-- Tests: unit `agentd-up-refetch`, `agentd-connection`, `query-client-offline`, `character-switch-reread`, `runtime-query`, `runTools`, `release-mail-data`, `shared-reads-fresh`, `cross-page-reads`.
+- Tests: unit `agentd-up-refetch`, `agentd-connection`, `query-client-offline`, `character-switch-reread`, `runtime-query`, `runTools`, `release-mail-data`, `shared-reads-fresh`.
 
 ### `design/`
 
@@ -121,14 +121,14 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: the shared domain layer: state unions, entity types, wire adapters (`adapt/`, `wire/`), time and number formats, error and reply failure text, voice state, pending items and schedules.
 - Entry: library, imported from `domain/index.ts`.
 - Data: sends no requests. The adapters match agentd's reply shapes, such as `/attention/summary`, `/character/runtime`, `/trace/turns`, `/approvals` and `/agent/interactions`. `voiceReasons.generated.ts` is generated.
-- Tests: unit `domain`, `domain-adapt`, `format-tokens`, `markers`, `reply-failure`, `voice-state`, `wire-units`, `request-bodies`.
+- Tests: unit `domain`, `domain-adapt`, `format-tokens`, `markers`, `voice-state`, `wire-units`, `request-bodies`.
 
 ### `features/approval/`
 
 - Does: approval and question cards: `ApprovalCard`, `DecisionBar`, `DecisionReceipt`, `DiffPreview`, `QuestionBox`, `WaitMeter` and the text of the danger rules.
 - Entry: library, imported from `features/approval/index.ts`. `decide.ts` sends the requests; it is not in `index.ts`, so import it on its own; `pages/tasks/actions.ts` and `pages/overview/useOverviewActions.ts` import it. The desktop card stack, the bubble, the Tasks page, the Daily brief and `Disc.tsx` of Home use this block.
 - Data: `decide.ts` sends `POST /approvals/:id/decision` and `POST /agent/interactions/:id/answer`. When an answer must continue, it reads `GET /agent/interactions` and then sends `POST /agent/interactions/:id/continue`.
-- Tests: unit `approval-view`, `approval-session`, `approval-session-stack`, `approval-source`, `approval-content-preview`, `dangerous-approve`, `deny-reason`, `question-one-tap`, `role-approval-order`, `features-decision`, `bubble-confirm`; e2e `feature-composites` (`ApprovalCard` in the catalog), `today`, `task-detail`.
+- Tests: unit `approval-view`, `approval-session`, `dangerous-approve`, `question-one-tap`, `features-decision`; e2e `feature-composites` (`ApprovalCard` in the catalog), `today`, `task-detail`.
 
 ### `features/character/`
 
@@ -191,7 +191,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: the rich text of a message: `MessageText`, `MessageCode`, `GuideActions`, `LinkConfirm`. The chat page, the task page and the desktop bubble share it.
 - Entry: library. `features/message/index.ts` exports only `MessageText` and `messageBlocks`; import `GuideActions`, and `LinkCard` and `MessageImage` from `LinkConfirm`, by path.
 - Data: agentd `/say` (`GuideActions.tsx`); bridge `clipboard.writeText`, `open.url`.
-- Tests: unit `message-text`, `chat-messages-rich`, `talk-float`, `help-panel`.
+- Tests: unit `chat-messages-rich`, `help-panel`.
 
 ### `features/task/`
 
@@ -247,7 +247,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: the conversation list, the message stream, the composer and side replies.
 - Entry: `main.html#/chat`; `order` 20, hotkey `⌘2`. `pluginsAny` is `light_ai`, `harness_bridge`; `ChatGate` in `Gate.tsx` opens it.
 - Data: agentd `/state`, `/chat/prewarm`, `/agent/jobs`, `/conversations`, `/agent/scopes`, `/agent/tasks`, `/agent/runs`, `/agent/interactions`, `/tasks`, `/trace/turns` (`useTurnData.ts`, for the turn tags and 轮次详情 (turn detail)), `/feed`, and `/model/settings` through `readModels` in `pages/settings/api.ts`; bridge `agentd.connection`, `feed.subscribe`, `files.pickFile`, `files.release`, `character.switchTo`, `desktop.action`, `desktop.onState`, `avatar.onState`, `logs.errors`; localStorage `ef.chat.seenTurns.<id>` (`useChatData.ts`).
-- Tests: unit `chat-*` (except `chat-messages-rich`, which tests `features/message`), `approval-session-feed`, `cross-page-reads`, `backend-readouts`; e2e `chat`, `fix-card`, `head-strip-scroll`, `shortcuts`, `guide`; `e2e:smoke`.
+- Tests: unit `chat-*` (except `chat-messages-rich`, which tests `features/message`), `backend-readouts`; e2e `chat`, `fix-card`, `head-strip-scroll`, `shortcuts`, `guide`; `e2e:smoke`.
 
 ### `pages/diag/` (Diagnostics)
 
@@ -324,7 +324,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: grouped settings rows; each group is one file in `groups/` (such as `General`, `Model`, `Kernel`, `Speak`, `Services`, `Keys`, `Components`, `Data`, `About`). The page has search, an apply bar, a leave guard and a game-style arrow-key cursor.
 - Entry: `main.html#/settings`; `order` 80, hotkey `⌘,`.
 - Data: most agentd requests go through `pages/settings/api.ts`, such as `/character/runtime`, `/live/*`, `/model/settings`, `/model/catalog`, `/motion/settings`, `/mocap/settings`; `groups/Components.tsx`, `groups/BreezeModels.tsx`, `groups/WebAccess.tsx`, `groups/SpeakService.tsx` and `useSettingsData.ts` send the rest themselves; the load readings come through `features/usage` (bridge `supervisor.usage`); bridge `services.read`, `services.save`, `components.list`, `files.pickFile`, `files.pickFolder`, `desktop.action`, `capabilities.*`; localStorage `ef.settings.pendingRestart` (`pendingRestart.ts`) and `ef.settings.voiceRunMode` (`groups/Services.tsx`); `data/accessReset`, `data/agentdConnection`, `data/blacklist`, `data/diag`, `data/runtime`, `data/runtimeSnapshot`.
-- Tests: unit `settings-*` (except `settings-controls`, which tests `ui/`, and `settings-simplify`, which tests the Character page), `char-settings-*`, `speak-when`, `companion-proactive`, `breeze-models-plugins`, `process-readings`, `kernel-routes`, `kernel-steps`, `pi-settings`, `load-readouts`, `readouts-devmode`, `model-hooks`, `feature-state`; e2e `settings`, `settings-foot-tone`, `shortcuts`, `narrow-shared-ui`; `e2e:smoke`.
+- Tests: unit `settings-*` (except `settings-controls`, which tests `ui/`, and `settings-simplify`, which tests the Character page), `char-settings-*`, `speak-when`, `companion-proactive`, `process-readings`, `kernel-routes`, `kernel-steps`, `pi-settings`, `load-readouts`, `readouts-devmode`, `model-hooks`, `feature-state`; e2e `settings`, `settings-foot-tone`, `shortcuts`, `narrow-shared-ui`; `e2e:smoke`.
 
 ### `pages/tasks/` (Tasks)
 
@@ -363,7 +363,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 - Does: the bubble beside her head: the approval paper card, her line or thought, and the notice strip (reminder, failure, result, usage, voice hint). It shows one notice at a time, by rank. Quick input opens as the 通讯窗 (comm window). The bubble also draws the stack cards `AvatarLoading` and `VoiceHint`.
 - Entry: `stack.html#/bubble`, `BubbleRoot.tsx`; subdirectory `bubble/`.
 - Data: agentd `/desktop/inbox/unread`, `/feed`, `/turn/cancel`, `/feedback`, `/say`, `/agent/scopes`, `/character/runtime`, `POST /commitments/:id/seen` (when a reminder card closes); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`); bridge `desktop.onCommand`, `desktop.say`, `desktop.action`, `feed.subscribe`, `stack.collapse`, `window.releaseKey`, `window.openMain`, `avatar.stopSpeech`, `character.list`; localStorage `ef.bubble.shownThoughts` (`bubble/shownThoughts.ts`); `data/reminders`.
-- Tests: unit `bubble-*`, `comm-reducer`, `talk-float`, `voice-hint-card`, `quick-input-voice`, `selection-actions`, `desktop-power`; e2e `bubble`, `bubble-cards`, `bubble-speech`, `command-ring`, `shell-appearance`, `desktop-panels`.
+- Tests: unit `bubble-*`, `comm-reducer`, `quick-input-voice`, `selection-actions`, `desktop-power`; e2e `bubble`, `bubble-cards`, `bubble-speech`, `command-ring`, `shell-appearance`, `desktop-panels`.
 
 #### `camera`
 
@@ -384,7 +384,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 - Does: the status column beside her. It marks what she does: do not disturb, muted, recording, thinking or acting, watching the desktop, focus, background tasks, high GPU load, done. When agentd is not connected, it shows a plug; a click on the plug restarts agentd. `TaskTrack` is beside it.
 - Entry: `stack.html#/chip`, `ChipRoot.tsx`.
 - Data: bridge `avatar.onGpuLoad`, `window.onPointer`, `window.setContentSize`, `window.openMain`, `desktop.action`, `desktop.notice`, `desktop.onState` (`useDesktopState`), `supervisor.restart`; `watchStack` (`bridge/stackCards.ts`) reads agentd `/stack?watched=1` and bridge `stack.onCards` and `feed.subscribe`, and gives the count of waiting approvals and the recording and look marks; `useComm`, `useRitual` and `TaskTrack` also use `feed.subscribe`; the shared hook `usePresence` takes bridge `desktop.onPresence`; the plug-in switches come from `usePlugins` in `shell/plugins`.
-- Tests: unit `status-chip`, `task-track`, `status-column`; e2e `desktop-panels`.
+- Tests: unit `status-chip`, `task-track`; e2e `desktop-panels`.
 
 #### `cmd`
 
@@ -440,14 +440,14 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 - Does: code that the desktop panels share: `hooks/` (such as `useAnchor`, `useDesktopState`, `usePresence`, `useRegions`, `useContentSize`), `tags/`, `comm/` (`commReducer`, `useComm` and `Subtitle` of the comm window), `DeskPanel`, `TaskTrack`, `inkBrush.ts`, `resizeLayout.ts`, `types.ts`.
 - Entry: none; each `*Root.tsx` imports it.
 - Data: it does not call agentd directly. `hooks/usePresence.ts` takes the `/desktop/presence` that native forwards (bridge `desktop.onPresence`), and `TaskTrack.tsx` and `comm/useComm.ts` take `/feed` (bridge `feed.subscribe`); bridge `window.onAnchor`, `window.setInteractiveRegions`, `window.setContentSize`, `window.openMain`, `desktop.onState`, `desktop.onPresence`, `desktop.onCommand`, `feed.subscribe`; `data/runtimeSnapshot`.
-- Tests: unit `use-regions`, `desktop-runtime`, `status-column`, `ink-brush`; e2e `desktop-panels` checks the interactive regions and the content size.
+- Tests: unit `use-regions`, `desktop-runtime`, `ink-brush`; e2e `desktop-panels` checks the interactive regions and the content size.
 
 ### `surfaces/stack/`
 
-- Does: the model and parts of the desktop card stack: the `StackCard` model (approvals, questions, native notices), `CardFrame`, `HudCard`, `StackErrorBoundary`, the stack cards `AvatarLoading` and `VoiceHint`, and `useStackActions` and `useHover`.
+- Does: the model and parts of the desktop card stack: the `StackCard` model (approvals, questions, native notices), `HudCard`, `StackErrorBoundary`, the stack cards `AvatarLoading` and `VoiceHint`, and `useStackActions` and `useHover`.
 - Entry: no window of its own. `BubbleRoot.tsx`, `ChipRoot.tsx`, `bubble/CommWindow.tsx`, `bubble/useBubbleCards.ts`, `stack.tsx` and `mock/stack.ts` use it. `stack.tsx` wraps each panel in `StackErrorBoundary`.
-- Data: `useStackActions.ts` sends agentd `/desktop/sessions/seen`, `POST /approvals/:id/decision`, `/agent/interactions/:id/answer`, `/agent/interactions/:id/dismiss`, `/tasks/:id/accept|reject|continue`, `/agent/tasks/:id/accept|reject` and `/agent/jobs/:id/resume`; bridge `stack.decide`, `open.jumpToSession`, `open.revealInFinder`, `open.runInTerminal`, `files.pickFolder`, `clipboard.writeText`, `supervisor.restart`, `window.onPointer`, `window.setInteractiveRegions`, `window.openMain`; `data/reminders`.
-- Tests: unit `stack-reminders`, `use-hover`, `voice-hint-card`, `approval-session-stack`, `dangerous-approve`, `role-approval-order`, `error-page`.
+- Data: `useStackActions.ts` sends agentd `POST /approvals/:id/decision`, `/agent/interactions/:id/answer` and `/agent/interactions/:id/dismiss`; bridge `stack.decide`, `window.openMain`, `window.onPointer`, `window.setInteractiveRegions`; `data/reminders`.
+- Tests: unit `dangerous-approve`, `error-page`.
 
 ### `ui/`
 

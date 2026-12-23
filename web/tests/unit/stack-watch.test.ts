@@ -26,6 +26,19 @@ it('a stack read answered after a newer stack event brings no settled approval b
   stop();
 });
 
+it('shows no approval of an agentd the shell has lost', async () => {
+  const h = desktopHarness('');
+  const cards = vi.spyOn(h.bridge.stack, 'onCards');
+  let shown: StackPayload['cards'] = [];
+  const stop = watchStack((p) => (shown = p.cards));
+  await h.push.cards(VOICE);
+  await h.push.event('stack', view('a1'));
+  expect(shown.map((c) => c.id)).toEqual(['a1', 'voice-hint']);
+  cards.mock.calls[0]![0]({ now: 0, cards: [VOICE], history: [], offline: true });
+  expect(shown.map((c) => c.id)).toEqual(['voice-hint']);
+  stop();
+});
+
 it('puts each card away at whoever raised it', async () => {
   const h = desktopHarness('');
   const shell = vi.spyOn(h.bridge.stack, 'collapse').mockResolvedValue();
