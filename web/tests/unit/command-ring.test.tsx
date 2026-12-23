@@ -10,6 +10,7 @@ import { CmdRoot } from '../../src/surfaces/desktop/CmdRoot';
 import type { AvatarAction } from '../../src/bridge';
 import { AGENTD_ROUTES } from '../../src/bridge/agentd-routes.generated';
 import { NOW } from '../../src/mock/fixtures/clock';
+import { route as chatRoute } from '../../src/pages/chat/route';
 import { actionItems, danceItems, placeItems, playItems, poseItems, quietItems, viewItems, wheelItems, type CmdItem } from '../../src/surfaces/desktop/cmd/actions';
 import { CommandRing } from '../../src/surfaces/desktop/cmd/ring/CommandRing';
 import { runCmdAction, type RunItem } from '../../src/surfaces/desktop/cmd/ring/run';
@@ -141,6 +142,11 @@ describe('the action table', () => {
     const level = danceItems(STATE, ['mmd_lost', 'mmd_jile'], actions);
     expect(level.map((i) => i?.label ?? null)).toEqual(['极乐净土', '恋爱循环（完整版）', null, null, null, null, null, '打开舞蹈页']);
     expect(level[0]).toMatchObject({ id: 'dance', start: 1 });
+  });
+
+  it('打开对话 shows the chat page\'s own icon, the one on 对话\'s key in the console and the main window', () => {
+    const goChat = wheelItems({ ...STATE, plugins: ['light_ai'] }).find((i) => i?.id === 'goChat');
+    expect(goChat?.icon).toBe(chatRoute.icon);
   });
 });
 

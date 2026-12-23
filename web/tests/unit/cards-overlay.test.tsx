@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { CardsSeat, StreamEvent } from '../../src/bridge';
 import type { WireCard, WireGame, WireSide } from '../../src/surfaces/desktop/cards/api';
+import { Avatar } from '../../src/surfaces/desktop/cards/Avatar';
 import { readFace2d } from '../../src/surfaces/desktop/cards/gameUi';
 import { tableOf } from '../../src/surfaces/desktop/cards/table';
 import { CardsRoot } from '../../src/surfaces/desktop/CardsRoot';
@@ -647,4 +648,11 @@ it('keeps an enhanced card readable when its rainbow texture is missing', () => 
   expect(card?.face).toContain(face.png);
   expect(card?.back).toContain(back.png);
   expect(card?.rainbow).toBeUndefined();
+});
+
+it('draws no broken picture in an empty seat\'s frame when the game art does not load: the dark square and its two lines stay', () => {
+  const { container } = render(<Avatar />);
+  for (const img of container.querySelectorAll('img')) fireEvent.error(img);
+  expect(container.querySelector('img')).toBeNull();
+  expect(container.querySelectorAll('[data-avatar="empty"] i')).toHaveLength(2);
 });

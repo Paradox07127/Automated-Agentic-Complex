@@ -92,7 +92,7 @@ export function wheelItems(s: DesktopState | null, now = Date.now(), actions: re
     s?.framing === 'bust' ? { id: 'home', label: t('surfaces:ring.home'), icon: 'loc', desc: t('surfaces:ring.homeDesc') }
       : { id: 'place', label: t('surfaces:ring.place'), icon: 'tune', deeper: true },
     s?.plugins.some((p) => p === 'light_ai' || p === 'harness_bridge')
-      ? { id: 'goChat', label: t('surfaces:ring.goChat'), icon: 'g-chat', desc: t('surfaces:ring.goChatDesc'), to: { page: 'chat' } }
+      ? { id: 'goChat', label: t('surfaces:ring.goChat'), icon: 'send', desc: t('surfaces:ring.goChatDesc'), to: { page: 'chat' } }
       : null,
     { id: 'gift', label: t('surfaces:ring.gift'), icon: 'redeem', desc: t('surfaces:ring.giftDesc'), ...(gift != null && { off: gift }) },
     s?.live?.on || s?.live?.phase === 'starting'

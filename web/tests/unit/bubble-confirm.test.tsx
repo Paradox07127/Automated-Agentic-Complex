@@ -123,6 +123,13 @@ describe('the bubble approval card', () => {
     expect(card.textContent).toContain('endfield');
     expect(card.textContent).not.toContain('claude:s1');
   });
+
+  it.each(['left', 'right'] as const)('draws its %s tail under the keys, which reach the window\'s ends over it', (tail) => {
+    const demo = bubbleCards('confirm')!.cards[0]! as ApprovalStackItem;
+    render(<ConfirmCard card={demo} more={0} tail={tail} act={() => {}} />);
+    const svg = screen.getByRole('alertdialog').querySelector(':scope > svg')!;
+    for (const key of screen.getAllByRole('button')) expect(svg.compareDocumentPosition(key) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });
 
 describe('the bubble approval card: a dangerous 批准', () => {

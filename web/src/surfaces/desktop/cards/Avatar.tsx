@@ -7,6 +7,8 @@ import styles from './Avatar.module.css';
 /** `className` sets the frame's size through `--av`. */
 export function Avatar({ src, className }: { src?: string | undefined; className?: string | undefined }) {
   const [failed, setFailed] = useState<string>();
+  // Without the game's art installed its figure and frame do not load; the dark square and the two lines stay.
+  const [noArt, setNoArt] = useState(false);
   const url = src !== failed ? src : undefined;
   return (
     <span className={className ? `${styles.avatar} ${className}` : styles.avatar} data-avatar={url ? 'head' : 'empty'} aria-hidden="true">
@@ -16,12 +18,12 @@ export function Avatar({ src, className }: { src?: string | undefined; className
         <img className={styles.head} src={url} alt="" draggable={false} onError={() => setFailed(url)} />
       ) : (
         <span className={styles.empty}>
-          <img src={hud('icon_friend_cell_char_block')} alt="" draggable={false} />
+          {!noArt && <img src={hud('icon_friend_cell_char_block')} alt="" draggable={false} onError={() => setNoArt(true)} />}
           <i />
           <i />
         </span>
       )}
-      <img className={styles.frame} src={hud('icon_user_avatar_frame_endfield_1')} alt="" draggable={false} />
+      {!noArt && <img className={styles.frame} src={hud('icon_user_avatar_frame_endfield_1')} alt="" draggable={false} onError={() => setNoArt(true)} />}
     </span>
   );
 }

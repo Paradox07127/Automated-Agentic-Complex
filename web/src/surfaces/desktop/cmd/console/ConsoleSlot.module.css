@@ -55,17 +55,18 @@
   flex: none;
 }
 
-/* The home page's status row, spread across the card's width: each tab as wide as its name at least, those that do not fit
-   on a line under it. */
+/* The home page's status row, spread across the card's width in equal thirds under the three keys: each tab as wide as its
+   name at least, those that do not fit on a line under it. */
 .status > * {
   flex-wrap: wrap;
   gap: 6px;
   justify-content: stretch;
 }
 
+/* A tab whose name needs more than its share keeps the name's width; the tabs after it share the rest or wrap. */
 .status > * > * {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 1 1 0;
+  min-width: min-content;
 }
 
 /* A state word longer than its third of the row ends in an ellipsis; its wrapper carries the whole word as a title. */
@@ -89,7 +90,7 @@
   opacity: 1;
 }
 
-/* The English line under her name (Operator without one), dimmed by its colour; it ends before 隐藏 or 显示. */
+/* The English line under her name (Operator without one), dimmed by its colour; it runs on under 隐藏 or 显示. */
 .body [data-stub='CharCard'] b + span {
   overflow: hidden;
   opacity: 1;
@@ -124,6 +125,11 @@
   overflow: hidden;
 }
 
+/* The short kind word stays whole; only the long title before it ends in an ellipsis. */
+.body [data-sec='waiting'] [data-sub] {
+  flex: none;
+}
+
 /* Her card and 打开主窗口 on one row, the key as tall as the card. */
 .hero {
   display: flex;
@@ -141,23 +147,26 @@
   display: flex;
 }
 
-/* 隐藏 or 显示 sits where the card's arrow was; the arrow keeps the room so her name and doing line end before it. */
+/* 隐藏 or 显示 sits in the card's top right corner, beside her name; the lines under the name run on beneath it. */
 .show {
   position: absolute;
-  top: 50%;
+  top: var(--ef-sp-4);
   right: var(--ef-sp-8);
   z-index: 1;
-  transform: translateY(-50%);
 }
 
 .char [data-stub='CharCard'] span:has(> b[title]) + span {
   visibility: hidden;
-  width: 64px;
+}
+
+/* Her name ends before the capsule: its width less the hidden arrow's 14 px and gap. */
+.char [data-stub='CharCard'] b[title] {
+  margin-right: 50px;
 }
 
 /* Hide, Show and 非表示 are wider than 隐藏 and 显示. */
-.char:not(:lang(zh)) [data-stub='CharCard'] span:has(> b[title]) + span {
-  width: 72px;
+.char:not(:lang(zh)) [data-stub='CharCard'] b[title] {
+  margin-right: 58px;
 }
 
 .hero [data-stub='YellowKey'] {

@@ -82,7 +82,8 @@
   align-items: center;
   gap: calc(6 * var(--t));
   height: calc(30 * var(--t));
-  padding-right: calc(8 * var(--t));
+  /* The words keep 12 px at least on a small table; their end keeps 8 px too. */
+  padding-right: max(var(--ef-sp-8), calc(8 * var(--t)));
   background: var(--ef-hud-ink);
   box-shadow: var(--lift);
   color: var(--ef-g-state-ink);
@@ -560,6 +561,8 @@
   align-items: center;
   gap: calc(8 * var(--t));
   min-width: calc(272 * var(--t));
+  /* No wider than 抽牌 under it: the words keep 12 px at least, so a long line wraps on a small table. */
+  max-width: calc(316 * var(--t));
   min-height: calc(44 * var(--t));
   padding: calc(4 * var(--t)) calc(12 * var(--t)) calc(4 * var(--t)) calc(4 * var(--t));
   border-radius: calc(9 * var(--t));
@@ -637,6 +640,7 @@
 .tipsName small {
   color: var(--ts);
   font-size: max(12px, calc(18 * var(--t)));
+  white-space: normal;
 }
 
 .tipsPct {
@@ -824,11 +828,14 @@
   filter: drop-shadow(3px 6px 7px color-mix(in srgb, var(--ef-hud-shade) 38%, transparent));
 }
 
-/* Without the app's card art: the card's name in words in its place, at its top, which shows above the window's edge. */
+/* Without the app's card art: the card's name in words in its place, at its top left, which shows above the window's edge
+   and beside the next card over it; that strip is narrow, so the name takes two or three short lines. */
 .named {
   display: grid;
-  place-items: start center;
-  padding-top: calc(16 * var(--t));
+  place-items: start;
+  padding: calc(2 * var(--t)) calc(40 * var(--t)) 0 calc(10 * var(--t));
+  line-height: 1;
+  text-align: start;
   aspect-ratio: 206 / 288;
   border: calc(2 * var(--t)) solid color-mix(in srgb, var(--ef-hud-ink) 60%, transparent);
   border-radius: 7% / 5%;
@@ -837,13 +844,13 @@
   font-size: max(12px, calc(20 * var(--t)));
 }
 
-/* Why the hand shows in words, over the cards. */
+/* Why the hand shows in words, over the cards; it wraps before the clock 136 to the right of their middle. */
 .artMissing {
   position: absolute;
   bottom: calc(100% + 8 * var(--t));
   left: 50%;
   width: max-content;
-  max-width: calc(420 * var(--t));
+  max-width: calc(252 * var(--t));
   margin: 0;
   padding: calc(4 * var(--t)) calc(10 * var(--t));
   border-radius: calc(6 * var(--t));
@@ -1217,6 +1224,14 @@
   font: var(--ef-fw-semibold) max(12px, calc(14 * var(--t))) / 1.2 var(--ef-font-num);
   letter-spacing: calc(1 * var(--t));
   white-space: nowrap;
+}
+
+/* The user's cap line wraps onto two before it reaches their first card. */
+.mine .cap {
+  width: max-content;
+  max-width: calc(150 * var(--t));
+  text-align: center;
+  white-space: normal;
 }
 
 /* The game's state bubble over a side's cards: its soft shadow down and right, the plate and its rim in the state's colours,

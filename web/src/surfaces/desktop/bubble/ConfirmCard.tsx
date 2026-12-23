@@ -51,6 +51,12 @@ export function ConfirmCard({ card, more, tail = null, act, note = null }: Confi
       role="alertdialog"
       aria-label={t('confirm.label', { title: v.title })}
     >
+      {/* Before the window, so the keys at its ends cover the tail. */}
+      {tail && (
+        <svg className={styles.tail} viewBox="0 0 12 10" aria-hidden="true">
+          <path d="M0 0h12L2 10z" />
+        </svg>
+      )}
       <PopWin
         title={more > 0 ? `${unmasked(v.title)} │ ${t('confirm.more', { count: more })}` : unmasked(v.title)}
         aside={secondsLeft != null && <span role="timer" data-urgent={isUrgent(secondsLeft) || undefined}>{t('confirm.secondsLeft', { s: Math.ceil(secondsLeft) })}</span>}
@@ -62,13 +68,13 @@ export function ConfirmCard({ card, more, tail = null, act, note = null }: Confi
         actions={
           <>
             {deny && (
-              // Two 142 keys and 确认批准's countdown are wider than the window.
-              <Btn variant="secondary" size="md" minWidth={approve.tail ? undefined : 142} tail="close" onClick={() => act(deny)}>
+              // Two 150 keys and 确认批准's countdown are wider than the window.
+              <Btn variant="secondary" size="md" minWidth={approve.tail ? undefined : 150} tail="close" onClick={() => act(deny)}>
                 {t('common:actions.deny')}
               </Btn>
             )}
             {allow && (
-              <Btn variant="primary" size="md" minWidth={142} mouseOnly={v.dangerous} onClick={approve.press}>
+              <Btn variant="primary" size="md" minWidth={150} mouseOnly={v.dangerous} onClick={approve.press}>
                 {approve.name}
                 {approve.tail}
               </Btn>
@@ -81,11 +87,6 @@ export function ConfirmCard({ card, more, tail = null, act, note = null }: Confi
         {v.dangerous && <span className={styles.risk} data-risk="">{dangerRuleText(v.dangerRule ?? '')}</span>}
         {note && <span className={styles.note} role="alert">{note}</span>}
       </PopWin>
-      {tail && (
-        <svg className={styles.tail} viewBox="0 0 12 10" aria-hidden="true">
-          <path d="M0 0h12L2 10z" />
-        </svg>
-      )}
     </div>
   );
 }

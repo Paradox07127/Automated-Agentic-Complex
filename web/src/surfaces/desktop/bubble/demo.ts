@@ -2,6 +2,7 @@
 // `mode=input`, with `demo=comm` for a 通讯窗 two rounds in, `demo=comm-plugin` for her answer to a plug-in action); native never reads it.
 import type { StackPayload } from '../../../bridge';
 import { appNow } from '../../../bridge/clock';
+import i18next from '../../../i18n';
 import type { useComm } from '../comm/useComm';
 import { saidBar, type CommEntry } from './useQuickInput';
 import type { TalkRow } from './useTalkLog';
@@ -32,7 +33,7 @@ function approval(now: number, dangerous = false): Card {
     session: 'terminal',
     task_id: null,
     item: {
-      id: 'bubble-a1', kind: 'approval', task_id: null, title: '运行命令', source: 'Codex │ 补桌面叠卡的设计说明', since: now - 2 * MIN,
+      id: 'bubble-a1', kind: 'approval', task_id: null, title: i18next.t('features:approval.titleFallback'), source: 'Codex │ 补桌面叠卡的设计说明', since: now - 2 * MIN,
       generation: 1, approval_kind: 'tool', agent: 'codex', display_session: 'bubble-s1', session_id: 'bubble-s1', tool: 'Bash',
       cmd: 'rm -rf build/ && swift build', cwd: '~/Endfield', dangerous,
       ...(dangerous ? { danger_rule: 'rm_recursive' } : {}), options: ['allow', 'deny'], session_scope: null,
