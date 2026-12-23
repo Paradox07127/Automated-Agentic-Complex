@@ -130,6 +130,28 @@ describe('待确认', () => {
     cleanup();
     expect(writes()).toEqual([['POST', `/memory/facts/${v31Id('c1')}/reject`, { expected_version: 1 }]]);
   });
+
+  it('不记录 is sent when the user leaves the tab; 撤销 after that says so instead of 已撤销', async () => {
+    mount();
+    await waitFor(() => expect(asks()).toHaveLength(3), T);
+    fireEvent.click(voteKey('不记录'));
+    const undo = await screen.findByRole('button', { name: '撤销' });
+    fireEvent.click(screen.getByRole('button', { name: /^全部(?!确认)/ }));
+    await waitFor(() => expect(writes().filter(([, p]) => p.endsWith('/reject'))).toHaveLength(1));
+    fireEvent.click(undo);
+    expect(await screen.findByText('操作已提交，无法撤销')).toBeTruthy();
+    expect(screen.queryByText('已撤销，条目已恢复至待处理列表')).toBeNull();
+  });
+});
+
+describe('出处', () => {
+  it('a line read from the chat goes once AI 对话 is off', async () => {
+    mount(`&sel=${v31Id('p1')}`);
+    await waitFor(async () => expect((await detail()).textContent).toContain('先说结论，细节放后面'), T);
+    act(() => setPlugins({ [pluginKey('light_ai')]: false }));
+    await waitFor(async () => expect((await detail()).textContent).toContain('AI 对话已关闭'));
+    expect((await detail()).textContent).not.toContain('先说结论，细节放后面');
+  });
 });
 
 describe('删除 and 清空', () => {

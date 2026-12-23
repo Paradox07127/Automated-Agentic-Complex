@@ -83,7 +83,8 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => void): Mmd
         (r) => {
           setRunning(false);
           if (r.actions.length > 0) onImported(r.actions);
-          if (r.ok) setNote({ ok: true, text: importedText(r.actions) });
+          // All imported: what failed after them is the clean-up of the shell's own copy.
+          if (r.ok || r.actions.length === plan.items.length) setNote({ ok: true, text: importedText(r.actions) });
           else {
             const reason = motionImportReason(r.reason, r.detail);
             if (r.actions.length === 0) failed(reason, 'importFailed');

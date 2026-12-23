@@ -73,7 +73,7 @@ export function useEvidence(f: Fact, now: number): { ev: Evidence | null; pendin
     return { ev: { k: 'obs', date: ep.date, ep: `${ep.id}@${ep.date}`, when, title: e?.title ?? null, quote: e?.apps.join(' │ ') || null }, pending: epQ.isPending, error: epQ.isError };
   }
   if (run == null) return { ev: null, pending: false, error: false };
-  const d = runQ.data;
+  const d = ai ? runQ.data : undefined;
   const quote = d?.detail?.proposals.find((p) => p.receipt.fact_id === f.id)?.proposal.evidence_quote || d?.detail?.user_input || null;
   return {
     ev: { k: 'chat', when: stamp(d ? d.started_at * 1000 : f.recorded_at, now), quote, missing: ai ? missing(d?.redacted_reason) : i18next.t('memory:source.aiOff') },
