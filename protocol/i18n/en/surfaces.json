@@ -439,31 +439,15 @@
       "download": "Download",
       "later": "Not Now",
       "downloadingHint": "The download goes on in the background; you can release the key",
-      "progress": "Download progress",
-      "recording": "Recording…"
+      "progress": "Download progress"
     },
     "toast": {
       "declined": "Not confirmed; the decision wasn't sent",
-      "partialReject": "Rejected this version, but the extra request didn't go through",
       "notSent": "Couldn't deliver: {{reason}}",
       "snoozeFailed": "Couldn't snooze the reminder: {{reason}}",
       "completeFailed": "Couldn't complete the reminder: {{reason}}",
-      "snoozedHour": "Snoozed 1 hour │ Reminding at {{time}}",
       "snoozedMinutes_one": "Snoozed {{count}} minute │ Reminding at {{time}}",
-      "snoozedMinutes_other": "Snoozed {{count}} minutes │ Reminding at {{time}}",
-      "jumped": "Jumped to the terminal │ Session {{id}}",
-      "markSessionFailed": "Couldn't mark the session as read",
-      "jumpFailed": "Couldn't jump to the terminal: {{reason}}",
-      "openedSession": "Opened session: {{title}}",
-      "markReadFailed": "Couldn't mark as read",
-      "openSessionFailed": "Couldn't open the session: {{reason}}",
-      "copied": "Copied: {{text}}",
-      "revealed": "Shown in Finder: {{name}}",
-      "revealedWindows": "Shown in File Explorer: {{name}}",
-      "revealFailed": "Couldn't find the file: {{reason}}",
-      "ranInTerminal": "Ran in the terminal: “{{command}}”",
-      "runFailed": "Couldn't run in the terminal: {{reason}}",
-      "copiedCommand": "Copied “{{command}}” │ Paste it into a terminal to run"
+      "snoozedMinutes_other": "Snoozed {{count}} minutes │ Reminding at {{time}}"
     }
   },
   "live": {

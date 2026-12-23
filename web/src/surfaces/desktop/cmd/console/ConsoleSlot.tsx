@@ -117,7 +117,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const card = (
     <div className={styles.char}>
       <CharCard box={{ width: CARD_W, height: CARD_H }} compact name={character?.name ?? t('common:nav.operator')} head={head}
-        doing={offline ? '—' : doingOf(presence).text} onClick={() => go({ page: 'character' })} />
+        doing={offline ? '—' : doingOf(presence)} onClick={() => go({ page: 'character' })} />
       <span className={styles.show}>
         <Btn size="xs" icon={hidden ? 'eye' : 'privacy'} disabled={switching} onClick={() => void toggle(!hidden)}>
           {t(hidden ? 'console.show' : 'console.hide')}

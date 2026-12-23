@@ -12,12 +12,11 @@ export const VOTES: { value: Vote; icon: IconName }[] = [
 ];
 
 export interface ActsProps {
-  replyLabel?: string;
   onReply: () => void;
   /** 有用 and 少说点, for a thought or a line she said on her own: the vote already sent for it; null hides them. */
   vote: { sent: Vote | null; send: (value: Vote) => void } | null;
   /** 停止, while her foreground turn thinks or streams or her voice plays; null hides it. */
-  onStop?: (() => void) | null;
+  onStop: (() => void) | null;
 }
 
 /** 停止, beside 回复 or alone while she thinks. */
@@ -40,12 +39,12 @@ export function CloseAct({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function Acts({ replyLabel, onReply, vote, onStop = null }: ActsProps) {
+export function Acts({ onReply, vote, onStop }: ActsProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   return (
     <div className={styles.acts} data-bubble-acts="">
       <Btn variant="ghost" size="sm" onClick={onReply}>
-        {replyLabel ?? t('bubble.reply')}
+        {t('bubble.reply')}
       </Btn>
       {onStop && <StopAct onStop={onStop} />}
       {vote &&

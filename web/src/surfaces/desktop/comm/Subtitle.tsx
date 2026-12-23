@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { NavTarget } from '../../../shell/nav';
 import { Speech } from '../bubble/Speech';
-import { TimerLine } from '../bubble/TimerLine';
+import { Foot } from '../bubble/TimerLine';
 import type { CollapseTimer } from '../bubble/useCollapse';
 import type { Bar } from './commReducer';
 import styles from './Subtitle.module.css';
@@ -56,16 +56,7 @@ export function Subtitle({ bar, side, prev, name, onOpen, go, acts, close, timer
               </div>
             ),
         )}
-        {speaking ? (
-          <span className={styles.wave} data-voice-wave="" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-            <i />
-          </span>
-        ) : (
-          timer && <TimerLine key={timer.key} timer={timer} className={styles.timer} />
-        )}
+        <Foot speaking={speaking} timer={timer} styles={styles} />
         {close && <div className={styles.close}>{close}</div>}
       </div>
       {acts && <div className={styles.acts} data-region={open ? '' : undefined}>{acts}</div>}

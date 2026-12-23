@@ -428,30 +428,14 @@
       "download": "ダウンロード",
       "later": "あとで",
       "downloadingHint": "ダウンロードはバックグラウンドで続きます。キーを離しても大丈夫です",
-      "progress": "ダウンロードの進行状況",
-      "recording": "録音中…"
+      "progress": "ダウンロードの進行状況"
     },
     "toast": {
       "declined": "未確認のため、この判断は送信されませんでした",
-      "partialReject": "このバージョンは差し戻しましたが、追加の要望は届きませんでした",
       "notSent": "送信できませんでした：{{reason}}",
       "snoozeFailed": "リマインダーを延期できませんでした：{{reason}}",
       "completeFailed": "リマインダーを完了できませんでした：{{reason}}",
-      "snoozedHour": "1時間延期 │ {{time}} に再通知",
-      "snoozedMinutes_other": "{{count}}分延期 │ {{time}} に再通知",
-      "jumped": "ターミナルへ移動 │ セッション {{id}}",
-      "markSessionFailed": "セッションを既読にできませんでした",
-      "jumpFailed": "ターミナルへ移動できませんでした：{{reason}}",
-      "openedSession": "セッションを開きました：{{title}}",
-      "markReadFailed": "既読にできませんでした",
-      "openSessionFailed": "セッションを開けませんでした：{{reason}}",
-      "copied": "コピーしました：{{text}}",
-      "revealed": "Finder で表示しました：{{name}}",
-      "revealedWindows": "エクスプローラーで表示しました：{{name}}",
-      "revealFailed": "ファイルが見つかりません：{{reason}}",
-      "ranInTerminal": "ターミナルでコマンドを実行しました：「{{command}}」",
-      "runFailed": "ターミナルで実行できませんでした：{{reason}}",
-      "copiedCommand": "「{{command}}」をコピーしました │ ターミナルに貼り付けて実行してください"
+      "snoozedMinutes_other": "{{count}}分延期 │ {{time}} に再通知"
     }
   },
   "live": {

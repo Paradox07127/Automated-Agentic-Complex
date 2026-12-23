@@ -77,7 +77,7 @@ const PastText = memo(function PastText({ text }: { text: string }) {
 /** Whether row `i` starts a run by its speaker. */
 export const firstOf = (who: (i: number) => string | null, i: number) => i === 0 || who(i - 1) !== who(i);
 
-export interface TalkFloatProps {
+interface TalkFloatProps {
   name: string;
   head: string | null;
   /** Her lines and thoughts and the user's lines, oldest first; `current` among them. */

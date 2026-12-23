@@ -11,14 +11,14 @@ import { useCountdown } from '../../../ui/useCountdown';
 import styles from './ConfirmCard.module.css';
 import { unmasked } from '../../../i18n/unmask';
 
-export interface ConfirmCardProps {
+interface ConfirmCardProps {
   card: ApprovalStackItem;
   /** The other approvals waiting behind this one. */
   more: number;
-  tail?: 'left' | 'right' | 'bottom' | null;
+  tail: 'left' | 'right' | 'bottom' | null;
   act: (a: CardAction) => void;
   /** Why the last decision did not go out; the buttons stay. */
-  note?: string | null;
+  note: string | null;
 }
 
 /**
@@ -27,7 +27,7 @@ export interface ConfirmCardProps {
  * takes a second click and only the mouse. It does not go by itself; the close key on the top right corner folds it into the
  * status mark's 待批准 n.
  */
-export function ConfirmCard({ card, more, tail = null, act, note = null }: ConfirmCardProps) {
+export function ConfirmCard({ card, more, tail, act, note }: ConfirmCardProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const v = approvalView(card);
   const allow = v.action('allow');
@@ -36,7 +36,7 @@ export function ConfirmCard({ card, more, tail = null, act, note = null }: Confi
   const deadline = card.kind === 'approval' ? card.item.fetched_at + card.item.seconds_left * 1000 : card.item.expires_at;
   const leftNow = useMemo(() => (deadline == null ? null : Math.max(0, (deadline - appNow()) / 1000)), [deadline]);
   const secondsLeft = useCountdown(leftNow);
-  const approve = useApprove(v.dangerous, () => allow && act(v.dangerous ? ({ ...allow, confirmed: true } as CardAction) : allow));
+  const approve = useApprove(v.dangerous, () => allow && act(allow));
   const shown = v.cmd ?? v.previewText;
   // A coding tool's call names its agent and its session's folder; `source` is a display line whose form differs by producer
   // and in agentd's stack ends in the session's id.

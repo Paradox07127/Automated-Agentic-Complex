@@ -253,11 +253,7 @@
     "lookReceipt": "読み取り中：{{title}}",
     "drop": "オペレーターへ渡す",
     "dropItems_other": "{{count}} 件",
-    "offline": "バックグラウンドサービスが停止しています",
-    "resumeNotice": "回答を保存しました │ メインウィンドウで続行できます",
-    "accepted": "このバージョンを承認しました",
-    "rejected": "差し戻し済み",
-    "rejectedNote": "差し戻し済み：{{note}}"
+    "offline": "バックグラウンドサービスが停止しています"
   },
   "mask": {
     "privateKey": "[非表示:秘密鍵]",

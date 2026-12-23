@@ -111,11 +111,6 @@ export function shortDir(path: string, platform: ShellPlatform = shellPlatform()
   return platform === 'windows' ? path.replace(/^.*?\\AppData\\Local(?=\\|$)/i, '%LOCALAPPDATA%') : path.replace(/^.*?(?=Library)/, '~/');
 }
 
-/** The toast after 「在 Finder 中显示」 on a stack card: it names 资源管理器 on Windows. */
-export function revealedKey(platform: ShellPlatform = shellPlatform()): 'surfaces:stack.toast.revealedWindows' | 'surfaces:stack.toast.revealed' {
-  return platform === 'windows' ? 'surfaces:stack.toast.revealedWindows' : 'surfaces:stack.toast.revealed';
-}
-
 /** The key the command wheel's help line waits on: Ctrl on Windows, where ⌘ is the Windows key; ⌘ on macOS. */
 export function commandKey(platform: ShellPlatform = shellPlatform()): { key: 'Control' | 'Meta'; down: (e: KeyboardEvent) => boolean } {
   return platform === 'windows' ? { key: 'Control', down: (e) => e.ctrlKey } : { key: 'Meta', down: (e) => e.metaKey };

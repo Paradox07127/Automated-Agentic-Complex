@@ -255,11 +255,7 @@ export interface Resources {
       "lookReceipt": "正在识读：{{title}}",
       "drop": "拖给{{ta}}",
       "dropItems_other": "{{count}} 项",
-      "offline": "后台服务未运行",
-      "resumeNotice": "回答已保存 │ 可在主窗口继续",
-      "accepted": "已接受当前版本",
-      "rejected": "已驳回",
-      "rejectedNote": "已驳回：{{note}}"
+      "offline": "后台服务未运行"
     },
     "mask": {
       "privateKey": "[已遮蔽:私钥]",
@@ -10452,30 +10448,14 @@ export interface Resources {
         "download": "下载",
         "later": "稍后再说",
         "downloadingHint": "下载将在后台继续，可松开按键",
-        "progress": "下载进度",
-        "recording": "正在录音…"
+        "progress": "下载进度"
       },
       "toast": {
         "declined": "未确认，该决定未发送",
-        "partialReject": "已驳回当前版本，但补充要求未能送达",
         "notSent": "未能送达：{{reason}}",
         "snoozeFailed": "未能延后提醒：{{reason}}",
         "completeFailed": "未能完成提醒：{{reason}}",
-        "snoozedHour": "已延后 1 小时 │ {{time}} 再提醒",
-        "snoozedMinutes_other": "已延后 {{count}} 分钟 │ {{time}} 再提醒",
-        "jumped": "已跳转至终端 │ 会话 {{id}}",
-        "markSessionFailed": "未能标记会话为已读",
-        "jumpFailed": "跳转终端失败：{{reason}}",
-        "openedSession": "已打开会话：{{title}}",
-        "markReadFailed": "未能标记为已读",
-        "openSessionFailed": "打开会话失败：{{reason}}",
-        "copied": "已复制：{{text}}",
-        "revealed": "已在 Finder 中显示：{{name}}",
-        "revealedWindows": "已在资源管理器中显示：{{name}}",
-        "revealFailed": "无法定位文件：{{reason}}",
-        "ranInTerminal": "已在终端运行命令：「{{command}}」",
-        "runFailed": "终端运行失败：{{reason}}",
-        "copiedCommand": "已复制「{{command}}」 │ 请粘贴至终端运行"
+        "snoozedMinutes_other": "已延后 {{count}} 分钟 │ {{time}} 再提醒"
       }
     },
     "live": {

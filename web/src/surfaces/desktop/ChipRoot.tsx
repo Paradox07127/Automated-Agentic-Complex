@@ -12,7 +12,6 @@ import { StatusMark, type MarkShape } from '../../ui/game/StatusMark';
 import { isStackApproval } from '../stack/model';
 import { bubbleAlpha } from './bubble/alpha';
 import { doingOf } from './bubble/doing';
-import { keepRecent } from './bubble/recent';
 import { liveLabel, quietHeld } from './cmd/actions';
 import { runCmdAction } from './cmd/ring/run';
 import type { Bar } from './comm/commReducer';
@@ -32,7 +31,6 @@ import styles from './ChipRoot.module.css';
 const LOOK_MS = 2000;
 
 const RITUALS = ['report', 'morning', 'birthday'] as const satisfies readonly MarkShape[];
-const isRitual = (k: string | undefined): k is (typeof RITUALS)[number] => RITUALS.includes(k as (typeof RITUALS)[number]);
 
 /** Up to the first 。！？!? or the line's end: the tip of 未读. */
 function firstSentence(text: string): string {
@@ -99,7 +97,7 @@ export function ChipRoot() {
   const [asking, setAsking] = useState(0);
   const [listening, setListening] = useState(false);
   const [looked, setLooked] = useState<{ id: string; title: string } | null>(null);
-  const lookIds = useRef<ReadonlySet<string>>(new Set());
+  const lookIds = useRef(new Set<string>());
   useEffect(
     () =>
       watchStack((p) => {
@@ -107,7 +105,7 @@ export function ChipRoot() {
         setListening(p.cards.some((c) => c.kind === 'notice' && c.variant === 'voice' && c.phase === 'listening'));
         const look = p.cards.flatMap((c) => (c.kind === 'notice' && c.variant === 'look' && !lookIds.current.has(c.id) ? [{ id: c.id, title: c.title }] : []))[0];
         if (look) {
-          lookIds.current = keepRecent(lookIds.current, look.id);
+          lookIds.current.add(look.id);
           setLooked(look);
         }
       }),
@@ -132,7 +130,7 @@ export function ChipRoot() {
   const unclaimed = ritual && !(claimed?.kind === ritual.kind && claimed.since === ritual.since) ? ritual : null;
   const live = state?.live;
   const collaboration = live?.on && !state?.hidden ? (live.pending ? 'review' : 'active') : undefined;
-  const column = columnOf(presence, bar, now, { collaboration, seen, unread: state?.unread?.count ?? 0, asking, listening, looked: looked != null, ritual: unclaimed, gpuLoad, quiet: held.quiet || held.meeting || held.paused });
+  const column = columnOf(view, bar, now, { collaboration, seen, unread: state?.unread?.count ?? 0, asking, listening, looked: looked != null, ritual: unclaimed, gpuLoad, quiet: held.quiet || held.meeting || held.paused });
   const until = column.until;
   useEffect(() => {
     if (until == null || still) return;
@@ -164,7 +162,7 @@ export function ChipRoot() {
   const hover = (key: string) => ({ 'data-item': key, onMouseEnter: () => setMouse(key), onMouseLeave: () => setMouse((m) => (m === key ? null : m)) });
 
   const bridge = getBridge();
-  const doing = doingOf(presence).text;
+  const doing = doingOf(presence);
   const failReason = (e: unknown) => {
     const f = bridgeFailure(e);
     return f.code === 'plugin_off' ? t('quickInput.pluginOff') : failureText({ status: 0, ...f }).text;
@@ -192,7 +190,7 @@ export function ChipRoot() {
         return {
           key: m.kind, shape: 'error', label: t('common:status.error'), tip: t('common:status.error'), cap: t('common:status.error'),
           onClick: () => {
-            setSeen((s) => keepRecent(s, ...m.errors));
+            setSeen((s) => new Set([...s, ...m.errors]));
             openStack();
           },
         };
@@ -204,10 +202,9 @@ export function ChipRoot() {
           count: m.count, onClick: () => void bridge.desktop.action('openUnread').catch(failNotice),
         };
       case 'ritual': {
-        const kind = m.ritual ?? undefined;
-        const r = isRitual(kind) ? { shape: kind, label: t(`chip.ritual.${kind}`) } : { shape: 'report' as const, label: t('chip.ritual.other') };
-        const at = unclaimed;
-        return { key: m.kind, shape: r.shape, label: r.label, tip: r.label, onClick: () => void bridge.desktop.action('claimRitual').then(() => setClaimed(at), failNotice) };
+        const known = RITUALS.find((k) => k === m.ritual);
+        const label = known ? t(`chip.ritual.${known}`) : t('chip.ritual.other');
+        return { key: m.kind, shape: known ?? 'report', label, tip: label, onClick: () => void bridge.desktop.action('claimRitual').then(() => setClaimed(unclaimed), failNotice) };
       }
     }
   };
@@ -255,7 +252,7 @@ export function ChipRoot() {
   const mirror = tipSide === 'left';
   const primaries = column.primary.map(primary);
   const ambients = column.ambient.map(ambient);
-  const mood = column.mood;
+  const { mood } = column;
   // A mark clicked away under the mouse gets no mouseleave: a key no longer drawn is no hover.
   const drawn = [...(mood ? ['mood'] : []), ...primaries.map((i) => i.key), ...ambients.map((i) => i.key)];
   const hovered = (mouse != null && drawn.includes(mouse) ? mouse : null) ?? pointer;
@@ -280,10 +277,10 @@ export function ChipRoot() {
               {hovered === 'mood' && <div className={styles.tip} data-chip-tip="" role="tooltip">{moodTip}</div>}
             </div>
           )}
-          {[...primaries.map((it) => [it, false] as const), ...ambients.map((it) => [it, true] as const)].map(([it, state]) => (
+          {[...primaries, ...ambients].map((it, i) => (
             <div key={it.key} className={styles.slot}>
               <span className={styles.hit} data-region="" {...hover(it.key)}>
-                <StatusMark shape={it.shape} label={it.label} cap={it.cap} count={it.count} flash={it.flash} mirror={mirror} onClick={it.onClick} state={state} />
+                <StatusMark shape={it.shape} label={it.label} cap={it.cap} count={it.count} flash={it.flash} mirror={mirror} onClick={it.onClick} state={i >= primaries.length} />
               </span>
               {hovered === it.key && <div className={styles.tip} data-chip-tip="" role="tooltip">{it.tip}</div>}
             </div>

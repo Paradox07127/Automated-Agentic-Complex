@@ -35,9 +35,9 @@ interface CardBase {
   receipt?: string;
 }
 
-/** `done` / `brief` come from feed announces; `resume` follows a role-approval answer that agentd saved with `resume_required`;
+/** `done` / `brief` come from feed announces;
  *  `usage` is the day's first crossing of 80% of the cost cap or the token cap, whichever comes first. */
-export type NoticeVariant = 'reminder' | 'look' | 'done' | 'brief' | 'resume' | 'usage';
+type NoticeVariant = 'reminder' | 'look' | 'done' | 'brief' | 'usage';
 
 export type StackCard =
   | (CardBase & {
@@ -60,7 +60,6 @@ export type StackCard =
       variant: NoticeVariant;
       title: string;
       body?: string;
-      /** `resume`: the task 打开任务 opens. */
       task_id?: TaskKey | null;
       /** `reminder`: the commitment its 延后 and 完成 post to. */
       commitment_id?: string;
@@ -87,36 +86,18 @@ export interface StackPayload {
   tab?: 'now';
 }
 
-/** The delivery a review card decides on, as the accept / reject request names it. */
-interface DeliveryRef {
-  task_id: string;
-  delivery_id: string;
-  expected_revision: number;
-  generation: number;
-}
-
 /** What a card can ask the desktop panels to do; useStackActions carries each one out through the bridge.
  *  `confirmed` on a decide or answer: set only by the second click of a dangerous 批准 (确认批准). */
 export type CardAction =
   | { type: 'decide'; id: string; decision: 'allow' | 'deny' | 'allow_session'; generation: number; mode?: string; confirmed?: true }
   | { type: 'answer'; id: string; expected_version: number; answers: Record<string, string[]>; text: string; confirmed?: true }
   | { type: 'cancel-question'; id: string; expected_version: number }
-  | ({ type: 'accept'; id: string } & DeliveryRef)
-  | ({ type: 'reject'; id: string; note: string } & DeliveryRef)
   | { type: 'collapse'; id: string }
-  | { type: 'dismiss'; id: string }
   | { type: 'archive'; id: string }
   /** 下载 or 重试 on the voice hint's recognition model card. */
   | { type: 'download'; id: string }
-  | { type: 'snooze'; id: string; commitments: string[]; minutes: 5 | 15 | 60 }
-  | { type: 'complete'; id: string; commitment: string }
+  | { type: 'snooze'; id: string; commitments: string[]; minutes: 15 }
   /** Opens the main window at a target (shell/nav.ts). */
-  | { type: 'open'; to: NavTarget; message: string }
-  | { type: 'jump-terminal'; sessionId: string }
-  /** A session card: its own session in the main window's session panel, an external one in its terminal. */
-  | { type: 'open-session'; sessionId: string; title: string }
-  | { type: 'copy'; text: string }
-  | { type: 'reveal'; path: string }
-  | { type: 'run-in-terminal'; command: string };
+  | { type: 'open'; to: NavTarget; message: string };
 
 export type Act = (a: CardAction) => void;

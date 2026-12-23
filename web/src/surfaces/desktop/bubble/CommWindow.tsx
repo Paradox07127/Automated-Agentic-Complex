@@ -18,15 +18,15 @@ import styles from './CommWindow.module.css';
 /** With her last line ended, nothing typed or recording and no pointer on it, the window closes after this long. */
 const IDLE_MS = 30_000;
 
-export interface CommWindowProps {
+interface CommWindowProps {
   name: string;
   log: CommEntry[];
   error: string | null;
   /** A line from outside the talk (a decision that did not go out); unlike `error`, it does not open the window. */
-  note?: ReactNode;
+  note: ReactNode;
   go: (to: NavTarget) => void;
   /** 停止, while her line in the log is still coming; null hides it. */
-  onStop?: (() => void) | null;
+  onStop: (() => void) | null;
   onClose: () => void;
   /** The input row. */
   children: ReactNode;
@@ -46,7 +46,7 @@ function Her({ bar, go }: { bar: Bar; go: (to: NavTarget) => void }) {
  * 通讯窗, a comm float over the scene: her lines and the user's, the input row under the white line; ✕ on the top right corner. Before anything is said it is the input capsule alone. The log keeps to its newest words unless scrolled up,
  * and its top fades once scrolled. It takes the talk float's place when the talk turns into a dialog.
  */
-export function CommWindow({ name, log, error, note, go, onStop = null, onClose, children }: CommWindowProps) {
+export function CommWindow({ name, log, error, note, go, onStop, onClose, children }: CommWindowProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const head = useHead();
   const msgs = usePinned<HTMLDivElement>(log);

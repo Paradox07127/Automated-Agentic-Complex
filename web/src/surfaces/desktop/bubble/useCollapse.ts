@@ -5,7 +5,6 @@ const RESUME_MS = 1500;
 
 export interface CollapseTarget {
   key: string;
-  text: string;
   /** How long it stays. */
   ms: number;
 }
@@ -23,13 +22,12 @@ export interface CollapseTimer {
  * While `voicing` (her voice says it) it does not run, and it starts over from `ms` once her voice is done.
  * At zero it runs `keep` first: a promise it returns puts away once it resolves, and starts over from `ms` if it rejects.
  */
-export function useCollapse(target: CollapseTarget | null, still: boolean, paused: boolean, voicing = false, keep?: () => Promise<unknown> | undefined) {
+export function useCollapse(target: CollapseTarget | null, still: boolean, paused: boolean, voicing: boolean, keep: () => Promise<unknown> | undefined) {
   const [collapsedToken, setCollapsedToken] = useState<string | null>(null);
   const [retries, setRetries] = useState(0);
   const keepRef = useRef(keep);
   keepRef.current = keep;
   const token = target?.key ?? null;
-  const text = target?.text ?? '';
   // No target, no slot: its 0 is never counted down.
   const stay = target?.ms ?? 0;
   const collapsed = token != null && collapsedToken === token;
@@ -55,7 +53,7 @@ export function useCollapse(target: CollapseTarget | null, still: boolean, pause
     let live = true;
     let restart = false;
     const t = setTimeout(() => {
-      const kept = keepRef.current?.();
+      const kept = keepRef.current();
       if (!kept) return setCollapsedToken(token);
       void kept.then(
         () => {
@@ -74,7 +72,7 @@ export function useCollapse(target: CollapseTarget | null, still: boolean, pause
       cur.ms = restart ? cur.total : Math.max(RESUME_MS, cur.ms - (Date.now() - start));
       cur.resumes += 1;
     };
-  }, [token, text, stay, collapsed, still, paused, voicing, retries]);
+  }, [token, stay, collapsed, still, paused, voicing, retries]);
 
   const timer: CollapseTimer | null =
     token && !collapsed ? { key: `${token}:${slot.current.resumes}`, ms: slot.current.ms, total: slot.current.total, paused: paused || voicing } : null;

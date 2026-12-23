@@ -19,10 +19,8 @@ export function useRitual(presence: Ritual | null): Ritual | null {
       getBridge().feed.subscribe(
         (e) => {
           if (e.event !== 'pending') return;
-          const d = JSON.parse(e.data) as { kinds?: unknown; since?: unknown };
-          const kind = Array.isArray(d.kinds) && typeof d.kinds[0] === 'string' ? d.kinds[0] : null;
-          const since = typeof d.since === 'string' ? Date.parse(d.since) : NaN;
-          setRitual(kind ? { kind, since: Number.isNaN(since) ? Date.now() : since } : null);
+          const { kinds: [kind], since } = JSON.parse(e.data) as { kinds: string[]; since: string };
+          setRitual(kind ? { kind, since: Date.parse(since) } : null);
         },
         () => {},
       ),

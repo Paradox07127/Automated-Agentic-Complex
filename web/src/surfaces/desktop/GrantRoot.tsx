@@ -21,10 +21,6 @@ const LIFTED_MS = 4000;
 
 type Box = { left: number; top: number; w: number; h: number };
 
-/** Centred under the window; over its bottom edge when the screen ends first; inside the page. */
-const cardPlace = (a: GrantGuideState['anchor'], w: number, h: number) =>
-  placeUnder(a, w, h, { gap: GAP, edge: EDGE, flipTop: a.y + a.height - h - INSET });
-
 /** The card's way from the button's centre to its place (or back), arcing up as a thrown card does. */
 function flight(card: Box, from: NonNullable<GrantGuideState['from']>): Keyframe[] {
   const dx = from.x + from.width / 2 - (card.left + card.w / 2), dy = from.y + from.height / 2 - (card.top + card.h / 2);
@@ -59,7 +55,8 @@ export function GrantRoot() {
     if (s.phase !== 'leave') setGranted(s.phase === 'granted');
   }), []);
   useRegions(root);
-  const place = state && size.w > 0 ? cardPlace(state.anchor, size.w, size.h) : null;
+  // Centred under the window; over its bottom edge when the screen ends first; inside the page.
+  const place = state && size.w > 0 ? placeUnder(state.anchor, size.w, size.h, { gap: GAP, edge: EDGE, flipTop: state.anchor.y + state.anchor.height - size.h - INSET }) : null;
 
   // In once the card has its size, back when the guide leaves.
   useLayoutEffect(() => {

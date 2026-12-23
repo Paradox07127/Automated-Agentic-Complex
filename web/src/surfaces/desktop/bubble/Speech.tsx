@@ -29,7 +29,7 @@ export function LineText({ bar }: { bar: Bar }) {
 export function LineEnd({ bar, go }: { bar: Bar; go?: (to: NavTarget) => void }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const fail = bar.phase === 'error' ? failOf(bar) : null;
-  const next = fail?.next ?? null;
+  const next = fail?.next;
   return (
     <>
       {fail && <p className={styles.err}>{fail.reason}</p>}
@@ -61,32 +61,29 @@ export function Speech({ bar, onOpen, go }: { bar: Bar; onOpen: () => void; go?:
     streamed.current = bar.phase === 'streaming';
     const measure = () => setClamped(el.scrollHeight > el.clientHeight + 1);
     measure();
-    if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
   }, [bar.id, bar.phase, bar.text]);
 
   return (
-    <>
-      <div className={styles.main} data-kind="speech" data-phase={bar.phase} role="status" aria-live="polite">
-        <div
-          ref={body}
-          key={bar.id}
-          className={styles.say}
-          data-fade={clamped && live ? '' : undefined}
-          tabIndex={clamped && !live ? 0 : undefined}
-          aria-label={clamped && !live ? t('bubble.fullReply') : undefined}
-        >
-          <LineText bar={bar} />
-        </div>
-        <LineEnd bar={bar} go={go} />
-        {clamped && !live && (
-          <button type="button" className={styles.more} data-region="" onClick={onOpen}>
-            {t('bubble.expand')}
-          </button>
-        )}
+    <div className={styles.main} data-kind="speech" data-phase={bar.phase} role="status" aria-live="polite">
+      <div
+        ref={body}
+        key={bar.id}
+        className={styles.say}
+        data-fade={clamped && live ? '' : undefined}
+        tabIndex={clamped && !live ? 0 : undefined}
+        aria-label={clamped && !live ? t('bubble.fullReply') : undefined}
+      >
+        <LineText bar={bar} />
       </div>
-    </>
+      <LineEnd bar={bar} go={go} />
+      {clamped && !live && (
+        <button type="button" className={styles.more} data-region="" onClick={onOpen}>
+          {t('bubble.expand')}
+        </button>
+      )}
+    </div>
   );
 }

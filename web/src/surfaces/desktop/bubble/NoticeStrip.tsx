@@ -10,28 +10,28 @@ import styles from './NoticeStrip.module.css';
 /** The colour of a strip's kind: 任务蓝 a reminder, yellow a result, red a failure, 红点橙 usage and voice. */
 export type NoticeTone = 'remind' | 'done' | 'error' | 'warn';
 
-export interface NoticeStripProps {
+interface NoticeStripProps {
   tone: NoticeTone;
-  /** On the tile: a line icon in the kind's colour, or a game sprite in white; a reminder's is the notice bell sprite. */
-  icon?: IconName | KitGlyphName | undefined;
+  /** On the tile: a line icon in the kind's colour, or a game sprite in white. */
+  icon: IconName | KitGlyphName;
   /** The kind's word, under the plate. */
   word: string;
   /** After the word: how long ago a reminder came, 刚刚 for a result. */
   time?: string | undefined;
   /** The first line, bold; three lines at most. */
-  title?: string;
+  title?: string | undefined;
   /** The second line, small and dimmer. */
   sub?: string | undefined;
   /** 新 on the plate's top right. */
   tag?: string | undefined;
   /** Its one action (打开, 查看详情). */
-  one?: ReactNode;
+  one: ReactNode;
   /** ✕, on the top right corner, on hover only. */
-  close?: ReactNode;
+  close: ReactNode;
   /** The time line along the bottom. */
-  timer?: CollapseTimer | null;
+  timer: CollapseTimer | null;
   /** A stack card shown in the strip without its own frame, and the bubble's notes. */
-  children?: ReactNode;
+  children: ReactNode;
 }
 
 /**
@@ -40,9 +40,8 @@ export interface NoticeStripProps {
  * the kind's word and time on an underline; a 2 px time line along the plate's foot. Dark in both themes, so it reads on any desktop. It
  * opens sideways from the left as the game's toast does (the strip widens, then the text and the word flicker on).
  */
-export function NoticeStrip({ tone, icon, word, time, title, sub, tag, one, close, timer, children }: NoticeStripProps) {
+export function NoticeStrip({ tone, icon: sprite, word, time, title, sub, tag, one, close, timer, children }: NoticeStripProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const sprite = icon ?? 'ui_main_menu_notice_btn';
   const entry = useGameClip(gameClips.toastIn, ref);
   // A hidden bubble shows only once it reports the strip: an entrance held on its first frame (0 wide) would keep it hidden.
   useEffect(() => {
@@ -70,7 +69,7 @@ export function NoticeStrip({ tone, icon, word, time, title, sub, tag, one, clos
         {time && <span className={styles.time}>{time}</span>}
         {one && <span className={styles.one}>{one}</span>}
       </div>
-      {timer && <TimerLine key={timer.key} timer={timer} className={styles.timer} />}
+      {timer && <TimerLine timer={timer} className={styles.timer} />}
       {tag && <i className={styles.tag}>{tag}</i>}
       {close && <div className={styles.close}>{close}</div>}
     </div>

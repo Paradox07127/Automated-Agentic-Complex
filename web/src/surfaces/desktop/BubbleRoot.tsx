@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type AgentdResponse, type DesktopAnchor, type DesktopState, type DockReason, type SayReplyTo, type UnreadItem } from '../../bridge';
-import { post, seg } from '../../bridge/agentd';
+import { getBridge, type DesktopAnchor, type DockReason, type SayReplyTo, type UnreadItem } from '../../bridge';
+import { AgentdCallError, post, seg } from '../../bridge/agentd';
 import type { TurnCancelResponse } from '../../bridge/agentd-routes.generated';
 import { collapseCard } from '../../bridge/stackCards';
 import { completeReminder } from '../../data/reminders';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { failureText } from '../../domain/errorText';
 import { formatAgo } from '../../domain/time';
 import { unmasked } from '../../i18n/unmask';
 import { navRoute, type NavTarget } from '../../shell/nav';
@@ -28,7 +27,6 @@ import { bubbleCards, bubbleLine, bubblePresence, bubbleTalk, commLog } from './
 import { HeadBubble, type BubbleKind } from './bubble/HeadBubble';
 import { NoticeStrip, StripOut, type NoticeTone } from './bubble/NoticeStrip';
 import { pickShown, type Shown } from './bubble/rank';
-import { keepRecent } from './bubble/recent';
 import { keepShownThought, shownThoughts } from './bubble/shownThoughts';
 import { Speech } from './bubble/Speech';
 import { isLong, TalkFloat, useHead } from './bubble/TalkFloat';
@@ -36,7 +34,7 @@ import { Thought } from './bubble/Thought';
 import { why } from './bubble/why';
 import { useBubbleCards } from './bubble/useBubbleCards';
 import { CARD_W, useCardWidth } from './bubble/useCardWidth';
-import { useCollapse, type CollapseTarget } from './bubble/useCollapse';
+import { useCollapse } from './bubble/useCollapse';
 import { saidBar, useQuickInput } from './bubble/useQuickInput';
 import { useHold, useSpeech } from './bubble/useSpeech';
 import { rowId, useTalkLog, type Heard, type TalkRow } from './bubble/useTalkLog';
@@ -60,7 +58,6 @@ const SUBTITLE: DockReason[] = ['hidden', 'fullscreen', 'offscreen', 'stale'];
 const DONE_MS = 4000;
 /** How long the last card stays, then fades (`.leaving`), once there is nothing left to say. */
 const LEAVE_MS = 500;
-const NO_PLAYBACK: NonNullable<DesktopState['playback']> = {};
 
 /** `.root`'s padding: room for the tail, ✕ on the card's corner (6 px out) and a notice strip's (11 px out). */
 const PAD_X = 16;
@@ -82,11 +79,18 @@ const LONG_W = 560;
 const TALK_ROW_MS = 1500;
 const MAX_TALK_MS = 20_000;
 
-/** Why a request agentd or the bridge answered without success did not go through, in words. */
-const refusal = (res: AgentdResponse<unknown>) => failureText({ status: res.status, code: res.error?.code, detail: res.error?.detail }).text;
-const collapseFailed = (e: unknown) => console.error('bubble: card not put away', e);
-const dismissFailed = (e: unknown) => console.error('bubble: dismissed feedback failed', e);
-const seenFailed = (e: unknown) => console.error('bubble: reminder seen not recorded', e);
+const logError = (e: unknown) => console.error('bubble', e);
+
+/** A value that goes back to null NOTICE_MS after it was last set. */
+function useBrief<T>() {
+  const [value, set] = useState<T | null>(null);
+  useEffect(() => {
+    if (value == null) return;
+    const timer = setTimeout(() => set(null), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [value]);
+  return [value, set] as const;
+}
 
 /** The panel's fixed size in `mode`. */
 function panelSize(mode: Mode): CSSProperties {
@@ -113,15 +117,36 @@ function tailOf(a: DesktopAnchor | null): 'left' | 'right' | 'top' | 'bottom' | 
 /** What the bubble takes from its anchor. */
 const placeOf = (a: DesktopAnchor | null) => ({ docked: a?.docked ?? null, side: a?.side, tail: tailOf(a) });
 
+/** What the bubble says now, and what goes with it. */
+interface Say {
+  /** Its words as they are drawn; without it a strip draws `text` as its bold line. */
+  main?: ReactNode;
+  text: string;
+  /** A system event shows in the notice strip, with its kind's colour, icon and word. */
+  strip?: { tone: NoticeTone; icon: IconName | KitGlyphName; word: string; time?: string; sub?: string | undefined; tag?: string };
+  kind?: BubbleKind;
+  /** The next step it always shows. */
+  one?: ReactNode;
+  stop?: (() => void) | null;
+  /** How long it stays; absent, until it is closed or replaced. */
+  ms?: number | undefined;
+  replyTo?: SayReplyTo;
+  onClose?: () => void;
+  vote?: ActsProps['vote'];
+  /** Her own line or a thought: unread once its time puts it away unseen. */
+  own?: UnreadItem | undefined;
+  /** It is her line from the reducer. */
+  line?: boolean;
+  /** The card keeps the standard width whatever its text: it has a row of buttons, or text still coming. */
+  wide?: boolean;
+}
+
 /**
  * `stack.html#/bubble`, the bubble beside her head, only while there is something to say: an approval on the white paper
  * card, else her line or a new thought in the bubble, or a system event (a due reminder, a failure, a result, usage, a
  * voice hint) in the notice strip, one at a time by rank; each goes after its time (an approval and a due reminder stay). 快速输入 opens as
  * the 通讯窗, which takes her lines while open and keeps everything else back until it closes. Native sizes and places the panel.
  */
-/** Her line or thought put away unseen goes to agentd's 未读, which the status chip counts. */
-const putUnread = (item: UnreadItem) => void post('/desktop/inbox/unread', item).catch((e) => console.error('unread not kept', e));
-
 export function BubbleRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const still = useDeskPage();
@@ -132,67 +157,47 @@ export function BubbleRoot() {
     pips: { voice: s.pips.voice }, dock: { talking: s.dock.talking },
   });
   const plugins = usePlugins();
-  const [demo] = useState(fakeDemo);
-  const [demoCards] = useState(() => bubbleCards(demo));
-  const [demoLine] = useState(() => bubbleLine(demo));
-  const [demoLog] = useState(() => commLog(demo));
-  const [demoTalk] = useState(() => bubbleTalk(demo));
+  const [demo] = useState(() => {
+    const name = fakeDemo();
+    return { name, cards: bubbleCards(name), line: bubbleLine(name), log: commLog(name), talk: bubbleTalk(name) };
+  });
   const pushed = usePresence();
-  const presence = useMemo(() => bubblePresence(pushed, demo), [pushed, demo]);
-  const view = useMemo(() => readPresence(presence), [presence]);
-  const input = useQuickInput(demoLog);
+  const { thought: latest } = useMemo(() => readPresence(bubblePresence(pushed, demo.name)), [pushed, demo]);
+  const input = useQuickInput(demo.log);
   const { notice, unfold, again, setAgain } = useCommands();
   // Feedback stays attached to the originating line as the bubble content changes.
   const [voted, setVoted] = useState<{ id: string; value: Vote } | null>(null);
   // Her own lines and thoughts the user hovered or voted on while they showed, and those already gone unread: not again.
-  const seen = useRef<ReadonlySet<string>>(new Set());
-  const reported = useRef<ReadonlySet<string>>(new Set());
-  // 停止s in flight per line, and lines agentd answered not_stopped (its cut still runs there) until another of their stops
-  // settles: agentd answers a repeat on a cut line as if it spared the line.
-  const stopsOut = useRef(new Map<string, number>());
-  const stopHeld = useRef(new Set<string>());
+  const seen = useRef(new Set<string>());
+  const reported = useRef(new Set<string>());
+  // Lines whose 停止 is on its way, and those agentd answered not_stopped: it answers a repeat on them as if it spared the line.
+  const stops = useRef(new Set<string>());
   // Lines a 停止 here cut, and the last of them while 已停止 shows where 停止 was pressed, never on an approval or drop card.
   const [cut, setCut] = useState<ReadonlySet<string>>(() => new Set());
-  const [stopped, setStopped] = useState<string | null>(null);
-  useEffect(() => {
-    if (!stopped) return;
-    const timer = setTimeout(() => setStopped(null), NOTICE_MS);
-    return () => clearTimeout(timer);
-  }, [stopped]);
+  const [stopped, setStopped] = useBrief<string>();
   const [feedbackError, setFeedbackError] = useState<{ id: string; reason: string } | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  useEffect(() => {
-    if (!actionError) return;
-    const timer = setTimeout(() => setActionError(null), NOTICE_MS);
-    return () => clearTimeout(timer);
-  }, [actionError]);
+  const [actionError, setActionError] = useBrief<string>();
   const { ref: hoverRef, hovered, handlers } = useHover<HTMLDivElement>();
   const subHover = useHover<HTMLDivElement>();
   // agentd's `speak` already leaves out a character without a voice profile and 静音.
   const voiceOn = state?.tts !== 'off' && state?.tts !== 'unreachable';
-  const { bar, side, before, deleted, dispatch, preparing, heldForVoice } = useSpeech(demoLine, still, hovered || subHover.hovered, state?.playback ?? NO_PLAYBACK, voiceOn);
+  const { bar, side, before, deleted, dispatch, preparing, heldForVoice } = useSpeech(demo.line, still, hovered || subHover.hovered, state?.playback ?? {}, voiceOn);
   // After useSpeech: the shell replays the events that woke the bubble to the first `/feed` subscriber alone.
-  const cards = useBubbleCards(demoCards, plugins.personal_agent);
+  const cards = useBubbleCards(demo.cards, plugins.personal_agent);
   const commOpen = input.open != null;
   // 对话气泡 off: her lines and thoughts draw nothing here, and her own go unread once finished.
   const quiet = state?.showBubble === false;
-  const all = cards.all;
   // A decision that did not go out (a declined native confirm, busy, offline) shows on the approval card, else under the
   // card that asked, the drop card, the 通讯窗 or the subtitle bar, whichever shows, for NOTICE_MS.
-  const [decideNote, setDecideNote] = useState<{ text: string; danger: boolean } | null>(null);
-  useEffect(() => {
-    if (!decideNote) return;
-    const t = setTimeout(() => setDecideNote(null), NOTICE_MS);
-    return () => clearTimeout(t);
-  }, [decideNote]);
-  const { act } = useStackActions({ toast: (t) => setDecideNote(t && { text: t.text, danger: t.tone === 'danger' }) }, (id) => all.find((c) => c.id === id));
+  const [decideNote, setDecideNote] = useBrief<{ text: string; danger: boolean }>();
+  const { act } = useStackActions({ toast: setDecideNote }, (id) => cards.all.find((c) => c.id === id));
 
   // 去处理 from the status mark unfolds the approval ✕ put away, until the next one is folded.
-  const [unfolded, setUnfolded] = useState(0);
+  const [unfolded, setUnfolded] = useState(false);
   useEffect(() => {
-    if (unfold > 0) setUnfolded(unfold);
+    if (unfold > 0) setUnfolded(true);
   }, [unfold]);
-  const confirm = cards.approvals[0] ?? (unfolded > 0 ? (cards.folded[0] ?? null) : null);
+  const confirm = cards.approvals[0] ?? (unfolded ? cards.folded[0] : undefined) ?? null;
   const waiting = cards.approvals.length + cards.folded.length - (confirm ? 1 : 0);
   // A note belongs to the card it was said on: an approval card coming or going drops it.
   const [noteOn, setNoteOn] = useState(confirm?.id ?? null);
@@ -209,6 +214,7 @@ export function BubbleRoot() {
   const bridge = getBridge();
   const openChat = (id: string) => bridge.window.openMain(`/chat?turn=${encodeURIComponent(id)}`);
   const go = (to: NavTarget) => bridge.window.openMain(navRoute(to));
+  const stopFailed = (e: unknown) => setActionError(t('bubble.stopFailed', { reason: why(e) }));
   // 停止 ends the line in agentd (a side line's spares the foreground run) and her voice while it plays; ✕ only hides the line.
   const stopOf = (b: Bar) => {
     const turn = isLive(b);
@@ -216,83 +222,73 @@ export function BubbleRoot() {
     if (!turn && !speaking) return null;
     return () => {
       if (turn) {
-        const repeat = stopsOut.current.has(b.id) || stopHeld.current.has(b.id);
-        stopsOut.current.set(b.id, (stopsOut.current.get(b.id) ?? 0) + 1);
-        const settled = (notStopped: boolean) => {
-          const left = (stopsOut.current.get(b.id) ?? 1) - 1;
-          if (left > 0) stopsOut.current.set(b.id, left);
-          else stopsOut.current.delete(b.id);
-          if (notStopped) stopHeld.current.add(b.id);
-          else stopHeld.current.delete(b.id);
-        };
-        void bridge.agentd.request<TurnCancelResponse>('POST', '/turn/cancel', { reason: 'client_cancel', line_id: b.id }).then(
-          (res) => {
-            settled(res.error?.code === 'not_stopped');
-            if (res.status < 200 || res.status >= 300) {
-              setActionError(t('bubble.stopFailed', { reason: refusal(res) }));
-            } else if (res.body?.cancelled.line === false) {
-              // agentd spares the role's running answer when the stop does not reach its line: her reply still comes.
-              if (!repeat) setActionError(t('bubble.stopIgnored'));
-            } else {
+        const repeat = stops.current.has(b.id);
+        stops.current.add(b.id);
+        void post<TurnCancelResponse>('/turn/cancel', { reason: 'client_cancel', line_id: b.id }).then(
+          ({ cancelled }) => {
+            stops.current.delete(b.id);
+            if (cancelled.line) {
               // A line cut before its first word leaves no card to say so.
               setActionError(null);
               setStopped(b.id);
-              setCut((s) => keepRecent(s, b.id));
+              setCut((s) => new Set([...s, b.id]));
+            } else if (!repeat) {
+              // agentd spares the role's running answer when the stop does not reach its line: her reply still comes.
+              setActionError(t('bubble.stopIgnored'));
             }
           },
           (e: unknown) => {
-            settled(false);
-            setActionError(t('bubble.stopFailed', { reason: why(e) }));
+            if (!(e instanceof AgentdCallError && e.code === 'not_stopped')) stops.current.delete(b.id);
+            stopFailed(e);
           },
         );
       }
-      if (speaking) {
-        void bridge.avatar.stopSpeech().catch((e: unknown) => {
-          setActionError(t('bubble.stopFailed', { reason: why(e) }));
-        });
-      }
+      if (speaking) void bridge.avatar.stopSpeech().catch(stopFailed);
     };
   };
-  const feedback = (id: string, value: Vote | 'dismissed') => bridge.agentd.request('POST', '/feedback', { line_id: id, value });
+  const feedback = (id: string, value: Vote | 'dismissed') => post('/feedback', { line_id: id, value });
   const voteOn = (id: string): ActsProps['vote'] => ({
     sent: voted?.id === id ? voted.value : null,
     send: (value) => {
-      seen.current = keepRecent(seen.current, id);
+      seen.current.add(id);
       setFeedbackError(null);
       // Pressed at once, so a second vote cannot go out before agentd answers the first.
       setVoted({ id, value });
-      const failed = (reason: string) => {
-        setVoted((v) => (v?.id === id && v.value === value ? null : v));
-        setFeedbackError({ id, reason });
-      };
-      void feedback(id, value).then((res) => {
-        if (res.status !== 200) failed(refusal(res));
-      }, (e: unknown) => failed(why(e)));
+      void feedback(id, value).catch((e: unknown) => {
+        setVoted((v) => (v?.id === id ? null : v));
+        setFeedbackError({ id, reason: why(e) });
+      });
     },
   });
+  const closeLine = (b: Bar) => {
+    if (b.phase !== 'error' && asksFeedback(b.reason)) void feedback(b.id, 'dismissed').catch(logError);
+    dispatch({ type: 'close', id: b.id });
+  };
+  /** Her own line or thought put away unseen goes to agentd's 未读, which the status chip counts. */
+  const putUnread = (item: UnreadItem) => post('/desktop/inbox/unread', item).then(() => void reported.current.add(item.id));
+  const unseen = (id: string) => !seen.current.has(id) && !reported.current.has(id);
   const docked = anchor.docked && SUBTITLE.includes(anchor.docked) ? anchor.docked : null;
   const due = cards.reminder;
-  // A `reminder_due` announce card may merge several commitments.
-  const dueIds = Object.keys(due?.commitment_revisions ?? {});
 
   // A thought pops up once: a thought already shown, here or on an earlier page, or put away, does not come back.
   const [goneThoughts, setGoneThoughts] = useState<ReadonlySet<string>>(() => new Set(shownThoughts()));
-  const thought = view.thought && !goneThoughts.has(view.thought.id) ? view.thought : null;
+  const dropThought = (id: string) => setGoneThoughts((s) => new Set([...s, id]));
+  const thought = latest && !goneThoughts.has(latest.id) ? latest : null;
 
   // A 屏幕识读 receipt and the push-to-talk card while she listens draw nothing: the status column shows them.
   const lookId = cards.look?.id ?? null;
   useEffect(() => {
-    if (lookId == null || demoCards) return;
-    const t = setTimeout(() => void collapseCard(lookId).catch(collapseFailed), NOTICE_MS);
+    if (lookId == null || demo.cards) return;
+    const t = setTimeout(() => void collapseCard(lookId).catch(logError), NOTICE_MS);
     return () => clearTimeout(t);
-  }, [lookId, demoCards]);
+  }, [lookId, demo]);
   const hint = cards.voice?.phase === 'listening' ? null : cards.voice;
   const broken = cards.loading?.phase === 'failed' ? cards.loading : null;
   // Stack cards put away here: their stack drops them from the next push, a demo never.
   const [putAway, setPutAway] = useState<ReadonlySet<string>>(() => new Set());
   const putCard = (id: string) => {
-    setPutAway((s) => keepRecent(s, `card:${id}`));
-    if (!demoCards) void collapseCard(id).catch(collapseFailed);
+    setPutAway((s) => new Set([...s, `card:${id}`]));
+    if (!demo.cards) void collapseCard(id).catch(logError);
   };
 
   // What may show, by rank (lower first) and in order within a rank: her line being said, a due reminder, a failure, her
@@ -324,7 +320,7 @@ export function BubbleRoot() {
 
   // Her lines and thoughts go into the talk as they come, each replaced line too; once she has said two or more lately
   // the talk float shows them together.
-  const talk = useTalkLog(demoTalk);
+  const talk = useTalkLog(demo.talk);
   // Her line that ran out by the reducer's clock while something else showed goes as one put away does: a finished one of
   // her own the user did not see goes unread.
   const lingered = useRef<string | null>(null);
@@ -334,10 +330,7 @@ export function BubbleRoot() {
     if (!ranOut) return;
     talk.hide();
     const { id, text, reason } = ranOut;
-    if (id !== lingered.current || !asksFeedback(reason) || seen.current.has(id) || reported.current.has(id)) return;
-    post('/desktop/inbox/unread', { kind: 'line', id, text })
-      .then(() => void (reported.current = keepRecent(reported.current, id)))
-      .catch((e) => console.error('unread not kept', e));
+    if (id === lingered.current && asksFeedback(reason) && unseen(id)) void putUnread({ kind: 'line', id, text }).catch(logError);
   }, [ranOut?.id, talk]);
   const forgotten = useRef<readonly string[]>([]);
   for (const c of deleted) if (!forgotten.current.includes(c)) talk.forget(c);
@@ -350,7 +343,7 @@ export function BubbleRoot() {
   const beforeSeen = useRef<readonly Bar[]>([]);
   const fresh = before.filter((b) => !beforeSeen.current.includes(b));
   beforeSeen.current = before;
-  const current = bar && pick === `line:${bar.id}` ? bar.id : thought && pick === `thought:${thought.id}` ? thought.id : null;
+  const current = lineShown ? bar.id : thought && pick === `thought:${thought.id}` ? thought.id : null;
   const heard: Heard[] = quiet
     ? []
     : [
@@ -371,8 +364,8 @@ export function BubbleRoot() {
     for (const r of floatRows.current) hear(r.bar, r.of);
   };
   useEffect(() => {
-    if (commOpen) for (const r of floatRows.current) hear(r.bar, r.of);
-  }, [commOpen, hear]);
+    if (commOpen) toComm();
+  }, [commOpen]);
   // While the 通讯窗 is open her lines go into its log, one replaced within the same render first; a line in the log goes on
   // taking its words while the 通讯窗 is closed.
   const logged = useRef<readonly Bar[]>(before);
@@ -390,249 +383,203 @@ export function BubbleRoot() {
     }
   }, [commOpen, bar, side, before, inLog, hear, cut, deleted]);
 
-  let kind: BubbleKind = 'speech';
-  /** A system event shows in the notice strip, with its kind's colour, icon and word. */
-  let strip: { tone: NoticeTone; icon?: IconName | KitGlyphName; word: string; card?: boolean } | null = null;
-  let main: ReactNode = null;
-  let text = '';
-  let time: string | undefined;
-  // The strip's small second line and its 新.
-  let sub: string | undefined;
-  let tag: string | undefined;
-  let one: ReactNode = null;
-  let stop: (() => void) | null = null;
-  let away: CollapseTarget | null = null;
-  let replyTo: SayReplyTo | undefined;
-  let onClose: (() => void) | null = null;
-  let vote: ActsProps['vote'] = null;
-  /** Her own line or a thought: unread once its timer puts it away unseen. */
-  let own: UnreadItem | null = null;
-  /** Her line from the reducer is what the bubble shows. */
-  let line = false;
-  /** A stack card the bubble shows: once put away it moves to native's history. */
-  let card: string | null = null;
-  /** The card keeps the standard width whatever its text: it has a row of buttons, a stack card, or text still coming. */
-  let wide = false;
-  if (pick == null) {
-    // Nothing to say.
-  } else if (again && pick.startsWith('again:')) {
-    const reopened = saidBar(again.id, again.text);
-    main = again.kind === 'thought'
-      ? <Thought thought={{ id: again.id, text: again.text, offer: null, reply: null }} />
-      : <Speech bar={reopened} onOpen={() => input.expand(reopened)} />;
-    text = again.text;
-    replyTo = { kind: again.kind, id: again.id };
-    onClose = () => setAgain(null);
-    away = { key: `again:${again.kind}:${again.id}`, text: again.text, ms: lingerMs(again.text) };
-  } else if (due && pick === `card:${due.id}`) {
-    strip = { tone: 'remind', word: t('bubble.kind.remind') };
-    text = unmasked(due.title);
-    main = <p className={bubble.text}>{text}</p>;
-    sub = due.body;
-    time = formatAgo(Date.now() - due.at);
-    card = due.id;
-    if (due.repeats)
-      one = <Btn variant="link" size="sm" onClick={() => act({ type: 'snooze', id: due.id, commitments: dueIds, minutes: 15 })}>{t('bubble.snooze15')}</Btn>;
-    // It has no time of its own: it stays until 关闭, the only sign the user saw it (agentd's seen settles a one-off, and
-    // its card leaves the stack). A failed complete keeps the card up, so 关闭 can be pressed again.
-    const revisions = Object.entries(due.commitment_revisions ?? {});
-    onClose = () => void Promise.all(revisions.map(([id, revision]) => post(`/commitments/${seg(id)}/seen`, { revision }).catch(seenFailed)))
-      .then(() => Promise.all(dueIds.map(completeReminder)))
-      .then(
-        () => {
-          setActionError(null);
-          putCard(due.id);
+  /** A result, failure or notice of the stack in the strip, until ✕ or its time puts it away. */
+  const event = (id: string, text: string, ms: number, strip: Say['strip'], one?: ReactNode): Say => ({ text, ms, strip, one, onClose: () => putCard(id) });
+  const link = (label: string, onClick: () => void) => <Btn variant="link" size="sm" onClick={onClick}>{label}</Btn>;
+  const say = ((): Say | null => {
+    if (again && pick?.startsWith('again:')) {
+      const reopened = saidBar(again.id, again.text);
+      return {
+        main: again.kind === 'thought'
+          ? <Thought thought={{ id: again.id, text: again.text, offer: null, reply: null }} />
+          : <Speech bar={reopened} onOpen={() => input.expand(reopened)} />,
+        text: again.text,
+        replyTo: { kind: again.kind, id: again.id },
+        onClose: () => setAgain(null),
+        ms: lingerMs(again.text),
+      };
+    }
+    if (due && pick === `card:${due.id}`) {
+      // A `reminder_due` announce card may merge several commitments.
+      const revisions = Object.entries(due.commitment_revisions ?? {});
+      const ids = revisions.map(([id]) => id);
+      return {
+        text: unmasked(due.title),
+        strip: { tone: 'remind', icon: 'ui_main_menu_notice_btn', word: t('bubble.kind.remind'), sub: due.body, time: formatAgo(Date.now() - due.at) },
+        one: due.repeats && link(t('bubble.snooze15'), () => act({ type: 'snooze', id: due.id, commitments: ids, minutes: 15 })),
+        // It has no time of its own: it stays until 关闭, the only sign the user saw it (agentd's seen settles a one-off, and
+        // its card leaves the stack). A failed complete keeps the card up, so 关闭 can be pressed again.
+        onClose: () => void Promise.all(revisions.map(([id, revision]) => post(`/commitments/${seg(id)}/seen`, { revision }).catch(logError)))
+          .then(() => Promise.all(ids.map(completeReminder)))
+          .then(
+            () => {
+              setActionError(null);
+              putCard(due.id);
+            },
+            (e: unknown) => setActionError(t('stack.toast.completeFailed', { reason: why(e) })),
+          ),
+      };
+    }
+    const { failed, done, usage, brief } = cards;
+    if (failed && pick === `card:${failed.id}`)
+      return event(failed.id, t('bubble.failed', { title: failed.title, reason: failed.reason }), ERROR_MS, { tone: 'error', icon: 'warn', word: t('common:status.error') },
+        link(t('common:actions.viewDetails'), () => go({ page: 'tasks', sel: failed.task_id })));
+    if (broken && pick === `card:${broken.id}`)
+      return { main: <AvatarLoadingStackCard card={broken} act={act} />, text: broken.title, strip: { tone: 'error', icon: 'warn', word: t('common:status.error') } };
+    if (done && pick === `card:${done.id}`)
+      return event(done.id, done.title, DONE_MS, { tone: 'done', icon: 'narrate', word: t('common:status.completed'), sub: done.body, tag: t('bubble.new'), time: t('bubble.justNow') },
+        link(t('common:actions.open'), () => go(done.task_id ? { page: 'tasks', sel: done.task_id } : { page: 'tasks' })));
+    if (usage && pick === `card:${usage.id}`)
+      return event(usage.id, usage.title, lingerMs(usage.title), { tone: 'warn', icon: 'info', word: t('bubble.kind.usage'), time: formatClock(usage.at) },
+        link(t('bubble.adjustLimit'), () => go({ page: 'settings', group: 'kernel', item: 'capUsd' })));
+    if (brief && pick === `card:${brief.id}`)
+      return event(brief.id, brief.title, lingerMs(brief.title + (brief.body ?? '')), { tone: 'done', icon: 'narrate', word: t('bubble.kind.brief'), sub: brief.body, time: formatClock(brief.at) });
+    if (hint && pick === `card:${hint.id}`)
+      return { main: <VoiceHintStackCard card={hint} act={act} />, text: hint.title, strip: { tone: 'warn', icon: hint.phase === 'mic_denied' ? 'mic' : 'voice', word: t('plugins:voice') } };
+    if (lineShown && bar.phase === 'error') {
+      const { reason, next } = failOf(bar);
+      return {
+        // In the float it says why in the error colour, without the kind row.
+        kind: floated ? 'speech' : 'error',
+        main: <p className={floated ? bubble.err : bubble.text}>{reason}</p>,
+        text: bar.text,
+        one: (
+          <span className={bubble.acts}>
+            {next && <Btn variant="ghost" size="sm" onClick={() => go(next.to)}>{next.label}</Btn>}
+            <Btn variant="text" size="sm" onClick={() => openChat(bar.id)}>{t('common:actions.viewDetails')}</Btn>
+          </span>
+        ),
+        // Clauses already spoken go on after the line failed.
+        stop: docked ? stopOf(bar) : null,
+        onClose: () => closeLine(bar),
+        line: true,
+        wide: true,
+      };
+    }
+    if (lineShown && bar.phase === 'thinking') return { main: <Speech bar={bar} onOpen={() => input.expand(bar)} />, text: '', stop: stopOf(bar), line: true, wide: true };
+    if (lineShown) {
+      const ended = bar.phase === 'linger';
+      const item = { kind: 'line' as const, id: bar.id };
+      return {
+        main: (
+          <>
+            <Speech bar={bar} onOpen={() => input.expand(bar)} />
+            {preparing && <p className={bubble.note} role="status">{t('bubble.voicePreparing')}</p>}
+          </>
+        ),
+        text: bar.text,
+        stop: stopOf(bar),
+        replyTo: item,
+        vote: asksFeedback(bar.reason) ? voteOn(bar.id) : null,
+        onClose: () => closeLine(bar),
+        ms: ended ? lingerMs(bar.text) : undefined,
+        own: ended && asksFeedback(bar.reason) ? { ...item, text: bar.text } : undefined,
+        line: true,
+        wide: !ended,
+      };
+    }
+    if (thought && pick === `thought:${thought.id}`) {
+      const { id, text } = thought;
+      return {
+        main: <Thought thought={thought} />,
+        text,
+        replyTo: { kind: 'thought', id },
+        vote: voteOn(id),
+        onClose: () => {
+          void feedback(id, 'dismissed').catch(logError);
+          dropThought(id);
         },
-        (e: unknown) => setActionError(t('stack.toast.completeFailed', { reason: why(e) })),
-      );
-  } else if (cards.failed && pick === `card:${cards.failed.id}`) {
-    const f = cards.failed;
-    strip = { tone: 'error', icon: 'warn', word: t('common:status.error') };
-    main = <p className={bubble.text}>{t('bubble.failed', { title: f.title, reason: f.reason })}</p>;
-    text = t('bubble.failed', { title: f.title, reason: f.reason });
-    card = f.id;
-    one = <Btn variant="link" size="sm" onClick={() => bridge.window.openMain(navRoute({ page: 'tasks', sel: f.task_id }))}>{t('common:actions.viewDetails')}</Btn>;
-    onClose = () => putCard(f.id);
-    away = { key: pick, text, ms: ERROR_MS };
-  } else if (broken && pick === `card:${broken.id}`) {
-    strip = { tone: 'error', icon: 'warn', word: t('common:status.error'), card: true };
-    main = <AvatarLoadingStackCard card={broken} act={act} />;
-    text = broken.title;
-  } else if (cards.done && pick === `card:${cards.done.id}`) {
-    const d = cards.done;
-    strip = { tone: 'done', icon: 'narrate', word: t('common:status.completed') };
-    main = <p className={bubble.text}>{d.title}</p>;
-    text = d.title;
-    sub = d.body;
-    tag = t('bubble.new');
-    time = t('bubble.justNow');
-    card = d.id;
-    one = <Btn variant="link" size="sm" onClick={() => bridge.window.openMain(navRoute(d.task_id ? { page: 'tasks', sel: d.task_id } : { page: 'tasks' }))}>{t('common:actions.open')}</Btn>;
-    onClose = () => putCard(d.id);
-    away = { key: pick, text, ms: DONE_MS };
-  } else if (cards.usage && pick === `card:${cards.usage.id}`) {
-    const u = cards.usage;
-    strip = { tone: 'warn', icon: 'info', word: t('bubble.kind.usage') };
-    main = <p className={bubble.text}>{u.title}</p>;
-    text = u.title;
-    time = formatClock(u.at);
-    card = u.id;
-    one = <Btn variant="link" size="sm" onClick={() => go({ page: 'settings', group: 'kernel', item: 'capUsd' })}>{t('bubble.adjustLimit')}</Btn>;
-    onClose = () => putCard(u.id);
-    away = { key: pick, text, ms: lingerMs(text) };
-  } else if (cards.brief && pick === `card:${cards.brief.id}`) {
-    const n = cards.brief;
-    strip = { tone: 'done', icon: 'narrate', word: t('bubble.kind.brief') };
-    main = <p className={bubble.text}>{n.title}</p>;
-    text = n.title;
-    sub = n.body;
-    time = formatClock(n.at);
-    card = n.id;
-    onClose = () => putCard(n.id);
-    away = { key: pick, text, ms: lingerMs(text + (n.body ?? '')) };
-  } else if (hint && pick === `card:${hint.id}`) {
-    strip = { tone: 'warn', icon: hint.phase === 'mic_denied' ? 'mic' : 'voice', word: t('plugins:voice'), card: true };
-    main = <VoiceHintStackCard card={hint} act={act} />;
-    text = hint.title;
-  } else if (bar && pick === `line:${bar.id}` && bar.phase === 'error') {
-    const { reason, next } = failOf(bar);
-    // In the float it says why in the error colour, without the kind row.
-    if (!floated) kind = 'error';
-    main = <p className={floated ? bubble.err : bubble.text}>{reason}</p>;
-    text = bar.text;
-    one = (
-      <span className={bubble.acts}>
-        {next && <Btn variant="ghost" size="sm" onClick={() => go(next.to)}>{next.label}</Btn>}
-        <Btn variant="text" size="sm" onClick={() => openChat(bar.id)}>{t('common:actions.viewDetails')}</Btn>
-      </span>
-    );
-    onClose = () => dispatch({ type: 'close', id: bar.id });
-    line = true;
-    wide = true;
-  } else if (bar && pick === `line:${bar.id}` && bar.phase === 'thinking') {
-    main = <Speech bar={bar} onOpen={() => input.expand(bar)} />;
-    stop = stopOf(bar);
-    line = true;
-    wide = true;
-  } else if (bar && pick === `line:${bar.id}`) {
-    main = (
-      <>
-        <Speech bar={bar} onOpen={() => input.expand(bar)} />
-        {preparing && <p className={bubble.note} role="status">{t('bubble.voicePreparing')}</p>}
-      </>
-    );
-    stop = stopOf(bar);
-    line = true;
-    wide = bar.phase !== 'linger';
-    text = bar.text;
-    replyTo = { kind: 'line', id: bar.id };
-    if (asksFeedback(bar.reason)) vote = voteOn(bar.id);
-    onClose = () => {
-      if (asksFeedback(bar.reason)) void feedback(bar.id, 'dismissed').catch(dismissFailed);
-      dispatch({ type: 'close', id: bar.id });
-    };
-    if (bar.phase === 'linger') away = { key: `line:${bar.id}`, text: bar.text, ms: lingerMs(bar.text) };
-    if (bar.phase === 'linger' && asksFeedback(bar.reason)) own = { kind: 'line', id: bar.id, text: bar.text };
-  } else if (thought && pick === `thought:${thought.id}`) {
-    main = <Thought thought={thought} />;
-    text = thought.text;
-    replyTo = { kind: 'thought', id: thought.id };
-    vote = voteOn(thought.id);
-    onClose = () => {
-      void feedback(thought.id, 'dismissed').catch(dismissFailed);
-      setGoneThoughts((s) => keepRecent(s, thought.id));
-    };
-    away = { key: `thought:${thought.id}`, text: thought.text, ms: lingerMs(thought.text) };
-    own = { kind: 'thought', id: thought.id, text: thought.text };
-    wide = Boolean(thought.offer && thought.reply);
-  }
+        ms: lingerMs(text),
+        own: { kind: 'thought', id, text },
+        wide: Boolean(thought.offer && thought.reply),
+      };
+    }
+    return null;
+  })();
+  const { text = '', strip, one, stop = null, replyTo, vote = null, line = false } = say ?? {};
   // A side session's answer shows under her line.
-  if (line && side) {
-    wide = true;
-    main = (
-      <div className={bubble.main}>
-        {main}
-        <Speech bar={side} onOpen={() => input.expand(side)} go={go} />
-      </div>
-    );
-  }
+  const main = line && side ? (
+    <div className={bubble.main}>
+      {say?.main}
+      <Speech bar={side} onOpen={() => input.expand(side)} go={go} />
+    </div>
+  ) : say?.main;
   // The float stays longer for each line above the newest.
-  if (floated && away) away = { ...away, ms: Math.min(MAX_TALK_MS, away.ms + TALK_ROW_MS * (herRows.length - 1)) };
-  // ✕ on what she says puts the whole talk away, so her next line starts alone.
-  const closeNewest = onClose;
-  if (current != null && closeNewest) onClose = () => {
-    talk.clear();
-    closeNewest();
-  };
+  const stay = say?.ms != null && floated ? Math.min(MAX_TALK_MS, say.ms + TALK_ROW_MS * (herRows.length - 1)) : say?.ms;
+  // ✕ on what she says puts the whole talk away, so her next line starts alone; the subtitle keeps its line before.
+  const onClose = say?.onClose && (() => {
+    if (current != null && !docked) talk.clear();
+    say.onClose?.();
+  });
   // Her own lines and thoughts shown now: unread once their time puts them away unseen.
   const owns: UnreadItem[] = floated
     ? herRows.filter((r) => r.of === 'thought' || asksFeedback(r.bar.reason)).map((r) => ({ kind: r.of, id: r.bar.id, text: r.bar.text }))
-    : own
-      ? [own]
-      : [];
+    : say?.own ? [say.own] : [];
 
-  // Docked, only her line shows (in the subtitle bar), so only it runs out.
   // Her voice says her line in its own utterance; a thought's utterance is not named, and no line plays while it shows.
-  const voicing = line ? heldForVoice : pick === `thought:${thought?.id}` && Object.values(state?.playback ?? NO_PLAYBACK).includes('playing');
+  const voicing = line ? heldForVoice : pick === `thought:${thought?.id}` && Object.values(state?.playback ?? {}).includes('playing');
   // Her own lines and thoughts its time puts away unseen go unread first; one agentd did not keep stays until its next time.
   const keepUnread = () => {
-    const pending = docked ? [] : owns.filter((o) => !seen.current.has(o.id) && !reported.current.has(o.id));
-    if (pending.length === 0) return undefined;
-    return Promise.all(pending.map((o) => post('/desktop/inbox/unread', o).then(() => void (reported.current = keepRecent(reported.current, o.id)))));
+    const pending = docked ? [] : owns.filter((o) => unseen(o.id));
+    return pending.length > 0 ? Promise.all(pending.map(putUnread)) : undefined;
   };
-  const { collapsed, timer } = useCollapse(cards.drop || confirm || (docked && !line) ? null : away, still, hovered || subHover.hovered || input.open != null, voicing, keepUnread);
+  // Docked, only her line shows (in the subtitle bar), so only it runs out.
+  const awayKey = stay != null ? pick : null;
+  const away = awayKey == null || stay == null || cards.drop || confirm || (docked && !line) ? null : { key: awayKey, ms: stay };
+  const { collapsed, timer } = useCollapse(away, still, hovered || subHover.hovered || commOpen, voicing, keepUnread);
   // What went away stays away: a thought by its id, her line out of the reducer, a stack card in native's history.
-  const awayKey = away?.key ?? null;
   useEffect(() => {
     if (!collapsed || awayKey == null) return;
     if (!awayKey.startsWith('card:')) talk.hide();
     if (awayKey.startsWith('line:')) dispatch({ type: 'close', id: awayKey.slice('line:'.length) });
     if (awayKey.startsWith('again:')) setAgain(null);
-    if (card) setPutAway((s) => keepRecent(s, awayKey));
-    if (card && !demoCards) void collapseCard(card).catch(collapseFailed);
-  }, [collapsed, awayKey, card, demoCards, dispatch, setAgain]);
+    if (awayKey.startsWith('card:')) putCard(awayKey.slice('card:'.length));
+  }, [collapsed, awayKey]);
 
   // With 对话气泡 off, a finished line of hers and a new thought leave at once; one of her own goes unread.
   const quietLine = quiet && !commOpen && bar?.phase === 'linger' ? bar : null;
   useEffect(() => {
     if (!quietLine) return;
-    if (asksFeedback(quietLine.reason)) putUnread({ kind: 'line', id: quietLine.id, text: quietLine.text });
+    if (asksFeedback(quietLine.reason)) void putUnread({ kind: 'line', id: quietLine.id, text: quietLine.text }).catch(logError);
     dispatch({ type: 'close', id: quietLine.id });
   }, [quietLine?.id, dispatch]);
   const quietThought = quiet && !commOpen ? thought : null;
   useEffect(() => {
     if (!quietThought) return;
-    putUnread({ kind: 'thought', id: quietThought.id, text: quietThought.text });
+    void putUnread({ kind: 'thought', id: quietThought.id, text: quietThought.text }).catch(logError);
     keepShownThought(quietThought.id);
-    setGoneThoughts((g) => keepRecent(g, quietThought.id));
+    dropThought(quietThought.id);
   }, [quietThought?.id]);
 
-  const said = main != null && !collapsed;
+  const said = say != null && !collapsed;
   const ownIds = owns.map((o) => o.id).join('\n');
   // Hovering a drop card or an approval in its place is not seeing her line.
   const covered = Boolean(cards.drop || confirm || docked);
   useEffect(() => {
-    if (said && ownIds && hovered && !commOpen && !covered) seen.current = keepRecent(seen.current, ...ownIds.split('\n'));
+    if (said && ownIds && hovered && !commOpen && !covered) for (const id of ownIds.split('\n')) seen.current.add(id);
   }, [said, ownIds, hovered, commOpen, covered]);
   // A thought shown once, then replaced or put away, does not come back.
-  const showingThought = said && !docked && !cards.drop && !confirm && awayKey?.startsWith('thought:') ? awayKey.slice('thought:'.length) : null;
+  const showingThought = said && !covered && pick?.startsWith('thought:') ? pick.slice('thought:'.length) : null;
   const lastThought = useRef<string | null>(null);
   useEffect(() => {
     const was = lastThought.current;
     lastThought.current = showingThought;
     if (showingThought != null) keepShownThought(showingThought);
-    if (was != null && was !== showingThought) setGoneThoughts((g) => keepRecent(g, was));
+    if (was != null && was !== showingThought) dropThought(was);
   }, [showingThought]);
+  const alert = (words: string | null) => words && <p className={bubble.err} role="alert">{words}</p>;
   const stopNote = stopped && <p className={bubble.note} role="status">{t('common:status.stopped')}</p>;
-  const extra = notice != null || input.error != null || actionError != null || decideNote != null || stopped != null || (replyTo?.id != null && feedbackError?.id === replyTo.id);
+  const decideLine = decideNote && (decideNote.danger ? alert(decideNote.text) : <p className={bubble.note} role="status">{decideNote.text}</p>);
+  const voteFailed = (id: string) => feedbackError != null && feedbackError.id === id && <p className={bubble.err} role="status">{t('bubble.feedbackFailed', { reason: feedbackError.reason })}</p>;
+  const extra = notice || input.error || actionError || decideNote || stopped || (replyTo && voteFailed(replyTo.id));
   const tail = docked ? null : anchor.tail;
   const acts = replyTo || onClose ? (
-    <Acts key={replyTo?.id ?? 'idle'} replyLabel={t('bubble.reply')} onReply={() => input.reply(text, replyTo)} vote={vote} onStop={stop} />
+    <Acts key={replyTo?.id ?? 'idle'} onReply={() => input.reply(text, replyTo)} vote={vote} onStop={stop} />
   ) : stop ? <StopAct onStop={stop} /> : null;
   const close = onClose && <CloseAct onClose={onClose} />;
   // Her line keeps one key from thinking to its end, so the card stays as it grows.
   const textKey = pick ?? 'none';
-  const cardWidth = useCardWidth(said, textKey, text, wide, Boolean(time));
+  const cardWidth = useCardWidth(said, textKey, text, Boolean(say?.wide || (line && side)));
 
   let body: ReactNode = null;
   let mode: Mode = 'text';
@@ -644,7 +591,7 @@ export function BubbleRoot() {
       // What she said in it does not pop up again over her head.
       for (const e of input.log) {
         if (e.kind !== 'her') continue;
-        if (e.of === 'thought') setGoneThoughts((s) => keepRecent(s, e.bar.id));
+        if (e.of === 'thought') dropThought(e.bar.id);
         // A line still coming would lose the rest of its words: it goes on over her head.
         else if (!isLive(e.bar)) dispatch({ type: 'close', id: e.bar.id });
         if (again?.id === e.bar.id) setAgain(null);
@@ -660,7 +607,7 @@ export function BubbleRoot() {
         note={
           <>
             {stopNote}
-            {decideNote && <p className={decideNote.danger ? bubble.err : bubble.note} role={decideNote.danger ? 'alert' : 'status'}>{decideNote.text}</p>}
+            {decideLine}
           </>
         }
         go={go}
@@ -691,7 +638,7 @@ export function BubbleRoot() {
     // Docked, it shows under the subtitle bar.
     body = (
       <ConfirmCard key={confirm.id} card={confirm} more={waiting} tail={tail === 'top' ? null : tail} note={decideNote?.text ?? null} act={(a) => {
-        if (a.type === 'collapse') setUnfolded(0);
+        if (a.type === 'collapse') setUnfolded(false);
         act(a);
       }} />
     );
@@ -703,15 +650,15 @@ export function BubbleRoot() {
             {notice.text}
           </p>
         )}
-        {replyTo?.id != null && feedbackError?.id === replyTo.id && <p className={bubble.err} role="status">{t('bubble.feedbackFailed', { reason: feedbackError.reason })}</p>}
-        {actionError && <p className={bubble.err} role="alert">{actionError}</p>}
+        {replyTo && voteFailed(replyTo.id)}
+        {alert(actionError)}
         {stopNote}
-        {decideNote && <p className={decideNote.danger ? bubble.err : bubble.note} role={decideNote.danger ? 'alert' : 'status'}>{decideNote.text}</p>}
-        {input.error && <p className={bubble.err} role="alert">{input.error}</p>}
+        {decideLine}
+        {alert(input.error)}
       </>
     );
     if (said && floated) mode = rows.some((r) => r.kind === 'her' && rowId(r) === current && isLong(r.bar.text)) ? 'long' : 'talk';
-    body = said && floated && current != null ? (
+    body = said && floated ? (
       <TalkFloat
         key="talk"
         name={state?.character?.name ?? t('common:nav.operator')}
@@ -740,14 +687,13 @@ export function BubbleRoot() {
         }
       />
     ) : said && strip ? (
-      <NoticeStrip key={textKey} tone={strip.tone} icon={strip.icon} word={strip.word} time={time} title={strip.card ? undefined : text} sub={sub} tag={tag} one={one} close={close} timer={timer}>
-        {strip.card && main}
+      <NoticeStrip key={textKey} {...strip} title={main ? undefined : text} one={one} close={close} timer={timer}>
+        {main}
         {notes}
       </NoticeStrip>
     ) : (
       <HeadBubble
-        kind={said ? kind : 'notice'}
-        time={said ? time : undefined}
+        kind={said ? say.kind ?? 'speech' : 'notice'}
         tail={tail}
         width={said ? cardWidth : CARD_W}
         textKey={textKey}
@@ -799,36 +745,16 @@ export function BubbleRoot() {
             name={state?.character?.name ?? ''}
             onOpen={input.expand}
             go={go}
-            acts={
-              bar.phase === 'thinking' ? (
-                stopOf(bar) && <StopAct onStop={stopOf(bar)!} />
-              ) : (
-                <Acts
-                  key={bar.id}
-                  onReply={() => input.reply(bar.text, bar.phase === 'error' ? undefined : { kind: 'line', id: bar.id })}
-                  vote={bar.phase !== 'error' && asksFeedback(bar.reason) ? voteOn(bar.id) : null}
-                  onStop={stopOf(bar)}
-                />
-              )
-            }
-            close={
-              bar.phase !== 'thinking' && (
-                <CloseAct
-                  onClose={() => {
-                    if (bar.phase !== 'error' && asksFeedback(bar.reason)) void feedback(bar.id, 'dismissed').catch(dismissFailed);
-                    dispatch({ type: 'close', id: bar.id });
-                  }}
-                />
-              )
-            }
+            acts={acts}
+            close={close}
             timer={line ? timer : null}
             speaking={playing}
             hovered={subHover.hovered}
           />
-          {actionError && <p className={bubble.err} role="alert">{actionError}</p>}
+          {alert(actionError)}
           {stopNote}
-          {decideNote && !confirm && <p className={decideNote.danger ? bubble.err : bubble.note} role={decideNote.danger ? 'alert' : 'status'}>{decideNote.text}</p>}
-          {feedbackError?.id === bar.id && <p className={bubble.err} role="status">{t('bubble.feedbackFailed', { reason: feedbackError.reason })}</p>}
+          {!confirm && decideLine}
+          {voteFailed(bar.id)}
         </div>
       )}
       {shown && (

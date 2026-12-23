@@ -253,11 +253,7 @@
     "lookReceipt": "正在识读：{{title}}",
     "drop": "拖给{{ta}}",
     "dropItems_other": "{{count}} 项",
-    "offline": "后台服务未运行",
-    "resumeNotice": "回答已保存 │ 可在主窗口继续",
-    "accepted": "已接受当前版本",
-    "rejected": "已驳回",
-    "rejectedNote": "已驳回：{{note}}"
+    "offline": "后台服务未运行"
   },
   "mask": {
     "privateKey": "[已遮蔽:私钥]",

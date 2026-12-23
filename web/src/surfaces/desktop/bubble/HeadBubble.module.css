@@ -83,12 +83,6 @@
   color: var(--ef-danger-text);
 }
 
-.time {
-  margin-left: auto;
-  padding-left: 12px;
-  font: var(--ef-fw-medium) 13px / 18px var(--ef-font-num);
-}
-
 /* A new text fades in; the card it sits in does not move. Past the card's height it scrolls here. */
 .body {
   position: relative;

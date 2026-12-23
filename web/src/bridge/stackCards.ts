@@ -83,12 +83,10 @@ type Json = Record<string, unknown>;
 
 /** The reasons agentd puts on a coding review card (sessions/tasks.py verify) with words of their own; any other reads as `unknown`. */
 const CODING_REASONS = new Set(['no_verify_cmd', 'verify_rejected']);
-const RESUME_LIFE_MS = 60_000;
 
-/** What this page knows of agentd's cards beyond agentd's view: the receipts of its own decisions, the resume notices it
- *  raised, and the ids agentd listed last (their steps go to agentd, any other card's to the shell). */
+/** What this page knows of agentd's cards beyond agentd's view: the receipts of its own decisions, and the ids agentd
+ *  listed last (their steps go to agentd, any other card's to the shell). */
 const settled = new Map<string, { receipt: string; outcome: ApprovalOutcome | null }>();
-const local = new Map<string, Card>();
 let agentdIds = new Set<string>();
 const watchers = new Set<() => void>();
 const changed = () => { for (const w of watchers) w(); };
@@ -116,7 +114,7 @@ function withReceipt(card: Json): Json {
   return { ...card, receipt: s.receipt, ...(s.outcome && { outcome: s.outcome }) };
 }
 
-/** Whether card `id` is agentd's (its steps go to agentd), else the shell's or this page's own. */
+/** Whether card `id` is agentd's (its steps go to agentd), else the shell's. */
 export const isAgentdCard = (id: string): boolean => agentdIds.has(id);
 
 /** This page decided agentd's card `id`: it shows `receipt` (and `outcome` on an approval) until agentd drops it. */
@@ -125,29 +123,14 @@ export function settleCard(id: string, receipt: string, outcome: ApprovalOutcome
   changed();
 }
 
-/** agentd saved a role approval's answer with `resume_required`: a notice for a minute that the main window continues it. */
-export function addResumeNotice(requestId: string, jobId: string | null): void {
-  const id = `resume-${requestId}`;
-  local.set(id, { id, kind: 'notice', variant: 'resume', at: Date.now(), title: i18next.t('appCommon:stack.resumeNotice'), task_id: jobId != null ? `job:${jobId}` : null });
-  changed();
-  setTimeout(() => {
-    if (local.delete(id)) changed();
-  }, RESUME_LIFE_MS);
-}
-
-/** 收起 or put away: agentd's card at agentd, this page's own notice here, any other at the shell. */
+/** 收起 or put away: agentd's card at agentd, any other at the shell. */
 export function collapseCard(id: string): Promise<void> {
-  if (local.delete(id)) {
-    changed();
-    return Promise.resolve();
-  }
   if (isAgentdCard(id)) return post<unknown>(`/stack/cards/${seg(id)}/collapse`, {}).then(() => undefined);
   return getBridge().stack.collapse(id);
 }
 
 /**
- * The desktop stack: agentd's cards first, worded and with this page's receipts, then its resume notices, then the shell's
- * own. While the shell has lost agentd (`offline`, or its `offline` error) only the shell's own cards show.
+ * The desktop stack: agentd's cards first, worded and with this page's receipts, then the shell's own. While the shell has lost agentd (`offline`, or its `offline` error) only the shell's own cards show.
  */
 export function watchStack(cb: (p: StackPayload) => void): Unsubscribe {
   let native: StackPayload | null = null;
@@ -161,7 +144,7 @@ export function watchStack(cb: (p: StackPayload) => void): Unsubscribe {
     agentdIds = new Set(shown?.cards.map((c) => c.id) ?? []);
     for (const id of settled.keys()) if (!agentdIds.has(id)) settled.delete(id);
     const theirs = (shown?.cards ?? []).map((c) => withReceipt(worded(c)) as unknown as Card);
-    cb({ ...native, cards: [...theirs, ...(native.offline ? [] : local.values()), ...native.cards] });
+    cb({ ...native, cards: [...theirs, ...native.cards] });
   };
   const take = (body: unknown) => {
     view = body as StackResponse;

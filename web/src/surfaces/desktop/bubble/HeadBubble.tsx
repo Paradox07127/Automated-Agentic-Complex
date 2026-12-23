@@ -1,49 +1,40 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Icon, type IconName } from '../../../ui/Icon';
-import { TimerLine } from './TimerLine';
+import { Icon } from '../../../ui/Icon';
+import { Foot } from './TimerLine';
 import type { CollapseTimer } from './useCollapse';
 import styles from './HeadBubble.module.css';
 
 /** The three things the bubble says, in one shape. */
 export type BubbleKind = 'speech' | 'error' | 'notice';
 
-/** The kind row of the kinds that have one: its icon and word. */
-const HEAD = {
-  error: { icon: 'warn', word: 'common:status.error' },
-} as const satisfies Partial<Record<BubbleKind, { icon: IconName; word: string }>>;
-
 /** The card's corner radius and its tail: 16 wide at the base, 12 out; beside her it leaves 20 below the card's top. */
 const R = 16;
 const TAIL_W = 16;
 const TAIL_H = 12;
 const TAIL_TOP = 20;
-/** ✕'s size; its centre sits on the corner's arc at 45°, so half of it reaches out past the corner. */
-const X = 22;
-const X_AT = R * (1 - Math.SQRT1_2) - X / 2;
+/** Where the 22 px ✕ goes: its centre on the corner's arc at 45°, so half of it reaches out past the corner. */
+const X_AT = R * (1 - Math.SQRT1_2) - 11;
 
-export interface HeadBubbleProps {
+interface HeadBubbleProps {
   kind: BubbleKind;
-  /** After the kind's word in its row: when it was said. */
-  time?: string | undefined;
   /** The edge the tail leaves from, toward her head; none while she is not there to point at. */
-  tail?: 'left' | 'right' | 'top' | 'bottom' | null;
+  tail: 'left' | 'right' | 'top' | 'bottom' | null;
   /** The card's width: a one-row text's own, else 320. */
-  width?: number;
+  width: number;
   /** What the text is: a new key fades the text in while the card stays. */
-  textKey?: string;
+  textKey: string;
   /** Shown on hover only, under the card: 回复 · 停止 · the votes. */
-  acts?: ReactNode;
+  acts: ReactNode;
   /** ✕, on the card's top right corner, on hover only. */
-  close?: ReactNode;
-  /** The one action a result or an error always shows (打开, 查看详情). */
-  one?: ReactNode;
-  /** The time line along the bottom: ms left of `total`; it pauses with `paused`. */
-  timer?: CollapseTimer | null;
+  close: ReactNode;
+  /** The next steps an error always shows. */
+  one: ReactNode;
+  timer: CollapseTimer | null;
   /** Her voice plays: a wave takes the time line's place. */
-  speaking?: boolean;
+  speaking: boolean;
   /** The pointer is on the card or its actions, by the mouse or native's pointer: the actions and ✕ show. */
-  hovered?: boolean;
+  hovered: boolean;
   children: ReactNode;
 }
 
@@ -52,9 +43,8 @@ export interface HeadBubbleProps {
  * inner rim together; the kind's row for an error, the actions on hover under it and a 2 px time
  * line along the bottom edge, below the text. The whole card drags the panel; native lets a press without travel click.
  */
-export function HeadBubble({ kind, time, tail = null, width, textKey, acts, close, one, timer, speaking = false, hovered = false, children }: HeadBubbleProps) {
-  const { t: tr } = useTranslation(['surfaces', 'common', 'plugins']);
-  const head = kind in HEAD ? HEAD[kind as keyof typeof HEAD] : undefined;
+export function HeadBubble({ kind, tail, width, textKey, acts, close, one, timer, speaking, hovered, children }: HeadBubbleProps) {
+  const { t: tr } = useTranslation('common');
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
@@ -88,7 +78,7 @@ export function HeadBubble({ kind, time, tail = null, width, textKey, acts, clos
     <div
       ref={ref}
       className={styles.bubble}
-      style={width ? { width } : undefined}
+      style={{ width }}
       data-region=""
       data-drag=""
       data-glass=""
@@ -105,25 +95,15 @@ export function HeadBubble({ kind, time, tail = null, width, textKey, acts, clos
           <path d={d} />
         </svg>
       )}
-      {head && (
+      {kind === 'error' && (
         <p className={styles.kind} data-k={kind}>
-          <Icon name={head.icon} size={14} />
-          {tr(head.word)}
-          {time && <span className={styles.time}>{time}</span>}
+          <Icon name="warn" size={14} />
+          {tr('status.error')}
         </p>
       )}
       <div key={textKey} className={styles.body}>{children}</div>
       {one && <div className={styles.one}>{one}</div>}
-      {speaking ? (
-        <span className={styles.wave} data-voice-wave="" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-          <i />
-        </span>
-      ) : (
-        timer && <TimerLine key={timer.key} timer={timer} className={styles.timer} />
-      )}
+      <Foot speaking={speaking} timer={timer} styles={styles} />
       {close && <div className={styles.close} style={{ top: X_AT, right: X_AT }}>{close}</div>}
       {/* Shown, the row with its gap to the card is one region, so the pointer crosses into it without leaving the panel. */}
       {acts && <div className={styles.acts} data-region={open ? '' : undefined}>{acts}</div>}

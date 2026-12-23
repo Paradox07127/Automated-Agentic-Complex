@@ -256,11 +256,7 @@
     "drop": "Handed to Operator",
     "dropItems_one": "{{count}} item",
     "dropItems_other": "{{count}} items",
-    "offline": "Background service not running",
-    "resumeNotice": "Answer saved │ Continue in the main window",
-    "accepted": "Accepted this version",
-    "rejected": "Rejected",
-    "rejectedNote": "Rejected: {{note}}"
+    "offline": "Background service not running"
   },
   "mask": {
     "privateKey": "[hidden: private key]",

@@ -20,7 +20,7 @@ import { hashQuery } from '../ui/pageQuery';
 import type { MockRoute } from './types';
 import { fromInteraction, type StackCard, type StackHistoryEntry } from '../domain';
 import { presetFor } from '../surfaces/stack/demos';
-import { A1, A2, A3, DLV_T4_V1, Q1, S_5E10, S_9A41, S_C07A, S_D0C2, T2, T3, T6 } from './fixtures/ids';
+import { A1, A2, A3, DLV_T4_V1, Q1, S_5E10, S_9A41, S_C07A, S_D0C2, T2, T6 } from './fixtures/ids';
 
 const t6 = pick(TASKS, T6);
 const sessionTask = (sessionId: string | null) => SESSIONS.find((s) => s.own && s.id === sessionId)?.task_id ?? null;
@@ -73,7 +73,7 @@ const codingReview: StackCard = {
   summary: '断线后 2 秒内自动重连，补了 3 个单元测试；还没在真机上跑过。',
 };
 
-// Feed announces (done / brief) and the note native adds after a role-approval answer saved with resume_required.
+// Feed announces (done / brief).
 const done: StackCard = {
   id: 'n-done',
   kind: 'notice',
@@ -83,7 +83,6 @@ const done: StackCard = {
   body: '142 条提交按项目分组，放在 ~/Documents/周报/10-30.md。',
 };
 const brief: StackCard = { id: 'n-brief', kind: 'notice', variant: 'brief', at: at(14, 32, 20), title: '周报进度', body: '已读完 3 个仓库的提交，正在按项目分组。' };
-const resume: StackCard = { id: `resume-${WIRE_INTERACTION_APPROVAL.request_id}`, kind: 'notice', variant: 'resume', at: at(14, 32, 30), title: '回答已保存 · 在主窗口继续', task_id: T3 };
 
 // Notices native raises itself (StackSource setComputerUse / setVoiceHint / setAvatarLoading).
 const computer: DesktopStackCard = {
@@ -159,7 +158,7 @@ export function stackScenario(name: string): StackPayload {
     case 'role-approval-agentd':
       return { ...base, cards: [roleAgentd] };
     case 'notices':
-      return { ...base, cards: [resume, done, brief] };
+      return { ...base, cards: [done, brief] };
     case 'coding-review':
       return { ...base, cards: [codingReview, ...pending.filter((c) => c.kind === 'review')] };
     case 'review':

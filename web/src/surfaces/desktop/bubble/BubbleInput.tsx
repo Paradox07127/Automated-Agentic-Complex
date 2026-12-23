@@ -9,7 +9,7 @@ import { pageQuery } from '../../../ui/pageQuery';
 import { offReason } from '../../../shell/switches';
 import styles from './Bubble.module.css';
 
-export interface BubbleInputProps {
+interface BubbleInputProps {
   open: OpenInput;
   /** Something was said: the 通讯窗's input row, not the capsule. */
   inComm: boolean;
@@ -54,7 +54,7 @@ export function BubbleInput({ open, inComm, state, attachment, onDrop, onClose, 
         kind={inComm ? 'comm' : 'capsule'}
         prefill={first ? open.prefill : undefined}
         voice={state?.pips.voice === 'on'}
-        recording={state?.dock?.talking === true}
+        recording={state?.dock.talking === true}
         autoFocus={q.get('still') !== '1'}
         look={state?.plugins.includes('screen_reading') ?? false}
         initial={open.n === 1 && first ? preset : undefined}
