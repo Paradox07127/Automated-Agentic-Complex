@@ -341,26 +341,6 @@ export const SETTINGS = [
     "restart": "none"
   },
   {
-    "key": "render_weather_intensity",
-    "kind": "slider",
-    "min": 0,
-    "max": 1,
-    "step": 0.05,
-    "format": "percent",
-    "default": 0.6,
-    "restart": "none"
-  },
-  {
-    "key": "render_dof",
-    "kind": "dropdown",
-    "options": [
-      "off",
-      "closeup"
-    ],
-    "default": "off",
-    "restart": "none"
-  },
-  {
     "key": "render_light_yaw",
     "kind": "slider",
     "min": -180,

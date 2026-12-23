@@ -76,7 +76,7 @@ related: camera, window-play, app-look, avatar-missing
 
 觉得衣服花纹糊，先调高「贴图分辨率」；觉得边缘糊，先调高「桌面渲染比例」。
 
-## 光照、描边、景深和天气
+## 光照、描边和天气
 
 这几行按喜好选，换画质档位不会改它们。
 
@@ -85,9 +85,7 @@ related: camera, window-play, app-look, avatar-missing
 | [主光方向](app:settings/render/rnd.lightYaw) | 拖动圆点，决定光从哪边照过来。双击回到正面 | 正面 |
 | [主光源强度](app:settings/render/rnd.lightStrength) | 在主光方向下面，25% 到 200% | 100% |
 | [角色描边](app:settings/render/rnd.outline) | 「柔和外轮廓」和「增强外轮廓」会在她外面加一圈边，桌面背景杂乱时更容易看清 | 原作 |
-| [景深效果](app:settings/render/rnd.dof) | 半身、近景，或放大到看不见脚时，把脸以外的地方虚化 | 关闭 |
 | [环境天气](app:settings/render/rnd.weather) | 「降雨」让她身上变湿，「降雪」让她身上积雪。和真实天气无关 | 晴朗 |
-| [强度](app:settings/render/rnd.weatherLevel) | 雨雪多大。选了降雨或降雪才出现 | 60% |
 
 镜头的角度、远近和半身，见[全身、半身和拍照](camera.md)。
 

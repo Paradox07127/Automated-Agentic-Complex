@@ -127,7 +127,7 @@ const CHARACTER_ROWS: [string, string][] = [
   ['avatar_click', 'avatar_click'], ['beh.physics', 'render_secondary_motion'], ['beh.importedPhysics', 'render_imported_physics'],
   ['beh.steps', 'step_sounds'], ['beh.stepsVolume', 'step_sounds_volume'], ['beh.stepsGround', 'step_sounds_ground'],
   ['beh.clothLightness', 'render_cloth_lightness'],
-  ['rnd.dof', 'render_dof'], ['rnd.weather', 'render_weather'], ['rnd.weatherLevel', 'render_weather_intensity'],
+  ['rnd.weather', 'render_weather'],
   ['rnd.zoom', 'render_camera_zoom'], ['rnd.sway', 'render_camera_sway'], ['rnd.closeup', 'render_camera_auto_closeup'],
   ['rnd.bustYaw', 'bust_camera_yaw'], ['rnd.bustPitch', 'bust_camera_pitch'], ['rnd.bustDistance', 'bust_camera_distance'],
   ['rnd.bustFov', 'bust_camera_fov'], ['rnd.bustHead', 'bust_head'], ['rnd.bustSize', 'bust_size'],
@@ -495,7 +495,7 @@ type SaveEffect =
   | { kind: 'touch' }
   /** One of APPEARANCE_KEYS changed. */
   | { kind: 'appearance' }
-  /** `render_weather` or `render_weather_intensity` changed. */
+  /** `render_weather` changed. */
   | { kind: 'weather' };
 
 /** The keys a running agentd takes from config.json without a restart. */
@@ -504,7 +504,7 @@ const AGENTD_LIVE_KEYS = ['mute', 'proactive_speech', 'interaction_preset', 'red
 /** What the running renderer takes in a `set_render`. */
 const LIVE_RENDER_KEYS = ['render_outline', 'render_light_yaw', 'render_light_pitch', 'render_light_strength',
   'render_camera_yaw', 'render_camera_pitch', 'render_facing_mode', 'render_ground_shadow',
-  'render_camera_zoom', 'render_camera_sway', 'render_camera_track', 'render_dof', 'bust_camera_yaw', 'bust_camera_pitch',
+  'render_camera_zoom', 'render_camera_sway', 'render_camera_track', 'bust_camera_yaw', 'bust_camera_pitch',
   'bust_camera_distance', 'bust_camera_fov', 'bust_head', 'bust_size', 'bust_rise', 'bust_cover_taskbar', 'bust_edge',
   'step_sounds', 'step_sounds_volume', 'step_sounds_ground'];
 
@@ -584,7 +584,7 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   if (['touch_regions', 'head_pat', 'cheek_pinch', 'greet_on_resume'].some((k) => changed.includes(k))) effects.push({ kind: 'touch' });
   if (APPEARANCE_KEYS.some((k) => changed.includes(k))) effects.push({ kind: 'appearance' });
   if (changed.includes('ui_language')) effects.push({ kind: 'language' });
-  if (['render_weather', 'render_weather_intensity'].some((k) => changed.includes(k))) effects.push({ kind: 'weather' });
+  if (changed.includes('render_weather')) effects.push({ kind: 'weather' });
   const backend = changed.some((k) => rowByKey(k)?.item.restart === 'backend');
   return { write, effects, restart: backend ? 'backend' : restartAvatar ? 'avatar' : 'none' };
 }

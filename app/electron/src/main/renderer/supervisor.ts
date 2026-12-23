@@ -85,7 +85,6 @@ export function lookArguments(s: Record<string, unknown>): string[] {
     '--agentic-complex-imported-physics', flag('render_imported_physics') ? '1' : '0',
     '--agentic-complex-cloth-lightness', option('render_cloth_lightness'),
     '--agentic-complex-ground-shadow', option('render_ground_shadow'),
-    '--agentic-complex-dof', option('render_dof'),
     '--agentic-complex-render-scale', String(Math.round(Number(option('render_scale')) * 100)),
   ];
 }

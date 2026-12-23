@@ -37,8 +37,6 @@
     "render_outline": "オペレーターの輪郭線",
     "render_ground_shadow": "地面の影",
     "render_weather": "天候",
-    "render_weather_intensity": "強さ",
-    "render_dof": "被写界深度",
     "render_light_yaw": "メインライトの水平角",
     "render_light_pitch": "メインライトの仰角",
     "render_light_strength": "メインライトの強さ",
@@ -191,10 +189,6 @@
       "clear": "晴れ",
       "rain": "雨",
       "snow": "雪"
-    },
-    "render_dof": {
-      "off": "OFF",
-      "closeup": "クローズアップ時のみ"
     },
     "render_facing_mode": {
       "auto": "オート",

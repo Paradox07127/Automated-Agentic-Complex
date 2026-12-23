@@ -1187,7 +1187,7 @@ test('after any save sequence each running part holds the saved value, or the sa
       fps: (raw: Record<string, unknown>) => ({ userFps: valuesOf(raw).render_fps, batteryLow: valuesOf(raw).battery_low_fps }),
       touch: (raw: Record<string, unknown>) => touchSettings(raw, platform),
       appearance: (raw: Record<string, unknown>) => appearanceOf(valuesOf(raw), true),
-      weather: (raw: Record<string, unknown>) => [valuesOf(raw).render_weather, valuesOf(raw).render_weather_intensity],
+      weather: (raw: Record<string, unknown>) => valuesOf(raw).render_weather,
       language,
     };
     type Part = keyof typeof readers;

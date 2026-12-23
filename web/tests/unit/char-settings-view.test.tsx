@@ -69,15 +69,15 @@ describe('CharGroup', () => {
     const save = vi.spyOn(getBridge().settings, 'save');
     try {
       view('render');
-      await screen.findByRole('switch', { name: '景深效果' });
+      await screen.findByRole('switch', { name: '自动近景切换' });
       expect(resetBtn()).toBeNull();
       fireEvent.keyDown(screen.getByRole('slider', { name: '主光方向' }), { key: 'ArrowUp' });
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 0, 'rnd.lightPitch': 1 }));
-      fireEvent.click(screen.getByRole('switch', { name: '景深效果' }));
-      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.dof': 'closeup' }));
+      fireEvent.click(screen.getByRole('switch', { name: '自动近景切换' }));
+      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.closeup': 'session' }));
       await waitFor(() => expect(resetBtn()?.textContent).toBe('恢复这一页的默认值（2）'));
       fireEvent.click(resetBtn()!);
-      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightPitch': 0, 'rnd.dof': 'off' }));
+      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightPitch': 0, 'rnd.closeup': 'off' }));
       await waitFor(() => expect(resetBtn()).toBeNull());
     } finally {
       save.mockRestore();
@@ -153,7 +153,7 @@ describe('CharGroup', () => {
   it('greys 恢复原作 while a row save is out, so the reset cannot miss that row', async () => {
     setDevMode(false);
     view('render');
-    fireEvent.click(await screen.findByRole('switch', { name: '景深效果' }));
+    fireEvent.click(await screen.findByRole('switch', { name: '自动近景切换' }));
     const reset = () => resetBtn()!;
     await waitFor(() => expect(reset().getAttribute('aria-disabled')).toBeNull());
     let done!: (r: { restart: 'none'; notApplied: string[] }) => void;

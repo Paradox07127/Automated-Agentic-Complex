@@ -37,8 +37,6 @@
     "render_outline": "Operator Outline",
     "render_ground_shadow": "Ground Shadow",
     "render_weather": "Weather",
-    "render_weather_intensity": "Intensity",
-    "render_dof": "Depth of Field",
     "render_light_yaw": "Main Light Horizontal Angle",
     "render_light_pitch": "Main Light Vertical Angle",
     "render_light_strength": "Main Light Intensity",
@@ -191,10 +189,6 @@
       "clear": "Clear",
       "rain": "Rain",
       "snow": "Snow"
-    },
-    "render_dof": {
-      "off": "Off",
-      "closeup": "Close-Ups Only"
     },
     "render_facing_mode": {
       "auto": "Auto",

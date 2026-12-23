@@ -1,4 +1,4 @@
-// The 天气 rows' loop: config.json `render_weather` and `render_weather_intensity` go to the desktop renderer as
+// The 天气 row's loop: config.json `render_weather` goes to the desktop renderer as
 // C3 `set_presentation.weather` on each hello, after each character switch and after each save, and again before
 // `valid_for_seconds` runs out (the renderer turns clear when it does).
 import { current, settingValues } from '../../common/settings.ts';
@@ -59,7 +59,7 @@ export class WeatherDriver {
     const values = current(settingValues(this.ports.settings()), null, shellPlatform()).values;
     const condition = values.render_weather as 'clear' | 'rain' | 'snow';
     if (condition === 'clear' && this.clear) return;
-    const weather = { condition, intensity: condition === 'clear' ? 0 : values.render_weather_intensity as number };
+    const weather = { condition, intensity: condition === 'clear' ? 0 : 0.6 };
     if (!link.sendSetPresentation(this.req, character, { weather, valid_for_seconds: WEATHER_TIMING.hold })) return;
     this.req += 1;
     this.clear = condition === 'clear';

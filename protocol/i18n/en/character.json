@@ -104,7 +104,6 @@
     "render": {
       "quality": "Graphics & Performance",
       "light": "Key Light & Outline",
-      "ground": "Shadows & Depth of Field",
       "camera": "Camera",
       "weather": "Weather"
     },
@@ -126,7 +125,6 @@
     },
     "avatar_click": "Operator Interaction: head pats, greetings and more; Quick Input: click the Operator to type",
     "rnd": {
-      "dof": "Blurs what’s out of focus in Upper Body, in close-ups, or when zoomed in until the feet leave the frame",
       "sway": "Once zoomed in until the feet leave the frame, the view drifts slowly and slightly",
       "bustEdge": "Cuts cleanly along the bottom edge of the screen and fades softly when raised",
       "bustCover": "Lets the upper body sit on the very bottom of the screen",

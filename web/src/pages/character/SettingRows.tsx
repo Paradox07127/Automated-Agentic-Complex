@@ -40,8 +40,7 @@ const visible = (n: Native, id: string) =>
 /** A two-option row that is 关闭 or on: drawn as a switch, on = the other option. Two modes (原地 / 全屏居中) stay segments. */
 function onOff(r: SchemaRow): { on: string; off: string } | null {
   const options = r.options ?? [];
-  // The shell labels the options from settingsItems in the display language.
-  const off = options.find((o) => o.value === 'off' && o.label === i18next.t('settingsItems:options.render_dof.off'));
+  const off = options.find((o) => o.value === 'off');
   const on = options.find((o) => o !== off);
   return options.length === 2 && off && on ? { on: on.value, off: off.value } : null;
 }

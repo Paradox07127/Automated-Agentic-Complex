@@ -236,7 +236,6 @@ export function liveRenderPayload(s: Record<string, unknown>, platform: ShellPla
     outline: v.render_outline,
     facing: v.render_facing_mode,
     grounding: { mode: v.render_ground_shadow },
-    dof: { mode: v.render_dof },
     steps: { gain: v.step_sounds ? Number(v.step_sounds_volume) : 0, ground: v.step_sounds_ground },
   };
 }

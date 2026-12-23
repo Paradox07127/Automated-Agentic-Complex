@@ -37,8 +37,6 @@
     "render_outline": "角色描边",
     "render_ground_shadow": "地面阴影",
     "render_weather": "环境天气",
-    "render_weather_intensity": "强度",
-    "render_dof": "景深效果",
     "render_light_yaw": "主光源水平角度",
     "render_light_pitch": "主光源俯仰角度",
     "render_light_strength": "主光源强度",
@@ -191,10 +189,6 @@
       "clear": "晴朗",
       "rain": "降雨",
       "snow": "降雪"
-    },
-    "render_dof": {
-      "off": "关闭",
-      "closeup": "仅近景启用"
     },
     "render_facing_mode": {
       "auto": "自动调整",

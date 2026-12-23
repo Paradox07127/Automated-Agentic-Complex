@@ -862,7 +862,6 @@ export interface Resources {
       "render": {
         "quality": "画质与性能",
         "light": "主光与轮廓",
-        "ground": "阴影与景深",
         "camera": "镜头",
         "weather": "天气"
       },
@@ -884,7 +883,6 @@ export interface Resources {
       },
       "avatar_click": "角色互动：触发摸头、问候等交互；快速输入：点击{{ta}}即可输入文本",
       "rnd": {
-        "dof": "半身、近景或镜头放大到脚部出画时，虚化焦点外区域",
         "sway": "镜头放大到脚部出画后，画面缓慢轻微浮动",
         "bustEdge": "贴近屏幕底边时直切显示，抬起后边缘渐隐过渡",
         "bustCover": "打开后半身可以贴到屏幕最底边",
@@ -7690,7 +7688,6 @@ export interface Resources {
       "overlays": "桌面浮层",
       "camera": "镜头",
       "light": "主光与轮廓",
-      "shadow": "阴影与景深",
       "weather": "天气",
       "mmd": "舞蹈",
       "memoryProfile": "记忆 › 档案",
@@ -7949,9 +7946,7 @@ export interface Resources {
         "lightStrength": "主光 主光源 光照 亮度 强度 渲染",
         "outline": "描边 轮廓 外轮廓 边界 渲染 画质",
         "ground": "阴影 接触阴影 实时投影 落地 脚下 渲染 画质",
-        "dof": "景深 虚化 近景 焦点 光圈 渲染 画质",
         "weather": "天气 天气效果 下雨 下雪 雨 雪 晴 湿身 积雪",
-        "weatherLevel": "天气 强度 雨量 雪量 大雨 小雨",
         "batt": "帧率 电池 节能 降帧 fps 渲染 性能",
         "aa": "抗锯齿 锯齿 超采样 时域 ssaa taa 边缘 发丝 画质",
         "shadow": "阴影 精度 画质",
@@ -9589,8 +9584,6 @@ export interface Resources {
       "render_outline": "角色描边",
       "render_ground_shadow": "地面阴影",
       "render_weather": "环境天气",
-      "render_weather_intensity": "强度",
-      "render_dof": "景深效果",
       "render_light_yaw": "主光源水平角度",
       "render_light_pitch": "主光源俯仰角度",
       "render_light_strength": "主光源强度",
@@ -9743,10 +9736,6 @@ export interface Resources {
         "clear": "晴朗",
         "rain": "降雨",
         "snow": "降雪"
-      },
-      "render_dof": {
-        "off": "关闭",
-        "closeup": "仅近景启用"
       },
       "render_facing_mode": {
         "auto": "自动调整",

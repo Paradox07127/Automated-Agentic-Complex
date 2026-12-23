@@ -60,8 +60,8 @@ test('live render settings go as one set_render of the saved values; a failed or
   s.results[0]!({ ok: false, reason: 'timeout' });
   assert.deepEqual([s.restarts(), s.log], [1, ['render live fallback keys=render_outline,framing why=timeout']]);
   const unsent = setup({ sent: false });
-  unsent.saved.renderLive(['render_dof']);
-  assert.deepEqual([unsent.restarts(), unsent.log], [1, ['render live fallback keys=render_dof why=not_sent']]);
+  unsent.saved.renderLive(['render_outline']);
+  assert.deepEqual([unsent.restarts(), unsent.log], [1, ['render live fallback keys=render_outline why=not_sent']]);
   const none = setup({ link: false });
   none.saved.renderLive(['render_facing_mode']);
   assert.deepEqual([none.restarts(), none.log], [1, ['render live fallback keys=render_facing_mode why=not_sent']]);

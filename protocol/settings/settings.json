@@ -40,8 +40,6 @@
   {"key": "render_outline", "kind": "dropdown", "options": ["original", "subtle", "contrast"], "default": "original", "restart": "none"},
   {"key": "render_ground_shadow", "kind": "dropdown", "options": ["off", "contact", "cast"], "default": "cast", "restart": "none"},
   {"key": "render_weather", "kind": "choice", "options": ["clear", "rain", "snow"], "default": "clear", "restart": "none"},
-  {"key": "render_weather_intensity", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "format": "percent", "default": 0.6, "restart": "none"},
-  {"key": "render_dof", "kind": "dropdown", "options": ["off", "closeup"], "default": "off", "restart": "none"},
   {"key": "render_light_yaw", "kind": "slider", "min": -180, "max": 180, "step": 1, "format": "degrees", "default": 0, "restart": "none"},
   {"key": "render_light_pitch", "kind": "slider", "min": -60, "max": 60, "step": 1, "format": "degrees", "default": 0, "restart": "none"},
   {"key": "render_light_strength", "kind": "slider", "min": 0.25, "max": 2, "step": 0.05, "format": "percent", "default": 1, "restart": "none"},

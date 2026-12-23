@@ -76,7 +76,7 @@ In this table, "Memory" means video memory on a Windows computer with a dedicate
 
 If her clothing patterns look blurry, raise **Texture Resolution** first; if her edges look blurry, raise **Desktop Render Scale** first.
 
-## Lighting, outline, depth of field and weather
+## Lighting, outline and weather
 
 Choose these rows as you like. Changing the quality level does not change them.
 
@@ -85,9 +85,7 @@ Choose these rows as you like. Changing the quality level does not change them.
 | [Key Light Direction](app:settings/render/rnd.lightYaw) | Drag the dot to set which side the light comes from. Double-click to go back to the front | Front |
 | [Main Light Intensity](app:settings/render/rnd.lightStrength) | Below Key Light Direction, 25% to 200% | 100% |
 | [Operator Outline](app:settings/render/rnd.outline) | **Soft Outline** and **Strong Outline** add a line around her, which makes her easier to see on a busy desktop | Original |
-| [Depth of Field](app:settings/render/rnd.dof) | With upper body, close-up, or when zoomed in so far that her feet are out of view, blurs everything except her face | Off |
 | [Weather](app:settings/render/rnd.weather) | **Rain** makes her wet, **Snow** puts snow on her. It has nothing to do with the real weather | Clear |
-| [Intensity](app:settings/render/rnd.weatherLevel) | How heavy the rain or snow is. Appears only with Rain or Snow | 60% |
 
 For the camera angle, distance and upper body, see [Full body, upper body and photos](camera.md).
 

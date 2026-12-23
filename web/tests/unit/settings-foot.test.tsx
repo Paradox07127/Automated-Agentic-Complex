@@ -50,14 +50,14 @@ describe('设置: the foot\'s 恢复这一页的默认值', () => {
     pluginsOn();
     window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
     await mount('&group=render');
-    fireEvent.click(await screen.findByRole('switch', { name: '景深效果' }));
-    await waitFor(() => expect(screen.getByRole('switch', { name: '景深效果' }).getAttribute('aria-checked')).toBe('true'));
+    fireEvent.click(await screen.findByRole('switch', { name: '自动近景切换' }));
+    await waitFor(() => expect(screen.getByRole('switch', { name: '自动近景切换' }).getAttribute('aria-checked')).toBe('true'));
     fireEvent.click(screen.getByRole('button', { name: '恢复这一页的默认值' }));
     const card = await screen.findByRole('dialog');
-    expect(card.textContent).toContain('景深效果');
-    expect(screen.getByRole('switch', { name: '景深效果' }).getAttribute('aria-checked')).toBe('true');
+    expect(card.textContent).toContain('自动近景切换');
+    expect(screen.getByRole('switch', { name: '自动近景切换' }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(within(card).getByRole('button', { name: '恢复默认' }));
-    await waitFor(() => expect(screen.getByRole('switch', { name: '景深效果' }).getAttribute('aria-checked')).toBe('false'));
+    await waitFor(() => expect(screen.getByRole('switch', { name: '自动近景切换' }).getAttribute('aria-checked')).toBe('false'));
   });
 });
 

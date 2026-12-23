@@ -7,7 +7,7 @@ export type CharTab = 'behavior' | 'render';
 
 type SectionId =
   | 'behavior/common' | 'behavior/window' | 'behavior/touch' | 'behavior/show' | 'behavior/overlay'
-  | 'render/quality' | 'render/light' | 'render/ground' | 'render/camera' | 'render/weather';
+  | 'render/quality' | 'render/light' | 'render/camera' | 'render/weather';
 
 interface CharSection {
   tab: CharTab;
@@ -30,14 +30,13 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
   section('render', 'render/quality', ['rnd.quality', 'rnd.fps', 'rnd.batt', 'rnd.scale', 'rnd.aa', 'rnd.detail', 'rnd.texLimit', 'rnd.bloom', 'rnd.particles', 'rnd.ground',
     'rnd.lights', 'rnd.selfShadow', 'rnd.shadow', 'rnd.texture', 'rnd.sharpen']),
   section('render', 'render/light', ['rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.outline']),
-  section('render', 'render/ground', ['rnd.dof']),
-  section('render', 'render/weather', ['rnd.weather', 'rnd.weatherLevel']),
+  section('render', 'render/weather', ['rnd.weather']),
   // SHOWN_WHEN keeps one framing's camera.
   section('render', 'render/camera', ['rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov', 'rnd.bustHead', 'rnd.bustSize', 'rnd.bustRise', 'rnd.bustCover', 'rnd.bustEdge']),
 ];
 
 /** Sections drawn together under 外观, after the rest of their page. */
-export const LOOK_SECTIONS: ReadonlySet<SectionId> = new Set(['render/light', 'render/ground', 'render/weather', 'render/camera']);
+export const LOOK_SECTIONS: ReadonlySet<SectionId> = new Set(['render/light', 'render/weather', 'render/camera']);
 
 /** What a 自定义 row mainly costs: its tag at the row's right. */
 export type Impact = 'gpu' | 'gpuSmall' | 'gpuParticles' | 'memory' | 'look';
@@ -69,7 +68,6 @@ const full = (saved: Readonly<Record<string, unknown>>) => !bust(saved);
 
 /** Drawn only while `shown` holds for the saved values by web id. 半身 frames without 呼吸微动 or 自动近景. */
 export const SHOWN_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, unknown>>) => boolean>> = {
-  'rnd.weatherLevel': (saved) => saved['rnd.weather'] !== 'clear',
   'rnd.yaw': full,
   'rnd.pitch': full,
   'rnd.zoom': full,
@@ -99,7 +97,7 @@ export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, u
   'beh.stepsGround': firstOff('beh.steps'),
 };
 
-const DESC_ROWS = ['beh.sit', 'beh.push', 'beh.lean', 'beh.mouse', 'beh.inertia', 'beh.importedPhysics', 'beh.clothLightness', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'beh.mood', 'avatar_click', 'rnd.dof', 'rnd.sway', 'rnd.bustEdge', 'rnd.bustCover', 'rnd.scale', 'rnd.detail', 'rnd.texLimit', 'rnd.lights', 'rnd.selfShadow', 'rnd.bloom', 'rnd.particles', 'rnd.quality', 'rnd.aa', 'rnd.texture', 'rnd.sharpen'] as const;
+const DESC_ROWS = ['beh.sit', 'beh.push', 'beh.lean', 'beh.mouse', 'beh.inertia', 'beh.importedPhysics', 'beh.clothLightness', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'beh.mood', 'avatar_click', 'rnd.sway', 'rnd.bustEdge', 'rnd.bustCover', 'rnd.scale', 'rnd.detail', 'rnd.texLimit', 'rnd.lights', 'rnd.selfShadow', 'rnd.bloom', 'rnd.particles', 'rnd.quality', 'rnd.aa', 'rnd.texture', 'rnd.sharpen'] as const;
 
 export const rowDesc = (id: string): string | undefined =>
   (DESC_ROWS as readonly string[]).includes(id) ? i18next.t(`character:rowDesc.${id as (typeof DESC_ROWS)[number]}`) : undefined;
