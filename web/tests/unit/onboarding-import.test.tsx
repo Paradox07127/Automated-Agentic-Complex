@@ -30,6 +30,7 @@ const bar = () => within(screen.getByRole('group', { name: '首次设置操作' 
 afterEach(() => {
   cleanup();
   delete window.agenticComplex;
+  delete (Element.prototype as Partial<Element>).scrollIntoView;
 });
 
 describe('首次设置 · 01 角色', () => {
@@ -56,6 +57,29 @@ describe('首次设置 · 01 角色', () => {
     await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(reads));
     expect(importPackage).toHaveBeenLastCalledWith(expect.objectContaining({ step: 'install' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('picks the character an import adds and scrolls her card into sight', async () => {
+    const fake = createFakeBridge({ surface: 'onboarding', still: true });
+    const importPackage = vi.spyOn(fake.character, 'importPackage');
+    const list = async () => {
+      const all = await fake.character.list();
+      const installed = importPackage.mock.calls.some(([r]) => r.step === 'install');
+      return installed ? [...all, { ...all[0]!, id: 'aurora', name: '示例丁', en: '', active: !all.some((c) => c.active) }] : all;
+    };
+    const switchTo = vi.fn(fake.character.switchTo);
+    const into = vi.fn();
+    Element.prototype.scrollIntoView = into;
+    window.agenticComplex = { ...fake, character: { ...fake.character, list, switchTo } };
+    mount();
+    const roster = await screen.findByRole('radiogroup', { name: '角色名册' });
+    await waitFor(() => expect(within(roster).getAllByRole('radio')).toHaveLength(3));
+    fireEvent.click(within(roster).getByRole('button', { name: /导入/ }));
+    const dialog = await screen.findByRole('dialog', { name: /^导入 \d+ 个文件$/ });
+    fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ }));
+    await waitFor(() => expect(within(roster).getByRole('radio', { name: /示例丁/ }).getAttribute('aria-checked')).toBe('true'));
+    expect(switchTo).toHaveBeenCalledWith('aurora');
+    await waitFor(() => expect(into.mock.contexts).toContain(within(roster).getByRole('radio', { name: /示例丁/ })));
   });
 
   it('reads the roster again when the desktop reports a character imported in another window', async () => {

@@ -67,6 +67,14 @@ export function StepChar({ o }: { o: Onboarding }) {
   const roll = useRef<HTMLDivElement>(null);
   useGameClip(gameClips.charListIn, roll, { autoplay: !isStill() });
   useGameClip(gameClips.charRowIn, roll, { autoplay: !isStill() });
+  // A newly picked one, an imported one too, comes into sight; the roster's first read leaves the scroll as it is.
+  const picked = o.current?.id ?? null;
+  const was = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (o.characters === null) return;
+    if (was.current !== undefined && picked !== null && picked !== was.current) roll.current?.querySelector('[aria-checked="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    was.current = picked;
+  }, [picked, o.characters]);
   return (
     <div ref={roll} className={styles.roll}>
       {o.rosterError && <ErrBar message={o.rosterError} onRetry={o.readCharacters} />}

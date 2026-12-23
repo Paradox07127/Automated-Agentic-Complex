@@ -139,7 +139,12 @@ export function useOnboarding(): Onboarding {
     [switching, readCharacters],
   );
 
-  const packages = usePackageImport(toast, readCharacters);
+  // The character an import adds becomes the picked one; a package installed over hers leaves her so.
+  const packages = usePackageImport(toast, (ids) => {
+    readCharacters();
+    const made = ids[0];
+    if (made !== undefined && made !== characters?.find((c) => c.active)?.id) pick(made);
+  });
 
   const run = useCallback<Onboarding['run']>(
     async (name, call) => {
