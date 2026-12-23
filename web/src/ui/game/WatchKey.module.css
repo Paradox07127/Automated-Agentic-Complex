@@ -68,6 +68,11 @@
   --rim: var(--ef-focus);
 }
 
+/* A big key's picture covers its rim. */
+.key[data-big]:focus-visible [data-tone] {
+  --lit: brightness(1.14) drop-shadow(2px 0 var(--ef-focus)) drop-shadow(-2px 0 var(--ef-focus)) drop-shadow(0 2px var(--ef-focus)) drop-shadow(0 -2px var(--ef-focus));
+}
+
 /* Icon and name stay 8 px inside the key's side edges. */
 .face {
   position: absolute;
