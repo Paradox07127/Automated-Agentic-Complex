@@ -49,13 +49,13 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
         server.tasks.on_change = lambda t: server.feed.publish("task", {"task_id": t["task_id"], "state": t["state"]})
     server.ledger_root = args.ledger_root
     server.memory = memory
-    server.load_quiet()
     server.focus = Focus(paths.focus(state_dir), clock=lambda: server.clock(),
                          language=lambda: server.character_agent.semantic.reply() if server.character_agent else None)
     server.gate.focus = server.focus.running()
     server.user_now.set_overrides(focus_timer=server.gate.focus)
     server.load_receipts(store_db, lock=store_lock)
     server.trace = TraceStore(store_db, lock=store_lock, producer_epoch=server.registry.epoch, retention=server.history_retention)
+    server.load_quiet()  # after trace: the daily brief reads the start of a do not disturb there
     server.desk = DeskLog(store_db, lock=store_lock, retention=server.history_retention)
     if attention is None and plugins.on("daily_brief"):
         server.her_tally = AttentionStore(paths.attention_db(state_dir), Blacklist(paths.blacklist(state_dir), errors))

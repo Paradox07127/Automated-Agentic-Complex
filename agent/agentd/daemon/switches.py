@@ -19,6 +19,7 @@ GATE_WAKES = {"user.typing_ended": "typing_stops", "user.fullscreen_ended": "ful
 
 
 class SwitchesMixin:
+    _quiet_by_hours = False  # the quiet hours turned the present do not disturb on
     _hours_skipped = 0.0  # clock time before which the quiet hours do not turn do not disturb on
     _quiet_lock = threading.RLock()
 
@@ -216,8 +217,8 @@ class SwitchesMixin:
                 self._skip_hours(self._hours_end() or 0.0)
                 self._set_quiet(None)
 
-    def _set_quiet(self, until):
-        self.quiet_until = until
+    def _set_quiet(self, until, by_hours=False):
+        self.quiet_until, self._quiet_by_hours = until, by_hours
         self._quiets = self._spans(self._quiets, until)
         self._trace("quiet.changed", new_trace_id(), attrs={
             "on": until is not None, "until": None if until in (None, math.inf) else wall(until)})
@@ -227,7 +228,8 @@ class SwitchesMixin:
         if until is not None:
             self._withdraw_screen("quiet")
         if self.memory is not None:
-            self.memory.set_setting("quiet_until", None if until is None else repr(until))
+            # a restart finds what the quiet hours turned on in the hours themselves
+            self.memory.set_setting("quiet_until", None if until is None or by_hours else repr(until))
         self.sync_session_logs()
         self.refresh_quiet()
         self.feed.publish("observation", self.observation_state())
@@ -256,24 +258,25 @@ class SwitchesMixin:
 
     def set_quiet_hours(self, on, ranges):
         with self._quiet_lock:
-            before = self._hours_end()
             self.gate.set_quiet(on, ranges)
-            after = self._hours_end()
-            if after != before:
-                self._skip_hours(0.0)
-                if self.quiet_until is not None and self.quiet_until == before:
-                    self._set_quiet(after)
+            end = self._hours_end()
+            if self._quiet_by_hours and end != self.quiet_until:
+                self._set_quiet(end, by_hours=end is not None)
+            if self.clock() < self._hours_skipped:
+                self._skip_hours(end or 0.0)
 
     def quiet_tick(self):
         with self._quiet_lock:
             now = self.clock()
-            if self.quiet_until is not None and now >= self.quiet_until:
-                self._set_quiet(None)
-            if self.quiet_until is None and now >= self._hours_skipped and not self.live.active():
-                end = self._hours_end()
-                # not past: in the hour that a clock change repeats, the end lies in its first pass
-                if end is not None and now < end:
-                    self._set_quiet(end)
+            if self.quiet_until is not None and now < self.quiet_until:
+                return
+            end = None if now < self._hours_skipped or self.live.active() else self._hours_end()
+            # past: in the hour that a clock change repeats, the end lies in its first pass
+            if end is not None and end <= now:
+                end = None
+            # straight to the next end, as an off between them would wake the lines held for it
+            if end != self.quiet_until:
+                self._set_quiet(end, by_hours=end is not None)
 
     def refresh_quiet(self):
         self.registry.set_quiet(self.user_now.snapshot()["stage"] in ("offstage", "quiet") or self.gate.dnd)
@@ -312,6 +315,7 @@ class SwitchesMixin:
         self.memory.set_setting("observation_paused_until", None)
         if ends and self.clock() < max(ends):
             self.set_quiet_until(max(ends))
+        self.quiet_tick()
 
     def observation_state(self):
         until, on = self.quiet_until, self.observation_paused()

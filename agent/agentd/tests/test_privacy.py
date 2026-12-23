@@ -392,6 +392,18 @@ class QuietTest(unittest.TestCase):
         self.shown(self.now+59);self.assertEqual(tried,[])
         self.shown(self.now+1);self.assertEqual(tried,[1])
 
+    def test_ending_where_the_quiet_hours_go_on_it_stays_on_and_wakes_nothing(self):
+        s,tried=self.server,[]
+        s.gate.spawn=lambda fn:fn()
+        s.set_quiet_hours(True,[[22*60,0],[0,8*60]])
+        self.now=self.at(21,50);s.set_quiet_until(self.at(22,20))
+        self.assertEqual(s.gate.admit('back','P1',retry=lambda:tried.append(1)),(False,'dnd'))
+        midnight=self.at(0,day=21)
+        for now,end in ((self.at(22,20),midnight),(midnight,self.at(8,day=21))):
+            self.assertEqual(self.shown(now),wall(end))
+        self.assertEqual(tried,[])
+        self.assertIsNone(self.shown(self.at(8,day=21)));self.assertEqual(tried,[1])
+
     def test_a_pause_saved_by_an_earlier_version_still_holds_until_its_end(self):
         self.server.memory.set_setting('observation_paused_until',repr(self.now+600))
         self.restart()
@@ -414,6 +426,9 @@ class QuietTest(unittest.TestCase):
         self.assertIsNotNone(self.shown(self.at(23)))
         self.server.set_quiet_until(None)
         self.assertIsNone(self.shown())
+        self.server.set_quiet_hours(True,[[22*60,9*60]])
+        self.assertIsNone(self.shown())
+        self.server.set_quiet_hours(True,[[22*60,8*60]])
         self.restart()
         self.assertIsNone(self.shown(self.at(7,59,day=21)))
         self.assertEqual(self.shown(self.at(22,day=21)),wall(self.at(8,day=22)))
@@ -429,6 +444,21 @@ class QuietTest(unittest.TestCase):
         s.set_quiet_until(self.now+600)
         s.set_quiet_hours(True,[[22*60,9*60]])
         self.assertEqual(self.shown(),wall(self.at(23,10)))
+
+    def test_one_set_by_hand_with_the_end_of_the_quiet_hours_stays_when_they_change(self):
+        self.server.set_quiet_hours(True,[[22*60,8*60]])
+        self.now=self.at(21);self.server.set_quiet_until(self.at(8,day=21))
+        self.shown(self.at(23));self.restart()
+        for on,end in ((True,7*60),(False,7*60)):
+            self.server.set_quiet_hours(on,[[22*60,end]])
+            self.assertEqual(self.shown(),wall(self.at(8,day=21)))
+
+    def test_switched_off_where_two_ranges_overlap_the_quiet_hours_end_what_they_turned_on(self):
+        ranges=[[22*60,8*60],[7*60,9*60]]
+        self.server.set_quiet_hours(True,ranges)
+        self.shown(self.at(23));self.shown(self.at(7,30,day=21))
+        self.server.set_quiet_hours(False,ranges)
+        self.assertIsNone(self.shown())
 
     def test_the_quiet_hours_wait_for_a_shared_screen_to_end(self):
         self.server.set_quiet_hours(True,[[22*60,8*60]])
