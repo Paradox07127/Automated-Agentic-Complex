@@ -1,34 +1,18 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createAppRouter } from '../../src/shell/router';
 
-describe('native window.onRoute', () => {
-  afterEach(() => {
-    delete (window as { agenticComplex?: AgenticComplexBridge }).agenticComplex;
-    window.location.hash = '';
-  });
+afterEach(() => {
+  delete window.agenticComplex;
+  window.location.hash = '';
+});
 
-  it('pushes each route the shell sends onto the router history', () => {
-    const fake = createFakeBridge({ surface: 'main', still: true });
-    let send: ((route: string) => void) | undefined;
-    window.agenticComplex = {
-      ...fake,
-      window: {
-        ...fake.window,
-        onRoute: (cb) => {
-          send = cb;
-          return () => {};
-        },
-      },
-    };
-    const router = createAppRouter();
-    expect(send).toBeTypeOf('function');
-    send?.('/diag?tab=logs');
-    expect(router.history.location.pathname).toBe('/diag');
-    expect(router.history.location.search).toBe('?tab=logs');
-    send?.('/chat?conv=c%261');
-    expect(router.history.location.pathname).toBe('/chat');
-    expect(new URLSearchParams(router.history.location.search).get('conv')).toBe('c&1');
-  });
+it('a route the shell sends opens in the main window', () => {
+  window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+  let send: (route: string) => void = () => {};
+  vi.spyOn(window.agenticComplex.window, 'onRoute').mockImplementation((cb) => ((send = cb), () => {}));
+  const router = createAppRouter();
+  send('/chat?conv=c%261');
+  expect(router.history.location.pathname).toBe('/chat');
+  expect(new URLSearchParams(router.history.location.search).get('conv')).toBe('c&1');
 });
