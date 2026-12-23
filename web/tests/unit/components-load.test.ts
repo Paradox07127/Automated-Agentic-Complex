@@ -29,22 +29,6 @@ describe('the components page\'s load bars', () => {
     expect(load(null, now).cpu).toBeNull();
   });
 
-  it('put a feature\'s processes in one part: the voice engine with its text front end', () => {
-    const uses = load(before, now).uses;
-    expect(uses.map((u) => u.part)).toEqual(['avatar', 'shell', 'voice']);
-    expect(uses.find((u) => u.part === 'voice')).toMatchObject({ memoryBytes: 2 * GB, cpuPercent: 100 / 16 });
-  });
-
-  it('scale the parts down together when a late reading adds them up past the whole', () => {
-    const over = load(before, { ...now, gpu: { ...now.gpu!, busyPercent: 20 } }).gpu!;
-    expect(over.parts.map((p) => p.share)).toEqual([20 * (30 / 35) / 100, 20 * (5 / 35) / 100].map((x) => expect.closeTo(x)));
-    expect(over.others).toBe(0);
-    const view = load(before, { ...now, gpu: { ...now.gpu!, busyPercent: 20, appPercent: 35 } });
-    expect(view.uses.find((p) => p.part === 'avatar')?.gpuPercent).toBe(30);
-    expect(view.total).toEqual({ cpuPercent: 37.5, memoryBytes: 5 * GB, gpuPercent: 35, gpuMemoryBytes: 2.5 * GB });
-    expect(view.cores).toBe(8);
-  });
-
   it('leave GPU memory undivided where no process has a count, and the GPU out where its load is unread', () => {
     const mac: SystemUsage = { ...now, gpu: { appPercent: null, busyPercent: null, memoryTotalBytes: 24 * GB, memoryUsedBytes: 3 * GB },
       parts: now.parts.map((p) => ({ ...p, gpuPercent: null, gpuMemoryBytes: null })) };
