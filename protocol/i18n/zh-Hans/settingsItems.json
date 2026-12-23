@@ -213,8 +213,7 @@
       "breeze_cpp": "Breeze │ 应用内置",
       "breeze_api": "Breeze 服务",
       "gsv_api": "GPT-SoVITS 接口",
-      "openai_speech": "OpenAI 兼容接口",
-      "gsv_remote": "口型同步接口"
+      "openai_speech": "OpenAI 兼容接口"
     },
     "voice_unload_after": {
       "1": "1 分钟后",

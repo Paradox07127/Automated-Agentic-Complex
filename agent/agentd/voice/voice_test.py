@@ -1,17 +1,11 @@
-"""Synthesize one silent test clause, or a voice tuning preview, and check the service's C2 stream."""
+"""Synthesize one silent test clause, or a voice tuning preview, and check its C2 stream."""
 import base64
-import http.client
-import json
-import secrets
 import time
 
-from traces.trace_store import new_trace_id
 from voice.providers.base import EngineError
 from voice.providers.c2_writer import C2_CHANNELS, C2_FORMAT, C2_SCHEMAS, SAMPLE_RATE, c2_items
-from voice.reasons_generated import BAD_STREAM, EMPTY_STREAM, TIMEOUT, UNREACHABLE
-from voice.speech import EXPIRES_MS, auth_headers, connect, get, read_capped
+from voice.reasons_generated import BAD_STREAM, EMPTY_STREAM
 
-MAX_LINE_BYTES = 16 * 1024 * 1024
 MAX_PCM_BYTES = 32 * 1024 * 1024
 
 
@@ -65,55 +59,10 @@ def _consume(lines, result, started, chunks):
     result["reason"] = EMPTY_STREAM if first else BAD_STREAM
 
 
-def _lines(response):
-    """response's C2 lines, decoded; ValueError for one over MAX_LINE_BYTES."""
-    while raw := response.readline(MAX_LINE_BYTES + 1):
-        if len(raw) > MAX_LINE_BYTES:
-            raise ValueError
-        yield json.loads(raw)
-
-
 def header_token(token):
     """Whether token can go in an Authorization header as it is: None or printable ASCII. http.client's refusal of
     anything else quotes the whole header."""
     return token is None or token.isascii() and token.isprintable()
-
-
-def check(at, character, language, timeout=30, text=None, fields=None, chunks=None):
-    """_consume()'s result for one test clause of the lip-sync service at the Endpoint or relay at; fields: more
-    speech_stream body fields. Nothing is sent for a token header_token refuses."""
-    if not header_token(at.token):
-        return failed("invalid_token")
-    result = failed(None)
-    utterance_id = secrets.token_hex(6)
-    body = json.dumps({"character": character, "language": language, "text": text or hello(language), **(fields or {}),
-                       "accelerated": True,
-                       "session_epoch": str(int(time.time())), "turn_id": secrets.token_hex(6),
-                       "speech_id": secrets.token_hex(6), "expires_at_ms": int(time.time() * 1000) + EXPIRES_MS,
-                       "utterance_id": utterance_id, "clause_id": f"{utterance_id}.c0", "clause_index": 0,
-                       "spoken_text_revision": 1, "voice_profile_id": f"{character}.{language}.default",
-                       "interrupt_policy": "immediate", "turn_generation": 0, "trace_id": new_trace_id()}).encode()
-    conn = connect(at, timeout)
-    try:
-        response = get(conn, at, "/health")
-        if response.status == 200:
-            read_capped(response)  # so conn can carry the next request
-            started = time.monotonic()
-            conn.request("POST", f"{at.base}/speech_stream", body,
-                         {"Content-Type": "application/json", **auth_headers(at.token)})
-            response = conn.getresponse()
-        if response.status != 200:
-            return failed(f"http_{response.status}")
-        _consume(_lines(response), result, started, [] if chunks is None else chunks)
-    except TimeoutError:
-        result["reason"] = TIMEOUT
-    except OSError:
-        result["reason"] = UNREACHABLE
-    except (ValueError, http.client.HTTPException):
-        result["reason"] = BAD_STREAM
-    finally:
-        conn.close()
-    return result
 
 
 def synthesized(engine, request, chunks=None):
@@ -135,11 +84,6 @@ def synthesized(engine, request, chunks=None):
 def engine_preview(engine, request):
     chunks = []
     return _with_audio(synthesized(engine, request, chunks), chunks)
-
-
-def preview(at, character, language, text, fields):
-    chunks = []
-    return _with_audio(check(at, character, language, text=text, fields=fields, chunks=chunks), chunks)
 
 
 def _with_audio(result, chunks):

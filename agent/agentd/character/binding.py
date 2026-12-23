@@ -9,7 +9,6 @@ from fsutil import atomic_write_json
 from infra import plugins
 from infra.set_aside import load_json
 
-DEFAULT_PROVIDER = "gsv_remote"
 LOG = logging.getLogger(__name__)
 MAX_FIELD = 1024  # characters in one field of an interface voice
 INTERFACE_FIELDS = {"gsv_api": {"gpt_weights": str, "sovits_weights": str, "ref_audio_path": str, "prompt_text": str,
@@ -45,10 +44,8 @@ def bound(card, binding, *, service_available=True):
 def readable(record):
     if not isinstance(record, dict):
         return False
-    voice, motion, persona = record.get("voice"), record.get("motion"), record.get("persona")
-    return (voice is None or isinstance(voice, dict) and isinstance(voice.get("voice_id"), str)
-            and isinstance(voice.get("language"), str) and isinstance(voice.get("provider", ""), str)) \
-        and (motion is None or isinstance(motion, dict) and isinstance(motion.get("driver"), str)) \
+    motion, persona = record.get("motion"), record.get("persona")
+    return (motion is None or isinstance(motion, dict) and isinstance(motion.get("driver"), str)) \
         and (persona is None or isinstance(persona, dict) and isinstance(persona.get("overrides"), dict))
 
 
@@ -75,7 +72,7 @@ def _interface_voices_held(record):
 
 
 class Bindings:
-    def __init__(self, state_dir, repository, motion_backend, voice_provider=DEFAULT_PROVIDER):
+    def __init__(self, state_dir, repository, motion_backend, voice_provider="breeze_cpp"):
         self.path = Path(state_dir) / "character-bindings.json"
         self.repository, self.motion_backend, self.voice_provider = repository, motion_backend, voice_provider
         self._lock = threading.RLock()
@@ -96,17 +93,13 @@ class Bindings:
             if not self.repository.available(cid):
                 raise ValueError("unknown_character")
             record = self._characters.get(cid, {})
-            voice = record.get("voice") if self.voice_provider == DEFAULT_PROVIDER else None
-            if voice is not None:
-                voice = {**voice, "provider": self.voice_provider, "source": "user"}
-            else:
-                package = self.repository.voice(cid)
-                if package is not None:
-                    voice = {"provider": self.voice_provider, "voice_id": package[0], "language": package[1],
-                             "source": "package", "package": cid}
-                elif self.voice_provider in INTERFACE_FIELDS and self.voice_provider in record:
-                    voice = {"provider": self.voice_provider, "voice_id": cid,
-                             "language": record[self.voice_provider].get("prompt_lang", "zh"), "source": "user"}
+            voice, package = None, self.repository.voice(cid)
+            if package is not None:
+                voice = {"provider": self.voice_provider, "voice_id": package[0], "language": package[1],
+                         "source": "package", "package": cid}
+            elif self.voice_provider in INTERFACE_FIELDS and self.voice_provider in record:
+                voice = {"provider": self.voice_provider, "voice_id": cid,
+                         "language": record[self.voice_provider].get("prompt_lang", "zh"), "source": "user"}
             motion = record.get("motion")
             persona = record.get("persona")
             return {"character_id": cid, "revision": self.revision, "voice": voice,

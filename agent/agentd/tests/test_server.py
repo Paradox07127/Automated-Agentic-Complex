@@ -500,7 +500,7 @@ class ScriptedMouth(Mouth):
 class FakeRelay:
     """Records what the server asks: ("speak", turn_id, text) per clause sent to TTS, ("cancel", reason, immediate)."""
     language, epoch = "zh", "1"
-    engine = SimpleNamespace(provider="gsv_remote", wire_provider="remote-ws")  # names the voice; never asked
+    engine = SimpleNamespace(provider="gsv_api", wire_provider="gsv-api")  # names the voice; never asked
 
     def __init__(self):
         self.calls = []
@@ -938,10 +938,12 @@ class SpeechStreamTest(FeedServerCase):
 
     def test_a_voice_rebuilt_for_another_engine_ends_the_speech_stream_on_the_old_relay(self):
         from voice.speech import SpeechRelay
-        self.server.speech = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh")
-        new = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_b", language="zh")
+        self.server.speech = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh",
+                                         engine=unittest.mock.Mock())
+        new = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_b", language="zh",
+                          engine=unittest.mock.Mock())
         self.server.bindings = SimpleNamespace(voice_provider="gsv_cpp", voice=lambda cid: ("voice_b", "zh"))
-        self.server.voice_kind = "gsv_remote"
+        self.server.voice_kind = "gsv_api"
         self.server.voice = SimpleNamespace(close=lambda: None)
         self.server.rebuild_voice = lambda cid: setattr(self.server, "speech", new)
         conn, response = self.open_speech()

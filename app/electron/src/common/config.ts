@@ -21,7 +21,6 @@ export const IDS = {
 
 const service = (url: string): ServiceRecord => ({ mode: 'off', url, command: [], cwd: '' });
 export const SERVICE_DEFAULTS: Readonly<Record<ServiceId, ServiceRecord>> = {
-  tts: service('http://127.0.0.1:9888'),
   tts_api: service('http://127.0.0.1:9880'),
   tts_openai: service('http://127.0.0.1:8880'),
   tts_breeze: service('http://127.0.0.1:8090'),
@@ -33,7 +32,7 @@ export const SERVICE_DEFAULTS: Readonly<Record<ServiceId, ServiceRecord>> = {
 export const isServiceId = (v: unknown): v is ServiceId => SERVICE_IDS.includes(v as ServiceId);
 
 const VOICE_SERVICE: Readonly<Record<VoiceProvider, ServiceId | null>> = {
-  gsv_cpp: null, breeze_cpp: null, breeze_api: 'tts_breeze', gsv_api: 'tts_api', openai_speech: 'tts_openai', gsv_remote: 'tts',
+  gsv_cpp: null, breeze_cpp: null, breeze_api: 'tts_breeze', gsv_api: 'tts_api', openai_speech: 'tts_openai',
 };
 const VOICE_SERVICES = Object.values(VOICE_SERVICE).filter((id) => id !== null);
 /** Whether service `id` is in use: of the voice records only the one `provider` speaks through is. */

@@ -10,7 +10,7 @@ import wave
 
 from fsutil import atomic_write_json
 from infra.platform import plain_path
-from voice.providers.base import AudioChunk, ClauseRequest, EngineError
+from voice.providers.base import AudioChunk, EngineError
 from voice.providers.gsv_cpp_proc import server_ready
 from voice.providers.local_engine import CHUNK, REASON_CHARS, STREAM_S, LocalEngine, LocalStream, refused
 from voice.reasons_generated import BAD_STREAM, UNSUPPORTED_NO_REFERENCE
@@ -62,9 +62,8 @@ def package_profile(repository, package, language):
         with package.resolve(reference).open("rb") as stream, wave.open(stream) as clip:
             duration = clip.getnframes() / clip.getframerate()
         references.append({"id": reference_id(reference), "duration_s": round(duration, 2), "text": reference["text"]})
-    return {"id": "", "variant": VOICE, "postprocess": None,
-            "defaults": {field: SAMPLER_DEFAULTS.get(field) for field in INFERENCE}, "default_reference_id": references[0]["id"],
-            "references": references, "version": package.version}
+    return {"defaults": {field: SAMPLER_DEFAULTS.get(field) for field in INFERENCE},
+            "default_reference_id": references[0]["id"], "references": references, "version": package.version}
 
 
 def read_wav_header(response):

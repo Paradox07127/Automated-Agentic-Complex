@@ -230,6 +230,7 @@
       "unreachable": "Couldn’t connect to the voice service"
     },
     "speechFailed": "Could not speak this reply: {{why}}",
+    "voiceChanged": "The Lip Sync Interface was removed; the voice now uses the built-in Breeze",
     "lookReceipt": "Reading: {{title}}",
     "drop": "Handed to Operator",
     "dropItems_one": "{{count}} item",

@@ -27,7 +27,7 @@ EVENTS = ("speech.begin", "segment", "audio", "cues") + ENDS
 HISTORY = 256  # recent speeches kept for cancel-by-id
 # The TTS text language of each reply language.
 TEXT_LANGUAGES = {"zh-Hans": "zh", "en": "en", "ja": "ja"}
-MAX_BODY = 1 << 20  # bytes of a JSON reply from the lip-sync service read at most
+MAX_BODY = 1 << 20  # bytes of a JSON reply from a TTS service read at most
 PLAYING = ("started", "buffering", "resumed", "degraded")  # renderer receipts that leave the speech playing
 OVER = ("ended", "interrupted", "failed", "unknown")
 # Interrupted receipt reasons by which the renderer is gone; any other, one not known here too, is the user's cut.
@@ -267,11 +267,10 @@ def read_capped(response):
 
 class SpeechRelay:
     def __init__(self, tts_url, epoch, character, language, buffer=512, clock=time.monotonic, token=None,
-                 ensurer=None, engine=None, package=None):
+                 ensurer=None, package=None, *, engine):
         """tts_url: None for an engine that runs here. character, language: the TTS voice of the character on screen.
         package: the id of the package whose voice model speaks her; None for a user's voice.
-        engine: callable(relay) -> the engine that synthesizes each clause; GsvRemoteEngine when None."""
-        from voice.providers.gsv_remote import GsvRemoteEngine  # gsv_remote imports this module
+        engine: callable(relay) -> the engine that synthesizes each clause."""
         self.scheme, self.host, self.port, self.base, self.token = \
             Endpoint(None, None, None, "", token) if tts_url is None else endpoint(tts_url, token)
         self.epoch = str(epoch)
@@ -293,7 +292,7 @@ class SpeechRelay:
         self.on_screen = lambda: None  # the on-screen character's id, whose interface voice an engine reads
         self.gain = lambda: 1.0  # the speaker gain each speech.begin carries
         self._paces = OrderedDict()  # a Breeze voice's samples per _estimated_samples sample by voicing and language
-        self.engine = (engine or GsvRemoteEngine)(self)
+        self.engine = engine(self)
 
     def speak(self, turn_id, text, generation=None):
         """Start a new speech for a finished line; a running one ends as superseded first."""

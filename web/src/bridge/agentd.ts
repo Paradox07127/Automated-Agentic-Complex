@@ -149,7 +149,7 @@ export const readBreezeReferences = (character: string, language: string) =>
 /** Her Breeze parameters and the defaults the unset ones take (main surface only). */
 export const readBreezeVoice = (character: string) => get<WireBreezeVoice>(`/characters/${seg(character)}/voice/breeze`);
 
-/** Synthesizes a short line on `url` (or the running address) without playing it (main surface only). */
+/** Synthesizes a short line on the running voice without playing it (main surface only). */
 export const testVoice = (body: { token?: string }) => post<WireVoiceTest>('/voice/test', body);
 
 /** The voice a character speaks with, from her effective binding; null when neither her package nor the user names one (main surface only). */
@@ -163,8 +163,8 @@ export const readCharacterVoice = (character: string) => get<WireCharacterVoice>
 export const previewVoice = (body: { character: string; text: string; tuning: WireVoiceTuning; emotion?: string }) => post<WireVoicePreview>('/voice/preview', body);
 
 /** A reference clip of one of her profiles (main surface only). */
-export const readVoiceReference = (character: string, profile: string, id: string) =>
-  get<WireVoiceReference>(`/voice/reference?${new URLSearchParams({ character, profile, id }).toString()}`);
+export const readVoiceReference = (character: string, id: string) =>
+  get<WireVoiceReference>(`/voice/reference?${new URLSearchParams({ character, id }).toString()}`);
 
 /** Idempotency-Keys of the jobs agentd may have taken without the page hearing back, by sent body; `at` ms of the first send. */
 const unanswered = new Map<string, { key: string; at: number }>();

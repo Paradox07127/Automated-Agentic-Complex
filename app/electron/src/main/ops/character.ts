@@ -1,9 +1,9 @@
-// `character.*` and `mmd.*`: the roster with its art, switching, packages, motions, dances and outfits; `motion.tryGenerate`,
-// `mocap.*` and `voice.importPack`.
+// `character.*` and `mmd.*`: the roster with its art, switching, packages, motions, dances and outfits; `motion.tryGenerate`
+// and `mocap.*`.
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, posix } from 'node:path';
-import { type ImportStage, MMD_SYNC_IDLE, type MmdScan, MOTION_EXTENSIONS } from '../../../../../protocol/ui-bridge/motion.mts';
+import { MMD_SYNC_IDLE, type MmdScan, MOTION_EXTENSIONS } from '../../../../../protocol/ui-bridge/motion.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, MAX_DETAIL } from '../../common/c3.ts';
@@ -422,8 +422,6 @@ function packageExpressions(catalog: string, id: string): { id: string; name: st
 const TRY_IDLE_S = 300;
 /** The same for a clip from a video: the cold start (up to 200 s) and the analysis (up to 120 s). */
 const CAPTURE_IDLE_S = 360;
-/** The same for a voice pack: the service's start (up to 60 s), then its check and install (up to 600 s). */
-const VOICE_PACK_IDLE_S = 720;
 
 /** `key` of agentd's one-line answer to `path`, or why there is none; `invalid`: the reason of a 400. */
 async function make(ctx: OpsContext, path: string, body: Json, key: string, idle: number, invalid?: string):
@@ -1274,35 +1272,6 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     'motion.tryGenerate': async ([prompt]) => {
       const r = await make(ctx, '/motions/try', { prompt }, 'motion', TRY_IDLE_S, 'invalid');
       return 'made' in r ? { ok: true, id: r.made.id, seconds: r.made.length_s } : r;
-    },
-    /** One picked `.endfield-voice` pack, uploaded through agentd to the voice service and bound to `character`. */
-    'voice.importPack': async ([request]) => {
-      const character = motionID(asObject(request)?.character);
-      if (character === null) throw new BridgeFailure('bad_args', 'voice.importPack');
-      const agentd = ctx.agentd;
-      if (!agentd) return { ok: false, reason: 'offline' };
-      const path = await picker.file({ title: i18n.t('appMain:character.importVoice'), message: i18n.t('appMain:character.importVoiceMessage'), extensions: ['endfield-voice'] });
-      if (path === null) return { ok: false, reason: 'cancelled' };
-      try {
-        return await imports(ctx).tracker.run('voice', basename(path, '.endfield-voice'), async (progress) => {
-          let result: Json | null = null;
-          const { status, body } = await agentd.ndjson('/voice/packs', { path, character }, (line) => {
-            if (line.event === 'result') result = line;
-            // The upload shows as 0–0.9 and the install as 0.9–1.
-            else progress({ stage: line.stage as ImportStage, fraction: line.stage === 'install' ? 0.9 + 0.1 * (line.fraction as number) : 0.9 * (line.fraction as number) });
-          }, VOICE_PACK_IDLE_S);
-          const r = (status === 200 ? result : body) as Json | null;
-          if (status !== 200 || r?.ok !== true) {
-            throw r === null && status === 200 ? fail('internal_error', 'agentd ended the reply without a result line')
-              : fail(typeof r?.error === 'string' ? r.error : `HTTP ${status}`, typeof r?.detail === 'string' ? r.detail : '');
-          }
-          const bound = r.bound as { voice_id: string; language: string };
-          return { ok: true, voiceId: r.voice_id, version: r.version, languages: r.languages, bound: { voiceId: bound.voice_id, language: bound.language } };
-        }, async () => {});
-      } catch (e) {
-        return { ok: false, ...(e instanceof MotionFailureError ? said(e.failure) : e instanceof NotSentError ? { reason: 'offline' }
-          : { reason: 'internal_error', detail: errorText(e) }) };
-      }
     },
     'mocap.captureVideo': async ([opts], page) => {
       const o = asObject(opts) ?? {}, picked = page.picked.get(o.handle as string);

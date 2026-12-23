@@ -272,7 +272,7 @@ const OTHER_LABEL: Readonly<Record<string, string>> = {
   get agent_sessions() {
     return i18next.t('plugins:coding_sessions');
   },
-  // The voice card's services other than svc_tts, as servicesDraft's serviceName names them.
+  // The voice card's services, as servicesDraft's serviceName names them.
   get svc_tts_api() {
     return i18next.t('settingsItems:options.voice_provider.gsv_api');
   },

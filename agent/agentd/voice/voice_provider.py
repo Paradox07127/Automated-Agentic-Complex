@@ -27,7 +27,7 @@ from voice.references import References
 from voice.speech import SpeechRelay
 from infra.service_ensure import ServiceEnsurer
 
-IDLE = 3600.0  # seconds; ws stops the TTS after TTS_IDLE_S, so an older success predicts `cold`
+IDLE = 3600.0  # seconds; a service started on demand stops when unused, so an older success predicts `cold`
 HANDOFF_GIB = 8.5  # a graphics card of at most this much memory holds Breeze or local motion generation, not both
 # Seconds without a line after which a local engine stops, by voice_unload_after in minutes; None: it stays.
 IDLE_S = {"1": 60.0, "5": 300.0, "15": 900.0, "60": 3600.0, "never": None}
@@ -36,7 +36,7 @@ BASE_MANIFEST = Path(__file__).with_name("gsv_base_manifest.json")
 
 @dataclass(frozen=True)
 class VoiceState:
-    provider: str  # "local-gsv" | "local-breeze" | "breeze-api" | "gsv-api" | "openai-speech" | "remote-ws" | "none"
+    provider: str  # "local-gsv" | "local-breeze" | "breeze-api" | "gsv-api" | "openai-speech" | "none"
     state: str  # "unknown" | "probing" | "ready" | "cold" | "unreachable" | "off"
     # NoVoice's reason | a speech failure code | "probe:<code>" | "ensure:<first line>" | "base_absent" |
     # "base_downloading" | "base_failed:<BaseModel reason>"
@@ -230,7 +230,7 @@ def base_wire(base, in_use):
 # (root, manifest) -> the one BaseModel there: a provider rebuilt on a character switch sees the running download.
 _BASES = {}
 # A remote provider -> the service id its agentd arguments (--<service>-url, ...) and its token are named by.
-SERVICES = {"gsv_api": "tts_api", "openai_speech": "tts_openai", "breeze_api": "tts_breeze", "gsv_remote": "tts"}
+SERVICES = {"gsv_api": "tts_api", "openai_speech": "tts_openai", "breeze_api": "tts_breeze"}
 
 
 def unsupported(bindings, character):
@@ -286,7 +286,7 @@ def make_provider(args, bindings, character, epoch, token, *, models=None, tunin
     remote service's; models: the BreezeModels; tuning: the VoiceTuning."""
     provider = bindings.voice_provider
     if not _configured(args, provider):
-        return NoVoice(NOT_CONFIGURED if provider == "gsv_remote" else f"{NOT_CONFIGURED}:{provider}")
+        return NoVoice(f"{NOT_CONFIGURED}:{provider}")
     if provider == "breeze_cpp" and (model := models.state()["current"]) is None:
         return NoVoice(BREEZE_MODEL_ABSENT)
     reason = unsupported(bindings, character)
@@ -295,7 +295,7 @@ def make_provider(args, bindings, character, epoch, token, *, models=None, tunin
     voice, language = bindings.voice(character)
     repository = bindings.repository
     idle_s = lambda: IDLE_S.get(saved_value(args.privacy_config, "voice_unload_after"))  # noqa: E731
-    url = ensurer = base = processes = engine = None  # no engine: SpeechRelay's own, gsv_remote's
+    url = ensurer = base = processes = None
     if provider in SERVICES:
         service = SERVICES[provider]
         url, host, script = (getattr(args, f"{service}_{name}") for name in ("url", "ensure_host", "ensure_script"))
@@ -321,7 +321,7 @@ def make_provider(args, bindings, character, epoch, token, *, models=None, tunin
         engine = lambda relay: GsvApiEngine(relay, lambda cid: bindings.interface(cid, "gsv_api"))  # noqa: E731
     elif provider == "openai_speech":
         engine = lambda relay: OpenAiSpeechEngine(relay, lambda cid: bindings.interface(cid, "openai_speech"))  # noqa: E731
-    elif provider == "breeze_api":
+    else:
         engine = lambda relay: BreezeApiEngine(relay, tuning, References(repository, tuning).current)  # noqa: E731
     speech = SpeechRelay(url, epoch, character=voice, language=language, token=token, ensurer=ensurer, engine=engine,
                          package=bindings.package(character))

@@ -130,7 +130,7 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
     }
     setError(null);
     setLoadingClip(clip.id);
-    readVoiceReference(characterId, '', clip.id).then(
+    readVoiceReference(characterId, clip.id).then(
       (r) => {
         if (n !== asked.current) return;
         setLoadingClip(null);

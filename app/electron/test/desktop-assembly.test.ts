@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -39,9 +39,9 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
 
 /** An assembly on fake windows, with no hot keys, until `done`, with config.json in a temporary support dir. */
 function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?: (kind: string) => void;
-  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover'] } = {}) {
+  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover']; config?: object } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-assembly-'));
-  writeFileSync(join(dir, 'config.json'), '{}');
+  writeFileSync(join(dir, 'config.json'), JSON.stringify(o.config ?? {}));
   const calls: string[] = [];
   /** Each panel's last bounds, in the fake DIP space. */
   const bounds = new Map<string, Rectangle>();
@@ -118,7 +118,7 @@ function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?
     rmSync(dir, { recursive: true, force: true });
   };
   open.add(done);
-  return { desktop, calls, bounds, page, watch, call, done, contents, own: (route: string) => pages.get(route)!.page };
+  return { desktop, configPath: join(dir, 'config.json'), calls, bounds, page, watch, call, done, contents, own: (route: string) => pages.get(route)!.page };
 }
 
 /** The assemblies a failed test left running: their timers would keep the test process alive. */
@@ -275,6 +275,16 @@ test('the page of a showing bubble hears when the user goes away and comes back'
   h.desktop.pushState();
   assert.equal(away(), true, 'locked right after a key press');
   h.done();
+});
+
+test('a saved voice interface that is gone becomes the built-in Breeze, told on one card', () => {
+  const h = setup({ config: { voice_provider: 'gsv_remote', services: { tts: { url: 'http://gpu-box:9888' } } } });
+  h.desktop.start();
+  const pushes: { cards: { title: string }[] }[] = [];
+  h.desktop.source.subscribe((e) => pushes.push(JSON.parse(e.data)))();
+  assert.deepEqual(pushes.at(-1)!.cards.map((c) => c.title), ['口型同步接口已移除，语音已改用应用内置的 Breeze']);
+  assert.deepEqual(JSON.parse(readFileSync(h.configPath, 'utf8')),
+    { voice_provider: 'breeze_cpp', services: { tts: { url: 'http://gpu-box:9888' } } }, 'nothing else she saved is touched');
 });
 
 test('a cold bubble page that subscribes late still hears the command that woke it, and a later page does not', (t) => {

@@ -275,7 +275,7 @@ describe('BreezeVoice parameters', () => {
 });
 
 describe('VoicePane mounting BreezeVoice', () => {
-  const UNSET: WireVoiceTuning = { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null };
+  const UNSET: WireVoiceTuning = { reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null };
   const open = (provider: string, language: string | null = 'zh', client = createQueryClient()) => {
     const voice: MockRoute = {
       method: 'GET',

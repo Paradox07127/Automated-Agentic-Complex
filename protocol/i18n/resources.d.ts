@@ -230,6 +230,7 @@ export interface Resources {
         "unreachable": "语音服务连接失败"
       },
       "speechFailed": "语音播报失败：{{why}}",
+      "voiceChanged": "口型同步接口已移除，语音已改用应用内置的 Breeze",
       "lookReceipt": "正在识读：{{title}}",
       "drop": "拖给{{ta}}",
       "dropItems_other": "{{count}} 项",
@@ -496,8 +497,6 @@ export interface Resources {
       "importOutfit": "导入外观模组",
       "importOutfitMessage": "选择包含 mod.ini 的外观目录（仅导入至本机）",
       "expressionsFailed": "读取表情失败：{{error}}",
-      "importVoice": "导入声线包",
-      "importVoiceMessage": "选择 .endfield-voice 声线包",
       "importMmd": "导入 MMD 舞蹈",
       "importMmdMessage": "选择 MMD 工程文件夹、ZIP 压缩包，或 VMD 与音频文件；支持多选",
       "chooseAudio": "选择配套音频",
@@ -1358,24 +1357,8 @@ export interface Resources {
         "base_not_ready": "语音底模未就绪，请在「功能 › 语音」中下载或导入",
         "other": "原因未知。请到「功能 › 语音」点「测试」检查语音服务，仍不行请在「设置 › 关于」复制诊断信息"
       },
-      "pack": {
-        "failure": {
-          "invalid_pack": "声线包无效，请换一个声线包或重新导出后再导入",
-          "base_mismatch": "口型同步服务缺少此声线所需的基础模型，请换一个声线包，或在该服务上补齐这个基础模型",
-          "voice_id_mismatch": "声线包与上传目标不符，请使用为这个声线导出的声线包",
-          "disk_full": "口型同步服务所在磁盘空间不足，请清理该磁盘后重试",
-          "offline": "后台服务未运行，请稍后重试；仍不行请重启应用",
-          "internal_error": "后台服务回复异常，请重试；反复出现时在「诊断」复制诊断信息"
-        },
-        "failed": "导入声线包失败：{{reason}}",
-        "done": "已导入声线包 {{version}}",
-        "import": "导入声线包",
-        "notTaken": "当前语音服务无需导入声线包",
-        "title": "声线包"
-      },
       "readFailed": "读取声线失败：{{error}}",
       "settingsFailed": "读取设置失败：{{error}}",
-      "notOnService": "口型同步服务中未找到此声线",
       "previewFailed": "试听失败：{{reason}}",
       "previewBroke": "这次试听没有完成：语音引擎中断了，它会自动重启，请再试听一次",
       "refFailed": "播放参考音频失败：{{error}}",
@@ -1410,9 +1393,6 @@ export interface Resources {
       "openaiVoice": "音色",
       "openaiModelPlaceholder": "服务的模型名，例如 tts-1、gpt-4o-mini-tts",
       "openaiVoicePlaceholder": "服务支持的音色名，例如 alloy、nova",
-      "profile": "档位",
-      "defaultProfile": "默认",
-      "postprocess": "尾音处理",
       "allDefault": "当前均为默认值",
       "synthesis": "语音合成",
       "toSetup": "前往配置",
@@ -1420,8 +1400,7 @@ export interface Resources {
       "notes": "声线说明",
       "advancedDefault": "全部使用服务默认",
       "advancedSummary": "随机性、候选数、采样步数、引导强度 · {{state}}",
-      "switchOn": "开",
-      "switchOff": "关",
+      "defaultProfile": "默认",
       "advancedSet_other": "已自定义 {{count}} 项",
       "sec": {
         "sound": "声音",
@@ -1430,15 +1409,12 @@ export interface Resources {
       "desc": {
         "interface": "语音服务请在「功能 › 语音」中切换；此处仅调整当前角色的声线配置。",
         "model": "角色包自带的声音模型。",
-        "pack": "口型同步服务使用的声线；导入新声线包后将自动切换。",
         "reference": "语音合成时模仿的音色样本；点击播放按钮可试听原声。",
         "referenceText": "请一字不差地填写参考音频中的台词，用于对齐发音。",
         "referenceLang": "选择参考音频对应的语种。",
         "weights": "语音服务器上的模型文件路径，两项均需填写。",
         "openaiModel": "语音服务上的模型名称。",
-        "openaiVoice": "选择语音服务提供的朗读音色。",
-        "profile": "快速模式响应更快；细腻模式更贴近{{ta}}原声，但等待开口时间稍长。",
-        "postprocess": "自动修剪句尾多余的气声与拖音，使收尾更干脆。"
+        "openaiVoice": "选择语音服务提供的朗读音色。"
       },
       "paramDesc": {
         "temperature": "控制语气的自然波动程度：调高更富变化，但可能出现跑调或不稳定；调低更平稳一致。",
@@ -2105,10 +2081,6 @@ export interface Resources {
     },
     "process": {
       "service": {
-        "tts": {
-          "name": "口型同步接口",
-          "sub": "连接口型同步接口"
-        },
         "tts_api": {
           "name": "GPT-SoVITS 接口",
           "sub": "连接 GPT-SoVITS 接口"
@@ -2601,7 +2573,6 @@ export interface Resources {
         "noReference": "当前角色缺少参考音频。用 Breeze 可在角色页「语音 › 声线」中上传，GPT-SoVITS 只用角色包自带的",
         "languageUnsupported": "Breeze 暂不支持当前语言，可在「功能 › 语音」切换为 GPT-SoVITS",
         "pluginOff": "语音已关闭",
-        "syncNoAddress": "口型同步接口未填写地址",
         "gsvEngineMissing": "GPT-SoVITS 引擎未安装或文件不完整",
         "breezeEngineMissing": "Breeze 语音引擎未安装或文件不完整",
         "breezeModelAbsent": "尚未安装 Breeze 语音模型，请在「功能 › 语音」中下载或导入",
@@ -2618,8 +2589,7 @@ export interface Resources {
         "breeze": "Breeze",
         "breezeService": "Breeze 服务",
         "gsv": "GPT-SoVITS 接口",
-        "openai": "OpenAI 兼容接口",
-        "sync": "口型同步接口"
+        "openai": "OpenAI 兼容接口"
       },
       "baseAbsent": "底模未下载",
       "baseDownloading": "底模下载中",
@@ -3085,10 +3055,6 @@ export interface Resources {
     "speech_failed": {
       "reason": "这句回复没有合成出声音",
       "next": "重新测试语音服务；仍不行时到「功能」里检查「语音合成」"
-    },
-    "tts_token_missing": {
-      "reason": "语音服务填了地址，但还没有填令牌",
-      "next": "在「功能」页填好语音服务的令牌"
     },
     "blacklist_pattern_invalid": {
       "reason": "排除名单里有一条窗口标题规则写法不对，或用了应用读不了的写法；修好之前角色看不到任何带标题的窗口",
@@ -3799,10 +3765,6 @@ export interface Resources {
       "localModels": {
         "title": "本地模型与外部 AI 引擎快速接入",
         "subtitle": "Ollama / LM Studio 一键预设，或直接复用 Claude Code / Codex"
-      },
-      "ttsDeploy": {
-        "title": "语音服务部署与声线微调指南",
-        "subtitle": "自建 GPT-SoVITS 口型同步服务、声线包上传与接入"
       },
       "motionImport": {
         "title": "外部动作、舞蹈工程与 MMD 导入",
@@ -6497,7 +6459,7 @@ export interface Resources {
         "token_not_cleared": "未能清除旧的语音令牌，服务地址未更改",
         "unknown_service": "应用未识别该服务"
       },
-      "tokenCleared": "口型同步接口地址已更改，原有令牌已清除，请在「功能 › 语音」中重新保存令牌",
+      "tokenCleared": "{{name}}地址已更改，原有令牌已清除，请在「功能 › 语音」中重新保存令牌",
       "tokenRemoved": "已移除{{name}}的地址，保存的令牌或 API Key 也已清除",
       "notSaved": "未能保存{{name}}：{{why}}",
       "noReply": "客户端无响应",
@@ -6821,7 +6783,7 @@ export interface Resources {
       },
       "mute": "静音 只显示文字 仅文字 语音 语音播报",
       "voice_volume": "音量 声音大小 响度 大声 小声 语音",
-      "tts": "tts TTS 语音服务 GPT-SoVITS 接口 OpenAI 兼容接口 口型同步接口 应用内置 本机引擎 提供方 令牌 测试 无法连接 重新连接",
+      "tts": "tts TTS 语音服务 GPT-SoVITS 接口 OpenAI 兼容接口 应用内置 本机引擎 提供方 令牌 测试 无法连接 重新连接",
       "uiLang": "界面 语言 显示语言 中文 英文 日文 English 日本語 ui_language",
       "replyLang": "回答 语言 中文 英文 日文 English 日本語 reply_language 内核 识别语言 语音识别 按住语音输入 语音语言",
       "speakWhen": "主动发言 主动提示 仅响应对话 主动程度 均衡 高频 静默",
@@ -6892,11 +6854,11 @@ export interface Resources {
       "unpricedOut": "估价 单价 价格 用量 unpriced_usd_per_mtok",
       "workspace": "workspace 工作目录 文件夹 AgenticComplex",
       "exe": "路径",
-      "voiceProvider": "语音服务 TTS GPT-SoVITS 接口 OpenAI 兼容接口 口型同步接口 应用内置 引擎 本机引擎 提供方 运行方式 声音模型 底模",
+      "voiceProvider": "语音服务 TTS GPT-SoVITS 接口 OpenAI 兼容接口 应用内置 引擎 本机引擎 提供方 运行方式 声音模型 底模",
       "voiceModelSource": "下载来源 镜像 hf-mirror Hugging Face Breeze 语音模型 下载",
       "voiceUnload": "语音模型 自动卸载 释放 内存 显存 常驻 空闲 闲置 Breeze GPT-SoVITS",
       "voiceInlineSounds": "句中声音 笑 叹气 咳嗽 Breeze 语音",
-      "svc_tts": "tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 口型同步接口 地址 本机 命令 高级 日志 令牌 API Key 测试",
+      "svc_tts": "tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 地址 本机 命令 高级 日志 令牌 API Key 测试",
       "svc_motion": "Kimodo 动作 地址 本机 命令 高级 日志",
       "motionBackend": "动作 生成 对话 motion generated",
       "motionAmbient": "动作 空闲 自己 新动作 生成 电源",
@@ -8259,10 +8221,6 @@ export interface Resources {
       },
       "advanced": "高级",
       "builtin": "应用内置",
-      "variant": {
-        "v5turbo": "快速 turbo",
-        "v5dev": "细腻 dev"
-      },
       "state": {
         "stopped": "未启动",
         "starting": "启动中",
@@ -8274,8 +8232,7 @@ export interface Resources {
       "interface": {
         "breeze": "支持带情绪表现的中文与英文语音；可用应用内置引擎（首次使用需下载模型），也可连接自己部署的 Breeze 服务",
         "gsv": "兼容原版 GPT-SoVITS 的语音合成接口（/tts），同时适用于 gsv.cpp、MLX 及各加速版本",
-        "openai": "在线语音服务或自建服务：地址填服务商的网址，不带路径，例如 https://api.example.com；她要说的话会发给这家服务商，按它的价目收费",
-        "sync": "本应用专用语音服务，支持同步输出口型时间戳，需配备 NVIDIA 显卡"
+        "openai": "在线语音服务或自建服务：地址填服务商的网址，不带路径，例如 https://api.example.com；她要说的话会发给这家服务商，按它的价目收费"
       },
       "openaiVoice": {
         "title": "音色",
@@ -8726,8 +8683,7 @@ export interface Resources {
         "breeze_cpp": "Breeze │ 应用内置",
         "breeze_api": "Breeze 服务",
         "gsv_api": "GPT-SoVITS 接口",
-        "openai_speech": "OpenAI 兼容接口",
-        "gsv_remote": "口型同步接口"
+        "openai_speech": "OpenAI 兼容接口"
       },
       "voice_unload_after": {
         "1": "1 分钟后",

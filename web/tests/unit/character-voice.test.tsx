@@ -17,8 +17,8 @@ const noop = () => {};
 const sent = (method: string, path: string) =>
   vi.mocked(window.agenticComplex!.agentd.request).mock.calls.filter(([m, p]) => m === method && String(p).startsWith(path)).map(([, , body]) => body);
 
-/** The pane on `provider` (config.json's voiceProvider), the 口型同步接口 unless said. */
-async function open({ toast = noop, tab, provider = 'gsv_remote', saved = {}, routes = [] }: { toast?: Toast; tab?: 'cfg'; provider?: string; saved?: Record<string, unknown>; routes?: MockRoute[] } = {}) {
+/** The pane on `provider` (config.json's voiceProvider), the built-in GPT-SoVITS unless said. */
+async function open({ toast = noop, tab, provider = 'gsv_cpp', saved = {}, routes = [] }: { toast?: Toast; tab?: 'cfg'; provider?: string; saved?: Record<string, unknown>; routes?: MockRoute[] } = {}) {
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes });
   await window.agenticComplex.settings.save({ voiceProvider: provider, ...saved } as Record<string, SettingValue>);
   vi.spyOn(window.agenticComplex.agentd, 'request');
@@ -43,7 +43,7 @@ const playing = (label: string) => line(label).closest('[data-line]')!.hasAttrib
 const toCfg = async () => {
   await screen.findByRole('list', { name: '语音记录' });
   await click(tab('声线'));
-  await screen.findByRole('radiogroup', { name: '档位' });
+  await screen.findByRole('slider', { name: '响度补偿' });
 };
 
 beforeEach(() => {
@@ -61,13 +61,14 @@ describe('试听', () => {
   it('synthesizes a clicked line with the values shown and plays it once, then from the cache', async () => {
     await open();
     await toCfg();
-    await click(within(screen.getByRole('radiogroup', { name: '尾音处理' })).getByRole('radio', { name: '关' }));
+    await click(screen.getByRole('button', { name: /^高级参数/ }));
+    await change(screen.getByRole('slider', { name: '随机性' }), '1');
     await click(tab('语音记录'));
     await click(line('早安'));
     await waitFor(() => expect(playing('早安')).toBe(true));
     const asked = sent('POST', '/voice/preview') as Array<{ character: string; text: string; tuning: WireVoiceTuning }>;
     expect(asked).toHaveLength(1);
-    expect(asked[0]).toMatchObject({ character: 'si', text: '早上好。今天的日程我已经过一遍了。', tuning: { postprocess: 'none', profile: null } });
+    expect(asked[0]).toMatchObject({ character: 'si', text: '早上好。今天的日程我已经过一遍了。', tuning: { temperature: 1, top_k: null } });
     expect(within(line('早安')).getByText('已缓存')).toBeTruthy();
     await click(line('被点击'));
     await waitFor(() => expect(playing('被点击')).toBe(true));
@@ -114,28 +115,13 @@ describe('声线 saves as it changes', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^保存声线失败：./), { severity: 'danger' }));
     expect(slider.value).toBe('0');
   });
-
-  it('clears 采样步数 and 引导强度 on a profile switch, and stores the default profile as none', async () => {
-    await open();
-    await toCfg();
-    await click(screen.getByRole('button', { name: /^高级参数/ }));
-    await change(screen.getByRole('slider', { name: '随机性' }), '1');
-    await change(screen.getByRole('slider', { name: '采样步数' }), '10');
-    await click(screen.getByRole('radio', { name: '细腻 dev' }));
-    // The new profile's own steps.
-    expect((screen.getByRole('slider', { name: '采样步数' }) as HTMLInputElement).value).toBe('32');
-    expect(puts().at(-1)).toEqual({ tuning: { ...UNSET_TUNING, profile: 'dev', temperature: 1 } });
-    // agentd refuses the default profile's own id.
-    await click(screen.getByRole('radio', { name: '快速 turbo' }));
-    expect(puts().at(-1)).toEqual({ tuning: { ...UNSET_TUNING, temperature: 1 } });
-  });
 });
 
 describe('内置 GPT-SoVITS', () => {
   it('offers 随机性 and 候选范围 only, and 恢复默认 leaves a service\'s saved steps as they are', async () => {
     const tuning = { ...UNSET_TUNING, top_k: 30, sample_steps: 16 };
     const defaults = { temperature: 1, top_k: 15, sample_steps: null, cfg_rate: null };
-    const profile = { id: '', variant: 'v5turbo', postprocess: null, defaults, default_reference_id: 'calm', references: [{ id: 'calm', duration_s: 5.9, text: '平静地说。' }], version: '1' };
+    const profile = { defaults, default_reference_id: 'calm', references: [{ id: 'calm', duration_s: 5.9, text: '平静地说。' }], version: '1' };
     const body = { tuning, gsv_api: null, openai_speech: null, language: 'zh', service: { profiles: [profile], reason: null }, openai_voices: [] };
     await open({ tab: 'cfg', provider: 'gsv_cpp', routes: [{ method: 'GET', path: '/characters/:character_id/voice', handler: () => ({ status: 200, body }) }] });
     await click(await screen.findByRole('button', { name: /^高级参数/ }));
@@ -169,27 +155,6 @@ describe('参考音频', () => {
     await waitFor(() => expect(playing('早安')).toBe(true));
     await act(async () => answers[0]!());
     expect(playing('早安')).toBe(true);
-  });
-});
-
-describe('声线包', () => {
-  const packRow = () => screen.getByRole('group', { name: '声线包' });
-
-  it('plays a line again with the imported pack, not the clip of the one before, though its version is the same', async () => {
-    const toast = vi.fn();
-    await open({ toast });
-    await screen.findByRole('list', { name: '语音记录' });
-    await click(line('早安'));
-    await waitFor(() => expect(within(line('早安')).getByText('已缓存')).toBeTruthy());
-    await click(tab('声线'));
-    await click(within(packRow()).getByRole('button', { name: '导入' }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('已导入声线包 20261130.1'));
-    await click(tab('语音记录'));
-    expect(within(line('早安')).queryByText('已缓存')).toBeNull();
-    // The first click stops the clip still playing.
-    await click(line('早安'));
-    await click(line('早安'));
-    await waitFor(() => expect(sent('POST', '/voice/preview')).toHaveLength(2));
   });
 });
 

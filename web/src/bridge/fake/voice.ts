@@ -4,7 +4,7 @@ import type { WireCharacterVoice, WireGsvApiVoice, WireOpenaiVoice, WireVoicePro
 import { NO_VOICE } from '../../mock/fixtures';
 import type { MockRoute } from '../../mock/types';
 
-const UNSET: WireVoiceTuning = { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null };
+const UNSET: WireVoiceTuning = { reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null };
 
 const REFERENCES = [
   { id: 'calm', duration_s: 5.9, text: '平静地说完这一句，语气放松一点就好。' },
@@ -13,8 +13,7 @@ const REFERENCES = [
 ];
 
 const PROFILES: WireVoiceProfile[] = [
-  { id: '', variant: 'v5turbo', postprocess: 'fix', defaults: { temperature: 0.7, top_k: 5, sample_steps: 4, cfg_rate: 0 }, default_reference_id: 'calm', references: REFERENCES, version: '20261130.1' },
-  { id: 'dev', variant: 'v5dev', postprocess: null, defaults: { temperature: 0.7, top_k: 5, sample_steps: 32, cfg_rate: 0.7 }, default_reference_id: 'calm', references: REFERENCES, version: '20261130.1' },
+  { defaults: { temperature: 0.7, top_k: 5, sample_steps: 4, cfg_rate: 0 }, default_reference_id: 'calm', references: REFERENCES, version: '20261130.1' },
 ];
 
 /** The OpenAI 兼容接口's voices, as a Kokoro server lists them. */

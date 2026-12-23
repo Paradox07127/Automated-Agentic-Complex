@@ -414,8 +414,7 @@ const TABLE = [
       "breeze_cpp",
       "breeze_api",
       "gsv_api",
-      "openai_speech",
-      "gsv_remote"
+      "openai_speech"
     ],
     "default": "breeze_cpp",
     "restart": "backend"

@@ -129,7 +129,7 @@ The **Character** page (`角色`, `⌘4` / `Ctrl+4`) shows a top head strip for 
   - **Import**: import VMD, BVH, glTF, GLB, VRMA, FBX, and motion ZIP archives (or drag a `.vmd` onto the desktop character for the Dance library, or a `.bvh` / `.vrma` to import it as a character motion). See [Importing external motion](guides/motion-import.en.md).
   - **Generate** (requires **Motion Generation** plug-in): test text-to-motion synthesis live.
   - **Chain**: inspect and edit motion orchestration chains.
-- **Voice (`语音`)**: play her fixed lines or any line you type; on the **Voice Style** (`声线`) tab, check voice binding status, import or replace standalone voice packs, and adjust per-character loudness compensation.
+- **Voice (`语音`)**: play her fixed lines or any line you type; on the **Voice Style** (`声线`) tab, check voice binding status and adjust per-character loudness compensation.
 - **Dance (`舞蹈`)** (shown when the Operator view is available):
   - **Dance Library (`舞蹈库`)**: shared across all characters; supports multi-file MMD project import (body, facial/lip-sync, camera VMD, and audio with `[fN]` offset alignment), audio swapping, renaming, deletion, per-character setlists, and in-place or centered fullscreen playback.
   - **Video Motion Capture (`视频动捕`)** (requires **Motion Capture** plug-in): extract body, 3D finger, facial, and gaze motion from video via a local or remote mocap service.
@@ -152,7 +152,7 @@ Replies are spoken by the provider chosen under **Features › Voice**, shared a
 
 - **Breeze (default)**: clones the character's voice from a reference clip on this machine; it speaks Chinese and English, not Japanese, has an emotion strength per character, and can let her now and then make inline sounds such as a laugh or a sigh. The first use needs a speech model downloaded in **Features › Voice** (about 3.6 GB for the default; never downloaded by itself; a local `.gguf` file can be imported instead); the default model takes about 3.8 GB of memory (macOS) or 4.7 GB of graphics memory (Windows) while running. Each character's reference clip is chosen, or your own uploaded, in the voice tab of the character page.
 - **Built-in GPT-SoVITS engine (`gsv.cpp`)**: likewise synthesizes locally, with the shared base model prompted by the reference audio inside a character package. Asks before downloading the ~2.6 GB shared base model on first use, or imports the files offline from a local folder.
-- **External / self-hosted TTS services**: connects to standard GPT-SoVITS `/tts` APIs, OpenAI-compatible `/v1/audio/speech` endpoints, or the self-hosted NVIDIA GPU lip-sync TTS service ([Deploying the voice service](guides/tts-deploy.en.md)) via direct URL or local command.
+- **External / self-hosted TTS services**: connects to standard GPT-SoVITS `/tts` APIs and OpenAI-compatible `/v1/audio/speech` endpoints via direct URL or local command.
 - **Volume & downloadable components**: adjust global speech volume and text-only mode in **Features › Voice**, per-character loudness compensation in **Character › Voice › Voice Style**, the voice models and the shared base model in the model section of **Features › Voice**, and the other optional components in **Settings › About › 组件**.
 - **No silent fallback**: when speech cannot play, replies appear as text only with the exact reason stated under **Features › Voice**—never falling back silently to OS text-to-speech.
 

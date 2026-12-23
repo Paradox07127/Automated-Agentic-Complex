@@ -154,7 +154,6 @@
   {"method": "POST", "path": "/play/blackjack/leave", "surfaces": ["main", "stack"], "plugin": "card_game", "response": "play-blackjack.json"},
   {"method": "POST", "path": "/voice/test", "surfaces": ["main", "onboarding"], "plugin": "voice", "response": "voice-test-result.json"},
   {"method": "POST", "path": "/voice/preview", "surfaces": ["main"], "plugin": "voice"},
-  {"method": "POST", "path": "/voice/packs", "surfaces": [], "plugin": "voice"},
   {"method": "POST", "path": "^/characters/([a-z0-9_-]{1,64})/voice/references$", "surfaces": ["main"], "templates": ["/characters/:character_id/voice/references"], "response": "voice-reference.json"},
   {"method": "POST", "path": "/voice/token", "surfaces": ["main", "onboarding"], "plugin": "voice", "response": "ok.json"},
   {"method": "POST", "path": "/turn/cancel", "surfaces": ["main", "stack"], "plugins": ["light_ai", "harness_bridge"], "response": "turn-cancel.json"},

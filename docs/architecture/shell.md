@@ -176,7 +176,7 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 
 ## 外置服务
 
-TTS（`tts` 口型同步接口、`tts_api` GPT-SoVITS 接口、`tts_openai` OpenAI 兼容接口、`tts_breeze` Breeze 服务）、动作生成服务 ARDY/Kimodo（`motion`）、视频动捕服务（`mocap`）和兼容 OpenAI 的模型 API（`llm`）在 agent 之外运行。config.json 的 `services.<id>` 描述每个服务，设置页的「功能」和「AI 引擎」页改写它。
+TTS（`tts_api` GPT-SoVITS 接口、`tts_openai` OpenAI 兼容接口、`tts_breeze` Breeze 服务）、动作生成服务 ARDY/Kimodo（`motion`）、视频动捕服务（`mocap`）和兼容 OpenAI 的模型 API（`llm`）在 agent 之外运行。config.json 的 `services.<id>` 描述每个服务，设置页的「功能」和「AI 引擎」页改写它。
 
 - 字段：`mode`、`url`、`command`（argv 数组）、`cwd`。没写的字段取默认值，未知字段和类型不对的字段使 config.json 不通过校验（`src/common/config.ts` 的 `serviceRecord`）。旧版本存的 `ssh` 记录按 `url` 读，地址不变。
 - 四种接法由 `mode` 决定：`off` 关闭；`app` 只给 `mocap`（它的默认值），由 agentd 运行装好的组件 `service.mocap`，见[视频动捕服务](characters.md#视频动捕服务可选扩展)；`url` 直连 `url`，外壳不起进程；`local` 由外壳在本机运行 `command`。

@@ -13,7 +13,7 @@ import type { RowAction } from './useDiagActions';
 import type { ProcSample } from './useProcSamples';
 import styles from './Proc.module.css';
 
-const GLYPH: Record<ProcKey, IconName> = { agentd: 'data', avatar: 'user', tts: 'sync', tts_api: 'sync', tts_openai: 'sync', tts_breeze: 'sync', motion: 'sync', mocap: 'sync', llm: 'sync', voice: 'voice', voiceText: 'keys' };
+const GLYPH: Record<ProcKey, IconName> = { agentd: 'data', avatar: 'user', tts_api: 'sync', tts_openai: 'sync', tts_breeze: 'sync', motion: 'sync', mocap: 'sync', llm: 'sync', voice: 'voice', voiceText: 'keys' };
 /** Fits the row's shortest height. */
 const CHART_H = 96;
 const fmtT = (at: number) => formatClock(at, { seconds: true });

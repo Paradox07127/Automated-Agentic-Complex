@@ -39,10 +39,6 @@
   },
   "process": {
     "service": {
-      "tts": {
-        "name": "リップシンクインターフェース",
-        "sub": "リップシンクインターフェースに接続"
-      },
       "tts_api": {
         "name": "GPT-SoVITS インターフェース",
         "sub": "GPT-SoVITS インターフェースに接続"

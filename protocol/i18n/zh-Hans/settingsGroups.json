@@ -839,10 +839,6 @@
     },
     "advanced": "高级",
     "builtin": "应用内置",
-    "variant": {
-      "v5turbo": "快速 turbo",
-      "v5dev": "细腻 dev"
-    },
     "state": {
       "stopped": "未启动",
       "starting": "启动中",
@@ -854,8 +850,7 @@
     "interface": {
       "breeze": "支持带情绪表现的中文与英文语音；可用应用内置引擎（首次使用需下载模型），也可连接自己部署的 Breeze 服务",
       "gsv": "兼容原版 GPT-SoVITS 的语音合成接口（/tts），同时适用于 gsv.cpp、MLX 及各加速版本",
-      "openai": "在线语音服务或自建服务：地址填服务商的网址，不带路径，例如 https://api.example.com；她要说的话会发给这家服务商，按它的价目收费",
-      "sync": "本应用专用语音服务，支持同步输出口型时间戳，需配备 NVIDIA 显卡"
+      "openai": "在线语音服务或自建服务：地址填服务商的网址，不带路径，例如 https://api.example.com；她要说的话会发给这家服务商，按它的价目收费"
     },
     "openaiVoice": {
       "title": "音色",

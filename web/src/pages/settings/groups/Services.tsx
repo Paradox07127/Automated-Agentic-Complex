@@ -70,13 +70,14 @@ const GUIDE = new Map<string, string>(SHOWCASE_ITEMS.flatMap((s) => (s.guideEntr
 const CARD_OF: Readonly<Record<string, ServiceId>> = { motionBackend: 'motion', motionAmbient: 'motion', motionSteps: 'motion', motionTextWeight: 'motion', motionPathWeight: 'motion', motionToken: 'motion', mocapToken: 'mocap' };
 const inCard = (row: string, id: ServiceId) => row === serviceRow(id) || row.startsWith(`${serviceRow(id)}_`) || CARD_OF[row] === id;
 
-type VoiceService = 'tts' | 'tts_api' | 'tts_openai' | 'tts_breeze';
+/** The voice card's row; the service cards below it are `serviceRow`'s. */
+const VOICE_ROW = 'svc_tts';
+type VoiceService = 'tts_api' | 'tts_openai' | 'tts_breeze';
 /** Each voice interface's service, the provider that speaks through it, and the built-in engine's provider where it has one. */
 const VOICES: Record<VoiceInterface, { service: VoiceService; provider: string; builtin?: string }> = {
   breeze: { service: 'tts_breeze', provider: 'breeze_api', builtin: 'breeze_cpp' },
   gsv: { service: 'tts_api', provider: 'gsv_api', builtin: 'gsv_cpp' },
   openai: { service: 'tts_openai', provider: 'openai_speech' },
-  sync: { service: 'tts', provider: 'gsv_remote' },
 };
 const LAST_RUN = 'ef.settings.voiceRunMode';
 const lastRuns = (): Partial<Record<VoiceInterface, string>> => JSON.parse(localStorage.getItem(LAST_RUN) ?? '{}') as Partial<Record<VoiceInterface, string>>;
@@ -373,7 +374,7 @@ function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
   const b = useBreezeModels(voiceOn);
   const base = useVoiceBase(voiceOn);
   const id = via && !builtIn ? via.service : null;
-  const service = via?.service ?? 'tts';
+  const service = via?.service ?? 'tts_api';
   const record = records[service];
   const card = useServiceCard(service, record, {
     disabled: run.disabled,
@@ -501,7 +502,7 @@ function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
 
   const est = picked && estimate(picked);
   return (
-    <section id={`set-${serviceRow('tts')}`} aria-label={t('services.voice')} data-row={serviceRow('tts')} data-nav-target={`set-${serviceRow('tts')}`}>
+    <section id={`set-${VOICE_ROW}`} aria-label={t('services.voice')} data-row={VOICE_ROW} data-nav-target={`set-${VOICE_ROW}`}>
       <SetRow
         id="voiceProvider"
         title={labelOf('voiceProvider')}

@@ -555,10 +555,6 @@
       "title": "本地模型与外部 AI 引擎快速接入",
       "subtitle": "Ollama / LM Studio 一键预设，或直接复用 Claude Code / Codex"
     },
-    "ttsDeploy": {
-      "title": "语音服务部署与声线微调指南",
-      "subtitle": "自建 GPT-SoVITS 口型同步服务、声线包上传与接入"
-    },
     "motionImport": {
       "title": "外部动作、舞蹈工程与 MMD 导入",
       "subtitle": "VMD / BVH / glTF / VRMA / FBX 重定向与整包舞蹈舞台播放"

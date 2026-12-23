@@ -28,7 +28,6 @@ ENGINE_INFO = {
     "breeze_api": EngineInfo(languages=("zh", "en"), breeze=True, reads_english=True),
     "gsv_api": EngineInfo(),
     "openai_speech": EngineInfo(reads_english=True),
-    "gsv_remote": EngineInfo(),
 }
 
 
@@ -53,11 +52,6 @@ class AudioChunk:
     sample_rate: int
 
 
-@dataclass(frozen=True)
-class C2Line:
-    line: dict  # one C2 line as the engine sent it
-
-
 class EngineError(Exception):
     """The clause failed; code is the speech.failed reason (unreachable, bad_stream, http_<status>)."""
 
@@ -66,7 +60,7 @@ class EngineError(Exception):
         self.code = code
 
 
-class ClauseStream(Iterator[AudioChunk | C2Line]):
+class ClauseStream(Iterator[AudioChunk]):
     """One clause's output; next() raises EngineError when the clause fails."""
 
     def close(self):

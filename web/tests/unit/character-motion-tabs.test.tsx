@@ -100,7 +100,7 @@ describe('生成 on the bar', () => {
     setDevMode(true);
     const { bridge } = install();
     pluginsOn('motion_generation');
-    vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts: record('off'), tts_api: record('off'), tts_openai: record('off'), tts_breeze: record('off'), motion: record('url'), mocap: record('off'), llm: record('off') });
+    vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts_api: record('off'), tts_openai: record('off'), tts_breeze: record('off'), motion: record('url'), mocap: record('off'), llm: record('off') });
     const stop = vi.spyOn(bridge.avatar, 'stopAction').mockResolvedValue();
     render(<Op />);
     await act(async () => void fireEvent.click(screen.getByRole('grid', { name: '全部动作' }).querySelector('[data-motion="nod"] button')!));

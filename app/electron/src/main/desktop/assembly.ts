@@ -21,6 +21,7 @@ import { PushSource } from '../../common/push.ts';
 import { VOICE_HINT_ID } from '../../common/stack-cards.ts';
 import { StackSource } from '../../common/stack-source.ts';
 import type { TurnMarks } from '../../common/turn-marks.ts';
+import { configStore } from '../config-store.ts';
 import { supportDirOf } from '../config.ts';
 import { subscriptionId, watch } from '../ops/events.ts';
 import type { WebGuardPorts } from '../web-guard.ts';
@@ -216,6 +217,17 @@ export class DesktopAssembly {
 
   get wheelOpen(): boolean { return this.follow.wheelOpen; }
 
+  /** A saved 口型同步接口, which is gone, is written as the built-in Breeze, so its card shows once. */
+  private tellRemovedVoice(): void {
+    if (configStore.peek(this.o.configPath)?.voice_provider !== 'gsv_remote') return;
+    this.source.addNotice('voice-changed', 'brief', i18n.t('appCommon:stack.voiceChanged'));
+    try {
+      configStore.update(this.o.configPath, (saved) => ({ ...saved, voice_provider: 'breeze_cpp' }));
+    } catch (e) {
+      this.o.log(`desk: removed voice_provider not rewritten: ${errorText(e)}`);
+    }
+  }
+
   start(): void {
     const test = this.o.argv.map((a) => TEST_COMMAND.exec(a)).find((m) => m !== null);
     if (test) {
@@ -227,6 +239,7 @@ export class DesktopAssembly {
       }, Number(test[2] ?? 1) * 1000);
     }
     this.started = true;
+    this.tellRemovedVoice();
     this.pushState();
     this.unlisten = this.o.feed?.subscribe((e) => {
       if (e.event === 'line' || e.event === 'turn_accepted') {

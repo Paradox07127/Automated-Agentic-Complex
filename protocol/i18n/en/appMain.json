@@ -248,8 +248,6 @@
     "importOutfit": "Import Appearance Mod",
     "importOutfitMessage": "Choose an appearance folder containing mod.ini (imported to this computer only)",
     "expressionsFailed": "Couldn’t read the expressions: {{error}}",
-    "importVoice": "Import Voice Style Pack",
-    "importVoiceMessage": "Choose an .endfield-voice Voice Style Pack",
     "importMmd": "Import MMD Dance",
     "importMmdMessage": "Choose an MMD project folder, a ZIP archive, or VMD and audio files; you can pick more than one",
     "chooseAudio": "Choose Audio",

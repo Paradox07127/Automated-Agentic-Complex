@@ -62,8 +62,6 @@ export interface CharacterBindingResponse {
 /** protocol/C6-agentd-api/schemas/character-voice.json */
 export interface CharacterVoiceResponse {
   tuning: {
-    profile: string | null;
-    postprocess: 'fix' | 'none' | null;
     reference_id: string | null;
     temperature: number | null;
     top_k: number | null;
@@ -74,9 +72,6 @@ export interface CharacterVoiceResponse {
   language: string | null;
   service: {
     profiles: Array<{
-      id: string;
-      variant: string;
-      postprocess: string | null;
       version: string | null;
       defaults: {
         temperature: number | null;
@@ -921,7 +916,7 @@ export interface DiagStateResponse {
       configured: boolean;
       result: string | null;
       at: string | null;
-      provider: 'remote-ws' | 'local-gsv' | 'local-breeze' | 'breeze-api' | 'gsv-api' | 'openai-speech' | 'none';
+      provider: 'local-gsv' | 'local-breeze' | 'breeze-api' | 'gsv-api' | 'openai-speech' | 'none';
       state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off';
       reason: string | null;
       retry_after_s: number | null;
@@ -2631,7 +2626,7 @@ export interface SpeechPlaybackResponse { applied: boolean; why: string | null }
 /** protocol/C6-agentd-api/schemas/voice-reset.json */
 export interface VoiceResetResponse {
   tts: {
-    provider: 'remote-ws' | 'local-gsv' | 'local-breeze' | 'breeze-api' | 'gsv-api' | 'openai-speech' | 'none';
+    provider: 'local-gsv' | 'local-breeze' | 'breeze-api' | 'gsv-api' | 'openai-speech' | 'none';
     state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off';
     reason: string | null;
     retry_after_s: number | null;
@@ -3275,8 +3270,6 @@ export interface SessionResponse {
 /** protocol/C6-agentd-api/schemas/character-voice-saved.json */
 export interface CharacterVoiceSavedResponse {
   tuning: {
-    profile: string | null;
-    postprocess: 'fix' | 'none' | null;
     reference_id: string | null;
     temperature: number | null;
     top_k: number | null;
@@ -3763,8 +3756,6 @@ export interface VoicePreviewRequestRequest {
   character: string;
   text: string;
   tuning: {
-    profile: string | null;
-    postprocess: 'fix' | 'none' | null;
     reference_id: string | null;
     temperature: number | null;
     top_k: number | null;
@@ -3775,14 +3766,11 @@ export interface VoicePreviewRequestRequest {
   emotion?: 'happy' | 'sad' | 'angry' | 'surprised' | 'afraid' | 'shy' | 'worried' | 'puzzled' | 'serious' | 'confident' | 'sulky' | 'disdain' | 'hurt' | 'sleepy' | 'calm';
 }
 
-/** protocol/C6-agentd-api/schemas/voice-packs-request.json */
-export interface VoicePacksRequestRequest { path: string; character: string }
-
 /** protocol/C6-agentd-api/schemas/voice-reference-request.json */
 export interface VoiceReferenceRequestRequest { pcm_base64: string; name: string; text: string; language: 'zh' | 'en' }
 
 /** protocol/C6-agentd-api/schemas/voice-token-request.json */
-export interface VoiceTokenRequestRequest { token: string; service?: 'tts_api' | 'tts_openai' | 'tts_breeze' }
+export interface VoiceTokenRequestRequest { token: string; service: 'tts_api' | 'tts_openai' | 'tts_breeze' }
 
 /** protocol/C6-agentd-api/schemas/turn-cancel-request.json */
 export interface TurnCancelRequestRequest { reason: 'barge_in' | 'client_cancel'; generation?: number | null; line_id?: string | null }
@@ -4383,8 +4371,6 @@ export interface AgentWebSearchRequestRequest { provider?: 'brave' | 'tavily' | 
 /** protocol/C6-agentd-api/schemas/character-voice-request.json */
 export interface CharacterVoiceRequestRequest {
   tuning: {
-    profile: string | null;
-    postprocess: 'fix' | 'none' | null;
     reference_id: string | null;
     temperature: number | null;
     top_k: number | null;
@@ -4484,7 +4470,6 @@ export interface AgentdRequests {
   'POST /play/blackjack/shop': PlayBlackjackShopRequestRequest;
   'POST /voice/test': VoiceTestRequest;
   'POST /voice/preview': VoicePreviewRequestRequest;
-  'POST /voice/packs': VoicePacksRequestRequest;
   'POST /characters/:character_id/voice/references': VoiceReferenceRequestRequest;
   'POST /voice/token': VoiceTokenRequestRequest;
   'POST /turn/cancel': TurnCancelRequestRequest;

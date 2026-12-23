@@ -173,8 +173,8 @@ def main(secret_store=None):
     chat = light or plugins.on("harness_bridge")
     mouth = factory(args.character) if chat and args.character is not None else None
     mouth_off = "no_character" if args.character is None else "plugin_off"
-    # the shell passes <support>/tts-token, so its logs folder is beside it
-    logs = Path(args.tts_token_file).parent / "logs" if args.tts_token_file else state_dir / "logs"
+    # the shell passes <support>/tts_api-token, so its logs folder is beside it
+    logs = Path(args.tts_api_token_file).parent / "logs" if args.tts_api_token_file else state_dir / "logs"
     errors = ErrorLog(appender(logs / ERROR_FILE))
     attention = AttentionStore(paths.attention_db(state_dir), Blacklist(paths.blacklist(state_dir), errors)) \
         if awareness else None
@@ -218,7 +218,7 @@ def main(secret_store=None):
     start_observation.start(server)
     enter("sessions")
     start_sessions.start(server, args, store_db, hook_token)
-    if plugins.on("voice") and args.tts_url:
+    if plugins.on("voice"):
         enter("speech")
     start_voice.start(server, args, secret_store)
     enter("recovery")

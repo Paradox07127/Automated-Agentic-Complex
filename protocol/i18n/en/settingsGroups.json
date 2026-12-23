@@ -842,10 +842,6 @@
     },
     "advanced": "Advanced",
     "builtin": "Built-In",
-    "variant": {
-      "v5turbo": "Fast turbo",
-      "v5dev": "Detailed dev"
-    },
     "state": {
       "stopped": "Not started",
       "starting": "Starting",
@@ -857,8 +853,7 @@
     "interface": {
       "breeze": "Expressive Chinese and English speech, on the built-in engine (downloads its model the first time) or on a Breeze server you run",
       "gsv": "Works with the original GPT-SoVITS speech API (/tts), also used by gsv.cpp, MLX and the accelerated versions",
-      "openai": "An online or self-hosted speech service: enter your provider’s address without a path, e.g. https://api.example.com. Her lines are sent to that provider, which charges at its own prices",
-      "sync": "This app’s voice service, which also gives lip sync timing; needs an NVIDIA graphics card"
+      "openai": "An online or self-hosted speech service: enter your provider’s address without a path, e.g. https://api.example.com. Her lines are sent to that provider, which charges at its own prices"
     },
     "openaiVoice": {
       "title": "Voice",

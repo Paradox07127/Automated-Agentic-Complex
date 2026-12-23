@@ -74,7 +74,6 @@ Choose in [Features › Voice › Voice interface](app:features/voiceProvider). 
 | **Breeze** (default) | Most people | Chinese, English |
 | **GPT-SoVITS API** | Hearing Japanese, or a voice you trained yourself | Chinese, Japanese |
 | **OpenAI-Compatible API** | Using an online voice service, or one you already have | Depends on the service |
-| **Lip Sync Interface** | Hosting your own service for the most accurate lip sync | Depends on the voice style |
 
 The first two can use “Built In”, with nothing to host yourself. When you change the interface, the background service restarts by itself after about a second, and the new interface is ready.
 
@@ -156,7 +155,6 @@ Most people do not need this section: the built-in Breeze and GPT-SoVITS need no
 | Breeze | `breeze-server` from [Breeze-TTS-2.cpp](https://github.com/HoppouAI/Breeze-TTS-2.cpp) | `http://127.0.0.1:8090` | No |
 | GPT-SoVITS API | `api_v2.py` from [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) | `http://127.0.0.1:9880` | No |
 | OpenAI-Compatible API | For example [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) | `http://127.0.0.1:8880` | Optional |
-| Lip Sync Interface | The service that comes with this project, see [Deploy a Voice Service](../../guides/tts-deploy.md) | `http://127.0.0.1:9888` | Required |
 
 > [!WARNING]
 > The Breeze and GPT-SoVITS services have no token: anyone who can connect can use them. Let them listen only on `127.0.0.1`. When they run on another computer, use the `ssh` forward below. Do not open the port directly.
@@ -217,7 +215,6 @@ Fill it in under “Voice Style” on [Operator › Voice](app:character/voice);
 | Breeze | Nothing. It uses the Operator’s own reference audio |
 | GPT-SoVITS API | GPT weights, SoVITS weights, a reference audio and exactly what it says. Write paths as they are **on the computer the service runs on** |
 | OpenAI-Compatible API | Model and voice, for example `kokoro` and `af_heart` for Kokoro, or `tts-1` and `alloy` for OpenAI |
-| Lip Sync Interface | Import an `.endfield-voice` voice style pack |
 
 When it is filled in, click a line in the “Audio Log” (or type a line and click “Preview”). When you hear her, you are done.
 

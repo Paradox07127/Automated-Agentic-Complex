@@ -1,7 +1,5 @@
-"""Per-character TTS voice tuning, Breeze's own per-character parameters, and the TTS reads the character page's voice
-tab lists them from."""
+"""Per-character TTS voice tuning and Breeze's own per-character parameters."""
 import base64
-import http.client
 import io
 import json
 import logging
@@ -9,22 +7,18 @@ import math
 from pathlib import Path
 import re
 import threading
-from urllib.parse import urlencode
 import wave
 
 from brain.markers import SOUND
 from fsutil import atomic_write_json
 from infra.set_aside import load_json
-from voice.reasons_generated import TIMEOUT, UNREACHABLE
-from voice.speech import connect, get, read_capped
 
 LOG = logging.getLogger(__name__)
 
-PROFILE = re.compile(r"^[a-z0-9_-]{1,32}$")
 INFERENCE = {"temperature": (False, 0.1, 2.0), "top_k": (True, 1, 100), "sample_steps": (True, 1, 64),
              "cfg_rate": (False, 0, 3)}  # name: (integer only, lowest, highest)
 LOUDNESS_DB = 12  # 响度补偿 reaches this many dB either way, in 0.5 dB steps
-EMPTY = {"profile": None, "postprocess": None, "reference_id": None, **dict.fromkeys(INFERENCE), "loudness_db": None}
+EMPTY = {"reference_id": None, **dict.fromkeys(INFERENCE), "loudness_db": None}
 BREEZE_INFERENCE = {"emotion_strength": (False, 1, 3), "temperature": (False, 0.1, 2), "top_k": (True, 1, 100),
                     "seed": (True, 0, 2**31 - 1)}  # name: (integer only, lowest, highest); a null seed is random per line
 EMPTY_BREEZE = {"reference_id": None, **dict.fromkeys(BREEZE_INFERENCE)}
@@ -35,7 +29,6 @@ _UNSPOKEN = re.compile(_EXPRESSIVE.pattern + r"|[\s，。！？、；：,.!?;:~�
 SHORT_EXPRESSIVE_CHARS = 12  # spoken characters at or below which a cfg over 1 swallows laughter and sighs
 # Each language's instruction per emotion; calm has none, as a calm line is cloned without one.
 BREEZE_INSTRUCTIONS = json.loads(Path(__file__).with_name("breeze_instructions.json").read_text(encoding="utf-8"))
-READ_S = 10
 
 
 def _in_ranges(tuning, table):
@@ -53,9 +46,7 @@ def valid(tuning):
     """True for a Tuning object: every key, no other, each value null or of its type and range."""
     if not isinstance(tuning, dict) or set(tuning) != set(EMPTY):
         return False
-    profile = tuning["profile"]
-    return (profile is None or isinstance(profile, str) and PROFILE.fullmatch(profile) is not None) \
-        and tuning["postprocess"] in (None, "fix", "none") and isinstance(tuning["reference_id"], (str, type(None))) \
+    return isinstance(tuning["reference_id"], (str, type(None))) \
         and _in_ranges(tuning, {**INFERENCE, "loudness_db": (False, -LOUDNESS_DB, LOUDNESS_DB)}) \
         and (tuning["loudness_db"] is None or tuning["loudness_db"] * 2 == round(tuning["loudness_db"] * 2))
 
@@ -86,13 +77,8 @@ def breeze_clause_cfg(tuning, text, emotion):
 
 
 def request_fields(tuning):
-    """The speech_stream body fields of tuning's set values."""
-    fields = {}
-    if tuning["profile"] is not None:
-        fields["model_profile"] = tuning["profile"]
-    for name in ("postprocess", "reference_id"):
-        if tuning[name] is not None:
-            fields[name] = tuning[name]
+    """What of tuning's set values a clause carries to its engine."""
+    fields = {} if tuning["reference_id"] is None else {"reference_id": tuning["reference_id"]}
     overrides = {name: tuning[name] for name in INFERENCE if tuning[name] is not None}
     if overrides:
         fields["inference_overrides"] = overrides
@@ -145,60 +131,6 @@ class VoiceTuning:
             saved = {**self._saved, engine: {**of_engine, cid: {**of_engine.get(cid, {}), **tuning}}}
             atomic_write_json(self.path, saved)
             self._saved = saved
-
-
-def profiles(relay, character, language):
-    """(profiles, reason) of the TTS registry entries of character:language, each with its reference clips; reason
-    None when listed, else unreachable | timeout | http_<n> | bad_response with no profiles."""
-    conn = connect(relay, READ_S)
-    try:
-        response = get(conn, relay, "/health")
-        if response.status != 200:
-            return [], f"http_{response.status}"
-        registry = json.loads(read_capped(response))["registry"]
-        key = f"{character}:{language}"
-        found = []
-        for name in sorted(k for k in registry if k == key or k.startswith(key + "@")):
-            entry, profile = registry[name], name[len(key) + 1:]
-            parameters = entry.get("inference_parameters") or {}
-            response = get(conn, relay, f"/references?{_query(character, language, profile)}")
-            if response.status != 200:
-                return [], f"http_{response.status}"
-            listed = json.loads(read_capped(response))
-            found.append({"id": profile, "variant": entry.get("variant") or "v5dev", "postprocess": entry.get("postprocess"),
-                          "version": entry.get("version"),
-                          "defaults": {field: parameters.get(field) for field in INFERENCE},
-                          "default_reference_id": listed["default_reference_id"], "references": listed["references"]})
-        return found, None
-    except TimeoutError:
-        return [], TIMEOUT
-    except OSError:
-        return [], UNREACHABLE
-    except (ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException):
-        return [], "bad_response"
-    finally:
-        conn.close()
-
-
-def _query(character, language, profile, **fields):
-    return urlencode({"character": character, "language": language, **({"model_profile": profile} if profile else {}),
-                      **fields})
-
-
-def reference_audio(relay, character, language, profile, reference_id):
-    """(error, reply): reply {"sample_rate", "pcm_base64"} of one reference clip as s16le mono, else error
-    http_<n> | unreachable | bad_audio."""
-    conn = connect(relay, READ_S)
-    try:
-        response = get(conn, relay, f"/reference_audio?{_query(character, language, profile, id=reference_id)}")
-        if response.status != 200:
-            return f"http_{response.status}", None
-        raw = response.read()
-    except (OSError, http.client.HTTPException):
-        return UNREACHABLE, None
-    finally:
-        conn.close()
-    return wav_reply(raw)
 
 
 def wav_reply(raw):
