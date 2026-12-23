@@ -1,6 +1,7 @@
 // 按住说话 over the platform helper: the helper registers the hot key and
-// sends ptt.down and ptt.up, this barges in, records with the shared Recorder (asking before speech.fetch, on Windows
-// agentd, downloads its model), keeps the recording hint and hands the transcript to agentd's POST /say.
+// sends ptt.down and ptt.up, this has agentd hold her voice, records with the shared Recorder (asking before speech.fetch, on
+// Windows agentd, downloads its model), barges in once the user speaks, keeps the recording hint and hands the transcript to
+// agentd's POST /say.
 import type { AttentionSample } from './attention.ts';
 import type { AgentdApi } from './c6.ts';
 import { postSay } from './desktop-say.ts';
@@ -65,6 +66,8 @@ const LOCALE_WAIT_MS = 150;
 const RESULT_LINGER_MS = 1500;
 /** A shorter hold is discarded as too short. */
 const MIN_HOLD_MS = 300;
+/** agentd ends a hold of her voice 10 s after it was last asked for. */
+const HOLD_RENEW_MS = 4000;
 /** Minimum gap between a recording's chat prewarm requests. */
 const PREWARM_COOLDOWN_MS = 30_000;
 /** How often agentd's download of the recognition model is read. */
@@ -215,7 +218,7 @@ export class PushToTalk {
   private pressedAt = 0;
   /** The window in front at the press. */
   private pressedOn: Promise<LookWindow | null> = Promise.resolve(null);
-  /** When the press passed its window and barged in. */
+  /** When the press passed its window. */
   private startedAt = 0;
   /** Set once the key is let go after the press. */
   private releasedAt: number | null = null;
@@ -227,8 +230,12 @@ export class PushToTalk {
   private lastLocale: string | null = null;
   /** Whether the press's own read named the locale its microphone opened in. */
   private inPressLanguage: Promise<boolean> = Promise.resolve(true);
-  /** `ptt.typed` came while right Option recorded or started to. */
-  private typedWhileHeld = false;
+  /** The hold of her voice, the barge-in and `/say`, each sent after the one before is answered. */
+  private asks: Promise<unknown> = Promise.resolve();
+  /** Stops asking for the hold of her voice again; null while she is not held. */
+  private endRenewal: (() => void) | null = null;
+  /** This press has stopped her. */
+  private barged = false;
   /** The locale and size of the model the ask shows. */
   private asked: { locale: string; bytes: number | null } | null = null;
   /** The speech.fetch session downloading the model and its cancel; null while none runs. */
@@ -254,6 +261,7 @@ export class PushToTalk {
   /** Shared with the collaboration bar. */
   readonly recorder: Recorder;
   private readonly sink: TakeSink = {
+    heard: () => this.bargeIn(),
     silence: (heard) => {
       if (heard) this.released();
       else this.drop(words('nothingHeard'), 'tap unheard');
@@ -410,7 +418,9 @@ export class PushToTalk {
     this.tapping = true;
     this.dropAs = null;
     this.ports.escape.hold(() => {
-      if (this.tapping) this.drop('', 'tap cancelled');
+      if (!this.tapping) return;
+      if (!this.share) this.bargeIn();
+      this.drop('', 'tap cancelled');
     });
     this.press(null, null);
   }
@@ -578,7 +588,7 @@ export class PushToTalk {
       // The key is held again, so the earlier release no longer counts.
       if (this.phase === 'starting') {
         this.releasedAt = null;
-        this.typedWhileHeld = false;
+        this.dropAs = null;
       }
       return;
     }
@@ -593,7 +603,7 @@ export class PushToTalk {
     this.share = this.box ? null : this.ports.sharedVoice();
     this.pressedOn = this.share || this.box ? Promise.resolve(null) : this.ports.frontWindow();
     this.releasedAt = null;
-    this.typedWhileHeld = false;
+    this.barged = false;
     // Under auto a chat turn re-pins the reply language without any event here: read it at every press, which its recording is sent only in.
     this.pressLocale = !this.share && this.agentdRunning ? this.resolveLocale() : null;
   }
@@ -610,7 +620,7 @@ export class PushToTalk {
       this.share?.('discard');
       this.share = null;
       this.phase = 'typing';
-    } else if (this.phase === 'starting' || this.phase === 'recording') this.typedWhileHeld = true;
+    } else if (this.phase === 'starting' || this.phase === 'recording') this.drop('', 'dropped: typed');
   }
 
   /** The key the helper holds, which the saved name replaces only once it registers, is right Option or right Ctrl on its own. */
@@ -646,20 +656,46 @@ export class PushToTalk {
       return;
     }
     this.phase = 'starting';
-    this.bargeIn();
     return this.record();
   }
 
+  private ask(path: '/speech/hold' | '/turn/cancel', body: object): Promise<{ status: number; body: string }> {
+    const answer = this.asks.then(() => this.ports.agentd('POST', path, body)).catch(() => ({ status: 0, body: '' }));
+    this.asks = answer;
+    return answer;
+  }
+
+  /** Silences her while her turn goes on. agentd holds first: what the avatar then drops is spoken again. */
+  private hold(): void {
+    const renew = () => {
+      this.endRenewal = this.ports.after(HOLD_RENEW_MS, renew);
+      return this.ask('/speech/hold', { on: true });
+    };
+    void renew().then(() => this.ports.stopSpeech());
+  }
+
+  /** She says the cut clause again and goes on. Nothing once she was stopped. */
+  private unhold(): void {
+    if (this.endRenewal === null) return;
+    this.endRenewal();
+    this.endRenewal = null;
+    void this.ask('/speech/hold', { on: false });
+  }
+
+  /** Stops her and ends her turn, once a press. */
   private bargeIn(): void {
+    if (this.barged) return;
+    this.barged = true;
+    this.endRenewal?.();
+    this.endRenewal = null;
     // After synthesis ends agentd has nothing left to cancel while the avatar still plays its buffer.
     this.ports.stopSpeech();
-    void (async () => {
-      const { status, body } = await this.ports.agentd('POST', '/turn/cancel', { reason: 'barge_in' }).catch(() => ({ status: 0, body: '' }));
+    void this.ask('/turn/cancel', { reason: 'barge_in' }).then(({ status, body }) => {
       const generation = asObject(parseJson(body))?.generation;
       if (status !== 202) this.ports.log(`VOICE barge_in status=${status}`);
       // The avatar also drops queued speech older than the new generation.
       if (status === 202 && Number.isInteger(generation)) this.ports.stopSpeech(generation as number);
-    })();
+    });
   }
 
   private resolveLocale(): Promise<string> {
@@ -698,6 +734,7 @@ export class PushToTalk {
     }
     let prompted = false, box = null as Box;
     const why = await this.recorder.start(this.sink, { tap: this.tapping, locale: () => this.openingLocale(), wanted: () => this.releasedAt === null,
+      opening: () => this.hold(),
       prompting: () => {
         // The prompt outlasts the press, and a new press may begin meanwhile.
         this.idle();
@@ -718,6 +755,7 @@ export class PushToTalk {
     } else if (why === 'cancelled') {
       // Let go before the microphone opened: a quick tap, which records nothing.
       const { dropAs } = this;
+      if (dropAs === null) this.bargeIn();
       this.idle();
       this.ports.log('VOICE discarded');
       this.discarded(dropAs ?? words('tooShort'));
@@ -744,6 +782,7 @@ export class PushToTalk {
   }
 
   private idle(): void {
+    this.unhold();
     this.share = null;
     this.phase = 'idle';
     this.dropAs = null;
@@ -765,14 +804,14 @@ export class PushToTalk {
         this.share?.(this.dropAs !== null ? 'discard' : 'stop');
         return this.idle();
       case 'confirming': {
-        const sharing = !!this.share;
+        const sharing = !!this.share, { dropAs } = this;
         this.idle();
         this.cancelConfirm?.();
         this.cancelConfirm = null;
         if (sharing) return;
-        // A tap still stops her, as a press did before the window.
-        this.bargeIn();
-        return this.discarded(words('tooShort'));
+        // A tap alone stops her.
+        if (dropAs === null && this.helperCapable) this.bargeIn();
+        return this.discarded(dropAs ?? words('tooShort'));
       }
       case 'typing':
         this.idle();
@@ -801,12 +840,13 @@ export class PushToTalk {
       return this.discarded(dropAs);
     }
     const heard = await this.recorder.stop();
-    const finalAt = this.ports.now(), releasedAt = this.releasedAt!, held = releasedAt - this.pressedAt;
+    const short = this.releasedAt! - this.pressedAt < MIN_HOLD_MS;
+    if (short || 'text' in heard) this.bargeIn();
+    const finalAt = this.ports.now(), releasedAt = this.releasedAt!;
     // A new press after idle() sets startedAt again.
     const startedAt = this.startedAt;
     this.idle();
-    // Typing with the key held was no try at speaking, so the hint goes at once.
-    const unsent = this.typedWhileHeld ? '' : held < MIN_HOLD_MS ? words('tooShort') : 'why' in heard ? stopFailed[heard.why]() : null;
+    const unsent = short ? words('tooShort') : 'why' in heard ? stopFailed[heard.why]() : null;
     if (unsent !== null) {
       this.ports.log('VOICE discarded');
       return this.discarded(unsent);
@@ -823,6 +863,7 @@ export class PushToTalk {
       return this.dismissLater();
     }
     if (box !== null) return box({ text });
+    await this.asks;
     const submitted = markNow();
     const { status, body } = await postSay(this.ports.agentd, { text, source: 'voice',
       voice_timing: { pressed_ms: Math.round(startedAt), released_ms: Math.round(releasedAt), final_ms: Math.round(finalAt) },

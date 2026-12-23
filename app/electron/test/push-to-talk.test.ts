@@ -45,6 +45,7 @@ function setup(o: { sharedVoice?: () => SharedVoicePress | null; name?: string; 
   /** The headers of each post, in `posts`' order. */
   const headers: (Record<string, string> | undefined)[] = [];
   const hints: (VoiceHint | null)[] = [];
+  const her: string[] = [];
   const notices: string[] = [];
   /** Each `refused` port call: the key kept, or null. */
   const refusals: (string | null)[] = [];
@@ -57,11 +58,13 @@ function setup(o: { sharedVoice?: () => SharedVoicePress | null; name?: string; 
     'permissions.status': ok({ microphone: 'granted' }),
     'speech.model': ok({ state: 'ready', bytes: null, source: 'apple' }),
     'speech.fetch': (p) => ok({ session: p.session }),
+    'mic.devices': ok({ devices: [{ id: 'm1', name: 'Mic', default: true }] }),
     'mic.start': (p) => ok({ session: p.session, locale: 'zh-CN' }),
     'mic.stop': (p) => ok({ session: p.session, text: '  明天 下午\n三点 开会 ', duration_ms: 900 }),
     ...o.helper,
   };
   const agentd: Record<string, AgentdAnswer> = {
+    'POST /speech/hold': { status: 200, body: {} },
     'POST /turn/cancel': { status: 202, body: { generation: 7 } },
     'POST /chat/prewarm': { status: 200, body: { ready: true } },
     'POST /say': { status: 202, body: { line_id: 'l1', trace_id: 't1', generation: 8 } },
@@ -82,12 +85,15 @@ function setup(o: { sharedVoice?: () => SharedVoicePress | null; name?: string; 
     },
     agentd: async (method, path, json, sent) => {
       posts.push([`${method} ${path}`, json]);
+      if (path === '/speech/hold') her.push((json as { on: boolean }).on ? 'hold' : 'release');
+      else if (path === '/turn/cancel') her.push('cancel');
+      else if (path === '/say') her.push('say');
       headers.push(sent);
       const a = agentd[`${method} ${path}`]!;
       const r = typeof a === 'function' ? a() : a;
       return { status: r.status, body: JSON.stringify(r.body) };
     },
-    stopSpeech: () => {},
+    stopSpeech: (generation) => her.push(generation === undefined ? 'stop' : `stop:${generation}`),
     onHint: (h) => hints.push(h),
     locale: o.locale ?? (async () => 'zh-CN'),
     now: () => clock,
@@ -115,7 +121,7 @@ function setup(o: { sharedVoice?: () => SharedVoicePress | null; name?: string; 
     onDockEnd: () => {}, onAvailability: () => {}, onRecording: () => {},
   });
   const s = {
-    ptt, requests, signals, posts, headers, hints, notices, refusals, settle, escape, micOpen,
+    ptt, requests, signals, posts, headers, hints, her, notices, refusals, settle, escape, micOpen,
     ops: () => requests.map(([op]) => op),
     last: () => pushToTalkState(hints.at(-1) ?? null),
     async advance(ms: number) {
@@ -255,7 +261,7 @@ test('按一下说话: a voice too quiet for the helper\'s level still sends the
   s.ptt.tap();
   await s.advance(1400);
   const { session } = s.requests.find(([op]) => op === 'mic.start')![1];
-  await s.event('speech.partial', { session, text: '明天下午' });
+  await s.event('speech.started', { session });
   await s.event('mic.silence', { session, heard: false });
   assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 1);
 });
@@ -435,16 +441,62 @@ test('on Windows agentd downloads the model: its progress shows, a failure offer
   assert.equal(off.posts.at(-1)?.[0], 'POST /recognizer/model/cancel');
 });
 
-test('a key typed while right Option records drops the recording and its hint at once', async () => {
-  const s = setup({ name: 'right_option' });
-  await s.up();
-  await s.event('ptt.down');
-  await s.advance(150);
-  await s.event('ptt.typed');
-  await s.advance(800);
-  await s.event('ptt.up');
-  assert.deepEqual([s.micOpen.size, s.last()], [0, { phase: 'idle' }]);
-  assert.ok(!s.posts.some(([p]) => p === 'POST /say'));
+/** What a press did to her: `hold`, `release` and `cancel` as agentd got them, `stop` as the avatar did. */
+const toHer = (s: ReturnType<typeof setup>) => s.her.join(' ');
+
+test('a press silences her once the microphone can open, and only speech or a short press ends her turn', async () => {
+  type S = ReturnType<typeof setup>;
+  const start = (s: S) => s.requests.find(([op]) => op === 'mic.start')![1].session;
+  const unheard = { 'mic.stop': ok({ text: ' ' }) }, held = 'hold stop release', cancelled = 'stop cancel stop:7';
+  const cases: [string, Parameters<typeof setup>[0], (s: S) => Promise<void>, string][] = [
+    ['denied', { helper: { 'permissions.status': ok({ microphone: 'denied' }) } }, (s) => s.hold(900), ''],
+    ['model missing', { helper: { 'speech.model': MISSING } }, (s) => s.hold(900), ''],
+    ['no input', { helper: { 'mic.devices': ok({ devices: [] }) } }, (s) => s.hold(900), ''],
+    ['the microphone fails', { helper: { 'mic.start': err('mic_busy') } }, (s) => s.hold(900), held],
+    ['nothing said', { helper: unheard }, (s) => s.hold(900), held],
+    ['a shortcut', { name: 'right_option' }, async (s) => {
+      await s.event('ptt.down');
+      await s.advance(150);
+      await s.event('ptt.typed');
+      assert.deepEqual([s.micOpen.size, s.last()], [0, { phase: 'idle' }]);
+      await s.advance(800);
+      await s.event('ptt.up');
+    }, held],
+    ['a long silence', { helper: unheard }, async (s) => {
+      await s.event('ptt.down');
+      await s.advance(4000);
+      await s.event('ptt.up');
+      await s.advance(9000);
+    }, 'hold stop hold release'],
+    ['the helper goes', { helper: { 'mic.stop': err('helper_exited') } }, async (s) => {
+      await s.event('ptt.down');
+      await s.advance(900);
+      s.ptt.helper(false);
+      await s.settle(20);
+    }, held],
+    ['spoken', {}, async (s) => {
+      await s.event('ptt.down');
+      await s.event('speech.started', { session: start(s) });
+      assert.equal(toHer(s), `hold stop ${cancelled}`);
+      await s.advance(9000);
+      await s.event('ptt.up');
+    }, `hold stop ${cancelled} say`],
+    ['spoken, by a helper that tells no speech', {}, (s) => s.hold(900), `hold stop ${cancelled} say`],
+    ['a short press of right Option alone', { name: 'right_option' }, (s) => s.hold(100), cancelled],
+    ['a short press of a combination', { helper: unheard }, (s) => s.hold(100), `hold stop ${cancelled}`],
+    ['Esc while a tap listens', {}, async (s) => {
+      s.ptt.tap();
+      await s.advance(900);
+      s.escape.pressed!();
+      await s.settle(20);
+    }, `hold stop ${cancelled}`],
+  ];
+  for (const [name, o, act, want] of cases) {
+    const s = setup(o);
+    await s.up();
+    await act(s);
+    assert.equal(toHer(s), want, name);
+  }
 });
 
 /** A dictation's answer once what is queued has run; 'pending' while none came. */
