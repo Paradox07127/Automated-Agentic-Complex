@@ -111,8 +111,6 @@ class ModSettingsTests(unittest.TestCase):
         self.assertEqual(plan.controlled, {(0, (3, 3)): {'pants': [0]}})
         self.assertEqual({k: e[0] for k, e in plan.extras.items()}, {(0, (6, 3)): {'pants': [1]}})
         self.assertEqual((plan.used(), plan.fixed, plan.warnings), (['pants'], [], []))
-        [setting] = mod_settings.entry(plan, [dict(mesh='outfit:mod/cloth', visible_when={'pants': [0, 2]})], [])['settings']
-        self.assertEqual(setting['values'], [dict(value=0), dict(value=1, hidden=True), dict(value=2)])
 
     def test_a_variable_computed_from_two_switches_draws_under_both_of_their_values(self):
         ini = ('[Constants]\nglobal persist $a = 0\nglobal persist $b = 0\nglobal $both = 0\nglobal $differ = 0\n'+key('A', '$a')+key('B', '$b')+

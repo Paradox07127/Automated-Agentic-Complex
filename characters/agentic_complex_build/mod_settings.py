@@ -682,9 +682,10 @@ def entry(plan, segments, textures):
         if s.id not in named:continue
         mine = [g for g in segments if s.id in g['visible_when']]
         hidden = [v for v in range(len(s.states)) if mine and all(v not in g['visible_when'][s.id] for g in mine)]
-        labels = plan.labels.get(s.id, {})
-        # The page words a value the mod gives no name: hidden, shown or its number.
-        values = [dict(value=v, **({'name': labels[v]} if v in labels else {}), **({'hidden': True} if v in hidden else {}))
-                  for v in range(len(s.states))]
-        settings.append(dict(id=s.id, name=s.name, category=category(s, mine), values=values, default=0, origin=s.origin, **({'icon': s.picture} if s.picture else {})))
+        def name(v):
+            if v in plan.labels.get(s.id, {}):return plan.labels[s.id][v]
+            if len(s.states) == 2 and len(hidden) == 1:return '隐藏' if v in hidden else '显示'
+            return f'选项 {v+1}'
+        settings.append(dict(id=s.id, name=s.name, category=category(s, mine), values=[dict(value=v, name=name(v)) for v in range(len(s.states))],
+                             default=0, origin=s.origin, **({'icon': s.picture} if s.picture else {})))
     return dict(settings=settings, segments=segments, textures=textures)
