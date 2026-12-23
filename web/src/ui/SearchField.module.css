@@ -1,28 +1,23 @@
-/* .ef-search: panel background, 1px rule border, square; focus = 2px --ef-trace bottom line. */
+/* The game's search capsule: 27 high, no rim, a light face, the key shadow straight below, a grey glass. */
 .field {
   display: flex;
   flex: none;
   align-items: center;
   width: 100%;
-  gap: var(--ef-sp-8);
+  gap: var(--ef-sp-6);
   min-width: 0;
-  height: var(--ef-h-md);
-  padding: 0 var(--ef-sp-4) 0 var(--ef-sp-12);
-  border: 1px solid var(--ef-rule);
-  border-radius: 0;
-  background: var(--ef-raised);
-  color: var(--ef-text-2);
-}
-
-.field:hover {
-  border-color: var(--ef-line-strong);
+  height: var(--ef-h-key-sm);
+  padding: 0 var(--ef-sp-6) 0 var(--ef-sp-12);
+  border-radius: var(--ef-r-input);
+  background: var(--ef-kit-input);
+  color: var(--ef-kit-input-icon);
+  box-shadow: var(--ef-shadow-kit-key);
 }
 
 .field:focus-within {
-  padding-top: 1px;
-  border-color: var(--ef-rule);
-  border-bottom: 2px solid var(--ef-trace);
-  outline: none;
+  box-shadow:
+    0 0 0 2px var(--ef-focus),
+    var(--ef-shadow-kit-key);
 }
 
 .input {
@@ -33,95 +28,14 @@
   border: 0;
   outline: none;
   background: none;
-  color: var(--ef-text-1);
-  font: var(--ef-t-row);
-  font-weight: var(--ef-fw-regular);
+  color: var(--ef-kit-input-ink);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1 var(--ef-font-sans);
   text-overflow: ellipsis;
 }
 
 .input::placeholder {
-  color: var(--ef-text-3);
-  text-overflow: ellipsis;
-}
-
-:global(html[data-kit]) .field:not([data-look='capsule']) > [data-stub='KitGlyph'] {
-  min-width: 15px;
-  min-height: 15px;
-}
-
-.field[data-look='bar'] {
-  --sf-face: var(--ef-k-w70);
-  --sf-rim: var(--ef-k-grey5b);
-  --sf-ink: var(--ef-k-ink-555);
-
-  gap: var(--ef-sp-6);
-  height: var(--ef-h-sm);
-  padding: 0 var(--ef-sp-4) 0 var(--ef-sp-8);
-  border-color: var(--sf-rim);
-  background: var(--sf-face);
-  color: var(--sf-ink);
-}
-
-:global([data-theme='dark']) .field[data-look='bar'] {
-  --sf-face: var(--ef-k-w07);
-  --sf-rim: var(--ef-k-w35);
-  --sf-ink: var(--ef-k-w55);
-}
-
-.field[data-look='bar']:hover,
-.field[data-look='bar']:focus-within {
-  border-color: var(--sf-rim);
-}
-
-/* The clear box reaches over the 1 px rim above and below, so the whole 24 px bar takes a click. */
-.field[data-look='bar'] .input {
-  height: calc(100% + 2px);
-  margin-block: -1px;
-  font: var(--ef-fw-regular) var(--ef-fs-12h) / 1.4 var(--ef-font-sans);
-}
-
-.field[data-look='bar'] .input::placeholder {
-  color: var(--sf-ink);
-}
-
-/* Capsule look (the game's search capsule): 27 high, no rim, a light face, the key shadow straight below, a grey glass. */
-.field[data-look='capsule'],
-.field[data-look='capsule']:hover {
-  gap: var(--ef-sp-6);
-  height: var(--ef-h-key-sm);
-  padding: 0 var(--ef-sp-6) 0 var(--ef-sp-12);
-  border: 0;
-  border-radius: var(--ef-r-input);
-  background: var(--ef-kit-input);
-  color: var(--ef-kit-input-icon);
-  box-shadow: var(--ef-shadow-kit-key);
-}
-
-.field[data-look='capsule']:focus-within {
-  padding-top: 0;
-  border: 0;
-  box-shadow:
-    0 0 0 2px var(--ef-focus),
-    var(--ef-shadow-kit-key);
-}
-
-.field[data-look='capsule'] .input {
-  color: var(--ef-kit-input-ink);
-  font: var(--ef-fw-regular) var(--ef-fs-body) / 1 var(--ef-font-sans);
-}
-
-.field[data-look='capsule'] .input::placeholder {
   color: var(--ef-kit-input-hint);
-}
-
-.field[data-look='capsule'] .clear {
-  border-radius: 50%;
-  color: var(--ef-kit-input-icon);
-}
-
-.field[data-look='capsule'] .clear:hover {
-  background: var(--ef-kit-drop);
-  color: var(--ef-kit-input-ink);
+  text-overflow: ellipsis;
 }
 
 .keys {
@@ -143,15 +57,15 @@
   height: var(--ef-h-sm);
   padding: 0;
   border: 0;
-  border-radius: 0;
+  border-radius: 50%;
   background: none;
-  color: var(--ef-text-2);
+  color: var(--ef-kit-input-icon);
   cursor: pointer;
 }
 
 .clear:hover {
-  background: var(--ef-chip);
-  color: var(--ef-text-1);
+  background: var(--ef-kit-drop);
+  color: var(--ef-kit-input-ink);
 }
 
 .clear:focus-visible {

@@ -124,18 +124,6 @@
   height: 100%;
 }
 
-.art :global([data-stub='CharacterArt'])::before,
-.art :global([data-stub='CharacterArt'])::after {
-  display: none;
-}
-
-.art img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  clip-path: none;
-}
-
 .name {
   position: absolute;
   right: 0;

@@ -5,6 +5,7 @@ import { Btn } from './Btn';
 import { OffGlyph } from './game/PowerState';
 import { Icon, type IconName } from './Icon';
 import { IconBtn } from './IconBtn';
+import { GlyphOrIcon, type KitGlyphName } from './game/KitGlyph';
 import { ExitFade } from './overlay';
 import { placePopup, useAway, usePopupLayer } from './popup';
 import styles from './Menu.module.css';
@@ -14,7 +15,7 @@ import styles from './Menu.module.css';
  *  desc is a line of what it is for, after the label (an off entry's reason takes its place, without the ⊗);
  *  current marks the entry for where the user is now. */
 export type MenuItem =
-  | { kind: 'item'; label: string; icon?: IconName; hint?: string; danger?: boolean; checked?: boolean; radio?: boolean; disabled?: boolean; reason?: string; off?: string; desc?: string; current?: boolean; onSelect?: () => void }
+  | { kind: 'item'; label: string; icon?: IconName | KitGlyphName; hint?: string; danger?: boolean; checked?: boolean; radio?: boolean; disabled?: boolean; reason?: string; off?: string; desc?: string; current?: boolean; onSelect?: () => void }
   | { kind: 'sep' }
   | { kind: 'head'; label: string };
 
@@ -29,6 +30,8 @@ export interface MenuProps {
   align?: 'left' | 'right';
   narrowed?: boolean;
   look?: 'bar';
+  /** The trigger in the caller's own style: its class and the words on it, named by `label`; the list is then named `listLabel`. */
+  trigger?: { className: string; text: string; listLabel: string };
 }
 
 /** 已关闭's ⊗ and the word, grey. */
@@ -130,7 +133,7 @@ function MenuList({
             {(it.checked !== undefined || it.radio) && <span className={styles.box} aria-hidden="true" />}
             {iconCol && (
               <span className={styles.icon} aria-hidden="true">
-                {it.icon && <Icon name={it.icon} size={16} />}
+                {it.icon && <GlyphOrIcon name={it.icon} size={16} />}
               </span>
             )}
             <span className={styles.text}>
@@ -151,7 +154,7 @@ function MenuList({
   );
 }
 
-export function Menu({ label, items, icon, align = 'left', narrowed, look }: MenuProps) {
+export function Menu({ label, items, icon, align = 'left', narrowed, look, trigger: own }: MenuProps) {
   const { t } = useTranslation('ui');
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -229,9 +232,9 @@ export function Menu({ label, items, icon, align = 'left', narrowed, look }: Men
     <div ref={root} className={styles.wrap} data-stub="Menu" data-align={align} data-open={open || undefined} data-narrowed={narrowed || undefined} data-look={look} onKeyDown={onTriggerKey}>
       {icon ? (
         <IconBtn ref={trigger} icon={icon} label={narrowed ? t('menu.narrowedLabel', { label }) : label} size="sm" expanded={open} onClick={toggle} {...menuAria} />
-      ) : look === 'bar' ? (
-        <button ref={trigger} type="button" className={styles.trigger} aria-expanded={open} onClick={toggle} {...menuAria}>
-          {label}
+      ) : look === 'bar' || own ? (
+        <button ref={trigger} type="button" className={own?.className ?? styles.trigger} aria-label={own && label} aria-expanded={open} onClick={toggle} {...menuAria}>
+          {own?.text ?? label}
           {narrowed && <span className={styles.vh}>{t('menu.narrowed')}</span>}
           <Icon name="chevd" size={14} />
         </button>
@@ -245,7 +248,7 @@ export function Menu({ label, items, icon, align = 'left', narrowed, look }: Men
         <MenuList
           ref={pop}
           id={`${id}-menu`}
-          label={label}
+          label={own?.listLabel ?? label}
           items={items}
           focusOn={focusOn}
           setFocusOn={setFocusOn}
@@ -267,10 +270,12 @@ interface ContextMenuProps {
   items: MenuItem[];
   /** 指针坐标（视口像素）；null 时不显示 */
   at: { x: number; y: number } | null;
+  /** The menu ends at `at.x` instead of starting there. */
+  end?: boolean;
   onClose: () => void;
 }
 
-export function ContextMenu({ label, items, at, onClose }: ContextMenuProps) {
+export function ContextMenu({ label, items, at, end, onClose }: ContextMenuProps) {
   const pop = useRef<HTMLDivElement>(null);
   const actionable = actionableOf(items);
   const [focusOn, setFocusOn] = useState<number | null>(null);
@@ -282,7 +287,7 @@ export function ContextMenu({ label, items, at, onClose }: ContextMenuProps) {
     if (!at) return setPlace(null);
     const m = pop.current;
     const w = m?.offsetWidth ?? 0, h = m?.scrollHeight ?? 0;
-    const left = Math.max(8, Math.min(at.x, window.innerWidth - 8 - w));
+    const left = Math.max(8, Math.min(end ? at.x - w : at.x, window.innerWidth - 8 - w));
     const top = at.y + h > window.innerHeight - 8 ? Math.max(8, at.y - h) : at.y;
     setPlace({ left, top, maxHeight: window.innerHeight - 16 });
     setFocusOn(actionable[0] ?? null);

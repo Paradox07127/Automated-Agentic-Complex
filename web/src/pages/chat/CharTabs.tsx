@@ -3,18 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { ContextMenu, type MenuItem } from '../../ui';
 import { HeadStrip } from '../../ui/game';
 import type { ChatCharacter } from './useChatData';
-import styles from './CharTabs.module.css';
-
-/** Her head art in a round face, else a drawn head-and-shoulders. */
-export function Face({ c }: { c: ChatCharacter | undefined }) {
-  const [failed, setFailed] = useState<string | null>(null);
-  const src = c?.head;
-  return (
-    <span className={styles.face} aria-hidden="true">
-      {src && failed !== src ? <img src={src} alt="" onError={() => setFailed(src)} /> : <i className={styles.generic} />}
-    </span>
-  );
-}
 
 interface CharTabsProps {
   chars: ChatCharacter[];

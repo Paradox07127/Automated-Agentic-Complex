@@ -23,11 +23,6 @@
   min-width: 0;
 }
 
-.ava > span {
-  width: 32px;
-  height: 32px;
-}
-
 .contact > .col {
   flex: 1;
 }

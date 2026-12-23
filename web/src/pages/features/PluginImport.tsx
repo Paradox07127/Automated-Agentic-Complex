@@ -118,7 +118,6 @@ export function PluginImport({ on, onInstalled }: { on: (id: string) => boolean;
       >
         {p && (
           <KV
-            look="pop"
             items={[
               { key: t('install.from'), value: [t('install.file'), p.author, p.version].filter(Boolean).join(' · ') },
               ...(was

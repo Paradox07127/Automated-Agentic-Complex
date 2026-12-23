@@ -142,7 +142,7 @@ export function CharKeys(p: CharKeysProps) {
                   onClick={() => (setOpen(false), !h.on && p.onPick(c))}
                 >
                   <span className={pop.art} aria-hidden="true">
-                    {c.damaged ? <Icon name="warn" size={24} /> : <CharacterArt src={c.head} name={c.name} kind="head" w={84} h={84} />}
+                    {c.damaged ? <Icon name="warn" size={24} /> : <CharacterArt src={c.head} name={c.name} kind="head" shape="square" w={84} h={84} />}
                   </span>
                   <span className={pop.name}>{c.name}</span>
                 </button>

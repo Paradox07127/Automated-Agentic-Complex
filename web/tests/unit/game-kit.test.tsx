@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { CommFloat, GameSeg, GameTabs, GameWheel, LoadBar, MailNote, OptionStack, PkgRow, RowMenu, Stepper, type GameWheelItem, type GameWheelProps, type WheelPress } from '../../src/ui/game';
+import { CommFloat, GameSeg, GameTabs, GameWheel, LoadBar, MailNote, OptionStack, PkgRow, Stepper, type GameWheelItem, type GameWheelProps, type WheelPress } from '../../src/ui/game';
 
 afterEach(() => {
   cleanup();
@@ -53,13 +53,6 @@ it('a list of values closes when its setting is locked while it is open', () => 
   expect(screen.getByRole('listbox')).toBeTruthy();
   rerender(list(true));
   expect(screen.queryByRole('listbox')).toBeNull();
-});
-
-it('RowMenu: a row that is off does nothing', () => {
-  const onSelect = vi.fn();
-  render(<RowMenu label="更多" items={[{ label: '删除', disabled: true, onSelect }]} onClose={() => {}} />);
-  fireEvent.click(screen.getByRole('menuitem', { name: '删除' }));
-  expect(onSelect).not.toHaveBeenCalled();
 });
 
 it('MailNote: Esc that cancels an input-method candidate keeps the edited sentence', () => {

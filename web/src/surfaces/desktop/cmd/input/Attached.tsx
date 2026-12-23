@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DropItem, SayRequest } from '../../../../bridge';
 import { ellipsize } from '../../../../domain';
-import { Btn, FilterChips, IconBtn } from '../../../../ui';
+import { Btn, Chips, IconBtn } from '../../../../ui';
 import { ACTIONS, dropOverflows, REMIND_AT, selectionSay, type Attachment, type RemindAt, type SelectionAction } from './selection';
 import styles from './Attached.module.css';
 
@@ -80,24 +80,24 @@ export function Attached({ attachment: a, typed, sending, onDrop, onSend }: Atta
       <div className={styles.chips}>
         {action === 'remind' ? (
           <>
-            <FilterChips
+            <Chips
               label={t('quickInput.remindWhen')}
               options={REMIND_AT.map((id) => ({ value: id, label: t(`quickInput.remindAt.${id}`) }))}
-              value={when ? [when] : []}
-              onChange={(v) => !sending && setWhen((v[0] as RemindAt | undefined) ?? null)}
+              value={when}
+              onPick={(v) => !sending && setWhen(v as RemindAt)}
             />
             <Btn variant="text" size="sm" disabled={sending} disabledReason={t('quickInput.sending')} onClick={() => setAction(null)}>
               {t('common:actions.back')}
             </Btn>
           </>
         ) : (
-          <FilterChips
+          <Chips
             label={t('quickInput.withText')}
             options={ACTIONS.map((value) => ({ value, label: t(`quickInput.action.${value}`) }))}
-            value={action ? [action] : []}
-            onChange={(v) => {
-              if (sending || !v[0]) return;
-              setAction(v[0] as SelectionAction);
+            value={action}
+            onPick={(v) => {
+              if (sending) return;
+              setAction(v as SelectionAction);
               setWhen(null);
             }}
           />

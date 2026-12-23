@@ -90,18 +90,6 @@
   height: 100%;
 }
 
-.face :global([data-stub='CharacterArt'])::before,
-.face :global([data-stub='CharacterArt'])::after {
-  display: none;
-}
-
-.face img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  clip-path: none;
-}
-
 /* A damaged package: the head greyed, an orange 「!」 on its lower right. */
 .head[data-damaged] .face {
   filter: grayscale(1);

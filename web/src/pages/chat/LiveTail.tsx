@@ -64,7 +64,7 @@ function Thinking({ headUrl, roleName, since }: { headUrl: string | undefined; r
   return (
     <>
       <div ref={row} className={styles.msg} data-g="cell" data-first="" data-new="">
-        <Bubble look="line" kind="think" head={headUrl}>
+        <Bubble headLook="square" kind="think" head={headUrl} name={roleName}>
           <span className={styles.typing}>
             <i aria-hidden="true" />
             <i aria-hidden="true" />

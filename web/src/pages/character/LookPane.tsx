@@ -6,7 +6,7 @@ import { getBridge, type CharacterAppearance, type CharacterLayer } from '../../
 import { AgentdCallError } from '../../bridge/agentd';
 import { ROSTER_KEY } from '../../data/roster';
 import { Btn, ErrBar, Fold, Pill, SecHead, SRow, Switch } from '../../ui';
-import { FitAdd, FitCell, FootBar, MicroLabel, PanelSec, SelPlate } from '../../ui/game';
+import { FitAdd, FitCell, FootBar, MicroLabel, SelPlate } from '../../ui/game';
 import { useAppTheme } from './useAppTheme';
 import { Confirm, type Toast } from '../../shell/feedback';
 import { outfitImportWarning } from './labels';
@@ -175,13 +175,19 @@ export function LookPane(p: LookPaneProps) {
         <>
           {!landedOnMod && <Landed outfit={outfit} switches={undefined} />}
           <div className={styles.scroll}>
-            <PanelSec title={t('look.wardrobe')} count={t('look.wardrobeCount', { count: p.appearances.length })}>
-              {picker && (
-                <Btn size="sm" icon="plus" disabled={keyOff != null} disabledReason={keyOff ?? undefined} onClick={outfit.run}>
-                  {t('look.importKey')}
-                </Btn>
-              )}
-            </PanelSec>
+            <SecHead
+              variant="panel"
+              hue="ink"
+              title={t('look.wardrobe')}
+              count={t('look.wardrobeCount', { count: p.appearances.length })}
+              right={
+                picker && (
+                  <Btn size="sm" icon="plus" disabled={keyOff != null} disabledReason={keyOff ?? undefined} onClick={outfit.run}>
+                    {t('look.importKey')}
+                  </Btn>
+                )
+              }
+            />
             <div className={styles.grid} role="group" aria-label={t('common:nav.appearance')}>
               {p.appearances.map((l, i) => {
                 const imported = l.kind === 'imported';

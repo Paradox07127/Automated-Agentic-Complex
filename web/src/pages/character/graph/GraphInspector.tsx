@@ -4,7 +4,7 @@ import { getBridge, type MotionOverrides, type MotionPoolEntry } from '../../../
 import type { MotionGroups } from '../../../bridge/motionGroups';
 import type { Toast } from '../../../shell/feedback';
 import { Btn, Fold, Icon, IconBtn, KV, Pill, SecHead, Select, Slider, Switch } from '../../../ui';
-import { GameSeg, MiniStep, ParamRow, Stepper } from '../../../ui/game';
+import { GameSeg, MiniStep, Stepper } from '../../../ui/game';
 import { BLEND_MAX, candidates, fixBlend, holdOf, poseGap, proposedSegs, worst } from './chainEdit';
 import { baseLabel, gapBand, lengthText, type GraphIndex } from './chainPath';
 import { setBlend, setChain, setPool, withEdit, type GraphDraft } from './draft';
@@ -86,11 +86,13 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
       {(pool.after_s || pool.interval_s || pool.no_repeat) && (
         <>
           <h3 className={styles.sec}>{t('graph.when.title')}</h3>
-          <div>
-            {pool.after_s && <ParamRow name={t('graph.when.first')} value={t('loop.after', { range: rangeText(pool.after_s) })} />}
-            {pool.interval_s && <ParamRow name={t('graph.when.then')} value={t('loop.every', { range: rangeText(pool.interval_s) })} />}
-            {pool.no_repeat ? <ParamRow name={t('graph.when.noRepeat')} value={t('graph.when.last', { count: pool.no_repeat })} /> : null}
-          </div>
+          <KV
+            items={[
+              ...(pool.after_s ? [{ key: t('graph.when.first'), value: t('loop.after', { range: rangeText(pool.after_s) }) }] : []),
+              ...(pool.interval_s ? [{ key: t('graph.when.then'), value: t('loop.every', { range: rangeText(pool.interval_s) }) }] : []),
+              ...(pool.no_repeat ? [{ key: t('graph.when.noRepeat'), value: t('graph.when.last', { count: pool.no_repeat }) }] : []),
+            ]}
+          />
         </>
       )}
       {pool.locked && <p className={styles.note}>{pool.locked}</p>}
@@ -169,7 +171,7 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
       )}
       {mg && mg.rejected.length > 0 && (
         <Fold label={t('groups.rejected')} count={mg.rejected.length}>
-          <KV look="row" items={mg.rejected.map((r) => ({ key: c.nameOf(r.clip), value: t(`groups.refused.${r.reason as 'no_return'}`, { defaultValue: r.reason }) }))} />
+          <KV items={mg.rejected.map((r) => ({ key: c.nameOf(r.clip), value: t(`groups.refused.${r.reason as 'no_return'}`, { defaultValue: r.reason }) }))} />
         </Fold>
       )}
     </div>
@@ -240,39 +242,38 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
           {t('graph.clip')}
           <em>{t(game ? 'graph.gameFixed' : 'graph.ownTunable')}</em>
         </h3>
-        <div>
-          <ParamRow name={t('graph.length')} value={lengthText(seg)} end={lock} />
-          <ParamRow name={t('graph.poses')} value={`${stanceWord(meta?.stance?.start)} › ${stanceWord(meta?.stance?.end)}`} end={lock} />
-          {game ? (
-            <ParamRow name={t('graph.blendIn')} value={t('shared.sec', { n: blend.toFixed(2) })} end={lock} />
-          ) : (
-            <ParamRow
-              edit
-              name={t('graph.blendIn')}
-              end={
-                <Slider
-                  label={t('graph.blendIn')}
-                  value={blend}
-                  min={0}
-                  max={BLEND_MAX}
-                  step={0.05}
-                  defaultValue={pack}
-                  digits={2}
-                  unit=" s"
-                  disabled={off}
-                  disabledReason={lockWhy}
-                  onChange={(v) => c.change((d) => setBlend(d, c.stored, clip, fixBlend(v)))}
-                />
-              }
-            />
-          )}
-          {blendInto(c, clip, null) != null && !off && (
-            <Btn size="xs" icon="refresh" onClick={() => c.change((d) => setBlend(d, c.stored, clip, null))}>
-              {t('common:actions.resetToDefault')}
-            </Btn>
-          )}
-          <ParamRow name={t('graph.speed')} value="1.0×" end={lock} />
-        </div>
+        <KV
+          items={[
+            { key: t('graph.length'), value: lengthText(seg), end: lock },
+            { key: t('graph.poses'), value: `${stanceWord(meta?.stance?.start)} › ${stanceWord(meta?.stance?.end)}`, end: lock },
+            game
+              ? { key: t('graph.blendIn'), value: t('shared.sec', { n: blend.toFixed(2) }), end: lock }
+              : {
+                  key: t('graph.blendIn'),
+                  end: (
+                    <Slider
+                      label={t('graph.blendIn')}
+                      value={blend}
+                      min={0}
+                      max={BLEND_MAX}
+                      step={0.05}
+                      defaultValue={pack}
+                      digits={2}
+                      unit=" s"
+                      disabled={off}
+                      disabledReason={lockWhy}
+                      onChange={(v) => c.change((d) => setBlend(d, c.stored, clip, fixBlend(v)))}
+                    />
+                  ),
+                },
+            { key: t('graph.speed'), value: '1.0×', end: lock },
+          ]}
+        />
+        {blendInto(c, clip, null) != null && !off && (
+          <Btn size="xs" icon="refresh" onClick={() => c.change((d) => setBlend(d, c.stored, clip, null))}>
+            {t('common:actions.resetToDefault')}
+          </Btn>
+        )}
         {seg.loop && (
           <>
             <h3 className={styles.sec}>
@@ -280,17 +281,18 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
               <em>{t('graph.arrangeOnly')}</em>
             </h3>
             <div>
-              <ParamRow
-                edit
-                name={t('candidates.hold')}
-                value={
-                  range && (
-                    <span className={styles.hold}>
-                      <span className={styles.num}>{unitOf(range[0])}</span>–<span className={styles.num}>{unitOf(range[1])}</span>
-                      {t(unit === 'loop' ? 'graph.unitLoop' : 'graph.unitSec')}
-                    </span>
-                  )
-                }
+              <KV
+                items={[
+                  {
+                    key: t('candidates.hold'),
+                    end: range && (
+                      <span className={styles.hold}>
+                        <span className={styles.num}>{unitOf(range[0])}</span>–<span className={styles.num}>{unitOf(range[1])}</span>
+                        {t(unit === 'loop' ? 'graph.unitLoop' : 'graph.unitSec')}
+                      </span>
+                    ),
+                  },
+                ]}
               />
               <div className={styles.rng}>
                 <Slider
@@ -310,32 +312,37 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
                 <span style={{ '--f': 0.5 } as CSSProperties}>{max / 2}</span>
                 <span>{`${max} ${t(unit === 'loop' ? 'graph.unitLoop' : 'graph.unitSec')}`}</span>
               </div>
-              <ParamRow
-                edit
-                name={t('graph.by')}
-                end={
-                  <GameSeg
-                    size="xs"
-                    width={104}
-                    label={t('graph.by')}
-                    value={unit}
-                    disabled={!len}
-                    options={[
-                      { value: 'sec', label: t('graph.bySec') },
-                      { value: 'loop', label: t('graph.byLoop') },
-                    ]}
-                    onChange={(v) => setUnit(v as 'sec' | 'loop')}
-                  />
-                }
+              <KV
+                items={[
+                  {
+                    key: t('graph.by'),
+                    end: (
+                      <GameSeg
+                        size="xs"
+                        width={104}
+                        label={t('graph.by')}
+                        value={unit}
+                        disabled={!len}
+                        options={[
+                          { value: 'sec', label: t('graph.bySec') },
+                          { value: 'loop', label: t('graph.byLoop') },
+                        ]}
+                        onChange={(v) => setUnit(v as 'sec' | 'loop')}
+                      />
+                    ),
+                  },
+                ]}
               />
             </div>
           </>
         )}
         <h3 className={styles.sec}>{t('graph.joints')}</h3>
-        <div>
-          {into && <ParamRow name={inName} value={<b>{cm(into.gap)}</b>} end={<Band gap={into.gap} />} />}
-          {out && <ParamRow name={outName} value={<b>{cm(out.gap)}</b>} end={<Band gap={out.gap} />} />}
-        </div>
+        <KV
+          items={[
+            ...(into ? [{ key: inName, value: <b>{cm(into.gap)}</b>, end: <Band gap={into.gap} /> }] : []),
+            ...(out ? [{ key: outName, value: <b>{cm(out.gap)}</b>, end: <Band gap={out.gap} /> }] : []),
+          ]}
+        />
         {options.length > 0 && (
           <Fold label={t('graph.swap')} count={options.length}>
             <div className={styles.list}>
@@ -370,30 +377,26 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
           </Fold>
         )}
         <h3 className={styles.sec}>{t('graph.drawnBy')}</h3>
-        <div>
-          {drawers.map((p) => {
+        <KV
+          items={drawers.map((p) => {
             const entries = c.entriesOf(p);
             const e = entries.find((x) => x.clip === chain)!;
-            return (
-              <ParamRow
-                key={p.key}
-                edit
-                name={triggerName(p, c.groupTitle)}
-                end={
-                  <MiniStep
-                    label={t('graph.weightIn', { name: c.nameOf(chain), pool: triggerName(p, c.groupTitle) })}
-                    value={e.weight}
-                    min={1}
-                    max={100000}
-                    disabled={p.locked != null || off}
-                    disabledReason={lockWhy ?? p.locked ?? undefined}
-                    onChange={(w) => c.change((d) => setPool(d, c.stored, p.key, entries.map((x) => (x.clip === chain ? { ...x, weight: w } : x))))}
-                  />
-                }
-              />
-            );
+            return {
+              key: triggerName(p, c.groupTitle),
+              end: (
+                <MiniStep
+                  label={t('graph.weightIn', { name: c.nameOf(chain), pool: triggerName(p, c.groupTitle) })}
+                  value={e.weight}
+                  min={1}
+                  max={100000}
+                  disabled={p.locked != null || off}
+                  disabledReason={lockWhy ?? p.locked ?? undefined}
+                  onChange={(w) => c.change((d) => setPool(d, c.stored, p.key, entries.map((x) => (x.clip === chain ? { ...x, weight: w } : x))))}
+                />
+              ),
+            };
           })}
-        </div>
+        />
         <div className={styles.field}>
           <span className={styles.flabel}>{t('chainDetail.whenDrawn')}</span>
           {isRequired(c.ix, chain) ? (
@@ -489,7 +492,6 @@ function WirePane({ c, chain, j, hard }: { c: GraphCtx; chain: string; j: Juncti
         sub={c.nameOf(chain)}
       />
       <KV
-        look="row"
         items={[
           { key: t('graph.poses'), value: `${stanceWord(c.ix.clips.get(j.from)?.stance?.end)} › ${stanceWord(c.ix.clips.get(j.to)?.stance?.start)}` },
           { key: t('graph.wire.gap'), value: <Gap gap={j.gap} /> },
@@ -514,7 +516,6 @@ export function GraphInspector({ c, sel, wire }: { c: GraphCtx; sel: GraphRef | 
       <div data-inspector="base">
         <Head tags={<Pill tone="paper">{t('graph.base')}</Pill>} title={baseLabel(sel.base)} sub={sel.base.hub ? t('graph.hub') : null} />
         <KV
-          look="row"
           items={[
             { key: t('graph.clipName'), value: shortName(sel.base.clip) },
             { key: t('graph.length'), value: clip?.length_s != null ? t('shared.loopTime', { time: secText(clip.length_s) }) : null },
@@ -531,7 +532,6 @@ export function GraphInspector({ c, sel, wire }: { c: GraphCtx; sel: GraphRef | 
       <Head tags={<Pill tone="paper">{t('graph.returnTag')}</Pill>} title={b ? baseLabel(b.base) : t('strip.noBack')} sub={c.nameOf(sel.chain)} />
       {b && (
         <KV
-          look="row"
           items={[
             { key: t('graph.joint'), value: <Gap gap={b.joint.gap} /> },
             { key: t('graph.blendIn'), value: blend != null ? secText(blend) : null, missing: t('graph.blendUnset') },

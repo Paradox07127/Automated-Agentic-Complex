@@ -285,7 +285,6 @@ function ActivityDetail({ item, onBrief, onClose }: { item: Activity; onBrief: (
     <Frame id={item.id} head={<DetailHead title={original ? title(item) : t('review.evidenceTitle')} micro={`${item.origin === 'work_event' ? 'Event' : 'Raw'} / ${formatClock(at)}`} {...(onClose ? { onClose } : {})} />} foot={foot}>
       <div ref={top} tabIndex={-1}>
         <KV
-          look="row"
           items={[
             {
               key: t('review.time'),

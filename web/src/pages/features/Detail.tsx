@@ -19,8 +19,8 @@ import { kernelOff, offReason, openable, PLUGIN_OPEN, pluginSaveChanges, switchR
 import { openHelp } from '../../features/help';
 import { CodexSchematic, guideOf, SHOWCASE_ITEMS } from '../../features/codex';
 import { startTour } from '../../guide/GuideLayer';
-import { Btn, Pill, SRow, SRowCompactScope, StatusTag } from '../../ui';
-import { FeatureIcon, SideKV } from '../../ui/game';
+import { Btn, KV, Pill, SRow, SRowCompactScope, StatusTag } from '../../ui';
+import { FeatureIcon } from '../../ui/game';
 import { sendsOf, Why } from '../settings/Band';
 import { useSettings } from '../settings/ctx';
 import { useFeature } from '../settings/featureState';
@@ -256,7 +256,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
           </div>
         </header>
         {showcase && (
-          <div className={styles.codexBox}>
+          <div className={styles.codexBox} data-theme="dark">
             <div className={styles.codexVisual}>
               <CodexSchematic id={id} />
             </div>
@@ -295,7 +295,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
             </SRowCompactScope>
           </div>
         )}
-        {need.length > 0 && <SideKV look="need" items={need} />}
+        {need.length > 0 && <KV items={need} />}
         {stops.length > 0 && <p className={styles.warn}>{t('featureBoard.stops', { names: stops.map(named).join(t('listSep')) })}</p>}
 
         <h4 className={styles.sec}>
@@ -342,13 +342,12 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
               {t(isOn ? 'featureBoard.where' : 'featureBoard.whereOff')}
               {go && <span className={styles.secGo}>{go}</span>}
             </h4>
-            <SideKV look="place" dim={!isOn} items={entries.map((e) => ({ key: e.place, value: e.what }))} />
+            <KV dim={!isOn} items={entries.map((e) => ({ key: e.place, value: e.what }))} />
           </>
         )}
 
         <h4 className={styles.sec}>{t('featureBoard.facts')}</h4>
-        <SideKV
-          look="facts"
+        <KV
           items={[
             {
               key: t('featureBoard.perm'),

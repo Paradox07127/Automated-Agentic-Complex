@@ -421,7 +421,7 @@ export function Composer(p: ComposerProps) {
       ? [{
           key: `scope:${d.scope.id}`,
           name: scopeNames,
-          icon: 'g-file' as const,
+          icon: 'file' as const,
           removeLabel: t('composer.removeFile', { name: scopeNames }),
           onRemove: () => {
             const id = d.scope!.id;
@@ -434,7 +434,7 @@ export function Composer(p: ComposerProps) {
     ...d.files.map((f, i) => ({
       key: f.handle,
       name: f.displayName,
-      icon: IMAGE.test(f.displayName) ? ('g-image' as const) : ('g-file' as const),
+      icon: IMAGE.test(f.displayName) ? ('g-image' as const) : ('file' as const),
       removeLabel: t('composer.removeFile', { name: f.displayName }),
       onRemove: () => {
         edit({ files: d.files.filter((_, j) => j !== i) });
@@ -510,7 +510,7 @@ export function Composer(p: ComposerProps) {
         {stop}
         <MicKey dictate={dictate} />
         <span className={styles.round}>
-          <Menu label={t('composer.attach')} icon="g-plus" align="right" items={plus} />
+          <Menu label={t('composer.attach')} icon="plus" align="right" items={plus} />
         </span>
       </div>
     </div>

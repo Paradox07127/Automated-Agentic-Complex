@@ -3,7 +3,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { pluginKey, usePlugins } from '../../shell/plugins';
-import { pageKeysOff } from '../../ui';
+import { Chips, pageKeysOff } from '../../ui';
 import { FeatureIcon, TechTag } from '../../ui/game';
 import { boundsOf, Canvas, fitView, layout, type CanvasGroupProps, type CanvasJoinSpec, type CanvasNodeSpec, type CanvasPoint, type CanvasView } from '../../ui/canvas';
 import { useSettings } from '../settings/ctx';
@@ -192,18 +192,13 @@ export function FeatureBoard() {
       />
       <div className={styles.board} data-picked={picks ?? undefined}>
         <div ref={box} className={styles.canvas} data-guide="features-canvas">
-          <div ref={goals} className={styles.goalBar} role="group" aria-label={t('featureBoard.goal.label')}>
-            {(['all', 'companion', 'screen', 'coding', 'creative'] as const).map((id) => (
-              <button
-                key={id}
-                type="button"
-                className={styles.goalPill}
-                aria-pressed={goal === id}
-                onClick={() => setGoal(id)}
-              >
-                {t(`featureBoard.goal.${id}`)}
-              </button>
-            ))}
+          <div ref={goals} className={styles.goalBar}>
+            <Chips
+              label={t('featureBoard.goal.label')}
+              options={(['all', 'companion', 'screen', 'coding', 'creative'] as const).map((id) => ({ value: id, label: t(`featureBoard.goal.${id}`) }))}
+              value={goal}
+              onPick={(id) => setGoal(id as CodexGoal)}
+            />
           </div>
           <Canvas
             label={t('common:nav.features')}

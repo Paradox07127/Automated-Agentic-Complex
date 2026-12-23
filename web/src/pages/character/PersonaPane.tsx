@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { get, put, seg } from '../../bridge/agentd';
 import type { CharacterBindingResponse } from '../../bridge/agentd-routes.generated';
 import type { Toast } from '../../shell/feedback';
-import { ErrBar, Skel } from '../../ui';
-import { DocCard, DocList, DocRow, PhraseRow, RowMenu, type RowMenuItem } from '../../ui/game';
+import { ErrBar, Skel, type MenuItem } from '../../ui';
+import { DocCard, DocList, DocRow, MoreMenu, PhraseRow } from '../../ui/game';
 import { failure } from './api';
 import { Panel } from './Panel';
 import styles from './PersonaPane.module.css';
@@ -34,11 +34,6 @@ interface WirePersona {
 }
 const BLANK: Persona = { user_title: '', identity: '', personality: '', relationship: '', tone_rules: [], catchphrases: [] };
 
-export interface PersonaOpen {
-  edit: string | null;
-  more: string | null;
-}
-
 const textKey = (v: string | null | undefined): TextKey | null => ((TEXT_KEYS as readonly string[]).includes(v ?? '') ? (v as TextKey) : null);
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -46,13 +41,12 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /** 说话's rules read as one paragraph: a rule that ends in a CJK stop runs on, any other is followed by a space. */
 const paragraph = (rules: string[]) => rules.map((r, i) => (i === rules.length - 1 || /[。！？]$/.test(r) ? r : `${r} `)).join('');
 
-export function PersonaPane({ character, toast, open: linked }: { character: string; toast: Toast; open?: PersonaOpen | undefined }) {
+export function PersonaPane({ character, toast, open: linked }: { character: string; toast: Toast; open?: string | null | undefined }) {
   const { t } = useTranslation(['character', 'common']);
   const qc = useQueryClient();
   const key = ['character', 'persona', character];
   const q = useQuery({ queryKey: key, queryFn: () => get<CharacterBindingResponse>(`/characters/${seg(character)}/binding`).then((b) => b.persona), enabled: character !== '' });
-  const [open, setOpen] = useState<TextKey | null>(() => textKey(linked?.edit));
-  const [menu, setMenu] = useState<TextKey | null>(() => textKey(linked?.more));
+  const [open, setOpen] = useState<TextKey | null>(() => textKey(linked));
 
   // A PUT replaces the overrides whole, so each waits for the one before and starts from what it saved.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -95,7 +89,8 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
     });
   };
   const changed = (k: Key) => Object.hasOwn(p.overrides, k);
-  const restore = (k: Key): RowMenuItem => ({
+  const restore = (k: Key): MenuItem => ({
+    kind: 'item',
     label: t('persona.restore'),
     disabled: !changed(k),
     reason: t('persona.asPackage'),
@@ -121,15 +116,13 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
               label={title}
               changed={changed(k)}
               editing={on}
-              onMore={() => setMenu((m) => (m === k ? null : k))}
+              menu={<MoreMenu label={t('persona.more', { label: title })} keyLabel={t('common:actions.more')} size="md" items={[restore(k)]} />}
               value={
                 on ? (
                   <TextEdit
                     label={title}
                     value={value}
                     single={k === 'user_title'}
-                    // An open menu keeps the focus: taking it would leave, and so close, this field at once.
-                    focus={menu == null}
                     onSave={(v) => (rules ? set('tone_rules', v.split('\n').map((l) => l.trim()).filter(Boolean)) : set(k, v))}
                     onDone={() => setOpen((o) => (o === k ? null : o))}
                   />
@@ -140,7 +133,6 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
                 )
               }
             />
-            {menu === k && <RowMenu label={t('persona.more', { label: title })} items={[restore(k)]} onClose={() => setMenu(null)} />}
           </div>
         );
       })}
@@ -149,7 +141,7 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
   );
 }
 
-function TextEdit({ label, value, single, focus, onSave, onDone }: { label: string; value: string; single?: boolean; focus: boolean; onSave: (v: string) => Promise<boolean>; onDone: () => void }) {
+function TextEdit({ label, value, single, onSave, onDone }: { label: string; value: string; single?: boolean; onSave: (v: string) => Promise<boolean>; onDone: () => void }) {
   const { t } = useTranslation('character');
   const [draft, setDraft] = useState(value);
   const [saving, setSaving] = useState(false);
@@ -170,7 +162,7 @@ function TextEdit({ label, value, single, focus, onSave, onDone }: { label: stri
       onDone();
     }
   };
-  const common = { 'aria-label': label, 'aria-invalid': empty || undefined, 'aria-busy': saving || undefined, disabled: saving, value: draft, autoFocus: focus, onBlur: leave, onKeyDown };
+  const common = { 'aria-label': label, 'aria-invalid': empty || undefined, 'aria-busy': saving || undefined, disabled: saving, value: draft, autoFocus: true, onBlur: leave, onKeyDown };
   return (
     <>
       {single ? (
@@ -183,11 +175,10 @@ function TextEdit({ label, value, single, focus, onSave, onDone }: { label: stri
   );
 }
 
-function Catchphrases({ items, restore, onSave }: { items: Catchphrase[]; restore: RowMenuItem; onSave: (v: Catchphrase[]) => Promise<boolean> }) {
+function Catchphrases({ items, restore, onSave }: { items: Catchphrase[]; restore: MenuItem; onSave: (v: Catchphrase[]) => Promise<boolean> }) {
   const { t } = useTranslation(['character', 'common']);
   const [draft, setDraft] = useState(items);
   const [open, setOpen] = useState<number | null>(null);
-  const [menu, setMenu] = useState<number | null>(null);
   // A saved or restored list replaces the draft only while no phrase is open.
   const [seen, setSeen] = useState(items);
   if (seen !== items) {
@@ -244,18 +235,22 @@ function Catchphrases({ items, restore, onSave }: { items: Catchphrase[]; restor
             </div>
           ) : (
             <div key={i} className={styles.field}>
-              <PhraseRow text={c.phrase} when={c.when || undefined} onMore={() => setMenu((m) => (m === i ? null : i))} />
-              {menu === i && (
-                <RowMenu
-                  label={t('persona.more', { label })}
-                  items={[
-                    { label: t('common:actions.edit'), onSelect: () => setOpen(i) },
-                    { label: t('persona.remove', { n: i + 1 }), danger: true, onSelect: () => remove(i) },
-                    restore,
-                  ]}
-                  onClose={() => setMenu(null)}
-                />
-              )}
+              <PhraseRow
+                text={c.phrase}
+                when={c.when || undefined}
+                menu={
+                  <MoreMenu
+                    label={t('persona.more', { label })}
+                    keyLabel={t('common:actions.more')}
+                    size="lg"
+                    items={[
+                      { kind: 'item', label: t('common:actions.edit'), onSelect: () => setOpen(i) },
+                      { kind: 'item', label: t('persona.remove', { n: i + 1 }), danger: true, onSelect: () => remove(i) },
+                      restore,
+                    ]}
+                  />
+                }
+              />
             </div>
           );
         })}

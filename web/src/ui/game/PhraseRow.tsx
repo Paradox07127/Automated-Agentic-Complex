@@ -1,16 +1,17 @@
-import { MoreKey } from './MoreKey';
+import type { ReactNode } from 'react';
 import styles from './PhraseRow.module.css';
 
 /** 口头禅胶囊（角色 › 设定 .cr-pp） */
 export interface PhraseRowProps {
   text: string;
   when?: string;
-  onMore?: () => void;
+  /** ··· at the capsule's end */
+  menu?: ReactNode;
   add?: boolean;
   onAdd?: () => void;
 }
 
-export function PhraseRow({ text, when, onMore, add, onAdd }: PhraseRowProps) {
+export function PhraseRow({ text, when, menu, add, onAdd }: PhraseRowProps) {
   if (add)
     return (
       <div className={styles.pp} data-stub="PhraseRow" data-add="">
@@ -23,11 +24,7 @@ export function PhraseRow({ text, when, onMore, add, onAdd }: PhraseRowProps) {
     <div className={styles.pp} data-stub="PhraseRow">
       <b title={text}>{text}</b>
       {when != null && <small>{when}</small>}
-      {onMore && (
-        <span className={styles.more}>
-          <MoreKey size="lg" onClick={onMore} />
-        </span>
-      )}
+      {menu && <span className={styles.more}>{menu}</span>}
     </div>
   );
 }

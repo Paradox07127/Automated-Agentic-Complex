@@ -70,16 +70,12 @@ export const ICON_PATHS = {
   // Chat page set: drawn on the 24 grid after the game's SNS icons (solid blocks, negative cut-outs, bar stripes).
   thumbup: 'M1 21h4V9H1zM23 10c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73z',
   thumbdown: 'M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.73v2c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.59-6.59c.36-.36.58-.86.58-1.41V5c0-1.1-.9-2-2-2zM19 3v12h4V3z',
-  ghost: 'M4 11a8 8 0 0 1 16 0v10l-2.67-2-2.66 2L12 19l-2.67 2-2.66-2L4 21zM9 9.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM15 9.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z',
   // The game's locked-cell padlock: a square shackle 0.7 the body's width over a wide body with a keyhole.
   lock: 'M6.5 4h11v6H20v10H4V10h2.5zM9.5 7v3h5V7zM12 12a1.5 1.5 0 0 0-.75 2.8V17h1.5v-2.2A1.5 1.5 0 0 0 12 12z',
   'g-chat': 'M2 3h14v10H7l-4 4v-4H2zM5 6h3v3.5H6.8V11H5zM10 6h3v3.5h-1.2V11H10z M18 7h4v11h-2v3l-3.2-3H9v-3h11V10h-2z',
   'g-window': 'M2 3h20v16H2zM4 8h16v9H4z M8 21h8v2H8z',
-  'g-file': 'M2 4h8l2 2.5h10V21H2zM5 11h14v2H5zM5 15h9v2H5z',
   'g-memory': 'M12 1.5L22.5 12 12 22.5 1.5 12zM12 6.5L6.5 12l5.5 5.5 5.5-5.5zM12 9.5L14.5 12 12 14.5 9.5 12z',
   'g-task': 'M5 3h14v19H5zM8 7h2v2H8zM12 7h4v2h-4zM8 11h2v2H8zM12 11h4v2h-4zM8 15h2v2H8zM12 15h4v2h-4z M9 1h6v3H9z',
-  'g-send': 'M2 10h12V5l8 7-8 7v-5H2z',
-  'g-plus': 'M10.5 3h3v7.5H21v3h-7.5V21h-3v-7.5H3v-3h7.5z',
   'g-shot': 'M2 2h7v3H5v4H2zM15 2h7v7h-3V5h-4zM2 15h3v4h4v3H2zM19 15h3v7h-7v-3h4z M9 9h6v6H9z',
   'g-image': 'M2 3h20v18H2zM5 6v9.5l4.5-5 4 4.5 2.5-2.5 3 3V6zM15.5 7.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4z',
   'g-link': 'M10.6 6.4l2.8-2.8a5 5 0 0 1 7 7l-2.8 2.8-2.1-2.1 2.8-2.8a2 2 0 0 0-2.8-2.8l-2.8 2.8zM13.4 17.6l-2.8 2.8a5 5 0 0 1-7-7l2.8-2.8 2.1 2.1-2.8 2.8a2 2 0 0 0 2.8 2.8l2.8-2.8z M8.2 13.7l5.5-5.5 2.1 2.1-5.5 5.5z',

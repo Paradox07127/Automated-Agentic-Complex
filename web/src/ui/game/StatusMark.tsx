@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { IconName } from '../Icon';
 import { ICON_PATHS } from '../iconPaths';
 import { KitGlyph, type KitGlyphName } from './KitGlyph';
 import { capCount } from '../CountBadge';
@@ -9,6 +10,9 @@ export type MarkShape =
   | 'waiting' | 'error' | 'reminder' | 'unread' | 'report' | 'morning' | 'birthday' | 'plug'
   | 'quiet' | 'muted' | 'listening' | 'working' | 'watching' | 'focus' | 'background' | 'load' | 'done';
 
+/** A shape the pages draw too. */
+const icon = (name: IconName) => <path d={ICON_PATHS[name]} fill="currentColor" stroke="none" />;
+
 // Shapes on a 24 grid; `data-cut` parts take the disc's colour, cut out of a filled shape.
 const SHAPE: Record<MarkShape, ReactNode> = {
   waiting: (
@@ -18,19 +22,8 @@ const SHAPE: Record<MarkShape, ReactNode> = {
       <circle data-cut="" cx="12" cy="16.2" r="1.3" stroke="none" />
     </>
   ),
-  error: (
-    <>
-      <path d="M12 2.8 22.2 20.5H1.8z" fill="currentColor" stroke="none" />
-      <path data-cut="" d="M12 9.2v5" strokeWidth="2.2" />
-      <circle data-cut="" cx="12" cy="17.4" r="1.3" stroke="none" />
-    </>
-  ),
-  reminder: (
-    <>
-      <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.8 2.2H4.2z" />
-      <path d="M10 21a2 2 0 0 0 4 0M12 3v2" />
-    </>
-  ),
+  error: icon('warn'),
+  reminder: icon('bell'),
   unread: <path d="M4.5 4.5h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H12l-4.5 3.5v-3.5h-3a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM7 9.2h10M7 12.6h6" />,
   report: (
     <>
@@ -38,31 +31,21 @@ const SHAPE: Record<MarkShape, ReactNode> = {
       <path d="M8.5 6.5h7M8.5 9.5h4.5M9 18.5v-3M12 18.5v-5M15 18.5v-2" />
     </>
   ),
-  morning: (
-    <>
-      <circle cx="12" cy="12" r="4" />
-      <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.5 1.5M17.2 17.2l1.5 1.5M5.3 18.7l1.5-1.5M17.2 6.8l1.5-1.5" />
-    </>
-  ),
-  birthday: (
-    <>
-      <path d="M4.5 11h15v9.5h-15zM3 7.5h18V11H3zM12 7.5v13" />
-      <path d="M12 7.5C10.5 4.5 7 4 7 6s3 1.5 5 1.5zm0 0c1.5-3 5-3.5 5-1.5s-3 1.5-5 1.5z" />
-    </>
-  ),
+  morning: icon('sun'),
+  birthday: icon('redeem'),
   plug: <path data-plug="" d="M7.5 3.5v4.5M13.5 3.5v4.5M5 8h11v3.8a5.5 5.5 0 0 1-11 0zM10.5 17.3v2.2a2 2 0 0 0 2 2h7" />,
-  quiet: <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" />,
+  quiet: icon('moon'),
   // The 角色语音输出 row's glyph, struck through.
   muted: (
     <>
-      <path d={ICON_PATHS.voice} fill="currentColor" stroke="none" />
+      {icon('voice')}
       <path data-cut="" d="M3 3 21 21" strokeWidth="4.2" />
       <path d="M3 3 21 21" strokeWidth="2" />
     </>
   ),
   listening: (
     <>
-      <path d="M9 4.5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5.5 10.5a6.5 6.5 0 0 0 13 0M12 17v3.5M8.5 20.5h7" />
+      {icon('mic')}
       <circle data-dot="" cx="19.5" cy="4.5" r="2.6" stroke="none" />
     </>
   ),
@@ -72,12 +55,7 @@ const SHAPE: Record<MarkShape, ReactNode> = {
       <path d="M12 4a8 8 0 0 1 8 8" />
     </>
   ),
-  watching: (
-    <>
-      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
-      <circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" />
-    </>
-  ),
+  watching: icon('eye'),
   focus: (
     <>
       <circle cx="12" cy="13.5" r="7.5" />
@@ -93,7 +71,7 @@ const SHAPE: Record<MarkShape, ReactNode> = {
       <circle cx="12" cy="14" r="1.8" fill="currentColor" stroke="none" />
     </>
   ),
-  done: <path d="M4.5 12.5 9.5 17.5 19.5 7" strokeWidth="2.8" />,
+  done: icon('check'),
 };
 
 /** The status column's game sprites (board .d-ico) and their edge in px; the shape stays drawn without the sprites. */

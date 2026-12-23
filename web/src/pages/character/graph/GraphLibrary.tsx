@@ -34,7 +34,7 @@ export function GraphLibrary({ items, onPick }: GraphLibraryProps) {
         <b>{t('graph.library')}</b>
         <span className={styles.count}>{items.length}</span>
       </div>
-      <SearchField look="capsule" label={t('graph.search')} placeholder={t('graph.search')} value={query} onChange={setQuery} />
+      <SearchField label={t('graph.search')} placeholder={t('graph.search')} value={query} onChange={setQuery} />
       <GameSeg
         size="xs"
         width={178}

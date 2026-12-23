@@ -9,7 +9,7 @@ import { getBridge } from '../../bridge';
 import { getPlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { Btn, CharacterArt, Field, focusNext, Fold, KV, Pill, Select, Switch } from '../../ui';
-import { FactCells, GameSeg, LoadBar, PanelHead, Pop } from '../../ui/game';
+import { GameSeg, LoadBar, PanelHead, Pop } from '../../ui/game';
 import { baseReason, formatText, importReason, leftOutGroups, licenseText, originText, type ImportFailure } from './importText';
 import { sizeText, voiceLanguage } from './labels';
 import { CODE_NAME, PROFILE_CHIPS, PROFILE_KEYS } from './profileLabels';
@@ -96,7 +96,7 @@ const planOf = ({ files, packages }: Held, choices: Choices, who: string | null)
 };
 
 const NONE = '—';
-const long = (text: string | null | undefined) => <span className={styles.long}>{text || NONE}</span>;
+const shown = (text: string | null | undefined) => text || NONE;
 const versions = (c: Readable) =>
   c.installedVersion === null ? c.incomingVersion : i18next.t('character:packages.version', { from: c.installedVersion, to: c.incomingVersion });
 
@@ -166,19 +166,18 @@ function PackageView({ c, on, onReplace }: { c: Readable; on: boolean; onReplace
           {replaceable(c) && <ReplaceRow c={c} on={on} onChange={onReplace} />}
         </div>
       )}
-      {cells.length > 0 && <FactCells items={cells.map((label) => ({ label: t(`profile.${PROFILE_KEYS[label]}`), value: field(label) }))} />}
+      {cells.length > 0 && <KV look="cells" items={cells.map((label) => ({ key: t(`profile.${PROFILE_KEYS[label]}`), value: field(label) }))} />}
       <KV
-        look="pop"
         items={[
-          { key: t('name.version'), value: long(versions(c)) },
+          { key: t('name.version'), value: shown(versions(c)) },
           ...(a
             ? [
                 { key: t('importer.fields.size'), value: sizeText(a.bytes) },
-                { key: t('importer.fields.looks'), value: long(a.appearances.map((x) => x.name ?? x.id).join(t('packages.kept.join'))) },
+                { key: t('importer.fields.looks'), value: shown(a.appearances.map((x) => x.name ?? x.id).join(t('packages.kept.join'))) },
                 { key: t('importer.fields.motions'), value: t('importer.motions', { count: a.motions }) },
                 { key: t('importer.fields.expressions'), value: t('importer.expressions', { count: a.expressions }) },
-                { key: t('importer.fields.voice'), value: long(a.voiceLanguages.map(voiceLanguage).join(t('packages.kept.join'))) },
-                ...(a.origin ? [{ key: t('importer.fields.origin'), value: long(originText(a.origin)) }] : []),
+                { key: t('importer.fields.voice'), value: shown(a.voiceLanguages.map(voiceLanguage).join(t('packages.kept.join'))) },
+                ...(a.origin ? [{ key: t('importer.fields.origin'), value: shown(originText(a.origin)) }] : []),
               ]
             : []),
         ]}
@@ -239,9 +238,9 @@ function ModelView({ file, model, choice, onChoice, onMember, reading, rebuild }
   const read = file.error === null;
   const missing = [...new Set(model.missingTextures)];
   const fields = [
-    { key: t('importer.fields.author'), value: long(info.author) },
-    { key: t('name.version'), value: long(info.version) },
-    { key: t('importer.fields.license'), value: long(licenseText(info)) },
+    { key: t('importer.fields.author'), value: shown(info.author) },
+    { key: t('name.version'), value: shown(info.version) },
+    { key: t('importer.fields.license'), value: shown(licenseText(info)) },
     ...(read
       ? [
           { key: t('importer.fields.expressions'), value: t('importer.expressions', { count: body.expressions }) },
@@ -301,7 +300,7 @@ function ModelView({ file, model, choice, onChoice, onMember, reading, rebuild }
           <p>{noBase()}</p>
         </div>
       ) : null}
-      <KV look="pop" items={fields} />
+      <KV items={fields} />
       {missing.length > 0 && (
         <Fold label={t('importer.fields.missing')} count={missing.length} defaultOpen>
           <ul className={styles.files}>{missing.map((n) => <li key={n}>{n}</li>)}</ul>
@@ -342,7 +341,7 @@ function FileView(p: FileViewProps) {
             {file.also.length === 0 && <Pill tone="neutral">{t(`importer.kind.${choice.as}`)}</Pill>}
             <b className={styles.big}>{file.file}</b>
             {off && <p className={styles.note}>{off}</p>}
-            {choice.as !== 'dance' && !inGuide() && <KV look="pop" items={[{ key: t('importer.fields.to'), value: long(p.who) }]} />}
+            {choice.as !== 'dance' && !inGuide() && <KV items={[{ key: t('importer.fields.to'), value: shown(p.who) }]} />}
           </>
         )}
     </div>

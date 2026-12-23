@@ -39,10 +39,10 @@ const FIX = {
 
 /**
  * Shared parts by use, checked by hand against each file's own description; the script only checks that the files exist.
- * Rows that only lay out values (StatusRow's lamp strip) and menus (RowMenu) are left out; PkgRow is a title band.
+ * Rows that only lay out values (StatusRow's lamp strip) are left out; PkgRow is a title band.
  */
 const SHARED = {
-  row: ['SRow', 'Row', 'OptionRow', 'KV', 'game/ClipRow', 'game/DarkRow', 'game/DeviceRow', 'game/DocRow', 'game/ExpandRow', 'game/MailRow', 'game/PalRow', 'game/ParamRow', 'game/PhraseRow', 'game/SideKV'],
+  row: ['SRow', 'Row', 'OptionRow', 'KV', 'game/ClipRow', 'game/DarkRow', 'game/DeviceRow', 'game/DocRow', 'game/ExpandRow', 'game/MailRow', 'game/PalRow', 'game/PhraseRow'],
   gameKey: ['game/ChainKey', 'game/CloseKey', 'game/CornerKey', 'game/FieldKey', 'game/MoreKey', 'game/RoundKey', 'game/WatchKey', 'game/YellowKey'],
   key: ['Btn', 'IconBtn'],
   title: ['SecHead', 'game/PanelHead', 'game/SnsHead', 'game/PkgRow'],

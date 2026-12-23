@@ -180,7 +180,19 @@
   display: flex;
   grid-row: 5;
   grid-column: 1 / 3;
-  margin: 0 calc(-1 * var(--ef-sp-12));
+  gap: var(--ef-sp-6);
+  align-items: center;
+  height: 24px;
+  overflow: hidden;
+  font-size: var(--ef-fs-caption);
+}
+
+.why {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ef-text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Compact: a step lower — a 32 px icon block and a smaller big read. */
@@ -215,10 +227,6 @@
 .card[data-compact] .sub {
   min-height: 18px;
   margin: var(--ef-sp-2) 0 var(--ef-sp-6);
-}
-
-.card[data-compact] .strip {
-  margin: 0 -10px;
 }
 
 :where([data-reduce-motion]) {

@@ -4,7 +4,7 @@ import type { VisualStateKey } from '../../domain/states';
 import { stateVisual } from '../../domain/status';
 import { Icon, type IconName } from '../Icon';
 import { MicroLabel } from './Marks';
-import { StateStrip } from './StateStrip';
+import { StatusLamp } from './StatusLamp';
 import styles from './StationCard.module.css';
 
 /** 工位卡（游戏设备面板缩小版） */
@@ -63,7 +63,12 @@ export function StationCard({ no, micro, icon, name, value, unit, note, sub, sta
       </span>
       <span ref={(el) => void (el && (el.title = el.textContent))} id={`${id}-sub`} className={styles.sub}>{clip(sub)}</span>
       <span className={styles.strip}>
-        <StateStrip state={state} label={stateLabel} why={why} />
+        <StatusLamp size="sm" state={state} label={word} />
+        {why != null && (
+          <span className={styles.why} title={why}>
+            │ {why}
+          </span>
+        )}
       </span>
     </button>
   );

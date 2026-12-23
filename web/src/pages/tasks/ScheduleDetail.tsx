@@ -138,7 +138,6 @@ export function ScheduleDetail({ s, now, scopes, onRetry, convTitle, onToggle, o
         <p className={styles.desc}>{s.instruction}</p>
         <SecHead title={t('schedule.config')} />
         <KV
-          look="row"
           items={[
             {
               key: t('editor.scope'),

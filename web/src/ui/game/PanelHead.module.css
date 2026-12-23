@@ -1,6 +1,5 @@
 /* Panel head. doc (.cr-doc .dh): a 32 px #353533 bar, a 16 px icon and the title at 14 px in 85 % white, an 88×8 strip of
-   barcode at the right end. bar (.cr-bar): a 22 px #3a3a3a strip at 13 px, its shadow straight down. line (.y-hd): no plate,
-   a 3×14 yellow bar before a 14 px semibold title. */
+   barcode at the right end. bar (.cr-bar): a 22 px #3a3a3a strip at 13 px, its shadow straight down. */
 .head {
   display: flex;
   align-items: center;
@@ -27,7 +26,6 @@
 }
 
 .title {
-  position: relative;
   flex: 0 1 auto;
   min-width: 0;
   margin: 0;
@@ -77,27 +75,4 @@
   font: inherit;
   font-weight: 700;
   letter-spacing: 1px;
-}
-
-.head[data-look='line'] {
-  gap: var(--ef-sp-14);
-  height: 22px;
-  padding: 0;
-  background: none;
-  color: inherit;
-}
-
-.head[data-look='line'] .title {
-  padding-left: var(--ef-sp-10);
-  font-weight: var(--ef-fw-semibold);
-}
-
-.head[data-look='line'] .title::before {
-  content: '';
-  position: absolute;
-  top: 3px;
-  left: 0;
-  width: 3px;
-  height: 14px;
-  background: var(--ef-accent);
 }

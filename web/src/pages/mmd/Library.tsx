@@ -2,7 +2,7 @@ import { minSec } from '../../domain/time';
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MmdEntry, MmdListResult } from '../../bridge';
-import { Btn, Empty, FilterChips, SecHead, Skel } from '../../ui';
+import { Btn, Empty, Chips, SecHead, Skel } from '../../ui';
 import { DarkRow, StateGlyph, StatusLamp } from '../../ui/game';
 import { motionImportReason } from '../../features/character/labels';
 import i18next from '../../i18n';
@@ -126,10 +126,9 @@ export function Library(p: LibraryProps) {
     <>
       {head(
         tabs && (
-          <FilterChips
-            look="paper"
+          <Chips
             label={t('library.filter')}
-            value={[p.filter]}
+            value={p.filter}
             options={FILTERS.map((x) => ({ value: x, label: t(x === 'all' ? 'library.all' : 'library.playable') }))}
             onPick={(v) => p.onFilter(v as MmdFilter)}
           />

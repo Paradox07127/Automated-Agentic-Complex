@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { PanelHead } from './PanelHead';
+import { SecHead } from '../SecHead';
 import styles from './StatPanel.module.css';
 
 /** 统计面板（简报 .y-p） */
@@ -15,7 +15,7 @@ export function StatPanel({ title, right, nav, className, children }: StatPanelP
   return (
     <section className={className ? `${styles.panel} ${className}` : styles.panel} aria-label={title} data-theme="dark" data-stub="StatPanel" data-nav-target={nav}>
       <div className={styles.head}>
-        <PanelHead look="line" title={title} right={right} />
+        <SecHead variant="panel" title={title} right={right} />
       </div>
       {children}
     </section>

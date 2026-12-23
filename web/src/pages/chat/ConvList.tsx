@@ -7,10 +7,9 @@ import { gameClips } from '../../design/gameClips.generated';
 import type { Conversation } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { pronounOf } from '../../i18n';
-import { Btn, capCount, ContextMenu, Field, Icon, Pill, SearchField, type MenuItem } from '../../ui';
+import { Btn, capCount, CharacterArt, ContextMenu, Field, Icon, Pill, SearchField, type MenuItem } from '../../ui';
 import { Diamond, FieldKey, TopicCell, TopicGroup } from '../../ui/game';
 import { startClip } from '../../ui/ToggleClip';
-import { Face } from './CharTabs';
 import { Play } from './motion';
 import { useUnread, type ChatCharacter } from './useChatData';
 import styles from './ConvList.module.css';
@@ -155,7 +154,7 @@ function Contact({ c, topics, unread }: { c: ChatCharacter; topics: Conversation
   return (
     <div className={styles.contact} data-contact={c.id} title={t('topics.contactTitle', { name: c.name, messages: count })}>
       <span className={styles.ava}>
-        <Face c={c} />
+        <CharacterArt src={c.head} name={c.name} kind="head" shape="round" w={32} h={32} />
       </span>
       <span className={styles.col}>
         <span className={styles.title}>{c.name}</span>
@@ -267,7 +266,7 @@ export function ConvList(p: ConvListProps) {
   return (
     <nav ref={root} className={styles.root} aria-label={t('topics.label')}>
       {p.contact && <Contact c={p.contact} topics={all} unread={Object.values(unread).reduce((n, x) => n + x, 0)} />}
-      <SearchField look="capsule" value={q} label={t('topics.search')} placeholder={t('topics.search')} onChange={setQ} />
+      <SearchField value={q} label={t('topics.search')} placeholder={t('topics.search')} onChange={setQ} />
       <div ref={scroll} className={styles.scroll}>
         {listed ? (
           <div className={styles.topics} role="group" aria-label={t('topics.whose', { name: p.who })} onContextMenu={onMenu} onKeyDown={onKey}>
@@ -314,7 +313,7 @@ export function ConvList(p: ConvListProps) {
         )}
         {(home || live.length > 0) && <Play clip={gameClips.snsCellIn} root={root} />}
       </div>
-      <FieldKey icon="g-plus" disabled={busy} disabledReason={t('topics.busyNew')} onClick={p.onNew}>
+      <FieldKey icon="plus" disabled={busy} disabledReason={t('topics.busyNew')} onClick={p.onNew}>
         {t('topics.new')}
       </FieldKey>
       <ContextMenu label={menuRow ? t('topics.manage', { title: menuRow.title }) : ''} items={menuRow ? p.manageItems(menuRow) : []} at={menuRow ? (ctx?.at ?? null) : null} onClose={() => setCtx(null)} />

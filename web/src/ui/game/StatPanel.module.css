@@ -1,5 +1,5 @@
 /* Stat panel (.y-p): a #2c2c2b plate at 95 %, padding 12/16, its shadow straight down; a 10 px white corner at the top
-   left, deco_icon07 (24×9, 30 % white) at the bottom right; the head 22 tall, 10 below it, six dots after its title. */
+   left, deco_icon07 (24×9, 30 % white) at the bottom right. */
 .panel {
   position: relative;
   display: flex;
@@ -38,15 +38,5 @@
 
 .head {
   flex: none;
-  margin-bottom: var(--ef-sp-10);
-}
-
-.head h3::after {
-  content: '';
-  display: inline-block;
-  width: 26px;
-  height: 2px;
-  margin-left: var(--ef-sp-14);
-  vertical-align: middle;
-  background: radial-gradient(circle, var(--ef-k-w50) 1px, transparent 1.2px) 0 0 / 4px 2px repeat-x;
+  margin-bottom: var(--ef-sp-2);
 }

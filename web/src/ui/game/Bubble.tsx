@@ -1,4 +1,5 @@
-import { useState, type HTMLAttributes, type ReactNode } from 'react';
+import type { HTMLAttributes, ReactNode } from 'react';
+import { CharacterArt } from '../CharacterArt';
 import { Icon } from '../Icon';
 import styles from './Bubble.module.css';
 
@@ -6,30 +7,24 @@ import styles from './Bubble.module.css';
 export interface BubbleProps extends Pick<HTMLAttributes<HTMLDivElement>, 'tabIndex' | 'onContextMenu' | 'onKeyDown'> {
   kind?: 'her' | 'me' | 'think';
   children?: ReactNode;
-  /** 头像图地址；没有或读不出来时用 name 的第一个字，再没有画人形；false 不留头像位 */
+  /** 头像图地址；没有或读不出来时用 name 的第一个字；false 不留头像位。用户的头像是好友图标 */
   head?: string | false | undefined;
   name?: string | undefined;
   first?: boolean;
-  /** line：对话页（.c-body .g-msg），42 px 方头像，用户的是好友图标 */
-  look?: 'line';
+  /** round：38 px 圆头像；square：对话页的 42 px 方头像 */
+  headLook?: 'round' | 'square';
 }
 
-function Face({ src, name }: { src: string | undefined; name: string | undefined }) {
-  const [failed, setFailed] = useState<string | null>(null);
-  const initial = name ? [...name][0] : undefined;
+export function Bubble({ kind = 'her', children, head, name, first = true, headLook = 'round', ...bubble }: BubbleProps) {
   return (
-    <span className={styles.face} data-head="">
-      {src && failed !== src ? <img src={src} alt="" onError={() => setFailed(src)} /> : initial ? initial : <Icon name="user" size={20} />}
-    </span>
-  );
-}
-
-export function Bubble({ kind = 'her', children, head, name, first = true, look, ...bubble }: BubbleProps) {
-  return (
-    <div className={styles.msg} data-stub="Bubble" data-kind={kind} data-look={look}>
+    <div className={styles.msg} data-stub="Bubble" data-kind={kind} data-head-look={headLook}>
       {head !== false && (
         <span className={styles.slot} data-head-slot="" aria-hidden="true">
-          {first && <Face src={head} name={name} />}
+          {first && (
+            <span className={styles.face} data-head="">
+              {kind === 'me' ? <Icon name="user" size={20} /> : <CharacterArt src={head} name={name} kind="head" shape={headLook} w={headLook === 'round' ? 38 : 42} h={headLook === 'round' ? 38 : 42} />}
+            </span>
+          )}
         </span>
       )}
       <div className={styles.bub} data-bub="" {...bubble}>

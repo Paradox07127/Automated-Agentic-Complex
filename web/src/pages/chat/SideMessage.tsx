@@ -39,7 +39,7 @@ export function SideMessage({ at, text, streaming, roleName, frontTitle, onFront
           </Btn>
         )}
       </span>
-      <Bubble look="line" head={headUrl} first tabIndex={-1} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
+      <Bubble headLook="square" head={headUrl} name={roleName} first tabIndex={-1} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
         <MessageText text={text} streaming={streaming} />
       </Bubble>
       <div className={`${styles.foot} ${styles.actions}`}>

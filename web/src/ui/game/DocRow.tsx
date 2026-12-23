@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MoreKey } from './MoreKey';
 import styles from './DocRow.module.css';
 
 /** 档案行（角色 › 设定 .cr-f） */
@@ -9,10 +8,11 @@ export interface DocRowProps {
   value: ReactNode;
   changed?: boolean;
   editing?: boolean;
-  onMore?: () => void;
+  /** ··· at the row's end */
+  menu?: ReactNode;
 }
 
-export function DocRow({ label, value, changed, editing, onMore }: DocRowProps) {
+export function DocRow({ label, value, changed, editing, menu }: DocRowProps) {
   const { t } = useTranslation(['game', 'common']);
   return (
     <div className={styles.row} data-stub="DocRow" data-editing={editing || undefined}>
@@ -20,11 +20,7 @@ export function DocRow({ label, value, changed, editing, onMore }: DocRowProps) 
       <div className={styles.v}>{value}</div>
       <span className={styles.r}>
         {!editing && changed && <span className={styles.tag}>{t('changed')}</span>}
-        {!editing && onMore && (
-          <span className={styles.more}>
-            <MoreKey onClick={onMore} />
-          </span>
-        )}
+        {!editing && menu && <span className={styles.more}>{menu}</span>}
       </span>
     </div>
   );

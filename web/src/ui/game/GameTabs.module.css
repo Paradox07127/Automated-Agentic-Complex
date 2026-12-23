@@ -183,42 +183,6 @@
   outline-offset: 2px;
 }
 
-/* The tabs that left the bar, under the key. */
-.menu {
-  position: absolute;
-  top: calc(100% + var(--ef-sp-6));
-  right: 0;
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  min-width: 100%;
-  padding: var(--ef-sp-4);
-  background: var(--ef-kit-ttab-on);
-  border-radius: var(--ef-r-card);
-  box-shadow: var(--ef-shadow-popup);
-}
-
-.item {
-  display: flex;
-  align-items: center;
-  gap: var(--ef-sp-8);
-  height: var(--ef-h-md);
-  padding: 0 var(--ef-sp-12);
-  border: 0;
-  border-radius: var(--ef-r-card);
-  background: none;
-  color: var(--gt-light);
-  font: var(--ef-fw-semibold) var(--ef-fs-text) / 1 var(--ef-font-sans);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.item:hover,
-.item:focus-visible {
-  background: color-mix(in srgb, var(--gt-light) 14%, transparent);
-  outline: none;
-}
-
 /* The selected plate: solid dark grey. */
 .plate {
   position: absolute;

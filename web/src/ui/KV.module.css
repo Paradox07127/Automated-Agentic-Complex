@@ -1,98 +1,48 @@
-.kv {
+/* rows (.g-kv): a dark bar an item in both themes, the key over a short barcode. */
+.rows {
   display: grid;
-  grid-template-columns: minmax(64px, max-content) minmax(0, 1fr);
-  gap: var(--ef-sp-4) 0;
-  margin: 0;
-}
-
-.row {
-  display: contents;
-}
-
-.key,
-.value {
-  margin: 0;
-  padding: var(--ef-sp-2) var(--ef-sp-8);
-}
-
-.key {
-  max-width: 160px;
-  background: var(--ef-tag-bg);
-  color: var(--ef-tag-fg);
-  font: var(--ef-t-meta);
-  padding-top: var(--ef-sp-4);
-}
-
-.value {
-  min-width: 0;
-  background: var(--ef-chip);
-  color: var(--ef-text-1);
-  font: var(--ef-t-table);
-  overflow-wrap: anywhere;
-}
-
-.value[data-mono] {
-  font: var(--ef-t-mono);
-  padding-top: var(--ef-sp-4);
-}
-
-/* row (.g-kv): a dark bar an item in both themes, the key over a short barcode; pop: the bar on a popup's light body. */
-.kv:not([data-look='list']) {
   grid-template-columns: minmax(0, 1fr);
+  gap: var(--ef-sp-6);
+  margin: 0;
 }
 
-.kv:not([data-look='list']) .row {
+.rows[data-dim] {
+  opacity: 0.6;
+}
+
+.rows > div {
   display: flex;
   align-items: center;
+  gap: 0 var(--ef-sp-8);
+  min-width: 0;
   min-height: var(--ef-sp-34);
-  padding: 0 var(--ef-sp-14);
-}
-
-.kv:not([data-look='list']) :is(.key, .value) {
-  padding: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-}
-
-.kv:not([data-look='list']) .key {
-  flex: none;
-  max-width: 45%;
-  white-space: nowrap;
-}
-
-.kv:not([data-look='list']) .value {
-  margin-left: auto;
-  text-align: right;
-}
-
-.kv[data-look='pop'] .row {
-  background: var(--ef-k-b08);
-  color: var(--ef-k-pp-text);
-  font: var(--ef-fw-regular) var(--ef-fs-body) / 1.55 var(--ef-font-sans);
-}
-
-.kv[data-look='row'] {
-  gap: var(--ef-sp-6);
-}
-
-.kv[data-look='row'] .row {
+  padding: 5px var(--ef-sp-14);
   background: var(--ef-k-kv);
   color: var(--ef-hud-ink);
   font: var(--ef-fw-regular) var(--ef-fs-title-2) / 1.45 var(--ef-font-sans);
   box-shadow: var(--ef-shadow-g-drop);
 }
 
-:global([data-theme='light']) .kv[data-look='row'] .row {
+:global([data-theme='light']) .rows > div {
   padding-right: var(--ef-sp-10);
 }
 
-.kv[data-look='row'] .key {
+/* Beside the value the key gives way first, then the value; both go on in a second line. */
+.rows dt {
   position: relative;
+  flex: 0 1000 auto;
+  min-width: min-content;
   color: var(--ef-k-kv-key);
+  word-break: keep-all;
 }
 
-.kv[data-look='row'] .key::after {
+/* Japanese names have no spaces to break at. */
+.rows dt:lang(ja) {
+  min-width: 5em;
+  word-break: normal;
+}
+
+.rows dt::after {
   content: '';
   position: absolute;
   bottom: -3px;
@@ -102,37 +52,105 @@
   background: repeating-linear-gradient(90deg, var(--ef-k-w22) 0 2px, transparent 2px 4px);
 }
 
-:global(html[data-kit]) .kv[data-look='row'] .key::after {
+:global(html[data-kit]) .rows dt::after {
   background: var(--ef-k-w22);
   mask: url('/game-ui/kit/deco_num03.png') left / 24px 4px no-repeat;
 }
 
-.kv[data-look='row'] .value {
+.rows dd {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
+  gap: var(--ef-sp-6);
+  min-width: 0;
+  margin: 0 0 0 auto;
+  font-size: var(--ef-fs-body);
+  overflow-wrap: anywhere;
 }
 
-/* Beside a pill the key gives way first, then the pill; both go on in a second line. */
-.kv[data-look='row'] .key:has(+ [data-pill]) {
-  flex: 0 1000 auto;
-  min-width: min-content;
-  max-width: none;
-  margin: 5px var(--ef-sp-8) 5px 0;
-  white-space: normal;
-  word-break: keep-all;
-}
-
-/* Japanese names have no spaces to break at. */
-.kv[data-look='row'] .key:lang(ja):has(+ [data-pill]) {
-  min-width: 5em;
-  word-break: normal;
-}
-
-.kv[data-look='row'] .value[data-pill] {
+.rows dd[data-text] {
+  display: block;
   min-height: 20px;
-  margin-block: 5px;
   padding: 0 var(--ef-sp-16);
   border-radius: var(--ef-r-10);
   background: var(--ef-k-w25);
-  font: var(--ef-fw-regular) var(--ef-fs-body) / 20px var(--ef-font-sans);
+  line-height: 20px;
+}
+
+.rows dd[data-mono] {
+  font-family: var(--ef-font-mono);
+}
+
+.rows dd[data-end] {
+  flex: none;
+}
+
+.rows dd + dd[data-end] {
+  margin-left: 0;
+}
+
+/* cells (.cr-file): ink on the light training room in both themes. .box gives the width the layout follows. */
+.box {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.cells {
+  display: flex;
+  margin: 0;
+}
+
+.cells > div {
+  display: grid;
+  flex: 1 1 0;
+  justify-items: center;
+  gap: var(--ef-sp-1);
+  min-width: 0;
+  padding: var(--ef-sp-2) 0;
+  border-left: 1px solid var(--ef-k-b18);
+}
+
+.cells > div[data-long] {
+  flex: 0 1 auto;
+  padding: var(--ef-sp-2) var(--ef-sp-6);
+}
+
+.cells > div:first-child {
+  border-left: 0;
+}
+
+.cells :is(dt, dd) {
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cells dt {
+  color: var(--ef-kit-ttab-ink);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.45 var(--ef-font-sans);
+}
+
+.cells dd {
+  color: var(--ef-kit-tag-ink);
+  font: var(--ef-fw-medium) var(--ef-fs-text) / 1.45 var(--ef-font-sans);
+}
+
+/* A narrow column (the compact window's name column): two cells a line. */
+@container (max-width: 259px) {
+  .cells {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--ef-sp-6);
+  }
+
+  .cells > div:nth-child(odd) {
+    border-left: 0;
+  }
+
+  .cells > div[data-long] {
+    padding: var(--ef-sp-2) 0;
+  }
 }

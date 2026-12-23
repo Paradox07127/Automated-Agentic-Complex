@@ -15,11 +15,9 @@ export interface SearchFieldProps {
   onSubmit?: (v: string) => void;
   shortcut?: string;
   maxLength?: number;
-  /** capsule：游戏的搜索胶囊，高 27、无描边、浅底、正下方的影、灰放大镜；bar：页面顶栏上的搜索框（记忆页 .w-srch），高 24、70 % 白底、深灰描边、12.5 px 字；默认直角描边框 */
-  look?: 'capsule' | 'bar';
 }
 
-export function SearchField({ value, label, placeholder, inputRef, onChange, onSubmit, shortcut, maxLength, look }: SearchFieldProps) {
+export function SearchField({ value, label, placeholder, inputRef, onChange, onSubmit, shortcut, maxLength }: SearchFieldProps) {
   const { t } = useTranslation('ui');
   const own = useRef<HTMLInputElement>(null);
   useImperativeHandle(inputRef, () => own.current!);
@@ -38,7 +36,7 @@ export function SearchField({ value, label, placeholder, inputRef, onChange, onS
   }, [shortcut]);
 
   return (
-    <span className={styles.field} data-stub="SearchField" data-look={look}>
+    <span className={styles.field} data-stub="SearchField">
       <KitGlyph name="wiki_magnifying_glass" size={14} plain={<Icon name="search" size={14} />} />
       <input
         ref={own}

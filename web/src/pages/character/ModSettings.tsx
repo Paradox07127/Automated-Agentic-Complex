@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type ModSettingValues } from '../../bridge';
-import { Btn, ErrBar, FilterChips, Icon, Kbd, SecHead, SRow, Switch } from '../../ui';
+import { Btn, ErrBar, Chips, Icon, Kbd, SecHead, SRow, Switch } from '../../ui';
 import { FootBar, Stepper } from '../../ui/game';
 import { useAppTheme } from './useAppTheme';
 import { useCompact } from './compact';
@@ -247,10 +247,10 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
       <div className={pane.scroll}>
         {failedRead && <ErrBar message={t('mods.readFailed', { error: failedRead })} />}
         {failBar(null)}
-        <FilterChips
+        <Chips
           label={t('mods.jump')}
           options={groups.map((g) => ({ value: g.category, label: g.title, count: g.rows.length, changed: g.rows.some(moved) }))}
-          value={here ? [here] : []}
+          value={here ?? null}
           onPick={(c) => {
             setAt(c);
             groupRefs.current[c]?.scrollIntoView({ block: 'start' });

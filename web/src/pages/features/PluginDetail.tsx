@@ -7,8 +7,8 @@ import { errText } from '../../features/error/errText';
 import { localized, offWhy, PLUGIN_TABLE_KEY, type UserPlugin, type UserPluginSetting } from '../../shell/pluginTable';
 import { Confirm } from '../../shell/feedback';
 import { toast } from '../../shell/toast';
-import { Btn, Field, Pill, Select, SRow, StatusTag, Switch } from '../../ui';
-import { FeatureIcon, SideKV } from '../../ui/game';
+import { Btn, Field, KV, Pill, Select, SRow, StatusTag, Switch } from '../../ui';
+import { FeatureIcon } from '../../ui/game';
 import { useSettings } from '../settings/ctx';
 import { permMissingText } from '../settings/perms';
 import { SettleSlider } from '../settings/SettleSlider';
@@ -170,7 +170,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
             )}
           </div>
         )}
-        <SideKV look="need" items={need} />
+        <KV items={need} />
 
         {!broken && (
           <>
@@ -187,15 +187,14 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
             {entries.length > 0 && (
               <>
                 <h4 className={styles.sec}>{t(p.on ? 'settings:featureBoard.where' : 'settings:featureBoard.whereOff')}</h4>
-                <SideKV look="place" dim={!p.on} items={entries.map((e) => ({ key: e.place, value: e.what }))} />
+                <KV dim={!p.on} items={entries.map((e) => ({ key: e.place, value: e.what }))} />
               </>
             )}
             <h4 className={styles.sec}>
               {t('settings:featureBoard.facts')}
               <small>{t('detail.computed')}</small>
             </h4>
-            <SideKV
-              look="facts"
+            <KV
               items={[
                 { key: t('settings:featureBoard.perm'), value: permRows.length ? permRows.join(t('listSep')) : t('settings:featureBoard.permNone') },
                 { key: t('settings:featureBoard.sends'), value: outboundOf(p).join(t('listSep')) },

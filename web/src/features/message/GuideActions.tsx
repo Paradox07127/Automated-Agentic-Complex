@@ -7,9 +7,10 @@ import { navigate, type NavTarget } from '../../shell/nav';
 import { toast } from '../../shell/toast';
 import type { CodexTab } from '../codex/types';
 import { openHelp } from '../help/open';
+import { Btn, type IconName } from '../../ui';
 import styles from './GuideActions.module.css';
 
-const KIND_TAG: Record<WireGuideAction['kind'], string> = { open_page: 'GO', start_tour: 'TOUR', open_codex: 'CODEX', ask_followup: 'NEXT' };
+const ICON: Record<WireGuideAction['kind'], IconName> = { open_page: 'ext', start_tour: 'play', open_codex: 'help', ask_followup: 'send' };
 
 /** Each kind comes with its own fields (product_guide.py validate_guide_actions); a stored `tab` may be gone, the window then stays on its own. */
 export function GuideActions({ actions }: { actions: readonly WireGuideAction[] }) {
@@ -25,12 +26,9 @@ export function GuideActions({ actions }: { actions: readonly WireGuideAction[] 
   return (
     <div className={styles.wrap} role="group" aria-label={t('help.quickActions')} data-guide-actions="">
       {actions.map((a, i) => (
-        <button key={i} type="button" className={styles.card} data-primary={i === 0 ? 'true' : undefined} onClick={() => run(a)}>
-          <span className={styles.tag} aria-hidden="true">
-            {KIND_TAG[a.kind]}
-          </span>
-          <span>{a.label}</span>
-        </button>
+        <Btn key={i} size="sm" variant={i === 0 ? 'primary' : 'secondary'} icon={ICON[a.kind]} onClick={() => run(a)}>
+          {a.label}
+        </Btn>
       ))}
     </div>
   );

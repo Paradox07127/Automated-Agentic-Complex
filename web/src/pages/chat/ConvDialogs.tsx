@@ -1,8 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { Conversation } from '../../domain';
 import { Confirm } from '../../shell/feedback';
-import { Btn, Icon } from '../../ui';
-import { Face } from './CharTabs';
+import { Btn, CharacterArt, Icon } from '../../ui';
 import type { ChatCharacter } from './useChatData';
 import styles from './ConvDialogs.module.css';
 
@@ -52,11 +51,11 @@ export function SwapCard({ ask, onPick }: { ask: SwapAsk | null; onPick: (yes: b
         <div className={styles.who2} aria-hidden="true">
           {from && (
             <>
-              <Face c={from} />
-              <Icon name="g-send" size={16} />
+              <CharacterArt src={from.head} name={from.name} kind="head" shape="round" w={46} h={46} />
+              <Icon name="chev" size={16} />
             </>
           )}
-          <Face c={who} />
+          <CharacterArt src={who.head} name={who.name} kind="head" shape="round" w={46} h={46} />
         </div>
         {text && <q className={styles.q}>{text}</q>}
         <p>{`${t('dialogs.swapAway', { name: who.name })}${from ? t('dialogs.swapFrom', { name: from.name }) : ''}${text ? t('dialogs.swapSend', { name: who.name }) : ''}`}</p>

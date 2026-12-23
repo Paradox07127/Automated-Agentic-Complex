@@ -59,7 +59,7 @@ export function ExpressionList(p: ExpressionListProps) {
   const held = mine?.find((r) => r.id === p.playing);
   return (
     <div className={styles.pane} data-expressions="">
-      <SearchField look="capsule" value={q} label={t('expressions.search')} placeholder={t('expressions.searchPlaceholder')} onChange={setQ} />
+      <SearchField value={q} label={t('expressions.search')} placeholder={t('expressions.searchPlaceholder')} onChange={setQ} />
       {!mine ? (
         read.isError ? <ErrBar message={t('expressions.readFailed', { error: errorText(read.error) })} onRetry={() => void read.refetch()} /> : <Skel rows={8} />
       ) : mine.length === 0 ? (

@@ -133,15 +133,7 @@
   content: none;
 }
 
-.head[data-variant='mission'] {
-  padding-left: var(--ef-sp-14);
-}
-
-.head[data-variant='mission'] .bar {
-  left: 4px;
-}
-
-.head[data-variant='mission'] .count {
+.count[data-block] {
   flex: none;
   min-width: 26px;
   height: 20px;
@@ -150,23 +142,6 @@
   color: var(--ef-kit-cnt-ink);
   font: var(--ef-fw-bold) var(--ef-fs-text) / 20px var(--ef-font-num);
   text-align: right;
-}
-
-:global([data-theme='light']) .head[data-variant='mission'] {
-  --sec-ink: var(--ef-text-1);
-  --sec-rule: var(--ef-k-b40);
-}
-
-.head[data-variant='mission'] .end {
-  --sec-rule: var(--ef-k-w50);
-}
-
-:global([data-theme='light']) .head[data-variant='mission'] .end {
-  --sec-rule: var(--ef-k-b50);
-}
-
-:global(html[data-kit][data-theme='light']) .head[data-variant='mission'] .end {
-  background: var(--sec-rule);
 }
 
 /* The clear borders make a 24 px band for the pointer. Not positioned: the bar inside is placed against the heading. */

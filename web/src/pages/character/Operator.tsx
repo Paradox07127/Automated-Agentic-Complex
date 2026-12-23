@@ -25,7 +25,7 @@ import { LookPane, useModTable, type LookTab } from './LookPane';
 import { Manage } from './Manage';
 import { MotionSwitches, MotionTable } from './MotionTable';
 import { Panel } from './Panel';
-import { PersonaPane, type PersonaOpen } from './PersonaPane';
+import { PersonaPane } from './PersonaPane';
 import { Rail, type RailItem } from './Rail';
 import { failed, firstPick, useSceneReport, type SceneReport } from './operatorScene';
 import { herMotionReason, playHerMotion } from './api';
@@ -74,7 +74,8 @@ export interface OperatorProps {
   onExportPackage: (c: CharacterProfile) => void;
   pane?: Pane;
   motionRow?: string;
-  personaOpen?: PersonaOpen;
+  /** The persona field the address opens to edit. */
+  personaOpen?: string | null;
   motionView?: 'generate' | 'switches';
   voiceTab?: 'cfg';
   charState: CharacterState | null;

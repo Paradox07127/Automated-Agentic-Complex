@@ -47,6 +47,24 @@
   pointer-events: none;
 }
 
+.frame[data-shape] {
+  --poly: none;
+  overflow: hidden;
+}
+
+.frame[data-shape='round'] {
+  border-radius: 50%;
+}
+
+.frame[data-shape='square'] {
+  border-radius: var(--ef-r-2);
+}
+
+.frame[data-shape]::before,
+.frame[data-shape]::after {
+  content: none;
+}
+
 .art {
   display: block;
   width: 100%;

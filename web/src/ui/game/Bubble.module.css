@@ -29,33 +29,30 @@
     0 0 0 var(--ef-lw-focus) var(--ef-k-w85),
     0 2px 4px var(--ef-k-b50);
   color: var(--ef-text-1);
-  font: var(--ef-fw-regular) var(--ef-fs-text) / 1 var(--ef-font-sans);
 }
 
-.face img {
-  display: block;
+.face > [data-stub='CharacterArt'] {
   width: 100%;
   height: 100%;
-  object-fit: cover;
 }
 
 /* The chat page (.c-body .g-msg): a 42 px square head with a 1 px rim, the user's the friend icon at 60 %. */
-.msg[data-look='line'] .slot {
+.msg[data-head-look='square'] .slot {
   width: 42px;
   height: 42px;
 }
 
-.msg[data-look='line'] .face {
+.msg[data-head-look='square'] .face {
   border-radius: var(--ef-r-2);
   color: var(--ef-hud-ink);
   box-shadow: 0 0 0 var(--ef-lw-hair) var(--ef-k-w85);
 }
 
-:global(html[data-kit]) .msg[data-look='line'][data-kind='me'] .face > svg {
+:global(html[data-kit]) .msg[data-head-look='square'][data-kind='me'] .face > svg {
   display: none;
 }
 
-:global(html[data-kit]) .msg[data-look='line'][data-kind='me'] .face::before {
+:global(html[data-kit]) .msg[data-head-look='square'][data-kind='me'] .face::before {
   content: '';
   width: 100%;
   height: 100%;

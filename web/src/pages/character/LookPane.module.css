@@ -32,7 +32,7 @@
 }
 
 /* The wardrobe's title: 8 px over the cells (the scroll's gap is 6). */
-.scroll > [data-stub='PanelSec'] {
+.scroll > [data-stub='SecHead'][data-variant='panel'] {
   flex: none;
   margin: 0 0 var(--ef-sp-2);
 }

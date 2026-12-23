@@ -402,7 +402,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                       onKey={onKey}
                       under={
                         <>
-                          {entries.length > 0 && <SearchField look="capsule" value={query} label={t('page.searchLabel')} placeholder={t('page.searchPlaceholder')} onChange={setQuery} />}
+                          {entries.length > 0 && <SearchField value={query} label={t('page.searchLabel')} placeholder={t('page.searchPlaceholder')} onChange={setQuery} />}
                           {status && <Status line={status} />}
                         </>
                       }

@@ -1,9 +1,9 @@
 import { useRef, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Diamond } from './game/Marks';
-import styles from './FilterChips.module.css';
+import styles from './Chips.module.css';
 
-interface FilterChip {
+interface Chip {
   value: string;
   label: string;
   count?: number;
@@ -11,17 +11,14 @@ interface FilterChip {
   changed?: boolean;
 }
 
-export interface FilterChipsProps {
+export interface ChipsProps {
   label: string;
-  options: FilterChip[];
-  value: string[];
-  onChange?: (value: string[]) => void;
-  onPick?: (value: string) => void;
-  /** paper：浅底面板上的分区小胶囊（.cr-chips），当前那片深底白字 */
-  look?: 'chip' | 'paper';
+  options: Chip[];
+  value: string | null;
+  onPick: (value: string) => void;
 }
 
-export function FilterChips({ label, options, value, onChange, onPick, look = 'chip' }: FilterChipsProps) {
+export function Chips({ label, options, value, onPick }: ChipsProps) {
   const { t } = useTranslation('game');
   const group = useRef<HTMLDivElement>(null);
 
@@ -35,17 +32,14 @@ export function FilterChips({ label, options, value, onChange, onPick, look = 'c
   };
 
   return (
-    <div ref={group} role="group" aria-label={label} className={styles.chips} data-stub="FilterChips" data-look={look} onKeyDown={onKeyDown}>
+    <div ref={group} role="group" aria-label={label} className={styles.chips} data-stub="Chips" onKeyDown={onKeyDown}>
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
-          className={styles[look]}
-          aria-pressed={value.includes(o.value)}
-          onClick={() => {
-            onPick?.(o.value);
-            if (value[0] !== o.value) onChange?.([o.value]);
-          }}
+          className={styles.chip}
+          aria-pressed={value === o.value}
+          onClick={() => onPick(o.value)}
         >
           {o.label}
           {o.count !== undefined && <span className={styles.count}>{o.count}</span>}

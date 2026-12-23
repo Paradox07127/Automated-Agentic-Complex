@@ -33,7 +33,6 @@
  { "file": "src/surfaces/desktop/DeskPanel.module.css", "selector": ".line", "reason": "Missing form: a compact dark row with a lead mark, its control in the middle and a reading at the right." },
  { "file": "src/surfaces/desktop/cards/Settle.module.css", "selector": ".row", "reason": "Missing form: a tall scoreboard row with fixed columns and a picture band behind it." },
  { "file": "src/pages/features/board.module.css", "selector": ".chip", "reason": "Missing form: a clickable link chip with plain, on and missing states." },
- { "file": "src/pages/features/board.module.css", "selector": ".goalPill", "reason": "Missing form: a frosted toggle pill over a canvas." },
  { "file": "src/pages/inbox/Page.module.css", "selector": ".hd", "reason": "Missing form: a SecHead without a plate that takes its rule colour from the page." },
  { "file": "src/pages/mmd/Page.module.css", "selector": ".tag", "reason": "Missing form: a small stage notice with an action." },
  { "file": "src/pages/trace/Detail.module.css", "selector": ".ctag", "reason": "Missing form: a cut-corner name tag." },

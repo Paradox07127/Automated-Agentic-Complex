@@ -204,7 +204,7 @@ function HelpWindow({ page, notices, place, stale, onPlace, onClose }: HelpWindo
           <div key={tab} ref={list} className={styles.column}>
             {tab === 'manual' && (
               <div className={styles.search}>
-                <SearchField look="capsule" value={place.query} label={t('help.search')} placeholder={t('help.search')} onChange={(query) => onPlace({ query })} />
+                <SearchField value={place.query} label={t('help.search')} placeholder={t('help.search')} onChange={(query) => onPlace({ query })} />
               </div>
             )}
             <div className={styles.list} data-tab={tab}>

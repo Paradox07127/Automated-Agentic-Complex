@@ -11,8 +11,10 @@ export interface SecHeadProps {
   hue?: 'yellow' | 'white' | 'ink';
   right?: ReactNode;
   micro?: string;
-  /** 诊断页分组头，默认 band。panel：角色面板里的小节头（.cr-hd），30 高、竖条左 2、标题左 14，计数 12 px 不带括号，没有尾部刻线。mission：任务列表的分组头（.g-sec.w），竖条左 4、标题左 14，计数是一块深底 */
-  variant?: 'band' | 'panel' | 'mission';
+  /** The count on a dark block, for a number the user acts on. */
+  block?: boolean;
+  /** panel：面板里的小节头，30 高，计数 12 px 不带括号，没有尾部刻线 */
+  variant?: 'band' | 'panel';
   rule?: boolean;
   fold?: SecHeadFold | undefined;
 }
@@ -26,7 +28,7 @@ interface SecHeadFold {
   onKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => void;
 }
 
-export function SecHead({ title, no, count, info, hue = 'white', right, micro, variant = 'band', rule = true, fold }: SecHeadProps) {
+export function SecHead({ title, no, count, info, hue = 'white', right, micro, block, variant = 'band', rule = true, fold }: SecHeadProps) {
   const pre = (
     <>
       <i className={styles.bar} aria-hidden="true" />
@@ -37,11 +39,11 @@ export function SecHead({ title, no, count, info, hue = 'white', right, micro, v
       )}
     </>
   );
-  const bracket = variant === 'band';
+  const bracket = variant === 'band' && !block;
   // A chapter of the task list is read with its count.
-  const counted = (variant === 'mission' && count != null) || undefined;
+  const counted = (block && count != null) || undefined;
   const counter = count != null && (
-    <span className={styles.count} aria-hidden={counted}>
+    <span className={styles.count} data-block={block || undefined} aria-hidden={counted}>
       {bracket && <span aria-hidden="true">[</span>}
       {count}
       {bracket && <span aria-hidden="true">]</span>}

@@ -9,7 +9,7 @@ export function SetSearch({ q, onQ, onEnter }: { q: string; onQ: (q: string) => 
   const { t } = useTranslation('settings');
   return (
     <span className={styles.search} data-guide="set-search">
-      <SearchField look="capsule" value={q} label={t('search.placeholder')} placeholder={t('search.placeholder')} shortcut={keyText('⌘F')} onChange={onQ} onSubmit={onEnter} />
+      <SearchField value={q} label={t('search.placeholder')} placeholder={t('search.placeholder')} shortcut={keyText('⌘F')} onChange={onQ} onSubmit={onEnter} />
     </span>
   );
 }

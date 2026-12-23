@@ -1,10 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { animate, fxCalm, playOnce } from '../fx/motion';
 import { Icon, type IconName } from '../Icon';
-import { useAway } from '../popup';
+import { Menu } from '../Menu';
 import { GlyphOrIcon, type KitGlyphName } from './KitGlyph';
-import { stepMenu } from './RowMenu';
 import styles from './GameTabs.module.css';
 
 export interface GameTab {
@@ -67,13 +66,11 @@ export function GameTabs({ tabs, value: current, label, onChange, onReselect }: 
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const head = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
-  const moreKey = useRef<HTMLButtonElement>(null);
   const moreBox = useRef<HTMLDivElement>(null);
   const sel = tabs.findIndex((t) => t.id === current);
 
   // Which tabs the bar holds; null while every tab fits at its own width.
   const [keep, setKeep] = useState<boolean[] | null>(null);
-  const [menu, setMenu] = useState(false);
   const shape = tabs.map((t) => `${t.id}:${t.label}`).join('|');
   useLayoutEffect(() => {
     const row = head.current;
@@ -83,7 +80,7 @@ export function GameTabs({ tabs, value: current, label, onChange, onReselect }: 
       // Every tab and the 「+N」 key at their content width, read in one forced layout before paint.
       row.dataset.measure = '';
       const widths = [...list.children].map((c) => c.getBoundingClientRect().width);
-      const more = moreKey.current?.getBoundingClientRect().width ?? 0;
+      const more = moreBox.current?.getBoundingClientRect().width ?? 0;
       delete row.dataset.measure;
       const gap = parseFloat(getComputedStyle(list).columnGap) || 0;
       const headGap = parseFloat(getComputedStyle(row).columnGap) || 0;
@@ -100,12 +97,6 @@ export function GameTabs({ tabs, value: current, label, onChange, onReselect }: 
   const away = tabs.filter((_, i) => !shown(i));
   const vis = tabs.map((_, i) => i).filter(shown);
   const index = sel >= 0 && shown(sel) ? sel : (vis[0] ?? 0);
-  if (menu && away.length === 0) setMenu(false);
-
-  useAway(menu, () => setMenu(false), [moreBox], moreKey);
-  useEffect(() => {
-    if (menu) moreBox.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
-  }, [menu]);
 
   // The tab picked opens its plate; the one left keeps a plate until its close run ends.
   const [shownId, setShownId] = useState(current);
@@ -187,34 +178,25 @@ export function GameTabs({ tabs, value: current, label, onChange, onReselect }: 
         </div>
         {/* Drawn while every tab fits too, hidden, so its width is known before a tab leaves the bar. */}
         <div ref={moreBox} className={styles.moreBox} hidden={away.length === 0}>
-          <button ref={moreKey} type="button" className={styles.more} aria-label={tr('gameTabs.more', { count: away.length })} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
-            +{Math.max(1, away.length)}
-            <Icon name="chevd" size={14} />
-          </button>
-          {menu && (
-            <div className={styles.menu} role="menu" aria-label={label} onKeyDown={stepMenu}>
-              {away.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="menuitem"
-                  className={styles.item}
-                  aria-description={t.dormant}
-                  title={t.dormant}
-                  onClick={() => {
-                    setMenu(false);
-                    onChange(t.id);
-                    // The picked tab is hidden until the bar is refitted around it.
-                    const j = tabs.indexOf(t);
-                    requestAnimationFrame(() => refs.current[j]?.focus());
-                  }}
-                >
-                  <GlyphOrIcon name={t.dormant ? 'lock' : t.icon} size={16} />
-                  {t.label}
-                </button>
-              ))}
-            </div>
-          )}
+          <Menu
+            // The menu closes when every tab is back in the bar.
+            key={String(away.length === 0)}
+            label={tr('gameTabs.more', { count: away.length })}
+            align="right"
+            trigger={{ className: styles.more!, text: `+${Math.max(1, away.length)}`, listLabel: label }}
+            items={away.map((t) => ({
+              kind: 'item',
+              label: t.label,
+              icon: t.dormant ? 'lock' : t.icon,
+              ...(t.dormant ? { off: t.dormant } : {}),
+              onSelect: () => {
+                onChange(t.id);
+                // The picked tab is hidden until the bar is refitted around it.
+                const j = tabs.indexOf(t);
+                requestAnimationFrame(() => refs.current[j]?.focus());
+              },
+            }))}
+          />
         </div>
       </div>
     </div>

@@ -444,7 +444,7 @@ export function CharacterPage() {
           onExportPackage={exportPackage}
           pane={isPane(pane) ? pane : 'overview'}
           motionRow={(pane === 'motion' && row) || undefined}
-          personaOpen={{ edit: params.get('edit'), more: params.get('more') }}
+          personaOpen={params.get('edit')}
           motionView={pane === 'motion' && (view === 'generate' || view === 'switches') ? view : undefined}
           voiceTab={params.get('tab') === 'cfg' || row ? 'cfg' : undefined}
           // agentd's state of the character before a switch is not hers.

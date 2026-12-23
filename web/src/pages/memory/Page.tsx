@@ -237,7 +237,7 @@ export function MemoryPage() {
     <span className={styles.tools}>
       {view === 'about' && facts != null && facts.length > 0 && (
         <span className={styles.search}>
-          <SearchField look="bar" value={q} label={t('archive.search')} placeholder={t('archive.search')} shortcut={keyText('⌘F')} maxLength={500} onChange={setQ} />
+          <SearchField value={q} label={t('archive.search')} placeholder={t('archive.search')} shortcut={keyText('⌘F')} maxLength={500} onChange={setQ} />
         </span>
       )}
       <span className={styles.recLabel} aria-hidden="true">

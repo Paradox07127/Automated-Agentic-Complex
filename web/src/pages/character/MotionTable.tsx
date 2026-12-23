@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import type { AvatarAction, ImportedMotionEntry } from '../../bridge';
-import { Btn, Empty, ErrBar, FilterChips, Pill, SearchField, SecHead, SRow, SRowFoot, SRowFootScope, Switch } from '../../ui';
+import { Btn, Empty, ErrBar, Chips, Pill, SearchField, SecHead, SRow, SRowFoot, SRowFootScope, Switch } from '../../ui';
 import { DarkRow, Diamond, FootBar, GameSeg, PickBar, PickBox, ReqMark } from '../../ui/game';
 import { useCompact } from './compact';
 import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
@@ -171,7 +171,7 @@ export function MotionTable(p: MotionTableProps) {
       ) : (
         <div className={styles.bar}>
           <span className={styles.q}>
-            <SearchField look="capsule" value={q} label={t('motionTable.search')} placeholder={t('motionTable.search')} onChange={setQ} />
+            <SearchField value={q} label={t('motionTable.search')} placeholder={t('motionTable.search')} onChange={setQ} />
           </span>
           {filters.length > 2 && (
             // The board's 61 px a segment holds the Chinese names; other languages size the segments to their longest name.
@@ -245,7 +245,7 @@ export function MotionSwitches(p: MotionSwitchesProps) {
       <div className={styles.sw} data-motion-switches="">
         {groups.length > 1 && (
           <div className={styles.chips}>
-            <FilterChips look="paper" label={t('motionTable.jump')} options={groups.map((g) => ({ value: g.key, label: g.name }))} value={here ? [here] : []} onPick={jump} />
+            <Chips label={t('motionTable.jump')} options={groups.map((g) => ({ value: g.key, label: g.name }))} value={here} onPick={jump} />
           </div>
         )}
         <div className={styles.rules} ref={listRef}>

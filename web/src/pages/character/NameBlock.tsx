@@ -5,8 +5,8 @@ import { NodeChain, type ChainNode } from '../../charts';
 import type { Failure } from '../../domain/errorText';
 import { ErrorNotice } from '../../features/error';
 import { toast } from '../../shell/toast';
-import { Btn, Pill, type MenuItem } from '../../ui';
-import { FactCells, FactName, FactPairs, LoadBar, MoreMenu, PanelHead } from '../../ui/game';
+import { Btn, KV, Pill, type MenuItem } from '../../ui';
+import { FactName, LoadBar, MoreMenu, PanelHead } from '../../ui/game';
 import { useExitFade } from '../../ui/overlay';
 import { sizeText, voiceLanguage } from './labels';
 import { CODE_NAME, PROFILE_CHIPS, PROFILE_KEYS } from './profileLabels';
@@ -78,8 +78,8 @@ export function NameBlock(p: NameBlockProps) {
   const lines = [
     ...(f?.look ? [{ key: t('common:nav.appearance'), value: f.look }] : []),
     ...(p.voice ? [{ key: t('name.voice'), value: t('name.voiceLine', { lang: voiceLanguage(p.voice.language), voice: p.voice.voiceId }) }] : []),
-    ...(f?.version ? [{ key: t('name.version'), value: f.version, num: true }] : []),
-    ...(f?.bytes !== undefined ? [{ key: t('name.size'), value: sizeText(f.bytes), num: true }] : []),
+    ...(f?.version ? [{ key: t('name.version'), value: f.version }] : []),
+    ...(f?.bytes !== undefined ? [{ key: t('name.size'), value: sizeText(f.bytes) }] : []),
   ];
   const pack = p.pack;
   const menu: MenuItem[] = pack
@@ -107,13 +107,13 @@ export function NameBlock(p: NameBlockProps) {
       {lines.length > 0 && (
         <section className={styles.sec} aria-label={t('name.pack')}>
           <PanelHead look="bar" title={t('name.pack')} right={pack && <MoreMenu label={t('name.packMenu')} items={menu} />} />
-          <FactPairs items={lines} />
+          <KV look="cells" items={lines} />
         </section>
       )}
       {items.length > 0 && (
         <section className={styles.sec} aria-label={t('name.records')}>
           <PanelHead look="bar" title={t('name.records')} />
-          <FactCells items={items.map((c) => ({ label: t(`profile.${PROFILE_KEYS[c.label]}`), value: c.value }))} />
+          <KV look="cells" items={items.map((c) => ({ key: t(`profile.${PROFILE_KEYS[c.label]}`), value: c.value }))} />
         </section>
       )}
       {p.onPersona && (

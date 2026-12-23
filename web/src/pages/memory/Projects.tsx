@@ -200,7 +200,6 @@ function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession
         )}
       </Block>
       <KV
-        look="row"
         items={[
           { key: tr('projects.progress'), value: t.progress },
           { key: tr('projects.nextStep'), value: t.next_step ?? '—' },

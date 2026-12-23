@@ -6,7 +6,7 @@ export interface PanelHeadProps {
   title: string;
   icon?: ReactNode;
   right?: ReactNode;
-  look?: 'doc' | 'bar' | 'line';
+  look?: 'doc' | 'bar';
 }
 
 export function PanelHead({ title, icon, right, look = 'doc' }: PanelHeadProps) {
@@ -21,7 +21,7 @@ export function PanelHead({ title, icon, right, look = 'doc' }: PanelHeadProps) 
         {title}
       </h3>
       {right != null && (
-        <div className={styles.right} data-theme={look === 'line' ? undefined : 'dark'}>
+        <div className={styles.right} data-theme="dark">
           {right}
         </div>
       )}

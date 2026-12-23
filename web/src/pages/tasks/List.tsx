@@ -150,7 +150,7 @@ function ReminderRow({ c, index, now, busy, onCancel }: { c: WireCommitment; ind
 function Chapter({ title, count, children }: { title: string; count: number; children: ReactNode }) {
   return (
     <section className={gs.grp} aria-label={title}>
-      <SecHead variant="mission" title={title} count={count} />
+      <SecHead title={title} count={count} block />
       <div className={gs.rows} role="group" aria-label={title}>
         {children}
       </div>

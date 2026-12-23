@@ -130,10 +130,6 @@
   font-family: var(--ef-font-mono);
 }
 
-.long {
-  overflow-wrap: anywhere;
-}
-
 .sec {
   display: flex;
   flex-direction: column;

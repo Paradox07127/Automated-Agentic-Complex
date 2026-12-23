@@ -234,7 +234,6 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
           </div>
         )}
         <KV
-          look="row"
           items={[
             {
               key: t('detail.source'),
