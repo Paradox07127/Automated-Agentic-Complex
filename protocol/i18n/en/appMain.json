@@ -158,7 +158,7 @@
     "tableNotOpened": "The card table couldn’t open: {{why}}",
     "tableWhy": {
       "noCharacter": "there is no character yet",
-      "noProps": "the app has no card table art",
+      "noProps": "the card table art isn’t downloaded yet; get it in Features › Cards with the Character",
       "unsupported": "the Operator view can’t show the card table",
       "unknownRoom": "the requested table isn’t recognized",
       "busy": "the Operator view is busy; try again shortly",

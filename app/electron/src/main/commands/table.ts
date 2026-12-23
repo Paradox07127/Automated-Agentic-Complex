@@ -15,12 +15,9 @@ const ROOM_SEAT = 'room_seat';
 /** The renderers open her table for a C3 `room` dir whose last part is this. */
 const TABLE_ROOM = 'cardtable';
 
-/** build_components.py `stage_props`. */
-const PROPS_COMPONENT = 'props.cardtable', PROPS_FILE = 'cardtable.acchar';
-
-export function propsPackage(o: { contents: string | null; resources: string; repo: string; env: Record<string, string | undefined> }): string | null {
-  const path = o.contents !== null ? join(o.resources, 'components', PROPS_COMPONENT, 'payload', PROPS_FILE)
-    : o.env.AAC_PROPS ? resolve(o.env.AAC_PROPS) : join(o.repo, '.local', 'props', PROPS_FILE);
+/** The props package of a launch without components (a development or `--config` run). */
+export function propsPackage(repo: string, given: string | undefined): string | null {
+  const path = given ? resolve(given) : join(repo, '.local', 'props', 'cardtable.acchar');
   try {
     return statSync(path).isFile() ? path : null;
   } catch {

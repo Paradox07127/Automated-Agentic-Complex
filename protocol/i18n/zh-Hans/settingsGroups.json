@@ -245,7 +245,8 @@
     "names": {
       "harnessPi": "Pi 运行时",
       "voiceGsv": "GPT-SoVITS 引擎",
-      "serviceMocap": "动捕组件"
+      "serviceMocap": "动捕组件",
+      "cardTable": "牌桌素材"
     },
     "installFailed": "安装失败：{{reason}}",
     "broken": "已损坏：{{reason}}",
@@ -273,6 +274,17 @@
     "section": "组件",
     "readFailed": "读取失败",
     "refresh": "刷新",
+    "firstUse": {
+      "title": "先下载{{title}}？",
+      "note": "第一次用要从网上下载约 {{size}}，装好后自动生效。下载时可以去别的页面",
+      "needed": "需要先下载",
+      "download": "下载",
+      "unavailable": "现在下载不了：{{reason}}",
+      "noIndex": "这个版本的应用没有下载目录",
+      "noVersion": "还没有适合这台电脑的版本",
+      "installed": "{{title}}已装好，正在重启后台服务",
+      "ownServer": "改用自己的服务地址"
+    },
     "mocap": {
       "title": "{{what}}？",
       "go": "下载并安装",

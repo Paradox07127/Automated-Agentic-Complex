@@ -246,7 +246,8 @@
     "names": {
       "harnessPi": "Pi Runtime",
       "voiceGsv": "GPT-SoVITS Engine",
-      "serviceMocap": "Motion Capture Component"
+      "serviceMocap": "Motion Capture Component",
+      "cardTable": "Card Table Art"
     },
     "installFailed": "Install failed: {{reason}}",
     "broken": "Damaged: {{reason}}",
@@ -274,6 +275,17 @@
     "section": "Components",
     "readFailed": "Couldn’t read",
     "refresh": "Refresh",
+    "firstUse": {
+      "title": "Download {{title}} first?",
+      "note": "The first use downloads about {{size}} from the internet and takes effect by itself once installed. You can use other pages meanwhile",
+      "needed": "Download needed",
+      "download": "Download",
+      "unavailable": "Can’t download now: {{reason}}",
+      "noIndex": "this version of the app has no download catalog",
+      "noVersion": "no version is published for this computer yet",
+      "installed": "{{title}} installed; restarting the background service",
+      "ownServer": "Use your own service address"
+    },
     "mocap": {
       "title": "{{what}}?",
       "go": "Download and Install",

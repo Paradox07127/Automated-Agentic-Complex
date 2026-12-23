@@ -71,7 +71,7 @@ Apart from API Keys and sign-ins, the files are not encrypted. Anyone and any pr
 - **Updates**: at startup and every 6 hours after that, it connects to GitHub. Turn this off in [Check for Updates Automatically](app:settings/about/update).
 - **Mailbox and Notices**: when you open Home, the Mailbox or the Notices window, it fetches them from GitHub and the documentation site.
 - **Model downloads**: they start only when you click download.
-- **Component list**: after each start of the background service, the first time you open [About](app:settings/about) in Settings, or while voice or Video Motion Capture is on in the Features page, it fetches the list of installable components and versions from GitHub once.
+- **Component list**: after each start of the background service, the first time you open [About](app:settings/about) in Settings, or while voice or Video Motion Capture is on in the Features page, and when the GPT-SoVITS engine or card table art you use is not downloaded yet, it fetches the list of installable components and versions from GitHub once.
 
 None of these carry your account or your content. The app has no usage statistics and does not report crashes.
 

@@ -11,9 +11,12 @@ export interface ComponentInUse {
 
 /** Main surface only. */
 export interface ComponentsOps {
-  /** Empty outside a packaged app. */
-  list(): Promise<ComponentInUse[]>;
+  /** null outside a packaged app, whose parts are the checkout's. */
+  list(): Promise<ComponentInUse[] | null>;
 }
+
+/** The card table's art, downloaded when first used (pages/settings/firstUse.tsx) as the built-in voice engine is. */
+export const CARD_TABLE = 'props.cardtable';
 
 /** The mocap service's component: shown on its card under 应用内置, not in 组件. agentd runs it straight from the store. */
 export const MOCAP_SERVICE = 'service.mocap';

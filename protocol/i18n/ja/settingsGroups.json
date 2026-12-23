@@ -245,7 +245,8 @@
     "names": {
       "harnessPi": "Pi ランタイム",
       "voiceGsv": "GPT-SoVITS エンジン",
-      "serviceMocap": "モーションキャプチャ用コンポーネント"
+      "serviceMocap": "モーションキャプチャ用コンポーネント",
+      "cardTable": "カードテーブル素材"
     },
     "installFailed": "インストール失敗：{{reason}}",
     "broken": "破損：{{reason}}",
@@ -273,6 +274,17 @@
     "section": "コンポーネント",
     "readFailed": "読み込み失敗",
     "refresh": "更新",
+    "firstUse": {
+      "title": "先に{{title}}をダウンロードしますか？",
+      "note": "初回はインターネットから約 {{size}} をダウンロードし、インストール後に自動で有効になります。ダウンロード中はほかのページを使えます",
+      "needed": "ダウンロードが必要",
+      "download": "ダウンロード",
+      "unavailable": "今はダウンロードできません：{{reason}}",
+      "noIndex": "このバージョンのアプリにはダウンロードカタログがありません",
+      "noVersion": "このコンピューター向けのバージョンはまだありません",
+      "installed": "{{title}}をインストールしました。バックグラウンドサービスを再起動しています",
+      "ownServer": "自分のサービスのアドレスを使う"
+    },
     "mocap": {
       "title": "{{what}}しますか？",
       "go": "ダウンロードしてインストール",

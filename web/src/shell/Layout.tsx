@@ -39,6 +39,7 @@ const UNDER_TOP = new Set(['settings', 'features', 'memory', 'tasks', 'overview'
 const NO_LATTICE = new Set(['onboarding', 'chat', 'settings', 'diag']);
 
 let prefetched = false;
+let installs = false;
 
 export function Layout() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -88,6 +89,11 @@ export function Layout() {
       const up = s.processes.agentd.state === 'running' || s.processes.agentd.state === 'external';
       const pid = s.processes.agentd.pid;
       if (up && (!wasUp || pid !== lastPid)) refresh();
+      // Once a launch: the shell loads this window, hidden, as soon as agentd is up.
+      if (up && !installs && getBridge().surface === 'main') {
+        installs = true;
+        void import('../pages/settings/firstUse').then((m) => m.installMissing());
+      }
       if (!up) setCapabilitiesFailure(null);
       wasUp = up;
       lastPid = pid;

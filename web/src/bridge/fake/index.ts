@@ -20,7 +20,7 @@ import type {
 import type { CharacterExpression } from '../character';
 import type { MockRoute } from '../../mock/types';
 import { chatRoutes } from '../../mock/chat';
-import { COMPONENTS_IN_USE } from '../../mock/components';
+import { componentsInUse } from '../../mock/components';
 import { fakeAnnotate, fakeCamera, fakeCards, fakeGrant, fakeResize, PHOTO_DEMO } from './overlays';
 import { mockRoutes } from '../../mock';
 import { MOTIONS } from '../../mock/character';
@@ -376,7 +376,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       publish();
       return result;
     } },
-    components: { list: async () => COMPONENTS_IN_USE.map((c) => ({ ...c })) },
+    components: { list: async () => componentsInUse() },
     permissions: {
       status: async () => ({ ...permissions }),
       request: async (kind) => permissions[kind],

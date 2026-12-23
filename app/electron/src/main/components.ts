@@ -12,8 +12,8 @@ import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 /** A component that resolved; `store`: the copy agentd installed in the component store, not the app's own. */
 interface Component { manifest: Manifest; payload: string; entrypoints: Record<string, string>; source: 'bundle' | 'store' }
 
-/** The ids whose store copy may stand in for the app's: the components whose paths go to agentd. */
-const STORE_IDS: readonly string[] = ['harness.pi', 'voice.gsv', 'voice.breeze'];
+/** The ids agentd's store may hold, in place of the app's own copy or without one. */
+const STORE_IDS: readonly string[] = ['harness.pi', 'voice.gsv', 'voice.breeze', 'props.cardtable'];
 
 /** The real path, or null when it does not resolve. */
 function real(path: string): string | null {
@@ -111,6 +111,8 @@ export interface Composition {
   /** `voice.gsv`'s gsv.cpp server and text sidecar script. */
   gsvServer: string | null; gsvSidecar: string | null;
   breezeServer: string | null;
+  /** `props.cardtable`'s props package file. */
+  cardTable: string | null;
   /** Components other than host that did not resolve → why. */
   missing: Record<string, Reason>;
   /** The payloads of the `characters.` components, in lock order: what the seed library is composed of. */
@@ -142,7 +144,8 @@ export function prepareComponents(options: { resources: string; platform: ShellP
   return {
     agentd: at('agentd', agentd), python: at('runtime.python', (c) => c.entrypoints.python), renderer: at('renderer', (c) => c.entrypoints.executable),
     webUI: at('web-ui', (c) => c.payload), launcher: at('agentd', (c) => c.entrypoints.launcher), harnessSites: pi ? { 'harness.pi': pi.payload } : {},
-    gsvServer: gsv?.server ?? null, gsvSidecar: gsv?.sidecar ?? null, breezeServer: find('voice.breeze')?.entrypoints.server ?? null, missing,
+    gsvServer: gsv?.server ?? null, gsvSidecar: gsv?.sidecar ?? null, breezeServer: find('voice.breeze')?.entrypoints.server ?? null,
+    cardTable: find('props.cardtable')?.entrypoints.package ?? null, missing,
     characters: components.filter((c) => c.manifest.id.startsWith('characters.')).map((c) => c.payload), hostRequires: find('host')!.manifest.requires,
     inUse: components.filter((c) => STORE_IDS.includes(c.manifest.id))
       .map(({ manifest: { id, version, bytes }, source }) => ({ id, version, bytes, source })),

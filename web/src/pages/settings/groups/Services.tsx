@@ -14,10 +14,11 @@ import { Btn, Field, IconBtn, InfoTip, RadioDot, Select, StatusTag, Table, Table
 import { GameSeg } from '../../../ui/game';
 import { useSettings } from '../ctx';
 import { draftOf, problem, recordOf, SERVICE_NAME, serviceRow, type ServiceDraft } from '../servicesDraft';
+import { FirstUseLine, firstUse, saveChoice } from '../firstUse';
 import { groupLabel, groupOf, labelOf, usePluginsOn } from '../registry';
 import { SetRow } from '../SetRow';
 import { BreezeRows, breezeEstimate, useBreezeModels, useVoiceBase } from './BreezeModels';
-import { ComponentLine, MocapServiceLine, noMocapVersion, VOICE_ENGINE, type Components } from './Components';
+import { ComponentLine, MocapServiceLine, noMocapVersion, setFirstUse, useFirstUses, useMissing, VOICE_ENGINE, type Components } from './Components';
 import { LlmSecretRows, MocapTokenRow, MotionTokenRow } from './ServiceSecrets';
 import { TtsSecretRows } from './SpeakService';
 import type { ServiceId, ServiceMode, ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
@@ -366,7 +367,7 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
     : voiceLamp(diag.voice, null);
   // The provider is a draft of the page, applied after its service's record, so 撤销 or a refused 应用 keeps the engine that works.
   // Leaving it drops the draft of every other unsaved service, whose fields are no longer shown.
-  const setProvider = (v: string) => {
+  const draftProvider = (v: string) => {
     const others = Object.values(VOICES).filter((x) => x.provider !== v).map((x) => x.service);
     const left = new Set(others.filter((s) => records[s].mode === 'off').map(serviceRow));
     model.setDraft(({ voiceProvider: _old, ...rest }) => {
@@ -378,6 +379,24 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
       const c = cards[s];
       if (records[s].mode !== 'off' && c.dirty && c.draft.mode !== 'off' && !c.draft.url.trim()) c.put({ mode: 'off' });
     }
+  };
+  const ownServer = (
+    <Btn
+      variant="link"
+      size="sm"
+      onClick={() => {
+        model.ask(null);
+        setFirstUse(VOICE_ENGINE, null);
+        draftProvider(VOICES.gsv.provider);
+        cards.tts_api.put({ mode: 'url' });
+      }}
+    >
+      {t('components.firstUse.ownServer')}
+    </Btn>
+  );
+  const setProvider = (v: string) => {
+    if (v !== VOICES.gsv.builtin) return draftProvider(v);
+    void firstUse(VOICE_ENGINE, model.ask, () => draftProvider(v), () => saveChoice({ voiceProvider: v }, labelOf('voiceProvider')), ownServer);
   };
   const pick = (i: VoiceInterface) => {
     if (picked && via?.builtin) localStorage.setItem(LAST_RUN, JSON.stringify({ ...lastRuns(), [picked]: provider }));
@@ -397,6 +416,8 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
     cards[via.service].put({ mode: v as ServiceMode });
   };
   const label = VOICE_INTERFACES.find((i) => i.value === picked)?.label ?? '';
+  const engineJob = useFirstUses((s) => s[VOICE_ENGINE]?.job);
+  const engineMissing = useMissing(VOICE_ENGINE);
   const engine = components?.rows.find((r) => r.id === VOICE_ENGINE);
   // A built-in engine's memory; an interface not picked would run built in while its service has no 接法.
   const estimate = (i: VoiceInterface): string | null => {
@@ -424,10 +445,13 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
   );
   const how = (
     <>
+      <FirstUseLine id={VOICE_ENGINE} missing={provider === 'gsv_cpp' && engineMissing} onChoose={() => setProvider(VOICES.gsv.builtin!)}>
+        {!engineJob && ownServer}
+      </FirstUseLine>
       <BreezeRows b={b} v={base} breeze={provider === 'breeze_cpp'} sounds={picked === 'breeze'} voiceOn={voiceOn} gsvEstimate={estimate('gsv')} disabled={run.disabled} />
       {provider === 'gsv_cpp' && (
         <>
-          {engine && components && <ComponentLine c={components} row={engine} info={t('services.engineInfo')} />}
+          {engine && components && !engineMissing && <ComponentLine c={components} row={engine} info={t('services.engineInfo')} />}
           <SetRow
             id="gsvVariant"
             title={labelOf('gsvVariant')}

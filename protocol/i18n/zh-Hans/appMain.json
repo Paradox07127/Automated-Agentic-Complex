@@ -158,7 +158,7 @@
     "tableNotOpened": "牌桌没能打开：{{why}}",
     "tableWhy": {
       "noCharacter": "还没有角色",
-      "noProps": "应用里没有牌桌素材",
+      "noProps": "牌桌素材还没有下载，请到「功能 › 和角色打牌」下载",
       "unsupported": "角色画面暂不支持牌桌",
       "unknownRoom": "无法识别要打开的牌桌",
       "busy": "角色画面正忙，请稍后再试",

@@ -111,7 +111,7 @@ interface LaunchInput {
   platform: ShellPlatform;
   /** The preview addon's `rendezvous()`; absent without the addon or its rendezvous. */
   previewRendezvous?: string;
-  /** The card table's props package file (commands/table.ts propsPackage); null or absent without one. */
+  /** The card table's props package file (index.ts propsFile); null or absent without one. */
   props?: string | null;
 }
 

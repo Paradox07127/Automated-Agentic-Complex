@@ -185,6 +185,26 @@ test('an installed store copy stands in for the bundled one; one that does not h
   }
 });
 
+test('the card table comes from the store copy, else the bundled one; an app with no copy of what is downloaded at first use reports nothing missing', (t) => {
+  const root = temp(t), TABLE = { package: 'cardtable.acchar' }, lines: string[] = [];
+  const table = (resources: string, store: string) => prepareComponents({ resources, platform: 'mac', store, log: (line) => lines.push(line) });
+  const app = portableApp(join(root, 'bundled')), lock = JSON.parse(readFileSync(app.lock, 'utf8'));
+  lock.components.push({ id: 'props.cardtable', version: '1.0.0' });
+  write(app.lock, JSON.stringify(lock));
+  write(join(app.bundle, 'props.cardtable/component.json'), manifest('props.cardtable', { entrypoints: TABLE }));
+  write(join(app.bundle, 'props.cardtable/payload/cardtable.acchar'), '');
+  assert.equal(table(app.resources, join(root, 'none')).cardTable, join(app.bundle, 'props.cardtable/payload/cardtable.acchar'));
+
+  const bare = portableApp(join(root, 'bare')), without = table(bare.resources, join(root, 'none'));
+  assert.deepEqual([without.missing, without.cardTable, without.harnessSites, without.gsvServer, without.inUse], [{}, null, {}, null, []]);
+  const store = join(root, 'store'), payload = storeCopy(store, 'props.cardtable', { entrypoints: TABLE });
+  for (const { resources } of [app, bare]) {
+    const stored = table(resources, store);
+    assert.deepEqual([stored.cardTable, stored.inUse.map((c) => [c.id, c.source])], [join(payload, 'cardtable.acchar'), [['props.cardtable', 'store']]]);
+  }
+  assert.deepEqual(lines, []);
+});
+
 test('the renderer does not start without its component or a library, and an exit that a restart cannot help fails it at once', () => {
   assert.equal(rendererPreflight(baseConfig({ missing_components: { renderer: 'componentMissing' } }))?.kind, 'failed');
   assert.equal(rendererPreflight(baseConfig({ character_library_missing: ['agentd'] }))?.kind, 'failed');

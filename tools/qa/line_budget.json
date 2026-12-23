@@ -7,7 +7,7 @@
  "app/electron": {
   "generated": 1036,
   "product": 42204,
-  "test": 18501
+  "test": 18521
  },
  "app/helpers/mac": {
   "generated": 1088,
@@ -287,6 +287,13 @@
    "from": 10866,
    "to": 10898,
    "why": "A crashed Windows helper ends instead of locking itself up"
+  },
+  {
+   "area": "app/electron",
+   "kind": "test",
+   "from": 18501,
+   "to": 18521,
+   "why": "The card table and the voice engine are resolved from the component store"
   }
  ]
 }

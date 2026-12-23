@@ -432,7 +432,7 @@ export interface Resources {
       "tableNotOpened": "牌桌没能打开：{{why}}",
       "tableWhy": {
         "noCharacter": "还没有角色",
-        "noProps": "应用里没有牌桌素材",
+        "noProps": "牌桌素材还没有下载，请到「功能 › 和角色打牌」下载",
         "unsupported": "角色画面暂不支持牌桌",
         "unknownRoom": "无法识别要打开的牌桌",
         "busy": "角色画面正忙，请稍后再试",
@@ -8611,7 +8611,8 @@ export interface Resources {
       "names": {
         "harnessPi": "Pi 运行时",
         "voiceGsv": "GPT-SoVITS 引擎",
-        "serviceMocap": "动捕组件"
+        "serviceMocap": "动捕组件",
+        "cardTable": "牌桌素材"
       },
       "installFailed": "安装失败：{{reason}}",
       "broken": "已损坏：{{reason}}",
@@ -8639,6 +8640,17 @@ export interface Resources {
       "section": "组件",
       "readFailed": "读取失败",
       "refresh": "刷新",
+      "firstUse": {
+        "title": "先下载{{title}}？",
+        "note": "第一次用要从网上下载约 {{size}}，装好后自动生效。下载时可以去别的页面",
+        "needed": "需要先下载",
+        "download": "下载",
+        "unavailable": "现在下载不了：{{reason}}",
+        "noIndex": "这个版本的应用没有下载目录",
+        "noVersion": "还没有适合这台电脑的版本",
+        "installed": "{{title}}已装好，正在重启后台服务",
+        "ownServer": "改用自己的服务地址"
+      },
       "mocap": {
         "title": "{{what}}？",
         "go": "下载并安装",

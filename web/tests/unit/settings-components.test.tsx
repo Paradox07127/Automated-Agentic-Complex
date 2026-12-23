@@ -5,20 +5,18 @@ import type { ComponentInUse, WireComponents } from '../../src/bridge/components
 import { componentsBody } from '../../src/mock/components';
 import type { MockRoute } from '../../src/mock/types';
 import { demoNative } from '../../src/mock/settings';
-import { ComponentLine, ComponentsSection, MocapServiceLine, useComponents, VOICE_ENGINE } from '../../src/pages/settings/groups/Components';
+import { ComponentsSection, MocapServiceLine, useComponents } from '../../src/pages/settings/groups/Components';
 import type { Native } from '../../src/pages/settings/native';
 import { SettingsHost } from './settingsHarness';
 
 let native: Native;
 
-/** 组件 and, as the voice card shows it, the voice engine's row, on one read. */
+/** 组件 and the mocap service's row, on one read. */
 function Page() {
   const c = useComponents();
-  const engine = c.rows.find((r) => r.id === VOICE_ENGINE);
   return (
     <>
       <ComponentsSection c={c} />
-      {engine && <ComponentLine c={c} row={engine} />}
       <MocapServiceLine c={c} />
     </>
   );

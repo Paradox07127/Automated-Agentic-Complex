@@ -4,6 +4,7 @@ import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.gen
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { getBridge } from '../../bridge';
 import { put } from '../../bridge/agentd';
+import { CARD_TABLE } from '../../bridge/components';
 import type { ObservationPausedResponse } from '../../bridge/agentd-routes.generated';
 import { appNow } from '../../bridge/clock';
 import { shellPlatform } from '../../bridge/platformText';
@@ -24,8 +25,9 @@ import { sendsOf, Why } from '../settings/Band';
 import { useSettings } from '../settings/ctx';
 import { useFeature } from '../settings/featureState';
 import { usePluginFlip, kernelKnown, useSwitching } from '../settings/flip';
+import { FirstUseLine } from '../settings/firstUse';
 import { permMissingText, unconfirmed } from '../settings/perms';
-import type { Components } from '../settings/groups/Components';
+import { type Components, useMissing } from '../settings/groups/Components';
 import { ForgetRows } from '../settings/groups/Data';
 import { FeatureSettings, NO_ROWS } from '../settings/groups/FeatureRows';
 import type { Services } from '../settings/groups/ServicesData';
@@ -130,6 +132,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
   const running = usePlugins();
   const flip = usePluginFlip();
   const f = useFeature(id);
+  const tableMissing = useMissing(CARD_TABLE);
   const switching = useSwitching(model).find((s) => s.id === id);
   const p = PLUGINS.find((x) => x.id === id)!;
   const state = graph.nodes.find((n) => n.id === id)!.state;
@@ -283,6 +286,13 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
           <div className={styles.why}>
             {/* Screen Awareness keeps recording the front app and its time without them. */}
             <span>{t(id === 'screen_awareness' ? 'featureBoard.awarenessPermWhy' : 'featureBoard.permWhy', { perms: lacking.map((row) => row.label).join(t('listSep')) })}</span>
+          </div>
+        )}
+        {id === 'card_game' && (
+          <div className={styles.rows}>
+            <SRowCompactScope>
+              <FirstUseLine id={CARD_TABLE} missing={isOn && tableMissing} onChoose={() => void flip(id, true)} />
+            </SRowCompactScope>
           </div>
         )}
         {need.length > 0 && <SideKV look="need" items={need} />}

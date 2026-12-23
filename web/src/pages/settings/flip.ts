@@ -1,5 +1,6 @@
 import { createElement, Fragment, useEffect, useState } from 'react';
 import { AgentdCallError } from '../../bridge/agentd';
+import { CARD_TABLE } from '../../bridge/components';
 import i18next from '../../i18n';
 import { pluginKey } from '../../shell/plugins';
 import { Btn } from '../../ui';
@@ -7,6 +8,7 @@ import { pluginSaveChanges } from '../../shell/switches';
 import { clock, failure, readBriefSettings, saveBriefSettings } from './api';
 import { useSettings, type RuntimeView } from './ctx';
 import type { Vals } from './fields';
+import { firstUse, saveChoice } from './firstUse';
 import type { SettingsModel, ToastSpec } from './model';
 import { labelOf } from './registry';
 import { PLUGINS, type PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
@@ -85,7 +87,7 @@ export const selectedKernel = (model: Pick<SettingsModel, 'value'>, runtime: Run
 /**
  * Turns a plug-in on or off as its card's switch does, `with` (prerequisites to turn on) saved with it. 「AI 对话」 takes
  * harness_bridge with it for another kernel than Pi, saved at once with undo. Resolves false when nothing was saved: the kernel
- * is not read yet, or the save failed or was cancelled at its ask.
+ * is not read yet, the save failed or was cancelled at its ask, or the card table is downloaded first.
  */
 export function usePluginFlip() {
   const { model, runtime, goRow } = useSettings();
@@ -111,6 +113,7 @@ export function usePluginFlip() {
       if (id === 'daily_brief' && next) dailyOnAfter(saved, model);
       return Promise.resolve(saved).then((ok) => ok !== false);
     };
+    if (next && [id, ...withIds].includes('card_game')) return firstUse(CARD_TABLE, model.ask, write, () => saveChoice({ ...extra, [pluginKey(id)]: true }, labelOf(pluginKey(id))));
     if (id !== 'screen_awareness' || next) return write();
     // Turning it off keeps what it observed: asked once, with the way to clear those records first.
     return new Promise((resolve) => {

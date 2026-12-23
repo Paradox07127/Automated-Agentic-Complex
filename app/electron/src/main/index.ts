@@ -193,7 +193,7 @@ const CONTENTS = packagedContents(RESOURCES);
 const PACKED_CHANNEL = packedChannel(dirname(process.execPath));
 /** 更新渠道 while none is saved. */
 const PACKED_UPDATE_CHANNEL: UpdateChannel = PACKED_CHANNEL?.endsWith('-beta') ? 'beta' : 'stable';
-const propsFile = () => propsPackage({ contents: CONTENTS, resources: RESOURCES, repo: resolve(import.meta.dirname, '../../..'), env: process.env });
+const propsFile = () => (composition === null ? propsPackage(resolve(import.meta.dirname, '../../..'), process.env.AAC_PROPS) : composition.cardTable);
 const after = (ms: number, fn: () => void) => afterSeconds(ms / 1000, fn);
 const PYTHON_FLAGS = pythonFlags(CONTENTS !== null);
 const DEV_WEB = devWebServer(process.argv, CONTENTS !== null);
@@ -308,13 +308,15 @@ if (!explicitConfig && bootstrapError === null) {
 let composition: Composition | null = packaged?.composition ?? null;
 function recompose(c: Config): Config {
   if (packaged === null) return c;
-  const platform = shellPlatform();
+  const platform = shellPlatform(), table = composition?.cardTable;
   try {
     composition = prepareComponents({ resources: RESOURCES, platform, store: componentStoreDir(c.agentdStateDir, platform), log: companionLog });
   } catch (e) {
     companionLog(`components not resolved again: ${errorText(e)}`);
     return c;
   }
+  // The renderer has the card table it was launched with.
+  if (composition.cardTable !== table) void renderer?.restart();
   return composedConfig(c, composition);
 }
 const runtime = new RuntimeCoordinator(Date.now);
@@ -1245,7 +1247,7 @@ function opsContext(surface: Surface): OpsContext {
       agentdStateDir: config?.agentdStateDir ?? null },
     agentd: agentdClient, store, feedSource,
     diag: diagSource,
-    components: () => composition?.inUse ?? [],
+    components: () => composition?.inUse ?? null,
     supervisor: supervisor && agentdRestart && {
       state: () => supervisor.state, pid: () => supervisor.pid, ...agentdRestart, avatar: () => rendererState,
       restartAvatar: renderer ? restartAfterPackageChange : undefined, avatarPid: () => renderer?.pid,

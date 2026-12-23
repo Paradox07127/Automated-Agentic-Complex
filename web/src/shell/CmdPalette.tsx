@@ -7,6 +7,7 @@ import { openHelp } from '../features/help';
 import { AgentdCallError, get, post, postJob, put, seg, setMeeting, setQuiet } from '../bridge/agentd';
 import type { ObservationPausedResponse } from '../bridge/agentd-routes.generated';
 import { appNow } from '../bridge/clock';
+import { CARD_TABLE } from '../bridge/components';
 import { keyText } from '../bridge/platformText';
 import { refreshRuntime, RUNTIME_KEY, useRuntimePublic } from '../data/runtime';
 import { gameClips } from '../design/gameClips.generated';
@@ -88,7 +89,8 @@ async function pluginChanges(qc: QueryClient, id: PluginId, on: boolean, withIds
 }
 
 /** 开启 / 关闭 a plug-in: saved to config.json as its card on 功能 saves it; agentd runs it after its restart, offered in the notice
- *  unless the host restarts it on its own. 语音 where agentd says it would be slow goes to its card instead, which asks first. */
+ *  unless the host restarts it on its own. 语音 where agentd says it would be slow, and 和角色打牌 without its card table, go to
+ *  their card instead, which asks first. */
 async function flipPlugin(qc: QueryClient, id: PluginId, on: boolean, withIds: readonly PluginId[], savedKernel: SettingValue | undefined) {
   const bridge = getBridge();
   const name = i18next.t(`plugins:${id}`);
@@ -101,6 +103,10 @@ async function flipPlugin(qc: QueryClient, id: PluginId, on: boolean, withIds: r
         navigate(switchRoute('voice'));
         return;
       }
+    }
+    if (on && id === 'card_game' && (await bridge.components.list())?.every((c) => c.id !== CARD_TABLE)) {
+      navigate(switchRoute(id));
+      return;
     }
     const r = await bridge.settings.save(await pluginChanges(qc, id, on, withIds, savedKernel));
     if (r.error) {

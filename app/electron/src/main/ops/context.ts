@@ -53,7 +53,7 @@ export interface OpsContext {
   /** `GET /diag/stream`, connected while a page subscribes. */
   diag: EventSource | null;
   /** The components agentd last launched with (components.ts Composition `inUse`). */
-  components: () => ComponentInUse[];
+  components: () => ComponentInUse[] | null;
   /** `avatar` is the renderer's state; `restartAvatar` and `avatarPid` are there once the renderer is supervised.
    *  `restart` and `restartSoon`: supervisor.ts coalescedRestart's. `whileStopped` and `resetLocalData`: AgentdSupervisor's. */
   supervisor: {

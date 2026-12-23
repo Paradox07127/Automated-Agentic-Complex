@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
+import { CARD_TABLE } from '../../bridge/components';
 import { hotkeyText } from '../../bridge/platformText';
 import { downloadSize } from '../../domain/voiceState';
 import { codeText } from '../../domain/errorText';
@@ -16,9 +17,11 @@ import { FeatureCard, type FeatureFact } from '../../ui/game';
 import { sendsOf } from '../settings/Band';
 import { useSettings } from '../settings/ctx';
 import { useFeature } from '../settings/featureState';
+import { firstUse, useFirstUse } from '../settings/firstUse';
 import { kernelKnown, usePluginFlip, useSwitching } from '../settings/flip';
 import { permMissingText } from '../settings/perms';
 import { useVoiceBase } from '../settings/groups/BreezeModels';
+import { useMissing, VOICE_ENGINE } from '../settings/groups/Components';
 import { labelOf, REGISTRY } from '../settings/registry';
 import { useFeatureEntries, useFeatureOn, useSavedOn } from './Board';
 import { costText, nameOf, outboundOf, type FeatureEntry } from './entries';
@@ -119,6 +122,10 @@ function Card({ id, on }: { id: PluginId; on: boolean }) {
         : base.state === 'failed'
           ? [{ label: t('feature.pill.voiceBaseFailed'), tone: 'need', onClick: voiceBase.retry }]
           : [];
+  const needed = id === 'card_game' ? CARD_TABLE : builtin ? VOICE_ENGINE : null;
+  const missing = useMissing(needed);
+  const use = useFirstUse(needed, on && missing, () => void (on && needed ? firstUse(needed, model.ask, () => {}, async () => {}) : flip(id, true)));
+  const missingFacts: FeatureFact[] = use?.text ? [{ label: use.text, tone: 'need' }] : [];
   const key = pluginKey(id);
   const kernel = id === 'harness_bridge';
   const disabled = !native || (id === 'light_ai' && !kernelKnown(model, runtime));
@@ -144,9 +151,9 @@ function Card({ id, on }: { id: PluginId; on: boolean }) {
           </span>
         )
       }
-      facts={[...baseFacts, ...facts]}
+      facts={[...missingFacts, ...baseFacts, ...facts]}
       action={
-        absent ? (
+        use?.control ?? (absent ? (
           <Btn size="sm" go onClick={voiceBase.retry}>
             {t('card.download')}
           </Btn>
@@ -154,7 +161,7 @@ function Card({ id, on }: { id: PluginId; on: boolean }) {
           <Btn size="sm" go onClick={() => open(key)}>
             {t('card.details')}
           </Btn>
-        )
+        ))
       }
     />
   );
