@@ -1,6 +1,5 @@
 from collections import OrderedDict, deque
 from http.server import ThreadingHTTPServer
-import json
 import sys
 import threading
 import time
@@ -31,7 +30,6 @@ from character.focus import Focus
 from character.gate import Gate
 from character.guide import Guide
 from character.interactions import PRESETS
-from character.proactive import WANT_COMMENT
 from character.returning import Return
 from character.routine import Routine
 from observation.desktop_presence import PresenceFeed
@@ -158,24 +156,6 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
                             and not self._text_only("text") else None)
 
     @property
-    def trace(self):
-        return self._trace_store
-
-    @trace.setter
-    def trace(self, store):
-        self._trace_store = store
-        if store is not None:
-            with store.lock:
-                row = store.db.execute("SELECT event FROM trace_events WHERE kind='judge.decided' AND EXISTS "
-                    "(SELECT 1 FROM json_each(event, '$.attrs.answers') AS answer "
-                    "WHERE json_extract(answer.value, '$.id')=?) ORDER BY id DESC LIMIT 1",
-                    (WANT_COMMENT["id"],)).fetchone()
-            if row is not None:
-                event = json.loads(row[0])
-                self._last_judge = {"backend": event["attrs"]["backend"], "answers": event["attrs"]["answers"],
-                                    "at": event["t_wall"]}
-
-    @property
     def tally(self):
         return self.attention if self.attention is not None else self.her_tally
 
@@ -229,7 +209,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.character_generation = 0
         self.switch = None  # {switch_id, to, expires_at, mouth}, or None
         self._committed = {}  # switch_id -> (clock time of its commit, the commit's 200 body)
-        self._switch_lock = threading.RLock()
+        self._switch_lock = threading.RLock()  # a switch, the claim of a line, the pending gift
         self.mouth_factory = None  # character id -> Mouth; None while the mouth is off
         self.speech = None  # SpeechRelay to the ws TTS; None keeps lines text-only
         self.attention = attention
@@ -387,7 +367,6 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._mouth_lock = threading.Lock()
         self._mouth_cv = threading.Condition()
         self._streaming_lines = 0
-        self._slot_lock = threading.Lock()
         self._receipts = OrderedDict()
         self._receipts_lock = threading.Lock()
         self.receipts_db = None
@@ -402,6 +381,8 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.trace_generation = 0  # +1 per DELETE /attention: an older trace stores nothing
         self._write_lock = threading.Lock()  # a turn's reset_generation check and its write are one step
         self._connections = threading.BoundedSemaphore(self.max_connections)
+        self._ticker = None
+        self._served = False
         super().__init__(address, Handler)
         self._ticker = threading.Thread(target=self._tick_loop, args=(tick_interval,), daemon=True)
         self._ticker.start()

@@ -47,7 +47,7 @@ class RitualsGlueMixin:
 
     def tap(self, count=1, region=None):
         lane = self._line_lane()
-        with self._slot_lock, self._switch_lock:
+        with self._switch_lock:
             if self.switch is not None:
                 return 409, {"error": "switching"}
             if self.spatial.dancing():
@@ -99,7 +99,7 @@ class RitualsGlueMixin:
 
     def greet(self):
         lane = self._line_lane()
-        with self._slot_lock, self._switch_lock:
+        with self._switch_lock:
             if self.switch is not None:
                 return 409, {"error": "switching"}
             scripted = self._scripted_line("greeting_morning")
@@ -116,7 +116,7 @@ class RitualsGlueMixin:
         return 202, {"line_id": line_id}
 
     def gift(self, body):
-        with self._slot_lock:
+        with self._switch_lock:
             if self._gift_pending is None:
                 self._gift_pending = {"gift_id": secrets.token_hex(6), "count": 0, "action_ids": []}
             gift = self._gift_pending
@@ -131,22 +131,20 @@ class RitualsGlueMixin:
         if self._gift_pending is None:
             return
         lane = self._line_lane()
-        with self._slot_lock:
-            with self._switch_lock:
-                with self._turn_lock:
-                    if self._gift_pending is None or self.closing or self._occupied():
-                        return
-                    scripted = None
-                    if self.mouth is None or not lane:
-                        scripted = self._scripted_line("gift")
-                        if scripted is None:
-                            self._gift_pending = None
-                            return
-                    gift = self._gift_pending
-                    one, many = localized(GIFT_TEXT, self.word_language())
-                    text = one if gift["count"] == 1 else many.format(count=gift["count"])
-                    if self.start_line(secrets.token_hex(6), text, source="gift", gift=gift, scripted=scripted) is not False:
-                        self._gift_pending = None
+        with self._switch_lock, self._turn_lock:
+            if self._gift_pending is None or self.closing or self._occupied():
+                return
+            scripted = None
+            if self.mouth is None or not lane:
+                scripted = self._scripted_line("gift")
+                if scripted is None:
+                    self._gift_pending = None
+                    return
+            gift = self._gift_pending
+            one, many = localized(GIFT_TEXT, self.word_language())
+            text = one if gift["count"] == 1 else many.format(count=gift["count"])
+            if self.start_line(secrets.token_hex(6), text, source="gift", gift=gift, scripted=scripted) is not False:
+                self._gift_pending = None
 
     def ritual_check(self):
         if self.rituals is None:

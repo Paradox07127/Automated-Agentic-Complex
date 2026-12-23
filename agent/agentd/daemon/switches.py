@@ -64,7 +64,10 @@ class SwitchesMixin:
 
     def forget_switched_off(self, permissions, wait=True):
         self.forget_rescoped_observations()
+        before = None if self.memory is None else self.memory.db.total_changes
         self._forget_kinds({kind for kind, on in permissions.items() if not on}, wait)
+        if self.memory is not None and self.memory.db.total_changes != before:
+            checkpoint(self.memory)
 
     def _forget_kinds(self, kinds, wait=False):
         if self.attention is not None:
@@ -83,7 +86,6 @@ class SwitchesMixin:
             worklog.delete_permissions(kinds)
         if kinds and self.episodes is not None:
             self._forget_derived(self.episodes.delete_permissions(kinds), wait)
-            checkpoint(self.episodes)
 
     def sync_privacy(self, revoked=()):
         self.consent.revoke(revoked)
@@ -127,8 +129,9 @@ class SwitchesMixin:
                 if self.memory is not None and (facts := self.memory.delete_derived((), revoked)):
                     for fact_id in facts:
                         self.feed.publish("memory", {"action": "deleted", "fact_id": fact_id})
-                    checkpoint(self.memory)
                     threading.Thread(target=self._memories_changed, args=(facts,), daemon=True).start()
+                if self.memory is not None:
+                    checkpoint(self.memory)
                 self._assembled = None
                 for line in tuple(self._live_lines):
                     self._context_cut.add(line)

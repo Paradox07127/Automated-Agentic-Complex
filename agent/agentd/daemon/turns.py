@@ -188,7 +188,7 @@ class TurnsMixin:
                 threading.Thread(target=self._run_character_line,
                                  args=(line_id, text, cancel, generation, wait, refused, source, trace),
                                  kwargs=options, daemon=True).start()
-            # outside _switch_lock: user_now's subscribers claim lines, which take _slot_lock before it
+            # outside _switch_lock: user_now's subscribers claim lines, which takes it
             self.user_now.user_turn(lambda: cancel in self._live_lines)
             return 202, {"line_id": line_id, "generation": generation, "trace_id": trace["trace_id"], **body}
         with self._switch_lock:
@@ -349,7 +349,7 @@ class TurnsMixin:
     def claim_line(self, line_id, text, recheck=None, reason=None, material=None, conversation_id=None,
                    resume_run_id=None, on_voiced=None, scripted=None):
         lane = self._line_lane()
-        with self._slot_lock, self._switch_lock:
+        with self._switch_lock:
             if self._occupied():
                 return False
             if scripted is None and not lane:

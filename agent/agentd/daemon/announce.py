@@ -6,6 +6,7 @@ from infra.loop_failures import LoopFailures
 from infra.store import truncate_owed
 from brain.language import localized
 from character import dispatch_report
+from daemon.error_record import WINDOW_S
 from daemon.turns import TEXT_HOLD_MAX_MS, TEXT_HOLD_MS
 from observation.privacy import saved_value
 from observation.summary import Summarizer
@@ -56,7 +57,7 @@ class AnnounceMixin:
         return localized(HEADLINES, self.word_language())
 
     def _tick_loop(self, interval):
-        second = expiry = 0.0  # time.monotonic() when each is due
+        second = expiry = errors = 0.0  # time.monotonic() when each is due
         ritual = time.monotonic() + RITUAL_EVERY
         summaries = self.summarizer = Summarizer(self) if plugins.on("screen_awareness") else None
         while not self._stopped.wait(interval if self.avatar["visible"] or self._announce_slots else 2 * interval):
@@ -90,6 +91,10 @@ class AnnounceMixin:
                     if self.timeline is not None:
                         with FAILURES("timeline.expire"):
                             self.timeline.expire(self.clock())
+                if now >= errors:
+                    errors = now + WINDOW_S
+                    with FAILURES("errors.flush"):
+                        self.errors.flush()
                 if summaries is not None:
                     with FAILURES("summaries.tick"):
                         summaries.tick()
@@ -261,15 +266,8 @@ class AnnounceMixin:
                 continue
 
             def build(delivery, job=job, source=source):
-                handoff = None
-                if self.history is not None:
-                    try:
-                        turns = self.history.conversations.turns(job['conversation_id'], limit=200, model=True)['turns']
-                    except ValueError:
-                        return None
-                    handoff = next((turn['reply'] for turn in reversed(turns)
-                                    if turn['turn_id'] == source and turn['reply']), None)
-                return dispatch_report.build_job(job, handoff, delivery, self.user_title())
+                turn = self.history and self.history.conversations.turn(job['conversation_id'], source, model=True)
+                return dispatch_report.build_job(job, turn and turn['reply'] or None, delivery, self.user_title())
 
             untold |= self._tell_job('job-report-' + job['job_id'], job,
                                      lambda ident=job['job_id']: jobs.get(ident) is not None, build) is False
@@ -375,7 +373,7 @@ class AnnounceMixin:
             with FAILURES("schedules_session_done"):
                 self._schedules_session_done(announcement)
         if speak and announcement["kind"] == "focus_done":
-            with self._slot_lock, self._switch_lock:
+            with self._switch_lock:
                 if not self._occupied() \
                         and self.start_line(f"announce-{item['seq']}", "The focus session ended; she told its recap.",
                                             source="announce", scripted=("focus_done", announcement["headline"])) is not False:

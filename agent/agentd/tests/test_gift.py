@@ -1,6 +1,7 @@
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -9,7 +10,7 @@ from personal.history import History  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.store import open_store  # noqa: E402
 import test_server  # noqa: E402
-from support import serve_in_thread, until  # noqa: E402
+from support import HANG, serve_in_thread, until  # noqa: E402
 
 
 class GiftTest(unittest.TestCase):
@@ -51,6 +52,20 @@ class GiftTest(unittest.TestCase):
             finally:
                 self.server.history = None
                 db.close()
+
+    def test_a_tap_a_gift_and_a_character_switch_at_once_end_with_one_line(self):
+        self.server.set_character("aster")
+        hold = self.server._switch_lock
+        calls = (lambda: self.server.tap(), lambda: self.server.gift({}), lambda: self.server.prepare_switch("birch"))
+        with hold:  # all three wait for it, then go together
+            threads = [threading.Thread(target=call, daemon=True) for call in calls]
+            for thread in threads:
+                thread.start()
+        for thread in threads:
+            thread.join(HANG)
+        self.assertFalse(any(thread.is_alive() for thread in threads))
+        until(self, lambda: not self.server._live_lines, timeout=HANG)
+        self.assertLessEqual(len({line["line_id"] for line in self.feed("line")}), 1)
 
 
 if __name__ == "__main__":

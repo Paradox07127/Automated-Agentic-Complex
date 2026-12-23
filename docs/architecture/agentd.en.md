@@ -78,7 +78,7 @@ On SIGTERM, SIGINT, or exit of the process that started it (`--exit-with-parent`
 1. It stops taking work: `POST /sessions*`, `POST /say` and Claude's PermissionRequest hook return 503 `{"error": "shutting_down"}`; read endpoints work as usual.
 2. It withdraws every pending card (a waiting hook gets `{}`).
 3. It interrupts busy own sessions and stops every own-session process, waiting at most 5 s in total. Each own-session process runs in its own process group, and the stop signal goes to the whole group, so child processes the CLI started end too.
-4. It stops the server.
+4. It waits for the turn that is ending, closes the AI Engine and stops the server, then closes the observation stores after the threads that use them, the voice, motion capture and the error log. The order is the list in `shutdown_cleanly` (`daemon/lifecycle.py`); a part that fails or takes 2 s or longer is logged and the next one follows.
 
 ## Models and credentials
 

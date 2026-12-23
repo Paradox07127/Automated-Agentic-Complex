@@ -8,6 +8,7 @@ import threading
 import time
 from infra.canonical_json import digest, dump
 from infra.settings_generated import SETTINGS
+from infra.store import checkpoint
 
 SPECS = {entry["key"]: entry for entry in SETTINGS}
 _KINDS = ("window_text", "page_text", "screenshots", "typed_text", "agent_sessions")
@@ -162,6 +163,7 @@ def forget_rescoped(memory, scope, stopped):
         with memory.lock:
             delete_stored(memory.db)
             memory.db.commit()
+        checkpoint(memory)
     if memory.setting(GONE) is not None:
         threading.Thread(target=delete_gone, args=(memory, stopped), name="observation-delete", daemon=True).start()
 

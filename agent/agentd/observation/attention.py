@@ -679,7 +679,7 @@ class AttentionStore:
             if dry:
                 return self.db.execute("SELECT COUNT(*) FROM events_raw WHERE value IS NOT NULL").fetchone()[0]
             self.typed_generation += 1
-            self.db.execute("UPDATE events_raw SET value = NULL")
+            self.db.execute("UPDATE events_raw SET value = NULL WHERE value IS NOT NULL")
             self.db.commit()
             self.db.truncate_wal()
 

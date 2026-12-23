@@ -96,11 +96,13 @@ class HeardTurns:
 
 
 class CharacterAgentController:
-    def __init__(self, server, state_dir, *, session_factory=None, harness_sites=None, secrets=None):
-        """secrets None keeps the web search key in memory."""
+    def __init__(self, server, state_dir, *, session_factory=None, harness_sites=None, secrets=None,
+                 enter=lambda stage: None):
+        """secrets None keeps the web search key in memory. enter(stage) is called as each start-up stage begins."""
         self.server, self.state_dir = server, Path(state_dir)
         from character_agent.harness.profile_cleanup import purge_runner_indexes, purge_idle_runner_actors
         runner_root = paths.runner(self.state_dir)
+        enter("character_agent.runner_files")
         if plugins.on("harness_bridge"):
             # Before any runtime can use them.
             purge_runner_indexes(runner_root)
@@ -113,6 +115,7 @@ class CharacterAgentController:
         self.runtime = None
         self._closing = False
         history, memory = server.history, server.memory
+        enter("character_agent.run_store")
         self.store = RunStore(paths.runs_db(self.state_dir), retention=self.retention,
                               accepts_run=history.conversations.accepts_run if history else lambda _: True)
         self.tools = ToolGateway(self.store, computer_control=lambda: server.computer_control,
@@ -125,11 +128,13 @@ class CharacterAgentController:
         self.interactions = InteractionService(self.store, self._interaction_event,
             resume=self.continue_interaction, waiting=self._waiting_interaction)
         self._lock = threading.RLock()
+        enter("character_agent.engine")
         self.engine = Engine(server, self.state_dir, self.settings, self.web_search, self._lock,
                              harness_sites=harness_sites, session_factory=session_factory,
                              permission=self._harness_permission, busy=self.busy)
         self._runtime_config = None
         self._configure_lock = threading.Lock()
+        enter("character_agent.services")
         self.memory_journal = MemoryJournal(memory, interactions=self.interactions, language=lambda: server.ui_language)
         from character_agent.services.semantic import SemanticService
         from character_agent.services.memory_pipeline import MemoryPipeline
@@ -160,6 +165,7 @@ class CharacterAgentController:
             self.deliveries = DeliveryService(memory, self.store, server.tasks, self.jobs.store,
                 emit=lambda event: server.feed.publish("delivery", event), validate_scope=self.workspace.validate_scope,
                 scope_lock=self.workspace.lock)
+        enter("character_agent.job_recover")
         self.job_runner.recover()
         self._runner_cleanup_stop = threading.Event()
         self._runner_cleanup = threading.Thread(target=purge_idle_runner_actors, args=(runner_root,),
