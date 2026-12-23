@@ -40,7 +40,7 @@ import { startInstalls } from '../common/start-installs.ts';
 import { TurnMarks } from '../common/turn-marks.ts';
 import { agentdTts, diagTts, diagVoicePids, RuntimeState, type ServiceView } from '../common/runtime.ts';
 import { current, desktopBubble, desktopHotkeys, settingValues, stayInPlace } from '../common/settings.ts';
-import { type CharacterHold, CharacterSwitch } from '../common/switch.ts';
+import { CharacterSwitch } from '../common/switch.ts';
 import { ORIGIN, SCHEME } from '../common/ui.ts';
 import { AvatarVisibility } from '../common/visibility-reason.ts';
 import { AgentdClient, FeedClient } from './agentd/client.ts';
@@ -132,7 +132,6 @@ import { rendererReports } from './renderer/reports.ts';
 import { sendLiveRender } from './renderer/saved.ts';
 import { WeatherDriver } from './renderer/weather.ts';
 import { lookArguments, RendererSupervisor } from './renderer/supervisor.ts';
-import { activateRole, blockedStartupRole, type RoleRecovery } from './role-recovery.ts';
 import { catalogPackage, UnloadablePackages } from './renderer/unloadable.ts';
 import { diskFreeBytes, singleInstance } from './single-instance.ts';
 import { TitleOverlay, titleNames, titleScreen } from './title/overlay.ts';
@@ -299,23 +298,10 @@ function recompose(c: Config): Config {
   return composedConfig(c, composition);
 }
 const runtime = new RuntimeState();
-let blockedStartup: string | null = null;
-let startupCheck: Promise<string | null> = Promise.resolve(null);
-
-const startupTool = (c: Config) => (args: string[]) =>
-  runAgentdTool(c.python, PYTHON_FLAGS, c.agentdDir, 'character_tool.py', args, undefined, AbortSignal.timeout(20_000));
-
-function childCharacter(c: Config): string {
-  return blockedStartup === null ? launchCharacter(c, lastCharacter(c.supportDir)) : '';
-}
-
 const config = ((): Config => {
   try {
     if (bootstrapError !== null) throw bootstrapError;
-    const loaded = loadConfig(configPath), selected = startupCharacter(loaded, lastCharacter(supportDir));
-    if (loaded.damagedCharacters?.includes(selected)) blockedStartup = selected;
-    startupCheck = blockedStartupRole(loaded, selected, startupTool(loaded), companionLog);
-    return loaded;
+    return loadConfig(configPath);
   } catch (e) {
     companionLog(`ERROR config ${errorText(e)}`);
     runtime.set({ configError: errorText(e) });
@@ -324,6 +310,9 @@ const config = ((): Config => {
 })();
 /** Why config.json did not load: every part below is there, none starts, and the pages have none of them. */
 const configError = runtime.snapshot().config_error;
+/** The packages that did not load in this run. */
+const unloadable = config.characterCatalog ? new UnloadablePackages(catalogPackage(config.characterCatalog)) : null;
+const childCharacter = (c: Config) => launchCharacter(c, lastCharacter(c.supportDir), (id) => unloadable?.has(id) === true);
 let agentdState: ChildState = { kind: 'stopped' };
 let helperState: ChildState = { kind: 'stopped' };
 let rendererState: ChildState = (configError === null ? rendererPreflight(config) : null) ?? { kind: 'stopped' };
@@ -500,8 +489,7 @@ const supervisor = new AgentdSupervisor({
       store.start();
       void seedTts(state);
       renderer.startIfStopped();
-      const ready = blockedStartup === null ? switcher.agentdReady() : Promise.resolve();
-      void ready?.then(() => {
+      void switcher.agentdReady().then(() => {
         if (agentdState !== state) return;
         pushToTalk?.refreshLocale();
       });
@@ -572,42 +560,32 @@ const preview = (() => {
     renderArgs: () => [...lookArguments(readObject()), '--agentic-complex-scene-stage', 'charinfo'],
   });
 })();
-/** The current character for the pages; null while the one to start with is damaged. */
-const shownCharacter = () => (blockedStartup === null ? currentCharacterOf(switcher, hostLink, launched) : null);
+const shownCharacter = () => currentCharacterOf(switcher, hostLink, launched);
 /** The renderer restart after a package write; the preview keeps each action's old bundle until told. */
 const restartAfterPackageChange = () => { void renderer.restart(); preview?.packagesChanged(); };
+// Before the switcher's: it asks who else loads.
+hostLink.on((e) => { if (e.kind === 'character') unloadable?.follow(e.event); });
+const saysStandIn = (id: string) => desktop?.source.addFailure('stand-in',
+  i18n.t('appMain:character.standIn', { name: characterName(id), other: characterName(launched) }));
 const switcher = (() => {
   const sw = new CharacterSwitch(linkSwitchPorts({
     link: hostLink, supportDir, agentd: agentdClient,
     agentdRunning: () => agentdState.kind === 'running', restartAvatar: () => { void renderer.restart(); },
+    restartAgentd: () => { void supervisor.restart(); },
+    passOver: (id, failure, byAgentd) => {
+      if (byAgentd) unloadable?.record(id, failure);
+      launched = childCharacter(config);
+      if (launched === '' && byAgentd) openMainAt('/character');
+      else if (launched !== '' && launched !== id) saysStandIn(id);
+      return launched;
+    },
     renderable: (id) => !hostLink.hidden && config.characters.find((c) => c.id === id)?.renderEnabled !== false,
     known: (id) => config.characters.some((c) => c.id === id),
     log: companionLog,
   }));
-  hostLink.on((e) => { if (e.kind === 'character' && blockedStartup === null) sw.avatar(e.event); });
+  hostLink.on((e) => { if (e.kind === 'character') sw.avatar(e.event); });
   return sw;
 })();
-const unloadable = config.characterCatalog ? new UnloadablePackages(catalogPackage(config.characterCatalog)) : null;
-if (unloadable) hostLink.on((e) => { if (e.kind === 'character') unloadable.follow(e.event); });
-
-async function recoverRole(id: string, repaired = false, owner?: CharacterHold): Promise<RoleRecovery | null> {
-  if (blockedStartup === null || (repaired && blockedStartup !== id)) return null;
-  if (!config.characters.some((c) => c.id === id)) return { ok: false, stage: null, reason: 'unknown_character' };
-  const hold = owner ?? switcher.hold();
-  if (!hold || !switcher.ownsHold(hold)) return { ok: false, stage: null, reason: 'busy' };
-  try {
-    return await activateRole(id, config, startupTool(config), () => {
-      blockedStartup = null;
-      void supervisor.restart();
-      void renderer.restart();
-    });
-  } catch (error) {
-    companionLog(`character recovery ${id}: ${errorText(error)}`);
-    return { ok: false, stage: null, reason: 'load_failed' };
-  } finally {
-    if (!owner) hold.release();
-  }
-}
 const mmdSync = config.characterCatalog ? shellMmdSync({
   catalog: config.characterCatalog,
   runTool: (script, args, progress, signal) => runAgentdTool(config.python, PYTHON_FLAGS, config.agentdDir, script, args, progress, signal),
@@ -1189,7 +1167,6 @@ function opsContext(surface: Surface): OpsContext {
       hookCommand: hookCommand(config.python, config.agentdDir, supportDir,
         { port: config.agentdPort, stateDir: config.agentdStateDir }, shellPlatform(), PYTHON_FLAGS),
       runTool: (script, args, progress, signal) => runAgentdTool(config.python, PYTHON_FLAGS, config.agentdDir, script, args, progress, signal),
-      recoverRole,
       unloadable: (id, pkg) => unloadable?.of(id, pkg) ?? null,
       rosterChanged: () => {
         try {
@@ -1404,11 +1381,7 @@ const menus = shellMenus({
     ...[...services.values()].flatMap((s) => (s.supervised ? [s.state] : []))]),
   link: hostLink, switcher: {
     get busy() { return switcher.held || switcher.busy; },
-    async switchOutcome(id) {
-      const recovery = await recoverRole(id);
-      if (recovery === null) return switcher.switchOutcome(id);
-      return recovery.ok ? { kind: 'switched' } : { kind: 'failed', stage: recovery.stage, reason: recovery.reason };
-    },
+    switchOutcome: (id) => switcher.switchOutcome(id),
   }, observation, pushToTalk, setHidden: (hidden) => { setAvatarHidden(hidden); },
   desktop: () => desktop, placer: () => placer,
   restartChildren: () => {
@@ -1815,22 +1788,13 @@ void app.whenReady().then(async () => {
   nativeTheme.on('updated', reducedMotionChanged);
   onAccessibilityDisplayChange(systemPreferences, reducedMotionChanged);
   // The main window only for a config error or an empty roster; a first run gets the guide.
-  const start = startupWindow({ configError: configError !== null, characters: blockedStartup === null ? config.characters.length : 0,
+  const start = startupWindow({ configError: configError !== null, characters: config.characters.length,
     onboardingDone: configError === null && !guide.firstRun() });
   // A config error takes the front, an empty roster does not.
   if (start.open === 'main') openMainAt(start.route, configError !== null);
   else if (start.open === 'onboarding') guide.begin();
-  void startupCheck.then((damaged) => {
-    if (damaged === null) return;
-    companionLog(`character ${damaged} unavailable at startup`);
-    if (blockedStartup !== null || currentCharacterOf(switcher, hostLink, launched) !== damaged) return;
-    blockedStartup = damaged;
-    launched = '';
-    switcher.emptied();
-    void renderer.restart();
-    void supervisor.restart();
-    if (start.open === 'none') openMainAt('/character');
-  });
+  const wanted = configError === null && startupCharacter(config, lastCharacter(supportDir));
+  if (wanted && launched !== '' && wanted !== launched) saysStandIn(wanted);
   started();
   updater.start();
   // A test run records what came up, then quits as the tray's 退出 does.

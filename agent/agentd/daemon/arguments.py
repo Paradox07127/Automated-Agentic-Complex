@@ -154,5 +154,6 @@ def parse_args(argv=None):
         print(json.dumps(DESCRIBE, sort_keys=True, separators=(",", ":")))
         sys.exit(0)
     args.repository = characters.Repository(args.character_catalog)
+    args.not_loaded = args.repository.refusal(args.character)
     args.character = args.repository.startup(args.character)
     return args

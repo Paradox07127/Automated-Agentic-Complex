@@ -1,4 +1,4 @@
-"""agentd on a library without characters: it starts without --character, /health is ok, and every route that needs a
+"""agentd on a library without characters, or whose start character does not load: it starts without --character, /health is ok, and every route that needs a
 character answers 409 no_character."""
 import json
 from pathlib import Path
@@ -15,18 +15,22 @@ import support
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 import character_tool
+from character_library import Library
+from test_character_library import fixture
 
 
 class NoCharacterTest(unittest.TestCase):
+    broken = None  # the character to start with, whose package does not load
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory(prefix="efnc-"); self.addCleanup(temp.cleanup)
         root = Path(temp.name)
-        character_tool.compose([], None, root / "library")
+        character_tool.compose([], None, root / "library") if self.broken is None else self.library(root)
         state, ledger = root / "state", root / "ledger"
         ledger.mkdir()
         self.log = open(root / "agentd.log", "wb")
         self.proc = subprocess.Popen([sys.executable, str(AGENTD / "server.py"), "--port", "0", "--state-dir", str(state),
-                                      "--ledger-root", str(ledger), "--character-catalog", str(root / "library/current.json"),
+                                      "--ledger-root", str(ledger), *(() if self.broken is None else ("--character", self.broken)), "--character-catalog", str(root / "library/current.json"),
                                       *support.saved_config(root, proactive_speech=False), "--plugin-on", "screen_reading", "--plugin-on", "motion_generation",
                                       "--voice-provider", "gsv_cpp", "--gsv-server", str(root / "gsv_server"), "--gsv-sidecar-python", sys.executable,
                                       "--gsv-sidecar-script", str(root / "text_sidecar.py")],
@@ -71,6 +75,21 @@ class NoCharacterTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIsNone(state["character"])
         self.assertEqual(self.request("POST", "/conversations", {}), (409, {"error": "no_character"}))
+
+
+class BrokenCharacterTest(NoCharacterTest):
+    broken = "fixture"
+
+    def library(self, root):
+        library = Library(root / "library")
+        fixture(root / "source")
+        library.install(support.pack(root / "source"))
+        library.package("fixture").path.write_bytes(b"not a package")
+
+    def test_starts_without_a_character(self):
+        super().test_starts_without_a_character()
+        lost = self.request("GET", "/state")[1]["not_loaded"]
+        self.assertEqual((lost["id"], lost["code"]), ("fixture", "invalid_package"))
 
 
 if __name__ == "__main__":

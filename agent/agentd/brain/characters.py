@@ -130,6 +130,15 @@ class Repository:
         self.load_card(cid)
         return cid
 
+    def refusal(self, requested=None):
+        """What GET /state says of the character startup did not take, None for no character."""
+        self._refresh()
+        cid = self.default() if requested is None else requested
+        if cid not in self._unavailable:
+            return None
+        code, _, detail = self._unavailable[cid].partition(": ")
+        return {"id": cid, "code": code, **({"detail": detail} if detail else {})}
+
     def package(self, cid):
         self._refresh(cid)
         if cid in self._unavailable:

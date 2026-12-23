@@ -503,7 +503,8 @@ export interface Resources {
       "importMmdMessage": "选择 MMD 工程文件夹、ZIP 压缩包，或 VMD 与音频文件；支持多选",
       "chooseAudio": "选择配套音频",
       "chooseAudioMessage": "选择与该舞蹈同步播放的音频文件",
-      "importFiles": "选择要导入的文件"
+      "importFiles": "选择要导入的文件",
+      "standIn": "{{name}} 的角色包已损坏，这次先由 {{other}} 出现。到「角色」页重新导入即可修复"
     },
     "files": {
       "exportWithText": "确认含正文导出本轮记录？导出文件将包含完整发言与台词原文，仅保存至您指定的位置。"
@@ -589,10 +590,6 @@ export interface Resources {
       "noBundleExecutable": "角色画面的组件缺失，请重新安装应用",
       "runDirFailed": "无法创建角色启动目录",
       "failed": "角色加载失败"
-    },
-    "role": {
-      "checkUnfinished": "角色包启动校验未完成",
-      "checkMismatch": "角色包启动校验结果不匹配"
     },
     "updater": {
       "checkFailed": "检查更新失败",

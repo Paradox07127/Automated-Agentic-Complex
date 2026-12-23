@@ -410,6 +410,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
     def _state(self):
         return self.json(200, {"epoch": self.server.registry.epoch,
                                 "character": self.server.character,
+                                "not_loaded": self.server.not_loaded,
                                 "turn_generation": self.server.turn_generation,
                                 "reply_language": self.server.reply_language_now(),
                                 "observation": self.server.observation_state(),

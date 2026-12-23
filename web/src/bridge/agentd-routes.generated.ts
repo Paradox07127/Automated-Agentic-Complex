@@ -10,6 +10,7 @@ export interface ContextBrowserPolicyResponse { enabled: boolean; text_enabled: 
 export interface StateResponse {
   epoch: number;
   character: string | null;
+  not_loaded: { id: string; code: string; detail?: string } | null;
   turn_generation: number;
   reply_language: string | null;
   observation: { paused_until: string | null; quiet_until: string | null; meeting: boolean; off: boolean };

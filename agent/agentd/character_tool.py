@@ -86,8 +86,6 @@ def main():
     sub.add_argument("--output", type=Path, required=True)
     sub = commands.add_parser('damage'); sub.add_argument('--library', type=Path, required=True)
     sub = commands.add_parser('prune'); sub.add_argument('--catalog', type=Path, required=True)
-    sub = commands.add_parser('startup'); sub.add_argument('--catalog', type=Path, required=True)
-    sub.add_argument('--character')
     sub = commands.add_parser("remove"); sub.add_argument("character"); sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--cleanup", nargs=2, metavar=("STATE_DIR", "INTENT"))
     sub.add_argument('--damaged', action='store_true', help='remove the damaged package of character')
@@ -112,9 +110,6 @@ def main():
         elif args.command == 'damage': result = Library(args.library).damaged_entries()
         elif args.command == 'prune':
             result = {'status': Library.prune(args.catalog, lambda line: print(line, file=sys.stderr))}
-        elif args.command == 'startup':
-            from brain.characters import Repository
-            result = {'character': Repository(args.catalog).startup(args.character)}
         elif args.command == "remove":
             doc = Library(args.library).remove(args.character, args.cleanup, damaged=args.damaged)
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])

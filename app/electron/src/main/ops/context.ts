@@ -15,13 +15,12 @@ import type { ComponentInUse } from '../components.ts';
 import type { ServiceActionResult } from '../services/supervisor.ts';
 import type { GrantGuide } from '../grant/guide.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
-import type { CharacterHold, CharacterSwitch } from '../../common/switch.ts';
+import type { CharacterSwitch } from '../../common/switch.ts';
 import type { TurnMarks } from '../../common/turn-marks.ts';
 import type { Updater } from '../updater.ts';
 import type { AvatarPlacer } from '../placement/controller.ts';
 import type { PreviewController } from '../preview/controller.ts';
 import type { AvatarLooks } from '../renderer/looks.ts';
-import type { RoleRecovery } from '../role-recovery.ts';
 import type { MocapLive } from '../stream/mocap.ts';
 import type { AvatarHost } from './avatar.ts';
 import type { LookThumbs } from '../renderer/look-thumbs.ts';
@@ -127,8 +126,6 @@ export interface OpsContext {
     runTool(script: string, args: string[], progress?: (p: ImportProgress) => void, signal?: AbortSignal): Promise<ToolResult>;
     /** The library's characters changed: reads again the roster the renderer launches from. */
     rosterChanged(): void;
-    /** Starts a deliberately empty runtime as the chosen, revalidated role. Null for an ordinary switch. */
-    recoverRole?(id: string, repaired?: boolean, hold?: CharacterHold): Promise<RoleRecovery | null>;
     /** Why the renderer did not load `id` from the package file `pkg` (UnloadablePackages.of); absent without a renderer. */
     unloadable?(id: string, pkg: string): Failure | null;
   } | null;

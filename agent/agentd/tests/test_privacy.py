@@ -191,7 +191,7 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         self.server.episodes,self.server.memory=Episodes(db,lock=db.lock),Memory(db,lock=db.lock)
         self.work=WorkLog(db,lambda:'c',lock=db.lock)
         # parse_args's character library is no part of these steps.
-        repository=patch('daemon.arguments.characters.Repository',lambda catalog:NS(startup=lambda character:None));repository.start()
+        repository=patch('daemon.arguments.characters.Repository',lambda catalog:NS(startup=lambda character:None,refusal=lambda character:None));repository.start()
         self.addCleanup(repository.stop)
 
     def write(self,state,settings):

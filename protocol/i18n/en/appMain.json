@@ -254,7 +254,8 @@
     "importMmdMessage": "Choose an MMD project folder, a ZIP archive, or VMD and audio files; you can pick more than one",
     "chooseAudio": "Choose Audio",
     "chooseAudioMessage": "Choose the audio file to play in sync with this dance",
-    "importFiles": "Choose What to Import"
+    "importFiles": "Choose What to Import",
+    "standIn": "{{name}}’s Operator Pack is damaged, so {{other}} is here for now. Import it again on the Operator page to repair it"
   },
   "files": {
     "exportWithText": "Export this turn with its content? The file holds the full original messages and lines and is saved only where you choose"
@@ -340,10 +341,6 @@
     "noBundleExecutable": "A component of the Operator view is missing. Reinstall the app",
     "runDirFailed": "Can’t create the Operator’s startup folder",
     "failed": "Operator Failed to Load"
-  },
-  "role": {
-    "checkUnfinished": "The Operator Pack startup check didn’t finish",
-    "checkMismatch": "The Operator Pack startup check returned a different Operator"
   },
   "updater": {
     "checkFailed": "Update Check Failed",

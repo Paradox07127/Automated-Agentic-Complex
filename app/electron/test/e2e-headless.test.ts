@@ -128,7 +128,8 @@ class Stack {
   wireSwitch(link: HostLink, avatar: RendererSupervisor): CharacterSwitch {
     const known = (id: string) => this.config.characters.some((c) => c.id === id);
     const switcher = this.switcher = new CharacterSwitch(linkSwitchPorts({ link, supportDir: this.support, agentd: new AgentdClient(this.runtimePath),
-      agentdRunning: () => this.supervisor.state.kind === 'running', restartAvatar: () => { void avatar.restart(); }, renderable: () => true, known, log: this.log }));
+      agentdRunning: () => this.supervisor.state.kind === 'running', restartAvatar: () => { void avatar.restart(); }, restartAgentd: () => {}, passOver: (id) => id,
+      renderable: () => true, known, log: this.log }));
     link.on((e) => { if (e.kind === 'character') switcher.avatar(e.event); });
     return switcher;
   }

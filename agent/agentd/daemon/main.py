@@ -187,7 +187,7 @@ def main(secret_store=None):
                           attention=attention, share_page_text=awareness and args.share_page_text,
                           interaction=interaction, repository=repository, character=args.character)
     # bound: /health answers from here while the rest starts
-    server.state_dir = state_dir
+    server.state_dir, server.not_loaded = state_dir, args.not_loaded
     server.user_plugins = UserPlugins(state_dir / "plugins", lambda: plugin_state.account(server))
     server.user_plugins.scan()
     server.errors = errors

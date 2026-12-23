@@ -225,6 +225,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.characters = repository or characters.Repository()
         self.character = self.characters.startup() if character is _DEFAULT_CHARACTER else character
         self.no_character = self.character is None
+        self.not_loaded = None  # Repository.refusal of the character to start with
         self.character_voice_enabled = True
         self._switch_lock = threading.RLock()
         self.mouth_factory = None  # character id -> Mouth; None while the mouth is off

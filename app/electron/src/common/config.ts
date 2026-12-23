@@ -338,12 +338,14 @@ export function statusTitle(supportDir: string, defaultSupportDir: string): stri
   return supportDir === defaultSupportDir ? 'Agentic Complex' : `Agentic Complex·${i18n.t('appCommon:test')}`;
 }
 
-/** `state.json`'s `last_character` when the library still has it, else the configured character. */
-export function launchCharacter(config: Config, last: string | undefined): string {
-  return last !== undefined && config.characters.some((c) => c.id === last) ? last : config.character;
+/** Who a launch starts as: `state.json`'s `last_character`, else the configured character, else one that is drawn; none of those
+ *  whose package `failed` to load. */
+export function launchCharacter(config: Config, last: string | undefined, failed: (id: string) => boolean = () => false): string {
+  const loads = config.characters.filter((c) => !failed(c.id));
+  return (loads.find((c) => c.id === last) ?? loads.find((c) => c.id === config.character) ?? loads.find((c) => c.renderEnabled) ?? loads[0])?.id ?? '';
 }
 
-/** The exact startup preference, including an installed package currently too damaged for the shell roster. */
+/** The character the user starts with, also when her package is too damaged for the shell's roster. */
 export function startupCharacter(config: Config, last: string | undefined): string {
   if (last !== undefined && (config.characters.some((c) => c.id === last) || config.damagedCharacters?.includes(last))) return last;
   return config.damagedStartup ?? config.character;

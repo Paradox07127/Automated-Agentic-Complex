@@ -107,7 +107,7 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
   looks.start();
   const agentd = fakeAgentd();
   const switcher = new CharacterSwitch(linkSwitchPorts({ link, supportDir: support, agentd, agentdRunning: () => true,
-    restartAvatar: () => {}, renderable: () => true, known: () => true, log }));
+    restartAvatar: () => {}, restartAgentd: () => {}, passOver: (id) => id, renderable: () => true, known: () => true, log }));
   link.on((e) => { if (e.kind === 'character') switcher.avatar(e.event); });
   await link.start();
   link.rendererStarted();

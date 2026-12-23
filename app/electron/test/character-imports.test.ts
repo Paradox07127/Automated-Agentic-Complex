@@ -354,19 +354,14 @@ over('a package imported into an empty library starts agentd and the renderer on
   assert.deepEqual([f.rosters, f.restarts], [1, ['agentd held=true', 'avatar held=true']]);
 });
 
-over('a repaired package recovers her role under the import\'s own hold', async (f) => {
+over('a repaired package is installed over the damaged one and leaves the character on the screen alone', async (f) => {
   const { rows, inspect } = packages(f);
   rows[1]!.relation = 'damaged';
-  catalog(f, ['si']);
-  let recovered: unknown[] = [];
-  f.ctx.library!.recoverRole = async (id, repaired, hold) => {
-    recovered = [id, repaired, hold !== undefined, (await f.call('character.removePackage', 'si') as Installed).ok];
-    return { ok: true };
-  };
+  catalog(f, ['si', 'birch']);
+  f.switcher.current = 'birch';
   const reply = await f.import({ step: 'start', task: await inspect(), items: [{ index: 1, replace: true }] }) as unknown as Installed;
-  assert.deepEqual(outcomes(reply)[1], ['si', 'installed']);
+  assert.deepEqual([outcomes(reply)[1], f.restarts], [['si', 'installed'], []]);
   assert.ok(f.ran('install')[0]!.includes('--repair'));
-  assert.deepEqual(recovered, ['si', true, true, false]);
 });
 
 const UNSYNCED = refused('catalog_sync_unconfirmed: si\n');

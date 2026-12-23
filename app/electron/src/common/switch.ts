@@ -5,7 +5,7 @@ import type { ErrorInput } from './error-record.ts';
 import { i18n } from './i18n.ts';
 import type { CharacterView } from './runtime.ts';
 import { sleep } from './sleep.ts';
-import { errorText } from '../../../../protocol/ui-bridge/values.mts';
+import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 
 /** A hello's character (with its `fallback` when it did not load the one it was launched with),
  *  the reply to an open `set_character`, one after its timeout, or the renderer of `id` failing before its hello. */
@@ -22,12 +22,18 @@ export interface SwitchPorts {
   agentdRunning(): boolean;
   /** `POST /character`: brings agentd onto `current`. */
   setAgentdCharacter(id: string): Promise<SetResult>;
-  /** agentd's `GET /state`: its `character`, null without one (an empty library); null itself when the read fails. */
-  readAgentd(): Promise<{ character: string | null } | null>;
+  /** agentd's `GET /state`: its `character`, null without one, `notLoaded` naming the one it was to start with; null itself when
+   *  the read fails. */
+  readAgentd(): Promise<{ character: string | null; notLoaded?: Failure & { id: string } } | null>;
   /** Sends `set_character`; false without a handshaken avatar. */
   setCharacter(id: string): boolean;
   /** Restarts the renderer as the remembered last character. */
   restartAvatar(id: string): void;
+  /** Starts agentd again as the character the next launch takes. */
+  restartAgentd(): void;
+  /** `id` did not load at a start, as agentd (`byAgentd`) or the renderer found: tells the user and returns who the next launch
+   *  takes, '' for no one, `id` itself when the failure is not her package's. */
+  passOver(id: string, failure: Failure, byAgentd: boolean): string;
   /** The next renderer and agentd launch as `id`. */
   persist(id: string): void;
   /** False for a text-only character: no renderer runs for it. */
@@ -73,7 +79,9 @@ export function agentdSwitchPorts(agentd: Pick<AgentdApi, 'json'>):
       try {
         const { status, body } = await agentd.json('GET', '/state');
         const character = status === 200 ? body?.character : undefined;
-        return character === null || typeof character === 'string' ? { character } : null;
+        if (character !== null && typeof character !== 'string') return null;
+        const lost = asObject(body?.not_loaded), detail = detailOf(lost?.detail);
+        return { character, ...(lost && { notLoaded: { id: String(lost.id), code: String(lost.code), ...(detail !== undefined && { detail }) } }) };
       } catch {
         return null;
       }
@@ -195,7 +203,10 @@ export class CharacterSwitch {
     for (let attempt = 0; attempt < READ_STATE.attempts; attempt++) {
       if (attempt > 0) await sleep(READ_STATE.retry);
       const read = await this.ports.readAgentd();
-      if (read !== null) return this.agentdReported(read.character);
+      if (read === null) continue;
+      if (read.notLoaded === undefined) return this.agentdReported(read.character);
+      const { id, ...failure } = read.notLoaded;
+      return this.standIn(id, failure, true);
     }
     this.ports.log('agentd character unknown: GET /state failed for 10 s');
   }
@@ -207,6 +218,21 @@ export class CharacterSwitch {
     this.next();
   }
 
+  /** `id`, the character to start with, does not load: the next one that does starts in her place. The user's choice stays the
+   *  remembered one, so a repaired package comes back at the next start. */
+  private standIn(id: string, failure: Failure, byAgentd: boolean): void {
+    const known = this.failure?.target === id;
+    if (known && !byAgentd) return;
+    const next = this.ports.passOver(id, failure, byAgentd);
+    if (next === id || (next === '' && !byAgentd)) return;
+    if (next !== '' && byAgentd) this.ports.restartAgentd();
+    if (!known && !this.busy && (this.current === null || this.current === id)) {
+      this.emptied();
+      this.ports.restartAvatar(next);
+    }
+    this.change({ failure: { target: id, stage: byAgentd ? 'commit' : 'avatar', ...reasonFrom(failure) } });
+  }
+
   /** Every character event of the host link. */
   avatar(event: CharacterEvent): void {
     switch (event.kind) {
@@ -216,7 +242,7 @@ export class CharacterSwitch {
         if (!this.busy && this.helloWaiter === null && event.fallback !== undefined) {
           const f = event.fallback;
           this.ports.log(`character ${f.requested} did not load at launch, ${event.id} shown instead: ${failureText(f)}`);
-          this.change({ failure: { target: f.requested, stage: 'avatar', ...reasonFrom(f) } });
+          this.standIn(f.requested, f, false);
         }
         this.heard({ id: event.id, fallback: event.fallback });
         this.next();
@@ -224,7 +250,10 @@ export class CharacterSwitch {
       case 'changed':
       case 'failed':
         if (event.kind === 'failed' && this.helloWaiter?.id === event.id) return this.heard({ id: null, failure: failureFrom(event) });
-        if (this.waiter?.id !== event.id) return;
+        if (this.waiter?.id !== event.id) {
+          if (event.kind === 'failed' && !this.busy && this.current === null) this.standIn(event.id, failureFrom(event), false);
+          return;
+        }
         this.waiter.resolve(event);
         this.waiter = null;
         break;

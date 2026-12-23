@@ -10,7 +10,7 @@ function setup(over: Partial<SwitchPorts> = {}) {
     agentdRunning: () => true,
     setAgentdCharacter: async (id) => { now.agentd = id; return { kind: 'changed', changed: true }; },
     readAgentd: async () => null, setCharacter: () => false, restartAvatar: (id) => { now.renderer = id; }, persist: (id) => { now.saved = id; },
-    renderable: () => true, known: () => true, log: () => {}, record: () => {}, ...over,
+    restartAgentd: () => {}, passOver: (id) => id, renderable: () => true, known: () => true, log: () => {}, record: () => {}, ...over,
   });
   return { sw, now };
 }
@@ -82,4 +82,29 @@ test('agentd keeps speaking as the old character until the new one stands, and o
   await settle(20);
   sw.avatar({ kind: 'changed', id: 'c' });
   assert.deepEqual([await down, asked], [{ kind: 'switched' }, ['b', 'b']]);
+});
+
+test('a start character that does not load gives way to one that does, whoever finds it, and stays the one remembered', async () => {
+  for (const [others, byAgentd] of [['b', true], ['b', false], ['', true], ['', false]] as const) {
+    const started: string[] = [], broken = new Set<string>();
+    const { sw, now } = setup({
+      readAgentd: async () => (broken.has('a') || !byAgentd ? { character: 'b' } : { character: null, notLoaded: { id: 'a', code: 'invalid_persona_or_lore' } }),
+      restartAgentd: () => started.push('agentd'), restartAvatar: (id) => started.push(`renderer ${id}`),
+      passOver: (id) => (broken.add(id), others) });
+    if (byAgentd) sw.avatar({ kind: 'current', id: 'a' });
+    if (byAgentd) await sw.agentdReady();
+    else for (let i = 0; i < 2; i++) sw.avatar({ kind: 'failed', id: 'a', reason: 'load_failed' });
+    // Without another one she is taken off the screen when agentd has no one to speak as; a renderer that failed shows nothing already.
+    assert.deepEqual(started, byAgentd ? (others === '' ? ['renderer '] : ['agentd', 'renderer b']) : others === '' ? [] : ['renderer b']);
+    assert.equal(now.saved, null);
+    if (others === '') continue;
+    await sw.agentdReady();
+    sw.avatar({ kind: 'current', id: 'b' });
+    assert.equal(sw.current, 'b');
+    // Repaired: an ordinary switch.
+    const back = sw.switchOutcome('a');
+    await settle(20);
+    sw.avatar({ kind: 'current', id: 'a' });
+    assert.deepEqual([await back, now.agentd, now.saved], [{ kind: 'switched' }, 'a', 'a']);
+  }
 });

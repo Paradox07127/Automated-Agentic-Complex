@@ -34,6 +34,7 @@ function state(demo: string | null) {
   return {
     epoch: Math.floor(atS(8, 0)),
     character: CHARACTER,
+    not_loaded: null,
     turn_generation: 42,
     reply_language: 'zh-Hans',
     observation: {

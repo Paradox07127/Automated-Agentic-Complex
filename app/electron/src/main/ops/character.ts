@@ -682,18 +682,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     }
   }
 
-  /** The library has new packages: the roster and the preview read them, a repaired role recovers, and she restarts when what she
-   *  shows was replaced. */
-  async function published(o: { installed: number; replaced: string[]; repaired: string[]; unconfirmed: boolean; hold: CharacterHold | null }): Promise<void> {
+  /** The library has new packages: the roster and the preview read them, and she restarts when what she shows was replaced. */
+  async function published(o: { installed: number; replaced: string[]; repaired: string[]; unconfirmed: boolean }): Promise<void> {
     rosterChanged();
     if (o.installed === 0) return;
-    for (const id of o.repaired) {
-      const recovery = await ctx.library!.recoverRole?.(id, true, o.hold ?? undefined);
-      if (recovery != null) {
-        if (!recovery.ok) ctx.log(`character recovery ${id}: ${recovery.reason}`);
-        return;
-      }
-    }
     // A generic child restart resolves the refreshed roster's default again.
     if (o.unconfirmed) return;
     const current = await currentCharacter(ctx), { supervisor } = ctx;
@@ -824,7 +816,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           throw e;
         }
         return model;
-      }), () => published({ installed: 1, replaced: rebuilt, repaired: [], unconfirmed: false, hold }));
+      }), () => published({ installed: 1, replaced: rebuilt, repaired: [], unconfirmed: false }));
       return { ok: true, id: made.character, name: made.name, leftOut: made.left_out, ...lost };
     } catch (e) {
       const failure = motionFailure(e);
@@ -912,7 +904,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     let installed = 0, finished = false, unconfirmed = false;
     const finish = async () => {
       finished = true;
-      await published({ installed, replaced, repaired, unconfirmed, hold });
+      await published({ installed, replaced, repaired, unconfirmed });
     };
     try {
       // Another window may have installed over them since; the hold keeps every other install out from here on.
@@ -1082,8 +1074,6 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     'character.switchTo': async ([id]) => {
       if (typeof id !== 'string' || id === '') throw new BridgeFailure('invalid_args', 'character id');
       if (damaged.has(id)) return { ok: false, stage: null, reason: 'invalid_package' };
-      const recovery = await ctx.library?.recoverRole?.(id);
-      if (recovery != null) return recovery;
       if (!ctx.switcher) throw new BridgeFailure('unavailable', NOT_LINKED());
       const outcome = await ctx.switcher.switchOutcome(id);
       switch (outcome.kind) {
