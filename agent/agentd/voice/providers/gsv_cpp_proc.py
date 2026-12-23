@@ -87,7 +87,7 @@ class GsvCppProcesses(Supervisor):
         self.library_dir = Path(library_dir).absolute()
         self.env = env
 
-    def _run(self, stop, procs, ready_at):
+    def _run(self, procs, ready_at):
         sidecar_port = _free_port()
         env = {"OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "2", "ORT_NUM_THREADS": "2",
                **child_environment(self.root / "tmp"), **self.env}
@@ -110,10 +110,10 @@ class GsvCppProcesses(Supervisor):
             "--allow-path", plain_path(self.models_dir), "--allow-path", plain_path(self.library_dir),
             "--log-dir", plain_path(self.root / "logs"), "--parent-pid", str(os.getpid())), env)
         self._set(server_pid=procs["server"].pid)
-        self._await(stop, procs, "sidecar", sidecar_port, None,
+        self._await(procs, "sidecar", sidecar_port, None,
                     lambda body: body.get("ok") is True and body.get("ready") is True, self.SIDECAR_READY_S)
-        self._await(stop, procs, "server", port, None, server_ready, self.SERVER_READY_S)
-        self._watch(stop, procs, ready_at, f"http://{HOST}:{port}", token)
+        self._await(procs, "server", port, None, server_ready, self.SERVER_READY_S)
+        self._watch(procs, ready_at, f"http://{HOST}:{port}", token)
 
     def _server_argv(self, *args):
         return [plain_path(self.server), *args]

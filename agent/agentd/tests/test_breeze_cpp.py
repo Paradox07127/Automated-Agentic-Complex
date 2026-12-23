@@ -36,9 +36,6 @@ class Ready:
     def __init__(self, url):
         self.url = url
 
-    def start(self):
-        pass
-
     def stream(self, change):
         pass
 

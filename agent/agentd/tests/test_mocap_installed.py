@@ -80,6 +80,31 @@ class ServerTest(unittest.TestCase):
         waiting.start()
         support.until(self, lambda: self.server.status().server_pid is not None)
         plugins.resolved["motion_capture"] = False
-        self.server.stop()
+        self.server.recheck()
         waiting.join(5)
         self.assertEqual((got, self.server.status().state), ([None], "stopped"))
+
+    def test_switched_off_and_on_while_it_is_used_it_stops_and_runs_again(self):
+        with self.server.running():
+            first = self.server.status().server_pid
+            plugins.resolved["motion_capture"] = False
+            self.server.recheck()
+            support.until(self, lambda: self.server.status().server_pid is None)
+            with self.server.running() as url:
+                self.assertIsNone(url)
+            self.assertEqual(self.server.status().state, "stopped")
+            plugins.resolved["motion_capture"] = True
+            self.server.recheck()
+            support.until(self, lambda: self.server.status().state == "ready")
+            self.assertNotEqual(self.server.status().server_pid, first)
+
+    def test_switched_on_again_unused_it_waits_for_its_next_use(self):
+        with self.server.running():
+            pass
+        for on in (False, True):
+            plugins.resolved["motion_capture"] = on
+            self.server.recheck()
+            support.until(self, lambda: self.server.status().server_pid is None)
+        self.assertEqual(self.server.status().state, "stopped")
+        with self.server.running() as url:
+            self.assertIsNotNone(url)

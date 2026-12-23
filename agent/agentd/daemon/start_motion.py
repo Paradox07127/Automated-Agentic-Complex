@@ -3,7 +3,7 @@ from urllib.parse import urlsplit
 
 from character.binding import effective
 from components.store import Store as ComponentStore
-from infra import paths
+from infra import paths, plugins
 from infra.platform import MODEL_MEMORY, port_program
 from infra.service_http import ServiceError
 from infra.urls import is_loopback
@@ -21,27 +21,34 @@ class HandedOff:
     def __init__(self, client, server, devices, tunnelled=lambda: False):
         """tunnelled(): whether the service runs on another computer, behind a port forwarded to this one."""
         self.client, self.server, self.devices, self.tunnelled = client, server, devices, tunnelled
-        self.holds = 0
-        self._lock = threading.Lock()
         self._small = None  # whether the card is too small, once read
+        self._lock = threading.Lock()  # over server.motion_holds
 
     def generate(self, *args, **kwargs):
         processes = getattr(self.server.voice, "processes", None)
-        if processes is None or self.server.voice_kind != "breeze_cpp" or self.tunnelled() \
-                or not self._card_small():
-            return self.client.generate(*args, **kwargs)
+        if processes is None or self.server.voice_kind != "breeze_cpp" or not plugins.on("motion_generation") \
+                or self.tunnelled() or not self._card_small():
+            return self._ask(*args, **kwargs)
         if self.server.speaking():
             raise ServiceError("busy")
         self._hold(1)
         try:
-            processes.stop()
-            return self.client.generate(*args, **kwargs)
+            with self.server.voice.processes.pause():
+                return self._ask(*args, **kwargs)
         finally:
             self._hold(-1)
+            processes = getattr(self.server.voice, "processes", None)  # another one's when her voice was rebuilt
+            if processes is not None:
+                processes.recheck()
+
+    def _ask(self, *args, **kwargs):
+        if not plugins.on("motion_generation"):  # switched off, maybe while her voice let the card go
+            raise ServiceError("plugin_off")
+        return self.client.generate(*args, **kwargs)
 
     def _hold(self, change):
         with self._lock:
-            self.holds += change
+            self.server.motion_holds += change
 
     def _card_small(self):
         """A listing that failed counts as small, unloading being the safe side, and is read again the next time."""
@@ -78,15 +85,14 @@ def start(server, args, motion_settings, mocap_settings):
     from mocap.installed import COMPONENT, Server as InstalledMocap
     from mocap.service import MocapService
     state_dir = server.state_dir
-    server.vram_handoff = vram_handoff(server, args)
     server.motion = Performer(motion_settings, server.registry.publish_event,
                               lambda: server.characters.package(server.character), state_dir / "motion-cache",
                               offer=server.spatial.offer, stage=lambda: server.spatial.motion_stage(), trace=server._trace,
                               generation=server.spatial.generation,
                               titles=lambda: server.characters.motion_titles(server.character),
-                               off=lambda: {} if server.spatial.chooser is None
-                               else {key for key, on in server.spatial.chooser.switches.items() if not on},
-                              client=server.vram_handoff)
+                              off=lambda: {} if server.spatial.chooser is None
+                              else {key for key, on in server.spatial.chooser.switches.items() if not on},
+                              client=vram_handoff(server, args))
     server.spatial.asked_acting = server.motion.acting
     from motion.ambient import Ambient
     ambient = Ambient(server.motion, lambda: effective(server)["motion"]["driver"], lambda: server.turn_generation,
@@ -109,7 +115,5 @@ def start(server, args, motion_settings, mocap_settings):
                                 installed=InstalledMocap(state_dir / "mocap-run", lambda: server.component_store.payload(COMPONENT))
                                 if args.mocap_app else None)
 
-    def follow(on):
-        if not on and server.mocap.installed is not None:
-            threading.Thread(target=server.mocap.installed.stop, name="mocap-stop", daemon=True).start()
-    server.on_switch["motion_capture"] = follow
+    if server.mocap.installed is not None:
+        server.on_switch["motion_capture"] = lambda on: server.mocap.installed.recheck()

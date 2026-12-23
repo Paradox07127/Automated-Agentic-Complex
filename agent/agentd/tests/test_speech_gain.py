@@ -36,7 +36,7 @@ class SpeechGainTest(unittest.TestCase):
         self.addCleanup(server.shutdown)
         server.character = "aster"
         server.voice_tuning = VoiceTuning(tmp.name)
-        server.breeze_models = server.vram_handoff = None
+        server.breeze_models = None
         server.bindings = SimpleNamespace(voice_provider="gsv_api")
         server.tts_credentials = {"tts_api": SimpleNamespace(get=lambda: "tts-token")}
 

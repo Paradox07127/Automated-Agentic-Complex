@@ -132,9 +132,6 @@ class _Service:
     def __init__(self, endpoint):
         self.endpoint = endpoint
 
-    def start(self):
-        pass
-
     def stream(self, change):
         pass
 
@@ -186,11 +183,11 @@ class _Stream(LocalStream):
             self.engine._kept = conn  # taken by this stream's request, so none is there
 
     def _open(self):
-        self._enter_activity()
         request, engine = self.request, self.engine
         found = engine.reference(request.character, request.package, request.language)
         if found is None:
             raise EngineError(UNSUPPORTED_NO_REFERENCE)
+        self._enter_activity()
         status = self._ready()
         if status is None:
             return None

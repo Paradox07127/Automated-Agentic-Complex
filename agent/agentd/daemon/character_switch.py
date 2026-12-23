@@ -19,6 +19,7 @@ LAST_WORDS = 25.0  # seconds a switch waits for the line it cut to end before it
 class CharacterSwitchMixin:
     rebuild_voice = None  # cid -> makes cid's provider server.voice and server.speech; None keeps the voice
     voice_kind = None
+    motion_holds = 0  # motions under way that need the graphics memory of her voice's model
     _voice_lock = threading.Lock()  # one voice rebuild at a time
     _motion_key = None
 

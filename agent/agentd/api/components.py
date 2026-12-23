@@ -29,7 +29,7 @@ def route(h, method, path):
     elif path == "/components/remove":
         component, release = h.body()["id"], None
         if component == COMPONENT and server.mocap.installed is not None:
-            release = server.mocap.installed.stop  # it holds the files open; once removed, nothing starts it again
+            release = server.mocap.installed.let_go  # it holds the files open
         elif component == "voice.gsv" and server.voice_kind == "gsv_cpp":
             release = server.voice.close
         if not store.remove(component, release):

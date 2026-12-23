@@ -191,13 +191,13 @@ class _Stream(LocalStream):
     def _open(self):
         """The /tts stream past its WAV header, once the processes are ready and gsv_server has switched to the
         VOICE; None when closed first."""
-        self._enter_activity()
         request, engine = self.request, self.engine
         found = voice_clip(engine.repository, request.package, request.language, request.tuning.get("reference_id"),
                            request.emotion)
         if found is None:
             raise EngineError(UNSUPPORTED_NO_REFERENCE)
         clip, clip_text = found
+        self._enter_activity()
         status = self._ready()
         if status is None:
             return None

@@ -8,7 +8,7 @@ import time
 
 from infra import plugins
 from infra.platform import COMPONENT_PLATFORM, child_environment, make_private_dir, plain_path
-from voice.providers.local_proc import (FAILED, HOST, READY, STOPPED, Supervisor, _cause, _Ended, _output, _Stopped,
+from voice.providers.local_proc import (FAILED, HOST, READY, STOPPED, Supervisor, _cause, _Ended, _output,
                                         health)
 
 AGENTD = Path(__file__).resolve().parents[1]
@@ -38,16 +38,13 @@ class Server(Supervisor):
         """The service's URL while the block runs, None when it did not start."""
         self.stream(1)
         try:
-            status, deadline = None, time.monotonic() + self.READY_S
-            while status is None and not self._held() and time.monotonic() < deadline:
-                self.start()  # each time: one while an idle stop ends does nothing
-                status = self.wait_for(lambda s: s.state in (READY, FAILED), 0.25)
+            status = self.wait_for(lambda s: s.state in (READY, FAILED) or self.paused(), self.READY_S)
             yield status.url if status is not None else None
         finally:
             self.stream(-1)
 
-    def _held(self):
-        return self._closed or not plugins.on("motion_capture") or self.payload() is None
+    def held(self):
+        return not plugins.on("motion_capture")
 
     def _command(self, payload):
         # -B: the app's folder, which the script is in, is signed and stays as it is.
@@ -59,7 +56,7 @@ class Server(Supervisor):
             return [plain_path(payload / "python/python.exe"), *args, "--device", "cuda"], env
         return [str(payload / "python/bin/python3.12"), *args, "--parent-pid", str(os.getpid())], env
 
-    def _run(self, stop, procs, ready_at):
+    def _run(self, procs, ready_at):
         payload = self.payload()
         if payload is None:
             raise _Ended("not_installed", final=True)
@@ -74,6 +71,5 @@ class Server(Supervisor):
             url = url or next((found[1] for line in _output(proc) if (found := LISTENING.match(line))), None)
             if time.monotonic() >= deadline:
                 raise _Ended(f"server_not_ready{_cause(_output(proc))}", final=True)
-            if stop.wait(self.READY_POLL_S):
-                raise _Stopped
-        self._watch(stop, procs, ready_at, url)
+            self._wait(self.READY_POLL_S)
+        self._watch(procs, ready_at, url)

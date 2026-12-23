@@ -87,9 +87,8 @@ class LocalStream(SocketStream):
         self._exit_activity()
 
     def _enter_activity(self):
-        if not self._tracked:  # a stream asked once more after an ensure counts once
-            self._tracked = True
-            self.engine.processes.stream(1)
+        self._tracked = True
+        self.engine.processes.stream(1)
 
     def _exit_activity(self):
         with self._lock:
@@ -125,10 +124,8 @@ class LocalStream(SocketStream):
     def _ready(self):
         """The processes' status once they are ready, None when closed first; EngineError when they failed or the
         clause expired first."""
-        processes = self.engine.processes
         while True:
-            processes.start()  # each time: one while they stop or are held does nothing
-            status = processes.wait_for(lambda s: s.state in (READY, FAILED), CUT_POLL)
+            status = self.engine.processes.wait_for(lambda s: s.state in (READY, FAILED), CUT_POLL)
             if self._closed:
                 return None
             if status is not None and status.state == FAILED:

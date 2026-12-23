@@ -242,10 +242,6 @@ class RitualsGlueMixin:
         """Whether her voice is in use: by a line, or by the user who tries it."""
         return self.voice_awaited() or bool(self._voice_trials) or self.speech is not None and self.speech.busy()
 
-    def voice_unloaded(self):
-        """Whether local motion generation has the graphics card."""
-        return self.vram_handoff is not None and self.vram_handoff.holds > 0
-
     def _tell_unspoken(self, source):
         """Tells the app once a run that she stays silent only because her voice does not speak the language."""
         if not self._unspoken_told and self._text_only(source) and not self._text_only(source, language=False):

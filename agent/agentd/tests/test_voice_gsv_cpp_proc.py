@@ -1,19 +1,21 @@
 import json
 import os
 from pathlib import Path
+import random
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 
-from voice.providers.gsv_cpp_proc import GsvCppProcesses  # noqa: E402
-from voice.providers.local_proc import FAILED, READY, STOPPED  # noqa: E402
+from voice.providers.gsv_cpp_proc import GsvCppProcesses, GsvCppStatus  # noqa: E402
+from voice.providers.local_proc import FAILED, READY, STOPPED, Supervisor, _Ended  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 FAKE_SERVER = FIXTURES / "fake_gsv_server.py"
@@ -83,7 +85,7 @@ class GsvCppProcessesTest(unittest.TestCase):
         procs = FakeProcesses(FAKE_SERVER, sys.executable, FAKE_SIDECAR, models_dir=self.models,
                               library_dir=self.library, state_dir=self.state,
                               env={"FAKE_GSV_RECORD": str(self.record), "FAKE_GSV_DEVICES": DGPU_AND_IGPU, **env})
-        self.addCleanup(procs.stop)
+        self.addCleanup(procs.close)
         return procs
 
     def starts(self):
@@ -96,12 +98,12 @@ class GsvCppProcessesTest(unittest.TestCase):
         self.assertIsNotNone(status, procs.status())
         return status
 
-    def test_starts_sidecar_and_server_and_stop_ends_both(self):
+    def test_starts_sidecar_and_server_and_close_ends_both(self):
         procs = self.make()
         procs.start()
         status = self.wait_state(procs, READY)
         self.assertEqual(status.device, "gpu:1")
-        procs.stop()
+        procs.close()
         self.assertEqual(procs.status().state, STOPPED)
         self.assertFalse(alive(status.server_pid))
         self.assertFalse(alive(status.sidecar_pid))
@@ -127,6 +129,84 @@ class GsvCppProcessesTest(unittest.TestCase):
         starts = self.starts()
         self.assertEqual([start["who"] for start in starts].count("server"), 3)
         self.assertTrue(gone_within([start["pid"] for start in starts], 5))
+
+    def test_a_line_that_comes_while_the_processes_are_paused_is_served_afterwards_and_nothing_else_starts(self):
+        procs = self.make()
+        procs.start()
+        first = self.wait_state(procs, READY)
+        with procs.pause():
+            self.assertFalse(alive(first.server_pid))
+        self.assertEqual(procs.status().state, STOPPED, "no line waits")
+        with procs.pause():
+            procs.stream(1)
+            self.assertIsNone(procs.wait_for(lambda status: status.state != STOPPED, 0.3))
+        self.wait_state(procs, READY)
+        procs.stream(-1)
+
+    def test_a_line_that_begins_while_the_idle_stop_is_told_is_served(self):
+        class Engine(Supervisor):
+            POLL_S = 0.01
+
+            def _run(self, procs, ready_at):
+                self._watch(procs, ready_at, "http://engine")
+        engine = Engine(self.dir / "engine", GsvCppStatus(STOPPED, None, None, None, None, None, None), lambda: 0.05)
+        self.addCleanup(engine.close)
+        telling = threading.Event()
+        engine.on_idle = lambda: (telling.set(), time.sleep(0.03))
+        engine.start()
+        self.assertTrue(telling.wait(5))
+        engine.stream(1)
+        self.wait_state(engine, READY, 5)
+        engine.stream(-1)
+
+    def test_lines_pauses_and_idle_times_in_any_order_leave_the_engine_as_the_rule_says(self):
+        running, most, wrong = [], [], []
+
+        class Engine(Supervisor):
+            POLL_S = BACKOFF_S = 0.001
+
+            def _run(self, procs, ready_at):
+                running.append(self)
+                most.append(len(running))
+                try:
+                    self._wait(random.random() * 0.004)
+                    if random.random() < 0.1:
+                        raise _Ended("crashed")
+                    self._watch(procs, ready_at, "http://engine")
+                finally:
+                    time.sleep(random.random() * 0.002)  # an exit takes time
+                    running.remove(self)
+        idle = [0.005]
+        engine = Engine(self.dir / "engine", GsvCppStatus(STOPPED, None, None, None, None, None, None), lambda: idle[0])
+        self.addCleanup(engine.close)
+
+        def act(seed):
+            rng = random.Random(seed)
+            for _ in range(60):
+                act = rng.choice(("line", "line", "start", "pause"))
+                if act == "start":
+                    engine.start()
+                elif act == "pause":
+                    with engine.pause():
+                        if running:
+                            wrong.append("ran in a pause")
+                        time.sleep(rng.random() * 0.002)
+                else:
+                    engine.stream(1)
+                    if engine.wait_for(lambda status: status.state in (READY, FAILED), 20) is None:
+                        wrong.append("a line waited for ever")
+                    engine.stream(-1)
+                time.sleep(rng.random() * 0.004)
+        threads = [threading.Thread(target=act, args=(seed,)) for seed in range(6)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(60)
+        self.assertEqual((wrong, max(most)), ([], 1))
+        self.wait_state(engine, STOPPED, 5)
+        idle[0] = None
+        engine.stream(1)
+        self.wait_state(engine, READY, 5)
 
     def test_both_exit_when_agentd_dies(self):
         # A stand-in agentd starts both, reports their pids and dies without stopping them.

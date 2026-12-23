@@ -60,14 +60,13 @@ class BreezeCppProcesses(Supervisor):
     def set_model(self, path):
         """Runs the model at path from now on: a running server is stopped first, as a graphics card may not hold two
         models, and started again on it."""
-        with self._life:
-            running = self.status().state != STOPPED
-            self._halt()
+        running = self.status().state != STOPPED
+        with self.pause():
             self.model_path = Path(path).absolute()
-        if running:
-            self.start()
+            if running:
+                self.start()
 
-    def _run(self, stop, procs, ready_at):
+    def _run(self, procs, ready_at):
         port, token = _free_port(), secrets.token_urlsafe(32)
         # No --webui, --cors or --voices-dir: references are registered in memory only. --split-chars 0: each clause
         # comes whole. --no-warmup: a throwaway generation would hold the first line up longer than it saves it.
@@ -76,8 +75,8 @@ class BreezeCppProcesses(Supervisor):
             "--split-chars", "0", "--parallel", "1", "--no-warmup", "--token", token, "--parent-pid", str(os.getpid())],
             child_environment(self.root / "tmp"))
         self._set(server_pid=procs["server"].pid)
-        self._await(stop, procs, "server", port, token, _loaded, self.READY_S)
-        self._watch(stop, procs, ready_at, f"http://{HOST}:{port}", token)
+        self._await(procs, "server", port, token, _loaded, self.READY_S)
+        self._watch(procs, ready_at, f"http://{HOST}:{port}", token)
 
 
 def _loaded(body):

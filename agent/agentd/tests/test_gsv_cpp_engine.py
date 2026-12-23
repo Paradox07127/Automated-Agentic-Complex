@@ -184,9 +184,6 @@ class Ready:
     def __init__(self, url):
         self.url = url
 
-    def start(self):
-        pass
-
     def stream(self, change):
         pass
 
@@ -206,7 +203,7 @@ class EngineTest(Case):
         procs = FakeProcesses(server, sys.executable, FAKE_SIDECAR, models_dir=self.base.root,
                               library_dir=self.repository.catalog.parent, state_dir=self.state_dir,
                               env={"FAKE_GSV_RECORD": str(self.record), "FAKE_GSV_DEVICES": DGPU_AND_IGPU, **env})
-        self.addCleanup(procs.stop)
+        self.addCleanup(procs.close)
         relay = SpeechRelay(None, epoch=1, character="voiced", language="zh", package="voiced",
                             engine=lambda relay: GsvCppEngine(self.base, procs, self.repository))
         voice = EngineVoice(relay, base=self.base, processes=procs)
@@ -263,7 +260,7 @@ class EngineTest(Case):
             voice._probe()
             self.assertEqual(voice.state().state, "cold", "a line ahead of hers is not shown")
             state = procs.status().state
-            procs.stop()
+            procs.close()
             return state
         self.assertEqual(start(speaks=False), STOPPED, "muted")
         self.assertEqual(start(FAKE_GSV_SERVER_EXIT="1"), FAILED)
@@ -437,7 +434,7 @@ class SwitchTest(Case):
         self.addCleanup(server.server_close)
         server.bindings = Bindings(self.state_dir, self.repository, lambda: "game", voice_provider="gsv_cpp")
         server.tts_credentials = {}
-        server.breeze_models = server.vram_handoff = None
+        server.breeze_models = None
         server.voice_tuning = VoiceTuning(self.state_dir)
         args = Namespace(tts_url=None, gsv_server=str(FAKE_SERVER), gsv_sidecar_python=sys.executable,
                          gsv_sidecar_script=str(FAKE_SIDECAR), state_dir=str(self.state_dir))

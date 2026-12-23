@@ -1,36 +1,108 @@
 """Local motion generation shares a small graphics card with her voice."""
+from contextlib import contextmanager
 from pathlib import Path
 import socket
 import sys
+import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from daemon.start_motion import HandedOff  # noqa: E402
+from infra import plugins  # noqa: E402
 from infra.platform import port_program  # noqa: E402
 from infra.service_http import ServiceError  # noqa: E402
+from mocap.installed import Status  # noqa: E402
 from voice.providers.breeze_cpp_proc import Device  # noqa: E402
+from voice.providers.local_proc import READY, STOPPED, Supervisor  # noqa: E402
+from support import enable_plugins  # noqa: E402
+
+
+class Engine(Supervisor):
+    def _run(self, procs, ready_at):
+        self._watch(procs, ready_at, "http://engine")
 
 
 class HandedOffTest(unittest.TestCase):
+    def setUp(self):
+        enable_plugins(self, "motion_generation")
+
+    def voice(self, server):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        engine = Engine(Path(directory.name), Status(STOPPED, None, None, None, None, None), lambda: None)
+        engine.held = lambda: server.motion_holds > 0
+        self.addCleanup(engine.close)
+        return SimpleNamespace(processes=engine)
+
     def test_no_motion_is_generated_while_she_speaks_and_her_voice_waits_for_one_that_is(self):
         calls, speaking = [], True
-        server = SimpleNamespace(voice=SimpleNamespace(processes=mock.Mock(stop=lambda: calls.append("unload"))),
-                                 voice_kind="breeze_cpp", speaking=lambda: speaking)
-        client = SimpleNamespace(generate=lambda: calls.append(("generate", handed.holds)))
+
+        @contextmanager
+        def pause():
+            calls.append("unload")
+            yield
+        recheck = lambda: calls.append("go on")  # noqa: E731
+        server = SimpleNamespace(voice=SimpleNamespace(processes=SimpleNamespace(pause=pause, recheck=recheck)),
+                                 voice_kind="breeze_cpp", speaking=lambda: speaking, motion_holds=0)
+        client = SimpleNamespace(generate=lambda: calls.append("generate"))
         handed = HandedOff(client, server, lambda: [Device("GPU", "Vulkan0", "RTX 3070", 7.0, 8.0)])
         with self.assertRaisesRegex(ServiceError, "busy"):
             handed.generate()
-        self.assertEqual((calls, handed.holds), ([], 0))
+        self.assertEqual(calls, [])
         speaking = False
         handed.generate()
-        self.assertEqual((calls, handed.holds), (["unload", ("generate", 1)], 0))
+        self.assertEqual(calls, ["unload", "generate", "go on"])
         calls.clear()
         speaking = handed.tunnelled = lambda: True
         handed.generate()
-        self.assertEqual(calls, [("generate", 0)], "a service on another computer needs no room here")
+        self.assertEqual(calls, ["generate"], "a service on another computer needs no room here")
+
+    def test_a_voice_rebuilt_while_a_motion_is_made_waits_for_it_too(self):
+        engine = lambda: self.voice(server)  # noqa: E731
+        server = SimpleNamespace(voice=None, voice_kind="breeze_cpp", speaking=lambda: False, motion_holds=0)
+        server.voice = engine()
+
+        def generate():
+            old, server.voice = server.voice, engine()
+            old.processes.close()
+            server.voice.processes.start()
+            return server.voice.processes.wait_for(lambda status: status.state != STOPPED, 0.2)
+        handed = HandedOff(SimpleNamespace(generate=generate), server,
+                           lambda: [Device("GPU", "Vulkan0", "RTX 3070", 7.0, 8.0)])
+        self.assertIsNone(handed.generate())
+        self.assertIsNotNone(server.voice.processes.wait_for(lambda status: status.state == READY, 5))
+
+    def test_her_voice_leaves_the_card_only_for_a_motion_asked_while_the_feature_is_on(self):
+        speaking, made = False, []
+        server = SimpleNamespace(voice=None, voice_kind="breeze_cpp", speaking=lambda: speaking, motion_holds=0)
+        server.voice = self.voice(server)
+        engine = server.voice.processes
+        in_state = lambda state: engine.wait_for(lambda status: status.state == state, 5)  # noqa: E731
+
+        def generate():
+            made.append(engine.status().state)
+            plugins.resolved["motion_generation"] = False  # the user switches it off meanwhile
+            engine.start()
+            self.assertIsNone(engine.wait_for(lambda status: status.state != STOPPED, 0.1), "the card is still taken")
+        handed = HandedOff(SimpleNamespace(generate=generate), server,
+                           lambda: [Device("GPU", "Vulkan0", "RTX 3070", 7.0, 8.0)])
+        engine.start()
+        self.assertIsNotNone(in_state(READY))
+        speaking = True
+        with self.assertRaisesRegex(ServiceError, "busy"):
+            handed.generate()
+        speaking = False
+        handed.generate()
+        self.assertIsNotNone(in_state(READY), "her line that came meanwhile")
+        thread = engine._thread
+        with self.assertRaisesRegex(ServiceError, "plugin_off"):
+            handed.generate()
+        self.assertIs(engine._thread, thread, "nothing was made, so her voice stays loaded")
+        plugins.resolved["motion_generation"] = True
+        handed.generate()
+        self.assertEqual(made, [STOPPED, STOPPED])
 
     @unittest.skipUnless(sys.platform == "win32", "only Windows shares a graphics card")
     def test_the_program_behind_a_port_of_this_computer_is_read(self):

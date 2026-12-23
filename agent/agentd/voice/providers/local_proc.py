@@ -1,5 +1,6 @@
 """What the supervisors of the local engines' processes share: the Supervisor that starts, watches, restarts and stops
 them, a server's device listing, and a GET /health."""
+from contextlib import contextmanager
 import http.client
 import json
 import logging
@@ -72,10 +73,10 @@ def listing(argv, root, env):
 
 
 class Supervisor:
-    """One thread that runs a local engine's processes under root and restarts them when one exits, until stop() or until
-    idle_s() seconds pass without a stream, a start() or awaited(); idle_s() is None while they stay. A subclass names them in logs
-    (NAME) and runs them once in _run; its status is a namedtuple with state, reason, url, token, server_pid and
-    sidecar_pid."""
+    """Runs a local engine's processes under root by one rule: they run while a stream is under way, and after a start() or
+    a stream until idle_s() seconds pass without one or awaited(), but never during a pause() or while held(); idle_s() is
+    None while they stay. One thread starts, watches, restarts and stops them. A subclass names them in logs (NAME) and
+    runs them once in _run; its status is a namedtuple with state, reason, url, token, server_pid and sidecar_pid."""
     NAME = ""
     POLL_S = 0.5
     READY_POLL_S = 0.05  # seconds between /health asks while a process starts
@@ -87,20 +88,19 @@ class Supervisor:
     TERM_S = 2.0  # seconds a stopped process gets before it is killed
 
     on_idle = staticmethod(lambda: None)  # called once the idle time stopped the processes
+    held = staticmethod(lambda: False)  # whether something else keeps them off; recheck() each time it changed
     awaited = staticmethod(lambda: False)  # whether a line is on its way, however long it takes: no idle time then
-    held = staticmethod(lambda: False)  # whether something else has the graphics card: no start then
 
     def __init__(self, root, status, idle_s):
         self.root = root
         self.idle_s = idle_s
+        self.pauses = 0
         self._streams = 0  # clauses under way, waiting for the processes or read from them
-        self._used = time.monotonic()  # the last start() or end of a stream
-        self._life = threading.Lock()  # held through a stop; a start() meanwhile does nothing
-        self._cond = threading.Condition()
+        self._wanted = False  # started or used, and neither idle since nor failed
+        self._used = 0.0  # time.monotonic() of the last start() or end of a stream
+        self._cond = threading.Condition()  # over all of these
         self._status = status
-        self._thread = None
-        self._stop = None
-        self._closed = False  # close() holds the processes off for good
+        self._thread = None  # runs the processes; None once they have exited
 
     def status(self):
         with self._cond:
@@ -113,29 +113,63 @@ class Supervisor:
                 return self._status
             return None
 
+    def start(self):
+        """A line is coming; returns at once."""
+        self.stream(0)
+
     def stream(self, change):
         """change: 1 as a clause begins, -1 as it ends."""
         with self._cond:
             self._streams += change
             self._used = time.monotonic()
-            self._cond.notify_all()
+            if change >= 0:
+                self._wanted = True
+                self._follow()
 
-    def start(self):
-        """Starts the supervisor unless it runs, a stop is under way or held(); returns at once."""
-        self._used = time.monotonic()
-        if not self._life.acquire(blocking=False):
-            return
+    def paused(self):
+        return self.pauses > 0 or self.held()
+
+    def _off(self):
+        return self.paused() or not (self._wanted or self._streams)
+
+    def _follow(self):
+        if not self._off() and self._thread is None:
+            self._set(state=STARTING, reason=None)
+            self._thread = threading.Thread(target=self._supervise, name=f"{self.NAME}-supervisor", daemon=True)
+            self._thread.start()
+
+    @contextmanager
+    def pause(self):
+        """The processes have exited for the block. After it they start only for a stream that waits or a start() made
+        meanwhile."""
+        self.close()
         try:
-            with self._cond:
-                if self._closed or self.held() or self._thread is not None and self._thread.is_alive():
-                    return
-                self._stop = threading.Event()
-                self._set(state=STARTING, reason=None, url=None, token=None, server_pid=None, sidecar_pid=None)
-                self._thread = threading.Thread(target=self._supervise, args=(self._stop,),
-                                                name=f"{self.NAME}-supervisor", daemon=True)
-                self._thread.start()
+            yield
         finally:
-            self._life.release()
+            with self._cond:
+                self.pauses -= 1
+                self._follow()
+
+    def recheck(self):
+        """held() has changed. Returns at once: the processes that run stop, or start again as after a pause()."""
+        with self._cond:
+            if self.held() and self._thread is not None:
+                self._wanted = False
+                self._set(state=STOPPED, reason=None, url=None, token=None)
+            self._follow()
+
+    def let_go(self):
+        """The processes have exited once; the next stream starts them again."""
+        with self.pause():
+            pass
+
+    def close(self):
+        """Stops the processes for good and waits until they have exited."""
+        with self._cond:
+            self.pauses += 1
+            self._wanted = False
+            self._set(state=STOPPED, reason=None, url=None, token=None)  # a clause that begins now finds them not ready
+            self._cond.wait_for(lambda: self._thread is None)
 
     def new(self):
         """Whether the engine file, as it is now, never spoke on this machine."""
@@ -155,75 +189,59 @@ class Supervisor:
         info = self.server.stat()
         return f"{self.server}\n{info.st_size}\n{info.st_mtime_ns}\n"
 
-    def stop(self):
-        """Stops the processes and waits until they have exited."""
-        with self._life:
-            self._halt()
-
-    def close(self):
-        """stop(), for good: no start() runs them again."""
-        with self._life:
-            self._closed = True
-            self._halt()
-
-    def _halt(self):
-        with self._cond:
-            thread, self._thread = self._thread, None
-            if self._stop is not None:
-                self._stop.set()
-            self._set(state=STOPPED, url=None, token=None)  # a clause that begins now finds them not ready
-        if thread is not None:
-            thread.join()
-        self._set(state=STOPPED, reason=None, url=None, token=None, server_pid=None, sidecar_pid=None)
-
     def _set(self, **fields):
         with self._cond:
             self._status = self._status._replace(**fields)
             self._cond.notify_all()
 
-    def _supervise(self, stop):
-        crashes = 0
-        try:
-            for directory in (self.root, self.root / "logs", self.root / "work", self.root / "tmp"):
-                make_private_dir(directory)
-            while True:
-                procs, ready_at = {}, []
+    def _supervise(self):
+        log, crashes = logging.getLogger(__name__), 0
+        while True:
+            procs, ready_at, ended = {}, [], None
+            try:
                 try:
-                    self._run(stop, procs, ready_at)
-                except _Ended as ended:
-                    if ended.final:
-                        raise
-                    reason = ended.reason
+                    for directory in (self.root, self.root / "logs", self.root / "work", self.root / "tmp"):
+                        make_private_dir(directory)
+                    self._run(procs, ready_at)
                 finally:
                     # Out of READY with its url, so no caller takes the ending run as ready.
-                    self._set(state=STOPPED if stop.is_set() else STARTING, url=None, token=None)
+                    self._set(state=STOPPED if self._off() else STARTING, url=None, token=None)
                     for name in reversed(procs):  # the last started first
                         _terminate(procs[name], self.TERM_S)
                     self._set(server_pid=None, sidecar_pid=None)
-                if ready_at and time.monotonic() - ready_at[0] >= self.STABLE_S:
-                    crashes = 0
-                crashes += 1
-                if crashes >= self.MAX_CRASHES:
-                    raise _Ended(f"crash_loop: {reason}", final=True)
-                logging.getLogger(__name__).warning("%s restarts after %s", self.NAME, reason)
-                self._set(state=STARTING, reason=reason)
-                if stop.wait(min(self.BACKOFF_S * 2 ** (crashes - 1), self.BACKOFF_MAX_S)):
-                    raise _Stopped
-        except _Stopped:
-            pass
-        except _Ended as ended:
-            logging.getLogger(__name__).warning("%s failed: %s", self.NAME, ended.reason)
-            self._set(state=FAILED, reason=ended.reason)
-        except Exception as error:
-            logging.getLogger(__name__).exception("%s supervisor failed", self.NAME)
-            self._set(state=FAILED, reason=f"internal: {type(error).__name__}")
+            except _Stopped:
+                crashes = 0
+            except _Ended as error:
+                crashes = 1 if ready_at and time.monotonic() - ready_at[0] >= self.STABLE_S else crashes + 1
+                looped = crashes >= self.MAX_CRASHES and not error.final
+                ended = _Ended(f"crash_loop: {error.reason}", final=True) if looped else error
+            except Exception as error:
+                log.exception("%s supervisor failed", self.NAME)
+                ended = _Ended(f"internal: {type(error).__name__}", final=True)
+            with self._cond:
+                if ended is not None and not self._off():
+                    log.warning("%s %s %s", self.NAME, "failed:" if ended.final else "restarts after", ended.reason)
+                    if ended.final:
+                        self._wanted, self._thread = False, None
+                        return self._set(state=FAILED, reason=ended.reason)
+                    self._set(reason=ended.reason)
+                    self._cond.wait_for(self._off, min(self.BACKOFF_S * 2 ** (crashes - 1), self.BACKOFF_MAX_S))
+                if self._off():
+                    self._thread = None
+                    return self._set(state=STOPPED, reason=None)
+                self._set(state=STARTING)
 
-    def _run(self, stop, procs, ready_at):
-        """One run of the processes until one exits (_Ended) or stop (_Stopped); procs gets each process by name as
-        it starts, ready_at the monotonic time all were ready."""
+    def _run(self, procs, ready_at):
+        """One run of the processes until one exits (_Ended) or they are to stop (_Stopped); procs gets each process by name
+        as it starts, ready_at the monotonic time all were ready."""
         raise NotImplementedError
 
-    def _await(self, stop, procs, name, port, token, ready, limit):
+    def _wait(self, seconds):
+        with self._cond:
+            if self._cond.wait_for(self._off, seconds):
+                raise _Stopped
+
+    def _await(self, procs, name, port, token, ready, limit):
         """Returns once /health of the process name on port answers a body for which ready(body); _Ended after limit
         seconds."""
         deadline = time.monotonic() + limit
@@ -238,28 +256,31 @@ class Supervisor:
             died = next((i for i, line in enumerate(lines) if line.startswith("Exception in thread ")), None)
             if time.monotonic() >= deadline or died is not None and _exception(lines[died:]) is not None:
                 raise _Ended(f"{name}_not_ready{_cause(lines)}", final=True)
-            if stop.wait(self.READY_POLL_S):
-                raise _Stopped
+            self._wait(self.READY_POLL_S)
 
-    def _watch(self, stop, procs, ready_at, url, token=None):
+    def _watch(self, procs, ready_at, url, token=None):
         """The rest of a run whose processes are ready, serving at url."""
         ready_at.append(time.monotonic())
-        self._set(state=READY, reason=None, url=url, token=token)
-        while not stop.wait(self.POLL_S):
+        with self._cond:
+            if self._off():
+                raise _Stopped
+            self._set(state=READY, reason=None, url=url, token=token)
+        while True:
+            self._wait(self.POLL_S)
             self._check_exits(procs)
             if self._idle():
-                stop.set()
                 self.on_idle()
-        raise _Stopped
+                raise _Stopped  # a line that began meanwhile has the processes run again
 
     def _idle(self):
-        """Whether the idle time is over; a clause from then on finds the processes stopped and starts them again."""
+        """Whether the idle time is over; a clause from then on starts the processes again."""
         idle_s, awaited = self.idle_s(), self.awaited()
         with self._cond:
             if awaited:
                 self._used = time.monotonic()
             over = idle_s is not None and not self._streams and time.monotonic() - self._used >= idle_s
             if over:
+                self._wanted = False
                 self._set(state=STOPPED, url=None, token=None)
             return over
 

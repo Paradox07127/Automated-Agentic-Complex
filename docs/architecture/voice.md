@@ -26,7 +26,7 @@ Breeze 也可以跑在用户自己运行的 Breeze 服务上（官方 Breeze-TTS
 
 - 所有角色共用一个 `breeze-server`：在两个都用 Breeze 的角色之间切换时，provider 和它的进程都保留。没有 `--breeze-server` 时原因是 `not_configured:breeze_cpp`，有引擎但没有当前模型时是 `breeze_model_absent`（只有这个原因会让外壳提示去「功能 › 语音」下载或导入模型），角色没有可用参考音时是 `unsupported:no_reference`；这三种情况都不起进程，这个角色只出文字。
 - 每次启动选一个空闲的回环端口和一个新的随机令牌，所有路由（含 `/health`）都要带 `Authorization: Bearer <令牌>`。进程带 agentd 的 `--parent-pid`，agentd 退出时它跟着退出。`--parallel 1` 让它一次只做一个请求，`--split-chars 0` 让它把一个分句整句合成，不再自己切。输出追加到状态目录的 `breeze_cpp/logs/server.out`，超过 1 MiB 时下次启动清空。
-- `breeze-server` 自己载入模型，`/health` 回 `loaded: true` 才算就绪，最多等 300 秒。进程退出后按 1 秒起、每次翻倍、最长 30 秒的间隔重启；连续崩 5 次（就绪满 60 秒后的崩溃不算连续）、300 秒内没就绪或程序起不来时停在失败，直到下次 `start()`。失败原因是 `crash_loop`、`server_not_ready` 或 `server_unavailable`，合成时以 `engine_failed:<原因>` 报出。
+- `breeze-server` 自己载入模型，`/health` 回 `loaded: true` 才算就绪，最多等 300 秒。进程退出后按 1 秒起、每次翻倍、最长 30 秒的间隔重启；连续崩 5 次（就绪满 60 秒后的崩溃不算连续）、300 秒内没就绪或程序起不来时停在失败，直到她下次要说话。失败原因是 `crash_loop`、`server_not_ready` 或 `server_unavailable`，合成时以 `engine_failed:<原因>` 报出。
 - 只有一条规则：她要说话时起进程（一轮开始、按键说话打断、协作开始时先起，不等第一句），闲够设置 `voice_unload_after` 选的时间就停，默认 5 分钟，可选 1 分钟到不释放；改了立即生效。`gsv_cpp` 相同。启动、下载完模型、换角色、取消静音和显示她都不起进程；静音和隐藏也不另外停它。
 - 换当前模型时先停进程，原来在跑的再用新模型起（显卡装不下两个模型）。换模型后重新探测一次，状态先是启动中，再变为就绪或失败。没有当前模型时，这个角色的语音重建为只出文字（`breeze_model_absent`），有了当前模型再重建。跟随当前模型在声音重建用的同一把锁下进行。
 - 慢机判断：`GET /capabilities` 的 `voice_slow` 在 `breeze_cpp` 下也有值，由 `breeze-server --list-devices` 读一次得出，与 gsv.cpp 用同一规则（`gsv_cpp_proc.slow_card`）：跑在 CPU 上，或它用的卡不是 NVIDIA 独显也不是 Apple 芯片，就算慢。首次启动据此在慢机上写 `mute: true`，「语音」照样打开；解除静音时设置页先提醒。

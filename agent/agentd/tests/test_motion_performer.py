@@ -8,7 +8,7 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -185,8 +185,8 @@ class PerformerTest(MotionCase):
         """(a performer whose service shares a small graphics card with her voice, the set that is not empty while she
         speaks)."""
         performer, speaking = self.performer(), {"a line"}
-        server = SimpleNamespace(voice=SimpleNamespace(processes=Mock()), voice_kind="breeze_cpp",
-                                 speaking=lambda: bool(speaking))
+        server = SimpleNamespace(voice=SimpleNamespace(processes=MagicMock()), voice_kind="breeze_cpp",
+                                 motion_holds=0, speaking=lambda: bool(speaking))
         performer.client = HandedOff(self.client, server, lambda: [Device("GPU", "Vulkan0", "RTX 3070", 7.0, 8.0)])
         self.enterContext(patch("motion.performer.OWED_POLL", 0.01, create=True))
         return performer, speaking
