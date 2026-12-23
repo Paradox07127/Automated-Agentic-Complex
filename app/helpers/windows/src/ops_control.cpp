@@ -76,7 +76,8 @@ PSID sid_of(const std::vector<BYTE>& user) {
 PSECURITY_DESCRIPTOR only_user(const std::vector<BYTE>& user) {
     LPWSTR sid = nullptr;
     if (!ConvertSidToStringSidW(sid_of(user), &sid)) return nullptr;
-    std::wstring sddl = std::wstring(L"D:P(A;;GA;;;") + sid + L")";
+    // The label keeps out this user's low integrity programs, a browser's page process for one, also from reading.
+    std::wstring sddl = std::wstring(L"D:P(A;;GA;;;") + sid + L")S:(ML;;NWNR;;;ME)";
     LocalFree(sid);
     PSECURITY_DESCRIPTOR security = nullptr;
     ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &security, nullptr);
