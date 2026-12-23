@@ -192,7 +192,7 @@ export function Talk(p: TalkProps) {
       restart.current = () => {};
       clearTimeout(timer);
     };
-  }, [idles, rows]);
+  }, [idles, rows.map(rowId).join()]);
 
   // Inset half a pixel so the 1 px stroke falls inside the card.
   const l = 0.5, top = 0.5, r = box.w - 0.5, b = box.h - 0.5, cx = box.w / 2, k = R - 0.5;
@@ -266,7 +266,12 @@ export function Talk(p: TalkProps) {
         {win && <CommRule />}
         {size !== 'bubble' && (
           <div key={input ? 'input' : 'keys'} className={styles.foot}>
-            {input ?? (
+            {input ? (
+              <>
+                {input}
+                {onStop && <StopAct onStop={onStop} />}
+              </>
+            ) : (
               <>
                 {wide && now?.of === 'line' && (
                   <Btn size="sm" icon="g-chat" onClick={() => p.onRead(now.bar.id)}>

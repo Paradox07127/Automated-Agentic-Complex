@@ -366,6 +366,15 @@ describe('停止', () => {
     expect(h.posted('/turn/cancel')).toHaveLength(1);
   });
 
+  it('stays beside the open input', async () => {
+    const h = mount({ [CANCEL]: cancelled(true) });
+    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.line('u1', '我先想想，');
+    await click('停止');
+    expect(h.posted('/turn/cancel')).toHaveLength(1);
+    box();
+  });
+
   it('is part of 结束', async () => {
     const h = mount({ [CANCEL]: cancelled(true) });
     await h.push.command({ kind: 'open', mode: 'input' });
@@ -418,23 +427,55 @@ describe('what she says', () => {
     expect(win()!.textContent).toContain('第一句。');
   });
 
-  it.each(['Escape', '结束', '关闭'])('leaves by itself after the input closed with %s, at once with ✕', async (how) => {
+  it.each(['Escape', '结束', '关闭'])('leaves soon after the input closed with %s, a passage too', async (how) => {
     vi.useFakeTimers();
     const h = mount();
-    await h.push.line('u1', '第一句。', { final: true });
-    await click('回复');
-    if (how === 'Escape') fireEvent.keyDown(box(), { key: 'Escape' });
-    else await click(how);
-    if (how !== '关闭') {
-      expect(win()!.textContent).toContain('第一句。');
+    await h.push.line('u0', '第一句。', { final: true });
+    await h.push.line('u1', passage, { final: true });
+    await h.push.command({ kind: 'open', mode: 'input' });
+    if (how === 'Escape') {
+      fireEvent.keyDown(box(), { key: 'Escape' });
       within(win()!).getByRole('button', { name: '回复' });
       await run(4000);
-    }
+    } else await click(how);
     expect(win()).toBeNull();
     await run(500);
     // 结束 ended that talk.
     await h.push.command({ kind: 'open', mode: 'input' });
     expect(win() === null).toBe(how === '结束');
+  });
+
+  it.each(['Escape', '关闭'])('goes on with the line she is saying after the input closed with %s', async (how) => {
+    const h = mount();
+    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.line('u1', '前半句，');
+    if (how === 'Escape') fireEvent.keyDown(box(), { key: 'Escape' });
+    else await click(how);
+    await h.push.line('u1', '后半句。', { final: true });
+    expect(said('前半句，后半句。')).not.toBeNull();
+  });
+
+  it('keeps the end of a line said after the input closed with 对话气泡 off, and none of it goes unread', async () => {
+    const h = mount();
+    await h.push.state(state({ showBubble: false }));
+    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.line('u0', '要不要歇一下？', { final: true, reason: OWN });
+    await h.push.line('u1', '前半句，');
+    fireEvent.keyDown(box(), { key: 'Escape' });
+    await h.push.line('u1', '后半句。', { final: true });
+    expect(h.posted(UNREAD)).toEqual([]);
+    await h.push.command({ kind: 'open', mode: 'input' });
+    within(win()!).getByText('前半句，后半句。');
+  });
+
+  it('keeps the microphone key while it listens, when the capsule becomes the window', async () => {
+    const h = mount();
+    vi.spyOn(h.bridge.desktop, 'dictate').mockImplementation(() => new Promise(() => {}));
+    await h.push.state(state());
+    await h.push.command({ kind: 'open', mode: 'input' });
+    await click('语音输入');
+    await h.push.line('u1', '要不要歇一下？', { final: true });
+    expect(win()!.querySelector('[data-icon="mic"]')).not.toBeNull();
   });
 
   it('leaves the talk with a conversation the user deletes', async () => {

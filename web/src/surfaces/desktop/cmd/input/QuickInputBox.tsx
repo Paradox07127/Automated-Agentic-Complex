@@ -117,7 +117,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
       onChange={p.onText}
       onKeyDown={onKey}
       keys={
-        inRow ? null : (
+        inRow && !p.voice?.live && !p.attach ? null : (
           <>
             {p.voice && <IconBtn icon="mic" shape="disc" label={p.voice.live ? t('dock.talkTapDraft') : t('shared.voiceInput')} pressed={p.voice.live} onClick={p.voice.onToggle} />}
             {onAttach && <IconBtn icon="g-window" shape="disc" label={t('quickInput.attachWindow')} pressed={p.attach} onClick={() => onAttach(!p.attach)} />}

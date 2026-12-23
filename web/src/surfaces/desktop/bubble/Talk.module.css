@@ -28,6 +28,11 @@
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .talk[data-talk='window'] {
+    /* The plate takes 0.92 of it: opaque. */
+    --bubble-a: 1.09;
+  }
+
   .talk[data-talk='bubble'] {
     --hb-fill: var(--ef-hud-solid);
   }
@@ -328,7 +333,8 @@
 
 /* The game brings its end key in over 417 ms. */
 [data-talk='window'] .foot {
-  padding: 36px 20px 20px;
+  /* 36 px over the key, less on a low screen, where the words need the room. */
+  padding: clamp(12px, (var(--card-max) - 240px) * 0.2, 36px) 20px 20px;
   animation: hb-text 417ms cubic-bezier(0.333, 0, 0.667, 1) both;
 }
 
