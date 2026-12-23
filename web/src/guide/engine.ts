@@ -114,10 +114,13 @@ export function placeTip(target: Box, card: Size, view: Size): Placement {
   return { side, left: x, top: clamp(y, EDGE, view.height - EDGE - card.height), arrow: clamp(midX - x, 12, card.width - 12) };
 }
 
-/** The character's box sits at the lower left; over a target there it moves to the upper left. */
+/** The character's box sits at the lower left; over a target there it moves above it, or to its right where that has no room. */
 export function placeHer(target: Box | null, card: Size, view: Size): { left: number; top: number } {
   const low = { left: EDGE * 2, top: view.height - EDGE * 2 - card.height };
   if (!target) return low;
   const over = target.left < low.left + card.width && target.left + target.width > low.left && target.top + target.height > low.top;
-  return over ? { left: low.left, top: Math.max(EDGE, Math.min(target.top - GAP - card.height, EDGE * 6)) } : low;
+  if (!over) return low;
+  const above = target.top - GAP - card.height, right = target.left + target.width + GAP;
+  if (above < EDGE && right + card.width <= view.width - EDGE) return { left: right, top: low.top };
+  return { left: low.left, top: Math.max(EDGE, Math.min(above, EDGE * 6)) };
 }

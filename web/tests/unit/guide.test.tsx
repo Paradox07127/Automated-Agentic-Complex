@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { placeHer } from '../../src/guide/engine';
 import { GuideLayer, REPLAY_GUIDE } from '../../src/guide/GuideLayer';
 import { GuideRun } from '../../src/guide/GuideRun';
 import type { GuideTour } from '../../src/guide/tours';
@@ -26,6 +27,11 @@ afterEach(() => {
   document.body.innerHTML = '';
   vi.unstubAllGlobals();
   delete window.agenticComplex;
+});
+
+it('her box covers no key it speaks of while there is room beside them', () => {
+  const keys = { left: 128, top: 149, width: 196, height: 326 };
+  expect(placeHer(keys, { width: 460, height: 156 }, { width: 1109, height: 617 }).left).toBeGreaterThan(keys.left + keys.width);
 });
 
 it('a page tour passes over a step whose target is not on screen and can be finished', () => {
