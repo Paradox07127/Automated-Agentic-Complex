@@ -744,6 +744,64 @@ const NEXT_LINE = [
 ];
 /** The words the second pass's own rules need; a text with none of these or KEY_MARKERS, and no marker, skips it. */
 const SECOND_MARKERS = [...KEY_MARKERS, 'aiza', 'glpat-', 'hf_', 'npm_', '://', '密码', '密碼', '口令'];
+// Read once the rules above leave nothing more, rule for rule agentd's _LAST_AUTHORIZATION. On the line after
+// Authorization: a credential of any shape behind Bearer or Basic, or behind the key marker a scheme word alone on its
+// line became; else the first value there of any shape. A word ending in `:` is the next field. After a full-width `:` or
+// `=` the rest of the line, as after an ASCII one.
+const CREDENTIAL = String.raw`([^\s,;"'<>]*[^\s,;"'<>:])(?![^\s,;"'<>])`;
+const LAST_AUTHORIZATION = [
+  String.raw`(?:${NAMED}|(?<![A-Za-z0-9_])[A-Za-z0-9_]+)(?i:authorization)${LINE_BREAK}`
+    + String.raw`(?:(?:(?i:bearer|basic)${GAP}|\[已遮蔽:密钥\]${SPACE}*\r?\n${SPACE}*(?=[^\s,;"'<>]*[A-Za-z0-9]))${CREDENTIAL}|`
+    + String.raw`(?!(?i:bearer|basic)(?![^\s,;"'<>]))(?=[^\s,;"'<>]*[A-Za-z0-9])${CREDENTIAL})`,
+  String.raw`(?:${NAMED}|(?<![A-Za-z0-9_])[A-Za-z0-9_]+)(?i:authorization)["']?${SPACE}*[：＝]${SPACE}*(?!(?i:bearer|basic)${GAP})`
+    + String.raw`([^\s"'](?:[^\r\n]*[^ \t\r\n])?)`,
+];
+// Also read last, on the digits left in view: a card number in a standard grouping with one separator throughout, which
+// may stand among other groups of digits; no card starts right after `+` or ends right before a letter or `_`.
+// Groupings: https://baymard.com/checkout-usability/credit-card-patterns
+const CARD_GROUPINGS = new Set(['4,4,4,4', '4,6,5', '4,6,4', '4,4,5', '4,4,4,4,3', '6,13']);
+const CARD_SEPARATOR = /^(?:[-\t\u00a0\u202f./]| +)$/u;
+
+function groupedCards(text: string): string {
+  const folded = halfWidth(text);
+  const starts: number[] = [], ends: number[] = [], separators: (string | null)[] = [];
+  const group = /[0-9]+/gu;
+  for (let m = group.exec(folded); m !== null; m = group.exec(folded)) {
+    const between = starts.length > 0 ? folded.slice(ends[ends.length - 1], m.index) : '';
+    separators.push(CARD_SEPARATOR.test(between) ? between : null);
+    starts.push(m.index);
+    ends.push(group.lastIndex);
+  }
+  const spans: [number, number][] = [];
+  for (let i = 0; i < starts.length; i++) {
+    const size = ends[i]! - starts[i]!;
+    if (!(size === 4 || size === 6 || (size >= 13 && size <= 19)) || !'23456'.includes(folded[starts[i]!]!)
+      || folded[starts[i]! - 1] === '+') continue;
+    let digits = '', layout = '';
+    for (let j = i; j < Math.min(i + 5, starts.length); j++) {
+      if (j > i && (separators[j] === null || (j > i + 1 && separators[j] !== separators[i + 1]))) break;
+      layout += (j > i ? ',' : '') + (ends[j]! - starts[j]!);
+      digits += folded.slice(starts[j], ends[j]);
+      // A run its separator goes on past, before or after (a TSV row, a dotted version, a path), is not a card.
+      const sep = separators[i + 1] ?? '';
+      // A tab, dot or slash right before or after it is enough; a space or hyphen only with a digit beyond it.
+      const joins = (at: number) => /^[\t./]$/u.test(sep) || /[0-9]/u.test(folded[at] ?? '');
+      if (j > i && ((folded.slice(Math.max(0, starts[i]! - sep.length), starts[i]) === sep && joins(starts[i]! - sep.length - 1))
+        || (folded.startsWith(sep, ends[j]) && joins(ends[j]! + sep.length)))) continue;
+      if ((CARD_GROUPINGS.has(layout) || (j === i && digits.length >= 13))
+        && !/[A-Za-z_]/u.test(folded[ends[j]!] ?? ' ') && luhn(digits)) {
+        spans.push([starts[i]!, ends[j]!]);
+      }
+    }
+  }
+  let out = '', pos = 0;
+  for (const [start, end] of spans.sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
+    if (end <= pos) continue;
+    out += start < pos ? '' : `${text.slice(pos, start)}[已遮蔽:银行卡]`;
+    pos = end;
+  }
+  return out + text.slice(pos);
+}
 
 /** `text` with the text between markers in each span a key marker. */
 function cover(text: string, spans: [number, number][]): string {
@@ -852,27 +910,32 @@ function between(text: string, first: (text: string) => string): string {
 
 /** The first pass and the patterns the second pass runs, as JavaScript or as agentd's Python reads the text. */
 interface Reading { first: (text: string) => string; key: RegExp; after: RegExp; next: RegExp; fullWidth: RegExp; afterNamed: RegExp;
-  nextLine: RegExp[] }
+  nextLine: RegExp[]; lastAuthorization: RegExp[] }
 const reading = (first: (text: string) => string, source: (pattern: string) => string): Reading => ({
   first, key: new RegExp(source(KEY.source), 'gud'), after: new RegExp(String.raw`\[已遮蔽:密钥\]${source(MARK_VALUE)}`, 'gud'),
   next: new RegExp(source(MARK_VALUE), 'yud'), fullWidth: new RegExp(source(FULL_WIDTH), 'gud'),
-  afterNamed: new RegExp(source(AFTER_NAMED), 'gud'), nextLine: NEXT_LINE.map((pattern) => new RegExp(source(pattern), 'gud')) });
+  afterNamed: new RegExp(source(AFTER_NAMED), 'gud'), nextLine: NEXT_LINE.map((pattern) => new RegExp(source(pattern), 'gud')),
+  lastAuthorization: LAST_AUTHORIZATION.map((pattern) => new RegExp(source(pattern), 'gud')) });
 const JAVASCRIPT = reading(redactFirstPass, (pattern) => pattern);
 const PYTHON = reading(pythonFirstPass, asPython);
 
 export function redactSecondPass(text: string, read: Reading = JAVASCRIPT): string {
-  if (!text.includes('[已遮蔽:') && !SECOND_MARKERS.some((m) => pyLower(text).includes(m))) return text;
-  for (;;) {
-    const before = text;
-    text = between(text, read.first);
-    text = cover(text, keySpans(text, read.key));
-    text = cover(text, afterKeySpans(text, read.after, read.next));
-    text = cover(text, [...text.matchAll(read.fullWidth)].map((m) => valueSpan(m, ['named'])));
-    text = cover(text, [...text.matchAll(read.afterNamed)].map((m) => m.indices!.groups!.run!));
-    text = cover(text, prefixedSpans(text));
-    text = cover(text, passwordSpans(text, read.nextLine));
-    if (text === before) return text;
+  if (text.includes('[已遮蔽:') || SECOND_MARKERS.some((m) => pyLower(text).includes(m))) {
+    for (;;) {
+      const before = text;
+      text = between(text, read.first);
+      text = cover(text, keySpans(text, read.key));
+      text = cover(text, afterKeySpans(text, read.after, read.next));
+      text = cover(text, [...text.matchAll(read.fullWidth)].map((m) => valueSpan(m, ['named'])));
+      text = cover(text, [...text.matchAll(read.afterNamed)].map((m) => m.indices!.groups!.run!));
+      text = cover(text, prefixedSpans(text));
+      text = cover(text, passwordSpans(text, read.nextLine));
+      if (text === before) break;
+    }
+    text = cover(text, read.lastAuthorization.flatMap((pattern) => [...text.matchAll(pattern)]
+      .map((m) => m.indices!.slice(1).findLast((span) => span !== undefined)!)));
   }
+  return DIGITS.some((d) => text.includes(d)) ? groupedCards(text) : text;
 }
 
 /** Where each stretch between the markers of `out` stands in `out` and may stand in `text`, earliest and latest, `out`

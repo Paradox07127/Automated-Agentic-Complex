@@ -385,6 +385,61 @@ _NEXT_LINE = tuple(re.compile(pattern) for pattern in (
     rf"(?<![^\n]){_SPACE}*(?:-{_SPACE}+)?(?:[A-Za-z0-9_-]+\.)*(?:[\"']?{_SECRET_NAME}|{_LINE_NAME}){_LINE_BREAK}"
     r"(?:\"((?:\\[\s\S]|[^\"\\])*)(?:\"|\\?\Z)|'((?:\\[\s\S]|[^'\\])*)(?:'|\\?\Z)|"
     rf"([!#-&(-+\--|~]+)(?<!:)(?={_SPACE}*(?:\r?\n|\Z)))"))
+# Read once the rules above leave nothing more, rule for rule the shell's LAST_AUTHORIZATION. On the line after
+# Authorization: a credential of any shape behind Bearer or Basic, or behind the key marker a scheme word alone on its
+# line became; else the first value there of any shape. A word ending in `:` is the next field. After a full-width `:` or
+# `=` the rest of the line, as after an ASCII one.
+_CREDENTIAL = r"([^\s,;\"'<>]*[^\s,;\"'<>:])(?![^\s,;\"'<>])"
+_LAST_AUTHORIZATION = re.compile(
+    rf"(?:{_NAMED}|(?<![A-Za-z0-9_])[A-Za-z0-9_]+)(?i:authorization){_LINE_BREAK}"
+    rf"(?:(?:(?i:bearer|basic){_GAP}|\[已遮蔽:密钥\]{_SPACE}*\r?\n{_SPACE}*(?=[^\s,;\"'<>]*[A-Za-z0-9])){_CREDENTIAL}|"
+    rf"(?!(?i:bearer|basic)(?![^\s,;\"'<>]))(?=[^\s,;\"'<>]*[A-Za-z0-9]){_CREDENTIAL})")
+_FULL_WIDTH_AUTHORIZATION = re.compile(
+    rf"(?:{_NAMED}|(?<![A-Za-z0-9_])[A-Za-z0-9_]+)(?i:authorization)[\"']?{_SPACE}*[：＝]{_SPACE}*(?!(?i:bearer|basic){_GAP})"
+    r"([^\s\"'](?:[^\r\n]*[^ \t\r\n])?)")
+# Also read last, on the digits left in view: a card number in a standard grouping with one separator throughout, which
+# may stand among other groups of digits; no card starts right after `+` or ends right before a letter or `_`.
+# Groupings: https://baymard.com/checkout-usability/credit-card-patterns
+_CARD_GROUPINGS = ([4, 4, 4, 4], [4, 6, 5], [4, 6, 4], [4, 4, 5], [4, 4, 4, 4, 3], [6, 13])
+_CARD_SEPARATOR = re.compile(r"[-\t\u00a0\u202f./]| +")
+
+
+def _grouped_cards(text):
+    """`text` with each card number in a standard grouping masked, and how many markers it wrote."""
+    folded = text.translate(_HALF_WIDTH)
+    groups = [m.span() for m in _DIGIT_GROUP.finditer(folded)]
+    separators = [None] + [between if _CARD_SEPARATOR.fullmatch(between := folded[a[1]:b[0]]) else None
+                           for a, b in zip(groups, groups[1:])]
+    spans = []
+    for i, (start, end) in enumerate(groups):
+        if not (end - start in (4, 6) or 13 <= end - start <= 19) or folded[start] not in "23456" \
+                or folded[start - 1:start] == "+":
+            continue
+        digits, sizes = "", []
+        for j in range(i, min(i + 5, len(groups))):
+            if j > i and (separators[j] is None or (j > i + 1 and separators[j] != separators[i + 1])):
+                break
+            sizes.append(groups[j][1] - groups[j][0])
+            digits += folded[groups[j][0]:groups[j][1]]
+            # A run its separator goes on past, before or after (a TSV row, a dotted version, a path), is not a card.
+            sep = separators[i + 1] if j > i else ""
+            # A tab, dot or slash right before or after it is enough; a space or hyphen only with a digit beyond it.
+            joins = lambda at: sep in ("\t", ".", "/") or (0 <= at and folded[at:at + 1].isascii() and folded[at:at + 1].isdigit())
+            if j > i and ((folded[max(0, start - len(sep)):start] == sep and joins(start - len(sep) - 1))
+                          or (folded.startswith(sep, groups[j][1]) and joins(groups[j][1] + len(sep)))):
+                continue
+            if ((sizes in _CARD_GROUPINGS or (len(sizes) == 1 and len(digits) >= 13))
+                    and re.match(r"[A-Za-z_]", folded[groups[j][1]:groups[j][1] + 1]) is None and _luhn(digits)):
+                spans.append((start, groups[j][1]))
+    parts, pos, count = [], 0, 0
+    for start, end in sorted(spans):
+        if end <= pos:
+            continue
+        if start >= pos:
+            parts += [text[pos:start], "[已遮蔽:银行卡]"]
+            count += 1
+        pos = end
+    return "".join(parts) + text[pos:], count
 
 
 def _cover(text, spans):
@@ -512,7 +567,16 @@ def _second_pass(text, contacts=True):
             text, n = _cover(text, spans(text))
             counts["key"] += n
         if text == before:
-            return text, counts
+            break
+    last = [m.span(m.lastindex) for m in _LAST_AUTHORIZATION.finditer(text)] if _LABEL_END.search(text) else []
+    if "：" in text or "＝" in text:
+        last += [m.span(1) for m in _FULL_WIDTH_AUTHORIZATION.finditer(text)]
+    text, n = _cover(text, last)
+    counts["key"] += n
+    if contacts:
+        text, n = _grouped_cards(text)
+        counts["card"] += n
+    return text, counts
 
 
 def _redact_text(text, contacts=True):
