@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Btn, Kbd, SRowFoot, StatusTag } from '../../ui';
 import { FootBar } from '../../ui/game';
@@ -29,7 +30,21 @@ export function ApplyBar({ group = null, features = false }: { group?: GroupId |
   const [rt] = useRuntimeSnapshot();
   // The shell restarts agentd through `stopped` and `starting`; a start that fails or times out leaves them. Without its
   // config the shell never starts agentd, and `stopped` stays.
-  const restarting = rt?.phase !== 'config_failed' && (rt?.processes.agentd.state === 'stopped' || rt?.processes.agentd.state === 'starting');
+  const agentd = rt?.processes.agentd.state;
+  const starting = rt?.phase !== 'config_failed' && (agentd === 'stopped' || agentd === 'starting');
+  // The shell says `running` once agentd answers it; this page reaches agentd a few seconds later, and the restart lasts till then,
+  // but no longer than the shell's feed retry (at most 30 s apart) and this page's next ask (every 2 s) take.
+  const [begun, setBegun] = useState(false);
+  const [late, setLate] = useState(false);
+  const reaching = agentdOff && begun && agentd === 'running';
+  useEffect(() => {
+    if (!reaching) return;
+    const id = setTimeout(() => setLate(true), 32_000);
+    return () => clearTimeout(id);
+  }, [reaching]);
+  const restarting = agentdOff && (starting || (reaching && !late));
+  if (restarting !== begun) setBegun(restarting);
+  if (!reaching && late) setLate(false);
   const status = (
     <span className={styles.status} role="status">
       {switching.length > 0 && (
@@ -58,7 +73,7 @@ export function ApplyBar({ group = null, features = false }: { group?: GroupId |
           <Trans t={t} i18nKey="applyBar.drafts" count={drafts} components={{ num: <span className="num" /> }} />
         </span>
       )}
-      {!waits && agentdOff && (
+      {agentdOff && ((restarting && switching.length === 0) || !waits) && (
         <span className={styles.tip}>
           {restarting ? <StatusTag state="waiting" label={t('applyBar.restarting')} /> : <StatusTag state="broken" label={t('api.offline')} />} {t('applyBar.readOnly')}
         </span>
@@ -68,7 +83,7 @@ export function ApplyBar({ group = null, features = false }: { group?: GroupId |
   const actions = (
     <>
       {pending.length > 0 && (
-        <Btn size="sm" variant={drafts ? 'ghost' : 'primary'} loading={model.restarting} disabled={agentdOff} disabledReason={t('applyBar.agentdDown')} onClick={() => void model.restartBackend()}>
+        <Btn size="sm" variant={drafts ? 'ghost' : 'primary'} loading={model.restarting || restarting} disabled={agentdOff} disabledReason={t('applyBar.agentdDown')} onClick={() => void model.restartBackend()}>
           {t('applyBar.restartNow')}
         </Btn>
       )}

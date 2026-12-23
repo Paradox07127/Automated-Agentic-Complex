@@ -557,7 +557,8 @@
       "fillLmStudio": "Use LM Studio",
       "guide": "Setup Guide",
       "info": "Install Ollama (ollama.com) or LM Studio first, download a model in it and keep it running on this computer. Everyday chat (7B–9B quantized) needs 16 GB unified memory or 8 GB VRAM; screen reading and tool use (14B–32B) need 32 GB unified memory or 16–24 GB VRAM. The Setup Guide has every step.",
-      "filled": "Filled in the local {{name}} address ({{url}}). Click Apply, then refresh the model list."
+      "filled": "Filled in the local {{name}} address ({{url}}). Click Apply, then refresh the model list.",
+      "filledCleared": "Filled in the local {{name}} address ({{url}}) and cleared the model ID “{{model}}”, since the new address may not have that model. Click Apply, refresh the model list, then pick a model."
     }
   },
   "kernelAcp": {
@@ -683,7 +684,7 @@
     "taken": "{{combo}} is already used by “{{other}}”; “{{label}}” stays the same",
     "noKey": "No valid keys detected; “{{label}}” stays the same",
     "cantRecord": "Couldn’t record the “{{label}}” shortcut. Try again",
-    "noInputMonitoring": "{{combo}} isn’t working: this app isn’t allowed Input Monitoring. Click here to allow it, or use a key combination instead",
+    "noInputMonitoring": "Right ⌥ isn’t working: this app isn’t allowed Input Monitoring. Click here to allow it, or use a key combination instead",
     "findSettings": "Search Settings",
     "backHome": "Back to Home",
     "globalSection": "Global Shortcuts",
@@ -761,8 +762,8 @@
     },
     "maskSection": "Masking and Exclusions",
     "maskInfo": "While Screen Awareness is on, chats carry the names and times of today’s 5 most used apps; excluded apps are left out. The contents of private windows are not read, except the picture you choose for video motion capture.",
-    "masked": "Masked this launch: <list/>; screenshot pixels aren’t masked",
-    "maskDesc": "Keys, email addresses, phone, card and ID numbers she reads from the screen and web pages are masked; in what you type or say, only keys are. Screenshot pixels aren’t masked"
+    "masked": "Masked this launch: <list/>",
+    "maskDesc": "Masks keys, emails, phone, card and ID numbers she reads; in what you type or say, only keys. Not in screenshots"
   },
   "secrets": {
     "mocapFail": {

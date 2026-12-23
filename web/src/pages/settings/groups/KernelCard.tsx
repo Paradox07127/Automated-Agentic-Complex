@@ -68,7 +68,7 @@ export function KernelCard({ cur, altOf, onSwitch }: { cur: RuntimeInfo; altOf: 
           ) : reason == null ? (
             <StatusTag state="ok" label={[t('kernel.status.ready'), runtime!.wire.auto_selected && t('kernelCard.autoSelected')].filter(Boolean).join(' │ ')} />
           ) : (
-            <span title={(code && !RUNTIME_ERROR[code] && codeText(code)) || undefined}>
+            <span className={styles.wrapTag} title={(code && !RUNTIME_ERROR[code] && codeText(code)) || undefined}>
               <StatusTag state="broken" label={t('kernelCard.notReady', { reason: reason.label })} />
             </span>
           )}

@@ -17,7 +17,7 @@ import { DataSections } from './Data';
 import type { DragGrantKind, PermissionKind } from '../../../../../protocol/ui-bridge/shell.mts';
 import styles from '../groups.module.css';
 
-/** This launch's redaction counts, set into the masking row's sentence. */
+/** This launch's redaction counts, on the masking row under its title. */
 function Redactions({ items }: { items: Array<{ label: string; count: number }> }) {
   return (
     <>
@@ -47,13 +47,9 @@ export function SeeGroup() {
         <SetRow
           id="mask"
           title={labelOf('mask')}
-          desc={
-            diag.redactions ? (
-              <Trans t={t} i18nKey="see.masked" components={{ list: <Redactions items={diag.redactions} /> }} />
-            ) : (
-              t('see.maskDesc')
-            )
-          }
+          // The two-line foot that shows a row's description on the page has no room left for the counts.
+          subtitle={diag.redactions ? <Trans t={t} i18nKey="see.masked" components={{ list: <Redactions items={diag.redactions} /> }} /> : undefined}
+          desc={t('see.maskDesc')}
           control={c.toggle('mask', labelOf('mask'))}
         />
         <FeatureJumpRow plugin="screen_awareness" id="feature-screen_awareness-exclude" title={labelOf('exclude')} desc={i18next.t('settings:featureBoard.jump.excludeDesc')} />

@@ -73,6 +73,38 @@ describe('settings › 内核 › 选择内核', () => {
     expect(status('ACP 智能体')).toContain('请先选择 ACP 智能体');
   });
 
+  it('says in the kernel table that Pi, not picked, has no ChatGPT connection, as step ② would once it is applied', async () => {
+    models = { ...models, provider: 'chatgpt', chatgpt: { ...models.chatgpt, profiles: models.chatgpt.profiles.map((p) => ({ ...p, connected: false })) } };
+    render(
+      <Harness runtime={codex()}>
+        <KernelGroup />
+      </Harness>,
+    );
+    openSteps();
+    await click(screen.getByRole('button', { name: '更换 AI 引擎' }));
+    const cells = screen.getByRole('radio', { name: 'Pi' }).closest('tr')!.querySelectorAll('td');
+    expect(cells[4]!.textContent).not.toBe('无需登录');
+    expect(cells[4]!.textContent).toBe('尚未连接 ChatGPT 账号');
+    expect(cells[5]!.textContent).not.toContain('已就绪');
+  });
+
+  it("wraps Pi's whole not-ready reason on its card and in the table's status cell rather than cutting it on one line", () => {
+    const wire = { ...WIRE_RUNTIME, backend: 'pi', runtime_source: 'bundled', ready: false, error: 'pi_connection_missing', installed_runtimes: [], selected_runtime: null } as WireRuntimePublic;
+    render(
+      <Harness runtime={runtimeView(wire)}>
+        <KernelGroup />
+      </Harness>,
+    );
+    openSteps();
+    const reason = RUNTIME_ERROR.pi_connection_missing!.label;
+    const card = within(row('kcur') as HTMLElement).getByText((_, el) => el?.getAttribute('data-stub') === 'StatusTag' && el.textContent!.includes(reason));
+    const cell = within(screen.getByRole('radio', { name: 'Pi' }).closest('tr')!.lastElementChild as HTMLElement).getByText((_, el) => el?.getAttribute('data-stub') === 'StatusTag');
+    for (const tag of [card, cell]) {
+      expect(tag.textContent).toContain(reason);
+      expect(tag.parentElement!.className).toContain('wrapTag');
+    }
+  });
+
   it('picks Codex or Claude Code that the running backend turned away for harness_bridge, and turns the plug-in on with it', async () => {
     // The default: harness_bridge off in config.json and in the running agentd, Pi with no connection.
     const off = (id: 'codex' | 'claude', title: string) => ({ id, title, available: false, reason: 'plugin_off' });

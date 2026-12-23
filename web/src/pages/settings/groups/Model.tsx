@@ -175,8 +175,9 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
     const preset = JSON.stringify({ mode: 'url', url, ssh_host: '', start_script: '', command: '', cwd: '' });
     model.setDraft((d) => ({ ...d, svc: 'compatible', svc_llm: preset, acct: 'local_no_auth' }));
     // The model picked names one on the server before; the new one's list comes after 刷新列表.
+    const dropped = url !== llmAt ? String(model.value('chatModel') ?? '') : '';
     if (url !== llmAt) model.set('chatModel', '');
-    model.notify({ message: t('engineSteps.localPreset.filled', { name, url }) });
+    model.notify({ message: dropped ? t('engineSteps.localPreset.filledCleared', { name, url, model: dropped }) : t('engineSteps.localPreset.filled', { name, url }) });
   };
 
   return (
@@ -273,7 +274,11 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
             </>
           }
         >
-          {!testing && test?.note && <p className={services.stateNote}>{test.note}</p>}
+          {!testing && test?.note && (
+            <Fold label={i18next.t('common:actions.details')}>
+              <p className={services.stateNote}>{test.note}</p>
+            </Fold>
+          )}
           {!testing && test?.served != null && <ServedWindow n={test.served} />}
         </SetRow>
         {svc === 'compatible' && (

@@ -25,7 +25,7 @@ import { breakLabel, KernelCard, readyOf, usable } from './KernelCard';
 import { KernelLoginRow } from './KernelLogin';
 import { KernelPi, WorkspaceRow } from './KernelPi';
 import { KernelRoutes, useKernelModels, type KernelModels } from './KernelRoutes';
-import { capOf, engineStop, KernelSteps, OTHERS, providerName, signInWord, stepDrafted, stepRow, StepFold, stepOfRow, StepsCtx, stepStates, useChainFix, type StepCell, type StepId } from './KernelSteps';
+import { capOf, engineStop, KernelSteps, OTHERS, piAccount, providerName, signInWord, stepDrafted, stepRow, StepFold, stepOfRow, StepsCtx, stepStates, useChainFix, type StepCell, type StepId } from './KernelSteps';
 import { PiSections } from './Model';
 import { ServiceCards, useServices } from './ServicesData';
 import { RowSource } from '../RowSource';
@@ -198,8 +198,10 @@ const INSTALL: Partial<Record<string, string>> = { codex: 'npm install -g @opena
  *  the agent table. */
 function KernelPick({ acp }: { acp: AcpState }) {
   const { t } = useTranslation('settingsGroups');
-  const { model, ro, runtime, item, agentdOff, runtimeChecking } = useSettings();
+  const { model, ro, runtime, item, agentdOff, runtimeChecking, models } = useSettings();
   const k = useKernelActions();
+  // Pi's account as step ② judges it, picked or not; agentd judges a runtime provider of Pi's own.
+  const piStop = models && !runtime!.wire.provider ? piAccount(models, model.vals) : null;
   const selected = String(model.value('kernel'));
   const list = runtime!.runtimes;
   const cur = list.find((r) => r.id === model.vals.kernel) ?? list.find((r) => r.id === runtime!.selected) ?? list[0];
@@ -218,6 +220,7 @@ function KernelPick({ acp }: { acp: AcpState }) {
   const notReady = (r: RuntimeInfo): string | null => {
     if (r.id === 'acp' && !model.value('acpAgent')) return t('kernel.pickAcpFirst');
     if (r.id === runtime!.selected && !runtime!.ready && runtime!.error) return runtimeProblem(runtime!.error, r.id, model.vals).label;
+    if (r.id === 'pi' && piStop) return t('kernel.status.notReady');
     const bi = kernelBreak(r);
     return bi < 0 ? null : (breakLabel(bi) ?? t('kernel.status.notReady'));
   };
@@ -264,9 +267,11 @@ function KernelPick({ acp }: { acp: AcpState }) {
                     <TableCell>
                       {r.path ? (RUNSRC.find((o) => o.value === r.runtime_source)?.label ?? <Missing why="unsupported" />) : r.id === 'acp' ? <Missing why="na" /> : r.id === 'pi' && usable(r) ? t('shared.builtIn') : r.pending ? scanning : t('kernel.notDetected')}
                     </TableCell>
-                    <TableCell>{r.id === 'acp' ? <Missing why="na" /> : r.id === runtime!.selected && runtime!.error === 'pi_connection_missing' ? t('kernel.piNoConnection') : r.authenticated == null ? t('kernel.noLogin') : r.path ? (r.authenticated ? t('shared.signedIn') : t('shared.notSignedIn')) : <Missing why="na" />}</TableCell>
+                    <TableCell>{r.id === 'acp' ? <Missing why="na" /> : r.id === runtime!.selected && runtime!.error === 'pi_connection_missing' ? t('kernel.piNoConnection') : r.id === 'pi' && piStop ? piStop.reason : r.authenticated == null ? t('kernel.noLogin') : r.path ? (r.authenticated ? t('shared.signedIn') : t('shared.notSignedIn')) : <Missing why="na" />}</TableCell>
                     <TableCell>
-                      <StatusTag state={usable(r) && why == null ? 'ok' : gated(r) || r.pending ? 'idle' : 'broken'} label={status} />
+                      <span className={styles.wrapTag}>
+                        <StatusTag state={usable(r) && why == null ? 'ok' : gated(r) || r.pending ? 'idle' : 'broken'} label={status} />
+                      </span>
                       {model.draft.kernel === r.id && <span className={styles.att}> {t('shared.notApplied')}</span>}
                     </TableCell>
                   </TableRow>

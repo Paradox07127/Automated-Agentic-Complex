@@ -333,6 +333,7 @@
       "unknown_service": "The app doesn’t recognize this service"
     },
     "tokenCleared": "The Lip Sync Interface URL changed and its old token was cleared. Save the token again in Features › Voice.",
+    "tokenRemoved": "Removed the {{name}} address; its saved token or API key was cleared too.",
     "notSaved": "Couldn’t save {{name}}: {{why}}",
     "noReply": "The app isn’t responding"
   },
@@ -480,7 +481,9 @@
     "unread": "Not Read",
     "off": "Off",
     "shots": "Today’s shots ›",
-    "chat": "Chat (voice and text; recent chats also go out when memories are sorted)",
+    "chat": "Chat (voice and text; recent chats and your profile also go out as they are when memories are sorted)",
+    "memory": "Memories for outside programs",
+    "noAccessibility": "Can’t be read without the Accessibility permission; turn it on under System Permissions below",
     "agentSessions": "Agent session records",
     "tts": "Voice (text sent to be spoken)",
     "motion": "Motion descriptions",

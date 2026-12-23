@@ -320,6 +320,29 @@ describe('hot keys', () => {
     expect(goRow).toHaveBeenCalledWith('inputMonitoring');
   });
 
+  it('says on 快捷键\'s jump to 语音 that 按住说话 lacks Input Monitoring, leading to it', async () => {
+    const goRow = vi.fn();
+    const native = { ...d.native, saved: { ...d.native.saved, hk_ptt: '' }, statuses: { hk_ptt: '' }, statusActions: { hk_ptt: ['open_permissions'] } };
+    const { container } = render(<Harness d={{ ...d, native }} goRow={goRow}><KeysGroup /></Harness>);
+    const row = container.querySelector<HTMLElement>('[data-row="feature-voice"]')!;
+    expect(row.textContent).toContain('右⌥ 未生效：系统没有允许本应用使用「输入监控」');
+    await click(within(row).getByRole('button', { name: /输入监控/ }));
+    expect(goRow).toHaveBeenCalledWith('inputMonitoring');
+  });
+
+  it('names right ⌥ in English in 按住说话\'s Input Monitoring warning, as the row below it does', async () => {
+    const native = { ...d.native, saved: { ...d.native.saved, hk_ptt: '' }, statuses: { hk_ptt: '' }, statusActions: { hk_ptt: ['open_permissions'] } };
+    try {
+      await act(() => i18n.changeLanguage('en'));
+      const { container } = render(<Harness d={{ ...d, native }}><FeatureRows /></Harness>);
+      const row = container.querySelector<HTMLElement>('[data-row="hk_ptt"]')!;
+      expect(row.textContent).toContain('Right ⌥ isn’t working');
+      expect(row.textContent).not.toContain('右');
+    } finally {
+      await act(() => i18n.changeLanguage('zh-Hans'));
+    }
+  });
+
   it('still says another app may hold a refused combo for 按住说话, which needs no Input Monitoring', () => {
     const { row } = refused('', i18n.t('settingsItems:messages.unregisteredHotkey', { keys: '⌃⌥Space' }), 'denied');
     expect(row.textContent).toContain('可能已被其他应用占用');
@@ -493,7 +516,7 @@ describe('隐私 and 数据 through agentd', () => {
 
   it('deletes recent records and the activity log, says how many, and drops the cached reads of them', async () => {
     const reload = vi.fn();
-    render(<Harness d={d} reload={reload}><DataSections /><FeatureRows /></Harness>);
+    render(<Harness d={d} reload={reload}><FeatureRows /></Harness>);
     await click(screen.getByRole('button', { name: '1 小时' }));
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除' }));
     expect(request).toHaveBeenCalledWith('DELETE', '/observation?range=1h', undefined, undefined);
@@ -507,6 +530,19 @@ describe('隐私 and 数据 through agentd', () => {
     expect(request).toHaveBeenCalledWith('DELETE', '/attention', undefined, undefined);
     expect(screen.getByTestId('toast').textContent).toBe('已清空活动记录 1180 条、执行轨迹 96 条');
     expect(reload.mock.calls).toEqual([['purged'], ['purged']]);
+  });
+
+  it('clears Screen Awareness records from 数据清理 while Screen Awareness is off, with the same confirms', async () => {
+    setPlugins({ 'plugins.screen_awareness': false });
+    render(<Harness d={d}><DataSections /></Harness>);
+    expect(screen.getByRole('button', { name: '在「功能」里设置' })).toBeTruthy();
+    await click(within(document.querySelector('[data-row="delrecent"]') as HTMLElement).getByRole('button', { name: '15 分钟' }));
+    await click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除' }));
+    expect(request).toHaveBeenCalledWith('DELETE', '/observation?range=15m', undefined, undefined);
+    await click(within(document.querySelector('[data-row="delact"]') as HTMLElement).getByRole('button', { name: '清空' }));
+    await click(within(screen.getByRole('dialog')).getByRole('button', { name: '清空' }));
+    expect(request).toHaveBeenCalledWith('DELETE', '/attention', undefined, undefined);
+    expect(screen.getByTestId('toast').textContent).toBe('已清空活动记录 1180 条、执行轨迹 96 条');
   });
 });
 
@@ -927,6 +963,80 @@ describe('the page foot while the background service is out', () => {
     render(<Harness d={d} agentdOff init={{ pending: ['plugins.daily_brief'] }}><ApplyBar /></Harness>);
     await act(async () => {});
     expect(screen.getByText('正在重启后台服务以关闭「每日简报」，通常需要几十秒')).toBeTruthy();
+  });
+
+  it('keeps saying it is starting from a restart until the page reaches it again', async () => {
+    const app = window.agenticComplex!.app;
+    const snap = await app.runtime();
+    const at = (state: typeof snap.processes.agentd.state) => ({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state } } });
+    let push: (s: typeof snap) => void = () => {};
+    vi.spyOn(app, 'runtime').mockResolvedValue(at('starting'));
+    vi.spyOn(app, 'onRuntime').mockImplementation((cb) => {
+      push = cb;
+      return () => {};
+    });
+    const { rerender } = render(<Harness d={d} agentdOff><ApplyBar /></Harness>);
+    expect(await screen.findByText('后台服务正在启动')).toBeTruthy();
+    // The shell has agentd answering; the page reads it a moment later.
+    act(() => push(at('running')));
+    expect(screen.getByText('后台服务正在启动')).toBeTruthy();
+    expect(screen.queryByText('后台服务未运行')).toBeNull();
+    // Once the page reached it, a later loss is no restart.
+    rerender(<Harness d={d} agentdOff={false}><ApplyBar /></Harness>);
+    rerender(<Harness d={d} agentdOff><ApplyBar /></Harness>);
+    expect(screen.getByText('后台服务未运行')).toBeTruthy();
+  });
+
+  it('says it is not running, with a restart key that works, when the page still cannot reach it 32 s after the shell says running', async () => {
+    const app = window.agenticComplex!.app;
+    const snap = await app.runtime();
+    const at = (state: typeof snap.processes.agentd.state) => ({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state } } });
+    let push: (s: typeof snap) => void = () => {};
+    vi.spyOn(app, 'runtime').mockResolvedValue(at('starting'));
+    vi.spyOn(app, 'onRuntime').mockImplementation((cb) => {
+      push = cb;
+      return () => {};
+    });
+    render(<Harness d={d} agentdOff><ApplyBar /></Harness>);
+    expect(await screen.findByText('后台服务正在启动')).toBeTruthy();
+    vi.useFakeTimers();
+    try {
+      act(() => push(at('running')));
+      act(() => void vi.advanceTimersByTime(31_000));
+      expect(screen.getByText('后台服务正在启动')).toBeTruthy();
+      act(() => void vi.advanceTimersByTime(1_000));
+      expect(screen.getByText('后台服务未运行')).toBeTruthy();
+      expect(screen.getByRole('button', { name: '重启后台服务' }).getAttribute('aria-busy')).not.toBe('true');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says a restart is under way beside the settings that wait for it, with 立即重启后台服务 at work', async () => {
+    const app = window.agenticComplex!.app;
+    const snap = await app.runtime();
+    vi.spyOn(app, 'runtime').mockResolvedValue({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'starting' } } });
+    vi.spyOn(app, 'onRuntime').mockReturnValue(() => {});
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    onTestFinished(() => void vi.useRealTimers());
+    render(<Harness d={d} agentdOff init={{ pending: ['plugins.motion_capture'] }}><ApplyBar /></Harness>);
+    await act(async () => {});
+    // Past the 90 s in which a plug-in switch reads as its own restart.
+    act(() => void vi.advanceTimersByTime(90_000));
+    expect(screen.getByText('后台服务正在启动')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '立即重启后台服务' }).getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('says a plug-in switch\'s restart once, not also as the background service starting', async () => {
+    const app = window.agenticComplex!.app;
+    const snap = await app.runtime();
+    vi.spyOn(app, 'runtime').mockResolvedValue({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'starting' } } });
+    vi.spyOn(app, 'onRuntime').mockReturnValue(() => {});
+    render(<Harness d={d} agentdOff init={{ pending: ['plugins.daily_brief'] }}><ApplyBar /></Harness>);
+    await act(async () => {});
+    expect(screen.getByText('正在重启后台服务以关闭「每日简报」，通常需要几十秒')).toBeTruthy();
+    expect(screen.queryByText('后台服务正在启动')).toBeNull();
+    expect(screen.queryByText('后台服务未运行')).toBeNull();
   });
 
   it('says it is not running, and lets it be restarted, when the shell could not read its config and never starts it', async () => {

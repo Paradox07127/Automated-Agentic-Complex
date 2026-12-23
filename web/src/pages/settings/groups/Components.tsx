@@ -309,6 +309,7 @@ export function MocapServiceLine({ c }: { c: Components }) {
       title={t('components.names.serviceMocap')}
       desc={c.failed ? t('components.readFailed') : none ? t('components.mocap.none') : indexText(c.body)}
       descTone={reading ? undefined : 'attention'}
+      keepDesc
       control={
         <Btn
           size="sm"

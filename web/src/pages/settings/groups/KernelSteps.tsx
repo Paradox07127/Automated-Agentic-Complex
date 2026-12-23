@@ -61,7 +61,7 @@ export const capOf = (vals: Vals, id: string) => (typeof vals[id] === 'number' ?
 export const stepRow = (step: StepId, pi: boolean): string => (step === 'who' ? 'kcur' : step === 'account' ? (pi ? 'svc' : 'acct') : pi ? 'chatModel' : 'mainModel');
 
 /** Pi's saved provider and whether its key or account is in place (`/model/settings`). */
-function piAccount(models: WireModelSettings, vals: Vals): StepStop | null {
+export function piAccount(models: WireModelSettings, vals: Vals): StepStop | null {
   const p = models.provider;
   const cfg = models.backends[p];
   const fillKey = { row: 'apikey', label: i18next.t('settingsGroups:engineSteps.fillKey') };

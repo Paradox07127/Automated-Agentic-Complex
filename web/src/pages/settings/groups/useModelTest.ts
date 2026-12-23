@@ -23,7 +23,7 @@ export function useModelTest(saved: string) {
       const r = await testModels();
       result = { ok: r.ok, text: r.ok ? t('shared.connectedDetail', { detail: modelTestText(r) }) : t('shared.notConnected', { error: modelTestText(r) || t('shared.unknownReason') }), ...(r.served_context_window != null ? { served: r.served_context_window } : {}) };
     } catch (e) {
-      // The service's own text (often raw JSON) goes on the line under the tag, so it never pushes the reason out of view.
+      // The service's own text (often raw JSON) goes to a folded 详情 under the tag, so it never pushes the reason out of view.
       const f = failure(e, i18next.t('settings:api.testFailed'));
       result = { ok: false, text: t('shared.notConnected', { error: f.reason }), ...(f.text !== f.reason ? { note: f.text.slice(f.reason.length + 1) } : {}) };
     }

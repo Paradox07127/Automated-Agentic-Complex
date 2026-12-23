@@ -83,6 +83,8 @@ function useSources(): Source[] {
   const recording = perms.find((p) => p.kind === 'screenRecording')?.state;
   // Windows has no such permission: `unsupported` holds nothing back.
   const shot = recording == null || recording === 'loading' || recording === 'unread' ? null : recording === 'granted' || recording === 'unsupported';
+  const access = perms.find((p) => p.kind === 'accessibility')?.state;
+  const noAccess = access === 'denied' || access === 'notDetermined';
   const grain = model.value('grain');
   const windowText = typeof grain === 'string' ? grain !== 'status' : null;
   // A setting's data is collected only while the plug-in owning its row runs.
@@ -93,12 +95,13 @@ function useSources(): Source[] {
     // AI 对话's switch runs light_ai, or harness_bridge under an outside kernel: your words always go to the role kernel then.
     { kind: 'kernel', label: label('chat'), row: 'plugins.light_ai', on: chatRuns(plugins) },
     // No finer switch holds her memories back from outside programs.
-    { kind: 'memory', label: i18next.t('settings:feature.outbound.memory'), row: 'plugins.external_access', on: sending('memory', plugins) },
+    { kind: 'memory', label: i18next.t('settings:outbound.memory'), row: 'plugins.external_access', on: sending('memory', plugins) },
     // No finer switch holds the activity summary back.
     { kind: 'activity', label: i18next.t('settings:feature.outbound.activity'), row: 'plugins.screen_awareness', on: sending('activity', plugins) },
     { kind: 'actions', label: i18next.t('settings:feature.outbound.actions'), row: 'actions', on: read('actions', 'actions') },
     // At `status` saved_consent turns window text off whatever its own switch says; computer use and 屏幕识读 send the window text they read whatever both say, so the level limits nothing then.
-    { kind: 'wintext', label: label('wintext'), row: 'wintext', ...(typeof grain === 'string' && !plugins.computer_use && !plugins.screen_reading && { detail: GRAIN_DETAIL[grain] }), on: plugins.computer_use || plugins.screen_reading || read('wintext', 'wintext', windowText) },
+    // Without Accessibility no window text is read at any level.
+    { kind: 'wintext', label: label('wintext'), row: 'wintext', ...(noAccess ? { detail: i18next.t('settings:outbound.noAccessibility') } : typeof grain === 'string' && !plugins.computer_use && !plugins.screen_reading && { detail: GRAIN_DETAIL[grain] }), on: plugins.computer_use || plugins.screen_reading || read('wintext', 'wintext', windowText) },
     { kind: 'web', label: label('web'), row: 'web', on: read('web', 'web') },
     { kind: 'typing', label: label('typing'), row: 'typing', on: read('typing', 'typing') },
     { kind: 'shot', label: label('shot'), row: 'shot', ...(used && { detail: i18next.t('settings:outbound.shotsToday', { used: used.used, limit: used.limit }) }), on: read('shot', 'shot', shot) },

@@ -22,6 +22,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import i18n from '../../src/i18n';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { DataSections } from '../../src/pages/settings/groups/Data';
+import { diagView } from '../../src/pages/settings/diag';
 import { MocapTokenRow, MotionTokenRow } from '../../src/pages/settings/groups/ServiceSecrets';
 
 const SpeakGroup = () => (
@@ -163,6 +164,24 @@ describe('settings › 功能 › 语音', () => {
     expect(save).not.toHaveBeenCalled();
     await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: '仍然开启' })));
     expect(save).toHaveBeenCalledWith({ 'plugins.voice': true });
+  });
+});
+
+describe('settings › 隐私与数据 › 遮蔽', () => {
+  it('keeps saying what masking covers once this launch has counts, with the counts on the row itself', () => {
+    const diag = { ...diagView(null), redactions: [{ label: '密钥', count: 2 }, { label: '邮箱', count: 5 }, { label: '电话', count: 0 }] };
+    render(
+      <SettingsHost native={native} diag={diag}>
+        <SeeGroup />
+      </SettingsHost>,
+    );
+    const row = (document.querySelector('[data-row="mask"]') as HTMLElement).textContent!;
+    // On the page the description only shows in the two-line foot, which maskDesc fills: the counts must sit outside it.
+    const desc = document.getElementById('set-mask-desc')!.textContent!;
+    expect(desc).toContain('你自己打字或说的只遮密钥');
+    expect(desc).not.toContain('本次启动已遮蔽');
+    expect(row).toContain('本次启动已遮蔽 密钥 2 │ 邮箱 5 │ 电话 0');
+    expect(row.match(/截图像素不遮蔽/g)).toHaveLength(1);
   });
 });
 

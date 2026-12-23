@@ -131,8 +131,12 @@ export function ServicesGroup({ ids, records, runtimes, disabled, components, ..
 type RunProps = Pick<ServicesGroupProps, 'onStart' | 'onStop' | 'onRestart' | 'onLogs' | 'disabled'>;
 type ServiceProps = RunProps & { id: ServiceId; use: string; record: ServiceRecord; runtime: RuntimeService | null; components?: Components };
 
-/** One service's draft in the page model, and its fields. `unreachable`: the saved address does not answer. */
-function useServiceDraft(id: ServiceId, record: ServiceRecord, disabled: boolean, unreachable = false) {
+/** No 接法 and no fields: what 移除 drafts. */
+const REMOVED: ServiceDraft = { mode: 'off', url: '', ssh_host: '', start_script: '', command: '', cwd: '' };
+
+/** One service's draft in the page model, and its fields. `unreachable`: the saved address does not answer. `onRemove`: the
+ *  address row has 移除, which drafts the record empty (the shell drops its token as it saves that), then calls it. */
+function useServiceDraft(id: ServiceId, record: ServiceRecord, disabled: boolean, unreachable = false, onRemove?: () => void) {
   const { t } = useTranslation('settingsGroups');
   const { model } = useSettings();
   const row = serviceRow(id);
@@ -168,28 +172,36 @@ function useServiceDraft(id: ServiceId, record: ServiceRecord, disabled: boolean
 
   const field = (key: 'url' | 'ssh_host' | 'start_script' | 'cwd' | 'command', placeholder?: string, hint?: string) => {
     const title = t(`services.field.${key}`);
-    return (
+    const fieldRow = (
       <SetRow
         id={`svc_${id}_${key}`}
         title={title}
         desc={bad(key) ?? hint}
         descTone={bad(key) ? 'bad' : undefined}
         control={
-          <Field
-            label={t('services.fieldLabel', { name, title })}
-            invalid={bad(key) != null}
-            placeholder={placeholder}
-            value={draft[key]}
-            disabled={disabled}
-            spellCheck={false}
-            onFocus={key === 'url' ? (e) => e.currentTarget.select() : undefined}
-            onChange={(v) => put({ [key]: v })}
-          />
+          <>
+            <Field
+              label={t('services.fieldLabel', { name, title })}
+              invalid={bad(key) != null}
+              placeholder={placeholder}
+              value={draft[key]}
+              disabled={disabled}
+              spellCheck={false}
+              onFocus={key === 'url' ? (e) => e.currentTarget.select() : undefined}
+              onChange={(v) => put({ [key]: v })}
+            />
+            {key === 'url' && onRemove && record.mode !== 'off' && (
+              <Btn variant="danger" tail="del" disabled={disabled} disabledReason={t('shared.cantOperate')} onClick={() => { put(REMOVED); onRemove(); }}>
+                {i18next.t('common:actions.remove')}
+              </Btn>
+            )}
+          </>
         }
       >
         {key === 'url' && urlNote}
       </SetRow>
     );
+    return key === 'url' ? <div className={styles.wideField}>{fieldRow}</div> : fieldRow;
   };
   /** The fields of the 接法 picked: the address, then the ssh host and script or the command and its directory. */
   const fields = (
@@ -283,6 +295,7 @@ function Service({ id, use, record, runtime, components, ...run }: ServiceProps)
   const { t } = useTranslation(['settingsGroups', 'common']);
   const compact = useCompact();
   const plugins = usePlugins();
+  const savedOn = usePluginsOn().plugins;
   const owner = OWNER.get(id);
   const pluginOff = owner !== undefined && !plugins[owner];
   // What the lamp below reads as 无法连接.
@@ -291,7 +304,8 @@ function Service({ id, use, record, runtime, components, ...run }: ServiceProps)
   const { managed, rt, controls, note } = useRun(id, record, runtime, run, pluginOff);
   // 关闭 already shows on the 接法 segments, so an off service has no lamp.
   let lamp: ReactNode = null;
-  if (record.mode !== 'off' && pluginOff) lamp = <StatusTag state="stopped" label={t('services.pluginOff')} />;
+  if (record.mode !== 'off' && pluginOff)
+    lamp = savedOn[owner!] ? <StatusTag state="waiting" label={t('shared.restartToApply')} /> : <StatusTag state="stopped" label={t('services.pluginOff')} />;
   else if (record.mode === 'app') {
     const there = components?.body?.store.installed.some((c) => c.id === MOCAP_SERVICE);
     if (there !== undefined) lamp = <StatusTag state={there ? 'ok' : 'idle'} label={there ? t('services.installed') : t('services.notInstalled')} />;
@@ -356,11 +370,16 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, ro, hl, diag, goPage } = useSettings();
   const compact = useCompact();
+  // An interface that also runs built in goes back to it when its service's address is removed, so 应用 keeps a voice that works.
+  const removed = () => {
+    const r = picked ? RUNS[picked] : undefined;
+    if (r) setProvider(r.builtin);
+  };
   const cards: Record<VoiceService, ReturnType<typeof useServiceDraft>> = {
-    tts: useServiceDraft('tts', records.tts, run.disabled),
-    tts_api: useServiceDraft('tts_api', records.tts_api, run.disabled),
-    tts_openai: useServiceDraft('tts_openai', records.tts_openai, run.disabled),
-    tts_breeze: useServiceDraft('tts_breeze', records.tts_breeze, run.disabled),
+    tts: useServiceDraft('tts', records.tts, run.disabled, false, removed),
+    tts_api: useServiceDraft('tts_api', records.tts_api, run.disabled, false, removed),
+    tts_openai: useServiceDraft('tts_openai', records.tts_openai, run.disabled, false, removed),
+    tts_breeze: useServiceDraft('tts_breeze', records.tts_breeze, run.disabled, false, removed),
   };
   const provider = model.value('voiceProvider');
   const picked = voiceInterface(provider);
@@ -380,7 +399,9 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
   // diag.voice is the engine that runs, which a switch not applied, or saved but not restarted into, is not.
   const drafted = 'voiceProvider' in model.draft;
   const waiting = 'voiceProvider' in model.pending;
-  const [tone, text]: [VisualStateKey, string] = drafted ? ['waiting', t('kernelCard.notApplied')] : record?.mode === 'off' ? ['broken', t('services.noUrl')] : waiting ? ['waiting', t('shared.restartToApply')]
+  // An address typed for a service saved with none is not applied yet either.
+  const typed = record?.mode === 'off' && card?.dirty === true && card.draft.url.trim() !== '';
+  const [tone, text]: [VisualStateKey, string] = drafted || typed ? ['waiting', t('kernelCard.notApplied')] : record?.mode === 'off' ? ['broken', t('services.noUrl')] : waiting ? ['waiting', t('shared.restartToApply')]
     : !diag.voice ? ['idle', t('shared.unread')]
     : breeze && diag.voice.reason === 'breeze_model_absent' ? ['waiting', t('breeze.noModel')]
     : voiceLamp(diag.voice, null);
@@ -393,6 +414,11 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
       const kept = Object.fromEntries(Object.entries(rest).filter(([row]) => !left.has(row)));
       return v !== model.vals.voiceProvider ? { ...kept, voiceProvider: v } : kept;
     });
+    // A service left with its address emptied, whose fields no longer show, is saved with no 接法 rather than refused unseen.
+    for (const s of Object.values(SERVICE_OF)) {
+      const c = cards[s];
+      if (s !== own && records[s].mode !== 'off' && c.dirty && c.draft.mode !== 'off' && !c.draft.url.trim()) c.put({ mode: 'off' });
+    }
   };
   const pick = (i: VoiceInterface) => {
     if (picked && runs && (provider === runs.builtin || provider === runs.service)) localStorage.setItem(LAST_RUN, JSON.stringify({ ...lastRuns(), [picked]: provider }));

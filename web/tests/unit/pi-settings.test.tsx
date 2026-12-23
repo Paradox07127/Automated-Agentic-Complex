@@ -12,6 +12,7 @@ import { runtimeView } from '../../src/pages/settings/ctx';
 import { LiveScreen } from '../../src/pages/settings/groups/LiveScreen';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { PiSections } from '../../src/pages/settings/groups/Model';
+import { LlmSecretRows } from '../../src/pages/settings/groups/ServiceSecrets';
 import type { ModelInit } from '../../src/pages/settings/model';
 import { searchSettings } from '../../src/pages/settings/registry';
 import { CATALOG } from '../../src/mock/fixtures/modelSettings';
@@ -307,14 +308,28 @@ describe('模型提供方 before the model settings are read', () => {
     expect(row('chatgpt')).toBeNull();
   });
 
-  it('a failed test puts the translated reason in its tag and the service text on its own line under it', async () => {
+  it('a failed test puts the translated reason in its tag and the service text in a folded 详情 under it', async () => {
     render(<Harness d={d}><PiSections /></Harness>);
     const raw = 'GET https://api.example.com/v1/models: ConnectError: {"error":{"message":"Connection reset by peer"}}';
     request.mockImplementationOnce(async () => ({ status: 502, body: { error: 'provider_unreachable', detail: raw }, error: { code: 'provider_unreachable', detail: raw } }) as never);
     await click(screen.getByRole('button', { name: '测试' }));
     const tag = within(row('mtest')!).getByText(/未能连通/);
     expect(tag.textContent).toBe('未能连通：无法连接模型服务');
+    expect(within(row('mtest')!).queryByText(raw)).toBeNull();
+    await click(within(row('mtest')!).getByRole('button', { name: /^详情/ }));
     expect(within(row('mtest')!).getByText(raw)).toBeTruthy();
+  });
+
+  it("folds the service text of the compatible API card's own failed test under 详情 too", async () => {
+    const record = { mode: 'url' as const, url: 'http://127.0.0.1:11434/v1', ssh_host: '', start_script: '', command: [], cwd: '' };
+    render(<Harness d={{ ...pi(), models: compatible(record.url) }}><LlmSecretRows pending={false} record={record} /></Harness>);
+    const raw = 'compatible/test-error via http://127.0.0.1:11434/v1: 500: {"message":"boom"}';
+    request.mockImplementation(async () => ({ status: 502, body: { error: 'provider_unreachable', detail: raw }, error: { code: 'provider_unreachable', detail: raw } }) as never);
+    await click(within(row('svc_llm_test')!).getByRole('button', { name: '测试' }));
+    expect(within(row('svc_llm_test')!).getByText(/未能连通/).textContent).toBe('未能连通：无法连接模型服务');
+    expect(within(row('svc_llm_test')!).queryByText(raw)).toBeNull();
+    await click(within(row('svc_llm_test')!).getByRole('button', { name: /^详情/ }));
+    expect(within(row('svc_llm_test')!).getByText(raw)).toBeTruthy();
   });
 
   it('a test whose reply came back malformed or cut off, or failed for a reason the page has no words for, is never called a refused change', async () => {
@@ -547,8 +562,10 @@ describe('compatible API on this machine', () => {
     expect(model()).toBe('qwen2.5:7b');
     await click(within(row('svc_llm_presets')!).getByRole('button', { name: '填入 Ollama' }));
     expect(model()).toBe('qwen2.5:7b');
+    expect(screen.getByTestId('toast').textContent).not.toContain('qwen2.5:7b');
     await click(within(row('svc_llm_presets')!).getByRole('button', { name: '填入 LM Studio' }));
     expect(model()).toBe('');
+    expect(screen.getByTestId('toast').textContent).toContain('原模型 ID「qwen2.5:7b」已清空');
   });
 
   it('keeps the plain key row on a remote address or off Pi', async () => {

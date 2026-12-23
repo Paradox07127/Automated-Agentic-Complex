@@ -7426,6 +7426,7 @@ export interface Resources {
         "unknown_service": "应用未识别该服务"
       },
       "tokenCleared": "口型同步接口地址已更改，原有令牌已清除，请在「功能 › 语音」中重新保存令牌",
+      "tokenRemoved": "已移除{{name}}的地址，保存的令牌或 API Key 也已清除",
       "notSaved": "未能保存{{name}}：{{why}}",
       "noReply": "客户端无响应"
     },
@@ -7566,7 +7567,9 @@ export interface Resources {
       "unread": "未读取",
       "off": "关闭",
       "shots": "在每日简报查看今日截图 ›",
-      "chat": "对话内容（语音与文字；整理记忆时也会发出近期对话）",
+      "chat": "对话内容（语音与文字；整理记忆时也会原样发出近期对话和你的档案）",
+      "memory": "给外部程序的记忆",
+      "noAccessibility": "没有辅助功能权限，读不到；可在下方「系统权限」开启",
       "agentSessions": "智能体会话记录",
       "tts": "语音（送去合成的文字）",
       "motion": "动作描述",
@@ -8961,7 +8964,8 @@ export interface Resources {
         "fillLmStudio": "填入 LM Studio",
         "guide": "接入指南",
         "info": "先安装 Ollama（ollama.com）或 LM Studio，在其中下载一个模型，并让它在这台电脑上运行。日常聊天（7B–9B 量化模型）要 16 GB 统一内存或 8 GB 显存；看屏幕和调用工具（14B–32B）要 32 GB 统一内存或 16–24 GB 显存。完整步骤见接入指南。",
-        "filled": "已填入 {{name}} 本地地址（{{url}}），点击底部「应用」后刷新模型列表"
+        "filled": "已填入 {{name}} 本地地址（{{url}}），点击底部「应用」后刷新模型列表",
+        "filledCleared": "已填入 {{name}} 本地地址（{{url}}）；原模型 ID「{{model}}」已清空，因为新地址上未必有这个模型。点击底部「应用」后刷新模型列表，再选一个模型"
       }
     },
     "kernelAcp": {
@@ -9087,7 +9091,7 @@ export interface Resources {
       "taken": "{{combo}} 已被「{{other}}」占用，「{{label}}」保持不变",
       "noKey": "未检测到有效按键，「{{label}}」保持不变",
       "cantRecord": "无法录制「{{label}}」快捷键，请重试",
-      "noInputMonitoring": "{{combo}} 未生效：系统没有允许本应用使用「输入监控」。点此前往授权，或改用组合键",
+      "noInputMonitoring": "右⌥ 未生效：系统没有允许本应用使用「输入监控」。点此前往授权，或改用组合键",
       "findSettings": "搜索设置",
       "backHome": "返回主页",
       "globalSection": "全局快捷键",
@@ -9165,7 +9169,7 @@ export interface Resources {
       },
       "maskSection": "遮蔽与排除",
       "maskInfo": "开启屏幕感知时，对话会附带今日最常用的 5 个应用名称与用时；加入排除名单的应用不会附带。无痕窗口的内容不读取，视频动捕中你选的画面除外。",
-      "masked": "本次启动已遮蔽 <list/>；截图像素不遮蔽",
+      "masked": "本次启动已遮蔽 <list/>",
       "maskDesc": "{{ta}}从屏幕和网页看到的密钥、邮箱、电话、卡号和身份证号会遮住；你自己打字或说的只遮密钥。截图像素不遮蔽"
     },
     "secrets": {

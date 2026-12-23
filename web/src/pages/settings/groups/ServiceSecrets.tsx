@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { AgentdCallError } from '../../../bridge/agentd';
 import i18next from '../../../i18n';
 import { usePlugins } from '../../../shell/plugins';
-import { Btn, Field, NumberField, StatusTag, Switch } from '../../../ui';
+import { Btn, Field, Fold, NumberField, StatusTag, Switch } from '../../../ui';
 import { failure, readMocap, readMotion, saveMocap, saveMotion, testMocap, testMotion, type MocapHealth, type MocapSource, type MotionParameter, type MotionSource } from '../api';
 import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
@@ -495,7 +495,11 @@ export function LlmSecretRows({ pending, record }: { pending: boolean; record: S
           </>
         }
       >
-        {!testing && test?.note && <p className={styles.stateNote}>{test.note}</p>}
+        {!testing && test?.note && (
+          <Fold label={i18next.t('common:actions.details')}>
+            <p className={styles.stateNote}>{test.note}</p>
+          </Fold>
+        )}
         {!testing && test?.served != null && <ServedWindow n={test.served} />}
       </SetRow>
     </>

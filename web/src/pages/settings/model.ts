@@ -11,7 +11,7 @@ import { modelsBody, modelVals, runtimeBody, runtimeVals, targetOf, type Handles
 import type { Native } from './native';
 import { loadPendingRestart, type Pending, savePendingRestart } from './pendingRestart';
 import { DELETE_WHAT, DRAFT_SECTION, labelOf } from './registry';
-import { applyService, serviceOf, type ServiceDraft, type ServiceRejected } from './servicesDraft';
+import { applyService, SERVICE_NAME, serviceOf, type ServiceDraft, type ServiceRejected } from './servicesDraft';
 import type { WireModelSettings } from './wire';
 
 /** One confirm dialog; danger ones open with focus on cancel. */
@@ -376,7 +376,10 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
             const { [row]: _sent, ...rest } = d;
             return rest;
           });
-          if (r.tokenCleared) notes.push({ message: i18next.t('settings:services.tokenCleared'), severity: 'warning', persistent: true });
+          if (r.tokenCleared) {
+            const message = r.record.mode === 'off' ? i18next.t('settings:services.tokenRemoved', { name: SERVICE_NAME[id] }) : i18next.t('settings:services.tokenCleared');
+            notes.push({ message, severity: 'warning', persistent: true });
+          }
           continue;
         }
         left += 1;

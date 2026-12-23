@@ -4,9 +4,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
+import { componentsBody } from '../../src/mock/components';
+import type { MockRoute } from '../../src/mock/types';
+import { MocapServiceLine, useComponents } from '../../src/pages/settings/groups/Components';
 import { SettingsPage } from '../../src/pages/settings/Page';
+import { SetRow } from '../../src/pages/settings/SetRow';
 import { SRow, SRowFoot, SRowFootScope } from '../../src/ui';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
+import { SettingsHost } from './settingsHarness';
 
 async function mount(search: string) {
   await pluginsSaved();
@@ -95,5 +100,27 @@ describe('the foot line follows the row it shows', () => {
     expect(line()).toContain('乙的说明');
     fireEvent.mouseLeave(b);
     expect(line()).toContain('行甲');
+  });
+});
+
+describe('a settings row on the page with a warning', () => {
+  it('keeps the mocap service row\'s reason it cannot install in the row; a warning that follows a switch stays in the foot line', async () => {
+    const body = componentsBody();
+    const routes: MockRoute[] = [{ method: 'GET', path: '/components', handler: () => ({ status: 200, body: { ...body, available: body.available.filter((e) => e.id !== 'service.mocap') } }) }];
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes });
+    function Mocap() {
+      return <MocapServiceLine c={useComponents()} />;
+    }
+    render(
+      <SettingsHost foot>
+        <SRowFootScope>
+          <Mocap />
+          <SetRow id="flip" title="审批" desc="上述四项工具将直接执行" descTone="attention" control={null} />
+          <SRowFoot />
+        </SRowFootScope>
+      </SettingsHost>,
+    );
+    expect((await screen.findByText(/内置组件还没有发布适合这台电脑的版本/)).className).not.toMatch(/vh/);
+    expect(screen.getByText('上述四项工具将直接执行').className).toMatch(/vh/);
   });
 });

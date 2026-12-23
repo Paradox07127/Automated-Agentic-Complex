@@ -88,6 +88,12 @@
   overflow-wrap: anywhere;
 }
 
+/* An address row: its field takes a column wide enough for a whole URL, the title the rest. */
+.wideField {
+  --cw: min(420px, 60%);
+  display: contents;
+}
+
 /* A voice engine's memory beside its name in the engine choice. */
 .est {
   margin-left: var(--ef-sp-8);

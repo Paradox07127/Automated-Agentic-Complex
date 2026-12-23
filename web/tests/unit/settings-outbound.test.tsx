@@ -327,6 +327,24 @@ describe('隐私与数据 › 外部数据流向', () => {
     expect(node(plate, /^动捕服务/)).toBeTruthy();
   });
 
+  it('says memory sorting sends your profile with recent chats, and names the memory node as what outside programs get', () => {
+    only('light_ai', 'external_access');
+    const { plate } = flow();
+    expect(node(plate, /^对话内容/).textContent).toContain('档案');
+    expect(node(plate, /^给外部程序的记忆/).getAttribute('data-on')).toBe('true');
+  });
+
+  it('says window text cannot be read without the Accessibility permission', () => {
+    only('screen_reading');
+    const perms = PERMISSIONS.map((p) => (p.kind === 'accessibility' ? { ...p, state: 'denied' as const } : p));
+    render(
+      <SettingsHost native={native} perms={perms}>
+        <OutboundPlate />
+      </SettingsHost>,
+    );
+    expect(node(screen.getByRole('region', { name: '外发总览' }), /^窗口标题和文字/).textContent).toContain('没有辅助功能权限');
+  });
+
   it('each node opens the row that controls it', async () => {
     only('screen_reading', 'screen_awareness');
     const { plate, goRow } = flow();

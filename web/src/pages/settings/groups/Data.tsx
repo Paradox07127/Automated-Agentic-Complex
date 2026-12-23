@@ -103,7 +103,7 @@ export function ForgetRows() {
 }
 
 /** 隐私与数据's data sections: how long history stays and where, then every way to delete (each confirmed on the white card);
- *  屏幕感知's own records are deleted in its details on 功能. */
+ *  屏幕感知's records are deleted here as in its details on 功能. */
 export function DataSections() {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, ro: groupRo } = useSettings();
@@ -153,6 +153,7 @@ export function DataSections() {
           title={i18next.t('settings:featureBoard.jump.records', { name: labelOf('plugins.screen_awareness') })}
           desc={i18next.t('settings:featureBoard.jump.recordsDesc')}
         />
+        <ForgetRows />
         <SetRow
           id="delall"
           title={labelOf('delall')}

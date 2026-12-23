@@ -136,7 +136,7 @@ export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
   const unset = combo === '';
   // Only the shell's status names the refused key (a refused key reads as none); it marks one refused for want of Input Monitoring.
   const noListen = native?.statusActions?.[h.id]?.includes('open_permissions') === true;
-  const why = noListen ? t('keys.noInputMonitoring', { combo: hotkeyText('右⌥') }) : null;
+  const why = noListen ? t('keys.noInputMonitoring') : null;
   return (
     <SetRow
       id={h.id}
@@ -175,11 +175,13 @@ export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
 /** 按键: the global keys a plug-in does not own, a jump to 功能 for each plug-in's own, then the fixed main-window keys. */
 export function KeysGroup() {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { caps } = useSettings();
+  const { caps, native, goRow } = useSettings();
   const shown = useRowShown();
   const rec = useHotkeyRecorder();
   const noHotkeys = !caps.hotkeys;
   const fixed = mainKeys();
+  // A plug-in's key the shell refused for want of Input Monitoring, said on its jump as HotkeyRow says it.
+  const noListen = (owner: string) => HOTKEYS.some((k) => cardOf(k.id) === owner && native?.statusActions?.[k.id]?.includes('open_permissions') === true);
 
   return (
     <>
@@ -190,7 +192,14 @@ export function KeysGroup() {
           if (!owner) return <HotkeyRow key={h.id} id={h.id} rec={rec} />;
           // A plug-in's keys are set in its details on 功能: one jump where its first key was.
           if (HOTKEYS.slice(0, i).some((k) => cardOf(k.id) === owner)) return null;
-          return <FeatureJumpRow key={h.id} plugin={owner} title={i18next.t('settings:featureBoard.jump.keys', { name: labelOf(pluginKey(owner)) })} />;
+          return (
+            <FeatureJumpRow
+              key={h.id}
+              plugin={owner}
+              title={i18next.t('settings:featureBoard.jump.keys', { name: labelOf(pluginKey(owner)) })}
+              subtitle={noListen(owner) ? <Btn variant="link" onClick={() => goRow('inputMonitoring')}>{t('keys.noInputMonitoring')}</Btn> : undefined}
+            />
+          );
         })}
       </SetSection>
 

@@ -340,6 +340,45 @@ describe('settings › 服务 cards', () => {
     expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'openai_speech' });
   });
 
+  it('lights an interface whose service has no address saved as 未应用 once one is typed, and 未填写地址 only while none is', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'openai_speech' } };
+    draw(ALL_OFF, NONE);
+    expect(providerLamp('openai')).toBe('未填写地址');
+    await pickVoice('地址', 'OpenAI 兼容接口');
+    expect(providerLamp('openai')).toBe('未填写地址');
+    type('OpenAI 兼容接口 地址', 'https://api.example.com');
+    expect(providerLamp('openai')).toBe('未应用 │ 点击底部「应用」后切换');
+  });
+
+  it('saves a voice service whose address was emptied as having none once 应用内置 is picked, so 应用 goes through', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'breeze_api' } };
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    const services = vi.spyOn(window.agenticComplex!.services, 'save');
+    draw({ ...ALL_OFF, tts_breeze: { ...OFF, mode: 'url', url: 'http://127.0.0.1:59999' } }, NONE);
+    type('Breeze 服务 地址', '');
+    await pickVoice('应用内置', 'Breeze');
+    await apply();
+    expect(services).toHaveBeenCalledWith('tts_breeze', OFF);
+    expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'breeze_cpp' });
+    expect(screen.getByRole('region', { name: '未应用的改动' }).textContent).not.toContain('未应用');
+  });
+
+  it('removes a saved voice service address and its key with 移除, through 应用', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'breeze_cpp' } };
+    const services = vi.spyOn(window.agenticComplex!.services, 'save').mockResolvedValue({ ok: true, ttsTokenCleared: true });
+    draw({ ...ALL_OFF, tts_openai: { ...OFF, mode: 'url', url: 'http://127.0.0.1:48931' } }, NONE);
+    const grid = () => within(card(VOICE)).getByRole('grid', { name: '语音合成接口' });
+    await click(within(grid()).getByRole('radio', { name: 'OpenAI 兼容接口' }));
+    await click(within(within(card(VOICE)).getByRole('group', { name: '地址' })).getByRole('button', { name: '移除' }));
+    expect(fields()).toEqual([]);
+    expect(services).not.toHaveBeenCalled();
+    await click(within(grid()).getByRole('radio', { name: 'Breeze' }));
+    expect(screen.getByRole('region', { name: '未应用的改动' }).textContent).toContain('未应用 1 项');
+    await apply();
+    expect(services).toHaveBeenCalledWith('tts_openai', OFF);
+    expect(toast()).toBe('已移除OpenAI 兼容接口的地址，保存的令牌或 API Key 也已清除');
+  });
+
   it('holds the voice interface while 应用 writes its service, so the one saved is the one last picked', async () => {
     native = { ...native, saved: { ...native.saved, voiceProvider: 'breeze_cpp' } };
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
@@ -499,6 +538,13 @@ describe('settings › 服务 cards', () => {
     expect(within(head('动捕服务')).queryByRole('button', { name: '启动动捕服务' })).toBeNull();
   });
 
+  it('says a mocap service whose feature is turned on but not yet running waits for the restart, not that the feature is off', () => {
+    pluginsReset();
+    native = { ...native, saved: { ...native.saved, [pluginKey('motion_capture')]: true } };
+    draw({ ...ALL_OFF, mocap: { ...OFF, mode: 'app', url: 'http://127.0.0.1:48840' } }, NONE);
+    expect(lamp('动捕服务')).toBe('重启后台服务后生效');
+  });
+
   it('the voice service with the voice plug-in off offers no start, stop or restart and no run lamp', () => {
     setPlugins({ [pluginKey('voice')]: false });
     draw(MIXED, MIXED_RT);
@@ -545,6 +591,14 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     expect(picked(LLM)).toBe('地址');
     expect(head(LLM).textContent).not.toContain('未应用');
     expect((screen.getByRole('textbox', { name: `${LLM} 地址` }) as HTMLInputElement).value).toBe('https://llm.example:8000/v1');
+  });
+
+  it('gives the model service address a column wide enough for a whole URL, and the ssh host the usual one', async () => {
+    await bridge().services.save('llm', { ...OFF, mode: 'ssh', url: 'http://127.0.0.1:48932/v1', ssh_host: 'gpu-box', start_script: '/srv/llm.sh' });
+    await mount();
+    const wide = (name: string) => screen.getByRole('textbox', { name: `${LLM} ${name}` }).closest('[class*="wideField"]');
+    expect(wide('地址')).not.toBeNull();
+    expect(wide('SSH 主机')).toBeNull();
   });
 
   it('selects the whole model service address when clicked into, so typing replaces it', async () => {
