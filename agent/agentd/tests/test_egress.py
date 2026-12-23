@@ -386,7 +386,10 @@ print('complete long body and email redaction verified')
             "private_key": ["-----BEGIN RSA PRIVATE KEY-----\nMIIBOgIBAAJBAK+/=\nabcDEF==\n-----END RSA PRIVATE KEY-----",
                             "-----BEGIN PRIVATE KEY-----\nMIIEvQ\n-----END PRIVATE KEY-----",
                             "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n",
-                            "-----BEGIN PGP PRIVATE KEY BLOCK-----\nlQOYBGfakeKEYbody\n"],
+                            "-----BEGIN PGP PRIVATE KEY BLOCK-----\nlQOYBGfakeKEYbody\n",
+                            "PuTTY-User-Key-File-2: ssh-rsa\nEncryption: none\nComment: rsa-key\nPublic-Lines: 1\nAAAAB3Nz\n"
+                            "Private-Lines: 1\nAAABAQCK\nPrivate-MAC: 6e7c1f0e9a",
+                            "PuTTY-User-Key-File-3: ssh-ed25519\r\nEncryption: none\r\nPrivate-Lines: 1\r\nAAAAIGx0"],
             "card": ["4111 1111 1111 1111", "4111-1111-1111-1111", "4111111111111111", "378282246310005",
                      "6222021234567890128", "４１１１ １１１１ １１１１ １１１１"],
             "id_card": ["11010519491231002X", "11010519491231002x", "１１０１０５１９４９１２３１００２Ｘ"],
@@ -501,6 +504,12 @@ print('complete long body and email redaction verified')
             "AWSSECRETACCESSKEY=1234": "AWSSECRETACCESSKEY=[已遮蔽:密钥]",
             "PASSWORD=<actual-secret": "PASSWORD=[已遮蔽:密钥]",
             "password=abc；xyz": "password=[已遮蔽:密钥]",
+            "password:\nhunter2xyz": "password:\n[已遮蔽:密钥]",
+            "Enter your password:\n  Hunter2abc then OK": "Enter your password:\n  [已遮蔽:密钥] then OK",
+            "  api_key:\n    correcthorse\nnext": "  api_key:\n    [已遮蔽:密钥]\nnext",
+            'db:\n  password:\n    "s3cr3t pass"': 'db:\n  password:\n    "[已遮蔽:密钥]"',
+            "Authorization:\nToken abcdef123456\nHost: x": "Authorization:\n[已遮蔽:密钥]\nHost: x",
+            "密码：\nAbc123456": "密码：\n[已遮蔽:密钥]",
         }
         for value, expected in cases.items():
             with self.subTest(value=value):
@@ -508,7 +517,8 @@ print('complete long body and email redaction verified')
                 self.assertEqual(masked, expected)
                 self.assertEqual(counts, {"key": 1, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0})
                 self.assertEqual(redact(masked), (masked, dict.fromkeys(counts, 0)))
-        for value in ("Password:\n    Then click OK", "PASSWORDLESS=1",
+        for value in ("Password:\n    Then click OK", "PASSWORDLESS=1", "Password:\nForgot password?",
+                      "class AuthToken:\n    pass", "密码：\n请联系管理员", "token:\n  type: oauth2",
                       "password=<your password here>", "api_key=<YOUR_API_KEY>"):
             with self.subTest(value=value):
                 self.assertEqual(redact(value)[0], value)
@@ -541,6 +551,25 @@ for body in ('aB' * (n // 2), 'secret_' + 'aB' * (n // 2), 'Authorization: Token
              '+12345678' + '.2' * (n // 2) + 'a', '://a:' * (n // 5), '://' + 'a:' * (n // 2), '://a:' + '@' * n + '/',
              '密码：' * (n // 3), '密码：' + 'a' * n + '位', '密码是' + ' ' * n, '密码："' * (n // 4), 'hf_' * (n // 3), 'glpat-' * (n // 6),
              '１－' * (n // 2), 'a+1' * (n // 3), 'password=a，' + '[已遮蔽:电话]' * (n // 9)):
+    start = time.monotonic()
+    redact(body)
+    assert time.monotonic() - start < 1, body[:30]
+print('linear')
+"""
+        result = subprocess.run([sys.executable, '-c', code], cwd=Path(__file__).resolve().parents[1],
+                                text=True, capture_output=True, timeout=10, encoding="utf-8")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_next_line_and_putty_rules_stay_linear_on_a_long_line(self):
+        # The rules for a value on the line after its label, and the PuTTY key file, on their worst 200 000 characters:
+        # each under the second the older rules get above, the run under the same ten seconds.
+        code = """import time
+from brain.egress import redact
+n = 200000
+for body in ('password:\\n' * (n // 10), 'password:' + '\\n' * n + ',', 'token:\\n' + 'a' * n, '密码：\\n' + 'a' * n + '位',
+             'Authorization:\\nToken a' + ' ' * n, '- token:\\n  "' + 'a' * n, 'PuTTY-User-Key-File-2:' * (n // 22),
+             '_a' * (n // 2) + 'password:\\n1', 'a.' * (n // 2) + 'password:\\n"x',
+             ('Authorization:\\nT a' + ' ' * 1000 + '\\n') * (n // 1020)):
     start = time.monotonic()
     redact(body)
     assert time.monotonic() - start < 1, body[:30]

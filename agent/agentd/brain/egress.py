@@ -99,6 +99,8 @@ _HUNK = re.compile(r"@@ -[0-9]")
 # PGP armor names its private key `PGP PRIVATE KEY BLOCK`.
 _PRIVATE_KEY = re.compile(r"-----BEGIN ((?:[A-Z0-9]+ )*)PRIVATE KEY((?: BLOCK)?)-----[\s\S]*?"
                           r"(?:-----END \1PRIVATE KEY\2-----|\Z)")
+# A PuTTY key file runs to its Private-MAC line.
+_PUTTY_KEY = re.compile(r"PuTTY-User-Key-File-[0-9]+:[\s\S]*?(?:Private-MAC:[ \t]*[0-9A-Fa-f]*|\Z)")
 # Written whole or as 6-8-4 with one kind of separator, its X full-width too; its check digit lets it stand right after
 # a letter or `_`.
 _ID_CARD = re.compile(r"(?<![0-9])[1-9][0-9]{5}([ -]?)[0-9]{8}\1[0-9]{3}[0-9XxＸｘ](?![0-9A-Za-z_])")
@@ -303,6 +305,7 @@ def _first_pass(text, contacts=True):
         return "".join(parts) + text[pos:]
 
     if '-----BEGIN ' in text: text = _PRIVATE_KEY.sub(private_key, text)
+    if 'PuTTY-User-Key-File-' in text: text = _PUTTY_KEY.sub(private_key, text)
     text = _KEY.sub(key, text)
     if not contacts:
         return text, counts
@@ -363,6 +366,25 @@ _CHINESE_PASSWORD = re.compile(
     rf"(?:密码|密碼|口令)[\"']?{_SPACE}*(?:(?:(?:是|为|為){_SPACE}*)?[:：=＝]{_SPACE}*"
     rf"(?:{_PASSWORD_QUOTED}|[“‘「『]?({_PASSWORD_CHAR}{{4,}}){_PASSWORD_END})|"
     rf"(?:是|为|為){_SPACE}*(?:{_PASSWORD_QUOTED}|[“‘「『]?((?={_PASSWORD_CHAR}*[0-9]){_PASSWORD_CHAR}{{6,}}){_PASSWORD_END}))")
+# A label that ends its line, and the value on the next: `Password:` over `hunter2`. A value of four characters or more
+# holding a digit is taken after any secret name; one alone on its line, or quoted, only after a name that opens its
+# line, so `Password:` over `Forgot password?` stays and `class Token:` keeps its docstring; a lone word ending in `:`
+# is the next key. After Authorization a scheme and its credential are taken to the line's end, as on one line; after a
+# Chinese label an ASCII value, as on one line.
+_LINE_BREAK = rf"[\"']?{_SPACE}*[:=：＝]{_SPACE}*(?:\r?\n{_SPACE}*)+"
+_LABEL_END = re.compile(rf"[:=：＝]{_SPACE}*\r?\n")
+_LINE_NAME = (r"(?:(?<![A-Za-z0-9_])(?!gh[pousr]_|github_pat_)[A-Za-z0-9_]+"
+              r"(?i:password|passwd|secret|token|access[_-]?key|api[_-]?key|private[_-]?key|authorization))")
+_LINE_TOKEN = r"[^\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000,;\"'}]"
+_NEXT_LINE = tuple(re.compile(pattern) for pattern in (
+    rf"(?:密码|密碼|口令){_LINE_BREAK}(?:{_PASSWORD_QUOTED}|[“‘「『]?({_PASSWORD_CHAR}{{4,}}){_PASSWORD_END})",
+    rf"(?:{_NAMED}|(?<![A-Za-z0-9_])[A-Za-z0-9_]+)(?i:authorization){_LINE_BREAK}(?!(?i:bearer|basic){_GAP})"
+    r"([A-Za-z][A-Za-z0-9_-]*[ \t]+[^ \t\r\n](?:[^\r\n]*[^ \t\r\n])?)",
+    rf"(?:{_NAMED}{_SECRET_NAME}|{_LINE_NAME}){_LINE_BREAK}(?:\"((?=[^\"\r\n]*[0-9])[^\"\r\n]{{4,}})\"|'((?=[^'\r\n]*[0-9])[^'\r\n]{{4,}})'|"
+    rf"((?={_LINE_TOKEN}*[0-9]){_LINE_TOKEN}{{4,}}))",
+    rf"(?<![^\n]){_SPACE}*(?:-{_SPACE}+)?(?:[A-Za-z0-9_-]+\.)*(?:[\"']?{_SECRET_NAME}|{_LINE_NAME}){_LINE_BREAK}"
+    r"(?:\"((?:\\[\s\S]|[^\"\\])*)(?:\"|\\?\Z)|'((?:\\[\s\S]|[^'\\])*)(?:'|\\?\Z)|"
+    rf"([!#-&(-+\--|~]+)(?<!:)(?={_SPACE}*(?:\r?\n|\Z)))"))
 
 
 def _cover(text, spans):
@@ -437,7 +459,10 @@ def _prefixed_spans(text):
 
 
 def _password_spans(text):
-    return [m.span(m.lastindex) for pattern in (_URL_PASSWORD, _CHINESE_PASSWORD) for m in pattern.finditer(text)]
+    # Every next-line rule needs a separator that ends its line; most text has none, and the rules are slow to rule out.
+    next_line = _NEXT_LINE if _LABEL_END.search(text) else ()
+    return [m.span(m.lastindex) for pattern in (_URL_PASSWORD, _CHINESE_PASSWORD, *next_line)
+            for m in pattern.finditer(text)]
 
 
 def _replaced(old, new):

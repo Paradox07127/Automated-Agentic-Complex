@@ -215,6 +215,12 @@ export function fromPython(p: string): string {
       out += `${char(a.code)}-${char(b.code)}`;
     }
   };
+  /** Python's repeat `{m}`, `{m,}`, `{,n}`, `{m,n}` or `{,}` at the `{` at `at`, its counts however long; else null. */
+  const repeat = (at: number): RegExpExecArray | null => {
+    let end = at + 1;
+    while (end < cs.length && /^[0-9,]$/.test(cs[end]!)) end++;
+    return /^(\d*)(,(\d*))?\}$/.exec(cs.slice(at + 1, end + 1).join(''));
+  };
   const open: (string | null)[] = [], named = new Set<string>();
   let out = '';
   while (i < cs.length) {
@@ -235,11 +241,13 @@ export function fromPython(p: string): string {
         out += `(?${kind}`;
         i += 2;
       } else if (kind === '#') {
-        const end = cs.indexOf(')', i);
-        if (end < 0) throw new Unread('an unclosed comment');
+        // Python reads an escaped `)` as part of the comment.
+        let end = i + 2;
+        while (end < cs.length && cs[end] !== ')') end += cs[end] === '\\' ? 2 : 1;
+        if (end >= cs.length) throw new Unread('an unclosed comment');
         i = end + 1;
         // Python applies it to what stands before the comment, where JavaScript would read `x{2}(?#…)?` as lazy.
-        if ('*+?'.includes(cs[i] ?? '-') || (cs[i] === '{' && /^\{\d*(,\d*)?\}/.test(cs.slice(i, i + 64).join('')) && cs[i + 1] !== '}')) {
+        if ('*+?'.includes(cs[i] ?? '-') || (cs[i] === '{' && repeat(i) !== null && cs[i + 1] !== '}')) {
           throw new Unread('a repeat right after a comment');
         }
       } else if (kind === 'P' && (cs[i + 2] === '<' || cs[i + 2] === '=')) {
@@ -259,7 +267,7 @@ export function fromPython(p: string): string {
       out += ')';
     } else if (c === '{') {
       // Python's repeat: `{m}`, `{m,}`, `{,n}`, `{m,n}`, `{,}`; any other `{` is the character.
-      const m = /^(\d*)(,(\d*))?\}/.exec(cs.slice(i, i + 64).join(''));
+      const m = repeat(i - 1);
       if (m === null || m[0] === '}') out += char(0x7b);
       else if (Number(m[1] || 0) >= PY_MAXREPEAT || Number(m[3] || 0) >= PY_MAXREPEAT) throw new Unread('a repeat count Python cannot hold');
       else {
@@ -627,9 +635,12 @@ function emails(text: string): string {
 
 /** A private key block; one cut before its END line runs to the end of the text. */
 export const PRIVATE_KEY = /-----BEGIN ((?:[A-Z0-9]+ )*)PRIVATE KEY((?: BLOCK)?)-----[\s\S]*?(?:-----END \1PRIVATE KEY\2-----|$)/gu;
+/** A PuTTY key file, to its Private-MAC line; one cut before it runs to the end of the text. */
+export const PUTTY_KEY = /PuTTY-User-Key-File-[0-9]+:[\s\S]*?(?:Private-MAC:[ \t]*[0-9A-Fa-f]*|$)/gu;
 
 const REDACTIONS: { markers: string[]; expression: RegExp; replacement: string | ((...args: never[]) => string) }[] = [
   { markers: ['-----begin '], expression: PRIVATE_KEY, replacement: '[已遮蔽:私钥]' },
+  { markers: ['putty-user-key-file-'], expression: PUTTY_KEY, replacement: '[已遮蔽:私钥]' },
   { markers: KEY_MARKERS, expression: KEY, replacement: key },
   // The whole text, for the addresses either e-mail pattern takes.
   { markers: ['@'], expression: /[\s\S]+/u, replacement: emails },
@@ -713,6 +724,24 @@ const PASSWORD_QUOTED = `"([ !#-~]{4,})"|'([ -&(-~]{4,})'`;
 const CHINESE_PASSWORD = new RegExp(`(?:密码|密碼|口令)["']?${SPACE}*(?:(?:(?:是|为|為)${SPACE}*)?[:：=＝]${SPACE}*`
   + `(?:${PASSWORD_QUOTED}|[“‘「『]?(${PASSWORD_CHAR}{4,})${PASSWORD_END})|`
   + `(?:是|为|為)${SPACE}*(?:${PASSWORD_QUOTED}|[“‘「『]?((?=${PASSWORD_CHAR}*[0-9])${PASSWORD_CHAR}{6,})${PASSWORD_END}))`, 'dgu');
+// A label that ends its line, and the value on the next, rule for rule agentd's _NEXT_LINE: `Password:` over `hunter2`.
+// A value of four characters or more holding a digit is taken after any secret name; one alone on its line, or quoted,
+// only after a name that opens its line, so `Password:` over `Forgot password?` stays and `class Token:` keeps its
+// docstring; a lone word ending in `:` is the next key. After Authorization a scheme and its credential are taken to the
+// line's end, as on one line; after a Chinese label an ASCII value, as on one line.
+const LINE_BREAK = String.raw`["']?${SPACE}*[:=：＝]${SPACE}*(?:\r?\n${SPACE}*)+`;
+const LINE_NAME = String.raw`(?:(?<![A-Za-z0-9_])(?!gh[pousr]_|github_pat_)[A-Za-z0-9_]+`
+  + String.raw`(?i:password|passwd|secret|token|access[_-]?key|api[_-]?key|private[_-]?key|authorization))`;
+const LINE_TOKEN = `[^${PY_SPACE},;"'}]`;
+const NEXT_LINE = [
+  `(?:密码|密碼|口令)${LINE_BREAK}(?:${PASSWORD_QUOTED}|[“‘「『]?(${PASSWORD_CHAR}{4,})${PASSWORD_END})`,
+  String.raw`(?:${NAMED}|(?<![A-Za-z0-9_])[A-Za-z0-9_]+)(?i:authorization)${LINE_BREAK}(?!(?i:bearer|basic)${GAP})`
+    + String.raw`([A-Za-z][A-Za-z0-9_-]*[ \t]+[^ \t\r\n](?:[^\r\n]*[^ \t\r\n])?)`,
+  String.raw`(?:${NAMED}${SECRET_NAME}|${LINE_NAME})${LINE_BREAK}(?:"((?=[^"\r\n]*[0-9])[^"\r\n]{4,})"|'((?=[^'\r\n]*[0-9])[^'\r\n]{4,})'|`
+    + String.raw`((?=${LINE_TOKEN}*[0-9])${LINE_TOKEN}{4,}))`,
+  String.raw`(?<![^\n])${SPACE}*(?:-${SPACE}+)?(?:[A-Za-z0-9_-]+\.)*(?:["']?${SECRET_NAME}|${LINE_NAME})${LINE_BREAK}`
+    + String.raw`(?:"((?:\\[\s\S]|[^"\\])*)(?:"|\\?$)|'((?:\\[\s\S]|[^'\\])*)(?:'|\\?$)|([!#-&(-+\--|~]+)(?<!:)(?=${SPACE}*(?:\r?\n|$)))`,
+];
 /** The words the second pass's own rules need; a text with none of these or KEY_MARKERS, and no marker, skips it. */
 const SECOND_MARKERS = [...KEY_MARKERS, 'aiza', 'glpat-', 'hf_', 'npm_', '://', '密码', '密碼', '口令'];
 
@@ -785,8 +814,9 @@ function prefixedSpans(text: string): [number, number][] {
   return spans;
 }
 
-const passwordSpans = (text: string): [number, number][] => [URL_PASSWORD, CHINESE_PASSWORD]
-  .flatMap((pattern) => [...text.matchAll(pattern)].map((m) => m.indices!.slice(1).find((span) => span !== undefined)!));
+/** The value each pattern took: its last group that took part, as a secret name's own group stands before it. */
+const passwordSpans = (text: string, nextLine: RegExp[]): [number, number][] => [URL_PASSWORD, CHINESE_PASSWORD, ...nextLine]
+  .flatMap((pattern) => [...text.matchAll(pattern)].map((m) => m.indices!.slice(1).findLast((span) => span !== undefined)!));
 
 /** Whether `next` is `old` with stretches of one or more characters each replaced by a marker. */
 function replaced(old: string, next: string): boolean {
@@ -821,11 +851,12 @@ function between(text: string, first: (text: string) => string): string {
 }
 
 /** The first pass and the patterns the second pass runs, as JavaScript or as agentd's Python reads the text. */
-interface Reading { first: (text: string) => string; key: RegExp; after: RegExp; next: RegExp; fullWidth: RegExp; afterNamed: RegExp }
+interface Reading { first: (text: string) => string; key: RegExp; after: RegExp; next: RegExp; fullWidth: RegExp; afterNamed: RegExp;
+  nextLine: RegExp[] }
 const reading = (first: (text: string) => string, source: (pattern: string) => string): Reading => ({
   first, key: new RegExp(source(KEY.source), 'gud'), after: new RegExp(String.raw`\[已遮蔽:密钥\]${source(MARK_VALUE)}`, 'gud'),
   next: new RegExp(source(MARK_VALUE), 'yud'), fullWidth: new RegExp(source(FULL_WIDTH), 'gud'),
-  afterNamed: new RegExp(source(AFTER_NAMED), 'gud') });
+  afterNamed: new RegExp(source(AFTER_NAMED), 'gud'), nextLine: NEXT_LINE.map((pattern) => new RegExp(source(pattern), 'gud')) });
 const JAVASCRIPT = reading(redactFirstPass, (pattern) => pattern);
 const PYTHON = reading(pythonFirstPass, asPython);
 
@@ -839,7 +870,7 @@ export function redactSecondPass(text: string, read: Reading = JAVASCRIPT): stri
     text = cover(text, [...text.matchAll(read.fullWidth)].map((m) => valueSpan(m, ['named'])));
     text = cover(text, [...text.matchAll(read.afterNamed)].map((m) => m.indices!.groups!.run!));
     text = cover(text, prefixedSpans(text));
-    text = cover(text, passwordSpans(text));
+    text = cover(text, passwordSpans(text, read.nextLine));
     if (text === before) return text;
   }
 }

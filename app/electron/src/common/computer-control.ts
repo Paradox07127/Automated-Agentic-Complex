@@ -1,7 +1,7 @@
 // Computer control's rules: what the plug-ins allow, the snapshots an act may point at, the socket
 // request and answer shapes, and what each request asks of the platform helper. Times are Unix seconds.
 import spec from '../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
-import { hideAlso, hides, isBrowser, PRIVATE_KEY, type RawWindow, type Rect, redactText } from './attention.ts';
+import { hideAlso, hides, isBrowser, PRIVATE_KEY, PUTTY_KEY, type RawWindow, type Rect, redactText } from './attention.ts';
 import { readGate, type ReadState } from './capture-rules.ts';
 import { i18n, tKey } from './i18n.ts';
 import { utf8Bytes } from './json.ts';
@@ -376,11 +376,19 @@ function redactedLine(line: string): string {
   return head + hideAlso(text, out, redactText(text.replaceAll('\\n', '\n')).replaceAll('\n', '\\n'));
 }
 
-/** The tree's lines with what a private key block spans of each line's text one marker: line by line only its BEGIN
- *  line would be found, and its body and END line would stay. */
+/** The tree's lines with what a private key block or PuTTY key file spans of each line's text one marker: line by line
+ *  only its BEGIN or PuTTY-User-Key-File line would be found, and its body and END or Private-MAC line would stay. */
 function keyBlocksMasked(tree: string): string[] {
   const lines = tree.split('\n');
-  const blocks = [...tree.matchAll(PRIVATE_KEY)].map((m) => [m.index, m.index + m[0].length] as const);
+  const found = [...tree.matchAll(PRIVATE_KEY), ...tree.matchAll(PUTTY_KEY)]
+    .map((m) => [m.index, m.index + m[0].length] as [number, number]).sort((a, b) => a[0] - b[0]);
+  // One block may stand inside another; each stretch is masked once.
+  const blocks: [number, number][] = [];
+  for (const [s, e] of found) {
+    const top = blocks[blocks.length - 1];
+    if (top !== undefined && s <= top[1]) top[1] = Math.max(top[1], e);
+    else blocks.push([s, e]);
+  }
   if (blocks.length === 0) return lines;
   let pos = 0;
   return lines.map((line) => {

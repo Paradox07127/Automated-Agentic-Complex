@@ -303,11 +303,16 @@ test('redactText: credentials across lines, glued or after odd spaces, as test_e
     ['DBPASSWORD: hunter22', `DBPASSWORD: ${key}`], ['mytoken=abc123', `mytoken=${key}`],
     ['PASSWORD=<actual-secret', `PASSWORD=${key}`], ['password=abc；xyz', `password=${key}`],
     ['+1 2025550.123', '[已遮蔽:电话]'], ['+44 12345678.901', '[已遮蔽:电话]'], ['+1 415 555 2671.5', '[已遮蔽:电话]'],
+    ['password:\nhunter2xyz', `password:\n${key}`], ['Enter your password:\n  Hunter2abc then OK', `Enter your password:\n  ${key} then OK`],
+    ['  api_key:\n    correcthorse\nnext', `  api_key:\n    ${key}\nnext`], ['db:\n  password:\n    "s3cr3t pass"', `db:\n  password:\n    "${key}"`],
+    ['Authorization:\nToken abcdef123456\nHost: x', `Authorization:\n${key}\nHost: x`], ['密码：\nAbc123456', `密码：\n${key}`],
+    ['PuTTY-User-Key-File-3: ssh-ed25519\r\nEncryption: none\r\nPrivate-Lines: 1\r\nAAAAIGx0\r\nPrivate-MAC: 1b2c\r\nnext', '[已遮蔽:私钥]\r\nnext'],
   ]) {
     assert.equal(redactText(given!), sent, given);
     assert.equal(redactText(sent!), sent, `second pass: ${given}`);
   }
-  for (const kept of ['Password:\n    Then click OK', 'PASSWORDLESS=1',
+  for (const kept of ['Password:\n    Then click OK', 'PASSWORDLESS=1', 'Password:\nForgot password?', 'class AuthToken:\n    pass',
+    '密码：\n请联系管理员', 'token:\n  type: oauth2',
     'password=<your password here>', 'api_key=<YOUR_API_KEY>', '+1.25 -0.5 3.75 4.0', 'class WithToken:\n    """The relay."""']) {
     assert.equal(redactText(kept), kept, kept);
   }
@@ -373,6 +378,16 @@ test('redactText: the second pass only replaces text the first left in view with
   // agentd's value runs on past a byte order mark, which JavaScript's \s holds.
   assert.equal(redactText('password=abc\ufeffdef'), 'password=[已遮蔽:密钥][已遮蔽:密钥]');
   assert.equal(redactText('token: Bearer abc123_TOKEN = \'x\''), 'token: Bearer [已遮蔽:密钥] = \'[已遮蔽:密钥]\'');
+});
+
+test('redactText: a label over the next line and a PuTTY key stay linear on 200 000 characters', () => {
+  const n = 200000;
+  for (const body of ['password:\n'.repeat(n / 10), `password:${'\n'.repeat(n)},`, `token:\n${'a'.repeat(n)}`, `密码：\n${'a'.repeat(n)}位`,
+    `Authorization:\nToken a${' '.repeat(n)}`, `- token:\n  "${'a'.repeat(n)}`, 'PuTTY-User-Key-File-2:'.repeat(n / 22)]) {
+    const start = performance.now();
+    redactText(body);
+    assert.ok(performance.now() - start < 1000, JSON.stringify(body.slice(0, 30)));
+  }
 });
 
 test('redactSecondPass: a marker alone passes unchanged', () => {

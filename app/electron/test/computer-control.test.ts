@@ -154,6 +154,13 @@ test('observedTree: a private key block given line by line loses the text of eac
   assert.equal(observedTree({ tree }, true).tree,
     `1 AXStaticText "${key}\n~\t2 ${key}\n3 ${key}"\n4 AXButton "OK"\n5 AXStaticText "${key}\n6 ${key}`);
 });
+test('observedTree: a PuTTY key file given line by line loses the text of each of its lines, to its Private-MAC line', () => {
+  const key = '[已遮蔽:私钥]';
+  const tree = '1 AXStaticText "PuTTY-User-Key-File-3: ssh-ed25519"\n2 AXStaticText "Encryption: none"\n'
+    + '3 AXStaticText "Private-Lines: 1"\n4 AXStaticText "AAAAIGx0bXlzZWNyZXRrZXkxMjM0"\n5 AXStaticText "Private-MAC: 1b2c3d"\n6 AXButton "OK"';
+  assert.equal(observedTree({ tree }, true).tree,
+    `1 AXStaticText "${key}\n2 ${key}\n3 ${key}\n4 ${key}\n5 ${key}"\n6 AXButton "OK"`);
+});
 test('helperFailure: every control.act refusal but layout_changed has its own code, not the catch-all native_error', () => {
   const codes = ops.ops['control.act'].errors;
   assert.ok(codes.includes('elevated_window'));
