@@ -1,4 +1,3 @@
-"""Owned state directories and no-follow, regular 0600 secret files."""
 import os
 import stat
 
@@ -7,7 +6,7 @@ from infra.platform import make_private_dir, open_private_file, owned_by_current
 
 
 class TokenError(OSError):
-    """Raised when a state directory or secret file fails ownership, type, or permission checks."""
+    pass
 
 
 def ensure_state_dir(path):

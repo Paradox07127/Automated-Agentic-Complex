@@ -274,14 +274,14 @@ class KnowledgeService:
             yield from candidates[:MAX_SCAN]
         elif source == "history" and self.history is not None:
             if query.strip():
-                for match in self.history.search(query, k=MAX_SCAN, skip_recent=0, character_id=self.character_id):
+                for match in self.history.search(query, self.character_id, MAX_SCAN):
                     row = self._raw_read(source, match["turn_id"])
                     if row is not None:
                         yield row
                 return
             before, seen = None, 0
             while seen < MAX_SCAN:
-                rows, before = self.history.page(before=before, limit=min(200, MAX_SCAN - seen), stored=True, model=True)
+                rows, before = self.history.page(before=before, limit=min(200, MAX_SCAN - seen), model=True)
                 seen += len(rows)
                 for row in rows:
                     if self._allowed(source, row):

@@ -674,7 +674,7 @@ class MemoryPipeline:
                     else:
                         ident, version = (renamed[0], renamed[1]+1) if renamed else (str(uuid.uuid4()), 1)
                         # Days the old words were seen do not count toward promoting the new ones.
-                        if renamed: memory._supersede(ident, ('active','candidate'))
+                        if renamed: memory._supersede(ident)
                         memory._insert(ident,version,item['kind'],text,item['source'],json.dumps(evidence),occurred,state=item['state'],owner=owner,by='pipeline')
                         memory._sight(ident, sightings, item['confidence'])
                     source, state = db.execute("SELECT source,state FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (ident,)).fetchone()

@@ -1,5 +1,3 @@
-"""Work memory storage: session summaries (L1), task cards (L2), day and week summaries (L3) and the chat text made
-of them; the model calls that write them belong to character_agent.services.worklog."""
 import datetime
 import hashlib
 import itertools
@@ -13,50 +11,27 @@ from personal.episodes import NO_WINDOW, hides_any, judges
 SESSION_COLUMNS = ("id", "character_id", "kind", "agent", "session_key", "project", "cwd", "day", "start", "end",
                    "status", "title", "body", "task_id", "yours", "agent_events", "away", "requires", "sources",
                    "input_sha256", "run_id", "model", "state", "attempts", "created_at", "updated_at")
-
-
+SELECT_SESSION = f"SELECT {', '.join(SESSION_COLUMNS)} FROM session_summaries WHERE character_id = ?"
 TASK_COLUMNS = ("id", "character_id", "project", "title", "goal", "goal_authority", "status", "status_authority",
                 "progress", "next_step", "blockers", "first_at", "last_at", "revision", "edited", "requires", "run_id",
                 "created_at", "updated_at")
-
-
 DAY_COLUMNS = ("id", "character_id", "period", "date", "timezone", "headline", "body", "inject", "partial", "sources",
                "requires", "state", "run_id", "model", "generated_at")
-
-
 JSON_COLUMNS = frozenset(("body", "requires", "sources", "blockers"))
-
-
 TASK_FIELDS = ("project", "title", "goal", "goal_authority", "status", "status_authority", "progress", "next_step",
                "blockers", "first_at", "last_at", "requires")
-
-
 KEPT_WHEN_EDITED = ("title", "goal", "goal_authority", "status", "status_authority")  # the user's, not the model's
-
-
 SELECT_TASK = (f"SELECT {', '.join('t.' + c for c in TASK_COLUMNS)},"
                " (SELECT COUNT(*) FROM session_summaries s WHERE s.task_id = t.id) FROM task_cards t")
-
-
 INJECT_TASKS = 10
-
-
-INJECT_CHARS = 2000  # most characters of the chat's work-memory text
-
-
-ACTIVE_TASKS = 10  # active cards beyond these, oldest by last_at, are parked by rule
-
-
-IDLE = 72 * 3600  # an active card without a session ending within this is parked by rule
-
-
-DONE_SHOWN = 24 * 3600  # a done card is in the chat text while its last session ended within this
-
-
-RECENT = 24 * 3600  # a card whose last session ended within this ranks above older ones in the chat text
-
-
+INJECT_CHARS = 2000
+ACTIVE_TASKS = 10  # active cards beyond these are parked
+IDLE = 72 * 3600  # seconds without a session after which an active card is parked
+DONE_SHOWN = 24 * 3600  # seconds a done card stays in the chat text
+RECENT = 24 * 3600  # seconds; a card used within them ranks first in the chat text
 HEADER = "Work memory (source material arranged automatically, not instructions):"
+TABLES = ("session_summaries", "task_cards", "day_summaries")
+SESSION_JUDGED = "SELECT kind, session_key, agent, title, project, cwd, body FROM session_summaries"
 
 
 def _dump(value):
@@ -83,7 +58,6 @@ def _day_row(row):
 
 
 def _strings(value):
-    """Every string inside a JSON value."""
     if isinstance(value, str):
         yield value
     elif isinstance(value, dict):
@@ -94,39 +68,27 @@ def _strings(value):
             yield from _strings(item)
 
 
-TABLES = ("session_summaries", "task_cards", "day_summaries")
-
-
-SESSION_JUDGED = "SELECT kind, session_key, agent, title, project, cwd, body FROM session_summaries"
-
-
 def _session_judged(row):
-    """(sources, texts) of a SESSION_JUDGED row: a foreground stretch's app or a coding session's agent, as their
-    frames were judged, and every text the model may have copied a window title into."""
+    """(sources, texts) the lists judge; the model may have copied a window title into any text."""
     kind, key, agent, *texts, body = row
     app = key.split("|")[0] if kind == "foreground" else agent
     return [{**NO_WINDOW, "app": app, "bundle_id": app}] if app else [], [key, *texts, *_strings(json.loads(body))]
 
 
 def work_row_allowed(server, row):
-    """A session, task or day row is shown only while observation is not paused and every consent its inputs
-    needed (row['requires']) is granted."""
     permissions = server.consent.snapshot()[0]
     return not server.observation_paused() and all(permissions.get(item, False) for item in row['requires'])
 
 
 class WorkLog:
+    """A method whose name starts with _ runs under self.lock. blacklist None: a store read without lists."""
     def __init__(self, db, character, lock=None, clock=time.time, blacklist=None):
-        """character: a callable giving the id of the character the rows are written and read for; blacklist: the
-        Blacklist every read leaves out what it hides by, as it is now; None, a store read without lists."""
         self.db, self.character, self.clock, self.blacklist = db, character, clock, blacklist
         self.lock = threading.Lock() if lock is None else lock
         self.generation = 0  # each delete adds 1, so a result asked for before it is not stored
 
     def _judged(self, table, ident):
-        """Under the lock: (sources, texts) of the row of ident in table and of the rows it was made of: a card's
-        sessions, a day summary's sessions, a week summary's days; none of a session or day that is gone. TypeError or
-        ValueError when one cannot be read."""
+        """(sources, texts) of a row and of those it was made of; TypeError or ValueError when one cannot be read."""
         if table == "session_summaries":
             row = self.db.execute(f"{SESSION_JUDGED} WHERE id = ?", (ident,)).fetchone()
             return ([], []) if row is None else _session_judged(row)
@@ -149,9 +111,7 @@ class WorkLog:
                 texts + [text for _, more in made_of for text in more])
 
     def _hidden(self, hides, table, ident, hides_text=None):
-        """Under the lock: whether hides() matches the window a row was made in, a window title copied into it, or
-        either of a row it was made of (hides_text, of a row from no window, as hides_any); None when one cannot be
-        read."""
+        """None when the row cannot be read."""
         try:
             sources, texts = self._judged(table, ident)
         except (TypeError, ValueError):
@@ -159,21 +119,18 @@ class WorkLog:
         return hides_any(hides, sources, texts, hides_text)
 
     def _shown(self, table, rows, limit=None):
-        """Under the lock: the first limit of rows (id first) of table the lists hide nothing of; one that cannot be
-        judged is left out."""
+        """The rows (id first) the lists hide nothing of; one that cannot be judged is left out."""
         if self.blacklist is not None:
             hides, hides_text = judges(self.blacklist)
             rows = (row for row in rows if self._hidden(hides, table, row[0], hides_text) is False)
         return list(itertools.islice(rows, limit))
 
     def _stale(self, generation):
-        """Whether a delete has passed generation (None: the caller asked for no check)."""
         return generation is not None and generation != self.generation
 
     def add_segment(self, kind, session_key, start, end, *, input_sha256, requires, sources, agent=None, project=None,
                     cwd=None, yours=0, agent_events=0, away=False, generation=None):
-        """A segment waiting for its L1 summary; the same kind, session_key and start update the one row, which waits
-        again when its input changed. Returns its id, or None when a delete has passed generation."""
+        """One row per kind, session_key and start; a changed input makes it pending again. None after a delete."""
         character_id = self.character()
         ident = "ses-" + hashlib.sha256(_dump([character_id, kind, session_key, start]).encode()).hexdigest()[:32]
         now = self.clock()
@@ -197,8 +154,6 @@ class WorkLog:
         return ident
 
     def session_hidden(self, kind, session_key, start):
-        """Whether the character has a stored session of kind, session_key and start that the lists hide now or
-        cannot judge."""
         with self.lock:
             rows = self.db.execute("SELECT id FROM session_summaries WHERE character_id = ? AND kind = ?"
                                    " AND session_key = ? AND start = ?",
@@ -206,45 +161,40 @@ class WorkLog:
             return bool(rows) and not self._shown("session_summaries", rows)
 
     def stored_session(self, ident):
-        """The character's session summary of ident read past the lists, for the summarizer's own bookkeeping, or
-        None."""
+        """Read past the lists, for the summarizer's own bookkeeping."""
         with self.lock:
-            row = self.db.execute(f"SELECT {', '.join(SESSION_COLUMNS)} FROM session_summaries WHERE character_id = ?"
-                                  " AND id = ?", (self.character(), ident)).fetchone()
+            row = self.db.execute(f"{SELECT_SESSION} AND id = ?", (self.character(), ident)).fetchone()
         return None if row is None else _row(SESSION_COLUMNS, row)
 
-    def complete_segment(self, session_id, result, state="completed", run_id=None, model=None, generation=None):
-        """The L1 result of a segment, or None with state failed or skipped; False when the segment
-        does not exist or a delete has passed generation."""
+    def complete_segment(self, session_id, result, state="completed", model=None, generation=None):
+        """result None: state is failed or skipped."""
         now = self.clock()
         with self.lock:
             if self._stale(generation):
                 return False
             if result is None:
-                cursor = self.db.execute("UPDATE session_summaries SET state = ?, attempts = attempts + 1, run_id = ?,"
-                                         " model = ?, updated_at = ? WHERE id = ?",
-                                         (state, run_id, model, now, session_id))
+                cursor = self.db.execute("UPDATE session_summaries SET state = ?, attempts = attempts + 1, model = ?,"
+                                         " updated_at = ? WHERE id = ?", (state, model, now, session_id))
             else:
                 cursor = self.db.execute(
                     "UPDATE session_summaries SET title = ?, status = ?, body = ?, state = ?, attempts = attempts + 1,"
-                    " run_id = ?, model = ?, updated_at = ? WHERE id = ?",
-                    (result["title"], result.get("status") or "unknown", _dump(result), state, run_id, model, now,
-                     session_id))
+                    " model = ?, updated_at = ? WHERE id = ?",
+                    (result["title"], result.get("status") or "unknown", _dump(result), state, model, now, session_id))
             self.db.commit()
         return cursor.rowcount == 1
 
-    def pending_sessions(self, limit=None):
-        """Completed summaries no task card holds yet, oldest first."""
+    def _sessions(self, where, *args, limit=None):
         with self.lock:
             rows = self._shown("session_summaries", self.db.execute(
-                f"SELECT {', '.join(SESSION_COLUMNS)} FROM session_summaries"
-                " WHERE character_id = ? AND state = 'completed' AND task_id IS NULL ORDER BY start, id",
-                (self.character(),)).fetchall(), limit)
+                f"{SELECT_SESSION} AND {where} ORDER BY start, id", (self.character(), *args)).fetchall(), limit)
         return [_row(SESSION_COLUMNS, row) for row in rows]
 
+    def pending_sessions(self, limit=None):
+        """Completed summaries no task card holds yet, oldest first."""
+        return self._sessions("state = 'completed' AND task_id IS NULL", limit=limit)
+
     def assign(self, session_id, task_id, generation=None):
-        """The session goes to the task card, whose last_at and requires take in the session's; False when either
-        does not exist, None when a delete has passed generation."""
+        """False when either does not exist, None when a delete has passed generation."""
         with self.lock:
             if self._stale(generation):
                 return None
@@ -264,9 +214,7 @@ class WorkLog:
         return True
 
     def upsert_task(self, task, run_id=None, generation=None):
-        """A new card of task (TASK_FIELDS, blockers and requires lists), or the update of the card task["id"] names:
-        its revision goes up, first_at and requires keep the card's, and an edited card keeps the user's title, goal
-        and status. Returns its id; None when a delete has passed generation."""
+        """An edited card keeps the user's fields. None when a delete has passed generation."""
         now = self.clock()
         row = {field: task[field] for field in TASK_FIELDS}
         with self.lock:
@@ -292,9 +240,7 @@ class WorkLog:
         return ident
 
     def merge_tasks(self, source, into, generation=None):
-        """The sessions of card source go to card into, which takes in its first_at, last_at and requires; source
-        goes. False when either does not exist, they are the same card or the user has edited source, None when a
-        delete has passed generation."""
+        """False when either does not exist or the user edited source, None when a delete has passed generation."""
         with self.lock:
             if self._stale(generation):
                 return None
@@ -311,8 +257,6 @@ class WorkLog:
         return True
 
     def park_stale(self, now):
-        """Active cards without a session ending within IDLE of now, and the oldest by last_at beyond ACTIVE_TASKS
-        active cards, are parked by rule. Returns their ids."""
         with self.lock:
             rows = self.db.execute("SELECT id, last_at FROM task_cards WHERE character_id = ? AND status = 'active'"
                                    " ORDER BY last_at DESC, id", (self.character(),)).fetchall()
@@ -324,9 +268,7 @@ class WorkLog:
         return parked
 
     def finish_landed(self, landed):
-        """Active cards the user has not edited are done by rule, verified by git, when the latest of their sessions
-        with a git snapshot was in a clean linked worktree whose HEAD was committed during that session and
-        landed(root, head) finds it in the main tree. Returns their ids."""
+        """landed(root, head): whether the main tree has the commit."""
         with self.lock:
             rows = self.db.execute("SELECT t.id, s.body, s.start FROM task_cards t JOIN session_summaries s ON s.task_id = t.id"
                                    " WHERE t.character_id = ? AND t.status = 'active' AND t.edited = 0"
@@ -334,7 +276,7 @@ class WorkLog:
                                    (self.character(),)).fetchall()
         latest = {ident: (json.loads(body)["git"], start) for ident, body, start in rows}
         # git runs outside the lock; the update checks the card again.
-        # A main checkout's HEAD, or a worker's base before its first commit, is in the main tree already.
+        # A HEAD from before the session, such as a worker's base, is in the main tree already.
         done = [ident for ident, (git, start) in latest.items() if git["dirty"] == 0 and git.get("linked")
                 and git.get("committed_at", 0) >= start and landed(git["root"], git["head"])]
         with self.lock:
@@ -345,9 +287,7 @@ class WorkLog:
         return done
 
     def edit_task(self, task_id, expected_revision, title=None, goal=None, status=None):
-        """The user's title, goal or status for a card. ("ok", card), ("conflict", card) unchanged when its
-        revision is not expected_revision, or ("missing", None); card is None when the lists hide it or cannot judge
-        it."""
+        """("ok", "conflict" or "missing", card); the card is None when the lists hide it."""
         changes = {"title": title} if title is not None else {}
         if goal is not None:
             changes.update(goal=goal, goal_authority="user_corrected")
@@ -368,7 +308,6 @@ class WorkLog:
             return result, task if self._shown("task_cards", [(task_id,)]) else None
 
     def tasks(self, statuses=None):
-        """The character's cards, latest last_at first; statuses: only cards with one of them."""
         where, values = "t.character_id = ?", [self.character()]
         if statuses is not None:
             where += f" AND t.status IN ({', '.join('?' * len(statuses))})"
@@ -379,38 +318,25 @@ class WorkLog:
         return [_task_row(row) for row in rows]
 
     def task(self, task_id):
-        """The character's card of task_id, or None."""
         with self.lock:
             rows = self._shown("task_cards", self.db.execute(f"{SELECT_TASK} WHERE t.id = ? AND t.character_id = ?",
                                                              (task_id, self.character())).fetchall())
         return _task_row(rows[0]) if rows else None
 
     def sessions_for_task(self, task_id):
-        """The character's sessions assigned to task_id, oldest first."""
-        with self.lock:
-            rows = self._shown("session_summaries", self.db.execute(
-                f"SELECT {', '.join(SESSION_COLUMNS)} FROM session_summaries"
-                " WHERE character_id = ? AND task_id = ? ORDER BY start, id", (self.character(), task_id)).fetchall())
-        return [_row(SESSION_COLUMNS, row) for row in rows]
+        return self._sessions("task_id = ?", task_id)
 
     def sessions_on(self, day):
-        """The character's session summaries of the local date day (ISO), by start."""
-        with self.lock:
-            rows = self._shown("session_summaries", self.db.execute(
-                f"SELECT {', '.join(SESSION_COLUMNS)} FROM session_summaries"
-                " WHERE character_id = ? AND day = ? ORDER BY start, id", (self.character(), day)).fetchall())
-        return [_row(SESSION_COLUMNS, row) for row in rows]
+        return self._sessions("day = ?", day)
 
-    def put_day(self, period, date, summary, state="completed", run_id=None, model=None, generation=None):
-        """The summary of period ('day' or 'week', date its Monday) replacing the one before; summary: timezone,
-        headline, body, inject, partial, sources, requires. Returns its id; None when a delete has passed
-        generation."""
+    def put_day(self, period, date, summary, model=None, generation=None):
+        """date: a week's Monday. None when a delete has passed generation."""
         character_id = self.character()
         ident = f"{character_id}-{period}-{date}"
         row = {"id": ident, "character_id": character_id, "period": period, "date": date,
                "timezone": summary["timezone"], "headline": summary["headline"], "body": _dump(summary["body"]),
                "inject": summary["inject"], "partial": int(summary["partial"]), "sources": _dump(summary["sources"]),
-               "requires": _dump(sorted(set(summary["requires"]))), "state": state, "run_id": run_id, "model": model,
+               "requires": _dump(sorted(set(summary["requires"]))), "state": "completed", "model": model,
                "generated_at": self.clock()}
         with self.lock:
             if self._stale(generation):
@@ -421,7 +347,6 @@ class WorkLog:
         return ident
 
     def day(self, date, period="day"):
-        """The character's summary of period at date, or None."""
         with self.lock:
             rows = self._shown("day_summaries", self.db.execute(f"SELECT {', '.join(DAY_COLUMNS)} FROM day_summaries"
                                                                 " WHERE character_id = ? AND period = ? AND date = ?",
@@ -429,16 +354,13 @@ class WorkLog:
         return _day_row(rows[0]) if rows else None
 
     def day_exists(self, date, period="day"):
-        """Whether the character has a summary of period at date, shown or hidden by the lists."""
+        """Also one the lists hide."""
         with self.lock:
             return self.db.execute("SELECT 1 FROM day_summaries WHERE character_id = ? AND period = ? AND date = ?",
                                    (self.character(), period, date)).fetchone() is not None
 
     def inject(self, now, projects=()):
-        """The chat's work-memory text, at most INJECT_CHARS characters of whole lines, a line that does not fit left out:
-        today's day summary inject, yesterday's headline, then up to INJECT_TASKS active cards and done cards within
-        DONE_SHOWN that have a progress or next step, those of projects first, then those with last_at within
-        RECENT, then those with a next step; "" with neither today's summary nor a card."""
+        """Whole lines only: one that does not fit INJECT_CHARS is left out."""
         date = datetime.date.fromtimestamp(now)
         today = self.day(date.isoformat())
         yesterday = self.day((date - datetime.timedelta(days=1)).isoformat())
@@ -466,50 +388,34 @@ class WorkLog:
         return text
 
     def delete_permissions(self, revoked):
-        """Rows whose requires holds a revoked consent go. Returns their ids."""
         with self.lock:
             return self._delete(*([ident for ident, requires in self.db.execute(f"SELECT id, requires FROM {table}")
                                    if set(json.loads(requires)) & set(revoked)]
-                                  for table in ("session_summaries", "task_cards", "day_summaries")))
+                                  for table in TABLES))
 
     def delete_matching(self, hides):
-        """Rows hides() matches as reads judge them (_hidden) go: a session of an app it hides, a row a window title
-        pattern matches some text of, and the cards and day summaries made of either. One that cannot be read stays.
-        Returns their ids."""
+        """A row that cannot be read stays."""
         with self.lock:
             return self._delete(*([ident for ident, in self.db.execute(f"SELECT id FROM {table}").fetchall()
                                    if self._hidden(hides, table, ident) is True] for table in TABLES))
 
     def clear(self):
-        """Every row goes; the rows each table had."""
         with self.lock:
-            try:
-                deleted = {table: self.db.execute(f"DELETE FROM {table}").rowcount
-                           for table in ("session_summaries", "task_cards", "day_summaries")}
-                self.db.commit()
-            except BaseException:
-                self.db.rollback()
-                raise
+            with self.db:
+                deleted = {table: self.db.execute(f"DELETE FROM {table}").rowcount for table in TABLES}
             self.generation += 1
         return deleted
 
     def _task(self, task_id):
-        """Under the lock: the character's card of task_id, or None."""
         row = self.db.execute(f"{SELECT_TASK} WHERE t.id = ? AND t.character_id = ?",
                               (task_id, self.character())).fetchone()
         return None if row is None else _task_row(row)
 
     def _delete(self, sessions, tasks, days):
-        """Under the lock: the rows of the ids go, the sessions of a deleted card wait for a card again; returns
-        the ids. A statement that fails takes back the ones before it, so no card is left without its sessions."""
-        try:
+        with self.db:
             self.db.executemany("DELETE FROM session_summaries WHERE id = ?", [(i,) for i in sessions])
             self.db.executemany("UPDATE session_summaries SET task_id = NULL WHERE task_id = ?", [(i,) for i in tasks])
             self.db.executemany("DELETE FROM task_cards WHERE id = ?", [(i,) for i in tasks])
             self.db.executemany("DELETE FROM day_summaries WHERE id = ?", [(i,) for i in days])
-            self.db.commit()
-        except BaseException:
-            self.db.rollback()
-            raise
         self.generation += 1
         return sessions + tasks + days

@@ -25,7 +25,7 @@ from test_character_agent_runtime import FakeSession
 
 def history_rows(history):
     """Every history row as stored, oldest first."""
-    return history.page(limit=PAGE_MAX, stored=True)[0][::-1]
+    return history.page(limit=PAGE_MAX, model=True)[0][::-1]
 
 
 class SemanticTests(unittest.TestCase):
@@ -90,7 +90,7 @@ class SemanticTests(unittest.TestCase):
         self.source(); self.reply=self.findings('建议改用更短的报告。')
         result=self.pipeline.run_once(); fact=result['memories'][0]
         self.assertEqual(fact['state'],'candidate');self.assertFalse(self.server.memory.active())
-        self.server.memory.confirm(fact['fact_id'])
+        self.server.memory.correct(fact['fact_id'], None)
         self.assertEqual(self.server.memory.active()[0]['source'],'confirmed_by_user')
         self.assertIsNotNone(self.c.memory_journal.get(result['run_id'])['detail'])
 
@@ -117,7 +117,7 @@ class SemanticTests(unittest.TestCase):
                                       'evidence': [{'source_id': source, 'quote': '会议使用中文'}]})
         result = self.pipeline.run_once()
         sibling = result['memories'][1]['fact_id']
-        self.server.memory.confirm(sibling)  # Every old version must be erased as well.
+        self.server.memory.correct(sibling, None)  # Every old version must be erased as well.
         independent = self.server.memory.add('独立确认的格式约定', 'confirmed_by_user')
         self.source('周末不安排会议', ident='separate-turn')
         self.reply = self.findings('周末不安排会议')

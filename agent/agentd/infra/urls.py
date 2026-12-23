@@ -1,5 +1,4 @@
-"""The model API URL rule, the shell's (config.ts serviceRecord): a key travels over https, or over http to this machine
-or the local network only."""
+"""The shell's rule (config.ts serviceRecord): a key goes over http only to this machine or the local network."""
 import re
 from urllib.parse import urlsplit
 
@@ -12,7 +11,7 @@ def is_loopback(url):
 
 
 def local_network(host):
-    """As config.ts localNetworkURL: this machine, a .local mDNS host, an RFC1918 LAN or Tailscale CGNAT IPv4 address."""
+    """As config.ts localNetworkURL."""
     if host in LOOPBACK_HOSTS or host.removesuffix(".").endswith(".local"):
         return True
     m = IPV4.fullmatch(host.removesuffix("."))
@@ -23,8 +22,6 @@ def local_network(host):
 
 
 def api_url_problem(url):
-    """None for a usable model API URL; "malformed" for one that is not http(s), has no host, user information, a
-    query or a fragment; "insecure" for http to a host off the local network."""
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password \
             or parts.query or parts.fragment:

@@ -1,4 +1,3 @@
-"""User-enabled local schedules and durable, at-most-once occurrence claims."""
 import calendar
 from datetime import date, timedelta
 import hashlib
@@ -16,12 +15,10 @@ COLUMNS = ('schedule_id', 'title', 'instruction', 'trigger_kind', 'trigger_json'
 SELECT = 'SELECT ' + ','.join(COLUMNS) + ',(SELECT error FROM schedule_runs AS r WHERE ' \
     'r.schedule_id=schedules.schedule_id ORDER BY r.rowid DESC LIMIT 1) FROM schedules'
 GRACE = 6 * 3600
-ZONE_CHECK = 60  # seconds between rereads of the system time zone
+ZONE_CHECK = 60  # seconds
 
 
 def validate_trigger(trigger):
-    if not isinstance(trigger, dict):
-        raise ValueError('invalid_schedule_trigger')
     kind = trigger.get('kind')
     fields = {'daily': {'kind', 'at', 'weekdays'}, 'weekly': {'kind', 'at', 'weekday'},
               'session_done': {'kind', 'target', 'project'}}
@@ -56,7 +53,7 @@ def _wall(day, hour, minute):
 
 
 def next_run(trigger, after):
-    """First occurrence of a validated trigger strictly after after, in system local time (ISO weekdays: Monday=1)."""
+    """The first occurrence strictly after after, in local time (ISO weekdays: Monday=1)."""
     if trigger['kind'] == 'session_done':
         return None
     today = time.localtime(after)
@@ -73,36 +70,34 @@ def next_run(trigger, after):
 
 
 def _occurrence(item, due_at):
-    """The run id of a calendar schedule's local day at due_at: one claim per schedule, local date and time."""
+    """The run id of a calendar schedule's local day: one claim per schedule, local date and time."""
     return hashlib.sha256(json.dumps([item['schedule_id'], time.strftime('%Y-%m-%d', time.localtime(due_at)),
                                       item['trigger']['at']]).encode()).hexdigest()
 
 
 def _row(row):
-    if row is None:
-        return None
     item = dict(zip((*COLUMNS, 'last_error'), row))
     item['trigger'] = {'kind': item.pop('trigger_kind'), **json.loads(item.pop('trigger_json'))}
     item['enabled'] = bool(item['enabled'])
     return item
 
 
-def _text(value, limit):
-    return isinstance(value, str) and 1 <= len(value.strip()) <= limit
-
-
-def _binding(value):
-    return value is None or _text(value, 128)
+def _checked(title, instruction, trigger):
+    """The trigger as validate_trigger returns it."""
+    if not 1 <= len(title.strip()) <= 200 or not 1 <= len(instruction.strip()) <= 8000:
+        raise ValueError('invalid_schedule')
+    return validate_trigger(trigger)
 
 
 class Schedules:
     def __init__(self, db, lock=None, clock=time.time):
-        self.db, self.lock, self.clock = db, lock if lock is not None else threading.RLock(), clock
+        self.db, self.clock = db, clock
+        self.lock = threading.RLock() if lock is None else lock
         self.revision = 0  # counts this store's writes
         self._next = None  # next_due()'s answer until a write; None: not known
-        self._offset = None  # the UTC offset the plans were last checked in; None: not since start
-        self._zoned = None  # the clock time the time zone was last reread; None: not since start
-        self.settled = set()  # run_ids whose result was told or redacted, seen by this process
+        self._offset = None  # the UTC offset the plans were made in; None: not checked since start
+        self._zoned = None  # when the time zone was last reread; None: not since start
+        self.settled = set()  # run_ids whose result was told or redacted
 
     def _changed(self):
         self.revision += 1
@@ -118,8 +113,7 @@ class Schedules:
             after = at
 
     def _rezone(self, now):
-        """At the first check and when the UTC offset changed, plans each schedule in the current zone: one not yet due,
-        and one past due whose time is no occurrence of its trigger here."""
+        """Plans each schedule in the current zone at the first check and when the UTC offset changed."""
         if self._zoned is None or abs(now - self._zoned) >= ZONE_CHECK:
             self._zoned = now
             reread_timezone()
@@ -127,7 +121,7 @@ class Schedules:
         if offset == self._offset:
             return
         self._offset = offset
-        for item in [_row(r) for r in self.db.execute(SELECT + ' WHERE enabled=1 AND next_run_at IS NOT NULL').fetchall()]:
+        for item in self._items(' WHERE enabled=1 AND next_run_at IS NOT NULL'):
             if item['next_run_at'] <= now and next_run(item['trigger'], item['next_run_at'] - 1) == item['next_run_at']:
                 continue  # an occurrence here still: it runs late or is recorded missed
             due = self._plan(item, now)
@@ -136,7 +130,6 @@ class Schedules:
                 self.db.execute('UPDATE schedules SET next_run_at=? WHERE schedule_id=?', (due, item['schedule_id']))
 
     def next_due(self):
-        """The earliest next_run_at of an enabled schedule; inf when none has one."""
         with self.lock, self.db:
             self._rezone(self.clock())
             if self._next is None:
@@ -144,8 +137,11 @@ class Schedules:
                 self._next = math.inf if due is None else due
             return self._next
 
+    def _items(self, where, *args):
+        return [_row(row) for row in self.db.execute(SELECT + where, args).fetchall()]
+
     def _get(self, ident):
-        return _row(self.db.execute(SELECT + ' WHERE schedule_id=?', (ident,)).fetchone())
+        return next(iter(self._items(' WHERE schedule_id=?', ident)), None)
 
     def get(self, ident):
         with self.lock:
@@ -153,14 +149,10 @@ class Schedules:
 
     def list(self):
         with self.lock:
-            return [_row(r) for r in self.db.execute(SELECT + ' ORDER BY created_at,rowid').fetchall()]
+            return self._items(' ORDER BY created_at,rowid')
 
     def add(self, title, instruction, trigger, *, enabled=False, created_from='user', conversation_id=None, scope_id=None):
-        if not _text(title, 200) or not _text(instruction, 8000) or type(enabled) is not bool \
-                or created_from not in ('user', 'agent_proposal') or created_from == 'agent_proposal' and enabled \
-                or not _binding(conversation_id) or not _binding(scope_id):
-            raise ValueError('invalid_schedule')
-        trigger = validate_trigger(trigger)
+        trigger = _checked(title, instruction, trigger)
         ident, now = uuid.uuid4().hex, self.clock()
         with self.lock, self.db:
             self._changed()
@@ -172,8 +164,7 @@ class Schedules:
 
     def update(self, ident, changes, *, expected=None):
         """expected: field -> value the caller last saw; schedule_changed when any differs now."""
-        if not isinstance(changes, dict) or not changes or set(changes) - {'title', 'instruction', 'trigger', 'enabled',
-                                                                          'conversation_id', 'scope_id'}:
+        if not changes:
             raise ValueError('invalid_schedule')
         with self.lock, self.db:
             saved = self._get(ident)
@@ -182,10 +173,7 @@ class Schedules:
             if expected and any(saved[key] != value for key, value in expected.items()):
                 raise ValueError('schedule_changed')
             item = {**saved, **changes}
-            if not _text(item['title'], 200) or not _text(item['instruction'], 8000) or type(item['enabled']) is not bool \
-                    or not _binding(item['conversation_id']) or not _binding(item['scope_id']):
-                raise ValueError('invalid_schedule')
-            trigger = validate_trigger(item['trigger'])
+            trigger = _checked(item['title'], item['instruction'], item['trigger'])
             now = self.clock()
             self._changed()
             due = self._plan({**item, 'trigger': trigger}, now) if item['enabled'] else None
@@ -217,46 +205,38 @@ class Schedules:
             self._advance(item, now)
         return {'run_id': run_id, 'schedule_id': item['schedule_id'], 'due_at': due_at, 'schedule': item}
 
+    def _claim_due(self, item, now, missed):
+        due_at = item['next_run_at']
+        run = self._claim(item, due_at, now, run_id=_occurrence(item, due_at), missed=missed)
+        if run is None:  # its local occurrence was claimed already
+            self._changed()
+            self._advance(item, now)
+        return run
+
     def _advance(self, item, now):
         self.db.execute('UPDATE schedules SET next_run_at=?,updated_at=? WHERE schedule_id=?',
             (self._plan(item, now) if item['enabled'] else None, now, item['schedule_id']))
 
-    def due(self, now=None):
-        now = self.clock() if now is None else now
+    def due(self):
+        now = self.clock()
         with self.lock, self.db:
-            self.db.execute('BEGIN IMMEDIATE')
             self._rezone(now)
-            items = [_row(r) for r in self.db.execute(SELECT + ' WHERE enabled=1 AND next_run_at<=? ORDER BY next_run_at', (now,)).fetchall()]
-            runs = []
-            for item in items:
-                run = self._claim(item, item['next_run_at'], now, run_id=_occurrence(item, item['next_run_at']),
-                                  missed=now - item['next_run_at'] > GRACE)
-                if run is None:  # its local occurrence was claimed already
-                    self._changed()
-                    self._advance(item, now)
-                runs.append(run)
-            self._next = None
+            runs = [self._claim_due(item, now, missed=now - item['next_run_at'] > GRACE)
+                    for item in self._items(' WHERE enabled=1 AND next_run_at<=? ORDER BY next_run_at', now)]
             return [run for run in runs if run and now - run['due_at'] <= GRACE]
 
     def skip_missed(self, since):
-        """Records each enabled schedule's occurrence that came due from since until now as missed, unrun, and plans its
-        next one."""
+        """Records what came due from since until now as missed, unrun, and plans the next one."""
         now = self.clock()
         with self.lock, self.db:
-            self.db.execute('BEGIN IMMEDIATE')
-            for item in [_row(r) for r in self.db.execute(
-                    SELECT + ' WHERE enabled=1 AND next_run_at BETWEEN ? AND ?', (since, now)).fetchall()]:
-                if self._claim(item, item['next_run_at'], now, run_id=_occurrence(item, item['next_run_at']), missed=True) is None:
-                    self._changed()
-                    self._advance(item, now)
+            for item in self._items(' WHERE enabled=1 AND next_run_at BETWEEN ? AND ?', since, now):
+                self._claim_due(item, now, missed=True)
 
     def fire(self, target, project, event_key):
         now = self.clock()
         with self.lock, self.db:
-            self.db.execute('BEGIN IMMEDIATE')
             runs = []
-            for item in [_row(r) for r in self.db.execute(
-                    SELECT + " WHERE enabled=1 AND trigger_kind='session_done' ORDER BY created_at,rowid").fetchall()]:
+            for item in self._items(" WHERE enabled=1 AND trigger_kind='session_done' ORDER BY created_at,rowid"):
                 trigger = item['trigger']
                 if trigger['target'] in (None, target) and trigger['project'] in (None, project):
                     ident = hashlib.sha256(json.dumps([item['schedule_id'], event_key], sort_keys=True).encode()).hexdigest()

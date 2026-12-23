@@ -1,4 +1,3 @@
-"""Shared stdio JSON-RPC 2.0 framing loop for MCP servers."""
 import json
 import logging
 import threading
@@ -13,18 +12,16 @@ class RpcError(Exception):
 
 
 class Later:
-    """What handle returns to answer a request from a thread of its own: the reply is answer()'s result."""
+    """What handle returns to answer a request from a thread of its own, while further requests are read."""
     def __init__(self, answer):
         self.answer = answer
 
 
 def schema(properties=None, required=()):
-    """A tool's input schema: an object with these properties and no others."""
     return {"type": "object", "properties": properties or {}, "required": list(required), "additionalProperties": False}
 
 
 def negotiated_version(params):
-    """The MCP initialize answer: the client's version when supported, else the newest one this server speaks."""
     # Not at module level: mcp_types imports pydantic, which slows agentd's start.
     from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS, LATEST_HANDSHAKE_VERSION
     requested = params.get("protocolVersion")
@@ -32,8 +29,6 @@ def negotiated_version(params):
 
 
 def serve_stdio(source, output, handle, max_request):
-    """Read newline-delimited JSON-RPC 2.0 requests from `source`, call `handle(method, params)`, write replies.
-    A Later that handle returns is answered once its answer() returns, while further requests are read."""
     lock = threading.Lock()
 
     def write(request_id, error, result):

@@ -1,22 +1,11 @@
-r"""infra.platform on Windows, with ctypes only: LockFileEx, a protected current-user DACL and Job Objects.
-
-Differences from POSIX:
-- lock_file locks byte 0 with LockFileEx. The lock is mandatory: no other handle can read or write that byte.
-- File modes mean nothing here. make_private_dir gives the directory a protected DACL with one ACE, the current user,
-  inherited by what is created inside; owned_by_current_user, private_mode and set_private_mode therefore accept and
-  do nothing.
-- A symlink or junction is refused by checking for a reparse point before opening, not atomically with the open.
-- A tracked child is put in its own Job Object with JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE right after it starts, so a
-  grandchild it starts before that escapes. Its tree has no polite stop: signal_group ends it with TerminateJobObject
-  with or without force, and release_group (or agentd exiting) closes the job, which ends what is left.
+"""What differs from POSIX:
+- lock_file's lock is mandatory: no other handle can read or write the locked byte.
+- File modes mean nothing: make_private_dir's DACL, which what is created inside inherits, keeps other users out.
+- A child is in its Job Object right after it starts, so a grandchild it starts before that escapes.
 - sync_directory does nothing: os.open cannot open a directory, and NTFS journals the rename itself.
 - stop_own_group does nothing: a runner is in agentd's job, which agentd ends.
-- on_stop_signals handles only Ctrl-Break; a runner started with CREATE_NO_WINDOW gets none, so it stops on stdin EOF.
-- watch_parent waits on the parent's process handle, and takes stdin EOF as the parent's stop request, as runners do;
-  a pipe stdin is peeked every STDIN_POLL_S, not read.
-- serve_ipc is a byte-mode named pipe \\.\pipe\<prefix><random>, local clients only, made with an explicit DACL;
-  it serves on the ProactorEventLoop the way loop.start_serving_pipe does, whose own pipes have the default DACL.
-  connect_ipc opens it for overlapped I/O: on a synchronous handle a pending read would block every write.
+- A runner started with CREATE_NO_WINDOW gets no Ctrl-Break, so it stops on stdin EOF.
+- A pipe is opened for overlapped I/O: on a synchronous handle a pending read would block every write.
 """
 import _winapi
 import asyncio
@@ -297,7 +286,7 @@ class _PipeServer(windows_events.PipeServer):
         if self.closed():
             return None
         descriptor = ctypes.c_void_p()
-        # NULL attributes would give the default DACL, which grants Everyone and Anonymous read (named pipes).
+        # NULL attributes would give the default DACL, which lets Everyone and Anonymous read.
         _check(_advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
             f"D:P(A;;GA;;;{_user_sid()})", SDDL_REVISION_1, ctypes.byref(descriptor), None))
         try:
@@ -379,8 +368,7 @@ class _PipeConnection:
 
 
 def connect_tcp(address, timeout, source_address=None):
-    """socket.create_connection, but after a refusal Windows sends its SYN twice more, 2 s an address: a loopback
-    address, which loses no SYN, is tried once."""
+    """After a refusal Windows sends its SYN twice more, 2 s an address: a loopback address is tried once."""
     host, port = address
     error = OSError(f"no address for {host}")
     for family, kind, proto, _, sockaddr in socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM):
@@ -406,7 +394,7 @@ def interrupt_socket(sock):
 
 
 def _open_pipe(address, deadline):
-    """An overlapped handle on the pipe; TimeoutError when every instance stays busy until deadline."""
+    """TimeoutError when every instance stays busy until deadline."""
     while True:
         try:
             return _winapi.CreateFile(address, _winapi.GENERIC_READ | _winapi.GENERIC_WRITE, 0, _winapi.NULL,
@@ -433,7 +421,7 @@ class _DeadlinePipe:
         self.handle, self.deadline = handle, deadline
 
     def _finish(self, overlapped):
-        """One overlapped transfer finished by deadline, or cancelled and socket.timeout."""
+        """Finished by deadline, or cancelled and socket.timeout."""
         remaining = self.deadline - time.monotonic()
         if remaining > 0 and _winapi.WaitForMultipleObjects([overlapped.event], False, math.ceil(remaining * 1000)) \
                 == _winapi.WAIT_OBJECT_0:
@@ -468,7 +456,7 @@ def dir_lock_path(directory):
 
 
 def lock_dir(root, directory):
-    # Windows refuses to open a delete-on-close file another process holds: the directory is locked.
+    # Windows refuses to open a delete-on-close file another process holds.
     try:
         lock = open_private_file(dir_lock_path(directory), os.O_CREAT | os.O_RDWR | os.O_TEMPORARY)
     except PermissionError as error:
@@ -519,7 +507,7 @@ def store_app_folders(prefix):
 
 
 def _file_description(path):
-    """What a program calls itself, as the helper reads an app's name (app/helpers/windows/src/win32.h file_description)."""
+    """As the helper reads an app's name (app/helpers/windows/src/win32.h file_description)."""
     import win32api
     try:
         [(language, code_page), *_] = win32api.GetFileVersionInfo(path, r"\VarFileInfo\Translation")
@@ -536,7 +524,7 @@ def start_menu_programs(name):
         from win32com.client import Dispatch
     pythoncom.CoInitialize()
     try:
-        # shell:AppsFolder is what the Start menu lists: a name in the display language, and the program behind it.
+        # shell:AppsFolder is what the Start menu lists.
         paths = [os.path.join(os.environ["SystemRoot"], "explorer.exe") if item.Path == "Microsoft.Windows.Explorer"
                  else item.ExtendedProperty("System.Link.TargetParsingPath") or ""
                  for item in Dispatch("Shell.Application").NameSpace("shell:AppsFolder").Items()
@@ -558,18 +546,17 @@ def read_ac_power():
 
 def own_memory():
     counters = _MemoryCounters(cb=ctypes.sizeof(_MemoryCounters))
-    if not _kernel32.K32GetProcessMemoryInfo(_kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb):
-        raise ctypes.WinError(ctypes.get_last_error())
+    _check(_kernel32.K32GetProcessMemoryInfo(_kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb))
     return counters.PrivateUsage
 
 
 def machine_memory():
     status = _MemoryStatus(dwLength=ctypes.sizeof(_MemoryStatus))
-    if not _kernel32.GlobalMemoryStatusEx(ctypes.byref(status)): raise ctypes.WinError(ctypes.get_last_error())
+    _check(_kernel32.GlobalMemoryStatusEx(ctypes.byref(status)))
     return status.ullTotalPhys
 
 
-def launch_desktop_app(bundle_id, windows_relpath, *, run=subprocess.run):
+def launch_desktop_app(bundle_id, windows_relpath):
     client = user_app_dir(None, windows_relpath, local=True)
     if not client.is_file():
         return False
@@ -579,7 +566,7 @@ def launch_desktop_app(bundle_id, windows_relpath, *, run=subprocess.run):
 
 def watch_parent(pid, stop):
     process = _kernel32.OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
-    # An exited parent's pid can be reused: a process created after this one is not the parent.
+    # The pid may have been reused: a process created after this one is not the parent.
     if not process or _kernel32.WaitForSingleObject(process, 0) == WAIT_OBJECT_0 or \
             _created(process) > _created(_kernel32.GetCurrentProcess()):
         os._exit(0)
@@ -596,8 +583,7 @@ def watch_parent(pid, stop):
     def stdin_eof():
         handle = msvcrt.get_osfhandle(0)
         if _winapi.GetFileType(handle) == _winapi.FILE_TYPE_PIPE:
-            # A read waiting on a synchronous pipe blocks every other call on it, such as the GetFileType a DLL's C
-            # runtime makes on the standard handles as it loads (numpy's): the pipe is peeked until it breaks.
+            # A read waiting on a synchronous pipe blocks every other call on it, such as numpy's GetFileType: peek.
             try:
                 while True:
                     available = _winapi.PeekNamedPipe(handle)[0]
@@ -629,7 +615,7 @@ class DPAPI:
         buffer = ctypes.create_string_buffer(value)
         source = _Blob(len(value), ctypes.cast(buffer, ctypes.c_void_p))
         result = _Blob()
-        # CRYPTPROTECT_UI_FORBIDDEN, current user (no CRYPTPROTECT_LOCAL_MACHINE).
+        # 1: CRYPTPROTECT_UI_FORBIDDEN; for the current user, not the machine.
         if not function(ctypes.byref(source), None, None, None, None, 1, ctypes.byref(result)):
             raise _unavailable() from ctypes.WinError(ctypes.get_last_error())
         try:

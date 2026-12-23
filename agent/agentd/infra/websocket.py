@@ -1,10 +1,8 @@
-"""A WebSocket on a request of agentd's own HTTP server."""
 import socket
 
 
 def accept(handler, max_size):
-    """The WebSocket of the GET that `handler`, a BaseHTTPRequestHandler, has read off its socket: the request is given to it
-    again. Raises InvalidHandshake once a request that asks for no WebSocket has its answer."""
+    """handler has read the request off its socket, so it is given again. InvalidHandshake: a bad one, answered."""
     from websockets.server import ServerProtocol
     from websockets.sync.server import ServerConnection
     handler.close_connection = True

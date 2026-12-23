@@ -1,4 +1,3 @@
-"""Durable completion of a conversation deletion across the two SQLite stores."""
 from contextlib import closing, nullcontext
 import json
 import re
@@ -31,10 +30,10 @@ def load(raw, *, pending):
 
 
 def finish(db, lock, ident, intent, runs):
-    """Complete an already accepted deletion. Caller serializes with other deletes and reset."""
+    """Caller serializes with other deletes and reset."""
     if 'run_ids' not in intent:
         return
-    # begin_delete stripped the rows still in trace_events; before any lock, as an archive pass takes the store's.
+    # Before any lock: an archive pass takes the store's.
     forget_archived(db, intent['run_ids'])
     with (runs.lock if runs is not None else nullcontext()):
         if runs is not None:
@@ -46,7 +45,7 @@ def finish(db, lock, ident, intent, runs):
 
 
 def recover(db, lock, runs_path, *, runs=None):
-    """Before serving reads, or before reset discards the replay records."""
+    """Before serving reads, or before reset discards the records."""
     with lock, db:
         # A run begins only in this process, and a restart interrupts every earlier one (RunStore.__init__).
         db.execute('DELETE FROM conversation_settings WHERE key GLOB ?', (DONE + '*',))

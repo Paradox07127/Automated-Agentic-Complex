@@ -1,6 +1,3 @@
-"""Helpers posix.py and windows.py share; imports nothing from infra.platform."""
-
-
 def _declare(function, restype, *argtypes):
     function.restype, function.argtypes = restype, argtypes
 

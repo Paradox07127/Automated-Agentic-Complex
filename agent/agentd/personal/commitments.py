@@ -1,4 +1,3 @@
-"""Persistent reminders the user asked for ("提醒我…"): armed until due, triggered once, then fulfilled or missed."""
 import json
 import math
 import re
@@ -21,8 +20,8 @@ NUM = r"[0-9]+|[零一二两三四五六七八九十]+"
 RELATIVE = re.compile(rf"(?:({NUM})\s*(分钟|个?小时|个半小时)|半小时)后")
 REPEAT = {"每天": "daily", "每个工作日": "weekdays", "工作日": "weekdays"}
 QUOTED = re.compile(r"「[^「」]*」")
-SNOOZE_DELIVERED = 86400  # seconds after delivery a fulfilled reminder may still be snoozed back to armed
-TRIGGER_TTL = 86400  # seconds an unfired trigger stays armed before it is missed
+SNOOZE_DELIVERED = 86400  # seconds after delivery a fulfilled reminder may still be snoozed
+TRIGGER_TTL = 86400  # seconds an unfired trigger stays armed
 MISSED_AFTER = 600  # seconds past its time an armed reminder is missed instead of said
 DATE = re.compile(r"今天|明天|大后天|后天|下周[一二三四五六日天]|[这本]?(?:周|星期|礼拜)[一二三四五六日天]")
 DAY_PART = {"今晚": ("今天", "晚上"), "明早": ("明天", "早上"), "明晚": ("明天", "晚上")}
@@ -97,7 +96,6 @@ def _due(match, now):
 
 
 def occurrence(due_at, repeat, after):
-    """The first time later than after at due_at's local clock time, from due_at's day on, on a day repeat allows."""
     t = time.localtime(due_at)
     days = 0
     while True:
@@ -108,11 +106,10 @@ def occurrence(due_at, repeat, after):
 
 
 def parse_reminder(text, now):
-    """(due_at, what, repeat) from "提醒我 [每天|工作日] <time> <what>" in the local time zone; repeat is None, "daily"
-    or "weekdays"; None when the time or what is missing."""
+    """(due_at, what, repeat); None when the time or what is missing."""
     if ASK not in text:
         return None
-    # A 「…」 span is a name (a dropped file's) and part of what; no repeat or time is read from inside it.
+    # A 「…」 span is a name, such as a dropped file's: no repeat or time is read from inside it.
     masked = QUOTED.sub(lambda m: "\0" * len(m.group()), text)
     word = next((w for w in REPEAT if w in masked), None)
     repeat = REPEAT.get(word)
@@ -125,14 +122,14 @@ def parse_reminder(text, now):
     due_at = _due(match, now)
     what = (text[:match.start()] + text[match.end():]).replace(ASK, "", 1).strip().strip("：，").strip()
     before, after = masked[:match.start()].replace(ASK, "").rstrip(), masked[match.end():].replace(ASK, "").lstrip()
-    # A second time expression touching the used one makes the time ambiguous; one inside the body is content.
+    # A second time expression touching the used one makes the time ambiguous.
     if due_at is None or not what or any(w.match(after) or any(m.end() == len(before) for m in w.finditer(before))
                                          for w in (RELATIVE, CLOCK, DATE, UNPARSED_TIME)):
         return None
     return (due_at if repeat is None else occurrence(due_at, repeat, now)), what, repeat
 
 
-# What a trigger waits for, by reply language code; "harness" (None) takes the Chinese words.
+# by reply language code; "harness" (None) takes the Chinese words
 AWAITED = {'zh-Hans': {'approval': '审批等满 {minutes} 分钟', 'agent': '{agent} 做完', 'session': '会话做完'},
            'en': {'approval': 'an approval has waited {minutes} min', 'agent': '{agent} finishes',
                   'session': 'a session finishes'},
@@ -140,7 +137,6 @@ AWAITED = {'zh-Hans': {'approval': '审批等满 {minutes} 分钟', 'agent': '{a
 
 
 def awaited(trigger, language):
-    """What a trigger waits for, in words of the reply language code."""
     words = localized(AWAITED, language)
     if trigger["kind"] == "approval_waiting":
         return words['approval'].format(minutes=trigger['minutes'])
@@ -156,8 +152,6 @@ def _matches(trigger, kind, attrs):
 
 
 def _row(row):
-    if row is None:
-        return None
     item = dict(zip(COLUMNS, row))
     item["trigger"] = item["trigger"] and json.loads(item["trigger"])
     return item
@@ -170,10 +164,18 @@ class Commitments:
         self._next = None  # next_due()'s answer until a write; None: not known
 
     def _get(self, commitment_id):
-        return _row(self.db.execute(f"{SELECT} WHERE id = ?", (commitment_id,)).fetchone())
+        row = self.db.execute(f"{SELECT} WHERE id = ?", (commitment_id,)).fetchone()
+        return row and _row(row)
+
+    def _checked(self, commitment_id, expected_revision=None):
+        item = self._get(commitment_id)
+        if item is None:
+            raise ValueError("unknown_commitment")
+        if expected_revision not in (None, item["revision"]):
+            raise ValueError("commitment_changed")
+        return item
 
     def next_due(self):
-        """The earliest time due() or expire() can find an item; inf when none can."""
         with self.lock:
             if self._next is None:
                 due, created = self.db.execute(
@@ -184,46 +186,38 @@ class Commitments:
             return self._next
 
     def _move(self, commitment_id, state, now, delivered_line=None, due_at=None, expected_revision=None):
-        item = self._get(commitment_id)
-        if item is None:
-            raise ValueError("unknown_commitment")
-        if expected_revision is not None and item["revision"] != expected_revision:
-            raise ValueError("commitment_changed")
+        item = self._checked(commitment_id, expected_revision)
         if state not in TRANSITIONS[item["state"]]:
             raise ValueError("illegal_transition")
         self._next = None
         # Each time it comes due its card is unseen and unhandled again.
-        changed = self.db.execute("UPDATE commitments SET state = ?, updated_at = ?, delivered_line = COALESCE(?, delivered_line),"
+        self.db.execute("UPDATE commitments SET state = ?, updated_at = ?,"
+                        " delivered_line = COALESCE(?, delivered_line),"
                         " due_at = COALESCE(?, due_at), revision = revision + 1,"
                         " seen_at = CASE ? WHEN 'triggered' THEN NULL ELSE seen_at END,"
-                        " handled_at = CASE ? WHEN 'triggered' THEN NULL ELSE handled_at END WHERE id = ? AND revision = ?",
-                        (state, now, delivered_line, due_at, state, state, commitment_id, item["revision"]))
-        if changed.rowcount != 1:
-            raise ValueError("commitment_changed")
+                        " handled_at = CASE ? WHEN 'triggered' THEN NULL ELSE handled_at END WHERE id = ?",
+                        (state, now, delivered_line, due_at, state, state, commitment_id))
         return self._get(commitment_id)
 
     def _handled(self, commitment_id, now):
         self.db.execute("UPDATE commitments SET handled_at = ? WHERE id = ?", (now, commitment_id))
         return self._get(commitment_id)
 
-    def _series(self, commitment_id):
-        return self.db.execute("SELECT series_at FROM commitments WHERE id = ?", (commitment_id,)).fetchone()[0]
-
     def _rearm(self, item, now, delivered_line=None):
-        """A repeating item armed at its series' next own time after now; a snoozed re-delivery it held is dropped."""
-        series = self._series(item["id"])
+        """At its series' next own time after now; a snoozed re-delivery it held is dropped."""
+        series = item["series_at"]
         due_at = occurrence(item["due_at"], item["repeat"], max(now, item["due_at"])) if series is None \
             else occurrence(series, item["repeat"], now)
         item = self._move(item["id"], "armed", now, delivered_line=delivered_line, due_at=due_at)
         self.db.execute("UPDATE commitments SET series_at = NULL WHERE id = ?", (item["id"],))
         return {**item, "series_at": None}
 
-    def _receipt(self, request_key, request, item=None):
-        if request_key is None:
-            return None
-        key = "character-reminder:" + request_key
-        encoded = 'sha256:' + digest(request)
-        if item is None:
+    def _idempotent(self, request_key, request, write):
+        """A retry under the same request_key replays its receipt."""
+        with self.lock, self.db:
+            if request_key is None:
+                return write()
+            key, encoded = "character-reminder:" + request_key, 'sha256:' + digest(request)
             row = self.db.execute("SELECT request, answer FROM idempotency_receipts WHERE key = ?", (key,)).fetchone()
             if row:
                 if row[0] != encoded:
@@ -232,32 +226,18 @@ class Commitments:
                 if receipt.get('deleted'):
                     raise ValueError('reminder_deleted')
                 return receipt
-        else:
+            item = write()
             self.db.execute("INSERT INTO idempotency_receipts (key, request, answer, at) VALUES (?, ?, ?, ?)",
                             (key, encoded, json.dumps(item, ensure_ascii=False), self.clock()))
-
-    def _idempotent(self, request_key, request, write):
-        """write()'s item in one transaction; a retry under the same request_key replays its receipt instead."""
-        with self.lock, self.db:
-            if request_key is not None and not self.db.in_transaction:
-                self.db.execute("BEGIN IMMEDIATE")
-            old = self._receipt(request_key, request)
-            if old is not None:
-                return old
-            item = write()
-            self._receipt(request_key, request, item)
-            self.db.commit()
             return item
 
     def add(self, text, due_at, created_line=None, *, repeat=None, trigger=None, request_key=None, due_in=None):
-        """due_at None with a trigger: armed until fire() matches it. due_in: the seconds from now a relative request
-        gave, which a retry under request_key matches instead of the due_at they came to then."""
-        now = self.clock()
-        commitment_id = secrets.token_hex(6)
+        """due_in: the seconds a relative request gave: a retry under request_key is matched by them, not by due_at."""
         request = {"operation": "create", "text": text, **({"due_at": due_at} if due_in is None else {"due_in": due_in}),
                    "created_line": created_line, "repeat": repeat, **({"trigger": trigger} if trigger else {})}
 
         def write():
+            now, commitment_id = self.clock(), secrets.token_hex(6)
             self._next = None
             self.db.execute("INSERT INTO commitments (id, text, due_at, state, created_at, created_line, updated_at,"
                             " repeat, trigger) VALUES (?, ?, ?, 'armed', ?, ?, ?, ?, ?)",
@@ -266,78 +246,52 @@ class Commitments:
             return self._get(commitment_id)
         return self._idempotent(request_key, request, write)
 
-    def due(self, now=None):
-        """Armed items whose time has come, now triggered; each is returned once."""
-        now = self.clock() if now is None else now
-        with self.lock:
-            ids = [r[0] for r in self.db.execute("SELECT id FROM commitments WHERE state = 'armed' AND due_at <= ?"
-                                                 " ORDER BY due_at", (now,))]
-            items = [self._move(commitment_id, "triggered", now) for commitment_id in ids]
-            if items:
-                self.db.commit()
-            self._next = None
-        return items
+    def due(self):
+        now = self.clock()
+        with self.lock, self.db:
+            return [self._move(commitment_id, "triggered", now) for commitment_id, in self.db.execute(
+                "SELECT id FROM commitments WHERE state = 'armed' AND due_at <= ? ORDER BY due_at", (now,)).fetchall()]
 
     def fire(self, kind, attrs):
-        """Armed reminders waiting for a trigger of kind that attrs match ({agent, session_id} for session_done,
-        {minutes} waited for approval_waiting), now due; each fires once."""
-        with self.lock:
-            now = self.clock()
-            items = [self._move(item["id"], "armed", now, due_at=now)
-                     for item in map(_row, self.db.execute(f"{SELECT} WHERE state = 'armed' AND due_at IS NULL"
-                                                          " AND trigger IS NOT NULL ORDER BY created_at").fetchall())
-                     if _matches(item["trigger"], kind, attrs)]
-            if items:
-                self.db.commit()
-        return items
+        now = self.clock()
+        with self.lock, self.db:
+            return [self._move(item["id"], "armed", now, due_at=now)
+                    for item in map(_row, self.db.execute(f"{SELECT} WHERE state = 'armed' AND due_at IS NULL"
+                                                         " AND trigger IS NOT NULL ORDER BY created_at").fetchall())
+                    if _matches(item["trigger"], kind, attrs)]
 
-    def expire(self, now=None):
-        """Armed reminders whose trigger has not fired within TRIGGER_TTL, now missed."""
-        now = self.clock() if now is None else now
-        with self.lock:
-            ids = [r[0] for r in self.db.execute("SELECT id FROM commitments WHERE state = 'armed' AND due_at IS NULL"
-                                                 " AND created_at <= ? ORDER BY created_at", (now - TRIGGER_TTL,))]
-            items = [self._move(commitment_id, "missed", now) for commitment_id in ids]
-            if items:
-                self.db.commit()
-            self._next = None
-        return items
+    def expire(self):
+        now = self.clock()
+        with self.lock, self.db:
+            return [self._move(commitment_id, "missed", now) for commitment_id, in self.db.execute(
+                "SELECT id FROM commitments WHERE state = 'armed' AND due_at IS NULL"
+                " AND created_at <= ? ORDER BY created_at", (now - TRIGGER_TTL,)).fetchall()]
 
     def fulfill(self, commitment_id, line_id):
-        """Fulfilled; a repeating one is re-armed at its next time instead."""
-        with self.lock:
-            now, item = self.clock(), self._get(commitment_id)
-            if item is not None and item["repeat"] is not None:
-                item = self._rearm(item, now, line_id)
-            else:
-                item = self._move(commitment_id, "fulfilled", now, delivered_line=line_id)
-            self.db.commit()
-        return item
+        with self.lock, self.db:
+            now, item = self.clock(), self._checked(commitment_id)
+            if item["repeat"] is not None:
+                return self._rearm(item, now, line_id)
+            return self._move(commitment_id, "fulfilled", now, delivered_line=line_id)
 
     def complete(self, commitment_id, *, expected_revision=None, request_key=None):
-        """The user is done with the occurrence it delivered, which marks it handled: as fulfill, except that a
-        delivered one-off, or a repeating one its delivery already re-armed at its series' own time, stays as it is."""
+        """A one-off already delivered, or a repeating one its delivery already re-armed, stays as it is."""
         request = {"operation": "complete", "id": commitment_id, "revision": expected_revision}
 
         def write():
-            now, item = self.clock(), self._get(commitment_id)
-            if item is not None and expected_revision is not None and item["revision"] != expected_revision:
-                raise ValueError("commitment_changed")
-            # Its delivery already settled a one-off; updated_at is created_at until a first occurrence re-arms a
-            # repeating one: before that there is none to keep.
-            if item is not None and item["state"] == "fulfilled" or item is not None and item["repeat"] is not None \
-                    and item["state"] == "armed" and item["updated_at"] > item["created_at"] \
-                    and self._series(commitment_id) is None:
-                pass
-            elif item is not None and item["repeat"] is not None:
-                item = self._rearm(item, now)
-            else:
-                self._move(commitment_id, "fulfilled", now, expected_revision=expected_revision)
+            now, item = self.clock(), self._checked(commitment_id, expected_revision)
+            # updated_at is created_at until a first occurrence re-armed it: before that there is none to keep.
+            settled = item["state"] == "fulfilled" or item["repeat"] is not None and item["state"] == "armed" \
+                and item["updated_at"] > item["created_at"] and item["series_at"] is None
+            if not settled and item["repeat"] is not None:
+                self._rearm(item, now)
+            elif not settled:
+                self._move(commitment_id, "fulfilled", now)
             return self._handled(commitment_id, now)
         return self._idempotent(request_key, request, write)
 
     def seen(self, commitment_id, revision):
-        """Acknowledge this firing only. Delivery may already have fulfilled or re-armed it once."""
+        """Acknowledges this firing only; delivery may already have fulfilled or re-armed it."""
         with self.lock, self.db:
             item = self._get(commitment_id)
             if item is None:
@@ -349,12 +303,9 @@ class Commitments:
             if item["seen_at"] is not None:
                 return item
             now = self.clock()
-            changed = self.db.execute("UPDATE commitments SET seen_at = ? WHERE id = ? AND revision = ? AND seen_at IS NULL",
-                                      (now, commitment_id, item["revision"]))
-            if changed.rowcount != 1:
-                raise ValueError("commitment_changed")
+            self.db.execute("UPDATE commitments SET seen_at = ? WHERE id = ?", (now, commitment_id))
             if item["state"] == "triggered" and item["repeat"] is None:
-                return self._move(commitment_id, "fulfilled", now, expected_revision=revision)
+                return self._move(commitment_id, "fulfilled", now)
             return self._get(commitment_id)
 
     def cancel(self, commitment_id, *, expected_revision=None, request_key=None):
@@ -366,81 +317,47 @@ class Commitments:
             return self._handled(commitment_id, now)
         return self._idempotent(request_key, request, write)
 
-    def snooze(self, commitment_id, due_at, *, expected_revision=None, request_key=None, due_in=None):
-        """due_in: as add's."""
-        request = {"operation": "reschedule", "id": commitment_id,
+    def snooze(self, commitment_id, due_at, *, expected_revision=None, request_key=None, due_in=None, once=False):
+        """due_in: as add's; once: a repeating one goes on at its series' own time after it, else the series moves."""
+        request = {"operation": "postpone" if once else "reschedule", "id": commitment_id,
                    **({"due_at": due_at} if due_in is None else {"due_in": due_in}), "revision": expected_revision}
 
         def write():
-            now, item = self.clock(), self._get(commitment_id)
-            if item is not None and item["state"] == "fulfilled" and now - item["updated_at"] > SNOOZE_DELIVERED:
+            now, item = self.clock(), self._checked(commitment_id, expected_revision)
+            if item["state"] == "fulfilled" and now - item["updated_at"] > SNOOZE_DELIVERED:
                 raise ValueError("illegal_transition")
-            self._move(commitment_id, "armed", now, due_at=due_at, expected_revision=expected_revision)
-            self.db.execute("UPDATE commitments SET series_at = NULL WHERE id = ?", (commitment_id,))  # the series moves too
+            self._move(commitment_id, "armed", now, due_at=due_at)
+            series = (item["series_at"] or item["due_at"]) if once and item["repeat"] is not None else None
+            self.db.execute("UPDATE commitments SET series_at = ? WHERE id = ?", (series, commitment_id))
             return self._handled(commitment_id, now)
         return self._idempotent(request_key, request, write)
 
-    def postpone(self, commitment_id, due_at, *, expected_revision=None, request_key=None, due_in=None):
-        """Its delivered occurrence said again at due_at: as snooze, except that a repeating one goes on at its series'
-        own time after that."""
-        request = {"operation": "postpone", "id": commitment_id,
-                   **({"due_at": due_at} if due_in is None else {"due_in": due_in}), "revision": expected_revision}
-        with self.lock:
-            item = self._get(commitment_id)
-            if item is None or item["repeat"] is None:
-                return self.snooze(commitment_id, due_at, expected_revision=expected_revision, request_key=request_key,
-                                   due_in=due_in)
-
-            def write():
-                series, now = self._series(commitment_id) or item["due_at"], self.clock()
-                self._move(commitment_id, "armed", now, due_at=due_at, expected_revision=expected_revision)
-                self.db.execute("UPDATE commitments SET series_at = ? WHERE id = ?", (series, commitment_id))
-                return self._handled(commitment_id, now)
-            return self._idempotent(request_key, request, write)
-
-    def recover(self, now=None, grace=MISSED_AFTER):
-        """At startup: armed items overdue by more than grace, and triggered ones a restart kept from delivery, are
-        missed, except that a repeating one is re-armed at its next time; returns them as they were when missed."""
-        return self._miss("(state = 'armed' AND due_at < ?) OR state = 'triggered'", now, grace)
-
-    def late(self, now=None):
-        """Armed items overdue by more than MISSED_AFTER (the system slept through their time), missed as recover()
-        misses them."""
-        return self._miss("state = 'armed' AND due_at < ?", now, MISSED_AFTER)
-
-    def _miss(self, where, now, grace):
-        now = self.clock() if now is None else now
-        with self.lock:
-            ids = [r[0] for r in self.db.execute(f"SELECT id FROM commitments WHERE {where} ORDER BY due_at",
-                                                 (now - grace,))]
-            items = []
-            for commitment_id in ids:
-                item = self._get(commitment_id)
+    def miss_late(self, restarted=False):
+        """The items the system slept through, a repeating one re-armed; restarted: also those due but not delivered."""
+        now, items = self.clock(), []
+        with self.lock, self.db:
+            for item in map(_row, self.db.execute(
+                    f"{SELECT} WHERE state = 'armed' AND due_at < ? OR ? AND state = 'triggered' ORDER BY due_at",
+                    (now - MISSED_AFTER, restarted)).fetchall()):
                 if item["repeat"] is None:
-                    items.append(self._move(commitment_id, "missed", now))
+                    item = self._move(item["id"], "missed", now)
                 else:
                     self._rearm(item, now)
-                    items.append(item)
-            self.db.commit()
+                items.append(item)
         return items
 
     def delete(self, commitment_id):
         with self.lock, self.db:
             self._next = None
             deleted = self.db.execute("DELETE FROM commitments WHERE id = ?", (commitment_id,)).rowcount > 0
-            # Keep a content-free replay tombstone, so an in-flight retry cannot
-            # recreate a reminder after the user deletes it.
+            # A content-free receipt, so a retry in flight cannot recreate a deleted reminder.
             self.db.execute("UPDATE idempotency_receipts SET answer = ? WHERE key LIKE 'character-reminder:%'"
                             " AND json_valid(answer) AND json_extract(answer, '$.id') = ?",
                             (json.dumps({'id': commitment_id, 'deleted': True}), commitment_id))
-            self.db.commit()
         return deleted
 
     def list(self, states=None):
+        where = "" if states is None else f" WHERE state IN ({', '.join('?' * len(states))})"
         with self.lock:
-            if states is None:
-                rows = self.db.execute(f"{SELECT} ORDER BY due_at").fetchall()
-            else:
-                rows = self.db.execute(f"{SELECT} WHERE state IN ({', '.join('?' * len(states))}) ORDER BY due_at",
-                                       tuple(states)).fetchall()
+            rows = self.db.execute(f"{SELECT}{where} ORDER BY due_at", tuple(states or ())).fetchall()
         return [_row(row) for row in rows]

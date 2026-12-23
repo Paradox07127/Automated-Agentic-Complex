@@ -65,7 +65,7 @@ class MemoryMixin:
                     memory.reject(fact_id, expected_version=version)
                     result, action = {'rejected':True}, 'rejected'
                 else:
-                    result, action = {"version": memory.confirm(fact_id, expected_version=version)}, 'confirmed'
+                    result, action = {"version": memory.correct(fact_id, None, expected_version=version)}, 'confirmed'
                 self.server.feed.publish('memory', {'action':action, 'fact_id':fact_id})
                 return self.json(200, result)
             except VersionConflict as error:
@@ -96,7 +96,7 @@ class MemoryMixin:
                                                                  expected_absent=True)})
                 except VersionConflict as error:
                     return self.json(409, {'error':'version_conflict', 'current_version':error.current_version})
-            fact_id = memory.reinforce(text, kind, source, manual=True, owner=owner)
+            fact_id = memory.reinforce(text, kind, source, owner)
             if fact_id is not None:
                 return self.json(200, {"fact_id": fact_id, "reinforced": True})
             self.json(201, {"fact_id": memory.add(text, source, kind=kind, manual=True, owner=owner)})
@@ -172,10 +172,9 @@ class MemoryMixin:
             return self.json(400, {"error": "invalid_scope"})
         facts = 0
         if scope != "history":
-            cleared = memory.cleared(scope, owner)
-            said = [line_id for fact_id in cleared for line_id in memory.lines(fact_id)]
+            cleared, said = memory.references(scope, owner)
             facts = memory.clear(scope, owner)
-            self.server._memories_changed(cleared, deleted=True, said=said)
+            self.server._memories_changed(cleared, deleted=True, said=list(said))
         history = 0
         if scope != "facts":
             history = self.server.clear_history()

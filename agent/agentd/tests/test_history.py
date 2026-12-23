@@ -12,11 +12,12 @@ import uuid
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401  (builds the dev library's package files)
 
-from personal.history import MODEL_REPLY, PAGE_MAX, STATES, History, _body  # noqa: E402
+from personal.history import MODEL_REPLY, PAGE_MAX, History, terms  # noqa: E402
 from infra.platform import make_private_dir  # noqa: E402
 from infra.store import FTS, open_store  # noqa: E402
 
 NAMES = {"aster": "示例甲", "voice_a_alt": "别人"}
+STATES = ("completed", "cancelled", "interrupted", "failed")
 SEEDS = range(40)
 STEPS = 30
 WORDS = ("", "天气怎么样", "我的银行卡密码", "明天九点开会", "好的", "部署 done")
@@ -28,7 +29,7 @@ class FailedWrite(sqlite3.OperationalError):
 
 def history_rows(history):
     """Every history row as stored, oldest first."""
-    return history.page(limit=PAGE_MAX, stored=True)[0][::-1]
+    return history.page(limit=PAGE_MAX, model=True)[0][::-1]
 
 
 def tables(db, indexes=True):
@@ -64,7 +65,7 @@ class HistoryTest(unittest.TestCase):
         self.add("帮我部署一下服务", "好的")
         self.add("部门开会了", "署名写谁")
         self.add("部署好了吗", "好了", character_id="voice_a_alt")
-        hits = self.history.search("部署", skip_recent=0, character_id="aster")
+        hits = self.history.search("部署", "aster", 5)
         self.assertEqual([hit["user_text"] for hit in hits], ["帮我部署一下服务"])
 
     def test_clear_keeps_the_task_of_a_tasks_page_job_still_open_and_deletes_a_conversations_ended_one(self):
@@ -104,8 +105,8 @@ class HistoryTest(unittest.TestCase):
                 self.assertEqual([(r["turn_id"], r["state"], r["user_text"], r["reply"], r["raw_reply"])
                                   for r in history_rows(self.history)],
                                  [("t-kept", "completed", "天气怎么样", "今天晴", None), ("t-live", "cancelled", *words)])
-                self.assertEqual(self.history.search("pineapple 菠萝 门禁", skip_recent=0), [])
-                self.assertEqual([turn[1]["content"] for turn in self.history.window("aster", 8, NAMES)], ["今天晴"])
+                self.assertEqual(self.history.search("pineapple 菠萝 门禁", "aster", 5), [])
+                self.assertEqual([turn[1]["content"] for _, turn in self.history.window("aster", 8, NAMES)], ["今天晴"])
                 self.assertEqual([c["title"] for c in self.history.conversations.list()],
                                  ["天气怎么样" if blank else "我的门禁密码"])
 
@@ -224,7 +225,8 @@ class HistoryTest(unittest.TestCase):
         self.assertLessEqual({ident for _, ident in linked}, {row[0] for row in db.execute("SELECT id FROM conversations")},
                              message)
         self.assertEqual(dict(db.execute("SELECT rowid, body FROM history_fts")),
-                         {row_id: _body(user_text, reply) for row_id, _, user_text, reply, state in turns
+                         {row_id: " ".join(terms(f"{user_text} {reply}"))
+                          for row_id, _, user_text, reply, state in turns
                           if state in ("completed", "interrupted")}, message)
 
     def test_a_call_that_fails_at_any_statement_stores_none_of_it_and_the_store_reopens(self):

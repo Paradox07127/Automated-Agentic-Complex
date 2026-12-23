@@ -28,7 +28,7 @@ import test_server
 
 def history_rows(history):
     """Every history row as stored, oldest first."""
-    return history.page(limit=PAGE_MAX, stored=True)[0][::-1]
+    return history.page(limit=PAGE_MAX, model=True)[0][::-1]
 
 
 def text_item(ident, text):

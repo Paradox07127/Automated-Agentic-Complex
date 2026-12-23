@@ -1,4 +1,3 @@
-"""Open installed applications by display name, or a web page in the user's default browser."""
 import json
 import os
 from pathlib import Path
@@ -11,7 +10,7 @@ from xml.parsers.expat import ExpatError
 
 def applications():
     if sys.platform == "win32":
-        # Start's localized application IDs, including Store apps. Never interpolate the requested name.
+        # Never interpolate the requested name.
         system = Path(os.environ["SystemRoot"]) / "System32"
         ps = system / "WindowsPowerShell/v1.0/powershell.exe"
         result = subprocess.run([str(ps), "-NoProfile", "-NonInteractive", "-Command",
@@ -23,7 +22,6 @@ def applications():
             if item and item.get("Name") and item.get("AppID"):
                 yield item["Name"], item["AppID"], item["AppID"]
     elif sys.platform == "darwin":
-        # Launch Services receives only an installed bundle path. Include system utilities and user installs.
         for root in (Path("/System/Applications"), Path("/Applications"), Path.home() / "Applications"):
             for pattern in ("*.app", "*/*.app"):
                 for app in root.glob(pattern):
@@ -34,7 +32,7 @@ def applications():
                             info = plistlib.load(f)
                         bundle = info.get("CFBundleIdentifier")
                         yield app.stem, str(app), bundle
-                        for key in ("CFBundleDisplayName", "CFBundleName"):
+                        for key in _KEYS:
                             if isinstance(info.get(key), str):
                                 yield info[key], str(app), bundle
                     except (OSError, ValueError, AttributeError, plistlib.InvalidFileException, ExpatError):
@@ -49,7 +47,7 @@ _STRINGS_ENTRY = re.compile(r'^[ \t]*"?(CFBundleDisplayName|CFBundleName)"?[ \t]
 
 
 def _localized_names(resources):
-    """Finder's names in Chinese, Japanese and English: InfoPlist.loctable, else <lang>.lproj/InfoPlist.strings."""
+    """InfoPlist.loctable, else <lang>.lproj/InfoPlist.strings."""
     tables = []
     try:
         loctable = plistlib.loads((resources / "InfoPlist.loctable").read_bytes())
@@ -77,8 +75,6 @@ def _localized_names(resources):
 def launch(target, *, website):
     if sys.platform == "win32":
         os.startfile(target if website else "shell:AppsFolder\\" + target)
-    elif sys.platform == "darwin":
+    else:
         subprocess.run(["/usr/bin/open", target] if website else ["/usr/bin/open", "-a", target],
                        check=True, timeout=5, capture_output=True)
-    else:
-        raise OSError("unsupported platform")

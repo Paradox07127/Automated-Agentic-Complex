@@ -20,7 +20,7 @@ import test_server
 
 def history_rows(history):
     """Every history row as stored, oldest first."""
-    return history.page(limit=PAGE_MAX, stored=True)[0][::-1]
+    return history.page(limit=PAGE_MAX, model=True)[0][::-1]
 
 
 class ControlPanelTest(test_server.FeedServerCase):
@@ -60,7 +60,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         rows = self.request('GET', '/conversations/' + second['id'] + '/turns')[1]['turns']
         self.assertEqual([r['user_text'] for r in rows], ['second'])
         self.assertEqual(self.request('POST', '/conversations/' + first['id'] + '/activate', {'expected_version': first['revision']})[0], 200)
-        self.assertEqual(self.history.window(self.server.character, 10, {})[0][0]['content'], 'original')
+        self.assertEqual(self.history.window(self.server.character, 10, {})[0][1][0]['content'], 'original')
         restarted = History(open_store(self.path), character_id=self.server.character)
         self.addCleanup(restarted.db.close)
         self.assertEqual(restarted.conversations.active, first['id'])
@@ -83,7 +83,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.assertEqual(code, 200)
         self.assertEqual(self.request('DELETE', path, {'expected_version': restored['revision']})[0], 200)
         self.assertEqual(history_rows(self.history), [])
-        self.assertEqual(self.history.search('original', skip_recent=0), [])
+        self.assertEqual(self.history.search('original', self.server.character, 5), [])
         self.assertEqual(self.request('GET', path + '/turns')[0], 404)
 
     def test_clear_erases_the_delivery_index_and_character_tasks_as_deleting_a_conversation_does(self):
@@ -165,7 +165,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         try:
             with patch.object(self.server, 'handle_error'):
                 self.assertEqual(self.request('DELETE', path, body)[0], 500)
-            self.assertEqual(self.history.search('original', skip_recent=0), [])
+            self.assertEqual(self.history.search('original', self.server.character, 5), [])
             self.assertIsNone(runs.get('turn-original'))
             self.assertEqual(runs.db.execute('SELECT COUNT(*) FROM character_runs').fetchone()[0], 1)
             self.assertNotIn('deleted trace', str(self.server.trace.turn(trace['trace_id'], with_text=True)))

@@ -93,7 +93,7 @@ class DaemonBoundariesTest(unittest.TestCase):
         h.route_match = None
         h._memory_delete()
         h.json.assert_called_once_with(200, {'history_deleted': 1, 'facts_deleted': 0})
-        self.assertEqual(self.server.history.page(stored=True)[0], [])
+        self.assertEqual(self.server.history.page(model=True)[0], [])
         self.assertEqual(self.c.memory_journal.list(), [])
         self.assertEqual(jobs.goal(goal['goal_id']), goal)
         self.assertEqual(jobs.get(job['job_id']), job)

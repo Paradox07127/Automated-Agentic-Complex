@@ -9,7 +9,6 @@ import math
 import os
 from pathlib import Path, PurePath, PurePosixPath
 import secrets
-import sqlite3
 import threading
 import time
 from infra import paths
@@ -235,7 +234,7 @@ class WorkspaceService:
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.egress, self.clock = egress, clock
         self.lock = threading.RLock()
-        self.db = open_private_db(self.directory / paths.WORKSPACE_DB, WORKSPACE_SCHEMA, row_factory=sqlite3.Row)
+        self.db = open_private_db(self.directory / paths.WORKSPACE_DB, WORKSPACE_SCHEMA)
 
     def forget(self):
         """The records and scopes go; the files written stay the user's."""

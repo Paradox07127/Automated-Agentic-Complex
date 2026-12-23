@@ -12,7 +12,7 @@ from brain.markers import MOTION_SECONDS
 from brain.persona import cue
 from daemon.announce import COUNTED
 from observation.timeline import SEGMENT_S
-from personal.memory import RELEVANT, overlap
+from personal.memory import RELEVANT, bigrams, overlap
 from route_registry import INTEGRATION_REMINDER_PATH
 from traces.trace_store import new_trace_id
 
@@ -200,7 +200,9 @@ def _memory_search(h, query):
     if memory is None:
         return h.json(503, {"error": "no_memory"})
     facts = memory.active(owner="shared")
-    scored = sorted(((overlap(q, f["text"]), f) for f in facts), key=lambda p: (-p[0], -p[1]["recorded_at"]))
+    grams = bigrams(q)
+    scored = sorted(((overlap(grams, bigrams(f["text"])), f) for f in facts),
+                    key=lambda p: (-p[0], -p[1]["recorded_at"]))
     h.json(200, {"facts": [{"text": f["text"], "kind": f["kind"], "source": f["source"], "owner": f["owner"], "recorded_at": f["recorded_at"]}
                            for score, f in scored[:int(limit)] if score >= RELEVANT]})
 

@@ -1,5 +1,3 @@
-"""The festivals of a local date, named in the reply language: a fixed month-day table and the lunar festivals' dates
-for 2026-2035. Never from a model's recall or the network."""
 import datetime
 
 from brain.language import localized
@@ -42,6 +40,6 @@ JOIN = {"zh-Hans": "、", "en": " and ", "ja": "、"}
 
 
 def names(date, language):
-    """The festivals on date, joined in language (None: Chinese); "" when there is none."""
+    """language None: Chinese."""
     keys = [key for key in (_ON.get(date), FIXED.get((date.month, date.day))) if key]
     return localized(JOIN, language).join(localized(NAMES[key], language) for key in keys)

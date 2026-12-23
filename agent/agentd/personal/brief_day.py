@@ -1,4 +1,3 @@
-"""Local calendar-day statistics for the daily brief."""
 from bisect import bisect_right
 from collections import Counter
 from datetime import date, datetime, time, timedelta
@@ -18,16 +17,15 @@ NEED = {'done': ('agent', 'code'), 'err': (), 'turn': (), 'line': (), 'fg': ('sc
         'say': (), 'motion': (), 'touch': (), 'voice': ('voice',), 'mem': (), 'cost': (),
         'code': ('code',), 'shot': ('shot',), 'mask': ('scr', 'shot'), 'rem': ()}
 STANCES = ('sit', 'sit_window', 'stand', 'walk')  # Spatial.stance
-PLACES = 12  # her.places rows
-AWAY_LISTED = 30 * 60  # seconds away from the computer before a span is listed in focus.away
-CLIPS = 10  # clip rows of her.clips and of a range
-RANGE_DAYS = 31  # the most days GET /brief/range reads
-# A trace event is stored after its t_wall; this much earlier allows for a producer clock running ahead.
+PLACES = 12
+AWAY_LISTED = 30 * 60  # seconds away before a span is listed in focus.away
+CLIPS = 10
+RANGE_DAYS = 31
+# seconds a producer's clock may run ahead, so that an event's stored_at is before its t_wall
 STORED_EARLY = 86400
 
 
 def _error(kind, ident, at, title=None, reason=None, **ids):
-    """One row of `errors`: what failed, when, and the ids a page opens it by."""
     return {'kind': kind, 'id': ident, 'at': at, 'title': title, 'reason': reason,
             **{key: ids.get(key) for key in ('task_id', 'run_id', 'turn_id', 'trace_id', 'session_id')}}
 
@@ -37,7 +35,6 @@ def _counts(counts, limit=None, labels={}):
 
 
 def _motion_names(server):
-    """Action id and clip -> the action's name in the current character's actions.json; {} without a package."""
     try:
         root = server.characters.package(server.character).root
     except ValueError:
@@ -102,13 +99,13 @@ def _focus(server, enabled, sites_allowed, since, start, end, add):
     for a, duration, app, bundle, host, private, title in windows:
         if not app or app == HIDDEN['app'] or duration <= 0 \
                 or attention.blacklist.hides({'app': app, 'bundle_id': bundle, 'url_host': host,
-                                              'title': title}):  # blacklisted since
+                                              'title': title}):
             continue
         for x, y in overlaps(a, a + duration, active, ends):
             apps[app] += y - x
             if private or not sites_allowed:
                 continue
-            # C12 only supplies a Chrome/Edge host after ruling out private browsing. Safari cannot do that.
+            # Safari cannot rule out private browsing, so only a Chrome or Edge host counts here (C12).
             if host and bundle in ('com.google.Chrome', 'chrome.exe', 'msedge.exe'):
                 if host != HIDDEN['app'] and not attention.blacklist.hides_domain(host):
                     hosts[host] += y - x
@@ -129,7 +126,7 @@ def _focus(server, enabled, sites_allowed, since, start, end, add):
 
 
 def _agent_tools(agent, enabled, since, start, stop, end, failed):
-    """failed: gets run_id -> its `errors` row for each run that failed before stop."""
+    """failed: gets run_id -> its `errors` row."""
     tools = {'enabled': enabled, 'by_name': [], 'files_changed': 0, 'run_minutes': 0, 'asked': 0}
     if not enabled or agent is None:
         return tools
@@ -169,7 +166,6 @@ def _agent_tools(agent, enabled, since, start, stop, end, failed):
 
 
 def _coding_sessions(server, rows, since, stop, add, errors):
-    """errors: gets the `errors` row of each session that ended in error."""
     first = {}
 
     def activity(source, ident, at):
@@ -236,8 +232,7 @@ def _coding_sessions(server, rows, since, stop, add, errors):
 
 
 def _failed_turns(rows, since, stop, runs, errors):
-    """Each turn whose turn.settled failed before stop. A conversation turn is a `turn` row that takes the place of
-    its failed run's row; a background job's adds its trace to its run's row, or is a `turn` row without one."""
+    """A conversation turn's row replaces its failed run's; a background job's run keeps its row and gets the trace."""
     for turn_id, trace_id, wall, code, source in rows(
             "SELECT s.turn_id,s.trace_id,s.t_wall,json_extract(s.event,'$.attrs.error_code'),"
             "(SELECT json_extract(i.event,'$.attrs.source') FROM trace_events i"
@@ -256,7 +251,6 @@ def _failed_turns(rows, since, stop, runs, errors):
 
 
 def _traces(rows, switches, spatial, since, start, stop, now, add):
-    """(clip counts, her.desk rows by key, {places, quiet, masked})."""
     motions, places, masked = Counter(), Counter(), Counter()
     seated, seat_spans, window_seats, dispatched = {}, [], {}, {}
     quiet, held = [], {}
@@ -341,7 +335,6 @@ def _traces(rows, switches, spatial, since, start, stop, now, add):
 
 
 def _desk_log(rows, running, since, start, stop, end, add):
-    """character.desk_log's rows: her.touch, the edge and greet rows of her.desk, and on_desk_min."""
     touch, spans = dict.fromkeys(('pat', 'pinch', 'drag', 'wheel'), 0), {'visible': [], 'edge': []}
     greets = edges = 0
     for row, kind, at, until in rows('SELECT id,kind,at,until FROM desk_log WHERE at<? AND COALESCE(until,at)>=?'
@@ -385,7 +378,7 @@ def _rows(server):
 
 
 def _outcomes(server, rows, switches, since, start, stop, end, add):
-    """(`errors` rows from since, sorted, each also added as err; her.tools): what was done and what failed."""
+    """(the `errors` rows since `since`, her.tools)"""
     errors, runs = [], {}
     if switches['agent']:
         for at, state, task_id, title, reason, run_id in rows(
@@ -411,15 +404,13 @@ def _outcomes(server, rows, switches, since, start, stop, end, add):
 
 
 def _rollup(server, first, last):
-    """AttentionStore.rollup of the local days first..last; None while the daily brief is off."""
     if server.tally is None or not plugins.on('daily_brief'):
         return None
     return server.tally.rollup(first.isoformat(), last.isoformat())
 
 
 def _rolled(rollup, names):
-    """(app category rows, her stance minutes, her stance minutes by local hour, clip rows) of a rollup; a category
-    row's hours are its minutes in each local hour."""
+    """(app categories, stance minutes, stance minutes by local hour, clips) of a rollup."""
     hours, clips = rollup
     minutes = Counter()
     hourly = {}
@@ -542,10 +533,7 @@ def brief_day(server, day: date, now: float):
 
 
 def brief_range(server, first: date, last: date, now: float):
-    """GET /brief/range: each local day first..last by hour, and the range's app categories, apps, her stances and
-    clips. The apps come from attention's windows, which go after RETENTION: from apps_from on, None when no day has
-    them. A day is recorded when it counts anything, or when the app ran that day (a desk_log or rollup row) and the
-    day is not past history_retention, after which those rows go."""
+    """apps_from: attention's windows go after RETENTION; None when no day has them."""
     start, tomorrow = (datetime.combine(d, time.min).timestamp() for d in (first, last + timedelta(days=1)))
     end = min(now, tomorrow)
     stop = min(math.nextafter(now, math.inf), tomorrow)

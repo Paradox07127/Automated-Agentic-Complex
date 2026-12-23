@@ -1,6 +1,5 @@
 """The app's own records of the character's runs."""
 import json
-import sqlite3
 import threading
 import time
 import uuid
@@ -60,7 +59,7 @@ class RunStore:
         """retention(): seconds a run item is kept after its last update, and a run after it ended; None keeps all."""
         self.retention = retention
         self.accepts_run = accepts_run
-        self.db = open_private_db(path, RUN_STORE_SCHEMA, row_factory=sqlite3.Row)
+        self.db = open_private_db(path, RUN_STORE_SCHEMA)
         self.lock = threading.RLock()
         self.db.execute("INSERT OR IGNORE INTO character_metadata VALUES('conversation_id',?)", (str(uuid.uuid4()),))
         self.db.execute("UPDATE character_runs SET state='interrupted',ended_at=? "

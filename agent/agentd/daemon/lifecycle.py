@@ -355,7 +355,7 @@ class LifecycleMixin:
                 return 500, {"error": "reset_schema_unclassified"}
             before = lifecycle.counts()
             deleted, files = {}, {}  # table -> rows deleted, table -> its SQLite file
-            for owner in (self.history, self.sessions, self.trace, self.rituals):
+            for owner in (self.history, self.sessions, self.trace):
                 if owner is not None:
                     owner.clear()
             if self.memory is not None:

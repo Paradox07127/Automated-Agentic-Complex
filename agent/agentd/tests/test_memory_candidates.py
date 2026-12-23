@@ -56,7 +56,7 @@ class CandidateTests(unittest.TestCase):
         handler._memory_post(body={'expected_version':1})
         self.assertEqual(handler.json.call_args.args, (200, {'rejected':True}))
         self.assertFalse(self.memory.candidates())
-        with self.assertRaises(KeyError): self.memory.confirm(fact['fact_id'])
+        with self.assertRaises(KeyError): self.memory.correct(fact['fact_id'], None)
         self.assertFalse(self.extract('again', text='  喜欢 ＭＡＲＫＤＯＷＮ   简洁报告  ')['memories'])
         self.assertEqual(self.db.execute("SELECT state FROM facts WHERE fact_id=?", (fact['fact_id'],)).fetchone()[0], 'rejected')
 

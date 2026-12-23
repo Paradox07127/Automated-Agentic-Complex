@@ -72,7 +72,7 @@ class OwnershipTest(unittest.TestCase):
         self.assertNotIn('targetword', str(server.trace.turn(traces['aster'], with_text=True)))
         self.assertEqual(request(server, 'DELETE', path, body), (200, {'deleted': True}))
         self.assertEqual(self.topics('birch')['conversations'][0]['id'], retained['id'])
-        self.assertEqual(len(server.history.search('retainedword', skip_recent=0)), 1)
+        self.assertEqual(len(server.history.search('retainedword', 'birch', 5)), 1)
         self.assertIsNotNone(self.c.store.get('birch'))
         self.assertIsNotNone(self.c.memory_journal.get('birch'))
         self.assertIn('retainedword', str(server.trace.turn(traces['birch'], with_text=True)))

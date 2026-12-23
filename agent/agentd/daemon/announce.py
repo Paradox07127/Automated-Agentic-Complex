@@ -521,7 +521,7 @@ class AnnounceMixin:
             self.feed.publish("commitment", {"action": "missed", "commitment": item})
             self._announce_commitment("reminder_missed", "P1", self._headlines()["missed_wait"].format(
                 text=item['text'], awaited=awaited(item['trigger'], self.reply_language_code())), item["id"], silent=off)
-        self._announce_missed(self.commitments.late())
+        self._announce_missed(self.commitments.miss_late())
         items = self.commitments.due()
         if not items:
             return
@@ -549,7 +549,7 @@ class AnnounceMixin:
     def recover_commitments(self, commitments=None):
         """commitments: the store to recover and then serve; None recovers self.commitments."""
         commitments = commitments or self.commitments
-        missed = commitments.recover()
+        missed = commitments.miss_late(restarted=True)
         self.commitments = commitments  # only now may a tick see it, or an overdue reminder would be said as due
         self._announce_missed(missed)
 

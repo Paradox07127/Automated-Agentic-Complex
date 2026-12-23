@@ -1,4 +1,3 @@
-"""The operating system holds agentd's provider and service credentials; infra.platform's secret_store opens it."""
 from contextlib import contextmanager
 import logging
 import uuid
@@ -7,8 +6,7 @@ LOG = logging.getLogger(__name__)
 
 
 class ModelError(RuntimeError):
-    """A stable error code; str() is the code. detail: the cause as the provider or the network reported it, with
-    credentials removed (transport.failure_detail), or None."""
+    """str() is the code; detail: the cause as reported, with credentials removed, or None."""
 
     def __init__(self, code, detail=None):
         super().__init__(code)
@@ -31,7 +29,7 @@ class MemorySecrets:
 
 @contextmanager
 def setting_secret(store, previous, prefix, value):
-    """Commit an endpoint and its credential reference together. None keeps the key, empty bytes clear it."""
+    """value None keeps the key, empty bytes clear it."""
     if value is None:
         yield previous
         return

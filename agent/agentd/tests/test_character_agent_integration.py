@@ -25,7 +25,7 @@ from test_character_agent_runtime import FakeSession, chat
 
 def history_rows(history):
     """Every history row as stored, oldest first."""
-    return history.page(limit=PAGE_MAX, stored=True)[0][::-1]
+    return history.page(limit=PAGE_MAX, model=True)[0][::-1]
 
 
 class IntegrationFixture(test_server.FeedServerCase):

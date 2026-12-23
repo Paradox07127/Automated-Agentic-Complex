@@ -72,7 +72,7 @@ def start(server, store_db):
                                  allowed=lambda row: server.attention is not None and server._signals_allowed(row),
                                  pending=server.broker.pending, clock=server.clock, worklog=server.worklog,
                                  semantic=server.character_agent.semantic,
-                                 report_time=server.rituals.report_time, egress=server.egress,
+                                 egress=server.egress,
                                  work_allowed=lambda row: work_row_allowed(server, row),
                                  absent=lambda: server.user_now.snapshot()["absence"] is not None,
                                  look=lambda app: server.spatial.computer_use(

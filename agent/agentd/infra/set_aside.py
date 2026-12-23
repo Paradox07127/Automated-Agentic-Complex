@@ -1,11 +1,9 @@
-"""A state file damaged past reading, copied aside before a save writes over it."""
 import os
 import tempfile
 
 
 def set_aside(path):
-    """Copies the file at path to the first free name of <name>.unreadable, -2, -3 …, made as atomic_write_text
-    makes path, so the copy is as private as the file (it may hold key references, or a key an old build saved)."""
+    """Copied as private as the file itself: it may hold key references."""
     aside, n = path.with_name(path.name + ".unreadable"), 1
     while aside.exists():
         n += 1

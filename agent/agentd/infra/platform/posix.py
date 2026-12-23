@@ -1,10 +1,8 @@
-"""infra.platform on macOS and Linux."""
 import asyncio
 from contextlib import ExitStack
 import ctypes as C
 import errno
 import fcntl
-import functools
 import os
 from pathlib import Path
 import re
@@ -14,7 +12,6 @@ import signal
 import socket
 import stat
 import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -114,8 +111,7 @@ class _UnixServer:
 
 
 async def serve_ipc(handle_connection, prefix, limit=2 ** 16):
-    # A short base keeps the path under the unix socket limit; gettempdir() follows TMPDIR, which for a runner is deep
-    # inside its state directory. mkdtemp makes the directory 0700.
+    # Not gettempdir(): a runner's TMPDIR is too deep for the unix socket path limit.
     directory = tempfile.mkdtemp(prefix=prefix, dir="/tmp")
     path = os.path.join(directory, "mcp.sock")
     try:
@@ -207,18 +203,10 @@ def lock_dir(root, directory):
         raise
 
 
-@functools.cache
-def _clonefile():
-    clone = C.CDLL(None, use_errno=True).clonefile
-    clone.argtypes = [C.c_char_p, C.c_char_p, C.c_int]
-    clone.restype = C.c_int
-    return clone
-
-
 def clone_file(source, destination):
-    if sys.platform != "darwin":
-        return False
-    if _clonefile()(os.fsencode(source), os.fsencode(destination), 0) == 0:
+    clone = C.CDLL(None, use_errno=True).clonefile
+    _declare(clone, C.c_int, C.c_char_p, C.c_char_p, C.c_int)
+    if clone(os.fsencode(source), os.fsencode(destination), 0) == 0:
         return True
     error = C.get_errno()
     if error not in {errno.EXDEV, errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS}:
@@ -249,18 +237,14 @@ def start_menu_programs(name):
     return []
 
 
-def parse_pmset_batt(text):
-    """`pmset -g batt`'s power source: True on AC (also a Mac without a battery), False on battery, None unknown."""
-    source = re.search(r"Now drawing from '([^']+)'", text)
-    return None if source is None else source[1] == "AC Power"
-
-
-def read_ac_power(*, run=subprocess.run):
+def read_ac_power():
+    """A Mac without a battery reads AC Power too; None: unknown."""
     try:
-        done = run(["/usr/bin/pmset", "-g", "batt"], capture_output=True, text=True, timeout=5)
-    except (OSError, subprocess.SubprocessError):  # Linux has no pmset
+        done = subprocess.run(["/usr/bin/pmset", "-g", "batt"], capture_output=True, encoding="utf-8", timeout=5)
+    except (OSError, subprocess.SubprocessError):
         return None
-    return parse_pmset_batt(done.stdout) if done.returncode == 0 else None
+    source = re.search(r"Now drawing from '([^']+)'", done.stdout)
+    return source and source[1] == "AC Power"
 
 
 class _Usage(C.Structure):
@@ -269,8 +253,6 @@ class _Usage(C.Structure):
 
 
 def own_memory():
-    if sys.platform != "darwin":
-        return int(Path("/proc/self/statm").read_text(encoding="ascii").split()[1]) * os.sysconf("SC_PAGE_SIZE")
     usage = _Usage()
     if C.CDLL(None).proc_pid_rusage(os.getpid(), 0, C.byref(usage)): raise OSError("proc_pid_rusage failed")
     return usage.phys_footprint
@@ -280,8 +262,8 @@ def machine_memory():
     return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
 
 
-def launch_desktop_app(bundle_id, windows_relpath, *, run=subprocess.run):
-    return run(["open", "-b", bundle_id], capture_output=True, timeout=30).returncode == 0
+def launch_desktop_app(bundle_id, windows_relpath):
+    return subprocess.run(["open", "-b", bundle_id], capture_output=True, timeout=30).returncode == 0
 
 
 def watch_parent(pid, stop):
@@ -387,6 +369,4 @@ class Keychain:
 
 
 def secret_store(directory):
-    if sys.platform != "darwin":
-        raise _unavailable()
     return Keychain()

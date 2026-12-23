@@ -138,7 +138,7 @@ class SessionsMixin:
         try:
             with commitments.lock:
                 if action == "snooze":
-                    item = commitments.postpone(commitment_id, self.server.clock() + body["minutes"] * 60)
+                    item = commitments.snooze(commitment_id, self.server.clock() + body["minutes"] * 60, once=True)
                 elif action == "complete":
                     item = commitments.complete(commitment_id)
                 else:

@@ -1,4 +1,3 @@
-"""Checks JSON values against the schema subset protocol/C6-agentd-api/schemas/README.md lists."""
 import base64
 import binascii
 import json
@@ -21,8 +20,7 @@ KEYWORDS = frozenset(("type", "properties", "required", "additionalProperties", 
 
 
 def load(path):
-    """The schema of the JSON file at path, each {"$ref": file} (a path relative to the file naming it) replaced by that
-    file's schema without its examples; keywords beside a $ref replace its own, but properties and required join it."""
+    """The schema at path, each {"$ref": file} replaced; keywords beside a $ref win, properties and required join."""
     path = Path(path).resolve()
     return _resolve(json.loads(path.read_text(encoding="utf-8")), path.parent, (path,))
 
@@ -61,10 +59,7 @@ def _same(a, b):
 
 
 def problems(schema, value, path=""):
-    """Each (path, what) where value breaks schema; path is "" for the root, else like `facts[1].state`.
-
-    A value that matches no anyOf branch gets the problems of the branch it comes closest to. The schema `false` fits no
-    value: as a property's schema it says the key is absent."""
+    """Each (path, what) where value breaks schema; of an anyOf no branch fits, the closest branch's."""
     if schema is False:
         yield path, "not allowed"
         return
@@ -153,8 +148,7 @@ def _string_problems(schema, value, path):
 
 
 def needs(schema, value):
-    """The x-capability of each place in schema that value fills, as of a value that fits it: an anyOf names the
-    capabilities of the first branch the value fits."""
+    """The x-capability of each place in schema that value fills."""
     if not isinstance(schema, dict):
         return
     if "x-capability" in schema:
@@ -173,5 +167,5 @@ def needs(schema, value):
 
 
 def first_problem(schema, value):
-    """The path of the first place value breaks schema ("$" for the root), or None."""
+    """"$" for the root."""
     return next((path or "$" for path, _ in problems(schema, value)), None)

@@ -17,7 +17,6 @@ import test_server  # noqa: E402
 from test_server import ScriptedMouth  # noqa: E402
 from test_server import EVENTS, HOOK, UI  # noqa: E402
 import test_speech  # noqa: E402
-from test_history import history_rows  # noqa: E402
 from test_turn import relay_for  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
 from support import serve_in_thread, wait_for  # noqa: E402
@@ -59,7 +58,7 @@ class HistoryServerCase(test_server.FeedServerCase):
         return db
 
     def rows(self):
-        return history_rows(History(self.store(), character_id="birch"))
+        return History(self.store(), character_id="birch").page()[0][::-1]
 
 
 class RestartTest(HistoryServerCase):
@@ -76,7 +75,7 @@ class RestartTest(HistoryServerCase):
         self.thread = serve_in_thread(self.server)
         self.server.history = History(self.store(), character_id=self.server.character)
         mouth = ScriptedMouth(self.fake, character="aster")
-        mouth.history = self.server.history.window("aster", mouth.max_turns, NAMES)
+        mouth.history = [turn for _, turn in self.server.history.window("aster", mouth.max_turns, NAMES)]
         self.server.mouth = mouth
         self.line("第三句")
         # The reloaded window is what the live one was: replies with their markers.
@@ -109,7 +108,7 @@ class CharacterSwitchTest(HistoryServerCase):
         self.assertEqual([(r["character_id"], r["persona_revision"]) for r in rows],
                          [("aster", DEV.revision("aster")), ("birch", DEV.revision("birch"))])
         window = History(self.store(), character_id="birch").window("birch", 8, NAMES)
-        self.assertEqual([turn[1]["content"] for turn in window], ["".join(REPLY)])
+        self.assertEqual([turn[1]["content"] for _, turn in window], ["".join(REPLY)])
         self.assertEqual(rows[0]["reply"], SHOWN)
 
 

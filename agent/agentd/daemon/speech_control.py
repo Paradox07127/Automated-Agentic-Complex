@@ -145,7 +145,7 @@ class SpeechControlMixin:
 
     def _read_window(self, character, mouth):
         names = {cid: card["name"] for cid, card in self.characters.named_cards().items()}
-        return self.history.window(character, mouth.max_turns, names, with_ids=True)
+        return self.history.window(character, mouth.max_turns, names)
 
     def load_window(self):
         """A deleted fact or a receipt finds each of its turns by line_id, as it finds a turn spoken since."""
