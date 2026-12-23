@@ -11,17 +11,16 @@ import type { Ops, OpsContext } from './context.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 type WebState = 'granted' | 'denied' | 'notDetermined' | 'unsupported';
-type Helper = NonNullable<OpsContext['helper']>;
 
-/** The kinds each helper was asked for; macOS shows its prompt only for the first request. */
-const asked = new WeakMap<Helper, Set<string>>();
+/** The kinds the helper was asked for; macOS shows its prompt only for the first request. */
+const asked = new Set<string>();
 
 /** A helper reading as protocol.ts `PermissionState`. */
-function webState(kind: string, reading: unknown, helper?: Helper | null): WebState {
+function webState(kind: string, reading: unknown): WebState {
   if (reading === 'notApplicable') return 'unsupported';
   // The system cannot tell a refused screen recording or accessibility grant from one never asked; one we asked for is refused.
   if (kind === 'screenRecording' || kind === 'accessibility') {
-    return reading === 'granted' ? 'granted' : helper && asked.get(helper)?.has(kind) ? 'denied' : 'notDetermined';
+    return reading === 'granted' ? 'granted' : asked.has(kind) ? 'denied' : 'notDetermined';
   }
   return reading === 'granted' || reading === 'denied' || reading === 'notDetermined' ? reading : 'unsupported';
 }
@@ -38,7 +37,7 @@ export async function helperStatus(ctx: Pick<OpsContext, 'helper' | 'log'>): Pro
 /** One grant's protocol.ts `PermissionState` now. */
 export async function readGrant(ctx: Pick<OpsContext, 'helper' | 'log'>, kind: string): Promise<string> {
   const status = await helperStatus(ctx);
-  return status ? webState(kind, status[kind], ctx.helper) : 'unsupported';
+  return status ? webState(kind, status[kind]) : 'unsupported';
 }
 
 /** `permissions.request` for one of the helper's kinds; its state, or null when the helper did not answer. */
@@ -46,7 +45,7 @@ async function helperRequest(ctx: Pick<OpsContext, 'helper' | 'log'>, kind: stri
   if (!ctx.helper) return null;
   const reply = await ctx.helper.request('permissions.request', { kind });
   if (reply.ok) {
-    asked.set(ctx.helper, (asked.get(ctx.helper) ?? new Set()).add(kind));
+    asked.add(kind);
     return reply.result.state;
   }
   ctx.log(`helper permissions.request kind=${kind} failed code=${reply.error.code}`);
@@ -59,13 +58,10 @@ const pluginGrants = (id: string): readonly string[] => (PLUGINS.find((p) => p.i
 /** On macOS, has the helper, which captures, ask once for each grant `plugins` need and it lacks: its captures only check,
  *  so without this the system never shows its prompt nor lists the app. */
 export async function askForPluginGrants(ctx: Pick<OpsContext, 'helper' | 'platform' | 'log'>, plugins: readonly string[]): Promise<void> {
-  const { platform } = ctx;
-  if (!grantPrompts(platform)) return;
-  const kinds = [...new Set(plugins.flatMap(pluginGrants))].sort();
-  if (kinds.length === 0) return;
+  const kinds = new Set(plugins.flatMap(pluginGrants));
+  if (!grantPrompts(ctx.platform) || kinds.size === 0) return;
   const status = await helperStatus(ctx);
-  if (status === null) return;
-  for (const kind of kinds) if (status[kind] !== 'granted') await helperRequest(ctx, kind);
+  if (status) for (const kind of kinds) if (status[kind] !== 'granted') await helperRequest(ctx, kind);
 }
 
 const SECURITY = 'x-apple.systempreferences:com.apple.preference.security?';
@@ -96,7 +92,7 @@ export async function openSettings(ctx: OpsContext, pane: string, ask = true): P
 }
 
 export function permissionsOps(ctx: OpsContext): Ops {
-  const { platform } = ctx, prompts = grantPrompts(platform);
+  const prompts = grantPrompts(ctx.platform);
   // Windows has a grant for the microphone and the toast setting only, so the page lists no other.
   const kinds = prompts ? PERMISSION_KINDS : ['microphone', 'notifications'];
   return {
@@ -104,14 +100,14 @@ export function permissionsOps(ctx: OpsContext): Ops {
       const status = await helperStatus(ctx);
       // Unknown, not unsupported: the page reads unsupported as a grant this system does not need.
       if (status === null) throw new BridgeFailure('unavailable', 'the helper did not answer');
-      return Object.fromEntries(kinds.map((k) => [k, webState(k, status[k], ctx.helper)]));
+      return Object.fromEntries(kinds.map((k) => [k, webState(k, status[k])]));
     },
     'permissions.request': async ([kind]) => {
-      if (typeof kind !== 'string' || !PERMISSION_KINDS.includes(kind as PermissionKind)) throw new BridgeFailure('invalid_args', 'permission kind');
+      if (!PERMISSION_KINDS.includes(kind as PermissionKind)) throw new BridgeFailure('invalid_args', 'permission kind');
       if (!prompts && kind === 'notifications') return 'unsupported';
-      const state = await helperRequest(ctx, kind);
+      const state = await helperRequest(ctx, kind as PermissionKind);
       if (state === null) throw new BridgeFailure('unavailable', 'the helper did not answer');
-      return webState(kind, state, ctx.helper);
+      return webState(kind as PermissionKind, state);
     },
     'permissions.guide': async ([kind, from]) => {
       if (typeof kind !== 'string' || !DRAG_GRANTS.includes(kind as DragGrantKind)) throw new BridgeFailure('invalid_args', 'permission kind');

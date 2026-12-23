@@ -22,12 +22,6 @@ export function desktopSessionsDir(platform: ShellPlatform, env: Readonly<Record
     : join(home, 'Library/Application Support/Claude/claude-code-sessions');
 }
 
-/** How the helper brings a session forward: an app by its bundle id (macOS) or among the running processes by exe name and
- *  install folder (Windows); a pid as its or its nearest ancestor's app (macOS) or by its console's window (Windows). */
-export function jumpActivation(platform: ShellPlatform): { app: 'bundleId' | 'process'; pid: 'ancestors' | 'console' } {
-  return platform === 'windows' ? { app: 'process', pid: 'console' } : { app: 'bundleId', pid: 'ancestors' };
-}
-
 /** The AppleScript error number at the end of osascript's error line (`… (-1743)`), or null. */
 export function appleScriptError(line: string): number | null {
   const m = /\((-?\d+)\)\s*$/.exec(line);

@@ -4,7 +4,7 @@ import { realpath, stat } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import { jumpPlan, parseSessions, type SessionInfo } from '../../common/session-jump.ts';
+import { jumpPlan, type SessionInfo } from '../../common/session-jump.ts';
 import { sessionsRoute } from '../../common/stack-cards.ts';
 import { localPath, terminalLaunch } from '../platform/index.ts';
 import { appleScriptError, jumpKinds } from '../platform/jump.ts';
@@ -33,15 +33,8 @@ async function existingArtifact(path: string): Promise<string | null> {
 export function openOps(ctx: OpsContext): Ops {
   return {
     'open.url': async ([text]) => {
-      let url: URL | null = null;
-      if (typeof text === 'string' && new TextEncoder().encode(text).length <= 2048) {
-        try {
-          url = new URL(text);
-        } catch { /* refused below */ }
-      }
-      if (!url || !['http:', 'https:'].includes(url.protocol) || url.hostname === '') {
-        throw new BridgeFailure('invalid_args', 'an http(s) URL');
-      }
+      const url = URL.parse(String(text));
+      if (!url || !['http:', 'https:'].includes(url.protocol)) throw new BridgeFailure('invalid_args', 'an http(s) URL');
       await ctx.shell.openExternal(url.href);
       return null;
     },
@@ -60,23 +53,13 @@ export function openOps(ctx: OpsContext): Ops {
       return null;
     },
     'open.jumpToSession': async ([id], page) => {
-      if (typeof id !== 'string' || id === '' || Buffer.byteLength(id) > 256) throw new BridgeFailure('invalid_args', 'session id');
-      // backendDown unless agentd answers 200 with sessions that decode.
-      let list: SessionInfo[] | null = null;
-      try {
-        const reply = await ctx.agentd?.json('GET', '/sessions');
-        if (reply?.status === 200) list = parseSessions(reply.body);
-      } catch { /* below */ }
-      if (list === null) throw new Error(i18n.t('appMain:open.backendDown'));
-      const session = list.find((s) => s.sessionId === id);
+      const reply = await ctx.agentd?.json('GET', '/sessions').catch(() => null);
+      if (reply?.status !== 200) throw new Error(i18n.t('appMain:open.backendDown'));
+      const session = (reply.body!.sessions as SessionInfo[]).find((s) => s.session_id === id);
       if (!session) throw new Error(i18n.t('appMain:open.noSession'));
-      // An own session opens on the main window's sessions route.
-      if (session.own && ctx.surface === 'main') {
-        page.pushRoute(sessionsRoute(id));
-        return null;
-      }
-      if (session.own && ctx.openMain) {
-        ctx.openMain(sessionsRoute(id));
+      if (session.own) {
+        if (ctx.surface === 'main') page.pushRoute(sessionsRoute(session.session_id));
+        else ctx.openMain(sessionsRoute(session.session_id));
         return null;
       }
       const plan = jumpPlan(session, jumpKinds(ctx.platform));
@@ -85,16 +68,14 @@ export function openOps(ctx: OpsContext): Ops {
       if (text !== JUMPED) throw new Error(text);
       return null;
     },
-    /** The checks, the confirmation, then Terminal through osascript; on Windows a console in the home folder, where
-     *  Terminal's new window opens too. */
     'open.runInTerminal': async ([command]) => {
       // Bidi and line-separator marks would make the confirmation show another command than the one run.
       if (typeof command !== 'string' || command === '' || Buffer.byteLength(command) > 4096 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(command)) {
         throw new BridgeFailure('invalid_args', 'a one-line command');
       }
       if (!(await ctx.confirm(i18n.t('appMain:open.confirmRun', { command })))) throw new BridgeFailure('declined', 'open.runInTerminal');
-      const commands = ctx.commands ?? systemCommands, { platform } = ctx;
-      const launch = terminalLaunch(command, (paths) => commands.executable(paths), platform);
+      const commands = ctx.commands ?? systemCommands;
+      const launch = terminalLaunch(command, (paths) => commands.executable(paths), ctx.platform);
       // It may wait on the Automation prompt or on Terminal starting.
       const result = await commands.run(launch.file, launch.args, null, launch.window);
       if (result.ok) return null;

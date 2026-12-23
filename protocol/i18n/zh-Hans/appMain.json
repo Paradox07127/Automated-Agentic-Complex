@@ -285,9 +285,6 @@
     "foregroundRefused": "Windows 未允许将会话窗口切换至前台，请在任务栏中手动点击该窗口",
     "tabNotSelected": "已切换至终端窗口，但未能定位到会话所在的标签页"
   },
-  "observation": {
-    "notObject": "后台服务返回的数据格式异常"
-  },
   "open": {
     "artifactGone": "文件可能已被移动、删除或替换，请让{{ta}}重新检查结果。",
     "notFound": "未找到指定的文件或文件夹",

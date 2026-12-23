@@ -95,7 +95,7 @@ import { trayContextMenu } from './menus/tray.ts';
 import { SystemNotifier } from './notify/system.ts';
 import { greetOnDesktop, onboardingWindow, type OnboardingDestination, playToEnd } from './onboarding/window.ts';
 import { adoptPasted, adoptPaths, dropOldPasted, filePage, SCOPE_FILE_TYPES } from './ops/adopt.ts';
-import { approvalDialogs } from './ops/agentd.ts';
+import { closeEndedApproval } from './ops/agentd.ts';
 import { bundleBuild } from './ops/app.ts';
 import { processUsageReader, resendOverrides } from './ops/avatar.ts';
 import { catalogGender, characterArt, danceOn, dropMmdScans, endLiveFollows, importMotion, shellMmdSync, stopTools as stopCharacterTools } from './ops/character.ts';
@@ -807,7 +807,7 @@ store?.subscribe((e) => turnMarks?.feed(e));
 store?.subscribe((e) => void handleNudge(e, hostLink, helper, { helperY: helperYFor(), mainHeight: () => screen.getPrimaryDisplay().bounds.height },
   (line) => appendLog(config!.supportDir, 'companion', line)));
 store?.subscribe(annotations.receive);
-store?.subscribe(approvalDialogs.receive);
+store?.subscribe(closeEndedApproval);
 store?.subscribe((e) => handleSettingsChanged(e, settingsKeysChanged));
 function settingsKeysChanged(keys: string[]): void {
   settingsChanges.changed(keys);
@@ -1150,15 +1150,10 @@ const observation = agentdClient === null ? null : (() => {
   const client = agentdClient;
   return new ObservationControl({
     request: client.json.bind(client),
-    now: Date.now,
     paused: () => attention?.pauseIntake(),
     changed: () => {
       menus.refreshIcon();
       desktop?.pushState();
-    },
-    after: (ms, fn) => {
-      const timer = setTimeout(fn, ms);
-      return () => clearTimeout(timer);
     },
   });
 })();

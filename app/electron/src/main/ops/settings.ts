@@ -1,5 +1,4 @@
-// `settings.*` over config.json. A save runs the effects agentd and the login item take, and on Windows
-// restarts the renderer; not the hot keys'. Hot keys the system refused read as none.
+// `settings.*` over config.json, and what a save has the running parts do.
 import { existsSync, readdirSync, truncateSync, lstatSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
@@ -16,18 +15,14 @@ import { logPath, webLogs } from '../log.ts';
 import { DEFAULTS_MARK } from '../packaged.ts';
 import { stopDances } from './avatar.ts';
 import { danceOn } from './character.ts';
-import type { Ops, OpsContext, ToolResult } from './context.ts';
+import type { Ops, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 import { clearPasted } from './adopt.ts';
 import { listed } from './holding.ts';
 import { askForPluginGrants } from './permissions.ts';
+import { parseJson } from '../../common/json.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
-
-/** The values that read as settings. */
-function loadSettings(path: string): Record<string, SettingValue> {
-  return settingValues(configStore.readStrict(path));
-}
 
 /** Merges `values` into the file. */
 export function saveSettings(path: string, values: Record<string, SettingValue>): void {
@@ -56,108 +51,65 @@ function wipeLocalFiles(supportDir: string): number {
 export function settingsOps(ctx: OpsContext): Ops {
   const path = ctx.config.path, platform = ctx.platform;
   const refused = () => ctx.unregisteredHotkeys?.() ?? {};
-  const unreadable = () => new BridgeFailure('config_unreadable', basename(path));
   const load = () => {
     try {
-      return loadSettings(path);
+      return settingValues(configStore.readStrict(path));
     } catch {
-      throw unreadable();
+      throw new BridgeFailure('config_unreadable', basename(path));
     }
   };
-  /** The local files cleared after agentd's reset, logged with `agentdLine`. */
-  const wipeLocal = (agentdLine: string): void => {
-    if (ctx.config.supportDir === null) throw new BridgeFailure('failed', i18n.t('appMain:shared.noSupportDir'));
-    let files: number;
-    try {
-      files = wipeLocalFiles(ctx.config.supportDir);
-    } catch (e) {
-      throw new BridgeFailure('failed', errorText(e));
-    }
-    ctx.log(`settings wipe local data: ${agentdLine} local files=${files}`);
-  };
-  /** The rows a reset body's `deleted` counts. */
-  const rowsOf = (body: Record<string, unknown>): number =>
-    Object.values((body.deleted ?? {}) as Record<string, unknown>).filter(Number.isInteger).reduce((a: number, b) => a + (b as number), 0);
-  const status = async (method: string, route: string, body: unknown): Promise<number> => {
-    try {
-      return (await ctx.agentd!.request(method, route, body)).status;
-    } catch {
-      return 0;
-    }
-  };
-  /** Runs a save's effects; returns the config keys whose effect failed. */
-  const apply = async (effects: ReturnType<typeof planSave>['effects']): Promise<string[]> => {
-    const failed: string[] = [];
-    for (const effect of effects) {
-      if (effect.kind !== 'loginItem' && !ctx.agentd) continue;
-      if (effect.kind === 'revoke') {
-        const s = await status('POST', '/context/privacy/sync', { revoke: [effect.revoke] });
-        if (s !== 200) {
-          ctx.log(`${effect.revoke} privacy_sync status=${s}`);
-          failed.push(effect.key);
-        }
-      } else if (effect.kind === 'loginItem') {
-        if (ctx.loginItem.enabled() === null) continue;
+  /** The local files, once agentd's own are gone. */
+  const wipeLocal = () => ctx.log(`settings wipe local data: files=${wipeLocalFiles(ctx.config.supportDir!)}`);
+  /** The config keys whose effect failed. */
+  const run = async (effect: ReturnType<typeof planSave>['effects'][number]): Promise<string[]> => {
+    /** `keys` unless the running agentd took the change; one that does not run reads them at its start. */
+    const tell = async (keys: string[], method: string, route: string, body: object): Promise<string[]> => {
+      if (!ctx.agentd) return [];
+      const status = await ctx.agentd.request(method, route, body).then((r) => r.status, () => 0);
+      if (status === 200) return [];
+      ctx.log(`settings save ${method} ${route} status=${status}`);
+      return keys;
+    };
+    switch (effect.kind) {
+      case 'revoke': return tell([effect.key], 'POST', '/context/privacy/sync', { revoke: [effect.revoke] });
+      case 'agentdLive': return tell(effect.keys, 'POST', '/settings/changed', { ui_language: ctx.uiLanguage?.() ?? 'zh-Hans' });
+      case 'stateAffectsBehavior': return tell(['state_affects_behavior'], 'PUT', '/character/state/switch', { affects_behavior: effect.on });
+      case 'behaviorSwitches': return tell(effect.keys, 'PUT', '/behavior/switches',
+        behaviorSwitches(configStore.readStrict(path), platform, ctx.dockOpen?.() ?? false, ctx.reducedMotion?.() ?? false));
+      case 'loginItem':
+        if (ctx.loginItem.enabled() === null) return [];
         ctx.loginItem.set(effect.on);
-        if (ctx.loginItem.enabled() !== effect.on) failed.push('launch_at_login');
-      } else if (effect.kind === 'restartAvatar' || effect.kind === 'fps' || effect.kind === 'hotkeys' || effect.kind === 'renderLive'
-        || effect.kind === 'touch' || effect.kind === 'actionSwitch' || effect.kind === 'appearance' || effect.kind === 'weather'
-        || effect.kind === 'language') {
-        continue;
-      } else if (effect.kind === 'agentdLive') {
-        const s = await status('POST', '/settings/changed', { ui_language: ctx.uiLanguage?.() ?? 'zh-Hans' });
-        if (s !== 200) {
-          ctx.log(`settings changed post status=${s}`);
-          failed.push(...effect.keys);
-        }
-      } else if (effect.kind === 'stateAffectsBehavior') {
-        const s = await status('PUT', '/character/state/switch', { affects_behavior: effect.on });
-        if (s !== 200) {
-          ctx.log(`state switch put status=${s}`);
-          failed.push('state_affects_behavior');
-        }
-      } else {
-        let raw: Record<string, unknown> = {};
-        try {
-          raw = configStore.readStrict(path);
-        } catch { /* agentd's defaults */ }
-        const s = await status('PUT', '/behavior/switches', behaviorSwitches(raw, platform, ctx.dockOpen?.() ?? false, ctx.reducedMotion?.() ?? false));
-        if (s !== 200) {
-          ctx.log(`behavior switches put status=${s}`);
-          failed.push(...effect.keys);
-        }
-      }
+        return ctx.loginItem.enabled() === effect.on ? [] : ['launch_at_login'];
+      case 'restartAvatar': ctx.supervisor?.restartAvatar?.(); break;
+      case 'fps': ctx.saved?.fps(); break;
+      case 'hotkeys': for (const [key, name] of effect.saved) ctx.saved?.hotkey(key, name); break;
+      case 'renderLive': ctx.saved?.renderLive?.(effect.keys); break;
+      case 'touch': ctx.saved?.touch?.(); break;
+      case 'actionSwitch': setSwitch(effect.id, effect.on); break;
+      case 'appearance': ctx.saved?.appearance?.(); break;
+      case 'weather': ctx.saved?.weather?.(); break;
+      case 'language': ctx.saved?.language?.();
     }
-    return failed;
+    return [];
   };
   /** The current character's table is stored and sent, the other configured characters' only stored
    *  (the link sends a stored table when her list comes); a character without one gets one only to turn it off. */
   const setSwitch = (id: string, on: boolean) => {
     let characters: string[];
-    let doc: Record<string, unknown>;
     try {
       characters = loadConfig(path, platform).characters.map((c) => c.id);
-      doc = configStore.readStrict(path);
     } catch (e) {
       ctx.log(`${id} save: ${errorText(e)}`);
       return;
     }
-    const current = ctx.avatar?.currentCharacter ?? null;
-    const others: string[] = [];
-    let currentSave: { character: string; table: Record<string, boolean> } | null = null;
-    for (const character of characters) {
-      const stored = storedSwitches(doc, character);
-      if (stored === null && on) continue;
-      if (character === current && ctx.looks) currentSave = { character, table: { ...stored, [id]: on } };
-      else others.push(character);
-    }
+    const doc = configStore.readStrict(path), current = ctx.looks ? ctx.avatar?.currentCharacter ?? null : null;
+    const kept = characters.filter((c) => !on || storedSwitches(doc, c) !== null), others = kept.filter((c) => c !== current);
     if (others.length > 0) {
-      configStore.update(path, (fresh) => others.reduce(
-        (d, character) => withSwitches(d, character, { ...storedSwitches(d, character), [id]: on }), fresh));
+      configStore.update(path, (fresh) => others.reduce((d, c) => withSwitches(d, c, { ...storedSwitches(d, c), [id]: on }), fresh));
     }
-    if (currentSave && ctx.looks) {
-      const failed = (why: string) => ctx.log(`${id} save ${currentSave.character} failed: ${why}`);
-      ctx.looks.saveSwitches(currentSave.character, currentSave.table).then((r) => { if (r.error !== undefined) failed(r.error); },
+    if (current !== null && kept.includes(current)) {
+      const failed = (why: string) => ctx.log(`${id} save ${current} failed: ${why}`);
+      ctx.looks!.saveSwitches(current, { ...storedSwitches(doc, current), [id]: on }).then((r) => { if (r.error !== undefined) failed(r.error); },
         (e: unknown) => failed(errorText(e)));
     }
   };
@@ -165,7 +117,7 @@ export function settingsOps(ctx: OpsContext): Ops {
   const write = async (changes: Record<string, SettingValue>): Promise<Record<string, unknown>> => {
     let saved: Record<string, SettingValue>;
     try {
-      saved = loadSettings(path);
+      saved = load();
     } catch {
       // Saving over an unreadable file would drop every other key.
       return { restart: 'none', notApplied: [], error: i18n.t('appMain:settings.configUnreadable') };
@@ -193,18 +145,7 @@ export function settingsOps(ctx: OpsContext): Ops {
     const turnedOn = Object.keys(plan.write).filter((k) => k.startsWith('plugins.') && plan.write[k] === true);
     if (turnedOn.length > 0) void askForPluginGrants(ctx, turnedOn.map((k) => k.slice('plugins.'.length)));
     if (danced && plan.write['plugins.dance'] === false) stopDances(ctx);
-    for (const effect of plan.effects) {
-      if (effect.kind === 'restartAvatar') ctx.supervisor?.restartAvatar?.();
-      else if (effect.kind === 'fps') ctx.saved?.fps();
-      else if (effect.kind === 'hotkeys') for (const [key, name] of effect.saved) ctx.saved?.hotkey(key, name);
-      else if (effect.kind === 'renderLive') ctx.saved?.renderLive?.(effect.keys);
-      else if (effect.kind === 'touch') ctx.saved?.touch?.();
-      else if (effect.kind === 'actionSwitch') setSwitch(effect.id, effect.on);
-      else if (effect.kind === 'appearance') ctx.saved?.appearance?.();
-      else if (effect.kind === 'weather') ctx.saved?.weather?.();
-      else if (effect.kind === 'language') ctx.saved?.language?.();
-    }
-    const failed = plan.effects.length === 0 ? [] : await apply(plan.effects);
+    const failed = (await Promise.all(plan.effects.map(run))).flat();
     ctx.settingsChanged?.(Object.keys(plan.write));
     return { restart: plan.restart, notApplied: idsOfKeys(failed) };
   };
@@ -224,17 +165,16 @@ export function settingsOps(ctx: OpsContext): Ops {
       ctx.avatar ? listed(ctx.avatar).includes('camera_bust') && ctx.avatar.companionCapabilities.includes('camera_bust') : false, platform,
       refused(), ctx.glassSupported ?? true, ctx.app.updateChannel, ctx.hotkeyRefusalCodes?.() ?? {}),
     'settings.save': ([changes]) => {
-      if (typeof changes !== 'object' || changes === null || Array.isArray(changes)) {
-        throw new BridgeFailure('invalid_args', 'changes must be an object');
-      }
-      const guide = ctx.surface === 'onboarding';
-      const other = guide ? Object.keys(changes).find((id) => !GUIDE_SETTINGS.has(id)) : undefined;
+      const asked = asObject(changes);
+      if (asked === null) throw new BridgeFailure('invalid_args', 'changes must be an object');
+      const other = ctx.surface === 'onboarding' ? Object.keys(asked).find((id) => !GUIDE_SETTINGS.has(id)) : undefined;
       if (other !== undefined) throw new BridgeFailure('op_not_allowed', `settings.save ${other}`);
       let parsed: Record<string, SettingValue>;
       try {
-        parsed = parseChanges(changes as Record<string, unknown>, ctx.log, platform);
+        parsed = parseChanges(asked, ctx.log, platform);
       } catch (e) {
-        return { restart: 'none', notApplied: [], error: e instanceof Rejection ? e.message : String(e) };
+        if (!(e instanceof Rejection)) throw e;
+        return { restart: 'none', notApplied: [], error: e.message };
       }
       const task = saving.then(() => write(parsed)).then((r) => {
         if (r.restart === 'backend') ctx.supervisor?.restartSoon();
@@ -255,22 +195,14 @@ export function settingsOps(ctx: OpsContext): Ops {
       const kind = typeof id === 'string' ? REVOKE_KINDS[id] : undefined;
       if (kind === undefined) throw new BridgeFailure('unknown_setting', String(id));
       if (!ctx.agentd) throw new BridgeFailure('offline', 'agentd is unreachable');
-      let reply: { status: number; body: Record<string, unknown> | null };
-      try {
-        reply = await ctx.agentd.json('POST', '/context/privacy/sync', { revoke: [kind], dry_run: true });
-      } catch {
-        throw new BridgeFailure('offline', 'agentd is unreachable');
-      }
-      const body = reply.body;
-      if (reply.status < 200 || reply.status >= 300) {
-        const e = agentdError(reply.status, body);
+      const reply = await ctx.agentd.json('POST', '/context/privacy/sync', { revoke: [kind], dry_run: true })
+        .catch(() => { throw new BridgeFailure('offline', 'agentd is unreachable'); });
+      if (reply.status !== 200) {
+        const e = agentdError(reply.status, reply.body);
         throw new BridgeFailure(e.code, e.detail ?? `POST /context/privacy/sync status ${reply.status}`);
       }
-      const counts = body?.counts;
-      if (typeof counts !== 'object' || counts === null || !Object.values(counts).every(Number.isInteger)) {
-        throw new BridgeFailure('failed', 'no counts in the dry run');
-      }
-      return { total: Object.values(counts as Record<string, number>).reduce((a, b) => a + b, 0), counts };
+      const counts = reply.body!.counts as Record<string, number>;
+      return { total: Object.values(counts).reduce((a, b) => a + b, 0), counts };
     },
     'settings.validateHotkey': ([id, combo]) => {
       if (typeof id !== 'string' || !isHotkeyRow(id)) throw new BridgeFailure('unknown_setting', String(id));
@@ -304,40 +236,23 @@ export function settingsOps(ctx: OpsContext): Ops {
       if (supervisor?.whileStopped && supervisor.resetLocalData && kind !== 'running' && kind !== 'portInUse') {
         const reset = supervisor.resetLocalData;
         await supervisor.whileStopped(async () => {
-          let result: ToolResult;
-          try {
-            result = await reset();
-          } catch (e) {
-            throw new BridgeFailure('failed', errorText(e));
-          }
-          let body: Record<string, unknown> | null = null;
-          try {
-            body = asObject(JSON.parse(result.last));
-          } catch { /* not its result line */ }
+          const result = await reset(), body = asObject(parseJson(result.last));
           if (result.status !== 0 || body === null) {
             const cause = result.stderr.trim().split('\n').at(-1);
             throw new BridgeFailure(typeof body?.error === 'string' ? body.error : 'failed',
               `agentd --reset-local-data status ${result.status}${cause ? `: ${cause}` : ''}`);
           }
-          const removed = Array.isArray(body.removed_corrupt) ? body.removed_corrupt.join(',') : '';
-          wipeLocal(`agentd offline rows=${rowsOf(body)} logs=${Array.isArray(body.logs) ? body.logs.length : 0} removed_corrupt=${removed || 'none'}`);
+          wipeLocal();
         });
         return null;
       }
       if (!ctx.agentd) throw new BridgeFailure('failed', 'agentd is unreachable');
-      let reply: { status: number; body: Record<string, unknown> | null };
-      try {
-        reply = await ctx.agentd.json('POST', '/reset', { confirm: 'delete all local data' });
-      } catch (e) {
-        throw new BridgeFailure('failed', errorText(e));
-      }
-      const body = reply.body;
-      if (reply.status < 200 || reply.status >= 300) {
-        const e = agentdError(reply.status, body);
+      const reply = await ctx.agentd.json('POST', '/reset', { confirm: 'delete all local data' });
+      if (reply.status !== 200) {
+        const e = agentdError(reply.status, reply.body);
         throw new BridgeFailure(e.code, e.detail ?? `POST /reset status ${reply.status}`);
       }
-      if (body === null) throw new BridgeFailure('failed', 'POST /reset: not an object');
-      wipeLocal(`agentd rows=${rowsOf(body)} logs=${Array.isArray(body.logs) ? body.logs.length : 0}`);
+      wipeLocal();
       return null;
     },
     'settings.onChange': watch('settings.onChange', ctx.settingsChanges),

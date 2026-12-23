@@ -1,34 +1,29 @@
-// `app.info`, `app.action`, `app.look`, `app.lookTarget`, `app.openQuickInput`, `app.runtime` and `app.onRuntime`.
+// `app.*`.
 import { readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { dirname, join } from 'node:path';
-import { APP_ACTIONS, SERVICE_IDS, type ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
+import { SERVICE_IDS, type ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { diagnosticsText, errorCodeCounts, errorLineCounts, stateCode } from '../../common/diagnostics.ts';
 import { ERROR_FILES } from '../../common/log-line.ts';
+import { configStore } from '../config-store.ts';
 import { supportDirOf } from '../config.ts';
 import { logPath } from '../log.ts';
 import { buildRecord } from '../platform/index.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { watch } from './events.ts';
-import { clearGuideSeen } from './guide.ts';
 import { readTail } from './logs.ts';
-import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
-const ACTIONS: ReadonlySet<string> = new Set(APP_ACTIONS);
-
-/** `<devResources>/dev-receipt.json`, read at each call since a deployment replaces it; empty without
- *  one or with any of its four fields missing. */
+/** `<devResources>/dev-receipt.json`, read at each call since a deployment replaces it; empty without one. */
 function devReceipt(devResources: string | null): { devCommit: string; devDirty: boolean } {
-  let r: unknown = null;
   try {
-    r = devResources === null ? null : JSON.parse(readFileSync(join(devResources, 'dev-receipt.json'), 'utf8'));
-  } catch { /* `try?` there: none */ }
-  const o = asObject(r) ?? {};
-  return typeof o.commit === 'string' && typeof o.dirty === 'boolean' && typeof o.ui_sha256 === 'string' && typeof o.agentd_sha256 === 'string'
-    ? { devCommit: o.commit, devDirty: o.dirty }
-    : { devCommit: '', devDirty: false };
+    if (devResources !== null) {
+      const { commit, dirty } = JSON.parse(readFileSync(join(devResources, 'dev-receipt.json'), 'utf8')) as { commit: string; dirty: boolean };
+      return { devCommit: commit, devDirty: dirty };
+    }
+  } catch { /* none deployed */ }
+  return { devCommit: '', devDirty: false };
 }
 
 /** The packaged app's build (platform/index.ts `buildRecord`); empty without one, as with no packaged app (`contents` null). */
@@ -82,8 +77,6 @@ export function appOps(ctx: OpsContext): Ops {
       };
     },
     'app.action': async ([name]) => {
-      if (typeof name !== 'string') throw new BridgeFailure('invalid_args', 'action name');
-      if (!ACTIONS.has(name)) throw new BridgeFailure('not_implemented', name);
       switch (name) {
         case 'restart_backend':
           if (!ctx.supervisor) throw new BridgeFailure('failed', i18n.t('appMain:shared.noSupportDirConfig'));
@@ -113,24 +106,23 @@ export function appOps(ctx: OpsContext): Ops {
           return null;
         }
         case 'quit':
-          if (!ctx.quit) throw new BridgeFailure('not_implemented', name);
           ctx.quit();
           return null;
         case 'check_updates':
-          if (!ctx.checkUpdates) throw new BridgeFailure('not_implemented', name);
+          if (!ctx.checkUpdates) break;
           ctx.checkUpdates();
           return null;
         case 'adjust_camera':
-          if (!ctx.adjustCamera) throw new BridgeFailure('not_implemented', name);
+          if (!ctx.adjustCamera) break;
           if (!ctx.adjustCamera()) throw new BridgeFailure('failed', i18n.t('appMain:app.cameraUnavailable'));
           return null;
-        default:
-          // open_onboarding
-          if (!ctx.openOnboarding) throw new BridgeFailure('not_implemented', name);
-          clearGuideSeen(ctx.config.path);
+        case 'open_onboarding':
+          // Every page tour shows again.
+          configStore.update(ctx.config.path, (doc) => ('guide_seen' in doc ? { ...doc, guide_seen: [] } : null));
           ctx.openOnboarding();
           return null;
       }
+      throw new BridgeFailure('not_implemented', String(name));
     },
     'app.openQuickInput': () => {
       if (!ctx.openQuickInput) throw new BridgeFailure('failed', i18n.t('appMain:app.quickInputUnavailable'));

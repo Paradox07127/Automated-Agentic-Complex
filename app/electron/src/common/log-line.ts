@@ -1,7 +1,9 @@
-// The shell's log files 诊断's 日志 tab reads (`logs.*`): each source's fixed file name, and its lines read as time,
-// level, text and continuation lines. The page names a source by id, never by path.
+// The log files 诊断's 日志 tab reads (`logs.*`), and their lines as time, level, text and continuation lines. The page names a
+// source by id, never by path.
 import type { LogLevel, LogLine, LogSourceId, ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
+import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 import { isAgentdError, isCompanionError } from './diagnostics.ts';
+import { parseJson } from './json.ts';
 
 /** `dir`: `support` is `<support dir>/logs`, `web` the pages' logs dir (config.ts `webLogsDir`), `agentd` agentd's state dir
  *  (config.ts `agentdStateDir`). `voice` and `voiceText` are the stdout and stderr of agentd's gsv_server and text sidecar
@@ -18,7 +20,7 @@ export const LOG_SOURCES: ReadonlyArray<{ id: LogSourceId; file: string; dir: 's
   { id: 'motion', file: 'motion.jsonl', dir: 'support' },
 ];
 
-/** The sources the 日志 tab has on `platform`: the Windows renderer writes no motion journal. */
+/** The Windows renderer writes no motion journal. */
 export const logSources = (platform: ShellPlatform) => LOG_SOURCES.filter((s) => s.id !== 'motion' || platform !== 'windows');
 
 export const isLogSource = (v: unknown): v is LogSourceId => LOG_SOURCES.some((s) => s.id === v);
@@ -65,19 +67,12 @@ function voiceLevel(text: string): LogLevel {
   return /\bCRASH\b|exception|std::terminate/i.test(text) ? 'err' : childLevel(text);
 }
 
+const LEVELS: Partial<Record<LogSourceId, (text: string) => LogLevel>> = { companion: companionLevel, avatar: avatarLevel, voice: voiceLevel, voiceText: voiceLevel };
+
 function motionText(raw: string): { at: number | null; text: string } {
-  let o: unknown;
-  try {
-    o = JSON.parse(raw);
-  } catch {
-    return { at: null, text: raw };
-  }
-  if (typeof o !== 'object' || o === null) return { at: null, text: raw };
-  const r = o as Record<string, unknown>;
-  const s = (k: string) => (typeof r[k] === 'string' ? (r[k] as string) : null);
-  const parts = [s('activity'), s('from') && s('to') ? `${s('from')} → ${s('to')}` : null,
-    typeof r.duration === 'number' ? `${r.duration.toFixed(2)} s` : null].filter((p): p is string => p !== null);
-  return { at: typeof r.at_ms === 'number' ? r.at_ms : null, text: parts.length > 0 ? parts.join(' · ') : raw };
+  const r = asObject(parseJson(raw)) ?? {};
+  const parts = [r.activity, r.from && r.to && `${r.from} → ${r.to}`, typeof r.duration === 'number' && `${r.duration.toFixed(2)} s`].filter(Boolean);
+  return { at: typeof r.at_ms === 'number' ? r.at_ms : null, text: parts.join(' · ') || raw };
 }
 
 /** `rows` of one source in file order; `fallback` is the time of a leading line that has none. */
@@ -103,46 +98,33 @@ export function parseLog(source: LogSourceId, rows: readonly RawLine[], fallback
       continue;
     }
     if (source === 'ui') {
-      const f = line.split('\t');
-      const t = Date.parse(f[0] ?? '');
-      if (f.length < 4 || Number.isNaN(t)) {
+      const [time = '', , page = '', message, stack = ''] = line.split('\t');
+      const t = Date.parse(time);
+      if (message === undefined || Number.isNaN(t)) {
         attach(off, line);
         continue;
       }
-      const message = f[3] ?? '';
-      const info = message.startsWith('info: ');
-      push(off, t, info ? 'info' : 'err', `${f[2] ?? ''} · ${message}`, (f[4] ?? '').split('\\n').filter((x) => x !== '').slice(0, MAX_MORE));
+      push(off, t, message.startsWith('info: ') ? 'info' : 'err', `${page} · ${message}`, stack.split('\\n').filter((x) => x !== '').slice(0, MAX_MORE));
       continue;
     }
-    if (source === 'avatar') {
-      const m = NSLOG.exec(line);
-      if (m) {
-        const [, y, mo, d, h, mi, s, ms, text = ''] = m;
-        push(off, new Date(+y!, +mo! - 1, +d!, +h!, +mi!, +s!, +ms!).getTime(), avatarLevel(text), text);
-        continue;
-      }
-      if (out.length > 0 && /^[\s{}[\]]/.test(line)) {
-        attach(off, line);
-        continue;
-      }
-      const iso = ISO.exec(line);
-      const own = iso ? Date.parse(iso[1]!) : null;
-      const bare = iso ? (iso[2] ?? '') : line;
-      push(off, own !== null && !Number.isNaN(own) ? own : null, avatarLevel(bare), bare);
+    const level = LEVELS[source] ?? childLevel;
+    const ns = source === 'avatar' ? NSLOG.exec(line) : null;
+    if (ns) {
+      const [y, mo, d, h, mi, s, ms] = ns.slice(1, 8).map(Number);
+      push(off, new Date(y!, mo! - 1, d, h, mi, s, ms).getTime(), level(ns[8]!), ns[8]!);
       continue;
     }
-    const m = ISO.exec(line);
-    const own = m ? Date.parse(m[1]!) : null;
-    const bare = m ? (m[2] ?? '') : line;
-    const last = out[out.length - 1];
-    if (last && (/^\s/.test(bare) || (traceback && EXCEPTION.test(bare)))) {
+    const m = ISO.exec(line), own = m && Date.parse(m[1]!), bare = m ? m[2]! : line;
+    // A stack, JSON block or traceback goes on; the exception's own line ends a traceback.
+    const nested = source === 'avatar' ? /^[\s{}[\]]/.test(line) : /^\s/.test(bare);
+    if (out.length > 0 && (nested || (traceback && EXCEPTION.test(bare)))) {
       if (own !== null) at = own;
       attach(off, bare);
-      if (!/^\s/.test(bare)) traceback = false;
+      if (!nested) traceback = false;
       continue;
     }
     traceback = bare.startsWith('Traceback');
-    push(off, own, source === 'companion' ? companionLevel(bare) : source === 'voice' || source === 'voiceText' ? voiceLevel(bare) : childLevel(bare), bare);
+    push(off, own, level(bare), bare);
   }
   return out;
 }

@@ -1,4 +1,4 @@
-// What the op handlers reach outside themselves. index.ts fills it from Electron; the tests from fakes.
+// What the op handlers reach outside themselves; null or absent parts are what this launch or surface does not have.
 import type { ChildState } from '../../common/agentd.ts';
 import type { Handler, Surface } from '../../common/bridge.ts';
 import type { Failure } from '../../common/c3.ts';
@@ -34,21 +34,18 @@ export type Ops = Record<string, Op>;
 
 export interface OpsContext {
   surface: Surface;
-  /** The settings defaults and save effects that differ by platform. */
   platform: ShellPlatform;
   /** The system draws window glass (common/appearance.ts glassSupported); absent is true. */
   glassSupported?: boolean;
-  /** protocol/ui-bridge/routes.json. */
   routes: Route[];
   config: {
     path: string;
     /** null when config.json did not load. */
     supportDir: string | null;
     devResources: string | null;
-    /** agentd's `--state-dir` (config.ts `agentdStateDir`); null or absent when config.json did not load. */
+    /** agentd's `--state-dir` (config.ts `agentdStateDir`); there whenever `supportDir` is. */
     agentdStateDir?: string | null;
   };
-  /** null when config.json did not load. */
   agentd: AgentdClient | null;
   /** `GET /feed`, followed while the app runs. */
   store: AgentStore | null;
@@ -63,7 +60,7 @@ export interface OpsContext {
     state(): ChildState; pid(): number | undefined; restart(): void; restartSoon(): void; avatar(): ChildState; restartAvatar?(): void;
     avatarPid?(): number | undefined; whileStopped?<T>(work: () => Promise<T>): Promise<T>; resetLocalData?(): Promise<ToolResult>;
   } | null;
-  /** The `services` supervisors (services/supervisor.ts); null or absent when config.json did not load. */
+  /** The `services` supervisors (services/supervisor.ts). */
   services?: {
     view(id: ServiceId): ServiceView;
     start(id: ServiceId): Promise<ServiceActionResult>;
@@ -72,26 +69,26 @@ export interface OpsContext {
     /** config.json has a new record for `id`: its process and agentd restart with config.json read again. */
     saved(id: ServiceId): void;
   } | null;
-  /** The renderer over C3; null or absent without one. */
+  /** The renderer over C3. */
   avatar?: AvatarHost | null;
-  /** The pictures of the current character's looks (renderer/look-thumbs.ts); absent without a renderer link. */
+  /** The pictures of the current character's looks (renderer/look-thumbs.ts). */
   lookThumbs?: (Pick<LookThumbs, 'urls'> & { events: EventSource }) | null;
-  /** A process's user + system CPU seconds, null when unreadable; null or absent leaves `cpuPercent` 0. */
+  /** A process's user + system CPU seconds, null when unreadable. */
   cpuSeconds?: ((pid: number) => number | null) | null;
-  /** agentd's local voice engine's pids, read from `/diag/state` at each call; null or absent when unknown. */
+  /** agentd's local voice engine's pids, read from `/diag/state` at each call. */
   voicePids?: (() => Promise<VoicePids | null>) | null;
   /** The shell's ProcessHistory, one for every surface. */
   processHistory: ProcessHistory;
-  /** Her appearance, layers, action switches and mod settings; null or absent without a renderer link. */
+  /** Her appearance, layers, action switches and mod settings. */
   looks?: LooksHost | null;
-  /** The character switch and its package reservation; null or absent without a renderer link. */
+  /** The character switch and its package reservation. */
   switcher?: Pick<CharacterSwitch, 'busy' | 'held' | 'current' | 'hold' | 'switchOutcome'> &
     Partial<Pick<CharacterSwitch, 'emptied'>> | null;
-  /** The shared MMD library's bake into the current character and its `sync` events; null or absent without a library. */
+  /** The shared MMD library's bake into the current character and its `sync` events. */
   mmdSync?: { sync: MmdSync; events: EventSource } | null;
-  /** Where she stands on the desktop; null or absent without a renderer link. */
+  /** Where she stands on the desktop. */
   placement?: AvatarPlacement | null;
-  /** The character page's live preview; null or absent where there is none (Windows). */
+  /** The character page's live preview. */
   preview?: PreviewHost | null;
   /** Real-time screen/window capture sources and C3 `live_pose` streaming for live mocap imitation. */
   mocapLive?: {
@@ -104,16 +101,15 @@ export interface OpsContext {
     sendLivePose(pose: LivePosePayload): boolean;
     setActive(active: boolean): void;
   } | null;
-  /** The C12 platform helper (`HelperSupervisor.request`): `helper_exited` while none runs; null or absent without one. */
+  /** The C12 platform helper (`HelperSupervisor.request`): `helper_exited` while none runs. */
   helper?: HelperPort | null;
-  /** The files dropped on her by their card handles (DropHandover.dropped); null or absent for none. */
+  /** The files dropped on her by their card handles (DropHandover.dropped). */
   dropped?: ReadonlyMap<string, string> | null;
-  /** The T1 marks of the main window's conversation messages; null or
-   *  absent for none. */
+  /** The T1 marks of the main window's conversation messages. */
   turnMarks?: Pick<TurnMarks, 'acceptedBody'> | null;
-  /** Her hover buttons are open (DesktopAssembly.dockShown); absent is false. */
+  /** Her hover buttons are open. */
   dockOpen?(): boolean;
-  /** The system asks for less motion; absent is false. */
+  /** The system asks for less motion. */
   reducedMotion?(): boolean;
   /** The programs session jumps and `open.runInTerminal` run; absent runs them for real. */
   commands?: Commands;
@@ -171,43 +167,37 @@ export interface OpsContext {
   uiLanguage?(): UiLanguage;
   /** Native changes to saved settings (`settings.onChange`). */
   settingsChanges: EventSource;
-  /** Tells `settingsChanges` which config keys a save wrote; absent tells no one. */
+  /** Tells `settingsChanges` which config keys a save wrote. */
   settingsChanged?: ((keys: string[]) => void) | null;
-  /** `app.runtime`'s wire and `app.onRuntime`'s source; null or absent leaves both unimplemented. */
+  /** `app.runtime`'s wire and `app.onRuntime`'s source. */
   runtime?: { snapshot(): unknown; events: EventSource } | null;
-  /** `app.look`: ContextCapturer.look for a page; null or absent without the capturer. */
   look?: (() => Promise<LookResult>) | null;
-  /** `app.lookTarget`: ContextCapturer.lookTarget; null or absent without the capturer. */
   lookTarget?: (() => Promise<LookTarget>) | null;
-  /** The computer control host; null or absent leaves `computerUse.*` unimplemented. */
   computerUse?: ComputerUseHost | null;
-  /** 拖进系统设置 (src/main/grant/guide.ts); null or absent leaves `permissions.guide` unimplemented. */
+  /** 拖进系统设置 (src/main/grant/guide.ts). */
   grantGuide?: Pick<GrantGuide, 'begin' | 'drops'> | null;
-  /** Opens the first-run guide's window or brings it front; null or absent leaves `open_onboarding` unimplemented. */
-  openOnboarding?: (() => void) | null;
-  /** Quits the app (`app.action('quit')`); null or absent leaves it unimplemented. */
-  quit?: (() => void) | null;
-  /** Opens the 调整镜头 overlay on the desktop character, false when she is not shown or has no free camera; null or absent leaves `adjust_camera` unimplemented. */
+  /** Opens the first-run guide's window or brings it front. */
+  openOnboarding(): void;
+  quit(): void;
+  /** Opens the 调整镜头 overlay on the desktop character, false when she is not shown or has no free camera. */
   adjustCamera?: (() => boolean) | null;
   /** 检查更新 (`app.action('check_updates')`); absent where this run checks for no updates. */
   checkUpdates?: () => void;
   /** Closes the guide's window and opens the main window at `destination`'s route, when it has one (onboarding/window.ts). */
   endOnboarding?: ((destination: 'home' | 'talk' | null) => void) | null;
-  /** Opens the main window at a hash route without `#` and brings it front; null or absent without one.
+  /** Opens the main window at a hash route without `#` and brings it front.
    *  `activate: false` is the agent's entry: shown without taking the focus, and a focused main window keeps its page. */
-  openMain?: ((route: string, activate?: boolean) => void) | null;
+  openMain(route: string, activate?: boolean): void;
   /** The desktop panels' 快速输入 (`app.openQuickInput`); null when config.json did not load. */
   openQuickInput?: (() => void) | null;
   /** Her greeting on the desktop when the guide completes toward `destination` (onboarding/window.ts greetOnDesktop); null
    *  without her link or agentd. */
   greet?: ((destination: 'home' | 'talk' | null) => void) | null;
   log(line: string): void;
-  /** The hot keys the system refused or that are no hot key, by config.json key; absent is
-   *  none. */
+  /** The hot keys the system refused or that are no hot key, by config.json key. */
   unregisteredHotkeys?: (() => Record<string, string>) | null;
-  /** The helper's error code for a refused hot key, by config.json key; absent is none known. */
+  /** The helper's error code for a refused hot key, by config.json key. */
   hotkeyRefusalCodes?: (() => Record<string, string>) | null;
-  /** Records the next hot key pressed in the calling window (true allows right Option alone); null or
-   *  absent leaves `settings.recordHotkey` unimplemented. */
+  /** Records the next hot key pressed in the calling window (true allows right Option alone). */
   recordHotkey?: ((rightOption: boolean, page?: PageSession) => Promise<string | null>) | null;
 }

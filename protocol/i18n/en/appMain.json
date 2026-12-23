@@ -285,9 +285,6 @@
     "foregroundRefused": "Windows did not let the session's window come to the front; click it in the taskbar",
     "tabNotSelected": "Switched to the terminal window, but could not select the session's tab"
   },
-  "observation": {
-    "notObject": "The background service’s reply is not an object"
-  },
   "open": {
     "artifactGone": "The file may have been moved, deleted or replaced. Ask the Operator to check the result again.",
     "notFound": "File or folder not found",

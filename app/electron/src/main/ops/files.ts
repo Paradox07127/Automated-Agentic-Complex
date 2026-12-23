@@ -6,6 +6,7 @@ import { basename } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { isExportPath } from '../../common/routes.ts';
+import { parseJson } from '../../common/json.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
@@ -15,18 +16,17 @@ const FOLDER_PURPOSES = ['scope_root', 'scope_output', 'session_cwd', 'voice_bas
 
 export function filesOps(ctx: OpsContext): Ops {
   const pick = (file: boolean): Ops[string] => async ([options], page) => {
-    const purpose = asObject(options)?.purpose;
-    if (typeof purpose !== 'string' || !(file ? FILE_PURPOSES : FOLDER_PURPOSES).includes(purpose)) {
-      throw new BridgeFailure('invalid_args', 'purpose');
-    }
+    const purpose = (file ? FILE_PURPOSES : FOLDER_PURPOSES).find((p) => p === asObject(options)?.purpose);
+    if (purpose === undefined) throw new BridgeFailure('invalid_args', 'purpose');
     const generation = page.generation;
     const path = file ? await ctx.dialog.pickFile(purpose) : await ctx.dialog.pickFolder(purpose);
-    const info = file && path !== null ? await stat(path).catch(() => null) : null;
-    if (path === null || generation !== page.generation) return null;
+    if (path === null) return null;
+    // A file's size in bytes, null when it cannot be read.
+    const size = file ? await stat(path).then((s) => s.size, () => null) : undefined;
+    if (generation !== page.generation) return null;
     const handle = randomUUID().toUpperCase();
     page.picked.set(handle, { purpose, path });
-    // A file's size in bytes; null when it cannot be read (removed meanwhile, no permission), never a made-up 0.
-    return file ? { handle, displayName: basename(path), size: info?.size ?? null } : { handle, displayName: basename(path) };
+    return { handle, displayName: basename(path), ...(file && { size }) };
   };
   return {
     'files.pickFile': pick(true),
@@ -39,9 +39,7 @@ export function filesOps(ctx: OpsContext): Ops {
       let name = basename(typeof o.suggestedName === 'string' ? o.suggestedName : '');
       if (name === '' || name === '.' || name === '..') name = 'export';
       if (!name.toLowerCase().endsWith('.json')) name += '.json';
-      if (o.path.endsWith('?with_text=1') && !(await ctx.confirm(i18n.t('appMain:files.exportWithText')))) {
-        return false;
-      }
+      if (o.path.endsWith('?with_text=1') && !(await ctx.confirm(i18n.t('appMain:files.exportWithText')))) return false;
       if (!ctx.agentd) throw new BridgeFailure('offline', 'agentd is unreachable');
       let reply: { status: number; body: Buffer };
       try {
@@ -50,11 +48,7 @@ export function filesOps(ctx: OpsContext): Ops {
         throw new BridgeFailure('offline', 'agentd is unreachable');
       }
       if (reply.status < 200 || reply.status >= 300) {
-        let body: unknown = null;
-        try {
-          body = JSON.parse(reply.body.toString('utf8'));
-        } catch { /* agentdError takes null */ }
-        const e = agentdError(reply.status, body);
+        const e = agentdError(reply.status, parseJson(reply.body.toString('utf8')));
         throw new BridgeFailure('failed', e.detail ?? e.code);
       }
       if (generation !== page.generation) return false;

@@ -18,8 +18,7 @@ export function coalescedRestart(run: (full: boolean) => void, ms = 800): { rest
   return { restart, restartSoon: () => { clearTimeout(timer); timer = setTimeout(() => restart(false), ms); } };
 }
 
-/** A slot's state as text, `external` included. */
-export function slotText(state: SlotState): string {
+function slotText(state: SlotState): string {
   return state.kind === 'external' ? 'external' : stateText(state);
 }
 
@@ -33,13 +32,7 @@ export function processState(state: SlotState, pid: number | undefined,
 
 /** `voice` is agentd's gsv_server, `voiceText` its text sidecar. */
 type ProcessChild = 'agentd' | 'avatar' | ServiceId | 'voice' | 'voiceText';
-/** What ProcessHistory and supervisor.state read: OpsContext's processes and readers. */
-interface UsagePorts {
-  supervisor?: Pick<NonNullable<OpsContext['supervisor']>, 'state' | 'pid' | 'avatar' | 'avatarPid'> | null;
-  services?: Pick<NonNullable<OpsContext['services']>, 'view'> | null;
-  voicePids?: OpsContext['voicePids'];
-  helper?: OpsContext['helper'];
-}
+type UsagePorts = Pick<OpsContext, 'supervisor' | 'services' | 'voicePids' | 'helper'>;
 
 /** agentd, the renderer, the services that have a state and the voice engine's processes agentd names, in supervisor.state's
  *  order. */
@@ -48,25 +41,25 @@ async function supervised(ctx: UsagePorts): Promise<[ProcessChild, SlotState, nu
     const v = ctx.services?.view(id);
     return !v || v.state === null ? [] : [[id, v.state, v.pid ?? undefined]];
   });
-  const pids = (await ctx.voicePids?.()) ?? null;
+  const pids = await ctx.voicePids?.();
   const voice = ([['voice', pids?.server], ['voiceText', pids?.sidecar]] as const).flatMap(
     ([child, pid]): [ProcessChild, SlotState, number | undefined][] => (pid == null ? [] : [[child, { kind: 'running' }, pid]]));
   return [['agentd', ctx.supervisor?.state() ?? { kind: 'stopped' }, ctx.supervisor?.pid()],
     ['avatar', ctx.supervisor?.avatar() ?? { kind: 'stopped' }, ctx.supervisor?.avatarPid?.()], ...services, ...voice];
 }
 
-export interface ProcessReading { at: number; cpuPercent: number | null; memoryMB: number | null }
+interface ProcessReading { at: number; cpuPercent: number | null; memoryMB: number | null }
 
 type NativeUsage = HelperResults['system.usage'];
 
 const HISTORY_EVERY_MS = 10_000;
 const HISTORY_KEEP = 180;
 
-/** One sample for all windows. CPU deltas belong to individual processes: an exiting child must not subtract
- * its lifetime from its siblings. Keep history only on demand, without starting a background timer. */
+/** One sample for all windows, taken only when one asks. CPU deltas belong to individual processes: an exiting child must not
+ *  subtract its lifetime from its siblings. */
 export class ProcessHistory {
   private previous?: NativeUsage;
-  private pending?: Promise<ReturnType<ProcessHistory['record']>>;
+  private pending?: ReturnType<ProcessHistory['sample']>;
   private readonly history = new Map<ProcessChild, ProcessReading[]>();
   private readonly latest = new Map<ProcessChild, ProcessReading & { pid: number }>();
   private lastSample = 0;
@@ -82,22 +75,19 @@ export class ProcessHistory {
   }
 
   read(ctx: UsagePorts) {
-    if (this.pending) return this.pending;
-    const helper = ctx.helper;
-    if (!helper) throw new BridgeFailure('not_implemented', 'helper');
-    const roots = new Map<number, ProcessChild | 'shell'>([[process.pid, 'shell']]);
-    this.pending = supervised(ctx).then((children) => {
-      for (const [child, , pid] of children) if (pid !== undefined && !roots.has(pid)) roots.set(pid, child);
-      return helper.request('system.usage', { pids: [...roots.keys()] });
-    }).then((reply) => {
-      if (!reply.ok) throw new BridgeFailure('failed', reply.error.code);
-      return this.record(reply.result, roots);
-    }).catch((error: unknown) => {
-      this.latest.clear();
-      this.previous = undefined;
-      throw error;
-    }).finally(() => { this.pending = undefined; });
+    this.pending ??= this.sample(ctx).finally(() => { this.pending = undefined; });
     return this.pending;
+  }
+
+  private async sample(ctx: UsagePorts) {
+    if (!ctx.helper) throw new BridgeFailure('not_implemented', 'helper');
+    const roots = new Map<number, ProcessChild | 'shell'>([[process.pid, 'shell']]);
+    for (const [child, , pid] of await supervised(ctx)) if (pid !== undefined && !roots.has(pid)) roots.set(pid, child);
+    const reply = await ctx.helper.request('system.usage', { pids: [...roots.keys()] });
+    if (reply.ok) return this.record(reply.result, roots);
+    this.latest.clear();
+    this.previous = undefined;
+    throw new BridgeFailure('failed', reply.error.code);
   }
 
   private record(r: NativeUsage, roots: Map<number, ProcessChild | 'shell'>) {
@@ -151,7 +141,6 @@ export function supervisorOps(ctx: OpsContext): Ops {
     },
     'supervisor.usage': () => history.read(ctx),
     'supervisor.restart': ([target]) => {
-      if (target !== 'agentd' && target !== 'avatar' && target !== 'all') throw new BridgeFailure('invalid_args', 'supervisor target');
       if (!ctx.supervisor) throw new BridgeFailure('failed', i18n.t('appMain:shared.noSupportDir'));
       if (target === 'avatar' && !ctx.supervisor.restartAvatar) throw new BridgeFailure('not_implemented', 'avatar');
       if (target !== 'avatar') ctx.supervisor.restart();

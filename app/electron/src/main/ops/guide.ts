@@ -1,6 +1,5 @@
 // `guide.*`: the page tours the user finished or skipped, stored as `guide_seen` in config.json (with the shell's
-// `live_consent`, the accepted first-start notice of 协作). 「重新运行首次设置」
-// (`app.action('open_onboarding')`) empties it with `clearGuideSeen`, so every tour shows again.
+// `live_consent`, the accepted first-start notice of 协作).
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { configStore } from '../config-store.ts';
@@ -10,21 +9,11 @@ export function seenIn(path: string): string[] {
   return Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string') : [];
 }
 
-function writeSeen(path: string, seen: string[]): void {
-  configStore.update(path, (doc) => ({ ...doc, guide_seen: seen }));
-}
-
 /** Adds `id` to `guide_seen` once; the seen list. */
 export function markSeen(path: string, id: string): string[] {
-  const seen = seenIn(path);
-  if (seen.includes(id)) return seen;
-  writeSeen(path, [...seen, id]);
-  return [...seen, id];
-}
-
-/** Empties `guide_seen`; a config.json without one is left as it is. */
-export function clearGuideSeen(path: string): void {
-  if (seenIn(path).length > 0) writeSeen(path, []);
+  const seen = [...new Set([...seenIn(path), id])];
+  configStore.update(path, (doc) => ({ ...doc, guide_seen: seen }));
+  return seen;
 }
 
 export function guideOps(ctx: OpsContext): Ops {

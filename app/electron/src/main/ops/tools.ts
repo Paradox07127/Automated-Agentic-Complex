@@ -1,14 +1,15 @@
 // agentd's command-line tools (motion_tool.py, character_tool.py, model_tool.py).
 import { type ChildProcess, execFile, spawn, spawnSync } from 'node:child_process';
 import { join, win32 } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { type ImportProgress, parseProgress } from '../../common/import-state.ts';
 import { shellPlatform, windowsFolders } from '../platform/index.ts';
 import type { ToolResult } from './context.ts';
 
-/** Default grace period between SIGTERM and SIGKILL when stopping active tools at shutdown or abort. */
-const DEFAULT_STOP_TIMEOUT_MS = 3000;
-/** Final bounded wait after SIGKILL so shutdown never hangs on an unkillable process. */
-const FORCE_KILL_WAIT_MS = 1000;
+/** Between SIGTERM and SIGKILL. */
+const STOP_TIMEOUT_MS = 3000;
+/** The wait after SIGKILL: shutdown never hangs on a process that does not end. */
+const KILL_WAIT_MS = 1000;
 
 interface ActiveTool {
   child: ChildProcess;
@@ -18,7 +19,6 @@ interface ActiveTool {
 }
 
 const activeTools = new Set<ActiveTool>();
-let exitHookRegistered = false;
 
 const windows = shellPlatform() === 'windows';
 
@@ -43,47 +43,26 @@ function killTree(tool: ActiveTool, signal: 'SIGTERM' | 'SIGKILL'): void {
   execFile(...taskkill(child.pid), { windowsHide: true }, (error) => { if (error) child.kill(); });
 }
 
-function registerExitHook(): void {
-  if (exitHookRegistered) return;
-  exitHookRegistered = true;
-  process.once('exit', () => {
-    for (const { child: { pid } } of activeTools) {
-      if (pid === undefined) continue;
-      if (windows) spawnSync(...taskkill(pid), { windowsHide: true });
-      else signalGroup(pid, 'SIGKILL');
-    }
-  });
-}
+process.once('exit', () => {
+  for (const { child: { pid } } of activeTools) {
+    if (pid === undefined) continue;
+    if (windows) spawnSync(...taskkill(pid), { windowsHide: true });
+    else signalGroup(pid, 'SIGKILL');
+  }
+});
 
-/** Number of currently running `runAgentdTool` child processes. */
 export function activeToolCount(): number {
   return activeTools.size;
 }
 
-/** Terminates every active `runAgentdTool` process tree and waits up to `timeoutMs` for clean exit before sending SIGKILL. */
-export async function stopTools(timeoutMs = DEFAULT_STOP_TIMEOUT_MS): Promise<void> {
-  const snapshot = [...activeTools];
-  if (snapshot.length === 0) return;
-  for (const tool of snapshot) killTree(tool, 'SIGTERM');
-  const allExited = Promise.all(snapshot.map((tool) => tool.done)).then(() => true);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timedOut = new Promise<boolean>((resolve) => {
-    timer = setTimeout(() => resolve(false), Math.max(0, timeoutMs));
-  });
-  const clean = await Promise.race([allExited, timedOut]);
-  clearTimeout(timer);
-  if (clean) return;
-  const remaining = snapshot.filter((tool) => activeTools.has(tool));
-  if (remaining.length === 0) return;
-  for (const tool of remaining) killTree(tool, 'SIGKILL');
-  let forceTimer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    Promise.all(remaining.map((tool) => tool.done)),
-    new Promise<void>((resolve) => {
-      forceTimer = setTimeout(resolve, Math.min(Math.max(0, timeoutMs), FORCE_KILL_WAIT_MS));
-    }),
-  ]);
-  clearTimeout(forceTimer);
+/** Ends every running tool and what it started, SIGKILL after `timeoutMs`. */
+export async function stopTools(timeoutMs = STOP_TIMEOUT_MS): Promise<void> {
+  for (const [signal, ms] of [['SIGTERM', timeoutMs], ['SIGKILL', KILL_WAIT_MS]] as const) {
+    const tools = [...activeTools];
+    if (tools.length === 0) return;
+    for (const tool of tools) killTree(tool, signal);
+    await Promise.race([Promise.all(tools.map((tool) => tool.done)), delay(ms, undefined, { ref: false })]);
+  }
 }
 
 /** `<python> <pythonFlags> <agentdDir>/<script> <args>`. Stdout is read as it comes, each progress line going to `progress`;
@@ -92,29 +71,21 @@ export async function stopTools(timeoutMs = DEFAULT_STOP_TIMEOUT_MS): Promise<vo
 export function runAgentdTool(python: string, pythonFlags: string[], agentdDir: string, script: string, args: string[],
   progress?: (p: ImportProgress) => void, signal?: AbortSignal): Promise<ToolResult> {
   if (signal?.aborted) return Promise.resolve({ last: '', status: -1, stderr: '' });
-  registerExitHook();
   return new Promise((resolve, reject) => {
     const child = spawn(python, [...pythonFlags, join(agentdDir, script), ...args], { cwd: agentdDir, windowsHide: true, detached: !windows,
       stdio: ['ignore', 'pipe', 'pipe'] });
-    let markDone!: () => void;
-    const done = new Promise<void>((r) => { markDone = r; });
+    const { promise: done, resolve: markDone } = Promise.withResolvers<void>();
     const tracked: ActiveTool = { child, done, stopped: false };
     activeTools.add(tracked);
 
-    let killTimer: ReturnType<typeof setTimeout> | null = null;
+    let killTimer: ReturnType<typeof setTimeout> | undefined;
     const stop = () => {
       killTree(tracked, 'SIGTERM');
-      if (killTimer === null) {
-        killTimer = setTimeout(() => killTree(tracked, 'SIGKILL'), DEFAULT_STOP_TIMEOUT_MS);
-        killTimer.unref();
-      }
+      killTimer = setTimeout(() => killTree(tracked, 'SIGKILL'), STOP_TIMEOUT_MS).unref();
     };
     const cleanup = () => {
       signal?.removeEventListener('abort', stop);
-      if (killTimer !== null) {
-        clearTimeout(killTimer);
-        killTimer = null;
-      }
+      clearTimeout(killTimer);
       activeTools.delete(tracked);
       markDone();
     };

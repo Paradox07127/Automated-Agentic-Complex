@@ -17,18 +17,14 @@ const origin = (url: string) => URL.parse(url)?.origin ?? url;
 // Under ssh the url is always this machine's: the host behind it is ssh_host.
 const endpoint = (r: ServiceRecord) => JSON.stringify([origin(r.url), r.mode === 'ssh' ? r.ssh_host : null, r.mode === 'local']);
 
+const isVoice = (id: ServiceId): id is Extract<ServiceId, `tts${string}`> => id.startsWith('tts');
+
 export function servicesOps(ctx: OpsContext): Ops {
   const path = ctx.config.path, guide = ctx.surface === 'onboarding';
-  /** config.json's `services`, each id it leaves out at its default; one over public http is kept for the user to change. */
-  const stored = (raw: Record<string, unknown>): Record<ServiceId, ServiceRecord> => {
+  /** config.json's `services` record of `id`; one over public http is kept for the user to change. */
+  const stored = (raw: Record<string, unknown>, id: ServiceId, warnings?: string[]): ServiceRecord => {
     const all = asObject(raw.services) ?? {};
-    return Object.fromEntries(SERVICE_IDS.map((id) => [id, Object.hasOwn(all, id) ? storedServiceRecord(id, all[id]) : SERVICE_DEFAULTS[id]])) as
-      Record<ServiceId, ServiceRecord>;
-  };
-  /** config.json's model service record alone: the guide's, which another service's bad record does not hide. */
-  const storedGuide = (raw: Record<string, unknown>, warnings?: string[]): ServiceRecord => {
-    const all = asObject(raw.services) ?? {};
-    return Object.hasOwn(all, GUIDE_SERVICE) ? storedServiceRecord(GUIDE_SERVICE, all[GUIDE_SERVICE], warnings) : SERVICE_DEFAULTS[GUIDE_SERVICE];
+    return Object.hasOwn(all, id) ? storedServiceRecord(id, all[id], warnings) : SERVICE_DEFAULTS[id];
   };
   /** The field by which `r` runs something here or on another host, which the guide neither saves nor replaces. */
   const guideRuns = (r: ServiceRecord) => !GUIDE_SERVICE_MODES.has(r.mode) ? 'mode' : r.command.length > 0 ? 'command'
@@ -44,26 +40,22 @@ export function servicesOps(ctx: OpsContext): Ops {
     const warnings: string[] = [];
     let kept: string | undefined;
     try {
-      kept = guideRuns(storedGuide(raw, warnings)) ?? (warnings.length > 0 ? 'unread' : undefined);
-    } catch (e) {
-      if (!(e instanceof ServiceRecordError)) throw e;
+      kept = guideRuns(stored(raw, GUIDE_SERVICE, warnings)) ?? (warnings.length > 0 ? 'unread' : undefined);
+    } catch {
       kept = 'unread';
     }
     if (kept !== undefined) throw new BridgeFailure('op_not_allowed', `services.save ${GUIDE_SERVICE} kept ${kept}`);
   };
-  const supervised = (id: unknown, act: (id: ServiceId) => Promise<unknown>) => {
+  const run = (act: 'start' | 'stop' | 'restart'): Ops[string] => ([id]) => {
     if (!isServiceId(id)) return { ok: false, error: 'unknown_service', line: null };
-    if (!ctx.services) return { ok: false, error: 'not_supervised', line: null };
-    return act(id);
+    return ctx.services ? ctx.services[act](id) : { ok: false, error: 'not_supervised', line: null };
   };
-  let saving: Promise<unknown> = Promise.resolve();
   const save = async (id: ServiceId, record: ServiceRecord): Promise<Record<string, unknown>> => {
-    let raw!: Record<string, unknown>, old!: ServiceRecord;
+    let old!: ServiceRecord;
     // Saving over an unreadable file would drop every other key.
     const read = (): boolean => {
       try {
-        raw = configStore.readStrict(path);
-        old = stored(raw)[id];
+        old = stored(configStore.readStrict(path), id);
         return true;
       } catch {
         return false;
@@ -84,7 +76,7 @@ export function servicesOps(ctx: OpsContext): Ops {
     }
     // The token installed for the old voice service is not sent to another one: it is set aside before config.json names the
     // new one, and put back when the write fails.
-    const ttsTokenCleared = (id === 'tts' || id === 'tts_api' || id === 'tts_openai' || id === 'tts_breeze') && old.mode !== 'off'
+    const ttsTokenCleared = isVoice(id) && old.mode !== 'off'
       && (record.mode === 'off' || endpoint(old) !== endpoint(record));
     let setAside: string | null = null;
     if (ttsTokenCleared && ctx.config.supportDir !== null) {
@@ -119,8 +111,9 @@ export function servicesOps(ctx: OpsContext): Ops {
   return {
     'services.read': () => {
       try {
-        if (!guide) return stored(configStore.readStrict(path));
-        const { mode, url } = storedGuide(configStore.readStrict(path));
+        const raw = configStore.readStrict(path);
+        if (!guide) return Object.fromEntries(SERVICE_IDS.map((id) => [id, stored(raw, id)]));
+        const { mode, url } = stored(raw, GUIDE_SERVICE);
         return { [GUIDE_SERVICE]: { mode, url } };
       } catch (e) {
         if (e instanceof ServiceRecordError) throw new BridgeFailure('invalid_record', e.message);
@@ -140,15 +133,9 @@ export function servicesOps(ctx: OpsContext): Ops {
       const runs = guide ? guideRuns(record) : undefined;
       if (runs !== undefined) throw new BridgeFailure('op_not_allowed', `services.save ${id}.${runs}`);
       // Saved whole: an absent field is written at its default.
-      const task = saving.then(() => {
-        if (guide) guideMayReplace();
-        return save(id, record);
-      });
-      saving = task.catch(() => {});
-      return task;
+      if (guide) guideMayReplace();
+      return save(id, record);
     },
-    'services.start': ([id]) => supervised(id, (s) => ctx.services!.start(s)),
-    'services.stop': ([id]) => supervised(id, (s) => ctx.services!.stop(s)),
-    'services.restart': ([id]) => supervised(id, (s) => ctx.services!.restart(s)),
+    'services.start': run('start'), 'services.stop': run('stop'), 'services.restart': run('restart'),
   };
 }

@@ -194,8 +194,6 @@ async function outfitTool(args: string[]): Promise<{ last: string; status: numbe
 }
 
 /** The import ops ask with open panels, which the registry's ops would open for real; these tests pick with a fake. */
-const IMPORTS = ['character.importMotion', 'character.importOutfit', 'character.removeOutfit', 'mmd.scan', 'mmd.importScan', 'mmd.pickScanAudio', 'mmd.setMedia',
-  'mmd.detail', 'voice.importPack', 'character.exportPackage'];
 const picker: ImportPicker = { file: async (o) => (o.title === '导入动作' ? join(dir, 'dance.bvh') : o.title === '选择配套音频' ? join(dir, 'off vocal.wav')
   : o.title === '导入声线包' ? join(dir, 'si-20261130.1.endfield-voice') : null), folder: async () => join(dir, 'Mod'),
   filesOrFolder: async () => [join(dir, 'pack')], saveAs: async () => join(dir, 'export') };
@@ -306,7 +304,7 @@ after(() => {
 /** Runs the case's `before` steps first; one this shell does not implement stands for nothing, except a switch. */
 async function call(c: ReturnCase): Promise<Reply> {
   const ctx = context(c.surface);
-  const ops = new Map([...registry(ctx), ...Object.entries({ ...characterOps(ctx, picker), ...mmdOps(ctx, picker, join(dir, 'scans')) })]);
+  const ops = new Map([...registry(ctx), ...Object.entries({ ...characterOps(ctx, picker), ...mmdOps(ctx, picker) })]);
   const page = new PageSession(() => {});
   if (c.op === 'mocap.captureVideo') page.picked.set('HANDLE', { purpose: 'mocap_video', path: join(dir, 'sample.mp4') });
   const sender = { mainFrame: true, origin: ORIGIN };
