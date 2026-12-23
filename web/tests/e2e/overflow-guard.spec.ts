@@ -1,8 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// The main pages at the smallest window, with long names: the page does not scroll sideways,
-// no text runs past the window, and text cut short ends in an ellipsis and carries a title.
-
 /** Demo names and titles swapped for long ones in the drawn text; the elements' own titles keep the demo text. */
 const LONG: ReadonlyArray<readonly [string, string]> = [
   ['祀', '祀·阿斯特丽德·冯·霍恩海姆'],
@@ -16,7 +13,6 @@ const LONG: ReadonlyArray<readonly [string, string]> = [
   ['坐着待机', '坐着待机并注视屏幕右下角的系统通知区域'],
 ];
 
-// Cover the layouts in which a long name or a row of controls can hide the user's next action.
 const PAGES = [
   'chat?plugins=all',
   'home?plugins=all',
@@ -34,9 +30,8 @@ const PAGES = [
   'diag?plugins=all&source=dev&tab=logs',
 ];
 
-async function open(page: Page, w: number, h: number, hash: string) {
-  await page.setViewportSize({ width: w, height: h });
-  await page.goto('about:blank');
+async function open(page: Page, hash: string) {
+  await page.setViewportSize({ width: 900, height: hash === 'onboarding' ? 560 : 600 });
   await page.goto(`main.html#/${hash}${hash.includes('?') ? '&' : '?'}still=1`);
   await page.waitForLoadState('networkidle');
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -91,17 +86,10 @@ function faults(page: Page): Promise<string[]> {
   });
 }
 
-/** Display languages to check, comma separated; zh-Hans opens the pages without `lang`. */
-const LANGS = (process.env.EF_OVERFLOW_LANGS ?? 'zh-Hans').split(',');
-
-for (const lang of LANGS) {
-  for (const path of PAGES) {
-    const hash = lang === 'zh-Hans' ? path : `${path}${path.includes('?') ? '&' : '?'}lang=${lang}`;
-    test(`long names at the minimum window size fit on ${hash}`, async ({ page }) => {
-      await open(page, 900, path === 'onboarding' ? 560 : 600, hash);
-      await expect(page.locator('main').first()).toBeVisible();
-      await lengthen(page);
-      expect(await faults(page)).toEqual([]);
-    });
-  }
-}
+for (const hash of PAGES)
+  test(`long names at the minimum window size fit on ${hash}`, async ({ page }) => {
+    await open(page, hash);
+    await expect(page.locator('main').first()).toBeVisible();
+    await lengthen(page);
+    expect(await faults(page)).toEqual([]);
+  });

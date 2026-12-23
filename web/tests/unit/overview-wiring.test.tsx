@@ -5,7 +5,6 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge, type StreamEvent } from '../../src/bridge';
 import { createDispatcher } from '../../src/bridge/fake/agentd';
-import { exampleRoutes } from '../../src/bridge/fake/endpoints';
 import { createQueryClient } from '../../src/data/queryClient';
 import { fromInteraction, sortPending, type Approval, type Question } from '../../src/domain';
 import { mockRoutes, type MockRoute } from '../../src/mock';
@@ -25,7 +24,7 @@ const WIRE_SIDE: MockRoute[] = [
 
 /** `hold(path)` keeps a request waiting until it answers its own promise; it answers immediately with `null`. */
 function serve(extra: MockRoute[] = [], hold: (path: string) => Promise<void> | null = () => null) {
-  const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes, ...WIRE_SIDE, ...extra]);
+  const dispatch = createDispatcher([...mockRoutes, ...WIRE_SIDE, ...extra]);
   return vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (method, path, body) => {
     await hold(path);
     return dispatch(method, path, body);

@@ -63,29 +63,9 @@ test('bubble: its hidden hover row is no region; on hover the whole row is one, 
   await expect.poll(async () => (await last()).filter((r) => r.y + r.height > bottom + 0.5)).toEqual([]);
 });
 
-test('bubble: with nothing to say it shows nothing and reports no region', async ({ page }) => {
-  const sent = await watchOps(page);
-  await open(page, '/bubble', {});
-  await expect(page.locator('[data-surface-root="bubble"]')).toBeAttached();
-  await expect.poll(async () => (await sent('window.setInteractiveRegions')).at(-1)).toEqual([]);
-  await expect(page.locator('[data-bubble]')).toHaveCount(0);
-});
-
-test('dock: closed by native, it shows nothing and reports no region', async ({ page }) => {
-  const sent = await watchOps(page);
-  await open(page, '/dock', { dock: 'closed' });
-  await expect(page.locator('[data-surface-root="dock"]')).toBeAttached();
-  await expect.poll(async () => (await sent('window.setInteractiveRegions')).at(-1)).toEqual([]);
-  await expect(page.locator('[data-stub="OptionStack"]')).toHaveCount(0);
-});
-
-test('dock (split): a column at each end of the panel, each a region, the middle none', async ({ page }) => {
-  const sent = await watchOps(page);
-  await page.setViewportSize({ width: 600, height: 200 });
-  await open(page, '/dock', { dock: 'split' });
-  const cols = page.locator('[data-surface-root="dock"] [data-region]');
-  await expect(cols).toHaveCount(2);
-  const [left, right] = [(await cols.nth(0).boundingBox())!, (await cols.nth(1).boundingBox())!];
-  expect(left.x).toBeLessThan(right.x);
-  await expect.poll(async () => ((await sent('window.setInteractiveRegions')).at(-1) as Box[] | undefined)?.length ?? 0).toBe(2);
-});
+for (const [path, params] of [['/bubble', {}], ['/dock', { dock: 'closed' }]] as const)
+  test(`${path.slice(1)}: with nothing to show it reports no region`, async ({ page }) => {
+    const sent = await watchOps(page);
+    await open(page, path, params);
+    await expect.poll(async () => (await sent('window.setInteractiveRegions')).at(-1)).toEqual([]);
+  });

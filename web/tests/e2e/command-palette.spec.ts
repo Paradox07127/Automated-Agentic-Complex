@@ -22,7 +22,7 @@ test('⌘K search opens the selected task', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('⌘1–3 switch pages and ⌘, opens settings in the web layer', async ({ page }) => {
+test('⌘1–3 switch pages, ⌘, opens settings and ⌘N the 派发任务 editor', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('main.html#/overview?plugins=all&still=1');
   await expect(page.locator('main[data-route-id="overview"]')).toBeVisible();
@@ -33,6 +33,7 @@ test('⌘1–3 switch pages and ⌘, opens settings in the web layer', async ({ 
   }
   await page.keyboard.press('ControlOrMeta+,');
   await expect(page.locator('main[data-route-id="settings"]')).toBeVisible();
-  await expect(page).toHaveURL(/still=1/);
+  await page.keyboard.press('ControlOrMeta+n');
+  await expect(page.getByRole('form', { name: '派发任务' })).toBeVisible();
   expect(errors).toEqual([]);
 });

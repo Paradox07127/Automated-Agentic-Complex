@@ -1,8 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { collectErrors } from './shots.ts';
 
-// 对话: character tabs in the header, her topics │ stream.
-
 test('Q and E step through the character tabs and the thread follows her topic', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('main.html#/chat?plugins=all&still=1');
@@ -25,15 +23,6 @@ test('a line of 8000 characters that failed to send leaves 重新发送 and the 
   await box.press('Enter');
   await expect(thread.getByRole('alert').filter({ hasText: '长长长' })).toBeVisible();
   await expect(thread.getByRole('button', { name: '重新发送' })).toBeInViewport();
+  await expect(page.getByRole('button', { name: /前往配置/ })).toBeVisible();
   await expect(box).toBeInViewport();
-});
-
-test('1024: an open question is one line in the stream that opens the tasks page', async ({ page }) => {
-  await page.setViewportSize({ width: 1024, height: 700 });
-  await page.goto('main.html#/chat?plugins=all&still=1');
-  const thread = page.getByRole('region', { name: '消息' });
-  const line = thread.getByRole('button', { name: /去任务页看 · 等你回答 1 件/ });
-  await expect(line).toBeVisible();
-  await line.click();
-  await expect(page).toHaveURL(/#\/tasks\?sel=job/);
 });

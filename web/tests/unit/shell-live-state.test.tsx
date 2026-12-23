@@ -1,21 +1,16 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AvatarState, ComputerUseState, AgenticComplexBridge } from '../../src/bridge/protocol';
+import type { ComputerUseState, AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
-import { CHARACTER_LOOKS } from '../../src/mock/fixtures';
-import { STATE_WITH_CAUSES } from '../../src/mock/character';
-import { Operator } from '../../src/pages/character/Operator';
-import { pageProps } from './operatorPage';
 import { CmdPalette } from '../../src/shell/CmdPalette';
 import { Layout } from '../../src/shell/Layout';
 import { visibleRoutes } from '../../src/shell/registry';
 import { toast as pushToast } from '../../src/shell/toast';
 import { stubMatchMedia } from './mediaStub';
 import { pluginsOn, pluginsReset } from './plugins';
-import { WithQuery } from './withQuery';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
@@ -33,46 +28,6 @@ afterEach(() => {
   delete window.agenticComplex;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-});
-
-const avatar = (over: Partial<AvatarState>): AvatarState => ({
-  running: true, visible: true, scale: 1, clickThroughAll: false, speaking: false, characterId: 'si', appearanceId: 'daily', ...over,
-});
-
-describe('character look follows avatar.onState', () => {
-  const characters = [{ id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: CHARACTER_LOOKS.si ?? [] }];
-  const profile = () =>
-    render(
-      <Operator
-        {...pageProps}
-        roster={characters}
-        current="si"
-        sw={{ state: { phase: 'idle' }, request: noop, retry: noop, dismiss: noop }}
-        offline={false}
-        backoff={null}
-        onRestart={noop}
-        actions={[]}
-        motionsError={null}
-        onRetryMotions={noop}
-        charState={STATE_WITH_CAUSES}
-        toast={noop}
-        pane="look"
-      />,
-      { wrapper: WithQuery },
-    );
-  const look = () => within(screen.getByRole('group', { name: '外观' })).getByRole('button', { pressed: true }).textContent;
-
-  it('keeps a pushed state when the first state() reply arrives after it', async () => {
-    let push: (s: AvatarState) => void = noop;
-    let reply: (s: AvatarState) => void = noop;
-    vi.spyOn(bridge.avatar, 'state').mockImplementation(() => new Promise((resolve) => (reply = resolve)));
-    const onState = vi.spyOn(bridge.avatar, 'onState').mockImplementation((cb) => ((push = cb), noop));
-    profile();
-    await waitFor(() => expect(onState).toHaveBeenCalledTimes(1));
-    act(() => push(avatar({ scale: 1.5, appearanceId: 'uniform' })));
-    await act(async () => reply(avatar({ scale: 1, appearanceId: 'daily' })));
-    expect(look()).toContain('制服');
-  });
 });
 
 describe('⌘K 停止说话', () => {

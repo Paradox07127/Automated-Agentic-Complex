@@ -28,6 +28,7 @@ test('a held mouse press on the disc card’s 确认批准 still approves inside
   await page.goto('main.html#/home?plugins=all');
   const disc = page.locator('main [data-g="map"]');
   const card = disc.getByRole('group', { name: /rm -rf build\// });
+  await expect(card.getByText('命中危险规则：会递归删除文件夹')).toBeVisible();
   await card.getByRole('button', { name: /^批准/ }).click();
   const confirm = card.getByRole('button', { name: /^确认批准/ });
   await expect(confirm).toBeVisible();

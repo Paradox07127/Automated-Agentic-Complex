@@ -1,8 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import en from '../../../protocol/i18n/en/features.json' with { type: 'json' };
 import { collectErrors } from './shots.ts';
-
-// The bubble beside her head (`stack.html#/bubble`): its hover row, the confirm card's decision row, and 快速输入,
-// which opens as the 通讯窗.
 
 async function open(page: Page, params: Record<string, string>) {
   await page.goto('about:blank');
@@ -24,23 +22,23 @@ test('hovering and replying opens the 通讯窗 with the thought', async ({ page
   expect(errors).toEqual([]);
 });
 
-test('an approval with a long summary and a long command keeps its decision row inside the card and the panel', async ({ page }) => {
-  await open(page, { demo: 'confirm' });
-  const card = page.locator('[data-confirm]');
-  await expect(card).toBeVisible();
-  // The demo's approval is short: its title, origin and command are made long in place.
-  await card.evaluate((c) => {
-    const long = (s: string, n: number) => Array.from({ length: n }, () => s).join('');
-    const q = c.querySelector('q')!;
-    c.querySelector('[data-drag]')!.firstChild!.nodeValue = long('在补桌面叠卡设计说明时运行构建脚本并清理旧产物，', 4);
-    q.parentElement!.firstChild!.nodeValue = long('Codex 想在「补桌面叠卡的设计说明」里运行，', 3);
-    q.textContent = long('rm -rf build/ && swift build --configuration release && ', 6);
+for (const lang of ['zh-Hans', 'en', 'ja'])
+  test(`a dangerous call with a long command shows its rule whole and keeps both decisions inside the card in ${lang}`, async ({ page }) => {
+    await open(page, { demo: 'confirm-danger', lang });
+    const card = page.locator('[data-confirm]');
+    const alarm = card.locator('[data-risk]');
+    await expect(alarm).toBeVisible();
+    await alarm.evaluate((p, text) => void (p.textContent = text), en.approval.dangerRule.recursive_permissions);
+    await card.locator('q').evaluate((q) => void (q.textContent = 'rm -rf build/ && swift build --configuration release && '.repeat(6)));
+    expect(await alarm.evaluate((p) => p.scrollWidth <= p.clientWidth && p.scrollHeight <= p.clientHeight)).toBe(true);
+    const [deny, allow] = await card.locator('[data-stub="PopWin"] > :last-child button').all();
+    await allow!.click();
+    await expect(allow!).toContainText(/确认批准|Confirm|承認確定/);
+    const box = (await card.boundingBox())!;
+    for (const key of [deny!, allow!]) {
+      const b = (await key.boundingBox())!;
+      expect(b.x).toBeGreaterThanOrEqual(box.x);
+      expect(b.x + b.width).toBeLessThanOrEqual(box.x + box.width);
+      expect(b.y + b.height).toBeLessThanOrEqual(box.y + box.height);
+    }
   });
-  const panel = (await page.locator('[data-surface-root="bubble"]').boundingBox())!;
-  const box = (await card.boundingBox())!;
-  for (const name of ['拒绝', '批准']) {
-    const b = (await card.getByRole('button', { name, exact: true }).boundingBox())!;
-    expect(b.y + b.height, name).toBeLessThanOrEqual(box.y + box.height);
-    expect(b.y + b.height, name).toBeLessThanOrEqual(panel.y + panel.height);
-  }
-});
