@@ -41,6 +41,8 @@ export type FailureCode =
   | 'invalid_package'
   | 'catalog_sync_unconfirmed'
   | 'nothing_to_undo'
+  | 'cleanup_unfinished'
+  | 'file_in_use'
   | 'upgrade_base_changed'
   | 'runtime_symlink'
   | 'unsupported_package_file'

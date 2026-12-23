@@ -211,7 +211,8 @@ export type CharacterOps = ImportStateOps & {
   removePackage(id: string | { id: string; damaged: true } | { id: string; intent: string } | { recover: true }, forget?: boolean, more?: boolean): Promise<PackageRemoval>;
   /** The last change to the library while `undo` can take it back: until the next one, `until` (unix seconds) at most. `bytes`: the disk space kept for it. */
   lastChange(): Promise<LibraryChange | null>;
-  undo(): Promise<{ ok: true } | { ok: false; reason: string; detail?: string }>;
+  /** Of the change `id` alone: `nothing_to_undo` once another is the last. */
+  undo(id: string): Promise<{ ok: true } | { ok: false; reason: string; detail?: string }>;
   /** Writes `id`'s package where the user picks, without the appearances imported on this machine (`stripped` counts them). */
   exportPackage(id: string): Promise<{ ok: true; file: string; stripped: number } | { ok: false; reason: string; detail?: string }>;
   importMotion(): Promise<MotionImportResult>;

@@ -86,7 +86,7 @@ def main():
     sub.add_argument("character"); sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--output", type=Path, required=True)
     sub = commands.add_parser("last-change", help="the change undo takes back, with the disk space it takes"); sub.add_argument("--library", type=Path, required=True)
-    sub = commands.add_parser("undo", help="put back what the last change started from"); sub.add_argument("--library", type=Path, required=True)
+    sub = commands.add_parser("undo", help="put back what the last change started from"); sub.add_argument("--library", type=Path, required=True); sub.add_argument("--change", required=True, help="its id, as last-change gave it")
     sub = commands.add_parser('damage'); sub.add_argument('--library', type=Path, required=True)
     sub = commands.add_parser('prune'); sub.add_argument('--catalog', type=Path, required=True)
     sub = commands.add_parser("remove"); sub.add_argument("character"); sub.add_argument("--library", type=Path, required=True)
@@ -121,7 +121,7 @@ def main():
             result = dict(change=change and dict(id=change["id"], until=change["at"] + UNDO_S, bytes=library.undo_bytes(),
                                                  characters=[dict(id=c["character"], name=c["name"], kind=kind(c)) for c in change["changes"]]))
         elif args.command == "undo":
-            doc, change = Library(args.library).undo()
+            doc, change = Library(args.library).undo(args.change)
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]], undone=change["id"],
                           characters=[c["character"] for c in change["changes"]])
         elif args.command == 'damage': result = Library(args.library).damaged_entries()

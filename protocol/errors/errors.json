@@ -39,6 +39,8 @@
     {"code": "invalid_package", "component": "library", "severity": "error", "actions": ["open_import"]},
     {"code": "catalog_sync_unconfirmed", "component": "library", "severity": "warning", "actions": []},
     {"code": "nothing_to_undo", "component": "library", "severity": "warning", "actions": []},
+    {"code": "cleanup_unfinished", "component": "library", "severity": "warning", "actions": []},
+    {"code": "file_in_use", "component": "library", "severity": "error", "retry": true, "actions": []},
     {"code": "upgrade_base_changed", "component": "library", "severity": "error", "actions": []},
     {"code": "runtime_symlink", "component": "library", "severity": "error", "actions": ["open_import"]},
 

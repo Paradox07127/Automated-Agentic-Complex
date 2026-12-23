@@ -7,6 +7,18 @@ import time
 from infra.platform import set_private_mode
 
 
+def replace(source, target):
+    """os.replace, tried again for half a second: on Windows a scanner, indexer or another process can hold a file for a moment."""
+    for attempt in range(5):
+        try:
+            os.replace(source, target)
+            break
+        except PermissionError:
+            if attempt == 4:
+                raise
+            time.sleep(0.1)
+
+
 def atomic_write_text(path, text, mode=None):
     """A symlink at path is replaced, never written through; the file is 0600 unless mode is given."""
     path = Path(path)
@@ -18,15 +30,7 @@ def atomic_write_text(path, text, mode=None):
             stream.write(text)
             stream.flush()
             os.fsync(stream.fileno())
-        # On Windows a scanner, indexer or another process can hold the file for a moment.
-        for attempt in range(5):
-            try:
-                os.replace(temporary, path)
-                break
-            except PermissionError:
-                if attempt == 4:
-                    raise
-                time.sleep(0.1)
+        replace(temporary, path)
     finally:
         Path(temporary).unlink(missing_ok=True)
 

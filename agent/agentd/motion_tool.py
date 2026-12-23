@@ -562,9 +562,10 @@ def mmd_media(args):
         progress("read", 1)
         sources = library.root / "mmd-library/sources"; sources.mkdir(parents=True, exist_ok=True)
         kept = keep(bgm, sources) if bgm else None
-        if args.action in mmd_rows(package):
-            progress("write", 0)
-            with publishing(library, package, stages) as (staged, stage):
+        # A dance her package lacks is published too, for undo.
+        with publishing(library, package, stages) as (staged, stage):
+            if args.action in mmd_rows(package):
+                progress("write", 0)
                 try: motion_import(".edit").edit_package(staged, stage, action=args.action, music=dict(source=kept and sources / kept, start=bgm_start))
                 except PackageError as error:
                     if str(error) in ("unknown_action", "not_imported", "outside_package"): fail(str(error), error)
@@ -605,8 +606,7 @@ def edit(args):
                 title = args.title = args.title.strip()
                 if not 1 <= len(title) <= 64: fail("bad_title", "bad_title")
             if entry is not None and not any(row["id"] == args.action for row in animation_rows(package)):
-                if remove:  # published for undo
-                    with publishing(library, package, stages, args.same_change): pass
+                with publishing(library, package, stages, remove and args.same_change): pass  # for undo
                 change(entry, title); save_mmd(library, shared)
                 return result(title)
         with publishing(library, package, stages, remove and args.same_change) as (staged, stage):

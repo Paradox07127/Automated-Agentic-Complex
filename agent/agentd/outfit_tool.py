@@ -298,9 +298,9 @@ def run_import(args):
         copy.mkdir(parents=True)
         try: copy_source(mod.root, copy)
         except ValueError as error: refused(error)
-        # An outfit her package has only gets its folder back.
-        if record["appearance"] not in present:
-            with publishing(library, package, stages) as (staged, _):
+        # An outfit her package has only gets its folder back, published too, for undo.
+        with publishing(library, package, stages) as (staged, _):
+            if record["appearance"] not in present:
                 try: warnings = make(staged, copy, record, progress)["warnings"]
                 except ValueError as error: refused(error)
                 progress("publish", 0)

@@ -87,6 +87,14 @@
     "reason": "There is no Operator Pack change to undo",
     "next": "A change can be undone for 7 days, until the next one"
   },
+  "cleanup_unfinished": {
+    "reason": "The deletion of this Operator’s memories hasn’t finished",
+    "next": "Try again once the background service is ready"
+  },
+  "file_in_use": {
+    "reason": "Another program is using a file of the Operator Pack",
+    "next": "Close that program or wait a moment, then try again"
+  },
   "upgrade_base_changed": {
     "reason": "This Operator was changed elsewhere during the upgrade, so the upgrade didn’t take effect",
     "next": "Upgrade again"

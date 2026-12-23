@@ -441,7 +441,7 @@ test('character.removePackage removes nothing while no renderer is linked and sh
     try {
       catalog(f, ['birch', 'si']);
       const sw = new CharacterSwitch({ agentdRunning: () => true, readAgentd: async () => null, setCharacter: () => false, restartAvatar: () => {},
-        persist: () => true, renderable: () => true, known: () => true, log: () => {} } as unknown as SwitchPorts);
+        persist: () => true, remembered: () => null, renderable: () => true, known: () => true, log: () => {} } as unknown as SwitchPorts);
       if (status === 200) sw.agentdReported('si');
       f.ctx.switcher = sw;
       f.tool = () => removed(['birch']);
@@ -460,8 +460,8 @@ over('undo puts back the switches and the look of the changed characters, and on
   };
   let kind = 'edited';
   f.tool = (_script, [name]) => {
-    if (name === 'last-change') return done({ change: { id: 'x', until: 0, bytes: 0, characters: [{ id: 'si', name: 'Si', kind }] } });
-    if (name === 'undo') return (at(3, ['birch', 'si']), done({ revision: 3, ids: kind === 'imported' ? ['birch'] : ['birch', 'si'], undone: 'x', characters: ['si'] }));
+    if (name === 'last-change') return done({ change: { id: 'abc', until: 0, bytes: 0, characters: [{ id: 'si', name: 'Si', kind }] } });
+    if (name === 'undo') return (at(3, ['birch', 'si']), done({ revision: 3, ids: kind === 'imported' ? ['birch'] : ['birch', 'si'], undone: 'abc', characters: ['si'] }));
     at(2, ['birch', 'si']);
     mkdirSync(kept(), { recursive: true });
     return done({ ok: true });
@@ -473,15 +473,15 @@ over('undo puts back the switches and the look of the changed characters, and on
   assert.deepEqual(read().mod_settings, { birch: { mod_9: { hat: 0 } } });
   writeFileSync(config, JSON.stringify({ ...read(), mod_settings: { birch: { mod_9: { hat: 1 } } } }));
   f.restarts.length = 0;
-  assert.deepEqual(await f.call('character.undo'), { ok: true });
+  assert.deepEqual(await f.call('character.undo', 'abc'), { ok: true });
   // Only hers: what the user set for another since stays.
   assert.deepEqual(read(), { ...before, mod_settings: { ...before.mod_settings, birch: { mod_9: { hat: 1 } } } });
   assert.deepEqual([f.restarts, f.switcher.held], [['avatar held=true'], false]);
   kind = 'imported';
   f.switcher.switchOutcome = async () => ({ kind: 'failed', stage: 'avatar', reason: 'load_failed' });
-  assert.deepEqual(await f.call('character.undo'), { ok: false, reason: 'load_failed' });
+  assert.deepEqual(await f.call('character.undo', 'abc'), { ok: false, reason: 'load_failed' });
   f.switcher.switchOutcome = async (id) => (f.switcher.current = id, { kind: 'switched' });
-  assert.deepEqual([await f.call('character.undo'), f.switcher.current, f.ran('undo').length], [{ ok: true }, 'birch', 2]);
+  assert.deepEqual([await f.call('character.undo', 'abc'), f.switcher.current, f.ran('undo').length], [{ ok: true }, 'birch', 2]);
 });
 
 over('while a package is removed no other removal, import, export or motion edit runs', async (f) => {

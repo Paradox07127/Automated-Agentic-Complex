@@ -140,6 +140,8 @@ The Fix column lists the actions the interface offers for the code. `cli_exit_<n
 | `invalid_package` | library | The Operator pack is damaged or in the wrong format | Re-import this Operator pack | Import Operator pack |
 | `catalog_sync_unconfirmed` | library | The Operator library change is visible, but it may not have been saved to disk | Try again | — |
 | `nothing_to_undo` | library | There is no Operator Pack change to undo | A change can be undone for 7 days, until the next one | — |
+| `cleanup_unfinished` | library | The deletion of this Operator’s memories hasn’t finished | Try again once the background service is ready | — |
+| `file_in_use` | library | Another program is using a file of the Operator Pack | Close that program or wait a moment, then try again | — |
 | `upgrade_base_changed` | library | This Operator was changed elsewhere during the upgrade, so the upgrade didn’t take effect | Upgrade again | — |
 | `runtime_symlink` | library | The Operator pack contains links or shortcuts | Import an Operator pack without links instead | Import Operator pack |
 | `unsupported_package_file` | import | The selected file isn’t an Operator pack | Select an Operator pack file and try again | Import Operator pack |

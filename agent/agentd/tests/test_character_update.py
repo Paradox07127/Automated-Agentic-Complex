@@ -17,7 +17,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import outfit_tool
-from character_library import LAST, NEW, Library, read_json, write_json
+from character_library import LAST, NEW, Library, package_failure, read_json, write_json
 from motion_tool import content_module
 from support import pack
 from test_character_library import fixture, tool_command, tree
@@ -258,7 +258,7 @@ class CharacterUpdateTests(unittest.TestCase):
         """The rows of the catalog, and what each file the library has besides the undo holds."""
         root = self.library.root
         return self.library.snapshot()["characters"], {name: (root / name).read_bytes() for name in tree(root)
-                                                       if name.startswith(("packages/", "user/")) and (root / name).is_file()}
+                                                       if name.startswith(("packages/", "user/", "mmd-library/")) and (root / name).is_file()}
 
     def changes(self):
         """Every kind of change, by name."""
@@ -280,6 +280,7 @@ class CharacterUpdateTests(unittest.TestCase):
         self.library.undo(); before = self.content()
         self.library.remove("fixture", [str(self.root), "0" * 8 + "-0000-0000-0000-" + "0" * 12], undo=NEW)
         self.assertFalse((self.library.root / "user/fixture").exists())
+        receipt = self.library.uninstall_path("fixture"); write_json(receipt, dict(read_json(receipt), stage="complete"))
         self.library.undo()
         self.assertEqual(self.content(), before)
 
@@ -306,6 +307,11 @@ class CharacterUpdateTests(unittest.TestCase):
         self.assertGreater(self.library.undo_bytes(), 0)
         updated, prune = self.content(), lambda: Library.prune(self.library.root / "current.json", self.fail)
         prune(); self.assertEqual(self.content(), updated); self.assertIsNotNone(self.library.last_change())
+        # Neither a clock set back nor a file a scanner holds for a moment is a week gone by.
+        with mock.patch("character_library.time.time", return_value=time.time() - 3600): prune()
+        with mock.patch.object(Library, "_undo_state", return_value=None): prune()
+        with self.assertRaisesRegex(ValueError, "nothing_to_undo"): self.library.undo("another change")
+        self.assertIsNotNone(self.library.last_change())
         with mock.patch("character_library.time.time", return_value=time.time() + 7 * 86400): prune()
         self.assertEqual((self.content(), tree(self.library.undo_dir), self.library.last_change()), (updated, [], None))
         # Two packages of one import go back together, and the change before them is forgotten.
@@ -314,14 +320,82 @@ class CharacterUpdateTests(unittest.TestCase):
         self.library.undo()
         self.assertEqual(self.content(), updated)
 
-    def test_an_undo_stopped_anywhere_leaves_a_library_that_loads_and_can_be_undone_until_it_is(self):
+    def test_an_outfit_import_whose_undo_cannot_be_kept_is_whole(self):
+        self.mod("雨衣"); rename = os.rename
+        def held(source, target):
+            if Path(target).parent == self.library.undo_dir: raise PermissionError(13, "held")
+            rename(source, target)
+        with mock.patch("character_library.os.rename", held), contextlib.redirect_stderr(io.StringIO()):
+            self.assertTrue(self.run_tool("import", "--source", self.root / "下载/雨衣")["ok"])
+        self.assertEqual((self.worn(), self.records(), self.library.last_change()), (["mod_outfit"], [("mod_outfit", "雨衣", None)], None))
+
+    def test_a_failed_or_a_damaged_package_of_a_batch_leaves_the_undo_of_the_others(self):
+        other = self.root / "other"; fixture(other, "other"); self.library.install(pack(other))
+        before = self.content()
+        damage = lambda: self.library.package("other").path.write_bytes(b"cut")
+        def failed():
+            with mock.patch.object(Library, "_trim", side_effect=OSError(28, "No space left on device")), self.assertRaises(OSError):
+                self.library.install(self.package("1.0.2"), replace=True, undo=LAST)
+        def repaired(): damage(); self.library.install(pack(other), replace=True, repair=True, undo=LAST)
+        def older(): self.library.install(self.package("1.0.0", bones=5), replace=True, undo=LAST)
+        def removed(): damage(); self.library.remove("other", damaged=True, undo=LAST)
+        for later in (failed, older, repaired, removed):
+            with self.subTest(later.__name__):
+                self.library.install(self.package("1.0.1"), replace=True, undo=NEW)
+                later()
+                self.library.undo()
+                self.assertEqual(self.library.package("fixture").version, "1.0.0")
+                if later in (failed, older): self.assertEqual(self.content(), before)
+
+    def test_undo_brings_back_the_source_of_a_character_made_again_from_the_users_model(self):
+        def make(tag, replaces):
+            model = self.root / tag; model.mkdir(); (model / "source.zip").write_bytes(tag.encode())
+            write_json(model / "imports.json", dict(base=dict(id="fixture"), replaces=replaces, name=tag, member="x.pmx"))
+            mine = self.root / ("mine-" + tag); fixture(mine, "mine"); (mine / "extra.txt").write_text(tag, encoding="utf-8")
+            self.library.install(pack(mine), replace=replaces is not None, model=model, undo=NEW)
+        make("first", None); before = self.content()
+        make("second", next(row["package"] for row in before[0] if row["id"] == "mine"))
+        self.library.undo()
+        self.assertEqual(self.content(), before)
+
+    def test_undo_does_not_take_the_folder_chosen_after_the_change_along(self):
+        self.dress("mod_outfit", folder="雨衣")
+        self.library.install(self.package("1.0.1"), replace=True, undo=NEW)
+        self.run_tool("import", "--appearance", "mod_outfit", "--source", self.mod("雨衣"))
+        self.library.undo()
+        self.assertEqual((self.library.package("fixture").version, tree(self.index.parent)), ("1.0.1", ["imports.json"]))
+
+    def test_undo_waits_for_the_deletion_of_her_memories(self):
+        other = self.root / "other"; fixture(other, "other"); self.library.install(pack(other))
+        self.library.remove("other", [str(self.root), "0" * 8 + "-0000-0000-0000-" + "0" * 12], undo=NEW)
+        with self.assertRaisesRegex(ValueError, "cleanup_unfinished"): self.library.undo()
+        receipt = self.library.uninstall_path("other"); write_json(receipt, dict(read_json(receipt), stage="complete"))
+        self.library.undo()
+        self.assertIsNotNone(self.library.package("other"))
+
+    def test_undo_with_a_file_in_use_changes_nothing_and_says_so(self):
         self.dressed(); before = self.content()
+        self.changes()["outfit_added"](); after = self.content()
+        replace = os.replace
+        def held(source, target):
+            if Path(source) == self.library.imports_dir("fixture") / "outfit": raise PermissionError(13, "held", str(source), 32)
+            replace(source, target)
+        with mock.patch("fsutil.os.replace", held), self.assertRaises(PermissionError) as raised: self.library.undo()
+        self.assertEqual(self.content(), after)
+        if sys.platform == "win32": self.assertEqual(package_failure(raised.exception), ("file_in_use", None))
+        self.library.undo()
+        self.assertEqual(self.content(), before)
+
+    def test_an_undo_stopped_anywhere_leaves_a_library_that_loads_and_can_be_undone_until_it_is(self):
+        self.dressed(); write_json(self.library.root / "mmd-library/index.json", {}); before = self.content()
         for name in ("update", "same_version", "removed", "outfit_deleted"):
-            for n, settled in itertools.product(range(1, 30), (True, False)):
-                self.changes()[name]()
+            for n, settled in itertools.product(range(1, 40), (True, False)):
+                self.changes()[name](); after = self.content()
                 result = subprocess.run([sys.executable, "-I", "-c", STOPPED, str(AGENTD), str(self.library.root), "", str(n)], capture_output=True, text=True, encoding="utf-8")
                 self.assertIn(result.returncode, (0, 9), result.stderr)
-                if settled: self.assertEqual(Library.prune(self.library.root / "current.json", self.fail), "pruned")
+                if settled:
+                    self.assertEqual(Library.prune(self.library.root / "current.json", self.fail), "pruned")
+                    self.assertIn(self.content(), (before, after), (name, n))
                 if self.library.last_change() is not None: self.library.undo()
                 self.assertEqual(self.content(), before, (name, n))
                 if result.returncode == 0: break

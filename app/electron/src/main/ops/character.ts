@@ -938,7 +938,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         try {
           const lost = await imports(ctx).tracker.run('package', i18n.t('appMain:character.packProgress', { index: i + 1, total: todo.length, name: c.name }), async (progress) => {
             const line = await run(ctx, 'character_tool', ['install', c.source, '--library', library, '--expect', c.id,
-              ...(replace ? ['--replace'] : []), ...(repair ? ['--repair'] : []), ...(installed > 0 ? ['--same-change'] : [])], progress, quitting.signal);
+              ...(replace ? ['--replace'] : []), ...(repair ? ['--repair'] : []), ...(installed > repaired.length ? ['--same-change'] : [])], progress, quitting.signal);
             installed += 1;
             if (repair) {
               repaired.push(c.id);
@@ -997,17 +997,19 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   }
 
   /** Takes the last change to the library back: packages, outfits, motions, dances and their switches. */
-  async function undoChange(catalog: string): Promise<OpAnswer<'character.undo'>> {
+  async function undoChange(catalog: string, change: string): Promise<OpAnswer<'character.undo'>> {
     const hold = ctx.switcher?.hold(), library = ['--library', dirname(catalog)];
     if (!hold) return refusal(BUSY());
     try {
       return await withoutSync(ctx, async () => {
-        const change = asObject((await run(ctx, 'character_tool', ['last-change', ...library])).change);
-        const changed = (change?.characters ?? []) as { id: string; kind: string }[];
+        // A deletion of memories the user asked for ends before she comes back.
+        await recoverUninstallCleanups();
+        const last = asObject((await run(ctx, 'character_tool', ['last-change', ...library])).change);
+        const changed = (last?.characters ?? []) as { id: string; kind: string }[];
         const left = await leave(readCatalogDocument(catalog), changed.filter((c) => c.kind === 'imported').map((c) => c.id), hold);
         if ('refused' in left) return left.refused;
         const had = asObject(readDoc(keptSwitches(dirname(catalog))));
-        const { ids, characters } = await run(ctx, 'character_tool', ['undo', ...library]) as { ids: string[]; characters: string[] };
+        const { ids, characters } = await run(ctx, 'character_tool', ['undo', ...library, '--change', change]) as { ids: string[]; characters: string[] };
         if (had) {
           configStore.update(ctx.config.path, (config) => ({ ...config, ...Object.fromEntries(SWITCHES.map((key) => {
             const all = { ...asObject(config[key]) }, before = asObject(had[key]);
@@ -1165,7 +1167,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     /** What `character.undo` would take back, null for nothing. */
     'character.lastChange': async () => (ctx.library?.catalog
       ? (await run(ctx, 'character_tool', ['last-change', '--library', dirname(ctx.library.catalog)])).change as OpAnswer<'character.lastChange'> : null),
-    'character.undo': () => (ctx.library?.catalog ? undoChange(ctx.library.catalog) : refusal(NO_LIBRARY_DIR())),
+    'character.undo': ([change]) => {
+      if (typeof change !== 'string' || !/^[0-9a-f]+$/.test(change)) throw new BridgeFailure('bad_args', 'character.undo');
+      return ctx.library?.catalog ? undoChange(ctx.library.catalog, change) : refusal(NO_LIBRARY_DIR());
+    },
     /** Of `id`; `{id, damaged: true}`, a damaged one, which the user confirms; `{id, intent}`, the memory cleanup of an earlier
      *  removal again; `{recover: true}`, every cleanup agentd still has. With `forget` agentd also deletes her memory and state;
      *  `more`: undo takes it back with the last change. */

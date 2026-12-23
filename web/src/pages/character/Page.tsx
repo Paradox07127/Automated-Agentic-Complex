@@ -302,7 +302,7 @@ export function CharacterPage() {
     const run = async () => {
       const order = [...cs.filter((c) => c.id !== cur), ...cs.filter((c) => c.id === cur)];
       const outcomes: Outcome[] = [];
-      for (const c of order) outcomes.push(await removeOne(c, forget, outcomes.some((o) => o.removed)));
+      for (const c of order) outcomes.push(await removeOne(c, forget, outcomes.some((o, i) => o.removed && !order[i]!.damaged)));
       refreshCharacters();
       const read = outcomes.some((o) => o.changed) && (await reread());
       const changed = t(read ? 'page.catalogChanged' : 'page.catalogChangedUnread');
@@ -331,8 +331,8 @@ export function CharacterPage() {
   };
   const change = useQuery({ queryKey: ['character', 'last-change', list.dataUpdatedAt, motions.dataUpdatedAt], queryFn: () => getBridge().character.lastChange(),
     enabled: roster != null }).data;
-  const undoChange = () =>
-    void getBridge().character.undo().then(
+  const undoChange = (id: string) =>
+    void getBridge().character.undo(id).then(
       (r) => {
         if (!r.ok) fb.toast(t('page.undoFailed', { reason: failureLine({ code: r.reason, detail: r.detail }) }), { severity: 'danger' });
         else fb.toast(t('page.undone'));
@@ -341,7 +341,7 @@ export function CharacterPage() {
       },
       (e: unknown) => fb.toast(t('page.undoFailed', { reason: opFailure(e) }), { severity: 'danger' }),
     );
-  const undo = change ? { run: undoChange, label: t(`manage.undo.${change.characters[0]!.kind}`, { name: change.characters.map((c) => c.name).join(' · '),
+  const undo = change ? { run: () => undoChange(change.id), label: t(`manage.undo.${change.characters[0]!.kind}`, { name: change.characters.map((c) => c.name).join(' · '),
     size: sizeText(change.bytes), date: new Date(change.until * 1000).toLocaleDateString(i18next.language, { month: 'numeric', day: 'numeric' }) }) } : undefined;
   const exportPackage = (c: CharacterProfile) =>
     void getBridge()
