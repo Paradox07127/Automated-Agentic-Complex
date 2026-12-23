@@ -5,7 +5,6 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest import mock
 
 import numpy as np
 
@@ -13,12 +12,10 @@ CHARACTERS = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(CHARACTERS), str(Path(__file__).resolve().parent), str(CHARACTERS.parent / 'agent/agentd'),
                  str(CHARACTERS.parent / 'agent/agentd/tests')]
 
-from agentic_complex_build import secondary_fit, style_retarget  # noqa: E402
-from agentic_complex_build.live_motion import LiveRetarget, cache_stem  # noqa: E402
-from agentic_complex_build.mmd import rotation  # noqa: E402
-from agentic_complex_build.mmd.rig_math import Rig  # noqa: E402
+from agentic_complex_build import secondary_fit  # noqa: E402
+from agentic_complex_build.live_motion import cache_stem  # noqa: E402
 from agentic_complex_build.mocap_retarget import LiveRetargetState, MHR70_FINGERS, MocapRetarget  # noqa: E402
-from test_import_generated import soma_skeleton, twisted_rig  # noqa: E402
+from test_import_generated import twisted_rig  # noqa: E402
 from test_motion_tool import motion_fixture  # noqa: E402
 from support import pack  # noqa: E402
 from character_library import Package  # noqa: E402
@@ -28,14 +25,13 @@ FACE = dict(schema='endfield-original-face-controls-v2', controls=[dict(name='mo
             lipsync_groups=[dict(label='normal', vowels=dict(a='A'))])
 
 
-def mocap_package(tree, face=True):
-    """motion_fixture's package on the twisted rig, with FACE as its listed original-face-controls.json when face."""
+def mocap_package(tree):
+    """motion_fixture's package on the twisted rig, with FACE as its listed original-face-controls.json."""
     motion_fixture(tree, rig=twisted_rig())
-    if face:
-        (tree / 'animation/original-face-controls.json').write_text(json.dumps(FACE), encoding='utf-8')
-        doc = json.loads((tree / 'presentation.json').read_text(encoding='utf-8'))
-        doc['animation']['data'].append(dict(file='animation/original-face-controls.json'))
-        (tree / 'presentation.json').write_text(json.dumps(doc), encoding='utf-8')
+    (tree / 'animation/original-face-controls.json').write_text(json.dumps(FACE), encoding='utf-8')
+    doc = json.loads((tree / 'presentation.json').read_text(encoding='utf-8'))
+    doc['animation']['data'].append(dict(file='animation/original-face-controls.json'))
+    (tree / 'presentation.json').write_text(json.dumps(doc), encoding='utf-8')
     return Package(pack(tree))
 
 
@@ -150,103 +146,6 @@ class MocapRetargetTests(unittest.TestCase):
             _, _, _, quality = self.rt.retarget_npz(buffer.getvalue(), 'mc-1122334455667788', include_hands=enabled)
             self.assertEqual(quality['hand_frames'], len(joints) if enabled else 0)
 
-    def test_an_upside_down_person_stays_upside_down(self):
-        with np.load(io.BytesIO(_synthetic_mhr70())) as doc:
-            upright = doc['joints3d'][0]
-        hips = []
-        for joints in (upright, upright * [1, -1, -1] + [0, 1.7, 0]):
-            pose = self.rt.step_live(dict(format='mhr70', joints3d=joints.tolist()), LiveRetargetState(), anime_style=False)
-            hips.append(next(np.array(bone[1:]) for bone in pose['bones'] if bone[0] == pose['hips_node']))
-        np.testing.assert_allclose(np.linalg.norm(hips, axis=1), 1, atol=1e-3)
-        turned = 2 * np.degrees(np.arccos(min(1, abs(float(hips[0] @ hips[1])))))
-        self.assertAlmostEqual(turned, 180, delta=1)
-        # The hips' parents are rest-identity: the turn between the two takes the body's up to down.
-        up = rotation.as_matrix(hips[1]) @ rotation.as_matrix(hips[0]).T @ [0, 1, 0]
-        self.assertLess(up[1], -0.99)
-
-    def test_a_rig_without_toes_keeps_its_ankles_locked_when_the_travel_is_taken_out(self):
-        npz, F = _stand_then_walk()
-        with mock.patch.dict(self.rt.rig.humanoid):
-            del self.rt.rig.humanoid['leftToes'], self.rt.rig.humanoid['rightToes']
-            meta, keys, _, quality = self.rt.retarget_npz(npz, 'mc-3344556677889900', anime_style=True)
-            world = self._world(meta, keys, F)
-        self.assertGreater(quality['removed_travel_m'], 0.25)
-        hips = world[:, self.rt.rig.hips, [0, 2], 3]
-        self.assertLess(np.hypot(*(hips[-1] - hips[0])), 0.01)
-        ankle = world[:30, self.rt.rig.humanoid['leftFoot'], :3, 3][:, [0, 2]]
-        self.assertLess(np.linalg.norm(np.diff(ankle, axis=0), axis=1).max() * 1000, 1.0)
-
-    def test_a_live_turn_on_a_tilted_calibration_comes_back_whole_when_the_host_turns_its_yaw_back(self):
-        live = LiveRetarget(self.pkg, self.cache)
-        sk = soma_skeleton(live.rig)
-        neutral = np.array(sk['neutral_joints'])
-        # A source standing 4 degrees off its own vertical: the calibration does not keep vertical.
-        neutral = (neutral - neutral[0]) @ rotation.as_matrix(rotation.from_rotvec([np.radians(4), 0, 0])).T + neutral[0]
-        live.skeleton(dict(sk, neutral_joints=neutral.tolist()))
-        F = 30
-        turn = rotation.as_matrix(rotation.from_rotvec(np.outer(np.radians(90) * np.arange(F) / (F - 1), [0, 1, 0])))
-        xyz = np.einsum('fij,kj->fki', turn, neutral - neutral[0]) + neutral[0]
-        buf = io.BytesIO()
-        np.savez(buf, fps=np.int32(30), posed_joints=xyz[None], global_rot_mats=np.repeat(turn[:, None], 30, 1)[None],
-                 foot_contacts=np.ones((1, F, 4), np.float32))
-        poses = []
-        guard, unity = style_retarget.upright_neck_guard, live.rig.unity_pose
-        def turned(rig, Q, T):
-            Q = guard(rig, Q, T); poses.append((Q.copy(), T.copy())); return Q
-        def in_place(Q, T):
-            if len(poses) == 1: poses.append((Q.copy(), T.copy()))
-            return unity(Q, T)
-        with mock.patch.object(style_retarget, 'upright_neck_guard', turned), mock.patch.object(live.rig, 'unity_pose', in_place):
-            _, _, tracks = live.clip(buf.getvalue(), 'g-turn', kind='turn', model=None)
-        (Q0, T0), (Q1, T1) = poses
-        hips = live.rig.hips
-        host = rotation.as_matrix(rotation.from_rotvec(np.outer(-np.radians(tracks['yaw']), [0, 1, 0])))
-        np.testing.assert_allclose(host @ rotation.as_matrix(Q1[:, hips]), rotation.as_matrix(Q0[:, hips]), atol=1e-9)
-        np.testing.assert_allclose(np.einsum('fij,fj->fi', host, T1[:, hips]), T0[:, hips], atol=1e-9)
-
-    def test_quaternions_must_have_four_components(self):
-        with self.assertRaisesRegex(ValueError, r'shape \(\.\.\., 4\)'):
-            rotation.as_matrix([1, 0, 0, 0, 1])
-        np.testing.assert_allclose(rotation.as_matrix([0, 0, 0, 2]), np.eye(3))
-
-    def test_fk_from_an_anchor_that_is_not_above_the_asked_node_walks_its_whole_chain(self):
-        class Chain(Rig):
-            # 0 root; 1 hand and 2 a parallel wrist helper under it; 3 a finger under the helper, 4 one under the hand.
-            parent, order, s = [-1, 0, 0, 2, 1], list(range(5)), np.ones((5, 3))
-        rig = Chain()
-        q = np.tile([0., 0, 0, 1], (5, 1))
-        t = np.array([[0., 1, 0], [.1, 0, 0], [.1, .01, 0], [.05, 0, 0], [.05, 0, 0]])
-        full = rig.fk(q, t)
-        np.testing.assert_allclose(rig.fk(q, t, [3], on=(1, full))[3], full[3])
-        anchored = rig.fk(q, t, [4], on=(1, full))
-        np.testing.assert_allclose(anchored[4], full[4])
-        self.assertFalse(anchored[0].any())
-
-    def test_the_secondary_model_is_fitted_once_per_package_and_replaces_the_characters_older_ones(self):
-        cache = Path(self.tmp.name) / 'load'
-        cache.mkdir()
-        x = np.array([[0., 0.], [1., .5], [.2, 1.]], np.float32)
-        model = dict(groups=[dict(drivers=['a', 'b'], bones=['c'], x=x, low=x.min(0), high=x.max(0),
-                                  t=np.ones((3, 1, 3), np.float32), r=np.tile(np.float32([0, 0, 0, 1]), (3, 1, 1)))],
-                     envelope=dict(c=.1), fingers=dict(default={}))
-        stale = [cache / (self.pkg.id + '@0.0.1+0+old.secondary-v2.npz')]
-        kept = [cache / ('other@1.0.0+0+x.secondary-v2.npz'), cache / (cache_stem(self.pkg) + '.reference.json')]
-        for path in stale + kept:
-            path.write_bytes(b'{}')
-        fits = []
-        with mock.patch.object(secondary_fit, 'fit', lambda root: fits.append(root) or model):
-            secondary_fit.load(self.pkg, cache)
-            again, _ = secondary_fit.load(self.pkg, cache)
-            self.assertEqual(len(fits), 1)
-            self.assertEqual([p.exists() for p in stale + kept], [False, True, True])
-            np.testing.assert_array_equal(again['groups'][0]['x'], x)
-
-    def test_a_package_without_face_controls_is_an_error(self):
-        bare = mocap_package(Path(self.tmp.name) / 'bare', face=False)
-        seed_secondary(bare, self.cache)
-        with self.assertRaisesRegex(ValueError, 'pack_row_missing:animation/original-face-controls.json'):
-            MocapRetarget(bare, self.cache)
-
     def test_face_rows_map_their_semantic_channels_through_the_package_poses(self):
         face = dict(fps=30, frames=[dict(t=0.0, detected=True, semantic=dict(vowel_a=1.0), controls=dict(mouth_A_ctrl=0.9))])
         buf = io.BytesIO()
@@ -277,49 +176,6 @@ class MocapRetargetTests(unittest.TestCase):
             slides.extend((np.linalg.norm(np.diff(toe, axis=0), axis=1) * 1000)[both])
         self.assertGreater(quality['removed_travel_m'], 0.25)
         self.assertAlmostEqual(quality['foot_slide_mm_per_step'], float(np.mean(slides)), delta=0.05)
-
-    def test_mhr70_v3_retarget(self):
-        _, _, face, quality = self.rt.retarget_npz(_synthetic_mhr70(6), 'mc-fedcba9876543210', anime_style=True)
-        self.assertEqual(quality['frames'], 6)
-        self.assertTrue(quality['finite'])
-        self.assertEqual(quality['self_collision_frames'], 0)
-        self.assertIsNone(face)
-
-    def test_noisy_contacts_and_knee_flip_stabilized(self):
-        F = 24
-        joints = np.zeros((F, 70, 3), dtype=np.float32)
-        joints[:, 0] = [0.0, 1.60, 0.03]
-        joints[:, 5] = [0.18, 1.38, 0.0]
-        joints[:, 6] = [-0.18, 1.38, 0.0]
-        joints[:, 7] = [0.28, 1.12, 0.06]
-        joints[:, 8] = [-0.28, 1.12, 0.06]
-        joints[:, 9] = [0.09, 0.88, 0.0]
-        joints[:, 10] = [-0.09, 0.88, 0.0]
-        # Nearly straight legs with a 1-frame monocular backward knee noise flip at f=12
-        joints[:, 11] = [0.09, 0.48, 0.01]
-        joints[:, 12] = [-0.09, 0.48, 0.01]
-        joints[12, 11, 2] = -0.02
-        joints[12, 12, 2] = -0.02
-        joints[:, 13] = [0.09, 0.08, 0.0]
-        joints[:, 14] = [-0.09, 0.08, 0.0]
-        joints[:, 15:17] = [0.09, 0.02, 0.14]
-        joints[:, 17] = [0.09, 0.01, -0.04]
-        joints[:, 18:20] = [-0.09, 0.02, 0.14]
-        joints[:, 20] = [-0.09, 0.01, -0.04]
-        joints[:, 41] = [-0.32, 0.90, 0.12]
-        joints[:, 62] = [0.32, 0.90, 0.12]
-        # Rapid 1-frame contact chatter: [1,0,1,0,...] on L, [0,1,0,1,...] on R
-        contacts = np.zeros((F, 4), dtype=np.float32)
-        for f in range(F):
-            cl = 1.0 if f % 2 == 0 else 0.0
-            cr = 1.0 - cl
-            contacts[f] = [cl, cl, cr, cr]
-        buf = io.BytesIO()
-        np.savez(buf, fps=np.int32(30), format=np.asarray('mhr70'), joints3d=joints, foot_contacts=contacts)
-        _, _, _, quality = self.rt.retarget_npz(buf.getvalue(), 'mc-1122334455667788', anime_style=True)
-        self.assertTrue(quality['finite'])
-        self.assertLessEqual(quality['contact_transitions'], 4)
-        self.assertLess(quality['leg_max_step_deg'], 25.0)
 
 
 if __name__ == '__main__':

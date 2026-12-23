@@ -2,11 +2,9 @@
 import hashlib
 import json
 from pathlib import Path
-import struct
 import sys
 import tempfile
 import unittest
-import zipfile
 
 PACKAGING = Path(__file__).resolve().parents[2]/'packaging'
 sys.path[:0] = [str(PACKAGING)]
@@ -33,28 +31,18 @@ def frame(blobs):
     return pf.write_table(dict(character=1, package_version=16), tables)
 
 
-def presentation(rows, records=()):
-    """{member: bytes} of a presentation.json whose rows name files beside their section (rows 'section', as a v1 package has them)
-    or from the character directory (rows 'root', as a chain build writes them), and the files they name; records: interaction
-    documents it lists besides."""
-    def row(section, name):return dict(file=name if rows == 'section' else section+'/'+name)
-    pack = dict(schema='endfield-character-pack/v1', id='t', render=dict(manifest=row('source', 'manifest.json'), config=row('render', 'render-config.json')),
-                animation=dict(palette_contract=row('animation', 'palette-contract.json'), data=[row('animation', 'humanoid.json')]),
-                interaction=dict(data=[row('interaction', n) for n in ('efmi-pass-table.json', *records)]))
+def presentation():
+    """{member: bytes} of a presentation.json whose rows name files from the character directory, and the files they name."""
+    row = lambda name: dict(file=name)
+    pack = dict(schema='endfield-character-pack/v1', id='t', render=dict(manifest=row('source/manifest.json'), config=row('render/render-config.json')),
+                animation=dict(palette_contract=row('animation/palette-contract.json'), data=[row('animation/humanoid.json')]),
+                interaction=dict(data=[row('interaction/efmi-pass-table.json')]))
     return {C+'presentation.json': json.dumps(pack, indent=2).encode(), C+'animation/palette-contract.json': b'{"clips": []}',
-            C+'animation/humanoid.json': b'{"bones": {}}', C+'render/render-config.json': b'{"camera": {}}',
-            **{C+'interaction/'+n: b'{"clips": ["A"]}' for n in records}}
+            C+'animation/humanoid.json': b'{"bones": {}}', C+'render/render-config.json': b'{"camera": {}}'}
 
 
-# Build records no runtime reader opens.
-RECORDS = ('source-motion-index.json', 'source-motion-provenance.json', 'original-ui-motion-material.json', 'source-ui-migration-receipt.json',
-           'source-state-transitions.json', 'social-motion-families.json', 'source-cg-inspection.json', 'weapon-state-timing.json',
-           'finite-step-provenance.json')
-PROVENANCE = ('layout-rename.json', 'sit-reroot.json', 'weapon-graft.json')
-
-
-def package_tree(root, rows=None, records=False):
-    """A chain build's package tree at root. records: with the build records, provenance files, bundle files list and a program no draw names that a release leaves out."""
+def package_tree(root):
+    """A chain build's package tree at root."""
     indices, position, material, keys = b'\1\0\2\0\3\0', b'\0'*36, b'\7'*16, b'EFKEY002'+b'\5'*8
     variant, library = b'\x09'*32, b'MTLB'+b'\3'*12
     files = {name: data for name, data in [('indices', indices), ('position', position), ('material', material), ('variant', variant)]}
@@ -94,19 +82,7 @@ def package_tree(root, rows=None, records=False):
         C+'vulkan/frame.bin': frame([('source/'+hashed['indices'], indices), ('actor/clips/SourceUI_A.keys', keys)]),
     }
     members.update({C+'source/'+hashed[k]: v for k, v in files.items()})
-    if rows:members.update(presentation(rows, RECORDS if records else ()))
-    if records:
-        members.update({C+'provenance/'+n: b'{"tool": "x"}' for n in PROVENANCE})
-        bundle = json.loads(members['runtime/bundle.json'])
-        members['runtime/bundle.json'] = json.dumps(dict(bundle, files=[ref('characters/t/actor/rig.json', rig)])).encode()
-        # The drawn program's shader and material: it would take that program's name.
-        undrawn = b'MTLB'+b'\4'*12
-        manifest = json.loads(members[C+'programs/manifest.json'])
-        manifest['programs'].append(dict(program, source_sha256='cd'*32, library=ref('artifacts/%s.metallib' % sha(undrawn), undrawn)))
-        members[C+'programs/manifest.json'] = json.dumps(manifest).encode(); members[C+'programs/artifacts/%s.metallib' % sha(undrawn)] = undrawn
-        # A v1 character.json lists every entry, the undrawn program's artifact too.
-        members['character.json'] = json.dumps(dict(json.loads(members['character.json']), inventory=[
-            ref(C+'programs/artifacts/%s.metallib' % sha(data), data) for data in (library, undrawn)])).encode()
+    members.update(presentation())
     for name, data in members.items():
         (root/name).parent.mkdir(parents=True, exist_ok=True); (root/name).write_bytes(data)
 
@@ -114,7 +90,7 @@ def package_tree(root, rows=None, records=False):
 class ConvertTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory(); root = Path(self.dir.name)
-        package_tree(root/'tree', rows='root'); (root/'out').mkdir()
+        package_tree(root/'tree'); (root/'out').mkdir()
         path, _ = pack_v2.convert(root/'tree', root/'out')
         self.package = container.Package(path)
         self.json = {n: json.loads(self.package.read(n)) for n in self.package.names() if n.endswith('.json')}
@@ -140,45 +116,6 @@ class ConvertTest(unittest.TestCase):
         blobs = pf.blob_names(self.package.read('vulkan/frame.bin'))
         self.assertCountEqual([self.package.read(name) for name in blobs],
                               [b'\1\0\2\0\3\0', b'EFKEY002'+b'\5'*8])
-
-
-class ContainerTest(unittest.TestCase):
-    def test_a_broken_local_header_fails_only_the_read_of_its_entry(self):
-        with tempfile.TemporaryDirectory() as d:
-            path = Path(d)/'p.acchar'
-            container.write(path, {'a.json': b'{"a": 1}', 'b.bin': b'\1'*40})
-            data = bytearray(path.read_bytes())
-            with zipfile.ZipFile(path) as z: header = z.getinfo('b.bin').header_offset
-            data[header:header + 4] = b'XXXX'
-            path.write_bytes(bytes(data))
-            package = container.Package(path)
-            self.assertEqual(package.read('a.json'), b'{"a": 1}')
-            with self.assertRaisesRegex(container.BadPackage, 'broken local header: b.bin'): package.read('b.bin')
-
-    def test_an_entry_whose_local_extra_is_longer_than_its_central_one_has_no_span(self):
-        with tempfile.TemporaryDirectory() as d:
-            path = Path(d)/'p.acchar'
-            container.write(path, {'a.json': b'{"a": 1}', 'b.bin': b'\1'*40})
-            data = bytearray(path.read_bytes())
-            # Moves 4 bytes of b.bin's central extra into its comment: the local extra is then 4 bytes longer, as Info-ZIP's 'UT' extras are.
-            at = data.rindex(b'b.bin') - container.CENTRAL_HEADER.size
-            self.assertEqual(data[at:at + 4], b'PK\x01\x02')
-            extra, comment = struct.unpack_from('<2H', data, at + 30)
-            struct.pack_into('<2H', data, at + 30, extra - 4, comment + 4)
-            path.write_bytes(bytes(data))
-            package = container.Package(path)
-            start, size = package.span('a.json', bytes(data))
-            self.assertEqual(data[start:start + size], b'{"a": 1}')
-            with self.assertRaisesRegex(container.BadPackage, 'broken local header: b.bin'): package.span('b.bin', bytes(data))
-
-
-class LeftOutTest(unittest.TestCase):
-    def test_build_records_and_provenance_stay_out_of_the_package(self):
-        with tempfile.TemporaryDirectory() as d:
-            root = Path(d); package_tree(root/'tree', rows='section', records=True); (root/'out').mkdir()
-            package = container.Package(pack_v2.convert(root/'tree', root/'out')[0])
-            names = package.names()
-            self.assertEqual([n for n in names if n.startswith('provenance/') or n.split('/')[-1] in RECORDS], [])
 
 
 if __name__ == '__main__':

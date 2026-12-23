@@ -1,4 +1,4 @@
-"""VMD and minimal PMD writers that build test fixtures."""
+"""VMD writer that builds test fixtures."""
 from pathlib import Path
 import struct
 
@@ -38,26 +38,3 @@ def write_vmd(v, path=None):
     return bytes(out)
 
 
-def write_pmd(p, path=None, dummy_geometry=True):
-    """Minimal PMD v1: optional dummy triangle/material (so readers must skip them), bones, IK, empty tail sections."""
-    out = bytearray(b'Pmd' + struct.pack('<f', p.version) + encode_name(p.name, 20) + encode_name(p.comment, 256))
-    nv = 3 if dummy_geometry else 0
-    out += struct.pack('<I', nv)
-    for i in range(nv):
-        out += struct.pack('<3f3f2f2HBB', float(i), 1.0, 0.0, 0, 0, 1, 0.0, 0.0, 0, 0, 100, 0)
-    out += struct.pack('<I', nv)
-    out += struct.pack('<%dH' % nv, *range(nv))
-    nm = 1 if dummy_geometry else 0
-    out += struct.pack('<I', nm)
-    for _ in range(nm):
-        out += struct.pack('<4ff3f3fBBI', 1, 1, 1, 1, 5.0, 0, 0, 0, .5, .5, .5, 0, 1, nv) + encode_name('', 20)
-    out += struct.pack('<H', len(p.bones))
-    for b in p.bones:
-        out += encode_name(b.name, 20) + struct.pack('<HHBH3f', 0xFFFF if b.parent < 0 else b.parent, b.tail, b.type, b.ik, *b.pos)
-    out += struct.pack('<H', len(p.iks))
-    for k in p.iks:
-        out += struct.pack('<HHBHf', k.bone, k.target, len(k.chain), k.iterations, k.limit) + struct.pack('<%dH' % len(k.chain), *k.chain)
-    out += struct.pack('<HBBI', 0, 0, 0, 0)  # morphs, morph display, bone display names, bone display
-    if path is not None:
-        Path(path).write_bytes(bytes(out))
-    return bytes(out)

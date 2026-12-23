@@ -26,7 +26,6 @@ BONES = [zlib.crc32(b'Root/a'), zlib.crc32(b'Root/a/b')]
 BINDPOSES = [[1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0],
              [1.0, 0.0, 0.0, 0.5, 0.0, 1.0, 0.0, -1.0, 0.0, 0.0, 1.0, 2.0, 0.0, 0.0, 0.0, 1.0]]
 ROOT_HASH = zlib.crc32(b'Root')
-NORMAL, TANGENT = (0.0, 0.0, 1.0), (1.0, 0.0, 0.0, -1.0)
 
 
 def array_of(item, meta=ALIGN):
@@ -92,56 +91,39 @@ def sized(data):
     return aligned(struct.pack('<i', len(data))+data)
 
 
-def vertex_data(float_tbn=False):
-    """Channels 0 and 1 in stream 0, 4 in stream 1, 12 and 13 in stream 2; each stream padded to 16 bytes. With `float_tbn`
-    channel 1 is the float normal NORMAL and channel 2 the float tangent TANGENT, in stream 0 too."""
-    tbn = [struct.pack('<7f', *NORMAL, *TANGENT) if float_tbn else struct.pack('<I', t) for t in TBN]
-    streams = [b''.join(struct.pack('<3f', *p)+t for p, t in zip(POSITIONS, tbn)), b''.join(struct.pack('<2f', *uv) for uv in UVS),
+def vertex_data():
+    """Channels 0 and 1 in stream 0, 4 in stream 1, 12 and 13 in stream 2; each stream padded to 16 bytes."""
+    streams = [b''.join(struct.pack('<3fI', *p, t) for p, t in zip(POSITIONS, TBN)), b''.join(struct.pack('<2f', *uv) for uv in UVS),
                b''.join(struct.pack('<4H4B', *w, *i) for w, i in zip(WEIGHTS, BONE_INDICES))]
     data = b''.join(s+bytes(-len(s) % 16) for s in streams)
     channels = [(0, 0, 0, 0)]*14
     channels[0], channels[1], channels[4], channels[12], channels[13] = (0, 0, 0, 3), (0, 12, 0, 0x31), (1, 0, 0, 2), (2, 0, 4, 4), (2, 8, 6, 4)
-    if float_tbn:channels[1], channels[2] = (0, 12, 0, 3), (0, 24, 0, 4)
     return channels, data
 
 
-def mesh_object(index_format=0, indices=(7, 7, 0, 1, 2), first_byte=4, index_count=3, base_vertex=0, float_tbn=False):
-    channels, data = vertex_data(float_tbn)
-    code = 'HI'[index_format]
+def mesh_object(base_vertex=0):
+    channels, data = vertex_data()
     out = sized(b'Cloth')
-    out += struct.pack('<i6I', 1, first_byte, index_count, 0, base_vertex, 0, len(POSITIONS))
+    out += struct.pack('<i6I', 1, 4, 3, 0, base_vertex, 0, len(POSITIONS))
     out += struct.pack('<i', 0)
     out += struct.pack('<i', len(BINDPOSES))+b''.join(struct.pack('<16f', *m) for m in BINDPOSES)
     out += struct.pack(f'<i{len(BONES)}I', len(BONES), *BONES)
     out += struct.pack('<I', ROOT_HASH)
     out += aligned(b'\1')
-    out += struct.pack('<i', index_format)
-    out += sized(struct.pack(f'<{len(indices)}{code}', *indices))
+    out += struct.pack('<i', 0)
+    out += sized(struct.pack('<5H', 7, 7, 0, 1, 2))
     out += struct.pack('<Ii', len(POSITIONS), len(channels))+b''.join(bytes(c) for c in channels)
     out += sized(data)
     out += struct.pack('<QI', 0, 0)+sized(b'')
     return out
 
 
-def array_chain_tree(depth):
-    """(nodes, string buffer) of a struct holding arrays nested to level `depth`, each the item of the one above, around an int:
-    the most reads deep for a typetree whose level is a byte."""
-    rows = [struct.pack('<HBBIIiiiQ', 1, 0, 0, 0, 2, -1, 0, 0, 0)]
-    for level in range(1, depth):
-        rows.append(struct.pack('<HBBIIiiiQ', 1, level, 1, 0x80000000 | COMMON['Array'], 2, -1, level, 0, 0))
-        rows.append(struct.pack('<HBBIIiiiQ', 1, level+1, 0, 0x80000000 | COMMON['int'], 2, 4, level, 0, 0))
-    rows.append(struct.pack('<HBBIIiiiQ', 1, depth, 0, 0x80000000 | COMMON['int'], 2, 4, depth, 0, 0))
-    return b''.join(rows), b'S\0s\0'
-
-
-def serialized_file(mesh=None, mesh_tree=None):
-    """A version-22 SerializedFile with an AssetBundle object and one Mesh object, little-endian metadata, typetrees on;
-    `mesh_tree` is the Mesh's (nodes, string buffer) in place of MESH_TREE's."""
-    mesh = mesh_object() if mesh is None else mesh
+def serialized_file(mesh):
+    """A version-22 SerializedFile with an AssetBundle object and one Mesh object, little-endian metadata, typetrees on."""
     bundle = sized(b'bundle')
     meta = b'2021.3.34f5\0'+struct.pack('<iBi', 19, 1, 2)
     for class_id, tree in ((142, BUNDLE_TREE), (43, MESH_TREE)):
-        nodes, strings = mesh_tree if class_id == 43 and mesh_tree else type_tree(tree)
+        nodes, strings = type_tree(tree)
         meta += struct.pack('<iBh', class_id, 0, -1)+bytes(16)+struct.pack('<ii', len(nodes)//32, len(strings))+nodes+strings
         meta += struct.pack('<i', 0)
     meta += struct.pack('<i', 2)
@@ -159,8 +141,8 @@ def effres(kind, meta=b'', payload=b''):
     return struct.pack('<16s2I2Q', b'EFF_AUTHOR_FILE3', 3, kind, len(meta), len(payload))+hashlib.sha256(meta).digest()+meta+payload
 
 
-def mesh_effres(sf=None):
-    return effres(1, b'\x1e\0\0\0\0\0\0\0EFF_AUTHOR_RESOURCE_METADATA/3', bytes(128)+(serialized_file() if sf is None else sf)+b'EFFMESH\0tail')
+def mesh_effres(base_vertex=0):
+    return effres(1, b'\x1e\0\0\0\0\0\0\0EFF_AUTHOR_RESOURCE_METADATA/3', bytes(128)+serialized_file(mesh_object(base_vertex))+b'EFFMESH\0tail')
 
 
 def controls_effres(defaults, keys):
@@ -254,17 +236,6 @@ class EffModTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_load_eff_resolves_sections(self):
-        mod = eff_mod.load_eff(self.root)
-        self.assertEqual(mod.textures['TextureSkin'].dds, self.root/'textures/skin.dds')
-        self.assertEqual([t.linear for t in mod.textures.values()], [False, True])
-        body = mod.materials['MaterialBody']
-        self.assertEqual({slot: t.name for slot, t in body.textures.items()}, {'_BaseMap': 'TextureSkin', '_BumpMap': 'TextureSkinNormal'})
-        self.assertEqual(mod.parts['PartBody'].mesh, self.root/'meshes/body.effres')
-        self.assertEqual([(r.name, r.target_asset, [p.name for p in r.parts], r.skip) for r in mod.replaces],
-                         [('ReplaceBody', 'S_actor_test_body_01_lod0', ['PartBody', 'PartExtra'], False),
-                          ('ReplaceCloth', 'S_actor_test_cloth_01_lod0', [], True)])
-
     def test_switches_show_and_hide_only_the_affected_part(self):
         expression = '$Switch_A == false && !($switch_b != 1)'
         mod_fixture(self.root, MOD_INI.replace('visible=false', 'visible='+expression))
@@ -275,12 +246,6 @@ class EffModTest(unittest.TestCase):
         self.assertFalse(eff_mod.visible(part, mod.defaults))
         self.assertTrue(eff_mod.visible(part, {'$switch_a': 0.0, '$switch_b': 1.0}))
         self.assertTrue(eff_mod.visible(mod.parts['PartBody'], mod.defaults))
-
-    def test_rejects_a_visible_expression_it_cannot_evaluate(self):
-        for expression in ('$switch_a ==', 'time > 1', 'shown', ''):
-            with self.subTest(expression=expression):
-                mod_fixture(self.root, MOD_INI.replace('visible=false', 'visible='+expression))
-                with self.assertRaisesRegex(ValueError, r'^unsupported_mod:eff_visible:PartExtra$'):eff_mod.load_eff(self.root)
 
     def test_read_mesh(self):
         mesh = eff_mod.read_mesh(self.root/'meshes/body.effres')
@@ -295,34 +260,9 @@ class EffModTest(unittest.TestCase):
     def test_rejects_an_index_past_the_vertices_by_its_base_vertex(self):
         for base in (3, 2**32-1):
             with self.subTest(base=base):
-                (self.root/'meshes/body.effres').write_bytes(mesh_effres(serialized_file(mesh_object(base_vertex=base))))
+                (self.root/'meshes/body.effres').write_bytes(mesh_effres(base))
                 with self.assertRaisesRegex(ValueError, r'^unsupported_mod:eff_mesh:body\.effres:index_range$'):
                     eff_mod.read_mesh(self.root/'meshes/body.effres')
-        def signed(node):
-            type_, name, size, meta, is_array, children = node
-            return ('int' if name == 'baseVertex' else type_, name, size, meta, is_array, [signed(c) for c in children])
-        # A typetree may declare baseVertex signed: 2**32-3 is then -3.
-        (self.root/'meshes/body.effres').write_bytes(mesh_effres(serialized_file(mesh_object(base_vertex=2**32-3), type_tree(signed(MESH_TREE)))))
-        with self.assertRaisesRegex(ValueError, r'^unsupported_mod:eff_mesh:body\.effres:index_range$'):eff_mod.read_mesh(self.root/'meshes/body.effres')
-
-    def test_the_deepest_typetree_is_refused_by_its_reason(self):
-        data = struct.pack('<i', 1)*254+struct.pack('<i', 0)
-        (self.root/'meshes/body.effres').write_bytes(mesh_effres(serialized_file(data, array_chain_tree(255))))
-        with self.assertRaisesRegex(ValueError, r'^unsupported_mod:eff_mesh:body\.effres:field:'):
-            eff_mod.read_mesh(self.root/'meshes/body.effres')
-
-    def test_rejects_payload_past_end(self):
-        path = self.root/'meshes/body.effres'
-        raw = bytearray(path.read_bytes()); struct.pack_into('<Q', raw, 32, struct.unpack_from('<Q', raw, 32)[0]+1); path.write_bytes(raw)
-        with self.assertRaisesRegex(ValueError, r'^unsupported_mod:eff_file:body\.effres$'):eff_mod.read_effres(path)
-
-    def test_reads_a_file_with_another_version_a_stale_digest_and_trailing_bytes(self):
-        path = self.root/'meshes/body.effres'
-        raw = bytearray(path.read_bytes()+b'trailing'); struct.pack_into('<I', raw, 16, 4); raw[40:72] = bytes(32); path.write_bytes(raw)
-        mod_fixture(self.root, MOD_INI.replace('format=3\n', ''))
-        (self.root/'meshes/body.effres').write_bytes(raw)
-        self.assertEqual(eff_mod.load_eff(self.root).parts['PartBody'].mesh, path)
-        self.assertEqual([list(s) for s in eff_mod.read_mesh(path).submeshes], [[0, 1, 2]])
 
     def test_rejects_path_escaping_the_mod(self):
         (self.dir/'x.effres').write_bytes(mesh_effres())

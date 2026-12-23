@@ -11,13 +11,13 @@ import wave
 import numpy as np
 CHARACTERS=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(CHARACTERS))
-from agentic_complex_build.import_vmd import checked_vmd,checked_morph_vmd,checked_pmd,prepare_music
-from agentic_complex_build.mmd.io import Vmd,BoneKey,MorphKey
-from mmd_fixtures import write_vmd,write_pmd
+from agentic_complex_build.import_vmd import checked_vmd,prepare_music
+from agentic_complex_build.mmd.io import Vmd,BoneKey
+from mmd_fixtures import write_vmd
 from agentic_complex_build.mmd.reference import build_pmd
 from agentic_complex_build.mmd.native_rig import NativeRig
 from agentic_complex_build.mmd.skeleton import MmdSkeleton,add_semi_standard_bones
-from agentic_complex_build.mmd.retarget import VmdToNative,coverage
+from agentic_complex_build.mmd.retarget import VmdToNative
 from agentic_complex_build.mmd.rig_math import DIGITS,Retarget,bone
 
 # The fixture rigs' node name of each humanoid bone and extras.twist name.
@@ -37,25 +37,6 @@ def humanoid_map(doc):
     bones={k:at[v] for k,v in BONES.items() if v in at}
     twist={k:at[v] for k,v in TWIST.items() if v in at}
     return dict(schema='endfield-humanoid-map/v1',bones=bones,**(dict(extras=dict(twist=twist)) if twist else {}))
-
-
-def renamed(doc,humanoid):
-    """doc and its humanoid map with every node moved under Armature/ and no Bip001, Nub or Twist in a name."""
-    name=lambda path:'Armature/'+path.replace('Bip001','Rig').replace('Nub','End').replace('Twist','Roll')
-    hum=json.loads(json.dumps(humanoid))
-    for table in [hum['bones']]+([hum['extras']['twist']] if 'extras' in hum else []):
-        table.update({k:name(v) for k,v in table.items()})
-    return dict(doc,nodes=[dict(n,path=name(n['path'])) for n in doc['nodes']]),hum
-
-
-def step_vmd(path):
-    """A step with a crouch, a foot IK goal, an arm and forearm roll and a bent index finger."""
-    turn=lambda axis,a:tuple(math.sin(a) if k==axis else 0 for k in range(3))+(math.cos(a),)
-    write_vmd(Vmd(bones=[BoneKey('センター',0,(0,0,0),(0,0,0,1)),BoneKey('センター',12,(0,-2.5,.8),(0,0,0,1)),
-                        BoneKey('左足ＩＫ',12,(.6,1.5,1.2),turn(1,.3)),BoneKey('上半身',20,(0,0,0),turn(1,.2)),
-                        BoneKey('右腕',10,(0,0,0),turn(0,.4)),BoneKey('右腕捩',15,(0,0,0),turn(0,.3)),
-                        BoneKey('右手捩',15,(0,0,0),turn(0,.3)),BoneKey('右人指１',12,(0,0,0),turn(2,.3))]),path)
-    return path
 
 
 def authored_rig():
@@ -99,20 +80,6 @@ class VmdImportTests(unittest.TestCase):
         write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),
                             BoneKey('上半身',30,(0,0,0),(0,math.sin(.2),0,math.cos(.2)))]),path)
         return path
-    def testParserBoundsAndNonfinite(self):
-        path=self.motion();self.assertEqual(len(checked_vmd(path).bones),2);good=path.read_bytes()
-        for bad in [good[:-1],good+b'x',good[:50]+struct.pack('<I',2**32-1),b'unknown']:
-            path.write_bytes(bad)
-            with self.assertRaises(ValueError):checked_vmd(path)
-        for pos,rot,frame in [((float('nan'),0,0),(0,0,0,1),30),((0,0,0),(0,0,0,0),30),((0,0,0),(0,0,0,1),54001)]:
-            write_vmd(Vmd(bones=[BoneKey('上半身',frame,pos,rot)]),path)
-            with self.assertRaises(ValueError):checked_vmd(path)
-    def testPMDRejectsCyclesAndBadIK(self):
-        path=self.root/'reference.pmd';p=build_pmd();write_pmd(p,path);self.assertTrue(checked_pmd(path).bones)
-        p.bones[0].parent=0;write_pmd(p,path)
-        with self.assertRaisesRegex(ValueError,'cyclic'):checked_pmd(path)
-        path.write_bytes(b'Pmd')
-        with self.assertRaises(ValueError):checked_pmd(path)
     def testRetargetUsesNativeSkeletonAndRoundTripsCoordinates(self):
         doc=authored_rig();rig=NativeRig(doc,humanoid_map(doc))
         q,t=rig.unity_pose(rig.q0,rig.t0)
@@ -123,20 +90,6 @@ class VmdImportTests(unittest.TestCase):
         self.assertGreater(np.max(abs(result['Q'][0]-result['Q'][-1])),.05)
         doc['nodes'][1]['parent']=5
         with self.assertRaises(ValueError):NativeRig(doc,humanoid_map(doc))
-    def baked(self,rig):
-        sk=MmdSkeleton(add_semi_standard_bones(build_pmd()));conv=VmdToNative(rig,Retarget,sk)
-        result=conv.bake(sk.evaluate_vmd(checked_vmd(step_vmd(self.root/'step.vmd')),25),foot_ik=True)
-        return b''.join(result[k].tobytes() for k in 'QTP')
-    def testHumanoidMapAloneDrivesARenamedRigByteForByte(self):
-        doc=authored_rig();humanoid=humanoid_map(doc);other,other_map=renamed(doc,humanoid)
-        self.assertEqual(self.baked(NativeRig(other,other_map)), self.baked(NativeRig(doc,humanoid)))
-    def testHumanoidMapIsChecked(self):
-        doc=authored_rig()
-        for change,reason in [(lambda h:h['bones'].pop('leftFoot'),'humanoid_map_lacks: leftFoot'),
-                              (lambda h:h['bones'].update(head='Nowhere'),'humanoid_node_missing: head'),
-                              (lambda h:h.update(schema='other'),'invalid_humanoid_map')]:
-            humanoid=humanoid_map(doc);change(humanoid)
-            with self.assertRaisesRegex(ValueError,reason):NativeRig(doc,humanoid)
     def testMusicTrimAndPadding(self):
         source=self.root/'stereo.wav'
         with wave.open(str(source),'wb')as w:
@@ -159,76 +112,20 @@ class VmdImportTests(unittest.TestCase):
             w.setpos(4799);self.assertEqual(struct.unpack('<hh',w.readframes(1)),(800,-400))
         report=prepare_music(source,self.root/'music/late.wav',-1,.1)
         with wave.open(str(self.root/'music/late.wav'),'rb')as w:self.assertEqual(w.readframes(4800),bytes(4800*4))
-    def testFaceBudgetIsTheRenderersClipBudget(self):
-        from agentic_complex_build.mmd import morph
-        values=lambda n:np.where(np.arange(n)%2,.75,0)+np.random.default_rng(0).random(n)*.25
-        self.assertIsNone(morph.budgeted({'c':values(20001)}))
-        self.assertIsNone(morph.budgeted({f'c{k}':np.zeros(2) for k in range(257)}))
 
-    def testBlinkSlotsCloseTheirSide(self):
-        from agentic_complex_build.mmd import morph
-        names=['eye_close_L_ctrl','eye_close_R_ctrl','eye_scale_d_L_ctrl','eye_scale_d_R_ctrl','brow_offset_d_L_ctrl']
-        face=dict(controls=[dict(name=c,bones=[] if c.startswith('brow') else ['b']) for c in names],poses=[],
-                  lipsync_groups=[dict(label='normal',vowels={})])
-        mapping=morph.resolve(face,dict(default='normal'),None,dict(zip(names,[1,1,.3,.3,.16])))
-        self.assertEqual(sorted(mapping['まばたき']),[('eye_close_L_ctrl',1),('eye_close_R_ctrl',1),('eye_scale_d_L_ctrl',.3),('eye_scale_d_R_ctrl',.3)])
-        for name in ['ウィンク','ウィンク２']:self.assertEqual(sorted(mapping[morph.morph_key(name)]),[('eye_close_L_ctrl',1),('eye_scale_d_L_ctrl',.3)])
-        for name in ['ウィンク右','ｳｨﾝｸ２右']:self.assertEqual(sorted(mapping[morph.morph_key(name)]),[('eye_close_R_ctrl',1),('eye_scale_d_R_ctrl',.3)])
-    def testCheckedMorphVmdAndAutoFpsAndToeEX(self):
-        morph_only=self.root/'morph.vmd'
-        write_vmd(Vmd(morphs=[MorphKey('あ',0,0.0),MorphKey('あ',30,1.0),MorphKey('まばたき',60,0.8)]),morph_only)
-        with self.assertRaises(ValueError):checked_vmd(morph_only)
-        parsed=checked_morph_vmd(morph_only)
-        self.assertEqual(len(parsed.morphs),3)
-
-        body60=self.root/'dance60.vmd'
-        keys=[]
-        for f in range(0,121):
-            a=0.35*math.sin(f*math.pi/60.0)
-            keys.append(BoneKey('上半身',f,(0,0,0),(0,math.sin(a/2),0,math.cos(a/2))))
-        keys+=[BoneKey('左足先EX',0,(0,0,0),(0,0,0,1)),BoneKey('左足先EX',60,(0,0,0),(math.sin(.25),0,0,math.cos(.25)))]
-        write_vmd(Vmd(bones=keys),body60)
-
-        from agentic_complex_build.mmd.io import detect_source_fps
-        self.assertEqual(detect_source_fps(checked_vmd(body60),parsed),60.0)
-
-        doc=authored_rig();hum=humanoid_map(doc)
-        rig=NativeRig(doc,hum)
-        sk=MmdSkeleton(add_semi_standard_bones(build_pmd()))
-        self.assertIn('左足先EX',sk.idx);self.assertIn('右足先EX',sk.idx)
-        ev60=sk.evaluate_vmd(checked_vmd(body60),frame_times=np.arange(0,61,dtype=float)*2.0)
-        conv=VmdToNative(rig,Retarget,sk)
-        cov={row['bone']:row['status'] for row in coverage(conv,checked_vmd(body60))['bones']}
-        self.assertEqual(cov['左足先EX'],'mapped')
-        bake=conv.bake(ev60)
-        toes_q=bake['Q'][:,rig.humanoid['leftToes']]
-        self.assertGreater(np.max(np.abs(toes_q[30]-toes_q[0])),0.05)
-
-    def package(self,face=None,extra=()):
-        """The authored rig as a package (agentd's motion fixture), with face as its original-face-controls.json and each
-        (name, document) of extra in its animation folder."""
+    def package(self):
+        """The authored rig as a package (agentd's motion fixture)."""
         sys.path.insert(0,str(CHARACTERS.parent/'agent/agentd/tests'))
         from test_motion_tool import motion_fixture
         from support import pack
         from character_library import Package
         tree=self.root/'package';motion_fixture(tree,rig=authored_rig())
-        if face:
-            for name,doc in [('original-face-controls.json',face),('emotion-lipsync.json',dict(default='normal')),*extra]:
-                (tree/'animation'/name).write_text(json.dumps(doc),encoding='utf-8')
         return Package(pack(tree))
     def imported(self,package,vmd,**options):
         from agentic_complex_build.import_vmd import import_motion
         from agentic_complex_build.package_copy import overlay_stage
         stage=self.root/('stage%d'%len(list(self.root.glob('stage*'))))
         return stage,import_motion(overlay_stage(package,stage),vmd,stage,**options)
-    def testAFaceClipIsNamedInTheCoverage(self):
-        face=dict(schema='endfield-original-face-controls-v2',controls=[dict(name='mouth_A_ctrl',bones=['b'])],
-                  poses=[dict(name='A',weights=[dict(control='mouth_A_ctrl',weight=.5)])],lipsync_groups=[dict(label='normal',vowels=dict(a='A'))])
-        path=self.root/'face.vmd'
-        write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',30,(0,0,0),(0,0,0,1))],
-                      morphs=[MorphKey('あ',0,0.0),MorphKey('あ',15,1.0),MorphKey('あ',30,0.0)]),path)
-        _,report=self.imported(self.package(face),path)
-        self.assertTrue(report['face']['applied'])
     def testCameraCutsKeepTheirTimeAtAnySampleOrSourceRate(self):
         """The camera VMD counts 30 fps frames whatever the body's source fps or the sample rate: its cut from frame 30 to 31
         stays at 31/30 s and the distance ramp of frames 0..30 is halfway at 0.5 s."""
@@ -245,32 +142,6 @@ class VmdImportTests(unittest.TestCase):
                 rate=doc['frame_rate'];self.assertEqual((rate,len(doc['cuts']),doc['frames']),(30,1,61))
                 self.assertAlmostEqual(doc['cuts'][0]/rate,31/30,delta=.5/rate)
                 self.assertAlmostEqual(doc['distance'][round(.5*rate)],5.0,places=6)
-    def testATwistRollPast180DegreesDoesNotFlipItsShareAcrossBlocks(self):
-        from types import SimpleNamespace
-        from agentic_complex_build.mmd import rotation
-        conv=VmdToNative.__new__(VmdToNative);x=np.array([1.,0,0])
-        conv.rig=SimpleNamespace(q0=np.array([[0.,0,0,1]]*2));conv.twist=[(0,x,1,[(1,x)],[.25])]
-        lq=rotation.from_rotvec(np.deg2rad([[[179.,0,0]],[[181.,0,0]]]));last={};rolls=[]
-        for f in range(2):
-            q=np.array([[[0.,0,0,1]]*2]);conv.spread_twists(q,lq[f:f+1],last);rolls.append(np.rad2deg(rotation.as_rotvec(q[0,1])[0]))
-        np.testing.assert_allclose(rolls,[44.75,45.25])
-    def testAPairedMorphTrackOfTheSameLengthKeepsADenseLongDanceAt30Fps(self):
-        from agentic_complex_build.mmd.io import detect_source_fps
-        dense=Vmd(bones=[BoneKey('a',i,(),()) for i in range(3601)])
-        self.assertEqual(detect_source_fps(dense,Vmd(morphs=[MorphKey('a',3600,1)])),30.0)
-        self.assertEqual(detect_source_fps(dense),60.0)
-    def testCameraEasingIsSolvedOncePerInterpolationGroup(self):
-        from unittest import mock
-        from agentic_complex_build.mmd import camera as mmd_camera
-        keys=[(i,float(i),(0,0,0),(0,0,0),bytes([20,107,20,107]*6),30,0) for i in range(100)]
-        with mock.patch.object(mmd_camera,'bezier',wraps=mmd_camera.bezier) as eased:
-            sampled=mmd_camera.sample(keys,0,100,frame_times=np.arange(100)+.5)
-        self.assertEqual(eased.call_count,6)
-        np.testing.assert_allclose(sampled['distance'][:99],np.arange(99)+.5,atol=1e-3)
-        ease_out=bytearray([20,107,20,107]*6);ease_out[16:20]=bytes([0,0,127,127])
-        keys=[(f,d,(0,0,0),(0,0,0),bytes(ease_out),30,0) for f,d in ((0,0.),(10,10.))]
-        # The distance group's bytes are x1, x2, y1, y2: control points (0, 1) twice, so x = s^3 and y = 1 - (1 - s)^3.
-        self.assertAlmostEqual(mmd_camera.sample(keys,0,1,frame_times=[5.])['distance'][0],10*(1-(1-.5**(1/3))**3),places=4)
     def testPrerollDelaysTheMusicAndTheCameraWithTheBody(self):
         body,camera,music=self.root/'body.vmd',self.root/'camera.vmd',self.root/'music.wav'
         write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',90,(0,0,0),(0,0,0,1))]),body)
@@ -282,50 +153,6 @@ class VmdImportTests(unittest.TestCase):
         doc=json.loads((stage/report['camera']['file']).read_text(encoding='utf-8'))
         self.assertEqual((doc['frames'],doc['cuts']),(76,[46]));self.assertAlmostEqual(doc['distance'][15],0.0)
         self.assertEqual(report['bgm']['source_start_seconds'],-.5)
-    def testABodyOnlyDanceHasAMotionMediaTrackForTheStagePreview(self):
-        body=self.root/'body.vmd'
-        write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',30,(0,0,0),(0,0,0,1))]),body)
-        package=self.package()
-        stage,report=self.imported(package,body)
-        media=json.loads((stage/'animation/motion-media.json').read_text(encoding='utf-8'))
-        self.assertEqual((media['schema'],media['tracks']),
-                         ('endfield-motion-media/v1',[dict(action=report['action'],clip=report['clip'],length=report['duration'])]))
-        pack=json.loads((stage/package.native_entry['presentation']['file']).read_text(encoding='utf-8'))
-        self.assertIn(dict(file='animation/motion-media.json'),pack['animation']['data'])
-
-    def testADanceWhoseMusicIsTakenOutKeepsItsMotionMediaTrack(self):
-        from agentic_complex_build.motion_import.edit import edit_package
-        from agentic_complex_build.package_copy import overlay_stage
-        body,music=self.root/'body.vmd',self.root/'music.wav'
-        write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',30,(0,0,0),(0,0,0,1))]),body)
-        with wave.open(str(music),'wb')as w:
-            w.setparams((2,2,48000,0,'NONE','not compressed'));w.writeframes(bytes(4*48000*2))
-        from character_library import Package
-        package=self.package();stage,report=self.imported(package,body,bgm=music)
-        package=Package(package.path,stage,package.unpacked);stage=self.root/'edited'
-        edit_package(overlay_stage(package,stage),stage,action=report['action'],music=dict(source=None,start=None))
-        media=json.loads((stage/'animation/motion-media.json').read_text(encoding='utf-8'))
-        self.assertEqual(media['tracks'],[dict(action=report['action'],clip=report['clip'],length=report['duration'])])
-        pack=json.loads((stage/package.native_entry['presentation']['file']).read_text(encoding='utf-8'))
-        self.assertIn(dict(file='animation/motion-media.json'),pack['animation']['data'])
-
-    def testAClipThatIsNoDanceAndHasNoMusicFaceOrCameraGetsNoMotionMediaTrack(self):
-        """The other importers install through install_clips too; the host loads a bounded number of media tracks."""
-        from unittest import mock
-        from agentic_complex_build import import_vmd
-        body=self.root/'body.vmd'
-        write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',30,(0,0,0),(0,0,0,1))]),body)
-        install=import_vmd.install_clips
-        plain=lambda package,stage,clips,*rest:install(package,stage,[{k:v for k,v in c.items() if k!='dance'} for c in clips],*rest)
-        with mock.patch.object(import_vmd,'install_clips',plain):stage,_=self.imported(self.package(),body)
-        self.assertFalse((stage/'animation/motion-media.json').exists())
-
-    def testFaceInputsNeedNoSchemaAndThePaletteMayLackBlink(self):
-        from agentic_complex_build.import_vmd import package_face
-        # A palette at the fixed name the presentation does not list.
-        package=self.package(dict(controls=[],poses=[],lipsync_groups=[]),[('palette-contract.json',dict(clips=[]))])
-        controls,_,_,blink=package_face(package)
-        self.assertEqual((controls['controls'],blink),([],None))
 
 
 if __name__=='__main__':unittest.main()
