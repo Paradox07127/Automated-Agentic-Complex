@@ -603,6 +603,22 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
                 self.assertEqual(self.stored(),self.settled(SHELL_DEFAULTS if files[2] else settings,awareness,brief,kept_under,before),
                                  f'read again: {label}')
 
+    def test_a_start_that_could_not_read_deletes_once_a_later_read_shows_a_switch_off(self):
+        from infra import plugins
+        settings={**{'share_'+kind:kind!='typed_text' for kind in KINDS},'screen_context_level':'focused'}
+        for file in ('read, then corrupt','read, then absent',"the shell's defaults for an unreadable one"):
+            with self.subTest(file=file),patch.dict(plugins.resolved,{'screen_awareness':True,'daily_brief':True}):
+                self.keep(scope_signature(*self.scope(settings)))
+                before=self.stored()
+                self.start(True,True,FILES[file],settings)
+                self.assertEqual(self.stored(),before)  # nothing goes while the switches are unknown
+                self.write('normal',settings);self.server.sync_privacy()
+                # The shell's defaults at start keep the run from deleting; a read that failed only at start does not.
+                gone=set() if FILES[file][2] else {('typed_text',store) for store in ('attention','episodes','work')}
+                self.assertEqual({entry for entry,there in self.stored().items() if not there},gone)
+                self.server.sync_privacy()
+                self.assertEqual({entry for entry,there in self.stored().items() if not there},gone)  # once
+
 
 PAUSE_EVENTS=('pause 1','pause 2','pause off','quiet 1','quiet 2','quiet off','meeting on','meeting off','1s','settle','restart')
 

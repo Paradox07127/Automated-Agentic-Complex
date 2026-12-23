@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -172,6 +173,24 @@ class SnapshotTest(unittest.TestCase):
         with patch("observation.attention.json.loads", lambda raw, **kw: parsed.append(raw) or loads(raw, **kw)):
             self.assertEqual(snapshot(self.attention, self.registry, None, None), expected)
         self.assertLess(len(parsed), 100)
+
+    def test_the_window_text_id_follows_the_text_without_hashing_the_text_each_snapshot(self):
+        self.capture.share_text = True
+        self.attention.ingest({"ts": self.now, "front": self.editor, "mouse": None, "idle_s": 1.0})
+        self.now += 5
+        self.attention.ingest({"ts": self.now, "front": self.editor, "mouse": None, "idle_s": 1.0})
+        window = {**self.editor, "source": "ax", "secure_input": False, "request_id": None}
+        hashed, sha256 = [], hashlib.sha256
+
+        def read(body):
+            self.capture.text({**window, "text": body})
+            with patch("observation.activity.hashlib.sha256", lambda data: hashed.append(data) or sha256(data)):
+                return snapshot(self.attention, self.registry, self.capture, None)["window_text"]
+        first = read("BODY-ONE " * 500)
+        self.assertEqual(first["text"], "BODY-ONE " * 500)
+        self.assertEqual(read("BODY-ONE " * 500)["id"], first["id"])
+        self.assertNotEqual(read("BODY-TWO " * 500)["id"], first["id"])  # control: the id follows the text
+        self.assertEqual(sum(b"BODY-" in data for data in hashed), 0)
 
 
 class TypingFromKeysTest(unittest.TestCase):

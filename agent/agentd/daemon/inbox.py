@@ -1,6 +1,7 @@
 """The desktop's 未读 (her lines and thoughts the bubble put away unseen) and 最近消息 (the last announcements, read or
 not), with the feed `inbox` event that carries both after each change. Kept in a state-dir file under the shell's
 launch id: an agentd restart keeps them, a new app launch starts empty."""
+import fnmatch
 import glob
 import logging
 import os
@@ -18,11 +19,18 @@ FEED_ID = re.compile(r"announce-\d+")  # an id this run's feed seq names; a rest
 
 
 def forget_set_aside(path):
-    """The copies of the state file at path that were set aside as unreadable go; returns those that stayed."""
+    """The copies of the state file at path that were set aside as unreadable go; returns those that stayed, or the
+    folder when it cannot be listed."""
     if path is None:
         return []
+    try:
+        names = os.listdir(path.parent)  # glob takes a folder it cannot list for an empty one
+    except FileNotFoundError:
+        return []
+    except OSError:
+        return [path.parent]
     left = []
-    for aside in path.parent.glob(glob.escape(path.name) + ".unreadable*"):
+    for aside in (path.parent / name for name in fnmatch.filter(names, glob.escape(path.name) + ".unreadable*")):
         try:
             aside.unlink(missing_ok=True)
         except OSError:

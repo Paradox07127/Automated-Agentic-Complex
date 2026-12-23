@@ -40,11 +40,12 @@ NO_WINDOW = {"app": None, "bundle_id": None, "url_host": None}
 def hides_any(hides, sources, texts, hides_text=None):
     """Whether hides() matches a window of sources ({app, bundle_id, url_host} each) or a text as the title of the first
     (of no window without one): a summary made from those windows may have copied a window title into any text.
-    hides_text: what judges the texts of a row from no window instead, which the allow lists do not hide."""
+    hides_text: what judges the texts of a row from no window instead, which the allow lists do not hide; without it a
+    text is judged as the title of no window, never the missing window as one with no title."""
     sources = list(sources)
-    if not sources and hides_text is not None:
-        return any(hides_text(text) for text in [text for text in texts if text] or [""])
-    sources = sources or [NO_WINDOW]
+    if not sources:
+        judge = hides_text or (lambda text: hides({**NO_WINDOW, "title": text}))
+        return any(judge(text) for text in [text for text in texts if text] or [""])
     return any(hides({**source, "title": None}) for source in sources) \
         or any(hides({**sources[0], "title": text}) for text in texts if text)
 

@@ -339,7 +339,9 @@ class ObservationBriefs:
         result = []
         for row in rows:
             item = dict(zip(keys,row))
-            can_retry = enabled and item['state'] in ('failed','interrupted','cancelled','invalidated')
+            if item['state']=='completed' and self.get(item['id']) is None:
+                item['state'] = 'disabled'  # hidden now, as _run_once answers, or found changed by that read
+            can_retry =enabled and item['state'] in ('failed','interrupted','cancelled','invalidated')
             retry = None
             earliest = item['updated_at'] + AUTO_RETRY_DELAY
             latest = (item['period'], item['date']) in current
@@ -452,6 +454,11 @@ class ObservationBriefs:
         if not self.allowed() or self.memory.paused() or not config['enabled']: raise ValueError('brief_disabled')
         # A brief row belongs to a character; with an empty library none is current.
         if character is None: raise ValueError('no_character')
+        if self.get(ident) is None:
+            with self.lock:
+                old = self.db.execute('SELECT state FROM observation_briefs WHERE id=?',(ident,)).fetchone()
+            # A completed brief get() did not give has a source the lists hide now: nothing to write, as _run_once answers.
+            if old and old[0]=='completed': return {'id':ident,'state':'disabled'}
         if not self.worker_lock.acquire(False): raise ValueError('brief_busy')
         epoch = self.epoch
         def work():

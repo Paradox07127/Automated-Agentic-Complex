@@ -181,6 +181,9 @@ class ConsentPolicy:
                 return dict.fromkeys(capabilities, False), self.epoch
             # The first read revokes nothing: startup_privacy covers what was turned off while agentd was stopped.
             before = permissions if self.permissions is None else self.permissions
+            if self.permissions is None and not self.readable and not self.unread_at_start:
+                # startup_privacy could not read: this first good read revokes what is off, as it would have deleted.
+                before = dict.fromkeys(permissions, True)
             if permissions != self.permissions or level != self.level or not self.readable:
                 revoked = {k for k in before if before[k] and not permissions[k]} \
                     | ({"window_text"} if self.level == "window" and level != "window" else set())

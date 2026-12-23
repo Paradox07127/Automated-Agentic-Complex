@@ -123,8 +123,8 @@ class Judge:
             metadata = list(windows(row))
             key = {"bundle_ids": "bundle_id", "app_names": "app", "domains": "url_host",
                    "title_patterns": "title"}.get(field)
-            keep = bool(metadata) and not any(hides(window) or key is not None and key not in window
-                                              for window in metadata)
+            # A row naming no window (the proactive judge's state holds no title, app or text) stays.
+            keep = not any(hides(window) or key is not None and key not in window for window in metadata)
             if not keep:
                 removed.add(row.get("judge_id"))
             return keep

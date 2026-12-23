@@ -494,7 +494,8 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual(m.text(first), {"accepted": True})
         self.assertIsNone(m.window_text())
         self.assertEqual(m.text(last), {"accepted": True})
-        self.assertEqual(m.window_text(), {"app": "Code", "title": "secret-plan.md", "text": "N" * 300 + "M" * 50})
+        self.assertEqual({k: v for k, v in m.window_text().items() if k != "text_hash"},
+                         {"app": "Code", "title": "secret-plan.md", "text": "N" * 300 + "M" * 50})
 
     def test_hiding_one_document_drops_only_that_documents_requests(self):
         m = self.manager(FakeVision(), share_text=True)

@@ -7,7 +7,7 @@ import time
 
 from observation.now import CLICKS, target_label
 from observation.privacy import saved_switch
-from observation.timeline import SEGMENT_S
+from observation.timeline import KEEP_S, SEGMENT_S
 
 MIN_RECORDS = 3  # a segment with fewer records gets no summary
 PREVIOUS = 2  # earlier summaries the model reads for continuity
@@ -42,11 +42,19 @@ def summarize(timeline, segment, run, recording=lambda: True):
     records = timeline.records(segment)
     if len(records) < MIN_RECORDS:
         return None
-    current = lambda: recording() and timeline.revision == revision  # noqa: E731
-    value = run(INSTRUCTIONS, {"record": digest(records), "previous": timeline.summaries_before(segment, PREVIOUS)},
-                current)
+    previous = timeline.summaries_before(segment, PREVIOUS)
+
+    def unchanged():
+        """The revision at which what evidence was read from is still there as read, or None."""
+        now = timeline.revision  # before the reads, so add_summary refuses a change after them
+        same = now == revision or timeline.records(segment) == records \
+            and timeline.summaries_before(segment, PREVIOUS) == previous
+        return now if same else None
+    current = lambda: recording() and unchanged() is not None  # noqa: E731
+    value = run(INSTRUCTIONS, {"record": digest(records), "previous": previous}, current)
     body = text(value, list(dict.fromkeys(r["app"] for r in records if r["app"])))
-    return body if recording() and timeline.add_summary(segment, body, revision) else False
+    at = unchanged()
+    return body if recording() and at is not None and timeline.add_summary(segment, body, at) else False
 
 
 def check(value):
@@ -85,7 +93,8 @@ class Summarizer:
         done, segments = s.timeline.summarized(), s.timeline.segments()
         kept = {g["segment"] for g in segments}
         self.failures = {segment: n for segment, n in self.failures.items() if segment in kept}
-        due = [g["segment"] for g in segments if g["segment"] + SEGMENT_S + SETTLE_S <= now
+        # A segment whose start is past KEEP_S has lost records, or loses them at each expiry: no summary.
+        due = [g["segment"] for g in segments if g["segment"] + SEGMENT_S + SETTLE_S <= now and g["segment"] >= now - KEEP_S
                and g["records"] >= MIN_RECORDS and g["segment"] not in done and self.failures.get(g["segment"], 0) < FAILURES]
         if due:
             self.thread = threading.Thread(target=self._run, args=(due[0],), name="observation-summary", daemon=True)

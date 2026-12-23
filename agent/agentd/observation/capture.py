@@ -34,7 +34,7 @@ IMAGE_TTL = 60.0  # seconds an image request stays open
 WINDOW_TEXT_MAX = 2_000_000  # transport pages bound requests; source text is never reduced to a prompt preview
 WINDOW_TEXT_FRESH = 300.0  # seconds that text stays current
 RESULTS_MAX = 32  # observations kept for result() and observation()
-TEXT_KEYS = ("text", "text_ts", "text_epoch")  # a window state's current text
+TEXT_KEYS = ("text", "text_ts", "text_epoch", "text_hash")  # a window state's current text
 FAILURES = {"capture_failed": "failed", "permission_denied": "declined", "window_gone": "unavailable"}
 TEXT_FAILURES = {**FAILURES, "ax_unavailable": "unavailable", "ax_empty": "unavailable"}  # of a look_window text request
 QUESTIONS = [{"id": "need_image", "type": "yes_no", "text": "The window text does not show what this window is doing; is a screenshot needed?"}]
@@ -284,7 +284,7 @@ class CaptureManager:
             digest = hashlib.sha256(f"{body['source']}\0{content}".encode()).hexdigest()
             preserve_ocr = body["source"] == "ax" and digest == state.get("ax_hash") and state["ocr_chars"] > 0
             if self._allowed("window_text") and not preserve_ocr:
-                state["text"], state["text_ts"] = content, self.clock()
+                state["text"], state["text_ts"], state["text_hash"] = content, self.clock(), digest
                 state["text_epoch"] = self.policy_epoch
             first_empty = state["hash"] is None and not content.strip()
             focus = self.focus()
@@ -576,14 +576,15 @@ class CaptureManager:
             self._secure = bool(on)
 
     def window_text(self):
-        """With share_window_text, the focus window's latest text while fresh: {"app", "title", "text"} or None."""
+        """With share_window_text, the focus window's latest text while fresh: {"app", "title", "text", "text_hash"} or
+        None; text_hash: SHA-256 hex of the text and its source, which changes with the text."""
         with self._lock:
             self._sync_policy()
             if not self._allowed("window_text"):
                 return None
             state = self._focus_text()
-            return None if state is None else \
-                {"app": state["meta"]["app"], "title": state["meta"]["title"], "text": state["text"]}
+            return None if state is None else {"app": state["meta"]["app"], "title": state["meta"]["title"],
+                                               "text": state["text"], "text_hash": state["text_hash"]}
 
     def forget_window_text(self):
         """DELETE /context/items/window_text: the text window_text() returns is dropped; False when there is none."""

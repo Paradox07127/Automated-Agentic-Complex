@@ -69,6 +69,22 @@ class JudgeTest(unittest.TestCase):
                          ("fake", [], "decision_failed", {"status": "failed"}))
         self.assertNotIn("secret document", json.dumps(seen))
 
+    def test_forgetting_hidden_windows_keeps_judgements_that_name_no_window(self):
+        rules = RulesBackend({"speak": lambda state, q: (False, 0.5)})
+        judge = Judge(rules, self.log)
+        ids = {name: judge.ask(state, QUESTIONS[:1])["judge_id"] for name, state in (
+            ("dwell", {"category": "work", "dwell_min": 40, "activity": "coding"}),
+            ("hidden", {"app": "Mail", "source": "ax"}),
+            ("shown", {"app": "Code", "source": "ax"}))}
+        for judge_id in ids.values():
+            judge.feedback(judge_id, "ignored")
+        judge.forget_hidden(lambda window: window.get("app") == "Mail", "app_names")
+        kept = [row["judge_id"] for row in self.lines()]
+        self.assertEqual(kept, [ids["dwell"], ids["shown"], ids["dwell"], ids["shown"]])
+        # A rule on a field the window row lacks still takes it; the row naming no window stays.
+        judge.forget_hidden(lambda window: False, "title_patterns")
+        self.assertEqual([row["judge_id"] for row in self.lines()], [ids["dwell"], ids["dwell"]])
+
 
 if __name__ == "__main__":
     unittest.main()

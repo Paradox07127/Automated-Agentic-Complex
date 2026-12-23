@@ -146,12 +146,20 @@ class BriefTests(unittest.TestCase):
         self.reply = self.findings()
         self.assertEqual(self.service.run_once('daily', '2026-10-30')['state'], 'disabled')
         self.assertEqual(self.service._run_once('daily', '2026-10-30', manual_retry=True)['state'], 'disabled')
-        self.assertEqual(self.service.request('daily', '2026-10-30', retry=True)['state'], 'scheduled')
+        # Nothing is scheduled, and no read calls it completed while it gives no body.
+        self.assertEqual(self.service.request('daily', '2026-10-30', retry=True), {'id': report['id'], 'state': 'disabled'})
+        self.assertEqual(self.service.status(report['id'])['state'], 'disabled')
+        self.assertEqual([a['state'] for a in self.service.attempts()], ['disabled'])
         self.assertTrue(self.service.worker_lock.acquire(timeout=10)); self.service.worker_lock.release()
         self.assertEqual((row(), len(self.sessions)), (stored, calls))
         lists.remove('title_patterns', '渲染测试')
         self.assertEqual(row(), stored)
         self.assertEqual(self.service.get(report['id']), json.loads(stored[10]))
+        self.assertEqual(self.service.status(report['id']), json.loads(stored[10]))
+        self.assertEqual([a['state'] for a in self.service.attempts()], ['completed'])
+        self.assertEqual(self.service.request('daily', '2026-10-30', retry=True)['state'], 'scheduled')
+        self.assertTrue(self.service.worker_lock.acquire(timeout=10)); self.service.worker_lock.release()
+        self.assertEqual((row(), len(self.sessions)), (stored, calls))  # the shown brief is not written again
 
     def test_a_brief_whose_timeline_summary_the_lists_hide_keeps_its_body_and_comes_back(self):
         lists = Blacklist(deny_blacklist(self.root / 'blacklist.json'))

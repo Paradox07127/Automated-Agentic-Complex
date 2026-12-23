@@ -188,7 +188,9 @@ def snapshot(attention, registry, capture, own, user=None, fullscreen=False):
     if capture is not None:
         window_text = capture.window_text()
         if window_text is not None:
-            window_text = {"id": stable_id("window_text", window_text), **window_text}
+            # capture's hash stands for the text, which may be megabytes: no hashing of it on every snapshot
+            window_text = {"id": stable_id("window_text", {k: window_text[k] for k in ("app", "title", "text_hash")}),
+                           **window_text}
         observations = capture.observations_snapshot()
     state = registry.snapshot(now)
     events = [{"id": stable_id("event", o), "session": o["display_session"], "kind": o["kind"],

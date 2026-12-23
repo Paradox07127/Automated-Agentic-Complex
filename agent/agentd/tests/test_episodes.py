@@ -95,6 +95,21 @@ class EpisodesTest(unittest.TestCase):
         path.write_text("{", encoding="utf-8")
         self.assertEqual(shown(), [])
 
+    def test_a_title_rule_matching_nothing_but_an_empty_title_deletes_what_reads_hide_and_no_more(self):
+        lists = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))
+        episodes = Episodes(self.db, clock=lambda: T0 + 9999, blacklist=lists)
+        for pattern, chat_hidden in (("^$", False), (".*", True)):
+            with self.subTest(pattern=pattern):
+                chat = add(episodes, T0, T0 + 600, "Family", "Dinner", projects=())
+                untitled = add(episodes, T0 + 600, T0 + 1200, apps=["Code"])  # a window with no title, as hides() judges it
+                lists.add("title_patterns", pattern)
+                shown = [r["id"] for r in episodes.between(0, T0 + 9999)]
+                lists.remove("title_patterns", pattern)
+                gone = episodes.delete_matching(lambda window: entry_hides("title_patterns", pattern, window))
+                self.assertEqual(sorted(gone), sorted({chat, untitled} - set(shown)))
+                self.assertEqual(shown, [] if chat_hidden else [chat])
+                episodes.clear()
+
     def test_a_revoked_permission_takes_the_episodes_whose_threads_require_it(self):
         typed = add(self.episodes, T0, T0 + 600, requires=["page_text", "typed_text"])
         page = add(self.episodes, T0 + 600, T0 + 1200, requires=["page_text"])

@@ -286,6 +286,34 @@ class SummarizerTest(unittest.TestCase):
         self.assertEqual(self.drained(), 1)  # control
         self.assertEqual(self.timeline.summarized(), {T0})
 
+    def expiring_during_calls(self, now):
+        """Each call takes a minute, in which the daemon's tick expires the timeline."""
+        self.server.now = now
+        self.timeline.expire(now)
+
+        def minute():
+            self.server.now += 60
+            self.timeline.expire(self.server.now)
+        self.server.during = minute
+
+    def test_a_partly_expired_segment_is_not_asked_and_its_expiry_spares_the_due_one(self):
+        self.timeline.ingest([rec(T0 + 50 * i) for i in range(12)])
+        due = T0 + KEEP_S - 3 * SEGMENT_S
+        self.segments(due)
+        self.expiring_during_calls(T0 + KEEP_S + 30)  # the segment at T0 has lost its first record
+        self.assertEqual(self.drained(), 1)
+        self.assertEqual(self.timeline.summarized(), {due})
+        self.assertEqual(len(self.server.sent), 1)
+
+    def test_a_short_segment_expiring_during_a_call_does_not_void_it(self):
+        self.segments(T0, records=summary.MIN_RECORDS - 1)
+        due = T0 + KEEP_S - 3 * SEGMENT_S
+        self.segments(due)
+        self.expiring_during_calls(T0 + KEEP_S - 30)
+        self.assertEqual(self.drained(), 1)
+        self.assertEqual(self.timeline.summarized(), {due})
+        self.assertEqual(self.timeline.segments()[0]["segment"], due)  # control: the short one expired meanwhile
+
 
 class SummaryDownstreamWiringTest(unittest.TestCase):
     def test_observation_search_read_and_briefs_consume_timeline_summaries(self):

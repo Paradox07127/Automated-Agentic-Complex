@@ -2,6 +2,7 @@
 from contextlib import closing
 import http.client
 import json
+import os
 from pathlib import Path
 import shutil
 import sqlite3
@@ -335,6 +336,22 @@ class ResetTest(unittest.TestCase):
         (held / "copy").mkdir(parents=True)
         status, body = self.request("POST", "/reset", CONFIRM)
         self.assertEqual((status, body.get("error")), (500, "reset_incomplete"), body)
+
+    @unittest.skipIf(sys.platform == "win32" or os.geteuid() == 0, "a folder's read bit holds only for a POSIX non-root user")
+    def test_a_folder_that_cannot_be_listed_leaves_its_set_aside_files_counted_as_staying(self):
+        from daemon.inbox import forget_set_aside
+        folder = self.state / "unlisted"
+        folder.mkdir()
+        aside, other = folder / "inbox.json.unreadable", folder / "voice-tuning.json.unreadable"
+        aside.write_text("私密想法", encoding="utf-8")
+        other.write_text("kept", encoding="utf-8")
+        folder.chmod(0o300)  # entries can be removed, not listed
+        try:
+            self.assertTrue(forget_set_aside(folder / "inbox.json"))
+        finally:
+            folder.chmod(0o700)
+        self.assertEqual(forget_set_aside(folder / "inbox.json"), [])
+        self.assertEqual((aside.exists(), other.exists()), (False, True))
 
     def test_history_clear_leaves_a_cleared_lines_end_on_the_replay_without_anything_it_said(self):
         self.turn("你好")
