@@ -175,6 +175,25 @@ describe('approvals and questions', () => {
     await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/agent/interactions/${Q1}/answer`, body: { expected_version: q.revision, answers: { [q.questions[0]!.id]: ['包含'] } } }]));
   });
 
+  it('an answer inside a task keeps that task open: what is typed next goes to it', async () => {
+    installBridge();
+    const { router } = mountTasksPage(`&sel=${T1}`);
+    fireEvent.click(await screen.findByRole('radio', { name: '包含' }));
+    await screen.findByText(/^已回答/);
+    expect((router.state.location.search as { sel?: string }).sel).toBe(T1);
+  });
+
+  it('Enter in the rename dialog of a session saves its new name', async () => {
+    const { writes } = installBridge();
+    mountTasksPage(`&sel=${T2}`);
+    fireEvent.click(await screen.findByRole('button', { name: '会话操作' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: '重命名' }));
+    const field = within(await screen.findByRole('dialog')).getByRole('textbox');
+    fireEvent.change(field, { target: { value: '新名字' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await waitFor(() => expect(writes()).toMatchObject([{ method: 'PUT', path: `/sessions/${S_C07A}`, body: { title: '新名字' } }]));
+  });
+
   it('取消请求 on a question no listed task holds dismisses it at its version', async () => {
     const [q] = WIRE_INTERACTIONS;
     const { writes } = installBridge((m, p) => (m === 'GET' && p === '/agent/interactions' ? { status: 200, body: { requests: [{ ...q, run_id: null, data: { ...q!.data, job_id: null } }] } } : null));

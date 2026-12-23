@@ -49,6 +49,11 @@ export function SessionMenu({ sessionId }: { sessionId: string }) {
     void qc.invalidateQueries({ queryKey: ['tasks-page'] });
   };
   const trimmed = title.trim();
+  const badTitle = !trimmed || trimmed.length > TITLE_MAX;
+  const rename = () => {
+    setDialog(null);
+    void write((v) => put(`/sessions/${seg(sessionId)}`, { expected_version: v, title: trimmed }), t('session.renamed', { title: trimmed }));
+  };
 
   return (
     <>
@@ -80,19 +85,16 @@ export function SessionMenu({ sessionId }: { sessionId: string }) {
               </Btn>
               <Btn
                 variant="primary"
-                disabled={!trimmed || trimmed.length > TITLE_MAX}
+                disabled={badTitle}
                 disabledReason={t('session.titleLength', { max: TITLE_MAX })}
-                onClick={() => {
-                  setDialog(null);
-                  void write((v) => put(`/sessions/${seg(sessionId)}`, { expected_version: v, title: trimmed }), t('session.renamed', { title: trimmed }));
-                }}
+                onClick={rename}
               >
                 {t('common:actions.save')}
               </Btn>
             </>
           }
         >
-          <label className={styles.field}>
+          <label className={styles.field} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && !badTitle && rename()}>
             {t('session.titleLabel')}
             <Field label={t('session.titleLabel')} value={title} maxLength={TITLE_MAX + 20} onChange={setTitle} />
           </label>

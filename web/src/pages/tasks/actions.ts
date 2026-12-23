@@ -116,9 +116,10 @@ function askAnswer(q: Question, v: Verdict): Record<string, string[]> {
 }
 
 export function createTasksActions(d: ActionDeps) {
-  /** Selects the row that takes the place of `itemId`'s: its own row, else the listed task's row that holds it. */
+  /** Selects the row that takes the place of `itemId`'s own; an item inside a listed task leaves that task selected, or the next
+   *  message typed there would go to another one. */
   const leave = (itemId: string) =>
-    d.select(nextAfter(d.order, d.order.includes(itemId) ? itemId : (d.view.tasks.find((t) => d.order.includes(t.id) && pendingOf(d.view, t.id).some((p) => p.id === itemId))?.id ?? itemId)));
+    d.select((!d.order.includes(itemId) && d.view.tasks.find((t) => d.order.includes(t.id) && pendingOf(d.view, t.id).some((p) => p.id === itemId))?.id) || nextAfter(d.order, itemId));
   const resolve = (id: string) => d.setLocal((l) => ({ ...l, resolved: { ...l.resolved, [id]: true } }));
   const copyDiagnostics = {
     action: {

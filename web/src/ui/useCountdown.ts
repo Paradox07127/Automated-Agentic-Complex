@@ -24,5 +24,5 @@ export function useCountdown(secondsLeft: number | null, running = true, since?:
     return () => clearInterval(timer);
   }, [secondsLeft, running, since]);
 
-  return left;
+  return left && Math.floor(left);
 }

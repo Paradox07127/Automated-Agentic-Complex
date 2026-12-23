@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { fromInteraction, type Approval } from '../../src/domain';
 import { ApprovalCard, roleView } from '../../src/features/approval';
 import { APPROVALS, NOW, pick, WIRE_INTERACTION_APPROVAL } from '../../src/mock/fixtures';
 import { A1, A2 } from '../../src/mock/fixtures/ids';
+import { useCountdown } from '../../src/ui/useCountdown';
 
 afterEach(cleanup);
 
@@ -26,6 +27,10 @@ it.each([
   fireEvent.click(box);
   fireEvent.click(screen.getByRole('button', { name: /^批准/ }));
   expect(decide.mock.calls[0]![0]).toBe('allow_session');
+});
+
+it('counts whole seconds down, though agentd says parts of one', () => {
+  expect(renderHook(() => useCountdown(583.888)).result.current).toBe(583);
 });
 
 it('says that agentd cut the content short, and how long it is', () => {
