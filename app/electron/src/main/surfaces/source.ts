@@ -4,14 +4,15 @@ import {
 } from '../../common/window-scene.ts';
 import type { AttentionSample, HelperY } from '../../common/attention.ts';
 import {
-  type Box, type Capsule, boxContains, boxGrow, boxIntersection, boxUnion, capsulesBox, capsulesOf, CURSOR, MAX_COORDINATE,
+  type Box, boxContains, boxGrow, boxIntersection, boxUnion, CURSOR, MAX_COORDINATE,
 } from '../../common/c3.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import {
   DesktopSurfaces, DOCK_WINDOW_ID, firstInteractive, nearCapsules, PassThroughCache, readHitChain, readScreens, readWindows, sameList,
-  type SurfaceInput, type SurfaceMessage, type SurfaceScreen, type SurfaceUpdate, type SurfaceWindow, SurfaceTracking, TRACKING,
+  type SurfaceInput, type SurfaceMessage, type SurfaceScreen, type SurfaceWindow, SurfaceTracking, TRACKING,
 } from '../../common/surfaces.ts';
-import type { LinkEvent, SurfaceTrackEvent } from '../renderer/link.ts';
+import { AvatarBody } from '../renderer/body.ts';
+import type { HostLink, LinkEvent, SurfaceTrackEvent } from '../renderer/link.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
 import type { HelperOp } from '../../common/ops.generated.ts';
 
@@ -19,18 +20,8 @@ const TICK_MS = 1000 / 60;
 /** Points a side of the covering window moves before it is sent again. */
 const COVERED_MOVED = 16;
 
-export interface SurfaceLink {
-  readonly hello: { pid: number } | null;
-  readonly capabilities: string[];
-  readonly hidden: boolean;
-  on(listener: (e: LinkEvent) => void): () => void;
-  sendSurfaces(seq: number, windows: SurfaceWindow[]): boolean;
-  sendSurface(s: SurfaceUpdate): boolean;
-  sendCovered(w: { window_id: number; generation: number; frame: Box } | null): boolean;
-  sendPassThrough(rects: Box[]): boolean;
-  sendWindowPlay(pose: WindowPose): boolean;
-  setHitExclusions(rects: { above: Box[]; passThrough: Box[] }): boolean;
-}
+export type SurfaceLink = Pick<HostLink, 'capabilities' | 'hidden' | 'on' | 'sendSurfaces' | 'sendSurface' | 'sendCovered' | 'sendPassThrough'
+  | 'sendWindowPlay' | 'setHitExclusions'>;
 
 export interface SurfacePorts {
   helper: HelperPort;
@@ -70,9 +61,7 @@ class Connection {
   pressMoved = false;
   readonly passThrough = new PassThroughCache();
   passSent: Box[] = [];
-  capsules: Capsule[] = [];
-  capsulesGlobal = false;
-  frame: Box | null = null;
+  readonly body = new AvatarBody();
   dragging = false;
   displayId: number | null = null;
   visual: Box | null = null;
@@ -251,36 +240,24 @@ export class SurfaceSource {
     const c = this.conn;
     if (e.kind !== 'message' || !c) return;
     const m = e.message;
+    c.body.message(m);
     if (m.type === 'hit_capsules') {
-      c.capsules = capsulesOf(m);
-      c.capsulesGlobal = m.space === 'global';
       const box = (a: unknown): Box | null => Array.isArray(a) && a.length === 4 &&
         a.every(n => Number.isFinite(n) && Math.abs(n) <= MAX_COORDINATE) && a[2] > 0 && a[3] > 0
         ? { x: a[0], y: a[1], w: a[2], h: a[3] } : null;
       c.stand = box(m.stand);
-      c.visual = c.capsulesGlobal ? box(m.visual) : null;
+      c.visual = m.space === 'global' ? box(m.visual) : null;
     } else if (m.type === 'window_frame') {
       if (typeof m.display_id === 'number' && m.display_id !== c.displayId) {
         c.displayId = m.display_id;
         c.restart = true; c.pendingPush = null;
       }
-      const { x, y, w, h } = m.frame;
-      c.frame = { x, y, w, h };
     } else if (m.type === 'character_changed') {
       c.restart = true; c.pendingPush = null; c.dropped = false;
     } else if (m.type === 'drag') {
       if (m.phase === 'begin') { c.dragging = true; c.pendingPush = null; }
       if (m.phase === 'end') { c.dropped = c.dragging; c.dragging = false; }
     }
-  }
-
-  private body(c: Connection): Box | null {
-    return this.global(c, capsulesBox(c.capsules));
-  }
-
-  private global(c: Connection, box: Box | null): Box | null {
-    if (box === null || c.capsulesGlobal) return box;
-    return c.frame && { x: box.x + c.frame.x, y: box.y + c.frame.y, w: box.w, h: box.h };
   }
 
   private send(m: SurfaceMessage): void {
@@ -294,7 +271,7 @@ export class SurfaceSource {
     const link = this.ports.link;
     const now = this.seconds();
     const fresh = c.inputFresh;
-    const body = this.body(c);
+    const body = c.body.box;
     let interval = Infinity;
     if (this.playing() && body) {
       // Geometry notifications need Accessibility: follow a pointer moving near her or a title bar.
@@ -383,7 +360,7 @@ export class SurfaceSource {
       || !(play || link.capabilities.includes('opacity'))) return null;
     const visual = c.visual ?? body;
     // A raised hand or swaying sleeve changes the silhouette, never the standing anchor.
-    const stand = this.global(c, c.stand);
+    const stand = c.body.placed(c.stand);
     if (play && stand && !c.dragging && !c.tracking?.attached) body = stand;
     const attached = c.tracking?.attached != null;
     const her: Her = attached ? 'attached' : c.dragging ? 'dragging' : c.dropped ? 'dropped' : 'free';
@@ -465,7 +442,7 @@ export class SurfaceSource {
       c.pendingPush = { id: raw.id, generation: d.push.generation, pid: raw.pid, bounds: raw.bounds, direction: d.push.direction,
         handY: this.ports.helperY(d.push.hand_y, 0, c.input.mainHeight), due: now + 0.20 };
     }
-    this.apply(c, this.body(c), now);
+    this.apply(c, c.body.box, now);
   }
 
   private apply(c: Connection, body: Box | null, now: number): void {
@@ -531,11 +508,9 @@ export class SurfaceSource {
   }
 
   private passThrough(c: Connection, now: number): void {
-    const f = c.frame;
-    if (f === null) return;
+    if (c.body.frame === null) return;
     const g = this.ports.cursor();
-    const hp = c.capsulesGlobal ? g : { x: g.x - f.x, y: g.y - f.y };
-    const near = nearCapsules(hp, capsulesBox(c.capsules), CURSOR.margin, CURSOR.near);
+    const near = nearCapsules(g, c.body.box, CURSOR.margin, CURSOR.near);
     c.passThrough.expire(now);
     const mainHeight = this.screens?.mainHeight;
     if (this.running && !this.probing && mainHeight !== undefined && near && !this.ports.link.hidden && !c.dragging

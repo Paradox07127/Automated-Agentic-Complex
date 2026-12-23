@@ -33,7 +33,6 @@ export class GiveWay {
   private running = false;
   private readonly hider = new FullscreenHider();
   private readonly failed = new Map<string, string>();
-  private workspaceWatched = false;
   private unsubWorkspace: (() => void) | null = null;
   private lastDialogKey: string | null = null;
   private lastDialogAt = 0;
@@ -57,11 +56,7 @@ export class GiveWay {
       if (this.rects.length > 0) this.handOn([]);
       return;
     }
-    if (!this.workspaceWatched) {
-      void this.ports.workspace.ensure().then((r) => {
-        if (this.answered('workspace.watch', r)) this.workspaceWatched = true;
-      });
-    }
+    void this.ports.workspace.ensure().then((r) => this.answered('workspace.watch', r));
     void this.readScreens();
   }
 

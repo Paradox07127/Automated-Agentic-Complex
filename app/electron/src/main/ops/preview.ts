@@ -6,40 +6,13 @@ import { asObject, clamp } from '../../../../../protocol/ui-bridge/values.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { finite, isObject, utf8Bytes } from '../../common/json.ts';
-import type { EventSource } from '../../common/page.ts';
 import type { GeneratedFiles } from '../preview/controller.ts';
-import type { CameraView, StageControl } from '../preview/session.ts';
+import type { CameraView } from '../preview/session.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 
 /** A rect of the page's viewport in CSS px. */
 export interface PreviewRect { x: number; y: number; w: number; h: number }
-
-export interface PreviewHost {
-  /** Viewport rect, optional action id, whether the action loops, a selection revision that can replay the same action, and
-   *  whether the action plays as the stage (its camera and music, standing at 0 s until resumed). */
-  show(rect: PreviewRect, action: string | null, loop: boolean, revision: number, stage?: boolean): Promise<boolean>;
-  hide(): void;
-  /** Preview `sequence`: clips and the blend seconds between them; resolves once its first frame is drawn. */
-  sequence(clips: string[], blendSeconds: number[]): Promise<void>;
-  /** `avatar.preview.onProgress`: `{fraction}` while a load builds anew, null once none does. */
-  readonly progress: EventSource;
-  /** Preview `view`, its zoom and tilt clamped and its defaults filled in. */
-  view(v: CameraView): void;
-  /** Preview `pause`, `resume` or `seek` of the stage load; nothing without one. */
-  control(c: StageControl): void;
-  /** `avatar.preview.onPosition`: `{t, duration, playing}` of the stage load on screen, null once there is none. */
-  readonly position: EventSource;
-  /** Holds emotion pose `id` (`character.expressions`; null: none) on her face over the last show; false before one. */
-  facial(id: string | null): Promise<boolean>;
-  /** Plays the generated clip `fetch` writes in place of the last show's action; false without one, or when the character or the
-   *  shown action changed while it fetched. */
-  playGenerated(fetch: () => Promise<GeneratedFiles>): Promise<boolean>;
-  /** The files of the generated clip it plays in place of the action now; null for none. */
-  generatedFiles(): GeneratedFiles | null;
-  /** A package was published: the next show reads its library anew. */
-  packagesChanged(): void;
-}
 
 /** agentd's id of a generated (`GET /motions/<id>/meta|keys`) or mocap (`GET /mocap/clips/<id>/meta|keys`) clip. */
 const GENERATED_ID = /^(?:gm|mc)-[0-9a-f]{16}$/;
@@ -52,7 +25,7 @@ const numbers = (v: unknown, n: number): v is number[] => Array.isArray(v) && v.
 const inside = ([x, y, w, h]: number[]) => x! >= 0 && y! >= 0 && w! > 0 && h! > 0 && x! + w! <= 1 && y! + h! <= 1;
 
 export function previewOps(ctx: OpsContext): Ops {
-  const host = (op: string): PreviewHost => {
+  const host = (op: string) => {
     if (!ctx.preview) throw new BridgeFailure('not_implemented', op);
     return ctx.preview;
   };

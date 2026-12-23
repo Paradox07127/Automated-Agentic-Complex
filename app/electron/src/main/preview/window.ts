@@ -10,7 +10,6 @@ import { sharedTextureHandle } from '../platform/index.ts';
 import { type CameraView, previewOutput, PreviewSession, type PreviewSelection, type PreviewSurface, type PreviewTransport,
   type StageControl } from './session.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
-import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
 /** The preview's transport to the renderer: the macOS addon itself, or the Windows addon under PipeTransport (pipe.ts). */
 export interface PreviewAddon extends PreviewTransport<PreviewSurface> {
@@ -45,8 +44,6 @@ export function macTransport(addon: MacAddon): PreviewAddon {
 interface WindowPreviewOptions {
   addon: PreviewTransport<PreviewSurface>;
   service: string;
-  /** Which handle a surface holds: an IOSurfaceRef on macOS, an NT handle on Windows. */
-  platform: ShellPlatform;
   window(): BrowserWindow | null;
   log(line: string): void;
 }
@@ -177,7 +174,7 @@ export class WindowPreview {
     let drawn = false;
     let imported: Electron.SharedTextureImported;
     // Electron holds the IOSurface itself, or duplicates the NT handle, when it imports a shared texture.
-    const handle = sharedTextureHandle(surface.handle, this.options.platform);
+    const handle = sharedTextureHandle(surface.handle);
     try {
       imported = sharedTexture.importSharedTexture({
         textureInfo: { pixelFormat: 'bgra', codedSize: { width: surface.width, height: surface.height }, handle },

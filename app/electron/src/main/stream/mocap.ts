@@ -1,10 +1,8 @@
 // Motion capture from the screen as ops/character.ts drives it: the sources offered, the picture taken and her live pose.
 import { BrowserWindow, desktopCapturer } from 'electron';
-import type { OpsContext } from '../ops/context.ts';
-import type { HostLink } from '../renderer/link.ts';
+import type { Part } from '../../common/capture.ts';
+import type { HostLink, LivePosePayload } from '../renderer/link.ts';
 import { type FrameHub, withoutOwnWindows } from './frames.ts';
-
-type Live = NonNullable<OpsContext['mocapLive']>;
 
 interface Ports {
   frames: FrameHub | null;
@@ -15,7 +13,7 @@ interface Ports {
   changed(): void;
 }
 
-export class MocapLive implements Live {
+export class MocapLive {
   active = false;
   private endedAt = 0;
   private offered = new Set<string>();
@@ -30,7 +28,7 @@ export class MocapLive implements Live {
   /** Null while the screen must not be followed. */
   private get frames(): FrameHub | null { return this.o.enabled() && !this.o.link?.hidden ? this.o.frames : null; }
 
-  async listSources(): ReturnType<Live['listSources']> {
+  async listSources(): Promise<{ id: string; name: string; kind: 'screen' | 'window'; thumbnailDataUrl: string }[]> {
     const { frames } = this;
     if (!frames) {
       this.offered.clear();
@@ -54,11 +52,12 @@ export class MocapLive implements Live {
     await this.frames.startMotion(stream, id);
   }
 
-  async frame(stream: string, part: Parameters<Live['frame']>[1]): ReturnType<Live['frame']> {
+  async frame(stream: string, part: Part): Promise<{ jpeg: Uint8Array; dt: number; at: number }> {
     if (!this.frames) throw new Error('stream_ended');
     return this.frames.motionFrame(stream, part);
   }
 
+  /** The whole of the picture taken last, a JPEG. */
   async preview(stream: string): Promise<Uint8Array> {
     if (!this.frames) throw new Error('stream_ended');
     return this.frames.motionPreview(stream);
@@ -67,7 +66,7 @@ export class MocapLive implements Live {
   stop(stream: string): void { this.o.frames?.stopMotion(stream); }
 
   /** A pose may still be on its way when the page that follows is gone. */
-  sendLivePose(pose: Parameters<Live['sendLivePose']>[0]): boolean {
+  sendLivePose(pose: LivePosePayload): boolean {
     return (this.active || !pose.active) && (this.o.link?.sendLivePose(pose) ?? false);
   }
 

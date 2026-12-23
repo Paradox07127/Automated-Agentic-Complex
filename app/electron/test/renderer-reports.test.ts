@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { storedSwitches } from '../src/common/looks.ts';
-import { MOTION_OFFERS } from '../src/main/renderer/avatar-host.ts';
+import { MOTION_OFFERS } from '../src/main/renderer/link.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { rendererReports } from '../src/main/renderer/reports.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';

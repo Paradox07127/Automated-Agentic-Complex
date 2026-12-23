@@ -143,5 +143,5 @@ test('under the session, a frame of an older ring is acked and not drawn', async
   assert.deepEqual(pipe.written.at(-1)!.message, { op: 'ack', sequence: 4 });
 });
 
-const selection = (): PreviewSelection => ({ package: 'C:\\lib\\packages\\si\\1.0.0.acchar', overlay: null, character: 'si', clip: null, expression: null, rate: 1,
+const selection = (): PreviewSelection => ({ package: 'C:\\lib\\packages\\si\\1.0.0.acchar', overlay: null, character: 'si', clip: null, expression: null,
   appearance: null, request: 0, modSettings: null, loop: false });

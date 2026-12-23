@@ -1,16 +1,16 @@
 // 拍照's window over the screen under her foot; Esc and a press outside its bar close it.
+import { mkdirSync } from 'node:fs';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
 import type { Box } from '../../common/c3.ts';
-import { placementToCss } from '../../common/desktop-layout.ts';
 import type { PageSession } from '../../common/page.ts';
-import { type ScreenInfo, screenUnderFoot } from '../../common/placement.ts';
+import type { ScreenInfo } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { InteractiveOverlay, type OverlayOptions, type Region } from '../interactive-overlay.ts';
-import type { AvatarHost } from '../ops/avatar.ts';
 import { watch } from '../ops/events.ts';
+import type { HostLink } from '../renderer/link.ts';
 
-export type PhotoTarget = Pick<AvatarHost, 'hello' | 'companionCapabilities' | 'capture'> & { on: NonNullable<AvatarHost['on']> };
+export type PhotoTarget = Pick<HostLink, 'hello' | 'companionCapabilities' | 'capture' | 'on'>;
 
 interface PhotoOverlayOptions extends OverlayOptions {
   /** The connected displays, the main one first. */
@@ -18,6 +18,9 @@ interface PhotoOverlayOptions extends OverlayOptions {
   /** Her figure in C3 global points; null while she has none. */
   figure(): Box | null;
   link: PhotoTarget;
+  /** The renderer's `--agentic-complex-capture-dir`. */
+  captureDir: string;
+  captureSaved(file: string): void;
   /** 拷贝: the capture `file`, a name in the capture folder, onto the clipboard as an image; false when it does not read. */
   copyCapture(file: string): Promise<boolean>;
   revealCapture(file: string): void;
@@ -40,15 +43,11 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
     if (this.state) return true;
     const visual = this.o.figure();
     if (!visual) return false;
-    const figure = this.o.fromC3(visual);
-    const screen = screenUnderFoot(figure, this.o.screens());
+    const screen = this.underFoot(visual, this.o.screens());
     if (!screen) return false;
     const win = this.window();
     const v = this.visible = screen.visibleFrame;
-    const k = this.scale(v);
-    const fig = placementToCss(figure, k), vis = placementToCss(v, k);
-    // Her figure in the top-left space of the visible frame (CSS px).
-    this.state = { anchor: { x: fig.x - vis.x, y: vis.y + vis.h - (fig.y + fig.h), width: fig.w, height: fig.h },
+    this.state = { anchor: this.toPage(this.o.fromC3(visual))!,
       capture: this.o.link.hello?.capabilities.includes('capture') === true && this.o.link.companionCapabilities.includes('capture') };
     this.shot = null;
     this.states.send(this.state);
@@ -70,7 +69,9 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
       'photo.onState': watch('photo.onState', this.states),
       'photo.capture': async () => {
         opened();
-        const { file } = await this.o.link.capture!();
+        mkdirSync(this.o.captureDir, { recursive: true });
+        const { file } = await this.o.link.capture();
+        this.o.captureSaved(file);
         if (this.state) this.shot = file;
         return { file };
       },
@@ -87,12 +88,6 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
         return null;
       },
     };
-  }
-
-  protected key(name: string): boolean {
-    if (name !== 'Escape') return false;
-    this.end();
-    return true;
   }
 
   protected cancel(): void { this.end(); }

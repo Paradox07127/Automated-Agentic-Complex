@@ -6,15 +6,10 @@ import { dirname, join } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import type { ChildState } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import {
-  type ActionPlayed, type ActionRow, type Actions, type AvatarHello, type MotionOverridesReceipt, type Stats,
-} from '../../common/c3.ts';
-import type { A2c } from '../../common/c3.generated.ts';
+import type { ActionPlayed, ActionRow, Stats } from '../../common/c3.ts';
 import { decodePlaylist, motionID, type Playlist, SPEEDS } from '../../common/character.ts';
 import { isObject } from '../../common/json.ts';
-import {
-  type AppearanceOption, type LayerOption, type ModReceipt, modValues, type ModValues, type SwitchReply,
-} from '../../common/looks.ts';
+import { modValues } from '../../common/looks.ts';
 import { chainArgs, chainFailure, chainRefused, chainRejected, chainReply, playChainArg } from '../../common/motion-chain.ts';
 import {
   loadOverrides, overridesArg, overridesEmpty, overridesJson, sentOverrides, storeOverrides,
@@ -24,76 +19,25 @@ import { PlaylistPlayer } from '../../common/playlist.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
 import { configStore } from '../config-store.ts';
 import {
-  ActionFailure, type ActionProgress, type ActionSpeed, type CommandResult, LINK_TIMING, type LinkEvent, type MotionOverrides, type TransportOp,
+  ActionFailure, type ActionProgress, type ActionSpeed, type HostLink, LINK_TIMING, type LinkEvent, type TransportOp,
 } from '../renderer/link.ts';
+import { playChain } from '../renderer/play-chain.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 import { holdingMotions, listed, reloadAvatar } from './holding.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** What the ops need of the host link. */
-export interface AvatarHost {
-  readonly hello: AvatarHello | null;
-  /** What the link lists in its hello. */
-  readonly companionCapabilities: string[];
-  readonly hidden: boolean;
-  readonly currentCharacter: string | null;
-  readonly currentAppearance: string | null;
-  /** The appearance and layer lists of `currentCharacter`, as she last reported them. */
-  readonly appearances: AppearanceOption[];
-  readonly layers: LayerOption[];
-  readonly hiddenLayers: string[];
-  readonly lastStats: Stats | null;
-  readonly lastPipeline: A2c['pipeline'] | null;
-  readonly lastPlacement: A2c['placement'] | null;
-  setVisible(visible: boolean): boolean;
-  stopSpeech(): boolean;
-  actions(character: string): Promise<Actions>;
-  playAction(character: string, id: string, speed: ActionSpeed, loop: boolean): Promise<void>;
-  /** HostLink.stopAction: with `playId`, only when that play is the one playing. */
-  stopAction(playId?: string): void;
-  /** HostLink.playListed: the setlist's play, its id or null when nothing was sent. */
-  playListed(character: string, id: string, speed: ActionSpeed, loop: boolean): string | null;
-  /** The renderer link behind this host, the same for each window's host of it. */
-  readonly linkKey: object;
-  setMotionOverrides(character: string, overrides: MotionOverrides): Promise<MotionOverridesReceipt>;
-  playChain(playId: string, character: string, start: string, speed?: ActionSpeed, onResult?: (r: CommandResult) => void): boolean;
-  on(listener: (e: LinkEvent) => void): () => void;
-  /** HostLink.clickThroughAll (临时全部点穿), reported by `avatar.state`. */
-  readonly clickThroughAll?: boolean;
-  /** HostLink.speaking, reported by `avatar.state`. */
-  readonly speaking?: boolean;
-  /** HostLink.capture: her `captured` file name and size; without it `photo.capture` is `not_implemented`. */
-  capture?(): Promise<{ file: string; width: number; height: number }>;
-  /** HostLink.controlAction and actionProgress. */
-  controlAction(op: TransportOp, at?: number): Promise<void>;
-  readonly actionProgress?: ActionProgress | null;
-  /** HostLink.livePlays: each play sent and not answered yet, and the one playing. */
-  readonly livePlays?: { playId: string; id: string }[];
-}
-
-/** Her appearance, layers, action switches and mod settings (src/main/renderer/looks.ts). */
-export interface LooksHost {
-  setAppearance(id: string): Promise<void>;
-  /** Hides `hide` and shows `show` of the current character's layers; the others keep how they are. */
-  setLayers(change: { hide: string[]; show: string[] }): Promise<void>;
-  saveSwitches(character: string, switches: Record<string, boolean>): Promise<SwitchReply>;
-  modSettings(character: string): Record<string, ModValues>;
-  saveModSettings(character: string, appearance: string, values: ModValues): Promise<ModReceipt>;
-}
-
-/** What the ops need of the placement (src/main/placement/controller.ts). */
-export interface AvatarPlacement {
-  setScale(scale: number): void;
-  keepClearOfMain(on: boolean): void;
-}
+export type AvatarHost = Pick<HostLink, 'hello' | 'companionCapabilities' | 'hidden' | 'currentCharacter' | 'currentAppearance' | 'appearances'
+  | 'layers' | 'hiddenLayers' | 'lastStats' | 'lastPipeline' | 'lastPlacement' | 'stopSpeech' | 'actions' | 'playAction' | 'stopAction' | 'playListed'
+  | 'setMotionOverrides' | 'playChain' | 'on' | 'clickThroughAll' | 'speaking' | 'controlAction' | 'actionProgress' | 'livePlays'>;
 
 /** protocol.ts `AvatarState`. */
 function avatarState(host: AvatarHost, renderer: ChildState, fallbackCharacter: string | null): Record<string, unknown> {
   const placement = host.lastPlacement;
   return { running: renderer.kind === 'running', visible: !host.hidden,
-    scale: placement?.scale ?? 1, clickThroughAll: host.clickThroughAll ?? false,
-    speaking: host.speaking ?? false, characterId: host.currentCharacter ?? fallbackCharacter, appearanceId: host.currentAppearance };
+    scale: placement?.scale ?? 1, clickThroughAll: host.clickThroughAll,
+    speaking: host.speaking, characterId: host.currentCharacter ?? fallbackCharacter, appearanceId: host.currentAppearance };
 }
 
 /** avatarDetails.ts `AvatarDetails` from the hello's build and capabilities and the last `pipeline` and `placement`. */
@@ -180,13 +124,13 @@ export function resendOverrides(link: Pick<AvatarHost, 'setMotionOverrides'>, co
  *  `action_played`. `character` is the avatar's when the list was started; `starts` counts the starts, stops and lost links, so a
  *  start that loaded her list meanwhile does not start. */
 interface PlaylistHost { player: PlaylistPlayer; character: string | null; starts: number }
-const playlistHosts = new WeakMap<object, PlaylistHost>();
+const playlistHosts = new WeakMap<AvatarHost, PlaylistHost>();
 
 /** Null without a link. */
 function playlistOf(ctx: OpsContext): PlaylistHost | null {
   const link = ctx.avatar;
   if (!link) return null;
-  let h = playlistHosts.get(link.linkKey);
+  let h = playlistHosts.get(link);
   if (!h) {
     const made: PlaylistHost = h = { character: null, starts: 0, player: new PlaylistPlayer({
       // decodePlaylist keeps only SPEEDS.
@@ -204,7 +148,7 @@ function playlistOf(ctx: OpsContext): PlaylistHost | null {
       const m = e.message as ActionPlayed;
       followCharacter(ctx, made).player.received(m.play_id, m.phase);
     });
-    playlistHosts.set(link.linkKey, made);
+    playlistHosts.set(link, made);
   }
   return followCharacter(ctx, h);
 }
@@ -222,7 +166,7 @@ function followCharacter(ctx: OpsContext, h: PlaylistHost): PlaylistHost {
 /** 舞蹈 turned off: stops the setlist and a dance (an `mmd_` action) the user played; other motions keep playing. */
 export function stopDances(ctx: OpsContext): void {
   const link = ctx.avatar;
-  const h = link && playlistHosts.get(link.linkKey);
+  const h = link && playlistHosts.get(link);
   if (h) h.starts += 1;
   try {
     // The setlist's stop stops the play it sent; a dance the user played, shown or under a newer motion, is stopped apart.
@@ -257,11 +201,11 @@ export function avatarOps(ctx: OpsContext): Ops {
       throw e;
     }
   };
-  const looks = (op: string): LooksHost => {
+  const looks = (op: string) => {
     if (!ctx.looks) throw new BridgeFailure('not_implemented', op);
     return ctx.looks;
   };
-  const placement = (): AvatarPlacement => {
+  const placement = () => {
     if (!ctx.placement) throw new BridgeFailure('failed', i18n.t('appMain:shared.notConnectedConfig'));
     return ctx.placement;
   };
@@ -362,7 +306,8 @@ export function avatarOps(ctx: OpsContext): Ops {
     'avatar.details': () => avatarDetails(host()),
     'avatar.setVisible': ([visible]) => {
       if (typeof visible !== 'boolean') throw new BridgeFailure('invalid_args', 'visible');
-      host().setVisible(visible);
+      host();
+      ctx.setAvatarHidden(!visible);
       return null;
     },
     'avatar.setScale': ([scale]) => {
@@ -514,29 +459,16 @@ export function avatarOps(ctx: OpsContext): Ops {
       const character = sameCharacter(expected, characterOrFail());
       await linked(link);
       if (!listing(link, 'play_chain', 'actions', 'ack')) throw new BridgeFailure('not_implemented', UNLISTED());
-      const playId = randomUUID();
       // Answers once she reports the play started; an `ack` error ends it at once.
-      return new Promise<null>((resolve, reject) => {
-        let done = false;
-        const finish = (failure: BridgeFailure | null) => {
-          if (done) return;
-          done = true;
-          clearTimeout(timer);
-          off();
-          if (failure) reject(failure);
-          else resolve(null);
-        };
-        const timer = setTimeout(() => finish(new BridgeFailure('failed', i18n.t('appMain:shared.timeout'))), LINK_TIMING.playStart * 1000);
-        const off = link.on((e) => {
-          if (e.kind === 'lost') finish(new BridgeFailure('failed', i18n.t('appMain:shared.disconnected')));
-          if (e.kind !== 'message' || e.message.type !== 'action_played' || e.message.play_id !== playId) return;
-          const m = e.message as ActionPlayed;
-          finish(m.phase === 'rejected' ? chainRejected(m.reason ?? '') : null);
-        });
-        if (!link.playChain(playId, character, start, speed as ActionSpeed, (r) => { if (!r.ok) finish(chainRefused(r.reason)); })) {
-          finish(new BridgeFailure('not_implemented', UNLISTED()));
-        }
-      });
+      const end = await playChain(link, character, start, speed as ActionSpeed, () => true);
+      switch (end.kind) {
+        case 'unsent': throw new BridgeFailure('not_implemented', UNLISTED());
+        case 'timeout': throw new BridgeFailure('failed', i18n.t('appMain:shared.timeout'));
+        case 'lost': throw new BridgeFailure('failed', i18n.t('appMain:shared.disconnected'));
+        case 'refused': throw chainRefused(end.reason);
+      }
+      if (end.played.phase === 'rejected') throw chainRejected(end.played.reason ?? '');
+      return null;
     },
     'avatar.motionChain.check': motionChain(true),
     'avatar.motionChain.apply': motionChain(false),

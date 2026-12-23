@@ -41,7 +41,6 @@ export interface PreviewSelection {
   generated?: { meta: string; keys: string; take: number };
   /** An emotion pose (`character.expressions`) held on her face; null for none. */
   expression: string | null;
-  rate: number;
   appearance: string | null;
   /** The page's selection revision: the same action again with a new one plays again. */
   request: number;
@@ -182,7 +181,7 @@ export class PreviewSession<S> {
       this.phase = { kind: 'loading' };
       const expected = this.nextLoad();
       const message: Record<string, unknown> = { op: 'load', package: value.package, overlay: value.overlay, character: value.character,
-        rate: value.rate, load_id: expected };
+        load_id: expected };
       if (value.clip !== null && !idle) message.clip = value.clip;
       if (value.generated !== undefined && !idle) message.generated = { meta: value.generated.meta, keys: value.generated.keys };
       if (value.expression !== null) message.expression = value.expression;

@@ -12,7 +12,6 @@ import type { C3Message } from '../src/common/c3.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { registry } from '../src/main/ops/index.ts';
-import { linkAvatarHost } from '../src/main/renderer/avatar-host.ts';
 import { HostLink, LINK_TIMING } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
 import { opsContext } from './ops-context.ts';
@@ -127,8 +126,8 @@ test('after any run of plays, stops, setlist steps, 舞蹈 off and renderer answ
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['actions', 'action_loop'] });
     assert.ok(await until(2, () => link.hello !== null && link.currentCharacter === 'aster'));
   };
-  const ctx = opsContext(dir, { avatar: linkAvatarHost(link, () => true) });
-  const ops = registry(ctx), ringOps = registry({ ...ctx, surface: 'stack', avatar: linkAvatarHost(link, () => true) });
+  const ctx = opsContext(dir, { avatar: link });
+  const ops = registry(ctx), ringOps = registry({ ...ctx, surface: 'stack' });
   const page = new PageSession(() => {});
   /** The main window's ops, and the desktop's over the same link. */
   const call: Call = async (op, ...args) => {

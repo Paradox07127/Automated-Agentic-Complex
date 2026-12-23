@@ -2,6 +2,7 @@
 // timeouts, and the helper's events.
 import spec from '../../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
 import { isObject, parseJson } from '../../common/json.ts';
+import { LineReader } from '../line-reader.ts';
 import type { HelperAnswer, HelperError, HelperFailure } from '../../common/push-to-talk.ts';
 import { isHelperResult, type HelperOp } from '../../common/ops.generated.ts';
 
@@ -38,9 +39,7 @@ export class HelperConnection {
   /** Requests that timed out or were given up; their late answers are dropped. */
   private readonly abandoned = new Set<number>();
   private readonly timeouts = new Map<string, number>();
-  /** The bytes of the line not yet ended, as they came, and their count. */
-  private parts: Buffer[] = [];
-  private partBytes = 0;
+  private readonly reader = new LineReader(MAX_LINE_BYTES - 1, (line) => this.line(line), () => this.fail('a line is longer than max_line_bytes'));
   private events: ReadonlySet<string> = new Set();
   private broken = false;
 
@@ -75,23 +74,9 @@ export class HelperConnection {
     }) as Promise<HelperAnswer<K>>;
   }
 
-  /** stdout bytes as they come; each chunk is scanned once, and a line's parts are joined only once it ends. */
+  /** stdout bytes as they come. */
   feed(chunk: Buffer): void {
-    if (this.broken) return;
-    let start = 0;
-    for (let newline = chunk.indexOf(0x0a); newline !== -1 && !this.broken; newline = chunk.indexOf(0x0a, start)) {
-      if (this.partBytes + newline - start + 1 > MAX_LINE_BYTES) return this.fail('a line is longer than max_line_bytes');
-      const end = chunk.subarray(start, newline);
-      const line = (this.parts.length === 0 ? end : Buffer.concat([...this.parts, end])).toString('utf8');
-      this.parts = [];
-      this.partBytes = 0;
-      start = newline + 1;
-      this.line(line);
-    }
-    if (this.broken || start === chunk.length) return;
-    this.parts.push(chunk.subarray(start));
-    this.partBytes += chunk.length - start;
-    if (this.partBytes >= MAX_LINE_BYTES) this.fail('a line is longer than max_line_bytes');
+    this.reader.push(chunk);
   }
 
   /** Answers every request in flight with `reply` and takes no more: the helper is gone. */
@@ -105,6 +90,7 @@ export class HelperConnection {
   }
 
   private line(line: string): void {
+    if (this.broken) return;
     const message = parseJson(line);
     if (!isObject(message) || message.v !== PROTOCOL) return this.fail(`a message has no "v": ${PROTOCOL}`);
     if ('ok' in message) return this.answer(message);

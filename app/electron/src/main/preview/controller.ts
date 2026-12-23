@@ -5,7 +5,7 @@ import { knownFailure } from '../../common/agentd.ts';
 import type { ErrorInput } from '../../common/error-record.ts';
 import type { EventSource } from '../../common/page.ts';
 import { sleep } from '../../common/sleep.ts';
-import type { PreviewHost, PreviewRect } from '../ops/preview.ts';
+import type { PreviewRect } from '../ops/preview.ts';
 import type { MotionLibrary } from './library.ts';
 import type { CameraView, StageControl } from './session.ts';
 import type { WindowPreview } from './window.ts';
@@ -45,9 +45,11 @@ const sameSelection = (a: Shown, b: Shown | null) => b !== null && a.action === 
  *  service has not drawn builds its actor again. */
 const SIZE_SETTLE_MS = 150;
 
-export class PreviewController implements PreviewHost {
+export class PreviewController {
   private readonly options: PreviewControllerOptions;
+  /** `{fraction}` while a load builds anew, null once none does. */
   readonly progress: EventSource;
+  /** `{t, duration, playing}` of the stage load on screen, null once there is none. */
   readonly position: EventSource;
   private readonly libraries = new Map<string, Promise<MotionLibrary | null>>();
   private request = 0;
@@ -70,7 +72,9 @@ export class PreviewController implements PreviewHost {
     options.view.onReload(() => { void this.again().catch(() => { /* the load reported the failure */ }); });
   }
 
-  /** A show a newer one superseded (the page's, or an expression's or generated clip's) answers with the newer one's outcome. */
+  /** Shows `action`, null for none; another `revision` plays the same action again. With `stage` it plays as the stage: its
+   *  camera and music, standing at 0 s until resumed.
+   *  A show a newer one superseded (the page's, or an expression's or generated clip's) answers with the newer one's outcome. */
   show(rect: PreviewRect, action: string | null, loop: boolean, revision: number, stage = false): Promise<boolean> {
     const newer = (): Promise<boolean> | null => (this.latest !== answer ? this.latest : null);
     const answer: Promise<boolean> = this.load({ rect, action, loop, revision, stage })
@@ -125,7 +129,7 @@ export class PreviewController implements PreviewHost {
     const renderArgs = this.options.renderArgs();
     const expression = this.expression?.character === id ? this.expression.id : null;
     return this.options.view.load({ package: library.package, overlay: library.overlay, character: library.character, clip, expression,
-      rate: 1, appearance: avatar.appearance, request: revision, modSettings: Object.keys(mods).length > 0 ? mods : null,
+      appearance: avatar.appearance, request: revision, modSettings: Object.keys(mods).length > 0 ? mods : null,
       loop: loop && clip !== null, renderArgs,
       ...(avatar.hiddenLayers?.length ? { hiddenLayers: avatar.hiddenLayers } : {}),
       ...(stage && action !== null && generated === null ? { stage: true, action } : {}),

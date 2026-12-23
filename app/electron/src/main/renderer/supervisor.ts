@@ -15,6 +15,7 @@ import { ChildSupervisor, seconds } from '../agentd/supervisor.ts';
 import { errorLineFailure } from '../child.ts';
 import { recordError } from '../log.ts';
 import { bundledRenderer, rendererExcludesCapture, shellPlatform } from '../platform/index.ts';
+import type { HostLink } from './link.ts';
 import { SETTINGS } from '../../../../../protocol/settings/settings.generated.mts';
 import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
@@ -54,13 +55,11 @@ export function lookArguments(s: Record<string, unknown>): string[] {
   const { flag, option } = settingReaders(s);
   const aa = option('render_aa');
   const args = SETTINGS.flatMap((s) => (s.arg ? [`--agentic-complex-${s.arg}`, s.kind === 'toggle' ? (flag(s.key) ? '1' : '0') : option(s.key)] : []));
-  const texture = args.indexOf('--agentic-complex-texture-anisotropy');
   return [
     '--agentic-complex-ssaa', aa === 'ssaa' ? '2' : '1',
     '--agentic-complex-temporal-aa', aa === 'taa' ? '1' : '0',
-    ...args.slice(0, texture),
+    ...args,
     '--agentic-complex-spatial-aa', aa === 'off' ? '0' : '1',
-    ...args.slice(texture),
     '--agentic-complex-ground-shadow', option('render_ground_shadow'),
     '--agentic-complex-render-scale', String(Math.round(Number(option('render_scale')) * 100)),
   ];
@@ -155,22 +154,11 @@ function bundleExecutable(avatarApp: string): string | null {
 }
 
 /** What the supervisor needs of the host link. */
-export interface RendererLink {
-  readonly listening: boolean;
-  /** Why it is not listening; null while it is. */
-  readonly startFailure: Failure | null;
-  readonly path: string;
-  readonly connected: boolean;
-  readonly currentCharacter: string | null;
-  sendQuit(reason: string): boolean;
-  /** The renderer launched as `character` failed (a failed startup status, an exit on its own or its startup deadline). */
-  rendererFailed(character: string, failure: Failure): void;
-  /** A renderer process was spawned, and it exited. */
-  rendererStarted(): void;
-  rendererStopped(): void;
-}
+export type RendererLink = Pick<HostLink, 'listening' | 'startFailure' | 'path' | 'connected' | 'currentCharacter' | 'sendQuit' | 'rendererFailed'
+  | 'rendererStarted' | 'rendererStopped'>;
 
 interface RendererOptions {
+  onStatus?: (state: ChildState) => void;
   config: Config;
   reload?: () => Config;
   /** config.json and state.json, read at each launch. */
@@ -191,7 +179,6 @@ interface RendererOptions {
   props?(): string | null;
   /** Arguments before the renderer's own: the tests run a Node script with `process.execPath` as the executable. */
   prefix?: string[];
-  onStatus?: (state: ChildState) => void;
   onLoading?: (loading: Loading) => void;
   /** Scales the backoff and the startup poll; tests shorten the backoff with it. */
   timeScale?: number;
@@ -223,8 +210,10 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
 
   get loading(): Loading { return this._loading; }
 
+  protected changed(): void { this.options.onStatus?.(this.current); }
+
   /** Once start-up has what her launch place needs (the display keys on Windows). */
-  start(): void {
+  override start(): void {
     this.launchable = true;
     this.startChild();
   }
@@ -345,7 +334,7 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
     return super.halt(reason);
   }
 
-  protected explains(found: string, how: string): boolean {
+  protected override explains(found: string, how: string): boolean {
     return how !== 'status=0' && found.startsWith('error:');
   }
 

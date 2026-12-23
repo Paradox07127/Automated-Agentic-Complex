@@ -5,15 +5,13 @@
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { connect } from 'node:net';
-import { constants } from 'node:os';
 import { i18n } from '../../common/i18n.ts';
-import { Backoff, crashState, launchFailure, restartDelay, stateText } from '../../common/agentd.ts';
+import { type ChildState, crashState, launchFailure } from '../../common/agentd.ts';
 import { type Config, firstMissingFrom, serviceInUse, servicePort } from '../../common/config.ts';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import type { ServiceView, SlotState } from '../../common/runtime.ts';
-import { portAvailable } from '../agentd/supervisor.ts';
-import { running, stopChild } from '../child.ts';
-import { appendLog, prepareLogs } from '../log.ts';
+import { ChildSupervisor, portAvailable } from '../agentd/supervisor.ts';
+import { appendLog } from '../log.ts';
 import { type Listener, ownSshListeners, portListeners, shellPlatform, sshPath } from '../platform/index.ts';
 import type { ServiceId, ServiceRecord, ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
@@ -82,9 +80,6 @@ function runRemote(host: string, script: string, action: RemoteAction, platform:
 /** What `services.start`, `services.stop` and `services.restart` answer. */
 export type ServiceActionResult = { ok: true; line: string | null } | { ok: false; error: string; line: string | null };
 
-const seconds = () => Date.now() / 1000;
-const text = (s: SlotState) => (s.kind === 'external' ? 'external' : stateText(s));
-
 export interface ServiceOptions {
   id: ServiceId;
   config: Config;
@@ -106,45 +101,28 @@ export interface ServiceOptions {
   listenTimeScale?: number;
 }
 
-export class ServiceSupervisor {
-  readonly id: ServiceId;
-  private readonly options: ServiceOptions;
-  private readonly scale: number;
-  private readonly listenScale: number;
+export class ServiceSupervisor extends ChildSupervisor<ServiceOptions, SlotState> {
+  protected readonly name: ServiceId;
+  protected readonly grace = SERVICE_TIMING.stop;
   private readonly platform: ShellPlatform;
-  private current: Config;
-  /** The latest restart's config, set before its halt ends; a settings save compares against it. */
-  private requested: Config;
-  private readonly backoff = new Backoff(seconds);
-  private slot: SlotState = { kind: 'stopped' };
   private lastFailure: string | null = null;
   private reachable: boolean | null = null;
-  private child: ChildProcess | null = null;
-  // Bumped whenever the current process is abandoned; stale exit handlers, checks and timers compare against it.
-  private generation = 0;
-  private startedAt = 0;
-  private readonly timers = new Set<ReturnType<typeof setTimeout>>();
-  private stopping: Promise<void> | undefined;
-  private restarts = 0;
-  /** Counts halt calls; the listen deadline's failure stands only when no other stop or restart joined its halt. */
-  private halts = 0;
-  /** Set by stop: the shell is quitting, and nothing starts the service again. */
-  private ended = false;
   /** The remote `ensure`s still running; a halt aborts them. */
   private readonly ensures = new Set<AbortController>();
+  /** Of the process last launched: its command, and whether parent_watch.py said that it cannot run it. */
+  private command: { program: string; cannotRun: Promise<boolean> } | null = null;
 
   constructor(options: ServiceOptions) {
-    this.id = options.id;
-    this.options = options;
+    super(options);
+    this.name = options.id;
     this.scale = options.timeScale ?? 1;
-    this.listenScale = options.listenTimeScale ?? 1;
     this.platform = options.platform ?? shellPlatform();
-    this.current = options.config;
-    this.requested = options.config;
   }
 
+  get id(): ServiceId { return this.name; }
+
   get record(): ServiceRecord {
-    return this.current.services[this.id];
+    return this.config.services[this.id];
   }
 
   /** Whether this shell runs a process for the record: `ssh` and `local`, and for a voice record only the one in use. */
@@ -154,67 +132,41 @@ export class ServiceSupervisor {
 
   /** A voice record `voice_provider` does not speak through is neither run nor checked. */
   private get inUse(): boolean {
-    return serviceInUse(this.id, this.current.voiceProvider);
-  }
-
-  get state(): SlotState {
-    return this.slot;
+    return serviceInUse(this.id, this.config.voiceProvider);
   }
 
   /** The plug-in that owns the service is off, so nothing runs or checks it. */
   private get pluginOff(): boolean {
     const owner = OWNER.get(this.id);
-    return owner !== undefined && !this.current.plugins[owner];
-  }
-
-  /** parent_watch.py's pid while the service is running. */
-  get pid(): number | undefined {
-    return this.slot.kind === 'running' ? this.child?.pid : undefined;
+    return owner !== undefined && !this.config.plugins[owner];
   }
 
   get view(): ServiceView {
     // The page shows the state's reason and the detail side by side: the failure that is the reason is not said twice.
-    const detail = this.slot.kind === 'failed' && this.slot.reason === this.lastFailure ? null : this.lastFailure;
-    return { mode: this.record.mode, state: this.supervised ? this.slot : null, pid: this.pid ?? null, detail,
+    const detail = this.current.kind === 'failed' && this.current.reason === this.lastFailure ? null : this.lastFailure;
+    return { mode: this.record.mode, state: this.supervised ? this.current : null, pid: this.pid ?? null, detail,
       reachable: this.record.mode === 'url' ? this.reachable : null };
   }
 
-  start(): void {
-    prepareLogs(this.current.supportDir);
+  protected startChild(): void {
     void this.startService();
   }
 
   /** Stops the service, then starts it with `config` (config.json read again) and a fresh backoff. */
-  restart(config: Config): Promise<void> {
-    // Restarts share one halt; only the latest one's config starts.
-    const request = ++this.restarts;
-    this.requested = config;
-    return this.halt('restart').then(() => {
-      if (request !== this.restarts) return;
-      if (JSON.stringify(config.services[this.id]) !== JSON.stringify(this.record)) this.lastFailure = null;
-      this.current = config;
-      this.backoff.reset();
-      this.changed();
-      void this.startService();
-    });
+  override async restart(config: Config): Promise<void> {
+    if (JSON.stringify(config.services[this.id]) !== JSON.stringify(this.record)) this.lastFailure = null;
+    await super.restart(config);
+    this.changed();
   }
 
   /** A settings save's restart: `restart` only when `config` changes the record, its plug-in's switch or whether
    *  voice_provider uses it; otherwise the service keeps running untouched. */
   restartIfChanged(config: Config): Promise<void> {
-    const owner = OWNER.get(this.id);
-    const wanted = this.requested;
+    const owner = OWNER.get(this.id), wanted = this.config;
     const changed = JSON.stringify(config.services[this.id]) !== JSON.stringify(wanted.services[this.id])
       || (owner !== undefined && config.plugins[owner] !== wanted.plugins[owner])
       || serviceInUse(this.id, config.voiceProvider) !== serviceInUse(this.id, wanted.voiceProvider);
     return changed ? this.restart(config) : Promise.resolve();
-  }
-
-  /** The shell's quit: SIGTERM, then SIGKILL after 4 s; resolves once the service is stopped. No start or restart launches
-   *  it again. */
-  stop(): Promise<void> {
-    this.ended = true;
-    return this.halt('companion_exit');
   }
 
   /** `services.start`: starts the process unless it runs, then under `ssh` runs the remote `ensure` when there is a script;
@@ -222,7 +174,7 @@ export class ServiceSupervisor {
   async begin(): Promise<ServiceActionResult> {
     if (!this.supervised) return { ok: false, error: 'not_supervised', line: null };
     if (this.pluginOff) return { ok: false, error: 'plugin_off', line: null };
-    if (this.child === null && this.slot.kind !== 'external') {
+    if (this.child === null && this.current.kind !== 'external') {
       this.backoff.reset();
       void this.startService();
     }
@@ -263,36 +215,21 @@ export class ServiceSupervisor {
     return { ok: false, error: `${action}_failed`, line: reply.line };
   }
 
-  private halt(reason: string): Promise<void> {
+  protected ask(child: ChildProcess): void {
+    child.kill('SIGTERM');
+  }
+
+  protected override halt(reason: string): Promise<void> {
     for (const ensure of this.ensures) ensure.abort();
-    this.halts += 1;
-    this.stopping ??= this.stopNow(reason).finally(() => { this.stopping = undefined; });
-    return this.stopping;
+    this.reachable = null;
+    return super.halt(reason);
   }
 
-  private log(line: string): void {
-    appendLog(this.current.supportDir, 'supervisor', line);
-  }
+  protected changed(): void { this.options.onStatus?.(this.view); }
 
-  private changed(): void {
-    this.options.onStatus?.(this.view);
-  }
-
-  private setState(state: SlotState): void {
-    if (text(this.slot) === text(state)) return;
-    this.slot = state;
+  protected override setState(state: SlotState): void {
     if (state.kind === 'failed') this.lastFailure = state.reason;
-    this.log(`STATUS ${this.id}=${text(state)}`);
-    this.changed();
-  }
-
-  private after(secs: number, fn: () => void): ReturnType<typeof setTimeout> {
-    const timer = setTimeout(() => {
-      this.timers.delete(timer);
-      fn();
-    }, secs * 1000 * this.scale);
-    this.timers.add(timer);
-    return timer;
+    super.setState(state);
   }
 
   /** Under `url`: whether the address listens now, then again every SERVICE_TIMING.urlRecheck until a stop or restart. */
@@ -317,7 +254,7 @@ export class ServiceSupervisor {
       return;
     }
     const r = this.record, port = servicePort(r.url)!;
-    const python = firstMissingFrom(this.current.missingComponents, ['runtime.python']);
+    const python = firstMissingFrom(this.config.missingComponents, ['runtime.python']);
     if (python !== undefined) return this.setState({ kind: 'failed', reason: i18n.t('appMain:shared.missingComponent', { id: python }) });
     if (this.child !== null) return;
     // A later start abandons this one's checks and rechecks.
@@ -330,7 +267,7 @@ export class ServiceSupervisor {
       if (!ours) return this.setState({ kind: 'failed', reason: i18n.t('appMain:services.portInUse', { port }) });
       this.setState({ kind: 'external' });
       this.after(SERVICE_TIMING.externalRecheck, () => {
-        if (gen === this.generation && this.slot.kind === 'external') void this.startService();
+        if (gen === this.generation && this.current.kind === 'external') void this.startService();
       });
       return;
     }
@@ -339,13 +276,13 @@ export class ServiceSupervisor {
     // argv as it is, no shell, on either platform. ExitOnForwardFailure ends ssh when it cannot listen, so a listening port
     // is a forward that works.
     const command = local ? r.command : tunnelArguments(r.ssh_host, port, this.platform);
-    if (await this.launch(command, local && r.cwd !== '' ? r.cwd : undefined)) this.runningOnceListening(r.url, port);
+    if (this.runCommand(command, local && r.cwd !== '' ? r.cwd : undefined)) this.runningOnceListening(r.url, port);
   }
 
   /** Checks every SERVICE_TIMING.listenPoll whether the process just launched listens at `url`, then marks it running;
    *  past SERVICE_TIMING.listenDeadline it stops the process and fails. */
   private runningOnceListening(url: string, port: number): void {
-    const launched = this.generation, deadline = performance.now() + SERVICE_TIMING.listenDeadline * 1000 * this.listenScale;
+    const launched = this.generation, deadline = performance.now() + SERVICE_TIMING.listenDeadline * 1000 * (this.options.listenTimeScale ?? 1);
     const poll = async () => {
       if (launched !== this.generation) return;
       if (await urlListens(url, port)) {
@@ -354,22 +291,20 @@ export class ServiceSupervisor {
       }
       if (launched !== this.generation) return;
       if (performance.now() < deadline) return void this.after(SERVICE_TIMING.listenPoll, () => void poll());
-      const stopped = this.halt('listen_deadline'), halt = this.halts;
+      const stopped = this.halt('listen_deadline'), halt = this.requests;
       await stopped;
-      if (halt !== this.halts) return;
+      if (halt !== this.requests) return;
       this.setState({ kind: 'failed', reason: i18n.t('appMain:services.notListening', { port, seconds: SERVICE_TIMING.listenDeadline }) });
     };
     void poll();
   }
 
   /** Runs `command` under parent_watch.py, each output line appended to `<support>/logs/services.log`; false (and failed)
-   *  when it cannot. Failed, not restarted, when parent_watch.py could not start it. */
-  private async launch(command: string[], cwd: string | undefined): Promise<boolean> {
+   *  when it cannot. */
+  private runCommand(command: string[], cwd: string | undefined): boolean {
     this.setState({ kind: 'starting' });
-    this.generation += 1;
-    const gen = this.generation, executable = this.current.python;
+    const executable = this.config.python;
     const args = [...this.options.pythonFlags ?? [], this.options.watcherScript, '--parent-pid', String(process.pid), '--', ...command];
-    this.startedAt = performance.now();
     let child: ChildProcess;
     try {
       child = spawn(executable, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], cwd });
@@ -377,10 +312,9 @@ export class ServiceSupervisor {
       this.setState({ kind: 'failed', reason: launchFailure((e as NodeJS.ErrnoException).code, executable) });
       return false;
     }
-    this.child = child;
-    // Whether parent_watch.py's stderr starts with CANNOT_RUN; known once that much of it or its end is read.
+    // Known once that much of parent_watch.py's stderr or its end is read.
     let head = '', settle: (cannot: boolean) => void = () => {};
-    const cannotRun = new Promise<boolean>((resolve) => { settle = resolve; });
+    this.command = { program: command[0]!, cannotRun: new Promise((resolve) => { settle = resolve; }) };
     for (const stream of [child.stdout!, child.stderr!]) {
       let rest = '';
       stream.setEncoding('utf8');
@@ -391,67 +325,24 @@ export class ServiceSupervisor {
         }
         const lines = (rest + chunk).split(/\r?\n/);
         rest = lines.pop()!;
-        if (lines.length > 0) appendLog(this.current.supportDir, this.id, lines.join('\n'), 'services');
+        if (lines.length > 0) appendLog(this.config.supportDir, this.id, lines.join('\n'), 'services');
       });
       stream.on('end', () => {
-        if (rest !== '') appendLog(this.current.supportDir, this.id, rest, 'services');
+        if (rest !== '') appendLog(this.config.supportDir, this.id, rest, 'services');
         if (stream === child.stderr) settle(head.startsWith(CANNOT_RUN));
       });
     }
-    const spawned = await new Promise<NodeJS.ErrnoException | null>((resolve) => {
-      child.once('spawn', () => resolve(null));
-      child.once('error', resolve);
-    });
-    if (spawned !== null) {
-      if (this.child === child) this.child = null;
-      if (gen === this.generation) this.setState({ kind: 'failed', reason: launchFailure(spawned.code, executable) });
-      return false;
-    }
-    child.once('exit', (code, signal) => {
-      if (gen !== this.generation) return;
-      this.log(`exit child=${this.id} ${signal !== null ? `signal=${constants.signals[signal] ?? signal}` : `status=${code}`} runtime=${this.runtime()}`);
-      this.generation += 1;
-      this.child = null;
-      if (code !== 126 && code !== 127) return this.handleCrash();
-      // The command's own 126 or 127 is a crash; parent_watch.py's, after its CANNOT_RUN line, a path to fix: no retry helps.
-      const ended = this.generation;
-      void cannotRun.then((cannot) => {
-        if (ended !== this.generation) return;
-        if (cannot) this.setState({ kind: 'failed', reason: launchFailure(code === 127 ? 'ENOENT' : 'EACCES', command[0]!) });
-        else this.handleCrash();
-      });
-    });
-    this.backoff.recordStart();
-    return gen === this.generation;
+    return this.follow(child, executable, () => null) !== null;
   }
 
-  private handleCrash(): void {
-    const next = crashState(this.backoff.recordCrash()), wait = restartDelay(next);
-    this.setState(next);
-    if (wait === null) return;
-    const gen = this.generation;
-    this.after(wait, () => {
-      if (gen === this.generation) void this.startService();
+  /** The command's own 126 or 127 is a crash; parent_watch.py's, after its CANNOT_RUN line, a path to fix: no retry helps. */
+  protected exited(code: number | null): ChildState | null {
+    const crash = () => crashState(this.backoff.recordCrash());
+    if (code !== 126 && code !== 127) return crash();
+    const ended = this.generation, { program, cannotRun } = this.command!;
+    void cannotRun.then((cannot) => {
+      if (ended === this.generation) this.crashed(cannot ? { kind: 'failed', reason: launchFailure(code === 127 ? 'ENOENT' : 'EACCES', program) } : crash());
     });
-  }
-
-  /** The current process's seconds since its launch. */
-  private runtime(): string {
-    return `${((performance.now() - this.startedAt) / 1000).toFixed(3)}s`;
-  }
-
-  private async stopNow(reason: string): Promise<void> {
-    const child = this.child;
-    // Cancels checks and retries before waiting for the process.
-    this.generation += 1;
-    for (const timer of this.timers) clearTimeout(timer);
-    this.timers.clear();
-    if (child !== null && running(child)) {
-      await stopChild(child, () => child.kill('SIGTERM'), SERVICE_TIMING.stop * 1000 * this.scale);
-      this.log(`closed(quit) child=${this.id} reason=${reason} runtime=${this.runtime()}`);
-    }
-    this.child = null;
-    this.reachable = null;
-    this.setState({ kind: 'stopped' });
+    return null;
   }
 }

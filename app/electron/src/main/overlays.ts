@@ -24,7 +24,7 @@ import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
 import { helperYFor, type Overlay, privacyListsTakeDrops } from './platform/index.ts';
 import type { LiveStream } from './stream/live.ts';
 import { matchPage } from './stream/page-surface.ts';
-import { postAnnotation } from './wiring.ts';
+import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 
 interface OverlaysOptions extends Pick<Required<OverlayOptions>, 'toDip' | 'fromC3' | 'register' | 'unregister'> {
   makeWindow(level: Overlay): BrowserWindow;
@@ -64,12 +64,12 @@ export class Overlays {
     return this.camera = new CameraOverlayWindow(this.ports('camera', 'camera', { presses: this.o.mouseDowns, camera }));
   }
 
-  start(p: { placer: AvatarPlacer; avatar: PhotoTarget; captureDir: string; live(): LiveStream | null; helper: HelperPort | null;
+  start(p: { placer: AvatarPlacer; avatar: PhotoTarget; captureDir: string; captureSaved(file: string): void; live(): LiveStream | null; helper: HelperPort | null;
     agentd: Pick<AgentdApi, 'request'> | null; log(line: string): void }): void {
     const presses = this.o.mouseDowns;
     this.resize = new ResizeOverlayWindow(this.ports('resize', 'resize', { presses, target: p.placer }));
     this.photo = new PhotoOverlayWindow(this.ports('photo', 'camera', {
-      presses, link: p.avatar,
+      presses, link: p.avatar, captureDir: p.captureDir, captureSaved: p.captureSaved,
       copyCapture: async (file: string) => {
         let png: Buffer;
         try {
@@ -84,7 +84,9 @@ export class Overlays {
     }));
     // A press outside the close buttons belongs to the app under them; one inside a box is also told to agentd.
     const tell = (event: 'gone' | 'pressed', body: object, text: string) => {
-      if (p.agentd) void postAnnotation(`/annotations/${event}`, body, `${event} ${text}`, (path, sent) => p.agentd!.request('POST', path, sent), p.log);
+      void p.agentd?.request('POST', `/annotations/${event}`, body).then(({ status }) => {
+        if (status < 200 || status >= 300) p.log(`ANNOTATIONS ${event} ${text} status=${status}`);
+      }, (e: unknown) => p.log(`ANNOTATIONS ${event} ${text} failed: ${errorText(e)}`));
     };
     this.annotation = new AnnotationOverlayWindow(this.ports('annotate', 'annotate', {
       mayPlace: (w: RawWindow) => p.live()?.mayPlace(w.id, w.pid, { x: w.bounds.x, y: w.bounds.y, width: w.bounds.w, height: w.bounds.h }) ?? true,

@@ -11,7 +11,7 @@ import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { characterOps, endLiveFollows } from '../src/main/ops/character.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
-import { generatedClipDir, type PreviewHost, previewOps } from '../src/main/ops/preview.ts';
+import { generatedClipDir, previewOps } from '../src/main/ops/preview.ts';
 import { type GeneratedFiles, PreviewController, type PreviewView } from '../src/main/preview/controller.ts';
 import type { MotionLibrary } from '../src/main/preview/library.ts';
 import type { PreviewSelection } from '../src/main/preview/session.ts';
@@ -57,7 +57,7 @@ after(() => {
   rmSync(generatedClipDir(dir), { recursive: true, force: true });
 });
 
-const context = (preview: PreviewHost | null = null) => ({
+const context = (preview: OpsContext['preview'] = null) => ({
   agentd: new AgentdClient(join(dir, 'agentd', 'ui-runtime.json')), config: { supportDir: dir }, preview, switcher: null,
   library: { catalog: join(dir, 'library', 'current.json') },
 }) as unknown as OpsContext;
@@ -67,7 +67,7 @@ const call = (ctx: OpsContext, op: string, args: unknown[], page = new PageSessi
 test('avatar.preview.playGenerated writes the clip agentd has into a folder of its id, the last one kept, and plays those files', async () => {
   const played: GeneratedFiles[] = [];
   const host = { playGenerated: async (fetch: () => Promise<GeneratedFiles>) => { played.push(await fetch()); return true; },
-    generatedFiles: () => played.at(-1) ?? null } as unknown as PreviewHost;
+    generatedFiles: () => played.at(-1) ?? null } as unknown as OpsContext['preview'];
   const ctx = context(host);
   for (const [id, meta, keys] of [['gm-0123456789abcdef', '{"length":2}', 'KEYS1'], ['gm-fedcba9876543210', '{"length":3}', 'KEYS22']]) {
     answers.set(`GET /motions/${id}/meta`, Buffer.from(meta!));

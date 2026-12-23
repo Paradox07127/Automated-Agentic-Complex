@@ -1,7 +1,5 @@
-// Surfaces, giving way and the recorders read the user's windows or input: `--no-attention` starts none of them.
 import { type ActivityPolicy, DEFAULT_POLICY } from '../../common/activity.ts';
 import type { AttentionSample, ReflexState } from '../../common/attention.ts';
-import { type Box, type Capsule, capsuleHit, capsulesBox, capsulesOf } from '../../common/c3.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { ControlTargets, gap, KEEP_CLEAR, type KeepClearRect, NearClickCells, NearClickCount } from '../../common/keepclear.ts';
 import type { Rect } from '../../common/placement.ts';
@@ -14,7 +12,8 @@ import type { AxWatchMux } from './ax-watch.ts';
 import { GiveWay } from '../give-way/loop.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
 import { helperYFor, rendererExcludesCapture } from '../platform/index.ts';
-import type { SurfaceTrackEvent } from '../renderer/link.ts';
+import { AvatarBody } from '../renderer/body.ts';
+import type { HostLink, SurfaceTrackEvent } from '../renderer/link.ts';
 import { type SurfaceLink, type SurfacePorts, SurfaceSource } from '../surfaces/source.ts';
 import { TimelineRecorder } from '../timeline/recorder.ts';
 import type { BlacklistFile } from './blacklist.ts';
@@ -23,18 +22,10 @@ import { MouseDowns } from './mouse-downs.ts';
 /** The link's tick, which runs the `control` hover. */
 const TICK_MS = 1000 / 60;
 
-/** HostLink options: `surfaces`, `opacity` and `layering` (for `onSurfaceTrack`) and `pass_through` go in the hello only
- *  when the surface source runs. */
-export function surfaceLinkOptions(argv: readonly string[], track: (e: SurfaceTrackEvent) => void):
-  { onSurfaceTrack?: (e: SurfaceTrackEvent) => void; offers?: 'pass_through'[] } {
-  return argv.includes('--no-attention') ? {} : { onSurfaceTrack: track, offers: ['pass_through'] };
-}
-
 interface WatcherOptions {
-  argv: readonly string[];
   helper: HelperPort;
   workspace: WorkspaceWatch;
-  link: SurfaceLink & { readonly lastCursorHit: boolean };
+  link: SurfaceLink & Pick<HostLink, 'hello' | 'lastCursorHit' | 'passThrough'>;
   saved(): Record<string, unknown> | null;
   /** The pointer in C3 global points. */
   cursor(): { x: number; y: number };
@@ -73,16 +64,13 @@ interface ShellWatchers {
   stop(): void;
 }
 
-export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
-  if (o.argv.includes('--no-attention')) return null;
+export function shellWatchers(o: WatcherOptions): ShellWatchers {
   const y = helperYFor();
   const seconds = () => performance.now() / 1000;
   const link = o.link;
   // The renderer link connection's: new at each hello.
   let controls = new ControlTargets();
   let cells = new NearClickCells();
-  /** The rects of the latest `pass_through`, the `control` source's. */
-  let passThrough: readonly Box[] = [];
   let controlHoverActive = false;
   const kinematics = new NearClickCount();
   const surfaceTicks = new Set<() => void>();
@@ -106,20 +94,8 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
       syncClock();
     };
   };
-  // The link itself, except that its hit exclusions also keep `passThrough`.
-  const setHitExclusions: SurfaceLink['setHitExclusions'] = (rects) => {
-    passThrough = rects.passThrough;
-    return link.setHitExclusions(rects);
-  };
-  const surfaceLink = new Proxy<SurfaceLink>(link, {
-    get: (target, key) => {
-      if (key === 'setHitExclusions') return setHitExclusions;
-      const value: unknown = Reflect.get(target, key);
-      return typeof value === 'function' ? value.bind(target) : value;
-    },
-  });
   const surfaces = new SurfaceSource({
-    helper: o.helper, workspace: o.workspace, link: surfaceLink, cursor: readCursor, ownPids: o.ownPids,
+    helper: o.helper, workspace: o.workspace, link, cursor: readCursor, ownPids: o.ownPids,
     systemPaused: () => o.attention()?.systemPaused ?? false, helperY: y,
     pointerDown: () => mouse.buttonsDown, press: () => (mouse.buttonsDown ? pressAt : null),
     ...(o.windowScene && { windowScene: o.windowScene }), now: () => performance.now(), every: sharedEvery, log: o.linkLog,
@@ -137,14 +113,12 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     },
     log: (line) => o.linkLog(`HOSTLINK ${line}`), helperY: y, unitAt: o.unitAt,
   });
-  // HostLink.avatarBodySample's frame: the bounds of this avatar's latest `hit_capsules` in global points.
-  let avatar: { capsules: Box | null; list: Capsule[]; global: boolean; frame: Box | null } | null = null;
+  let avatar: AvatarBody | null = null;
   const unlisten = link.on((e) => {
     if (e.kind === 'hello') {
-      avatar = { capsules: null, list: [], global: false, frame: null };
+      avatar = new AvatarBody();
       controls = new ControlTargets();
       cells = new NearClickCells();
-      passThrough = [];
       controlHoverActive = false;
       pausedFlushed = false;
       wantsWatcherTick = true;
@@ -153,32 +127,16 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     } else if (e.kind === 'lost') {
       wantsWatcherTick = false;
       avatar = null;
-      passThrough = [];
       controlHoverActive = false;
       pausedFlushed = false;
       syncClock();
       syncMouseDemand();
-    } else if (e.kind === 'message' && avatar && e.message.type === 'hit_capsules') {
-      avatar.list = capsulesOf(e.message);
-      avatar.capsules = capsulesBox(avatar.list);
-      avatar.global = e.message.space === 'global';
-      syncClock();
-    } else if (e.kind === 'message' && avatar && e.message.type === 'window_frame') {
-      const f = e.message.frame as Record<string, number>;
-      avatar.frame = { x: f.x!, y: f.y!, w: f.w!, h: f.h! };
+    } else if (e.kind === 'message' && avatar && (e.message.type === 'hit_capsules' || e.message.type === 'window_frame')) {
+      avatar.message(e.message);
       syncClock();
     }
   });
   const unwatchWorkspace = o.workspace.subscribe(() => syncClock());
-  const bodyBox = (): Box | null => {
-    const b = avatar?.capsules, origin = avatar?.global ? { x: 0, y: 0 } : avatar?.frame;
-    return b && origin ? { x: b.x + origin.x, y: b.y + origin.y, w: b.w, h: b.h } : null;
-  };
-  /** HostLink.body's hit: global point `g` is on her capsules. */
-  const hitAt = (g: { x: number; y: number }): boolean => {
-    const origin = avatar?.global ? { x: 0, y: 0 } : avatar?.frame;
-    return !!origin && capsuleHit({ x: g.x - origin.x, y: g.y - origin.y }, avatar!.list);
-  };
   /** A press since the last tick, and `buttonsDown()` with mouse.buttonsDown. */
   let pressed = false;
   /** Where the latest press began. */
@@ -193,8 +151,8 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   mouse.on((at, ts) => {
     pressed = true;
     pressAt = at;
-    const box = bodyBox(), unit = o.unitAt(at);
-    kinematics.click(ts, at, box, hitAt(at), unit);
+    const box = avatar?.box ?? null, unit = o.unitAt(at);
+    kinematics.click(ts, at, box, avatar?.hit(at) ?? false, unit);
     if (avatar?.frame && link.capabilities.includes('keep_clear') && !link.lastCursorHit && box !== null
       && gap({ ...at, w: 0, h: 0 }, box) <= KEEP_CLEAR.near * unit) cells.record(at, ts, unit);
     syncClock();
@@ -204,9 +162,9 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     pressed = false;
     if (!a || (o.attention()?.systemPaused ?? false)) return;
     if (!link.hidden && a.frame && link.capabilities.includes('keep_clear')
-      && (passThrough.length > 0 || controls.rects.length > 0 || controlHoverActive)) {
-      controls.update(readCursor(), passThrough, press, seconds());
-      controlHoverActive = passThrough.length > 0;
+      && (link.passThrough.length > 0 || controls.rects.length > 0 || controlHoverActive)) {
+      controls.update(readCursor(), link.passThrough, press, seconds());
+      controlHoverActive = link.passThrough.length > 0;
     }
   }
   function runSharedTick(): void {
@@ -306,7 +264,6 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
 }
 
 interface RecorderOptions {
-  argv: readonly string[];
   helper: WatcherOptions['helper'];
   axWatch: AxWatchMux;
   workspace: WorkspaceWatch;
@@ -331,8 +288,7 @@ interface ShellRecorders {
   stop(): void;
 }
 
-export function shellRecorders(o: RecorderOptions): ShellRecorders | null {
-  if (o.argv.includes('--no-attention')) return null;
+export function shellRecorders(o: RecorderOptions): ShellRecorders {
   const clock = o.clock ?? { every };
   // Until agentd answers, its intake may be paused: the recorders wait.
   const intakePaused = () => !(o.attention()?.reading ?? false);

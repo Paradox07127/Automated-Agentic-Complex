@@ -202,7 +202,6 @@
       "voice_base": "Choose the folder that holds the base model files",
       "plugin_folder": "Choose a plug-in folder"
     },
-    "folder": "Choose a folder",
     "scopeFile": "Choose a file the Operator can read (text, code, PDF, Office documents, images)",
     "files": "Files",
     "mocapVideo": "Choose a video file for motion capture",

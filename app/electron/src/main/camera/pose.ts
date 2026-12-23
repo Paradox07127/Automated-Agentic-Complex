@@ -104,8 +104,3 @@ export function desktopPoses(poses: AvatarPoses): { slots: { title: string; id: 
   if (!poses.slots.some((s) => s.id !== null)) return null;
   return { slots: poses.slots.map((s) => ({ title: i18n.t(`appMain:pose.titles.${s.slot}`), id: s.id, reason: s.reason })), current: poses.current };
 }
-
-/** The desktop wheel's pose; it rejects with why she did not take it. A held lock carries over to the next slot; 自动 releases it. */
-export function wheelPose(poses: AvatarPoses, id: string | null): Promise<void> {
-  return poses.set(id, id !== null && poses.locked);
-}

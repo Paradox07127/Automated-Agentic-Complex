@@ -1,23 +1,16 @@
 import { type ResizeStart, resizeStart } from '../../common/avatar-resize.ts';
 import { type Capsule, capsuleHit, capsulesBox, capsulesOf, MAX_COORDINATE } from '../../common/c3.ts';
-import type { A2cMessage, C2aMessage } from '../../common/c3.generated.ts';
+import type { A2cMessage } from '../../common/c3.generated.ts';
 import { KeepClearState, type KeepClearRect } from '../../common/keepclear.ts';
 import {
   type AvatarPlacement, defaultAnchor, type DisplayKey, launchDisplay, midX, midY, placementArgument, type Point, type Rect, savedFullscreenScale,
   type ScreenInfo,
 } from '../../common/placement.ts';
 import type { PlacementSpace } from '../platform/screens.ts';
-import type { CommandResult, LinkEvent } from '../renderer/link.ts';
+import type { HostLink, LinkEvent } from '../renderer/link.ts';
 import { PlacementFiles, readGround, readState, saveGround } from './store.ts';
 
-export interface PlacementLink {
-  readonly capabilities: string[];
-  readonly currentCharacter: string | null;
-  readonly hidden: boolean;
-  on(listener: (e: LinkEvent) => void): () => void;
-  send(m: C2aMessage): boolean;
-  sendSetPlacement(p: { x?: number; y?: number; scale?: number; ground?: number }, onResult?: (r: CommandResult) => void): boolean;
-}
+export type PlacementLink = Pick<HostLink, 'capabilities' | 'currentCharacter' | 'hidden' | 'on' | 'send' | 'sendSetPlacement'>;
 
 interface PlacerOptions {
   link: PlacementLink;

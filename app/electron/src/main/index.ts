@@ -30,7 +30,8 @@ import { SharedSource } from '../common/feed.ts';
 import { Inbox, processStatus } from '../common/menus.ts';
 import { hookCommand } from '../common/onboarding.ts';
 import { configStore } from './config-store.ts';
-import { PageSession, pageSessionFor } from '../common/page.ts';
+import { PageSession } from '../common/page.ts';
+import { windowPage } from './page-session.ts';
 import { DEFAULT_PLUGINS, PLUGIN_IDS, shellPlan, type Subsystem } from '../common/plugins.ts';
 import { PushSource } from '../common/push.ts';
 import { allowsOCR, contextPolicy } from '../common/screen-context.ts';
@@ -52,8 +53,8 @@ import { annotationFeed } from './annotation-overlay.ts';
 import { AxWatchMux } from './attention/ax-watch.ts';
 import { BlacklistFile } from './attention/blacklist.ts';
 import { shellAttention } from './attention/shell.ts';
-import { shellRecorders, shellWatchers, surfaceLinkOptions } from './attention/watchers.ts';
-import { desktopPoses, wheelPose } from './camera/pose.ts';
+import { shellRecorders, shellWatchers } from './attention/watchers.ts';
+import { desktopPoses } from './camera/pose.ts';
 import { CAMERA_OFFERS, shellCamera } from './camera/shell.ts';
 import { looksCommands } from './commands/looks.ts';
 import { CardTable, propsPackage } from './commands/table.ts';
@@ -78,7 +79,7 @@ import { trayClick, trayClickOf } from './desktop/tray.ts';
 import { devReload } from './dev-reload.ts';
 import { devWebResponse } from './dev-web.ts';
 import { DropHandover, opsDance } from './handover/drop.ts';
-import { shellWindowHandover } from './handover/window.ts';
+import { dragRelease } from './handover/window.ts';
 import { HotkeyRecorder } from './hotkeys/record.ts';
 import { type ShellHotkeys, shellHotkeys, unregisteredHotkeys } from './hotkeys/shell.ts';
 import { interactionShell } from './interaction/shell.ts';
@@ -126,9 +127,8 @@ import { PreviewController, previewFailureRecord } from './preview/controller.ts
 import { loadMotionLibrary } from './preview/library.ts';
 import { activeDevice, PipeTransport } from './preview/pipe.ts';
 import { macTransport, type PreviewAddon, WindowPreview } from './preview/window.ts';
-import { CAPTURE_OFFERS, linkAvatarHost, MOTION_OFFERS } from './renderer/avatar-host.ts';
 import { LookThumbs } from './renderer/look-thumbs.ts';
-import { HostLink, hostPipePath, hostSocketPath, previewPipePath } from './renderer/link.ts';
+import { CAPTURE_OFFERS, HostLink, hostPipePath, hostSocketPath, MOTION_OFFERS, previewPipePath } from './renderer/link.ts';
 import { AvatarLooks, linkSwitchPorts, rememberedLooks } from './renderer/looks.ts';
 import { rendererReports } from './renderer/reports.ts';
 import { sendLiveRender } from './renderer/saved.ts';
@@ -195,6 +195,8 @@ const PACKED_CHANNEL = packedChannel(dirname(process.execPath));
 const PACKED_UPDATE_CHANNEL: UpdateChannel = PACKED_CHANNEL?.endsWith('-beta') ? 'beta' : 'stable';
 const propsFile = () => (composition === null ? propsPackage(resolve(import.meta.dirname, '../../..'), process.env.AAC_PROPS) : composition.cardTable);
 const after = (ms: number, fn: () => void) => afterSeconds(ms / 1000, fn);
+/** Off with `--no-attention` (test and host runs): no window, input or screen of the user's is read, no hot key taken. */
+const readsUser = !process.argv.includes('--no-attention');
 const PYTHON_FLAGS = pythonFlags(CONTENTS !== null);
 const DEV_WEB = devWebServer(process.argv, CONTENTS !== null);
 const WEB_SRC = resolve(import.meta.dirname, '../../../web');
@@ -392,7 +394,6 @@ const overlays = new Overlays({
   register: (contents, page, overlayOps) => pages.set(contents.id, { surface: 'stack', page, ops: overlayOps }),
   unregister: (id) => pages.delete(id),
 });
-const surfaceOptions = surfaceLinkOptions(process.argv, (e) => watchers?.track(e));
 const reports = config && agentdClient !== null ? rendererReports({
   agentd: agentdClient, agentdRunning: () => agentdState.kind === 'running', settings: readObject,
   dockOpen: () => desktop?.holdsWalks ?? false, reducedMotion: () => systemPreferences.getAnimationSettings().prefersReducedMotion,
@@ -426,7 +427,10 @@ const hostLink = config && new HostLink({
   onRightDrag: (e) => interaction?.rightDrag(e),
   onMoving: (on) => desktop?.setMoving(on),
   onDrop: (d) => drops?.drop(d),
-  onDragRelease: (at, excludedPids) => windowHandover?.(at, excludedPids),
+  onDragRelease: (at, excludedPids) => {
+    if (helper && readsUser) void dragRelease({ helper, settings: readObject, helperY: helperYFor(),
+      mainHeight: () => screen.getPrimaryDisplay().bounds.height, desktop: () => desktop }, at, excludedPids);
+  },
   onPoseState: (s) => camera?.poses.state(s), onCameraGesture: (g) => camera?.camera.gesture(g),
   onPresentationState: (s) => weather?.state(s),
   fps: () => {
@@ -435,13 +439,12 @@ const hostLink = config && new HostLink({
   },
   log: hostlinkLog,
   remembered: config ? rememberedLooks(supportDir, configPath) : undefined,
-  ...surfaceOptions,
-  offers: [...(surfaceOptions.offers ?? []), ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS, 'live_pose', 'room_switch', 'capture_looks'],
+  ...(readsUser && { onSurfaceTrack: (e): void => watchers?.track(e) }),
+  offers: [...(readsUser ? ['pass_through' as const] : []), ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS, 'live_pose', 'room_switch', 'capture_looks'],
 });
 if (reports) hostLink?.on(reports.linkEvent);
 if (forwarding) hostLink?.on((e) => { if (e.kind === 'lost') forwarding.linkLost(); });
 if (config && hostLink) hostLink.on((e) => resendOverrides(hostLink, configPath, e, hostlinkLog));
-const avatarHost = hostLink && linkAvatarHost(hostLink, (hidden) => setAvatarHidden(hidden), { captureDir: CAPTURE_DIR, captureSaved: notifyCaptureSaved });
 const looks = config && hostLink && new AvatarLooks({ link: hostLink, supportDir, configPath,
   log: companionLog });
 looks?.start();
@@ -527,7 +530,7 @@ const supervisor = config && new AgentdSupervisor({
       void Promise.all([ready, shellStarted]).then(() => mainOpener.prepare());
       void observation?.load().then(() => menus.refreshIcon());
       reports?.agentdReady();
-      if (hotkeysInitialized) syncHotkeys();
+      if (hotkeysReading !== null) syncHotkeys();
       // A first launch: 语音 by whether her voice would be slow on this machine, asked once per app run; a change restarts agentd and its services.
       if (!voiceAsked && agentdClient) {
         voiceAsked = true;
@@ -576,7 +579,7 @@ const preview = (() => {
   if (!config || !hostLink || !addon || service === null) return null;
   const catalog = config.characterCatalog;
   return new PreviewController({
-    view: new WindowPreview({ addon, service, platform: shellPlatform(), window: () => mainWindow, log }),
+    view: new WindowPreview({ addon, service, window: () => mainWindow, log }),
     avatar: () => ({ character: shownCharacter(), appearance: hostLink.currentAppearance,
       hiddenLayers: hostLink.hiddenLayers }),
     library: async (id) => (catalog ? loadMotionLibrary(catalog, id, shellPlatform()) : null),
@@ -748,7 +751,7 @@ function settingsKeysChanged(keys: string[]): void {
   if (keys.includes('reply_language') || keys.includes('ui_language')) pushToTalk?.refreshLocale();
   if (keys.includes('plugins.dance') && !danceOn({ config: { path: configPath } })) mmdSync?.sync.cancel();
 }
-const sharedBlacklist = config && (!process.argv.includes('--no-attention') || process.argv.includes('--control'))
+const sharedBlacklist = config && (readsUser || process.argv.includes('--control'))
   ? new BlacklistFile(join(config.agentdStateDir, 'blacklist.json'), (e) => recordError(supportDir, e))
   : null;
 let axWatch: AxWatchMux | null = null;
@@ -787,8 +790,8 @@ const shellPids = () => pidsOf(process.pid, helper?.pid);
 /** Windows: the displays' keys in the placement files, from the helper (screens.ts DisplayKeys); null on macOS. */
 const screenKeys = config && helper && displayKeys((op) => helper.request(op), (line) => appendLog(supportDir, 'placement', line),
   savedDisplayKeys(supportDir));
-axWatch = helper && !process.argv.includes('--no-attention') ? new AxWatchMux(helper) : null;
-workspaceWatch = helper && !process.argv.includes('--no-attention') ? new WorkspaceWatch(helper) : null;
+axWatch = helper && readsUser ? new AxWatchMux(helper) : null;
+workspaceWatch = helper && readsUser ? new WorkspaceWatch(helper) : null;
 const cpuSeconds = helper ? processUsageReader(helper) : null;
 const processHistory = new ProcessHistory();
 
@@ -842,7 +845,7 @@ const pushToTalk = config && helper && agentdClient !== null && !noPushToTalk ? 
 }) : null;
 let collaborating = false;
 const attention = config && helper && agentdClient !== null && workspaceWatch && axWatch && sharedBlacklist ? shellAttention({
-  argv: process.argv, helper, workspace: workspaceWatch, axWatch,
+  helper, workspace: workspaceWatch, axWatch,
   blacklist: sharedBlacklist, agentd: agentdClient,
   settings: peekObject, plan, media: attentionMediaNeeded,
   ownPids: shellPids,
@@ -882,7 +885,7 @@ const sceneClient = agentdClient && new AgentdClient(agentdClient.runtimePath, 0
 /** This process to agentd, whose scene seq starts over with it. */
 const sceneSession = randomUUID();
 const watchers = config && hostLink && helper && workspaceWatch ? shellWatchers({
-  argv: process.argv, helper, workspace: workspaceWatch, link: hostLink, saved: peekObject,
+  helper, workspace: workspaceWatch, link: hostLink, saved: peekObject,
   cursor: c3Pointer,
   unitAt: (p) => unitAt(space.pointFromC3(p)),
   ownPids: shellPids,
@@ -895,26 +898,31 @@ const watchers = config && hostLink && helper && workspaceWatch ? shellWatchers(
   linkLog: (line) => appendLog(supportDir, 'hostlink', line),
 }) : null;
 const recorders = config && helper && agentdClient !== null && workspaceWatch && axWatch && sharedBlacklist ? shellRecorders({
-  argv: process.argv, helper, axWatch, workspace: workspaceWatch, blacklist: sharedBlacklist, agentd: agentdClient,
+  helper, axWatch, workspace: workspaceWatch, blacklist: sharedBlacklist, agentd: agentdClient,
   saved: peekObject, ownPids: shellPids, plan,
   attention: () => attention,
   log: companionLog,
 }) : null;
 const context = config && helper && agentdClient !== null && axWatch && sharedBlacklist ? shellContext({
-  argv: process.argv, helper, axWatch, blacklist: sharedBlacklist, agentd: agentdClient, plan,
+  helper, axWatch, blacklist: sharedBlacklist, agentd: agentdClient, plan,
   settings: readObject, attention: () => attention, refreshAttention: () => attention?.refresh(),
   ownPids: shellPids,
   log: companionLog,
   onLook: lookReceipt(() => desktop),
 }) : null;
 store?.subscribe((e) => context?.feed(e));
-const collaboration: CollaborationPanel | null = agentdClient && new CollaborationPanel(PRELOAD, agentdClient, macAddon, () => {
-  if (!collaboration?.voiceSelected()) pushToTalk?.endSharing();
-  desktop?.pushState();
-}, () => !!pushToTalk?.canShare, helper ? () => focusClear(helper) : undefined, () => {
-  const sample = placer?.anchorSample(), body = sample?.visual ?? sample?.body;
-  return [...(body ? [body] : []), ...desktop?.visibleCards() ?? []].map(toDip);
-}, {
+const collaboration: CollaborationPanel | null = agentdClient && new CollaborationPanel({
+  preload: PRELOAD, client: agentdClient, addon: macAddon,
+  changed: () => {
+    if (!collaboration?.voiceSelected()) pushToTalk?.endSharing();
+    desktop?.pushState();
+  },
+  voiceAvailable: () => !!pushToTalk?.canShare,
+  verifyFocus: helper ? () => focusClear(helper) : undefined,
+  avoid: () => {
+    const sample = placer?.anchorSample(), body = sample?.visual ?? sample?.body;
+    return [...(body ? [body] : []), ...desktop?.visibleCards() ?? []].map(toDip);
+  },
   log: message => { if (config) companionLog('LIVE panel ' + message); },
   draftTarget: () => live?.draftTarget() ?? null,
   dictation: helper && config && !noPushToTalk ? {
@@ -1023,13 +1031,11 @@ const live = config && helper && agentdClient !== null && sharedBlacklist && att
   now: Date.now,
   log: companionLog,
 }) : null;
-const windowHandover = config && helper ? shellWindowHandover({ argv: process.argv, helper, settings: readObject,
-  helperY: helperYFor(), mainHeight: () => screen.getPrimaryDisplay().bounds.height, desktop: () => desktop }) : null;
 /** The computer control host over the helper (src/main/control/shell.ts), for agentd's desktop tools, whatever the plug-ins:
  *  it refuses reading while screen_reading and computer_use are off in config.json and acting while computer_use is off; none
- *  with `--no-attention` unless `--control` is given. */
+ *  with `--no-attention` unless `--control` is given (sharedBlacklist). */
 const control = config && helper && sharedBlacklist ? shellControl({
-  argv: process.argv, helper, blacklist: sharedBlacklist, supportDir, configPath,
+  helper, blacklist: sharedBlacklist, supportDir, configPath,
   saved: (path) => loadConfig(path),
   sharedCrop: target => frames?.control(target) ?? Promise.resolve(null),
   ownPids: collaborationPids,
@@ -1072,7 +1078,7 @@ let ops: ReadonlyMap<string, Handler<PageSession>> = new Map();
 let mainCtx: OpsContext | null = null;
 /** 屏幕识读, 显示 / 隐藏角色 and 读取选中文字; registered once the app is ready and re-synced when `plan()` changes. */
 let hotkeys: ShellHotkeys | null = null;
-let hotkeysInitialized = false;
+/** null until the keys were first registered. */
 let hotkeysReading: boolean | null = null;
 /** `settings.onChange`: config.json keys something other than a settings page changed. */
 const settingsChanges = new SettingsChanges();
@@ -1103,18 +1109,11 @@ const interaction = config && agentdClient !== null ? interactionShell({
   saveSettings: saveRows,
   openSessions: () => openMainAt(sessionsRoute()),
   onContextMenu: (at, held) => {
-    const p = space.rectFromC3({ x: at.x, y: at.y, w: 0, h: 0 });
-    if (desktop) desktop.openWheel({ x: p.x, y: p.y }, held);
+    if (desktop) desktop.openWheel(space.pointFromC3(at), held);
     else companionLog('wheel: no desktop panels to open it in');
   },
-  onRingPointer: (phase, at) => {
-    const p = space.rectFromC3({ x: at.x, y: at.y, w: 0, h: 0 });
-    desktop?.ringPointer(phase, { x: p.x, y: p.y });
-  },
-  clickThroughChanged: () => {
-    runtimeChanged();
-    desktop?.pushState();
-  },
+  onRingPointer: (phase, at) => desktop?.ringPointer(phase, space.pointFromC3(at)),
+  clickThroughChanged: runtimeChanged,
   log: companionLog,
 }) : null;
 
@@ -1173,21 +1172,12 @@ function makeMainWindow(prepared: boolean): BrowserWindow {
     e.preventDefault();
     openMainAt(route);
   });
-  const page = pageSessionFor(contents);
+  // Subscriptions and the live follow end with the document that made them.
+  const page = windowPage(win, endLiveFollows);
   if (serve) {
     pages.set(id, { surface: 'main', page });
     guardWebContents(contents, 'main', webGuard);
   }
-  // Subscriptions and the live follow end with the document that made them.
-  contents.on('did-start-navigation', (e) => {
-    if (!e.isMainFrame || e.isSameDocument) return;
-    endLiveFollows();
-    page.end();
-  });
-  contents.on('render-process-gone', () => {
-    endLiveFollows();
-    page.end();
-  });
   reloadOnceGone(win, serve ? `${ORIGIN}/main.html` : webMissingPage(), (line) => companionLog(`main window ${line}`));
   win.on('unresponsive', () => companionLog('main window page unresponsive'));
   // A hidden page would keep its live capture of the screen running; macOS leaves a hidden fullscreen window's Space black.
@@ -1195,8 +1185,6 @@ function makeMainWindow(prepared: boolean): BrowserWindow {
   // Windows ends the session without `before-quit` (Electron's note on the event): a hide must not hold up its closes.
   win.on('query-session-end', () => { quitting = true; });
   win.on('closed', () => {
-    endLiveFollows();
-    page.end();
     pages.delete(id);
     if (mainWindow === win) mainWindow = null;
   });
@@ -1218,10 +1206,6 @@ async function confirm(text: string, signal?: AbortSignal): Promise<boolean> {
   const { response } = mainWindow?.isVisible() ? await dialog.showMessageBox(mainWindow, options) : await dialog.showMessageBox(options);
   return response === 1;
 }
-
-const FOLDER_PURPOSES = ['scope_root', 'scope_output', 'session_cwd', 'voice_base', 'plugin_folder'] as const;
-const folderPrompt = (purpose: string): string => ((FOLDER_PURPOSES as readonly string[]).includes(purpose)
-  ? i18n.t(`appMain:picker.folders.${purpose as (typeof FOLDER_PURPOSES)[number]}`) : i18n.t('appMain:picker.folder'));
 
 async function pick(properties: ('openFile' | 'openDirectory')[], message: string, filters?: { name: string; extensions: string[] }[]) {
   // macOS shows the message, Windows only the title.
@@ -1255,7 +1239,7 @@ function opsContext(surface: Surface): OpsContext {
         void supervisor?.restart();
       },
     },
-    avatar: avatarHost,
+    avatar: hostLink, setAvatarHidden,
     lookThumbs,
     // agentd sends no voice_state when its voice engine restarts: each read asks it for the pids again.
     cpuSeconds, processHistory, voicePids: async () => {
@@ -1293,20 +1277,17 @@ function opsContext(surface: Surface): OpsContext {
     gestured: (page) => desktop?.gestured(page) ?? false,
     shell, clipboard,
     dialog: {
-      pickFile: (purpose) => purpose === 'scope_file'
-        ? pick(['openFile'], i18n.t('appMain:picker.scopeFile'), [{ name: i18n.t('appMain:picker.files'), extensions: SCOPE_FILE_TYPES }])
-        : purpose === 'mocap_video'
-          ? pick(['openFile'], i18n.t('appMain:picker.mocapVideo'), [{ name: i18n.t('appMain:picker.video'), extensions: ['mp4', 'mov', 'webm', 'mkv', 'avi'] }])
-          : purpose === 'voice_model'
-            ? pick(['openFile'], i18n.t('appMain:picker.voiceModel'), [{ name: i18n.t('appMain:picker.voiceModelType'), extensions: ['gguf'] }])
-            : purpose === 'voice_reference'
-              ? pick(['openFile'], i18n.t('appMain:picker.voiceReference'), [{ name: i18n.t('appMain:picker.audio'), extensions: ['wav'] }])
-              : purpose === 'plugin_package'
-                // macOS's panel takes the package or its folder; Windows's takes files only, and plugin_folder asks for a folder.
-                ? pick(filesOrFolderProperties(false).filter((p) => p !== 'multiSelections'), i18n.t('appMain:picker.plugin'),
-                  [fileFilter(i18n.t('appMain:picker.pluginType'), ['acplugin', 'zip'])])
-                : pick(['openFile'], i18n.t('appMain:picker.runtime')),
-      pickFolder: (purpose) => pick(['openDirectory'], folderPrompt(purpose)),
+      pickFile: (purpose) => ({
+        runtime_executable: () => pick(['openFile'], i18n.t('appMain:picker.runtime')),
+        scope_file: () => pick(['openFile'], i18n.t('appMain:picker.scopeFile'), [{ name: i18n.t('appMain:picker.files'), extensions: SCOPE_FILE_TYPES }]),
+        mocap_video: () => pick(['openFile'], i18n.t('appMain:picker.mocapVideo'), [{ name: i18n.t('appMain:picker.video'), extensions: ['mp4', 'mov', 'webm', 'mkv', 'avi'] }]),
+        voice_model: () => pick(['openFile'], i18n.t('appMain:picker.voiceModel'), [{ name: i18n.t('appMain:picker.voiceModelType'), extensions: ['gguf'] }]),
+        voice_reference: () => pick(['openFile'], i18n.t('appMain:picker.voiceReference'), [{ name: i18n.t('appMain:picker.audio'), extensions: ['wav'] }]),
+        // macOS's panel takes the package or its folder; Windows's takes files only, and plugin_folder asks for a folder.
+        plugin_package: () => pick(filesOrFolderProperties(false).filter((p) => p !== 'multiSelections'), i18n.t('appMain:picker.plugin'),
+          [fileFilter(i18n.t('appMain:picker.pluginType'), ['acplugin', 'zip'])]),
+      })[purpose](),
+      pickFolder: (purpose) => pick(['openDirectory'], i18n.t(`appMain:picker.folders.${purpose}`)),
       saveFile: async (data, suggestedName) => {
         const options = { defaultPath: suggestedName };
         const result = mainWindow?.isVisible() ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);
@@ -1611,7 +1592,7 @@ function startDesktop(): void {
       ...(camera && { adjustCamera: () => { camera.camera.begin(); } }),
       quit: () => app.quit(),
       stopPlay: () => play.stop((m) => hostLink?.send(m) ?? false, hostLink?.capabilities ?? []),
-      ...(camera && { pose: (id: string | null) => wheelPose(camera.poses, id) }),
+      ...(camera && { pose: (id: string | null) => camera.poses.set(id, id !== null && camera.poses.locked) }),
     },
     playSound: () => playAlert(() => shell.beep()),
     openMain: openMainAt,
@@ -1674,14 +1655,12 @@ function setAppMenu(): void {
 }
 
 function syncHotkeys(): void {
-  if (!config) return;
+  if (!config || !readsUser) return;
   const reading = plan().has('reading');
-  if (hotkeysInitialized && hotkeysReading === reading) return;
+  if (hotkeysReading === reading) return;
   hotkeys?.stop();
-  hotkeysInitialized = true;
   hotkeysReading = reading;
   hotkeys = shellHotkeys({
-    argv: process.argv,
     shortcut: { register: (accelerator, pressed) => globalShortcut.register(accelerator, pressed),
       unregister: (accelerator) => globalShortcut.unregister(accelerator) },
     settings: readObject, context: reading ? context : null,
@@ -1690,7 +1669,6 @@ function syncHotkeys(): void {
     clickThroughAll: hostLink && { on: () => hostLink.clickThroughAll, set: (on) => {
       hostLink.clickThroughAll = on;
       runtimeChanged();
-      desktop?.pushState();
     } },
     commandRing: () => desktop,
     talk: () => (pushToTalk ? pushToTalk.tap() : companionLog('VOICE tap no_push_to_talk')),
@@ -1792,7 +1770,7 @@ void app.whenReady().then(async () => {
   for (const service of services?.values() ?? []) service.start();
   supervisor?.start();
   helper?.start();
-  if (config && hostLink && avatarHost) {
+  if (config && hostLink) {
     // The placer asks every tick; config.json is read at most four times a second.
     const stay = { on: false, at: -Infinity };
     const p = placer = new AvatarPlacer({
@@ -1811,7 +1789,7 @@ void app.whenReady().then(async () => {
       log: hostlinkLog,
     });
     p.start();
-    overlays.start({ placer: p, avatar: avatarHost, captureDir: CAPTURE_DIR, live: () => live, helper, agentd: agentdClient, log: companionLog });
+    overlays.start({ placer: p, avatar: hostLink, captureDir: CAPTURE_DIR, captureSaved: notifyCaptureSaved, live: () => live, helper, agentd: agentdClient, log: companionLog });
     const screensChanged = (layout = true) => {
       void screenKeys?.read();
       if (layout) {

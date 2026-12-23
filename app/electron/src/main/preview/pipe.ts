@@ -1,6 +1,7 @@
 // The preview's transport on Windows: NDJSON over the named pipe the addon (native/win/preview.cpp) creates, the hello's adapter
 // checked against the GPU process's before `connected`. To the session it is what the macOS addon is.
 import { isObject, parseJson } from '../../common/json.ts';
+import { LineReader } from '../line-reader.ts';
 import type { PreviewSurface } from './session.ts';
 import type { PreviewAddon } from './window.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
@@ -70,35 +71,6 @@ const cardIds = (d: GpuDevice): string => [d.vendorId, d.deviceId, d.subSysId, d
 const sameAdapter = (active: GpuDevice, adapters: Adapter[], luid: unknown): boolean =>
   adapters.some((a) => !a.software && a.luid === luid && cardIds(a) === cardIds(active));
 
-/** One connection's bytes as lines of 1–MAX_LINE bytes; a longer one is dropped up to its newline. */
-class LineReader {
-  private parts: Buffer[] = [];
-  private length = 0;
-  private dropping = false;
-
-  push(data: Buffer, line: (text: string) => void): void {
-    for (let start = 0; ;) {
-      const newline = data.indexOf(0x0a, start);
-      const end = newline < 0 ? data.length : newline;
-      if (!this.dropping && this.length + end - start > MAX_LINE) {
-        this.dropping = true;
-        this.parts = [];
-        this.length = 0;
-      }
-      if (!this.dropping && end > start) {
-        this.parts.push(data.subarray(start, end));
-        this.length += end - start;
-      }
-      if (newline < 0) return;
-      if (!this.dropping && this.length > 0) line(Buffer.concat(this.parts, this.length).toString('utf8'));
-      this.parts = [];
-      this.length = 0;
-      this.dropping = false;
-      start = newline + 1;
-    }
-  }
-}
-
 interface Ring {
   id: number;
   width: number;
@@ -125,7 +97,7 @@ interface PipeTransportOptions {
 export class PipeTransport implements PreviewAddon {
   private readonly options: PipeTransportOptions;
   private listening: boolean | null = null;
-  private reader = new LineReader();
+  private reader: LineReader | null = null;
   private readerConnection = 0;
   private peer: Peer | null = null;
   private receiver: ((message: Json, surface: PreviewSurface | null, sequence: number) => void) | null = null;
@@ -180,10 +152,10 @@ export class PipeTransport implements PreviewAddon {
       return;
     }
     if (connection !== this.readerConnection) {
-      this.reader = new LineReader();
+      this.reader = new LineReader(MAX_LINE, (text) => this.line(connection, text));
       this.readerConnection = connection;
     }
-    this.reader.push(data, (text) => this.line(connection, text));
+    this.reader!.push(data);
   }
 
   private line(connection: number, text: string): void {

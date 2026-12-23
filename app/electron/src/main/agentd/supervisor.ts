@@ -1,23 +1,25 @@
-// What agentd's and the renderer's supervisors share, and agentd's: started as C9 describes, /health probed until ready.
-import { type ChildProcess, execFile, spawn, type SpawnOptions } from 'node:child_process';
+// What the supervisors of the child processes share, and agentd's: started as C9 describes, /health probed until ready.
+import { type ChildProcess, spawn, type SpawnOptions } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { constants } from 'node:os';
 import { join } from 'node:path';
 import {
   agentdArguments, agentdEnv, Backoff, type ChildState, contractFailure, crashState, failedState, HealthWatch, launchFailure, preflightFailure,
-  restartDelay, sameState, stateText, systemProxyUrl, TIMING,
+  restartDelay, stateText, systemProxyUrl, TIMING,
 } from '../../common/agentd.ts';
 import { type Config, launchAgentdDir } from '../../common/config.ts';
 import { type Plugins, shellPlan } from '../../common/plugins.ts';
+import type { SlotState } from '../../common/runtime.ts';
 import { errorLineFailure, exitCause, running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, recordError } from '../log.ts';
 import { cliScript, hookScript } from '../../common/onboarding.ts';
 import { writeAtomic } from '../files.ts';
 import { settingsDefaulted } from '../packaged.ts';
-import { agentdStopRequest, portOwnersCommand, shellPlatform } from '../platform/index.ts';
+import { agentdStopRequest, portListeners, shellPlatform } from '../platform/index.ts';
 import { health } from './client.ts';
 import type { UiLanguage } from '../../../../../protocol/i18n/language.mts';
+import type { LogSourceId, ServiceId } from '../../../../../protocol/ui-bridge/shell.mts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** Binds 127.0.0.1:port as agentd's server does (SO_REUSEADDR): a listener fails it, TIME_WAIT sockets do not. */
@@ -29,15 +31,8 @@ export function portAvailable(port: number): Promise<boolean> {
   });
 }
 
-/** Pids listening on the TCP port; empty when the command is missing or finds none. */
-function portOwners(port: number): Promise<number[]> {
-  const { file, args, pids } = portOwnersCommand(port);
-  return new Promise((resolve) => {
-    execFile(file, args, { windowsHide: true }, (error, stdout) => resolve(error ? [] : pids(stdout)));
-  });
-}
-
 export const seconds = () => Date.now() / 1000;
+export const slotText = (s: SlotState) => (s.kind === 'external' ? 'external' : stateText(s));
 /** Seconds between two /health probes beyond which the gap was a sleep: a probe waits TIMING.probeInterval and its reply up to 2 s. */
 const PROBE_GAP = 5;
 
@@ -58,20 +53,19 @@ function runToEnd(file: string, args: string[], env: Record<string, string | und
   });
 }
 
-interface ChildOptions {
-  config: Config;
+interface ChildOptions<C> {
+  config: C;
   /** config.json read again for each restart; throws when it does not load.
    *  Absent restarts with `config`. */
-  reload?: () => Config;
-  onStatus?: (state: ChildState) => void;
+  reload?: () => C;
 }
 
-/** One child process with its state, log lines, backoff and stop. */
-export abstract class ChildSupervisor<O extends ChildOptions> {
+/** One child process with its state (`S` holds what a ChildState does not), log lines, backoff and stop. */
+export abstract class ChildSupervisor<O extends ChildOptions<C>, S extends SlotState = ChildState, C extends { supportDir: string } = Config> {
   protected readonly options: O;
-  protected config: Config;
+  protected config: C;
   protected readonly backoff = new Backoff(seconds);
-  protected current: ChildState = { kind: 'stopped' };
+  protected current: ChildState | S = { kind: 'stopped' };
   protected child: ChildProcess | null = null;
   /** Of the child last launched; `asked` is why the shell ended it. */
   protected run: { asked: string | null } = { asked: null };
@@ -80,10 +74,10 @@ export abstract class ChildSupervisor<O extends ChildOptions> {
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   protected stopping: Promise<void> | undefined;
   /** Counts stop and restart calls; a restart starts the child only when no later one came while it was stopping. */
-  private requests = 0;
+  protected requests = 0;
   /** Set by stop: the shell is quitting, and nothing starts the child again. */
   protected ended = false;
-  protected abstract readonly name: 'agentd' | 'avatar';
+  protected abstract readonly name: LogSourceId | ServiceId;
   /** Seconds from ask() to SIGKILL. */
   protected abstract readonly grace: number;
   /** Seconds times this in after(). */
@@ -94,22 +88,26 @@ export abstract class ChildSupervisor<O extends ChildOptions> {
     this.config = options.config;
   }
 
+  /** `current` changed. */
+  protected abstract changed(): void;
   protected abstract startChild(): void;
   /** Asks `child` to stop. */
   protected abstract ask(child: ChildProcess, reason: string): void;
   /** Whether `found` (exitCause) is why a run the shell did not end exited. */
-  protected abstract explains(found: string, how: string): boolean;
-  /** The state after an exit; `cause` is exitCause's when it explains it. */
-  protected abstract exited(code: number | null, signal: NodeJS.Signals | null, how: string, cause: string | null): ChildState;
+  protected explains(_found: string, _how: string): boolean { return true; }
+  /** The state after an exit, null when it sets it itself later; `cause` is exitCause's when it explains it. */
+  protected abstract exited(code: number | null, signal: NodeJS.Signals | null, how: string, cause: string | null): ChildState | null;
 
-  get state(): ChildState { return this.current; }
+  get state(): ChildState | S { return this.current; }
   get pid(): number | undefined { return this.current.kind === 'running' ? this.child?.pid : undefined; }
 
-  /** Stops it and starts it again with a fresh backoff and `reload`'s config; keeps it running when that throws. */
-  restart(): Promise<void> {
-    let config: Config;
+  start(): void { this.startChild(); }
+
+  /** Stops it and starts it again with a fresh backoff and `next` or `reload`'s config; keeps it running when that throws. */
+  restart(next?: C): Promise<void> {
+    let config: C;
     try {
-      config = this.options.reload?.() ?? this.config;
+      config = next ?? this.options.reload?.() ?? this.config;
     } catch (e) {
       appendLog(this.config.supportDir, 'companion', `restart ${this.name}: config.json unreadable: ${errorText(e)}`);
       return Promise.resolve();
@@ -148,42 +146,50 @@ export abstract class ChildSupervisor<O extends ChildOptions> {
     appendLog(this.config.supportDir, 'supervisor', line);
   }
 
-  protected setState(state: ChildState): void {
-    if (sameState(this.current, state)) return;
+  protected setState(state: ChildState | S): void {
+    if (slotText(this.current) === slotText(state)) return;
     this.current = state;
-    this.log(`STATUS ${this.name}=${stateText(state)}`);
-    this.options.onStatus?.(state);
+    this.log(`STATUS ${this.name}=${slotText(state)}`);
+    this.changed();
   }
 
   /** Dropped by a stop. */
-  protected after(secs: number, fn: () => void): void {
+  protected after(secs: number, fn: () => void): ReturnType<typeof setTimeout> {
     const timer = setTimeout(() => {
       this.timers.delete(timer);
       fn();
     }, secs * 1000 * this.scale);
     this.timers.add(timer);
+    return timer;
   }
 
-  /** Sets `state`, after a crash its backoff or trip, whose next start follows. */
+  /** Sets `state`, after a crash its backoff or trip, whose next start follows unless another start comes first. */
   protected crashed(state: ChildState): void {
     this.setState(state);
-    const wait = restartDelay(state);
-    if (wait !== null) this.after(wait, () => this.startChild());
+    const wait = restartDelay(state), gen = this.generation;
+    if (wait !== null) this.after(wait, () => { if (gen === this.generation) this.startChild(); });
   }
 
-  /** Spawns with stdout and stderr appended to the child's log; null (and failed) when it cannot. */
-  protected launch(executable: string, args: string[], options: SpawnOptions = {}, stdin: 'ignore' | 'pipe' = 'ignore'): ChildProcess | null {
+  /** Spawns with stderr, and stdout unless it is a pipe, appended to the child's log; null (and failed) when it cannot. */
+  protected launch(executable: string, args: string[], options: SpawnOptions = {}, stdin: 'ignore' | 'pipe' = 'ignore', stdout?: 'pipe'): ChildProcess | null {
     this.setState({ kind: 'starting' });
-    const gen = this.generation += 1, output = logPath(this.config.supportDir, this.name), began = performance.now();
+    const output = logPath(this.config.supportDir, this.name as LogSourceId);
     let logStart = 0;
     const child = spawnWithLog(output, (fd, size) => {
       logStart = size;
-      return spawn(executable, args, { ...options, windowsHide: true, stdio: [stdin, fd, fd] });
+      return spawn(executable, args, { ...options, windowsHide: true, stdio: [stdin, stdout ?? fd, fd] });
     });
     if (typeof child === 'string') {
       this.setState({ kind: 'failed', reason: child });
       return null;
     }
+    return this.follow(child, executable, () => exitCause(output, logStart));
+  }
+
+  /** Follows `child`, just spawned from `executable`, to its exit, whose cause `causeOf` reads; null (and failed) when it did
+   *  not start. */
+  protected follow(child: ChildProcess, executable: string, causeOf: () => string | null): ChildProcess | null {
+    const gen = this.generation += 1, began = performance.now();
     if (child.pid === undefined) {
       // spawn reports ENOENT and EACCES asynchronously with no pid.
       child.once('error', (e: NodeJS.ErrnoException) => {
@@ -197,13 +203,14 @@ export abstract class ChildSupervisor<O extends ChildOptions> {
     child.once('exit', (code, signal) => {
       this.child = null;
       const how = signal !== null ? `signal=${constants.signals[signal] ?? signal}` : `status=${code}`;
-      const found = run.asked === null ? exitCause(output, logStart) : null;
+      const found = run.asked === null ? causeOf() : null;
       const cause = found !== null && this.explains(found, how) ? found : null;
       this.log(`${run.asked !== null ? `closed(quit) child=${this.name} reason=${run.asked}` : `exit child=${this.name} ${how}`}`
         + ` runtime=${((performance.now() - began) / 1000).toFixed(3)}s${cause === null ? '' : ` cause=${cause.split('\n').at(-1)}`}`);
       if (gen !== this.generation) return;
       this.generation += 1;
-      this.crashed(this.exited(code, signal, how, cause));
+      const state = this.exited(code, signal, how, cause);
+      if (state !== null) this.crashed(state);
     });
     return child;
   }
@@ -224,7 +231,8 @@ export abstract class ChildSupervisor<O extends ChildOptions> {
   }
 }
 
-export interface SupervisorOptions extends ChildOptions {
+export interface SupervisorOptions extends ChildOptions<Config> {
+  onStatus?: (state: ChildState) => void;
   /** The agentd component's launcher, or app/Resources/agentd_launcher.py. */
   launcherScript: string;
   /** Before the launcher: platform/index.ts `pythonFlags`. */
@@ -260,9 +268,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
     return this.config.plugins;
   }
 
-  start(): void {
-    this.startChild();
-  }
+  protected changed(): void { this.options.onStatus?.(this.current); }
 
   protected startChild(): void {
     void this.startAgentd();
@@ -318,7 +324,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
       if (gen !== this.generation) return;
       // The agentd launched last can still hold the port just after its exit is reported.
       const last = this.lastPid;
-      if (last !== undefined && (await portOwners(port)).includes(last)) {
+      if (last !== undefined && (await portListeners(port)).some((l) => l.pid === last)) {
         if (gen === this.generation) this.crashed(crashState(this.backoff.recordCrash()));
         return;
       }
@@ -395,7 +401,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
   }
 
   /** Its last output has nothing to do with a signal's end. */
-  protected explains(found: string, how: string): boolean {
+  protected override explains(found: string, how: string): boolean {
     return !how.startsWith('signal=') || errorLineFailure(found) !== null;
   }
 

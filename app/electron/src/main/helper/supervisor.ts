@@ -1,11 +1,11 @@
 // Starts the platform helper (ac-helper on macOS, ac-helper.exe on Windows), says hello and watches it:
 // restarts after a crash with the 1, 2, 4 … 30 s backoff (every 60 s past Backoff's crash limit) and asks the new helper
 // for the watches in effect, gives up on a protocol mismatch (exit 3), and on quit sends shutdown, then ends the process.
-import { type ChildProcess, spawn } from 'node:child_process';
-import { constants } from 'node:os';
-import { Backoff, type ChildState, crashState, failedState, launchFailure, restartDelay, sameState, stateText } from '../../common/agentd.ts';
-import { exitCause, running, spawnWithLog, stopChild } from '../child.ts';
-import { appendLog, logPath, prepareLogs, recordError } from '../log.ts';
+import type { ChildProcess } from 'node:child_process';
+import { type ChildState, crashState, failedState } from '../../common/agentd.ts';
+import { ChildSupervisor } from '../agentd/supervisor.ts';
+import { running, stopChild } from '../child.ts';
+import { recordError } from '../log.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import { HelperConnection, type HelperEvent, localError, PROTOCOL } from './client.ts';
 import type { HelperOp } from '../../common/ops.generated.ts';
@@ -43,7 +43,7 @@ export interface HelperOptions {
   clientVersion: string;
   onStatus?: (state: ChildState) => void;
   onEvent?: (event: HelperEvent) => void;
-  /** Multiplies the backoff and the stop graces; tests shorten them. */
+  /** Multiplies the backoff and the wait for a shutdown; tests shorten them. */
   timeScale?: number;
   /** Multiplies the request timeouts but hello's (see ConnectionOptions), for the test that waits one out: a helper
    *  answering slowly under load must not outlast a timeout the backoff tests shortened. */
@@ -52,19 +52,13 @@ export interface HelperOptions {
   ownPids?: () => readonly number[];
 }
 
-export class HelperSupervisor {
-  private readonly options: HelperOptions;
-  private readonly scale: number;
-  private current: ChildState = { kind: 'stopped' };
-  private child: ChildProcess | null = null;
+type HelperConfig = Pick<HelperOptions, 'supportDir'>;
+
+export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: HelperConfig }, ChildState, HelperConfig> {
+  protected readonly name = 'helper';
+  protected readonly grace = HELPER_TIMING.shutdownGrace + HELPER_TIMING.killGrace;
   private connection: HelperConnection | null = null;
   private helloResult: Record<string, unknown> | null = null;
-  // Bumped whenever the current process is abandoned; stale handlers and timers compare against it.
-  private generation = 0;
-  private readonly backoff = new Backoff(() => performance.now() / 1000);
-  private startedAt = 0;
-  private stopping: Promise<void> | undefined;
-  private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   /** The watches in effect, replayed after a restart; `seq` drops an answer that a later request to the same watch overtook. */
   private readonly watches = new Map<string, { op: HelperOp; params: Record<string, unknown> }>();
   private readonly watchSeq = new Map<string, number>();
@@ -74,24 +68,15 @@ export class HelperSupervisor {
   private sentOwnPids = '';
 
   constructor(options: HelperOptions) {
-    this.options = options;
+    super({ ...options, config: options });
     this.scale = options.timeScale ?? 1;
   }
 
-  get state(): ChildState { return this.current; }
-
-  get pid(): number | undefined {
-    return this.current.kind === 'running' ? this.child?.pid : undefined;
-  }
+  protected changed(): void { this.options.onStatus?.(this.current); }
 
   /** The last `hello` answer of the running helper: its platform, `ops` and `events`. */
   get hello(): Record<string, unknown> | null {
     return this.current.kind === 'running' ? this.helloResult : null;
-  }
-
-  start(): void {
-    prepareLogs(this.options.supportDir);
-    this.launch();
   }
 
   /** A request to the running helper; `helper_exited` while none runs. `signal`'s abort cancels it (HelperConnection.request).
@@ -122,47 +107,26 @@ export class HelperSupervisor {
     return reply;
   }
 
-  /** shutdown, 1 s for the helper to exit, then SIGTERM and SIGKILL; resolves once it is stopped. */
-  stop(): Promise<void> {
-    this.stopping ??= this.stopNow().finally(() => { this.stopping = undefined; });
-    return this.stopping;
+  /** shutdown, then SIGTERM once the helper has not exited after shutdownGrace. */
+  protected ask(child: ChildProcess): void {
+    // Before hello there is no session to ask; closing stdin is the same shutdown without an answer.
+    if (this.current.kind === 'running') void this.connection!.request('shutdown');
+    else child.stdin!.end();
+    this.after(HELPER_TIMING.shutdownGrace, () => {
+      if (!running(child)) return;
+      this.log('KILL helper reason=no exit after shutdown');
+      child.kill('SIGTERM');
+    }).unref();
   }
 
-  private log(line: string): void {
-    appendLog(this.options.supportDir, 'supervisor', line);
-  }
-
-  private setState(state: ChildState): void {
-    if (sameState(this.current, state)) return;
-    this.current = state;
-    this.log(`STATUS helper=${stateText(state)}`);
-    this.options.onStatus?.(state);
-  }
-
-  private after(secs: number, fn: () => void): void {
-    const timer = setTimeout(() => {
-      this.timers.delete(timer);
-      fn();
-    }, secs * 1000 * this.scale);
-    this.timers.add(timer);
-  }
-
-  /** Spawns with stderr appended to `<support>/logs/helper.log`, then says hello. */
-  private launch(): void {
-    this.setState({ kind: 'starting' });
-    this.generation += 1;
-    const gen = this.generation, executable = this.options.executable, stderr = logPath(this.options.supportDir, 'helper');
-    let logStart = 0;
-    const child = spawnWithLog(stderr, (fd, size) => {
-      logStart = size;
-      return spawn(executable, this.options.prefix ?? [], { windowsHide: true, stdio: ['pipe', 'pipe', fd] });
-    });
-    if (typeof child === 'string') return this.setState({ kind: 'failed', reason: child });
+  protected startChild(): void {
+    const child = this.launch(this.options.executable, this.options.prefix ?? [], {}, 'pipe', 'pipe');
+    if (child === null) return;
+    const gen = this.generation;
     // Writing to a helper that has just exited fails with EPIPE, which unhandled would end the shell.
-    child.stdin?.on('error', () => {});
-    this.child = child;
+    child.stdin!.on('error', () => {});
     const connection = this.connection = new HelperConnection({
-      write: (line) => { if (running(child)) child.stdin?.write(line); },
+      write: (line) => { if (running(child)) child.stdin!.write(line); },
       onBroken: (reason) => {
         if (gen !== this.generation) return;
         this.log(`KILL helper reason=${reason}`);
@@ -171,20 +135,9 @@ export class HelperSupervisor {
       onEvent: this.options.onEvent,
       timeScale: this.options.requestTimeScale ?? 1,
     });
-    child.stdout?.on('data', (chunk: Buffer) => connection.feed(chunk));
-    child.once('error', (error: NodeJS.ErrnoException) => {
-      if (gen !== this.generation) return;
-      this.generation += 1;
-      this.child = this.connection = null;
-      connection.close(localError('helper_exited', 'the helper could not start'));
-      this.setState({ kind: 'failed', reason: launchFailure(error.code, executable) });
-    });
-    child.once('spawn', () => {
-      this.startedAt = performance.now();
-      this.backoff.recordStart();
-      void this.sayHello(gen, connection);
-    });
-    child.once('exit', (code, signal) => this.exited(gen, connection, code, signal, () => exitCause(stderr, logStart)));
+    child.stdout!.on('data', (chunk: Buffer) => connection.feed(chunk));
+    child.once('exit', () => connection.close(localError('helper_exited', 'the helper exited')));
+    void this.sayHello(gen, connection);
   }
 
   private async sayHello(gen: number, connection: HelperConnection): Promise<void> {
@@ -241,54 +194,15 @@ export class HelperSupervisor {
     }
   }
 
-  /** `stderr` reads the tail of what this run wrote to helper.log. */
-  private exited(gen: number, connection: HelperConnection, code: number | null, signal: NodeJS.Signals | null, stderr: () => string | null): void {
-    const runtime = (performance.now() - this.startedAt) / 1000;
-    const how = signal !== null ? `signal=${constants.signals[signal] ?? signal}` : `status=${code}`;
-    // A stop has moved the generation on; only an exit on its own has a cause.
-    const cause = gen === this.generation ? stderr() : null;
-    this.log(`exit child=helper ${how} runtime=${runtime.toFixed(3)}s${cause === null ? '' : ` cause=${cause.split('\n').at(-1)}`}`);
-    connection.close(localError('helper_exited', 'the helper exited'));
-    if (gen !== this.generation) return;
-    recordError(this.options.supportDir, { component: 'helper', code: 'helper_exit', message: how, ...(cause !== null && { detail: cause }) });
-    this.generation += 1;
-    this.child = this.connection = null;
-    this.helloResult = null;
-    if (code === 3) return this.setState(failedState({ code: 'helper_protocol_mismatch', detail: `client protocol ${PROTOCOL}` }));
-    const state = crashState(this.backoff.recordCrash(), { code: 'helper_exit', ...(cause !== null && { detail: cause }) }), wait = restartDelay(state);
-    this.setState(state);
-    if (wait === null) return;
-    const next = this.generation;
-    this.after(wait, () => { if (next === this.generation) this.launch(); });
+  protected exited(code: number | null, _signal: NodeJS.Signals | null, message: string, cause: string | null): ChildState {
+    const detail = cause !== null && { detail: cause };
+    recordError(this.options.supportDir, { component: 'helper', code: 'helper_exit', message, ...detail });
+    return code === 3 ? failedState({ code: 'helper_protocol_mismatch', detail: `client protocol ${PROTOCOL}` })
+      : crashState(this.backoff.recordCrash(), { code: 'helper_exit', ...detail });
   }
 
   /** SIGTERM, then SIGKILL after killGrace. */
   private terminate(child: ChildProcess): void {
     if (running(child)) void stopChild(child, () => child.kill('SIGTERM'), HELPER_TIMING.killGrace * 1000 * this.scale);
-  }
-
-  private async stopNow(): Promise<void> {
-    const child = this.child, connection = this.connection;
-    this.generation += 1;
-    for (const timer of this.timers) clearTimeout(timer);
-    this.timers.clear();
-    if (child !== null && running(child)) {
-      const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
-      // Before hello there is no session to ask; closing stdin is the same shutdown without an answer.
-      if (this.current.kind === 'running' && connection) void connection.request('shutdown');
-      else child.stdin?.end();
-      let grace: ReturnType<typeof setTimeout> | undefined;
-      await Promise.race([exited, new Promise<void>((r) => { grace = setTimeout(r, HELPER_TIMING.shutdownGrace * 1000 * this.scale); })]);
-      clearTimeout(grace);
-      if (running(child)) {
-        this.log('KILL helper reason=no exit after shutdown');
-        this.terminate(child);
-        await exited;
-      }
-    }
-    connection?.close(localError('helper_exited', 'the helper was stopped'));
-    this.child = this.connection = null;
-    this.helloResult = null;
-    this.setState({ kind: 'stopped' });
   }
 }

@@ -25,7 +25,7 @@ import { StackSource } from '../../common/stack-source.ts';
 import type { TurnMarks } from '../../common/turn-marks.ts';
 import { configStore } from '../config-store.ts';
 import { supportDirOf } from '../config.ts';
-import { subscriptionId } from '../ops/events.ts';
+import { subscriptionId, watch } from '../ops/events.ts';
 import type { WebGuardPorts } from '../web-guard.ts';
 import { OffsetFile } from './offsets.ts';
 import { MAX_REGIONS, parseRegions } from '../interactive-overlay.ts';
@@ -656,11 +656,6 @@ export class DesktopAssembly {
   }
 
   private ops(p: DesktopPanel): ReadonlyMap<string, Handler<PageSession>> {
-    const watch = (op: string, source: EventSource): Handler<PageSession> => ([id], page) => {
-      page.subscribe(page.generation, op, subscriptionId(id), source);
-      p.markAlive(op);
-      return null;
-    };
     const kind = p.kind;
     const talk = this.o.actions.talk;
     const action = desktopAction<PageSession>({

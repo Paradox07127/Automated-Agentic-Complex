@@ -7,18 +7,12 @@ import { Backoff } from '../../common/agentd.ts';
 import type { ModValues } from '../../common/looks.ts';
 import { PushSource } from '../../common/push.ts';
 import { HOST, SCHEME } from '../../common/ui.ts';
-import type { LooksRequest } from './link.ts';
+import type { HostLink } from './link.ts';
 
 /** The pixels of a picture: twice the wardrobe's 138×128 cell. */
 const LOOK_THUMB_SIZE = { width: 276, height: 256 } as const;
 
-interface ThumbsLink {
-  readonly connected: boolean;
-  readonly hidden: boolean;
-  readonly currentCharacter: string | null;
-  readonly hello: { capabilities: readonly string[] } | null;
-  captureLooks(r: LooksRequest): Promise<string[]>;
-}
+type ThumbsLink = Pick<HostLink, 'connected' | 'hidden' | 'currentCharacter' | 'hello' | 'captureLooks'>;
 
 /** A character's looks as the list gives them, with the package and overlay directory they are drawn from. */
 interface LookSource {

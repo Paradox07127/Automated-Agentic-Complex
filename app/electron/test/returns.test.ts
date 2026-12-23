@@ -66,7 +66,7 @@ const avatar: AvatarHost = {
   lastPipeline: { v: 1, type: 'pipeline', renderer: 'metal', character: 'si', appearance: 'default', appearance_fallback: null,
     render: { ssaa: 2, shadow_resolution: 1024, outline: 'original', unsupported: [] }, fps: { requested: 60, target: 60 },
     suspended: null, gpu: { allocated_mb: 1 }, frames: { submitted: 1, completed: 1 }, clip: 'idle', error: null },
-  setVisible: () => true, stopSpeech: () => true, stopAction: () => {}, controlAction: async () => {}, playAction: async () => {},
+  stopSpeech: () => true, stopAction: () => {}, controlAction: async () => {}, playAction: async () => {},
   actions: async () => ({ v: 1, type: 'actions', character: 'si', switches: { talk: true },
     actions: [{ id: 'talk', name: 'Talk', section: 'talk', duration: 1, trigger: 'speech', required_reason: 'Required', missing: null },
       // The fixtures' MMD list item, so avatar.playPlaylist has one she can play.
@@ -77,9 +77,9 @@ const avatar: AvatarHost = {
     setTimeout(() => { onResult?.({ ok: true }); played(playId); }, 1);
     return true;
   },
-  playListed: () => 'p1', linkKey: linkListeners,
+  playListed: () => 'p1',
   on: (listener) => { linkListeners.add(listener); return () => linkListeners.delete(listener); },
-  clickThroughAll: false,
+  clickThroughAll: false, speaking: false, actionProgress: null, livePlays: [],
 };
 
 /** The web mock answers these as agentd's 404; routes.json does not classify them, so the bridge refuses them before

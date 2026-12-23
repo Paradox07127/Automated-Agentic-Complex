@@ -5,10 +5,11 @@ import { type Annotation, parseAnnotations } from '../common/annotations.ts';
 import type { HelperY } from '../common/attention.ts';
 import type { Box } from '../common/c3.ts';
 import { DEV_MODE_KEY, devModeOn } from '../common/menus.ts';
+import { parseJson } from '../common/json.ts';
 import type { StreamEvent } from '../common/page.ts';
 import { readWindows } from '../common/surfaces.ts';
 import type { HelperPort } from '../common/push-to-talk.ts';
-import { errorText } from '../../../../protocol/ui-bridge/values.mts';
+import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 import type { AnnotationStyle } from '../../../../protocol/ui-bridge/annotations.mts';
 
 /** For a `/feed` event: an `alert` has her point at its `target` window's bounds from
@@ -17,16 +18,10 @@ export async function handleNudge(e: StreamEvent,
   link: { readonly avatarFrame: Box | null; sendPointAt(nudgeId: string, rect: Box | null): boolean } | null,
   helper: HelperPort | null, place: { helperY: HelperY; mainHeight(): number },
   log: (line: string) => void): Promise<void> {
-  if (e.event !== 'nudge') return;
-  let n: Record<string, unknown>;
-  try {
-    n = JSON.parse(e.data) as Record<string, unknown>;
-  } catch {
-    return;
-  }
+  const n = e.event === 'nudge' ? asObject(parseJson(e.data)) : null;
   const opt = (v: unknown, type: string) => v === undefined || v === null || typeof v === type;
   // These fields or no nudge.
-  if (typeof n !== 'object' || n === null || !Number.isInteger(n.seq) || typeof n.nudge_id !== 'string' || typeof n.kind !== 'string'
+  if (n === null || !Number.isInteger(n.seq) || typeof n.nudge_id !== 'string' || typeof n.kind !== 'string'
     || typeof n.level !== 'string' || typeof n.speak !== 'boolean' || !(opt(n.target, 'number') && (n.target == null || Number.isInteger(n.target)))
     || !opt(n.line_id, 'string') || !opt(n.gate, 'string')) return;
   let result = 'none';
@@ -68,18 +63,6 @@ export function handleSettingsChanged(e: StreamEvent, changed: (keys: string[]) 
   if (e.event !== 'settings_changed') return;
   const { keys } = JSON.parse(e.data) as { keys: string[] };
   if (keys.length > 0) changed(keys);
-}
-
-/** An annotation event (one the user closed or pressed, whose window went or whose page was lost) told to agentd at `path`;
- *  a failure is only logged, as `ANNOTATIONS <tag>`. */
-export async function postAnnotation(path: string, body: unknown, tag: string,
-  post: (path: string, body: unknown) => Promise<{ status: number }>, log: (line: string) => void): Promise<void> {
-  try {
-    const { status } = await post(path, body);
-    if (status < 200 || status >= 300) log(`ANNOTATIONS ${tag} status=${status}`);
-  } catch (error) {
-    log(`ANNOTATIONS ${tag} failed: ${errorText(error)}`);
-  }
 }
 
 /** How long the tray waits for a page to say 开发者模式 before it opens its menu with the last value read. */

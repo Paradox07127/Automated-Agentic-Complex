@@ -6,7 +6,7 @@ import { shellHotkeys, type ShellHotkeysOptions } from '../src/main/hotkeys/shel
 function setup(settings: Record<string, unknown>, over: Partial<ShellHotkeysOptions> = {}) {
   const held = new Map<string, () => void>(), taken = new Set<string>();
   const hotkeys = shellHotkeys({
-    argv: [], shortcut: { register: (accel, fn) => !taken.has(accel) && !!held.set(accel, fn), unregister: (accel) => held.delete(accel) },
+    shortcut: { register: (accel, fn) => !taken.has(accel) && !!held.set(accel, fn), unregister: (accel) => held.delete(accel) },
     settings: () => settings, context: null, avatarHidden: () => false, setHidden: () => {}, quickInput: () => null, talk: () => {}, log: () => {}, ...over,
   });
   return { held, taken, hotkeys };
@@ -29,8 +29,4 @@ test('按一下说话\'s key opens the microphone only while voice can record; a
   assert.deepEqual(s.hotkeys!.failed(), { hotkey_talk: 'control+option+u' });
   s.hotkeys!.stop();
   assert.equal(s.held.size, 0);
-});
-
-test('--no-attention (test and host runs) takes no hot key from the user', () => {
-  assert.deepEqual([setup({}, { argv: ['--no-attention'] }).held.size, setup({}).held.size > 0], [0, true]);
 });

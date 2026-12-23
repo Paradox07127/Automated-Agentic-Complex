@@ -7,8 +7,6 @@ import { GlobalHotkeys, HOTKEY_IDS, type HotkeyPorts, type SelectionCommand, sel
 import type { ContextCapturer } from '../context/capturer.ts';
 
 export interface ShellHotkeysOptions {
-  /** The shell's arguments: `--no-attention` (test and host runs) registers no hot key, so none is taken from the user. */
-  argv: readonly string[];
   /** globalShortcut. */
   shortcut: Pick<HotkeyPorts, 'register' | 'unregister'>;
   /** config.json as saved now; `{}` when it cannot be read. */
@@ -41,9 +39,8 @@ export interface ShellHotkeys {
 /** The hot keys a config.json without them gets: the settings table's defaults. */
 const DEFAULTS = current({}, null, shellPlatform()).values;
 
-/** Registers the hot keys at once; null with `--no-attention`. */
-export function shellHotkeys(o: ShellHotkeysOptions): ShellHotkeys | null {
-  if (o.argv.includes('--no-attention')) return null;
+/** Registers the hot keys at once. */
+export function shellHotkeys(o: ShellHotkeysOptions): ShellHotkeys {
   const keys = new GlobalHotkeys({ ...o.shortcut, log: o.log, platform: shellPlatform() });
   const saved = o.settings();
   const ids = new Map<string, number>();

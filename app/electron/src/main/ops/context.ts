@@ -1,8 +1,8 @@
 // What the op handlers reach outside themselves; null or absent parts are what this launch or surface does not have.
+import type { FilePurpose, FolderPurpose } from './files.ts';
 import type { ChildState } from '../../common/agentd.ts';
 import type { Handler, Surface } from '../../common/bridge.ts';
 import type { Failure } from '../../common/c3.ts';
-import type { Part } from '../../common/capture.ts';
 import type { EventSource, PageSession } from '../../common/page.ts';
 import type { ImportProgress } from '../../common/import-state.ts';
 import type { MmdSync } from '../../common/mmd-sync.ts';
@@ -17,12 +17,14 @@ import type { GrantGuide } from '../grant/guide.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
 import type { CharacterHold, CharacterSwitch } from '../../common/switch.ts';
 import type { TurnMarks } from '../../common/turn-marks.ts';
-import type { AvatarHost, AvatarPlacement, LooksHost } from './avatar.ts';
-import type { LivePosePayload } from '../renderer/link.ts';
+import type { AvatarPlacer } from '../placement/controller.ts';
+import type { PreviewController } from '../preview/controller.ts';
+import type { AvatarLooks } from '../renderer/looks.ts';
+import type { MocapLive } from '../stream/mocap.ts';
+import type { AvatarHost } from './avatar.ts';
 import type { LookThumbs } from '../renderer/look-thumbs.ts';
 import type { ComputerUseHost } from './computer-use.ts';
 import type { Commands } from './jump.ts';
-import type { PreviewHost } from './preview.ts';
 import type { ProcessHistory } from './supervisor.ts';
 import type { UiLanguage } from '../../../../../protocol/i18n/language.mts';
 import type { ServiceId, ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
@@ -71,6 +73,8 @@ export interface OpsContext {
   } | null;
   /** The renderer over C3. */
   avatar?: AvatarHost | null;
+  /** Hides or shows her for the user. */
+  setAvatarHidden(hidden: boolean): void;
   /** The pictures of the current character's looks (renderer/look-thumbs.ts). */
   lookThumbs?: (Pick<LookThumbs, 'urls'> & { events: EventSource }) | null;
   /** A process's user + system CPU seconds, null when unreadable. */
@@ -80,27 +84,18 @@ export interface OpsContext {
   /** The shell's ProcessHistory, one for every surface. */
   processHistory: ProcessHistory;
   /** Her appearance, layers, action switches and mod settings. */
-  looks?: LooksHost | null;
+  looks?: Pick<AvatarLooks, 'setAppearance' | 'setLayers' | 'saveSwitches' | 'modSettings' | 'saveModSettings'> | null;
   /** The character switch and its package reservation. */
   switcher?: Pick<CharacterSwitch, 'busy' | 'held' | 'current' | 'hold' | 'switchOutcome'> &
     Partial<Pick<CharacterSwitch, 'emptied'>> | null;
   /** The shared MMD library's bake into the current character and its `sync` events. */
   mmdSync?: { sync: MmdSync; events: EventSource } | null;
   /** Where she stands on the desktop. */
-  placement?: AvatarPlacement | null;
+  placement?: Pick<AvatarPlacer, 'setScale' | 'keepClearOfMain'> | null;
   /** The character page's live preview. */
-  preview?: PreviewHost | null;
+  preview?: Pick<PreviewController, keyof PreviewController> | null;
   /** Real-time screen/window capture sources and C3 `live_pose` streaming for live mocap imitation. */
-  mocapLive?: {
-    listSources(): Promise<{ id: string; name: string; kind: 'screen' | 'window'; thumbnailDataUrl: string }[]>;
-    start(stream: string, id: string): Promise<void>;
-    frame(stream: string, part: Part): Promise<{ jpeg: Uint8Array; dt: number; at: number }>;
-    /** The whole of the picture taken last, a JPEG. */
-    preview(stream: string): Promise<Uint8Array>;
-    stop(stream: string): void;
-    sendLivePose(pose: LivePosePayload): boolean;
-    setActive(active: boolean): void;
-  } | null;
+  mocapLive?: Pick<MocapLive, 'listSources' | 'start' | 'frame' | 'preview' | 'stop' | 'sendLivePose' | 'setActive'> | null;
   /** The C12 platform helper (`HelperSupervisor.request`): `helper_exited` while none runs. */
   helper?: HelperPort | null;
   /** The files dropped on her by their card handles (DropHandover.dropped). */
@@ -147,8 +142,8 @@ export interface OpsContext {
   clipboard: { writeText(text: string): void };
   dialog: {
     /** The chosen path, or null when cancelled. */
-    pickFile(purpose: string): Promise<string | null>;
-    pickFolder(purpose: string): Promise<string | null>;
+    pickFile(purpose: FilePurpose): Promise<string | null>;
+    pickFolder(purpose: FolderPurpose): Promise<string | null>;
     /** false when cancelled. */
     saveFile(data: Buffer, suggestedName: string): Promise<boolean>;
   };

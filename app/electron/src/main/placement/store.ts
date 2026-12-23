@@ -1,34 +1,12 @@
-import { mkdirSync, readFileSync, renameSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { type AvatarPlacement, decodePlacements, type Placements } from '../../common/placement.ts';
 import { isObject } from '../../common/json.ts';
-import { writeAtomic } from '../files.ts';
+import { readJson, writeJson } from '../files.ts';
 import { appendLog } from '../log.ts';
 import type { DisplayKey } from '../platform/screens.ts';
-import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
+import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
-/** A file that does not decode moves to `<file>.unreadable`, so the next save does not write over it. */
-function readJson<T>(supportDir: string, file: string, decode: (v: unknown) => T | null): T | null {
-  const path = join(supportDir, file);
-  let text: string;
-  try {
-    text = readFileSync(path, 'utf8');
-  } catch {
-    return null;
-  }
-  try {
-    const v = decode(JSON.parse(text));
-    if (v !== null) return v;
-  } catch {
-  }
-  try {
-    renameSync(path, `${path}.unreadable`);
-    appendLog(supportDir, 'placement', `PLACEMENT unreadable ${file} moved to ${file}.unreadable`);
-  } catch (e) {
-    appendLog(supportDir, 'placement', `PLACEMENT unreadable ${file} not moved: ${errorText(e)}`);
-  }
-  return null;
-}
+const placementLog = (supportDir: string) => (line: string) => appendLog(supportDir, 'placement', `PLACEMENT ${line}`);
 
 /** Null for a file that holds entries the all-or-nothing decode drops. */
 const whole = <T extends object>(decode: (v: unknown) => T) => (v: unknown): T | null => {
@@ -36,18 +14,12 @@ const whole = <T extends object>(decode: (v: unknown) => T) => (v: unknown): T |
   return isObject(v) && (Object.keys(d).length > 0 || Object.keys(v).length === 0) ? d : null;
 };
 
-function writeJson(supportDir: string, file: string, value: unknown): void {
-  const path = join(supportDir, file);
-  try {
-    mkdirSync(dirname(path), { recursive: true });
-    writeAtomic(path, JSON.stringify(value));
-  } catch (e) {
-    appendLog(supportDir, 'placement', `PLACEMENT write_failed ${file} ${errorText(e)}`);
-  }
+function writeState(supportDir: string, state: Record<string, unknown>): void {
+  writeJson(join(supportDir, 'state.json'), state, placementLog(supportDir));
 }
 
 export function readState(supportDir: string): Record<string, unknown> {
-  return readJson(supportDir, 'state.json', asObject) ?? {};
+  return readJson(join(supportDir, 'state.json'), asObject, placementLog(supportDir)) ?? {};
 }
 
 function savePerCharacter(supportDir: string, character: string, values: Record<string, unknown>): void {
@@ -56,7 +28,7 @@ function savePerCharacter(supportDir: string, character: string, values: Record<
     const per = state[key];
     state[key] = { ...(isObject(per) ? per : {}), [character]: value };
   }
-  writeJson(supportDir, 'state.json', state);
+  writeState(supportDir, state);
 }
 
 export const saveLastAppearance = (supportDir: string, character: string, appearance: string) =>
@@ -76,7 +48,7 @@ export function readGround(supportDir: string, character: string): number | null
 export function nextTraceEpoch(supportDir: string, nowMs = Date.now()): number {
   const state = readState(supportDir);
   const epoch = Math.max((Number.isInteger(state.trace_epoch) ? state.trace_epoch as number : 0) + 1, Math.floor(nowMs));
-  writeJson(supportDir, 'state.json', { ...state, trace_epoch: epoch });
+  writeState(supportDir, { ...state, trace_epoch: epoch });
   return epoch;
 }
 
@@ -84,7 +56,7 @@ export function nextTraceEpoch(supportDir: string, nowMs = Date.now()): number {
 export function savedDisplayKeys(supportDir: string): { read(): DisplayKey[]; write(keys: DisplayKey[]): void } {
   return {
     read: () => (readState(supportDir).display_keys as DisplayKey[] | undefined) ?? [],
-    write: (keys) => writeJson(supportDir, 'state.json', { ...readState(supportDir), display_keys: keys }),
+    write: (keys) => writeState(supportDir, { ...readState(supportDir), display_keys: keys }),
   };
 }
 
@@ -94,11 +66,11 @@ export function lastCharacter(supportDir: string): string | undefined {
 }
 
 export function saveLastCharacter(supportDir: string, character: string): void {
-  writeJson(supportDir, 'state.json', { ...readState(supportDir), last_character: character });
+  writeState(supportDir, { ...readState(supportDir), last_character: character });
 }
 
 export function readPlacements(supportDir: string): Placements {
-  return readJson(supportDir, 'placements.json', whole(decodePlacements)) ?? {};
+  return readJson(join(supportDir, 'placements.json'), whole(decodePlacements), placementLog(supportDir)) ?? {};
 }
 
 export class PlacementFiles {
@@ -114,7 +86,7 @@ export class PlacementFiles {
 
   recordPlacement(character: string, display: number | string, entry: { x: number; y: number; scale: number }): void {
     this.placementsDoc = { ...this.placementsDoc, [character]: { ...this.placementsDoc[character], [String(display)]: entry } };
-    writeJson(this.supportDir, 'placements.json', this.placementsDoc);
+    writeJson(join(this.supportDir, 'placements.json'), this.placementsDoc, placementLog(this.supportDir));
   }
 
   recordReported(p: AvatarPlacement, character: string, display: number | string | null): void {

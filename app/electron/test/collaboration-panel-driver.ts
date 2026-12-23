@@ -63,9 +63,10 @@ const DICTATION: DictationPorts = {
   }) as DictationPorts['request'],
   locale: async () => 'zh-CN', device: () => '', missing: () => {},
 };
-const services = { dictation: DICTATION, restart: async () => {},
+const services = { preload, client: client as never, addon: null, changed: () => {}, voiceAvailable: () => true, avoid: () => [],
+   dictation: DICTATION, restart: async () => {},
   withdraw: (cause: string) => { posts.push({ path: 'withdraw:' + cause }); }, log: () => {}, draftTarget: () => null };
-const panel = new CollaborationPanel(preload, client as never, null, () => {}, () => true, undefined, () => [], services);
+const panel = new CollaborationPanel(services);
 const win = () => (panel as unknown as { win: BrowserWindow }).win;
 const ON: CollaborationState = { on: true, scope: 'window', phase: 'sharing', receiving: true, pending: 0, fps: 30, video: false,
   ended: null };

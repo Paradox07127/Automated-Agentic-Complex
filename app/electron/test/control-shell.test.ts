@@ -51,7 +51,6 @@ test('the blacklist file and the shell\'s own processes reach the host: neither 
   };
   const asked: string[] = [], replies: unknown[] = [];
   const control = shellControl({
-    argv: ['electron', '.'],
     helper: { request: async (op, params = {}) => {
       asked.push(op);
       if (op === 'control.respond') replies.push((params.response as { error?: { code: string } }).error?.code);

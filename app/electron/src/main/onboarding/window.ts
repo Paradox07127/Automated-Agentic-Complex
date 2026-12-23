@@ -1,18 +1,19 @@
-import { randomUUID } from 'node:crypto';
 import { BrowserWindow, type BrowserWindowConstructorOptions, type WebContents, type WebPreferences } from 'electron';
 import { i18n } from '../../common/i18n.ts';
 import type { Handler } from '../../common/bridge.ts';
 import type { AgentdApi } from '../../common/c6.ts';
-import { PageSession, pageSessionFor } from '../../common/page.ts';
+import type { PageSession } from '../../common/page.ts';
 import { segment } from '../../common/stack-source.ts';
 import { parseJson } from '../../common/json.ts';
 import { ORIGIN } from '../../common/ui.ts';
 import { closeShortcut } from '../menus/app.ts';
 import { fitArea, reloadOnceGone } from '../main-window.ts';
+import { windowPage } from '../page-session.ts';
 import { configStore } from '../config-store.ts';
 import { type OpsContext, registry } from '../ops/index.ts';
 import { newGuide } from '../ops/onboarding.ts';
-import { type HostLink, LINK_TIMING } from '../renderer/link.ts';
+import type { HostLink } from '../renderer/link.ts';
+import { playChain } from '../renderer/play-chain.ts';
 import { insertPageChrome, pageWindowOptions, shellPlatform } from '../platform/index.ts';
 import { guardWebContents, type WebGuardPorts } from '../web-guard.ts';
 import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
@@ -46,29 +47,9 @@ async function greetingMotion(link: HostLink, agentd: Pick<AgentdApi, 'text'>, l
   const pools = (parseJson(reply.body) as { pools?: Record<string, { pack?: { clip?: unknown }[] }> } | null)?.pools ?? {};
   const clip = GREETING_POOLS.map((key) => pools[key]?.pack?.[0]?.clip).find((c): c is string => typeof c === 'string' && c !== '');
   if (clip === undefined) return none('no clip');
-  if (!await playToEnd(link, character, clip, log)) none('play_chain not sent');
-}
-
-function playToEnd(link: HostLink, character: string, start: string, log: (line: string) => void): Promise<boolean> {
-  const playId = randomUUID();
-  return new Promise((resolve) => {
-    let off = () => {};
-    const over = (sent: boolean) => {
-      clearTimeout(timer);
-      off();
-      resolve(sent);
-    };
-    const timer = setTimeout(() => over(true), LINK_TIMING.playStart * 1000);
-    off = link.on((e) => {
-      const m = e.kind === 'message' ? e.message : null;
-      if (e.kind === 'lost' || m?.type === 'action_played' && m.play_id === playId && m.phase !== 'started') over(true);
-    });
-    if (!link.playChain(playId, character, start, 1, (r) => {
-      if (r.ok) return;
-      log(`ONBOARDING greeting refused: ${r.reason}`);
-      over(true);
-    })) over(false);
-  });
+  const end = await playChain(link, character, clip, 1, (played) => played.phase !== 'started');
+  if (end.kind === 'unsent') none('play_chain not sent');
+  if (end.kind === 'refused') log(`ONBOARDING greeting refused: ${end.reason}`);
 }
 
 /** px a title bar and the borders take on either system. */
@@ -142,11 +123,9 @@ export function onboardingWindow(o: OnboardingWindowOptions): OnboardingWindow {
       contents.on('dom-ready', () => o.appearance());
       reloadOnceGone(w, `${ORIGIN}/main.html#/onboarding`, (line) => o.companionLog(`guide window ${line}`));
       insertPageChrome(contents, platform);
-      const page = pageSessionFor(contents);
+      const page = windowPage(w);
       o.register(contents, page, ops);
       guardWebContents(contents, 'main', o.guard);
-      contents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) page.end(); });
-      contents.on('render-process-gone', () => page.end());
       contents.on('before-input-event', (e, input) => {
         if (!closeShortcut(platform, input)) return;
         e.preventDefault();
@@ -155,7 +134,6 @@ export function onboardingWindow(o: OnboardingWindowOptions): OnboardingWindow {
       // The page's <title> does not replace the window's.
       w.on('page-title-updated', (e) => e.preventDefault());
       w.on('closed', () => {
-        page.end();
         o.unregister(id);
         win = null;
       });

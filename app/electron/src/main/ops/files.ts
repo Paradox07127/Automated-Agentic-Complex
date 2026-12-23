@@ -11,15 +11,17 @@ import type { Ops, OpsContext } from './context.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
 
-const FILE_PURPOSES = ['runtime_executable', 'scope_file', 'mocap_video', 'voice_model', 'voice_reference', 'plugin_package'];
-const FOLDER_PURPOSES = ['scope_root', 'scope_output', 'session_cwd', 'voice_base', 'plugin_folder'];
+const FILE_PURPOSES = ['runtime_executable', 'scope_file', 'mocap_video', 'voice_model', 'voice_reference', 'plugin_package'] as const;
+const FOLDER_PURPOSES = ['scope_root', 'scope_output', 'session_cwd', 'voice_base', 'plugin_folder'] as const;
+export type FilePurpose = (typeof FILE_PURPOSES)[number];
+export type FolderPurpose = (typeof FOLDER_PURPOSES)[number];
 
 export function filesOps(ctx: OpsContext): Ops {
-  const pick = (file: boolean): Ops[string] => async ([options], page) => {
-    const purpose = (file ? FILE_PURPOSES : FOLDER_PURPOSES).find((p) => p === asObject(options)?.purpose);
+  const pick = <P extends string>(purposes: readonly P[], ask: (purpose: P) => Promise<string | null>, file: boolean): Ops[string] => async ([options], page) => {
+    const purpose = purposes.find((p) => p === asObject(options)?.purpose);
     if (purpose === undefined) throw new BridgeFailure('invalid_args', 'purpose');
     const generation = page.generation;
-    const path = file ? await ctx.dialog.pickFile(purpose) : await ctx.dialog.pickFolder(purpose);
+    const path = await ask(purpose);
     if (path === null) return null;
     // A file's size in bytes, null when it cannot be read.
     const size = file ? await stat(path).then((s) => s.size, () => null) : undefined;
@@ -29,8 +31,8 @@ export function filesOps(ctx: OpsContext): Ops {
     return { handle, displayName: basename(path), ...(file && { size }) };
   };
   return {
-    'files.pickFile': pick(true),
-    'files.pickFolder': pick(false),
+    'files.pickFile': pick(FILE_PURPOSES, (p) => ctx.dialog.pickFile(p), true),
+    'files.pickFolder': pick(FOLDER_PURPOSES, (p) => ctx.dialog.pickFolder(p), false),
     /** GETs an export agentd serves, then asks where to save it; false when the user declined or cancelled. */
     'files.saveAgentdExport': async ([options], page) => {
       const o = asObject(options) ?? {};

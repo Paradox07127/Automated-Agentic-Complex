@@ -7,7 +7,7 @@ import { i18n } from '../../common/i18n.ts';
 import { MAX_SOCKET_PATH, runEndpoint } from '../../common/agentd.ts';
 import {
   type Actions, type AvatarHello, type BodyAction, type BodyState, type Box, boxContains, type CompanionBuild,
-  type Capsule, capsuleHit, capsulesBox, capsulesOf, COMPANION_CAPABILITIES, companionHello, CURSOR,
+  COMPANION_CAPABILITIES, companionHello, CURSOR,
   CursorKinematics, decodeLine, type Body, detailOf, encodeLine, type Failure, failureOf, helloFallback, type MotionOverridesReceipt,
   type PointerState, type ReactionTrigger, SPEECH_CANCEL_REASONS, TERMINAL_BEHAVIOR_PHASES,
   fpsTier, LineFramer, MAX_LINE, type Stats, type UserFps, Watchdog,
@@ -18,6 +18,7 @@ import { type ErrorInput, LineLimiter } from '../../common/error-record.ts';
 import type { SurfaceUpdate, SurfaceWindow } from '../../common/surfaces.ts';
 import type { CharacterEvent } from '../../common/switch.ts';
 import type { WindowPose } from '../../common/window-scene.ts';
+import { AvatarBody } from './body.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 export const hostSocketPath = (supportDir: string, uid: number): string => runEndpoint(supportDir, 'avatar', 'mac', uid);
@@ -117,6 +118,10 @@ export interface MotionOverrides { chains: Record<string, boolean>; pools: Recor
 export type OfferedCapability = 'pass_through' | 'render_live' | 'camera_free' | 'camera_track' | 'capture'
   | 'motion_overrides' | 'play_chain' | 'photo' | 'camera_bust' | 'camera_lens' | 'action_transport' | 'live_pose'
   | 'room_switch' | 'capture_looks';
+/** The ops send these messages. */
+export const MOTION_OFFERS: readonly OfferedCapability[] = ['motion_overrides', 'play_chain', 'action_transport'];
+/** 拍照's window sends `capture`; `photo` lets `set_render` carry `photo`. */
+export const CAPTURE_OFFERS: readonly OfferedCapability[] = ['render_live', 'photo', 'capture'];
 /** `capture_looks`' request: each look's appearance of `character` in the package at `package` with its `overlay`, written as a
  *  `width`×`height` PNG to its absolute `file`. */
 export interface LooksRequest { package: string; overlay: string | null; character: string; width: number; height: number;
@@ -203,12 +208,8 @@ class Connection {
   nextReq = 1;
   placement: A2c['placement'] | null = null;
   stats: Stats | null = null;
-  frame: Box | null = null;
+  readonly body = new AvatarBody();
   windowNumber: number | null = null;
-  capsules: Capsule[] = [];
-  /** The capsules' bounds; both are in global points when `capsulesGlobal`, else in window points. */
-  capsulesBox: Box | null = null;
-  capsulesGlobal = false;
   capsulesAt = -Infinity;
   dragging = false;
   /** Between a `right_drag` `down` and its `up`. */
@@ -247,13 +248,6 @@ class Connection {
 const now = () => performance.now() / 1000;
 const sameTable = (a: Record<string, boolean>, b: Record<string, boolean>) =>
   Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => b[k] === v);
-/** `c`'s capsules' bounds in global points; null without capsules, or for window ones without a `window_frame`. */
-function capsulesGlobalBox(c: Connection): Box | null {
-  const box = c.capsulesBox;
-  if (box === null || c.capsulesGlobal) return box;
-  return c.frame && { ...box, x: box.x + c.frame.x, y: box.y + c.frame.y };
-}
-
 /** The longest window CursorKinematics looks back over. */
 const KINEMATICS_MEMORY = Math.max(CursorKinematics.speedWindow, CursorKinematics.shakeWindow, CursorKinematics.nearBoundsWindow);
 const sameBox = (a: Box | null, b: Box | null) => a === b || (a !== null && b !== null && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h);
@@ -377,10 +371,10 @@ export class HostLink {
   get lastStats(): Stats | null { return this.conn?.stats ?? null; }
   get lastPlacement(): A2c['placement'] | null { return this.conn?.placement ?? null; }
   /** Her window's last `window_frame` in global points. */
-  get avatarFrame(): Box | null { return this.conn?.frame ?? null; }
+  get avatarFrame(): Box | null { return this.conn?.body.frame ?? null; }
   get avatarWindowNumber(): number | null { return this.conn?.windowNumber ?? null; }
   /** Her hit capsules' bounding box in global points. */
-  get avatarBodyBox(): Box | null { return this.conn && capsulesGlobalBox(this.conn); }
+  get avatarBodyBox(): Box | null { return this.conn?.body.box ?? null; }
   get appearanceSwitching(): boolean { return this.appearanceRequest !== null; }
   get layersSwitching(): boolean { return this.layersRequest !== null; }
   get characterSwitching(): boolean { return this.characterRequest !== null; }
@@ -530,20 +524,13 @@ export class HostLink {
       return;
     }
     const o = this.options;
+    c.body.message(m);
     switch (m.type) {
       case 'heartbeat': c.watchdog?.heartbeat(m, now()); break;
       case 'stats': c.stats = m; break;
       case 'pipeline': this.lastPipeline = m; break;
-      case 'window_frame':
-        c.frame = m.frame;
-        c.windowNumber = m.window_number > 0 ? m.window_number : null;
-        break;
-      case 'hit_capsules':
-        c.capsules = capsulesOf(m);
-        c.capsulesBox = capsulesBox(c.capsules);
-        c.capsulesGlobal = m.space === 'global';
-        c.capsulesAt = now();
-        break;
+      case 'window_frame': c.windowNumber = m.window_number > 0 ? m.window_number : null; break;
+      case 'hit_capsules': c.capsulesAt = now(); break;
       case 'drag':
         if (m.phase !== 'move') c.dragging = m.phase === 'begin';
         if (m.phase === 'begin') o.onDragBegin?.();
@@ -578,8 +565,8 @@ export class HostLink {
       }
       case 'click':
         if (m.button === 'left' && m.count === 2) o.onClick?.({ kind: 'double' });
-        else if (c.frame) {
-          const at = { x: c.frame.x + m.x, y: c.frame.y + m.y };
+        else if (c.body.frame) {
+          const at = { x: c.body.frame.x + m.x, y: c.body.frame.y + m.y };
           o.onClick?.(m.button === 'right' ? { kind: 'right', at } : { kind: 'left', at, region: m.region ?? null });
         }
         break;
@@ -898,10 +885,9 @@ export class HostLink {
   /** `cursor` when it moved, near her or CURSOR.keepalive since the last, `pointer` at most every CURSOR.pointerInterval when
    *  it changed. */
   private sampleCursor(): void {
-    const c = this.conn, f = c?.frame;
+    const c = this.conn, f = c?.body.frame;
     if (!c || !f) return;
-    const t = now(), g = this.options.cursor!(), box = capsulesGlobalBox(c), origin = c.capsulesGlobal ? { x: 0, y: 0 } : f;
-    const onBody = capsuleHit({ x: g.x - origin.x, y: g.y - origin.y }, c.capsules);
+    const t = now(), g = this.options.cursor!(), box = c.body.box, onBody = c.body.hit(g);
     if (c.lists('pointer')) {
       sampleKinematics(c, t, g, box, onBody);
       const last = c.pointerSent, s = t - c.pointerAt >= CURSOR.pointerInterval ? c.kinematics.state(t) : last;
@@ -928,6 +914,9 @@ export class HostLink {
     c.lastCursorAt = t;
     this.write(c, { v: 1, type: 'cursor', ...c.lastCursor });
   }
+
+  /** The pass-through rects of setHitExclusions. */
+  get passThrough(): readonly Box[] { return this.conn?.passThrough ?? []; }
 
   /** The rects over which `cursor.hit` is false from the next sample, in global points: `above` of the attached track's latest
    *  `surface` and the current pass-through ones. For this connection; false without one. */

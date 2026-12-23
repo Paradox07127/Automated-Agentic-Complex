@@ -22,7 +22,7 @@ test('no recorder watches without screen awareness, before agentd first answers 
   } };
   let reading = false, screen_awareness = false;
   const recorders = shellRecorders({
-    argv: [], helper, workspace: new WorkspaceWatch(helper), axWatch: new AxWatchMux(helper), blacklist: new BlacklistFile(join(dir, 'blacklist.json')),
+    helper, workspace: new WorkspaceWatch(helper), axWatch: new AxWatchMux(helper), blacklist: new BlacklistFile(join(dir, 'blacklist.json')),
     agentd: { request: async () => ({ status: 202, body: Buffer.alloc(0) }) }, saved: () => ({ share_actions: true }), ownPids: () => [77],
     plan: () => shellPlan({ ...DEFAULT_PLUGINS, screen_awareness }), attention: () => ({ reading }), log: () => {},
     clock: { every: (_ms, fn) => { timers.add(fn); return () => { timers.delete(fn); }; } },

@@ -1,7 +1,8 @@
 import type { BrowserWindow, Rectangle, WebContents } from 'electron';
 import type { FollowPanel } from '../../common/desktop-follow.ts';
 import { type AnchorPayload, type CardInsets, insetsOf, type PanelKind } from '../../common/desktop-layout.ts';
-import { type Cancel, PageSession, pageSessionFor } from '../../common/page.ts';
+import type { Cancel, PageSession } from '../../common/page.ts';
+import { windowPage } from '../page-session.ts';
 import { boxContains, boxUnion } from '../../common/c3.ts';
 import type { Point, Rect } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
@@ -73,7 +74,6 @@ export class DesktopPanel implements FollowPanel {
   private ignoring = true;
   private hideTimer: ReturnType<typeof setTimeout> | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
-  private alive = false;
   private commandRequested = false;
   private keyOnShow = false;
   private frame: Rect | null = null;
@@ -135,22 +135,15 @@ export class DesktopPanel implements FollowPanel {
   private attach(win: BrowserWindow, loading: boolean): void {
     this.win = win;
     const contents = win.webContents, id = contents.id, group = this.o.group;
-    const page = pageSessionFor(contents);
+    const page = windowPage(win);
     this.o.register(contents, page);
     guardWebContents(contents, 'stack', this.o.guard, group && ((url) => group.opens(contents, url)));
-    contents.on('did-start-navigation', (e) => {
-      if (!e.isMainFrame || e.isSameDocument) return;
-      page.end();
-      this.alive = false;
-    });
     // A new document has none of the old one's inserted CSS.
     contents.on('dom-ready', () => {
       this.clipPath = '';
       this.clipCss = null;
     });
     contents.on('render-process-gone', () => {
-      page.end();
-      this.alive = false;
       this.clearRegions();
       this.drag = this.press = null;
       this.lastRegionClick = null;
@@ -213,7 +206,6 @@ export class DesktopPanel implements FollowPanel {
       this.onBlur();
     });
     win.on('closed', () => {
-      page.end();
       this.o.unregister(id);
       this.win = null;
       this.resetWindow();
@@ -235,7 +227,7 @@ export class DesktopPanel implements FollowPanel {
     if (this.hideTimer !== null) clearTimeout(this.hideTimer);
     if (this.idleTimer !== null) clearTimeout(this.idleTimer);
     this.hideTimer = this.idleTimer = null;
-    this.isShown = this.awaitingFrame = this.alive = this.keyOnShow = this.commandRequested = false;
+    this.isShown = this.awaitingFrame = this.keyOnShow = this.commandRequested = false;
     this.ignoring = true;
     this.frame = this.preferredSize = null;
     this.clearRegions();
@@ -249,12 +241,6 @@ export class DesktopPanel implements FollowPanel {
       if (this.o.keep?.()) this.reapWhenIdle();
       else this.stop();
     }, this.isCommand ? COMMAND_IDLE_WINDOW_MS : IDLE_WINDOW_MS);
-  }
-
-  markAlive(op: string): void {
-    if (op !== 'window.onAnchor' || this.alive) return;
-    this.alive = true;
-    this.desk(`alive ${op}`);
   }
 
   setInteractiveRegions(regions: Region[], glass: Rect[]): void {

@@ -1,9 +1,7 @@
-import { mkdirSync, readFileSync, renameSync } from 'node:fs';
-import { dirname } from 'node:path';
 import type { OffsetStore } from '../../common/desktop-follow.ts';
 import type { PanelKind, UserOffset } from '../../common/desktop-layout.ts';
-import { writeAtomic } from '../files.ts';
-import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
+import { readJson, writeJson } from '../files.ts';
+import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
 const PREFIX = 'desktopPanelOffset.v3.';
 const SIDES = new Set(['left', 'right', 'above', 'below']);
@@ -15,7 +13,7 @@ export class OffsetFile implements OffsetStore {
 
   constructor(path: string, log: (line: string) => void) {
     this.path = path;
-    this.log = log;
+    this.log = (line) => log(`DESKTOP offsets_${line}`);
   }
 
   get(kind: PanelKind): UserOffset | null {
@@ -38,35 +36,11 @@ export class OffsetFile implements OffsetStore {
   }
 
   private read(): Record<string, unknown> {
-    if (this.cache !== null) return this.cache;
-    let text: string | null = null, v: Record<string, unknown> | null = null;
-    try {
-      text = readFileSync(this.path, 'utf8');
-      v = asObject(JSON.parse(text));
-    } catch (e) {
-      if (text === null && (e as NodeJS.ErrnoException).code !== 'ENOENT') this.log(`DESKTOP offsets_unreadable not read ${this.path}:${errorText(e)}`);
-    }
-    this.cache = v ?? {};
-    if (text !== null && v === null) this.setAside();
-    return this.cache;
-  }
-
-  private setAside(): void {
-    try {
-      renameSync(this.path, `${this.path}.unreadable`);
-      this.log(`DESKTOP offsets_unreadable moved ${this.path} to ${this.path}.unreadable`);
-    } catch (e) {
-      this.log(`DESKTOP offsets_unreadable not moved ${this.path}: ${errorText(e)}`);
-    }
+    return this.cache ??= readJson(this.path, asObject, this.log) ?? {};
   }
 
   private write(value: Record<string, unknown>): void {
     this.cache = value;
-    try {
-      mkdirSync(dirname(this.path), { recursive: true });
-      writeAtomic(this.path, JSON.stringify(value));
-    } catch (e) {
-      this.log(`DESKTOP offsets_write_failed ${errorText(e)}`);
-    }
+    writeJson(this.path, value, this.log);
   }
 }

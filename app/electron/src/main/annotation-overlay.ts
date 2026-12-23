@@ -7,7 +7,7 @@ import {
 } from '../common/annotations.ts';
 import type { Box } from '../common/c3.ts';
 import type { PageSession, StreamEvent } from '../common/page.ts';
-import { type Point, type Rect, type ScreenInfo, screenFor, screenUnderFoot } from '../common/placement.ts';
+import { type Point, type Rect, type ScreenInfo, screenFor } from '../common/placement.ts';
 import { PushSource } from '../common/push.ts';
 import { type RawWindow, readWindows } from '../common/surfaces.ts';
 import type { HelperAnswer, HelperPort } from '../common/push-to-talk.ts';
@@ -217,8 +217,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     const screens = this.o.screens(), first = placeAnnotations(this.visibleMarks(), this.windows).placed[0];
     const on = first && screenFor(this.placement(first.rect), screens);
     if (on) return on;
-    const figure = this.o.figure();
-    return figure ? screenUnderFoot(this.o.fromC3(figure), screens) : screens[0];
+    return this.underFoot(this.o.figure(), screens);
   }
 
   /** A global rect (top-left origin) in the placement space. */

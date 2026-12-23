@@ -32,7 +32,7 @@ test('redact_sensitive and the blacklist file are read as saved at each beat', a
     }
     return op === 'presence.watch' ? { ok: true as const, result: { watching: true } } : { ok: false as const, error: { code: 'unsupported', message: '' } };
   } };
-  const sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper),
+  const sampler = shellAttention({ helper, workspace: new WorkspaceWatch(helper),
       axWatch: new AxWatchMux(helper), media: () => true, helperY: appKitY, blacklist: new BlacklistFile(join(dir, 'blacklist.json')), settings: () => saved, plan: () => AWARE,
     agentd: { json: async (_method, path, json) => {
       if (path === '/context/attention') posts.push(json as Record<string, unknown>);

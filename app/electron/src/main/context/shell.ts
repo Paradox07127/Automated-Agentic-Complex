@@ -12,8 +12,6 @@ import { NO_ANSWER, type UserAnswer } from '../attention/sampler.ts';
 import { ContextCapturer, type ContextPorts } from './capturer.ts';
 
 interface ShellContextOptions extends Pick<ContextPorts, 'helper' | 'axWatch' | 'refreshAttention' | 'ownPids' | 'log' | 'onLook'> {
-  /** The shell's arguments: `--no-attention` (test and host runs) starts no capturer, so no window is read. */
-  argv: readonly string[];
   blacklist: BlacklistFile;
   agentd: Pick<AgentdApi, 'json' | 'text'>;
   /** Manual reading and screen awareness share context. Only awareness supplies attention. */
@@ -48,9 +46,8 @@ export function lookReceipt(desktop: () => { source: { addLookReceipt(title: str
   };
 }
 
-/** Idle until agentd runs; null with `--no-attention`. */
-export function shellContext(o: ShellContextOptions): ContextCapturer | null {
-  if (o.argv.includes('--no-attention')) return null;
+/** Idle until agentd runs. */
+export function shellContext(o: ShellContextOptions): ContextCapturer {
   return new ContextCapturer({
     ...o,
     post: agentdPost(o.agentd),

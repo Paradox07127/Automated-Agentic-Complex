@@ -4,8 +4,9 @@ import type { BrowserWindow, Rectangle, WebContents } from 'electron';
 import { BridgeFailure, type Handler } from '../common/bridge.ts';
 import type { Box } from '../common/c3.ts';
 import { placementToCss } from '../common/desktop-layout.ts';
-import { PageSession, pageSessionFor } from '../common/page.ts';
-import type { Point, Rect } from '../common/placement.ts';
+import type { PageSession } from '../common/page.ts';
+import { type Point, type Rect, type ScreenInfo, screenUnderFoot } from '../common/placement.ts';
+import { windowPage } from './page-session.ts';
 import { placementScale } from './platform/screens.ts';
 
 export interface OverlayOptions {
@@ -65,7 +66,11 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
   /** The page's own ops, beside `window.setInteractiveRegions`. */
   protected abstract ops(): Record<string, Handler<PageSession>>;
   /** A key down while open; false leaves it to the page. */
-  protected abstract key(name: string): boolean;
+  protected key(name: string): boolean {
+    if (name !== 'Escape') return false;
+    this.cancel();
+    return true;
+  }
   /** A press outside the regions, or a page that is gone or hung. */
   protected abstract cancel(): void;
   protected abstract end(): void;
@@ -73,6 +78,19 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
   /** Placement units per CSS px (`DIP`) for `visible` (defaulting to the covered frame). */
   protected scale(visible: Rect | null = this.visible): number {
     return visible ? placementScale(visible, this.o.toDip) : 1;
+  }
+
+  /** A placement space rect in the page (CSS px, top-left origin); null while closed. */
+  toPage(r: Rect): Region | null {
+    const v = this.visible;
+    if (!v) return null;
+    const c = placementToCss({ x: r.x - v.x, y: v.y + v.h - (r.y + r.h), w: r.w, h: r.h }, this.scale(v));
+    return { x: c.x, y: c.y, width: c.w, height: c.h };
+  }
+
+  /** The display under the foot of `figure` (C3 global points); the main one, first in `screens`, without a figure. */
+  protected underFoot(figure: Box | null, screens: ScreenInfo[]): ScreenInfo | undefined {
+    return figure ? screenUnderFoot(this.o.fromC3(figure), screens) : screens[0];
   }
 
   stop(): void { this.end(); }
@@ -95,7 +113,7 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
     if (this.win) return this.win;
     const win = this.win = this.o.makeWindow();
     const contents = win.webContents, id = contents.id;
-    const page = pageSessionFor(contents);
+    const page = windowPage(win);
     this.o.register(contents, page, new Map([...this.o.baseOps, ...Object.entries(this.ops()),
       ['window.setInteractiveRegions', ([list, cards]) => {
         this.regions = parseRegions(list);
@@ -106,12 +124,8 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
         return null;
       }]]));
     win.setFocusable(false);
-    contents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) page.end(); });
     // A page that is gone or hung can never end the mode, and the window over the whole screen would keep the pointer.
-    contents.on('render-process-gone', () => {
-      page.end();
-      this.cancel();
-    });
+    contents.on('render-process-gone', () => this.cancel());
     contents.on('unresponsive', () => this.cancel());
     // The panel never activates the app; a press in a region keys it so its keys reach it.
     contents.on('before-mouse-event', (_e, mouse) => {
@@ -124,7 +138,6 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
       e.preventDefault();
     });
     win.on('closed', () => {
-      page.end();
       this.o.unregister(id);
       this.win = null;
       this.end();
@@ -159,10 +172,8 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
   }
 
   private pressed(at: Point): void {
-    const v = this.visible, p = this.o.fromC3({ x: at.x, y: at.y, w: 0, h: 0 });
-    if (!v) return;
-    const local = placementToCss({ x: p.x - v.x, y: v.y + v.h - p.y, w: 0, h: 0 }, this.scale(v));
-    if (this.regions.some((r) => within(r, local.x, local.y))) return;
+    const local = this.toPage(this.o.fromC3({ x: at.x, y: at.y, w: 0, h: 0 }));
+    if (!local || this.regions.some((r) => within(r, local.x, local.y))) return;
     this.cancel();
   }
 }

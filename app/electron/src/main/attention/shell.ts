@@ -7,8 +7,6 @@ import type { BlacklistFile } from './blacklist.ts';
 import { type AttentionPorts, AttentionSampler } from './sampler.ts';
 
 interface ShellAttentionOptions extends Omit<AttentionPorts, 'post' | 'postCoarse' | 'aware' | 'blacklist' | 'sensing' | 'now' | 'every' | 'after'> {
-  /** The shell's arguments: `--no-attention` (test and host runs) starts no sampler, so no window title is read. */
-  argv: readonly string[];
   agentd: Pick<AgentdApi, 'json'>;
   blacklist: BlacklistFile;
   settings(): Record<string, unknown>;
@@ -17,9 +15,8 @@ interface ShellAttentionOptions extends Omit<AttentionPorts, 'post' | 'postCoars
   plan(): ReadonlySet<Subsystem>;
 }
 
-/** The sampler, idle until the helper says hello and agentd runs; null with `--no-attention`. */
-export function shellAttention(o: ShellAttentionOptions): AttentionSampler | null {
-  if (o.argv.includes('--no-attention')) return null;
+/** The sampler, idle until the helper says hello and agentd runs. */
+export function shellAttention(o: ShellAttentionOptions): AttentionSampler {
   const post = agentdPost(o.agentd);
   return new AttentionSampler({
     ...o,

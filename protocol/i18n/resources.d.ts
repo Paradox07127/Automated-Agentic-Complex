@@ -476,7 +476,6 @@ export interface Resources {
         "voice_base": "选择存放语音底模文件的文件夹",
         "plugin_folder": "选择插件文件夹"
       },
-      "folder": "选择文件夹",
       "scopeFile": "选择{{ta}}可以读取的文件（文本、代码、PDF、Office 文档、图片）",
       "files": "文件",
       "mocapVideo": "选择用于动作捕捉的视频文件",

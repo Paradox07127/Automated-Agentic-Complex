@@ -1,9 +1,9 @@
 // `supervisor.*`: the supervised processes' states and restarts: agentd and the avatar renderer; the states also of the
 // `ssh` and `local` services and of agentd's local voice engine.
 import { i18n } from '../../common/i18n.ts';
-import { stateText } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { SlotState } from '../../common/runtime.ts';
+import { slotText } from '../agentd/supervisor.ts';
 import type { Ops, OpsContext } from './context.ts';
 import type { HelperResults } from '../../common/ops.generated.ts';
 import { SERVICE_IDS, type ServiceId } from '../../../../../protocol/ui-bridge/shell.mts';
@@ -16,10 +16,6 @@ export function coalescedRestart(run: (full: boolean) => void, ms = 300): { rest
   let timer: ReturnType<typeof setTimeout> | undefined;
   const restart = (full = true) => { clearTimeout(timer); timer = undefined; run(full); };
   return { restart, restartSoon: () => { clearTimeout(timer); timer = setTimeout(() => restart(false), ms); } };
-}
-
-function slotText(state: SlotState): string {
-  return state.kind === 'external' ? 'external' : stateText(state);
 }
 
 /** protocol.ts `ProcessState`; CPU and memory are null when unread. */

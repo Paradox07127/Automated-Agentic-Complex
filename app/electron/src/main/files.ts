@@ -1,5 +1,7 @@
 // Whole-file writes the shell's readers never see half done.
-import { closeSync, fsyncSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 
 /** Writes `text` to a new temporary file beside `path`, syncs it to disk and renames it over `path`; `mode` is the new file's. */
 export function writeAtomic(path: string, text: string, mode?: number): void {
@@ -33,5 +35,37 @@ export function renameRetrying(from: string, to: string): void {
       if (attempt === 5 || (code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY')) throw e;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
     }
+  }
+}
+
+/** `path`'s JSON as `decode` reads it, null for none. A file it does not take moves to `<path>.unreadable`, so the next save does
+ *  not write over it. */
+export function readJson<T>(path: string, decode: (v: unknown) => T | null, log: (line: string) => void): T | null {
+  let text: string;
+  try {
+    text = readFileSync(path, 'utf8');
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') log(`unreadable not read ${path}: ${errorText(e)}`);
+    return null;
+  }
+  try {
+    const v = decode(JSON.parse(text));
+    if (v !== null) return v;
+  } catch { /* moved below */ }
+  try {
+    renameSync(path, `${path}.unreadable`);
+    log(`unreadable moved ${path} to ${path}.unreadable`);
+  } catch (e) {
+    log(`unreadable not moved ${path}: ${errorText(e)}`);
+  }
+  return null;
+}
+
+export function writeJson(path: string, value: unknown, log: (line: string) => void): void {
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    writeAtomic(path, JSON.stringify(value));
+  } catch (e) {
+    log(`write_failed ${path} ${errorText(e)}`);
   }
 }

@@ -33,9 +33,3 @@ export async function dragRelease(o: WindowPorts, at: Point, excludedPids: reado
     app: window.app_name ?? null, bundleId: window.app_id ?? null });
   else say(i18n.t('appCommon:handover.noWindow'));
 }
-
-export function shellWindowHandover(o: WindowPorts & { argv: readonly string[] }):
-  ((at: Point, excludedPids: readonly number[]) => void) | null {
-  if (o.argv.includes('--no-attention')) return null;
-  return (at, excludedPids) => { void dragRelease(o, at, excludedPids); };
-}

@@ -1,7 +1,6 @@
 import { i18n } from '../../common/i18n.ts';
 import { ResizeMode, SCALE_MAX } from '../../common/avatar-resize.ts';
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
-import { placementToCss } from '../../common/desktop-layout.ts';
 import type { PageSession } from '../../common/page.ts';
 import { PushSource } from '../../common/push.ts';
 import { finite, InteractiveOverlay, type OverlayOptions } from '../interactive-overlay.ts';
@@ -11,7 +10,6 @@ import type { AvatarPlacer } from './controller.ts';
 type ResizeTarget = Pick<AvatarPlacer, 'resizeStart' | 'resizePreview' | 'resizeGround' | 'resizeCommit' | 'followResize'>;
 
 interface ResizeOverlayOptions extends OverlayOptions {
-  url: string;
   target: ResizeTarget;
 }
 
@@ -75,21 +73,14 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
     };
   }
 
-  protected key(name: string): boolean {
-    if (name !== 'Escape') return false;
-    this.cancel();
-    return true;
-  }
-
   protected cancel(): void {
     this.mode?.cancel();
   }
 
   private push(): void {
-    const m = this.mode, v = this.visible;
-    if (!m || !v) return;
-    const k = this.scale(v), f = placementToCss(m.frame, k), vis = placementToCss(v, k);
-    this.states.send({ frame: { x: f.x - vis.x, y: vis.y + vis.h - (f.y + f.h), width: f.w, height: f.h }, scale: m.scale,
+    const m = this.mode;
+    if (!m) return;
+    this.states.send({ frame: this.toPage(m.frame), scale: m.scale,
       ground: m.ground, minGround: m.groundMin, maxPercent: SCALE_MAX * 100 });
   }
 

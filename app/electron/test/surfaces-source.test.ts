@@ -33,7 +33,6 @@ function setup(o: { capabilities?: string[]; helperY?: HelperY } = {}) {
   let capabilities: string[] = [];
   let paused = false;
   const link: SurfaceLink & { hidden: boolean } = {
-    hello: { pid: 4100 },
     get capabilities() { return capabilities; },
     hidden: false,
     on: (l) => { listeners.add(l); return () => listeners.delete(l); },

@@ -5,6 +5,7 @@ import { i18n } from '../common/i18n.ts';
 import {
   type Catalog, CatalogError, characterDefinitionFromObject, type Config, ConfigError, parseConfig, parseVulkanFrame,
 } from '../common/config.ts';
+import { configStore } from './config-store.ts';
 import { readCatalogDocument, readCatalogEntry } from './catalog.ts';
 import { appendLog } from './log.ts';
 import { defaultDirs, rendererNeedsVulkanFrame, shellPlatform } from './platform/index.ts';
@@ -33,12 +34,8 @@ export function quitAfterFromArgs(argv: readonly string[]): number | null {
  * `support_dir`, also when it does not load; without one, `fallback`.
  */
 export function supportDirOf(configPath: string, fallback: string): string {
-  try {
-    const raw: unknown = JSON.parse(readFileSync(configPath, 'utf8'));
-    const value = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>).support_dir : undefined;
-    if (typeof value === 'string') return value;
-  } catch { /* falls back */ }
-  return fallback;
+  const value = configStore.read(configPath)?.support_dir;
+  return typeof value === 'string' ? value : fallback;
 }
 
 /**

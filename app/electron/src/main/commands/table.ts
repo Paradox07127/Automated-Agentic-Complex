@@ -51,7 +51,7 @@ function windowToPlacement(r: Region, frame: Rect): Rect {
   return { x: frame.x + r.x, y: frame.y + frame.h - (r.y + r.height), w: r.width, h: r.height };
 }
 
-type TableOverlay = Pick<CardsOverlayWindow, 'open' | 'start' | 'close' | 'place' | 'toPage' | 'seat'>;
+type TableOverlay = Pick<CardsOverlayWindow, 'open' | 'start' | 'stop' | 'place' | 'toPage' | 'seat'>;
 
 interface CardTableOptions {
   link: Pick<HostLink, 'sendRoom' | 'avatarFrame' | 'on'>;
@@ -224,6 +224,6 @@ export class CardTable {
   private end(): void {
     this.table = false;
     this.seat = null;
-    this.o.overlay()?.close();
+    this.o.overlay()?.stop();
   }
 }

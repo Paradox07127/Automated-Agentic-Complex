@@ -7,7 +7,7 @@ import type { CameraValue } from '../../../../../protocol/ui-bridge/desktop.mts'
 import { cameraArea, CameraMode, type Framing } from '../../common/camera-model.ts';
 import { placementToCss } from '../../common/desktop-layout.ts';
 import type { PageSession } from '../../common/page.ts';
-import { type ScreenInfo, screenUnderFoot } from '../../common/placement.ts';
+import type { ScreenInfo } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { finite, InteractiveOverlay, type OverlayOptions, type Region } from '../interactive-overlay.ts';
 import { watch } from '../ops/events.ts';
@@ -40,13 +40,12 @@ export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions
   /** `visual`: her box in C3 global points; `closeupZoom`: null until the host reports one. */
   begin(visual: Box, value: CameraValue, closeupZoom: number | null, framing: Framing): void {
     if (this.mode) return;
-    const figure = this.o.fromC3(visual);
-    const screen = screenUnderFoot(figure, this.o.screens());
+    const screen = this.underFoot(visual, this.o.screens());
     if (!screen) return;
     const win = this.window();
     const visible = this.visible = screen.visibleFrame;
     const k = this.scale(visible);
-    this.area = cameraArea(placementToCss(figure, k), placementToCss(visible, k));
+    this.area = cameraArea(placementToCss(this.o.fromC3(visual), k), placementToCss(visible, k));
     this.mode = new CameraMode(value, closeupZoom, {
       onChange: (v) => {
         this.o.camera.live(v);
@@ -103,12 +102,6 @@ export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions
         return null;
       },
     };
-  }
-
-  protected key(name: string): boolean {
-    if (name !== 'Escape') return false;
-    this.cancel();
-    return true;
   }
 
   protected cancel(): void {

@@ -59,7 +59,6 @@ function setup() {
   };
   const axWatch = new AxWatchMux({ request });
   const context = shellContext({
-    argv: [],
     helper: { request },
     axWatch,
     blacklist: new BlacklistFile(join(dir, 'blacklist.json')),

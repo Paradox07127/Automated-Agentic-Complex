@@ -6,8 +6,7 @@ import { test } from 'node:test';
 import { PageSession } from '../src/common/page.ts';
 import type { ScreenInfo } from '../src/common/placement.ts';
 import { PhotoOverlayWindow, type PhotoTarget } from '../src/main/camera/photo-overlay.ts';
-import { CAPTURE_OFFERS, linkAvatarHost } from '../src/main/renderer/avatar-host.ts';
-import { HostLink } from '../src/main/renderer/link.ts';
+import { CAPTURE_OFFERS, HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { fakeWindow } from './fake-window.ts';
 import { until } from './wait.ts';
@@ -15,7 +14,7 @@ import { until } from './wait.ts';
 
 const MAIN: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } };
 
-function overlayWith(link: PhotoTarget) {
+function overlayWith(link: PhotoTarget, captureDir: string, captureSaved: (file: string) => void) {
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
   const overlay = new PhotoOverlayWindow({
     url: 'agentic-complex-ui://app/stack.html#/photo', makeWindow: () => fakeWindow(43).win,
@@ -23,7 +22,7 @@ function overlayWith(link: PhotoTarget) {
     toDip: (r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h }),
     fromC3: (b) => b, screens: () => [MAIN], cursor: () => ({ x: 0, y: 0 }),
     register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(),
-    figure: () => ({ x: 700, y: 300, w: 180, h: 280 }), link, copyCapture: async () => true, revealCapture: () => {},
+    figure: () => ({ x: 700, y: 300, w: 180, h: 280 }), link, captureDir, captureSaved, copyCapture: async () => true, revealCapture: () => {},
   });
   return { overlay, call: (op: string) => ops.get(op)!([], new PageSession(() => {})) };
 }
@@ -36,7 +35,7 @@ test('over C3: photo.capture sends `capture` and answers her `captured`', async 
   link.rendererStarted();
   const saved: string[] = [];
   const captureDir = join(dir, 'Pictures', 'Agentic Complex');
-  const o = overlayWith(linkAvatarHost(link, () => true, { captureDir, captureSaved: (file) => saved.push(file) }));
+  const o = overlayWith(link, captureDir, (file) => saved.push(file));
   try {
     const a = new FakeAvatar(link);
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['ack', 'render_live', 'photo', 'capture'] });

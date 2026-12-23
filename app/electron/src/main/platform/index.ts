@@ -42,13 +42,13 @@ export function windowsFolders(env: Readonly<Record<string, string | undefined>>
  * on Windows the roaming `%APPDATA%\<app id>` and, outside it, the machine-local `%LOCALAPPDATA%\Agentic Complex\agentd`
  * and `\Logs`.
  */
-export function defaultDirs(platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env,
-  home = homedir()): { supportDir: string; agentdStateDir: string; webLogsDir: string } {
-  if (platform !== 'win32') {
+export function defaultDirs(): { supportDir: string; agentdStateDir: string; webLogsDir: string } {
+  const home = homedir();
+  if (process.platform !== 'win32') {
     return { supportDir: posix.join(home, IDS.companionSupportDir), agentdStateDir: posix.join(home, IDS.agentdStateDir),
       webLogsDir: posix.join(home, IDS.webLogsDir) };
   }
-  const folders = windowsFolders(env, home), local = win32.join(folders.localAppData, 'Agentic Complex');
+  const folders = windowsFolders(process.env), local = win32.join(folders.localAppData, 'Agentic Complex');
   return { supportDir: win32.join(folders.appData, IDS.appId),
     agentdStateDir: win32.join(local, 'agentd'), webLogsDir: win32.join(local, 'Logs') };
 }
@@ -58,16 +58,6 @@ function netstatListeners(stdout: string, port: number): number[] {
   const pids = stdout.split(/\r?\n/).map((l) => /^\s*TCP\s+\S+:(\d+)\s+\S+:(\d+)\s.*?(\d+)\s*$/i.exec(l))
     .filter((m) => m !== null && Number(m[1]) === port && m[2] === '0').map((m) => Number(m![3]));
   return [...new Set(pids)];
-}
-
-/** The command that lists who listens on a TCP port, and its output read as pids: lsof on macOS, netstat on Windows. */
-export function portOwnersCommand(port: number, platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env):
-  { file: string; args: string[]; pids(stdout: string): number[] } {
-  if (platform !== 'win32') {
-    return { file: '/usr/sbin/lsof', args: ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fpcu'], pids: (stdout) => lsofListeners(stdout).map((l) => l.pid) };
-  }
-  return { file: win32.join(windowsFolders(env).systemRoot, 'System32', 'netstat.exe'), args: ['-a', '-n', '-o'],
-    pids: (stdout) => netstatListeners(stdout, port) };
 }
 
 /** The ssh client: on Windows the system's OpenSSH. */
@@ -105,15 +95,13 @@ const output = (file: string, args: string[]) => new Promise<string | null>((res
 
 /** The TCP listeners on `port`: lsof's on macOS; on Windows netstat's pids, each named by tasklist and with no uid.
  *  Empty when the command is missing or finds none. */
-export async function portListeners(port: number, platform: ShellPlatform = shellPlatform(), env: NodeJS.ProcessEnv = process.env): Promise<Listener[]> {
-  const owners = portOwnersCommand(port, platform === 'windows' ? 'win32' : 'darwin', env);
-  const stdout = await output(owners.file, owners.args);
-  if (stdout === null) return [];
-  if (platform !== 'windows') return lsofListeners(stdout);
-  const tasklist = win32.join(windowsFolders(env).systemRoot, 'System32', 'tasklist.exe');
+export async function portListeners(port: number, platform: ShellPlatform = shellPlatform()): Promise<Listener[]> {
+  if (platform !== 'windows') return lsofListeners(await output('/usr/sbin/lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fpcu']) ?? '');
+  const system32 = win32.join(windowsFolders(process.env).systemRoot, 'System32');
+  const pids = netstatListeners(await output(win32.join(system32, 'netstat.exe'), ['-a', '-n', '-o']) ?? '', port);
   // A pid tasklist cannot name stays in with no command, so the port is not taken as ours.
-  return Promise.all(owners.pids(stdout).map(async (pid) => {
-    const row = await output(tasklist, ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH']);
+  return Promise.all(pids.map(async (pid) => {
+    const row = await output(win32.join(system32, 'tasklist.exe'), ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH']);
     return { pid, uid: undefined, command: (row === null ? undefined : tasklistImage(row)) ?? '' };
   }));
 }
@@ -157,13 +145,13 @@ export function trayImage(image: NativeImage): NativeImage {
 
 /** The Windows notification area icon is drawn square in the theme's colour, again at each theme change; macOS's menu bar
  *  colours its template image itself. */
-export function themedTrayIcon(platform: ShellPlatform = shellPlatform()): boolean {
-  return platform === 'windows';
+export function themedTrayIcon(): boolean {
+  return shellPlatform() === 'windows';
 }
 
 /** The title beside the menu bar icon on macOS; Windows has none, and its tooltip says the same. */
-export function setTrayTitle(tray: Pick<Tray, 'setTitle'>, title: () => string, platform: ShellPlatform = shellPlatform()): void {
-  if (platform === 'mac') tray.setTitle(title());
+export function setTrayTitle(tray: Pick<Tray, 'setTitle'>, title: () => string): void {
+  if (shellPlatform() === 'mac') tray.setTitle(title());
 }
 
 /** Whether a tray click with Option held is a click of its own (it pops the menu up): macOS's; Windows has no option click. */
@@ -184,9 +172,8 @@ export function loneRightControl(platform: ShellPlatform = shellPlatform()): boo
 
 /** `listener` hears each change of the system's reduce motion that nativeTheme does not report: macOS's accessibility display
  *  options; Windows's come through nativeTheme. */
-export function onAccessibilityDisplayChange(preferences: Pick<SystemPreferences, 'subscribeWorkspaceNotification'>, listener: () => void,
-  platform: ShellPlatform = shellPlatform()): void {
-  if (platform === 'mac') preferences.subscribeWorkspaceNotification('NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification', listener);
+export function onAccessibilityDisplayChange(preferences: Pick<SystemPreferences, 'subscribeWorkspaceNotification'>, listener: () => void): void {
+  if (shellPlatform() === 'mac') preferences.subscribeWorkspaceNotification('NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification', listener);
 }
 
 /** Whether the app opens at login, read only by the instance that owns the system login item, else null: on macOS the one on
@@ -287,8 +274,8 @@ export function rendererExcludesCapture(platform: ShellPlatform = shellPlatform(
 /** Whether the shell shares the desktop from the helper's display captures, which leave her window out (`desktop.start`): on
  *  macOS Chromium's display capture cannot leave out a window, and ScreenCaptureKit ignores `NSWindow.sharingType` since 15.4;
  *  on Windows the renderer keeps her out of every capture itself. */
-export function helperSharesDisplays(platform: ShellPlatform = shellPlatform()): boolean {
-  return platform === 'mac';
+export function helperSharesDisplays(): boolean {
+  return shellPlatform() === 'mac';
 }
 
 /** The renderer's executable when config.json names none: on macOS the one `fromBundle` reads from the avatar .app; Windows has
@@ -299,19 +286,19 @@ export function bundledRenderer(fromBundle: () => string | null, platform: Shell
 }
 
 /** A preview frame's shared texture handle as Electron imports it: an IOSurfaceRef on macOS, an NT handle on Windows. */
-export function sharedTextureHandle(handle: Buffer, platform: ShellPlatform = shellPlatform()): { ioSurface: Buffer } | { ntHandle: Buffer } {
-  return platform === 'windows' ? { ntHandle: handle } : { ioSurface: handle };
+export function sharedTextureHandle(handle: Buffer): { ioSurface: Buffer } | { ntHandle: Buffer } {
+  return mac ? { ioSurface: handle } : { ntHandle: handle };
 }
 
 /** C3's y of the helper's coordinates: macOS's helper reads AppKit's, from the bottom of the main screen; Windows's C3's own. */
-export function helperYFor(platform: ShellPlatform = shellPlatform()): HelperY {
-  return platform === 'mac' ? appKitY : helperY;
+export function helperYFor(): HelperY {
+  return shellPlatform() === 'mac' ? appKitY : helperY;
 }
 
 /** Whether the helper's `screen_mode` decides `fullscreen`: Windows's reads the shell's mode and a maximized window apart;
  *  macOS's is only the bounds rule, which the shell reads from `screens.list`. */
-export function screenModeDecidesFullscreen(platform: ShellPlatform = shellPlatform()): boolean {
-  return platform === 'windows';
+export function screenModeDecidesFullscreen(): boolean {
+  return shellPlatform() === 'windows';
 }
 
 /** Whether the helper has the system's privacy grants to ask for and the settings page lists all of them: macOS's, each
@@ -360,8 +347,8 @@ export function previewAddon(path: string): { mac: MacAddon } | { pipe: PipeAddo
 /** Chromium switches set before the app is ready. On Windows the GPU process takes the first adapter of DXGI's
  *  high-performance order, as the efw does (device.cpp), so the preview's shared textures open on the GPU that drew them;
  *  by default Chromium may take another GPU of a two-GPU machine. */
-export function chromiumSwitches(platform: ShellPlatform = shellPlatform()): string[] {
-  return platform === 'windows' ? ['force_high_performance_gpu'] : [];
+export function chromiumSwitches(): string[] {
+  return shellPlatform() === 'windows' ? ['force_high_performance_gpu'] : [];
 }
 
 /** How the shell asks agentd to stop: SIGTERM on macOS; Windows has none, so closing agentd's stdin (agentd_launcher.py). */
@@ -472,8 +459,8 @@ export function overlayOptions(platform: ShellPlatform = shellPlatform()): Brows
 
 /** 正在准备角色资源's window: on Windows a tool window (`WS_EX_TOOLWINDOW`), out of the taskbar and Alt+Tab like the overlays,
  *  as the app lives in the tray; on macOS unchanged. */
-export function preparingWindowOptions(platform: ShellPlatform = shellPlatform()): BrowserWindowConstructorOptions {
-  return platform === 'windows' ? { type: 'toolbar', skipTaskbar: true } : {};
+export function preparingWindowOptions(): BrowserWindowConstructorOptions {
+  return shellPlatform() === 'windows' ? { type: 'toolbar', skipTaskbar: true } : {};
 }
 
 /** A page window's frame (the main window, the guide): on macOS the page draws up to the top edge and its top bar holds
