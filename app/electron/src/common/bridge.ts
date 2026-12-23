@@ -1,5 +1,6 @@
 // The main process side of `window.agenticComplex`: op names and surfaces from protocol/ui-bridge/ops.json.
 import ops from '../../../../protocol/ui-bridge/ops.json' with { type: 'json' };
+import helper from '../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
 import onboarding from '../../../../protocol/ui-bridge/onboarding-ops.json' with { type: 'json' };
 import { ORIGIN } from './ui.ts';
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
@@ -29,11 +30,15 @@ export interface Boot {
 /** The frame that sent a message. */
 interface Sender { mainFrame: boolean; origin: string }
 
-/** `avatarHost` is whether this launch has an avatar host (a renderer is configured): `host:avatar` follows it.
+/** The first macOS whose helper records and recognizes speech. */
+export const VOICE_INPUT_SINCE = helper.ops['mic.start'].macos_since;
+
+/** `host.avatar` is whether this launch has an avatar host (a renderer is configured), `host.voice` whether this system can take
+ *  voice input: the `host:…` bits follow them.
  *  `desktopShortcut` is whether `settings.desktopShortcut` answers other than null; it holds for the whole launch. */
-export function boot(surface: Surface, platform: ShellPlatform, avatarHost: boolean, language: UiLanguage, desktopShortcut: boolean): Boot {
+export function boot(surface: Surface, platform: ShellPlatform, host: { avatar: boolean; voice: boolean }, language: UiLanguage, desktopShortcut: boolean): Boot {
   const bits = Object.fromEntries(Object.entries(ops.capabilities[surface])
-    .map(([name, v]) => [name, v === true || (v === 'host:avatar' && avatarHost)]));
+    .map(([name, v]) => [name, v === true || (v === 'host:avatar' && host.avatar) || (v === 'host:voice' && host.voice)]));
   if (platform === 'windows') {
     // Windows's open panel takes files or a folder, not both (platform/index.ts filesOrFolderProperties).
     bits.filesOrFolderPicker = false;

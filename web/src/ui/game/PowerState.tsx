@@ -66,7 +66,7 @@ export function PowerState({ state, mode, title, reason, action, more, children,
   );
   if (mode === 'block')
     return (
-      <div className={state ? styles.block : styles.powered} data-stub="PowerState" data-state={state ?? undefined} data-mode="block" data-hud={hud || undefined}>
+      <div className={state ? styles.block : styles.powered} data-stub={state ? 'PowerState' : undefined} data-state={state ?? undefined} data-mode="block" data-hud={hud || undefined}>
         {state && <div className={styles.strip} role="status" aria-labelledby={id} data-guide={guide}>
           <span className={styles.mark}>{glyph(state, 20)}</span>
           <Word state={state} />

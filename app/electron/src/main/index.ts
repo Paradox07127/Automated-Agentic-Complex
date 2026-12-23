@@ -116,7 +116,7 @@ import { lastCharacter, nextTraceEpoch, savedDevMode, savedDisplayKeys, saveUpda
 import {
   c3Dip, c3Space, c3Transport, captureBounds, grantPrompts, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays, type Overlay,
   chromiumSwitches, fileFilter, filesOrFolderProperties, forgetLoginItem, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
-  pageWindowOptions, picturesFolder, preparingWindowOptions, helperSharesDisplays, rendererExcludesCapture, setNotificationId, setTrayTitle, shellPlatform, singletonLockHeld, themedTrayIcon, trayImage,
+  pageWindowOptions, picturesFolder, preparingWindowOptions, helperSharesDisplays, rendererExcludesCapture, setNotificationId, setTrayTitle, shellPlatform, singletonLockHeld, takesVoice, themedTrayIcon, trayImage,
   watchForeground,
 } from './platform/index.ts';
 import { browserHostPlaces } from './platform/browser.ts';
@@ -1569,7 +1569,7 @@ function startDesktop(): void {
 
 ipcMain.on(BRIDGE_BOOT, (e) => {
   const entry = pages.get(e.sender.id);
-  e.returnValue = entry ? boot(entry.surface, shellPlatform(), configError === null, i18n.language as UiLanguage,
+  e.returnValue = entry ? boot(entry.surface, shellPlatform(), { avatar: configError === null, voice: takesVoice(process.getSystemVersion()) }, i18n.language as UiLanguage,
     !!windowsLauncher && !explicitConfig) : null;
 });
 

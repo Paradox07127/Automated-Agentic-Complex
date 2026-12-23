@@ -8,7 +8,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { pluginsBody, STAGED_PLUGIN, USER_PLUGIN } from '../../src/mock/plugins';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { ToastHost } from '../../src/shell/toast';
-import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
+import { pluginsOn, pluginsReset, pluginsSaved, setPlugins } from './plugins';
 
 async function mount(search = '') {
   await pluginsSaved();
@@ -83,7 +83,7 @@ describe('功能 canvas from GET /plugins', () => {
     });
 
     it('names an AI engine that is off on the form too, and turns it on with the save', async () => {
-      pluginsReset();
+      setPlugins({ 'plugins.light_ai': false, 'plugins.harness_bridge': false });
       await mount();
       await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '新建插件…' })));
       const form = await screen.findByRole('dialog', { name: '新建插件' });

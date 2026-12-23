@@ -234,7 +234,8 @@
     "unreadTip": "{{label}}：尚未读取后台设置",
     "unread": "未读取",
     "pluginOff": "「{{plugin}}」已关闭，在「{{group}}」开启",
-    "turnOnAbove": "请先在「功能」里开启「{{plugin}}」"
+    "turnOnAbove": "请先在「功能」里开启「{{plugin}}」",
+    "voiceNeedsMacos": "语音输入需要 macOS 26 或更新"
   },
   "overlays": {
     "failed": "未能完成「{{action}}」：{{reason}}。请再试一次；反复出现时复制诊断信息",

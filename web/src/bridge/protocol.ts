@@ -56,6 +56,8 @@ export interface Capabilities {
   /** One open panel takes files and folders together (`mmd.scan`); without it the page asks for files or a folder first. */
   filesOrFolderPicker: boolean;
   avatar: boolean;
+  /** This system can take voice input: Windows, and macOS from 26. */
+  voiceInput: boolean;
   /** This launch manages the Windows desktop shortcut icon (false on macOS, portable builds and `--config` launches). */
   desktopShortcut: boolean;
 }

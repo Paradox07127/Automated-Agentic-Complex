@@ -8,6 +8,7 @@ import type {
   App, BaseWindow, BrowserWindow, BrowserWindowConstructorOptions, NativeImage, Rectangle, SystemPreferences, Tray, WebContents,
 } from 'electron';
 import { appKitY, type HelperY, helperY } from '../../common/attention.ts';
+import { VOICE_INPUT_SINCE } from '../../common/bridge.ts';
 import { IDS } from '../../common/config.ts';
 import type { PanelKind } from '../../common/desktop-layout.ts';
 import { i18n } from '../../common/i18n.ts';
@@ -273,6 +274,11 @@ export function grantPrompts(platform: ShellPlatform = shellPlatform()): boolean
 export function privacyListsTakeDrops(version: string): boolean {
   const [major = 0, minor = 0] = version.split('.').map(Number);
   return major < 27 || (major === 27 && minor < 3);
+}
+
+/** Whether the helper can record and recognize speech here. `version` is `process.getSystemVersion()`. */
+export function takesVoice(version: string, platform: ShellPlatform = shellPlatform()): boolean {
+  return platform !== 'mac' || parseInt(version, 10) >= VOICE_INPUT_SINCE;
 }
 
 /** Terminal runs `command` the user confirmed. */

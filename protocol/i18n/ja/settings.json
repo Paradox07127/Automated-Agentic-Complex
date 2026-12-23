@@ -234,7 +234,8 @@
     "unreadTip": "{{label}}：バックグラウンドの設定をまだ読み取っていません",
     "unread": "未読み取り",
     "pluginOff": "「{{plugin}}」はオフです。「{{group}}」でオンにしてください",
-    "turnOnAbove": "「機能」で「{{plugin}}」をオンにしてください"
+    "turnOnAbove": "「機能」で「{{plugin}}」をオンにしてください",
+    "voiceNeedsMacos": "音声入力には macOS 26 以降が必要です"
   },
   "overlays": {
     "failed": "「{{action}}」を完了できませんでした：{{reason}}。もう一度お試しください。繰り返す場合は診断情報をコピーしてください",

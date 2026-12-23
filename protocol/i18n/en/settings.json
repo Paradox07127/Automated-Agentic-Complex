@@ -236,7 +236,8 @@
     "unreadTip": "{{label}}: not read from the background service yet",
     "unread": "Not Read",
     "pluginOff": "{{plugin}} is off. Turn it on in {{group}}",
-    "turnOnAbove": "Turn on {{plugin}} in Features"
+    "turnOnAbove": "Turn on {{plugin}} in Features",
+    "voiceNeedsMacos": "Voice input needs macOS 26 or later"
   },
   "overlays": {
     "failed": "Couldn’t finish “{{action}}”: {{reason}}. Try again; if it keeps happening, copy the diagnostics",

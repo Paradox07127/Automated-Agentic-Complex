@@ -448,19 +448,22 @@
       "revealInFinder": true,
       "nativeFilePicker": true,
       "filesOrFolderPicker": true,
-      "avatar": true
+      "avatar": true,
+      "voiceInput": "host:voice"
     },
     "stack": {
       "revealInFinder": true,
       "nativeFilePicker": false,
       "filesOrFolderPicker": false,
-      "avatar": "host:avatar"
+      "avatar": "host:avatar",
+      "voiceInput": "host:voice"
     },
     "onboarding": {
       "revealInFinder": false,
       "nativeFilePicker": false,
       "filesOrFolderPicker": false,
-      "avatar": false
+      "avatar": false,
+      "voiceInput": "host:voice"
     }
   }
 }
