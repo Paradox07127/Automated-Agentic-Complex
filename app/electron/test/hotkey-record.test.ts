@@ -246,3 +246,39 @@ test('settings: a stored or default hot key the system refused reads as none wit
     assert.equal(JSON.parse(readFileSync(s.path, 'utf8')).hotkey_click_through, 'control+option+p');
   } finally { s.done(); }
 });
+
+test('settings: a global key on one of the main window\'s fixed keys is refused by the check and by a direct save; others are set', async () => {
+  for (const [platform, taken, free] of [
+    ['mac', [['⌘K', '搜索'], ['⌘0', '主页'], ['⌘1', '每日简报'], ['⌘6', '功能'], ['⌘N', '任务'], ['⌘F', '搜索']], ['⌘7', '⌘⇧1', '⌃1', '⌃⌥N', '⌥F']],
+    ['windows', [['⌃K', '搜索'], ['⌃4', '角色'], ['⌃N', '任务'], ['⌃F', '搜索']], ['⌃7', '⌃⌥1', '⌃⇧N', '⌥F']],
+  ] as const) {
+    const s = settings({ platform });
+    try {
+      writeFileSync(s.path, '{}');
+      for (const [combo, other] of taken) {
+        assert.deepEqual(await s.call('settings.validateHotkey', 'hk_quick', combo), { ok: true, value: { ok: false, conflictWith: other } }, `${platform} ${combo}`);
+        const saved = await s.call('settings.save', { hk_quick: combo });
+        assert.ok(saved.ok && typeof (saved.value as { error?: unknown }).error === 'string', `${platform} ${combo}: ${JSON.stringify(saved)}`);
+      }
+      assert.deepEqual(JSON.parse(readFileSync(s.path, 'utf8')), {}, platform);
+      for (const combo of free) {
+        assert.deepEqual(await s.call('settings.validateHotkey', 'hk_quick', combo), { ok: true, value: { ok: true } }, `${platform} ${combo}`);
+        assert.deepEqual(await s.call('settings.save', { hk_quick: combo }), { ok: true, value: { restart: 'none', notApplied: [] } }, `${platform} ${combo}`);
+      }
+    } finally { s.done(); }
+  }
+});
+
+test('settings: a fixed main-window key already stored as a global key stays as stored, and other rows still save', async () => {
+  const s = settings();
+  try {
+    writeFileSync(s.path, JSON.stringify({ hotkey_quick_input: 'command+1' }));
+    const read = await s.call('settings.read');
+    assert.ok(read.ok);
+    const value = read.value as { saved: Record<string, unknown>; statuses: Record<string, string> };
+    assert.equal(value.saved.hk_quick, '⌘1');
+    assert.equal(value.statuses.hk_quick, undefined);
+    assert.deepEqual(await s.call('settings.save', { hk_wheel: '⌃⌥J', mute: true }), { ok: true, value: { restart: 'none', notApplied: [] } });
+    assert.deepEqual(JSON.parse(readFileSync(s.path, 'utf8')), { hotkey_quick_input: 'command+1', hotkey_radial_menu: 'control+option+j', mute: true });
+  } finally { s.done(); }
+});

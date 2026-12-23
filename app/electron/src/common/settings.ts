@@ -457,17 +457,29 @@ function parseValue(raw: unknown, row: Row, platform: ShellPlatform): SettingVal
   throw new Rejection(i18n.t('settingsItems:messages.cannotSet', { label: itemLabel(key), value: shown(describe(raw)), allowed: shown(allowed) }));
 }
 
-/** The page's fixed ⌘K, which it reads as Ctrl+K on Windows. */
-const PALETTE_HOTKEY: Readonly<Record<ShellPlatform, string>> = { mac: 'command+k', windows: 'control+k' };
+/** The main window's fixed keys after ⌘ (web Keys.tsx `FIXED_KEYS` that a hot key can be), with what each does there. */
+const MAIN_WINDOW_KEYS: readonly [key: string, label: () => string][] = [
+  ['k', () => i18n.t('settingsItems:messages.palette')], ['0', () => i18n.t('menus:app.home')], ['1', () => i18n.t('menus:app.overview')],
+  ['2', () => i18n.t('menus:app.chat')], ['3', () => i18n.t('menus:app.memory')], ['4', () => i18n.t('menus:app.character')],
+  ['5', () => i18n.t('menus:app.tasks')], ['6', () => i18n.t('menus:app.features')], ['n', () => i18n.t('menus:app.tasks')],
+  ['f', () => i18n.t('settingsItems:messages.palette')],
+];
 
-/** protocol.ts `HotkeyCheck` of `combo` for row `id` against the other hot keys in `saved` and the page's fixed ⌘K. */
+/** What the main window's fixed key `name` does there, ⌘ read as Ctrl on Windows as the page does; undefined for any other. */
+function mainWindowKey(name: string, platform: ShellPlatform): string | undefined {
+  const modifier = platform === 'windows' ? 'control+' : 'command+';
+  return MAIN_WINDOW_KEYS.find(([key]) => name === modifier + key)?.[1]();
+}
+
+/** protocol.ts `HotkeyCheck` of `combo` for row `id` against the other hot keys in `saved` and the main window's fixed keys. */
 export function validateHotkey(id: string, combo: unknown, load: () => Record<string, SettingValue>, login: boolean | null,
   platform: ShellPlatform, refused: Record<string, string> = {}):
   { ok: true } | { ok: false; conflictWith: string } | { error: 'invalid_hotkey' } {
   const row = rowById(id)!;
   const name = typeof combo === 'string' ? hotkeyName(combo, allowsRightOption(row), platform) : null;
   if (name === null) return { error: 'invalid_hotkey' };
-  if (name === PALETTE_HOTKEY[platform]) return { ok: false, conflictWith: i18n.t('settingsItems:messages.palette') };
+  const fixed = mainWindowKey(name, platform);
+  if (fixed !== undefined) return { ok: false, conflictWith: fixed };
   const values = current(load(), login, platform, refused).values;
   if (values[row.item.key] !== name) {
     const other = ROWS.find((r) => isHotkey(r) && r.item.key !== row.item.key && values[r.item.key] === name);
@@ -546,7 +558,7 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
     const name = next[row.item.key];
     if (typeof name !== 'string' || name === '') continue;
     const taken = hotkeys.find((r) => r.item.key !== row.item.key && next[r.item.key] === name);
-    const other = name === PALETTE_HOTKEY[platform] ? i18n.t('settingsItems:messages.palette') : taken && itemLabel(taken.item.key);
+    const other = mainWindowKey(name, platform) ?? (taken && itemLabel(taken.item.key));
     if (other !== undefined) {
       const caps = webHotkey(name, platform) ?? name;
       return { write: {}, effects: [], restart: 'none', error: i18n.t('settingsItems:messages.hotkeyTaken', { keys: platform === 'windows' ? windowsCaps(caps) : caps, other }) };

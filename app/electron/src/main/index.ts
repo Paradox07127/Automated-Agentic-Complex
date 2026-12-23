@@ -272,8 +272,10 @@ function preparingWindow(): PreparingView {
       const html = `<!doctype html><meta charset="utf-8"><title>Agentic Complex</title>
 <body style="font: 15px system-ui; margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center; color: #222; background: #fff">
 <p>${i18n.t('appMain:preparing.line')}</p></body>`;
+      const url = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+      reloadOnceGone(win, url, (line) => appendLog(supportDir, 'companion', `preparing window ${line}`));
       // Rejected when the window closes before the page loads.
-      win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`).catch(() => {});
+      win.loadURL(url).catch(() => {});
     },
     close() {
       if (win && !win.isDestroyed()) win.destroy();
@@ -561,7 +563,8 @@ const supervisor = config && new AgentdSupervisor({
     // Before agentd first runs there is no ui-runtime.json; connecting earlier only grows the reconnect backoff.
     if (state.kind === 'running') {
       setAppMenu();
-      void syncBrowserHost(supervisor!.plugins.screen_awareness, { supportDir: config.supportDir, agentdStateDir: config.agentdStateDir,
+      // A `--config` run may point the browsers at itself (its pages need them) and never removes the installed app's registration.
+      if (!explicitConfig || supervisor!.plugins.screen_awareness) void syncBrowserHost(supervisor!.plugins.screen_awareness, { supportDir: config.supportDir, agentdStateDir: config.agentdStateDir,
         python: config.python, pythonFlags: PYTHON_FLAGS, script: resolve(config.agentdDir, '..', 'browser', 'native_host.py'),
         ...browserHostPlaces(), platform: shellPlatform(), log: (line) => appendLog(config.supportDir, 'companion', line) });
       store?.start();
@@ -741,6 +744,7 @@ const titleOverlay = config && new TitleOverlay({
       webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false } });
     makeOverlay(win, 'title', macAddon);
     guardWebContents(win.webContents, 'stack', webGuard);
+    reloadOnceGone(win, `${ORIGIN}/stack.html#/title`, (line) => appendLog(config.supportDir, 'companion', `title window ${line}`));
     return win;
   },
   toDip: (r) => c3Dip(screen)(r),
@@ -1328,6 +1332,7 @@ function makeMainWindow(prepared: boolean): BrowserWindow {
     page.end();
   });
   reloadOnceGone(win, serve ? `${ORIGIN}/main.html` : webMissingPage(), (line) => appendLog(supportDir, 'companion', `main window ${line}`));
+  win.on('unresponsive', () => appendLog(supportDir, 'companion', 'main window page unresponsive'));
   // A hidden page would keep its live capture of the screen running; macOS leaves a hidden fullscreen window's Space black.
   hideOnClose(win, closesOnceGone(contents, () => quitting || mocapLiveActive || win.isFullScreen()));
   // Windows ends the session without `before-quit` (Electron's note on the event): a hide must not hold up its closes.
