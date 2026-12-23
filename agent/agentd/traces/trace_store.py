@@ -121,16 +121,23 @@ def forget_archived(db, turn_ids):
     with _archive_lock:
         folder = archive_dir(db)
         for file in sorted(folder.glob("*.jsonl.gz")) if folder else ():
-            rows, unread = _read_archive(file)
-            hit = [row for row in rows if row["turn_id"] in turn_ids]
-            for row in hit:
-                row["event"], row["text"] = _forgotten(row["event"]), None
-            if hit or unread:
-                # Unreadable bytes are left out: they cannot be shown to hold none of these turns' words.
-                temp = file.with_name(file.name + ".tmp")
-                with gzip.open(temp, "wt", encoding="utf-8") as stream:
-                    stream.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
-                os.replace(temp, file)
+            temp = file.with_name(file.name + ".tmp")
+            try:
+                rows, unread = _read_archive(file)
+                hit = [row for row in rows if row["turn_id"] in turn_ids]
+                for row in hit:
+                    row["event"], row["text"] = _forgotten(row["event"]), None
+                if hit or unread:
+                    # Unreadable bytes are left out: they cannot be shown to hold none of these turns' words.
+                    with gzip.open(temp, "wt", encoding="utf-8") as stream:
+                        stream.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
+                    os.replace(temp, file)
+            except OSError as e:
+                # A file that cannot be read or rewritten goes whole, as its unreadable bytes would.
+                # A removal that fails too reaches the caller, so a conversation deletion stays pending and is retried.
+                LOG.warning("trace archive %s unreadable or not rewritable, removed: %s", file.name, e)
+                file.unlink(missing_ok=True)
+                temp.unlink(missing_ok=True)
 
 
 def read_archive(file):
@@ -358,26 +365,26 @@ class TraceStore:
             if first is not None:
                 chunks += [(start, min(start + ARCHIVE_CHUNK - 1, last), where, args)
                            for start in range(first, last + 1, ARCHIVE_CHUNK)]
-        days = {}
+        # One chunk's rows in memory at a time: the first pass after an upgrade may find weeks of motion rows.
         for low, high, where, args in chunks:
             with self.lock:
                 rows = self.db.execute(f"SELECT {', '.join(COLUMNS)} FROM trace_events"
                                        f" WHERE id BETWEEN ? AND ? AND {where} ORDER BY id",
                                        (low, high, *args)).fetchall()
+            days = {}
             for row in rows:
                 row = dict(zip(COLUMNS, row))
                 days.setdefault(row["day"], []).append(row)
-        if days:
-            folder.mkdir(exist_ok=True)
-        for day, kept in days.items():
-            # One gzip member appended, the file unread: read_archive dedupes, orders and skips a member cut short.
-            with open(folder / f"{day}.jsonl.gz", "ab") as raw:
-                with gzip.open(raw, "wt", encoding="utf-8") as stream:
-                    stream.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in kept)
-                raw.flush()
-                os.fsync(raw.fileno())
-            # Each day's rows leave once its file holds them, so a later day that fails appends none of them twice.
-            for low, high, where, args in chunks:
+            if days:
+                folder.mkdir(exist_ok=True)
+            for day, kept in days.items():
+                # One gzip member appended, the file unread: read_archive dedupes, orders and skips a member cut short.
+                with open(folder / f"{day}.jsonl.gz", "ab") as raw:
+                    with gzip.open(raw, "wt", encoding="utf-8") as stream:
+                        stream.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in kept)
+                    raw.flush()
+                    os.fsync(raw.fileno())
+                # The rows leave once their file holds them, so a later day that fails appends none of them twice.
                 with self.lock:
                     self.db.execute(f"DELETE FROM trace_events WHERE id BETWEEN ? AND ? AND {where} AND day = ?",
                                     (low, high, *args, day))

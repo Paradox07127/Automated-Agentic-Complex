@@ -74,16 +74,25 @@ def _lines(response):
         yield json.loads(raw)
 
 
+def _header_token(token):
+    """Whether token can go in an Authorization header as it is: None or printable ASCII. http.client's refusal of
+    anything else quotes the whole header."""
+    return token is None or token.isascii() and token.isprintable()
+
+
 def check(url, token, character, language, timeout=30, text=None, fields=None, chunks=None):
     """_consume()'s result for one test clause POST <url>/speech_stream answers after GET <url>/health, without an
     engine: text: what to say, a short test sentence by default; fields: more speech_stream body fields; chunks: as
-    _consume's."""
+    _consume's. Reason invalid_token, and nothing sent, for a token _header_token refuses."""
     result = _result()
     try:
         parts = endpoint(url)
         tts_port = port(parts)
     except ValueError:
         result["reason"] = "invalid_url"
+        return result
+    if not _header_token(token):
+        result["reason"] = "invalid_token"
         return result
     base = parts.path.rstrip("/")
     utterance_id = secrets.token_hex(6)
@@ -121,7 +130,7 @@ def check(url, token, character, language, timeout=30, text=None, fields=None, c
 def unvoiced_openai(url, token):
     """_result() of the OpenAI-compatible service at url while no voice of hers is chosen there, by its GET /v1/models:
     reason unsupported:no_openai_voice on 200, else the probe's (http_<status>, unreachable, bad_response);
-    invalid_url for an unusable address."""
+    invalid_url for an unusable address, invalid_token as check's."""
     result = _result()
     try:
         parts = endpoint(url)
@@ -129,6 +138,9 @@ def unvoiced_openai(url, token):
                              token=token)
     except ValueError:
         result["reason"] = "invalid_url"
+        return result
+    if not _header_token(token):
+        result["reason"] = "invalid_token"
         return result
     reached, reason = OpenAiSpeechEngine(at, None).health()
     result["reason"] = UNSUPPORTED_NO_OPENAI_VOICE if reached else reason

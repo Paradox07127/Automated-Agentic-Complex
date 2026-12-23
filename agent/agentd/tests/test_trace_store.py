@@ -355,6 +355,50 @@ class TraceStoreTest(unittest.TestCase):
                 with self.assertNoLogs("traces.trace_store", "WARNING"):
                     self.assertEqual([r["trace_id"] for r in self.archived()], [old])
 
+    def test_an_archive_file_forget_cannot_read_or_rewrite_goes_whole_and_the_forget_returns(self):
+        import errno
+        import os
+        read_bytes, replace = Path.read_bytes, os.replace
+        for failing in ("read", "rewrite"):
+            with self.subTest(failing):
+                self.tearDown()
+                self.setUp()
+                self.input(text="我养了一只猫")
+                self.now += DAY
+                other = self.trace.emit("input.received", new_trace_id(), turn_id="t2", turn_generation=1,
+                                        attrs={"source": "text"}, texts={"text": "另一段对话"})
+                self.now += 31 * DAY
+                self.input(text="你好")
+                folder = Path(self.tmp.name) / "trace-archive"
+                held, kept = sorted(folder.glob("*.jsonl.gz"))
+                before = kept.read_bytes()
+
+                def unreadable(path):
+                    if failing == "read" and path.name == held.name:
+                        raise OSError(errno.EIO, "read refused")
+                    return read_bytes(path)
+
+                def unwritable(source, target):
+                    if failing == "rewrite" and Path(target).name == held.name:
+                        raise OSError(errno.ENOSPC, "disk full")
+                    return replace(source, target)
+
+                with mock.patch.object(Path, "read_bytes", unreadable), \
+                        mock.patch("traces.trace_store.os.replace", unwritable), \
+                        self.assertLogs("traces.trace_store", "WARNING"):
+                    self.assertEqual(self.trace.forget(["t1"]), 1)
+                self.assertEqual(sorted(path.name for path in folder.iterdir()), [kept.name])
+                self.assertEqual(kept.read_bytes(), before)
+                self.assertEqual([json.loads(r["event"])["event_id"] for r in self.archived()], [other])
+        # One that cannot be removed either fails the forget, so a conversation deletion stays pending.
+        self.input(text="我养了一只猫")
+        self.now += 31 * DAY
+        self.input(text="你好")
+        with mock.patch.object(Path, "read_bytes", side_effect=OSError(errno.EIO, "read refused")), \
+                mock.patch.object(Path, "unlink", side_effect=OSError(errno.EIO, "unlink refused")), \
+                self.assertLogs("traces.trace_store", "WARNING"), self.assertRaisesRegex(OSError, "unlink refused"):
+            self.trace.forget(["t1"])
+
     def test_a_failed_archive_drop_leaves_the_write_stored(self):
         self.input()
         self.trace.retention = lambda: 7 * DAY
@@ -387,6 +431,22 @@ class TraceStoreTest(unittest.TestCase):
         with mock.patch("traces.trace_store.ARCHIVE_CHUNK", 2):
             self.input()
         self.assertEqual((len(self.archived()), self.rows(), max(changes)), (5, 1, 2))
+
+    def test_an_archive_pass_writes_each_chunk_before_it_reads_the_next(self):
+        for _ in range(5):
+            self.input()
+        self.now += 31 * DAY
+        written, real = [], gzip.open
+
+        def tapped(file, mode="rb", *args, **kwargs):
+            stream = real(file, mode, *args, **kwargs)
+            lines = stream.writelines
+            stream.writelines = lambda rows: written.append(len(rows := list(rows))) or lines(rows)
+            return stream
+
+        with mock.patch("traces.trace_store.ARCHIVE_CHUNK", 2), mock.patch("traces.trace_store.gzip.open", tapped):
+            self.input()
+        self.assertEqual((written, len(self.archived()), self.rows()), ([2, 2, 1], 5, 1))
 
     def test_a_deletion_recovered_after_a_crash_removes_its_archived_words(self):
         from personal import conversation_deletion

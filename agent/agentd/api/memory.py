@@ -1,6 +1,7 @@
 """GET /history, and GET, POST, PUT, PATCH and DELETE /memory."""
 import os
 import shutil
+from contextlib import ExitStack
 from pathlib import Path
 from stat import S_ISREG
 from urllib.parse import parse_qs, urlparse
@@ -84,25 +85,31 @@ class MemoryMixin:
         kind = body.get("kind", "fact")
         source = "confirmed_by_user" if kind in ("name", "birthday") else "asserted_by_user"
         owner = body.get("owner")
-        if owner is not None:
-            if not (isinstance(owner, str) and owner.startswith(CHARACTER_OWNER_PREFIX)
-                    and _character_id(owner := owner.removeprefix(CHARACTER_OWNER_PREFIX))):
-                return self.json(400, {"error": "invalid_owner"})
-            if not self.server.characters.registered(owner):
-                return self.json(400, {"error": "unknown_character"})
-            if kind in ("name", "birthday"):  # the user's own profile is one shared row
-                return self.json(400, {"error": "invalid_kind"})
-        if body.get('expected_absent') is True:
-            if kind not in ('name', 'birthday'): return self.json(400, {'error':'invalid_kind'})
-            from personal.memory import VersionConflict
-            try:
-                return self.json(201, {'fact_id':memory.add(text, source, kind=kind, manual=True, expected_absent=True)})
-            except VersionConflict as error:
-                return self.json(409, {'error':'version_conflict', 'current_version':error.current_version})
-        fact_id = memory.reinforce(text, kind, source, manual=True, owner=owner)
-        if fact_id is not None:
-            return self.json(200, {"fact_id": fact_id, "reinforced": True})
-        self.json(201, {"fact_id": memory.add(text, source, kind=kind, manual=True, owner=owner)})
+        with ExitStack() as held:
+            if owner is not None:
+                if not (isinstance(owner, str) and owner.startswith(CHARACTER_OWNER_PREFIX)
+                        and _character_id(owner := owner.removeprefix(CHARACTER_OWNER_PREFIX))):
+                    return self.json(400, {"error": "invalid_owner"})
+                # Uninstalling publishes the catalog under the library lock, so a fact written under it is refused or
+                # reaches the cleanup. A library without the file was never written by an installer or remover.
+                catalog = self.server.characters.catalog
+                if catalog is not None and (lock := catalog.parent / ".lock").exists():
+                    lock_file(held.enter_context(lock.open("a", encoding="utf-8")))
+                if not self.server.characters.registered(owner):
+                    return self.json(400, {"error": "unknown_character"})
+                if kind in ("name", "birthday"):  # the user's own profile is one shared row
+                    return self.json(400, {"error": "invalid_kind"})
+            if body.get('expected_absent') is True:
+                if kind not in ('name', 'birthday'): return self.json(400, {'error':'invalid_kind'})
+                from personal.memory import VersionConflict
+                try:
+                    return self.json(201, {'fact_id':memory.add(text, source, kind=kind, manual=True, expected_absent=True)})
+                except VersionConflict as error:
+                    return self.json(409, {'error':'version_conflict', 'current_version':error.current_version})
+            fact_id = memory.reinforce(text, kind, source, manual=True, owner=owner)
+            if fact_id is not None:
+                return self.json(200, {"fact_id": fact_id, "reinforced": True})
+            self.json(201, {"fact_id": memory.add(text, source, kind=kind, manual=True, owner=owner)})
 
     def _fact_versions_get(self, fact_id):
         memory = self.server.memory

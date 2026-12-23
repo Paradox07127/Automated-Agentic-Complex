@@ -23,7 +23,7 @@ from voice import packs
 from voice.tuning import (BREEZE_INSTRUCTIONS, EMOTION_STRENGTH, PROFILE, profiles, reference_audio, request_fields,
                           valid, valid_breeze, wav_reply)
 from voice.voice_provider import ENGINE_INFO, SERVICES, EngineVoice, NoVoice, base_wire, unsupported
-from voice.voice_test import check, engine_preview, preview, synthesized, unvoiced_openai
+from voice.voice_test import _header_token, check, engine_preview, preview, synthesized, unvoiced_openai
 
 ENSURE_S = 60.0  # seconds a voice tab read waits for an on-demand TTS start, as SpeechRelay._run does
 PREVIEW = ("ok", "reason", "first_audio_ms", "total_ms", "audio_ms", "rtf", "sample_rate", "pcm_base64")
@@ -331,6 +331,8 @@ class SpeechMixin:
         if "url" not in body:
             engine = relay.engine
             if "token" in body and engine.kind == "remote":  # the token on screen, before it is saved
+                if not _header_token(body["token"]):  # http.client's refusal would quote the whole header
+                    return self.json(200, {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": "invalid_token"})
                 engine = copy.copy(engine)
                 engine.endpoint = WithToken(relay, body["token"])
             if engine.health()[1] == "base_not_ready":  # the processes start with the clause; only a missing base stops it

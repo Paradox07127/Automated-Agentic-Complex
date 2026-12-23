@@ -238,6 +238,17 @@ class TypedTokenRouteTest(unittest.TestCase):
         self.request({})
         self.assertEqual(self.tts.requests[-1][2], "Bearer saved-token")
 
+    def test_a_token_on_screen_that_cannot_be_a_header_is_refused_without_quoting_it(self):
+        secret = "sk-SECRETKEYVALUE"
+        for key in (f"sk-abc\n{secret}", f"sk-abc\r{secret}", f"sk-abc\x00{secret}", f"sk-中{secret}"):
+            with self.subTest(key=key):
+                before, stderr = len(self.tts.requests), io.StringIO()
+                with patch("sys.stderr", stderr):
+                    status, reply = self.request({"token": key})
+                self.assertEqual((status, reply["ok"], reply["reason"]), (200, False, "invalid_token"), reply)
+                self.assertNotIn(secret, json.dumps(reply, ensure_ascii=False) + stderr.getvalue())
+                self.assertEqual(len(self.tts.requests), before)
+
 
 class Saved:
     def __init__(self, token):
@@ -312,6 +323,24 @@ class OpenAiRouteTest(unittest.TestCase):
 
         self.server.tts_credentials = {"tts_openai": Locked()}
         self.assertEqual(self.request({}), self.unvoiced("secret_store_unavailable"))
+        self.assertEqual(self.service.requests, [])
+
+    def test_a_key_that_cannot_be_a_header_is_refused_without_quoting_it(self):
+        secret = "sk-SECRETKEYVALUE"
+        for key in (f"sk-abc\n{secret}", f"sk-abc\r{secret}", f"sk-abc\x00{secret}", f"sk-中{secret}"):
+            for typed in (True, False):
+                with self.subTest(key=key, typed=typed):
+                    self.build()
+                    if not typed:
+                        self.server.tts_credentials = {"tts_openai": Saved(key)}
+                    stderr = io.StringIO()
+                    with patch("sys.stderr", stderr), self.assertNoLogs(level="DEBUG"):
+                        reply = self.request({"token": key} if typed else {})
+                    self.assertEqual(reply, self.unvoiced("invalid_token"))
+                    self.assertNotIn(secret, json.dumps(reply, ensure_ascii=False) + stderr.getvalue())
+                    self.assertEqual(self.service.requests, [])
+        from voice.voice_test import check
+        self.assertEqual(check(self.url, f"sk-abc\n{secret}", "voice_a", "zh")["reason"], "invalid_token")
         self.assertEqual(self.service.requests, [])
 
     def test_the_saved_key_does_not_go_to_another_address(self):

@@ -496,6 +496,28 @@ class UninstallCleanupTest(MemoryServerCase):
         self.assertEqual(self.request("DELETE", path)[1]["stage"], "complete")
         self.assertEqual(self.uninstall_rows(), ({"profile", "aster", "global"}, [("aster",)], [("aster",)]))
 
+    def test_a_fact_added_while_its_character_is_uninstalled_is_refused_or_cleared(self):
+        registered = self.server.characters.registered
+        uninstall = {}
+
+        def remove_and_clean():
+            uninstall["status"], uninstall["body"] = self.request("DELETE", self.remove())
+
+        def uninstall_after_the_check(cid):
+            found = registered(cid)
+            worker = threading.Thread(target=remove_and_clean)
+            worker.start()
+            uninstall["worker"] = worker
+            worker.join(1)  # the uninstall either finishes here or waits for this write
+            return found
+
+        with patch.object(self.server.characters, "registered", side_effect=uninstall_after_the_check):
+            status, _ = self.request("POST", "/memory/facts", {"text": "卸载时写的", "owner": "character:shared"})
+        uninstall["worker"].join(HANG)
+        self.assertEqual((uninstall["status"], uninstall["body"]["stage"]), (200, "complete"))
+        self.assertIn(status, (201, 400))
+        self.assertEqual(self.fact_ids(), {"profile", "aster", "global"})
+
     def test_cleanup_deletes_the_removed_characters_tried_motions_only(self):
         tried = self.server.state_dir / TRIED_DIR
         for cid in ("shared", "aster"):
