@@ -1,0 +1,90 @@
+Map the G2PW model's weights from its file, so that only ONNX Runtime's packed copy stays in memory (1312 -> 491 MB).
+
+diff --git b/frontend/GPT_SoVITS/text/g2pw/mapped_onnx.py b/frontend/GPT_SoVITS/text/g2pw/mapped_onnx.py
+new file mode 100644
+index 0000000..d2838b5
+--- /dev/null
++++ b/frontend/GPT_SoVITS/text/g2pw/mapped_onnx.py
+@@ -0,0 +1,59 @@
++import mmap
++import os
++
++
++def _varint(n):
++    out = bytearray()
++    while n > 127:
++        out.append(n & 127 | 128); n >>= 7
++    out.append(n)
++    return bytes(out)
++
++
++def _field(number, data):
++    return _varint(number << 3 | 2) + _varint(len(data)) + data
++
++
++def _fields(buf, at, end):
++    """(number, start of the field, start and end of its value) of each protobuf field in buf[at:end]."""
++    def varint(i):
++        n = shift = 0
++        while True:
++            b = buf[i]; i += 1
++            n |= (b & 127) << shift; shift += 7
++            if b < 128:
++                return n, i
++    while at < end:
++        start = at
++        key, at = varint(at)
++        if key & 7 == 2:
++            size, at = varint(at)
++            stop = at + size
++        elif key & 7 == 0:
++            stop = varint(at)[1]
++        else:
++            stop = at + (8 if key & 7 == 1 else 4)
++        yield key >> 3, start, at, stop
++        at = stop
++
++
++def without_weights(path):
++    """The ONNX model at path, its large tensors named by their place in that file instead of held. ONNX Runtime maps them
++    there, so that only its own packed copy of the weights stays in memory; it needs the file's folder in
++    session.model_external_initializers_file_folder_path."""
++    with open(path, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as buf:
++        model = []
++        for number, start, at, end in _fields(buf, 0, len(buf)):
++            if number != 7:  # ModelProto.graph
++                model.append(buf[start:end]); continue
++            graph = []
++            for number, start, at, end in _fields(buf, at, end):
++                raw = [f for f in _fields(buf, at, end) if f[0] == 9] if number == 5 and end - at > 4096 else ()  # initializer.raw_data
++                if not raw:
++                    graph.append(buf[start:end]); continue
++                (_, cut, value, stop), = raw
++                place = {'location': os.path.basename(path), 'offset': value, 'length': stop - value}
++                graph.append(_field(5, buf[at:cut] + buf[stop:end] + b''.join(
++                    _field(13, _field(1, k.encode()) + _field(2, str(v).encode())) for k, v in place.items()) + b'\x70\x01'))
++            model.append(_field(7, b''.join(graph)))
++        return b''.join(model)
+diff --git a/frontend/GPT_SoVITS/text/g2pw/onnx_api.py b/frontend/GPT_SoVITS/text/g2pw/onnx_api.py
+index eef70d6..bbc3827 100644
+--- a/frontend/GPT_SoVITS/text/g2pw/onnx_api.py
++++ b/frontend/GPT_SoVITS/text/g2pw/onnx_api.py
+@@ -18,6 +18,7 @@ except Exception:  # upstream checkout without our overlay: keep the original be
+ 
+ from ..zh_normalization.char_convert import tranditional_to_simplified
+ from .dataset import get_char_phoneme_labels, get_phoneme_labels, prepare_onnx_input
++from .mapped_onnx import without_weights
+ from .utils import load_config
+ 
+ onnxruntime.set_default_logger_severity(3)
+@@ -348,8 +349,9 @@ class G2PWOnnxConverter(_G2PWBaseOnnxConverter):
+                 providers=["CUDAExecutionProvider", "CPUExecutionProvider"],
+             )
+         else:
++            sess_options.add_session_config_entry("session.model_external_initializers_file_folder_path", self.model_dir)
+             self.session_g2pw = onnxruntime.InferenceSession(
+-                onnx_path,
++                without_weights(onnx_path),
+                 sess_options=sess_options,
+                 providers=["CPUExecutionProvider"],
+             )
