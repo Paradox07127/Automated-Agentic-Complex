@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { CommFloat, GameSeg, GameTabs, GameWheel, LoadBar, MailNote, OptionStack, PkgRow, Stepper, type GameWheelItem, type WheelPress } from '../../src/ui/game';
+import { CommFloat, GameSeg, GameTabs, GameWheel, LoadBar, MailNote, OptionStack, PkgRow, RowMenu, Stepper, type GameWheelItem, type GameWheelProps, type WheelPress } from '../../src/ui/game';
 
 afterEach(() => {
   cleanup();
@@ -46,6 +46,22 @@ it('Stepper steps, by 10 with Shift, from a typed number too, and keeps the valu
   expect(onChange.mock.calls.flat()).toEqual([6, 1, 100000, 51]);
 });
 
+it('a list of values closes when its setting is locked while it is open', () => {
+  const list = (disabled: boolean) => <Stepper label="音色" options={['1', '2', '3', '4', '5', '6', '7'].map((v) => ({ value: v, label: v }))} value="1" disabled={disabled} onChange={() => {}} />;
+  const { rerender } = render(list(false));
+  fireEvent.click(screen.getByRole('button', { name: /^音色/, expanded: false }));
+  expect(screen.getByRole('listbox')).toBeTruthy();
+  rerender(list(true));
+  expect(screen.queryByRole('listbox')).toBeNull();
+});
+
+it('RowMenu: a row that is off does nothing', () => {
+  const onSelect = vi.fn();
+  render(<RowMenu label="更多" items={[{ label: '删除', disabled: true, onSelect }]} onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('menuitem', { name: '删除' }));
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
 it('MailNote: Esc that cancels an input-method candidate keeps the edited sentence', () => {
   const onText = vi.fn();
   render(<MailNote title="t" kind="k" time="1" lead="l" quote={{ title: 'q', body: 'b' }} text="改过的句子ni" original="原句" textLabel="句子" onText={onText} />);
@@ -78,12 +94,12 @@ it('CommFloat: the close key, half outside the window, is a clickable region of 
 const ITEMS: GameWheelItem[] = ['对话页', '待处理', '免打扰', '点穿', '放回原位', '自由活动', '送礼物', '角色页'].map((label, i) => ({ id: `s${i}`, label, icon: 'file' }));
 
 /** The wheel, drawn again for each press the shell forwards. */
-function wheel() {
+function wheel(props: Partial<GameWheelProps> = {}) {
   const onRun = vi.fn();
   const onClose = vi.fn();
-  const at = (items: (GameWheelItem | null)[], press?: WheelPress) => <GameWheel items={items} center={{ en: 'AC', name: '示例乙', desc: '待命' }} label="快捷轮盘" onRun={onRun} onClose={onClose} press={press} />;
+  const at = (items: (GameWheelItem | null)[], press?: WheelPress, more: Partial<GameWheelProps> = props) => <GameWheel items={items} center={{ en: 'AC', name: '示例乙', desc: '待命' }} label="快捷轮盘" onRun={onRun} onClose={onClose} press={press} {...more} />;
   const { rerender } = render(at(ITEMS));
-  return { onRun, onClose, send: (press: WheelPress, items: (GameWheelItem | null)[] = ITEMS) => rerender(at(items, press)) };
+  return { onRun, onClose, send: (press: WheelPress, items: (GameWheelItem | null)[] = ITEMS, more?: Partial<GameWheelProps>) => rerender(at(items, press, more)) };
 }
 
 it('GameWheel: a held press released in the centre, on an empty slot, or on a slot that changed under it runs nothing', () => {
@@ -102,6 +118,65 @@ it('GameWheel: a held press released in the centre, on an empty slot, or on a sl
   turned.send({ phase: 'move', x: 0, y: -80 });
   turned.send({ phase: 'up', x: 0, y: -80, ms: 400 }, [{ ...ITEMS[0]!, label: '结束对话' }, ...ITEMS.slice(1)]);
   expect(turned.onRun).not.toHaveBeenCalled();
+});
+
+/** On slot 2, right of the centre. */
+const ON_2: WheelPress = { phase: 'move', x: 178, y: 0 };
+const UP_2: WheelPress = { ...ON_2, phase: 'up', ms: 900 };
+const DEEP = ITEMS.map((it, i) => (i === 2 ? { ...it, deeper: true } : it));
+
+it('GameWheel: one press runs one command, on its release', () => {
+  const { onRun, send } = wheel();
+  send(ON_2);
+  expect(onRun).not.toHaveBeenCalled();
+  send(UP_2);
+  send({ ...UP_2, x: 0, y: 178 });
+  expect(onRun.mock.calls).toEqual([['s2', 2]]);
+});
+
+it('GameWheel: resting on a slot opens its level once; that slot, or a level that came by itself, runs nothing on release', () => {
+  vi.useFakeTimers();
+  const opened = wheel({ level: 'a' });
+  opened.send(ON_2, DEEP);
+  act(() => vi.advanceTimersByTime(300));
+  expect(opened.onRun).toHaveBeenCalledTimes(1);
+  opened.send(ON_2, ITEMS, { level: 'b' });
+  opened.send(UP_2, ITEMS, { level: 'b' });
+  expect(opened.onRun).toHaveBeenCalledTimes(1);
+  cleanup();
+  const replaced = wheel({ level: 'a' });
+  replaced.send(ON_2);
+  replaced.send(ON_2, ITEMS, { level: 'b' });
+  replaced.send(UP_2, ITEMS, { level: 'b' });
+  expect(replaced.onRun).not.toHaveBeenCalled();
+});
+
+it('GameWheel: resting opens nothing on a slot that is off or that changed meanwhile', () => {
+  vi.useFakeTimers();
+  const { onRun, send } = wheel();
+  send(ON_2, DEEP.map((it) => ({ ...it, off: '已关闭', offRuns: true })));
+  act(() => vi.advanceTimersByTime(300));
+  cleanup();
+  const turned = wheel();
+  turned.send(ON_2, DEEP);
+  turned.send(ON_2, DEEP.map((it) => ({ ...it, label: `${it.label}二` })));
+  act(() => vi.advanceTimersByTime(300));
+  expect([...onRun.mock.calls, ...turned.onRun.mock.calls]).toEqual([]);
+});
+
+it('GameWheel: opened at the screen’s edge, a press let go where it began runs nothing', () => {
+  const { onRun, send } = wheel({ origin: { x: 10, y: 10 } });
+  send({ phase: 'up', x: -216, y: -216, ms: 100 });
+  expect(onRun).not.toHaveBeenCalled();
+});
+
+it('GameWheel: a held key runs its command once', () => {
+  const { onRun } = wheel();
+  const menu = screen.getByRole('menu', { name: '快捷轮盘' });
+  for (const repeat of [false, true, true]) fireEvent.keyDown(menu, { key: '3', repeat });
+  fireEvent.keyDown(menu, { key: 'ArrowRight' });
+  for (const repeat of [false, true, true]) fireEvent.keyDown(menu, { key: 'Enter', repeat });
+  expect(onRun.mock.calls).toEqual([['s2', 2], ['s0', 0]]);
 });
 
 it('GameWheel: a click on a slot runs it, and one past the wheel only closes it', () => {

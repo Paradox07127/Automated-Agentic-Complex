@@ -76,3 +76,11 @@ it('a scan that answers after 取消 or after the page is gone opens nothing and
     expect(drop).toHaveBeenCalledTimes(end === 'cancel' ? 1 : 2);
   }
 });
+
+it.each(['取消', 'leaving the page'])('the files a scan unpacked are discarded on %s', async (end) => {
+  const drop = vi.spyOn(bridge.mmd, 'dropScan');
+  const sheet = await open();
+  if (end === '取消') await click(sheet.getByRole('button', { name: '取消' }));
+  else cleanup();
+  expect(drop).toHaveBeenCalledWith('scan_1');
+});

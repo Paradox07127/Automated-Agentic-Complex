@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { MockRoute } from '../../src/mock/types';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -60,6 +60,41 @@ describe('功能 canvas from GET /plugins', () => {
       expect(pop.textContent).toContain('屏幕识读 ✓');
       await act(async () => void fireEvent.click(within(pop).getByRole('button', { name: '安装并开启' })));
       await waitFor(() => expect(node('bob.polite-rewrite')).not.toBeNull());
+    });
+
+    it.each(['取消', 'Esc'])('%s in the confirm window installs nothing', async (how) => {
+      const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
+      await mount();
+      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入插件…' })));
+      const pop = await screen.findByRole('dialog', { name: '安装插件「礼貌改写」' });
+      await act(async () => void (how === 'Esc' ? fireEvent.keyDown(document.activeElement!, { key: 'Escape' }) : fireEvent.click(within(pop).getByRole('button', { name: '取消' }))));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(request.mock.calls.filter(([, path]) => path.startsWith('/plugins/install/')).map((c) => c[2])).toEqual([{ confirm: false }]);
+    });
+
+    it('installing a plug-in turns on the features it needs', async () => {
+      pluginsOn('light_ai');
+      await mount();
+      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入插件…' })));
+      const pop = await screen.findByRole('dialog', { name: '安装插件「礼貌改写」' });
+      await act(async () => void fireEvent.click(within(pop).getByRole('button', { name: '连同屏幕识读一起安装并开启' })));
+      await waitFor(async () => expect((await window.agenticComplex!.settings.read()).saved['plugins.screen_reading']).toBe(true));
+    });
+
+    it('a removal is sent once, and one agentd refuses says so and keeps the plug-in', async () => {
+      const real = window.agenticComplex!.agentd.request;
+      let answer: (() => void) | undefined;
+      const request = vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation(((method: 'GET', path: string, body: unknown) =>
+        (method as string) === 'DELETE' ? new Promise((r) => (answer = () => r({ status: 500, body: null, error: { code: 'internal' } }))) : real(method, path, body)) as typeof real);
+      await mount(`&item=${encodeURIComponent(USER_PLUGIN.id)}`);
+      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '移除插件…' })));
+      const key = within(await screen.findByRole('dialog', { name: /移除「截图翻译」/ })).getByRole('button', { name: '移除' });
+      await act(async () => void fireEvent.click(key));
+      await act(async () => void fireEvent.click(key));
+      expect(request.mock.calls.filter(([method]) => method === 'DELETE')).toHaveLength(1);
+      await act(async () => answer!());
+      await screen.findByText(/^没能移除/);
+      expect(node(USER_PLUGIN.id)).not.toBeNull();
     });
   });
 
@@ -122,6 +157,11 @@ describe('功能 canvas from GET /plugins', () => {
         await new Promise((r) => setTimeout(r, 20));
       });
       expect(box.value).toBe('AB');
+      if (how === 'taken') return;
+      // Left alone, a refused text goes back to the saved one.
+      await act(async () => void fireEvent.blur(box));
+      await act(async () => void answer!());
+      await waitFor(() => expect(box.value).toBe('old'));
     });
   });
 });

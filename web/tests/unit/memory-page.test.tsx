@@ -4,10 +4,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import type { StreamEvent } from '../../src/bridge/protocol';
+import { resetOnAccessChange } from '../../src/data/accessReset';
 import { createQueryClient } from '../../src/data/queryClient';
 import { v31Id } from '../../src/mock/fixtures/ids';
 import { MemoryPage } from '../../src/pages/memory/Page';
 import { UNDO_MS } from '../../src/pages/memory/Votes';
+import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset } from './plugins';
 
@@ -98,7 +100,7 @@ describe('待确认', () => {
     await waitFor(() => expect(asks()).toHaveLength(3), T);
     type(screen.getByRole('textbox', { name: '修改内容' }), '周报按客户分组');
     fireEvent.click(voteKey('全部确认'));
-    await waitFor(() => expect(writes().map(([, p]) => p).sort()).toEqual(['c2', 'c3'].map((k) => `/memory/facts/${v31Id(k)}/confirm`).sort()));
+    await waitFor(() => expect(writes()).toEqual(['c2', 'c3'].map((k) => ['POST', `/memory/facts/${v31Id(k)}/confirm`, { expected_version: 1 }])));
     fireEvent.keyDown(window, { key: '1' });
     await waitFor(() => expect(writes().at(-1)).toEqual(['PATCH', `/memory/facts/${v31Id('c1')}`, { expected_version: 1, text: '周报按客户分组' }]));
   });
@@ -118,6 +120,15 @@ describe('待确认', () => {
     expect(writes()).toEqual([]);
     act(() => void vi.advanceTimersByTime(UNDO_MS));
     await waitFor(() => expect(writes()).toEqual([['POST', `/memory/facts/${v31Id('c1')}/reject`, { expected_version: 1 }]]));
+  });
+
+  it('不记录 still counts when the page is left within the undo window', async () => {
+    mount();
+    await waitFor(() => expect(asks()).toHaveLength(3), T);
+    fireEvent.click(voteKey('不记录'));
+    expect(writes()).toEqual([]);
+    cleanup();
+    expect(writes()).toEqual([['POST', `/memory/facts/${v31Id('c1')}/reject`, { expected_version: 1 }]]);
   });
 });
 
@@ -165,8 +176,60 @@ describe('what is private', () => {
     const off = () => within(screen.getByRole('radiogroup', { name: '自动记录' })).getByRole('radio', { name: '关' });
     await waitFor(() => expect(asks()).toHaveLength(3), T);
     fireEvent.click(off());
+    fireEvent.click(off());
     await waitFor(() => expect(off().getAttribute('aria-checked')).toBe('true'));
     expect(writes()).toEqual([['PUT', '/memory/paused', { paused: true }]]);
+  });
+
+  it('自动记录 that could not be read shows neither 开 nor 关 and cannot be pressed', async () => {
+    answer = (_m, path) => (path === '/memory' ? { status: 500, body: null, error: { code: 'internal' } } : undefined);
+    mount();
+    await screen.findByText(/^未能读取记忆：/, {}, T);
+    const options = within(screen.getByRole('radiogroup', { name: '自动记录' })).getAllByRole('radio');
+    expect(options.map((o) => o.getAttribute('aria-checked'))).toEqual(['false', 'false']);
+    options.forEach((o) => fireEvent.click(o));
+    expect(writes()).toEqual([]);
+  });
+
+  it('锁定 and 不再提及 each turn on their own mark', async () => {
+    const id = v31Id('g1');
+    mount(`&sel=${id}`);
+    const pick = async (name: string) => {
+      fireEvent.click(within(await detail()).getByRole('button', { name: '更多' }));
+      fireEvent.click(await screen.findByRole('menuitem', { name }));
+    };
+    await pick('锁定');
+    await waitFor(() => expect(writes()).toEqual([['PUT', `/memory/facts/${id}/locked`, { locked: true }]]));
+    await pick('不再提及');
+    await waitFor(() => expect(writes().at(-1)).toEqual(['PUT', `/memory/facts/${id}/quiet`, { quiet: true }]));
+  });
+
+  it('with AI 对话 off no chat run is read for the line a memory came from', async () => {
+    setPlugins({ [pluginKey('light_ai')]: false });
+    mount(`&sel=${v31Id('g2')}`);
+    await within(await detail()).findByText(/^AI 对话已关闭/);
+    expect(calls.filter(([, path]) => path.startsWith('/memory/runs/'))).toEqual([]);
+  });
+
+  it.each(['a reset', 'an access change'])('回顾: %s takes the records off the page, and the one that was open does not open again', async (how) => {
+    const item = (n: string) => ({ id: `obs-${n.repeat(32)}`, at: 1_797_746_400, origin: 'browser', metadata: { title: `记录${n}` }, excerpt: '' });
+    let list: Promise<Reply> = Promise.resolve({ status: 200, body: { items: [item('a'), item('b')], next_cursor: null } });
+    answer = (_m, path) =>
+      path.startsWith('/observation/sources?') ? list : path.startsWith('/observation/sources/') ? { status: 200, body: { text: `原文${path[25]}`, next_offset: null } } : undefined;
+    const changes: Array<(c: { ids: string[] }) => void> = [];
+    vi.spyOn(getBridge().settings, 'onChange').mockImplementation((on) => (changes.push(on as (typeof changes)[number]), () => {}));
+    const { client } = mount('&view=activity');
+    resetOnAccessChange(client, getBridge().settings.onChange);
+    await act(async () => fireEvent.click(await screen.findByRole('tab', { name: /^回顾/ })));
+    fireEvent.click(await screen.findByText('记录b', {}, T));
+    await screen.findByText('原文b');
+    const old = await list;
+    let read!: (r: Reply) => void;
+    list = new Promise((r) => (read = r));
+    act(() => (how === 'a reset' ? feeds.forEach((on) => on({ event: 'reset', id: '1', data: '{}' })) : changes.forEach((on) => on({ ids: ['web'] }))));
+    await waitFor(() => expect(screen.queryByText(/^(记录|原文)/)).toBeNull());
+    await act(async () => read(old));
+    await screen.findByText('原文a');
   });
 
   it('a character’s own memories are shown, exported and added under her name', async () => {

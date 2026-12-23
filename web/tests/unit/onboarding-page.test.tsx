@@ -4,12 +4,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, HttpMethod } from '../../src/bridge/protocol';
 import { CHATGPT, MODELS } from '../../src/mock/fixtures/modelSettings';
+import { runtime } from '../../src/mock/runtime';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
 import { isDisabled } from './dom';
 import { pluginsReset } from './plugins';
 
 type Fake = AgenticComplexBridge;
-type Answer = (body: unknown) => { status: number; body: unknown; error?: { code: string } } | undefined;
+type Reply = { status: number; body: unknown; error?: { code: string } };
+type Answer = (body: unknown) => Reply | Promise<Reply> | undefined;
 
 let shell: Fake;
 /** Every request to agentd, `METHOD /path` with its body. */
@@ -43,6 +45,21 @@ async function toStep(n: number) {
   await waitFor(() => expect(step()).toBe(String(n)));
 }
 
+/** Picks a kernel once its cell can be pressed. */
+async function choose(name: RegExp) {
+  const cell = await screen.findByRole('radio', { name });
+  await waitFor(() => expect(isDisabled(cell)).toBe(false));
+  fireEvent.click(cell);
+}
+
+const harnessBridge = async () => (await shell.settings.read()).saved['plugins.harness_bridge'];
+const KERNELS = [
+  { backend: 'claude', acp_agent: null, name: 'Claude Code', version: null, state: 'signed_out' },
+  { backend: 'acp', acp_agent: 'deepseek-harness', name: 'DeepSeek Harness', version: null, state: 'ready' },
+];
+const localKernels = { 'GET /character/local-kernels': () => ({ status: 200, body: { kernels: KERNELS } }) };
+const PI = { provider: '', model: '', effort: null, backend: 'pi', runtime_source: 'bundled', auth_source: 'existing_login' };
+
 async function pick(select: string, option: string) {
   fireEvent.click(await screen.findByRole('button', { name: select }));
   fireEvent.click(within(await screen.findByRole('listbox', { name: select })).getByRole('option', { name: option }));
@@ -52,6 +69,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   delete window.agenticComplex;
+  window.location.hash = '';
   pluginsReset();
 });
 
@@ -158,23 +176,15 @@ describe('首次设置', () => {
   });
 
   it('gives 对话 to the picked kernel of this machine without the last one’s model, and back to Pi', async () => {
-    const kernels = [{ backend: 'acp', acp_agent: 'deepseek-harness', name: 'DeepSeek Harness', version: null, state: 'ready' }];
-    open({ 'GET /character/local-kernels': () => ({ status: 200, body: { kernels } }) });
+    open(localKernels);
     await toStep(2);
-    const bridge = async () => (await shell.settings.read()).saved['plugins.harness_bridge'];
-    const choose = async (name: RegExp) => {
-      const cell = await screen.findByRole('radio', { name });
-      await waitFor(() => expect(isDisabled(cell)).toBe(false));
-      fireEvent.click(cell);
-    };
-    const own = { provider: '', model: '', effort: null };
     await choose(/^DeepSeek Harness/);
-    await waitFor(async () => expect(await bridge()).toBe(true));
+    await waitFor(async () => expect(await harnessBridge()).toBe(true));
     await choose(/^Pi/);
-    await waitFor(async () => expect(await bridge()).toBe(false));
+    await waitFor(async () => expect(await harnessBridge()).toBe(false));
     expect(bodies('PUT /character/runtime')).toEqual([
-      { ...own, backend: 'acp', runtime_source: 'local', auth_source: 'existing_login', acp_agent: 'deepseek-harness', acp_launcher: 'local' },
-      { ...own, backend: 'pi', runtime_source: 'bundled', auth_source: 'existing_login' },
+      { ...PI, backend: 'acp', runtime_source: 'local', acp_agent: 'deepseek-harness', acp_launcher: 'local' },
+      PI,
     ]);
   });
 
@@ -190,5 +200,132 @@ describe('首次设置', () => {
     fireEvent.click(row('apikey').getByRole('button', { name: '保存' }));
     await act(async () => {});
     expect(bodies('POST /model/settings')).toEqual([{ provider: 'openai' }]);
+    fireEvent.change(field(), { target: { value: 'sk-openai-0123456789' } });
+    fireEvent.click(row('apikey').getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(bodies('POST /model/settings').at(-1)).toEqual({ provider: 'openai', api_key: 'sk-openai-0123456789' }));
+  });
+
+  it('saves the key typed for a provider of Pi’s catalog under that provider', async () => {
+    open({ 'GET /model/settings': () => ({ status: 200, body: { ...MODELS, provider: 'pi_catalog', backends: { ...MODELS.backends, pi_catalog: { ...MODELS.backends.pi_catalog, pi_provider: 'groq' } } } }) });
+    await toStep(2);
+    await waitFor(() => expect(isDisabled(row('apikey').getByLabelText('API Key', { selector: 'input' }))).toBe(false));
+    fireEvent.change(row('apikey').getByLabelText('API Key', { selector: 'input' }), { target: { value: 'gsk_0123456789' } });
+    fireEvent.click(row('apikey').getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(bodies('POST /model/settings')).toEqual([{ provider: 'pi_catalog', pi_provider: 'groq', api_key: 'gsk_0123456789' }]));
+  });
+
+  it('leaves 无需密钥 behind when another service than the compatible API is picked', async () => {
+    open({
+      'GET /model/settings': () => ({ status: 200, body: { ...MODELS, provider: 'compatible' } }),
+      'GET /character/runtime': () => ({ status: 200, body: { ...runtime('pi'), auth_source: 'local_no_auth' } }),
+    });
+    await toStep(2);
+    await waitFor(() => expect(row('apikey').queryByLabelText('API Key', { selector: 'input' })).toBeNull());
+    await pick('模型提供方', 'DeepSeek');
+    await waitFor(() => expect(bodies('POST /model/settings')).toEqual([{ provider: 'deepseek' }]));
+    expect(bodies('PUT /character/runtime')).toEqual([{ auth_source: 'api_key' }]);
+  });
+
+  it('gives 对话 back to Pi when the picked kernel’s switch is refused', async () => {
+    open(localKernels, (fake) => ({ settings: { ...fake.settings, save: async () => ({ error: 'not_allowed', restart: 'none', notApplied: [] }) } }));
+    await toStep(2);
+    await choose(/^DeepSeek Harness/);
+    await waitFor(() => expect(bodies('PUT /character/runtime').at(-1)).toEqual(PI));
+    expect(await harnessBridge()).not.toBe(true);
+  });
+
+  it('takes the next kernel only once the first is saved, so the later pick is the one that runs', async () => {
+    let first: (() => void) | undefined;
+    const sentKernels = () => bodies('PUT /character/runtime').map((b) => (b as { backend: string }).backend);
+    open({
+      ...localKernels,
+      'PUT /character/runtime': (body) => {
+        const saved = { status: 200, body: { ...runtime('pi'), error: null, ...(body as object) } };
+        return first ? saved : new Promise((r) => (first = () => r(saved)));
+      },
+    });
+    await toStep(2);
+    await choose(/^DeepSeek Harness/);
+    fireEvent.click(screen.getByRole('radio', { name: /^Claude Code/ }));
+    expect(sentKernels()).toEqual(['acp']);
+    await act(async () => first!());
+    await choose(/^Claude Code/);
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^Claude Code/ }).getAttribute('aria-checked')).toBe('true'));
+    expect(sentKernels()).toEqual(['acp', 'claude']);
+  });
+
+  it('signs a kernel that is signed out on this machine in through the app', async () => {
+    open(localKernels);
+    await toStep(2);
+    await choose(/^Claude Code/);
+    await waitFor(() => expect(bodies('PUT /character/runtime')).toEqual([expect.objectContaining({ backend: 'claude', auth_source: 'product_login' })]));
+  });
+
+  it('tests no model before a change, nor once AI 对话 is turned off after one', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    open();
+    await toStep(2);
+    const settled = () => act(() => vi.advanceTimersByTimeAsync(2000));
+    await screen.findByText('尚未测试');
+    await settled();
+    expect(bodies('POST /model/test')).toEqual([]);
+    await pick('模型', 'Claude Sonnet 5');
+    await waitFor(() => expect(bodies('POST /model/settings')).toHaveLength(1));
+    fireEvent.click(screen.getByRole('switch', { name: 'AI 对话' }));
+    await waitFor(async () => expect((await shell.settings.read()).saved['plugins.light_ai']).toBe(false));
+    await settled();
+    expect(bodies('POST /model/test')).toEqual([]);
+  });
+
+  it.each([true, false])('下载 of the Breeze model asks once and does not download an installed one (installed: %s)', async (installed) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const model = { id: 'q8_0', name: 'Q8_0', precision: 'q8_0', bytes: 3_568_844_480, estimate_gib: 4.7, default: true, installed, current: false, source: null };
+    // A guide that asks again and again is left waiting, so this test ends.
+    const answer = () => (sent.filter(([r]) => r.startsWith('POST /voice/models')).length > 2 ? new Promise<Reply>(() => {}) : { status: 200, body: { models: [model], job: null, current: null } });
+    open({ 'GET /voice/models': answer, 'POST /voice/models/download': answer, 'POST /voice/models/activate': answer });
+    void shell.settings.save({ voiceProvider: 'breeze_cpp' });
+    await toStep(3);
+    fireEvent.click(await screen.findByRole('button', { name: '下载' }));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(bodies('POST /voice/models/download')).toHaveLength(installed ? 0 : 1);
+    expect(bodies('POST /voice/models/activate')).toHaveLength(installed ? 1 : 0);
+  });
+
+  it('shows a voice test only for the character it ran for', async () => {
+    window.location.hash = '#/?male=1';
+    open();
+    await toStep(3);
+    fireEvent.click(await screen.findByRole('button', { name: '测试' }));
+    await screen.findByText(/^语音正常/);
+    fireEvent.click(screen.getByRole('tab', { name: '01 角色' }));
+    const other = await screen.findByRole('radio', { name: /^祀/ });
+    fireEvent.click(other);
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^祀/ }).getAttribute('aria-checked')).toBe('true'));
+    fireEvent.click(screen.getByRole('tab', { name: '03 声音' }));
+    await screen.findByRole('button', { name: '测试' });
+    expect(screen.queryByText(/^语音正常/)).toBeNull();
+  });
+
+  it('opened in the main window, runs the setup again only once confirmed', async () => {
+    const action = vi.fn(async () => {});
+    open({}, (fake) => ({ surface: 'main', app: { ...fake.app, action } }));
+    fireEvent.click(await screen.findByRole('button', { name: '重新运行首次设置' }));
+    const ask = await screen.findByRole('dialog', { name: '重新运行首次设置？' });
+    expect(action).not.toHaveBeenCalled();
+    fireEvent.click(within(ask).getByRole('button', { name: '开始' }));
+    await waitFor(() => expect(action).toHaveBeenCalledWith('open_onboarding'));
+  });
+
+  it('waits for the restarted background service, not the old one still answering, and stops waiting after a minute', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    open({}, (fake) => ({ settings: { ...fake.settings, save: async (c) => ({ ...(await fake.settings.save(c)), restart: 'backend' }) } }));
+    await toStep(2);
+    await waitFor(() => expect(isDisabled(screen.getByRole('button', { name: '测试' }))).toBe(false));
+    fireEvent.click(screen.getByRole('switch', { name: 'AI 对话' }));
+    await screen.findByText('正在重启后台服务');
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(screen.queryAllByText('正在重启后台服务')).not.toEqual([]);
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(screen.queryAllByText('后台服务尚未完成重启')).not.toEqual([]);
   });
 });

@@ -198,6 +198,14 @@ describe('动作编排 › 触发和播放参数', () => {
     expect(isDisabled(within(inspector()).getByRole('button', { name: `「${FIDGET}」的权重：增加` }))).toBe(true);
   });
 
+  it('keeps the last motion of a pool', async () => {
+    await mount();
+    await pick(trigger('空闲 · 第 1 档'));
+    await click(within(inspector()).getByRole('button', { name: `移除「${FIDGET}」` }));
+    expect(inspector().querySelector(`[data-entry="${FIDGET}"]`)).not.toBeNull();
+    expect(unsaved()).toBe('');
+  });
+
   it('keeps the draft when reading the graph again fails, and says so in place', async () => {
     await mount();
     await pick(trigger('空闲 · 第 1 档'));

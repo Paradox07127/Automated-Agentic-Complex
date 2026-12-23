@@ -1,7 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { createFakeBridge } from '../../src/bridge/fake';
+import { GuideLayer, REPLAY_GUIDE } from '../../src/guide/GuideLayer';
 import { GuideRun } from '../../src/guide/GuideRun';
 import type { GuideTour } from '../../src/guide/tours';
+import { FakeAudio, played, type AudioNode } from './fakeAudio';
+import { WithQuery } from './withQuery';
 
 /** A `[data-guide]` element the page laid out on screen. */
 function anchor(id: string) {
@@ -20,6 +24,8 @@ function run(kind: GuideTour['kind'], steps: GuideTour['steps']) {
 afterEach(() => {
   cleanup();
   document.body.innerHTML = '';
+  vi.unstubAllGlobals();
+  delete window.agenticComplex;
 });
 
 it('a page tour passes over a step whose target is not on screen and can be finished', () => {
@@ -37,4 +43,22 @@ it('a tour that blocks the page ends when its target never shows, so the page is
   const onEnd = run('strong', [{ target: 'here', speaker: 'tip', text: '一' }, { target: 'gone', speaker: 'tip', text: '二' }]);
   fireEvent.click(document.querySelector('[data-guide="here"]')!);
   await waitFor(() => expect(onEnd).toHaveBeenCalledWith('missing'), { timeout: 3000 });
+});
+
+it('opens no tour until the saved volume is read, so her line plays at it', async () => {
+  played.length = 0;
+  vi.stubGlobal('AudioContext', FakeAudio);
+  const bridge = (window.agenticComplex = createFakeBridge({ surface: 'main', still: true }));
+  let read!: () => void;
+  const settings = await bridge.settings.read();
+  vi.spyOn(bridge.settings, 'read').mockReturnValue(new Promise((r) => (read = () => r({ ...settings, saved: { ...settings.saved, voice_volume: 0 } }))));
+  for (const id of ['home-pages', 'home-tools', 'home-notice']) anchor(id);
+  render(<GuideLayer page="home" still={false} demo={null} />, { wrapper: WithQuery });
+  window.dispatchEvent(new Event(REPLAY_GUIDE));
+  await new Promise((r) => setTimeout(r, 100));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  read();
+  await screen.findByRole('dialog');
+  await waitFor(() => expect(played).toHaveLength(1));
+  expect((played[0]!.source.to[0] as AudioNode).gain!.value).toBe(0);
 });

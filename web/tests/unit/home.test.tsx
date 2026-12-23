@@ -4,11 +4,12 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge, type DesktopState } from '../../src/bridge';
 import { createQueryClient } from '../../src/data/queryClient';
-import { APPROVALS, pick } from '../../src/mock/fixtures';
-import { A2, A3 } from '../../src/mock/fixtures/ids';
+import { APPROVALS, pick, QUESTIONS } from '../../src/mock/fixtures';
+import { A2, A3, Q1 } from '../../src/mock/fixtures/ids';
 import { Disc } from '../../src/pages/home/Disc';
 import { HomePage } from '../../src/pages/home/Page';
-import { setPlugins } from '../../src/shell/plugins';
+import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
+import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { formatClock } from '../../../protocol/ui-bridge/time.mts';
 import { pluginsOn, pluginsReset } from './plugins';
 
@@ -82,6 +83,43 @@ describe('home disc', () => {
     fireEvent.keyDown(screen.getByRole('button', { name: '详情' }), { key: 'Escape' });
     expect(act.onApprove).toHaveBeenCalledExactlyOnceWith(a, 'deny');
   });
+
+  it.each(['pointer', 'keyboard'])('a dangerous approval needs a second, separate press by pointer: %s', (how) => {
+    vi.useFakeTimers();
+    const a = { ...pick(APPROVALS, A2), dangerous: true };
+    const act_ = { onApprove: vi.fn(async () => {}), onAnswer: vi.fn(async () => {}), onReply: vi.fn(async () => {}) };
+    render(<Disc title="圆盘" her={null} urgent={[a]} act={act_} go={vi.fn()} onRetry={vi.fn()} />);
+    const approve = () => screen.getByRole('button', { name: /批准$/ });
+    // As the browser does: ⏎ on a button clicks it unless the key was taken.
+    const press = () => (how === 'pointer' || fireEvent.keyDown(approve(), { key: 'Enter' })) && fireEvent.click(approve());
+    press();
+    expect(act_.onApprove).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(1000));
+    press();
+    expect(act_.onApprove).toHaveBeenCalledTimes(how === 'pointer' ? 1 : 0);
+    vi.useRealTimers();
+  });
+
+  it('拒绝 on a role’s approval denies it; Esc in an input method or while the answer is out sends nothing', () => {
+    const q = { ...pick(QUESTIONS, Q1), interaction_kind: 'approval' as const };
+    const act = { onApprove: vi.fn(async () => {}), onAnswer: vi.fn(() => new Promise<void>(() => {})), onReply: vi.fn(async () => {}) };
+    render(<Disc title="圆盘" her={null} urgent={[q]} act={act} go={vi.fn()} onRetry={vi.fn()} />);
+    const deny = screen.getByRole('button', { name: '拒绝' });
+    fireEvent.keyDown(deny, { key: 'Escape', isComposing: true });
+    expect(act.onAnswer).not.toHaveBeenCalled();
+    fireEvent.click(deny);
+    fireEvent.keyDown(deny, { key: 'Escape' });
+    expect(act.onAnswer.mock.calls).toEqual([[q, '拒绝']]);
+  });
+});
+
+it('with the plug-ins off the home reads nothing of the user’s work', async () => {
+  setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), false])));
+  const request = vi.spyOn(getBridge().agentd, 'request');
+  await mountRead();
+  const paths = request.mock.calls.map(([, path]) => path.split('?')[0]);
+  expect(paths).toContain('/health');
+  expect(paths).not.toContain('/agent/snapshot');
 });
 
 describe('home quit', () => {

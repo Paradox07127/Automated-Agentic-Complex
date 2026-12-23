@@ -55,6 +55,7 @@ describe('舞蹈 page', () => {
     await waitFor(() => expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'mmd_a' })));
     await act(async () => listeners.forEach((l) => l({ id: 'mmd_a', tS: 3, durationS: 12.5, paused: false })));
     await waitFor(() => expect(hide).toHaveBeenCalled());
+    expect(screen.getByRole('button', { name: '停止桌面播放' })).toBeTruthy();
   });
 
   it('a looped 桌面播放 can be stopped', async () => {

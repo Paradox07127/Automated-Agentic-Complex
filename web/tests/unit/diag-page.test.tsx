@@ -58,6 +58,7 @@ describe('diag restart', () => {
   let restarts: string[];
   let reads: number;
   let push: (e: StreamEvent) => void;
+  let reopened: () => void;
   beforeEach(() => {
     sup = { agentd: { state: 'running', pid: 100 }, avatar: { state: 'running', pid: 200 } };
     restarts = [];
@@ -67,7 +68,7 @@ describe('diag restart', () => {
     window.agenticComplex = {
       ...fake,
       supervisor: { ...fake.supervisor, state: async () => ((reads += 1), sup), restart: async (t) => void restarts.push(t) },
-      diag: { subscribe: (on) => ((push = on), () => {}) },
+      diag: { subscribe: (on, again) => ((push = on), (reopened = again ?? (() => {})), () => void (push = () => {})) },
     };
   });
   const menu = async (item: string, confirm: string) => {
@@ -88,5 +89,45 @@ describe('diag restart', () => {
     await waitFor(() => expect(screen.getByText('■ 重启失败')).toBeTruthy());
     expect(document.body.textContent).not.toContain('已重启');
     expect(screen.getByText('后台服务未能重新启动')).toBeTruthy();
+  });
+
+  it('全部重启 and a process row ask first, and a process that is restarting is not restarted again', async () => {
+    mount('tab=proc');
+    render(<ToastHost />);
+    const row = () => within(document.querySelector<HTMLElement>('[data-nav-target="proc-agentd"]')!);
+    await waitFor(() => expect(row().getByRole('button', { name: '重启' })).toBeTruthy());
+    fireEvent.click(row().getByRole('button', { name: '重启' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '取消' }));
+    expect(restarts).toEqual([]);
+    fireEvent.click(row().getByRole('button', { name: '重启' }));
+    await act(async () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '重启后台服务' })));
+    fireEvent.click(screen.getAllByRole('button', { name: '重启' }).find((b) => b.getAttribute('aria-haspopup') === 'menu')!);
+    fireEvent.click(screen.getByRole('menuitem', { name: '全部重启…' }));
+    expect(restarts).toEqual(['agentd']);
+    await act(async () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '全部重启' })));
+    expect(restarts).toEqual(['agentd']);
+    await screen.findByText('后台服务正在重启');
+  });
+
+  it('shows the state the stream sends, reads all again after a gap or a reconnect, and stops while paused', async () => {
+    const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
+    const state = (phase: string | null) => act(async () => push({ event: 'state', id: 'b', data: JSON.stringify({ ...DIAG_STATE, turn: { ...DIAG_STATE.turn, phase } }) } as StreamEvent));
+    /** `then` reads the turns again, which no stream event carries. */
+    const rereads = async (then: () => void) => {
+      request.mockClear();
+      await act(async () => then());
+      await waitFor(() => expect(request.mock.calls.map(([, path]) => path.split('?')[0])).toContain('/trace/turns'));
+    };
+    mount('tab=state');
+    await screen.findByRole('region', { name: '状态' });
+    await state('ended');
+    await screen.findByText('上一轮已结束');
+    await rereads(() => push({ event: 'gap', id: null, data: '{}' }));
+    await rereads(() => reopened());
+    await state('ended');
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    await state('thinking');
+    expect(screen.getByText('上一轮已结束')).toBeTruthy();
+    await rereads(() => fireEvent.click(screen.getByRole('button', { name: '继续' })));
   });
 });

@@ -55,6 +55,13 @@ describe('a plug-in\'s details', () => {
   });
 });
 
+it('says what else stops before a feature is turned off', async () => {
+  pluginsOn('light_ai', 'harness_bridge', 'personal_agent');
+  await mount('&item=plugins.light_ai');
+  const panel = await screen.findByRole('complementary');
+  await within(panel).findByText(/^关闭后，.*派发任务与定时任务.*也将同步停用。$/);
+});
+
 describe('Screen Awareness\'s records while it is off', () => {
   const clearOff = async (incomplete: boolean) => {
     const real = window.agenticComplex!.agentd.request;

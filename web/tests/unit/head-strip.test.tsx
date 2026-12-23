@@ -32,6 +32,27 @@ describe('HeadStrip', () => {
     fireEvent.keyDown(document.body, { key: 'e', metaKey: true });
     expect(onPick).toHaveBeenCalledTimes(2);
   });
+
+  it.each([{ pending: 'b' }, { offline: true }, { importing: true }])('picks no one with %o', (busy) => {
+    const onPick = vi.fn();
+    render(<HeadStrip label="角色" keys heads={HEADS} current="a" onPick={onPick} {...busy} />);
+    fireEvent.click(head('丙'));
+    fireEvent.keyDown(document.body, { key: 'e' });
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it('a drag along the row picks no one, a click does', () => {
+    const onPick = vi.fn();
+    render(<HeadStrip label="角色" heads={HEADS} current="a" onPick={onPick} />);
+    Object.defineProperties(screen.getByRole('group', { name: '角色' }), { scrollWidth: { value: 900 }, clientWidth: { value: 300 } });
+    fireEvent.pointerDown(head('乙'), { button: 0, pointerId: 1, clientX: 200 });
+    fireEvent.pointerMove(head('乙'), { pointerId: 1, clientX: 120 });
+    fireEvent.pointerUp(head('乙'), { pointerId: 1, clientX: 120 });
+    fireEvent.click(head('乙'));
+    expect(onPick).not.toHaveBeenCalled();
+    fireEvent.click(head('乙'));
+    expect(onPick).toHaveBeenCalledExactlyOnceWith('b');
+  });
 });
 
 describe('the character page header', () => {

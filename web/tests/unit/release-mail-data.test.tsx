@@ -1,5 +1,5 @@
 import { useIsFetching } from '@tanstack/react-query';
-import { cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import type { ReleaseMailResponse } from '../../src/bridge/agentd-routes.generated';
@@ -56,4 +56,41 @@ it('shows a notice only on the versions it names', async () => {
   const { result } = renderHook(() => useCodex(), { wrapper: WithQuery });
   await waitFor(() => expect(result.current.status).toBe('success'));
   expect(result.current.notices.filter((n) => n.date === '2100-01-01').map((n) => n.id)).toEqual(['all', 'this']);
+});
+
+it('keeps a mail read through an older reply still on its way, and through a first read from before it', async () => {
+  const id = `release:${REGULAR.tag}`;
+  const body = (read: string[]) => ({ status: 200, body: { releases: [REGULAR], read, checked_at: null, ok: true, offline: false } });
+  let saved: string[] = [];
+  const waiting: Array<() => void> = [];
+  let slow = '/release-mail/sync';
+  vi.spyOn(getBridge().agentd, 'request').mockImplementation((async (_m: string, path: string, sent?: { ids: string[] }) => {
+    if (path === '/release-mail/read') saved = sent!.ids;
+    const reply = body(saved);
+    if (path === slow) await new Promise<void>((r) => waiting.push(r));
+    return reply;
+  }) as never);
+  const settle = () => act(() => new Promise((r) => setTimeout(r, 20)));
+  const open = () => renderHook(() => useReleaseMail(), { wrapper: WithQuery }).result;
+  const loaded = open();
+  await waitFor(() => expect(loaded.current.mails).toHaveLength(1));
+  const synced = loaded.current.sync(true);
+  await act(() => loaded.current.markRead([id]));
+  await act(async () => (waiting.splice(0).forEach((r) => r()), void (await synced)));
+  await settle();
+  expect(loaded.current.unread).toBe(0);
+  cleanup();
+  saved = [];
+  slow = '/release-mail';
+  const first = open();
+  await waitFor(() => expect(waiting).toHaveLength(1));
+  slow = '';
+  await act(async () => {
+    const marked = first.current.markRead([id]);
+    waiting.splice(0).forEach((r) => r());
+    await marked;
+  });
+  await settle();
+  expect(first.current.mails).toHaveLength(1);
+  expect(first.current.unread).toBe(0);
 });
