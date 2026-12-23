@@ -5,7 +5,7 @@ import styles from './GameFrame.module.css';
 /**
  * 游戏外框，三种：
  * - monitor（默认，监视框）：深底（浅色主题白@.55）+ 1.5 px 亮框，左上黑底斜切小牌标题（中文 + 英文微标），右下微型英文和条码；
- * - media（引导外框，GuideMediaPanel）：半透明底、两侧 4 px 竖条和刻度、左上微型字 + REC 牌、右上条码、两角细十字；
+ * - media（引导外框，GuideMediaPanel）：半透明底、两侧 4 px 竖条和刻度、左上微型字、右上条码、两角细十字；
  * - chart（图表板，电力统计）：深顶条（标题 + 微型英文）+ 浅格面。
  * 都不加阴影。
  */
@@ -44,10 +44,11 @@ export function GameFrame({ title, micro, foot, variant = 'monitor', label, comp
         <i className={styles.cross} data-at="b" aria-hidden="true" />
         <i className={styles.tickL} aria-hidden="true" />
         <i className={styles.tickR} aria-hidden="true" />
-        <span className={styles.mediaMark} aria-hidden="true">
-          {micro && <MicroLabel>{micro}</MicroLabel>}
-          <span className={styles.rec}>REC</span>
-        </span>
+        {micro && (
+          <span className={styles.mediaMark} aria-hidden="true">
+            <MicroLabel>{micro}</MicroLabel>
+          </span>
+        )}
         <span className={styles.mediaCode}>
           <Barcode width={40} height={8} />
         </span>

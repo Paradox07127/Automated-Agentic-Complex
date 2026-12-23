@@ -27,7 +27,7 @@ interface StepCopy {
 
 export const STEPS: Record<OnboardingStep, StepCopy> = {
   1: { id: 'char', icon: 'charinfo_icon' },
-  2: { id: 'chat', icon: 'sns_icon' },
+  2: { id: 'chat', icon: 'hubdata' },
   3: { id: 'voice', icon: 'icon_settings_audio' },
   4: { id: 'done', icon: 'icon_mission_complet' },
 };

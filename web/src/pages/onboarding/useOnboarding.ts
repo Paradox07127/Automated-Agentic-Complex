@@ -8,7 +8,7 @@ import { setRunningPlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { demoOps, demoRoster } from './demo';
 
-export type OpName = 'advance' | 'back' | 'goto' | 'skip' | 'complete';
+export type OpName = 'advance' | 'goto' | 'skip' | 'complete';
 
 const OP_CODES = ['busy', 'invalid_state', 'offline'] as const;
 

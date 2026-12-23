@@ -499,6 +499,7 @@
     },
     "acpOwnLogin": "使用 ACP 智能体自身登录方式；选定智能体并应用后，可在此完成登录",
     "mainModelDesc": "留空时使用引擎默认模型",
+    "effortInfo": "等级越高，回答复杂问题越准确，但更慢，也更费用量。「应用默认」：平时对话按 AI 引擎自己的设置，她主动开口时用低强度，更快、更省。",
     "pickAcpFirst": "请先选择 ACP 智能体",
     "perMillion": "每百万 Token",
     "usedUsd": "今日已用费用",

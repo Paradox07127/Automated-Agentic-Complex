@@ -132,7 +132,6 @@ const level = (l: keyof Resources['settings']['fields']['level']) => i18next.t(`
 
 export const RUNTIME_EFFORT: Opt[] = [
   { value: '', get label() { return i18next.t('settings:fields.appDefault'); } },
-  { value: 'inherit', get label() { return i18next.t('settings:fields.inherit'); } },
   ...(['low', 'medium', 'high', 'xhigh', 'max'] as const).map((value) => ({
     value,
     get label() {
@@ -151,11 +150,11 @@ export function modelOptions(models: readonly WireKernelModel[], saved: string):
   ];
 }
 
-/** 强度 for `model` ('' is the kernel's default one): 应用默认, 沿用内核配置 and the efforts it takes, plus a saved one; every effort while its efforts are unknown. */
+/** 强度 for `model` ('' is the kernel's default one): 应用默认 and the efforts it takes, plus a saved one; every effort while its efforts are unknown. */
 export function effortOptions(models: readonly WireKernelModel[] | null, model: string, saved: string): Opt[] {
   const m = models?.find((x) => (model ? x.id === model : x.default));
   if (!m) return RUNTIME_EFFORT;
-  return RUNTIME_EFFORT.filter((o) => o.value === '' || o.value === 'inherit' || o.value === saved || m.efforts.includes(o.value as WireEffortLevel));
+  return RUNTIME_EFFORT.filter((o) => o.value === '' || o.value === saved || m.efforts.includes(o.value as WireEffortLevel));
 }
 
 export const SVC: Opt[] = [

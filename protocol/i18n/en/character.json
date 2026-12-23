@@ -1014,6 +1014,7 @@
     "none": "No file that can be imported was found",
     "noBase": "No installed Operator can lend this model its motions",
     "noCharacter": "Import an Operator first; motions and appearances need one",
+    "later": "Import motions, dances and appearances later on the Operator page",
     "left": {
       "material_morph": "Expressions that change materials",
       "uv_morph": "Expressions that move textures",

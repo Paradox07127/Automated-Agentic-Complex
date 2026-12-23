@@ -38,11 +38,17 @@
   background: var(--ef-accent);
 }
 
-.lead {
+.lead,
+.caution {
   margin: 0;
   color: var(--ef-k-w72);
   font-size: var(--ef-fs-13h);
   line-height: 1.6;
+}
+
+.caution {
+  margin-top: var(--ef-sp-12);
+  color: var(--ef-accent);
 }
 
 /* The smallest window: the title and its one-sentence lead side by side, the lead wrapping rather than cut; number and bar hidden. */
@@ -65,11 +71,19 @@
     line-height: 28px;
   }
 
-  .lead {
+  .lead,
+  .caution {
     grid-column: 2;
-    grid-row: 1;
     max-width: none;
     font-size: 12px;
     line-height: 18px;
+  }
+
+  .lead {
+    grid-row: 1;
+  }
+
+  .caution {
+    margin-top: 0;
   }
 }

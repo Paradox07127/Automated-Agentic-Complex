@@ -38,7 +38,6 @@
     "effort": {
       "enum": [
         null,
-        "inherit",
         "low",
         "medium",
         "high",
@@ -101,7 +100,6 @@
             "effort": {
               "enum": [
                 null,
-                "inherit",
                 "low",
                 "medium",
                 "high",
@@ -144,7 +142,6 @@
             "effort": {
               "enum": [
                 null,
-                "inherit",
                 "low",
                 "medium",
                 "high",
@@ -187,7 +184,6 @@
             "effort": {
               "enum": [
                 null,
-                "inherit",
                 "low",
                 "medium",
                 "high",
@@ -230,7 +226,6 @@
             "effort": {
               "enum": [
                 null,
-                "inherit",
                 "low",
                 "medium",
                 "high",
@@ -273,7 +268,6 @@
             "effort": {
               "enum": [
                 null,
-                "inherit",
                 "low",
                 "medium",
                 "high",
@@ -316,7 +310,6 @@
             "effort": {
               "enum": [
                 null,
-                "inherit",
                 "low",
                 "medium",
                 "high",

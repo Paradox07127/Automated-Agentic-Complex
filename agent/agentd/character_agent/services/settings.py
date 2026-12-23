@@ -26,7 +26,7 @@ DEFAULTS = {"backend": "pi", "runtime_source": "bundled", "executable": None,
 BACKENDS = ("codex", "pi", "acp", "claude")
 # Purposes `routes` may give their own kernel; a purpose without an entry runs on the main config.
 ROUTES = ("chat", "background", "judge", "understand", "memory", "computer")
-EFFORTS = (None, "inherit", "low", "medium", "high", "xhigh", "max")
+EFFORTS = (None, "low", "medium", "high", "xhigh", "max")
 
 
 def _acp_registry_ids():
@@ -147,8 +147,7 @@ class RuntimeSettings:
             if model is not None and (not isinstance(model, str) or not 1 <= len(model) <= 128 or any(c.isspace() for c in model)):
                 raise ValueError("invalid_route_model")
             # This purpose's effort in place of the main one. None: the product default (the purpose's own for semantic
-            # work, low for her own lines on chat while the main effort is None too, else the harness's own);
-            # 'inherit': always the harness's own.
+            # work, low for her own lines on chat while the main effort is None too, else the harness's own).
             if entry["effort"] not in EFFORTS:
                 raise ValueError("invalid_route_effort")
         executable = result["executable"]
@@ -160,7 +159,7 @@ class RuntimeSettings:
                                       or len(workspace) > 4096):
             raise ValueError("invalid_workspace_dir")
         # The effort of the purposes without a routes entry; semantic work keeps its own whatever it is. None: the
-        # product default (low for her own lines, else the harness's own); 'inherit': always the harness's own.
+        # product default (low for her own lines, else the harness's own).
         if result["effort"] not in EFFORTS:
             raise ValueError("invalid_runtime_effort")
         # models_by_backend: the model last picked on each other kernel, back in model when the user switches to it.
@@ -213,7 +212,7 @@ class RuntimeSettings:
                 value["acp_agent"] = entry["acp_agent"]
             if entry["model"] is not None:
                 value["model"] = entry["model"]
-        value["_turn_effort"] = None if effort == "inherit" else effort
+        value["_turn_effort"] = effort
         return value
 
     def snapshot(self):

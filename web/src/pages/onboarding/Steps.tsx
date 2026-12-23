@@ -16,7 +16,7 @@ import { failure, readCatalog, saveModels } from '../settings/api';
 import { Band } from '../settings/Band';
 import { useControls } from '../settings/controls';
 import { SettingsCtx, useSettings } from '../settings/ctx';
-import { COMPATIBLE_THINKING, effortOptions, listsOwnModels, modelOptions, SVC, thinkOptions } from '../settings/fields';
+import { COMPATIBLE_THINKING, effortOptions, isLoopback, keyOptions, listsOwnModels, modelOptions, SVC, thinkOptions } from '../settings/fields';
 import { capsOf } from '../settings/groups/Keys';
 import { KernelLoginRow } from '../settings/groups/KernelLogin';
 import { useKernelModels } from '../settings/groups/KernelRoutes';
@@ -55,7 +55,7 @@ const DESK: Record<Desk, VisualStateKey> = { unread: 'idle', appearing: 'waiting
 const QUALITIES = ['ultra', 'high', 'medium', 'low', 'light'] as const;
 
 /** 角色: the roster as standing figures the content area's height (a cell switches her; the picked one says whether she is on the
- *  desktop), 导入角色包 as the last cell, the drawing quality under them. */
+ *  desktop), 导入角色 as the last cell, the drawing quality under them. */
 export function StepChar({ o }: { o: Onboarding }) {
   const { t } = useTranslation(['onboarding', 'common']);
   const controls = useControls();
@@ -112,35 +112,32 @@ export function StepChar({ o }: { o: Onboarding }) {
         id="rnd.quality"
         title={t('char.quality')}
         info={t('char.qualityTip')}
-        control={
-          <>
-            <span className={styles.auto}>{t('char.qualityAuto')}</span>
-            {controls.select('rnd.quality', [...QUALITIES, ...(quality === 'custom' ? ['custom'] : [])].map((v) => ({ value: v, label: tKey(`settingsItems:options.render_quality.${v}`) })))}
-          </>
-        }
+        control={controls.select('rnd.quality', [...QUALITIES, ...(quality === 'custom' ? ['custom'] : [])].map((v) => ({ value: v, label: tKey(`settingsItems:options.render_quality.${v}`) })))}
       />
       {o.packageDialog}
     </div>
   );
 }
 
-/** One 模型服务 list without Pi's catalog: the guide connects one account; the rest stays on the settings page. */
+/** One 模型服务 list: the main services, then Pi's catalog provider by provider (`PI` before its id). */
 const GUIDE_SVC = SVC.filter((o) => o.value !== 'pi_catalog');
+const PI = 'pi:';
 
 /** The saved service's 模型 and 思考强度: its own /models once the account is there (ChatGPT, 兼容 API), else Pi's offline catalog; a model ID without a list.
  *  `missing` says on the row that no model holds 下一步; a list that could not be read says why instead, through `onFailed` on 完成 too. */
 function ModelRows({ connected, missing, keys, failed, onFailed }: { connected: boolean; missing: boolean; keys: number; failed: string | null; onFailed: (reason: string | null) => void }) {
   const { t } = useTranslation('onboarding');
-  const { model, models } = useSettings();
+  const { model, models, ro } = useSettings();
   const c = useControls();
   const saved = models?.provider;
   // A list belongs to the service, the ChatGPT account and the key (`keys` counts the keys saved here) it was read with.
-  const id = `${saved}:${models?.chatgpt?.active ?? ''}:${keys}`;
+  const id = `${saved}:${models?.backends.pi_catalog?.pi_provider ?? ''}:${models?.chatgpt?.active ?? ''}:${keys}`;
   const [catalog, setCatalog] = useState<{ id: string; list: WireCatalog } | null>(null);
   const readable = saved !== undefined && (connected || !listsOwnModels(saved));
   useEffect(() => {
     onFailed(null);
-    if (!readable) return;
+    // Read again once agentd is back: a restart may have moved the service.
+    if (!readable || ro) return;
     let live = true;
     readCatalog().then(
       (list) => live && setCatalog({ id, list }),
@@ -149,7 +146,7 @@ function ModelRows({ connected, missing, keys, failed, onFailed }: { connected: 
     return () => {
       live = false;
     };
-  }, [readable, id, onFailed]);
+  }, [readable, ro, id, onFailed]);
   const listed = readable && catalog?.id === id ? catalog.list.models : [];
   const picked = listed.find((m) => m.id === String(model.value('chatModel') ?? ''));
   const levels = saved === 'compatible' ? (model.value('reasoning') === true ? COMPATIBLE_THINKING : null) : picked?.reasoning ? picked.thinking_levels : null;
@@ -179,6 +176,7 @@ function LocalRows({ g }: { g: GuideSettings }) {
   if (g.signsIn) return <KernelLoginRow backend={kernel === 'acp:deepseek-harness' ? 'deepseek' : kernel} before={g.useAppLogin} />;
   if (!g.connected) return null;
   const picked = String(model.value('mainModel') ?? '');
+  const effort = String(model.value('mainEffort') ?? '');
   return (
     <div className={styles.pair}>
       <SetRow
@@ -188,35 +186,38 @@ function LocalRows({ g }: { g: GuideSettings }) {
         descTone={failed ? 'attention' : undefined}
         control={failed ? c.text('mainModel', labelOf('chatModel'), t('chat.modelId')) : c.select('mainModel', modelOptions(list ?? [], picked), [], !list, labelOf('chatModel'))}
       />
-      <SetRow id="mainEffort" title={labelOf('think')} control={c.select('mainEffort', effortOptions(list ?? null, picked, String(model.value('mainEffort') ?? '')), [], !list && !failed, labelOf('think'))} />
+      <SetRow id="mainEffort" title={labelOf('think')} control={c.select('mainEffort', effortOptions(list ?? null, picked, effort), [], !list && !failed, labelOf('think'))} />
     </div>
   );
 }
 
 /** 兼容 API's address: config.json's model service, which the shell saves by its address alone and restarts the backend with. */
-function LlmUrlRow({ onSaved }: { onSaved: () => void }) {
+function LlmUrlRow({ url, hasKey, onUrl, onSaved }: { url: string | null; hasKey: boolean; onUrl: (url: string) => void; onSaved: () => void }) {
   const { t } = useTranslation(['settings', 'common']);
   const { model, ro } = useSettings();
-  // null until the shell answers.
-  const [url, setUrl] = useState<string | null>(null);
+  const [typed, setTyped] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  useEffect(() => {
-    let live = true;
-    getBridge().services.read().then((r) => live && setUrl(r.llm?.mode === 'url' ? r.llm.url : ''), () => live && setUrl(''));
-    return () => {
-      live = false;
-    };
-  }, []);
-  const save = () => {
+  const shown = typed ?? url ?? '';
+  const off = ro || url === null || saving;
+  const save = async () => {
+    const to = shown.trim();
+    const noKey = model.value('acct') === 'local_no_auth';
+    // A server on this machine is taken without a key unless one is saved; agentd takes no other address so.
+    const acct = isLoopback(to) ? !hasKey && !noKey && 'local_no_auth' : noKey && 'api_key';
     setSaving(true);
-    void applyService('llm', { mode: 'url', url: url ?? '', ssh_host: '', start_script: '', command: '', cwd: '' })
-      .then((r) => {
-        if (r.ok) {
-          model.notify({ message: t('model.changed', { label: labelOf('apiBase') }), severity: 'success' });
-          onSaved();
-        } else if (r.message) model.notify({ message: r.message, severity: 'danger', persistent: true });
-      })
-      .finally(() => setSaving(false));
+    try {
+      // Before the address, whose save restarts agentd.
+      if (acct && !(await model.save({ acct }, labelOf('apikey')))) return;
+      const r = await applyService('llm', { mode: 'url', url: to, ssh_host: '', start_script: '', command: '', cwd: '' });
+      if (r.ok) {
+        setTyped(null);
+        onUrl(to);
+        model.notify({ message: t('model.changed', { label: labelOf('apiBase') }), severity: 'success' });
+        onSaved();
+      } else if (r.message) model.notify({ message: r.message, severity: 'danger', persistent: true });
+    } finally {
+      setSaving(false);
+    }
   };
   return (
     <SetRow
@@ -224,8 +225,10 @@ function LlmUrlRow({ onSaved }: { onSaved: () => void }) {
       title={labelOf('apiBase')}
       control={
         <>
-          <Field label={labelOf('apiBase')} placeholder="http://127.0.0.1:11434/v1" value={url ?? ''} disabled={ro || url === null || saving} onChange={setUrl} />
-          <Btn loading={saving} disabled={ro || !url?.trim() || saving} onClick={save}>
+          <span className={styles.url}>
+            <Field label={labelOf('apiBase')} placeholder="http://127.0.0.1:11434/v1" value={shown} disabled={off} onChange={setTyped} />
+          </span>
+          <Btn loading={saving} disabled={off || !shown.trim()} onClick={() => void save()}>
             {t('common:actions.save')}
           </Btn>
         </>
@@ -236,7 +239,7 @@ function LlmUrlRow({ onSaved }: { onSaved: () => void }) {
 
 /** The service's account row: ChatGPT sign-in, or an API key kept by agentd and never read back. */
 function AccountRows({ g, onKey, onService }: { g: GuideSettings; onKey: () => void; onService: () => void }) {
-  const { t } = useTranslation(['onboarding', 'common']);
+  const { t } = useTranslation(['onboarding', 'common', 'settingsGroups']);
   const { model, ro, models, reload } = useSettings();
   const c = useControls();
   const svc = String(model.value('svc') ?? models?.provider ?? 'chatgpt');
@@ -249,10 +252,29 @@ function AccountRows({ g, onKey, onService }: { g: GuideSettings; onKey: () => v
   const setKey = (k: string) => setTyped({ ...mine, key: k });
   const setReplacing = (r: boolean) => setTyped({ ...mine, replacing: r });
   const cfg = models?.backends[svc as keyof NonNullable<typeof models>['backends']];
+  const catalogId = models?.backends.pi_catalog?.pi_provider ?? '';
+  const services = [...GUIDE_SVC, ...g.providers.map((p) => ({ value: PI + p.id, label: p.name }))];
+  const picked = svc === 'pi_catalog' ? PI + catalogId : svc;
+  if (!services.some((o) => o.value === picked)) services.push({ value: picked, label: catalogId });
+  // null until the shell answers.
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    getBridge().services.read().then((r) => live && setUrl(r.llm?.mode === 'url' ? r.llm.url : ''), () => live && setUrl(''));
+    return () => {
+      live = false;
+    };
+  }, [models]);
+  const noKey = svc === 'compatible' && model.value('acct') === 'local_no_auth';
+  const pickService = (v: string) => {
+    const to: Record<string, string> = v.startsWith(PI) ? { svc: 'pi_catalog', piProvider: v.slice(PI.length) } : { svc: v };
+    // agentd takes no key only for the compatible API.
+    void model.save(noKey && v !== 'compatible' ? { ...to, acct: 'api_key' } : to, labelOf('svc')).then((saved) => saved && onKey());
+  };
   const saveKey = () => {
     if (key.trim().length < 8) return model.notify({ message: t('chat.keyTooShort'), severity: 'warning' });
     setSaving(true);
-    void saveModels({ provider: svc, api_key: key.trim() })
+    void saveModels({ provider: svc, ...(svc === 'pi_catalog' ? { pi_provider: catalogId } : {}), api_key: key.trim() })
       .then(
         () => {
           setTyped((t) => (t.svc === svc ? { svc, key: '', replacing: false } : t));
@@ -270,20 +292,21 @@ function AccountRows({ g, onKey, onService }: { g: GuideSettings; onKey: () => v
       <SetRow
         id="svc"
         title={labelOf('svc')}
-        control={<Select label={labelOf('svc')} value={svc} options={GUIDE_SVC} disabled={ro} onChange={(v) => model.set('svc', v)} />}
+        control={<Select label={labelOf('svc')} value={picked} options={services} disabled={ro} onChange={pickService} />}
       />
       {(svc === 'anthropic' || svc === 'openai') && <SetRow id="apiBase" title={labelOf('apiBase')} control={c.text('apiBase', labelOf('apiBase'), 'https://…', ro)} />}
-      {svc === 'compatible' && <LlmUrlRow onSaved={onService} />}
+      {svc === 'compatible' && <LlmUrlRow url={url} hasKey={cfg?.has_key === true} onUrl={setUrl} onSaved={onService} />}
       {svc === 'chatgpt' ? (
         <ChatgptRow list={false} />
       ) : (
         <SetRow
           id="apikey"
           title={labelOf('apikey')}
-          desc={cfg?.has_key ? keyStoredText() : t('chat.keyNotSaved')}
-          descTone={cfg?.has_key ? undefined : 'attention'}
-          control={
-            cfg?.has_key && !replacing ? (
+          desc={noKey ? t('settingsGroups:model.noKeyNeeded') : cfg?.has_key ? keyStoredText() : t('chat.keyNotSaved')}
+          descTone={noKey || cfg?.has_key ? undefined : 'attention'}
+          control={<>
+            {(noKey || (svc === 'compatible' && url !== null && isLoopback(url))) && c.seg('acct', keyOptions(model.value('acct')), false, 'API Key')}
+            {noKey ? null : cfg?.has_key && !replacing ? (
               <>
                 <Masked>{t('common:status.saved')}</Masked>
                 <Btn disabled={ro} onClick={() => setReplacing(true)}>
@@ -297,8 +320,8 @@ function AccountRows({ g, onKey, onService }: { g: GuideSettings; onKey: () => v
                   {t('common:actions.save')}
                 </Btn>
               </>
-            )
-          }
+            )}
+          </>}
         />
       )}
       <ModelRows connected={g.connected} missing={g.blocker === 'missing_model'} keys={keys} failed={g.modelsFailed} onFailed={g.listFailed} />
@@ -396,7 +419,7 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
   const lines: Array<[string, ReactNode, ReactNode]> = [
     [t('common:nav.operator'), her ? <StatusLamp size="sm" wrap state={DESK[o.desk]} label={o.desk === 'here' ? t('done.running', { name: her.name }) : `${her.name} │ ${t(`desk.${o.desk}`)}`} /> : <StatusLamp size="sm" wrap state="idle" label={t('done.noOperator')} />, !her && <Btn size="sm" loading={o.packagePicking} onClick={o.importPackage}>{t('common:actions.import')}</Btn>],
     [
-      t('common:nav.chat'),
+      t('steps.chat.label'),
       !g.talks ? <StatusLamp size="sm" wrap state="stopped" label={t('done.chatOff')} />
         : down ? <StatusLamp size="sm" wrap state={chatTone} label={chatLabel} />
         : g.test.state === 'ok' ? <StatusLamp size="sm" wrap state="ok" label={t('done.connected', { service: g.service ?? '' })} />

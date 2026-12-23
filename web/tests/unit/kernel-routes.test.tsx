@@ -111,7 +111,7 @@ describe('settings › 角色内核 › 按用途指定', () => {
     const input = screen.getByRole('textbox', { name: '主动判断的模型' });
     fireEvent.change(input, { target: { value: 'sonnet' } });
     await act(async () => fireEvent.blur(input));
-    await pick('主动判断的强度', '高');
+    await pick('主动判断的强度', '高 High');
     await pick('记忆与日志的 AI 引擎', 'Goose');
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '应用' })));
     expect(request).toHaveBeenCalledWith('PUT', '/character/runtime', {
@@ -138,7 +138,7 @@ describe('settings › 角色内核 › 按用途指定', () => {
     expect((screen.getByRole('textbox', { name: '对话的模型' }) as HTMLInputElement).value).toBe('');
     await pick('对话的 AI 引擎', 'Codex');
     expect((screen.getByRole('textbox', { name: '对话的模型' }) as HTMLInputElement).value).toBe('fast-model');
-    expect(screen.getByRole('button', { name: '对话的强度' }).textContent).toBe('高');
+    expect(screen.getByRole('button', { name: '对话的强度' }).textContent).toBe('高 High');
     expect(screen.queryByRole('region', { name: '未应用的改动' })).toBeNull();
     await pick('对话的 AI 引擎', 'Claude Code');
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '应用' })));
@@ -163,8 +163,8 @@ describe('settings › 角色内核 › 按用途指定', () => {
   it('drops a route set back to 跟随主内核', () => {
     const view = runtime({ chat: { backend: 'claude', acp_agent: null, model: 'sonnet', effort: 'low', follows_main: false, ready: true, error: null } });
     expect(runtimeBody(view.wire, { route_chat: '' })).toEqual({ routes: {} });
-    expect(runtimeBody(view.wire, { route_background: 'pi', route_background_effort: 'inherit' })).toEqual({
-      routes: { chat: { backend: 'claude', acp_agent: null, model: 'sonnet', effort: 'low' }, background: { backend: 'pi', acp_agent: null, model: null, effort: 'inherit' } },
+    expect(runtimeBody(view.wire, { route_background: 'pi', route_background_effort: 'high' })).toEqual({
+      routes: { chat: { backend: 'claude', acp_agent: null, model: 'sonnet', effort: 'low' }, background: { backend: 'pi', acp_agent: null, model: null, effort: 'high' } },
     });
     expect(runtimeBody(view.wire, { maxCost: 2 })).toEqual({ max_budget_usd: 2 });
   });
@@ -178,7 +178,7 @@ const openOptions = async (label: string) => {
 const choose = async (label: string, option: string) =>
   act(async () => fireEvent.click(within(screen.getByRole('listbox', { name: label })).getByRole('option', { name: option })));
 const gets = (request: { mock: { calls: unknown[][] } }) => request.mock.calls.filter((c) => c[0] === 'GET' && String(c[1]).startsWith('/character/models')).map((c) => c[1]);
-const ALL_EFFORTS = ['应用默认', '沿用 AI 引擎配置', '低', '中', '高', '很高', '最高'];
+const ALL_EFFORTS = ['应用默认', '低 Low', '中 Medium', '高 High', '很高 xHigh', '最高 Max'];
 
 describe('settings › 内核 › 模型列表', () => {
   it('keeps the model id field and every effort when the list fails', async () => {
@@ -202,8 +202,8 @@ describe('settings › 内核 › 模型列表', () => {
     );
     openSteps();
     await act(async () => {});
-    expect(screen.getByRole('button', { name: '主会话强度' }).textContent).toBe('最高');
-    expect(await openOptions('主会话强度')).toEqual(['应用默认', '沿用 AI 引擎配置', '低', '中', '最高']);
+    expect(screen.getByRole('button', { name: '主会话强度' }).textContent).toBe('最高 Max');
+    expect(await openOptions('主会话强度')).toEqual(['应用默认', '低 Low', '中 Medium', '最高 Max']);
     cleanup();
     render(
       <Harness view={runtimeView({ ...runtime().wire, model: 'gpt-old' })}>
@@ -233,12 +233,12 @@ describe('settings › 内核 › 模型列表', () => {
     await act(async () => {});
     expect([...gets(request)].sort()).toEqual(['/character/models?kernel=acp&acp_agent=goose', '/character/models?kernel=claude', '/character/models?kernel=codex']);
     expect(screen.getByRole('button', { name: '对话的模型' }).textContent).toBe('GPT-6.2-Mini');
-    expect(await openOptions('对话的强度')).toEqual(['应用默认', '沿用 AI 引擎配置', '低', '中']);
-    await choose('对话的强度', '低');
+    expect(await openOptions('对话的强度')).toEqual(['应用默认', '低 Low', '中 Medium']);
+    await choose('对话的强度', '低 Low');
     expect(await openOptions('主动判断的模型')).toEqual(['引擎默认', 'Opus']);
     await choose('主动判断的模型', 'Opus');
-    expect(await openOptions('主动判断的强度')).toEqual(['应用默认', '沿用 AI 引擎配置', '低', '高']);
-    await choose('主动判断的强度', '高');
+    expect(await openOptions('主动判断的强度')).toEqual(['应用默认', '低 Low', '高 High']);
+    await choose('主动判断的强度', '高 High');
     // Goose lists no models: its row keeps the id field and every effort.
     expect((screen.getByRole('textbox', { name: '记忆与日志的模型' }) as HTMLInputElement).value).toBe('goose-model');
     expect(await openOptions('记忆与日志的强度')).toEqual(ALL_EFFORTS);

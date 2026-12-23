@@ -167,6 +167,7 @@ BAD_BODIES = {
     "reset-request.json": ({"confirm": "yes"}, "confirm"),
     "model-settings-request.json": ({"provider": "gemini"}, "provider"),
     "model-request.json": ([], "$"),
+    "model-catalog-request.json": ({"providers": 1}, "providers"),
     "model-chatgpt-request.json": ({"profile_id": 1}, "profile_id"),
     "memory-fact-version-request.json": ({"expected_version": "1"}, "expected_version"),
     "memory-fact-patch-request.json": ({"text": "回答先给结论"}, "$"),

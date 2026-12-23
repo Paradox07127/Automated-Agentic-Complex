@@ -19,12 +19,12 @@ From opening the app to her first answer takes about 5 minutes, plus the time to
 
 The first time you open the app, **First-Time Setup** appears. It has 4 steps. What you choose is saved at once; skip a step you are unsure about with **Next**.
 
-1. **Choose an Operator**: click **Import Operator Pack** and pick your `.acchar` file. Once it is installed, she appears on your desktop by herself. **Graphics quality** below is already set for your graphics card; leave it as it is.
-2. **Set Up AI Chat**: choose a **Model Provider**, enter the API key and click **Save**, or sign in to ChatGPT; then choose a **Model**. The app tests the connection once; when you see "The model is connected and ready to chat", you are done.
+1. **Choose an Operator**: click **Import Operator** and pick your `.acchar` Operator Pack. Once it is installed, she appears on your desktop by herself. With one pack in, you can import your own models here too (`.vrm`, `.pmx`, `.glb`, `.gltf`, `.fbx`). **Graphics quality** below starts at High; lower it if things stutter.
+2. **Set Up the AI Engine**: choose a **Model Provider**, enter the API key and click **Save**, or sign in to ChatGPT; then choose a **Model**. For Ollama or LM Studio on your computer, download a model in it and keep it running, then choose **Compatible API**, enter its address (`http://127.0.0.1:11434/v1` for Ollama, `http://127.0.0.1:1234/v1` for LM Studio) and click **Save**; no key is needed. The app tests the connection once; when you see "The model is connected and ready to chat", you are done.
 3. **Set Up Voice & Hold to Talk**: under **Voice Base Model**, click **Download** (about 3.6 GB); a sample plays when it is done. On a Mac, also allow Microphone and Input Monitoring. If you only want text, skip this whole step.
 4. **Finish**: lists the results of the first three steps, with a link back to any step that is not set up yet. Click **Finish**.
 
-![Step 2 of the wizard, Set Up AI Chat: choose an AI Engine, a Model Provider, enter the API key, then choose a Model](../../images/first-setup-chat.webp)
+![Step 2 of the wizard, Set Up the AI Engine: choose an AI Engine, a Model Provider, enter the API key, then choose a Model](../../images/first-setup-chat.webp)
 
 > [!NOTE]
 > Closing the wizard window does not finish it; it appears again at the next start. If you do not want to see it again, click **Skip Setup**.

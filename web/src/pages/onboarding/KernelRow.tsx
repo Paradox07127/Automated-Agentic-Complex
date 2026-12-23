@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { VisualStateKey } from '../../domain/states';
-import { guideUrl } from '../../features/codex/site';
-import { Btn, InfoTip } from '../../ui';
+import { InfoTip } from '../../ui';
 import { KERNEL_LABEL } from '../settings/fields';
 import { labelOf } from '../settings/registry';
 import band from '../settings/band.module.css';
@@ -46,10 +45,6 @@ export function KernelRow({ g }: { g: GuideSettings }) {
       <div className={band.fold}>
         {kernel === 'pi' ? t('kernel.whoPi') : t('kernel.whoLocal', { name })}
         <InfoTip>{t('kernel.localInfo')}</InfoTip>
-        {/* The guide window's surface has no open.url; its web guard hands a window.open to the system browser. */}
-        <Btn size="sm" variant="link" onClick={() => window.open(guideUrl('local-models'), '_blank', 'noreferrer')}>
-          {t('kernel.localGuide')}
-        </Btn>
       </div>
     </>
   );

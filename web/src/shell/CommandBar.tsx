@@ -120,7 +120,8 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
   const pageTop = usePageTop();
   const levels = pageTop.title ?? [title];
   // A page sits one level under 主页 unless it put a level of its own above where it is now.
-  const up = () => (pageTop.up ? pageTop.up.go() : navigate({ page: 'home' }));
+  const above = pageTop.up;
+  const up = () => (above === 'none' ? undefined : above ? above.go() : navigate({ page: 'home' }));
   const upRef = useRef(up);
   upRef.current = up;
   // The bar drops in once when the window opens (snsBasicIn's tabs track), not on page switches.
@@ -294,7 +295,7 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
     // The stage under 角色 is the same light room in either theme.
     <nav ref={nav} className={styles.top} aria-label={t('commandBar.nav')} data-look={look} data-theme={look === 'stage' ? 'light' : undefined} data-lean={lean || undefined}>
       <div className={styles.lead}>
-        <RoundKey kind="back" label={pageTop.up ? t('commandBar.up', { to: pageTop.up.label }) : t('commandBar.home')} onClick={up} {...(look === 'path' ? { size: 32 as const } : {})} />
+        {above !== 'none' && <RoundKey kind="back" label={above ? t('commandBar.up', { to: above.label }) : t('commandBar.home')} onClick={up} {...(look === 'path' ? { size: 32 as const } : {})} />}
         {look === 'path' ? (
           <div className={styles.path}>
             {glyph ? <KitGlyph name={glyph} size={16} /> : icon && <Icon name={icon} size={16} />}

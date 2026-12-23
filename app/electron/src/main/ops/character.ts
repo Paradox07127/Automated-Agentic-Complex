@@ -21,7 +21,7 @@ import { MmdSync, mmdSyncArgs, mmdSyncResult } from '../../common/mmd-sync.ts';
 import type { PageSession } from '../../common/page.ts';
 import { DEFAULT_PLUGINS } from '../../common/plugins.ts';
 import {
-  BGM_EXTENSIONS, convertArgs, convertedModel, type HeldFile, heldPackage, IMPORT_EXTENSIONS, importedMotion, importedOutfit,
+  BGM_EXTENSIONS, CHARACTER_DROP_EXTENSIONS, convertArgs, convertedModel, type HeldFile, heldPackage, IMPORT_EXTENSIONS, importedMotion, importedOutfit,
   inspectArgs, inspectedFile, MMD_SCAN_EXTENSIONS, mmdImportArgs, mmdMediaArgs,
   mmdPlanArg, mmdScanArgs, motionFiles, motionImportArgs, motionImportTitle, outfitFailure,
   outfitImportArgs, outfitRemoveArgs, scannedMmd,
@@ -473,7 +473,7 @@ type InstalledImports = { outfits: number; motions: number };
 type PackageCandidate = { index: number; source: string; file: string } & ({ id: string; name: string; incomingVersion: string;
   installedVersion: string | null; relation: PackageRelation; installedImports: InstalledImports; chainsLost: boolean; ownModel: boolean } | { error: string });
 
-/** A candidate after `character.importPackage({step: 'install'})`: `reason` is `not_selected`, `same` or `not_replaced` for a
+/** A candidate after `character.import({step: 'start', items})`: `reason` is `not_selected`, `same` or `not_replaced` for a
  *  skipped one, the tool's failure for a failed one. `notCarriedOver` names the imports of the replaced package an installed
  *  one could not take, `chainEditsNotCarriedOver` counts its chain edits it could not take. */
 export interface PackageOutcome { index: number; source: string; name: string; id: string | null;
@@ -705,8 +705,6 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   /** The files of the last `character.import` inspection, until the next; `rebuild`: the installed character they are the kept source of. */
   let inspected: { task: string; files: { path: string; held: HeldFile }[]; packages: PackageCandidate[]; rebuild: { id: string; name: string } | null } | null = null;
   let inspecting: AbortController | null = null;
-  /** The last `character.importPackage` check started. */
-  let checking: AbortController | null = null;
   let converting: Conversion | null = null;
   type Damage = { package: string };
   let damaged = new Map<string, Damage>();
@@ -824,32 +822,6 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     }
   }
 
-  async function checkPackages(library: string, folder: boolean): Promise<unknown> {
-    // The check is the last one started from here on, also while its panel is open.
-    checking?.abort();
-    const stop = checking = new AbortController(), signal = AbortSignal.any([stop.signal, quitting.signal]);
-    const paths = await picker.filesOrFolder({ title: i18n.t('appMain:character.importPacks'),
-      message: i18n.t('appMain:character.importPacksMessage'),
-      extensions: ['acchar'],
-      folder, fromDownloads: true });
-    if (signal.aborted || paths.length === 0) return { ok: false, reason: 'cancelled' };
-    try {
-      // character_tool finds the packages in a picked folder.
-      const reply = await ctx.library!.runTool('character_tool.py', ['check', ...paths, '--library', library], undefined, signal);
-      if (signal.aborted) return { ok: false, reason: 'cancelled' };
-      if (reply.status !== 0) throw new ToolError(reply.stderr);
-      const candidates = checkedPackages(reply.last);
-      if (candidates.length === 0) return { ok: false, reason: i18n.t('appMain:character.noPacks') };
-      checked = { token: randomUUID(), candidates };
-      return { ok: true, token: checked.token, candidates };
-    } catch (e) {
-      if (signal.aborted) return { ok: false, reason: 'cancelled' };
-      const failure = e instanceof ToolError ? packageToolFailure(e.stderr) : { code: 'internal_error', detail: errorText(e) };
-      importFailed(paths.join(' '), failure);
-      return { ok: false, reason: failure.code, ...detailField(failure) };
-    }
-  }
-
   /** The library has new packages: the roster and the preview read them, a repaired role recovers, and she restarts when what she
    *  shows was replaced. */
   async function published(o: { installed: number; replaced: string[]; repaired: string[]; unconfirmed: boolean; hold: CharacterHold | null }): Promise<void> {
@@ -946,7 +918,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     const generation = page.generation;
     if (pick !== null) {
       const title = i18n.t('appMain:character.importFiles');
-      paths = await picker.filesOrFolder({ title, message: title, extensions: IMPORT_EXTENSIONS, folder: pick });
+      // The first-run guide adds characters only, most often a package just downloaded.
+      const guide = ctx.surface === 'onboarding';
+      paths = await picker.filesOrFolder({ title, message: title, extensions: guide ? CHARACTER_DROP_EXTENSIONS : IMPORT_EXTENSIONS, folder: pick, fromDownloads: guide });
       if (signal.aborted || paths.length === 0) throw new MotionFailureError(CANCELLED());
     }
     base ??= await currentCharacter(ctx);
@@ -1217,23 +1191,6 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         case 'superseded': return { ok: false, stage: 'prepare', reason: 'superseded' };
         case 'noAvatar': throw new BridgeFailure('unavailable', NOT_LINKED());
       }
-    },
-    /** `{step: 'check', folder}`: the packages picked (files, folders or both; on Windows the one `folder` says), each with its
-     *  relation to the installed one, and the install's token. `{step: 'install', token, items: [{index, replace}]}`: each listed
-     *  candidate in turn, the installed one replaced where `replace`; one roster refresh and at most one restart for the batch. */
-    'character.importPackage': async ([request]) => {
-      const catalog = ctx.library?.catalog;
-      if (!catalog) return { ok: false, reason: i18n.t('appMain:shared.noLibraryDir') };
-      // The install's failure.
-      const missing = missingComponent(ctx);
-      if (missing !== null) return { ok: false, reason: i18n.t('appMain:character.importFailed', { error: missing }) };
-      if (isObject(request) && request.step === 'check' && typeof request.folder === 'boolean') {
-        return checkPackages(dirname(catalog), request.folder);
-      }
-      const token = isObject(request) && request.step === 'install' ? request.token : undefined;
-      const items = typeof token === 'string' ? packagePlan((request as Record<string, unknown>).items) : null;
-      if (typeof token !== 'string' || items === null) throw new BridgeFailure('bad_args', 'character.importPackage');
-      return installPackages(catalog, token, items);
     },
     /** The one import of any file or folder. `{step: 'inspect'}` tells what each holds, by a panel (`folder`), a drop on her (`drop`,
      *  its token), a drop on the page (`paths`, from the preload), the source kept of an installed character (`rebuild`, its id) or

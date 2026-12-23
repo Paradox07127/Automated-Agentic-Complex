@@ -66,7 +66,7 @@ const noTest = () => screen.queryByRole('button', { name: '测试' }) === null;
 
 async function openChat() {
   await advance(0);
-  fireEvent.click(screen.getByRole('tab', { name: '02 对话' }));
+  fireEvent.click(screen.getByRole('tab', { name: '02 AI 引擎' }));
   await advance(0);
 }
 

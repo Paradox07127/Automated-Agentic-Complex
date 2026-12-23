@@ -28,11 +28,6 @@ export function createFakeOnboarding(): AgenticComplexBridge['onboarding'] {
       step = (step + 1) as OnboardingStep;
       return snapshot();
     },
-    back: async () => {
-      if (done || step === 1) return fail('invalid_state', 'cannot go back');
-      step = (step - 1) as OnboardingStep;
-      return snapshot();
-    },
     goto: async (to: OnboardingStep) => {
       if (done) return fail('invalid_state', 'the guide is done');
       step = to;

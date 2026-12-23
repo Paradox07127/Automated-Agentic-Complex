@@ -88,7 +88,6 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
       navigate({ page: 'home' });
     });
   const advance = (skip = false) => void run('advance', (ops) => ops.advance(skip ? { skip: true } : undefined));
-  const back = () => void run('back', (ops) => ops.back());
   const goto = (n: OnboardingStep) => void run('goto', (ops) => ops.goto(n));
   const complete = (destination?: OnboardingDestination) =>
     void run('complete', (ops) => ops.complete(destination ? { destination } : undefined)).then((r) => r?.done && leave());
@@ -168,7 +167,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
   else
     body = (
       <section className={styles.step} data-step={step}>
-        <GuideCard n={step} title={t(`steps.${C.id}.title`)} lead={C.id === 'done' ? undefined : t(`steps.${C.id}.lead`)} />
+        <GuideCard n={step} title={t(`steps.${C.id}.title`)} lead={C.id === 'done' ? undefined : t(`steps.${C.id}.lead`)} caution={C.id === 'chat' ? t('steps.chat.caution') : undefined} />
         {step === 1 ? <StepChar o={o} /> : step === 2 ? <StepChat g={g} /> : <StepVoice g={g} v={v} her={o.current} />}
       </section>
     );
@@ -201,8 +200,8 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
         <EdgeDeco />
         <div className={styles.win}>
           <PageHeaderSlot
-            // The back key goes back a step; on 角色 it leaves the guide for 主页, asking first as 跳过引导 does.
-            {...(live ? { up: step > 1 ? { label: stepLabel((step - 1) as OnboardingStep), go: back } : { label: t('common:nav.home'), go: askSkip } } : {})}
+            // The step cells go back a step, and 跳过引导 leaves: the guide's own window opens no 主页.
+            {...(o.elsewhere ? {} : { up: 'none' as const })}
             tabs={
               s && (
                 <Tabs
@@ -236,7 +235,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
               hint={
                 <span className={styles.left}>
                   {step !== 4 && (
-                    <Btn variant="text" size="sm" disabled={!live} onClick={askSkip}>
+                    <Btn variant="secondary" size="lg" tail={false} disabled={!live} onClick={askSkip}>
                       {t('page.skipGuide')}
                     </Btn>
                   )}

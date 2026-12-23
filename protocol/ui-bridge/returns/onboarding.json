@@ -71,33 +71,6 @@
     }
   },
   {
-    "op": "onboarding.back",
-    "surface": "onboarding",
-    "nullable": [
-      "completionError"
-    ],
-    "before": [
-      {
-        "op": "onboarding.advance"
-      }
-    ],
-    "value": {
-      "steps": [
-        {
-          "id": 1,
-          "number": "01",
-          "title": "Character",
-          "result": "todo"
-        }
-      ],
-      "step": 1,
-      "done": false,
-      "canAdvance": true,
-      "characterName": "Si",
-      "completionError": null
-    }
-  },
-  {
     "op": "onboarding.goto",
     "surface": "onboarding",
     "args": [

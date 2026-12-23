@@ -41,12 +41,13 @@
     "char": {
       "label": "Operator",
       "title": "Choose an Operator",
-      "lead": "Choose an Operator to stay on your desktop—hover to interact and right-click for the Quick Wheel. You can skip this and switch or import Operator Packs (.acchar files) anytime in Operator."
+      "lead": "Choose an Operator to stay on your desktop—hover to interact and right-click for the Quick Wheel. You can also import your own model (VRM, PMX, GLB, glTF, FBX); it uses the motions of an Operator Pack, so import a pack first. You can skip this and choose later in Operator."
     },
     "chat": {
-      "label": "Chat",
-      "title": "Set Up AI Chat",
-      "lead": "Choose an AI engine and connect an account to enable chat. Your setup is tested automatically (using a small amount of account quota). You can skip this to stay in desktop-companion mode and configure it later under Settings › AI Engine. Chat also needs an Operator: if you skipped the previous step, import one on the Operator page first."
+      "label": "AI Engine",
+      "title": "Set Up the AI Engine",
+      "lead": "The AI engine runs chat, memory and what she does on her own. Choose one and connect an account; the connection is then tested automatically (using a small amount of account quota). You can skip this to stay in desktop-companion mode and configure it later under Settings › AI Engine. It needs an Operator to work: if you skipped the previous step, import one on the Operator page first.",
+      "caution": "Note: chat, memory and what she does on her own all use tokens. Set a spending limit with your provider; you can also set a daily limit under Settings › AI Engine (it pauses background work only, not chat). An API key works like a payment card: never share it or show it in a screenshot, and revoke it with your provider at once if it may have leaked."
     },
     "voice": {
       "label": "Voice",
@@ -69,8 +70,7 @@
     },
     "whoPi": "Conversations go to the model service you connect below, and the account you connect pays: from its subscription quota, or by usage; a model running on this computer costs nothing.",
     "whoLocal": "Conversations go through {{name}} to its model service, and the account {{name}} is signed in with pays: from its subscription quota, or by usage.",
-    "localInfo": "To pay nothing and keep conversations on this computer, install Ollama (ollama.com) or LM Studio, download a model in it, then connect it under Settings › AI Engine with Compatible API. Everyday chat (7B–9B quantized) needs 16 GB unified memory or 8 GB VRAM; screen reading and tool use (14B–32B) need 32 GB unified memory or 16–24 GB VRAM.",
-    "localGuide": "Local model guide",
+    "localInfo": "To pay nothing and keep conversations on this computer, install Ollama (ollama.com) or LM Studio, download a model in it, then choose Pi as the AI engine and Compatible API as the Model Provider, and fill in its address (http://127.0.0.1:11434/v1 for Ollama, http://127.0.0.1:1234/v1 for LM Studio). Everyday chat (7B–9B quantized) needs 16 GB unified memory or 8 GB VRAM; screen reading and tool use (14B–32B) need 32 GB unified memory or 16–24 GB VRAM.",
     "checking": "Checking…",
     "unread": "Unavailable",
     "needsAccount": "Needs an account",
@@ -78,12 +78,11 @@
   },
   "char": {
     "roster": "Roster",
-    "none": "No Operators imported yet. Import an Operator Pack (.acchar file) to display an Operator on your desktop, or skip this and import later on the Operator page.",
-    "importPack": "Import Operator Pack",
+    "none": "No Operators imported yet. Import an Operator Pack (.acchar file) first to display an Operator on your desktop; after that you can import your own models. Or skip this and import later on the Operator page.",
+    "importPack": "Import Operator",
     "rosterLabel": "Operator roster",
     "quality": "Graphics quality",
-    "qualityTip": "Lower it if things stutter; you can change it later in Settings.",
-    "qualityAuto": "Chosen for this computer’s graphics card"
+    "qualityTip": "Lower it if things stutter; you can change it later in Settings."
   },
   "desk": {
     "unread": "Desktop status unavailable",

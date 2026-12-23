@@ -6,10 +6,12 @@ interface GuideCardProps {
   n: number;
   title: string;
   lead?: string;
+  /** What to watch out for, in yellow under the lead. */
+  caution?: string;
 }
 
 /** The step's head beside its content: the guide's IndexTxt / TitleTxt / DecoLine01 / ContentTxt. */
-export function GuideCard({ n, title, lead }: GuideCardProps) {
+export function GuideCard({ n, title, lead, caution }: GuideCardProps) {
   return (
     <aside className={styles.card} data-g="text">
       <span className={styles.ghost} data-g="index" aria-hidden="true">
@@ -22,6 +24,7 @@ export function GuideCard({ n, title, lead }: GuideCardProps) {
         <i data-g="ruleLine" />
       </span>
       {lead && <p className={styles.lead}>{lead}</p>}
+      {caution && <p className={styles.caution}>{caution}</p>}
     </aside>
   );
 }

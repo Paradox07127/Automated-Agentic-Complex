@@ -29,11 +29,12 @@ export interface UpLevel {
 
 /** What the open page put on the top: the level above it and its title levels; the last one registered counts. */
 export interface PageTop {
-  up: UpLevel | null;
+  /** `'none'`: the page has no level above it and 主页 is not one either: no back key, and Esc stays. */
+  up: UpLevel | 'none' | null;
   title: readonly string[] | null;
 }
 
-const ups: UpLevel[] = [];
+const ups: (UpLevel | 'none')[] = [];
 const titles: (readonly string[])[] = [];
 let top: PageTop = { up: null, title: null };
 const watchers = new Set<() => void>();
@@ -69,8 +70,8 @@ export interface PageHeaderSlotProps {
   right?: ReactNode;
   /** The page's one primary button, at the far right. */
   action?: ReactNode;
-  /** The level the back key and Esc go up to; without one they go to 主页. */
-  up?: UpLevel;
+  /** The level the back key and Esc go up to; without one they go to 主页, and `'none'` leaves the page without either. */
+  up?: UpLevel | 'none';
   /** The title's levels, first to last, in place of the page's name. */
   title?: readonly string[];
 }
@@ -86,13 +87,14 @@ export function PageHeaderSlot({ tabs, right, action, up, title }: PageHeaderSlo
   const slot = useContext(HeaderSlotContext);
   const inShell = !!slot;
   // A page passes a new closure on each render: the entry keeps its name and calls the latest one.
-  const go = useRef(up?.go);
-  go.current = up?.go;
-  const upLabel = up?.label;
+  const level = up === 'none' ? undefined : up;
+  const go = useRef(level?.go);
+  go.current = level?.go;
+  const upLabel = level?.label, none = up === 'none';
   useLayoutEffect(() => {
-    if (!inShell || upLabel == null) return;
-    return enter(ups, { label: upLabel, go: () => go.current?.() });
-  }, [inShell, upLabel]);
+    if (!inShell || (upLabel == null && !none)) return;
+    return enter(ups, upLabel == null ? 'none' : { label: upLabel, go: () => go.current?.() });
+  }, [inShell, upLabel, none]);
   const titleKey = title ? JSON.stringify(title) : null;
   useLayoutEffect(() => {
     if (!inShell || titleKey == null) return;

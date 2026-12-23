@@ -302,13 +302,6 @@
   overflow-wrap: anywhere;
 }
 
-/* The quality row's reading: what picked the level, before the pick. */
-.auto {
-  margin-right: var(--ef-sp-12);
-  color: var(--ef-k-w72);
-  font-size: var(--ef-fs-body);
-}
-
 /* 完成: her figure under the step head. */
 .desk {
   position: relative;
@@ -462,4 +455,10 @@
   .calls {
     gap: 6px;
   }
+}
+
+/* As wide as a server's address on this machine. */
+.url {
+  flex: none;
+  width: 212px;
 }

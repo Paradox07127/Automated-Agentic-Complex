@@ -3,7 +3,7 @@
 import { isObject, oneOf } from './json.ts';
 import { itemKey, optionKey } from '../../../../protocol/i18n/settings-keys.mts';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
-import { QUALITY_ROWS, QUALITY_TIERS, qualityPreset, type QualityTier } from '../../../../protocol/settings/quality.mts';
+import { QUALITY_ROWS, QUALITY_TIERS, qualityPreset } from '../../../../protocol/settings/quality.mts';
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { UNSURE } from './push-to-talk.ts';
 import { contextPolicy, revokedKinds } from './screen-context.ts';
@@ -148,30 +148,6 @@ const WINDOWS_TITLES: ReadonlySet<string> = new Set(['bust_cover_taskbar']);
 const QUALITY_KEYS = Object.values(QUALITY_ROWS);
 const tierOf = (values: Record<string, SettingValue>): string =>
   Object.entries(QUALITY_TIERS).find(([, rows]) => QUALITY_KEYS.every((k) => rows[k] === values[k]))?.[0] ?? 'custom';
-
-/** What a first launch knows of the machine: the CPU's model name and the GPUs' PCI ids. */
-export interface Machine { cpu: string; gpus: { vendorId: number; deviceId: number }[] }
-
-/** `app.getGPUInfo`'s devices with integer ids, read unsigned. */
-export function gpuDevices(info: unknown): Machine['gpus'] {
-  const devices = isObject(info) && Array.isArray(info.gpuDevice) ? info.gpuDevice : [];
-  return devices.filter((d: unknown): d is Record<string, number> => isObject(d) && Number.isInteger(d.vendorId) && Number.isInteger(d.deviceId))
-    .map((d) => ({ vendorId: d.vendorId! >>> 0, deviceId: d.deviceId! >>> 0 }));
-}
-
-/** The tier a machine starts at: base M1 低, larger M1 中, a later Apple chip 高; on Windows 高 with a discrete GPU (NVIDIA; AMD Polaris
- *  to RDNA, 0x6600–0x7fff; Intel Arc A and B, 0x56xx and 0xe20x–0xe21x), else 中. 极高 is the user's to pick. */
-export function machineQuality(platform: ShellPlatform, machine: Machine): QualityTier {
-  if (platform === 'mac') return machine.cpu.trim() === 'Apple M1' ? 'low' : /^Apple M1\b/.test(machine.cpu) ? 'medium' : /^Apple M\d/.test(machine.cpu) ? 'high' : 'medium';
-  const discrete = ({ vendorId: v, deviceId: d }: Machine['gpus'][number]) => v === 0x10de || (v === 0x1002 && d >= 0x6600 && d < 0x8000)
-    || (v === 0x8086 && ((d & 0xff00) === 0x5600 || (d & 0xffe0) === 0xe200));
-  return machine.gpus.some(discrete) ? 'high' : 'medium';
-}
-
-/** What a first launch writes: `tier` and its rows, or nothing once config.json holds 画质总档 or one of its rows. */
-export function firstQuality(saved: Record<string, unknown>, tier: QualityTier): Record<string, SettingValue> {
-  return ['render_quality', ...QUALITY_KEYS].some((k) => k in saved) ? {} : { render_quality: tier, ...QUALITY_TIERS[tier] };
-}
 
 /** Whether config.json has never held 语音 (`plugins.voice`), which a first launch then sets by the machine. */
 export const voiceUnset = (saved: Record<string, unknown>): boolean => !(isObject(saved.plugins) && Object.hasOwn(saved.plugins, 'voice'));

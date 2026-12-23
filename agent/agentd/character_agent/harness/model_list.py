@@ -15,7 +15,7 @@ from .codex_runner import CLIENT_INFO, AppServer, RunnerFailure, api_provider_se
 from .transport import NATIVE_HOME_VAR, runner_environment
 
 # The efforts a session can be given, in the kernels' own order.
-LISTED_EFFORTS = tuple(effort for effort in EFFORTS if effort not in (None, "inherit"))
+LISTED_EFFORTS = tuple(effort for effort in EFFORTS if effort is not None)
 TIMEOUT = 30
 # Seconds a listing is reused unless refreshed.
 CACHE_SECONDS = 600

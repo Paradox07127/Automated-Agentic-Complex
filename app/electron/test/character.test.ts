@@ -68,7 +68,7 @@ function setUp(dir: string, fake: Fake, surface: Surface = 'main') {
       restartAvatar: () => { fake.avatarRestarts += 1; } },
     library: {
       catalog: join(dir, 'library', 'current.json'), launched: 'si', characterName: 'Si', hookCommand: "'py' hooks.py",
-      runTool: async (script, args) => { fake.tools.push([script, ...args]); return fake.tool(args); },
+      runTool: async (script, args) => { fake.tools.push([script, ...args]); return script === 'model_tool.py' ? { status: 0, stderr: '', last: '{"kind":"package"}' } : fake.tool(args); },
       rosterChanged: () => { fake.rosters += 1; },
       ...(fake.unloadable && { unloadable: (id: string, pkg: string) => fake.unloadable!.of(id, pkg) }),
     } });
@@ -89,13 +89,14 @@ const NO_IMPORTS = { outfits: 0, motions: 0 };
 
 /** character_tool's check of `source`: a new si. */
 const checked = (source: string): ToolResult => ({ status: 0, stderr: '', last: JSON.stringify([{ source, id: 'si', name: '斯',
-  incoming_version: '1.2.2', installed_version: null, relation: 'new', installed_imports: { outfits: 0, motions: 0 }, chains_lost: false, own_model: false }]) });
+  incoming_version: '1.2.2', installed_version: null, relation: 'new', installed_imports: { outfits: 0, motions: 0 }, chains_lost: false, own_model: false,
+  profile: [], appearances: [], motions: 0, expressions: 0, voice_languages: [], bytes: 9 }]) });
 
-/** `character.importPackage`'s check of the picked package, then the install of what it found. */
+/** `character.import`'s inspection of the picked package, then the install of what it found. */
 async function importPicked(call: ReturnType<typeof setUp>): Promise<unknown> {
-  const check = await call('character.importPackage', { step: 'check', folder: false }) as { value: { ok: boolean; token?: string } };
+  const check = await call('character.import', { step: 'inspect', folder: false }) as { value: { ok: boolean; task?: string } };
   if (!check.value.ok) return check.value;
-  const install = await call('character.importPackage', { step: 'install', token: check.value.token, items: [{ index: 0, replace: false }] });
+  const install = await call('character.import', { step: 'start', task: check.value.task, items: [{ index: 0, replace: false }] });
   return (install as { value: unknown }).value;
 }
 
@@ -198,7 +199,7 @@ test('character.list marks a package the renderer did not load with why, until s
 test('a package imported into a library agentd runs without a character restarts agentd and the renderer', withDir(async (dir, fake) => {
   const call = setUp(dir, fake);
   fake.tool = (args) => (args[0] === 'check' ? checked(args[1]!) : { last: '{}', status: 0, stderr: '' });
-  assert.deepEqual(await importPicked(call), { ok: false, reason: 'cancelled' });
+  assert.deepEqual(await importPicked(call), { ok: false, reason: 'cancelled', detail: '' });
   fake.picked = '/pkg/si.acchar';
   fake.character = null;
   assert.deepEqual(await importPicked(call), INSTALLED);
@@ -265,7 +266,6 @@ test('onboarding walks its four steps without agentd; 完成 stores only onboard
       { id: 3, number: '03', title: '声音', result: 'todo' }, { id: 4, number: '04', title: '完成', result: 'todo' }],
     step: 1, done: false, canAdvance: true, characterName: 'Si', completionError: null,
   });
-  assert.deepEqual(await state('onboarding.back'), { code: 'invalid_state', detail: 'cannot go back' });
   assert.deepEqual(await state('onboarding.complete'), { code: 'invalid_state', detail: 'complete at the last step' });
   for (const step of [2, 3, 4]) assert.equal((await state('onboarding.advance') as Record<string, unknown>).step, step);
   assert.deepEqual(await state('onboarding.advance'), { code: 'invalid_state', detail: 'cannot advance this step' });

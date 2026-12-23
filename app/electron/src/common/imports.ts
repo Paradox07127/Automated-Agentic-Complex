@@ -136,7 +136,7 @@ export function outfitRemoveArgs(library: string, character: string, appearance:
   return ['remove', '--library', library, '--character', character, '--appearance', appearance];
 }
 
-/** The files that open `character.import` when dropped on her. What a file holds is model_tool inspect's to say. */
+/** The files that open `character.import` when dropped on her, and those the first-run guide's panel offers. What a file holds is model_tool inspect's to say. */
 export const CHARACTER_DROP_EXTENSIONS = ['acchar', 'vrm', 'pmx', 'zip', 'glb', 'gltf', 'fbx'];
 
 /** The files `character.import`'s panel offers. */

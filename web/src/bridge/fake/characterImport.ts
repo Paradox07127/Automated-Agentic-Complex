@@ -1,7 +1,7 @@
 // The fake bridge's `character.import`. `imp=` in the page address picks what the panel, a drop or a token hands over: `package`, `newer`,
 // `vrm`, `pmx`, `denied` (its author forbids changes), `nobase` (no character is installed), `motion`, `bad`, `file`, else `many`.
 // `own=1`: the roster also holds a character made from the user's own model.
-import type { CharacterEntry, CharacterOps, HeldFile, HeldModel, ImportInspection, ModelBase, ModelOrigin, PackageAbout, PackageCandidate, PackageImportRequest, PackageInstallResult } from '../character';
+import type { CharacterEntry, CharacterOps, HeldFile, HeldModel, ImportInspection, ModelBase, ModelOrigin, PackageAbout, PackageCandidate, PackageInstallResult } from '../character';
 import { routes as packaged } from '../../mock/binding';
 import type { MockRoute } from '../../mock/types';
 import { busyReply, type fakeImports } from './imports';
@@ -143,15 +143,10 @@ export function fakeCharacterImport(progressed: ReturnType<typeof fakeImports>['
       return { ok: true, id, name: r.name!, leftOut: [] };
     }, () => conversion.stopped).catch(busyReply).finally(() => (converting = null));
   };
-  const importPackage = async (r: PackageImportRequest) => {
-    if (r.step === 'install') return last?.task === r.token ? install(r.items, last.packages) : { ok: false, reason: '识别结果已失效，请重新导入' };
-    inspected({ files: [], packages: PACKAGES });
-    return { ok: true, token: last!.task, candidates: PACKAGES };
-  };
   const binding = (id: string) => ({ character_id: id, revision: 1, voice: null, motion: { driver: 'game', source: 'global' },
     persona: { overrides: overrides[id] ?? {}, defaults: BLANK, source: overrides[id] ? 'user' : 'package' } });
   return {
-    ops: { import: run, importPackage } as unknown as Pick<CharacterOps, 'import' | 'importPackage'>,
+    ops: { import: run } as unknown as Pick<CharacterOps, 'import'>,
     /** Their bindings, blank until the user writes them; every other character's is the mock's. */
     routes: packaged.map((route): MockRoute => ({
       ...route,

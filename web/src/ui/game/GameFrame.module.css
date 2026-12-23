@@ -111,14 +111,6 @@
   color: var(--ef-text-2);
 }
 
-.rec {
-  padding: 0 3px;
-  background: var(--ef-text-2);
-  color: var(--ef-canvas);
-  font: 700 9px / 11px var(--ef-font-num);
-  letter-spacing: 0.1em;
-}
-
 .mediaCode {
   position: absolute;
   top: 10px;

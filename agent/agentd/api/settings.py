@@ -39,7 +39,8 @@ class SettingsMixin:
             elif path == "/model/catalog":
                 from character_agent.harness import registry
                 agent = self.server.character_agent
-                result = models.catalog(lambda provider: registry.pi_catalog(agent, provider))
+                result = registry.pi_catalog(agent, None) if body.get("providers") is True else \
+                    models.catalog(lambda provider: registry.pi_catalog(agent, provider))
             elif path == "/model/test":
                 result = self._model_test()
             elif path == "/model/chatgpt/start":

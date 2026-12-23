@@ -469,7 +469,8 @@ function batch(f: Fixture) {
   const x = join(f.dir, 'x.acchar'), notes = join(f.dir, 'notes.txt');
   const sources = [join(dir, 'a.acchar'), join(dir, 'b'), join(dir, 'd.acchar'), x, notes];
   const row = (id: string, name: string, incoming: string, installed: string | null, relation: string, outfits = 0) =>
-    ({ id, name, incoming_version: incoming, installed_version: installed, relation, installed_imports: { outfits, motions: 0 }, chains_lost: outfits > 0, own_model: false });
+    ({ id, name, incoming_version: incoming, installed_version: installed, relation, installed_imports: { outfits, motions: 0 }, chains_lost: outfits > 0, own_model: false,
+      profile: [], appearances: [], motions: 0, expressions: 0, voice_languages: [], bytes: 9 });
   const rows = [row('aster', '阿斯特', '1.0.0', null, 'new'), row('si', '斯', '1.2.116', '1.2.105', 'newer', 2),
     row('cedar', '陈', '1.0.0', '1.0.0', 'same'), row('birch', '桦', '0.9.0', '1.0.0', 'older'), { error: 'unsupported_package_file' }];
   const listed: Record<string, unknown>[] = rows.map((r, i) => ({ source: sources[i], ...r }));
@@ -477,21 +478,28 @@ function batch(f: Fixture) {
   return { dir, x, notes, sources, listed, check };
 }
 
-test('character.importPackage install: the chosen candidates in turn as 第 i/N 个, replacing where asked, one roster refresh and one restart', async () => {
+/** `character.import`'s inspection of what the panel picked, each a package to model_tool. */
+async function inspectPacks(f: Fixture): Promise<{ task: string }> {
+  const { tool } = f;
+  f.tool = (script, ...rest) => (script === 'model_tool.py' ? done({ kind: 'package' }) : tool(script, ...rest));
+  const found = await f.import({ step: 'inspect', folder: false }) as { task: string };
+  f.tool = tool;
+  return found;
+}
+
+test('character.import start of packages: the chosen candidates in turn as 第 i/N 个, replacing where asked, one roster refresh and one restart', async () => {
   const f = fixture();
   try {
     const b = batch(f);
     f.tool = (_script, args) => (args[0] === 'check' ? b.check() : args[1] === b.sources[0]
       ? { last: '', status: 2, stderr: 'pack_rejected: host: FAIL exit 78\n' } : { last: '{}', status: 0, stderr: '' });
     f.picks = [[b.dir, b.x, b.notes]];
-    const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
-    // The package panel opens in 下载, on both systems, not where another panel was last.
-    assert.deepEqual(f.asked.map((a) => [a.extensions, a.fromDownloads]), [[['acchar'], true]]);
+    const { task } = await inspectPacks(f);
     await f.call('character.onImport', 1);
     f.tools.length = 0;
     f.calls.length = 0;
     const items = [{ index: 0, replace: false }, { index: 1, replace: true }, { index: 2, replace: true }, { index: 3, replace: false }, { index: 4, replace: false }];
-    assert.deepEqual(await f.call('character.importPackage', { step: 'install', token, items }), { ok: true, results: [
+    assert.deepEqual(await f.import({ step: 'start', task, items }), { ok: true, results: [
       { index: 0, source: b.sources[0], name: '阿斯特', id: 'aster', outcome: 'failed', reason: 'pack_rejected', detail: 'host: FAIL exit 78' },
       { index: 1, source: b.sources[1], name: '斯', id: 'si', outcome: 'installed' },
       { index: 2, source: b.sources[2], name: '陈', id: 'cedar', outcome: 'skipped', reason: 'same' },
@@ -510,22 +518,21 @@ test('character.importPackage install: the chosen candidates in turn as 第 i/N 
     assert.equal(f.switcher.held, false);
     assert.deepEqual(f.pushed, [state('package', '第 1/2 个：阿斯特', null, 0), IDLE, state('package', '第 2/2 个：斯', null, 0),
       state('package', '第 2/2 个：斯', 'reload', 1), IDLE]);
-    assert.deepEqual(await f.call('character.importPackage', { step: 'install', token, items }), { ok: false, reason: '识别结果已失效，请重新导入' });
-    assert.deepEqual(await f.call('character.importPackage', { step: 'install', token, items: [{ index: 0 }] }), err('bad_args', 'character.importPackage'));
+    assert.deepEqual(await f.import({ step: 'start', task, items }), { ok: false, reason: 'scan_gone', detail: '识别结果已失效，请重新导入' });
   } finally {
     await f.done();
   }
 });
 
-test('character.importPackage install: an installed package names the imports of the replaced one it could not take and counts its chain edits', async () => {
+test('character.import start of packages: an installed package names the imports of the replaced one it could not take and counts its chain edits', async () => {
   const f = fixture();
   try {
     const b = batch(f);
     f.tool = (_script, args) => (args[0] === 'check' ? b.check()
       : { last: JSON.stringify({ revision: 1, ids: ['si'], not_carried_over: ['雨衣', '跳舞'], chain_edits_not_carried_over: 2 }), status: 0, stderr: '' });
     f.picks = [[b.dir, b.x, b.notes]];
-    const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
-    const reply = await f.call('character.importPackage', { step: 'install', token, items: [{ index: 1, replace: true }] }) as
+    const { task } = await inspectPacks(f);
+    const reply = await f.import({ step: 'start', task, items: [{ index: 1, replace: true }] }) as
       { results: { id: string | null; outcome: string; notCarriedOver?: string[]; chainEditsNotCarriedOver?: number }[] };
     assert.deepEqual(reply.results.find((r) => r.id === 'si'),
       { index: 1, source: b.sources[1], name: '斯', id: 'si', outcome: 'installed', notCarriedOver: ['雨衣', '跳舞'], chainEditsNotCarriedOver: 2 });
@@ -534,7 +541,7 @@ test('character.importPackage install: an installed package names the imports of
   }
 });
 
-test('character.importPackage install: a failed last package still refreshes the roster and the preview once; nothing installed refreshes nothing', async () => {
+test('character.import start of packages: a failed last package still refreshes the roster and the preview once; nothing installed refreshes nothing', async () => {
   let previews = 0;
   const f = fixture({ preview: { packagesChanged: () => { previews += 1; } } as unknown as PreviewHost });
   try {
@@ -542,23 +549,23 @@ test('character.importPackage install: a failed last package still refreshes the
     f.tool = (_script, args) => (args[0] === 'check' ? b.check() : args[1] === b.x
       ? { last: '', status: 2, stderr: 'same_version_different_content' } : { last: '{}', status: 0, stderr: '' });
     f.picks = [[b.dir, b.x, b.notes]];
-    let { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
-    const reply = await f.call('character.importPackage', { step: 'install', token, items: [{ index: 0, replace: false }, { index: 3, replace: true }] }) as
+    let { task } = await inspectPacks(f);
+    const reply = await f.import({ step: 'start', task, items: [{ index: 0, replace: false }, { index: 3, replace: true }] }) as
       { results: { outcome: string }[] };
     assert.deepEqual(reply.results.map((r) => r.outcome), ['installed', 'skipped', 'skipped', 'failed', 'failed']);
     assert.equal(f.rosters, 1);
     assert.equal(previews, 1, 'the preview reads the new package of a character it is not showing');
     assert.ok(!f.calls.some((c) => c.startsWith('restartAvatar')), 'no replaced package is shown');
     f.picks = [[b.dir, b.x, b.notes]];
-    ({ token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string });
-    await f.call('character.importPackage', { step: 'install', token, items: [] });
+    ({ task } = await inspectPacks(f));
+    await f.import({ step: 'start', task, items: [] });
     assert.equal(f.rosters, 1);
   } finally {
     await f.done();
   }
 });
 
-test('character.importPackage install replaces only the installed package the check showed: one changed since is refused for a new check, an unchanged one installs', async () => {
+test('character.import start of packages replaces only the installed package the check showed: one changed since is refused for a new check, an unchanged one installs', async () => {
   // The last two: the picked file swapped for another version or package of the same character since.
   for (const since of [{ own_model: true }, { installed_version: '1.2.110' }, null, { incoming_version: '1.2.117' }, { name: '斯·新' }]) {
     const f = fixture();
@@ -567,10 +574,10 @@ test('character.importPackage install replaces only the installed package the ch
       let rows = b.listed;
       f.tool = (_script, args) => (args[0] === 'check' ? { status: 0, stderr: '', last: JSON.stringify(rows) } : { last: '{}', status: 0, stderr: '' });
       f.picks = [[b.dir, b.x, b.notes]];
-      const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
+      const { task } = await inspectPacks(f);
       // Another window replaced the installed `si` after this check showed what its replacement costs.
       if (since !== null) rows = rows.map((r) => (r.id === 'si' ? { ...r, ...since } : r));
-      const reply = await f.call('character.importPackage', { step: 'install', token, items: [{ index: 1, replace: true }] }) as
+      const reply = await f.import({ step: 'start', task, items: [{ index: 1, replace: true }] }) as
         { ok: boolean; reason?: string; results?: { id: string | null; outcome: string }[] };
       const installs = f.tools.filter((t) => t[1] === 'install');
       if (since !== null) {
@@ -706,8 +713,9 @@ test('character.removePackage of the current character removes nothing while no 
 test('character.removePackage owns the switch before reading /state and through publication', async () => {
   const reading = Promise.withResolvers<void>();
   const reply = Promise.withResolvers<void>();
-  let reads = 0;
+  let reads = 0, removing = false;
   const f = fixture({ agentd: { json: async () => {
+    if (!removing) return { status: 200, body: { character: null } };
     reads++;
     reading.resolve();
     await reply.promise;
@@ -721,13 +729,14 @@ test('character.removePackage owns the switch before reading /state and through 
     const b = batch(f);
     f.tool = (_script, args) => (args[0] === 'check' ? b.check() : removed(args[1] === 'si' ? ['aster'] : []));
     f.picks = [[b.dir]];
-    const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
+    const { task } = await inspectPacks(f);
     f.tools.length = 0;
+    removing = true;
     const first = f.call('character.removePackage', 'si');
     await reading.promise;
     const second = f.call('character.removePackage', 'aster');
     const third = f.call('character.switchTo', 'aster');
-    const fourth = f.call('character.importPackage', { step: 'install', token, items: [{ index: 0, replace: false }] });
+    const fourth = f.import({ step: 'start', task, items: [{ index: 0, replace: false }] });
     await new Promise((resolve) => setImmediate(resolve));
     const heldWhileReading = f.switcher.held;
     reply.resolve();
@@ -784,7 +793,7 @@ test('character.removePackage reconciles when the role switched to is missing fr
   }
 });
 
-test('character.importPackage shares the repairing import reservation with startup role recovery', async () => {
+test('character.import shares the repairing import reservation with startup role recovery', async () => {
   let hold: CharacterHold | undefined;
   const f = fixture({ recoverRole: async (id, repaired, reservation) => {
     assert.equal(id, 'si');
@@ -802,8 +811,9 @@ test('character.importPackage shares the repairing import reservation with start
     b.listed[1]!.relation = 'damaged';
     f.tool = (_script, args) => args[0] === 'check' ? b.check() : removed(['si']);
     f.picks = [[b.dir, b.x, b.notes]];
-    const result = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
-    const install = await f.call('character.importPackage', { step: 'install', token: result.token, items: [{ index: 1, replace: true }] }) as {
+    const { task } = await inspectPacks(f);
+    f.tools.length = 0;
+    const install = await f.import({ step: 'start', task, items: [{ index: 1, replace: true }] }) as {
       ok: boolean; results: { id: string; outcome: string }[];
     };
     assert.equal(install.ok, true);
@@ -1000,8 +1010,8 @@ for (const mixed of [false, true]) {
         publishFixture(f, ['aster', 'si']);
         return removed(['aster', 'si']);
       };
-      const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
-      const reply = await f.call('character.importPackage', { step: 'install', token,
+      const { task } = await inspectPacks(f);
+      const reply = await f.import({ step: 'start', task,
         items: b.listed.map((_, index) => ({ index, replace: false })) }) as {
         ok: boolean; results: { id: string; outcome: string; reason?: string }[];
       };
@@ -1030,8 +1040,8 @@ test('mixed import cannot generically restart on an unconfirmed default when the
       assert.equal(args[1], b.sources[1]);
       return removed(['aster', 'si']);
     };
-    const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
-    const reply = await f.call('character.importPackage', { step: 'install', token, items: [
+    const { task } = await inspectPacks(f);
+    const reply = await f.import({ step: 'start', task, items: [
       { index: 0, replace: true }, { index: 1, replace: true },
     ] }) as { ok: boolean; results: { id: string; outcome: string; reason?: string }[] };
     assert.equal(reply.ok, true);
@@ -1223,21 +1233,14 @@ test('character.import inspect: a panel that answers after a later inspection st
   }
 });
 
-test('character.importPackage check: a panel that answers after a later check started gives up and leaves that one alone', async () => {
+test('the first-run guide\'s panel offers packages and models in 下载; the main window\'s offers every file it can import', async () => {
   const f = fixture();
   try {
-    const b = batch(f);
-    const late = join(f.dir, 'late.acchar');
-    f.tool = (_script, args) => (args[0] === 'check' ? b.check() : { last: '{}', status: 0, stderr: '' });
-    const picked = Promise.withResolvers<string[]>();
-    f.picks = [picked.promise, [b.dir]];
-    const first = f.call('character.importPackage', { step: 'check', folder: false });
-    const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
-    picked.resolve([late]);
-    assert.deepEqual(await first, { ok: false, reason: 'cancelled' });
-    assert.ok(!f.tools.some((t) => t.includes(late)), 'the late panel\'s package is not checked');
-    const reply = await f.call('character.importPackage', { step: 'install', token, items: [{ index: 0, replace: false }] }) as { ok: boolean };
-    assert.equal(reply.ok, true, 'the later check still installs');
+    await f.import({ step: 'inspect', folder: false });
+    f.ctx.surface = 'onboarding';
+    await f.import({ step: 'inspect', folder: false });
+    assert.deepEqual(f.asked.map((a) => [(a.extensions as string[]).includes('bvh'), a.fromDownloads ?? false]), [[true, false], [false, true]]);
+    assert.deepEqual(f.asked[1]!.extensions, ['acchar', 'vrm', 'pmx', 'zip', 'glb', 'gltf', 'fbx']);
   } finally {
     await f.done();
   }

@@ -247,18 +247,19 @@
     }
   },
   {
-    "op": "character.importPackage",
+    "op": "character.import",
     "surface": "main",
     "args": [
       {
-        "step": "install",
-        "token": "stale",
+        "step": "start",
+        "task": "stale",
         "items": []
       }
     ],
     "value": {
       "ok": false,
-      "reason": "识别结果已失效，请重新导入"
+      "reason": "scan_gone",
+      "detail": "识别结果已失效，请重新导入"
     }
   },
   {

@@ -51,7 +51,7 @@ class SettingsTests(unittest.TestCase):
         self.assertIsNone(RuntimeSettings.route(codex, 'chat')['_turn_effort'])
         self.assertIsNone(RuntimeSettings.route(codex, 'background')['_turn_effort'])
         routes = {'chat': {'backend': 'claude', 'acp_agent': None, 'model': 'sonnet', 'effort': 'high'},
-                  'background': {'backend': 'pi', 'acp_agent': None, 'model': None, 'effort': 'inherit'},
+                  'background': {'backend': 'pi', 'acp_agent': None, 'model': None, 'effort': None},
                   'judge': {'backend': 'acp', 'acp_agent': 'claude-acp', 'model': None, 'effort': 'low'},
                   'memory': {'backend': 'codex', 'acp_agent': None, 'model': None, 'effort': None}}
         config = {**main, 'routes': routes}

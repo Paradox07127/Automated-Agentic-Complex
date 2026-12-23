@@ -522,11 +522,7 @@ export interface Resources {
       "chooseBgm": "选择背景音乐",
       "chooseBgmMessage": "可选：与动作同步播放的背景音乐；若取消则仅导入动作",
       "cleanupUnconfirmed": "后台服务未运行或未确认清理结果",
-      "importPacks": "导入角色",
-      "importPacksMessage": "选择 .acchar 角色包，或存放多个角色包的文件夹；支持多选",
-      "noPacks": "所选位置未找到有效的角色包",
       "packProgress": "第 {{index}}/{{total}} 个：{{name}}",
-      "importFailed": "角色包导入失败：{{error}}",
       "noStateDir": "后台数据目录未配置",
       "confirmRemoveDamaged": "确认移除损坏的角色包 {{id}}？\n仅移除此角色包文件，保留记忆、状态与会话记录；您也可以取消并重新导入该角色包。",
       "noRoster": "角色工具未返回有效的卸载名册",
@@ -1749,6 +1745,7 @@ export interface Resources {
       "none": "没有找到能导入的文件",
       "noBase": "没有一个已装角色能给这个模型提供动作",
       "noCharacter": "先导入一个角色，才能导入动作和外观",
+      "later": "动作、舞蹈和外观稍后在「角色」页导入",
       "left": {
         "material_morph": "改变材质的表情",
         "uv_morph": "移动贴图的表情",
@@ -5992,12 +5989,13 @@ export interface Resources {
       "char": {
         "label": "角色",
         "title": "选择角色",
-        "lead": "选择一位桌面陪伴角色：悬停可交互，右键可打开快捷轮盘。也可先跳过，稍后随时在「角色」页切换或导入角色包（.acchar 文件）。"
+        "lead": "选择一位桌面陪伴角色：悬停可交互，右键可打开快捷轮盘。也能导入自己的模型（VRM、PMX、GLB、glTF、FBX），它要用角色包里的动作，所以先导入一个角色包。可以先跳过，稍后在「角色」页再选。"
       },
       "chat": {
-        "label": "对话",
-        "title": "配置 AI 对话",
-        "lead": "选择 AI 引擎并连接账号以启用对话，配置后将自动执行一次连接测试（消耗少量账号额度）。也可先跳过保持纯桌面陪伴，稍后在「设置 › AI 引擎」配置。对话还需要一位角色：如果跳过了上一步，请先在角色页导入角色。"
+        "label": "AI 引擎",
+        "title": "配置 AI 引擎",
+        "lead": "AI 引擎负责对话、记忆和主动互动。选一个并连接账号，之后会自动测试一次连接（消耗少量账号额度）。也可先跳过保持纯桌面陪伴，稍后在「设置 › AI 引擎」配置。它要有角色才能工作：如果跳过了上一步，请先在角色页导入角色。",
+        "caution": "注意：对话、记忆和主动互动都会消耗 Token。请在提供方后台设好额度上限，也可在「设置 › AI 引擎」设每日上限（只暂停后台工作，不影响对话）。API Key 相当于付款凭证，不要截图或发给别人；怀疑泄露就立即到提供方后台作废。"
       },
       "voice": {
         "label": "声音",
@@ -6020,8 +6018,7 @@ export interface Resources {
       },
       "whoPi": "对话发给下面接入的模型服务，花费由你接入的账号承担：用订阅额度，或按用量付费；在这台电脑上运行的模型不收费。",
       "whoLocal": "对话经 {{name}} 发给它的模型服务，花费由 {{name}} 登录的账号承担：用订阅额度，或按用量付费。",
-      "localInfo": "想不花钱、对话不离开这台电脑：先安装 Ollama（ollama.com）或 LM Studio，在其中下载一个模型，再到设置 › AI 引擎里用兼容 API 接上。日常聊天（7B–9B 量化模型）要 16 GB 统一内存或 8 GB 显存；看屏幕和调用工具（14B–32B）要 32 GB 统一内存或 16–24 GB 显存。",
-      "localGuide": "本地模型接入指南",
+      "localInfo": "想不花钱、对话不离开这台电脑：先安装 Ollama（ollama.com）或 LM Studio，在其中下载一个模型，再把 AI 引擎选为 Pi，「模型提供方」选「兼容 API」，填入它的地址（Ollama 是 http://127.0.0.1:11434/v1，LM Studio 是 http://127.0.0.1:1234/v1）。日常聊天（7B–9B 量化模型）要 16 GB 统一内存或 8 GB 显存；看屏幕和调用工具（14B–32B）要 32 GB 统一内存或 16–24 GB 显存。",
       "checking": "检测中…",
       "unread": "未能读取",
       "needsAccount": "需要账号",
@@ -6029,12 +6026,11 @@ export interface Resources {
     },
     "char": {
       "roster": "名册",
-      "none": "尚未导入角色。导入角色包（.acchar 文件）后，角色将出现在桌面上；也可以先跳过，稍后在「角色」页导入。",
-      "importPack": "导入角色包",
+      "none": "尚未导入角色。先导入一个角色包（.acchar 文件），角色就会出现在桌面上，之后才能导入自己的模型；也可以先跳过，稍后在「角色」页导入。",
+      "importPack": "导入角色",
       "rosterLabel": "角色名册",
       "quality": "画质",
-      "qualityTip": "卡顿时可以调低，之后也能在设置里改。",
-      "qualityAuto": "已按这台电脑的显卡选好"
+      "qualityTip": "卡顿时可以调低，之后也能在设置里改。"
     },
     "desk": {
       "unread": "尚未读取桌面状态",
@@ -7215,13 +7211,13 @@ export interface Resources {
       },
       "appDefault": "应用默认",
       "level": {
-        "off": "关闭",
-        "minimal": "最低",
-        "low": "低",
-        "medium": "中",
-        "high": "高",
-        "xhigh": "很高",
-        "max": "最高"
+        "off": "关闭 Off",
+        "minimal": "最低 Minimal",
+        "low": "低 Low",
+        "medium": "中 Medium",
+        "high": "高 High",
+        "xhigh": "很高 xHigh",
+        "max": "最高 Max"
       },
       "kernelDefault": "引擎默认",
       "kernelDefaultNamed": "引擎默认（{{name}}）",
@@ -8949,6 +8945,7 @@ export interface Resources {
       },
       "acpOwnLogin": "使用 ACP 智能体自身登录方式；选定智能体并应用后，可在此完成登录",
       "mainModelDesc": "留空时使用引擎默认模型",
+      "effortInfo": "等级越高，回答复杂问题越准确，但更慢，也更费用量。「应用默认」：平时对话按 AI 引擎自己的设置，她主动开口时用低强度，更快、更省。",
       "pickAcpFirst": "请先选择 ACP 智能体",
       "perMillion": "每百万 Token",
       "usedUsd": "今日已用费用",

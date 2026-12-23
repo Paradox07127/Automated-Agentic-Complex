@@ -238,7 +238,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/interaction/record', templates: ['/interaction/record'], class: 'host_only', surfaces: [], request: 'interaction-record.json' },
   { method: 'POST', path: '/character/greeting', templates: ['/character/greeting'], class: 'host_only', surfaces: [], request: 'empty-request.json', response: 'character-greeting.json' },
   { method: 'POST', path: '/model/settings', templates: ['/model/settings'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai', request: 'model-settings-request.json', response: 'model-settings-saved.json' },
-  { method: 'POST', path: '/model/catalog', templates: ['/model/catalog'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai', request: 'model-request.json' },
+  { method: 'POST', path: '/model/catalog', templates: ['/model/catalog'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai', request: 'model-catalog-request.json' },
   { method: 'POST', path: '/model/test', templates: ['/model/test'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai', request: 'model-request.json', response: 'model-test.json' },
   { method: 'POST', path: '/model/chatgpt/start', templates: ['/model/chatgpt/start'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai', request: 'model-chatgpt-request.json', response: 'chatgpt-auth.json' },
   { method: 'POST', path: '/model/chatgpt/cancel', templates: ['/model/chatgpt/cancel'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai', request: 'model-request.json', response: 'chatgpt-auth.json' },
@@ -2788,7 +2788,7 @@ export interface CharacterRuntimeResponse {
   auth_source: 'existing_login' | 'api_key' | 'product_login' | 'local_no_auth';
   provider: string;
   model: string;
-  effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
   max_budget_usd: number;
   scope_id: string | null;
   interactive_tools: boolean;
@@ -2799,7 +2799,7 @@ export interface CharacterRuntimeResponse {
       backend: 'codex' | 'pi' | 'acp' | 'claude';
       acp_agent: string | null;
       model: string | null;
-      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
       follows_main: boolean;
       ready: boolean;
       error: string | null;
@@ -2808,7 +2808,7 @@ export interface CharacterRuntimeResponse {
       backend: 'codex' | 'pi' | 'acp' | 'claude';
       acp_agent: string | null;
       model: string | null;
-      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
       follows_main: boolean;
       ready: boolean;
       error: string | null;
@@ -2817,7 +2817,7 @@ export interface CharacterRuntimeResponse {
       backend: 'codex' | 'pi' | 'acp' | 'claude';
       acp_agent: string | null;
       model: string | null;
-      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
       follows_main: boolean;
       ready: boolean;
       error: string | null;
@@ -2826,7 +2826,7 @@ export interface CharacterRuntimeResponse {
       backend: 'codex' | 'pi' | 'acp' | 'claude';
       acp_agent: string | null;
       model: string | null;
-      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
       follows_main: boolean;
       ready: boolean;
       error: string | null;
@@ -2835,7 +2835,7 @@ export interface CharacterRuntimeResponse {
       backend: 'codex' | 'pi' | 'acp' | 'claude';
       acp_agent: string | null;
       model: string | null;
-      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
       follows_main: boolean;
       ready: boolean;
       error: string | null;
@@ -2844,7 +2844,7 @@ export interface CharacterRuntimeResponse {
       backend: 'codex' | 'pi' | 'acp' | 'claude';
       acp_agent: string | null;
       model: string | null;
-      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
       follows_main: boolean;
       ready: boolean;
       error: string | null;
@@ -5446,6 +5446,9 @@ export interface ModelSettingsRequestRequest {
   reasoning_effort?: '' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 }
 
+/** protocol/C6-agentd-api/schemas/model-catalog-request.json */
+export interface ModelCatalogRequestRequest { providers?: boolean }
+
 /** protocol/C6-agentd-api/schemas/model-request.json */
 export type ModelRequestRequest = Record<string, unknown>;
 
@@ -5653,7 +5656,7 @@ export interface CharacterRuntimeRequestRequest {
   auth_source?: 'existing_login' | 'api_key' | 'product_login' | 'local_no_auth';
   provider?: string;
   model?: string;
-  effort?: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  effort?: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
   max_budget_usd?: number;
   scope_id?: string | null;
   interactive_tools?: boolean;
@@ -5664,37 +5667,37 @@ export interface CharacterRuntimeRequestRequest {
       backend: 'codex' | 'pi' | 'acp' | 'claude';
       acp_agent: string | null;
       model: string | null;
-      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
     };
     background?: {
       backend: 'codex' | 'pi' | 'acp' | 'claude';
       acp_agent: string | null;
       model: string | null;
-      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
     };
     judge?: {
       backend: 'codex' | 'pi' | 'acp' | 'claude';
       acp_agent: string | null;
       model: string | null;
-      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
     };
     understand?: {
       backend: 'codex' | 'pi' | 'acp' | 'claude';
       acp_agent: string | null;
       model: string | null;
-      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
     };
     memory?: {
       backend: 'codex' | 'pi' | 'acp' | 'claude';
       acp_agent: string | null;
       model: string | null;
-      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
     };
     computer?: {
       backend: 'codex' | 'pi' | 'acp' | 'claude';
       acp_agent: string | null;
       model: string | null;
-      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
     };
   };
   acp_agent?: string | null;
@@ -5888,7 +5891,7 @@ export interface AgentdRequests {
   'POST /interaction/record': InteractionRecordRequest;
   'POST /character/greeting': EmptyRequestRequest;
   'POST /model/settings': ModelSettingsRequestRequest;
-  'POST /model/catalog': ModelRequestRequest;
+  'POST /model/catalog': ModelCatalogRequestRequest;
   'POST /model/test': ModelRequestRequest;
   'POST /model/chatgpt/start': ModelChatgptRequestRequest;
   'POST /model/chatgpt/cancel': ModelRequestRequest;

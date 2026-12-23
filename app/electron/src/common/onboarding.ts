@@ -101,10 +101,6 @@ export class OnboardingModel {
     this.step += 1;
   }
 
-  back(): void {
-    this.step -= 1;
-  }
-
   /** A step cell: any step, forward too; the steps passed keep their results. */
   goto(step: number): void {
     this.step = step;

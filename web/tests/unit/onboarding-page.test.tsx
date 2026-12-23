@@ -54,12 +54,13 @@ let runtimePuts: unknown[];
 /** `bridge`: harness_bridge is saved on, so the runtime's kernel (Codex) runs; `testGate`: POST /model/test answers once it resolves. */
 /** `kernelsGate`: GET /character/local-kernels answers once it resolves. */
 /** `base`: GET /voice/base answers this, then follows 下载 to downloading and 取消 back to absent; without it the base is not in use (another provider). */
+/** `keyless`: the compatible API has no key saved. */
 /** `refuse`: the shell refuses to save this setting; `down.on`: GET /diag/state answers agentd unreachable while it is set. */
 function install(
   over: Partial<OnboardingOps> = {},
   opts: {
     testOk?: boolean; base?: Record<string, unknown>; tts?: Record<string, unknown>; chatgpt?: boolean; local?: boolean; signedOut?: boolean; bridge?: boolean; testGate?: Promise<void>; kernelsGate?: Promise<void>; refuse?: string; down?: { on: boolean };
-    voiceTestOk?: boolean; baseDown?: boolean; diagDown?: boolean; permsFail?: boolean; compatible?: WireCatalog[];
+    voiceTestOk?: boolean; baseDown?: boolean; diagDown?: boolean; permsFail?: boolean; compatible?: WireCatalog[]; keyless?: boolean;
   } = {},
 ) {
   const fake = createFakeBridge({ surface: 'onboarding', still: true });
@@ -71,7 +72,7 @@ function install(
       calls.push(`${k}${a.length && a[0] !== undefined ? ` ${JSON.stringify(a[0])}` : ''}`);
       return (fake.onboarding[k] as (...x: unknown[]) => unknown)(...a);
     }) as OnboardingOps[K];
-  const onboarding: OnboardingOps = { state: log('state'), advance: log('advance'), back: log('back'), goto: log('goto'), skip: log('skip'), complete: log('complete'), ...over };
+  const onboarding: OnboardingOps = { state: log('state'), advance: log('advance'), goto: log('goto'), skip: log('skip'), complete: log('complete'), ...over };
   const permissions = Object.fromEntries(
     Object.entries(fake.permissions).map(([k, f]) => [k, (...a: unknown[]) => (asked.push(k), k === 'status' && opts.permsFail ? Promise.reject(new Error('helper')) : (f as (...x: unknown[]) => unknown)(...a))]),
   ) as unknown as AgenticComplexBridge['permissions'];
@@ -103,7 +104,7 @@ function install(
       if (opts.signedOut && method === 'GET' && path === '/character/runtime')
         return fake.agentd.request(method, path, body).then((r) => ({ ...r, body: { ...(r.body as object), error: 'product_login_required' } }));
       if (opts.compatible && path === '/model/settings')
-        return Promise.resolve({ status: 200, body: { ...MODELS, provider: 'compatible', backends: { ...MODELS.backends, compatible: { ...MODELS.backends.compatible, has_key: true } } } });
+        return Promise.resolve({ status: 200, body: { ...MODELS, provider: 'compatible', backends: { ...MODELS.backends, compatible: { ...MODELS.backends.compatible, has_key: !opts.keyless } } } });
       // Each key answers its own list, the first one before the second.
       if (opts.compatible && path === '/model/catalog') return Promise.resolve({ status: 200, body: opts.compatible[Math.min(modelPosts.length, opts.compatible.length - 1)] });
       if (opts.chatgpt && path === '/model/settings') {
@@ -211,19 +212,20 @@ describe('onboarding page', () => {
     expect(calls.filter((c) => c.startsWith('advance'))).toEqual(['advance', 'advance', 'advance']);
   });
 
-  it('asks before leaving setup and returns to the previous step from the shell', async () => {
+  it('has no back key, where Esc does nothing; a step cell returns to an earlier step', async () => {
     install();
     const nav = within(await mountInShell());
     await roster();
-    fireEvent.click(nav.getByRole('button', { name: '返回主页' }));
-    const confirm = await screen.findByRole('dialog', { name: '跳过首次设置？' });
-    fireEvent.click(within(confirm).getByRole('button', { name: '继续设置' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: '跳过首次设置？' })).toBeNull());
+    expect(nav.queryByRole('button', { name: /^返回/ })).toBeNull();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(step()).toBe('1');
     await toStep(2);
-    fireEvent.click(nav.getByRole('button', { name: '返回角色' }));
+    expect(nav.queryByRole('button', { name: /^返回/ })).toBeNull();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(step()).toBe('2');
+    fireEvent.click(nav.getByRole('tab', { name: '01 角色' }));
     await waitFor(() => expect(step()).toBe('1'));
-    expect(calls).toContain('back');
   });
 
   it('without a configured account the one 下一步 passes the step as skipped', async () => {
@@ -444,6 +446,63 @@ describe('onboarding page', () => {
     await waitFor(() => expect(save).toHaveBeenCalledWith('llm', { mode: 'url', url: 'http://127.0.0.1:1234/v1', ssh_host: '', start_script: '', command: [], cwd: '' }));
   });
 
+  it('the address of a server on this machine connects without an API key', async () => {
+    install({}, { compatible: [{ providers: [], models: [] }], keyless: true });
+    const save = vi.spyOn(window.agenticComplex!.services, 'save');
+    mount();
+    await roster();
+    await toStep(2);
+    const key = () => document.querySelector('[data-row="apikey"]') as HTMLElement;
+    await waitFor(() => expect(key().textContent).toContain('尚未保存'));
+    const row = within(document.querySelector('[data-row="svc_llm"]') as HTMLElement);
+    await waitFor(() => expect(isDisabled(row.getByRole('textbox'))).toBe(false));
+    fireEvent.change(row.getByRole('textbox'), { target: { value: 'http://127.0.0.1:11434/v1' } });
+    fireEvent.click(row.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith('llm', { mode: 'url', url: 'http://127.0.0.1:11434/v1', ssh_host: '', start_script: '', command: [], cwd: '' }));
+    expect(runtimePuts).toEqual([{ auth_source: 'local_no_auth' }]);
+    await waitFor(() => expect(key().textContent).toContain('本机连接无需配置密钥'));
+    expect(within(key()).queryByRole('textbox')).toBeNull();
+  });
+
+  it('another provider than the compatible API goes back to an API key', async () => {
+    install({}, { compatible: [{ providers: [], models: [] }], keyless: true });
+    const request = window.agenticComplex!.agentd.request;
+    window.agenticComplex!.agentd.request = ((method, path, body) =>
+      request(method, path, body).then((r) => (method === 'GET' && path === '/character/runtime' ? { ...r, body: { ...(r.body as object), auth_source: 'local_no_auth' } } : r))) as typeof request;
+    mount();
+    await roster();
+    await toStep(2);
+    await waitFor(() => expect(document.querySelector('[data-row="apikey"]')?.textContent).toContain('本机连接无需配置密钥'));
+    fireEvent.click(await screen.findByRole('button', { name: '模型提供方' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'DeepSeek' }));
+    await waitFor(() => expect(runtimePuts).toEqual([{ auth_source: 'api_key' }]));
+    expect(modelPosts).toEqual([{ provider: 'deepseek' }]);
+  });
+
+  it('a kernel of this machine offers 应用默认 and its levels', async () => {
+    install({}, { local: true, bridge: true });
+    mount();
+    await roster();
+    await toStep(2);
+    fireEvent.click(await screen.findByRole('button', { name: '思考强度' }));
+    const names = within(await screen.findByRole('listbox', { name: '思考强度' })).getAllByRole('option').map((o) => o.textContent);
+    expect(names[0]).toBe('应用默认');
+    expect(names).toContain('高 High');
+  });
+
+  it("lists the providers of Pi's catalog after the main ones, each once, and saves the picked one", async () => {
+    install();
+    mount();
+    await roster();
+    await toStep(2);
+    fireEvent.click(await screen.findByRole('button', { name: '模型提供方' }));
+    const list = within(await screen.findByRole('listbox', { name: '模型提供方' }));
+    fireEvent.click(await list.findByRole('option', { name: 'Groq' }));
+    const names = list.queryAllByRole('option').map((o) => o.textContent);
+    expect(new Set(names).size).toBe(names.length);
+    await waitFor(() => expect(modelPosts).toEqual([{ provider: 'pi_catalog', pi_provider: 'groq' }]));
+  });
+
   it('完成 does not call 对话 configured while the background service is down', async () => {
     const opts = { diagDown: false };
     install({}, opts);
@@ -595,21 +654,6 @@ describe('onboarding page', () => {
     expect(cell(/^DeepSeek Harness/).textContent).toContain('可用 │ 使用本机已登录的账号');
     expect(cell(/^Claude Code/).textContent).not.toContain('本机已登录');
     expect(kernels.nextElementSibling?.textContent).toContain('对话发给下面接入的模型服务，花费由你接入的账号承担：用订阅额度，或按用量付费');
-  });
-
-  it('本地模型接入指南 opens the guide with window.open, which the guide window hands to the browser, not with open.url its surface lacks', async () => {
-    install();
-    const fake = window.agenticComplex!;
-    const opened: string[] = [];
-    window.agenticComplex = { ...fake, open: { ...fake.open, url: (u: string) => (opened.push(u), fake.open.url(u)) } };
-    const winOpen = vi.spyOn(window, 'open').mockImplementation(() => null);
-    mount(true);
-    await roster();
-    await toStep(2);
-    fireEvent.click(await screen.findByRole('button', { name: '本地模型接入指南' }));
-    expect(winOpen).toHaveBeenCalledWith(expect.stringMatching(/\/guides\/local-models\/$/), '_blank', 'noreferrer');
-    expect(opened).toEqual([]);
-    winOpen.mockRestore();
   });
 
   it('drops an API key typed for one service when another is picked, so it is never saved for that one', async () => {

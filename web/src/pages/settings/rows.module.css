@@ -49,25 +49,6 @@
   opacity: 0.4;
 }
 
-/* ⓘ on the band: SRow's 16 px ring with a written i. */
-.band [data-stub='InfoTip'] > button {
-  display: inline-grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  box-shadow: inset 0 0 0 1.25px var(--ef-text-2);
-  color: var(--ef-text-2);
-  font: 600 11px/1 var(--ef-font-num);
-}
-
-.band [data-stub='InfoTip'] > button:hover {
-  box-shadow: inset 0 0 0 1.25px var(--ef-text-1);
-  color: var(--ef-text-1);
-}
-
 .mark {
   flex: none;
   padding: 0 5px;

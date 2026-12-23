@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "properties": {
+    "providers": {
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {},
+    {
+      "providers": true
+    }
+  ]
+}

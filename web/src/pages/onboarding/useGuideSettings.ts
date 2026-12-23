@@ -8,7 +8,7 @@ import { useDemo } from '../../shell/demo';
 import { pluginKey } from '../../shell/plugins';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
-import { failure, readModels, saveRuntime, testModels } from '../settings/api';
+import { failure, readModels, readProviders, saveRuntime, testModels } from '../settings/api';
 import { runtimeView, type SettingsCtxValue } from '../settings/ctx';
 import { diagView } from '../settings/diag';
 import { KERNEL_LABEL, SVC, targetOf, type Target } from '../settings/fields';
@@ -16,7 +16,7 @@ import { useSettingsModel } from '../settings/model';
 import type { Native } from '../settings/native';
 import { usePerms } from '../settings/perms';
 import { labelOf } from '../settings/registry';
-import type { WireModelSettings } from '../settings/wire';
+import type { WireCatalog, WireModelSettings } from '../settings/wire';
 import { demoAgentdOff, demoKernels, demoModels, demoPerms, demoRuntime, demoSaved } from './demo';
 import { backendReachable, useGuideBackend, type GuideBackendStatus } from './useGuideBackend';
 import type { PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
@@ -59,7 +59,7 @@ export interface GuideSettings {
   backendStatus: GuideBackendStatus;
   accountError: boolean;
   talks: boolean;
-  /** The kernel on screen has what it needs: for Pi its service's account (a ChatGPT sign-in, or a saved key), else it can run. */
+  /** The kernel on screen has what it needs: for Pi its service's account (a ChatGPT sign-in, a saved key, or 无需密钥), else it can run. */
   connected: boolean;
   /** Pi's service has its account, whichever kernel is picked. */
   piConnected: boolean;
@@ -88,6 +88,8 @@ export interface GuideSettings {
   signsIn: boolean;
   /** Moves the kernel on screen from this machine's own login, found signed out, to one kept by the app; undefined when it is there. */
   useAppLogin: (() => Promise<unknown>) | undefined;
+  /** The providers of Pi's catalog that the guide's own list does not name; empty until read. */
+  providers: WireCatalog['providers'];
   /** The service's name for the result board. */
   service: string | null;
   retryAgentd: () => void;
@@ -127,6 +129,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   const [tested, setTested] = useState<{ change: number; kernel: string; test: ModelTest } | null>(null);
   const [kernels, setKernels] = useState<LocalKernel[] | null>(null);
   const [runtime, setRuntime] = useState<WireRuntimePublic | null>(null);
+  const [providers, setProviders] = useState<WireCatalog['providers']>([]);
   const [picking, setPicking] = useState(false);
   const [modelsFailed, listFailed] = useState<string | null>(null);
 
@@ -239,8 +242,12 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   // Another kernel runs only with the bridge on; with it off agentd answers plugin_off and the guide stays on Pi.
   const kernel = model.value(BRIDGE) === true && runtime ? kernelId(runtime) : 'pi';
   const local = kernel !== 'pi';
+  // 无需密钥 of the compatible API, left for another kernel: Pi gets it back.
+  const piAuth = useRef<'existing_login' | 'local_no_auth'>('existing_login');
+  if (runtime && !local) piAuth.current = runtime.auth_source === 'local_no_auth' ? 'local_no_auth' : 'existing_login';
   const login = runtime?.product_login;
-  const piConnected = svc === 'chatgpt' ? !!gpt?.profiles.some((p) => p.id === gpt.active && p.connected) : !!models?.backends[svc as keyof WireModelSettings['backends']]?.has_key;
+  const piConnected = svc === 'chatgpt' ? !!gpt?.profiles.some((p) => p.id === gpt.active && p.connected)
+    : (svc === 'compatible' && piAuth.current === 'local_no_auth') || !!models?.backends[svc as keyof WireModelSettings['backends']]?.has_key;
   const connected = local ? USABLE.has(runtime!.error) && !login?.pending : piConnected;
   const signsIn = local && (!!login?.pending || SIGN_IN.has(runtime!.error));
   const kernelError = local && !connected && !signsIn ? (RUNTIME_ERROR[runtime!.error ?? ''] ?? RUNTIME_ERROR_UNKNOWN).label : null;
@@ -282,6 +289,20 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
     );
   }, [talks, reachable, preview, demo, kernelReadFailed]);
 
+  // Pi's other providers do not change while the app runs: read once, again after a failure once agentd is back.
+  const listed = useRef(false);
+  useEffect(() => {
+    if (!talks || !reachable || listed.current) return;
+    listed.current = true;
+    readProviders().then(
+      (r) => setProviders(r.providers.filter((p) => !SVC.some((o) => o.value === p.id))),
+      (e: unknown) => {
+        listed.current = false;
+        notify({ message: i18next.t('ui:pageIssues.readFailed', { what: labelOf('svc'), reason: failure(e).text }), severity: 'danger' });
+      },
+    );
+  }, [talks, reachable, notify]);
+
   const pickAgain = useRef<(id: string) => void>(() => {});
   const pickKernel = useCallback(
     (id: string) => {
@@ -289,7 +310,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
       const k = kernels?.find((x) => kernelId(x) === id);
       // A model and an effort belong to the kernel they were picked on.
       const own = { provider: '', model: '', effort: null };
-      const pi: Partial<WireRuntimeSettings> = { ...own, backend: 'pi', runtime_source: 'bundled', auth_source: 'existing_login' };
+      const pi: Partial<WireRuntimeSettings> = { ...own, backend: 'pi', runtime_source: 'bundled', auth_source: piAuth.current };
       const body: Partial<WireRuntimeSettings> = k
         ? {
             ...own,
@@ -439,8 +460,10 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
     [guideModel, agentdOff, demo, bridge, native, runtime, models, view, reload, perms, recheckPerms, goRow],
   );
 
+  const catalogId = models?.backends.pi_catalog?.pi_provider;
   const service = local
     ? (kernels?.find((k) => kernelId(k) === kernel)?.name ?? KERNEL_LABEL[kernel] ?? kernel.replace(/^acp:/, ''))
-    : (SVC.find((o) => o.value === svc)?.label ?? (svc || null));
-  return { ctx, backendStatus, accountError, talks, connected, piConnected, configured, blocker, test, modelsFailed, listFailed, runTest, touched, kernels, kernel, pickKernel, picking, kernelError, signsIn, useAppLogin, service, retryAgentd, serviceSaved };
+    : svc === 'pi_catalog' ? (providers.find((p) => p.id === catalogId)?.name ?? catalogId ?? null)
+      : (SVC.find((o) => o.value === svc)?.label ?? (svc || null));
+  return { ctx, backendStatus, accountError, talks, connected, piConnected, configured, blocker, test, modelsFailed, listFailed, runTest, touched, kernels, kernel, pickKernel, picking, kernelError, signsIn, useAppLogin, providers, service, retryAgentd, serviceSaved };
 }

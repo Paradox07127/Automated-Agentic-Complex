@@ -6,6 +6,7 @@ import { parseFailure } from '../../domain/errorText';
 import { cancelConversion, installing, useConversion } from '../../features/character/conversion';
 import { importPct, importStageLabel, useImportState } from '../../features/character/useImportState';
 import i18next, { pronounOf } from '../../i18n';
+import { getBridge } from '../../bridge';
 import { getPlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { Btn, CharacterArt, Field, Fold, KV, Pill, Select, Switch } from '../../ui';
@@ -77,9 +78,13 @@ const noBase = () => i18next.t('character:importer.noBase');
 /** No installed character can lend the model its motions. */
 const baseless = (f: HeldFile, c: FileChoice) => c.as === 'model' && f.error === null && c.base === '';
 
+/** The first-run guide's window: it adds characters only. */
+export const inGuide = () => getBridge().surface === 'onboarding';
+
 /** Why a file is not imported as things stand; null when it is. `who`: the current character's name. */
 function fileOff(f: HeldFile, c: FileChoice, who: string | null): string | null {
   if (c.as === null) return importReason(f.error ?? { code: 'unsupported_model:unreadable' }).text;
+  if (c.as !== 'model' && inGuide()) return i18next.t('character:importer.later');
   if (c.as === 'dance') return getPlugins().dance ? null : offReason('dance');
   if (c.as !== 'model') return who === null ? i18next.t('character:importer.noCharacter') : null;
   if (f.error) return importReason(f.error).text;
@@ -332,7 +337,7 @@ function FileView(p: FileViewProps) {
   const { t } = useTranslation('character');
   const { file, choice, onChoice } = p;
   const kinds = [file.kind, ...file.also].filter((k) => k !== null);
-  const off = choice.as === 'dance' ? fileOff(file, choice, p.who) : null;
+  const off = choice.as === 'dance' || inGuide() ? fileOff(file, choice, p.who) : null;
   return (
     <div className={styles.view} data-file={file.index} data-kind={choice.as ?? 'none'}>
       {file.also.length > 0 && (
@@ -353,7 +358,7 @@ function FileView(p: FileViewProps) {
             {file.also.length === 0 && <Pill tone="neutral">{t(`importer.kind.${choice.as}`)}</Pill>}
             <b className={styles.big}>{file.file}</b>
             {off && <p className={styles.note}>{off}</p>}
-            {choice.as !== 'dance' && <KV look="pop" items={[{ key: t('importer.fields.to'), value: long(p.who) }]} />}
+            {choice.as !== 'dance' && !inGuide() && <KV look="pop" items={[{ key: t('importer.fields.to'), value: long(p.who) }]} />}
           </>
         )}
     </div>

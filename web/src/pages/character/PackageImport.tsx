@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getBridge } from '../../bridge';
 import { get } from '../../bridge/agentd';
-import type { HeldKind, ImportInspection, InspectRequest, ModelImportResult, PackageInstallResult } from '../../bridge/character';
+import type { HeldKind, InspectRequest, ModelImportResult } from '../../bridge/character';
 import type { CharacterProfile, WireRuntimePublic } from '../../domain';
 import { bridgeFailure, CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, parseFailure } from '../../domain/errorText';
 import { converting, importFlow } from '../../features/character/conversion';
@@ -12,7 +12,7 @@ import type { Toast } from '../../shell/feedback';
 import { navigate, navRoute } from '../../shell/nav';
 import { getPlugins } from '../../shell/plugins';
 import i18next, { pronounOf } from '../../i18n';
-import { firstChoice, firstChoices, genderOf, ImportWindow, type Choices, type FileChoice, type Held, type ImportPlan, type Made, MadeWindow, madeText, ReadingWindow, RunningWindow, switchText } from './ImportWindow';
+import { firstChoice, firstChoices, genderOf, ImportWindow, inGuide, type Choices, type FileChoice, type Held, type ImportPlan, type Made, MadeWindow, madeText, ReadingWindow, RunningWindow, switchText } from './ImportWindow';
 import { importReason, leftOutGroups, type ImportFailure } from './importText';
 import { outfitImportWarning } from './labels';
 import { failed as sceneFailed } from './operatorScene';
@@ -53,19 +53,6 @@ const lostText = (names: string[], chains: number) =>
 /** Brings the current character back onto the desktop when she was hidden. */
 const showHer = (toast: Toast) => void getBridge().avatar.setVisible(true).catch(sceneFailed(i18next.t('character:name.show'), toast));
 const openEngine = () => navigate({ page: 'settings', group: 'kernel' });
-
-/** The first-run guide's window may only check and install packages; every other one inspects any file. */
-async function inspect(request: InspectRequest | { step: 'inspect' }, files?: File[]): Promise<ImportInspection> {
-  const { surface, character } = getBridge();
-  if (surface !== 'onboarding') return character.import(request, files);
-  const r = await character.importPackage({ step: 'check', folder: 'folder' in request && request.folder });
-  return r.ok ? { ok: true, task: r.token, files: [], packages: r.candidates } : r;
-}
-
-const installPackages = (task: string, items: ImportPlan['items']): Promise<PackageInstallResult> => {
-  const { surface, character } = getBridge();
-  return surface === 'onboarding' ? character.importPackage({ step: 'install', token: task, items }) : character.import({ step: 'start', task, items });
-};
 
 const convert = (task: string, index: number, c: FileChoice): Promise<ModelImportResult> =>
   converting(task, () => getBridge().character.import({ step: 'start', task, index, as: 'model', name: c.name.trim(), base: c.base }));
@@ -162,14 +149,14 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
       back();
       return mine();
     };
-    inspect(request, files).then(
+    getBridge().character.import(request, files).then(
       (r) => {
         if (!answered()) return;
         setPhase(null);
         if (r.ok) {
           if (r.packages.length + r.files.length === 0) return say(i18next.t('character:importer.none'));
           // The dance page has its own confirm.
-          if (r.packages.length === 0 && r.files.every((f) => f.kind === 'dance') && getPlugins().dance) return openDance(r.task, r.files.map((f) => f.index));
+          if (!inGuide() && r.packages.length === 0 && r.files.every((f) => f.kind === 'dance') && getPlugins().dance) return openDance(r.task, r.files.map((f) => f.index));
           setPhase({ at: 'confirm', held: r, choices: firstChoices(r), rebuild, failure: null, reading: false });
         } else if (r.reason !== 'cancelled') say(inLine(failed(r.reason, r.detail)));
         else if ('folder' in request) toast(i18next.t('character:packages.canceled'));
@@ -202,7 +189,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     // The rest of the window stays in use while the file is read: what is set there meanwhile holds.
     const update = (to: (now: Confirm) => Partial<Confirm>) => setPhase((now) => (now?.at === 'confirm' ? { ...now, ...to(now) } : now));
     update(() => ({ reading: true }));
-    inspect({ step: 'inspect', task, index, member }).then(
+    getBridge().character.import({ step: 'inspect', task, index, member }).then(
       (r) => {
         if (n !== reads.current) return;
         if (!r.ok) return update(() => ({ reading: false, failure: failed(r.reason, r.detail) }));
@@ -234,11 +221,11 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
    *  `engine`: no model answers her chat yet. */
   const present = async (made: Made) => {
     // An unread roster or runtime only leaves the line out: the import itself is done.
-    const [desk, engine] = await Promise.all([
+    // The first-run guide shows who is on the desktop on its own page, and its next step is the AI engine.
+    const [desk, engine] = inGuide() ? [false, false] : await Promise.all([
       getBridge().character.list().then((all) => all.find((c) => c.active)?.id === made.id, () => false),
-      // The first-run guide's own next step is the AI engine.
       // As the quick input: a route still probing may yet answer.
-      getBridge().surface === 'onboarding' ? false : get<WireRuntimePublic>('/character/runtime').then(({ routes: { chat: r } }) => !r.ready && !!r.error && !r.error.endsWith('_pending'), () => false),
+      get<WireRuntimePublic>('/character/runtime').then(({ routes: { chat: r } }) => !r.ready && !!r.error && !r.error.endsWith('_pending'), () => false),
     ]);
     const to = desk ? null : switchTo(made);
     if (live.current && shown.current?.at === 'running') return setPhase({ at: 'made', made, desk, engine });
@@ -275,7 +262,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
       const of = held.packages.find((c) => c.index === plan.items[0]!.index)!;
       const name = 'error' in of ? of.file : of.name;
       running(plan.items.length === 1 ? name : i18next.t('character:importer.kind.package'));
-      const r = await installPackages(held.task, plan.items);
+      const r = await getBridge().character.import({ step: 'start', task: held.task, items: plan.items });
       if (!r.ok) {
         setPhase(null);
         return say(packageReason(r.reason, r.detail));

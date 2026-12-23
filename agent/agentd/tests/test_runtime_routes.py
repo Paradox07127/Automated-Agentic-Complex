@@ -107,9 +107,9 @@ class RuntimeRouteTests(unittest.TestCase):
         for chat, background, expected in (
                 (route('codex', 'fast-model'), route('codex', 'deep-model', 'high'),
                  [('codex', 'fast-model', None)] * 2 + [('codex', 'deep-model', 'high')]),
-                (route('codex', None, 'inherit'), route('codex', None, 'medium'),
+                (route('codex', None), route('codex', None, 'medium'),
                  [('codex', 'base-model', None)] * 2 + [('codex', 'base-model', 'medium')]),
-                (route('codex', None, 'high'), route('codex', None, 'inherit'),
+                (route('codex', None, 'high'), route('codex', None),
                  [('codex', 'base-model', 'high')] * 2 + [('codex', 'base-model', None)])):
             with self.subTest(chat=chat, background=background):
                 self.put({'routes': {'chat': chat, 'background': background}})

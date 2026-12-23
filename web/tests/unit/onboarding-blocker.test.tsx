@@ -1,4 +1,4 @@
-// First-run guide: what holds 下一步 on 对话, what 完成 says about the account, and where its jumps lead.
+// First-run guide: what holds 下一步 on AI 引擎, what 完成 says about the account, and where its jumps lead.
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -50,7 +50,7 @@ const step = () => guide()?.getAttribute('data-step');
 const bar = () => within(screen.getByRole('group', { name: '首次设置操作' }));
 const next = () => bar().getByRole('button', { name: '下一步' });
 
-const STEP_NAME = { 2: '对话', 3: '声音', 4: '完成' } as const;
+const STEP_NAME = { 2: 'AI 引擎', 3: '声音', 4: '完成' } as const;
 
 async function toStep(n: 2 | 3 | 4) {
   await screen.findByRole('radiogroup', { name: '角色名册' });
@@ -89,14 +89,14 @@ describe('onboarding blocker', () => {
 });
 
 describe('onboarding sign-in', () => {
-  it('a ChatGPT sign-in that timed out says so on 对话 and that it can be tried again', async () => {
+  it('a ChatGPT sign-in that timed out says so on AI 引擎 and that it can be tried again', async () => {
     install({ signIn: 'sign_in_expired' });
     mount(true);
     await toStep(2);
     await screen.findByText('ChatGPT 登录在 3 分钟内没有完成，已失效，账号未连接。可以重新连接再试', undefined, { timeout: 4000 });
   });
 
-  it('a ChatGPT sign-in canceled says so on 对话 and that it can be tried again', async () => {
+  it('a ChatGPT sign-in canceled says so on AI 引擎 and that it can be tried again', async () => {
     install({ signIn: null });
     mount(true);
     await toStep(2);

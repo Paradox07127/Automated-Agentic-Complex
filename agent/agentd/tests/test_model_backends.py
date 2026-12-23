@@ -10,7 +10,7 @@ import threading
 import time
 from types import SimpleNamespace as NS
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -446,6 +446,19 @@ class ModelsTest(unittest.TestCase):
         self.addCleanup(reread.auth.cancel)
         self.assertTrue(reread.public()["backends"]["openai"]["has_key"])
         self.assertEqual(reread.connection()[1]["model"], "deepseek-pro")
+
+    def test_pi_providers_are_listed_whichever_service_is_saved(self):
+        from api.settings import SettingsMixin
+        self.config("compatible")
+        handler = SettingsMixin()
+        handler.json = Mock()
+        handler.server = NS(models=self.settings, character_agent=None)
+        handler.path = "/model/catalog"
+        listed = {"providers": [{"id": "groq", "name": "Groq"}], "models": []}
+        with patch("character_agent.harness.registry.pi_catalog", return_value=listed) as pi:
+            handler._models_post({"providers": True})
+        pi.assert_called_once_with(None, None)
+        handler.json.assert_called_once_with(200, listed)
 
     def test_each_pi_catalog_provider_keeps_its_own_key(self):
         self.assertEqual(self.settings.public()["backends"]["pi_catalog"],

@@ -57,10 +57,6 @@ export function onboardingOps(ctx: OpsContext): Ops {
       if (!model.canAdvance) throw new BridgeFailure('invalid_state', 'cannot advance this step');
       model.advance(skip);
     },
-    'onboarding.back': () => {
-      if (model.completed || model.step === 1) throw new BridgeFailure('invalid_state', 'cannot go back');
-      model.back();
-    },
     'onboarding.goto': ([step]) => {
       if (!Number.isInteger(step) || (step as number) < 1 || (step as number) > 4) throw new BridgeFailure('invalid_args', 'onboarding step');
       if (model.completed) throw new BridgeFailure('invalid_state', 'the guide is done');

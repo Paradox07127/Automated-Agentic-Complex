@@ -67,6 +67,9 @@
 .value {
   flex: 1;
   min-width: 0;
+  /* The box clips: room for the tails of g and y, without moving the line. */
+  padding-block: 3px;
+  margin-block: -3px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -194,6 +197,9 @@
 
 .optLabel {
   min-width: 0;
+  /* The box clips: room for the tails of g and y, without moving the line. */
+  padding-block: 3px;
+  margin-block: -3px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

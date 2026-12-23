@@ -21,7 +21,6 @@ export interface OnboardingOps {
   state(): Promise<OnboardingState>;
   /** `skip`: the step left counts as skipped. */
   advance(opts?: { skip: true }): Promise<OnboardingState>;
-  back(): Promise<OnboardingState>;
   /** A step cell: any step, forward too. */
   goto(step: OnboardingStep): Promise<OnboardingState>;
   /** 跳过引导: marks onboarding_done from any step and closes the guide; the values saved on the way stay. */

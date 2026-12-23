@@ -248,7 +248,7 @@ export function Band({ plugin, fold, open, restartable = true, children }: BandP
         id={`set-${id}`}
         role="group"
         aria-labelledby={`set-${id}-title`}
-        className={[styles.band, band.band, hl === id && styles.hl].filter(Boolean).join(' ')}
+        className={[band.band, hl === id && styles.hl].filter(Boolean).join(' ')}
         data-row={id}
         data-nav-target={`set-${id}`}
       >

@@ -302,7 +302,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 - 作用：原生引导窗口打开的页。每一行保存的值和设置页相同。
 - 入口：原生引导窗口打开 `main.html#/onboarding`；`order` 90，`nav: false`。
-- 数据：agentd `/character/runtime`、`/character/local-kernels`（`useGuideSettings.ts`）；经 `pages/settings/api.ts` 读 `/model/settings`、存 `PUT /character/runtime`、发 `POST /model/test`，并用设置页的 `useSettingsModel`；桥 `onboarding.*`、`settings.read`、`settings.save`、`permissions.*`、`services.read`、`app.action`、`app.onRuntime`、`desktop.onState`；`data/diag`。
+- 数据：agentd `/character/runtime`、`/character/local-kernels`（`useGuideSettings.ts`）；经 `pages/settings/api.ts` 读 `/model/settings`、存 `PUT /character/runtime`、发 `POST /model/test`，并用设置页的 `useSettingsModel`；桥 `onboarding.*`、`settings.read`、`settings.save`、`permissions.*`、`services.read`、`services.save`、`app.action`、`app.onRuntime`、`desktop.onState`；`data/diag`。
 - 测试：单测 `onboarding-page`、`onboarding-agentd-acceptance`、`onboarding-blocker`、`onboarding-import`、`onboarding-voice`、`home-onboarding-fixes`；e2e `onboarding`；`e2e:smoke`。
 
 ### `pages/overview/`（每日简报）

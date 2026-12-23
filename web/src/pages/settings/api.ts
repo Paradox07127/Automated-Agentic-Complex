@@ -61,6 +61,8 @@ export const readMocap = () => get<MocapSource>('/mocap/settings');
 export const saveMocap = (body: Partial<Omit<MocapSource, 'token_set'>> & { token?: string }) => put<MocapSource>('/mocap/settings', body);
 export const testMocap = () => get<MocapHealth>('/mocap/health');
 export const readCatalog = () => post<WireCatalog>('/model/catalog', {});
+/** The providers of Pi's catalog, whichever service is saved. */
+export const readProviders = () => post<WireCatalog>('/model/catalog', { providers: true });
 /** config.json's `services`, read through the shell. */
 export const readServices = () => getBridge().services.read();
 /** agentd opens the sign-in page in the browser itself and answers with the account state; a saved account's id signs that one in again, none adds one. */

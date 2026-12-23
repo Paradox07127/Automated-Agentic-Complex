@@ -302,7 +302,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: the page that the native guide window opens. Each row saves the same value as the Settings page.
 - Entry: the native guide window opens `main.html#/onboarding`; `order` 90, `nav: false`.
-- Data: agentd `/character/runtime`, `/character/local-kernels` (`useGuideSettings.ts`); through `pages/settings/api.ts` it reads `/model/settings`, saves with `PUT /character/runtime` and sends `POST /model/test`, and it uses `useSettingsModel` of the Settings page; bridge `onboarding.*`, `settings.read`, `settings.save`, `permissions.*`, `services.read`, `app.action`, `app.onRuntime`, `desktop.onState`; `data/diag`.
+- Data: agentd `/character/runtime`, `/character/local-kernels` (`useGuideSettings.ts`); through `pages/settings/api.ts` it reads `/model/settings`, saves with `PUT /character/runtime` and sends `POST /model/test`, and it uses `useSettingsModel` of the Settings page; bridge `onboarding.*`, `settings.read`, `settings.save`, `permissions.*`, `services.read`, `services.save`, `app.action`, `app.onRuntime`, `desktop.onState`; `data/diag`.
 - Tests: unit `onboarding-page`, `onboarding-agentd-acceptance`, `onboarding-blocker`, `onboarding-import`, `onboarding-voice`, `home-onboarding-fixes`; e2e `onboarding`; `e2e:smoke`.
 
 ### `pages/overview/` (Daily brief)

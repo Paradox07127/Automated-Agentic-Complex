@@ -56,7 +56,7 @@ ACP 是智能体之间通用的接法，Cursor、GitHub Copilot、Kimi Code、Qw
 | [账号来源](app:settings/kernel/acct) | 「复用本机 CLI 登录」用终端里登录的账号；「在应用内登录」另登一个，互不影响。Codex 还能选「使用 API 凭据」，只支持 OpenAI 官方的 Key |
 | [登录](app:settings/kernel/kernelLogin) | 选了「在应用内登录」时，在这里打开浏览器登录或登出。5 分钟内没登完要重来 |
 | [主会话模型](app:settings/kernel/mainModel) | 不选就用 AI 引擎自己的默认模型（「引擎默认」）。新出的模型点「刷新列表」 |
-| [主会话强度](app:settings/kernel/mainEffort) | 越高想得越久，也越费额度 |
+| [主会话强度](app:settings/kernel/mainEffort) | 越高想得越久，也越费额度。「应用默认」：平时对话按 AI 引擎自己的设置，她主动开口时用低强度，更快、更省 |
 
 ACP 智能体用它自己的登录，这里没有「账号来源」。DeepSeek Harness 可以选用 DeepSeek 账号，或用应用里存的 DeepSeek Key。
 

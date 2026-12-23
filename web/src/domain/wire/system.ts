@@ -13,9 +13,9 @@ export type WireStatePoint = CharacterStateHistoryResponse['items'][number];
 export type WireRoutePurpose = keyof CharacterRuntimeResponse['routes'];
 
 /** A reasoning effort a kernel's model takes. */
-export type WireEffortLevel = Exclude<NonNullable<CharacterRuntimeRequestRequest['effort']>, 'inherit'>;
+export type WireEffortLevel = NonNullable<CharacterRuntimeRequestRequest['effort']>;
 
-/** One `routes` entry. null model: the main model on the main kernel, else the kernel's own; null effort: the product default, 'inherit' the harness's own. */
+/** One `routes` entry. null model: the main model on the main kernel, else the kernel's own; null effort: the product default. */
 export type WireRoute = NonNullable<NonNullable<CharacterRuntimeRequestRequest['routes']>[WireRoutePurpose]>;
 
 /** `default` marks the one the kernel runs when the saved model is ''. */

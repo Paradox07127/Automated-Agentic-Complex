@@ -79,13 +79,13 @@
     },
     "appDefault": "アプリのデフォルト",
     "level": {
-      "off": "OFF",
-      "minimal": "最小",
-      "low": "低",
-      "medium": "中",
-      "high": "高",
-      "xhigh": "とても高い",
-      "max": "最高"
+      "off": "オフ Off",
+      "minimal": "最小 Minimal",
+      "low": "低 Low",
+      "medium": "中 Medium",
+      "high": "高 High",
+      "xhigh": "とても高い xHigh",
+      "max": "最高 Max"
     },
     "kernelDefault": "エンジンのデフォルト",
     "kernelDefaultNamed": "エンジンのデフォルト（{{name}}）",

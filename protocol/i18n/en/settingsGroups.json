@@ -503,6 +503,7 @@
     },
     "acpOwnLogin": "Uses the ACP agent’s own sign-in; after picking an agent and applying, you can sign in here",
     "mainModelDesc": "Leave empty to use the AI engine’s default model",
+    "effortInfo": "Higher levels answer complex questions better, but are slower and use more quota. App Default: your chats use the AI engine’s own setting, and lines she starts herself use Low, which is faster and cheaper.",
     "pickAcpFirst": "Pick an ACP agent first",
     "perMillion": "per million tokens",
     "usedUsd": "Spent today",

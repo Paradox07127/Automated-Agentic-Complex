@@ -7,7 +7,7 @@ import {
 } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { cpus, release } from 'node:os';
+import { release } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import routes from '../../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { appearanceOf, applyAppearance, glassSupported, mainWindowGround } from '../common/appearance.ts';
@@ -40,7 +40,7 @@ import { type LookWindow, PushToTalk, replyLocale, voiceFrontWindow } from '../c
 import { startupWindow } from '../common/startup.ts';
 import { TurnMarks } from '../common/turn-marks.ts';
 import { agentdTts, diagTts, diagVoicePids, RuntimeCoordinator, runtimeJson, type VoicePids } from '../common/runtime.ts';
-import { current, desktopBubble, desktopHotkeys, firstQuality, gpuDevices, machineQuality, settingValues, stayInPlace } from '../common/settings.ts';
+import { current, desktopBubble, desktopHotkeys, settingValues, stayInPlace } from '../common/settings.ts';
 import { type CharacterHold, CharacterSwitch } from '../common/switch.ts';
 import { ORIGIN, SCHEME } from '../common/ui.ts';
 import { AvatarVisibility } from '../common/visibility-reason.ts';
@@ -122,7 +122,7 @@ import { lastCharacter, nextTraceEpoch, saveLastCharacter } from './placement/st
 import {
   c3Dip, c3Space, c3Transport, captureBounds, displayKeys, grantPrompts, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays,
   chromiumSwitches, fileFilter, filesOrFolderProperties, forgetLoginItem, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
-  pageWindowOptions, picturesFolder, preparingWindowOptions, privacyListsTakeDrops, qualityGpus, helperSharesDisplays, rendererExcludesCapture, setNotificationId, setTrayTitle, shellPlatform, singletonLockHeld, themedTrayIcon, trayImage,
+  pageWindowOptions, picturesFolder, preparingWindowOptions, privacyListsTakeDrops, helperSharesDisplays, rendererExcludesCapture, setNotificationId, setTrayTitle, shellPlatform, singletonLockHeld, themedTrayIcon, trayImage,
   watchForeground,
 } from './platform/index.ts';
 import { browserHostPlaces } from './platform/browser.ts';
@@ -2256,20 +2256,6 @@ void app.whenReady().then(async () => {
     });
   }
   await hostLink?.start();
-  // A first launch: 画质总档 by the machine, before her launch reads config.json; without GPU info in 3 s, the next launch tries.
-  if (config) {
-    const gpus = await qualityGpus(() => Promise.race([app.getGPUInfo('basic').then(gpuDevices, () => null),
-      new Promise<null>((r) => setTimeout(() => r(null), 3000))]));
-    const values = gpus === null ? {} : firstQuality(readObject(configPath), machineQuality(shellPlatform(), { cpu: cpus()[0]?.model ?? '', gpus }));
-    if (Object.keys(values).length > 0) {
-      try {
-        saveSettings(configPath, values);
-        log(`first launch quality ${String(values.render_quality)}`);
-      } catch (e) {
-        log(`first launch quality not saved: ${errorText(e)}`);
-      }
-    }
-  }
   // Her launch place per display needs the helper's display keys.
   if (config && screenKeys && !(await screenKeys.ready(3000, () => placer?.placeAgain()))) {
     appendLog(config.supportDir, 'placement', 'PLACEMENT no display keys from the helper in 3 s: the launch takes no place per display');

@@ -209,11 +209,6 @@ export function forgetLoginItem(app: Pick<App, 'setAppUserModelId' | 'setLoginIt
   app.setLoginItemSettings({ path: launcher, openAtLogin: false });
 }
 
-/** The GPUs a first launch's 画质总档 weighs: Windows's, from `read`; on macOS none, as machineQuality knows the chip by the CPU's name. */
-export function qualityGpus<T>(read: () => Promise<T[] | null>, platform: ShellPlatform = shellPlatform()): Promise<T[] | null> {
-  return platform === 'windows' ? read() : Promise.resolve([]);
-}
-
 /** The packaged app around `resources`: the .app bundle on macOS (`Contents/Resources`), the portable directory on Windows. */
 export function packagedAppDir(resources: string, platform: ShellPlatform = shellPlatform()): string {
   return platform === 'windows' ? dirname(resources) : dirname(dirname(resources));

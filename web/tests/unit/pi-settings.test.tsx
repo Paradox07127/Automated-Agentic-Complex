@@ -382,14 +382,14 @@ describe("Pi's model catalog", () => {
   it("shows 思考强度 for a thinking model only, with that model's levels, and saves the pick", async () => {
     render(<Harness d={d}><PiSections /><ApplyBar /></Harness>);
     await settle();
-    expect(await options('思考强度')).toEqual(['模型默认', '关闭', '最低', '低', '中', '高']);
-    await click(screen.getByRole('option', { name: '高' }));
+    expect(await options('思考强度')).toEqual(['模型默认', '关闭 Off', '最低 Minimal', '低 Low', '中 Medium', '高 High']);
+    await click(screen.getByRole('option', { name: '高 High' }));
     await click(screen.getByRole('button', { name: '应用' }));
     expect(sent('POST', '/model/settings')).toEqual({ provider: 'anthropic', reasoning_effort: 'high' });
     cleanup();
     render(<Harness d={withModel('claude-sonnet-5')}><PiSections /></Harness>);
     await settle();
-    expect(await options('思考强度')).toEqual(['模型默认', '关闭', '最低', '低', '中', '高', '很高', '最高']);
+    expect(await options('思考强度')).toEqual(['模型默认', '关闭 Off', '最低 Minimal', '低 Low', '中 Medium', '高 High', '很高 xHigh', '最高 Max']);
     cleanup();
     render(<Harness d={withModel('claude-instant-2')}><PiSections /></Harness>);
     await settle();

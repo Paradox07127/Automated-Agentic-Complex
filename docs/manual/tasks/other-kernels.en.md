@@ -56,7 +56,7 @@ For those marked “Direct Mode”, the app can connect to them directly. Click 
 | [Account Source](app:settings/kernel/acct) | “Reuse Local CLI Sign-In” uses the account signed in in the terminal. “Sign In Within the App” signs in a separate one, and the two do not affect each other. Codex can also use “Use API Credentials”, which supports only official OpenAI keys |
 | [Sign In](app:settings/kernel/kernelLogin) | With “Sign In Within the App”, sign in or out in the browser here. If you do not finish signing in within 5 minutes, start again |
 | [Main Session Model](app:settings/kernel/mainModel) | If you choose none, the AI engine’s own default model is used (“Engine Default”). For newly released models, click “Refresh List” |
-| [Main Session Effort](app:settings/kernel/mainEffort) | Higher means she thinks longer, and uses more quota |
+| [Main Session Effort](app:settings/kernel/mainEffort) | Higher means she thinks longer, and uses more quota. **App Default**: your chats use the engine's own setting, and lines she starts herself use Low, which is faster and cheaper |
 
 ACP agents use their own sign-in, so there is no “Account Source” here. DeepSeek Harness can use a DeepSeek account, or the DeepSeek key saved in the app.
 

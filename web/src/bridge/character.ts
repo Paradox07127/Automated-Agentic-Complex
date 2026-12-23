@@ -95,9 +95,6 @@ export type PackageCandidate = { index: number; source: string; file: string } &
   | { error: string }
 );
 
-/** `reason` is `cancelled`, or why nothing was found or checked. */
-export type PackageCheckResult = { ok: true; token: string; candidates: PackageCandidate[] } | { ok: false; reason: string; detail?: string };
-
 /** Each candidate of the check, in its order: a skipped one's `reason` is `not_selected`, `same` or `not_replaced`, a failed
  *  one's the tool's failure. */
 export interface PackageOutcome {
@@ -169,7 +166,7 @@ export type ImportInspection = { ok: true; task: string; files: HeldFile[]; pack
  *  motion chain edits it lost. */
 export type ModelImportResult = { ok: true; id: string; name: string; leftOut: string[]; notCarriedOver?: string[]; chainEditsNotCarriedOver?: number } | Refused;
 
-/** What to inspect: the panel's choice (`folder` as in `importPackage`), a drop on her by its token, the kept source of an installed
+/** What to inspect: the panel's choice (files, folders or both; with the `filesOrFolderPicker` capability off a folder when `folder`, else files), a drop on her by its token, the kept source of an installed
  *  character, or another model file of an inspected one. */
 export type InspectRequest = { step: 'inspect' } & ({ folder: boolean } | { drop: string } | { rebuild: string } | { task: string; index: number; member: string });
 
@@ -187,16 +184,10 @@ export type CharacterOps = ImportStateOps & {
   /** New wardrobe pictures of `character`'s looks are on disk: list again to get their `thumb`. */
   onLooks(cb: (e: { character: string }) => void): Unsubscribe;
   switchTo(id: string): Promise<CharacterSwitchResult>;
-  /** Opens the picker (files, folders or both; with the `filesOrFolderPicker` capability off a folder when `folder`, else files)
-   *  and checks each package found: a picked package file, and in a picked folder each `.acchar` directly in it. Nothing is
-   *  written. */
-  importPackage(request: Extract<PackageImportRequest, { step: 'check' }>): Promise<PackageCheckResult>;
-  /** Installs the listed candidates of the check `token` names, in turn, an installed one replaced only where `replace`; the
-   *  import events title each `第 i/N 个：名字`. The token is spent. */
-  importPackage(request: Extract<PackageImportRequest, { step: 'install' }>): Promise<PackageInstallResult>;
   /** The one import of any file: tells what each file holds and writes nothing. `files` are those of a drop on the page. */
   import(request: InspectRequest | { step: 'inspect' }, files?: File[]): Promise<ImportInspection>;
-  /** Installs the packages `items` of an inspection, as `importPackage` does. */
+  /** Installs the packages `items` of an inspection, in turn, an installed one replaced only where `replace`; the import events
+   *  title each `第 i/N 个：名字`. */
   import(request: { step: 'start'; task: string; items: { index: number; replace: boolean }[] }): Promise<PackageInstallResult>;
   /** Makes a character of the model `index`, outside the switch; a rebuild keeps her name. */
   import(request: { step: 'start'; task: string; index: number; as: 'model'; name: string; base: string }): Promise<ModelImportResult>;
@@ -348,8 +339,3 @@ export interface MocapOps {
   /** Ends the active live imitation stream and releases host pose override. */
   stopLive(options: { streamId: string }): Promise<MocapLiveStopResult>;
 }
-
-/** `character.importPackage`'s argument for a batch. */
-export type PackageImportRequest =
-  | { step: 'check'; folder: boolean }
-  | { step: 'install'; token: string; items: { index: number; replace: boolean }[] };
