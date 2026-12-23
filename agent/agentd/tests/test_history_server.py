@@ -22,7 +22,7 @@ from test_server import EVENTS, HOOK, UI  # noqa: E402
 import test_speech  # noqa: E402
 from test_turn import relay_for  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
-from support import serve_in_thread, wait_for  # noqa: E402
+from support import give_stores, serve_in_thread, wait_for  # noqa: E402
 
 REPLY = ["[intent:greet]你来了", "，管理员。"]
 SHOWN = "你来了，管理员。"
@@ -38,7 +38,7 @@ class HistoryServerCase(test_server.FeedServerCase):
         self.data = tempfile.TemporaryDirectory()
         self.addCleanup(self.data.cleanup)
         self.db = Path(self.data.name) / "agentd.sqlite"
-        self.server.history = History(self.store(), character_id=self.server.character)
+        give_stores(self, self.server, self.data.name)
         self.server.events_token = EVENTS
         self.fake = test_server.Script(REPLY)
         self.server.mouth = ScriptedMouth(self.fake, character="aster")
@@ -73,6 +73,7 @@ class RestartTest(HistoryServerCase):
         self.thread.join(2)
         # As main() does: a fresh History on the same file.
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
+        give_stores(self, self.server)
         self.server.character = "aster"  # main() restarts with the --character Companion passes
         self.server.character_agent = test_server.KernelLines(self.server)
         self.thread = serve_in_thread(self.server)
@@ -188,6 +189,7 @@ class UnfinishedTurnTest(HistoryServerCase):
             thread.join(2)
         self.addCleanup(drop)
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
+        give_stores(self, self.server)
         self.server.character = "aster"
         self.server.character_agent = test_server.KernelLines(self.server)
         self.thread = serve_in_thread(self.server)
@@ -316,8 +318,6 @@ class UnfinishedTurnTest(HistoryServerCase):
 class ClearTest(HistoryServerCase):
     def test_a_line_that_outlives_a_clear_of_the_history_stores_nothing(self):
         self.server.cancel_turn = lambda reason: None  # the line finishes after the clear
-        self.server.memory = Memory(self.store())
-        self.server.trace = TraceStore(self.store(), producer_epoch=self.server.registry.epoch)
         first = self.line("第一句")[0]["line_id"]
         self.fake.chunks, self.fake.delay = ["[intent:explain]一"] + ["二"] * 10, 0.05
         conn, response = self.open_feed()
@@ -336,7 +336,7 @@ class ClearTest(HistoryServerCase):
         self.assertEqual(self.rows(), [])
         self.assertEqual(self.server.history.unfinished, set())  # a line the clear outlived keeps nothing hidden
         self.server.trace.flush()
-        self.assertEqual(self.store().execute("SELECT COUNT(*) FROM trace_events").fetchone()[0], 0)
+        self.assertEqual(self.server.activity_db.execute("SELECT COUNT(*) FROM trace_events").fetchone()[0], 0)
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
 import test_server  # noqa: E402
-from support import serve_in_thread, local, user  # noqa: E402
+from support import give_stores, serve_in_thread, local, user  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 
@@ -32,6 +32,7 @@ class CommitmentServerTest(unittest.TestCase):
     def start(self, tick_interval=3600):
         """A server with its commitments on a db of its own; the long tick leaves _commitments_due to the test."""
         server = AgentdServer(("127.0.0.1", 0), HOOK, UI, tick_interval=tick_interval)
+        give_stores(self, server)
         server.character_agent = test_server.KernelLines(server)
         server.mouth = test_server.FakeMouth([])
         server.clock = lambda: self.now
@@ -113,11 +114,10 @@ class CommitmentServerTest(unittest.TestCase):
                 self.assertEqual([a for a in self.feed("announce") if a["kind"] == "reminder_missed"], [])
 
     def test_a_due_reminder_and_a_decision_trace_on_one_store_lock_both_finish(self):
-        """The reminder tick and a decision trace share the store's lock; neither may wait on the other's."""
+        """A decision trace that needs the store's lock may not wait on the reminder tick, nor the tick on it."""
         db = self.server.commitments.db
         store_lock = db.lock
         self.server.commitments = Commitments(db, lock=store_lock, clock=lambda: self.now)
-        self.server.trace = TraceStore(db, self.server.registry.epoch, lock=store_lock)
         self.server.commitments.add("喝水", self.now)
         announcing, tracing, blocked = threading.Event(), threading.Event(), []
         emit = self.server.trace.emit

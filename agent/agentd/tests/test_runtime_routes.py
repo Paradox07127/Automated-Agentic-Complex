@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from support import enable_plugins, model_services, until
+from support import give_stores, enable_plugins, model_services, until
 
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
@@ -17,8 +17,6 @@ import test_character_agent_semantic as semantic_fixture
 import test_route_registry
 from test_character_agent_runtime import FakeSession
 
-from infra.store import open_store
-from personal.memory import Memory
 
 PORT = 48810
 
@@ -37,9 +35,7 @@ class RuntimeRouteTests(unittest.TestCase):
             self.server = AgentdServer(('127.0.0.1', PORT), 'hook-token', 'ui-token')
         self.server.server_port = PORT
         self.server.egress = EgressPolicy()
-        db = open_store(self.root / 'agentd.sqlite')
-        self.addCleanup(db.close)
-        self.server.memory = Memory(db)
+        db = give_stores(self, self.server, self.root)
         model_services(self.server, self.root, db)
         self.server.mouth = object()
         self.controller = self.server.character_agent = CharacterAgentController(self.server, self.root)
@@ -245,8 +241,7 @@ class SemanticRouteTests(unittest.TestCase):
             self.assertEqual(configs, [])
             self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})['backend'], 'codex')
         self.assertEqual([c['backend'] for c in configs], ['codex'])
-        self.assertEqual(self.db.execute('SELECT purpose,outcome FROM semantic_attempts ORDER BY rowid').fetchall(),
-                         [('memory_extract', 'succeeded')])
+        self.assertEqual([(run['purpose'], run['state']) for run in self.c.store.list()], [('memory_extract', 'completed')])
 
     def test_semantic_run_following_a_main_acp_agent_without_vendor_lock_runs_locked(self):
         agents = [{'id': agent, 'name': agent, 'source': 'local', 'command': ['/synthetic/' + agent, 'acp']}
@@ -264,5 +259,4 @@ class SemanticRouteTests(unittest.TestCase):
             self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})['backend'], 'acp')
         self.assertEqual([c['acp_agent'] for c in configs], ['goose', 'opencode'])
         self.assertEqual([c['native_tools'] for c in configs], [False, False])
-        self.assertEqual(self.db.execute('SELECT purpose,outcome FROM semantic_attempts ORDER BY rowid').fetchall(),
-                         [('memory_extract', 'succeeded'), ('memory_extract', 'succeeded')])
+        self.assertEqual([(run['purpose'], run['state']) for run in self.c.store.list()], [('memory_extract', 'completed')] * 2)

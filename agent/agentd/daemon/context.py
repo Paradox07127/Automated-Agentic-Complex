@@ -206,7 +206,7 @@ class ContextMixin:
         if self.timeline is None or self.observation_paused():
             return ""
         since = max(self.clock() - RECENT_SCREEN, self.character_since)
-        last = next(iter(self.timeline.summaries(since, limit=1)), None)
+        last = next(iter(self.summaries.latest(since, limit=1)), None)
         if last is not None:
             since = last["segment"] + SEGMENT_S
         page, typed = self.page_text_allowed(), self.consent.snapshot()[0]["typed_text"]

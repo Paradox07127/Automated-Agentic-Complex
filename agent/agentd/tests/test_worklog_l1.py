@@ -108,7 +108,7 @@ class WorkLogL1Test(test_worklog_l2.WorkLogCase):
         self.assertEqual([r["state"] for r in before], ["completed"])
         # A restart forgets what was held; by then the frames' text has expired to blanks.
         self.service.held = {}
-        self.db.execute("UPDATE observation_content SET text=''")
+        self.obs.db.execute("UPDATE observation_content SET text=''")
         self.db.commit()
         self.service.client = Client([summary(title="空白")])
         self.now = T0 + 24 * 3600

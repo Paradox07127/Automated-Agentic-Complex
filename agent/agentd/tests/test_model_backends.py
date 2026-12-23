@@ -22,7 +22,7 @@ from fsutil import atomic_write_json
 from models.model_auth import ChatGPTAuth, ISSUER, read_json
 from models.model_backends import ModelSettings
 from daemon.agentd_server import AgentdServer
-from support import assert_private, link_file, serve_in_thread
+from support import give_stores, assert_private, link_file, serve_in_thread
 
 
 class CredentialFileTests(unittest.TestCase):
@@ -409,6 +409,7 @@ class ModelEndpointsTest(unittest.TestCase):
     def test_only_the_ui_token_reaches_the_model_settings_and_no_answer_holds_the_key(self):
         with tempfile.TemporaryDirectory() as directory:
             server = AgentdServer(("127.0.0.1", 0), "hook", "ui", events_token="events")
+            give_stores(self, server)
             server.models = ModelSettings(directory, MemorySecrets())
             thread = serve_in_thread(server)
             try:
@@ -429,10 +430,10 @@ class ModelEndpointsTest(unittest.TestCase):
                 server.shutdown(); server.server_close(); server.models.auth.cancel()
                 thread.join(2)
 
-    def test_connection_tests_count_toward_the_daily_caps_and_leave_the_background_hourly_cap_alone(self):
+    def test_connection_tests_count_toward_the_daily_budget_and_no_background_cap(self):
         from api.settings import SettingsMixin
         from infra.store import open_store
-        from models.usage import HOUR_CAP, NO_LIMITS, UsageMeter
+        from models.usage import NO_LIMITS, UsageMeter
         main = {"backend": "pi", "provider": "", "model": "", "effort": None, "auth_source": "api_key", "routes": {}}
 
         class Session:
@@ -449,17 +450,14 @@ class ModelEndpointsTest(unittest.TestCase):
                 settings=NS(snapshot=lambda: main), engine=NS(route_error=lambda config: None,
                 _pi_connection=lambda config: {"provider": "deepseek", "auth_source": "api_key"},
                 _session_factory=lambda definitions, config, actor_id, native_tools, retry: Session())))
-            for _ in range(HOUR_CAP):
+            for _ in range(12):
                 self.assertTrue(handler._model_test()["ok"])
             self.assertTrue(meter.admit("memory_extract"))
             today = meter.today()
-            self.assertEqual(today["by_call"]["model_test"]["calls"], HOUR_CAP)
-            self.assertAlmostEqual(today["cost_usd"], 0.01 * HOUR_CAP)
+            self.assertEqual(today["by_call"]["model_test"]["calls"], 12)
+            self.assertAlmostEqual(today["cost_usd"], 0.12)
             capped = UsageMeter(db, limits=lambda: {**NO_LIMITS, "daily_budget_usd": 0.1})
             self.assertEqual((capped.today()["over_daily_cap"], capped.admit("memory_extract")), (True, False))
-            for _ in range(HOUR_CAP):
-                meter.attempt("memory_extract", "admitted")
-            self.assertFalse(meter.admit("memory_extract"))
 
 
 if __name__ == "__main__":

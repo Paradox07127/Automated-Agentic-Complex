@@ -47,10 +47,8 @@ from test_motion_library import seed  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 CONFIRM = {"confirm": "delete all local data"}
-KEPT = {"memory_settings", "capture_budget", "model_usage", "gate_day", "gate_mute", "semantic_attempts", "proactive_settings"}
+KEPT = {"memory_settings", "capture_budget", "model_usage", "gate_day", "gate_mute", "proactive_settings"}
 ATTENTION = {"events", "context", "events_raw"}
-CHECKED = {"period": "day", "trigger_kind": "daily", "created_from": "user", "state": "started",
-           "status": "active"}  # columns a CHECK limits
 LAUNCHER = Path(__file__).resolve().parents[3] / "app" / "Resources" / "agentd_launcher.py"
 
 
@@ -66,13 +64,11 @@ def reset_local_data(state):
 class ScheduleResetTest(unittest.TestCase):
     def test_reset_retires_dispatch_cards_before_it_stops_sessions(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as root:
-            db = open_store(Path(root) / 'agentd.sqlite')
-            self.addCleanup(db.close)
             with patch.object(AgentdServer, 'server_bind'), patch.object(AgentdServer, 'server_activate'):
                 server = AgentdServer(('127.0.0.1', 48810), HOOK, UI)
+                support.give_stores(self, server, root)
             self.addCleanup(server.server_close)
             server._stopped.set(); server._ticker.join(2)
-            server.memory = Memory(db)
             card = server.broker.open("agentd", "d-1", "codex", tool_summary="x", kind="dispatch",
                                       dispatch={"target": "codex", "cwd": root, "prompt": "x"}, window=600.0)
             seen = []
@@ -99,13 +95,11 @@ class ResetTest(unittest.TestCase):
         self.db = state / "agentd.sqlite"
         server = self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
         server.character = "aster"  # these fixtures start as aster and switch to birch
+        support.give_stores(self, server, state)
         server.character_agent = KernelLines(server)
         server.broker.window = 5.0
-        server.history = History(open_store(self.db), character_id=server.character)
-        server.memory = Memory(open_store(self.db))
         server.rituals = Rituals(open_store(self.db), memory=server.memory, character=lambda: server.character,
                                  on_change=lambda: None)
-        server.trace = TraceStore(open_store(self.db), producer_epoch=server.registry.epoch)
         server.sessions = server.dispatcher.sessions = SessionManager(
             server.broker, server.announce, state, f"http://127.0.0.1:{server.server_port}", HOOK, hook_timeout=10,
             argv=fake_argv, store=open_store(self.db))
@@ -172,33 +166,21 @@ class ResetTest(unittest.TestCase):
         conn.getresponse().read()
         conn.close()
 
-    def fill(self):
-        """A row in every agentd.sqlite table seed() left empty; the names of all of them."""
-        now = time.time()
-        with closing(sqlite3.connect(self.db)) as db, db:
-            tables = {name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
-                      if not name.startswith("sqlite_") and "_fts" not in name}
-            for table in tables:
-                if db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() is None:
-                    row = {name: b"x" if kind == "BLOB" else now if kind == "REAL" else int(now) if kind == "INTEGER"
-                           else CHECKED.get(name, "{}") for _, name, kind, *_ in db.execute(f"PRAGMA table_info({table})")}
-                    db.execute(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", (*row.values(),))
-        return tables
-
     def test_reset_empties_every_store_and_keeps_settings(self):
         self.seed()
         self.server.trace.flush()
-        tables = self.fill()
+        tables, activity = support.fill_tables(self.state / "agentd.sqlite"), support.fill_tables(self.state / "activity.sqlite")
         for table in ATTENTION:
             self.assertGreater(self.count("attention.sqlite", table), 0, table)
         status, body = self.request("POST", "/reset", CONFIRM)
         self.assertEqual(status, 200, body)
         self.assertFalse(self.server.feedback("old-line", "useful"))
-        self.assertEqual(body["rows"], dict.fromkeys((tables | ATTENTION) - KEPT, 0))
+        self.assertEqual(body["rows"], dict.fromkeys((tables | activity | ATTENTION) - KEPT, 0))
         self.assertEqual(set(body["deleted"]), set(body["rows"]))
         self.assertTrue(all(n > 0 for n in body["deleted"].values()), body["deleted"])
         self.server.trace.flush()
         self.assertEqual({table for table in tables if self.count("agentd.sqlite", table)}, KEPT)
+        self.assertEqual({table for table in activity if self.count("activity.sqlite", table)}, set())
         for table in ATTENTION:
             self.assertEqual(self.count("attention.sqlite", table), 0, table)
         self.assertEqual(self.server.sessions.sessions, {})
@@ -365,7 +347,7 @@ class ResetTest(unittest.TestCase):
         while self.server._live_lines and time.monotonic() < deadline:
             time.sleep(0.01)
         self.assertFalse(self.server._live_lines)
-        self.assertEqual((self.count("agentd.sqlite", "history_turns"), self.count("agentd.sqlite", "trace_events")),
+        self.assertEqual((self.count("agentd.sqlite", "history_turns"), self.count("activity.sqlite", "trace_events")),
                          (0, 0))
 
     def test_a_model_run_that_ends_once_the_rows_are_gone_leaves_none_behind(self):

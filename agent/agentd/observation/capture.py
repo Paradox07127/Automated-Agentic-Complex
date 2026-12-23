@@ -98,11 +98,6 @@ class Budget:
     def sent(self, request_id):
         self._settle(request_id, "sent")
 
-    def sent_in_transaction(self, request_id):
-        """Runs inside the observation store's transaction."""
-        if not self._mark_settled(request_id, "sent", self.clock()):
-            raise sqlite3.IntegrityError("capture reservation is no longer pending")
-
     def release(self, request_id):
         with self._lock:
             if self._settle(request_id, "released"):
@@ -360,8 +355,7 @@ class CaptureManager:
                 self.budget.sent(request_id)
         try:
             stored = keep and self.on_image is not None and self.on_image(
-                window_id, request_id, image, meta, consent=_image_consent(reason), budget=None if look else self.budget,
-                capture_valid=lambda: epoch == self.policy_epoch and not self._secure
+                window_id, request_id, image, meta, consent=_image_consent(reason), capture_valid=lambda: epoch == self.policy_epoch and not self._secure
                 and self.observations.get(request_id, {}).get("status") == "pending")
         except sqlite3.Error:
             if not look:
@@ -378,6 +372,7 @@ class CaptureManager:
             if state is not None:
                 state["image_at"] = self.clock()
             if stored and not look:
+                self.budget.sent(request_id)
                 self._settle(request_id, "ready")
             elif not look:
                 self.budget.release(request_id)

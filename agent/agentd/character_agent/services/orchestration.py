@@ -9,6 +9,7 @@ from character_agent.services.focus_tool import FocusTurn
 from character_agent.services.interactions import REFUSED, approved
 from character_agent.services.reminders import ReminderTurn
 from character_agent.services.workspace import _validate_arguments
+from infra import plugins
 from observation.privacy import QUIET_MAX
 from personal.schedules import validate_trigger
 from tool_gateway.registry import paged, tool
@@ -54,7 +55,7 @@ class OrchestrationTurn:
 
     def tool_definitions(self):
         c = self.controller
-        tools = self.catalog(jobs=c.jobs is not None, dispatch=c.server.tasks is not None)
+        tools = self.catalog(jobs=c.jobs is not None, dispatch=plugins.on('personal_agent'))
         if self.live_offer:
             tools.append(tool("desktop_live", "Propose the current user message for a live walkthrough, annotation "
                               "or changing shared view. Only the user's own message goes to the protected panel "
@@ -221,7 +222,7 @@ class OrchestrationTurn:
                     if target is None:
                         raise ValueError('unknown_job')
                 else:
-                    target = c.server.tasks.get(args['task_id']) if c.server.tasks else None
+                    target = c.server.tasks.get(args['task_id'])
                     if target is None:
                         raise ValueError('unknown_task')
                 language = c.semantic.reply()

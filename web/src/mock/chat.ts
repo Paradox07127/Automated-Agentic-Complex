@@ -138,7 +138,7 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
       handler: ({ query }) => {
         const character = query.get('character') ?? present();
         if (!CHARACTERS.some((c) => c.id === character)) return bad('unknown_character', 404);
-        if (hashQuery().get('state') === 'error') return bad('no_history', 503);
+        if (hashQuery().get('state') === 'error') return bad('starting', 503);
         current = hashQuery().get('demo') === 'sparse' ? sparse : full;
         // history.py Conversations list(): pinned first, then newest.
         const listed = current.rows.filter((c) => c.character_id === character).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated_at - a.updated_at);

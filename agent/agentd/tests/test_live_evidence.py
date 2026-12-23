@@ -1,6 +1,5 @@
 """End-to-end decisions at native, review, browser, recognition and trace boundaries."""
 from contextlib import contextmanager
-import json
 from pathlib import Path
 import sys
 import tempfile
@@ -12,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support
 import test_live_commands as fixtures
 from brain.egress import EgressPolicy
-from infra.store import open_store
+from infra.store import open_activity
 from live import provider, sites, tables
 from live.commands import Lines
 from test_live_session import ACT, ASK, opens
@@ -49,7 +48,7 @@ class ConsentAndEffects(unittest.TestCase):
     def test_trace_store_records_syntax_and_status_but_no_text_or_command_arguments(self):
         s = stream(self)
         with tempfile.TemporaryDirectory() as tmp:
-            db = open_store(Path(tmp) / "agentd.sqlite")
+            db = open_activity(Path(tmp) / "activity.sqlite")
             try:
                 trace = TraceStore(db, 1)
                 s.live.trace = trace.emit
@@ -59,8 +58,7 @@ class ConsentAndEffects(unittest.TestCase):
                     s.provider.emit(command)
                 s.done()
                 trace.flush()
-                rows = db.execute("SELECT event FROM trace_events WHERE kind='live.step' ORDER BY seq").fetchall()
-                events = [json.loads(row[0]) for row in rows]
+                events, _ = trace.events(kinds=["live.step"])
             finally:
                 db.close()
         self.assertEqual(len({e["trace_id"] for e in events}), 1)

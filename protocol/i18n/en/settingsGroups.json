@@ -365,7 +365,7 @@
       "failed": "The other settings couldn’t be reset: {{error}}"
     },
     "retention": "Data Retention",
-    "archiveDesc": "How long run records and status logs are kept (the 7-day trend charts use this data)",
+    "archiveDesc": "How long run records and status logs are kept; run details for 30 days at most (the 7-day trend charts use this data)",
     "datadirDesc": "Where settings, logs and character files are stored on this computer",
     "folderOpened": "Opened the data folder",
     "folderUnsupported": "Opening the data folder isn’t supported here",

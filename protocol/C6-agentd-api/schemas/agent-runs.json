@@ -63,6 +63,30 @@
           },
           "state_since": {
             "type": "number"
+          },
+          "purpose": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "backend": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "usage": {
+            "type": [
+              "object",
+              "null"
+            ]
           }
         },
         "required": [
@@ -80,7 +104,11 @@
           "ended_at",
           "delivery_eligible",
           "delivery_revoked",
-          "state_since"
+          "state_since",
+          "purpose",
+          "backend",
+          "model",
+          "usage"
         ],
         "additionalProperties": false
       }
@@ -104,7 +132,6 @@
           "sdk_session_id": null,
           "dependencies": [],
           "result": {
-            "purpose": "worklog_deep",
             "duration_ms": 1,
             "timing": {
               "queue_ms": 0,
@@ -117,7 +144,14 @@
           "ended_at": 1797803963.2898188,
           "delivery_eligible": 0,
           "delivery_revoked": 0,
-          "state_since": 1797803963.2898188
+          "state_since": 1797803963.2898188,
+          "purpose": "worklog_deep",
+          "backend": "codex",
+          "model": "gpt-5-mini",
+          "usage": {
+            "input_tokens": 1200,
+            "output_tokens": 80
+          }
         },
         {
           "run_id": "semantic-dc7b60a629bc430a9675c3a2581adbd5",
@@ -130,7 +164,6 @@
           "sdk_session_id": null,
           "dependencies": [],
           "result": {
-            "purpose": "observation_interpret",
             "duration_ms": 1,
             "timing": {
               "queue_ms": 0,
@@ -143,7 +176,14 @@
           "ended_at": 1797803963.287602,
           "delivery_eligible": 0,
           "delivery_revoked": 0,
-          "state_since": 1797803963.287602
+          "state_since": 1797803963.287602,
+          "purpose": "observation_interpret",
+          "backend": "codex",
+          "model": "gpt-5-mini",
+          "usage": {
+            "input_tokens": 1200,
+            "output_tokens": 80
+          }
         },
         {
           "run_id": "run-1",
@@ -169,7 +209,14 @@
           "ended_at": 1797803963.283627,
           "delivery_eligible": 1,
           "delivery_revoked": 0,
-          "state_since": 1797803963.283627
+          "state_since": 1797803963.283627,
+          "purpose": "conversation",
+          "backend": "codex",
+          "model": "gpt-5-mini",
+          "usage": {
+            "input_tokens": 1200,
+            "output_tokens": 80
+          }
         }
       ]
     }

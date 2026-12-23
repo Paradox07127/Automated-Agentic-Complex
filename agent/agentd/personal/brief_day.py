@@ -237,10 +237,10 @@ def _switches(server):
             'voice': server.speech is not None and not server.muted and server.character_voice_enabled}
 
 
-def _rows(server):
+def _rows(store):
     def rows(query, params):
-        with server.memory.lock:
-            return server.memory.db.execute(query, params).fetchall()
+        with store.lock:
+            return store.db.execute(query, params).fetchall()
     return rows
 
 
@@ -269,7 +269,7 @@ def _outcomes(server, rows, switches, since, start, stop):
             runs = _failed_runs(server.character_agent, since, stop)
     if switches['code']:
         _coding_sessions(server, rows, since, stop, finished, errors)
-    _failed_turns(rows, since, stop, runs, errors)
+    _failed_turns(_rows(server.trace), since, stop, runs, errors)
     titles = dict(rows(f"SELECT task_id,title FROM tasks WHERE task_id IN ({','.join('?' * len(runs))})",
                        [run['task_id'] for run in runs.values()])) if runs else {}
     for run in runs.values():
@@ -316,7 +316,7 @@ def brief_day(server, day: date, now: float):
     def add(key, at, value=1):
         totals[key][date.fromtimestamp(at)] += value
 
-    rows = _rows(server)
+    rows = _rows(server.memory)
     replies = rows(
         f"SELECT ended_at,reply FROM history_turns WHERE {HEARD} AND reply!='' AND source IN ('text','voice')"
         " AND resume_run_id IS NULL AND ended_at>=? AND ended_at<? ORDER BY ended_at,id", (start, stop))
@@ -350,7 +350,7 @@ def brief_day(server, day: date, now: float):
         " AND NOT EXISTS (SELECT 1 FROM conversation_settings s WHERE s.key=?||h.event_id) GROUP BY c.id ORDER BY MIN(h.started_at)",
         (server.character, start, stop, RUNNING))] if plugins.on('light_ai') or plugins.on('harness_bridge') else []
     focus, fg_hours = _focus(server, switches['scr'], switches['sites'], start, end)
-    seen = _traces(rows, switches, server.spatial, since, start, stop, now)
+    seen = _traces(_rows(server.trace), switches, server.spatial, since, start, stop, now)
     rollup = _rollup(server, day, day)
     categories, stances, stance_hours, clips = _rolled(rollup, _motion_names(server)) if rollup is not None else ([], None, None, [])
     if rollup is not None and focus['enabled'] and start < now - RETENTION:
@@ -397,7 +397,7 @@ def brief_range(server, first: date, last: date, now: float):
     def add(key, at):
         days[date.fromtimestamp(at)]['total'][key] += 1
 
-    rows = _rows(server)
+    rows = _rows(server.memory)
     for at, in rows(f"SELECT ended_at FROM history_turns WHERE {HEARD} AND reply!='' AND source IN ('text','voice')"
                     " AND resume_run_id IS NULL AND ended_at>=? AND ended_at<?", (start, stop)):
         add('said', at)

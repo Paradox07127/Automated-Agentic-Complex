@@ -295,6 +295,7 @@
     },
     "call": {
       "character_agent": "角色运行",
+      "background_job": "后台任务",
       "desktop_task": "桌面任务",
       "live_voice": "实时语音",
       "memory_extract": "记忆提炼",

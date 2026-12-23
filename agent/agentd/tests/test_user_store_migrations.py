@@ -1,19 +1,28 @@
 """agentd.sqlite's PRAGMA user_version: open_store creates, adopts and refuses a newer store."""
 from contextlib import closing
+import hashlib
+import json
 from pathlib import Path
 import shutil
 import sqlite3
 import sys
 import tempfile
+import time
 import types
 import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from daemon.split_store import move_out  # noqa: E402
+from character_agent.services.store import ADDED, RunStore  # noqa: E402
 from infra import store  # noqa: E402
 from infra.errors_generated import ERRORS  # noqa: E402
 from infra.store import open_store  # noqa: E402
+from observation.blacklist import Blacklist  # noqa: E402
+from observation.summary import Summaries  # noqa: E402
+from personal.worklog import WorkLog  # noqa: E402
+import support  # noqa: E402
 
 
 # The two tables version 2 changed, as version 1 created them.
@@ -27,6 +36,98 @@ V1_MODEL_USAGE = ("CREATE TABLE model_usage (id INTEGER PRIMARY KEY, day TEXT NO
                   " output_tokens INTEGER NOT NULL, cost_usd REAL NOT NULL, incomplete INTEGER NOT NULL DEFAULT 0,"
                   " failed INTEGER NOT NULL DEFAULT 0, cancelled INTEGER NOT NULL DEFAULT 0, local INTEGER NOT NULL DEFAULT 0,"
                   " channel_json TEXT NOT NULL DEFAULT '{}', UNIQUE(day, model, call))")
+
+
+# The tables version 3 moved out, as version 2 had them.
+V2_MOVED = (
+    "CREATE TABLE observation_briefs (id TEXT PRIMARY KEY, character_id TEXT NOT NULL, period TEXT NOT NULL, date TEXT NOT NULL,"
+    " timezone TEXT NOT NULL, start REAL NOT NULL, end REAL NOT NULL, updated_at REAL NOT NULL, state TEXT NOT NULL,"
+    " attempts INTEGER NOT NULL, body TEXT, dependencies TEXT, consent_epoch INTEGER NOT NULL)",
+    "CREATE TABLE observation_brief_failures (brief_id TEXT PRIMARY KEY, code TEXT NOT NULL, validation_path TEXT, at REAL NOT NULL)",
+    "CREATE TABLE observation_content (hash TEXT PRIMARY KEY, text TEXT NOT NULL, image BLOB, created_at REAL NOT NULL)",
+    "CREATE TABLE observation_frames (id TEXT PRIMARY KEY, character_id TEXT NOT NULL, at REAL NOT NULL, origin TEXT NOT NULL,"
+    " source_key TEXT NOT NULL, revision TEXT NOT NULL, consent_epoch INTEGER NOT NULL, requires TEXT NOT NULL,"
+    " metadata TEXT NOT NULL, content_hash TEXT NOT NULL, previous_id TEXT)",
+    "CREATE TABLE observation_analyses (id TEXT PRIMARY KEY, character_id TEXT NOT NULL, at REAL NOT NULL, run_id TEXT NOT NULL,"
+    " body TEXT NOT NULL, dependencies TEXT NOT NULL)",
+    "CREATE TABLE observation_processed (id TEXT PRIMARY KEY, analysis_id TEXT NOT NULL, interpreted_at REAL NOT NULL)",
+    "CREATE TABLE observation_input_identity (fingerprint TEXT PRIMARY KEY, observation_id TEXT NOT NULL)",
+    "CREATE TABLE observation_aliases (id TEXT PRIMARY KEY, canonical_id TEXT NOT NULL)",
+    "CREATE TABLE observation_work_events (id TEXT PRIMARY KEY, character_id TEXT NOT NULL, at REAL NOT NULL, title TEXT NOT NULL,"
+    " body TEXT NOT NULL, dependencies TEXT NOT NULL, analysis_id TEXT NOT NULL)",
+    "CREATE TRIGGER observation_frame_cleanup AFTER DELETE ON observation_frames BEGIN"
+    " DELETE FROM observation_processed WHERE id=OLD.id; END",
+    "CREATE TABLE semantic_attempts (id INTEGER PRIMARY KEY, purpose TEXT NOT NULL, outcome TEXT NOT NULL, at REAL NOT NULL,"
+    " day TEXT NOT NULL, counted INTEGER NOT NULL, conversation INTEGER NOT NULL)",
+    "CREATE TABLE memory_agent_runs (run_id TEXT PRIMARY KEY, backend TEXT NOT NULL, model TEXT NOT NULL,"
+    " character_id TEXT NOT NULL, started_at REAL NOT NULL, finished_at REAL, state TEXT NOT NULL,"
+    " prompt_version TEXT NOT NULL, input_sha256 TEXT NOT NULL, detail TEXT, redacted_reason TEXT)",
+    "CREATE TABLE memory_agent_events (run_id TEXT NOT NULL, seq INTEGER NOT NULL, at REAL NOT NULL, event TEXT NOT NULL,"
+    " metadata TEXT NOT NULL, PRIMARY KEY(run_id, seq))",
+    "CREATE TABLE trace_events (id INTEGER PRIMARY KEY, event_id TEXT NOT NULL UNIQUE, trace_id TEXT NOT NULL, turn_id TEXT,"
+    " producer TEXT NOT NULL, producer_epoch INTEGER NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL,"
+    " t_wall TEXT NOT NULL, t_recv_wall TEXT, day TEXT NOT NULL, stored_at REAL NOT NULL, event TEXT NOT NULL, text TEXT)")
+MARKER = "MOVED-WORDS-" + "7d1c02" * 6
+NOON = 1793800800.0  # the start of a ten-minute segment
+
+
+def rows(path):
+    """{table: its rows} of the file at path."""
+    with closing(sqlite3.connect(path)) as db:
+        names = [name for name, in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE '%\\_fts%' ESCAPE '\\'"
+                                              " AND name NOT LIKE 'sqlite_%'")]
+        return {name: sorted(map(repr, db.execute(f"SELECT * FROM {name}"))) for name in names}
+
+
+def version_2(state, moved=2000):
+    """The files version 2 left in state: a row in every user table, moved run records, two ten-minute summaries, and
+    runs with their second record. Returns the user rows."""
+    path = state / "agentd.sqlite"
+    open_store(path).close()
+    user = support.fill_tables(path) - {"screen_summaries"}
+    with closing(sqlite3.connect(path)) as db:
+        for table in ("screen_summaries", "screen_summaries_fts"):
+            db.execute(f"DROP TABLE {table}")
+        db.execute("DELETE FROM day_summaries")
+        for statement in V2_MOVED:
+            db.execute(statement)
+        for n in range(moved):
+            db.execute("INSERT INTO observation_content VALUES (?, ?, NULL, 0)", (f"h{n}", f"{MARKER} {n} " + "x" * 900))
+            db.execute("INSERT INTO observation_frames VALUES (?, 'aster', 0, 'native_ax', 'k', 'r', 0, '[]', ?, ?, NULL)",
+                       (f"f{n}", json.dumps({"title": MARKER}), f"h{n}"))
+            db.execute("INSERT INTO trace_events VALUES (NULL, ?, 't', NULL, 'p', 0, ?, 'k', 'ok', '', NULL, '', 0, '{}', ?)",
+                       (f"e{n}", n, MARKER))
+        db.execute("PRAGMA user_version = 2")
+        db.commit()
+        db.execute("PRAGMA auto_vacuum=NONE")
+        db.execute("PRAGMA journal_mode=DELETE")
+        db.execute("VACUUM")
+        db.execute("PRAGMA journal_mode=WAL")
+    with closing(sqlite3.connect(state / "timeline.sqlite")) as db, db:
+        db.execute("CREATE VIRTUAL TABLE summaries USING fts5(words, text UNINDEXED, screen UNINDEXED, typed UNINDEXED,"
+                   " windows UNINDEXED, tokenize='unicode61')")
+        db.executemany("INSERT INTO summaries (rowid, words, text, screen, typed, windows) VALUES (?, '', ?, ?, ?, ?)",
+                       [(int(NOON), "修复导出分页", 1, 0, '[["Secret", "x.Secret", null, "网页"]]'), (int(NOON) + 600, "回了邮件", 0, 1, "[]")])
+        db.execute("PRAGMA user_version = 2")
+    (state / "character-agent").mkdir(exist_ok=True)
+    with closing(RunStore(state / "character-agent" / "runs.sqlite")) as runs:
+        for run_id in ("extract", "said", "old"):
+            runs.begin(run_id, "c", "aster", 0)
+            runs.finish(run_id, "completed")
+        for name in ADDED:
+            runs.db.execute(f"ALTER TABLE character_runs DROP COLUMN {name}")
+        runs.db.commit()
+    now = time.time()
+    with closing(sqlite3.connect(path)) as db, db:
+        request = json.dumps({"evidence": {"evidence": {"sources": [{"source_id": "history:t1", "kind": "conversation"}]}}})
+        for run_id, purpose, state_, at, detail in (
+                ("extract", "memory_extract-v2", "committed", now, {"request": request, "proposals": [], "output": "{}", "usage": {"input_tokens": 7}}),
+                ("said", "conversation", "completed", now, {"user_input": "叫我小林", "proposals": [{"proposal": {}, "receipt": {}}]}),
+                ("old", "memory_extract", "committed", now - 3 * 86400, {"proposals": [], "output": "{}"})):
+            db.execute("INSERT INTO memory_agent_runs VALUES (?, 'codex', 'm', 'aster', ?, ?, ?, ?, '', ?, NULL)",
+                       (run_id, at, at, state_, purpose, json.dumps(detail)))
+    before = rows(path)
+    return {name: before[name] for name in user}
 
 
 def columns(db, table):
@@ -57,11 +158,129 @@ class UserStoreMigrationsTest(unittest.TestCase):
                                " cache_read_input_tokens, output_tokens, cost_usd, failed, local)"
                                " VALUES ('2026-12-11', 'm', 'mouth', 3, 1, 0, 0, 2, 0.5, 1, 0)")
                     db.execute(f"PRAGMA user_version = {version}")
-                with closing(open_store(path)) as db:
+                with closing(open_store(path, move_out)) as db:
                     self.assertEqual(db.execute("SELECT state, handled_at FROM commitments").fetchall(), [("fulfilled", None)])
                     self.assertEqual(db.execute("SELECT calls, cost_usd FROM model_usage").fetchall(), [(3, 0.5)])
                     self.assertFalse({"incomplete", "failed", "cancelled", "local"} & columns(db, "model_usage"))
                 self.assertEqual(user_version(path), store.USER_VERSION)
+
+    def assert_split(self, state, user):
+        """The files in state after a start of version 3: every user row, the summaries, the runs with what they used."""
+        path = state / "agentd.sqlite"
+        after = rows(path)
+        self.assertEqual({name: after[name] for name in user}, user)
+        self.assertEqual(user_version(path), 3)
+        self.assertFalse({"trace_events", "observation_frames", "memory_agent_runs", "semantic_attempts"} & set(after))
+        with closing(sqlite3.connect(path)) as db:
+            self.assertEqual(db.execute("PRAGMA auto_vacuum").fetchone()[0], 2)
+            self.assertEqual(db.execute("PRAGMA quick_check").fetchone()[0], "ok")
+        for suffix in ("", "-wal"):
+            left = Path(f"{path}{suffix}")
+            self.assertNotIn(MARKER.encode(), left.read_bytes() if left.exists() else b"", suffix)
+        with closing(open_store(path)) as db:
+            summaries = Summaries(db, Blacklist(support.deny_blacklist(state / "blacklist.json")))
+            self.assertEqual([row["text"] for row in summaries.latest()], ["回了邮件", "修复导出分页"])
+            self.assertEqual(summaries.search("分页"), [{"segment": int(NOON), "text": "修复导出分页"}])
+        with closing(RunStore(state / "character-agent" / "runs.sqlite")) as runs:
+            extract, said, old = map(runs.detail, ("extract", "said", "old"))
+            self.assertEqual((extract["purpose"], extract["backend"], extract["model"], extract["usage"], extract["result"]),
+                             ("memory_extract", "codex", "m", {"input_tokens": 7}, {"outcome": "committed"}))
+            self.assertEqual(extract["detail"]["sources"], [{"source_id": "history:t1", "kind": "conversation"}])
+            self.assertEqual((said["purpose"], said["detail"]["user_input"]), ("conversation", "叫我小林"))
+            self.assertIsNone(old["purpose"])  # its two days are over
+            self.assertEqual([run["run_id"] for run in runs.list(purposes=("memory_extract",))], ["extract"])
+
+    def test_the_split_keeps_every_user_row_and_takes_the_run_records_off_the_disk(self):
+        state = Path(self.tmp.name)
+        user = version_2(state)
+        size = self.path.stat().st_size
+        open_store(self.path, move_out).close()
+        self.assertLess(self.path.stat().st_size, size / 4)
+        self.assert_split(state, user)
+
+    def test_a_kill_at_any_statement_of_the_split_loses_nothing(self):
+        """The files as they are before each statement are what a kill there leaves; the next start opens them."""
+        state, kept, seen = Path(self.tmp.name) / "live", Path(self.tmp.name) / "killed", {}
+        state.mkdir()
+        user = version_2(state, moved=1500)
+
+        def keep(statement):
+            files = {path.relative_to(state): path.read_bytes() for path in state.rglob("*") if path.is_file() and not path.name.endswith("-shm")}
+            key = hashlib.sha256(repr(sorted((str(name), hashlib.sha256(data).hexdigest()) for name, data in files.items())).encode()).digest()
+            if key not in seen:
+                seen[key] = statement[:60]
+                for name, data in files.items():
+                    target = kept / str(len(seen)) / name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(data)
+        execute = store.StoreConnection.execute
+
+        def watched(db, statement, *args):
+            keep(statement)
+            return execute(db, statement, *args)
+        with mock.patch.object(store.StoreConnection, "execute", watched):
+            open_store(state / "agentd.sqlite", move_out).close()
+        keep("closed")
+        self.assertIn("VACUUM", seen.values())  # after the commit, before the file shrinks
+        self.assertGreater(len(seen), 3)
+        for number, statement in enumerate(seen.values(), 1):
+            with self.subTest(statement):
+                killed = kept / str(number)
+                open_store(killed / "agentd.sqlite", move_out).close()
+                self.assert_split(killed, user)
+
+    def test_a_split_that_cannot_compact_the_file_opens_and_compacts_at_the_next_start(self):
+        state = Path(self.tmp.name)
+        user = version_2(state)
+        execute = store.StoreConnection.execute
+
+        def full(db, statement, *args):
+            if statement == "VACUUM":
+                raise sqlite3.OperationalError("database or disk is full")
+            return execute(db, statement, *args)
+        with mock.patch.object(store.StoreConnection, "execute", full), self.assertLogs("infra.store", "WARNING"):
+            open_store(self.path, move_out).close()
+        after = rows(self.path)
+        self.assertEqual({name: after[name] for name in user}, user)
+        open_store(self.path, move_out).close()
+        self.assert_split(state, user)
+
+    def test_reports_of_the_version_before_are_carried_over_with_what_their_sources_need(self):
+        state, sunday = Path(self.tmp.name), "2026-11-01"
+        version_2(state, moved=0)
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("DELETE FROM episodes")
+            db.execute("INSERT INTO observation_frames VALUES ('obs-1', 'aster', ?, 'native_ax', 'k', 'r', 0, '[]',"
+                       " '{\"app\": \"Mail\", \"window\": \"收件箱\"}', 'h', NULL)", (NOON,))
+            db.execute("INSERT INTO observation_work_events VALUES ('work-1', 'aster', ?, 't', '{}',"
+                       " '[{\"id\": \"obs-1\", \"requires\": [\"page_text\"]}]', 'a')", (NOON,))
+            db.execute("INSERT INTO episodes (id, start, end, title, description, threads, open_questions, apps, hosts, created_at,"
+                       " titles, typed, user_actions, agent_actions, version) VALUES (7, 0, 1, 't', 'd',"
+                       " '[{\"requires\": [\"typed_text\"]}]', '[]', '[]', '[]', 0, '[\"草稿\"]', 1, '[]', '[]', 3)")
+            db.execute("INSERT INTO day_summaries (id, character_id, period, date, timezone, headline, body, inject, partial, sources,"
+                       " requires, state, generated_at) VALUES ('w', 'aster', 'day', '2026-11-02', '', '已有的一份', '{}', '', 0, '[]', '[]', 'completed', 0)")
+            summary, work, episode = ("timeline_summary", str(int(NOON))), ("work_event", "work-1"), ("episode", "7")
+            body = json.dumps({"observed_details": [{"detail": "交了周报"}, {"detail": "回了邮件"}], "recurring_problems": [],
+                               "next_steps": [{"action": "补附件", "reason": "对方在等"}], "unknowns": []})
+            for period, date, report, sources in (("daily", "2026-11-04", "completed", [summary, work, episode]),
+                                                  ("weekly", "2026-10-26", "completed", [episode]), ("daily", "2026-11-02", "completed", [episode]),
+                                                  ("daily", sunday, "completed", [("episode", "99")]), ("daily", "2026-10-31", "dismissed", [])):
+                db.execute("INSERT INTO observation_briefs VALUES (?, 'aster', ?, ?, 'UTC', 0, 0, ?, ?, 1, ?, ?, 0)",
+                           (date, period, date, NOON, report, body, json.dumps([{"kind": kind, "id": ident} for kind, ident in sources])))
+        lists = Blacklist(support.deny_blacklist(state / "blacklist.json"))
+        with closing(open_store(self.path, move_out)) as db:
+            log = WorkLog(db, lambda: "aster", blacklist=lists)
+            self.assertEqual([(r["period"], r["date"], r["headline"]) for r in log.reports()],
+                             [("day", "2026-11-04", "交了周报"), ("day", "2026-11-02", "已有的一份"), ("week", "2026-10-26", "交了周报")])
+            self.assertEqual((log.day_state("2026-10-31"), log.day_state(sunday)), ("dismissed", None))
+            row = log.day("2026-11-04")
+            self.assertEqual((row["requires"], row["generated_at"], row["body"]["projects"], row["body"]["suggestions"]),
+                             (["page_text", "typed_text", "window_text"], NOON, [{"project": "", "summary": "回了邮件"}], ["补附件: 对方在等"]))
+            for field, value in (("app_names", "secret"), ("app_names", "mail"), ("title_patterns", "草稿")):
+                lists.add(field, value)
+                self.assertIsNone(log.day("2026-11-04"), value)
+                lists.remove(field, value)
+            self.assertIsNotNone(log.day("2026-11-04"))
 
     def test_a_store_from_a_newer_version_is_refused_untouched(self):
         open_store(self.path).close()

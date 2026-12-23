@@ -79,7 +79,6 @@
   {"method": "GET", "path": "/proactive/stats", "surfaces": ["main"], "plugin": "light_ai", "response": "proactive-stats.json"},
   {"method": "GET", "path": "/brief/day", "surfaces": ["main"], "plugin": "daily_brief"},
   {"method": "GET", "path": "/brief/range", "surfaces": ["main"], "plugin": "daily_brief"},
-  {"method": "GET", "path": "/summary/runs", "surfaces": ["main"], "plugin": "daily_brief", "response": "summary-runs.json"},
   {"method": "GET", "path": "/trace/turns", "surfaces": ["main"], "response": "trace-turns.json"},
   {"method": "GET", "path": "/trace/decisions", "surfaces": ["main"], "response": "trace-events-page.json"},
   {"method": "GET", "path": "/trace/events", "surfaces": ["main"], "response": "trace-events.json"},

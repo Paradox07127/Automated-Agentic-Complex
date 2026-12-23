@@ -363,7 +363,7 @@
       "failed": "其余设置没能恢复：{{error}}"
     },
     "retention": "数据保留",
-    "archiveDesc": "控制运行记录与状态日志的保留期限（7 天趋势图依赖此数据）",
+    "archiveDesc": "控制运行记录与状态日志的保留期限，其中运行明细最多留 30 天（7 天趋势图依赖此数据）",
     "datadirDesc": "设置、日志与角色文件的本地存储位置",
     "folderOpened": "已打开数据文件夹",
     "folderUnsupported": "当前环境暂不支持打开数据文件夹",

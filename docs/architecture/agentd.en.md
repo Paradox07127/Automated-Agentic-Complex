@@ -88,9 +88,20 @@ On SIGTERM, SIGINT, or exit of the process that started it (`--exit-with-parent`
 - OpenAI and compatible APIs: the base URL must be https, or http on the local machine (localhost, 127.0.0.1, ::1). The output limit defaults to 4096 tokens and can be set to 128–32768. DeepSeek uses the fixed official address `https://api.deepseek.com` and needs a key.
 - Own Claude and Codex work sessions keep the sign-in their CLIs manage; model settings do not change them.
 
+## Storage
+
+agentd keeps these stores under `--state-dir`. It opens the first three whichever features are on; a feature that is off writes nothing new, and what it stored can still be read and deleted.
+
+- `agentd.sqlite`: what the user must not lose: conversations, memory, reminders, tasks, projects, reports, the ten-minute summaries and the usage of each day. An update migrates it in place (`infra/store.py`) and never empties it.
+- `activity.sqlite`: trace events and screen records. Another version starts over empty. A deletion commits here first, then in `agentd.sqlite`.
+- `character-agent/runs.sqlite`: one `character_runs` row per model run: state, times, purpose, AI Engine, model and usage. A run that sorts memories, and the facts a chat turn noted, also keep the text they were read from (`detail`) for 48 hours, or until something it quotes is deleted.
+- `attention.sqlite` and `timeline.sqlite`: app use and the action timeline, there once a feature that uses them was on.
+
+Locks taken together are taken in the order `runs.sqlite`, `agentd.sqlite`, `activity.sqlite`.
+
 ## Usage and pricing
 
-Usage is recorded per day, model, and purpose in `model_usage` in `agentd.sqlite`, with a channel breakdown per row. `budget.model` in `GET /diag/state` gives totals, `by_call`, `by_channel`, `usage_missing` (calls with missing or incomplete usage), and `pricing_unverified` (calls with complete usage whose pricing conditions cannot be verified).
+Usage is recorded per day, model, and purpose in `model_usage` in `agentd.sqlite`, with a channel breakdown per row; a background task is `background_job`. The daily caps of the background purposes count the day's calls in this table plus the calls under way. `budget.model` in `GET /diag/state` gives totals, `by_call`, `by_channel`, `usage_missing` (calls with missing or incomplete usage), and `pricing_unverified` (calls with complete usage whose pricing conditions cannot be verified).
 
 - Direct Anthropic API: a call is priced only when the model rate is known, usage and cache writes are complete, and the response confirms the standard service tier, standard speed, and the global or us region; the us region costs 1.1 times as much.
 - Direct DeepSeek API: with complete usage, a call is priced at the Flash or Pro rates for input, cache hits, and output; on weekdays from 01 to 04 and from 06 to 10 UTC the price doubles.

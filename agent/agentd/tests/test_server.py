@@ -61,6 +61,7 @@ class ServerTest(unittest.TestCase):
         # Lists that read and hide no coding session: without lists to read, every session is hidden.
         self.server.state_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
         support.deny_blacklist(self.server.state_dir / "blacklist.json")
+        self.store = support.give_stores(self, self.server)
         self.port = self.server.server_port
         self.thread = support.serve_in_thread(self.server)
 
@@ -317,6 +318,7 @@ class FeedServerCase(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
         self.server.character = "aster"  # these fixtures start as aster and switch to birch
+        support.give_stores(self, self.server)
         self.server.character_agent = KernelLines(self.server)
         self.thread = support.serve_in_thread(self.server)
 
@@ -412,7 +414,10 @@ class MouthReply:
 
 class KernelLines:
     """A ready character agent whose turns stream the server's mouth double (MouthReply)."""
-    jobs = on_configured = observations = _embodied = None  # no prewarm here, the observation plug-in off
+    jobs = on_configured = observations = workspace = _embodied = None  # no prewarm here, the observation plug-in off
+
+    def retention(self):
+        return None
 
     def __init__(self, server):
         self.server = server
@@ -720,6 +725,7 @@ class ReceiptStoreTest(unittest.TestCase):
     def start(self):
         """A server on the shared store, as agentd after a restart."""
         server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
+        support.give_stores(self, server)
         server.mouth = FakeMouth(["你来了，管理员。"])
         server.character_agent = KernelLines(server)
         server.load_receipts(open_store(self.db), server._receipts_lock)
@@ -794,6 +800,7 @@ class AnnounceSlotTest(unittest.TestCase):
         gate = Gate(enabled=True)
         # The ticker never runs by itself: each test runs the ticks it means.
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI, gate=gate, tick_interval=3600)
+        support.give_stores(self, self.server)
         self.thread = support.serve_in_thread(self.server)
         self.server.speech = FakeRelay()
         self.server.speech.playing = True
@@ -839,7 +846,7 @@ class AvatarVisibilityTest(FeedServerCase):
             yield "好久没动了。下"
             self.assertEqual(hide(), 200)  # while the line is still generated
             yield "次再说。"
-        self.server.mouth = SimpleNamespace(stream=hiding_mouth, history=[],
+        self.server.mouth = SimpleNamespace(stream=hiding_mouth, history=[], max_turns=8,
                                             pick_facts=lambda *_a, **_k: {"trusted": [], "low_trust": []})
         self.assertTrue(self.server.claim_line("p-1", "（主动搭话）"))
         self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))

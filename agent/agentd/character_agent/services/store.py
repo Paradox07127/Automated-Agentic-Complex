@@ -10,7 +10,8 @@ RUN_STORE_SCHEMA = """
       generation INTEGER NOT NULL, state TEXT NOT NULL, scope_id TEXT, task_id TEXT,
       sdk_session_id TEXT, dependencies TEXT NOT NULL DEFAULT '[]', result TEXT,
       started_at REAL NOT NULL, ended_at REAL, delivery_eligible INTEGER NOT NULL DEFAULT 0,
-      delivery_revoked INTEGER NOT NULL DEFAULT 0);
+      delivery_revoked INTEGER NOT NULL DEFAULT 0, purpose TEXT, backend TEXT, model TEXT, usage TEXT,
+      detail TEXT, redacted_reason TEXT);
     CREATE TABLE IF NOT EXISTS character_run_events (
       run_id TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, metadata TEXT NOT NULL,
       at REAL NOT NULL, PRIMARY KEY(run_id,seq));
@@ -33,6 +34,8 @@ RUN_STORE_SCHEMA = """
 
 RUN_TABLES = ("character_run_items", "character_run_events", "character_effects", "character_checkpoints",
               "character_interactions", "character_runs")
+ADDED = ("purpose", "backend", "model", "usage", "detail", "redacted_reason")  # columns a file from before them gets at open
+DETAIL_KEEP = 48 * 3600
 TERMINAL = frozenset(("completed", "failed", "cancelled", "interrupted"))
 EVENT_METADATA = frozenset(("backend", "model", "tool", "tool_call_id", "task_id", "ok", "error", "outcome",
                             "revision", "source_run_id", "attempt", "tool_inventory_verified", "tool_count",
@@ -45,8 +48,9 @@ EVENT_METADATA = frozenset(("backend", "model", "tool", "tool_call_id", "task_id
 
 def _run(row):
     value = dict(row)
-    for key in ("dependencies", "result"):
+    for key in ("dependencies", "result", "usage"):
         value[key] = json.loads(value[key]) if value[key] else None
+    del value["detail"], value["redacted_reason"]
     value["state_since"] = value["ended_at"] if value["ended_at"] is not None else value["started_at"]
     return value
 
@@ -57,7 +61,11 @@ class RunStore:
         self.retention = retention
         self.accepts_run = accepts_run
         self.db = open_private_db(path, RUN_STORE_SCHEMA)
-        self.lock = threading.RLock()
+        self.lock = threading.RLock()  # never taken by who holds the user store's
+        columns = {row[1] for row in self.db.execute("PRAGMA table_info(character_runs)")}
+        for name in ADDED:
+            if name not in columns:
+                self.db.execute(f"ALTER TABLE character_runs ADD COLUMN {name} TEXT")
         self.db.execute("INSERT OR IGNORE INTO character_metadata VALUES('conversation_id',?)", (str(uuid.uuid4()),))
         self.db.execute("UPDATE character_runs SET state='interrupted',ended_at=? WHERE state='running'", (time.time(),))
         self.db.execute("UPDATE character_effects SET state='unknown' WHERE state='prepared'")
@@ -67,26 +75,33 @@ class RunStore:
         self._redacted_runs = {row[0] for row in self.db.execute('SELECT run_id FROM character_runs WHERE delivery_revoked=1')}
         self._expire_items()
 
-    def _expire_items(self):
+    def expire(self):
         with self.lock:
             if self._closed:
                 return
-            try:
-                keep = self.retention()
-                if keep is not None:
-                    cutoff = time.time() - keep
-                    self.db.execute("DELETE FROM character_run_items WHERE updated_at<?", (cutoff,))
-                    ended = (f"SELECT run_id FROM character_runs WHERE state IN ({','.join('?' * len(TERMINAL))}) "
-                             "AND ended_at<?")
-                    expired = [row[0] for row in self.db.execute(ended, (*TERMINAL, cutoff))]
-                    for table in RUN_TABLES[1:]:
-                        self.db.execute(f"DELETE FROM {table} WHERE run_id IN ({ended})", (*TERMINAL, cutoff))
-                    self.db.commit()
-                    self._redacted_runs.difference_update(expired)
-            finally:
-                self._item_expiry = threading.Timer(3600, self._expire_items)
-                self._item_expiry.daemon = True
-                self._item_expiry.start()
+            self.db.execute("UPDATE character_runs SET detail=NULL,redacted_reason='expired' WHERE detail IS NOT NULL"
+                            " AND started_at<?", (time.time() - DETAIL_KEEP,))
+            keep = self.retention()
+            if keep is not None:
+                cutoff = time.time() - keep
+                self.db.execute("DELETE FROM character_run_items WHERE updated_at<?", (cutoff,))
+                ended = (f"SELECT run_id FROM character_runs WHERE state IN ({','.join('?' * len(TERMINAL))}) "
+                         "AND ended_at<?")
+                expired = [row[0] for row in self.db.execute(ended, (*TERMINAL, cutoff))]
+                for table in RUN_TABLES[1:]:
+                    self.db.execute(f"DELETE FROM {table} WHERE run_id IN ({ended})", (*TERMINAL, cutoff))
+                self._redacted_runs.difference_update(expired)
+            self.db.commit()
+
+    def _expire_items(self):
+        try:
+            self.expire()
+        finally:
+            with self.lock:
+                if not self._closed:
+                    self._item_expiry = threading.Timer(3600, self._expire_items)
+                    self._item_expiry.daemon = True
+                    self._item_expiry.start()
 
     def item(self, value):
         with self.lock:
@@ -162,13 +177,30 @@ class RunStore:
                 (run_id or task_id,)).fetchone()
         return {"run_id": row[0], **json.loads(row[1])} if row else None
 
-    def begin(self, run_id, conversation_id, character_id, generation, scope_id=None, *, delivery_eligible=False):
+    def continuations(self, run_ids):
+        """The runs that go on from one of run_ids, and those from them."""
+        sources = {}
+        with self.lock:
+            for run_id, data in self.db.execute('SELECT run_id,data FROM character_checkpoints'):
+                if source := json.loads(data).get('source_run_id'):
+                    sources.setdefault(source, set()).add(run_id)
+        found, pending = set(), list(run_ids)
+        while pending:
+            for run_id in sources.get(pending.pop(), ()):
+                if run_id not in found and run_id not in run_ids:
+                    found.add(run_id)
+                    pending.append(run_id)
+        return found
+
+    def begin(self, run_id, conversation_id, character_id, generation, scope_id=None, *, delivery_eligible=False,
+              purpose="conversation", backend=None, model=None):
         with self.lock:
             if not self.accepts_run(conversation_id):
                 raise ValueError('conversation_not_active')
             self.db.execute("INSERT INTO character_runs(run_id,conversation_id,character_id,generation,"
-                            "state,scope_id,started_at,delivery_eligible) VALUES(?,?,?,?,?,?,?,?)",
-                            (run_id, conversation_id, character_id, generation, "running", scope_id, time.time(), int(delivery_eligible is True)))
+                            "state,scope_id,started_at,delivery_eligible,purpose,backend,model) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                            (run_id, conversation_id, character_id, generation, "running", scope_id, time.time(),
+                             int(delivery_eligible is True), purpose, backend, model))
             self.db.commit()
 
     def event(self, run_id, kind, metadata):
@@ -187,7 +219,8 @@ class RunStore:
             self.db.commit()
             return seq
 
-    def finish(self, run_id, state, *, task_id=None, sdk_session_id=None, dependencies=(), result=None):
+    def finish(self, run_id, state, *, task_id=None, sdk_session_id=None, dependencies=(), result=None,
+               model=None, usage=None):
         if state not in TERMINAL | {"waiting_user"}:
             raise ValueError("invalid_run_state")
         with self.lock:
@@ -195,21 +228,46 @@ class RunStore:
             if old is None or old[0] in TERMINAL:
                 return False
             self.db.execute("UPDATE character_runs SET state=?,task_id=?,sdk_session_id=?,dependencies=?,"
-                            "result=?,ended_at=? WHERE run_id=?",
+                            "result=?,ended_at=?,model=COALESCE(?,model),usage=? WHERE run_id=?",
                             (state, task_id, sdk_session_id, json.dumps(list(dependencies)),
-                             json.dumps(result, ensure_ascii=False), time.time(), run_id))
+                             json.dumps(result, ensure_ascii=False), time.time(), model,
+                             json.dumps(usage) if usage else None, run_id))
             self.db.commit()
             return True
+
+    def keep_detail(self, run_id, detail, current, *, outcome=None):
+        """detail: what the run read and said. Nothing is kept once current() is False: the user took back what it read."""
+        with self.lock:
+            kept = detail is not None and current()
+            self.db.execute("UPDATE character_runs SET detail=?,redacted_reason=?,result=CASE WHEN ? IS NULL THEN result"
+                            " ELSE json_set(COALESCE(NULLIF(result,'null'),'{}'),'$.outcome',?) END WHERE run_id=?",
+                            (json.dumps(detail, ensure_ascii=False) if kept else None,
+                             None if kept or detail is None else "context_revoked", outcome, outcome, run_id))
+            self.db.commit()
+
+    def redact_details(self, reason):
+        with self.lock:
+            self.db.execute("UPDATE character_runs SET detail=NULL,redacted_reason=? WHERE detail IS NOT NULL", (reason,))
+            self.db.commit()
+
+    def detail(self, run_id):
+        """get(), with "detail" and, once it is gone, "redacted_reason"."""
+        with self.lock:
+            row = self.db.execute("SELECT * FROM character_runs WHERE run_id=?", (run_id,)).fetchone()
+        return None if row is None else {**_run(row), "detail": json.loads(row["detail"] or "null"),
+                                         "redacted_reason": row["redacted_reason"]}
 
     def get(self, run_id):
         with self.lock:
             row = self.db.execute("SELECT * FROM character_runs WHERE run_id=?", (run_id,)).fetchone()
         return None if row is None else _run(row)
 
-    def list(self):
+    def list(self, limit=50, purposes=()):
+        """purposes empty: all."""
+        where = f"WHERE purpose IN ({','.join('?' * len(purposes))}) " if purposes else ""
         with self.lock:
-            rows = self.db.execute("SELECT * FROM character_runs "
-                                   "ORDER BY started_at DESC LIMIT 50").fetchall()
+            rows = self.db.execute(f"SELECT * FROM character_runs {where}ORDER BY started_at DESC LIMIT ?",
+                                   (*purposes, limit)).fetchall()
         return [_run(row) for row in rows]
 
     def forget_runs(self, run_ids, *, conversation_id=None):

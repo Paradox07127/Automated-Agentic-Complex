@@ -376,6 +376,7 @@ class SwitchTest(Case):
         with mock.patch.object(AgentdServer, "server_bind"), mock.patch.object(AgentdServer, "server_activate"):
             server = self.server = AgentdServer(("127.0.0.1", 0), "hook-token", support.UI, repository=self.repository,
                                                 character="pelica")
+            support.give_stores(self, self.server)
         self.addCleanup(server.server_close)
         server.bindings = Bindings(self.state_dir, self.repository, lambda: "game", voice_provider="gsv_cpp")
         server.tts_credentials = {}

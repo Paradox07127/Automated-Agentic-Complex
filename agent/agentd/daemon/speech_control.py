@@ -69,14 +69,13 @@ class SpeechControlMixin:
         with self._write_lock:  # a retract or a clear pops the line first, and nothing brings it back after that
             facts = self._cut_lines.pop(line_id, None) if heard else None
             taken_back = False
-            if self.history is not None:
-                try:
-                    if heard:
-                        self.history.interrupt(line_id, heard, cut=facts is not None)
-                    else:
-                        taken_back = self.history.retract(line_id)
-                except sqlite3.Error:
-                    LOG.exception("history_write_failed")
+            try:
+                if heard:
+                    self.history.interrupt(line_id, heard, cut=facts is not None)
+                else:
+                    taken_back = self.history.retract(line_id)
+            except sqlite3.Error:
+                LOG.exception("history_write_failed")
             if facts is not None and self.memory is not None:
                 self.memory.record_uses([(fact_id, version) for fact_id, version, text in facts if mentions(heard, text)],
                                         line_id, "mentioned")
@@ -100,7 +99,7 @@ class SpeechControlMixin:
 
     def window(self):
         """[(turn_id, [user, assistant])] of the last turns she remembers, oldest first."""
-        if self.history is None or self.mouth is None:
+        if self.mouth is None:
             return []
         names = {cid: card["name"] for cid, card in self.characters.named_cards().items()}
         return self.history.window(self.character, self.mouth.max_turns, names)

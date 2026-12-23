@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 MODEL = "claude-haiku-5-5"  # priced in models.usage.PRICES
 from infra.store import open_store  # noqa: E402
-from models.usage import HOUR_CAP, NO_LIMITS, PURPOSES, UsageMeter  # noqa: E402
+from models.usage import NO_LIMITS, PURPOSES, UsageMeter  # noqa: E402
 
 NOON = time.mktime((2026, 10, 19, 12, 0, 0, 0, 0, -1))  # local noon: a day boundary is far either way
 def usage(input_tokens=0, output_tokens=0, cache_creation_input_tokens=0, cache_read_input_tokens=0, split=None):
@@ -42,9 +42,9 @@ class UsageMeterTest(unittest.TestCase):
         self.assertFalse(meter.today()["over_daily_cap"])
         meter.record(MODEL, "character_agent", usage(10000, 0))  # 0.001
         self.assertFalse(meter.admit("memory_extract"))
-        self.assertEqual(meter.attempt("memory_extract", "admitted")[1], "usage_cap")
+        self.assertEqual((meter.start("memory_extract"), meter.capped("memory_extract")), (False, "usage_cap"))
         self.assertTrue(meter.admit("character_agent"))
-        self.assertEqual(meter.attempt("user_vision", "admitted")[1], "admitted")
+        self.assertTrue(meter.start("user_vision"))
         self.assertTrue(meter.today()["over_daily_cap"])
 
     def test_daily_token_cap_counts_every_token_of_every_call(self):
@@ -92,27 +92,20 @@ class UsageMeterTest(unittest.TestCase):
         meter.record(MODEL, "mouth", usage(100, 0, 200000, 0, split=(1000, 199000)))
         self.assertAlmostEqual(meter.today()["cost_usd"], 0.000535 + 0.199675, places=12)
 
-    def test_background_calls_stop_at_the_hourly_cap_for_an_hour(self):
+    def test_a_running_call_counts_toward_the_daily_cap_before_it_is_recorded(self):
         meter = self.meter()
-        for _ in range(HOUR_CAP - 1):
-            meter.attempt("memory_extract", "admitted")
-        self.assertTrue(meter.admit("memory_extract"))
-        self.assertTrue(meter.admit("memory_extract"))  # admitting spends nothing
-        ident, _ = meter.attempt("worklog_deep", "admitted")
-        meter.finish_attempt(ident, "failed", counted=True)
-        for call in ("memory_extract", "worklog_deep", "proactive_decide"):
-            self.assertFalse(meter.admit(call))
-        for call in ("mouth", "thought"):
-            self.assertTrue(meter.admit(call))
-        self.now += 61 * 60
-        self.assertTrue(meter.admit("memory_extract"))
+        cap = PURPOSES["proactive_decide"].day
+        for _ in range(cap - 1):
+            meter.record(MODEL, "proactive_decide", usage(1, 1))
+        self.assertTrue(meter.start("proactive_decide"))
+        self.assertFalse(meter.start("proactive_decide"))
+        meter.done("proactive_decide")
+        self.assertTrue(meter.admit("proactive_decide"))  # it ended before a request went out: nothing was recorded
 
     def test_background_calls_stop_at_the_daily_cap_until_local_midnight(self):
         meter = self.meter()
-        self.now = time.mktime((2026, 10, 19, 9, 0, 0, 0, 0, -1))
-        for _ in range(PURPOSES["proactive_decide"].day):
-            meter.attempt("proactive_decide", "admitted")
-            self.now += 10 * 60  # six an hour: the hourly cap never binds
+        for status in ["completed", "failed", "cancelled"] + ["completed"] * (PURPOSES["proactive_decide"].day - 3):
+            meter.record(MODEL, "proactive_decide", usage(1, 1), status=status)
         self.assertTrue(meter.admit("mouth"))
         self.assertFalse(meter.admit("proactive_decide"))
         self.assertFalse(self.meter().admit("proactive_decide"))  # the day's count survives a restart

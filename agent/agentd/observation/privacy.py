@@ -9,14 +9,11 @@ import time
 from fsutil import atomic_write_json
 from infra.canonical_json import digest, dump
 from infra.settings_generated import SETTINGS
-from infra.store import checkpoint
 
 SPECS = {entry["key"]: entry for entry in SETTINGS}
 _KINDS = ("window_text", "page_text", "screenshots", "typed_text", "agent_sessions")
 SIGNED_KINDS = (_KINDS, (*_KINDS, "background_screenshots"))
 PRUNE_BATCH = 500  # rows one transaction deletes, so other writers wait at most one batch
-GONE = "observation_gone_rowid"  # memory_settings key: every stored frame up to this rowid is deleted, its row may be left
-GONE_ROWID = f"(SELECT COALESCE(MAX(CAST(value AS INTEGER)),0) FROM memory_settings WHERE key='{GONE}')"
 QUIET_MAX = 1440  # minutes do not disturb may last with an end
 SETTLED_NS = 3 * 10**9  # a write this long after the file's last one always moves its mtime, on FAT32 too (2 s)
 _PARSED = {}  # path -> (bytes, body, _stamp or None) of its last good read; callers only read the body
@@ -99,37 +96,20 @@ def read_consent(path, capabilities):
 
 
 def delete_stored(db):
-    """Every frame is gone for the readers; delete_gone() removes the rows after the first batch. The caller holds the
-    store's lock and commits."""
-    db.execute("DELETE FROM observation_analyses")
-    db.execute("DELETE FROM observation_work_events")
-    db.execute("INSERT OR REPLACE INTO memory_settings(key,value) SELECT ?,rowid FROM observation_frames"
-               " ORDER BY rowid DESC LIMIT 1", (GONE,))
-    _delete_batch(db)
-
-
-def _delete_batch(db):
-    if db.execute("DELETE FROM observation_frames WHERE rowid IN (SELECT rowid FROM observation_frames"
-                  f" WHERE rowid<={GONE_ROWID} LIMIT ?)", (PRUNE_BATCH,)).rowcount < PRUNE_BATCH:
-        db.execute("DELETE FROM memory_settings WHERE key=?", (GONE,))
-
-
-def delete_gone(memory, stopped):
-    # the wait lets a thread that needs the lock take it between two batches
-    while memory.setting(GONE) is not None and not stopped.wait(.01):
-        with memory.lock:
-            _delete_batch(memory.db)
-            memory.db.commit()
-            if memory.setting(GONE) is None:
-                memory.db.truncate_wal()
+    with db.lock, db:
+        # The frames last: their trigger then finds nothing left to clean up for any of them.
+        for table in ("observation_analyses", "observation_work_events", "observation_processed", "observation_content", "observation_frames"):
+            db.execute("DELETE FROM " + table)
+    db.truncate_wal()
 
 
 def delete_stored_since(db, cutoff):
-    """The caller holds the store's lock and commits."""
-    db.execute("DELETE FROM observation_processed WHERE analysis_id IN"
-               " (SELECT id FROM observation_analyses WHERE at>=?)", (cutoff,))
-    for table in ("observation_work_events", "observation_analyses", "observation_frames"):
-        db.execute("DELETE FROM " + table + " WHERE at>=?", (cutoff,))
+    with db.lock, db:
+        db.execute("DELETE FROM observation_processed WHERE analysis_id IN"
+                   " (SELECT id FROM observation_analyses WHERE at>=?)", (cutoff,))
+        for table in ("observation_work_events", "observation_analyses", "observation_frames"):
+            db.execute("DELETE FROM " + table + " WHERE at>=?", (cutoff,))
+    db.truncate_wal()
 
 
 def scope_signature(permissions, level):
@@ -163,21 +143,11 @@ def same_scope(stored, permissions, level):
         and not (kept_level == "window" and level != "window")
 
 
-def forget_rescoped(memory, scope, stopped):
-    """While no observation service runs. scope None deletes whatever the stored scope."""
+def forget_rescoped(memory, activity, scope):
+    """While no observation service runs. activity: the activity store; scope None deletes whatever the stored scope."""
     stored = memory.setting("observation_permission_signature")
     if scope is None or stored is not None and not same_scope(stored, *scope):
-        with memory.lock:
-            delete_stored(memory.db)
-            memory.db.commit()
-        checkpoint(memory)
-    finish_deletion(memory, stopped)
-
-
-def finish_deletion(memory, stopped):
-    """While no observation service runs, whose thread does it."""
-    if memory.setting(GONE) is not None:
-        threading.Thread(target=delete_gone, args=(memory, stopped), name="observation-delete", daemon=True).start()
+        delete_stored(activity)
 
 
 class ConsentPolicy:

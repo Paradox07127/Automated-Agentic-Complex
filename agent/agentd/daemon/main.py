@@ -21,6 +21,7 @@ from daemon.arguments import carried_silence, carry_over_silence, parse_args
 from daemon.error_record import FILE as ERROR_FILE, ErrorLog, appender
 from daemon.optional import start_optional
 from daemon.remote_services import clear_moved_credentials, ensurer, record_endpoint, service_endpoint
+from daemon.split_store import move_out
 from traces.trace_store import TURN_TRACE
 from character.gate import Gate
 from character.interactions import preset
@@ -129,7 +130,7 @@ def main(secret_store=None):
     repository = args.repository
     db = paths.agentd_db(state_dir)
     try:
-        store_db = open_store(db)
+        store_db = open_store(db, move_out)
     except NewerStoreError as error:
         refuse(error.code, error)
     store_lock = store_db.lock
@@ -218,7 +219,7 @@ def main(secret_store=None):
         enter("speech")
     start_voice.start(server, args, secret_store)
     enter("recovery")
-    if server.tasks is not None:
+    if plugins.on("personal_agent"):
         start_optional(server, "recover_tasks", server.recover_tasks)  # once the voice is set up, so its announcements can be spoken
     commitments = Commitments(store_db, lock=store_lock)
     start_optional(server, "recover_commitments", lambda: server.recover_commitments(commitments))
@@ -256,7 +257,7 @@ def main(secret_store=None):
           f"ui runtime: {runtime.resolve()}; character: {args.character}; "
           f"mouth: {'on' if mouth else f'off ({mouth_off})'}",
           flush=True)
-    derived = [path_of(store.db) for store in (server.tally, server.timeline) if store is not None]
+    derived = [path_of(store.db) for store in (server.tally, server.timeline, server.trace) if store is not None]
     threading.Thread(target=check_derived, args=(derived,), name="derived-check", daemon=True).start()
     if silenced and args.privacy_config is not None:
         threading.Thread(target=carry_over_silence, args=(server, store_db, store_lock), name="carry-silence", daemon=True).start()

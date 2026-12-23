@@ -3,6 +3,7 @@ import threading
 import unittest
 
 import test_character_agent_semantic as semantic
+from character_agent.services.memory_service import MemoryTurn
 from test_plugin_routes import request
 
 
@@ -45,9 +46,7 @@ class OwnershipTest(unittest.TestCase):
         self.assertIs(self.c._ensure_runtime(), before)
 
     def test_deleting_a_role_s_topic_after_a_switch_leaves_the_new_role_s(self):
-        from traces.trace_store import TraceStore
         server = self.server
-        server.trace = TraceStore(self.db, server.registry.epoch, lock=server.history.lock)
         topics = {}
         traces = {}
         for role, marker in (('aster', 'targetword'), ('birch', 'retainedword')):
@@ -58,7 +57,7 @@ class OwnershipTest(unittest.TestCase):
             traces[role] = server._open_trace(role, 1, 'text', marker, detached=True)['trace_id']
             self.c.store.begin(role, topic['id'], role, 1)
             self.c.store.finish(role, 'completed')
-            self.c.memory_journal.turn(role, marker, 'pi', 'test', role, {}).open(lambda: True)
+            self.c.store.keep_detail(role, {'user_input': marker, 'proposals': [], 'sources': []}, lambda: True)
         server.memory.add('independent fact', 'asserted_by_user', manual=True)
         target, retained = topics['aster'], topics['birch']
         path, body = '/conversations/' + target['id'], {'expected_version': target['revision']}
@@ -69,12 +68,10 @@ class OwnershipTest(unittest.TestCase):
         self.assertEqual([[server.memory.was_there(role)(at, at + 1) for at in (1, server.clock())] for role in ('aster', 'birch')], [[True, False], [False, True]])
         self.assertEqual(request(server, 'DELETE', path, body), (200, {'deleted': True}))
         self.assertIsNone(self.c.store.get('aster'))
-        self.assertIsNone(self.c.memory_journal.get('aster'))
         self.assertNotIn('targetword', str(server.trace.turn(traces['aster'], with_text=True)))
         self.assertEqual(self.topics('birch')['conversations'][0]['id'], retained['id'])
         self.assertEqual(len(server.history.search('retainedword', 'birch', 5)), 1)
-        self.assertIsNotNone(self.c.store.get('birch'))
-        self.assertIsNotNone(self.c.memory_journal.get('birch'))
+        self.assertEqual(self.c.store.detail('birch')['detail']['user_input'], 'retainedword')
         self.assertIn('retainedword', str(server.trace.turn(traces['birch'], with_text=True)))
         self.assertEqual([row['text'] for row in server.memory.active()], ['independent fact'])
         with self.assertRaisesRegex(ValueError, 'conversation_not_active'):
@@ -82,13 +79,13 @@ class OwnershipTest(unittest.TestCase):
 
     def test_prompt_and_read_routes_respect_memory_ownership(self):
         for scope, text in [('character', 'tea is our nickname'), ('shared', 'tea is my preference')]:
-            turn = self.c.memory_journal.turn(scope, 'remember ' + text, 'codex', 'fixture', 'aster', {})
+            turn = MemoryTurn(self.server.memory, scope, 'remember ' + text, 'aster')
             turn.open(lambda: True)
             args = {'operation': 'add', 'kind': 'preference', 'text': text, 'evidence_quote': text}
             if scope == 'character':
                 args['scope'] = scope
             self.assertEqual(turn.call('memory_propose', args).get('outcome'), 'stored')
-            turn.finish('completed')
+            turn.finish()
         private, shared = self.server.memory.active()
         self.server.memory.correct(private['fact_id'], 'tea is our secret nickname')
         for cid, expected in [('aster', {private['fact_id'], shared['fact_id']}), ('birch', {shared['fact_id']})]:

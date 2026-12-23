@@ -3,6 +3,7 @@ import contextlib
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -15,7 +16,6 @@ IDS = ("light_ai", "voice", "screen_awareness", "screen_reading", "daily_brief",
 
 
 def probe():
-    import sqlite3
     import threading
     import time
     from contextlib import closing
@@ -64,7 +64,7 @@ def probe():
     def stored():
         """{table: rows} of what the screen plug-ins keep, in the files that exist."""
         counts = {}
-        for path, tables in ((paths.agentd_db(state), ("observation_frames", "observation_content")),
+        for path, tables in ((paths.activity_db(state), ("observation_frames", "observation_content")),
                              (paths.attention_db(state), ("events", "context", "events_raw")),
                              (paths.timeline_db(state), ("timeline",))):
             if path.is_file():
@@ -129,9 +129,9 @@ def probe():
                     Path(sys.argv[sys.argv.index("--privacy-config") + 1]).write_text(kept, encoding="utf-8")
                 server.sync_privacy()
             snapshot["frames"] = len(observations.latest()) if observations is not None else \
-                server.memory.db.execute("SELECT count(*) FROM observation_frames").fetchone()[0]
+                server.activity_db.execute("SELECT count(*) FROM observation_frames").fetchone()[0]
             snapshot["episodes"] = sorted(e["title"] for e in server.episodes.between(0, time.time()))
-            on_disk = b"".join(Path(f"{paths.agentd_db(state)}{suffix}").read_bytes() for suffix in ("", "-wal"))
+            on_disk = b"".join(Path(f"{file(state)}{suffix}").read_bytes() for file in (paths.agentd_db, paths.activity_db) for suffix in ("", "-wal"))
             snapshot["on_disk"] = [on_disk.count(b"kept-frame-pixels"),
                                    sorted(c for c in consents if f"kept-{c}-words".encode() in on_disk),
                                    b"kept-thought-words" in on_disk]
@@ -245,6 +245,18 @@ class PluginStartupTest(unittest.TestCase):
     def test_reset_clears_data_from_disabled_plugins(self):
         state = self.snapshot("--plugin-off", "light_ai", TEST_PLUGIN_RESET="1")
         self.assertEqual(state["remaining"], [0, 0])
+
+    def test_a_start_with_chat_off_begins_no_topic_and_drops_an_earlier_version_s_trace_archive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state"
+            (state / "trace-archive").mkdir(parents=True)
+            (state / "trace-archive" / "2026-10-01.jsonl.gz").write_bytes(b"archived trace text")
+            for chat, topics in (("--plugin-off", 0), ("--plugin-on", 1)):
+                self.snapshot(chat, "light_ai", "--plugin-off", "harness_bridge", directory=directory,
+                              AGENTD_DEV_CATALOG=str(AGENTD / "tests/fixtures/characters/current.json"))
+                with contextlib.closing(sqlite3.connect(state / "agentd.sqlite")) as db:
+                    self.assertEqual(db.execute("SELECT COUNT(*) FROM conversations").fetchone()[0], topics)
+            self.assertFalse((state / "trace-archive").exists())
 
     def test_live_alone_initializes_window_privacy_without_observers(self):
         state = self.snapshot("--plugin-on", "screen_live", "--plugin-off", "screen_awareness",

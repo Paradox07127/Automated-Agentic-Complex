@@ -147,7 +147,7 @@ def her_work(controller, server, now):
     jobs = rows(controller.jobs.store, "title,state,updated_at,conversation_id,run_id,previous_run_id,"
                 "json_extract(payload,'$.resume_run_id')", "personal_jobs", *recent) if controller.jobs else []
     tasks = rows(server.tasks, "title,state,updated_at,json_extract(requested_by,'$.conversation_id'),task_id,target,"
-                 "json_extract(requested_by,'$.character_id')", "tasks", *recent) if server.tasks else []
+                 "json_extract(requested_by,'$.character_id')", "tasks", *recent)
     waiting = {card['run_id']: card for card in controller.interactions.pending_approvals(server.character)}
     run_ids = [*waiting, *(run_id for job in jobs for run_id in job[4:] if run_id)]
     task_ids = [task[4] for task in tasks]
@@ -164,7 +164,7 @@ def her_work(controller, server, now):
             target = None
         if task_id not in owned and character in (None, server.character):
             items.append((title, state, at, conversation, target, {r for r, task in task_of.items() if task == task_id}))
-    active = server.history.conversations.active if server.history else None
+    active = server.history.conversations.active
     opened, ended = [], []
     for title, state, at, conversation, target, ids in items:
         card = next((waiting.pop(run_id) for run_id in ids if run_id in waiting), None)
@@ -189,7 +189,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         server.context(text, wait, refused, used, now=turn_started, directives=directives, quoted=quoted))
     if trace.get('controls'):
         context += controls_material(card, trace['controls'])
-    if not side and not resume_run_id and server.history and plugins.on('personal_agent'):
+    if not side and not resume_run_id and plugins.on('personal_agent'):
         asked = controller.interactions.pending_questions(server.history.conversations.active)
         if asked:
             context += '\nYour open questions to the user: ' + '; '.join('"' + q + '"' for q in asked)
@@ -213,8 +213,8 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         context += '\nEarlier conversation (quoted reply): ' + json.dumps(
             {key: trace['reply_to'][key] for key in ('speaker', 'text')}, ensure_ascii=False)
     elif trace.get('reply_to'):
-        replied = server.proactive_log and server.proactive_log.text(trace['reply_to']['kind'], trace['reply_to']['id'])
-        if not replied and trace['reply_to']['kind'] == 'line' and server.history:
+        replied = server.proactive_log.text(trace['reply_to']['kind'], trace['reply_to']['id'])
+        if not replied and trace['reply_to']['kind'] == 'line':
             conversations = server.history.conversations
             row = conversations.turn(conversations.active, trace['reply_to']['id'], states=('completed', 'interrupted'),
                                      model=True)
@@ -248,7 +248,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     if episode:
         parts.append("An earlier episode this message may recall (a summary of what was seen then, not the user's words): " +
                      f"({episode['date']}) {episode['text']}")
-    if not side and trace.get('remember', True) and server.worklog is not None and not server.observation_paused():
+    if not side and trace.get('remember', True) and plugins.on('daily_brief') and not server.observation_paused():
         projects = {worklog_digest.project(s['cwd']) for s in server.registry.snapshot()['sessions']} - {None}
         worked = server.worklog.inject(turn_started.timestamp(), projects=projects)
         if worked:

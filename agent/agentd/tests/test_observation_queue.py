@@ -24,14 +24,14 @@ class ObservationQueueTests(unittest.TestCase):
     def work_event(self):
         self.ready();frame=self.source()
         self.reply=self.finding(frame);self.o.run_once()
-        return self.db.execute('SELECT id FROM observation_work_events').fetchone()[0]
+        return self.server.activity_db.execute('SELECT id FROM observation_work_events').fetchone()[0]
 
     def store_event(self,ident,cited,analysis):
         deps=dump([self.o.dependency(self.o.get(c)) for c in cited])
-        self.db.execute('INSERT INTO observation_work_events VALUES(?,?,?,?,?,?,?)',
+        self.server.activity_db.execute('INSERT INTO observation_work_events VALUES(?,?,?,?,?,?,?)',
             (ident,self.o.character,time.time(),ident,dump({'title':ident,'summary':'quotes the window'}),deps,analysis))
-        self.db.execute('INSERT OR IGNORE INTO observation_analyses VALUES(?,?,?,?,?,?)',(analysis,self.o.character,time.time(),'run',dump({}),deps))
-        self.db.commit()
+        self.server.activity_db.execute('INSERT OR IGNORE INTO observation_analyses VALUES(?,?,?,?,?,?)',(analysis,self.o.character,time.time(),'run',dump({}),deps))
+        self.server.activity_db.commit()
 
     def test_delete_existing_removes_what_cites_a_hidden_frame_through_work_events(self):
         work=self.work_event()
@@ -39,7 +39,7 @@ class ObservationQueueTests(unittest.TestCase):
         self.store_event('work-third',['work-second'],'analysis-third')
         self.o.forget_hidden(lambda window:window.get('app')=='Xcode',True)
         for table in ('observation_analyses','observation_work_events'):
-            self.assertEqual(self.db.execute('SELECT id FROM '+table).fetchall(),[],table)
+            self.assertEqual(self.server.activity_db.execute('SELECT id FROM '+table).fetchall(),[],table)
 
     def understood(self):
         """An analysis whose understanding has been read once."""
@@ -77,7 +77,7 @@ class ObservationQueueTests(unittest.TestCase):
         taken,runs,seen=[],[],[0]
         def run():
             runs.append(clock[0]-taken[-1]);self.o.last_attempt=clock[0]
-            self.db.execute("INSERT OR IGNORE INTO observation_processed SELECT id,'analysis',? FROM observation_frames",(clock[0],));self.db.commit()
+            self.server.activity_db.execute("INSERT OR IGNORE INTO observation_processed SELECT id,'analysis',? FROM observation_frames",(clock[0],));self.server.activity_db.commit()
             self.o._queue_moved()
         self.o.run_once=run
         def second(at):

@@ -65,7 +65,7 @@ class EpisodesServerTest(test_server.FeedServerCase):
         kept = add(self.episodes, at(DAY, 10), at(DAY, 10, 10), "中午", apps=["Code"])
         apart = add(self.episodes, at(DAY, 11), at(DAY, 11, 10), "下午", apps=["Code"])
         self.memory.add("喜欢写测试", "observed_context", evidence=[f"episode:{kept}@{DAY}", f"episode:{gone}@{DAY}"])
-        work = WorkLog(self.db, lambda: "aster", lock=self.memory.lock)
+        work = self.server.worklog = WorkLog(self.db, lambda: "aster", lock=self.memory.lock)
         for date, ident in (("2026-01-01", gone), ("2026-01-02", kept), ("2026-01-03", apart)):
             work.put_day("day", date, {"headline": "REPORT", "body": {}, "inject": "", "partial": False,
                                        "sources": [f"episode:{ident}"], "requires": []})

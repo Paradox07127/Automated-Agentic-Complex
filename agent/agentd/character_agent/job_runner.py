@@ -95,7 +95,7 @@ class JobRunner:
     def _recover_job(self, job, store=None, reason='process_restarted'):
         store = store or self.controller.jobs.store
         run = self.store.get(job['run_id'])
-        task = self.server.tasks.get(run['task_id']) if run and run.get('task_id') and self.server.tasks else None
+        task = self.server.tasks.get(run['task_id']) if run and run.get('task_id') else None
         if run and run['state'] == 'completed' and task:
             store.settle(job['job_id'], task['state'] if task['state'] in ('succeeded', 'failed') else 'interrupted',
                 {'task_id': task['task_id'], 'recovered': True, 'validation': task['result']}, expected_run_id=job['run_id'])
@@ -178,9 +178,9 @@ class JobRunner:
         if setting != 'harness':
             system += '\n' + turn_context.SYSTEM_RULE
         context = {'local_time': local_time(datetime.now().astimezone()), 'background_assignment': s.egress.user_text(p['instruction'])}
-        conversations = s.history.conversations if s.history else None
+        conversations = s.history.conversations
         try:
-            turns = conversations.turns(job['conversation_id'], limit=6, model=True)['turns'] if conversations else None
+            turns = conversations.turns(job['conversation_id'], limit=6, model=True)['turns']
         except ValueError:  # deleted, or a job of no conversation
             turns = None
         if turns is not None:
@@ -214,6 +214,9 @@ class JobRunner:
                 on_tool=lambda *event: s._trace_tool(trace, *event))
             s._step(trace, "model.finished", span, status="failed" if answer.error else "ok",
                     duration_ms=round((time.monotonic() - started) * 1000), attrs=finished_attrs(answer, *account(config)))
+            status = 'cancelled' if not current() else 'failed' if answer.error else 'completed'
+            s._step(trace, "model.usage", span, attrs=self.controller._metered(
+                'background_job', config, answer.model, status, answer.usage, answer.cost_usd, round((time.monotonic() - started) * 1000)))
             task = s.tasks.get(answer.task_id) if answer.task_id else None
             run = self.store.get(job['run_id']) or {}
             failure = (run.get('result') or {}).get('failure') or {} if answer.error else {}

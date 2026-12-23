@@ -39,7 +39,7 @@ from models.model_backends import ModelSettings  # noqa: E402
 from models.usage import UsageMeter  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import add_episode, deny_blacklist  # noqa: E402
+from support import add_episode, deny_blacklist, give_stores, open_timeline  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from route_registry import (CHARACTER_BINDING_PATH, CHARACTER_MOTION_GROUPS_PATH, CHARACTER_VOICE_BREEZE_PATH,  # noqa: E402
                             CHARACTER_VOICE_PATH, CHARACTER_VOICE_REFERENCES_PATH, REGISTRY)
@@ -288,11 +288,9 @@ class C6SchemaTest(unittest.TestCase):
     def seed(self, state):
         """One row in each list the snapshot, conversation, agent work, state and presence routes answer, so their
         items are compared too."""
-        self.db, lock = open_store(state / "agentd.sqlite"), threading.RLock()
-        server = self.server
+        server, self.db = self.server, give_stores(self, self.server, state)
+        lock = self.db.lock
         server.history = History(self.db, lock=lock, character_id="birch")
-        server.tasks = TaskLedger(self.db, lock=lock)
-        server.memory = Memory(self.db, lock=lock)
         server.egress = EgressPolicy()
         server.mouth = Mouth(**dev_character())
         server.state = CharacterState(self.db, lambda cid: None)
@@ -347,7 +345,6 @@ class C6SchemaTest(unittest.TestCase):
         (state / "plugins" / "bob.broken").mkdir()
         server.user_plugins = UserPlugins(state / "plugins", lambda: {"ready": True, "error": None})
         server.user_plugins.scan()
-        server.trace = TraceStore(self.db, producer_epoch=server.registry.epoch)
         server.trace.emit("input.received", "5b0f3c1e-8a2d-4f6b-9c7e-1d2a3b4c5d6e", turn_id="tr1", turn_generation=1, attrs={"source": "text"}, texts={"text": "你好"})
         episode = next(e["id"] for e in server.episodes.day(datetime.date.today()) if e["run_id"] == "native-extract")
         self.params.update(session_id=next(iter(server.sessions.sessions)), trace_id="5b0f3c1e-8a2d-4f6b-9c7e-1d2a3b4c5d6e",
@@ -367,15 +364,14 @@ class C6SchemaTest(unittest.TestCase):
         self.params["fact_id"] = server.memory.add("回答先给结论", "asserted_by_user")
         server.memory.record_uses([(self.params["fact_id"], 1)], "line-1", "injected")
         server.memory.add("周报按项目分组", "inferred_hypothesis", state="candidate")
-        server.episodes = Episodes(self.db, lock=lock)
         add_episode(server.episodes, nine, nine + 600, "写周报", "你在「周报」里发了消息。",
                     [{"subject": "周报", "goal": "核对分组", "outcome": "待确认分组", "evidence": ["source-one"]}],
                     requires=["page_text"], apps=["Code"], hosts=["github.com"], titles=["周报.md"],
                     run_id="native-extract")
-        turn = server.character_agent.memory_journal.turn("native-extract", "", "codex", "native", server.character,
-                                                          {}, purpose="memory_extract")
-        turn.open(lambda: True)
-        turn.finish("committed", "")
+        server.runs.begin("native-extract", "semantic:native-extract", server.character, 0, purpose="memory_extract",
+                          backend="codex", model="native")
+        server.runs.finish("native-extract", "completed")
+        server.runs.keep_detail("native-extract", {"sources": [], "proposals": []}, lambda: True, outcome="committed")
         server.component_store = ComponentStore(state / "components")
         server.sessions = SessionManager(server.broker, lambda *a, **k: None, state, "http://127.0.0.1:48810",
                                          HOOK, 60, store=self.db)
@@ -562,8 +558,7 @@ class C6SchemaTest(unittest.TestCase):
         server.capture = CaptureManager(server.feed, blacklist, lambda: front, self.db, share_text=False)
         request_id = server.capture._request(101, "text", "look")
         test_integration_routes.IntegrationRoutesTest.performer(self)
-        timeline = server.timeline = Timeline(self.dir / "timeline.sqlite", blacklist)
-        self.addCleanup(timeline.close)
+        timeline = open_timeline(self, self.dir / "timeline.sqlite", blacklist, server)
         record = {"ts": now - 300, "kind": "window", "pid": 42, "window_id": 101, "app": "Code",
                   "bundle_id": "com.microsoft.VSCode", "window_title": "diagnostics.ts", "keys": None, "text": None,
                   "url_host": None, "target": None, "tree": None}

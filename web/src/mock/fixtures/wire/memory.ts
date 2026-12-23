@@ -155,14 +155,10 @@ const extractRun = (id: string, finished: number, ops: Op[]) => ({
   started_at: S(finished) - 40,
   finished_at: S(finished),
   state: 'committed',
-  prompt_version: 'memory_extract',
+  purpose: 'memory_extract',
   redacted_reason: null,
-  input_sha256: 'b41c07',
-  events: [],
   detail: {
     user_input: '',
-    request: '',
-    output: null,
     proposals: ops.map(([operation, key, text, was]) => ({
       proposal: { operation, text, evidence_quote: '', ...(was ? { target_quote: was } : {}) },
       receipt: { outcome: operation === 'forget' ? 'deleted' : 'stored', fact_id: key ? v31Id(key) : null, version: 1 },
@@ -190,11 +186,11 @@ const CHAT_RUNS = SEEDS.flatMap((s) => {
   const [m, d, h, min, quote] = s.origin.chat;
   const started = S(day(m, d, h, min));
   const proposal = { proposal: { operation: 'add', text: s.text, evidence_quote: quote }, receipt: { outcome: s.candidate ? 'candidate' : 'stored', fact_id: v31Id(s.key), version: 1 } };
-  return [{ ...extractRun(lineOf(s.key), day(m, d, h, min), []), started_at: started, finished_at: started + 9, state: 'completed', prompt_version: 'conversation', detail: { user_input: quote, request: '', output: null, proposals: [proposal] } }];
+  return [{ ...extractRun(lineOf(s.key), day(m, d, h, min), []), started_at: started, finished_at: started + 9, state: 'completed', purpose: 'conversation', detail: { user_input: quote, proposals: [proposal] } }];
 });
 
 const DETAILS = [R3, R2, R1, ...CHAT_RUNS];
-const listRow = ({ input_sha256: _i, events: _e, detail: _d, ...row }: (typeof DETAILS)[number]) => row;
+const listRow = ({ detail: _d, redacted_reason: _r, ...row }: (typeof DETAILS)[number]) => row;
 const newestFirst = (a: { started_at: number }, b: { started_at: number }) => b.started_at - a.started_at;
 
 /** `GET /memory/runs` rows, newest first. */
@@ -208,7 +204,6 @@ const episode = (n: number, start: [number, number], end: [number, number], titl
   start: isoAt(...start),
   end: isoAt(...end),
   title,
-  outcome: null,
   apps,
   ...(hosts ? { hosts } : {}),
 } as unknown as WireEpisode);

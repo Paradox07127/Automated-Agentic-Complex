@@ -18,6 +18,12 @@ CONTINUE_TEXT = {"zh-Hans": "请继续这项任务，并检查结果。",
                  "ja": "このタスクを続けて、結果を確認してください。"}
 
 
+def _memory_run(run):
+    kept = {key: run[key] for key in ("detail", "redacted_reason") if key in run}
+    return {**{key: run[key] for key in ("run_id", "purpose", "backend", "model", "character_id", "started_at")},
+            "finished_at": run["ended_at"], "state": (run["result"] or {}).get("outcome", run["state"]), **kept}
+
+
 def _guard(server):
     """The (status, body) refusing every request while resetting, closing or without a controller; else None."""
     if server.resetting or server.closing:
@@ -120,16 +126,16 @@ def route(handler, method, path):
                     return reply(503, {"error": str(error)})
             if path == "/memory/runs" or memory_run:
                 if memory_run:
-                    value = controller.memory_journal.get(memory_run[1])
-                    return reply(200, value) if value is not None else reply(404, {"error": "unknown_memory_run"})
+                    value = controller.store.detail(memory_run[1])
+                    return reply(200, _memory_run(value)) if value is not None else reply(404, {"error": "unknown_memory_run"})
                 query = parse_qs(urlparse(h.path).query)
                 try:
                     limit = int(query.get("limit", ["50"])[0])
                 except ValueError:
                     raise ValueError("invalid_limit") from None
                 if not 1 <= limit <= 100: raise ValueError('invalid_limit')
-                kinds = query["kinds"][0].split(",") if "kinds" in query else None
-                return reply(200, {"runs": controller.memory_journal.list(limit, kinds),
+                kinds = query["kinds"][0].split(",") if "kinds" in query else ()
+                return reply(200, {"runs": [_memory_run(run) for run in controller.store.list(limit, kinds)],
                                    "paused": server.usage.capped('memory_extract')})
             if path == "/character/runtime":
                 if parse_qs(urlparse(h.path).query).get("refresh") == ["1"]:
@@ -224,7 +230,7 @@ def route(handler, method, path):
                     if controller.deliveries is not None:
                         controller.deliveries.revoke(scope_id=scope[1])
             return reply(200, {"revoked": True})
-        item = server.tasks.get(task[1]) if server.tasks else None
+        item = server.tasks.get(task[1])
         if item is None or item["target"] != "character":
             return reply(404, {"error": "unknown_character_task"})
         if task[2] == "cancel":

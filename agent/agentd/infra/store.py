@@ -24,31 +24,6 @@ SCHEMA = (
     "CREATE UNIQUE INDEX IF NOT EXISTS personal_delivery_version ON personal_deliveries(canonical_task_id,delivery_version)",
     "CREATE TABLE IF NOT EXISTS personal_delivery_events (delivery_id TEXT NOT NULL, revision INTEGER NOT NULL,"
     " state TEXT NOT NULL, at REAL NOT NULL, actor TEXT NOT NULL, PRIMARY KEY(delivery_id,revision))",
-    'CREATE TABLE IF NOT EXISTS observation_briefs (id TEXT PRIMARY KEY, character_id TEXT NOT NULL, period TEXT NOT NULL, date TEXT NOT NULL, timezone TEXT NOT NULL, start REAL NOT NULL, end REAL NOT NULL, updated_at REAL NOT NULL, state TEXT NOT NULL, attempts INTEGER NOT NULL, body TEXT, dependencies TEXT, consent_epoch INTEGER NOT NULL)',
-    'CREATE INDEX IF NOT EXISTS observation_briefs_character ON observation_briefs(character_id,updated_at)',
-    'CREATE INDEX IF NOT EXISTS observation_briefs_expiry ON observation_briefs(updated_at)',
-    'CREATE TABLE IF NOT EXISTS observation_brief_failures (brief_id TEXT PRIMARY KEY, code TEXT NOT NULL, validation_path TEXT, at REAL NOT NULL)',
-    'CREATE TABLE IF NOT EXISTS observation_content (hash TEXT PRIMARY KEY,text TEXT NOT NULL,image BLOB,created_at REAL NOT NULL)',
-    'CREATE INDEX IF NOT EXISTS observation_content_created ON observation_content(hash,created_at)',
-    'CREATE INDEX IF NOT EXISTS observation_content_image ON observation_content(created_at,hash) WHERE image IS NOT NULL',
-    "CREATE INDEX IF NOT EXISTS observation_content_text ON observation_content(created_at,hash) WHERE text!=''",
-    'CREATE TABLE IF NOT EXISTS observation_frames (id TEXT PRIMARY KEY,character_id TEXT NOT NULL,at REAL NOT NULL,origin TEXT NOT NULL,source_key TEXT NOT NULL,revision TEXT NOT NULL,consent_epoch INTEGER NOT NULL,requires TEXT NOT NULL,metadata TEXT NOT NULL,content_hash TEXT NOT NULL,previous_id TEXT)',
-    'CREATE INDEX IF NOT EXISTS observation_frame_time ON observation_frames(character_id,at)',
-    'CREATE INDEX IF NOT EXISTS observation_frame_expiry ON observation_frames(at)',
-    'CREATE INDEX IF NOT EXISTS observation_frame_content ON observation_frames(content_hash)',
-    "CREATE INDEX IF NOT EXISTS observation_ready_queue ON observation_frames(COALESCE(json_extract(metadata,'$.transport_page'),0),character_id,at,id)",
-    'CREATE INDEX IF NOT EXISTS observation_frame_latest_hash ON observation_frames(character_id,source_key,at,id,content_hash)',
-    "CREATE INDEX IF NOT EXISTS observation_frame_nodes ON observation_frames(character_id,source_key,id) WHERE json_type(metadata,'$.nodes')='array'",
-    'CREATE TABLE IF NOT EXISTS observation_analyses (id TEXT PRIMARY KEY,character_id TEXT NOT NULL,at REAL NOT NULL,run_id TEXT NOT NULL,body TEXT NOT NULL,dependencies TEXT NOT NULL)',
-    'CREATE INDEX IF NOT EXISTS observation_analyses_character ON observation_analyses(character_id,at)',
-    'CREATE INDEX IF NOT EXISTS observation_analyses_expiry ON observation_analyses(at)',
-    'CREATE TABLE IF NOT EXISTS observation_processed (id TEXT PRIMARY KEY,analysis_id TEXT NOT NULL,interpreted_at REAL NOT NULL)',
-    'CREATE TABLE IF NOT EXISTS observation_input_identity (fingerprint TEXT PRIMARY KEY,observation_id TEXT NOT NULL)',
-    'CREATE INDEX IF NOT EXISTS observation_input_frame ON observation_input_identity(observation_id)',
-    'CREATE TABLE IF NOT EXISTS observation_aliases (id TEXT PRIMARY KEY,canonical_id TEXT NOT NULL)',
-    'CREATE INDEX IF NOT EXISTS observation_alias_target ON observation_aliases(canonical_id)',
-    'CREATE TABLE IF NOT EXISTS observation_work_events (id TEXT PRIMARY KEY,character_id TEXT NOT NULL,at REAL NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL,dependencies TEXT NOT NULL,analysis_id TEXT NOT NULL)',
-    'CREATE INDEX IF NOT EXISTS observation_work_events_expiry ON observation_work_events(at)',
     'CREATE TABLE IF NOT EXISTS session_summaries (id TEXT PRIMARY KEY, character_id TEXT NOT NULL, kind TEXT NOT NULL, agent TEXT, session_key TEXT NOT NULL, project TEXT, cwd TEXT, day TEXT NOT NULL, start REAL NOT NULL, end REAL NOT NULL, status TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, task_id TEXT, yours INTEGER NOT NULL DEFAULT 0, agent_events INTEGER NOT NULL DEFAULT 0, away INTEGER NOT NULL DEFAULT 0, requires TEXT NOT NULL, sources TEXT NOT NULL, input_sha256 TEXT NOT NULL, run_id TEXT, model TEXT, state TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, created_at REAL NOT NULL, updated_at REAL NOT NULL)',
     'CREATE INDEX IF NOT EXISTS session_summaries_day ON session_summaries(character_id, day, start)',
     'CREATE INDEX IF NOT EXISTS session_summaries_task ON session_summaries(task_id)',
@@ -73,11 +48,6 @@ SCHEMA = (
     "CREATE TABLE IF NOT EXISTS conversation_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS session_management (session_id TEXT PRIMARY KEY, pinned INTEGER NOT NULL,"
     " archived INTEGER NOT NULL, revision INTEGER NOT NULL)",
-    "CREATE TABLE IF NOT EXISTS semantic_attempts (id INTEGER PRIMARY KEY, purpose TEXT NOT NULL,"
-    " outcome TEXT NOT NULL, at REAL NOT NULL, day TEXT NOT NULL,"
-    " counted INTEGER NOT NULL, conversation INTEGER NOT NULL)",
-    "CREATE INDEX IF NOT EXISTS semantic_attempts_window ON semantic_attempts(at)",
-    "CREATE INDEX IF NOT EXISTS semantic_attempts_day ON semantic_attempts(day,purpose)",
     "CREATE TABLE IF NOT EXISTS agent_memory_processed (source_id TEXT PRIMARY KEY, version TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS memory_tombstones (digest TEXT PRIMARY KEY, at REAL NOT NULL)",
     "CREATE TABLE IF NOT EXISTS fact_sightings (fact_id TEXT NOT NULL, source_id TEXT NOT NULL,"
@@ -92,11 +62,6 @@ SCHEMA = (
     "CREATE TABLE IF NOT EXISTS personal_job_events (event_id TEXT PRIMARY KEY, job_id TEXT NOT NULL, seq INTEGER NOT NULL,"
     " state TEXT NOT NULL, at REAL NOT NULL, delivered INTEGER NOT NULL DEFAULT 0, UNIQUE(job_id,seq))",
     "CREATE INDEX IF NOT EXISTS personal_job_events_pending ON personal_job_events(at) WHERE delivered=0",
-    "CREATE TABLE IF NOT EXISTS memory_agent_runs (run_id TEXT PRIMARY KEY, backend TEXT NOT NULL, model TEXT NOT NULL,"
-    " character_id TEXT NOT NULL, started_at REAL NOT NULL, finished_at REAL, state TEXT NOT NULL,"
-    " prompt_version TEXT NOT NULL, input_sha256 TEXT NOT NULL, detail TEXT, redacted_reason TEXT)",
-    "CREATE TABLE IF NOT EXISTS memory_agent_events (run_id TEXT NOT NULL, seq INTEGER NOT NULL, at REAL NOT NULL,"
-    " event TEXT NOT NULL, metadata TEXT NOT NULL, PRIMARY KEY(run_id, seq))",
     # resume_run_id: the character-agent run this row resumes; NULL for a row that resumes none
     "CREATE TABLE IF NOT EXISTS history_turns (id INTEGER PRIMARY KEY, event_id TEXT NOT NULL UNIQUE,"
     " turn_id TEXT, source TEXT NOT NULL, character_id TEXT NOT NULL, persona_revision TEXT,"
@@ -109,17 +74,6 @@ SCHEMA = (
     " cwd TEXT NOT NULL, title TEXT NOT NULL, native_id TEXT, state TEXT NOT NULL, last_line TEXT,"
     " started_at REAL NOT NULL, updated_at REAL NOT NULL, mode TEXT NOT NULL DEFAULT 'read_only',"
     " seq INTEGER NOT NULL DEFAULT 0)",
-    "CREATE TABLE IF NOT EXISTS trace_events (id INTEGER PRIMARY KEY, event_id TEXT NOT NULL UNIQUE,"
-    " trace_id TEXT NOT NULL, turn_id TEXT, producer TEXT NOT NULL, producer_epoch INTEGER NOT NULL,"
-    " seq INTEGER NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL, t_wall TEXT NOT NULL, t_recv_wall TEXT,"
-    " day TEXT NOT NULL, stored_at REAL NOT NULL, event TEXT NOT NULL, text TEXT)",
-    "CREATE INDEX IF NOT EXISTS trace_events_trace ON trace_events (trace_id)",
-    "CREATE INDEX IF NOT EXISTS trace_events_kind ON trace_events (kind, stored_at)",
-    "CREATE INDEX IF NOT EXISTS trace_events_stored ON trace_events (stored_at)",
-    "CREATE INDEX IF NOT EXISTS trace_events_day ON trace_events (day)",
-    "CREATE INDEX IF NOT EXISTS trace_events_day_kind ON trace_events (day, kind)",
-    "CREATE INDEX IF NOT EXISTS trace_events_inputs ON trace_events (kind, julianday(t_wall) DESC, id) WHERE kind='input.received'",
-    "CREATE INDEX IF NOT EXISTS trace_events_input_turn ON trace_events (turn_id, id) WHERE kind='input.received'",
     "CREATE TABLE IF NOT EXISTS facts (id INTEGER PRIMARY KEY, fact_id TEXT NOT NULL, version INTEGER NOT NULL,"
     " kind TEXT NOT NULL, text TEXT, source TEXT NOT NULL, evidence TEXT NOT NULL, occurred_at REAL,"
     " recorded_at REAL NOT NULL, state TEXT NOT NULL, last_used_at REAL, reinforcement REAL NOT NULL DEFAULT 0,"
@@ -179,10 +133,45 @@ SCHEMA = (
     # rowid = episodes.id; body is history.terms() of the title, description and threads joined by spaces
     "CREATE VIRTUAL TABLE IF NOT EXISTS episodes_fts USING fts5(body, tokenize='unicode61')",
     'CREATE INDEX IF NOT EXISTS episodes_brief_window ON episodes(start,id)',
+    # segment: the ten minutes' start; screen: observation.timeline's FROM_WINDOW and FROM_PAGE bits; windows: WINDOW rows
+    "CREATE TABLE IF NOT EXISTS screen_summaries (segment INTEGER PRIMARY KEY, text TEXT NOT NULL, screen INTEGER NOT NULL,"
+    " typed INTEGER NOT NULL, windows TEXT NOT NULL)",
+    # rowid = screen_summaries.segment; body is history.terms() of the text joined by spaces
+    "CREATE VIRTUAL TABLE IF NOT EXISTS screen_summaries_fts USING fts5(body, tokenize='unicode61')",
+)
+
+# What activity.sqlite holds: open_derived empties it when this number changes.
+ACTIVITY_VERSION = 1
+
+ACTIVITY = (
+    'CREATE TABLE IF NOT EXISTS observation_content (hash TEXT PRIMARY KEY,text TEXT NOT NULL,image BLOB,created_at REAL NOT NULL)',
+    'CREATE INDEX IF NOT EXISTS observation_content_created ON observation_content(hash,created_at)',
+    'CREATE INDEX IF NOT EXISTS observation_content_image ON observation_content(created_at,hash) WHERE image IS NOT NULL',
+    "CREATE INDEX IF NOT EXISTS observation_content_text ON observation_content(created_at,hash) WHERE text!=''",
+    'CREATE TABLE IF NOT EXISTS observation_frames (id TEXT PRIMARY KEY,character_id TEXT NOT NULL,at REAL NOT NULL,origin TEXT NOT NULL,source_key TEXT NOT NULL,revision TEXT NOT NULL,consent_epoch INTEGER NOT NULL,requires TEXT NOT NULL,metadata TEXT NOT NULL,content_hash TEXT NOT NULL,previous_id TEXT)',
+    'CREATE INDEX IF NOT EXISTS observation_frame_time ON observation_frames(character_id,at)',
+    'CREATE INDEX IF NOT EXISTS observation_frame_expiry ON observation_frames(at)',
+    'CREATE INDEX IF NOT EXISTS observation_frame_content ON observation_frames(content_hash)',
+    'CREATE INDEX IF NOT EXISTS observation_frame_latest_hash ON observation_frames(character_id,source_key,at,id,content_hash)',
+    'CREATE TABLE IF NOT EXISTS observation_analyses (id TEXT PRIMARY KEY,character_id TEXT NOT NULL,at REAL NOT NULL,run_id TEXT NOT NULL,body TEXT NOT NULL,dependencies TEXT NOT NULL)',
+    'CREATE INDEX IF NOT EXISTS observation_analyses_character ON observation_analyses(character_id,at)',
+    'CREATE INDEX IF NOT EXISTS observation_analyses_expiry ON observation_analyses(at)',
+    'CREATE TABLE IF NOT EXISTS observation_processed (id TEXT PRIMARY KEY,analysis_id TEXT NOT NULL,interpreted_at REAL NOT NULL)',
+    'CREATE TABLE IF NOT EXISTS observation_work_events (id TEXT PRIMARY KEY,character_id TEXT NOT NULL,at REAL NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL,dependencies TEXT NOT NULL,analysis_id TEXT NOT NULL)',
+    'CREATE INDEX IF NOT EXISTS observation_work_events_expiry ON observation_work_events(at)',
+    # event: the fields without a column of their own, as JSON; day: the local date of stored_at
+    "CREATE TABLE IF NOT EXISTS trace_events (id INTEGER PRIMARY KEY, event_id TEXT NOT NULL UNIQUE,"
+    " trace_id TEXT NOT NULL, turn_id TEXT, producer TEXT NOT NULL, producer_epoch INTEGER NOT NULL,"
+    " seq INTEGER NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL, t_wall TEXT NOT NULL, t_recv_wall TEXT,"
+    " day TEXT NOT NULL, stored_at REAL NOT NULL, event TEXT NOT NULL, text TEXT)",
+    "CREATE INDEX IF NOT EXISTS trace_events_trace ON trace_events (trace_id)",
+    "CREATE INDEX IF NOT EXISTS trace_events_kind ON trace_events (kind, stored_at)",
+    "CREATE INDEX IF NOT EXISTS trace_events_stored ON trace_events (stored_at)",
+    "CREATE INDEX IF NOT EXISTS trace_events_day_kind ON trace_events (day, kind)",
+    "CREATE INDEX IF NOT EXISTS trace_events_inputs ON trace_events (kind, julianday(t_wall) DESC, id) WHERE kind='input.received'",
+    "CREATE INDEX IF NOT EXISTS trace_events_input_turn ON trace_events (turn_id, id) WHERE kind='input.received'",
     """CREATE TRIGGER IF NOT EXISTS observation_frame_cleanup AFTER DELETE ON observation_frames BEGIN
         DELETE FROM observation_processed WHERE id=OLD.id;
-        DELETE FROM observation_input_identity WHERE observation_id=OLD.id;
-        DELETE FROM observation_aliases WHERE id=OLD.id OR canonical_id=OLD.id;
         DELETE FROM observation_content WHERE hash=OLD.content_hash
             AND NOT EXISTS (SELECT 1 FROM observation_frames WHERE content_hash=OLD.content_hash);
     END""",
@@ -248,10 +237,9 @@ def truncate_owed():
         db.retry_truncate()
 
 
-# secure_delete zeroes deleted rows, so a checkpoint leaves no copy of them.
 PRIVATE_PRAGMAS = ("journal_mode=WAL", "busy_timeout=5000", "journal_size_limit=4194304", "secure_delete=ON")
 
-USER_VERSION = 2
+USER_VERSION = 3
 MIGRATIONS = {2: ("ALTER TABLE commitments ADD COLUMN handled_at REAL",
                   *(f"ALTER TABLE model_usage DROP COLUMN {name}" for name in ("incomplete", "failed", "cancelled", "local")))}
 
@@ -270,8 +258,9 @@ class NewerStoreError(Exception):
         super().__init__(f"{path} is at user_version {version}; this agentd reads up to {USER_VERSION}")
 
 
-def open_store(path):
-    """NewerStoreError, the file untouched, when a newer agentd wrote it."""
+def open_store(path, split=None):
+    """NewerStoreError, the file untouched, when a newer agentd wrote it. split(db, path) moves out of a file from before
+    version 3, in the opening transaction, what other files hold now."""
     os.close(os.open(path, os.O_CREAT, 0o600))  # created private before SQLite opens it
     left = _wal_left(path)
     db = sqlite3.connect(str(path), check_same_thread=False, factory=StoreConnection)
@@ -279,6 +268,8 @@ def open_store(path):
     if version > USER_VERSION:
         db.close()
         raise NewerStoreError(path, version)
+    loose = os.path.getsize(path) > 0 and not db.execute("PRAGMA auto_vacuum").fetchone()[0]
+    db.execute("PRAGMA auto_vacuum=INCREMENTAL")  # before the first write, or a file that exists keeps its own until a VACUUM
     for pragma in PRIVATE_PRAGMAS:
         db.execute(f"PRAGMA {pragma}")
     # Reads go through the OS page cache instead of pread into SQLite's 2 MB heap cache; mapped pages are reclaimable.
@@ -288,15 +279,22 @@ def open_store(path):
         # A build before user_version left version 1's tables at 0.
         if version == 0 and db.execute("SELECT 1 FROM sqlite_master WHERE name = 'commitments'").fetchone():
             version = 1
-        for step in range(version + 1, USER_VERSION + 1) if version else ():
+        for step in range(version + 1, max(MIGRATIONS) + 1) if version else ():
             for statement in MIGRATIONS[step]:
                 db.execute(statement)
         for statement in SCHEMA:
             db.execute(statement)
+        if 0 < version < 3:
+            split(db, Path(path))
         for index in sorted(FTS):  # a deleted row's words leave the index pages too, not only the row
             db.execute(f"INSERT INTO {index}({index}, rank) VALUES('secure-delete', 1)")
         db.execute(f"PRAGMA user_version = {USER_VERSION}")
-    if left:
+    if loose:  # the VACUUM that takes the split tables' text out of the file is still due
+        try:
+            db.execute("VACUUM")
+        except sqlite3.OperationalError as error:
+            LOG.warning("agentd.sqlite not compacted, tried again at the next start: %s", error)
+    if left or loose:
         db.truncate_wal()
     return db
 
@@ -316,13 +314,15 @@ def open_derived(path, version):
                 db.setconfig(sqlite3.SQLITE_DBCONFIG_RESET_DATABASE, True)
                 db.execute("VACUUM")
                 db.setconfig(sqlite3.SQLITE_DBCONFIG_RESET_DATABASE, False)
+                db.execute("PRAGMA auto_vacuum=INCREMENTAL")
+                db.execute("VACUUM")
                 db.execute(f"PRAGMA user_version = {int(version)}")
             elif left and db.execute("PRAGMA quick_check").fetchone()[0] != "ok":  # a header that reads can sit on lost pages
                 error = sqlite3.DatabaseError("database disk image is malformed")
                 error.sqlite_errorcode = sqlite3.SQLITE_CORRUPT
                 raise error
             for pragma in ("journal_mode=WAL", "synchronous=NORMAL", "busy_timeout=5000",
-                           "journal_size_limit=67108864"):
+                           "journal_size_limit=67108864", "secure_delete=ON"):
                 db.execute(f"PRAGMA {pragma}")
             if left:
                 db.truncate_wal()
@@ -340,6 +340,15 @@ def open_derived(path, version):
             with suppress(FileNotFoundError):
                 os.unlink(f"{path}{suffix}")
         return _open()
+
+
+def open_activity(path):
+    """The run records and screen records, which an update may empty."""
+    db = open_derived(path, ACTIVITY_VERSION)
+    with db:
+        for statement in ACTIVITY:
+            db.execute(statement)
+    return db
 
 
 def check_derived(paths):
@@ -398,18 +407,16 @@ def count_rows(path, table):
 USER_DATA = frozenset(("history_turns", "own_sessions", "trace_events", "facts", "fact_uses", "fact_sightings", "fact_marks",
                        "character_state", "character_state_log", "ritual_log", "own_session_lines", "tasks",
                        "task_events", "commitments", "schedules", "schedule_runs", "idempotency_receipts", "desk_log",
-                       "episodes", "memory_agent_runs", "memory_agent_events",
+                       "episodes", "screen_summaries",
                        "personal_goals", "personal_jobs", "personal_job_events", "personal_job_leases",
                        "agent_memory_processed", "memory_tombstones", "conversations", "conversation_turns",
                        "conversation_settings", "session_management", "personal_job_runs", "personal_deliveries",
-                       "personal_delivery_events", "observation_briefs", "observation_brief_failures",
-                       "observation_content", "observation_frames", "observation_analyses", "observation_work_events", "observation_processed",
-                       "observation_input_identity", "observation_aliases", "session_summaries", "task_cards",
+                       "personal_delivery_events", "observation_content", "observation_frames", "observation_analyses",
+                       "observation_work_events", "observation_processed", "session_summaries", "task_cards",
                        "day_summaries", "proactive_log"))
-FTS = frozenset(("history_fts", "episodes_fts", "facts_fts"))
+FTS = frozenset(("history_fts", "episodes_fts", "facts_fts", "screen_summaries_fts"))
 # Settings and spent budgets survive reset: deletion must not reset a user's opt-out or evade a cap.
-RETAINED = frozenset(("memory_settings", "capture_budget", "model_usage", "gate_day", "gate_mute", "semantic_attempts",
-                      "proactive_settings"))
+RETAINED = frozenset(("memory_settings", "capture_budget", "model_usage", "gate_day", "gate_mute", "proactive_settings"))
 
 
 class DataLifecycle:

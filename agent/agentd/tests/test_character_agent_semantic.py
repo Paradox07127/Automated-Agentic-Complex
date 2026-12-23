@@ -7,19 +7,14 @@ import time
 import unittest
 from unittest.mock import patch
 
-from support import deny_blacklist, enable_plugins, dev_character, model_services
+from support import open_timeline, give_stores, deny_blacklist, enable_plugins, dev_character, model_services
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent.integration import CharacterAgentController
 from observation.blacklist import Blacklist
-from observation.timeline import Timeline
-from personal.episodes import Episodes
-from personal.history import PAGE_MAX, History
-from personal.memory import Memory
+from personal.history import PAGE_MAX
 from daemon.agentd_server import AgentdServer
 from daemon.start_observation import startup_privacy
-from infra.store import open_store
-from sessions.tasks import TaskLedger
 from test_character_agent_runtime import FakeSession
 
 
@@ -27,12 +22,11 @@ class SemanticTests(unittest.TestCase):
     def setUp(self):
         enable_plugins(self)
         self.tmp = tempfile.TemporaryDirectory(); self.root = Path(self.tmp.name)
-        self.db = open_store(self.root / 'domain.sqlite'); lock = threading.RLock()
         with patch('socketserver.TCPServer.server_bind'), patch('socketserver.TCPServer.server_activate'), patch.object(AgentdServer,'_tick_loop'):
             s = self.server = AgentdServer(('127.0.0.1',48810),'hook','ui')
         s.character = 'aster'  # these fixtures start as aster and switch to birch
-        s.memory, s.history, s.tasks, s.episodes = Memory(self.db,lock=lock), History(self.db,lock=lock,character_id=s.character), TaskLedger(self.db,lock=lock), Episodes(self.db,lock=lock)
-        s.egress = EgressPolicy(); s.mouth = Mouth(**dev_character()); model_services(s,self.root,self.db,lock)
+        self.db = give_stores(self,s,self.root)
+        s.egress = EgressPolicy(); s.mouth = Mouth(**dev_character()); model_services(s,self.root,self.db,self.db.lock)
         self.sessions=[]; self.definitions=[]; self.reply={'no_new_knowledge':True,'projects':[]}
         self.during = lambda:None
         self.c = s.character_agent = CharacterAgentController(s,self.root,session_factory=self.factory)
@@ -67,7 +61,7 @@ class SemanticTests(unittest.TestCase):
         """The id of a ten-minute summary of the day of the lines source() writes, back segments before them."""
         s=self.server
         if s.timeline is None:
-            s.timeline=Timeline(self.root/'timeline.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')));self.addCleanup(s.timeline.close)
+            open_timeline(self,self.root/'timeline.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')),s)
         segment=int((time.time()-660)//600-back)*600
         s.timeline.ingest([{**dict.fromkeys(('app','bundle_id','pid','window_id','url_host','target','keys','text')),
             'ts':segment+1,'kind':'page','window_title':'窗口','tree':{'mode':'page','text':text}}])
@@ -97,7 +91,7 @@ class SemanticTests(unittest.TestCase):
             self.c.semantic.run('worklog_deep', '返回JSON', {})
         self.assertEqual(meter.today()['usage_missing'], 0)
         self.assertAlmostEqual(meter.today()['cost_usd'], .30)
-        self.assertEqual(self.db.execute('SELECT outcome,counted FROM semantic_attempts').fetchall(), [('succeeded', 1)] * 2)
+        self.assertEqual([run['state'] for run in self.c.store.list()], ['completed'] * 2)
 
     def test_a_batch_gives_an_episode_and_no_memory_and_the_daily_pass_keeps_what_was_said_once(self):
         self.source('早上总是要喝咖啡。我叫小明'); self.reply=self.findings()
@@ -114,7 +108,7 @@ class SemanticTests(unittest.TestCase):
     def test_permission_change_during_model_run_cannot_commit_or_restore_logs(self):
         self.source();self.reply=self.findings();self.during=lambda:self.server.memory.set_paused(True)
         with self.assertRaisesRegex(ValueError,'semantic_cancelled'):self.pipeline.run_once()
-        self.assertFalse(self.server.memory.active());self.assertIsNone(self.c.memory_journal.get(self.c.memory_journal.list()[0]['run_id'])['detail'])
+        self.assertFalse(self.server.memory.active());self.assertIsNone(self.c.store.detail(self.c.store.list()[0]['run_id'])['detail'])
 
     def test_another_model_picked_meanwhile_leaves_background_work_to_finish(self):
         self.source(); self.reply = self.findings()
@@ -148,7 +142,7 @@ class SemanticTests(unittest.TestCase):
                          {independent, separate['memories'][0]['fact_id']})
         self.assertIsNotNone(self.server.episodes.get(separate['episode_id']))
         self.assertEqual(self.server.memory.revoked_with({original}), {original, sibling})
-        self.assertIsNone(self.c.memory_journal.get(result['run_id'])['detail'])
+        self.assertIsNone(self.c.store.detail(result['run_id'])['detail'])
         self.assertFalse(self.pipeline.sources())
 
     def test_correcting_shared_episode_keeps_new_user_claim_and_preserves_sibling_versions(self):
@@ -167,7 +161,6 @@ class SemanticTests(unittest.TestCase):
                          {original, sibling, independent, separate['memories'][0]['fact_id']})
 
     def test_deleting_a_shared_memory_lets_its_reader_finish_and_erases_the_delivered_text(self):
-        from traces.trace_store import TraceStore
         result, sibling, _, _ = self.shared_memory_batch()
         original = result['memories'][0]['fact_id']
         line_id, run_id = 'sibling-delivery', 'sibling-reader'
@@ -175,10 +168,9 @@ class SemanticTests(unittest.TestCase):
         self.server.history.record(turn_id=line_id, source='text', character_id='aster', persona_revision='v1',
             user_text='复述约定', reply=private, raw_reply=private, state='completed', started_at=time.time())
         self.server.memory.record_uses([(sibling, 2)], line_id, 'mentioned')
-        self.server.trace = TraceStore(self.db, producer_epoch=self.server.registry.epoch, lock=self.server.memory.lock)
         self.server._open_trace(line_id, self.server.turn_generation, 'text', private)
         self.server.trace.flush()
-        before = self.db.execute('SELECT event,text FROM trace_events WHERE turn_id=?', (line_id,)).fetchall()
+        before = self.server.activity_db.execute('SELECT event,text FROM trace_events WHERE turn_id=?', (line_id,)).fetchall()
         self.assertTrue(before)
         self.assertTrue(any(private in row[0] for row in before))
         read, release, replies = threading.Event(), threading.Event(), []
@@ -211,7 +203,7 @@ class SemanticTests(unittest.TestCase):
         row = next(row for row in self.server.history.page(limit=PAGE_MAX, model=True)[0] if row['turn_id'] == line_id)
         self.assertEqual((row['state'], row['user_text'], row['reply'], row['raw_reply']), ('cancelled', '', '', None))
         self.server.trace.flush()
-        traced = self.db.execute('SELECT event,text FROM trace_events WHERE turn_id=?', (line_id,)).fetchall()
+        traced = self.server.activity_db.execute('SELECT event,text FROM trace_events WHERE turn_id=?', (line_id,)).fetchall()
         self.assertEqual(len(traced), len(before))
         self.assertTrue(all(private not in event and text is None for event, text in traced))
 
@@ -243,7 +235,7 @@ class SemanticTests(unittest.TestCase):
         self.source(ident='after-resume',ago=0)
         self.assertEqual(len(self.pipeline.sources()),1)
 
-    def test_image_evidence_records_hash_but_never_pixel_payload(self):
+    def test_a_look_at_a_picture_keeps_no_pixels_in_the_run_record(self):
         def factory(definitions):
             def script(session,prompt,options):
                 result=yield from session.use(options,'observation_image',{})
@@ -252,9 +244,8 @@ class SemanticTests(unittest.TestCase):
             return FakeSession(script)
         self.c.engine.session_factory_override=factory
         run=self.c.semantic.run('observation_vision','读取图片',{},image=b'synthetic-pixel-private')
-        detail=self.c.memory_journal.get(run['run_id'])['detail']
-        self.assertIn('image_read',str(detail['trace']))
-        self.assertNotIn('c3ludGhldGljLXBpeGVsLXByaXZhdGU=',str(detail))
+        kept=str([self.c.store.detail(run['run_id']),self.c.store.items(run['run_id'])])
+        self.assertNotIn('c3ludGhldGljLXBpeGVsLXByaXZhdGU=',kept)
 
     def test_a_look_at_a_picture_has_no_limit_on_its_answer_or_its_tool_calls(self):
         for purpose in ('user_vision','observation_vision'):

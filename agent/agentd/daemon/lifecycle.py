@@ -8,7 +8,6 @@ import sqlite3
 import threading
 import time
 
-from character.proactive_log import ProactiveLog
 from daemon.constants import SEEN
 from daemon.inbox import forget_set_aside
 from infra import paths
@@ -16,8 +15,6 @@ from infra.store import USER_VERSION, DataLifecycle, checkpoint, compact, count_
 from infra.localtime import wall
 from motion.performer import TRIED_DIR
 from observation.blacklist import Blacklist
-from personal.history import History
-from personal.worklog import WorkLog
 
 LOG = logging.getLogger(__name__)
 # what the replay keeps of a cleared line's end, for a stream still showing it: none of what it said
@@ -28,15 +25,10 @@ def line_end(data):
     return {**{key: data[key] for key in LINE_END if key in data}, "text_delta": "", "intents": []}
 
 
-def forget_agent_files(state_dir, ledger=True, workspace=True):
-    from character_agent.services.store import RunStore
+def forget_workspace(state_dir):
     from character_agent.services.workspace import WorkspaceService
-    path = paths.runs_db(state_dir)
-    if ledger and path.is_file():
-        with closing(RunStore(path)) as store:
-            store.forget()
     directory = paths.character_files(state_dir)
-    if workspace and (directory / paths.WORKSPACE_DB).is_file():
+    if (directory / paths.WORKSPACE_DB).is_file():
         with closing(WorkspaceService(directory)) as service:
             service.forget()
 
@@ -78,31 +70,34 @@ def usable(path):
 def reset_local_data(state_dir):
     """Call with no agentd running."""
     state_dir = Path(state_dir)
-    stores = (paths.agentd_db(state_dir), paths.runs_db(state_dir), paths.character_files(state_dir) / paths.WORKSPACE_DB,
+    from character_agent.services.store import RunStore
+    user_store, activity, runs = paths.agentd_db(state_dir), paths.activity_db(state_dir), paths.runs_db(state_dir)
+    stores = (user_store, activity, runs, paths.character_files(state_dir) / paths.WORKSPACE_DB,
               paths.attention_db(state_dir), paths.timeline_db(state_dir))
     corrupt = [path for path in stores if path.is_file() and not usable(path)]
-    user_store, lifecycle = paths.agentd_db(state_dir), None
     if user_store.is_file() and user_store not in corrupt:
         with closing(sqlite3.connect(user_store)) as db:
             if db.execute("PRAGMA user_version").fetchone()[0] > USER_VERSION:
                 corrupt.append(user_store)
-            else:
-                try:
-                    lifecycle = DataLifecycle([db])
-                except ValueError:
-                    return 500, {"error": "reset_schema_unclassified"}
+    with ExitStack() as opened:
+        try:
+            lifecycle = DataLifecycle([opened.enter_context(closing(sqlite3.connect(path)))
+                                       for path in (user_store, activity) if path.is_file() and path not in corrupt])
+        except ValueError:
+            return 500, {"error": "reset_schema_unclassified"}
     for path in corrupt:
         for suffix in ("", "-wal", "-shm"):
             Path(f"{path}{suffix}").unlink(missing_ok=True)
     deleted, files = {}, {}
     # empty the run ledger before the shared transaction discards pending conversation deletions
-    forget_agent_files(state_dir)
-    if lifecycle is not None:
-        deleted.update(lifecycle.counts())
-        lifecycle.clear()
+    if runs.is_file():
+        with closing(RunStore(runs)) as store:
+            store.forget()
+    forget_workspace(state_dir)
+    deleted.update(lifecycle.counts())
+    lifecycle.clear()
     clear_derived(state_dir, deleted, files)
-    kept = [path for path in set(files.values()) | (lifecycle.paths if lifecycle is not None else set())
-            if not compact(path)]
+    kept = [path for path in set(files.values()) | lifecycle.paths if not compact(path)]
     for name in ("inbox.json", *paths.OLD_LOGS):
         (state_dir / name).unlink(missing_ok=True)
     paths.focus(state_dir).unlink(missing_ok=True)
@@ -111,8 +106,7 @@ def reset_local_data(state_dir):
         if directory.exists():
             shutil.rmtree(directory)
     rows = {table: count_rows(path, table) for table, path in files.items()}
-    if lifecycle is not None:
-        rows.update(lifecycle.counts())
+    rows.update(lifecycle.counts())
     removed = [path.relative_to(state_dir).as_posix() for path in corrupt]
     if any(rows.values()) or kept:
         return 500, {"error": "reset_incomplete", "rows": rows, "removed_corrupt": removed}
@@ -147,6 +141,7 @@ class LifecycleMixin:
                 # the tick thread expires the timeline and the summary thread writes it: both end before it closes
                 ("summaries", lambda: self.summarizer and self.summarizer.thread and self.summarizer.thread.join(2.0)),
                 ("timeline", lambda: self.timeline and self.timeline.close()),
+                ("run records", lambda: self.activity_db and self.activity_db.truncate_wal()),
                 ("voice", lambda: self.voice.close()),
                 ("motion capture", lambda: self.mocap and self.mocap.close()),
                 ("error log", lambda: self.errors.flush(everything=True)),
@@ -175,18 +170,6 @@ class LifecycleMixin:
         while self._live_lines and time.monotonic() < deadline:
             time.sleep(0.01)
 
-    def stored_history(self):
-        """With chat off, one over the store for this caller alone, creating no conversation; None without either."""
-        if self.history is not None or self.memory is None:
-            return self.history
-        return History(self.memory.db, lock=self.memory.lock, character_id=None)
-
-    def stored_worklog(self):
-        """With the daily brief off, one over the store for this caller alone; None without either."""
-        if self.worklog is not None or self.memory is None:
-            return self.worklog
-        return WorkLog(self.memory.db, lambda: self.character, lock=self.memory.lock)
-
     def stored_blacklist(self):
         """Without observation, the state directory's file, never written; None without a state directory."""
         if self.attention is not None:
@@ -197,63 +180,29 @@ class LifecycleMixin:
             self._read_blacklist = Blacklist(paths.blacklist(self.state_dir), self.errors, read_only=True)
         return self._read_blacklist
 
-    def stored_proactive_log(self):
-        """With light AI off, one over the store for this caller alone; None without either."""
-        if self.proactive_log is not None or self.memory is None:
-            return self.proactive_log
-        return ProactiveLog(self.memory.db, lock=self.memory.lock)
-
     def forget_observed_runs(self, since, reason):
+        """While no character agent runs."""
         from character_agent.services.knowledge import DERIVED
-        from character_agent.services.store import RunStore
-        with ExitStack() as dormant:
-            affected = set()
-            if self.state_dir is not None and paths.runs_db(self.state_dir).is_file():
-                runs = dormant.enter_context(closing(RunStore(paths.runs_db(self.state_dir))))
-                with runs.lock:
-                    rows = runs.db.execute("SELECT run_id,dependencies,task_id FROM character_runs WHERE ended_at IS NULL"
-                                           " OR ended_at>=?", (since,)).fetchall()
-                seen = {run_id for run_id, kinds in tuple(self._line_context.values()) if set(kinds) & set(SEEN)}
-                affected = {(run_id, task_id) for run_id, raw, task_id in rows
-                            if run_id in seen or any(d.get("source") in DERIVED for d in json.loads(raw))}
-                from types import SimpleNamespace
-                from character_agent.integration import CharacterAgentController as Agent
-                dormant_agent = SimpleNamespace(store=runs, jobs=None, server=self)
-                ids = {run_id for run_id, _ in affected}
-                ids |= Agent._checkpoint_continuations(dormant_agent, ids)
-                ids |= Agent._blank_titles(dormant_agent, ids, reason, interrupted=True)
-                runs.redact_items(ids)
-        if self.memory is None:
-            return
-        db, lock = (self.tasks.db, self.tasks.lock) if self.tasks is not None else (self.memory.db, self.memory.lock)
-        with lock:
-            db.executemany("UPDATE tasks SET title='' WHERE task_id=?", [(task_id,) for _, task_id in affected if task_id])
-            db.commit()
-        with self.memory.lock:
-            self.memory.content_epoch += 1
-            self.memory.db.execute("UPDATE memory_agent_runs SET detail=NULL,redacted_reason=? WHERE detail IS NOT NULL",
-                                   (reason,))
-            self.memory.db.commit()
+        from character_agent.services.taken_back import blank_titles
+        with self.runs.lock:
+            rows = self.runs.db.execute("SELECT run_id,dependencies FROM character_runs WHERE ended_at IS NULL OR ended_at>=?",
+                                        (since,)).fetchall()
+        seen = {run_id for run_id, kinds in tuple(self._line_context.values()) if set(kinds) & set(SEEN)}
+        affected = {run_id for run_id, raw in rows
+                    if run_id in seen or any(d.get("source") in DERIVED for d in json.loads(raw))}
+        affected |= self.runs.continuations(affected)
+        affected |= blank_titles(self, affected, reason, interrupted=True)
+        self.runs.redact_items(affected)
+        self.memory.forget_prompts(reason)
 
     def clear_history(self):
         self.cancel_turn("client_cancel")
         with self._write_lock:
             self.history_generation += 1
             self._cut_lines.clear()
-        history = self.stored_history()
-        with ExitStack() as dormant:
-            runs = getattr(self.character_agent, 'store', None)
-            if runs is None and self.state_dir is not None and paths.runs_db(self.state_dir).is_file():
-                from character_agent.services.store import RunStore
-                runs = dormant.enter_context(closing(RunStore(paths.runs_db(self.state_dir))))
-            run_ids = history.clear(runs)
+        run_ids = self.history.clear(self.runs)
         self.stack_view.forget_runs(run_ids)
-        if self.memory is not None:
-            with self.memory.lock:
-                self.memory.content_epoch += 1
-                self.memory.db.execute("UPDATE memory_agent_runs SET detail=NULL,redacted_reason='context_changed'"
-                                       " WHERE detail IS NOT NULL")
-                self.memory.db.commit()
+        self.memory.forget_prompts("context_changed")
         unread_gone = self.inbox.forget_unread()
         def scrub(item):
             data = item["data"]
@@ -272,7 +221,7 @@ class LifecycleMixin:
             checkpoint(self.trace)
         # the copies on /diag/stream's replay go too
         self.diag.redact(lambda item: None if item.get("event") in ("trace", "decision") else item)
-        checkpoint(history)
+        checkpoint(self.history)
         if not unread_gone:  # a restart would bring them back: the clear is not done
             raise OSError("the inbox file still holds her unread lines")
 
@@ -308,7 +257,7 @@ class LifecycleMixin:
             connections = [owner.db for owner in (self.history, self.memory, self.trace, self.state, self.rituals,
                                                   self.proactive_log, self.capture and self.capture.budget)
                            if owner is not None]
-            connections += [self.receipts_db, self.sessions and self.sessions.store]
+            connections += [self.receipts_db, self.sessions and self.sessions.store, self.activity_db]
             try:
                 lifecycle = DataLifecycle(connections)
             except ValueError:
@@ -322,11 +271,10 @@ class LifecycleMixin:
                 self.memory.clear("all")
             if self.state is not None:
                 self.state.clear(everyone=True)
-            if self.episodes is not None:
-                self.episodes.clear()
+            self.episodes.clear()
+            self.summaries.clear()
             self._ritual_kinds = []
-            if self.worklog is not None:
-                self.worklog.clear()
+            self.worklog.clear()
             if self.desk is not None:
                 self.desk.reset(lifecycle.clear)
             else:
@@ -335,9 +283,10 @@ class LifecycleMixin:
             if controller is not None:
                 deleted.update(controller.data_counts())
                 controller.forget()
-            if self.state_dir is not None:
-                forget_agent_files(self.state_dir, ledger=controller is None,
-                                   workspace=controller is None or controller.workspace is None)
+            else:
+                self.runs.forget()
+            if self.state_dir is not None and (controller is None or controller.workspace is None):
+                forget_workspace(self.state_dir)
             deleted.update(before)
             clear_derived(self.state_dir, deleted, files, self.errors, self.tally, self.timeline)
             self.forget_user_state()

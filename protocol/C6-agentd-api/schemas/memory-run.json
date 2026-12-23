@@ -5,7 +5,10 @@
       "type": "string"
     },
     "backend": {
-      "type": "string"
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "model": {
       "type": [
@@ -31,14 +34,8 @@
     "state": {
       "type": "string"
     },
-    "prompt_version": {
+    "purpose": {
       "type": "string"
-    },
-    "input_sha256": {
-      "type": [
-        "string",
-        "null"
-      ]
     },
     "detail": {
       "type": [
@@ -51,28 +48,6 @@
         "string",
         "null"
       ]
-    },
-    "events": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "seq": {
-            "type": "integer"
-          },
-          "at": {
-            "type": "number"
-          },
-          "event": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "seq",
-          "at",
-          "event"
-        ]
-      }
     }
   },
   "required": [
@@ -83,11 +58,9 @@
     "started_at",
     "finished_at",
     "state",
-    "prompt_version",
-    "input_sha256",
+    "purpose",
     "detail",
-    "redacted_reason",
-    "events"
+    "redacted_reason"
   ],
   "additionalProperties": false,
   "examples": [
@@ -99,17 +72,9 @@
       "started_at": 1797803392.5,
       "finished_at": 1797803392.6,
       "state": "committed",
-      "prompt_version": "memory_extract-v2",
-      "input_sha256": "",
+      "purpose": "memory_extract",
       "detail": null,
-      "redacted_reason": null,
-      "events": [
-        {
-          "seq": 1,
-          "at": 1797803392.5,
-          "event": "opened"
-        }
-      ]
+      "redacted_reason": null
     }
   ]
 }

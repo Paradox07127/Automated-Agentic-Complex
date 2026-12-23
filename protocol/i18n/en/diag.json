@@ -323,6 +323,7 @@
     },
     "call": {
       "character_agent": "Operator",
+      "background_job": "Background tasks",
       "desktop_task": "Desktop tasks",
       "live_voice": "Live voice",
       "memory_extract": "Memory extraction",

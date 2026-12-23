@@ -1,7 +1,5 @@
 """An added fact is the user's own only when evidence_quote is in the current user message."""
 import hashlib
-import json
-import time
 import uuid
 
 from character_agent.services.interactions import REFUSED, approved
@@ -12,125 +10,19 @@ from brain.language import localized
 from infra.canonical_json import dump
 from infra.schema import first_problem
 
-DETAIL_KEEP = 48 * 3600
-RUN_KEEP = 30 * 86400
 CHANGE_CARD = {'zh-Hans': {'correct': ('更正记忆', '原来', '改为'), 'forget': ('忘记记忆', '内容')},
                'en': {'correct': ('Correct memory', 'Now', 'New'), 'forget': ('Forget memory', 'Memory')},
                'ja': {'correct': ('記憶を訂正する', '現在', '変更後'), 'forget': ('記憶を忘れる', '内容')}}
 
 
-class MemoryJournal:
-    def __init__(self, memory, clock=time.time, *, interactions, language=lambda: None):
-        self.memory, self.clock = memory, clock
-        self.interactions, self.language = interactions, language
-        with self.memory.lock:
-            self.memory.db.execute("UPDATE memory_agent_runs SET state='interrupted',finished_at=? WHERE state='running'",
-                                   (self.clock(),))
-            # Rows written before the purpose was stored plainly.
-            self.memory.db.execute("UPDATE memory_agent_runs SET prompt_version=substr(prompt_version,1,length(prompt_version)-3)"
-                                   " WHERE prompt_version LIKE '%-v2'")
-            self._purge()
-            self.memory.db.commit()
-
-    def purge(self):
-        with self.memory.lock:
-            self._purge()
-            self.memory.db.commit()
-
-    def _purge(self):
-        db, now = self.memory.db, self.clock()
-        rows = db.execute("SELECT run_id,detail FROM memory_agent_runs WHERE state IN ('failed','cancelled','interrupted','rejected')"
-                          " AND detail IS NOT NULL").fetchall()
-        for ident,raw in rows:
-            detail = json.loads(raw)
-            if isinstance(detail.get('request'),str):
-                request = json.loads(detail['request'])
-                proposals = [p for p in detail.get('proposals',[]) if p['receipt'].get('outcome') in ('stored','candidate','corrected','forgotten','unchanged')]
-                db.execute('UPDATE memory_agent_runs SET detail=? WHERE run_id=?',
-                    (dump({**MemoryTurn.fingerprints(request),'proposals':proposals}),ident))
-        db.execute("UPDATE memory_agent_runs SET detail=NULL,redacted_reason='expired' WHERE started_at<? AND detail IS NOT NULL",
-                   (now - DETAIL_KEEP,))
-        db.execute("DELETE FROM memory_agent_events WHERE run_id IN (SELECT run_id FROM memory_agent_runs WHERE started_at<?)",
-                   (now - RUN_KEEP,))
-        db.execute("DELETE FROM memory_agent_runs WHERE started_at<?", (now - RUN_KEEP,))
-
-    def list(self, limit=50, kinds=None):
-        kinds = kinds or ()
-        where = ' WHERE prompt_version IN (' + ','.join('?' * len(kinds)) + ')' if kinds else ''
-        with self.memory.lock:
-            rows = self.memory.db.execute("SELECT run_id,backend,model,character_id,started_at,finished_at,state,prompt_version,"
-                "CASE WHEN started_at<? AND detail IS NOT NULL THEN 'expired' ELSE redacted_reason END"
-                " FROM memory_agent_runs" + where + " ORDER BY started_at DESC,rowid DESC LIMIT ?",
-                (self.clock() - DETAIL_KEEP, *kinds, limit)).fetchall()
-        keys = ("run_id", "backend", "model", "character_id", "started_at", "finished_at", "state", "prompt_version", "redacted_reason")
-        return [dict(zip(keys, row)) for row in rows]
-
-    def index(self, start, end, kinds):
-        with self.memory.lock:
-            rows=self.memory.db.execute("SELECT r.run_id,r.backend,r.model,r.started_at,r.finished_at,r.state,r.prompt_version,"
-                "MIN(e.start),MAX(e.end),MIN(e.id),(SELECT json_extract(v.metadata,'$.reason') FROM memory_agent_events v "
-                "WHERE v.run_id=r.run_id AND json_extract(v.metadata,'$.reason') IS NOT NULL ORDER BY v.seq DESC LIMIT 1) "
-                "FROM memory_agent_runs r LEFT JOIN episodes e ON e.run_id=r.run_id "
-                "WHERE r.started_at>=? AND r.started_at<? GROUP BY r.run_id ORDER BY r.started_at DESC,r.rowid DESC",(start,end)).fetchall()
-        return [{'run_id':ident,'kind':version,'backend':backend,'model':model,'started_at':at,
-            'span_start':first,'span_end':last,'episode_id':episode,'outcome':state,
-            'error':reason if state in ('failed','cancelled','interrupted','rejected') else None,'attempt':1,
-            'duration_ms':round(((done or at)-at)*1000),'reasons':[]} for ident,backend,model,at,done,state,version,first,last,episode,reason in rows
-            if version in kinds]
-
-    def get(self, run_id):
-        expired = self.clock() - DETAIL_KEEP
-        with self.memory.lock:
-            row = self.memory.db.execute("SELECT backend,model,character_id,started_at,finished_at,state,prompt_version,input_sha256,"
-                "CASE WHEN started_at<? THEN NULL ELSE detail END,"
-                "CASE WHEN started_at<? AND detail IS NOT NULL THEN 'expired' ELSE redacted_reason END"
-                " FROM memory_agent_runs WHERE run_id=?", (expired, expired, run_id)).fetchone()
-            events = self.memory.db.execute("SELECT seq,at,event,metadata FROM memory_agent_events WHERE run_id=? ORDER BY seq", (run_id,)).fetchall()
-        if row is None:
-            return None
-        keys = ("backend", "model", "character_id", "started_at", "finished_at", "state", "prompt_version", "input_sha256", "detail", "redacted_reason")
-        result = {"run_id": run_id, **dict(zip(keys, row))}
-        result["detail"] = json.loads(row[8]) if row[8] else None
-        if result['detail'] is not None and not isinstance(result['detail'].get('request'),str):
-            result['detail'] = {**result['detail'], 'user_input':'', 'request':'',
-                                'proposals':result['detail'].get('proposals',[])}
-        result["events"] = [{"seq": seq, "at": at, "event": event, **json.loads(meta)} for seq, at, event, meta in events]
-        return result
-
-    def clear(self):
-        with self.memory.lock:
-            self.memory.db.execute("DELETE FROM memory_agent_events")
-            self.memory.db.execute("DELETE FROM memory_agent_runs")
-            self.memory.db.commit()
-
-    def redact(self, reason):
-        with self.memory.lock:
-            self.memory.content_epoch += 1
-            self.memory.db.execute('UPDATE memory_agent_runs SET detail=NULL,redacted_reason=? WHERE detail IS NOT NULL', (reason,))
-            self.memory.db.commit()
-
-    def turn(self, run_id, text, backend, model, character_id, request, *, allowed=True, purpose='conversation'):
-        return MemoryTurn(self, run_id, text, backend, model, character_id, request, allowed, purpose)
-
-
 class MemoryTurn:
-    def __init__(self, journal, run_id, text, backend, model, character_id, request, allowed, purpose='conversation'):
-        self.journal, self.memory = journal, journal.memory
-        self.run_id, self.text, self.backend, self.model = run_id, text, backend, model
-        self.character_id, self.request, self.allowed = character_id, request, allowed
+    def __init__(self, memory, run_id, text, character_id, *, runs=None, interactions=None, language=lambda: None, allowed=True):
+        """runs: the run store, which keeps the words behind a stored fact for a while."""
+        self.memory, self.runs, self.interactions, self.language = memory, runs, interactions, language
+        self.run_id, self.text, self.character_id, self.allowed = run_id, text, character_id, allowed
         self.epoch, self.current, self.opened = None, lambda: False, False
         self.changed, self.receipts = [], {}
-        self.stored = []
-        self.purpose = purpose
-        self.detail = None
-
-    @staticmethod
-    def fingerprints(request):
-        result = {}
-        for key,value in request.items():
-            text = value if isinstance(value,str) else dump(value)
-            result[key] = {'sha256':hashlib.sha256(text.encode()).hexdigest(),'length':len(text)}
-        return result
+        self.stored, self.proposals = [], []
 
     @staticmethod
     def tool_definitions():
@@ -156,75 +48,11 @@ class MemoryTurn:
     def open(self, current):
         self.current = current
         with self.memory.lock:
-            if not self.allowed or self.memory._paused() or not current():
-                return
+            self.opened = self.allowed and not self.memory._paused() and current()
             self.epoch = self.memory.content_epoch
-            request = dump(self.request)
-            detail = {"user_input": self.text, "request": request, "proposals": [], "output": None}
-            if self.purpose != 'conversation': self.detail = detail
-            stored = self.fingerprints(self.request) if self.detail is not None else detail
-            self.memory.db.execute("INSERT INTO memory_agent_runs VALUES(?,?,?,?,?,NULL,'running',?,?,?,NULL)",
-                (self.run_id, self.backend, self.model, self.character_id, self.journal.clock(), self.purpose,
-                 hashlib.sha256(request.encode()).hexdigest(), dump(stored)))
-            self.memory.db.commit()
-            self.opened = True
-
-    def assembled(self, *, prompt, system_prompt, history, tools, continuation=None):
-        request = {'system_prompt':system_prompt, 'prompt':prompt, 'history':history, 'tools':tools,
-                   'continuation':continuation or {}}
-        raw = dump(request)
-        with self.memory.lock:
-            if not self._valid(): return
-            row = self.memory.db.execute('SELECT detail FROM memory_agent_runs WHERE run_id=?', (self.run_id,)).fetchone()
-            if not row or not row[0]: return
-            self.request = json.loads(raw)
-            detail = self.detail if self.detail is not None else json.loads(row[0])
-            detail['request'] = raw
-            stored = self.fingerprints(self.request) if self.detail is not None else detail
-            self.memory.db.execute('UPDATE memory_agent_runs SET input_sha256=?,detail=? WHERE run_id=?',
-                (hashlib.sha256(raw.encode()).hexdigest(), dump(stored), self.run_id))
-            self.memory.db.commit()
-
-    def record(self, event, value):
-        with self.memory.lock:
-            if not self._valid(): return
-            row = self.memory.db.execute('SELECT detail FROM memory_agent_runs WHERE run_id=?',(self.run_id,)).fetchone()
-            if row and row[0]:
-                detail = self.detail if self.detail is not None else json.loads(row[0])
-                detail.setdefault('trace', []).append(dump({'event':event, **value}))
-                if self.detail is None:
-                    self.memory.db.execute('UPDATE memory_agent_runs SET detail=? WHERE run_id=?',(dump(detail), self.run_id))
-                self._event(event, {'outcome':value.get('outcome'), 'reason':value.get('code')})
-                self.memory.db.commit()
-
-    def commit_extraction(self, receipt, proposals):
-        """Within the caller's transaction."""
-        db = self.memory.db
-        row = db.execute('SELECT detail FROM memory_agent_runs WHERE run_id=?', (self.run_id,)).fetchone()
-        if not self._valid() or row is None or row[0] is None:
-            raise ValueError('memory_journal_unavailable')
-        outcome = 'no_new_knowledge' if receipt['no_new_knowledge'] else 'committed'
-        detail = self.detail if self.detail is not None else json.loads(row[0])
-        detail.setdefault('trace', []).append(dump({'event':'memory_commit', **receipt}))
-        detail['proposals'] = proposals
-        db.execute('UPDATE memory_agent_runs SET state=?,detail=?,finished_at=? WHERE run_id=?',
-            (outcome,dump(detail),self.journal.clock(),self.run_id))
-        self._event('memory_commit', {'outcome':outcome,'stored':len(receipt['accepted']),'rejected':len(receipt['rejected'])})
-        return outcome
 
     def _valid(self):
         return self.opened and self.allowed and self.current() and not self.memory._paused() and self.epoch == self.memory.content_epoch
-
-    def _event(self, event, metadata, proposal=None):
-        db = self.memory.db
-        seq = db.execute("SELECT COALESCE(MAX(seq),0)+1 FROM memory_agent_events WHERE run_id=?", (self.run_id,)).fetchone()[0]
-        db.execute("INSERT INTO memory_agent_events VALUES(?,?,?,?,?)", (self.run_id, seq, self.journal.clock(), event, dump(metadata)))
-        if proposal is not None:
-            row = db.execute("SELECT detail FROM memory_agent_runs WHERE run_id=?", (self.run_id,)).fetchone()
-            if row and row[0]:
-                detail = json.loads(row[0])
-                detail["proposals"].append(proposal)
-                db.execute("UPDATE memory_agent_runs SET detail=? WHERE run_id=?", (dump(detail), self.run_id))
 
     def call(self, name, args, call_id=None):
         if isinstance(args, dict):  # a model may send null for an argument it leaves out
@@ -240,13 +68,13 @@ class MemoryTurn:
                 return receipt if old_hash == digest else tool_error("memory_call_conflict")
             card = self._card(args)
         if card is not None:
-            language = self.journal.language()
+            language = self.language()
             title, *names = localized(CHANGE_CARD, language)[args['operation']]
-            outcome = approved(self.journal.interactions, self.run_id, title, dict(zip(names, card)),
+            outcome = approved(self.interactions, self.run_id, title, dict(zip(names, card)),
                                valid=self.current, character_id=self.character_id, language=language)
             if outcome != 'allowed':
                 return tool_error(REFUSED[outcome])
-        with self.memory.lock:
+        with self.memory.forgetting(), self.memory.lock:
             if not self._valid():
                 return tool_error("memory_write_not_allowed")
             revision, epoch, changed_count, stored_count = self.memory.revision, self.memory.content_epoch, len(self.changed), len(self.stored)
@@ -267,15 +95,9 @@ class MemoryTurn:
                         self.memory.revision, self.memory.content_epoch = revision, epoch
                         self.epoch = epoch
                     db.execute("RELEASE role_memory_change")
-                    metadata = {"operation": args["operation"],
-                                "outcome": "rejected" if result.get("error") else result["outcome"],
-                                "reason": result.get("error", {}).get("code"),
-                                **{k: result[k] for k in ("fact_id", "version") if k in result}}
-                    valid = self._valid()
-                    if not valid:
-                        db.execute("UPDATE memory_agent_runs SET detail=NULL,redacted_reason='context_revoked' WHERE run_id=?", (self.run_id,))
-                    self._event("proposal", metadata, {"proposal": args, "receipt": result} if valid else None)
                 changed = not result.get("error")
+                if changed:
+                    self.proposals.append({"proposal": args, "receipt": result})
             finally:
                 if not changed:
                     self.memory.revision, self.memory.content_epoch = revision, epoch
@@ -300,7 +122,7 @@ class MemoryTurn:
         fact its episodes take with it), then for a forget the (fact_id, version) of each, which the approval is bound to.
         None when no card is due: an add, an explicit correction, or a call the store refuses anyway."""
         op = args['operation']
-        if op not in ('correct', 'forget') or self.journal.interactions is None:
+        if op not in ('correct', 'forget') or self.interactions is None:
             return None
         db = self.memory.db
         row = db.execute("SELECT version,text FROM facts WHERE fact_id=? AND state='active' AND (owner IS NULL OR owner=?)",
@@ -336,7 +158,7 @@ class MemoryTurn:
                 raise ValueError("memory_locked")
             explicit_change = op == "correct" and self._is_explicit_correction(args)
             # The fact only now matches expected_version, or the forget would now take other facts than the card showed.
-            if self.journal.interactions is not None and not explicit_change and (not approved or op == "forget" and self._card(args) != approved):
+            if self.interactions is not None and not explicit_change and (not approved or op == "forget" and self._card(args) != approved):
                 raise ValueError("memory_version_changed")
             kind = row[1]
         if op == "add":
@@ -365,14 +187,14 @@ class MemoryTurn:
             version += 1
             self.memory._insert(ident, version, kind, text, "asserted_by_user", dump(["role_run:" + self.run_id]), None, owner=row[3],
                                 by="character")
-            self.memory._redact_agent_journal()
+            self.memory._forget_prompts()
             self.epoch = self.memory.content_epoch
             self.changed.append((ident, False))
             outcome = "corrected"
         else:
             self.memory._tombstone([ident])
             db.execute("UPDATE facts SET text=NULL,state='deleted' WHERE fact_id=?", (ident,))
-            self.memory._redact_agent_journal()
+            self.memory._forget_prompts()
             self.epoch = self.memory.content_epoch
             self.changed.append((ident, True))
             outcome = "forgotten"
@@ -393,43 +215,12 @@ class MemoryTurn:
             self.memory._supersede(old[0])
         ident, version = (old[0], old[1] + 1) if old else (str(uuid.uuid4()), 1)
         self.memory._insert(ident, version, "name", title, "confirmed_by_user", dump(["role_run:" + self.run_id]),
-                            self.journal.clock(), by="character")
+                            self.memory.clock(), by="character")
         self.stored.append(ident)
         self.memory.revision += 1
         return {"outcome": "stored", "fact_id": ident, "version": version, "source": "current_user_message"}
 
-    def context(self, dependencies, mode="retrieved"):
-        with self.memory.lock:
-            if not self._valid():
-                return
-            self._event("context", {"mode": mode, "references": [{k: d.get(k) for k in ("source", "id", "version")} for d in dependencies]})
-            self.memory.db.commit()
-
-    def finish(self, state, output="", model=None, usage=None):
-        with self.memory.lock:
-            if not self.opened:
-                return
-            self.model = model or self.model
-            # Extraction succeeds only when its domain transaction commits.
-            deferred = self.purpose == 'memory_extract' and state == 'completed'
-            row = self.memory.db.execute("SELECT detail FROM memory_agent_runs WHERE run_id=?", (self.run_id,)).fetchone()
-            stored = json.loads(row[0]) if row and row[0] else {}
-            proposals = [p for p in stored.get('proposals',[]) if p['receipt'].get('outcome') in ('stored','candidate','corrected','forgotten','unchanged')]
-            if not self._valid() and not (proposals and self.allowed and not self.memory._paused() and self.epoch == self.memory.content_epoch):
-                self.memory.db.execute("UPDATE memory_agent_runs SET detail=NULL,redacted_reason='context_revoked' WHERE run_id=?", (self.run_id,))
-            else:
-                if row and row[0]:
-                    if state in ('failed','cancelled','interrupted','rejected') or not self._valid():
-                        detail = {**self.fingerprints(self.request), 'proposals':proposals}
-                    else:
-                        detail = self.detail if self.detail is not None else json.loads(row[0])
-                        detail["output"] = output
-                        detail["usage"] = usage or {}
-                    if not deferred:
-                        self.memory.db.execute("UPDATE memory_agent_runs SET detail=? WHERE run_id=?", (dump(detail), self.run_id))
-            if deferred:
-                self.memory.db.execute("UPDATE memory_agent_runs SET model=? WHERE run_id=?", (self.model, self.run_id))
-            else:
-                self.memory.db.execute("UPDATE memory_agent_runs SET state=?,model=?,finished_at=? WHERE run_id=?",
-                    (state, self.model, self.journal.clock(), self.run_id))
-            self.memory.db.commit()
+    def finish(self):
+        if self.runs is not None and self.proposals:
+            self.runs.keep_detail(self.run_id, {"user_input": self.text, "proposals": self.proposals},
+                                  lambda: self.epoch == self.memory.content_epoch and not self.changed)

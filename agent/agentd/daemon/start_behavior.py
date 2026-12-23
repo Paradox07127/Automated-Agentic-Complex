@@ -31,7 +31,7 @@ def start(server, store_db):
                              arc=server.day_arc if plugins.on("daily_brief") else None, on_change=server.ritual_check)
 
     def work(cwds):
-        return thought_work(server, lambda row: work_row_allowed(server, row), cwds) if server.worklog else ""
+        return thought_work(server, lambda row: work_row_allowed(server, row), cwds) if plugins.on("daily_brief") else ""
 
     if awareness and light:
         from character_agent.services.semantic import SemanticJudge

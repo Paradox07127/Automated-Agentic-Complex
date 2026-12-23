@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 import functools
 import hashlib
 import json
@@ -131,6 +132,7 @@ class Memory:
         self.blacklist = None
         self.revision = 0
         self.content_epoch = 0
+        self.runs = None  # the run store, whose records quote what is remembered
         with self.lock:
             missing = self.db.execute("SELECT id, text FROM facts WHERE state IN ('active', 'candidate')"
                                       " AND text IS NOT NULL AND id NOT IN (SELECT rowid FROM facts_fts)").fetchall()
@@ -139,9 +141,18 @@ class Memory:
                                     [(row_id, " ".join(terms(text))) for row_id, text in missing])
                 self.db.commit()
 
-    def _redact_agent_journal(self):
+    def forgetting(self):
+        """Held around the lock by what calls _forget_prompts: the run store's lock comes before this one."""
+        return nullcontext() if self.runs is None else self.runs.lock
+
+    def forget_prompts(self, reason):
+        with self.forgetting(), self.lock:
+            self._forget_prompts(reason)
+
+    def _forget_prompts(self, reason="memory_changed"):
         self.content_epoch += 1
-        self.db.execute("UPDATE memory_agent_runs SET detail=NULL,redacted_reason='memory_changed'")
+        if self.runs is not None:
+            self.runs.redact_details(reason)
 
     def _forget_words(self, fact_id):
         for text,evidence in self.db.execute('SELECT text,evidence FROM facts WHERE fact_id=? AND text IS NOT NULL',(fact_id,)).fetchall():
@@ -252,14 +263,14 @@ class Memory:
         return row[1]
 
     def reject(self, fact_id, *, expected_version):
-        with self.lock:
+        with self.forgetting(), self.lock:
             row = self.db.execute("SELECT version,text FROM facts WHERE fact_id=? AND state='candidate'", (fact_id,)).fetchone()
             if row is None: raise KeyError(fact_id)
             if row[0] != expected_version: raise VersionConflict(row[0])
             self.db.execute('INSERT OR REPLACE INTO memory_tombstones VALUES(?,?)', (_digest(row[1]), self.clock()))
             self._unindex([fact_id])
             self.db.execute("UPDATE facts SET state='rejected',text=NULL WHERE fact_id=?", (fact_id,))
-            self._redact_agent_journal()
+            self._forget_prompts()
             self.db.commit()
             self.revision += 1
 
@@ -267,7 +278,7 @@ class Memory:
         return self.db.execute('SELECT 1 FROM memory_tombstones WHERE digest=?', (_digest(text),)).fetchone() is not None
 
     def delete(self, fact_id, *, expected_version=None, cascade=None):
-        with self.lock:
+        with self.forgetting(), self.lock:
             row = self.db.execute("SELECT version FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (fact_id,)).fetchone()
             if row is None: raise KeyError(fact_id)
             if expected_version is not None and row[0] != expected_version: raise VersionConflict(row[0])
@@ -276,7 +287,7 @@ class Memory:
             self._retire_all([fact_id])
 
     def delete_since(self, cutoff, sources):
-        with self.lock:
+        with self.forgetting(), self.lock:
             fact_ids = [row[0] for row in self.db.execute(
                 f"SELECT fact_id FROM facts WHERE state IN ('active', 'candidate') AND recorded_at >= ?"
                 f" AND source IN ({', '.join('?' * len(sources))})", (cutoff, *sources))]
@@ -286,7 +297,7 @@ class Memory:
         if fact_ids:
             with self.db:
                 fact_ids += sorted(self._tombstone(fact_ids) - set(fact_ids))
-                self._redact_agent_journal()
+                self._forget_prompts()
                 self.db.executemany("UPDATE facts SET state = 'deleted', text = NULL WHERE fact_id = ?",
                                     [(fact_id,) for fact_id in fact_ids])
             self.revision += 1
@@ -294,7 +305,7 @@ class Memory:
 
     def delete_derived(self, episode_ids=None, revoked=(), hides=None):
         """episode_ids None: any episode, and whatever else was seen on the screen."""
-        with self.lock:
+        with self.forgetting(), self.lock:
             return self._retire_all(self._derived(episode_ids, revoked, hides))
 
     def _derived(self, episode_ids, revoked=(), hides=None):
@@ -510,7 +521,7 @@ class Memory:
     def clear(self, scope="facts", owner=None, *, recorded=None):
         """None, deleting nothing, when recorded no longer covers all."""
         where, args = _clears(scope, owner)
-        with self.lock, self.db:
+        with self.forgetting(), self.lock, self.db:
             deleted = self.db.execute(f"SELECT COUNT(DISTINCT fact_id) FROM facts{where}"
                                       " AND state IN ('active', 'candidate')", args).fetchone()[0]
             cleared = self._cleared(where, args)
@@ -519,7 +530,7 @@ class Memory:
             if recorded is not None and not (cleared <= recorded[0] and self._said(where, args) <= recorded[1]):
                 return None
             self._tombstone(cleared, cleared)
-            self._redact_agent_journal()
+            self._forget_prompts()
             self.db.execute(f"DELETE FROM fact_uses WHERE fact_id IN (SELECT fact_id FROM facts{where})", args)
             self.db.execute(f"DELETE FROM facts{where}", args)
             self.db.execute("DELETE FROM fact_marks WHERE fact_id NOT IN (SELECT fact_id FROM facts)")
@@ -569,7 +580,7 @@ class Memory:
 
     def correct(self, fact_id, text, *, expected_version=None):
         """text None confirms the words as they are."""
-        with self.lock:
+        with self.forgetting(), self.lock:
             row = self.db.execute("SELECT version, kind, text, source, evidence, occurred_at, reinforcement,"
                                   " reinforced_at, owner FROM facts WHERE fact_id = ? AND state IN ('active','candidate')",
                                   (fact_id,)).fetchone()
@@ -584,7 +595,7 @@ class Memory:
                 text = old_text
             else:
                 self._forget_words(fact_id)
-                self._redact_agent_journal()
+                self._forget_prompts()
                 evidence = json.dumps([ref for ref in json.loads(evidence) if not ref.startswith(("episode:", WINDOWS))])
                 reinforcement, reinforced_at = 0, None
             self._supersede(fact_id)

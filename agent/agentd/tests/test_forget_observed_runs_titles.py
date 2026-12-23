@@ -27,7 +27,7 @@ class LifecycleForgetTests(base.IntegrationFixture):
         job = self.controller.jobs.store.submit('PRIVATE JOB TITLE', {'user_request': 'PRIVATE ASK', 'instruction': 'PRIVATE ORDER',
             'source_run_id': 'r-seen', 'character_id': self.server.character}, conversation_id=active, source_turn_id='r-seen')
         self.controller.jobs.store.settle(job['job_id'], 'succeeded', {'reply': 'PRIVATE REPLY'}, from_states=('queued',))
-        work = self.server.stored_worklog()
+        work = self.server.worklog
         for task_id, title in (('t-seen', 'PRIVATE SEEN TITLE'), ('t-went-on', 'PRIVATE WENT ON TITLE'), ('t-kept', 'Visible kept')):
             work.upsert_task({'id': 'task-role-' + task_id, 'project': '', 'title': title, 'goal': '', 'goal_authority': '',
                               'status': 'done', 'status_authority': 'tool_verified', 'progress': 'Answered: ' + title,

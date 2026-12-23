@@ -61,7 +61,7 @@ def kernel_part(route):
     return session_part(route), proxies.current()
 
 
-# history_retention -> seconds that trace events, run items and the character state log are kept; None: for good
+# history_retention -> seconds that run items and the character state log are kept; None: for good. Trace events: at most 30 days
 RETENTION = {"keep": None, "7d": 7 * 86400, "30d": 30 * 86400}
 
 

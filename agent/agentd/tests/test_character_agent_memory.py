@@ -7,7 +7,8 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from support import add_episode
-from character_agent.services.memory_service import MemoryJournal
+from character_agent.services.memory_service import MemoryTurn
+from character_agent.services.store import RunStore
 from personal.episodes import Episodes
 from personal.memory import Memory
 from infra.store import open_store
@@ -20,15 +21,16 @@ class RoleMemoryTests(unittest.TestCase):
         self.now = 1800000000.
         self.memory = Memory(self.db, clock=lambda: self.now)
         self.approve = Mock(return_value={'request_id': 'card', 'input_sha256': 'x'})
-        self.journal = MemoryJournal(self.memory, clock=lambda: self.now, interactions=SimpleNamespace(approve=self.approve),
-                                     language=lambda: 'zh-Hans')
+        self.runs = self.memory.runs = RunStore(Path(self.tmp.name) / 'runs.sqlite')
         self.live = True
 
     def tearDown(self):
-        self.db.close(); self.tmp.cleanup()
+        self.runs.close(); self.db.close(); self.tmp.cleanup()
 
     def turn(self, text, run='one', allowed=True):
-        t = self.journal.turn(run, text, 'codex', 'native', 'aster', {'input': text}, allowed=allowed)
+        self.runs.begin(run, 'conversation', 'aster', 0)
+        t = MemoryTurn(self.memory, run, text, 'aster', runs=self.runs, interactions=SimpleNamespace(approve=self.approve),
+                       language=lambda: 'zh-Hans', allowed=allowed)
         t.open(lambda: self.live)
         return t
 
@@ -114,24 +116,35 @@ class RoleMemoryTests(unittest.TestCase):
             self.memory.set_paused(paused)
             t = self.turn('请记住：报告先给结论，再给依据', run, allowed)
             self.assertEqual(self.add(t)['error']['code'], 'memory_write_not_allowed')
-            t.finish('completed', '不可保存')
-            self.assertIsNone(self.journal.get(run))
+            t.finish()
+            self.assertIsNone(self.runs.detail(run)['detail'])
         self.memory.set_paused(False)
         t = self.turn('请记住：报告先给结论，再给依据', 'cancelled')
         self.live = False
         self.assertEqual(self.add(t)['error']['code'], 'memory_write_not_allowed')
-        t.finish('cancelled')
-        self.assertIsNone(self.journal.get('cancelled')['detail'])
+        t.finish()
+        self.assertIsNone(self.runs.detail('cancelled')['detail'])
 
-    def test_what_a_run_said_leaves_the_disk_after_48_hours_and_an_older_app_s_row_is_still_listed(self):
+    def test_the_words_behind_a_fact_are_kept_48_hours_or_until_a_fact_is_forgotten(self):
+        def kept(run):
+            found = self.runs.detail(run)
+            return found['detail'] and found['detail']['proposals'][0]['proposal']['evidence_quote'], found['redacted_reason']
+        for run in ('forgotten', 'expired'):
+            t = self.turn('我住在杭州', run)
+            fact = self.add(t, '我住在杭州')['fact_id']
+            t.finish()
+            self.assertEqual(kept(run), ('我住在杭州', None))
+            if run == 'forgotten':
+                self.memory.delete(fact)
+                self.assertEqual(kept(run), (None, 'memory_changed'))
+        self.runs.db.execute("UPDATE character_runs SET started_at=started_at-49*3600 WHERE run_id='expired'")
+        self.runs.db.commit()
+        self.runs.expire()
+        self.assertEqual(kept('expired'), (None, 'expired'))
+
+    def test_a_forget_during_the_run_keeps_no_word_of_it(self):
         t = self.turn('我住在杭州')
-        t.finish('completed', '记住了')
-        with self.memory.lock:
-            self.db.execute("INSERT INTO memory_agent_runs VALUES('old','pi','m','aster',?,?,'committed','memory_extract-v2','sha',NULL,NULL)",
-                            (self.now, self.now))
-            self.db.commit()
-        journal = MemoryJournal(self.memory, clock=lambda: self.now, interactions=None)
-        self.assertEqual([r['run_id'] for r in journal.list(kinds=['memory_extract'])], ['old'])
-        self.now += 49 * 3600
-        journal.purge()
-        self.assertEqual(self.db.execute("SELECT detail,redacted_reason FROM memory_agent_runs WHERE run_id='one'").fetchone(), (None, 'expired'))
+        self.add(t, '我住在杭州')
+        self.memory.forget_prompts('context_changed')
+        t.finish()
+        self.assertEqual([self.runs.detail('one')[key] for key in ('detail', 'redacted_reason')], [None, 'context_revoked'])

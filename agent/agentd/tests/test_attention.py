@@ -544,7 +544,7 @@ class ListsRun:
         knowledge = world.controller.knowledge()
         remembered = ["episodes", "tasks", "days"]
         for mark in sorted({MARK.search(mark)[0] for mark in hidden}):
-            places[f"search {mark}"] = dump([timeline.search_summaries(mark),
+            places[f"search {mark}"] = dump([server.summaries.search(mark),
                                              knowledge.call("knowledge_search", {"query": mark, "sources": remembered}),
                                              server.episodes.search(mark, k=50)])
         today, now = datetime.fromtimestamp(time.time()).date(), time.time()
@@ -563,7 +563,7 @@ class ListsRun:
         places["pages"] = dump([attention.current_page(), attention.latest_selection(), attention.recent_page()])
         places["typed"] = dump(attention.recent_events(0))
         places["timeline"] = dump([timeline.now(), [timeline.records(s["segment"]) for s in timeline.segments()],
-                                   timeline.summaries()])
+                                   server.summaries.latest()])
         # A request's own record is matched to the focus window before it is read; the diagnostics page reads it alone.
         places["capture"] = dump([capture.window_text(), capture.view(), [
             world.request("GET", f"/diag/observations/{record['request_id']}")[1]

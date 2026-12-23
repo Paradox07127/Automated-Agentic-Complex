@@ -62,7 +62,7 @@ READS = ("/memory", "/memory/tasks", "/memory/export", "/desktop/inbox", "/stack
 # times and durations in a read, which go on as it waits, and the count of privacy syncs each sync adds 1 to
 CLOCK = re.compile(r'\b\d+\.\d+|\b\d{13}\b|"consent_epoch": \d+')
 # The memory runs' record of what each run read: a clear of anything a run may have read blanks every record.
-RUN_RECORDS = ("agentd.sqlite:memory_agent_runs", "GET /memory/runs")
+RUN_RECORDS = ("runs.sqlite:character_runs", "GET /memory/runs", "GET /agent/runs")
 # What a reset or a cleared chat starts again with: one empty conversation, under a new id.
 FRESH_CONVERSATION = ("agentd.sqlite:conversations", "agentd.sqlite:conversation_settings", "GET /conversations")
 
@@ -80,23 +80,17 @@ class World:
         enable_plugins(case)
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.root = root = Path(self.tmp.name)
-        lock = threading.RLock()
-        self.db = db = open_store(paths.agentd_db(root))
         server = self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
-        server.character, server.state_dir = "aster", root
+        server.character = "aster"
+        deny_blacklist(paths.blacklist(root))
+        self.db = db = support.give_stores(case, server, root)
+        lock, lists = db.lock, server.stored_blacklist()
         server.inbox.keep(root / "inbox.json", "launch-1")
-        server.history = History(db, lock=lock, character_id="aster")
-        server.proactive_log = ProactiveLog(db, lock=lock)
-        lists = Blacklist(deny_blacklist(paths.blacklist(root)))
-        server.episodes = Episodes(db, lock=lock, blacklist=lists)
-        server.worklog = WorkLog(db, lambda: server.character, lock=lock, blacklist=lists)
-        server.memory = Memory(db, lock=lock)
-        server.trace = TraceStore(db, lock=lock, producer_epoch=server.registry.epoch)
         server.load_receipts(db, lock=lock)
         server.state = CharacterState(db, lambda cid: None)
         server.state.use("aster")
         server.attention = AttentionStore(paths.attention_db(root), lists)
-        server.timeline = Timeline(paths.timeline_db(root), server.attention.blacklist)
+        server.timeline = Timeline(paths.timeline_db(root), lists, server.summaries)
         server.capture = build_capture(server.feed, server.attention, root, True, db)
         server.egress = EgressPolicy()
         support.model_services(server, root, db, lock)
@@ -512,7 +506,7 @@ class ClearProperties(unittest.TestCase):
         fresh = FRESH_CONVERSATION if clear[0] in ("reset", "history", "all", "conversation") else ()
         moved = [place for place in set(after) | set(twice)
                  if kept(place) and place not in fresh and after.get(place) != twice.get(place)
-                 and not place.startswith(("GET /trace", "agentd.sqlite:trace_events", "feed", "diag"))]
+                 and not place.startswith(("GET /trace", "activity.sqlite:trace_events", "feed", "diag"))]
         if repeated and moved:
             failures.append(f"the second clear changed {sorted(moved)}")
         return failures

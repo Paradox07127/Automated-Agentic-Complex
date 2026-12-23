@@ -352,8 +352,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(200, self.server.models.public())
 
     def _tasks_read(self):
-        if self.server.tasks is None:
-            return 503, {"error": "no_tasks"}
         return 200, {"tasks": self.server.tasks.list()}
 
     def _tasks_get(self):
@@ -376,13 +374,10 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(200, capabilities.collect(self.server, list_devices=query.get("voice_speed") == ["1"]))
 
     def _day_get(self):
-        path = urlparse(self.path).path
         day = parse_qs(urlparse(self.path).query).get("date", [datetime.date.today().isoformat()])[0]
         if _query_date(day) is None:
             return self.json(400, {"error": "invalid_date"})
-        if path == "/episodes":
-            return self._episodes_day(day)
-        return self._summary_runs(day)
+        return self._episodes_day(day)
 
     def _desktop_presence(self):
         if self.server.resetting or self.server.closing:
@@ -549,19 +544,17 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             deleted = sum(attention.clear_tables().values()) if attention is not None else 0
             if timeline is not None:
                 timeline.clear()
+            self.server.summaries.clear()
             self.server.forget_user_state()
-            episodes = self._stored_episodes()
-            if episodes is not None:
-                episodes.clear()
-                self.server._forget_derived(None)
-                checkpoint(episodes)
+            self.server.episodes.clear()
+            self.server._forget_derived(None)
+            checkpoint(self.server.episodes)
             controller = self.server.character_agent
             if getattr(controller, "observations", None) is not None:
                 controller.observations.clear()
-            elif self.server.memory is not None:
-                forget_rescoped(self.server.memory, None, self.server._stopped)
-            if (worklog := self.server.stored_worklog()) is not None:
-                worklog.forget_days(lambda source: True)
+            else:
+                forget_rescoped(self.server.memory, self.server.activity_db, None)
+            self.server.worklog.forget_days(lambda source: True)
             for kind in SEEN:
                 self.server._context_changed(kind, since=0)
             if controller is None:

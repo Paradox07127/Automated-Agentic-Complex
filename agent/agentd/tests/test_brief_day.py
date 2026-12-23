@@ -11,7 +11,7 @@ from api.handler import Handler
 from character.desk_log import DeskLog
 from infra import plugins
 from infra.localtime import wall
-from infra.store import open_store
+from infra.store import open_activity, open_store
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from personal.episodes import Episodes
@@ -44,7 +44,9 @@ class BriefDayTest(unittest.TestCase):
         self.addCleanup(self.switches.stop)
         self.at = self.now
         self.history = History(self.db, clock=lambda: self.at, character_id="birch")
-        self.trace = TraceStore(self.db, 1, clock=lambda: self.at, retention=lambda: None)
+        activity = open_activity(root / 'activity.sqlite')
+        self.addCleanup(activity.close)
+        self.trace = TraceStore(activity, 1, clock=lambda: self.at, retention=lambda: None)
         self.server.trace, self.server.desk = self.trace, DeskLog(self.db, clock=lambda: self.at)
         self.attention = AttentionStore(root / 'attention.sqlite', Blacklist(support.deny_blacklist(root / 'blacklist.json')),
                                         clock=lambda: self.at)

@@ -8,7 +8,7 @@ import threading
 from character.interactions import preset
 from infra import plugins
 from infra.store import checkpoint
-from observation.privacy import GONE_ROWID, forget_rescoped, read_consent, saved_plugins, saved_settings, stored_grants
+from observation.privacy import forget_rescoped, read_consent, saved_plugins, saved_settings, stored_grants
 from infra.localtime import wall
 from traces.trace_store import TURN_TRACE, new_trace_id
 
@@ -65,7 +65,7 @@ class SwitchesMixin:
             scope = self._stored_scope
         if revoked or scope != self._stored_scope:
             self._forget_narrowed_thoughts()
-            forget_rescoped(self.memory, None if revoked else scope, self._stopped)
+            forget_rescoped(self.memory, self.activity_db, None if revoked else scope)
             self._stored_scope = scope
 
     def narrowed_since_stored(self):
@@ -82,8 +82,9 @@ class SwitchesMixin:
 
     def _forget_narrowed_thoughts(self):
         """Her thoughts can quote what a switch now off let her see."""
-        if self.narrowed_since_stored() and (proactive_log := self.stored_proactive_log()) is not None:
-            proactive_log.forget_texts("thought")
+        if self.narrowed_since_stored():
+            self.proactive_log.forget_texts("thought")
+            checkpoint(self.memory)
 
     def forget_switched_off(self, permissions, wait=True):
         self.forget_rescoped_observations()
@@ -108,10 +109,10 @@ class SwitchesMixin:
                 self.timeline.clear_trees()
             if "page_text" in kinds:
                 self.timeline.clear_pages()
-        if kinds and (worklog := self.stored_worklog()) is not None:
-            worklog.delete_permissions(kinds)
-        if kinds:
-            self._forget_derived(self.episodes.delete_permissions(kinds) if self.episodes is not None else (), wait, revoked=kinds)
+        if kinds and self.memory is not None:
+            self.summaries.delete_permissions(kinds)
+            self.worklog.delete_permissions(kinds)
+            self._forget_derived(self.episodes.delete_permissions(kinds), wait, revoked=kinds)
 
     def sync_privacy(self, revoked=()):
         self.consent.revoke(revoked)
@@ -149,8 +150,8 @@ class SwitchesMixin:
                     self.proactive.reset()
                 if self.thoughts is not None:
                     self.thoughts.forget()
-                if (proactive_log := self.stored_proactive_log()) is not None:
-                    proactive_log.forget_texts("thought")
+                if self.memory is not None:
+                    self.proactive_log.forget_texts("thought")
                 self._forget_kinds(revoked)
                 if self.memory is not None:
                     checkpoint(self.memory)
@@ -211,15 +212,9 @@ class SwitchesMixin:
             counts["typed_values"] = self.attention.clear_typed_text(dry=True)
         if "typed_text" in revoked and self.timeline is not None:
             counts["typed_values"] += self.timeline.clear_typed_text(dry=True)
-        gone, facts, more = (), (), ()
-        if self.episodes is not None:
-            gone = self.episodes.delete_permissions(revoked, dry=True)
-        if self.memory is not None:
-            facts, more = self.memory.derived_preview(gone, gone, revoked)
-            if not plugins.on("screen_awareness") or getattr(self.character_agent, "observations", None):
-                with self.memory.lock:
-                    counts["task_understanding"] = self.memory.db.execute(
-                        f"SELECT COUNT(*) FROM observation_frames WHERE rowid>{GONE_ROWID}").fetchone()[0]
+        gone = self.episodes.delete_permissions(revoked, dry=True)
+        facts, more = self.memory.derived_preview(gone, gone, revoked)
+        counts["task_understanding"] = self.activity_db.execute("SELECT COUNT(*) FROM observation_frames").fetchone()[0]
         counts["episodes"], counts["facts"] = len({str(ident) for ident in gone} | set(more)), len(facts)
         return counts
 

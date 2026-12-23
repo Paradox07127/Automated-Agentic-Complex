@@ -235,7 +235,6 @@
   "reasons": {
     "busy": "オペレーターが実行中です。完了後にもう一度お試しください",
     "no_llm": "利用できるモデルがまだありません",
-    "no_history": "会話履歴がOFFです",
     "archived": "会話はアーカイブ済みです",
     "conversation_not_active": "現在アクティブな会話ではありません",
     "unknown_conversation": "会話はすでに存在しません",

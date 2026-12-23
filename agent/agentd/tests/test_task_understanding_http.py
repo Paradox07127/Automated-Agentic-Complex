@@ -2,18 +2,14 @@
 import json
 from pathlib import Path
 import sys
-import threading
 import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
-from support import deny_blacklist
+from support import give_stores, deny_blacklist
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
-from personal.history import History
-from personal.memory import Memory
-from infra.store import open_store
 import test_server
 from test_character_agent_runtime import FakeSession
 
@@ -24,8 +20,7 @@ class TaskHTTPTests(test_server.FeedServerCase):
     def setUp(self):
         super().setUp()
         self.root=Path(self.tmp.name)/'tasks';self.root.mkdir()
-        self.db=open_store(self.root/'domain.sqlite');lock=threading.RLock()
-        self.server.memory=Memory(self.db,lock=lock);self.server.history=History(self.db,lock=lock, character_id="birch")
+        self.db=give_stores(self,self.server,self.root)
         self.server.egress=EgressPolicy();self.server.share_page_text=True;self.server.share_typed_text=True
         self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
         def factory(definitions):
@@ -68,7 +63,7 @@ class TaskHTTPTests(test_server.FeedServerCase):
         code,body=self.request('POST','/blacklist',{'field':'app_names','value':'Fixture','delete_existing':True})
         self.assertEqual(code,200,body)
         self.assertEqual(self.request('GET','/task-understanding')[1]['hypotheses'],[])
-        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM observation_frames').fetchone()[0],0)
+        self.assertEqual(self.server.activity_db.execute('SELECT COUNT(*) FROM observation_frames').fetchone()[0],0)
 
 
 if __name__=='__main__':unittest.main()

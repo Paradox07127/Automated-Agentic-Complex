@@ -114,6 +114,7 @@ const usage = (calls: number, input: number, cacheWrite: number, cacheRead: numb
 });
 
 const BY_CALL = {
+  background_job: usage(12, 96_000, 9_000, 61_000, 8_000, 0.21),
   desktop_task: usage(61, 412_000, 88_000, 300_000, 40_000, 0.29),
   character_agent: usage(12, 150_000, 30_000, 60_000, 10_000, 0, 12),
   observation_summary: usage(96, 80_000, 2000, 10_000, 8000, 0.08),

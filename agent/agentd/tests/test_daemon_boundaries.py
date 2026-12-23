@@ -11,7 +11,6 @@ from api.integration import _propose_reminder
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from observation.capture import CaptureManager
-from observation.timeline import Timeline
 from personal.commitments import Commitments
 from test_registry import claude
 
@@ -54,8 +53,7 @@ class DaemonBoundariesTest(unittest.TestCase):
     def test_window_revocation_before_insert(self):
         s = self.server
         blacklist = self.attention()
-        s.timeline = Timeline(':memory:', blacklist)
-        self.addCleanup(s.timeline.close)
+        support.open_timeline(self, self.root / 'timeline.sqlite', blacklist, s)
         s.capture = CaptureManager(s.feed, blacklist, lambda: None, support.budget_store(self), share_text=True)
         s.privacy_config = self.root / 'privacy.json'
         policy = {'share_window_text': True, 'screen_context_level': 'window', 'share_actions': True}
@@ -86,13 +84,13 @@ class DaemonBoundariesTest(unittest.TestCase):
         status, result = self.server.say('Search for the latest report')
         self.assertEqual(status, 202, result)
         self.server._wait_for_closing_turns(time.monotonic() + 5)
-        self.assertTrue(self.c.memory_journal.list())
+        self.assertTrue(self.c.store.list())
         h = self.handler('/memory?scope=history')
         h.route_match = None
         h._memory_delete()
         h.json.assert_called_once_with(200, {'facts_deleted': 0})
         self.assertEqual(self.server.history.page(model=True)[0], [])
-        self.assertEqual(self.c.memory_journal.list(), [])
+        self.assertEqual([run for run in self.c.store.list() if run['run_id'] != 'done'], [])
         self.assertEqual(jobs.get(job['job_id']), job)
         self.assertIsNotNone(self.c.workspace.get_scope(scope))
         self.assertEqual(self.c.deliveries.get('result'), delivery)

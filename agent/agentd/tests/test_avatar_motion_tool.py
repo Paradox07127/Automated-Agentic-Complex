@@ -4,10 +4,8 @@ from types import SimpleNamespace
 
 import test_character_agent_integration as integration
 from infra.secrets import MemorySecrets
-from infra.store import open_store
 from motion.performer import Performer
 from motion.settings import MotionSettings
-from traces.trace_store import TraceStore
 
 ROWS = [
     {"id": "wave", "name": "Wave", "description": "waves her hand", "section": "talk", "tags": ["greet"], "clips": ["a"]},
@@ -32,7 +30,6 @@ class AvatarMotionToolTest(integration.IntegrationFixture):
         animation.mkdir(parents=True)
         (animation / "actions.json").write_text(json.dumps({"schema": "x", "actions": ROWS}), encoding="utf-8")
         (animation / "clip-catalog.json").write_text(json.dumps({"schema": "x", "clips": CLIPS}), encoding="utf-8")
-        self.server.trace = TraceStore(open_store(self.root / "trace.sqlite"), producer_epoch=self.server.registry.epoch)
         self.server.motion = Performer(MotionSettings(self.root, MemorySecrets()), self.server.registry.publish_event,
                                        lambda: package, self.root / "cache", offer=self.server.spatial.offer,
                                        trace=self.server._trace, client=NoGenerator(), service_url=None,

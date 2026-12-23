@@ -117,7 +117,6 @@
     "invalid_text": "The content is empty or longer than 500 characters",
     "invalid_kind": "This kind of memory can’t be kept here. Pick one of the kinds listed under Add, then try again",
     "unknown_character": "This Operator is no longer in the Operator list. Open memories again from the Operator list, or add it as a shared memory",
-    "no_episodes": "Activity records are off. Turn on Daily Report in Features, then try again",
     "unknown_episode": "This activity segment no longer exists",
     "invalid_title": "The title is empty or too long",
     "page_text_off": "Reading window text is off. Turn on “Window Text and Page Text” in Settings › Privacy, then try again",

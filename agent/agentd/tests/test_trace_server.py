@@ -20,7 +20,7 @@ import test_character_agent_integration  # noqa: E402
 import test_server  # noqa: E402
 from test_server import EVENTS, Script, ScriptedMouth  # noqa: E402
 from test_turn import wait_for  # noqa: E402
-from support import validate_stream  # noqa: E402
+from support import give_stores, validate_stream  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
 
 REPLY = ["[intent:greet]你来了", "，管理员。"]
@@ -36,7 +36,7 @@ class TraceServerCase(test_server.FeedServerCase):
         self.data = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(self.data.cleanup)
         self.db = Path(self.data.name) / "agentd.sqlite"
-        self.server.trace = TraceStore(open_store(self.db), producer_epoch=self.server.registry.epoch)
+        give_stores(self, self.server, self.data.name)
         self.server.events_token = EVENTS
         self.use_mouth(REPLY)
 
@@ -98,7 +98,7 @@ class TraceEndpointTest(TraceServerCase):
         said = self.line("你看我在看什么")
         self.assertEqual(cleared, [200])
         self.server.trace.flush()
-        kinds = open_store(self.db).execute("SELECT kind FROM trace_events WHERE turn_id = ?",
+        kinds = self.server.activity_db.execute("SELECT kind FROM trace_events WHERE turn_id = ?",
                                             (said["line_id"],)).fetchall()
         self.assertEqual(kinds, [])
         self.server.mouth.stream = stream
@@ -123,7 +123,6 @@ class HarnessTurnTest(test_character_agent_integration.IntegrationFixture):
         super().setUp()
         # Pi has no default model; the trace format rejects a model span without one.
         self.controller.configure({"provider": "deepseek", "model": "deepseek-chat"})
-        self.server.trace = TraceStore(open_store(self.root / "trace.sqlite"), producer_epoch=self.server.registry.epoch)
 
     def test_tool_failure_and_turn_completion_are_separate_and_private(self):
         def script(session, prompt, options):
@@ -166,7 +165,6 @@ class ProactiveGlanceTest(test_character_agent_integration.IntegrationFixture):
     def setUp(self):
         super().setUp()
         self.controller.configure({"provider": "deepseek", "model": "deepseek-chat"})
-        self.server.trace = TraceStore(open_store(self.root / "trace.sqlite"), producer_epoch=self.server.registry.epoch)
         self.script = codex_reply
         spatial = self.server.spatial
         self.server.share_page_text = True  # automatic facing follows the consent its behavior source needs

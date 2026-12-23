@@ -13,7 +13,7 @@ agentd/character-runtime.json and the voice base, which it clones. Its pages are
 the DevTools protocol.
 
 Writes <out>/result.json, <out>/shots/*.png and <out>/logs/. Exits 1 when a step failed, 3 when every step passed but a
-value of BUDGET is over its limit or was not measured, else 0. Times of a turn come from agentd.sqlite trace_events,
+value of BUDGET is over its limit or was not measured, else 0. Times of a turn come from activity.sqlite trace_events,
 input.received being 0. The cold start is the median of STARTS starts.
 """
 import argparse
@@ -181,7 +181,7 @@ class Run:
             time.sleep(0.25)
 
     def db(self):
-        path = self.support / 'agentd/agentd.sqlite'
+        path = self.support / 'agentd/activity.sqlite'
         if not path.is_file(): return None
         return sqlite3.connect('%s?mode=ro' % path.as_uri(), uri=True, timeout=5)
 
@@ -189,7 +189,7 @@ class Run:
         db = self.db()
         if db is None: return 0
         try: return db.execute('SELECT COALESCE(MAX(id), 0) FROM trace_events').fetchone()[0]
-        except sqlite3.Error as e: raise Failure('agentd.sqlite trace read: %s' % e)
+        except sqlite3.Error as e: raise Failure('activity.sqlite trace read: %s' % e)
         finally: db.close()
 
     @staticmethod
@@ -420,8 +420,8 @@ class Run:
             row = db.execute("SELECT trace_id FROM trace_events WHERE id > ? AND kind = 'input.received'"
                              " AND json_extract(event, '$.attrs.source') = 'text' ORDER BY id LIMIT 1", (after_row,)).fetchone()
             if row is None: return []
-            return [dict(json.loads(e), _text=t) for e, t in
-                    db.execute('SELECT event, text FROM trace_events WHERE trace_id = ? ORDER BY id', (row[0],))]
+            return [dict(json.loads(e), kind=kind, status=status, t_wall=at, _text=t) for kind, status, at, e, t in
+                    db.execute('SELECT kind, status, t_wall, event, text FROM trace_events WHERE trace_id = ? ORDER BY id', (row[0],))]
         except sqlite3.Error as e:
             self.trace_error = str(e)
             return []
@@ -627,7 +627,7 @@ class Run:
         logs.mkdir(exist_ok=True)
         for source in (self.support / 'logs').glob('*') if (self.support / 'logs').is_dir() else []:
             if source.is_file(): shutil.copy2(source, logs / source.name)
-        for name in ('agentd.sqlite', 'agentd.sqlite-wal', 'agentd.sqlite-shm'):
+        for name in (store + end for store in ('agentd.sqlite', 'activity.sqlite') for end in ('', '-wal', '-shm')):
             source = self.support / 'agentd' / name
             if source.is_file(): shutil.copy2(source, logs / name)
         for name in ('server.out', 'sidecar.out'):

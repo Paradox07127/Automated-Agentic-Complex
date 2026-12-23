@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from support import deny_blacklist
+from support import open_timeline, deny_blacklist
 from observation import summary  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.timeline import KEEP_S, SEGMENT_S, Timeline  # noqa: E402
@@ -32,8 +32,8 @@ class SummaryTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / "timeline.sqlite"
         self.blacklist = Blacklist(deny_blacklist(Path(tmp.name) / "blacklist.json"))
-        self.timeline = Timeline(self.path, self.blacklist, clock=lambda: T0 + 3 * SEGMENT_S)
-        self.addCleanup(self.timeline.close)
+        self.timeline = open_timeline(self, self.path, self.blacklist, clock=lambda: T0 + 3 * SEGMENT_S)
+        self.summaries = self.timeline.summaries
         self.asked = []
 
     def run_model(self, title, during=None):
@@ -53,11 +53,11 @@ class SummaryTest(unittest.TestCase):
         self.summarize(T0 + SEGMENT_S, "code")
         self.timeline.expire(T0 + KEEP_S + 2 * SEGMENT_S)
         self.assertEqual(self.timeline.segments(), [])
-        self.assertEqual(self.timeline.delete_hidden(lambda w: w["url_host"] == "github.com"), 0)
-        self.assertEqual(self.timeline.summarized(), {T0, T0 + SEGMENT_S})  # control
-        self.timeline.delete_hidden(lambda w: w["url_host"] == "bank.com")
-        self.assertEqual(self.timeline.search_summaries("bankMarker"), [])
-        self.assertEqual(self.timeline.summarized(), set())  # the later one read it as the summary before
+        self.assertEqual(self.summaries.delete_hidden(lambda w: w["url_host"] == "github.com"), [])
+        self.assertEqual(self.timeline.summaries.summarized(), {T0, T0 + SEGMENT_S})  # control
+        self.summaries.delete_hidden(lambda w: w["url_host"] == "bank.com")
+        self.assertEqual(self.summaries.search("bankMarker"), [])
+        self.assertEqual(self.timeline.summaries.summarized(), set())  # the later one read it as the summary before
 
     def test_a_revoke_drops_the_summaries_made_from_what_it_covers(self):
         label, typed, plain = T0 - 21 * SEGMENT_S, T0 - 14 * SEGMENT_S, T0 - 7 * SEGMENT_S  # none reads another
@@ -66,17 +66,17 @@ class SummaryTest(unittest.TestCase):
         self.summarize(plain, "plain", tree=None)
         self.summarize(T0, "screen")
         self.summarize(T0 + SEGMENT_S, "after", tree=None)  # reads the screen summary before it
-        self.timeline.clear_typed_text()
-        self.assertEqual(self.timeline.summarized(), {label, plain, T0, T0 + SEGMENT_S})
-        self.timeline.clear_trees()
-        self.assertEqual(self.timeline.summarized(), {plain})
+        self.summaries.delete_permissions(["typed_text"])
+        self.assertEqual(self.timeline.summaries.summarized(), {label, plain, T0, T0 + SEGMENT_S})
+        self.summaries.delete_permissions(["window_text"])
+        self.assertEqual(self.timeline.summaries.summarized(), {plain})
 
 
 class Server:
     """What Summarizer reads of AgentdServer; run is the semantic run, answering for each segment."""
 
     def __init__(self, timeline, config, now, store):
-        self.timeline, self.privacy_config, self.now = timeline, config, now
+        self.timeline, self.summaries, self.privacy_config, self.now = timeline, timeline.summaries, config, now
         self.resetting = self.closing = self.paused = False
         self.visible = True
         self.usage = UsageMeter(store, clock=self.clock)
@@ -94,7 +94,9 @@ class Server:
 
     def run(self, purpose, instructions, evidence, *, validate_output, valid=lambda: True):
         self.asked.append(purpose)
-        self.usage.attempt(purpose, "admitted")  # as semantic.run counts it
+        if not self.usage.admit(purpose):
+            raise ValueError("usage_cap")
+        self.usage.record("m", purpose, SimpleNamespace())  # as semantic.run counts it
         if self.during:
             self.during()
         if not valid():
@@ -116,8 +118,7 @@ class SummarizerTest(unittest.TestCase):
         self.share_actions(True)
         now = T0 + 15 * SEGMENT_S + summary.SETTLE_S  # segment 14 ended SETTLE_S ago; segment 15 is open
         self.blacklist = Blacklist(deny_blacklist(Path(tmp.name) / "b.json"))
-        self.timeline = Timeline(Path(tmp.name) / "timeline.sqlite", self.blacklist, clock=lambda: now)
-        self.addCleanup(self.timeline.close)
+        self.timeline = open_timeline(self, Path(tmp.name) / "timeline.sqlite", self.blacklist, clock=lambda: now)
         store = open_store(Path(tmp.name) / "agentd.sqlite")
         self.addCleanup(store.close)
         self.server = Server(self.timeline, self.config, now, store)
@@ -138,18 +139,20 @@ class SummarizerTest(unittest.TestCase):
             self.drain()
         return len(self.server.asked)
 
-    def test_each_closed_segment_is_summarized_once_and_the_usage_meter_caps_the_hour(self):
-        hour = PURPOSES["observation_summary"].hour
+    def test_each_closed_segment_is_summarized_once_and_the_usage_meter_caps_the_day(self):
+        cap = 12
+        self.enterContext(mock.patch.dict(PURPOSES, observation_summary=PURPOSES["observation_summary"]._replace(day=cap)))
         self.segments(*(T0 + i * SEGMENT_S for i in range(16)))
         self.segments(T0 - SEGMENT_S, records=summary.MIN_RECORDS - 1)
-        self.assertEqual(self.drained(), hour)
-        self.assertEqual(sorted(self.timeline.summarized()), [T0 + i * SEGMENT_S for i in range(hour)])
+        self.assertEqual(self.drained(), cap)
+        self.assertEqual(sorted(self.timeline.summaries.summarized()), [T0 + i * SEGMENT_S for i in range(cap)])
         self.assertEqual(self.summarizer.failures, {})  # a capped segment waits; it has not failed
-        self.server.now += 3600  # segment 15 has closed meanwhile
+        self.server.now += SEGMENT_S
+        self.server.usage.clock = lambda: self.server.now + 86400
         self.assertEqual(self.drained(), 16)
         self.assertEqual(self.drained(), 16)
         self.assertEqual(set(self.server.asked), {"observation_summary"})
-        self.assertNotIn(T0 - SEGMENT_S, self.timeline.summarized())  # too few records
+        self.assertNotIn(T0 - SEGMENT_S, self.timeline.summaries.summarized())  # too few records
 
     def share_actions(self, on):
         self.config.write_text(json.dumps({"observe_activity": True, "share_actions": on}), encoding="utf-8")
@@ -163,7 +166,7 @@ class SummarizerTest(unittest.TestCase):
         self.assertEqual(self.drained(), 0)
         self.share_actions(True)
         self.assertEqual(self.drained(), 1)  # control; segment 15 is still open
-        self.assertEqual(self.timeline.summarized(), {T0})
+        self.assertEqual(self.timeline.summaries.summarized(), {T0})
 
     def test_an_invalid_answer_counts_and_the_segment_is_left_after_failures(self):
         self.segments(T0)
@@ -173,7 +176,7 @@ class SummarizerTest(unittest.TestCase):
         self.server.during = invalid
         self.assertEqual(self.drained(), summary.FAILURES)
         self.assertEqual(self.summarizer.failures, {T0: summary.FAILURES})
-        self.assertEqual(self.timeline.summarized(), set())
+        self.assertEqual(self.timeline.summaries.summarized(), set())
 
     def test_a_summary_made_from_records_revoked_during_the_call_is_not_stored(self):
         self.segments(T0)
@@ -184,16 +187,16 @@ class SummarizerTest(unittest.TestCase):
         self.server.during = revoke
         self.summarizer.tick()
         self.summarizer.thread.join()
-        self.assertEqual(self.timeline.summarized(), set())
+        self.assertEqual(self.timeline.summaries.summarized(), set())
         self.assertEqual(self.drained(), 2)  # the next turn makes it again from what the revoke left
-        self.assertEqual(self.timeline.summarized(), {T0})
+        self.assertEqual(self.timeline.summaries.summarized(), {T0})
 
     def test_records_deleted_while_the_summary_waits_are_not_sent(self):
         self.segments(T0)
         self.server.during = lambda: self.timeline.clear(since=T0)
         self.summarizer.tick()
         self.summarizer.thread.join()
-        self.assertEqual((self.server.sent, self.timeline.summarized(), self.summarizer.failures), ([], set(), {}))
+        self.assertEqual((self.server.sent, self.timeline.summaries.summarized(), self.summarizer.failures), ([], set(), {}))
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ from types import SimpleNamespace as NS
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.services.worklog import WorkLogService
-from infra.store import open_store
+from infra.store import open_activity, open_store
 from models.usage import UsageMeter
 from personal.episodes import Episodes
 from personal.memory import Memory
@@ -84,7 +84,9 @@ class WorkLogCase(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.lock = threading.RLock()
         self.now, self.paused, self.hidden = self.start, False, False
-        self.obs = self.observations(self.db, self.lock)
+        activity = open_activity(Path(self.tmp.name) / "activity.sqlite")
+        self.addCleanup(activity.close)
+        self.obs = self.observations(activity, activity.lock)
         memory = Memory(self.db, lock=self.lock, clock=lambda: self.now)
         memory.paused = lambda: self.paused
         self.permissions = dict.fromkeys(("agent_sessions", "typed_text", "window_text", "page_text", "screenshots",

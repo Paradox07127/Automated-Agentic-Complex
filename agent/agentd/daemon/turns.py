@@ -64,7 +64,7 @@ class TurnsMixin:
     def _active_conversation(self):
         """A store error must not refuse the line."""
         try:
-            return self.history.conversations.active if self.history is not None else None
+            return self.history.conversations.active
         except sqlite3.Error:
             LOG.exception("active_conversation_read_failed")
             return None
@@ -104,7 +104,7 @@ class TurnsMixin:
         self.guide.clear("user_spoke")
         if self.proactive is not None:
             self.proactive.said(reply_to)
-        if self.proactive_log is not None:
+        if plugins.on("light_ai"):
             self.proactive_log.said(text, reply_to, self.clock())
         if self.state is not None:
             self.state.on_event("user_spoke")  # that she was spoken to, never what was said
@@ -796,7 +796,7 @@ class TurnsMixin:
                     with self._write_lock:
                         if self._current(trace) and line_id not in self._erased:
                             if kept:
-                                if self.history is not None and trace["remember"]:
+                                if trace["remember"]:
                                     try:
                                         self.history.interrupt(line_id, kept, cut=True)
                                     except sqlite3.Error:
@@ -837,7 +837,7 @@ class TurnsMixin:
                 TURN_TRACE.reset(traced)
 
     def _record(self, trace, source, text, reply, state, started_at, raw_reply=None, begin=False):
-        if self.history is None or not trace["remember"]:
+        if not plugins.chats() or not trace["remember"]:
             return
         with self._write_lock:
             if not self._current(trace):
@@ -897,7 +897,7 @@ class TurnsMixin:
                                            "cancelled": stale or cancel.is_set() or self.turn_generation != generation, "error": error,
                                            **({"detail": trace["line_detail"]} if error and trace.get("line_detail") else {}),
                                            "generation": generation, "reason": reason,
-                                           "remembered": bool(trace["remember"] and self.history is not None),
+                                           "remembered": bool(trace["remember"] and plugins.chats()),
                                            "run_id": run_id,
                                            **(trace.get("model_route", {}) if final else {}),
                                            "lane": "agent" if run_id else "side" if cancel in self._side_lines else "character",

@@ -28,7 +28,7 @@ In `<app data directory>/logs/`:
 | `agentd-error.jsonl` | agentd | Every error agentd sees, in the same format |
 | `crashes/` | shell | Dumps (`.dmp`) of a crash of the shell or its display processes; the newest 3 are kept and none is uploaded. They hold part of the memory at the crash, so think before you send one |
 
-The page log directory holds `ui.log`, the web panel's log. The backend state directory holds `agentd.sqlite` (conversations, memory, trace events); the local voice engine writes `gsv_cpp/logs/server.out` and `gsv_cpp/logs/sidecar.out` there, and Breeze `breeze_cpp/logs/server.out`. A log over 20 MiB is renamed `<name>.1` (replacing the previous one) and a new file starts.
+The page log directory holds `ui.log`, the web panel's log. The backend state directory holds `agentd.sqlite` (conversations, memory, reminders) and `activity.sqlite` (trace events, screen records); the local voice engine writes `gsv_cpp/logs/server.out` and `gsv_cpp/logs/sidecar.out` there, and Breeze `breeze_cpp/logs/server.out`. A log over 20 MiB is renamed `<name>.1` (replacing the previous one) and a new file starts.
 
 With **Settings › About › Developer Mode** on, the log tab of the Diagnostics page shows these files.
 
@@ -55,10 +55,10 @@ Records hold no prompts, conversation text, tool input, file contents, query val
 
 ## Looking into one turn
 
-When the character answers off the point, moves or speaks wrongly, or a turn never ends, read the `trace_events` table of `agentd.sqlite` in the backend state directory. **Open it read-only**; a running agentd is not disturbed:
+When the character answers off the point, moves or speaks wrongly, or a turn never ends, read the `trace_events` table of `activity.sqlite` in the backend state directory. **Open it read-only**; a running agentd is not disturbed:
 
 ```sh
-python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mode=ro', uri=True); [print(*r, sep=' | ') for r in db.execute(\"SELECT t_wall, producer, kind, status, turn_id FROM trace_events ORDER BY id DESC LIMIT 50\")]" "<backend state directory>/agentd.sqlite"
+python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mode=ro', uri=True); [print(*r, sep=' | ') for r in db.execute(\"SELECT t_wall, producer, kind, status, turn_id FROM trace_events ORDER BY id DESC LIMIT 50\")]" "<backend state directory>/activity.sqlite"
 ```
 
 Each row is one event of a turn: `kind` such as `input.received`, `tool.started`, `tool.settled`, `turn.settled`; `status` such as `ok`, `failed`, `cancelled`. The whole event is the `event` column (JSON); the `event` of `turn.settled` holds the turn's `error_code`. Add `WHERE turn_id = '<turn_id>'` with the `turn_id` of an error record to see that turn alone. The event format is `agent/agentd/traces/trace_format.py`. In developer mode the 对话轮次 tab of the 诊断 page shows the same table.

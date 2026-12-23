@@ -384,7 +384,6 @@ class PersonalAgentRuntime:
         effort = None
         context_window = None  # tokens, from the harness's ready event; None: not reported
         segments = {"memory_open_ms": 0}
-        memory_state, memory_output = "failed", ""
         item_seq = 0
         items = {}
         published = {}
@@ -473,7 +472,8 @@ class PersonalAgentRuntime:
                 active['knowledge'] = knowledge
                 self._active = active
                 self.store.begin(run_id, active['conversation_id'], character_id, generation, scope_id,
-                    delivery_eligible=remember and allow_actions)
+                    delivery_eligible=remember and allow_actions, backend=self.backend, model=self.model,
+                    purpose='background_job' if mode == 'background' else 'conversation')
                 begun = True
             if scope_id:
                 self.workspace.validate_scope(scope_id)
@@ -488,7 +488,6 @@ class PersonalAgentRuntime:
                     at = time.monotonic()
                     memory_session.open(current)
                     segments["memory_open_ms"] = round((time.monotonic()-at)*1000)
-                    memory_session.context(knowledge.dependencies(), mode="injected")
                 if orchestration_session is not None:
                     orchestration_session.open(current)
                 if previous:
@@ -589,8 +588,6 @@ class PersonalAgentRuntime:
                 elif family == "knowledge":
                     value = knowledge.call(name, args)
                     knowledge.record_prompt_uses(run_id)
-                    if memory_session is not None:
-                        memory_session.context(knowledge.dependencies())
                 elif family == "memory":
                     value = memory_session.call(name, args, tool_call_id)
                     if not value.get("error") and value.get("outcome") in ("corrected", "forgotten"):
@@ -598,7 +595,6 @@ class PersonalAgentRuntime:
                     if not value.get('error') and value.get('outcome') in ('stored', 'unchanged', 'corrected'):
                         knowledge.call('knowledge_read', {'source': 'memory', 'id': value['fact_id']})
                         knowledge.record_prompt_uses(run_id)
-                        memory_session.context(knowledge.dependencies())
                 elif family == "orchestration":
                     value = orchestration_session.call(name, args, tool_call_id)
                 elif family == "web":
@@ -694,9 +690,6 @@ class PersonalAgentRuntime:
                 directives = "\n".join(filter(None, (ADDED_NOTE + added, directives)))
             prompt = _turn_prompt(text, before_input, context, directives)
             resume_options = {'ask_user_result': previous['pending_tool']} if previous and (previous.get('pending_tool') or {}).get('result') else {}
-            if memory_session is not None:
-                memory_session.assembled(prompt=prompt, system_prompt=started_prompt, history=history,
-                                         tools=definitions, continuation=resume_options)
             requested_at = time.monotonic()
             events = _without_directives(self._session.stream(prompt, system_prompt=started_prompt, history=history,
                                          cancelled=lambda: not current(), run_id=run_id, tool_handler=call, **resume_options))
@@ -872,6 +865,7 @@ class PersonalAgentRuntime:
                 if self._served is not None and context_window is not None and self._served < context_window:
                     self._session_key = None  # Pi sums a conversation up in time only when it knows the real window
                 self.store.finish(run_id, "completed", task_id=task_id, sdk_session_id=sdk_result.get("session_id"),
+                                  model=actual_model, usage=sdk_result.get("usage"),
                                   dependencies=dependencies, result=stored_result)
             save_checkpoint()
             reasoning = (sdk_result.get("usage") or {}).get("reasoning_output_tokens")
@@ -879,7 +873,6 @@ class PersonalAgentRuntime:
                        duration_ms=round((time.monotonic()-enqueued_at)*1000),
                        **({"effort": effort} if effort is not None else {}),
                        **({"reasoning_tokens": reasoning} if isinstance(reasoning, int) else {}))
-            memory_state, memory_output = "completed", final_text
             final_item_id = next((item['item_id'] for item in reversed(list(items.values()))
                 if item['kind'] == 'assistant_text' and item['phase'] != 'commentary' and
                 item['text'].decode('utf-8', errors='ignore') == final_text), None)
@@ -897,7 +890,6 @@ class PersonalAgentRuntime:
                 code=active['reason'] or getattr(cancel,'reason',None) or code
                 active['interrupted']=active.get('interrupted') or getattr(cancel,'interrupted',False)
             if code == 'interaction_pending' and not cancelled_now:
-                memory_state = 'waiting_user'
                 if task_id and self.tasks.get(task_id)['state'] == 'running':
                     self.tasks.transition(task_id, 'waiting_user')
                 self.store.finish(run_id, 'waiting_user', task_id=task_id, dependencies=knowledge.dependencies())
@@ -910,7 +902,6 @@ class PersonalAgentRuntime:
             dependencies = knowledge.dependencies()
             from character_agent.harness.transport import classify_failure
             failure = (sdk_result or {}).get('failure') or getattr(error, 'failure', None) or classify_failure(code)
-            memory_state = state
             # Under the store's lock: a job cancel can end this suspended run at once (CharacterAgentController._cancel_job).
             with self.store.lock:
                 stored = self.store.get(run_id) if begun else None
@@ -921,7 +912,8 @@ class PersonalAgentRuntime:
                             "cancelled" if cancelled_now else "interrupted" if task["state"] == "waiting_user" else "failed"
                         self.tasks.transition(task_id, target, result={"reason": code, "run_id": run_id})
                 if begun:
-                    self.store.finish(run_id, state, task_id=task_id, dependencies=dependencies, result={"error": code, "failure": failure})
+                    self.store.finish(run_id, state, task_id=task_id, dependencies=dependencies, result={"error": code, "failure": failure},
+                                      model=actual_model, usage=(sdk_result or {}).get("usage"))
             if begun:
                 save_checkpoint()
                 seq = self.store.event(run_id, state, {'task_id': task_id, 'error': code})
@@ -945,7 +937,7 @@ class PersonalAgentRuntime:
                             if len(item['text'].decode('utf-8', errors='ignore')) > published.get(item['item_id'], (0, None))[0]:
                                 publish_item(item, 'delta')
                 if memory_session is not None:
-                    memory_session.finish(memory_state, memory_output, actual_model, (sdk_result or {}).get("usage"))
+                    memory_session.finish()
             finally:
                 spent = None
                 with self._lock:

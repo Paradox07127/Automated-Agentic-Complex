@@ -9,7 +9,6 @@ from character_agent.services.semantic import room
 from character_agent.services.worklog_digest import digest, segments
 from infra import canonical_json
 from infra.localtime import day_span
-from observation.privacy import GONE_ROWID
 from observation.timeline import SEGMENT_S
 from personal.worklog import TASK_FIELDS, work_row_allowed
 from sessions.git_state import Landed, snapshot
@@ -21,7 +20,7 @@ RECENT = 24 * 3600
 ATTEMPTS = 3
 RETRY = 600  # seconds before a failed segment is asked again
 UNAVAILABLE = {"semantic_busy", "semantic_cancelled", "runtime_unavailable", "acp_agent_missing",
-               "pi_connection_missing", "pi_models_unreadable", "select_model", "memory_journal_unavailable", "auth_expired", "quota_exhausted",
+               "pi_connection_missing", "pi_models_unreadable", "select_model", "auth_expired", "quota_exhausted",
                "rate_limited", "network", "provider_overloaded", "provider_error", "access_denied", "model_unavailable",
                "settings_unreadable", "secret_store_unavailable", "local_model_offline", "runner_disconnected"}
 STATUSES = ("done", "ongoing", "needs_you", "blocked", "abandoned", "unknown")
@@ -259,7 +258,7 @@ class WorkLogService:
         with observations.lock:
             rows = observations.db.execute(
                 "SELECT id,character_id,at,requires,metadata FROM observation_frames"
-                f" WHERE character_id=? AND at>=? AND rowid>{GONE_ROWID} AND json_extract(metadata,'$.kind')='live_hook' ORDER BY at,rowid",
+                " WHERE character_id=? AND at>=? AND json_extract(metadata,'$.kind')='live_hook' ORDER BY at,rowid",
                 (observations.character, since)).fetchall()
         frames = [{"id": ident, "character_id": character, "at": at, "requires": json.loads(requires),
                    "metadata": json.loads(metadata)}
@@ -357,10 +356,8 @@ class WorkLogService:
         except ValueError as error:
             code = str(error)
             if code == "usage_cap":
-                daily = self.server.usage.capped(purpose)
-                start = datetime.datetime.fromtimestamp(now).replace(minute=0, second=0, microsecond=0)
-                start = start.replace(hour=0) + datetime.timedelta(days=1) if daily else start + datetime.timedelta(hours=1)
-                self.capped[purpose] = start.timestamp()
+                midnight = datetime.datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0)
+                self.capped[purpose] = (midnight + datetime.timedelta(days=1)).timestamp()
                 return code, None, None, reply
             return code, None, None, reply
         return None, result["model"], result["value"], reply
@@ -583,7 +580,7 @@ class WorkLogService:
         cards = kept(c for c in self.log.tasks() if c["id"] in linked
                      or c["id"].startswith("task-role-") and c["progress"] and begin <= c["last_at"] < end)[:ROUND_CARDS]
         there = server.memory.was_there(server.character)
-        summaries = kept(s for s in server.timeline.summaries_in(begin, end) if there(s["segment"], s["segment"] + SEGMENT_S)) \
+        summaries = kept(s for s in server.summaries.between(begin, end) if there(s["segment"], s["segment"] + SEGMENT_S)) \
             if server.timeline is not None else []
         chats = [e for e in server.episodes.between(begin, end, character_id=server.character)
                  if e["run_id"] and e["start"] >= begin and not any(t.get("requires") for t in e["threads"])

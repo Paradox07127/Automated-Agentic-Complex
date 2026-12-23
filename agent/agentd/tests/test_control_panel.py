@@ -1,5 +1,4 @@
 """Product HTTP + persistence regressions for the native agent control panel."""
-from contextlib import closing
 import json
 import sys
 import tempfile
@@ -17,7 +16,7 @@ from sessions.tasks import TaskLedger
 from sessions.own import OwnSession, SessionManager
 from infra.store import open_store
 from character_agent.services.store import RunStore
-from traces.trace_store import TraceStore
+from support import give_stores
 import test_server
 
 
@@ -30,9 +29,9 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.addCleanup(self.tmp.cleanup)
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(self.tmp.cleanup)
-        self.path = Path(self.tmp.name) / 'test.sqlite'
-        self.server.history = self.history = History(open_store(self.path), character_id=self.server.character)
-        self.addCleanup(self.history.db.close)
+        self.path = Path(self.tmp.name) / 'agentd.sqlite'
+        give_stores(self, self.server, self.tmp.name)
+        self.history = self.server.history
         self.manager = SessionManager(self.server.broker, self.server.announce, Path(self.tmp.name), '', 'hook', 10, store=open_store(self.path))
         self.server.sessions = self.manager
         self.addCleanup(self.manager.store.close)
@@ -169,15 +168,13 @@ class ControlPanelTest(test_server.FeedServerCase):
         item = self.conversations()[0]
         path = '/conversations/' + item['id']
         body = {'expected_version': item['revision']}
-        runs = RunStore(Path(self.tmp.name) / 'runs.sqlite')
-        self.addCleanup(runs.close)
+        runs = self.server.runs
         runs.begin('turn-original', item['id'], self.server.character, 1)
         TaskLedger(self.history.db, lock=self.history.lock).create('task-original', 'character', self.tmp.name, 'TITLE', 'workspace_write')
         runs.finish('turn-original', 'completed', task_id='task-original')
         self.server.character_agent = SimpleNamespace(store=runs, busy=lambda: False, _lock=threading.RLock(),
             runtime=None, _runtime_config=None, on_configured=None, close=lambda: None)
         self.addCleanup(setattr, self.server, 'character_agent', None)
-        self.server.trace = TraceStore(self.history.db, producer_epoch=self.server.registry.epoch, lock=self.history.lock)
         trace = self.server._open_trace('turn-original', 1, 'text', 'deleted trace', detached=True)
         self.server.feed.publish('agent_item', {'run_id': 'turn-original', 'text_delta': 'deleted item'})
         self.server.feed.publish('agent_item', {'run_id': 'retained', 'text_delta': 'retained item'})
@@ -206,12 +203,10 @@ class ControlPanelTest(test_server.FeedServerCase):
 
     def test_a_failed_turn_says_why_from_its_run_else_its_trace(self):
         ident = self.conversations()[0]['id']
-        runs = RunStore(Path(self.tmp.name) / 'runs.sqlite')
-        self.addCleanup(runs.close)
+        runs = self.server.runs
         self.server.character_agent = SimpleNamespace(store=runs, busy=lambda: False, _lock=threading.RLock(),
             runtime=None, _runtime_config=None, on_configured=None, close=lambda: None)
         self.addCleanup(setattr, self.server, 'character_agent', None)
-        self.server.trace = TraceStore(self.history.db, producer_epoch=self.server.registry.epoch, lock=self.history.lock)
         for turn_id, state in (('ok', 'completed'), ('run', 'failed'), ('plain', 'failed'), ('traced', 'failed'), ('lost', 'failed')):
             self.history.record(turn_id=turn_id, source='text', character_id=self.server.character, persona_revision='1',
                                 user_text='hi', reply='', state=state, started_at=1)
@@ -255,17 +250,16 @@ class ControlPanelTest(test_server.FeedServerCase):
 
     def test_a_deletion_an_earlier_version_left_unfinished_is_finished_at_start(self):
         from daemon.start_agent import finish_old_deletions
-        path, ident = Path(self.tmp.name) / 'runs.sqlite', 'a' * 32
-        with closing(RunStore(path)) as runs:
-            for run_id in ('left', 'kept'):
-                runs.begin(run_id, ident if run_id == 'left' else 'b' * 32, 'aster', 1)
+        runs, ident = self.server.runs, 'a' * 32
+        runs.accepts_run = lambda _: True
+        for run_id in ('left', 'kept'):
+            runs.begin(run_id, ident if run_id == 'left' else 'b' * 32, 'aster', 1)
         with self.history.db as db:
             db.executemany('INSERT INTO conversation_settings VALUES(?,?)', [
                 ('delete:pending:' + ident, json.dumps({'revision': 1, 'character': 'aster', 'run_ids': ['left']})),
                 ('delete:done:' + 'c' * 32, '{}')])
-        finish_old_deletions(self.history.db, self.history.lock, path)
-        with closing(RunStore(path)) as runs:
-            self.assertEqual([run['run_id'] for run in runs.list()], ['kept'])
+        finish_old_deletions(self.history.db, self.history.lock, runs)
+        self.assertEqual([run['run_id'] for run in runs.list()], ['kept'])
         self.assertEqual(self.history.db.execute("SELECT 1 FROM conversation_settings WHERE key GLOB 'delete:*'").fetchall(), [])
 
 

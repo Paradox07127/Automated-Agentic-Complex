@@ -264,7 +264,6 @@ PLUGINS = [{'id': 'light_ai',
                         '/brief/range',
                         '/memory/sessions',
                         '/memory/tasks',
-                        '/episodes',
-                        '/summary/runs']},
+                        '/episodes']},
   'shell': {'subsystems': []},
   'web': {'settings': ['features.brief_weekly', 'features.briefHour', 'keys.hk_page_overview']}}]

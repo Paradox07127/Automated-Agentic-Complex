@@ -40,6 +40,7 @@ class RouteErrorTest(unittest.TestCase):
     def setUp(self):
         support.enable_plugins(self)
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
+        support.give_stores(self, self.server)
         self.lines = []
         self.server.errors = ErrorLog(self.lines.append)
         self.thread = support.serve_in_thread(self.server)

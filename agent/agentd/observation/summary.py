@@ -1,12 +1,17 @@
 import datetime
+import itertools
+import json
 import re
 import threading
 import time
 
+from observation.blacklist import judges
 from observation.now import CLICKS, target_label
 from observation.privacy import saved_switch
-from observation.timeline import KEEP_S, READS, SEGMENT_S
+from observation.timeline import KEEP_S, READS, SEGMENT_S, made_hidden, summary_requires
+from personal.history import match_query, terms
 
+SUMMARY_KEEP_S = 30 * 86400
 MIN_RECORDS = 3
 PREVIOUS = 2
 SETTLE_S = 60
@@ -32,6 +37,106 @@ At most 1200 characters in all; fewer threads and points when the record holds l
 </output>"""
 
 
+class Summaries:
+    """The ten-minute summaries in agentd.sqlite. A method whose name starts with _ runs under self.lock."""
+
+    def __init__(self, db, blacklist):
+        self.db, self.lock, self.blacklist = db, db.lock, blacklist
+        self.retention = lambda: None  # seconds of history_retention; None keeps SUMMARY_KEEP_S
+        self.revision = 0  # moves when a summary goes or is written again
+
+    def add(self, segment, text, screen, typed, windows, current):
+        """current(): False once what the text was made from has changed; then nothing is stored."""
+        with self.lock:
+            hides, _ = judges(self.blacklist)
+            for earlier, screen_before, typed_before in self.db.execute(
+                    "SELECT windows, screen, typed FROM screen_summaries WHERE segment < ? AND segment >= ?", (segment, segment - 3600)):
+                screen, typed = screen | screen_before, typed | typed_before
+                if not made_hidden(hides, earlier):
+                    windows.update(tuple(w) for w in json.loads(earlier))
+            if not current():  # after made_hidden, so lists changed while it judged count
+                return False
+            with self.db:
+                self._drop("segment = ?", (segment,))
+                self.db.execute("INSERT INTO screen_summaries (segment, text, screen, typed, windows) VALUES (?, ?, ?, ?, ?)",
+                                (segment, text, screen, typed, json.dumps(sorted(windows, key=str), ensure_ascii=False)))
+                self.db.execute("INSERT INTO screen_summaries_fts (rowid, body) VALUES (?, ?)", (segment, " ".join(terms(text))))
+        return True
+
+    def summarized(self):
+        with self.lock:
+            return {segment for segment, in self.db.execute("SELECT segment FROM screen_summaries")}
+
+    def before(self, segment, count):
+        rows = self._read("segment < ? AND segment >= ? ORDER BY segment DESC", (segment, segment - 3600), count)
+        return [row["text"] for row in reversed(rows)]
+
+    def get(self, segment):
+        """{segment, text} of one stored summary, or None."""
+        return next(iter(self._read("segment = ?", (segment,))), None)
+
+    def between(self, start, end):
+        """Those that begin in the span, oldest first, each also with the consents and the WINDOW fields it was made from."""
+        with self.lock:
+            rows = self.db.execute("SELECT segment, text, screen, typed, windows FROM screen_summaries WHERE segment >= ?"
+                                   " AND segment < ? ORDER BY segment", (start, end)).fetchall()
+        hides, _ = judges(self.blacklist)
+        return [{"segment": segment, "text": text, "windows": json.loads(windows), "requires": summary_requires(screen, typed)}
+                for segment, text, screen, typed, windows in rows if not made_hidden(hides, windows)]
+
+    def latest(self, since=None, before=None, limit=50):
+        return self._read("segment >= ? AND segment < ? ORDER BY segment DESC",
+                          (float("-inf") if since is None else since,
+                           float("inf") if before is None else before), limit)
+
+    def search(self, query, limit=10):
+        match = match_query(query, " AND ")
+        return self._read("body MATCH ? ORDER BY rank", (match,), limit,
+                          " JOIN screen_summaries_fts f ON f.rowid = segment") if match else []
+
+    def _read(self, where, args, limit=None, join=""):
+        with self.lock:
+            rows = self.db.execute(f"SELECT segment, text, windows FROM screen_summaries{join} WHERE {where}", args)
+            hides, _ = judges(self.blacklist)
+            shown = ({"segment": segment, "text": text} for segment, text, windows in rows
+                     if not made_hidden(hides, windows))
+            return list(itertools.islice(shown, limit))
+
+    def expire(self, now):
+        self._forget("segment < ?", (now - min(SUMMARY_KEEP_S, self.retention() or SUMMARY_KEEP_S),))
+
+    def clear(self, since=None):
+        self._forget("segment > ?", (float("-inf") if since is None else since - SEGMENT_S,))
+
+    def delete_permissions(self, revoked):
+        with self.lock:
+            self._forget_segments(segment for segment, screen, typed in self.db.execute("SELECT segment, screen, typed FROM screen_summaries")
+                                  if set(summary_requires(screen, typed)) & set(revoked))
+
+    def delete_hidden(self, hides, segments=()):
+        """The segments whose summary went: made from a window hides() names, or one of segments."""
+        with self.lock:
+            return self._forget_segments(segment for segment, windows in self.db.execute("SELECT segment, windows FROM screen_summaries")
+                                         if segment in segments or made_hidden(hides, windows))
+
+    def _forget_segments(self, segments):
+        gone = list(segments)
+        self._forget("segment IN (SELECT value FROM json_each(?))", (json.dumps(gone),))
+        return gone
+
+    def _forget(self, where, args):
+        with self.lock, self.db:
+            gone = self._drop(where, args)
+        if gone:
+            self.db.truncate_wal()
+
+    def _drop(self, where, args):
+        self.db.execute(f"DELETE FROM screen_summaries_fts WHERE rowid IN (SELECT segment FROM screen_summaries WHERE {where})", args)
+        gone = self.db.execute(f"DELETE FROM screen_summaries WHERE {where}", args).rowcount
+        self.revision += bool(gone)
+        return gone
+
+
 def summarize(timeline, segment, run, recording=lambda: True):
     """The stored text; None, without a run, for too little to write from; False when recording() or what was read
     changed first. run(instructions, evidence, current) -> the answer; nothing may be sent once current() is False."""
@@ -39,13 +144,13 @@ def summarize(timeline, segment, run, recording=lambda: True):
     records = timeline.records(segment)
     if not enough(len(records), any(r["kind"] in READS for r in records)):
         return None
-    previous = timeline.summaries_before(segment, PREVIOUS)
+    previous = timeline.summaries.before(segment, PREVIOUS)
 
     def unchanged():
         """The revision at which what evidence was read from is still there as read, or None."""
         now = timeline.revision  # before the reads, so add_summary refuses a change after them
         same = now == revision or timeline.records(segment) == records \
-            and timeline.summaries_before(segment, PREVIOUS) == previous
+            and timeline.summaries.before(segment, PREVIOUS) == previous
         return now if same else None
     current = lambda: recording() and unchanged() is not None  # noqa: E731
     value = run(INSTRUCTIONS, {"record": digest(records), "previous": previous}, current)
@@ -88,7 +193,7 @@ class Summarizer:
         if meter is not None and not meter.admit("observation_summary"):
             return
         now = s.clock()
-        done, segments = s.timeline.summarized(), s.timeline.segments()
+        done, segments = s.summaries.summarized(), s.timeline.segments()
         kept = {g["segment"] for g in segments}
         self.failures = {segment: n for segment, n in self.failures.items() if segment in kept}
         due = [g["segment"] for g in segments if g["segment"] + SEGMENT_S + SETTLE_S <= now and g["segment"] >= now - KEEP_S
